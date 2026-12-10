@@ -501,6 +501,21 @@ export const ROUTES: Row[] = [
     expect: { ...staff, ta: 409, owner: 409 },
     body: () => ({ correct_text: 'a', rev: 0 }),
   },
+  // SDD §22.58 score corrections: staff only (the fixture's activity is a question → 409); a student reads their own.
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/items/:iid/corrections:preview',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ change: { op: 'full_credit' } }),
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/items/:iid/corrections',
+    expect: { ...staff, ta: 409, owner: 409 },
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+    body: () => ({ change: { op: 'full_credit' }, reason: 'x', digest: 'x' }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/corrections', expect: member },
   // SDD §22.48.2 tags of a played question: staff only; the option id is nobody's here, so staff get 404 past authz.
   {
     method: 'PUT',

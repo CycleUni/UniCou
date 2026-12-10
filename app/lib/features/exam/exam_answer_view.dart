@@ -44,6 +44,7 @@ import 'exam_models.dart';
 import 'exam_monitor.dart';
 import 'exam_repository.dart';
 import 'explanation_field.dart';
+import 'my_corrections_card.dart';
 
 /// Retry delays for network / 5xx failures of a hand-in, same Idempotency-Key every time (SDD §16.8).
 const examSubmitRetryDelays = [Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)];
@@ -853,6 +854,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     ],
                   ),
                 ),
+              // SDD §22.58: what a correction did to my score.
+              if (showResult) MyCorrectionsCard(activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
               if (gate)
                 _monitorGate(context, runNo)
               else ...[

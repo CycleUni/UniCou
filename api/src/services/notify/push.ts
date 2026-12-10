@@ -27,9 +27,11 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
  *  - `makeup`: a student's make-up period of an exam has started (T-EXAM-14, Q9); only that student, per `exam_makeup`.
  *  - `teacher_application`: the result of the user's own teacher application (SDD §22.33) — account-level, so no
  *    course: `course_id` is absent and `status` says approved / rejected. The reason is never in the push.
+ *  - `regrade`: a teacher's correction changed a student's score of a published exam (SDD §22.58); only those students,
+ *    per `score_change`. Never the score.
  *  - `study`: the daily study reminder (SDD §22.52) — account-level; `count` is the questions due, never a question.
  */
-export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application', 'study'] as const;
+export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application', 'study', 'regrade'] as const;
 export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
 
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
@@ -101,7 +103,8 @@ export function pushRoute(event: DeliverEvent, courseId: string, refId = ''): st
     case 'care':
       return `/courses/${courseId}`;
     case 'makeup':
-      // A make-up is always an exam: straight to its own page.
+    case 'regrade':
+      // A make-up or a correction is always an exam: straight to its own page.
       return `/courses/${courseId}/exam/${refId}`;
   }
 }
@@ -114,6 +117,7 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   makeup: { 'zh-TW': '補考開始：', en: 'Make-up exam open: ' },
   teacher_application: { 'zh-TW': '', en: '' },
   study: { 'zh-TW': '今日複習：', en: 'Today’s review: ' },
+  regrade: { 'zh-TW': '成績更正：', en: 'Score corrected: ' },
 };
 
 const TEACHER_APPLICATION_TEXT = {
@@ -172,6 +176,7 @@ export function pushContent(m: DeliverMessage): PushContent {
     alert: 'course_ref',
     care: 'care_id',
     makeup: 'activity_id',
+    regrade: 'activity_id',
     teacher_application: 'application_id',
   }[m.event];
   return {

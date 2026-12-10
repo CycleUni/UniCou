@@ -9133,4 +9133,185 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_explain_validation_enabled => 'Invalid setting';
+
+  @override
+  String get notifyScoreChange => 'Exam score corrections';
+
+  @override
+  String get corrTitle => 'Correct scores';
+
+  @override
+  String get corrIntro => 'Correct one question after the exam. Preview who changes first; nothing is saved until you apply.';
+
+  @override
+  String get corrQuestion => 'Question';
+
+  @override
+  String get corrOpSetKey => 'Change key';
+
+  @override
+  String get corrOpAdd => 'Accept more';
+
+  @override
+  String get corrOpFullCredit => 'Full credit';
+
+  @override
+  String get corrFullCreditHint =>
+      'Everyone who handed in and had this question gets full points, blank answers included. Right / wrong marks stay as they were.';
+
+  @override
+  String get corrCorrectOptions => 'Correct options';
+
+  @override
+  String get corrAlsoAccept => 'Also accept';
+
+  @override
+  String get corrAlreadyCorrect => 'Already correct';
+
+  @override
+  String get corrAcceptedAnswers => 'Accepted answers';
+
+  @override
+  String get corrOnePerLine => 'One answer per line';
+
+  @override
+  String get corrFormula => 'Formula';
+
+  @override
+  String get corrToleranceAbs => 'Absolute';
+
+  @override
+  String get corrToleranceRel => 'Relative';
+
+  @override
+  String get corrTolerance => 'Tolerance';
+
+  @override
+  String get corrNeedKey => 'Enter the corrected answer first';
+
+  @override
+  String get corrPreview => 'Preview';
+
+  @override
+  String corrSummary(int papers, int changed, int up, int down) {
+    return '$changed of $papers papers change ($up up, $down down)';
+  }
+
+  @override
+  String corrBlank(int count) {
+    return 'This question is blank on $count of them';
+  }
+
+  @override
+  String get corrNoChange => 'Nothing would change';
+
+  @override
+  String corrPendingWindows(int count) {
+    return '$count students still have a make-up ahead; they will be scored with the corrected answer but are not part of this record';
+  }
+
+  @override
+  String get corrWillNotify => 'Students whose score changes are notified and can see their own before and after.';
+
+  @override
+  String get corrNotRevealed => 'Scores are not revealed yet, so nobody is notified; students see their own changes once you reveal.';
+
+  @override
+  String get corrExportsStale => 'Score files downloaded earlier are not updated; export again if you need them.';
+
+  @override
+  String get corrManualTitle => 'Hand-graded answers';
+
+  @override
+  String get corrManualHint => 'Hand grades are kept; tick the ones to replace with the corrected score.';
+
+  @override
+  String corrManualRow(String manual, String corrected) {
+    return 'Hand grade $manual, corrected $corrected';
+  }
+
+  @override
+  String corrStudentRow(String name, String before, String after) {
+    return '$name: total $before → $after';
+  }
+
+  @override
+  String get corrFrozen =>
+      'The course roster is frozen, so grades may already have been submitted. Check whether the school needs a grade change request.';
+
+  @override
+  String get corrFrozenAck => 'I understand, correct anyway';
+
+  @override
+  String get corrReason => 'Reason';
+
+  @override
+  String get corrReasonHint => 'Students whose score changes can read this';
+
+  @override
+  String get corrApply => 'Apply correction';
+
+  @override
+  String get corrConfirmTitle => 'Apply this correction?';
+
+  @override
+  String corrConfirmBody(int count) {
+    return '$count students’ scores will change. The change is recorded.';
+  }
+
+  @override
+  String get corrApplied => 'Correction applied';
+
+  @override
+  String get corrHistory => 'Earlier corrections';
+
+  @override
+  String get corrHistoryEmpty => 'None yet';
+
+  @override
+  String corrChangedCount(int count) {
+    return '$count scores changed';
+  }
+
+  @override
+  String get corrWhileFrozen => 'while the roster was frozen';
+
+  @override
+  String corrReplacedManual(String score) {
+    return 'replaced hand grade $score';
+  }
+
+  @override
+  String corrReasonShown(String reason) {
+    return 'Reason: $reason';
+  }
+
+  @override
+  String get corrMineTitle => 'Score corrections';
+
+  @override
+  String corrMineLine(int number, String before, String after, String totalBefore, String totalAfter) {
+    return 'Question $number: $before → $after, total $totalBefore → $totalAfter';
+  }
+
+  @override
+  String get err_exam_errCorrectionUnsupported => 'This question can’t take that correction; change the key or give full credit instead';
+
+  @override
+  String get err_exam_errCorrectionNoChange => 'Nothing would change';
+
+  @override
+  String get err_exam_errCorrectionStale => 'Answers or grades changed since the preview; preview again';
+
+  @override
+  String get err_exam_errCorrectionRosterFrozen => 'The roster is frozen; confirm before applying';
+
+  @override
+  String get v_exam_validation_correctionKey => 'Invalid correction';
+
+  @override
+  String get v_exam_validation_correctionReason => 'Enter a reason (up to 200 characters)';
+
+  @override
+  String get v_exam_validation_correctionOverride => 'A selected hand grade no longer applies; preview again';
 }

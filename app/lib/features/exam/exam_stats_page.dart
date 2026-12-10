@@ -88,6 +88,11 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
               stats: s,
               onAnalysis: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/item-analysis'),
               onPatterns: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/answer-patterns'),
+              // A correction changes the statistics, so read them again on the way back.
+              onCorrect: () async {
+                await context.push('/courses/${widget.courseId}/activities/${widget.activityId}/corrections');
+                if (mounted) await _load();
+              },
               onStudent: (u) => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/grading?user=$u'),
             ),
     );
@@ -121,8 +126,15 @@ class _Tile extends StatelessWidget {
 }
 
 class _StatsBody extends StatelessWidget {
-  const _StatsBody({required this.stats, required this.onStudent, required this.onAnalysis, required this.onPatterns});
+  const _StatsBody({
+    required this.stats,
+    required this.onStudent,
+    required this.onAnalysis,
+    required this.onPatterns,
+    required this.onCorrect,
+  });
   final ExamStats stats;
+  final VoidCallback onCorrect;
   final VoidCallback onAnalysis;
   final VoidCallback onPatterns;
   final ValueChanged<String> onStudent;
@@ -217,6 +229,12 @@ class _StatsBody extends StatelessWidget {
                   onPressed: onPatterns,
                   icon: AppIcons.eye,
                   label: Text(l10n.patternsTitle),
+                ),
+                UButton.secondary(
+                  key: const ValueKey('exam-corrections'),
+                  onPressed: onCorrect,
+                  icon: AppIcons.pencil,
+                  label: Text(l10n.corrTitle),
                 ),
               ],
             ),

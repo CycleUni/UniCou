@@ -156,6 +156,7 @@ export function configOf(
       media_file_id: i.media_file_id,
       ...specFields(i.type, i.spec_json),
       ...(r.kind === 'exam' ? { points: i.points, correct_text: i.correct_text, draw_group: i.draw_group } : {}),
+      ...(r.kind === 'exam' && i.full_credit_run === r.run_no ? { full_credit: true } : {}),
       options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
     })),
   };
@@ -191,6 +192,7 @@ export async function openActivity(
     promptOptional: r.kind === 'quick',
     exam: r.kind === 'exam',
     anonymous: r.anonymous === 1,
+    stored: true,
   });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   const groups = r.answer_mode === 'group' || r.kind === 'peer' ? await groupsForPlay(env, a) : [];

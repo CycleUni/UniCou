@@ -43,6 +43,7 @@ bool pushAllowedByPrefs(NotifyPrefs prefs, String? type) => switch (type) {
   'announcement' => prefs.announcement,
   'activity' => prefs.activityOpen,
   'teacher_application' => prefs.teacherApplication,
+  'regrade' => prefs.scoreChange,
   _ => true,
 };
 

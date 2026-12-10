@@ -6,9 +6,12 @@
 import { POLICY } from '../../../lib/policy';
 import type { ActivityConfig } from '../units/activity';
 import type { Phase } from './checkIn';
+import { choiceCorrectness } from './choice';
 import { matchTextKey } from './exam';
 import { drawValues, itemSeed } from './numeric';
 import { markSpecAnswer } from './questionTypes';
+
+export { choiceCorrectness };
 
 export type Answer =
   | { options: string[] }
@@ -146,15 +149,7 @@ export function acceptAnswer(input: {
   const isCorrect = choiceCorrectness(
     chosen,
     item.options.filter((o) => o.is_correct).map((o) => o.id),
+    item.type === 'single',
   );
   return { ok: true, answerJson: JSON.stringify({ options: chosen.sort() }), isCorrect };
-}
-
-/**
- * 1 when the chosen options are exactly the key, 0 otherwise; null without a key (excluded from the
- * correct-rate denominator). Shared by answering and by setting a quick question's key afterwards.
- */
-export function choiceCorrectness(chosen: readonly string[], correct: readonly string[]): number | null {
-  if (correct.length === 0) return null;
-  return Number(correct.length === chosen.length && correct.every((id) => chosen.includes(id)));
 }

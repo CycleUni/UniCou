@@ -772,6 +772,8 @@ export const activityItems = sqliteTable('activity_items', {
   extType: text('ext_type', { enum: ['hotspot', 'numeric'] }),
   /** 0132: that type's definition, answer key included. */
   specJson: text('spec_json'),
+  /** 0137 (SDD §22.58): the run in which everyone gets this item's full points (NULL = scored by its key). */
+  fullCreditRun: integer('full_credit_run'),
 });
 
 export const itemOptions = sqliteTable('item_options', {

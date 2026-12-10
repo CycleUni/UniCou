@@ -3,6 +3,7 @@
  * auto / manual / total score and the submitted ↔ graded status from responses.score:
  *  - auto_score   = Σ score set automatically (graded_at NULL): single / multi items (T-EXAM-03/04) and keyed
  *                   text items (T-EXAM-07), all computed by the DO at accept time or by a key-change regrade;
+ *                   Plus the points of a 送分 item (SDD §22.58) the paper left blank;
  *  - manual_score = Σ score given by hand (graded_at set, T-EXAM-05), NULL while none is;
  *  - total_score  = auto + manual;
  *  - status       = graded when no answered text / image item is still without a score, else submitted.
@@ -12,18 +13,24 @@
 import { itemType } from '../../../db/itemType';
 import { and, eq, exists, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { activities, activityItems, responses, submissions, type Database } from '../../../db';
-import { inList } from '../../../lib/sql';
+import { inList, jsonColumnRows, jsonValue } from '../../../lib/sql';
 
 const sum = (where: SQL) =>
   sql`(SELECT SUM(${responses.score}) FROM ${responses} JOIN ${activityItems} ON ${activityItems.id} = ${responses.itemId} WHERE ${responses.submissionId} = ${submissions.id} AND ${where})`;
 
+/** 整題送分 (SDD §22.58) for a paper that left the item blank: an answered one carries the points on its response. */
+const blankCredit = sql`(SELECT SUM(fc.points) FROM activity_items fc
+  WHERE fc.activity_id = ${submissions.activityId} AND fc.full_credit_run = ${submissions.runNo}
+    AND (fc.draw_group IS NULL OR EXISTS (SELECT 1 FROM ${jsonColumnRows(submissions.assignedJson, 'd')} WHERE ${jsonValue('d')} = fc.id))
+    AND NOT EXISTS (SELECT 1 FROM responses fr WHERE fr.submission_id = ${submissions.id} AND fr.item_id = fc.id))`;
+
 function setScores() {
-  const auto = sum(sql`${responses.gradedAt} IS NULL`);
+  const auto = sql`COALESCE(${sum(sql`${responses.gradedAt} IS NULL`)}, 0) + COALESCE(${blankCredit}, 0)`;
   const manual = sum(sql`${responses.gradedAt} IS NOT NULL`);
   return {
-    autoScore: sql`ROUND(COALESCE(${auto}, 0), 2)`,
+    autoScore: sql`ROUND(${auto}, 2)`,
     manualScore: sql`ROUND(${manual}, 2)`,
-    totalScore: sql`ROUND(COALESCE(${auto}, 0) + COALESCE(${manual}, 0), 2)`,
+    totalScore: sql`ROUND(${auto} + COALESCE(${manual}, 0), 2)`,
     status: sql`CASE WHEN EXISTS (SELECT 1 FROM ${responses} JOIN ${activityItems} ON ${activityItems.id} = ${responses.itemId}
                                 WHERE ${responses.submissionId} = ${submissions.id} AND ${itemType} IN ('text', 'image') AND ${responses.score} IS NULL)
                      THEN 'submitted' ELSE 'graded' END`,

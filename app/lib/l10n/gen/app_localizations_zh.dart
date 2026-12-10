@@ -8924,6 +8924,185 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_explain_validation_enabled => '設定值不正確';
+
+  @override
+  String get notifyScoreChange => '考試成績更正';
+
+  @override
+  String get corrTitle => '成績更正';
+
+  @override
+  String get corrIntro => '考卷結束後更正某一題。先試算看誰的分數會變，確認前不會寫入任何資料。';
+
+  @override
+  String get corrQuestion => '題目';
+
+  @override
+  String get corrOpSetKey => '改正解';
+
+  @override
+  String get corrOpAdd => '新增多解';
+
+  @override
+  String get corrOpFullCredit => '整題送分';
+
+  @override
+  String get corrFullCreditHint => '有交卷且拿到這一題的學生都給滿分，包含空白作答。答對與否的紀錄不變。';
+
+  @override
+  String get corrCorrectOptions => '正確選項';
+
+  @override
+  String get corrAlsoAccept => '另外也算對';
+
+  @override
+  String get corrAlreadyCorrect => '原本就是正解';
+
+  @override
+  String get corrAcceptedAnswers => '正確答案';
+
+  @override
+  String get corrOnePerLine => '一行一個答案';
+
+  @override
+  String get corrFormula => '公式';
+
+  @override
+  String get corrToleranceAbs => '絕對誤差';
+
+  @override
+  String get corrToleranceRel => '相對誤差';
+
+  @override
+  String get corrTolerance => '容許誤差';
+
+  @override
+  String get corrNeedKey => '請先填寫要更正的答案';
+
+  @override
+  String get corrPreview => '試算';
+
+  @override
+  String corrSummary(int papers, int changed, int up, int down) {
+    return '$papers 份考卷中，$changed 人分數會變（加分 $up 人、減分 $down 人）';
+  }
+
+  @override
+  String corrBlank(int count) {
+    return '其中 $count 份這一題空白';
+  }
+
+  @override
+  String get corrNoChange => '和目前的正解與分數相同，沒有需要套用的內容';
+
+  @override
+  String corrPendingWindows(int count) {
+    return '還有 $count 位學生的補考尚未結束；他們會用更正後的答案計分，但不會列在這次紀錄裡';
+  }
+
+  @override
+  String get corrWillNotify => '套用後，分數有變的學生會收到通知，並看得到自己更正前後的分數。';
+
+  @override
+  String get corrNotRevealed => '成績尚未公布，不會通知學生；公布後他們看得到自己的更正紀錄。';
+
+  @override
+  String get corrExportsStale => '先前下載的成績檔不會自動更新，需要時請重新匯出。';
+
+  @override
+  String get corrManualTitle => '人工給過分的作答';
+
+  @override
+  String get corrManualHint => '預設保留人工分數；勾選的才改用更正後的分數。';
+
+  @override
+  String corrManualRow(String manual, String corrected) {
+    return '人工 $manual 分，更正後為 $corrected 分';
+  }
+
+  @override
+  String corrStudentRow(String name, String before, String after) {
+    return '$name：總分 $before → $after';
+  }
+
+  @override
+  String get corrFrozen => '這門課的名單已凍結，成績可能已經送交校務。套用後請自行確認是否需要辦理成績更正。';
+
+  @override
+  String get corrFrozenAck => '我了解，仍要更正';
+
+  @override
+  String get corrReason => '更正理由';
+
+  @override
+  String get corrReasonHint => '分數有變的學生看得到這段文字';
+
+  @override
+  String get corrApply => '套用更正';
+
+  @override
+  String get corrConfirmTitle => '套用更正？';
+
+  @override
+  String corrConfirmBody(int count) {
+    return '$count 位學生的分數會改變，並留下紀錄。';
+  }
+
+  @override
+  String get corrApplied => '已套用更正';
+
+  @override
+  String get corrHistory => '更正紀錄';
+
+  @override
+  String get corrHistoryEmpty => '還沒有更正過';
+
+  @override
+  String corrChangedCount(int count) {
+    return '$count 人分數變動';
+  }
+
+  @override
+  String get corrWhileFrozen => '名單凍結期間';
+
+  @override
+  String corrReplacedManual(String score) {
+    return '取代原人工分 $score';
+  }
+
+  @override
+  String corrReasonShown(String reason) {
+    return '理由：$reason';
+  }
+
+  @override
+  String get corrMineTitle => '成績更正';
+
+  @override
+  String corrMineLine(int number, String before, String after, String totalBefore, String totalAfter) {
+    return '第 $number 題 $before → $after 分，總分 $totalBefore → $totalAfter';
+  }
+
+  @override
+  String get err_exam_errCorrectionUnsupported => '這種題目不能做這項更正，請改用「改正解」或「整題送分」';
+
+  @override
+  String get err_exam_errCorrectionNoChange => '沒有任何內容會改變';
+
+  @override
+  String get err_exam_errCorrectionStale => '作答或成績在試算後有變動，請重新試算';
+
+  @override
+  String get err_exam_errCorrectionRosterFrozen => '名單已凍結，請先勾選確認再套用';
+
+  @override
+  String get v_exam_validation_correctionKey => '更正的內容格式不正確';
+
+  @override
+  String get v_exam_validation_correctionReason => '請填寫更正理由（200 字以內）';
+
+  @override
+  String get v_exam_validation_correctionOverride => '選取的人工分數已不適用，請重新試算';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

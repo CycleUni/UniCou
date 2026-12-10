@@ -1,0 +1,667 @@
+/**
+ * Retroactive corrections of a closed exam (P1-24 minimal version, SDD §22.58): preview writes nothing; apply is one
+ * batch, once per Idempotency-Key, with a record of every paper's score before and after; hand grades stay unless
+ * named; a frozen roster needs an explicit yes; a student sees only their own, only once revealed.
+ */
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { processExport } from '../../src/services/exports/exports';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { addMember, bearer, createUser, type TestUser } from '../helpers/fixtures';
+import { drainAlarms, liveCourse, playQuestion, uploadFile, type LiveCourse, type Question } from '../helpers/live';
+
+interface Item {
+  id: string;
+  type: string;
+  prompt: string;
+  points: number;
+  draw_group?: string | null;
+  correct_text?: string | null;
+  options: { id: string; label: string; is_correct?: boolean }[];
+}
+interface Exam {
+  id: string;
+  rev: number;
+  items: Item[];
+}
+interface Preview {
+  digest: string;
+  no_change: boolean;
+  roster_frozen: boolean;
+  revealed: boolean;
+  counts: Record<string, number>;
+  students: {
+    user_id: string;
+    item_before: number | null;
+    item_after: number | null;
+    total_before: number;
+    total_after: number;
+    manual?: { response_id: string; score: number; corrected: number; replace: boolean };
+  }[];
+}
+interface Correction {
+  id: string;
+  item_no: number;
+  op: string;
+  actor_id: string;
+  reason: string;
+  roster_frozen: boolean;
+  key_before: Record<string, unknown>;
+  key_after: Record<string, unknown>;
+  changes: {
+    user_id: string;
+    item_before: number | null;
+    item_after: number | null;
+    total_before: number;
+    total_after: number;
+    replaced_manual: number | null;
+  }[];
+}
+interface Applied {
+  correction: Correction;
+  replayed: boolean;
+}
+
+const SINGLE = {
+  type: 'single',
+  prompt: 'Pick one',
+  points: 4,
+  options: [{ label: 'A', is_correct: true }, { label: 'B' }, { label: 'C' }],
+};
+const MULTI = {
+  type: 'multi',
+  prompt: 'Pick all',
+  points: 6,
+  options: [{ label: 'X', is_correct: true }, { label: 'Y', is_correct: true }, { label: 'Z' }],
+};
+const TEXT = { type: 'text', prompt: 'Capital?', points: 2, correct_text: 'Taipei' };
+const ESSAY = { type: 'text', prompt: 'Why?', points: 10 };
+const FCM = '{"client_email":"x","private_key":"y"}';
+
+async function createExam(lc: LiveCourse, items: unknown[], over: Record<string, unknown> = {}): Promise<Exam> {
+  const res = await call('POST', `/courses/${lc.cid}/activities`, {
+    body: { kind: 'exam', title: 'Midterm', items, ...over },
+    headers: lc.staffHeaders,
+  });
+  if (res.status !== 201) throw new Error(`createExam ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+const item = (q: Exam, i: number) => q.items[i]?.id ?? '';
+const opts = (q: Exam, i: number, ...labels: string[]) => labels.map((l) => q.items[i]?.options.find((o) => o.label === l)?.id ?? '');
+const choose = (q: Exam, i: number, ...labels: string[]) => ({ item_id: item(q, i), answer: { options: opts(q, i, ...labels) } });
+const write = (q: Exam, i: number, text: string) => ({ item_id: item(q, i), answer: { text } });
+
+async function handIn(s: TestUser, q: Exam, answers: unknown[]) {
+  const res = await call('POST', `/activities/${q.id}/submission`, {
+    body: { answers },
+    headers: { ...(await bearer(s)), 'Idempotency-Key': crypto.randomUUID() },
+  });
+  if (res.status !== 200) throw new Error(`handIn ${res.status} ${await res.text()}`);
+}
+
+async function settle(lc: LiveCourse, q: { id: string }) {
+  expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders, body: { force: true } })).status).toBe(200);
+  await drainAlarms(lc.stub);
+}
+
+/** Opens, lets each student hand in their answers (undefined = never hands in), closes. */
+async function sit(lc: LiveCourse, q: Exam, papers: (unknown[] | undefined)[]) {
+  await playQuestion(lc, q as unknown as Question);
+  for (const [i, answers] of papers.entries()) if (answers !== undefined) await handIn(lc.students[i] as TestUser, q, answers);
+  await settle(lc, q);
+}
+
+const preview = (lc: LiveCourse, q: Exam, i: number, change: unknown, override: string[] = [], headers = lc.staffHeaders) =>
+  call('POST', `/activities/${q.id}/items/${item(q, i)}/corrections:preview`, { body: { change, override_manual: override }, headers });
+
+const send = (
+  lc: LiveCourse,
+  q: Exam,
+  i: number,
+  body: Record<string, unknown>,
+  key = crypto.randomUUID(),
+  env_?: ReturnType<typeof testEnv>,
+) =>
+  call('POST', `/activities/${q.id}/items/${item(q, i)}/corrections`, {
+    body,
+    headers: { ...lc.staffHeaders, 'Idempotency-Key': key },
+    ...(env_ ? { env: env_ } : {}),
+  });
+
+/** Preview, then apply what was previewed. */
+async function correct(lc: LiveCourse, q: Exam, i: number, change: unknown, over: Record<string, unknown> = {}) {
+  const override = (over.override_manual as string[] | undefined) ?? [];
+  const p = await preview(lc, q, i, change, override);
+  if (p.status !== 200) throw new Error(`preview ${p.status} ${await p.text()}`);
+  const { digest } = await p.json<Preview>();
+  const res = await send(lc, q, i, { change, reason: 'answer key was wrong', digest, ...over });
+  if (res.status !== 200) throw new Error(`apply ${res.status} ${await res.text()}`);
+  return (await res.json<Applied>()).correction;
+}
+
+const totals = async (q: { id: string }) => {
+  const { results } = await env.UNICOU_DB.prepare(
+    `SELECT user_id, total_score, auto_score, manual_score, status FROM submissions WHERE activity_id = ? ORDER BY user_id`,
+  )
+    .bind(q.id)
+    .all<{ user_id: string; total_score: number; auto_score: number; manual_score: number | null; status: string }>();
+  return new Map(results.map((r) => [r.user_id, r]));
+};
+const totalOf = async (q: Exam, s: TestUser) => (await totals(q)).get(s.id)?.total_score;
+const responseOf = (q: Exam, s: TestUser, i: number) =>
+  env.UNICOU_DB.prepare(
+    `SELECT id, score, is_correct, graded_by, graded_at, grade_rev, rev FROM responses WHERE user_id = ? AND item_id = ?`,
+  )
+    .bind(s.id, item(q, i))
+    .first<{ id: string; score: number | null; is_correct: number | null; graded_by: string | null; grade_rev: number; rev: number }>();
+
+async function grade(lc: LiveCourse, q: Exam, s: TestUser, i: number, score: number | null) {
+  const r = await responseOf(q, s, i);
+  const res = await call('PATCH', `/responses/${r?.id}/grade`, { body: { score, rev: r?.grade_rev }, headers: lc.staffHeaders });
+  expect(res.status).toBe(200);
+}
+
+/** Everything a correction could touch. */
+async function snapshot() {
+  const tables = [
+    'activities',
+    'activity_items',
+    'item_options',
+    'submissions',
+    'responses',
+    'courses',
+    'audit_events',
+    'score_corrections',
+    'score_correction_changes',
+  ];
+  const out: Record<string, unknown> = {};
+  for (const t of tables) out[t] = (await env.UNICOU_DB.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()).results;
+  return out;
+}
+
+describe('preview', () => {
+  it('shows who changes and by how much, and writes nothing', async () => {
+    const lc = await liveCourse(3);
+    const [a, b, c] = lc.students as [TestUser, TestUser, TestUser];
+    const q = await createExam(lc, [SINGLE, TEXT]);
+    await sit(lc, q, [[choose(q, 0, 'A'), write(q, 1, 'Taipei')], [choose(q, 0, 'B'), write(q, 1, 'Tainan')], [write(q, 1, 'x')]]);
+    const before = await snapshot();
+    const res = await preview(lc, q, 0, { op: 'set_key', option_ids: opts(q, 0, 'B') });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    const p = await res.json<Preview>();
+    expect(p.counts).toMatchObject({ papers: 3, answered: 2, blank: 1, changed: 2, up: 1, down: 1, manual_kept: 0 });
+    expect(Object.fromEntries(p.students.map((s) => [s.user_id, [s.total_before, s.total_after]]))).toEqual({
+      [a.id]: [6, 2],
+      [b.id]: [0, 4],
+    });
+    expect(p.students.map((s) => s.user_id)).not.toContain(c.id);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('is refused unless the exam is closed, and for keys that do not fit the question', async () => {
+    const lc = await liveCourse(1);
+    const q = await createExam(lc, [SINGLE, MULTI, ESSAY]);
+    const change = { op: 'set_key', option_ids: opts(q, 0, 'B') };
+    expect(await errCode(await preview(lc, q, 0, change))).toBe('live.errNotClosed');
+    await playQuestion(lc, q as unknown as Question);
+    expect(await errCode(await preview(lc, q, 0, change))).toBe('exam.errKeyWhileOpen');
+    await settle(lc, q);
+    // One key for single choice unless another answer is being accepted.
+    expect((await preview(lc, q, 0, { op: 'set_key', option_ids: opts(q, 0, 'A', 'B') })).status).toBe(400);
+    expect((await preview(lc, q, 0, { op: 'set_key', option_ids: opts(q, 1, 'X') })).status).toBe(400);
+    expect((await preview(lc, q, 0, { op: 'set_key', correct_text: 'a' })).status).toBe(400);
+    expect(await errCode(await preview(lc, q, 1, { op: 'add_accepted', option_ids: opts(q, 1, 'Z') }))).toBe(
+      'exam.errCorrectionUnsupported',
+    );
+    // An essay graded by hand has no key to add to.
+    expect(await errCode(await preview(lc, q, 2, { op: 'add_accepted', correct_text: 'because' }))).toBe('exam.errCorrectionUnsupported');
+  });
+});
+
+describe('apply', () => {
+  it('rescores, records who and why with every before / after, and a resend changes nothing', async () => {
+    const lc = await liveCourse(3);
+    const [a, b, c] = lc.students as [TestUser, TestUser, TestUser];
+    const q = await createExam(lc, [SINGLE, TEXT]);
+    await sit(lc, q, [[choose(q, 0, 'A'), write(q, 1, 'Taipei')], [choose(q, 0, 'B'), write(q, 1, 'Tainan')], [write(q, 1, 'x')]]);
+    const rev = (await responseOf(q, a, 0))?.rev;
+    const change = { op: 'set_key', option_ids: opts(q, 0, 'B') };
+    const { digest } = await (await preview(lc, q, 0, change)).json<Preview>();
+    const key = crypto.randomUUID();
+    const body = { change, reason: 'B is right', digest };
+    const first = await send(lc, q, 0, body, key);
+    expect(first.status).toBe(200);
+    const { correction, replayed } = await first.json<Applied>();
+    expect(replayed).toBe(false);
+    expect(correction).toMatchObject({
+      item_no: 1,
+      op: 'set_key',
+      actor_id: lc.teacher.id,
+      reason: 'B is right',
+      key_before: { option_ids: opts(q, 0, 'A'), full_credit: false },
+      key_after: { option_ids: opts(q, 0, 'B'), full_credit: false },
+    });
+    expect(
+      Object.fromEntries(correction.changes.map((x) => [x.user_id, [x.item_before, x.item_after, x.total_before, x.total_after]])),
+    ).toEqual({ [a.id]: [4, 0, 6, 2], [b.id]: [0, 4, 0, 4] });
+    expect([await totalOf(q, a), await totalOf(q, b), await totalOf(q, c)]).toEqual([2, 4, 0]);
+    expect(await responseOf(q, a, 0)).toMatchObject({ score: 0, is_correct: 0, rev });
+    expect(await responseOf(q, b, 0)).toMatchObject({ score: 4, is_correct: 1 });
+    const view = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<Exam>();
+    expect(view.items[0]?.options.map((o) => o.is_correct)).toEqual([false, true, false]);
+
+    const after = await snapshot();
+    const again = await send(lc, q, 0, body, key);
+    expect(again.status).toBe(200);
+    expect(again.headers.get('Idempotent-Replayed')).toBe('true');
+    expect((await again.json<Applied>()).correction.id).toBe(correction.id);
+    expect(await snapshot()).toEqual(after);
+    // The same key for something else, and an old preview under a new key.
+    expect(await errCode(await send(lc, q, 0, { ...body, reason: 'other' }, key))).toBe('common.errIdempotencyMismatch');
+    expect(await errCode(await send(lc, q, 0, body))).toBe('exam.errCorrectionStale');
+    const same = await (await preview(lc, q, 0, change)).json<Preview>();
+    expect(same.no_change).toBe(true);
+    expect(await errCode(await send(lc, q, 0, { ...body, digest: same.digest }))).toBe('exam.errCorrectionNoChange');
+    expect(await snapshot()).toEqual(after);
+    const audits = await env.UNICOU_DB.prepare(`SELECT actor_id FROM audit_events WHERE action = 'exam.score_correction'`).all();
+    expect(audits.results).toEqual([{ actor_id: lc.teacher.id }]);
+  });
+
+  it('two sends at once apply once', async () => {
+    const lc = await liveCourse(2);
+    const [a] = lc.students as [TestUser];
+    const q = await createExam(lc, [SINGLE]);
+    await sit(lc, q, [[choose(q, 0, 'B')], [choose(q, 0, 'A')]]);
+    const change = { op: 'add_accepted', option_ids: opts(q, 0, 'B') };
+    const { digest } = await (await preview(lc, q, 0, change)).json<Preview>();
+    const key = crypto.randomUUID();
+    const results = await Promise.all([1, 2].map(() => send(lc, q, 0, { change, reason: 'both', digest }, key)));
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const rows = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM score_corrections WHERE activity_id = ?`).bind(q.id).first();
+    expect(rows).toEqual({ n: 1 });
+    expect(await totalOf(q, a)).toBe(4);
+  });
+
+  it('refuses a preview that a grade has overtaken', async () => {
+    const lc = await liveCourse(1);
+    const [a] = lc.students as [TestUser];
+    const q = await createExam(lc, [SINGLE, ESSAY]);
+    await sit(lc, q, [[choose(q, 0, 'B'), write(q, 1, 'because')]]);
+    const change = { op: 'full_credit' };
+    const { digest } = await (await preview(lc, q, 0, change)).json<Preview>();
+    await grade(lc, q, a, 1, 7);
+    expect(await errCode(await send(lc, q, 0, { change, reason: 'x', digest }))).toBe('exam.errCorrectionStale');
+    expect(await totalOf(q, a)).toBe(7);
+    await correct(lc, q, 0, change);
+    expect(await totalOf(q, a)).toBe(11);
+  });
+});
+
+describe('another accepted answer', () => {
+  it('single choice takes either option, also after the exam is opened again', async () => {
+    const lc = await liveCourse(3);
+    const [a, b, c] = lc.students as [TestUser, TestUser, TestUser];
+    const q = await createExam(lc, [SINGLE]);
+    await sit(lc, q, [[choose(q, 0, 'A')], [choose(q, 0, 'B')]]);
+    const done = await correct(lc, q, 0, { op: 'add_accepted', option_ids: opts(q, 0, 'B') });
+    expect(done.changes.map((x) => [x.user_id, x.total_after])).toEqual([[b.id, 4]]);
+    expect(await totalOf(q, a)).toBe(4);
+    // Opened again (the same run): the late student's answer is scored with both keys.
+    await playQuestion(lc, q as unknown as Question);
+    await handIn(c, q, [choose(q, 0, 'B')]);
+    await settle(lc, q);
+    expect([await totalOf(q, a), await totalOf(q, b), await totalOf(q, c)]).toEqual([4, 4, 4]);
+    expect(await responseOf(q, c, 0)).toMatchObject({ is_correct: 1, score: 4 });
+  });
+
+  it('text answers are added to the key', async () => {
+    const lc = await liveCourse(2);
+    const [a, b] = lc.students as [TestUser, TestUser];
+    const q = await createExam(lc, [TEXT]);
+    await sit(lc, q, [[write(q, 0, 'Taipei')], [write(q, 0, '台北')]]);
+    const done = await correct(lc, q, 0, { op: 'add_accepted', correct_text: '台北' });
+    expect(done.key_after).toEqual({ correct_text: 'Taipei\n台北', full_credit: false });
+    expect([await totalOf(q, a), await totalOf(q, b)]).toEqual([2, 2]);
+  });
+});
+
+describe('hand grades', () => {
+  it('stay unless the teacher names the answer', async () => {
+    const lc = await liveCourse(3);
+    const [a, b, c] = lc.students as [TestUser, TestUser, TestUser];
+    const q = await createExam(lc, [TEXT]);
+    await sit(lc, q, [[write(q, 0, '台北')], [write(q, 0, 'Taibei')], [write(q, 0, 'Kaohsiung')]]);
+    await grade(lc, q, a, 0, 1);
+    await grade(lc, q, b, 0, 1.5);
+    const change = { op: 'set_key', correct_text: 'Taipei\n台北\nTaibei' };
+    const p = await (await preview(lc, q, 0, change)).json<Preview>();
+    expect(p.counts).toMatchObject({ manual_kept: 2, manual_replaced: 0, changed: 0 });
+    expect(p.students.map((s) => [s.user_id, s.manual?.score, s.manual?.corrected])).toEqual(
+      expect.arrayContaining([
+        [a.id, 1, 2],
+        [b.id, 1.5, 2],
+      ]),
+    );
+    const aResponse = p.students.find((s) => s.user_id === a.id)?.manual?.response_id ?? '';
+    const done = await correct(lc, q, 0, change, { override_manual: [aResponse] });
+    expect(done.changes.map((x) => [x.user_id, x.item_before, x.item_after, x.replaced_manual])).toEqual([[a.id, 1, 2, 1]]);
+    expect(await responseOf(q, a, 0)).toMatchObject({ score: 2, graded_by: null, is_correct: 1 });
+    expect(await responseOf(q, b, 0)).toMatchObject({ score: 1.5, graded_by: lc.teacher.id });
+    expect([await totalOf(q, a), await totalOf(q, b), await totalOf(q, c)]).toEqual([2, 1.5, 0]);
+    // Only a hand-graded answer the preview listed can be replaced.
+    const cResponse = (await responseOf(q, c, 0))?.id ?? '';
+    const next = await (await preview(lc, q, 0, { op: 'full_credit' }, [cResponse])).json<Preview>();
+    expect(
+      (await send(lc, q, 0, { change: { op: 'full_credit' }, reason: 'x', digest: next.digest, override_manual: [cResponse] })).status,
+    ).toBe(400);
+  });
+});
+
+describe('full credit', () => {
+  it('gives every handed-in paper the points, blank ones too, and keeps doing so', async () => {
+    const lc = await liveCourse(4);
+    const [a, b, c, d] = lc.students as [TestUser, TestUser, TestUser, TestUser];
+    const q = await createExam(lc, [SINGLE, ESSAY]);
+    // d never hands in.
+    await sit(lc, q, [[choose(q, 0, 'A'), write(q, 1, 'long')], [choose(q, 0, 'B')], [write(q, 1, 'only the essay')]]);
+    await grade(lc, q, a, 1, 8);
+    await grade(lc, q, c, 1, 5);
+    const done = await correct(lc, q, 0, { op: 'full_credit' });
+    expect(Object.fromEntries(done.changes.map((x) => [x.user_id, [x.total_before, x.total_after]]))).toEqual({
+      [b.id]: [0, 4],
+      [c.id]: [5, 9],
+    });
+    expect([await totalOf(q, a), await totalOf(q, b), await totalOf(q, c), await totalOf(q, d)]).toEqual([12, 4, 9, undefined]);
+    // Right and wrong stay what they were.
+    expect(await responseOf(q, b, 0)).toMatchObject({ score: 4, is_correct: 0 });
+    // A later grade of another item recomputes the total with the credit still in it.
+    await grade(lc, q, c, 1, 6);
+    expect(await totalOf(q, c)).toBe(10);
+    // The score export's item column agrees with the total for the blank paper.
+    const job = await (
+      await call('POST', `/courses/${lc.cid}/exports`, {
+        body: { kind: 'exam_scores', params: { activity_id: q.id } },
+        headers: lc.staffHeaders,
+        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
+      })
+    ).json<{ id: string }>();
+    expect(await processExport(env, job.id, 1)).toBe('done');
+    const stored = await env.UNICOU_DB.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
+    const csv = (await (await env.UNICOU_R2_EXPORTS.get(stored?.r2_key ?? ''))?.text()) ?? '';
+    // 自動計分, 人工批改, 總分, 第 1 題, 第 2 題 — the blank paper (c) has the 4 points in its first-item column.
+    expect(csv).toContain(',4,6,10,4,6');
+    // Opened again: whatever d answers earns the points.
+    await playQuestion(lc, q as unknown as Question);
+    await handIn(d, q, [choose(q, 0, 'C')]);
+    await settle(lc, q);
+    expect([await totalOf(q, b), await totalOf(q, c), await totalOf(q, d)]).toEqual([4, 10, 4]);
+    // Giving the key again takes the credit back.
+    await correct(lc, q, 0, { op: 'set_key', option_ids: opts(q, 0, 'A') });
+    expect([await totalOf(q, a), await totalOf(q, b), await totalOf(q, c), await totalOf(q, d)]).toEqual([12, 0, 6, 0]);
+  });
+
+  it('on a drawn item only reaches the students who drew it', async () => {
+    const lc = await liveCourse(4);
+    const pool = (prompt: string) => ({ ...SINGLE, prompt, draw_group: 'p' });
+    const q = await createExam(lc, [pool('p1'), pool('p2')], { exam: { draw_groups: [{ key: 'p', pick: 1 }] } });
+    await playQuestion(lc, q as unknown as Question);
+    const drew = new Map<string, string>();
+    for (const s of lc.students) {
+      const paper = await (await call('GET', `/activities/${q.id}`, { headers: await bearer(s) })).json<Exam>();
+      drew.set(s.id, paper.items[0]?.id ?? '');
+      await handIn(s, q, []);
+    }
+    await settle(lc, q);
+    const done = await correct(lc, q, 0, { op: 'full_credit' });
+    const expected = lc.students.filter((s) => drew.get(s.id) === item(q, 0)).map((s) => s.id);
+    expect(done.changes.map((x) => x.user_id).sort()).toEqual(expected.sort());
+    for (const s of lc.students) expect(await totalOf(q, s)).toBe(drew.get(s.id) === item(q, 0) ? 4 : 0);
+  });
+});
+
+describe('hotspot and numeric keys', () => {
+  it('a region can be added or the regions replaced', async () => {
+    const lc = await liveCourse(2);
+    const [a, b] = lc.students as [TestUser, TestUser];
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    const media = await uploadFile(lc, lc.teacher, 'item_media', png, 'image/png', 'map.png');
+    const q = await createExam(lc, [
+      {
+        type: 'hotspot',
+        prompt: 'Where?',
+        points: 5,
+        media_file_id: media,
+        hotspot: { aspect: 1, tolerance: 0, regions: [{ shape: 'circle', x: 0.2, y: 0.2, r: 0.1 }] },
+      },
+    ]);
+    const tap = (x: number, y: number) => [{ item_id: item(q, 0), answer: { point: { x, y } } }];
+    await sit(lc, q, [tap(0.2, 0.2), tap(0.8, 0.8)]);
+    await correct(lc, q, 0, { op: 'add_accepted', hotspot: { regions: [{ shape: 'circle', x: 0.8, y: 0.8, r: 0.1 }] } });
+    expect([await totalOf(q, a), await totalOf(q, b)]).toEqual([5, 5]);
+    await correct(lc, q, 0, { op: 'set_key', hotspot: { regions: [{ shape: 'rect', x: 0.7, y: 0.7, w: 0.2, h: 0.2 }] } });
+    expect([await totalOf(q, a), await totalOf(q, b)]).toEqual([0, 5]);
+  });
+
+  it('a formula can be fixed; each answer is judged with the values its student had', async () => {
+    const lc = await liveCourse(2);
+    const [a, b] = lc.students as [TestUser, TestUser];
+    const variables = [{ name: 'm', min: 2, max: 900, step: 1, decimals: 0 }];
+    const q = await createExam(lc, [
+      {
+        type: 'numeric',
+        prompt: 'Twice {{m}}?',
+        points: 3,
+        numeric: { variables, formula: 'm * 3', tolerance: { mode: 'abs', value: 0 } },
+      },
+    ]);
+    await playQuestion(lc, q as unknown as Question);
+    const mine = async (s: TestUser) => {
+      const res = await call('GET', `/activities/${q.id}`, {
+        headers: { ...(await bearer(s)), 'X-UniCou-Item-Types': 'hotspot,numeric' },
+      });
+      return Number(/Twice (\d+)/.exec((await res.json<Exam>()).items[0]?.prompt ?? '')?.[1]);
+    };
+    await handIn(a, q, [{ item_id: item(q, 0), answer: { number: (await mine(a)) * 2 } }]);
+    await handIn(b, q, [{ item_id: item(q, 0), answer: { number: (await mine(b)) * 3 } }]);
+    await settle(lc, q);
+    const tolerance = { mode: 'abs', value: 0 };
+    expect((await preview(lc, q, 0, { op: 'set_key', numeric: { formula: 'z * 2', tolerance } })).status).toBe(400);
+    expect(await errCode(await preview(lc, q, 0, { op: 'add_accepted', numeric: { formula: 'm * 2', tolerance } }))).toBe(
+      'exam.errCorrectionUnsupported',
+    );
+    await correct(lc, q, 0, { op: 'set_key', numeric: { formula: 'm * 2', tolerance } });
+    expect([await totalOf(q, a), await totalOf(q, b)]).toEqual([3, 0]);
+  });
+});
+
+describe('a frozen roster', () => {
+  it('needs an explicit yes, and the record says so', async () => {
+    const lc = await liveCourse(1);
+    const [a] = lc.students as [TestUser];
+    const q = await createExam(lc, [SINGLE]);
+    await sit(lc, q, [[choose(q, 0, 'B')]]);
+    const change = { op: 'full_credit' };
+    const early = await (await preview(lc, q, 0, change)).json<Preview>();
+    expect((await call('POST', `/courses/${lc.cid}/roster-freeze`, { headers: lc.staffHeaders })).status).toBe(200);
+    // Frozen since the preview.
+    expect(await errCode(await send(lc, q, 0, { change, reason: 'x', digest: early.digest }))).toBe('exam.errCorrectionStale');
+    const p = await (await preview(lc, q, 0, change)).json<Preview>();
+    expect(p.roster_frozen).toBe(true);
+    expect(await errCode(await send(lc, q, 0, { change, reason: 'x', digest: p.digest }))).toBe('exam.errCorrectionRosterFrozen');
+    expect(await totalOf(q, a)).toBe(0);
+    const done = await correct(lc, q, 0, change, { acknowledge_frozen: true });
+    expect(done.roster_frozen).toBe(true);
+    expect(await totalOf(q, a)).toBe(4);
+  });
+});
+
+describe('who sees it', () => {
+  it('students cannot correct; each sees only their own change, and only once revealed', async () => {
+    const lc = await liveCourse(2);
+    const [a, b] = lc.students as [TestUser, TestUser];
+    const q = await createExam(lc, [SINGLE]);
+    await sit(lc, q, [[choose(q, 0, 'B')], [choose(q, 0, 'C')]]);
+    const change = { op: 'set_key', option_ids: opts(q, 0, 'B') };
+    expect((await preview(lc, q, 0, change, [], await bearer(a))).status).toBe(403);
+    const denied = await call('POST', `/activities/${q.id}/items/${item(q, 0)}/corrections`, {
+      body: { change, reason: 'x', digest: 'x' },
+      headers: { ...(await bearer(a)), 'Idempotency-Key': crypto.randomUUID() },
+    });
+    expect(denied.status).toBe(403);
+    const outsider = await createUser();
+    expect((await preview(lc, q, 0, change, [], await bearer(outsider))).status).toBe(404);
+    await correct(lc, q, 0, change);
+    const mine = async (s: TestUser) => (await call('GET', `/activities/${q.id}/corrections`, { headers: await bearer(s) })).json();
+    expect(await mine(a)).toEqual({ results: [] });
+    expect((await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders })).status).toBe(200);
+    const seen = (await mine(a)) as { results: Record<string, unknown>[] };
+    expect(seen.results).toEqual([
+      {
+        id: expect.any(String) as unknown,
+        item_id: item(q, 0),
+        item_no: 1,
+        op: 'set_key',
+        reason: 'answer key was wrong',
+        created_at: expect.any(Number) as unknown,
+        item_before: 0,
+        item_after: 4,
+        total_before: 0,
+        total_after: 4,
+      },
+    ]);
+    // b's score did not move: nothing to show.
+    expect(await mine(b)).toEqual({ results: [] });
+    // A TA reads and applies like the teacher.
+    const ta = await createUser({ role: 'ta' });
+    await addMember(lc.cid, ta, 'ta');
+    const all = await (
+      await call('GET', `/activities/${q.id}/corrections`, { headers: await bearer(ta) })
+    ).json<{
+      results: Correction[];
+    }>();
+    expect(all.results[0]?.changes.map((x) => x.user_id)).toEqual([a.id]);
+    // It is in their own data export.
+    const data = await (await call('POST', '/me/data-export', { headers: await bearer(a) })).json<{ score_corrections?: unknown[] }>();
+    expect(data.score_corrections).toHaveLength(1);
+  });
+
+  it('tells only the students whose score changed, if they want it and can see the score', async () => {
+    const lc = await liveCourse(3);
+    const [a, b, c] = lc.students as [TestUser, TestUser, TestUser];
+    const q = await createExam(lc, [SINGLE]);
+    await sit(lc, q, [[choose(q, 0, 'B')], [choose(q, 0, 'B')], [choose(q, 0, 'A')]]);
+    const run = async (change: unknown) => {
+      const queue = fakeQueue();
+      const { digest } = await (await preview(lc, q, 0, change)).json<Preview>();
+      const key = crypto.randomUUID();
+      const body = { change, reason: 'x', digest };
+      const withPush = testEnv({ UNICOU_PUSH_QUEUE: queue.queue, FCM_SERVICE_ACCOUNT: FCM });
+      expect((await send(lc, q, 0, body, key, withPush)).status).toBe(200);
+      // A resend does not tell anyone again.
+      expect((await send(lc, q, 0, body, key, withPush)).status).toBe(200);
+      return queue.sent as { event: string; user_id: string; course_id: string; ref_id: string }[];
+    };
+    // Not revealed yet: students cannot see the score, so nobody is told.
+    expect(await run({ op: 'add_accepted', option_ids: opts(q, 0, 'B') })).toEqual([]);
+    expect((await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders })).status).toBe(200);
+    const off = await call('PATCH', '/me', { body: { notify_prefs: { score_change: false } }, headers: await bearer(b) });
+    expect(off.status).toBe(200);
+    const sent = await run({ op: 'set_key', option_ids: opts(q, 0, 'A') });
+    expect(sent.map((m) => [m.event, m.user_id, m.ref_id])).toEqual([['regrade', a.id, q.id]]);
+    expect(JSON.stringify(sent)).not.toContain('score');
+    expect([b.id, c.id]).not.toContain(sent[0]?.user_id);
+  });
+});
+
+/**
+ * Replay (P1-24 驗收): three past papers — multiple accepted answers, per-option partial credit, 送分 with hand grades —
+ * corrected after the fact must end exactly where the same answers would have landed with the right key from the start,
+ * and the totals must equal what the stored item scores add up to.
+ */
+describe('replay: a corrected paper equals one marked right the first time', () => {
+  const single = (...correctLabels: string[]) => ({
+    ...SINGLE,
+    options: ['A', 'B', 'C'].map((label) => ({ label, is_correct: correctLabels.includes(label) })),
+  });
+  const multi = (...correctLabels: string[]) => ({
+    ...MULTI,
+    options: ['X', 'Y', 'Z'].map((label) => ({ label, is_correct: correctLabels.includes(label) })),
+  });
+  const text = (key: string) => ({ ...TEXT, correct_text: key });
+
+  const cases = [
+    {
+      name: 'an accepted answer added to a text item',
+      items: [single('A'), text('Taipei')],
+      right: [single('A'), text('Taipei\n台北')],
+      rule: 'all_or_nothing',
+      corrections: [{ i: 1, change: { op: 'add_accepted', correct_text: '台北' } }],
+    },
+    {
+      name: 'multiple choice with partial credit',
+      items: [multi('X', 'Y'), single('A')],
+      right: [multi('X', 'Z'), single('C')],
+      rule: 'per_option',
+      corrections: [
+        { i: 0, change: { op: 'set_key', labels: ['X', 'Z'] } },
+        { i: 1, change: { op: 'set_key', labels: ['C'] } },
+      ],
+    },
+    {
+      name: 'a key changed twice',
+      items: [multi('X'), text('1')],
+      right: [multi('Y', 'Z'), text('2\n台北')],
+      rule: 'per_option',
+      corrections: [
+        { i: 0, change: { op: 'set_key', labels: ['Z'] } },
+        { i: 1, change: { op: 'set_key', correct_text: '2' } },
+        { i: 0, change: { op: 'set_key', labels: ['Y', 'Z'] } },
+        { i: 1, change: { op: 'add_accepted', correct_text: '台北' } },
+      ],
+    },
+  ];
+
+  it.each(cases)('$name', async ({ items, right, rule, corrections }) => {
+    const lc = await liveCourse(5);
+    const exam = { multi_scoring: rule };
+    const papers = (q: Exam) =>
+      [
+        ['A', ['X', 'Y'], 'Taipei'],
+        ['B', ['X', 'Z'], '台北'],
+        ['C', ['Y', 'Z'], '2'],
+        ['A', ['X'], '1'],
+        ['C', ['X', 'Y', 'Z'], 'none'],
+      ].map(([one, many, written]) =>
+        q.items.map((it, i) =>
+          it.type === 'single'
+            ? choose(q, i, one as string)
+            : it.type === 'multi'
+              ? choose(q, i, ...(many as string[]))
+              : write(q, i, written as string),
+        ),
+      );
+    const old = await createExam(lc, items, { exam });
+    await sit(lc, old, papers(old));
+    const reference = await createExam(lc, right, { exam });
+    await sit(lc, reference, papers(reference));
+    for (const { i, change } of corrections) {
+      const { labels, ...rest } = change as { op: string; labels?: string[] };
+      await correct(lc, old, i, labels === undefined ? rest : { ...rest, option_ids: opts(old, i, ...labels) });
+    }
+    const scores = async (q: Exam) => [...(await totals(q))].map(([user, s]) => [user, s.total_score, s.status]);
+    expect(await scores(old)).toEqual(await scores(reference));
+    // Zero difference between each total, the item scores under it, and the last correction's record of it.
+    const { results } = await env.UNICOU_DB.prepare(
+      `SELECT s.total_score, ROUND(COALESCE(SUM(r.score), 0), 2) AS summed FROM submissions s
+       LEFT JOIN responses r ON r.submission_id = s.id WHERE s.activity_id = ? GROUP BY s.id`,
+    )
+      .bind(old.id)
+      .all<{ total_score: number; summed: number }>();
+    for (const r of results) expect(r.total_score).toBe(r.summed);
+    const stats = async (q: Exam) =>
+      (await (await call('GET', `/activities/${q.id}/exam-stats`, { headers: lc.staffHeaders })).json<{ average: number }>()).average;
+    expect(await stats(old)).toBe(await stats(reference));
+  });
+});

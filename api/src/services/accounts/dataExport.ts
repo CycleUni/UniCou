@@ -40,6 +40,7 @@ import {
   userSchoolIdentities,
   users,
 } from '../../db';
+import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -357,6 +358,26 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     .where(and(eq(reviewStates.userId, userId), exportable, eq(activities.revealed, true)))
     .orderBy(asc(reviewStates.reviewedAt));
 
+  // Corrections of their own exam scores (§22.58), under the same condition as the score itself.
+  const corrections = await db
+    .select({
+      course_id: activities.courseId,
+      activity_id: activities.id,
+      activity_title: activities.title,
+      item_id: scoreCorrections.itemId,
+      reason: scoreCorrections.reason,
+      corrected_at: scoreCorrections.createdAt,
+      item_before: scoreCorrectionChanges.itemBefore,
+      item_after: scoreCorrectionChanges.itemAfter,
+      total_before: scoreCorrectionChanges.totalBefore,
+      total_after: scoreCorrectionChanges.totalAfter,
+    })
+    .from(scoreCorrectionChanges)
+    .innerJoin(scoreCorrections, eq(scoreCorrections.id, scoreCorrectionChanges.correctionId))
+    .innerJoin(activities, and(eq(activities.id, scoreCorrections.activityId), eq(activities.runNo, scoreCorrections.runNo)))
+    .where(and(eq(scoreCorrectionChanges.userId, userId), exportable, eq(activities.revealed, true)))
+    .orderBy(asc(scoreCorrections.createdAt));
+
   // The weighted grade is computed, not stored: only for courses that show it to this student.
   const shown = await db
     .select({ course_id: gradeSchemes.courseId })
@@ -424,6 +445,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     attendance,
     submissions: papers.map(({ revealed, total_score, ...p }) => ({ ...p, ...(revealed ? { total_score } : {}) })),
     answers,
+    score_corrections: corrections,
     assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, ...h }) => ({
       ...h,
       max_score,

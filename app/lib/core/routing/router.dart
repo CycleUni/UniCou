@@ -39,6 +39,7 @@ import '../../features/exam/exam_monitor_page.dart';
 import '../../features/exam/exam_page.dart';
 import '../../features/exam/exam_stats_page.dart';
 import '../../features/exam/exam_windows.dart';
+import '../../features/exam/score_correction_page.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
 import '../../features/grades/gradebook_page.dart';
@@ -258,6 +259,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'exam-stats',
                                             builder: (_, state) => ExamStatsPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                          // 成績更正 (SDD §22.58, staff).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'corrections',
+                                            builder: (_, state) => ScoreCorrectionPage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                             ),

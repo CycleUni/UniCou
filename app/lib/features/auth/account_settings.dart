@@ -149,6 +149,7 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
     String label(String key) => switch (key) {
       'announcement' => l10n.notifyAnnouncement,
       'exam_makeup' => l10n.notifyExamMakeup,
+      'score_change' => l10n.notifyScoreChange,
       'teacher_application' => l10n.notifyTeacherApplication,
       _ => l10n.notifyActivityOpen,
     };

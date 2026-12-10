@@ -8,12 +8,14 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
-import { requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { getCourse, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { AppError } from '../lib/errors';
 import { bulkGradesBody, gradeBody, textKeyBody } from '../schemas/activities';
 import { uuid } from '../schemas/common';
+import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
 import { monitorEventsBody } from '../schemas/monitor';
 import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
 import { APP_HEADER } from '../services/exams/appVersion';
@@ -22,6 +24,7 @@ import { getActivityRow } from '../services/activities/activities';
 import { activityCourseId } from '../services/courses/membership';
 import { setTextKey } from '../services/exams/answerKey';
 import { answerPatterns } from '../services/exams/answerPatterns';
+import { applyCorrection, listCorrections, myCorrections, previewCorrection } from '../services/exams/corrections';
 import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/grading';
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
@@ -35,6 +38,7 @@ const examStatsCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`
 const itemAnalysisCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`item-analysis/${c.req.param('aid') ?? ''}`)(c, next);
 const byActivity = requireCourseRole(STAFF, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const asStudent = requireCourseRole(['student'], (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+const asMember = requireCourseRole(MEMBER, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 
 async function activityRow(c: Context<AppEnv>) {
   const r = await getActivityRow(c.env, c.req.param('aid') ?? '');
@@ -67,6 +71,49 @@ export const examActivityRoutes = new Hono<AppEnv>()
       return c.json(await setTextKey(c.env, p.aid, p.iid, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
     },
   )
+  // SDD §22.58: retroactive corrections. Like grading, allowed on an archived course. The preview writes nothing.
+  .post(
+    '/:aid/items/:iid/corrections:preview',
+    requireAuth(),
+    validate('param', itemParam),
+    byActivity,
+    platformRateLimit('grade', '120/min'),
+    validate('json', correctionPreviewBody),
+    async (c) => {
+      const p = c.req.valid('param');
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await previewCorrection(c.env, p.aid, p.iid, c.req.valid('json')));
+    },
+  )
+  .post(
+    '/:aid/items/:iid/corrections',
+    requireAuth(),
+    validate('param', itemParam),
+    byActivity,
+    platformRateLimit('grade', '120/min'),
+    requireIdempotencyKey(),
+    validate('json', correctionApplyBody),
+    async (c) => {
+      const p = c.req.valid('param');
+      const res = await applyCorrection(
+        c.env,
+        p.aid,
+        p.iid,
+        c.req.valid('json'),
+        c.get('idemKey') ?? '',
+        getAuth(c).userId,
+        requestMeta(c),
+      );
+      if (res.replayed) c.header(REPLAYED_HEADER, 'true');
+      return c.json(res);
+    },
+  )
+  // Staff get the whole history; a student only their own scores' changes.
+  .get('/:aid/corrections', requireAuth(), validate('param', aidParam), asMember, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const aid = c.req.valid('param').aid;
+    return c.json(getCourse(c).role === 'student' ? await myCorrections(c.env, aid, getAuth(c).userId) : await listCorrections(c.env, aid));
+  })
   // T-EXAM-06. Staff view shared per course and stats_rev; the activity id is part of the cache route id.
   .get('/:aid/exam-stats', requireAuth(), validate('param', aidParam), byActivity, examStatsCache, async (c) =>
     c.json(await examStats(c.env, c.req.valid('param').aid)),

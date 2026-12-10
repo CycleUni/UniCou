@@ -36,6 +36,7 @@ export async function scheduleActivity(
     promptOptional: r.kind === 'quick',
     exam: r.kind === 'exam',
     anonymous: r.anonymous === 1,
+    stored: true,
   });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   const res = await createDb(env.UNICOU_DB)
