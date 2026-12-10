@@ -2,10 +2,12 @@
  * Misconception tags on answer options (SDD §22.41.1): written by staff, carried by every copy, counted in item
  * analysis, and never part of anything a student or a public-play guest receives.
  */
-import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
+import { createExecutionContext, createMessageBatch, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
-import { call, API, testEnv } from '../helpers/app';
+import worker from '../../src/index';
+import { call, API, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createCourse } from '../helpers/fixtures';
 import { turnstile } from '../helpers/outbound';
 import {
@@ -341,5 +343,31 @@ describe('misconception tags', () => {
     expect(all).not.toContain('ZZ-');
     expect(all).not.toContain('misconception');
     socket?.ws.close();
+  });
+
+  it('are not written into the exported results', async () => {
+    const lc = await liveCourse(1);
+    const q = await createQuestion(lc, {}, tagged);
+    await playQuestion(lc, q);
+    const s = lc.students[0];
+    if (!s) throw new Error('no student');
+    expect((await answer(s, q, { options: [opt(q, 'A')] })).status).toBe(200);
+    await close(lc, q);
+    const made = await call('POST', `/courses/${lc.cid}/exports`, {
+      headers: lc.staffHeaders,
+      body: { kind: 'activity_result', format: 'csv', params: { activity_id: q.id } },
+      env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
+    });
+    expect(made.status).toBe(202);
+    const { id } = await made.json<{ id: string }>();
+    const batch = createMessageBatch('unicou-export', [
+      { id: crypto.randomUUID(), timestamp: new Date(), attempts: 1, body: { type: 'export', job_id: id } },
+    ]);
+    await worker.queue(batch, env, createExecutionContext());
+    const file = await call('GET', `/exports/${id}/download`, { headers: lc.staffHeaders });
+    expect(file.status).toBe(200);
+    const text = await file.text();
+    expect(text).toContain('1 + 1 = ?');
+    expect(text).not.toContain('ZZ-');
   });
 });
