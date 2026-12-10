@@ -11,6 +11,8 @@ class ItemAnalysis {
     this.minRespondents = 10,
     this.minForDiscrimination = 20,
     this.minItems = 4,
+    this.misconceptionStatus = MisconceptionStatus.none,
+    this.misconceptions = const [],
   });
 
   factory ItemAnalysis.fromJson(Map<String, dynamic> j) {
@@ -22,6 +24,12 @@ class ItemAnalysis {
       minForDiscrimination: _int(t['min_respondents_discrimination'], 20),
       minItems: _int(t['min_items_discrimination'], 4),
       items: [for (var i = 0; i < items.length; i++) AnalysedItem.fromJson(items[i], i + 1)],
+      misconceptionStatus: switch (j['misconception_status']) {
+        'ok' => MisconceptionStatus.ok,
+        'insufficient_data' => MisconceptionStatus.insufficientData,
+        _ => MisconceptionStatus.none,
+      },
+      misconceptions: [for (final m in _list(j['misconceptions'])) Misconception.fromJson(m)],
     );
   }
 
@@ -32,6 +40,11 @@ class ItemAnalysis {
 
   /// In the activity's question order.
   final List<AnalysedItem> items;
+
+  final MisconceptionStatus misconceptionStatus;
+
+  /// Most common first (SDD §22.41.1).
+  final List<Misconception> misconceptions;
 
   /// Questions with something to check first (most serious first), then the rest in their own order.
   List<AnalysedItem> get byPriority {
@@ -74,6 +87,36 @@ enum OptionFlag {
 }
 
 enum ItemStatus { ok, insufficientData, notScored }
+
+/// `none`: no wrong option is tagged.
+enum MisconceptionStatus { none, insufficientData, ok }
+
+/// One tagged misunderstanding: how many chose an answer carrying it, out of those asked.
+class Misconception {
+  const Misconception({
+    required this.label,
+    required this.count,
+    required this.respondentCount,
+    required this.share,
+    this.itemIds = const [],
+  });
+
+  factory Misconception.fromJson(Map<String, dynamic> j) => Misconception(
+    label: j['label'] as String? ?? '',
+    count: _int(j['count']),
+    respondentCount: _int(j['respondent_count']),
+    share: (j['share'] as num?)?.toDouble() ?? 0,
+    itemIds: [for (final i in _list(j['items'])) i['item_id'] as String],
+  );
+
+  final String label;
+  final int count;
+  final int respondentCount;
+  final double share;
+
+  /// Questions where someone chose it, most often first.
+  final List<String> itemIds;
+}
 
 class AnalysedItem {
   const AnalysedItem({
@@ -157,6 +200,7 @@ class AnalysedOption {
     this.upperShare,
     this.lowerShare,
     this.flags = const [],
+    this.misconception,
   });
 
   factory AnalysedOption.fromJson(Map<String, dynamic> j) {
@@ -169,6 +213,7 @@ class AnalysedOption {
       share: (j['share'] as num?)?.toDouble(),
       upperShare: (j['upper_share'] as num?)?.toDouble(),
       lowerShare: (j['lower_share'] as num?)?.toDouble(),
+      misconception: j['misconception'] as String?,
       flags: [
         for (final f in OptionFlag.values)
           if (wire.contains(f.wire)) f,
@@ -184,6 +229,7 @@ class AnalysedOption {
   final double? upperShare;
   final double? lowerShare;
   final List<OptionFlag> flags;
+  final String? misconception;
 }
 
 int _int(Object? v, [int fallback = 0]) => (v as num?)?.toInt() ?? fallback;

@@ -26,11 +26,24 @@ import 'activity_models.dart';
 import 'image_upload_field.dart';
 
 class _OptionEdit {
-  _OptionEdit(String label, this.correct, [this.mediaFileId]) : text = TextEditingController(text: label);
+  _OptionEdit(String label, this.correct, [this.mediaFileId, String? misconception])
+    : text = TextEditingController(text: label),
+      misconception = TextEditingController(text: misconception ?? '');
   final TextEditingController text;
+
+  /// SDD §22.41.1: the misunderstanding a wrong option stands for.
+  final TextEditingController misconception;
   bool correct;
   String? mediaFileId;
+
+  void dispose() {
+    text.dispose();
+    misconception.dispose();
+  }
 }
+
+/// Longest misconception tag (POLICY.MISCONCEPTION_MAX_CHARS).
+const misconceptionMaxChars = 60;
 
 /// One item being edited (a question has one, a set 1…100).
 class _ItemEdit {
@@ -47,12 +60,16 @@ class _ItemEdit {
       drawGroup = item?.drawGroup,
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
-          : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId)];
+          : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId, o.misconception)],
+      showMisconceptions = item?.options.any((o) => o.misconception != null) ?? false;
 
   String type;
   final TextEditingController prompt;
   final List<_OptionEdit> options;
   bool requireImage;
+
+  /// The tag fields are folded away until asked for (open from the start when something is tagged).
+  bool showMisconceptions;
 
   /// T-QST-13: single choice offers "Other" with a free answer.
   bool allowOther;
@@ -85,7 +102,15 @@ class _ItemEdit {
     allowOther: !exam && type == 'single' && allowOther,
     mediaFileId: mediaFileId,
     options: type == 'single' || type == 'multi'
-        ? [for (final o in options) ActivityOption(label: o.text.text.trim(), isCorrect: o.correct, mediaFileId: o.mediaFileId)]
+        ? [
+            for (final o in options)
+              ActivityOption(
+                label: o.text.text.trim(),
+                isCorrect: o.correct,
+                mediaFileId: o.mediaFileId,
+                misconception: o.misconception.text.trim().isEmpty ? null : o.misconception.text.trim(),
+              ),
+          ]
         : const [],
   );
 
@@ -94,7 +119,7 @@ class _ItemEdit {
     points.dispose();
     correctText.dispose();
     for (final o in options) {
-      o.text.dispose();
+      o.dispose();
     }
   }
 }
@@ -212,7 +237,12 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   /// Every text the form edits; the guard below rebuilds on any of them.
   Listenable get _edits => Listenable.merge([
     _title,
-    for (final i in _items) ...[i.prompt, i.points, i.correctText, for (final o in i.options) o.text],
+    for (final i in _items) ...[
+      i.prompt,
+      i.points,
+      i.correctText,
+      for (final o in i.options) ...[o.text, o.misconception],
+    ],
     ..._groupTitles.values,
   ]);
 
@@ -474,7 +504,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
           const SizedBox(height: 16),
           Text(item.type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
-          for (var i = 0; i < item.options.length; i++)
+          for (var i = 0; i < item.options.length; i++) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
@@ -511,12 +541,26 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   UIconButton(
                     key: ValueKey(_k(index, 'opt-del-$i')),
                     tooltip: l10n.delete,
-                    onPressed: editable && item.options.length > 2 ? () => setState(() => item.options.removeAt(i).text.dispose()) : null,
+                    onPressed: editable && item.options.length > 2 ? () => setState(() => item.options.removeAt(i).dispose()) : null,
                     icon: AppIcons.x,
                   ),
                 ],
               ),
             ),
+            if (item.showMisconceptions && !item.options[i].correct)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 48, bottom: 8),
+                child: UTextField(
+                  key: ValueKey(_k(index, 'opt-misconception-$i')),
+                  controller: item.options[i].misconception,
+                  enabled: editable,
+                  maxLength: misconceptionMaxChars,
+                  label: l10n.actMisconceptionLabel(optionLetter(i)),
+                  error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.options.$i.misconception'),
+                  dense: true,
+                ),
+              ),
+          ],
           if (optionsError != null)
             Text(
               optionsError,
@@ -531,6 +575,15 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               icon: AppIcons.plus,
               label: Text(l10n.actAddOption),
             ),
+          ),
+          USwitchRow(
+            key: ValueKey(_k(index, 'act-misconceptions')),
+            padding: EdgeInsets.zero,
+            title: Text(l10n.actMisconceptionToggle),
+            subtitle: Text(l10n.actMisconceptionHint),
+            value: item.showMisconceptions,
+            // Folding them away keeps what was typed.
+            onChanged: (v) => setState(() => item.showMisconceptions = v),
           ),
           if (item.type == 'single' && !_isExam)
             USwitchRow(

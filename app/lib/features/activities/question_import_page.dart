@@ -164,6 +164,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     'other' => l10n.qimpFieldOther,
     'folder' => l10n.qimpFieldFolder,
     'tags' => l10n.qimpFieldTags,
+    'misconception' => l10n.qimpFieldMisconception,
     _ => field,
   };
 
@@ -175,6 +176,10 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       for (var i = 0; i < q.options.length; i++)
         if (q.options[i].isCorrect) '${optionLetter(i)}（${q.options[i].label}）',
     ];
+    final misconceptions = [
+      for (var i = 0; i < q.options.length; i++)
+        if (q.options[i].misconception != null) '${optionLetter(i)}（${q.options[i].misconception}）',
+    ];
     final details = [
       if (q.type != null) actTypeLabel(l10n, q.type!),
       if (q.options.isNotEmpty) q.options.map((o) => o.label).join(' / '),
@@ -182,6 +187,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       if (q.allowOther) l10n.actAllowOther,
       if (q.folder != null) q.folder!,
       if (q.tags.isNotEmpty) q.tags.map((t) => '#$t').join(' '),
+      if (misconceptions.isNotEmpty) l10n.qimpMisconceptions(misconceptions.join(', ')),
     ].join(' · ');
     final row = URow(
       key: ValueKey('qimp-row-${q.row}'),

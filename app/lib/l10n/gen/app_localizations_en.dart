@@ -5267,7 +5267,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpIntro =>
-      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
+      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated), and optionally misconception1, misconception2… (for the option with the same number; only teachers see them). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
 
   @override
   String qimpLimits(int max) {
@@ -7349,4 +7349,65 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get claimSignOut => 'Sign out and use my school address';
+
+  @override
+  String get actMisconceptionToggle => 'Tag the misconception behind wrong options (optional)';
+
+  @override
+  String get actMisconceptionHint =>
+      'Note what a student choosing this answer has probably misunderstood; the question check-up counts it. Only teachers and TAs see this.';
+
+  @override
+  String actMisconceptionLabel(String letter) {
+    return 'Misconception behind option $letter';
+  }
+
+  @override
+  String qimpMisconceptions(String list) {
+    return 'Misconceptions: $list';
+  }
+
+  @override
+  String get qimpFieldMisconception => 'Misconception';
+
+  @override
+  String get misconTitle => 'Most common misconceptions';
+
+  @override
+  String misconShare(int n, String rate, int total) {
+    return '$n of $total ($rate) chose an answer showing it';
+  }
+
+  @override
+  String misconWhere(String list) {
+    return 'Seen in $list';
+  }
+
+  @override
+  String misconTooFew(int min) {
+    return 'Misconceptions are tagged, but fewer than $min people answered, so they are not counted yet.';
+  }
+
+  @override
+  String get misconNobody => 'Nobody chose an answer tagged with a misconception.';
+
+  @override
+  String itemOptionMisconception(String label) {
+    return 'Misconception: $label';
+  }
+
+  @override
+  String get v_activities_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_activities_validation_misconceptionInvalid => 'A misconception cannot contain line breaks or control characters';
+
+  @override
+  String get v_qimport_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_qimport_validation_misconceptionInvalid => 'A misconception cannot contain line breaks or control characters';
+
+  @override
+  String get v_qimport_validation_misconceptionNoOption => 'A misconception is filled in but its option is blank';
 }

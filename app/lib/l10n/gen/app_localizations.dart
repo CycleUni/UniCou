@@ -9617,7 +9617,7 @@ abstract class AppLocalizations {
   /// No description provided for @qimpIntro.
   ///
   /// In zh, this message translates to:
-  /// **'每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。'**
+  /// **'每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔），以及選填的迷思1、迷思2…（對應同編號的選項，只有老師看得到）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。'**
   String get qimpIntro;
 
   /// No description provided for @qimpLimits.
@@ -13267,6 +13267,102 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'登出，改用學校信箱登入'**
   String get claimSignOut;
+
+  /// No description provided for @actMisconceptionToggle.
+  ///
+  /// In zh, this message translates to:
+  /// **'標記錯誤選項的迷思概念（選填）'**
+  String get actMisconceptionToggle;
+
+  /// No description provided for @actMisconceptionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'寫下選這個答案的學生可能誤會了什麼，題目健檢會統計。只有老師和助教看得到。'**
+  String get actMisconceptionHint;
+
+  /// No description provided for @actMisconceptionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項 {letter} 的迷思概念'**
+  String actMisconceptionLabel(String letter);
+
+  /// No description provided for @qimpMisconceptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念：{list}'**
+  String qimpMisconceptions(String list);
+
+  /// No description provided for @qimpFieldMisconception.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念'**
+  String get qimpFieldMisconception;
+
+  /// No description provided for @misconTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班最常見的迷思概念'**
+  String get misconTitle;
+
+  /// No description provided for @misconShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人（{rate}）選了這類答案，共 {total} 人作答'**
+  String misconShare(int n, String rate, int total);
+
+  /// No description provided for @misconWhere.
+  ///
+  /// In zh, this message translates to:
+  /// **'出現在{list}'**
+  String misconWhere(String list);
+
+  /// No description provided for @misconTooFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'已標記迷思概念，但作答不到 {min} 人，暫不統計。'**
+  String misconTooFew(int min);
+
+  /// No description provided for @misconNobody.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有人選到標了迷思概念的答案。'**
+  String get misconNobody;
+
+  /// No description provided for @itemOptionMisconception.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念：{label}'**
+  String itemOptionMisconception(String label);
+
+  /// No description provided for @v_activities_validation_misconceptionTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念最多 60 個字'**
+  String get v_activities_validation_misconceptionTooLong;
+
+  /// No description provided for @v_activities_validation_misconceptionInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念不能包含換行或控制字元'**
+  String get v_activities_validation_misconceptionInvalid;
+
+  /// No description provided for @v_qimport_validation_misconceptionTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念最多 60 個字'**
+  String get v_qimport_validation_misconceptionTooLong;
+
+  /// No description provided for @v_qimport_validation_misconceptionInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念不能包含換行或控制字元'**
+  String get v_qimport_validation_misconceptionInvalid;
+
+  /// No description provided for @v_qimport_validation_misconceptionNoOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'填了迷思概念，但對應的選項是空白'**
+  String get v_qimport_validation_misconceptionNoOption;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
