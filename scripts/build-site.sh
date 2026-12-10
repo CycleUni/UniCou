@@ -2,6 +2,7 @@
 # Builds the Static Assets the Worker serves (api/wrangler.jsonc assets.directory = build/site):
 #   /         Flutter Web App (app/, root mode, <base href="/">)
 #   /admin/   Astro admin console (admin/)
+#   /welcome/ Public page for people without an account (site/welcome/)
 #   _headers  App rules for /*; Admin rules for /admin/* replace them (detach, then set)
 #
 #   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
@@ -20,6 +21,7 @@ mkdir -p "$OUT"
 cp -R "$ROOT/app/build/site/." "$OUT/"
 rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
+node "$ROOT/scripts/build-welcome.mjs" "$ENV" "$OUT"
 
 {
   cat "$ROOT/app/build/site/_headers"
