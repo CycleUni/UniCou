@@ -3869,3 +3869,15 @@ App：
 **App**：名單頁選單「加退選對帳」（`/courses/{cid}/roster/enrolment`）；匯出頁的「校務匯出格式」與「回填學校計分簿」（`/courses/{cid}/stats/gradebook`）。
 
 **測試**：`api/test/routes/rosterEnrolment.test.ts`、`exportLayouts.test.ts`、`gradebook.test.ts`、授權矩陣；`app/test/features/roster/enrolment_test.dart`、`grades/gradebook_test.dart`、`exports/exports_test.dart`。
+
+### 22.45 SEB 保護涵蓋所有讀題途徑（P0-9；不需 migration）
+
+原本的 SEB 閘門只在 `/activities/*` 的四條路由。一般瀏覽器的課程學生可以從即時快照與 WebSocket 事件讀到題目與選項、用 download-url 取得題目圖片，公開作答的訪客也能打開要求 SEB 的單題。完整規格見 `docs/05-seb-api.md` §3。
+
+- **判斷點**：`services/seb/access.ts`。`assertSebAccess`（活動路由）、`assertSebFileAccess`（圖片）、`assertOpenToGuests`（公開作答）、`liveLock`（CourseLive）。教職員、豁免、`record` 模式的語意不變。
+- **即時頻道**：要求 SEB 的活動，非豁免學生的快照與 `activity.opened`／`activity.updated` 為 `items: []`、`seb_locked: true`。WebSocket 帶不了 SEB 標頭，所以在 SEB 內也一樣，由 App 改走 REST 讀題。
+- **DO 狀態**：`meta` 鍵 `seb:<activity_id>` 存 `{enforced, exempt[]}`；開放、補考、接管時載入，`PUT …/seb/settings` 與 `PUT …/seb/exempt/{uid}` 之後呼叫 RPC `syncSeb`。部署時已開放的活動在下一次快照或 `hello` 補載。沒有副本時一律不送題目。送訊息與作答路徑不查 D1。
+- **圖片**：`POST /uploads/{fid}/download-url` 對學生多一個查詢，找出使用該檔且進行中、開了 SEB／Take a Test 的活動。簽章網址本身不再檢查。
+- **部署**：App 要和 API 一起更新。舊版網頁在 SEB（macOS／iOS，靠 JavaScript API）裡不會替 download-url 帶金鑰，考題圖片會載不出來。
+
+**測試**：`api/test/seb/leaks.test.ts`、`app/test/features/live/student_answer_test.dart`、`app/test/core/network/interceptors_test.dart`。
