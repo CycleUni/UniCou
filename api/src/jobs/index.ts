@@ -11,6 +11,7 @@ import { learningAlerts } from './learningAlerts';
 import { liveSweeper } from './liveSweeper';
 import { scheduledActivityPlay } from './scheduledActivities';
 import { scheduledAttendanceOpen } from './scheduledAttendance';
+import { studyRemindersJob } from './studyReminders';
 import { rosterSourceJob } from '../services/schools/rosterSource';
 import { syncSchoolRegistry } from '../services/schools/registry';
 import { uniauthEnabled } from '../services/accounts/uniauth';
@@ -30,6 +31,8 @@ export const CRON_JOBS: Record<string, Job[]> = {
   ],
   '17 * * * *': [
     { name: 'cleanup', run: cleanup, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
+    // The students who chose this hour for their daily study reminder (SDD §22.52).
+    { name: 'study-reminders', run: studyRemindersJob, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
     // School enrolment APIs (SDD §22.20): daily per school, resuming a paged sync every hour until it is done.
     { name: 'roster-sources', run: rosterSourceJob, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
     // AUTH_BACKEND=uniauth (SDD §22.42): the shared school registry; `school.changed` does it at once, this catches up.

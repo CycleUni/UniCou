@@ -11,6 +11,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import '../grades/grades_view.dart';
+import '../study/hotspots_dialog.dart';
 import 'my_stats_view.dart';
 import 'stats_controller.dart';
 import 'stats_models.dart';
@@ -79,6 +80,12 @@ class _StatsTabState extends ConsumerState<StatsTab> {
                   onPressed: () => context.push('/courses/$courseId/stats/alerts'),
                   icon: AppIcons.bell,
                   label: Text(l10n.alertsTitle),
+                ),
+                UButton.secondary(
+                  key: const ValueKey('stats-hotspots'),
+                  onPressed: () => showHotspots(context, ref, courseId),
+                  icon: AppIcons.chartColumn,
+                  label: Text(l10n.studyHotspots),
                 ),
                 UButton.secondary(
                   key: const ValueKey('stats-exports'),

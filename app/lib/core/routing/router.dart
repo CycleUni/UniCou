@@ -58,6 +58,7 @@ import '../../features/roster/tas_page.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
 import '../../features/stats/item_analysis_page.dart';
 import '../../features/stats/stats_tab.dart';
+import '../../features/study/study_page.dart';
 import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/deferred_part.dart';
@@ -92,6 +93,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
       GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
       GoRoute(path: Routes.teacherFaq, builder: (_, _) => const TeacherFaqPage()),
+      GoRoute(path: Routes.study, builder: (_, _) => const StudyPage()),
       // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
       GoRoute(
         path: '/@:username',

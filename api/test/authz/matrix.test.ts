@@ -425,6 +425,18 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/activities/:aid/transfer/push', expect: { ...staff, ta: 409, owner: 409 } },
   { method: 'GET', path: '/api/v1/courses/:cid/calibration', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/my-calibration', expect: courseStudentOnly },
+  // Spaced review (SDD §22.52): /me is the caller's own, so any account may ask; an unknown question is 404.
+  { method: 'GET', path: '/api/v1/me/review/queue', expect: authed },
+  { method: 'GET', path: '/api/v1/me/review/book', expect: authed },
+  {
+    method: 'POST',
+    path: '/api/v1/me/review/items/:iid',
+    expect: { ...all(404), anon: 401 },
+    body: () => ({ options: [uuidv7()] }),
+  },
+  { method: 'GET', path: '/api/v1/me/study-reminder', expect: authed },
+  { method: 'PUT', path: '/api/v1/me/study-reminder', expect: authed, body: () => ({ hour: 8 }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/review-hotspots', expect: staff },
   // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
   {
     method: 'POST',

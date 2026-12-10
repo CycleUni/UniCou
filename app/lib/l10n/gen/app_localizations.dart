@@ -14947,6 +14947,156 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'兩題的匿名設定要一樣'**
   String get v_learning_validation_transferAnonymity;
+
+  /// No description provided for @studyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題複習'**
+  String get studyTitle;
+
+  /// No description provided for @studyEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有要複習的題目。答案公布後，答錯或沒把握的題目會出現在這裡。'**
+  String get studyEmpty;
+
+  /// No description provided for @studyDueCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天有 {count} 題要複習'**
+  String studyDueCount(int count);
+
+  /// No description provided for @studyCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'之後排定 {scheduled} 題 · 已熟練 {learned} 題'**
+  String studyCounts(int scheduled, int learned);
+
+  /// No description provided for @studyStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始複習'**
+  String get studyStart;
+
+  /// No description provided for @studyPickAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'可複選'**
+  String get studyPickAll;
+
+  /// No description provided for @studyCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'對答案'**
+  String get studyCheck;
+
+  /// No description provided for @studyNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一題'**
+  String get studyNext;
+
+  /// No description provided for @studyRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對了'**
+  String get studyRight;
+
+  /// No description provided for @studyWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'答錯了'**
+  String get studyWrong;
+
+  /// No description provided for @studyLearned.
+  ///
+  /// In zh, this message translates to:
+  /// **'已熟練，不再出現'**
+  String get studyLearned;
+
+  /// No description provided for @studyNextOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次複習：{date}'**
+  String studyNextOn(String date);
+
+  /// No description provided for @studyCorrectOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案'**
+  String get studyCorrectOption;
+
+  /// No description provided for @studyMyAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'你當時的答案'**
+  String get studyMyAnswer;
+
+  /// No description provided for @studyBook.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題本'**
+  String get studyBook;
+
+  /// No description provided for @studyReminder.
+  ///
+  /// In zh, this message translates to:
+  /// **'每日複習提醒'**
+  String get studyReminder;
+
+  /// No description provided for @studyReminderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'有題目到期時推播一次，一天最多一則。關閉後完全不會收到。'**
+  String get studyReminderHint;
+
+  /// No description provided for @studyReminderHour.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒時間（台灣時間）'**
+  String get studyReminderHour;
+
+  /// No description provided for @studyHotspots.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題熱點'**
+  String get studyHotspots;
+
+  /// No description provided for @studyHotspotsNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有足夠的作答可以統計'**
+  String get studyHotspotsNone;
+
+  /// No description provided for @studyWrongShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}% 答錯（{answered} 人作答）'**
+  String studyWrongShare(int percent, int answered);
+
+  /// No description provided for @err_review_errNotDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題還沒到複習時間'**
+  String get err_review_errNotDue;
+
+  /// No description provided for @v_review_validation_options.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇答案'**
+  String get v_review_validation_options;
+
+  /// No description provided for @v_review_validation_hour.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒時間不正確'**
+  String get v_review_validation_hour;
+
+  /// No description provided for @v_review_validation_enabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒開關設定不正確'**
+  String get v_review_validation_enabled;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

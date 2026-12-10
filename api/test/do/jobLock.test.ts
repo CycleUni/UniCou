@@ -77,6 +77,7 @@ describe('cron dispatch', () => {
     await waitOnExecutionContext(ctx);
     expect(await runCron('17 * * * *', env)).toEqual([
       { name: 'cleanup', ran: true },
+      { name: 'study-reminders', ran: true },
       { name: 'roster-sources', ran: true },
       { name: 'school-registry', ran: true },
     ]);

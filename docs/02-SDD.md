@@ -4136,3 +4136,37 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 具名題不遮：老師本來就看得到每個人的答案，但進行中逐筆看加總變化，理論上推得出剛送出那個人的信心度。
 
 **測試**：`api/test/routes/learning.test.ts`、`api/test/services/learningAnalysis.test.ts`、授權矩陣；App `test/features/learning/peer_instruction_test.dart`。規格中的教師試用與抽查指標尚未量測。
+
+### 22.52 錯題間隔複習、交錯排程、考試倒數、課堂報告（P1-4、P2-18、P1-22、P2-5、P2-7；migration 0131 起）
+
+全部是固定規則與計數，不接 LLM。
+
+#### 22.52.1 錯題間隔複習（P1-4）
+
+**一套排程**（`services/learning/schedule.ts`），複習佇列、§22.49.6 的 `my-calibration` 複習清單、每日提醒都讀它：
+
+| 課堂作答 | 第一次到期 |
+|---|---|
+| 答錯（不論信心度） | 作答後 1 天 |
+| 答對但「不確定／用猜的」 | 作答後 3 天 |
+| 答對且有把握，或沒填信心度 | 不排 |
+
+複習時答對往後一階（1 → 3 → 7 天），7 天那次也答對＝熟練、不再出現；答錯回到 1 天。佇列每次讀取時從作答推算，`review_states(user_id, item_id, run_no, step, due_at, reviewed_at)` 只記複習後的進度；活動重設（`run_no` 改變）後舊進度失效。複習不寫 `responses`，不影響成績與任何統計。`my-calibration` 的 `reviews` 日期改用同一份進度（熟練的不再列出）。
+
+**哪些題目看得到**（只在 `eligibleAnswers` 一處判斷；複習會給出題幹與正解）：本人、個人作答的選擇題、有正解；活動目前這一輪已結束**且已公布答案**（進行中、補考重開、未公布一律沒有）；**匿名活動不列入**（匿名作答不做成個人清單）；活動要求 SEB 或 Take a Test（`required`）一律不列，連豁免學生與結束後也是，避免繞過 §22.45；本人還有未結束的補考時段不列；課程中仍是有效學生，且課程對學生可見、開放回顧、未封存。小組作答與文字、圖片題不支援。
+
+**API**
+
+| 路由 | 誰 | 回應 |
+|---|---|---|
+| `GET /me/review/queue?course_id=` | 本人 | `{due_count, scheduled_count, learned_count, next_due_at, items[≤20]}`；items 不含正解 |
+| `GET /me/review/book?course_id=` | 本人 | `{total, items[≤200]}`，含 `my_option_ids`、`my_correct`、各選項 `is_correct`、`step`、`due_at` |
+| `POST /me/review/items/{iid}` `{options: [id]}` | 本人 | `{correct, correct_option_ids, step, due_at, learned}`；沒到期 `review.errNotDue`（409），不在自己的清單 404 |
+| `GET/PUT /me/study-reminder` `{enabled?, hour?: 0–23}` | 本人 | `{enabled, hour}`（台灣時間，預設 19） |
+| `GET /courses/{cid}/review-hotspots` | 教職員 | `{items[≤20]: {activity_id, activity_title, item_id, prompt, answered, wrong, misconceptions: [{label, picks}]}}`；作答不到 5 人的題目不列；不含任何人 |
+
+**提醒**：通知偏好新增 `study_reminder`，**預設關閉**（其他偏好預設開啟），`PATCH /me` 也能改。每小時排程 `study-reminders`（掛在既有 `17 * * * *`）找出選了這個小時的人，有到期題目才發；`study_reminders.last_sent_day` 先占位再送，佇列再以 `push:study:<日期>:<uid>` 去重，**每人每天最多一則**。內容只有題數；點開到 `/study`。帳號刪除與合併會刪掉另一邊的 `review_states`、`study_reminders`。
+
+**App**：`/study`（開始複習、錯題本、提醒開關與時間）；首頁在有複習資料時出現一張卡片；教師統計分頁多「錯題熱點」。
+
+**測試**：`api/test/routes/review.test.ts`、`api/test/services/reviewSchedule.test.ts`、授權矩陣；App `test/features/study/study_page_test.dart`。

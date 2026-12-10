@@ -30,6 +30,9 @@ class Routes {
   static String checkIn(String cid, {String? sheet}) => '/courses/$cid/attendance/check-in${sheet == null ? '' : '?sheet=$sheet'}';
   static const me = '/me';
 
+  /// Spaced review of missed questions (SDD §22.52).
+  static const study = '/study';
+
   /// Teacher FAQ and support contact (SDD §22.44).
   static const teacherFaq = '/help/teacher';
 

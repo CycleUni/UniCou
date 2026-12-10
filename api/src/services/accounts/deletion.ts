@@ -27,6 +27,7 @@ import {
   users,
   webauthnChallenges,
 } from '../../db';
+import { reviewStates, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -62,6 +63,8 @@ export async function deleteAccount(
     db.delete(userIdentities).where(eq(userIdentities.userId, userId)),
     db.delete(friendships).where(or(eq(friendships.userLo, userId), eq(friendships.userHi, userId))),
     db.delete(personalTimetableEntries).where(eq(personalTimetableEntries.userId, userId)),
+    db.delete(reviewStates).where(eq(reviewStates.userId, userId)),
+    db.delete(studyReminders).where(eq(studyReminders.userId, userId)),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, userId)),
     db.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId)),
     db.delete(oneTimeTokens).where(eq(oneTimeTokens.userId, userId)),

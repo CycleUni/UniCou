@@ -8305,4 +8305,93 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_learning_validation_transferAnonymity => 'Both questions must have the same anonymity setting';
+
+  @override
+  String get studyTitle => 'Review';
+
+  @override
+  String get studyEmpty => 'Nothing to review yet. Questions you missed or were unsure about show up here once the answer is revealed.';
+
+  @override
+  String studyDueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count questions to review today',
+      one: '1 question to review today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String studyCounts(int scheduled, int learned) {
+    return 'Scheduled later: $scheduled · Learned: $learned';
+  }
+
+  @override
+  String get studyStart => 'Start reviewing';
+
+  @override
+  String get studyPickAll => 'Pick every answer that applies';
+
+  @override
+  String get studyCheck => 'Check answer';
+
+  @override
+  String get studyNext => 'Next';
+
+  @override
+  String get studyRight => 'Correct';
+
+  @override
+  String get studyWrong => 'Not quite';
+
+  @override
+  String get studyLearned => 'Learned: it will not come back';
+
+  @override
+  String studyNextOn(String date) {
+    return 'Next review: $date';
+  }
+
+  @override
+  String get studyCorrectOption => 'Correct answer';
+
+  @override
+  String get studyMyAnswer => 'Your answer then';
+
+  @override
+  String get studyBook => 'Missed questions';
+
+  @override
+  String get studyReminder => 'Daily review reminder';
+
+  @override
+  String get studyReminderHint => 'One notification when questions are due, at most one a day. Off means none at all.';
+
+  @override
+  String get studyReminderHour => 'Reminder time (Taiwan time)';
+
+  @override
+  String get studyHotspots => 'Most missed';
+
+  @override
+  String get studyHotspotsNone => 'Not enough answers yet';
+
+  @override
+  String studyWrongShare(int percent, int answered) {
+    return '$percent% wrong ($answered answered)';
+  }
+
+  @override
+  String get err_review_errNotDue => 'This question is not due for review yet';
+
+  @override
+  String get v_review_validation_options => 'Choose an answer';
+
+  @override
+  String get v_review_validation_hour => 'Invalid reminder time';
+
+  @override
+  String get v_review_validation_enabled => 'Invalid reminder switch';
 }

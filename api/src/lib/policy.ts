@@ -220,6 +220,17 @@ export const POLICY = {
   /** When to look at a question again: after a confident mistake, and after a right answer the student doubted. */
   REVIEW_SURE_WRONG_AFTER: 1 * DAY,
   REVIEW_UNSURE_CORRECT_AFTER: 3 * DAY,
+  /** Spaced review (SDD §22.52): the third and last wait, after the two above; right again after it = learned. */
+  REVIEW_LAST_AFTER: 7 * DAY,
+  /** Questions handed out per review session. */
+  REVIEW_SESSION_MAX: 20,
+  /** Rows of the review book. */
+  REVIEW_BOOK_MAX: 200,
+  /** Class hotspots: fewest answers a question needs, and how many questions are listed. */
+  REVIEW_HOTSPOT_MIN_ANSWERS: 5,
+  REVIEW_HOTSPOTS_MAX: 20,
+  /** The daily study reminder (Asia/Taipei hour) until the student picks another. */
+  STUDY_REMINDER_DEFAULT_HOUR: 19,
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,

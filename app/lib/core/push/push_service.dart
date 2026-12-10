@@ -26,11 +26,11 @@ final pushServiceProvider = Provider<PushService>((ref) {
 });
 
 /// The in-app route of a push, or null when it is not one the app should open. Only course pages
-/// (`/courses/…`) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
+/// (`/courses/…`), the review page (`/study`, SDD §22.52) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
 /// another host or a path escaping it.
 String? pushRoute(PushMessage m) {
   final r = m.route;
-  if (r == null || !(r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/'))) return null;
+  if (r == null || !(r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study')) return null;
   if (r.contains('//') || r.contains('..') || r.contains('\\')) return null;
   final uri = Uri.tryParse(r);
   if (uri == null || uri.hasScheme || uri.hasAuthority) return null;

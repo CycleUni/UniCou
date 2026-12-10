@@ -283,6 +283,9 @@
     "qimport.validation.textHasOptions",
     "qimport.validation.tooManyOptions",
     "qimport.validation.tooManyTags",
-    "qimport.validation.typeInvalid"
+    "qimport.validation.typeInvalid",
+    "review.validation.options",
+    "review.validation.hour",
+    "review.validation.enabled"
   ]
 }

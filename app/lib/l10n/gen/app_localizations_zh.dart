@@ -8117,6 +8117,89 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_learning_validation_transferAnonymity => '兩題的匿名設定要一樣';
+
+  @override
+  String get studyTitle => '錯題複習';
+
+  @override
+  String get studyEmpty => '目前沒有要複習的題目。答案公布後，答錯或沒把握的題目會出現在這裡。';
+
+  @override
+  String studyDueCount(int count) {
+    return '今天有 $count 題要複習';
+  }
+
+  @override
+  String studyCounts(int scheduled, int learned) {
+    return '之後排定 $scheduled 題 · 已熟練 $learned 題';
+  }
+
+  @override
+  String get studyStart => '開始複習';
+
+  @override
+  String get studyPickAll => '可複選';
+
+  @override
+  String get studyCheck => '對答案';
+
+  @override
+  String get studyNext => '下一題';
+
+  @override
+  String get studyRight => '答對了';
+
+  @override
+  String get studyWrong => '答錯了';
+
+  @override
+  String get studyLearned => '已熟練，不再出現';
+
+  @override
+  String studyNextOn(String date) {
+    return '下次複習：$date';
+  }
+
+  @override
+  String get studyCorrectOption => '正確答案';
+
+  @override
+  String get studyMyAnswer => '你當時的答案';
+
+  @override
+  String get studyBook => '錯題本';
+
+  @override
+  String get studyReminder => '每日複習提醒';
+
+  @override
+  String get studyReminderHint => '有題目到期時推播一次，一天最多一則。關閉後完全不會收到。';
+
+  @override
+  String get studyReminderHour => '提醒時間（台灣時間）';
+
+  @override
+  String get studyHotspots => '錯題熱點';
+
+  @override
+  String get studyHotspotsNone => '還沒有足夠的作答可以統計';
+
+  @override
+  String studyWrongShare(int percent, int answered) {
+    return '$percent% 答錯（$answered 人作答）';
+  }
+
+  @override
+  String get err_review_errNotDue => '這題還沒到複習時間';
+
+  @override
+  String get v_review_validation_options => '請選擇答案';
+
+  @override
+  String get v_review_validation_hour => '提醒時間不正確';
+
+  @override
+  String get v_review_validation_enabled => '提醒開關設定不正確';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

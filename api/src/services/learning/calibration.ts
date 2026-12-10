@@ -1,8 +1,8 @@
 /**
  * Confidence calibration across a course (SDD §22.49), over settled answers that carry a confidence level.
  * Staff get class totals only; a student gets their own, and only for questions whose answer has been shown.
- * The review dates are derived here, not stored: nothing is pushed, and a spaced-review queue (P1-4) can read the same
- * (item, due date) pairs without reminding twice.
+ * The review dates come from the spaced-review schedule (schedule.ts, §22.52): one set of (item, due date) pairs, so
+ * the review queue and this list never disagree or remind twice.
  */
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, itemOptions, responses } from '../../db';
@@ -13,6 +13,8 @@ import { inList, jsonField } from '../../lib/sql';
 import { tagsOf } from '../activities/activities';
 import { countedResponse } from '../roster/counted';
 import { confidenceSummary, quadrantOf, type LearningRow } from './analysis';
+import { reviewProgress } from './review';
+import { firstSchedule } from './schedule';
 
 async function rowsOf(env: Env, courseId: string, own: string | null) {
   const rows = await createDb(env.UNICOU_DB)
@@ -27,6 +29,7 @@ async function rowsOf(env: Env, courseId: string, own: string | null) {
       anonymous: activities.anonymous,
       tags_json: activities.tagsJson,
       closed_at: activities.closedAt,
+      run_no: activities.runNo,
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
@@ -122,19 +125,23 @@ export async function courseCalibration(env: Env, courseId: string) {
 
 export type ReviewReason = 'sure_wrong' | 'unsure_correct';
 
-/** What a student should look at again: confident mistakes soon, doubted right answers a little later. */
+/** What a student should look at again: confident mistakes and doubted right answers, dated by the shared schedule. */
 export function reviewOf(r: LearningRow & { submitted_at: number }): { reason: ReviewReason; due_at: number } | null {
   const c = parseAnswer(r.answer_json).confidence;
   if (c === undefined || r.is_correct === null) return null;
   const q = quadrantOf(c, r.is_correct === 1);
-  if (q === 'sure_wrong') return { reason: q, due_at: r.submitted_at + POLICY.REVIEW_SURE_WRONG_AFTER };
-  if (q === 'unsure_correct') return { reason: q, due_at: r.submitted_at + POLICY.REVIEW_UNSURE_CORRECT_AFTER };
-  return null;
+  if (q !== 'sure_wrong' && q !== 'unsure_correct') return null;
+  const first = firstSchedule({ correct: r.is_correct === 1, confidence: c, submitted_at: r.submitted_at });
+  return first === null ? null : { reason: q, due_at: first.due_at };
 }
 
 /** `history` off (the course hides past activities from students) → nothing. */
 export async function myCalibration(env: Env, courseId: string, userId: string, history: boolean) {
-  const rows = history ? await rowsOf(env, courseId, userId) : [];
+  const [rows, progress] = await Promise.all([
+    history ? rowsOf(env, courseId, userId) : [],
+    // Reviewed since (§22.52): the list shows the queue's date, and drops what has been learned.
+    reviewProgress(env, userId),
+  ]);
   const summary = confidenceSummary(rows);
   const perActivity = new Map<string, Row[]>();
   for (const r of rows) perActivity.set(r.activity_id, [...(perActivity.get(r.activity_id) ?? []), r]);
@@ -151,7 +158,10 @@ export async function myCalibration(env: Env, courseId: string, userId: string, 
     reviews: rows
       .flatMap((r) => {
         const review = reviewOf(r);
-        return review === null ? [] : [{ activity_id: r.activity_id, activity_title: r.title, item_id: r.item_id, ...review }];
+        if (review === null) return [];
+        const moved = progress.get(`${r.item_id}:${r.run_no}`);
+        const due_at = moved === undefined ? review.due_at : moved.due_at;
+        return due_at === null ? [] : [{ activity_id: r.activity_id, activity_title: r.title, item_id: r.item_id, ...review, due_at }];
       })
       .sort((a, b) => a.due_at - b.due_at),
   };
