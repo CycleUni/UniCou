@@ -169,7 +169,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => '加課碼錯誤或已停用';
 
   @override
-  String get err_courses_errClaimInvitation => '老師已用你的學校信箱把你加進名單。請登出後，改用學校信箱登入認領，不需要輸入加課碼';
+  String get err_courses_errClaimInvitation => '名單上這個學號已有一份尚未認領的邀請。請先確認學號；若沒錯，請改用學校信箱登入';
 
   @override
   String get err_roster_errInviteNotPending => '此成員沒有待認領的邀請，不需要續期';
@@ -582,10 +582,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errLastSignInMethod => '帳號至少需要保留一種登入方式';
 
   @override
-  String get err_auth_errMergeSharedCourse => '兩個帳號在同一門課程中，無法合併，請先退出其中一個帳號的課程';
+  String get err_auth_errMergeSharedCourse => '兩個帳號在同一門課程中（包括已退出的紀錄），目前無法合併';
 
   @override
-  String get err_auth_errMergeBusy => '另一個帳號的課程正在進行點名或作答，請結束後再合併';
+  String get err_auth_errMergeBusy => '另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併';
 
   @override
   String get err_auth_errMergeProviderConflict => '兩個帳號各自連結了不同的同類登入方式，請先解除其中一個';
@@ -913,7 +913,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberAdded => '已加入課程';
 
   @override
-  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
+  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get memberAlreadyIn => '這位學生已在課程中';
@@ -990,7 +990,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String importPendingInvitations(int n) {
-    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
+    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
   }
 
   @override
@@ -2254,7 +2254,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taInvited => '已加入助教';
 
   @override
-  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
+  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get taAlreadyMember => '這位已經是本課程的助教';
@@ -7041,6 +7041,146 @@ class AppLocalizationsZh extends AppLocalizations {
   String itemOther(int n) {
     return '選「其他」：$n 人';
   }
+
+  @override
+  String inviteExpiresOn(String date) {
+    return '邀請效期至 $date';
+  }
+
+  @override
+  String inviteExpiringOn(String date) {
+    return '即將到期：邀請只到 $date';
+  }
+
+  @override
+  String inviteExpiredOn(String date) {
+    return '邀請已於 $date 過期';
+  }
+
+  @override
+  String get inviteRenew => '續期邀請';
+
+  @override
+  String get inviteRenewAll => '全部邀請續期';
+
+  @override
+  String inviteExpiringSummary(int n, int days) {
+    return '$n 份邀請將在 $days 天內到期。到期未認領的成員會從名單移除。';
+  }
+
+  @override
+  String inviteRenewed(int n, String date) {
+    return '已續期 $n 份邀請，效期至 $date。';
+  }
+
+  @override
+  String inviteRenewActivated(int n) {
+    return '$n 人已經登入啟用，不需要續期。';
+  }
+
+  @override
+  String inviteRenewFailed(int n) {
+    return '$n 份無法續期：帳號服務找不到。到期移除後請重新匯入。';
+  }
+
+  @override
+  String get inviteRenewNone => '沒有待認領的邀請。';
+
+  @override
+  String get dupTag => '可能重複，查看說明';
+
+  @override
+  String get dupTitle => '可能是重複的帳號';
+
+  @override
+  String dupIntro(String name, String email) {
+    return '下列帳號可能和「$name」（$email）是同一個人。這只是推測，UniCou 不會自動處理。';
+  }
+
+  @override
+  String get dupReasonStudentNo => '學號相同';
+
+  @override
+  String get dupReasonName => '姓名相同，且至少一方沒有學號（也可能只是同名的兩個人）';
+
+  @override
+  String get dupActivated => '已啟用';
+
+  @override
+  String dupAdviceRemoveSelfJoined(String email) {
+    return '這一筆是用加課碼自行加入的帳號，$email 是名單上還沒有人認領的邀請。向學生確認是同一人後，可以移除這個自行加入的帳號，再請學生改用 $email 登入認領。移除的帳號在這門課的紀錄不會轉過去。';
+  }
+
+  @override
+  String dupAdviceTwinActivated(String email) {
+    return '這一筆的邀請還沒有人認領，而 $email 已經在使用。如果那是學生用加課碼自行加入的帳號，請到它那一列查看說明。';
+  }
+
+  @override
+  String get dupAdviceBothActivated => '兩個帳號都已啟用。同一門課裡的兩個帳號目前無法合併，移除其中一個之後也一樣。請向學生確認之後要用哪一個；移除另一個時，它的紀錄不會搬過去。';
+
+  @override
+  String get dupAdviceCheck => '請向學生確認要用哪個信箱，再移除不用的那一筆。移除帳號不會把它的紀錄搬到另一個。';
+
+  @override
+  String get dupRemoveSelfJoined => '移除這個自行加入的帳號';
+
+  @override
+  String get dupAccountCenter => '學生可以在帳號中心管理自己的帳號。已經同在這門課的兩個帳號，在那裡也無法合併。';
+
+  @override
+  String get dupCopyAccountCenter => '複製帳號中心網址';
+
+  @override
+  String mergeRefused(String date, String reason) {
+    return '帳號合併未成功（$date）：$reason';
+  }
+
+  @override
+  String get mergeRefusedSharedCourse => '兩個帳號都在同一門課裡（包括已移出的紀錄），目前無法合併。';
+
+  @override
+  String get mergeRefusedBusy => '當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。';
+
+  @override
+  String get mergeRefusedProvider => '兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。';
+
+  @override
+  String get mergeRefusedOther => '系統沒有接受這次合併。請學生重新操作一次。';
+
+  @override
+  String get joinStudentNo => '學號';
+
+  @override
+  String get joinStudentNoHelp => '老師用學號對照名單，請填學校給你的學號';
+
+  @override
+  String get claimTitle => '請先確認學號';
+
+  @override
+  String claimCheck(String no) {
+    return '這門課的名單上，學號「$no」已經有一份還沒認領的邀請。學號打錯也可能對到別人的邀請，請先確認這是你的學號。';
+  }
+
+  @override
+  String get claimCheckNoNumber => '這門課的名單上，你的學號已經有一份還沒認領的邀請。請先確認帳號裡的學號是否正確。';
+
+  @override
+  String claimSignIn(String domain) {
+    return '如果學號沒錯：登出後改用學校信箱（@$domain 結尾）登入，就能進到課程，不用再輸入加課碼。';
+  }
+
+  @override
+  String get claimSignInNoDomain => '如果學號沒錯：登出後改用學校信箱登入，就能進到課程，不用再輸入加課碼。';
+
+  @override
+  String get claimAskTeacher => '沒有這個信箱，或登入後還是看不到課程，請聯絡老師。';
+
+  @override
+  String get claimEdit => '回去檢查學號';
+
+  @override
+  String get claimSignOut => '登出，改用學校信箱登入';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

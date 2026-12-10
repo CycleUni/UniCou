@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_icons.dart';
@@ -11,15 +14,18 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'add_member_dialog.dart';
 import 'groups_page.dart' show GroupsBody;
+import 'member_status.dart';
 import 'roster_repository.dart';
 
 /// T-ROS-03: students by seat number (cursor scroll), search, remove; single add and CSV import.
 /// T-ROS-07: a seat-order mode (drag on wide windows, up/down buttons on compact ones); groups live on
 /// a view of their own beside students and staff (T-ROS-08～10).
+/// Unclaimed invitations show their end date and can be renewed; suspected duplicate accounts are marked (§22.36, §22.37).
 class RosterPage extends ConsumerStatefulWidget {
   const RosterPage({super.key, required this.courseId});
   final String courseId;
@@ -33,12 +39,25 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   final _search = TextEditingController();
   String _role = 'student';
 
+  /// The course's unclaimed invitations, from the latest first page.
+  InviteSummary _invites = const InviteSummary();
+  bool _renewing = false;
+
   /// Seat-order mode: the whole student list, in seat order; null while it loads.
   bool _reordering = false;
   List<Member>? _seats;
 
-  PageFetcher<Member> _fetcher() =>
-      (cursor) => ref.read(rosterRepositoryProvider).members(widget.courseId, role: _role, cursor: cursor);
+  PageFetcher<Member> _fetcher() => (cursor) async {
+    final page = await ref.read(rosterRepositoryProvider).members(widget.courseId, role: _role, cursor: cursor);
+    if (cursor == null && mounted) setState(() => _invites = page.invites);
+    return page;
+  };
+
+  /// Reads the list again (and keeps a running search covering every page).
+  Future<void> _reload() async {
+    await _paged.reload();
+    if (mounted && _search.text.trim().isNotEmpty) await _paged.loadAll();
+  }
 
   @override
   void initState() {
@@ -194,12 +213,105 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     }
     try {
       await ref.read(rosterRepositoryProvider).remove(widget.courseId, m.userId);
+      if (!mounted) return;
       _paged.removeWhere((x) => x.userId == m.userId);
+      // Its twin's mark and the invitation counts change with it.
+      if (m.duplicates.isNotEmpty || !m.activated) {
+        unawaited(ref.read(courseBadgesProvider(widget.courseId).notifier).refresh());
+        await _reload();
+      }
     } on Object catch (e) {
       if (!mounted) return;
       showToast(context, ErrorCodeMapper.describe(context, e));
     }
   }
+
+  /// Renews one member's invitation, or every unclaimed one of the course when [m] is null.
+  Future<void> _renew([Member? m]) async {
+    if (_renewing) return;
+    _renewing = true;
+    try {
+      final r = await ref.read(rosterRepositoryProvider).renewInvites(widget.courseId, userId: m?.userId);
+      if (!mounted) return;
+      showToast(context, renewalMessage(AppLocalizations.of(context), r));
+    } on Object catch (e) {
+      if (!mounted) return;
+      showToast(context, ErrorCodeMapper.describe(context, e));
+      // Claimed (or gone) meanwhile: the reload below shows it.
+    } finally {
+      _renewing = false;
+    }
+    if (!mounted) return;
+    unawaited(ref.read(courseBadgesProvider(widget.courseId).notifier).refresh());
+    await _reload();
+  }
+
+  Future<void> _showDuplicates(Member m) async {
+    final remove = await showDuplicatesDialog(context, member: m, accountCenterUrl: ref.read(appConfigProvider).accountCenterUrl);
+    if (remove && mounted) await _remove(m);
+  }
+
+  Widget _memberRow(AppLocalizations l10n, Member m, {required bool archived}) {
+    final renewable = !archived && !m.activated && m.inviteExpiresAt != null;
+    final student = m.courseRole == 'student';
+    final remove = UIconButton(tooltip: l10n.memberRemove, icon: AppIcons.userMinus, onPressed: () => _remove(m));
+    return URow(
+      key: ValueKey('member-${m.userId}'),
+      ruled: true,
+      threeLine: true,
+      leading: SeatNo(m.seatNo),
+      title: Text(m.displayName),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text([if (m.studentNo != null) m.studentNo!, m.email].join(' · ')),
+          MemberStatus(member: m, warningDays: _invites.warningDays, onShowDuplicates: () => _showDuplicates(m)),
+        ],
+      ),
+      // A pending invitation has two actions, kept behind "more"; anyone else only "remove".
+      trailing: renewable
+          ? UMenuButton<VoidCallback>(
+              key: ValueKey('member-menu-${m.userId}'),
+              tooltip: l10n.actMore,
+              onSelected: (run) => run(),
+              items: [
+                UMenuItem(key: const ValueKey('renew-invite'), value: () => _renew(m), icon: AppIcons.refreshCw, label: l10n.inviteRenew),
+                if (student)
+                  UMenuItem(
+                    key: const ValueKey('remove-member'),
+                    value: () => _remove(m),
+                    icon: AppIcons.userMinus,
+                    label: l10n.memberRemove,
+                    destructive: true,
+                  ),
+              ],
+            )
+          : student
+          ? remove
+          : null,
+    );
+  }
+
+  /// Above the list while invitations are about to lapse.
+  Widget _expiringNotice(AppLocalizations l10n) => Padding(
+    key: const ValueKey('invites-expiring'),
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(AppIcons.clock, size: 20, color: context.appColors.brick),
+            const SizedBox(width: 8),
+            Expanded(child: Text(l10n.inviteExpiringSummary(_invites.expiringSoon, _invites.warningDays))),
+          ],
+        ),
+        UButton.quiet(key: const ValueKey('renew-all-notice'), onPressed: _renew, label: Text(l10n.inviteRenewAll)),
+      ],
+    ),
+  );
 
   /// T-AUTH-02: owner only (the backend refuses TAs anyway).
   Future<void> _manageTas() async {
@@ -209,7 +321,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   /// Role switch, search and actions. Phones: each on its own line, the actions sharing one row (a wrap left them
   /// ragged); wide windows: one wrapping row.
-  Widget _toolbar(AppLocalizations l10n, bool wide, bool students, bool isOwner) {
+  Widget _toolbar(AppLocalizations l10n, bool wide, bool students, bool isOwner, bool archived) {
     final segment = USegmented<String>(
       expand: !wide,
       segments: [
@@ -243,6 +355,8 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       items: [
         UMenuItem(key: const ValueKey('import-roster'), value: _import, icon: AppIcons.fileUp, label: l10n.rosterImport),
         UMenuItem(key: const ValueKey('reorder-seats'), value: _startReorder, icon: AppIcons.arrowUpDown, label: l10n.rosterReorder),
+        if (!archived && _invites.pending > 0)
+          UMenuItem(key: const ValueKey('renew-all'), value: _renew, icon: AppIcons.refreshCw, label: l10n.inviteRenewAll),
       ],
     );
     final manageTas = UButton.secondary(
@@ -292,7 +406,9 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isOwner = ref.watch(courseProvider(widget.courseId)).value?.role == CourseRole.owner;
+    final course = ref.watch(courseProvider(widget.courseId)).value;
+    final isOwner = course?.role == CourseRole.owner;
+    final archived = course?.isArchived ?? false;
     final wide = WindowSize.of(context).showsTwoPanes;
     final students = _role == 'student';
     return UPage(
@@ -308,7 +424,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                       UButton(key: const ValueKey('reorder-done'), onPressed: _finishReorder, label: Text(l10n.rosterReorderDone)),
                     ],
                   )
-                : _toolbar(l10n, wide, students, isOwner),
+                : _toolbar(l10n, wide, students, isOwner, archived),
           ),
           Expanded(
             child: _role == 'groups'
@@ -334,21 +450,8 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                                   )
                                 : null,
                           ),
-                    itemBuilder: (context, m) => URow(
-                      key: ValueKey('member-${m.userId}'),
-                      ruled: true,
-                      leading: SeatNo(m.seatNo),
-                      title: Text(m.displayName),
-                      subtitle: Text([if (m.studentNo != null) m.studentNo!, m.email].join(' · ')),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!m.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
-                          if (m.courseRole == 'student')
-                            UIconButton(tooltip: l10n.memberRemove, icon: AppIcons.userMinus, onPressed: () => _remove(m)),
-                        ],
-                      ),
-                    ),
+                    header: !archived && _invites.expiringSoon > 0 ? _expiringNotice(l10n) : null,
+                    itemBuilder: (context, m) => _memberRow(l10n, m, archived: archived),
                   ),
           ),
         ],

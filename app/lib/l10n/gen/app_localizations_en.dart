@@ -170,7 +170,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_courses_errClaimInvitation =>
-      'Your teacher already added you with your school e-mail address. Sign out, then sign in with that address to claim your place; no join code is needed';
+      'There is an unclaimed invitation for this student number. Check the number; if it is yours, sign in with your school address';
 
   @override
   String get err_roster_errInviteNotPending => 'This member has no invitation waiting to be claimed, so there is nothing to renew';
@@ -590,10 +590,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errLastSignInMethod => 'An account keeps at least one sign-in method';
 
   @override
-  String get err_auth_errMergeSharedCourse => 'Both accounts are in the same course and cannot be merged; leave it on one of them first';
+  String get err_auth_errMergeSharedCourse =>
+      'Both accounts are in the same course (past memberships count too) and cannot be merged at present';
 
   @override
-  String get err_auth_errMergeBusy => 'A course of the other account has attendance or a question running; merge when it ends';
+  String get err_auth_errMergeBusy =>
+      'A course of the other account has attendance or a question running, or an exam window still to come; merge when it ends';
 
   @override
   String get err_auth_errMergeProviderConflict => 'Both accounts link a different method of the same kind; unlink one first';
@@ -923,7 +925,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memberAddedNewAccount =>
-      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 14 days.';
+      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.';
 
   @override
   String get memberAlreadyIn => 'This student is already in the course';
@@ -1006,7 +1008,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String importPendingInvitations(int n) {
     String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations created', one: '1 invitation created');
-    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 14 days.';
+    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 90 days and can be renewed from the roster.';
   }
 
   @override
@@ -2294,7 +2296,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taInvitedNewAccount =>
-      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 14 days.';
+      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.';
 
   @override
   String get taAlreadyMember => 'Already a TA in this course';
@@ -7191,4 +7193,160 @@ class AppLocalizationsEn extends AppLocalizations {
   String itemOther(int n) {
     return 'Chose “Other”: $n';
   }
+
+  @override
+  String inviteExpiresOn(String date) {
+    return 'Invitation valid until $date';
+  }
+
+  @override
+  String inviteExpiringOn(String date) {
+    return 'Expiring soon: invitation ends $date';
+  }
+
+  @override
+  String inviteExpiredOn(String date) {
+    return 'Invitation expired on $date';
+  }
+
+  @override
+  String get inviteRenew => 'Renew invitation';
+
+  @override
+  String get inviteRenewAll => 'Renew all invitations';
+
+  @override
+  String inviteExpiringSummary(int n, int days) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations expire', one: '1 invitation expires');
+    return '$_temp0 within $days days. Members who have not claimed theirs by then are removed from the roster.';
+  }
+
+  @override
+  String inviteRenewed(int n, String date) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations renewed', one: '1 invitation renewed');
+    return '$_temp0, valid until $date.';
+  }
+
+  @override
+  String inviteRenewActivated(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n people have already signed in',
+      one: '1 person has already signed in',
+    );
+    return '$_temp0; nothing to renew.';
+  }
+
+  @override
+  String inviteRenewFailed(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations', one: '1 invitation');
+    return '$_temp0 could not be renewed: the account service no longer has them. Import them again after they lapse.';
+  }
+
+  @override
+  String get inviteRenewNone => 'No invitations are waiting to be claimed.';
+
+  @override
+  String get dupTag => 'Possible duplicate: details';
+
+  @override
+  String get dupTitle => 'Possible duplicate accounts';
+
+  @override
+  String dupIntro(String name, String email) {
+    return 'These accounts may belong to the same person as “$name” ($email). This is only a guess; UniCou changes nothing by itself.';
+  }
+
+  @override
+  String get dupReasonStudentNo => 'Same student number';
+
+  @override
+  String get dupReasonName => 'Same name, and at least one has no student number (they may simply be two people with one name)';
+
+  @override
+  String get dupActivated => 'Signed in';
+
+  @override
+  String dupAdviceRemoveSelfJoined(String email) {
+    return 'This one joined with the join code; $email is a roster invitation nobody has claimed yet. After confirming with the student that both are theirs, you can remove this self-joined account and ask them to sign in with $email. Records of the removed account in this course do not move over.';
+  }
+
+  @override
+  String dupAdviceTwinActivated(String email) {
+    return 'This invitation is unclaimed while $email is already in use. If that account joined with the join code, open the details on its row.';
+  }
+
+  @override
+  String get dupAdviceBothActivated =>
+      'Both accounts have signed in. Two accounts in the same course cannot be merged at present, not even after removing one. Ask the student which one they will use; removing the other does not move its records.';
+
+  @override
+  String get dupAdviceCheck =>
+      'Ask the student which address they use, then remove the other entry. Removing an account does not move its records to the other.';
+
+  @override
+  String get dupRemoveSelfJoined => 'Remove this self-joined account';
+
+  @override
+  String get dupAccountCenter =>
+      'Students manage their own accounts in the account center. Two accounts already in this course cannot be merged there either.';
+
+  @override
+  String get dupCopyAccountCenter => 'Copy account center link';
+
+  @override
+  String mergeRefused(String date, String reason) {
+    return 'Account merge did not go through ($date): $reason';
+  }
+
+  @override
+  String get mergeRefusedSharedCourse =>
+      'Both accounts are in the same course (removed memberships count too), so they cannot be merged at present.';
+
+  @override
+  String get mergeRefusedBusy =>
+      'A course had attendance or a question running, or an exam window was still to come. The student can try again afterwards.';
+
+  @override
+  String get mergeRefusedProvider => 'Each account links its own sign-in of the same kind. The student needs to unlink one and try again.';
+
+  @override
+  String get mergeRefusedOther => 'The merge was not accepted. The student can start it again.';
+
+  @override
+  String get joinStudentNo => 'Student number';
+
+  @override
+  String get joinStudentNoHelp => 'Your teacher matches you to the class list with it';
+
+  @override
+  String get claimTitle => 'Check your student number first';
+
+  @override
+  String claimCheck(String no) {
+    return 'The class list already has an unclaimed invitation for student number “$no”. A typo can match someone else’s invitation, so first make sure this number is yours.';
+  }
+
+  @override
+  String get claimCheckNoNumber =>
+      'The class list already has an unclaimed invitation for your student number. First make sure the number on your account is right.';
+
+  @override
+  String claimSignIn(String domain) {
+    return 'If the number is right: sign out, then sign in with your school address ending in @$domain. You get into the course without a join code.';
+  }
+
+  @override
+  String get claimSignInNoDomain =>
+      'If the number is right: sign out, then sign in with your school address. You get into the course without a join code.';
+
+  @override
+  String get claimAskTeacher => 'If you have no such address, or still do not see the course, contact your teacher.';
+
+  @override
+  String get claimEdit => 'Back to check the number';
+
+  @override
+  String get claimSignOut => 'Sign out and use my school address';
 }

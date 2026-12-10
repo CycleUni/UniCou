@@ -413,7 +413,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_courses_errClaimInvitation.
   ///
   /// In zh, this message translates to:
-  /// **'老師已用你的學校信箱把你加進名單。請登出後，改用學校信箱登入認領，不需要輸入加課碼'**
+  /// **'名單上這個學號已有一份尚未認領的邀請。請先確認學號；若沒錯，請改用學校信箱登入'**
   String get err_courses_errClaimInvitation;
 
   /// No description provided for @err_roster_errInviteNotPending.
@@ -1223,13 +1223,13 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errMergeSharedCourse.
   ///
   /// In zh, this message translates to:
-  /// **'兩個帳號在同一門課程中，無法合併，請先退出其中一個帳號的課程'**
+  /// **'兩個帳號在同一門課程中（包括已退出的紀錄），目前無法合併'**
   String get err_auth_errMergeSharedCourse;
 
   /// No description provided for @err_auth_errMergeBusy.
   ///
   /// In zh, this message translates to:
-  /// **'另一個帳號的課程正在進行點名或作答，請結束後再合併'**
+  /// **'另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併'**
   String get err_auth_errMergeBusy;
 
   /// No description provided for @err_auth_errMergeProviderConflict.
@@ -1877,7 +1877,7 @@ abstract class AppLocalizations {
   /// No description provided for @memberAddedNewAccount.
   ///
   /// In zh, this message translates to:
-  /// **'已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
+  /// **'已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
   String get memberAddedNewAccount;
 
   /// No description provided for @memberAlreadyIn.
@@ -1997,7 +1997,7 @@ abstract class AppLocalizations {
   /// No description provided for @importPendingInvitations.
   ///
   /// In zh, this message translates to:
-  /// **'其中 {n} 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
+  /// **'其中 {n} 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
   String importPendingInvitations(int n);
 
   /// No description provided for @importBackToRoster.
@@ -4355,7 +4355,7 @@ abstract class AppLocalizations {
   /// No description provided for @taInvitedNewAccount.
   ///
   /// In zh, this message translates to:
-  /// **'已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
+  /// **'已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。'**
   String get taInvitedNewAccount;
 
   /// No description provided for @taAlreadyMember.
@@ -13039,6 +13039,234 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'選「其他」：{n} 人'**
   String itemOther(int n);
+
+  /// No description provided for @inviteExpiresOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'邀請效期至 {date}'**
+  String inviteExpiresOn(String date);
+
+  /// No description provided for @inviteExpiringOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'即將到期：邀請只到 {date}'**
+  String inviteExpiringOn(String date);
+
+  /// No description provided for @inviteExpiredOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'邀請已於 {date} 過期'**
+  String inviteExpiredOn(String date);
+
+  /// No description provided for @inviteRenew.
+  ///
+  /// In zh, this message translates to:
+  /// **'續期邀請'**
+  String get inviteRenew;
+
+  /// No description provided for @inviteRenewAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部邀請續期'**
+  String get inviteRenewAll;
+
+  /// No description provided for @inviteExpiringSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 份邀請將在 {days} 天內到期。到期未認領的成員會從名單移除。'**
+  String inviteExpiringSummary(int n, int days);
+
+  /// No description provided for @inviteRenewed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已續期 {n} 份邀請，效期至 {date}。'**
+  String inviteRenewed(int n, String date);
+
+  /// No description provided for @inviteRenewActivated.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人已經登入啟用，不需要續期。'**
+  String inviteRenewActivated(int n);
+
+  /// No description provided for @inviteRenewFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 份無法續期：帳號服務找不到。到期移除後請重新匯入。'**
+  String inviteRenewFailed(int n);
+
+  /// No description provided for @inviteRenewNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有待認領的邀請。'**
+  String get inviteRenewNone;
+
+  /// No description provided for @dupTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能重複，查看說明'**
+  String get dupTag;
+
+  /// No description provided for @dupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能是重複的帳號'**
+  String get dupTitle;
+
+  /// No description provided for @dupIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'下列帳號可能和「{name}」（{email}）是同一個人。這只是推測，UniCou 不會自動處理。'**
+  String dupIntro(String name, String email);
+
+  /// No description provided for @dupReasonStudentNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號相同'**
+  String get dupReasonStudentNo;
+
+  /// No description provided for @dupReasonName.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名相同，且至少一方沒有學號（也可能只是同名的兩個人）'**
+  String get dupReasonName;
+
+  /// No description provided for @dupActivated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已啟用'**
+  String get dupActivated;
+
+  /// No description provided for @dupAdviceRemoveSelfJoined.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一筆是用加課碼自行加入的帳號，{email} 是名單上還沒有人認領的邀請。向學生確認是同一人後，可以移除這個自行加入的帳號，再請學生改用 {email} 登入認領。移除的帳號在這門課的紀錄不會轉過去。'**
+  String dupAdviceRemoveSelfJoined(String email);
+
+  /// No description provided for @dupAdviceTwinActivated.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一筆的邀請還沒有人認領，而 {email} 已經在使用。如果那是學生用加課碼自行加入的帳號，請到它那一列查看說明。'**
+  String dupAdviceTwinActivated(String email);
+
+  /// No description provided for @dupAdviceBothActivated.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個帳號都已啟用。同一門課裡的兩個帳號目前無法合併，移除其中一個之後也一樣。請向學生確認之後要用哪一個；移除另一個時，它的紀錄不會搬過去。'**
+  String get dupAdviceBothActivated;
+
+  /// No description provided for @dupAdviceCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'請向學生確認要用哪個信箱，再移除不用的那一筆。移除帳號不會把它的紀錄搬到另一個。'**
+  String get dupAdviceCheck;
+
+  /// No description provided for @dupRemoveSelfJoined.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除這個自行加入的帳號'**
+  String get dupRemoveSelfJoined;
+
+  /// No description provided for @dupAccountCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可以在帳號中心管理自己的帳號。已經同在這門課的兩個帳號，在那裡也無法合併。'**
+  String get dupAccountCenter;
+
+  /// No description provided for @dupCopyAccountCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製帳號中心網址'**
+  String get dupCopyAccountCenter;
+
+  /// No description provided for @mergeRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'帳號合併未成功（{date}）：{reason}'**
+  String mergeRefused(String date, String reason);
+
+  /// No description provided for @mergeRefusedSharedCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個帳號都在同一門課裡（包括已移出的紀錄），目前無法合併。'**
+  String get mergeRefusedSharedCourse;
+
+  /// No description provided for @mergeRefusedBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。'**
+  String get mergeRefusedBusy;
+
+  /// No description provided for @mergeRefusedProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。'**
+  String get mergeRefusedProvider;
+
+  /// No description provided for @mergeRefusedOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'系統沒有接受這次合併。請學生重新操作一次。'**
+  String get mergeRefusedOther;
+
+  /// No description provided for @joinStudentNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號'**
+  String get joinStudentNo;
+
+  /// No description provided for @joinStudentNoHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師用學號對照名單，請填學校給你的學號'**
+  String get joinStudentNoHelp;
+
+  /// No description provided for @claimTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先確認學號'**
+  String get claimTitle;
+
+  /// No description provided for @claimCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課的名單上，學號「{no}」已經有一份還沒認領的邀請。學號打錯也可能對到別人的邀請，請先確認這是你的學號。'**
+  String claimCheck(String no);
+
+  /// No description provided for @claimCheckNoNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課的名單上，你的學號已經有一份還沒認領的邀請。請先確認帳號裡的學號是否正確。'**
+  String get claimCheckNoNumber;
+
+  /// No description provided for @claimSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'如果學號沒錯：登出後改用學校信箱（@{domain} 結尾）登入，就能進到課程，不用再輸入加課碼。'**
+  String claimSignIn(String domain);
+
+  /// No description provided for @claimSignInNoDomain.
+  ///
+  /// In zh, this message translates to:
+  /// **'如果學號沒錯：登出後改用學校信箱登入，就能進到課程，不用再輸入加課碼。'**
+  String get claimSignInNoDomain;
+
+  /// No description provided for @claimAskTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有這個信箱，或登入後還是看不到課程，請聯絡老師。'**
+  String get claimAskTeacher;
+
+  /// No description provided for @claimEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'回去檢查學號'**
+  String get claimEdit;
+
+  /// No description provided for @claimSignOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'登出，改用學校信箱登入'**
+  String get claimSignOut;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
