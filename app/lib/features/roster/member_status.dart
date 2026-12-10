@@ -23,7 +23,9 @@ String renewalMessage(AppLocalizations l10n, InviteRenewal r) {
 
 /// Why UniCou refused a merge the student started, in words. (Not the `err_*` messages: those speak to the student.)
 String mergeRefusalText(AppLocalizations l10n, MergeRefusal r) => l10n.mergeRefused(_date(l10n, r.at), switch (r.reason) {
+  // Recorded before shared courses could be merged (SDD §22.40).
   'auth.errMergeSharedCourse' => l10n.mergeRefusedSharedCourse,
+  'auth.errMergeRoleConflict' => l10n.mergeRefusedRole,
   'auth.errMergeBusy' => l10n.mergeRefusedBusy,
   'auth.errMergeProviderConflict' => l10n.mergeRefusedProvider,
   _ => l10n.mergeRefusedOther,
@@ -129,8 +131,8 @@ class _Line extends StatelessWidget {
   }
 }
 
-/// Explains why [member] looks like a duplicate and what staff can actually do. UniCou cannot merge two accounts of
-/// one course (SDD §22.37), so nothing here offers to. True = remove [member] (offered only for a self-joined account
+/// Explains why [member] looks like a duplicate and what staff can actually do. Merging is the student's own action
+/// (SDD §22.37, rules in §22.40), so nothing here offers to. True = remove [member] (offered only for a self-joined account
 /// whose twin is an invitation still waiting to be claimed).
 Future<bool> showDuplicatesDialog(BuildContext context, {required Member member, required String accountCenterUrl}) async {
   final remove = await showUDialog<bool>(

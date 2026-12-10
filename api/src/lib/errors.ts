@@ -59,7 +59,10 @@ export const ERROR_CODES = {
   'auth.errPasskeyLimit': 409,
   'auth.errIdentityTaken': 409,
   'auth.errLastSignInMethod': 409,
+  /** No longer thrown (SDD §22.40); refusals recorded before still show it for MERGE_REFUSAL_RETENTION. */
   'auth.errMergeSharedCourse': 409,
+  /** One account is staff and the other a student of the same course. */
+  'auth.errMergeRoleConflict': 409,
   'auth.errMergeBusy': 409,
   'auth.errMergeProviderConflict': 409,
   'auth.errMergeTokenInvalid': 400,

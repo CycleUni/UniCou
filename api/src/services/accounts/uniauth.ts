@@ -133,7 +133,7 @@ export async function activateInvited(env: Env, ids: ReadonlySet<string>): Promi
 /**
  * UniAuth's `account.merged`: move [from]'s UniCou data into [to] with the same rules as the in-app merge, then tell
  * UniAuth. If UniCou only knows [from], [to] gets a row first (its address is fixed at its next sign-in). A refusal
- * (shared course, live activity) is answered as a failed merge with the reason code, so UniAuth keeps both accounts.
+ * (staff in one account and student in the other, live activity) is answered as a failed merge with the reason code, so UniAuth keeps both accounts.
  */
 export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserId: string; toUserId: string }): Promise<void> {
   const src = await findUserById(env, e.fromUserId);

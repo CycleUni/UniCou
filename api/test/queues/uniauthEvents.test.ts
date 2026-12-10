@@ -61,15 +61,15 @@ describe('UniAuth events', () => {
     });
   });
 
-  it('a merge the rules refuse (a shared course) is acknowledged as failed with the reason; a down UniAuth retries', async () => {
+  it('a merge the rules refuse (staff and student of one course) is acknowledged as failed with the reason; a down UniAuth retries', async () => {
     const a = await createUser({ role: 'teacher' });
     const b2 = await createUser({ role: 'teacher' });
     const cid = await createCourse(a, { joinCode: null });
-    await addMember(cid, b2, 'ta');
+    await addMember(cid, b2, 'student');
     const ackMerge = vi.fn().mockResolvedValue({ ok: true, data: { status: 'failed' } });
     const refused = batch(ev({ type: 'account.merged', requestId: 'r2', fromUserId: b2.id, toUserId: a.id }));
     await handleUniAuthEvents(refused.b, testEnv({ UNICOU_AUTH: { ackMerge } as unknown as UniAuthRpc }));
-    expect(ackMerge).toHaveBeenCalledWith({ requestId: 'r2', ok: false, reason: 'auth.errMergeSharedCourse' });
+    expect(ackMerge).toHaveBeenCalledWith({ requestId: 'r2', ok: false, reason: 'auth.errMergeRoleConflict' });
     expect(refused.acked).toHaveLength(1);
 
     const down = vi.fn().mockRejectedValue(new Error('down'));

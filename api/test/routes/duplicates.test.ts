@@ -183,6 +183,10 @@ describe('a refused account merge', () => {
     const two = await createUser();
     await enrol(cid, one, 1, 'M1');
     await enrol(cid, two, 2, null);
+    // Refused: one of them is staff in a course where the other is a student.
+    const elsewhere = await createCourse(await createUser({ role: 'teacher' }), { joinCode: null });
+    await addMember(elsewhere, one, 'student');
+    await addMember(elsewhere, two, 'ta');
     const ackMerge = vi.fn().mockResolvedValue({ ok: true, data: { status: 'failed' } });
     const e = testEnv({ UNICOU_AUTH: { ackMerge } as unknown as UniAuthRpc });
     const requestId = crypto.randomUUID();
@@ -190,8 +194,8 @@ describe('a refused account merge', () => {
     await handleUniAuthEvents(merged(requestId, two.id, one.id), e);
 
     const all = await roster(cid, headers);
-    expect(all.get(one.id)?.merge_refused).toMatchObject({ reason: 'auth.errMergeSharedCourse' });
-    expect(all.get(two.id)?.merge_refused).toMatchObject({ reason: 'auth.errMergeSharedCourse' });
+    expect(all.get(one.id)?.merge_refused).toMatchObject({ reason: 'auth.errMergeRoleConflict' });
+    expect(all.get(two.id)?.merge_refused).toMatchObject({ reason: 'auth.errMergeRoleConflict' });
     expect(await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM merge_refusals WHERE request_id = ?').bind(requestId).first()).toEqual({
       n: 1,
     });

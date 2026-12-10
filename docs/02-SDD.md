@@ -2605,7 +2605,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **Apple 登入**：`POST /auth/apple {credential, nonce, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS ∪ APPLE_SERVICES_ID`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端：iOS 用系統的 Sign in with Apple；Web 用 Apple JS（popup，Services ID 由 `/config` 的 `apple_services_id` 提供）；Android 不提供（需要伺服器轉址端點，Apple 帳號的使用者可改用 Web 版）。
 - **Nonce**：App 每次登入產生隨機 nonce（32 bytes，base64url），把 SHA-256（hex）交給 Apple／Google，原值隨 token 送到 API（`nonce` 欄位，`/auth/google`、`/auth/apple`、`/auth/reauth`、`/me/identities/*` 皆同）。API 比對 token 的 `nonce` claim 與原值的 SHA-256：Apple 一律必填；Google 只要 token 帶 nonce 就必須相符，沒帶 nonce 的 token（舊版 App）仍接受。google_sign_in 與 GIS 只在初始化時收 nonce，因此 Google 的 nonce 是每次啟動（Web：每次載入頁面）一個。
 - **登入時的綁定衝突**：Google／Apple 登入以帳號 ID（`sub`）比對；未綁定時才用已驗證的 Email 找帳號並自動綁上。若該 Email 的帳號已綁定同一家的另一個帳號，回 409 `auth.errGoogleAccountMismatch`／`auth.errAppleAccountMismatch`，附 `rebind_token`（10 分鐘，記下新舊 `sub`）、帳號 Email 與現有登入方式 `methods`。App 詢問是否更換綁定，使用者同意後須以帳號現有的登入方式（舊的 Google／Apple 或校園 SSO 密碼）驗證，`POST /auth/rebind` 才把舊的身分換成新的並登入；只憑 Email 不換綁，以防回收信箱接管帳號。權杖過期、或帳號的綁定已變動時回 `auth.errRebindTokenInvalid`。
-- **連結與合併**（皆需 `requireRecentSignIn`）：`GET /me/identities`；`POST /me/identities/google|apple {credential}`；`POST /me/identities/sso {email, password}`（證明擁有另一個帳密帳號）；`DELETE /me/identities/{provider}`（不可移除最後一種登入方式，`auth.errLastSignInMethod`）。校園 SSO 每個帳號只能綁定一個：已綁定時 `POST /me/identities/sso` 回 `auth.errMergeProviderConflict`；目前以帳密暫代，`DELETE /me/identities/sso` 會清除密碼並讓所有工作階段失效。連結的登入方式若屬於另一個帳號 B，回 409 `auth.errIdentityTaken`，附 `merge_token`（10 分鐘、綁定目前帳號）與 B 的名稱、Email、課程數；使用者確認後 `POST /me/merge {merge_token}` 把 B 併入目前帳號：課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）與登入方式移到 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。拒絕條件：兩帳號同在一門課（`auth.errMergeSharedCourse`）、B 的課程有進行中的點名或作答（`auth.errMergeBusy`）、兩邊各有不同的同類登入方式（`auth.errMergeProviderConflict`）。
+- **連結與合併**（皆需 `requireRecentSignIn`）：`GET /me/identities`；`POST /me/identities/google|apple {credential}`；`POST /me/identities/sso {email, password}`（證明擁有另一個帳密帳號）；`DELETE /me/identities/{provider}`（不可移除最後一種登入方式，`auth.errLastSignInMethod`）。校園 SSO 每個帳號只能綁定一個：已綁定時 `POST /me/identities/sso` 回 `auth.errMergeProviderConflict`；目前以帳密暫代，`DELETE /me/identities/sso` 會清除密碼並讓所有工作階段失效。連結的登入方式若屬於另一個帳號 B，回 409 `auth.errIdentityTaken`，附 `merge_token`（10 分鐘、綁定目前帳號）與 B 的名稱、Email、課程數；使用者確認後 `POST /me/merge {merge_token}` 把 B 併入目前帳號：課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）與登入方式移到 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。兩帳號同在一門課時逐筆合併（22.40）。拒絕條件：同一門課裡一個是教職員、一個是學生（`auth.errMergeRoleConflict`）、有進行中的點名或作答或未結束的考試時段（`auth.errMergeBusy`）、兩邊各有不同的同類登入方式（`auth.errMergeProviderConflict`）。
 
 - **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
 - **服務條款與隱私權政策同意**（migration 0001，`user_consents`，PK `(user_id, version)`）：文件另行發布，網址為 vars `PRIVACY_URL`／`TERMS_URL`，由 `GET /config` 的 `privacy_url`／`terms_url` 提供（空字串＝改用說明中心的 `/terms`、`/privacy`），目前版本 `POLICY.TERMS_VERSION` 見 `terms_version`。`GET /me` 回 `terms: {version, accepted_at}`（`accepted_at` 為同意目前版本的時間，未同意為 null）。未同意目前版本時，除 `GET /me`、`POST /me/terms`、`DELETE /me`、`DELETE /me/push-tokens/{token}`、`POST /auth/logout|logout-all|reauth` 外一律 403 `auth.errTermsRequired`；`POST /me/terms {version}` 記錄版本與時間（重複同意保留第一次；版本不是目前版本回 409 `auth.errTermsOutdated`），寫入稽核 `account.terms_accept`。文件有實質變更時調高 `TERMS_VERSION`，所有人下次使用時重新同意。App 在首次登入或版本更新後顯示 `/consent`，登入頁與帳號頁連到兩份文件；登入頁按鈕下方寫「點擊登入即表示你同意我們的服務條款與隱私權政策。」。刪除帳號後同意紀錄保留（使用者列匿名化，非刪除）。
@@ -3699,7 +3699,7 @@ App：
 - **命中未認領邀請**（同課程、學號相同不分大小寫、尚未到期）：409 `courses.errClaimInvitation`，不建立成員，只回 `email_domain`（不回信箱），並計入加課碼失敗限流，避免拿學號探名單。學生登出後以學校信箱登入即認領。
 - **學號已被已啟用成員使用**：照舊以空學號加入；個人預設學號原本是空的才存入輸入值（不覆蓋已有的），供下面比對。
 - **疑似重複**（僅教職員的 `GET /courses/{cid}/members?role=student`）：每列 `duplicates: [{user_id, display_name, email, activated, reason}]`；`reason` 為 `student_no`（學號相同）或 `name`（同姓名且至少一方沒有學號）。比對全課程。
-- **合併**：一律由學生本人在 UniAuth 帳號中心進行，UniCou 不提供合併。`GET /config` 的 `account_center_url`（`ACCOUNT_CENTER_URL`，僅 `uniauth` 模式）供 App 連結。限制：兩帳號在同一門課（含已移出的紀錄）時合併會被拒絕。
+- **合併**：一律由學生本人在 UniAuth 帳號中心進行，UniCou 不提供合併。`GET /config` 的 `account_center_url`（`ACCOUNT_CENTER_URL`，僅 `uniauth` 模式）供 App 連結。兩帳號在同一門課也能合併，規則見 22.40。
 - **合併被拒**：UniCou 回覆 `ackMerge(ok:false)` 的原因寫入 `merge_refusals`（保留 90 天，成功合併即清除），名單每列 `merge_refused: {reason, at} | null`。UniAuth 自己擋下的（跨產品、逾時）UniCou 收不到。
 
 **測試**：`api/test/routes/duplicates.test.ts`。
@@ -3731,3 +3731,62 @@ App：
 - **指派新教師**：`POST /admin/courses/{cid}/teacher {email}`（平台管理員、近期登入、30/min）。對象須是啟用中的教師帳號且不是該課學生（助教、共同教師會升為主授）；課程仍有主授教師時 409 `courses.errOwnerActive`。回課程詳情（維持封存，由新教師決定何時解除）。`GET /admin/courses[/{cid}]` 的 `owner` 多 `deleted`。
 
 **測試**：`api/test/routes/uniauthCutover.test.ts`、`api/test/routes/ownerDeleted.test.ts`、`api/test/routes/uniauthAccount.test.ts`、授權矩陣。
+
+### 22.40 同一門課的兩個帳號合併（修訂 22.15、22.37；不需 migration）
+
+出缺席和成績合在一起；**兩邊同一筆紀錄衝突時，以學校信箱那個帳號為準**。只有一邊有的紀錄一律保留。`local`（`POST /me/merge`）與 `uniauth`（`account.merged` 事件）共用 `mergeData`，兩種模式都適用。實作：`services/accounts/mergeShared.ts`。
+
+#### 22.40.1 哪個是「學校信箱帳號」
+
+逐門共同課程判定，與合併方向（保留哪個 user id）無關：A 併入 B 和 B 併入 A 留下的紀錄相同。依序比較，第一個分出高下的條件決定（括號為稽核的 `basis`）：
+
+1. 信箱網域在課程所屬學校的 `school_sso.email_domains_json`（學校取 `courses.school_id`，沒有則取主授教師的 `school_id`）（`school_domain`）；其次是學術網域 `.edu`、`.edu.xx`、`.ac.xx`（`academic_email`）。
+2. 名單由學校或教職員建立（`joined_via` 為 `import`、`manual`、`invite`），勝過加課碼加入（`roster`）。
+3. 較早加入該課程（`joined_first`）。
+4. user id 較小（`user_id`）。
+
+#### 22.40.2 仍然拒絕
+
+- 任一共同課程中一個是教職員（`owner`／`ta`）、另一個是學生，**包括已移出的紀錄**：`auth.errMergeRoleConflict`。不可藉合併把學生紀錄變成教職員的，或讓學生帳號取得教職員身分。
+- 被併入帳號的任一課程（含全部共同課程）有進行中的點名或活動；被併入帳號（共同課程中也包括保留的帳號）還有未結束的考試時段：`auth.errMergeBusy`。
+- `local` 模式：兩邊各有不同的同類登入方式（`auth.errMergeProviderConflict`，不變）。
+- `auth.errMergeSharedCourse` 不再回傳；錯誤碼保留，供顯示 `merge_refusals` 裡 90 天內的舊紀錄。
+
+#### 22.40.3 逐表規則
+
+「學校者勝」＝兩邊都有時保留學校信箱帳號的那一筆、刪除另一筆。
+
+| 資料 | 衝突鍵 | 規則 |
+| --- | --- | --- |
+| `course_members` | 課程 | 併成一筆：任一邊 `active` 即 `active`（否則 `removed`）；兩邊都是教職員時取較高角色（`owner` > `ta`）；加入時間取較早；座號、學號先取在用（active）的那筆、再依學校者勝，空缺用另一邊補；已被第三人使用的號碼不取回 |
+| `attendance_records` | 點名單 | 開單時系統替每人寫入的缺席佔位列（`source='system'` 且 `absent`）不算紀錄：有真實紀錄的一邊勝。兩邊都真實（自行簽到或教職員登記）才學校者勝。重算 `record_count` |
+| `submissions`＋`responses`（含人工給分、總分）＋`exam_item_assignments` | 活動＋run | 以**整份作答**為單位，不逐題混合（抽題與總分屬於同一份卷）。沒有任何作答且沒有人工總分的空白卷輸給有內容的；其餘學校者勝。重算 `response_count`／`submission_count`。小組作答（`g:`）是小組的紀錄，只改 `user_id` |
+| `assignment_submissions`（繳交、分數、評語） | 作業 | 學校者勝（另一個檔案不再被引用） |
+| `exam_windows`（延時／補考） | 活動＋run | 學校者勝 |
+| `seb_exemptions` | 活動 | 學校者勝；只有一邊有則保留 |
+| `group_members` | 課程 | 學校者勝 |
+| `activity_group_snapshots` | 活動＋run | 學校者勝 |
+| `peer_reviews` | 活動＋run＋評者＋對象＋項目 | 兩帳號互評的列合併後成為自評，刪除。重複時保留學校帳號寫的，其次是評學校帳號的 |
+| `learning_alerts` | 課程＋規則 | 學校者勝（每日排程會重算） |
+| `exam_monitor_events` | 活動＋run＋`client_id` | 兩邊紀錄都保留；只有 `client_id` 相同時學校者勝 |
+| `announcement_reads`、`course_seen` | 公告／課程分頁 | 聯集；已讀時間取較早，最後瀏覽取較晚 |
+| `course_messages`、`discussion_topics`／`replies`、`seb_events` | 無 | 全部改到保留的帳號（私訊串合為一串） |
+| 評分者、修改者欄位（`graded_by`、`updated_by`、`handled_by`、`set_by`） | 無 | 改到保留的帳號 |
+| `seb_logins` | 無 | 被併入帳號的一次性登入碼刪除 |
+
+其他資料（好友、課表、檔案、建立者欄位、教師申請等）同 22.15。非共同課程的資料沒有衝突，整筆移轉。
+
+**CourseLive DO** 不需處理：有進行中單元時拒絕合併；重新開放（含補考）一律丟棄 DO 內舊副本、從 D1 重載；提問牆與即時回饋是短期匿名資料。
+
+#### 22.40.4 原子性與重送
+
+- 先讀取並決定要刪哪些列，再以**一個 D1 batch（單一交易）**寫入：刪除落敗列 → 改 key → 重算計數 → 停用舊帳號 → `stats_rev` +1。敘述以 JSON 參數整批處理，數量隨資料表與共同課程數成長，不隨紀錄數成長。中途任何一步失敗，兩個帳號完全不變。
+- batch 第一句寫稽核，並要求被併入帳號尚未停用；兩次併發投遞時後到的整批失敗。讀取後才出現的新列會撞唯一索引而整批回滾；點名列刪除時比對 `rev`。
+- 佇列重送：成功後舊帳號已停用，`mergeFromEvent` 直接 `ackMerge(ok)`，不再寫任何資料。
+- 快取：成績與統計以 `courses.stats_rev` 為版本，在 batch 內失效。KV 的課程清單版本在 batch 之後更新。
+
+#### 22.40.5 稽核
+
+`account.merge` 的 `details`：`courses`、`shared: [{course_id, school_account, basis}]`、`overridden_count`、`overridden: [{table, course_id, ref, run_no, dropped}]`（最多 2000 筆；`dropped` 是被刪紀錄所屬的帳號）。只有 id，不含答案、分數、評語。匿名活動不記 `ref`／`run_no`（D-05）。被刪掉的佔位列與空白卷不算覆蓋，不列入。**被覆蓋的紀錄是永久刪除**，稽核不能用來還原。
+
+**測試**：`api/test/routes/mergeShared.test.ts`。
