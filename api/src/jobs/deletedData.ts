@@ -1,7 +1,8 @@
 /**
  * What goes once a teacher deletes an activity or a course (SDD §12.5 資料保存). Both are soft deletes with no undo, so the next
  * hourly cleanup removes: that activity's exam monitor events and public-play guests (with their answers), and, for a course,
- * those of all its activities plus its learning alerts and private messages. Nothing here expires by age, archiving or
+ * those of all its activities plus its learning alerts and private messages. Nothing here expires by age (monitor events also
+ * have their own retention, jobs/cleanup.ts), archiving or
  * resetting an activity removes nothing, and no row of a registered account's answers, scores or attendance is touched.
  */
 import { and, eq, inArray, isNotNull, like, notExists, notInArray, or, sql } from 'drizzle-orm';

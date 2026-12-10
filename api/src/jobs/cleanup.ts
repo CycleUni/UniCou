@@ -1,6 +1,6 @@
 /**
  * Hourly cleanup (cron `17 * * * *`, SDD §4.2): expired tokens, previews, exports, files, GPS coordinates, old audit,
- * question import Idempotency-Keys, closed teacher applications past retention, expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts),
+ * question import Idempotency-Keys, closed teacher applications past retention, exam monitor events past retention, expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts),
  * expired passkey challenges / second-factor marks, finished or stuck export jobs, public-play guests that never answered,
  * and what a deleted activity or course leaves behind (jobs/deletedData.ts).
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
@@ -82,6 +82,8 @@ export interface CleanupReport {
   guestsDeleted: number;
   /** Exam monitor events of deleted activities / courses. */
   monitorEventsDeleted: number;
+  /** Exam monitor events past EXAM_MONITOR_RETENTION. */
+  monitorEventsExpired: number;
   /** Public-play guests of deleted activities / courses, answered or not. */
   deletedActivityGuests: number;
   /** Learning alerts of deleted courses. */
@@ -95,10 +97,15 @@ export interface CleanupReport {
 }
 
 /**
- * Delete at most CRON_BATCH_LIMIT rows of [table] matching [where]; the rest wait for the next hourly run.
+ * Delete at most [limit] rows of [table] matching [where]; the rest wait for the next hourly run.
  * Returns the count and whether the limit was hit.
  */
-async function purgeBefore(db: Database, table: SQLiteTable, where: SQL | undefined): Promise<{ n: number; more: boolean }> {
+async function purgeBefore(
+  db: Database,
+  table: SQLiteTable,
+  where: SQL | undefined,
+  limit: number = POLICY.CRON_BATCH_LIMIT,
+): Promise<{ n: number; more: boolean }> {
   const res = await db
     .delete(table)
     .where(
@@ -108,12 +115,12 @@ async function purgeBefore(db: Database, table: SQLiteTable, where: SQL | undefi
           .select({ r: sql`rowid` })
           .from(table)
           .where(where)
-          .limit(POLICY.CRON_BATCH_LIMIT),
+          .limit(limit),
       ),
     )
     .run();
   const n = res.meta.changes;
-  return { n, more: n >= POLICY.CRON_BATCH_LIMIT };
+  return { n, more: n >= limit };
 }
 
 /**
@@ -192,8 +199,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       return fallback;
     }
   };
-  const purge = async (name: string, table: SQLiteTable, where: SQL | undefined): Promise<number> => {
-    const r = await safe(name, () => purgeBefore(db, table, where), { n: 0, more: false });
+  const purge = async (name: string, table: SQLiteTable, where: SQL | undefined, limit?: number): Promise<number> => {
+    const r = await safe(name, () => purgeBefore(db, table, where, limit), { n: 0, more: false });
     if (r.more) backlog = true;
     return r.n;
   };
@@ -265,6 +272,12 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   if (guestRes.more) backlog = true;
   // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
+  const oldMonitorEvents = await purge(
+    'monitorRetention',
+    examMonitorEvents,
+    lt(examMonitorEvents.receivedAt, t - POLICY.EXAM_MONITOR_RETENTION),
+    POLICY.EXAM_MONITOR_PURGE_BATCH,
+  );
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) backlog = true;
   const courseAlerts = await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)));
@@ -290,6 +303,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     exportsStuck: stuck.n,
     guestsDeleted: guestRes.n,
     monitorEventsDeleted: monitorEvents,
+    monitorEventsExpired: oldMonitorEvents,
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,
     courseMessagesDeleted: messages,
