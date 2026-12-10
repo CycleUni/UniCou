@@ -1,0 +1,400 @@
+/// SDD §22.47: hand-ins, answers and check-ins that could not reach the server.
+library;
+
+import 'dart:convert';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/features/exam/exam_answer_view.dart';
+import 'package:unicou_app/features/outbox/outbox.dart';
+
+import '../../helpers/activity_fixtures.dart';
+import '../../helpers/attendance_fixtures.dart';
+import '../../helpers/fake_api.dart';
+import '../exam/exam_fixtures.dart';
+
+final _items = [examItem('i2', type: 'text', prompt: '說明理由', withKey: false), examItem('i1', prompt: '1+1=?', withKey: false)];
+
+FakeResponse _down() => FakeResponse.error(503, 'common.errUnavailable');
+
+Map<String, Object?> _examReceipt() => {
+  'submission_id': 'sub1',
+  'rev': 1,
+  'accepted_at': DateTime.now().millisecondsSinceEpoch,
+  'revise_allowed': false,
+  'answers': [
+    {'item_id': 'i2', 'response_id': 'r2', 'rev': 1},
+  ],
+};
+
+Map<String, Object?> _mine({int runNo = 1, Map<String, Object?>? submission, List<Map<String, Object?>> results = const []}) => {
+  'source': 'live',
+  'phase': 'open',
+  'run_no': runNo,
+  'answer_mode': 'individual',
+  'submission': submission,
+  'results': results,
+};
+
+/// A fake exam server: [online] false answers 503 to everything about the activity.
+class _Server {
+  bool online = true;
+  int endsAt = DateTime.now().millisecondsSinceEpoch + 600000;
+  String status = 'open';
+  Map<String, Object?> mine = _mine();
+  FakeResponse Function()? onSubmit;
+
+  Future<FakeApi> api([Routes extra = const {}]) => signedInApi({
+    ...activityRoutes(role: 'student'),
+    'GET /activities/q1': (o) async =>
+        online ? json(examJson(student: true, items: _items, status: status, endsAt: endsAt, mySubmission: submissionJson())) : _down(),
+    'GET /activities/q1/my-response': (o) async => online ? json(mine) : _down(),
+    'POST /activities/q1/submission': (o) async => online ? (onSubmit?.call() ?? json(_examReceipt())) : _down(),
+    ...extra,
+  }, me: meJson(id: 's1', role: 'student'));
+}
+
+List<String?> _keys(FakeApi api, String path) => [for (final r in api.calls('POST', path)) r.headers['Idempotency-Key'] as String?];
+
+Future<void> _reconnect(WidgetTester tester, FakeApi api) async {
+  api.connectivity.add([ConnectivityResult.none]);
+  await tester.pump();
+  api.connectivity.add([ConnectivityResult.wifi]);
+  await tester.pumpAndSettle();
+}
+
+/// Lets the immediate retries (1, 2, 4 s) run out.
+Future<void> _exhaust(WidgetTester tester) async {
+  for (final d in examSubmitRetryDelays) {
+    await tester.pump(d);
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openExam(WidgetTester tester, FakeApi api, _Server server) async {
+  await bootApp(tester, api, location: '/courses/c1/exam/q1', settle: false, size: const Size(600, 1600));
+  await connectLive(
+    tester,
+    api,
+    activities: [liveActivity(kind: 'exam', endsAt: server.endsAt, items: _items)],
+  );
+}
+
+Future<void> _handInOffline(WidgetTester tester, _Server server) async {
+  await tester.enterText(find.byKey(const ValueKey('exam-text')), '我的答案');
+  await tester.pumpAndSettle();
+  server.online = false;
+  await tester.ensureVisible(find.byKey(const ValueKey('exam-submit')));
+  await tester.tap(find.byKey(const ValueKey('exam-submit')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+  await tester.pump();
+  await _exhaust(tester);
+}
+
+Future<String?> _stored(String key) async => (await SharedPreferences.getInstance()).getString(key);
+
+/// A hand-in left on the device by an earlier run of the app.
+Map<String, Object> _left({String user = 's1', int runNo = 1, int? endsAt, bool auto = false}) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  return {
+    'uc_outbox_q1': jsonEncode({
+      'send': {
+        'kind': 'exam',
+        'target': 'q1',
+        'course': 'c1',
+        'user': user,
+        'key': '0192f0a0-0000-7000-8000-000000000001',
+        'run': runNo,
+        'answers': {
+          'i2': {'text': '我的答案'},
+        },
+        'pressed_at': now - 30000,
+        'saved_at': now - 30000,
+        'ends_at': endsAt,
+        'auto': auto,
+      },
+      'state': 'waiting',
+    }),
+  };
+}
+
+Future<void> _bootHome(WidgetTester tester, FakeApi api) async {
+  await bootApp(tester, api, location: '/', settle: false);
+  await pumpFrames(tester);
+}
+
+Future<void> _close(WidgetTester tester) => tester.pumpWidget(const SizedBox());
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('hand-in while the connection is down: kept on the device, sent once it is back, same key', (tester) async {
+    final server = _Server();
+    final api = await server.api();
+    await _openExam(tester, api, server);
+    await _handInOffline(tester, server);
+    expect(find.byKey(const ValueKey('outbox-waiting')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-submitted')), findsNothing);
+    expect(await _stored('uc_outbox_q1'), isNotNull);
+    expect(await _stored('uc_exam_draft_q1'), isNotNull);
+    final before = api.calls('POST', '/activities/q1/submission').length;
+
+    server.online = true;
+    await _reconnect(tester, api);
+    final calls = api.calls('POST', '/activities/q1/submission');
+    expect(calls, hasLength(before + 1));
+    expect(_keys(api, '/activities/q1/submission').toSet(), hasLength(1));
+    expect(bodyOf(calls.last), bodyOf(calls.first));
+    expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
+    expect(await _stored('uc_outbox_q1'), isNull);
+    expect(await _stored('uc_exam_draft_q1'), isNull);
+
+    // Delivered once: nothing more goes out.
+    await tester.pump(const Duration(minutes: 2));
+    await _reconnect(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), hasLength(before + 1));
+    await _close(tester);
+  });
+
+  testWidgets('without a connectivity event the backoff timer resends', (tester) async {
+    final server = _Server();
+    final api = await server.api();
+    await _openExam(tester, api, server);
+    await _handInOffline(tester, server);
+    server.online = true;
+    await tester.pump(outboxRetryDelays.first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('too late: the server refuses, the student is told plainly and the answers stay', (tester) async {
+    final server = _Server()..onSubmit = () => FakeResponse.error(409, 'live.errTimeUp');
+    final api = await server.api();
+    await _openExam(tester, api, server);
+    await _handInOffline(tester, server);
+    server.online = true;
+    await _reconnect(tester, api);
+    expect(find.byKey(const ValueKey('outbox-refused')), findsOneWidget);
+    expect(find.textContaining('沒有交卷成功'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-submitted')), findsNothing);
+    expect(await _stored('uc_exam_draft_q1'), isNotNull);
+    // Not tried again.
+    final n = api.calls('POST', '/activities/q1/submission').length;
+    await tester.pump(const Duration(minutes: 2));
+    expect(api.calls('POST', '/activities/q1/submission'), hasLength(n));
+    await tester.ensureVisible(find.byKey(const ValueKey('outbox-dismiss')));
+    await tester.tap(find.byKey(const ValueKey('outbox-dismiss')));
+    await tester.pumpAndSettle();
+    expect(await _stored('uc_outbox_q1'), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('changing an answer drops the waiting hand-in: the old paper is never sent', (tester) async {
+    final server = _Server();
+    final api = await server.api();
+    await _openExam(tester, api, server);
+    await _handInOffline(tester, server);
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '改過的答案');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('outbox-waiting')), findsNothing);
+    final n = api.calls('POST', '/activities/q1/submission').length;
+    server.online = true;
+    await _reconnect(tester, api);
+    await tester.pump(const Duration(minutes: 2));
+    expect(api.calls('POST', '/activities/q1/submission'), hasLength(n));
+    await _close(tester);
+  });
+
+  testWidgets('after a restart the hand-in left on the device is sent with its key, from any page', (tester) async {
+    final server = _Server();
+    SharedPreferences.setMockInitialValues(_left(endsAt: server.endsAt));
+    final api = await server.api();
+    await _bootHome(tester, api);
+    expect(_keys(api, '/activities/q1/submission'), ['0192f0a0-0000-7000-8000-000000000001']);
+    expect(await _stored('uc_outbox_q1'), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('the server already has it (response lost, results since stored): shown as delivered, not sent again', (tester) async {
+    final server = _Server()
+      ..status = 'closed'
+      ..mine = _mine(
+        submission: submissionJson(status: 'submitted', submittedAt: DateTime.now().millisecondsSinceEpoch - 29000),
+        results: [
+          {
+            'item_id': 'i2',
+            'answer': {'text': '我的答案'},
+            'rev': 1,
+            'submitted_at': DateTime.now().millisecondsSinceEpoch - 29000,
+          },
+        ],
+      );
+    SharedPreferences.setMockInitialValues(_left());
+    final api = await server.api();
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    expect(await _stored('uc_outbox_q1'), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('a reset run: the old paper is not sent into the new one', (tester) async {
+    final server = _Server()..mine = _mine(runNo: 2);
+    SharedPreferences.setMockInitialValues(_left());
+    final api = await server.api();
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    expect(await _stored('uc_outbox_q1'), contains('"state":"reset"'));
+    await _close(tester);
+  });
+
+  testWidgets('more time given after the countdown handed in: not sent, so the extra time is not used up', (tester) async {
+    final server = _Server();
+    SharedPreferences.setMockInitialValues(_left(endsAt: server.endsAt - 300000, auto: true));
+    final api = await server.api();
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    expect(await _stored('uc_outbox_q1'), contains('"state":"reopened"'));
+    await _close(tester);
+  });
+
+  testWidgets('more time given after the student handed in themselves: their paper is sent', (tester) async {
+    final server = _Server();
+    SharedPreferences.setMockInitialValues(_left(endsAt: server.endsAt - 300000));
+    final api = await server.api();
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), hasLength(1));
+    await _close(tester);
+  });
+
+  testWidgets('a make-up since the press: nothing from the earlier sitting goes into it', (tester) async {
+    final server = _Server();
+    SharedPreferences.setMockInitialValues(_left(endsAt: server.endsAt - 300000));
+    final api = await server.api({
+      'GET /activities/q1': (o) async => json({
+        ...examJson(student: true, items: _items, endsAt: server.endsAt - 300000, mySubmission: submissionJson()),
+        'my_window': {'state': 'makeup', 'ends_at': server.endsAt},
+        'my_ends_at': server.endsAt,
+      }),
+    });
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    expect(await _stored('uc_outbox_q1'), contains('"state":"reopened"'));
+    await _close(tester);
+  });
+
+  testWidgets('Safe Exam Browser refusal on a resend is final: nothing is sent and arrival is not claimed either way', (tester) async {
+    SharedPreferences.setMockInitialValues(_left());
+    final api = await _Server().api({'GET /activities/q1/my-response': (o) async => FakeResponse.error(403, 'seb.errRequired')});
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    expect(await _stored('uc_outbox_q1'), allOf(contains('"state":"refused"'), contains('"verified":false')));
+    await _close(tester);
+  });
+
+  testWidgets('another account\'s entry is left alone', (tester) async {
+    SharedPreferences.setMockInitialValues(_left(user: 'someone-else'));
+    final api = await _Server().api();
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    await _close(tester);
+  });
+
+  testWidgets('live answer: waiting while the server is unreachable, then sent; the typed answer survives a reload', (tester) async {
+    var online = false;
+    final api = await signedInApi({
+      ...activityRoutes(
+        role: 'student',
+        activity: activityJson(status: 'open', withKey: false),
+      ),
+      'GET /activities/q1/my-response': (o) async => online ? json(_mine()) : _down(),
+      'POST /activities/q1/responses': (o) async =>
+          online ? json({'response_id': 'r1', 'rev': 1, 'accepted_at': DateTime.now().millisecondsSinceEpoch}) : _down(),
+    }, me: meJson(id: 's1', role: 'student'));
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api, activities: [liveActivity()]);
+    await tester.tap(find.byKey(const ValueKey('option-1')));
+    await tester.pumpAndSettle();
+    expect(await _stored('uc_exam_draft_q1'), contains('o2'));
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pump();
+    await _exhaust(tester);
+    expect(find.byKey(const ValueKey('outbox-waiting')), findsOneWidget);
+    expect(find.byKey(const ValueKey('answered')), findsNothing);
+
+    online = true;
+    await _reconnect(tester, api);
+    expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
+    expect(_keys(api, '/activities/q1/responses').toSet(), hasLength(1));
+    expect(await _stored('uc_exam_draft_q1'), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('a live answer typed but not sent comes back after a reload', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'uc_exam_draft_q1': jsonEncode({
+        'user': 's1',
+        'run': 1,
+        'answers': {
+          'i1': {'text': '打到一半'},
+        },
+      }),
+    });
+    final api = await signedInApi({
+      ...activityRoutes(
+        role: 'student',
+        activity: activityJson(status: 'open', withKey: false),
+      ),
+    }, me: meJson(id: 's1', role: 'student'));
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api, activities: [liveActivity(type: 'text')]);
+    expect(find.text('打到一半'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('check-in waits for the server and stamps when it gets through', (tester) async {
+    var online = false;
+    final api = await signedInApi({
+      ...attendanceRoutes(role: 'student'),
+      'POST /attendance/a1/check-in': (o) async =>
+          online ? json({'status': 'late', 'checked_in_at': DateTime.now().millisecondsSinceEpoch, 'gps_flag': 'none'}) : _down(),
+    }, me: meJson(id: 's1', role: 'student'));
+    await bootApp(tester, api, location: '/courses/c1/attendance', settle: false);
+    await connectLive(tester, api, attendance: [liveSheet()]);
+    await tester.tap(find.byKey(const ValueKey('check-in')));
+    await tester.pump();
+    await _exhaust(tester);
+    expect(find.byKey(const ValueKey('outbox-waiting')), findsOneWidget);
+    expect(find.byKey(const ValueKey('check-in-result')), findsNothing);
+
+    online = true;
+    await _reconnect(tester, api);
+    expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
+    expect(_keys(api, '/attendance/a1/check-in').toSet(), hasLength(1));
+    await _close(tester);
+  });
+
+  testWidgets('an old attendance code is not resent (it would count as a wrong one)', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    SharedPreferences.setMockInitialValues({
+      'uc_outbox_a1': jsonEncode({
+        'send': {'kind': 'checkIn', 'target': 'a1', 'course': 'c1', 'user': 's1', 'key': 'k', 'code': '123456', 'saved_at': now - 60000},
+        'state': 'waiting',
+      }),
+    });
+    final api = await signedInApi({
+      ...attendanceRoutes(role: 'student'),
+      'GET /courses/c1/live': (o) async => json({'server_now': 0, 'attendance': <Object>[], 'activities': <Object>[]}),
+    }, me: meJson(id: 's1', role: 'student'));
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
+    expect(await _stored('uc_outbox_a1'), contains('outbox.codeExpired'));
+    // The code is not kept once there is nothing left to send.
+    expect(await _stored('uc_outbox_a1'), isNot(contains('123456')));
+    await _close(tester);
+  });
+}

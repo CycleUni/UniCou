@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
@@ -26,6 +27,8 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/courses_repository.dart';
+import '../outbox/outbox.dart';
+import '../outbox/outbox_notices.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -68,6 +71,8 @@ class CheckInPage extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LiveBanner(courseId: courseId, state: live),
+        // Kept above the sheet: it must still say what happened once the sheet is gone.
+        OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
         Expanded(
           child: ColoredBox(
             color: context.appColors.card,
@@ -185,8 +190,6 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     if (full && !_busy && (ref.read(onlineProvider).value ?? true)) _submit();
   }
 
-  bool get _pastDeadline => DateTime.now().millisecondsSinceEpoch + widget.offsetMs > widget.sheet.closesAt;
-
   Future<void> _submit() async {
     if (_busy) return;
     final s = widget.sheet;
@@ -207,33 +210,36 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
         }
       }
       final key = _key ??= const Uuid().v7();
-      final repo = ref.read(attendanceRepositoryProvider);
-      final deviceId = ref.read(deviceIdProvider);
-      for (var attempt = 0; ; attempt++) {
-        try {
-          final r = await repo.checkIn(s.id, idempotencyKey: key, deviceId: deviceId, position: _position, code: code);
-          if (!mounted) return;
-          setState(() {
-            _result = r;
-            _key = null;
-            _position = null;
-          });
-          ref
-              .read(liveProvider(widget.courseId).notifier)
-              .recordMyCheckIn(s.id, MyCheckIn(status: r.status, checkedInAt: r.checkedInAt, gpsFlag: r.gpsFlag));
-          return;
-        } on AppError catch (e) {
-          final transient = e.isUnavailable || (e.status ?? 0) >= 500;
-          if (!transient || attempt >= checkInRetryDelays.length || _pastDeadline) rethrow;
-          await Future<void>.delayed(checkInRetryDelays[attempt]);
-          if (!mounted) return;
-        }
-      }
+      final userId = switch (ref.read(authStateProvider)) {
+        SignedIn(:final userId) => userId,
+        _ => '',
+      };
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final r = await ref
+          .read(outboxProvider.notifier)
+          .send(
+            PendingSend(
+              kind: SendKind.checkIn,
+              targetId: s.id,
+              courseId: widget.courseId,
+              userId: userId,
+              key: key,
+              position: _position,
+              deviceId: ref.read(deviceIdProvider),
+              code: code,
+              pressedAt: now + widget.offsetMs,
+              savedAt: now,
+              endsAt: s.closesAt,
+            ),
+            retryDelays: checkInRetryDelays,
+          );
+      // null: the server could not be reached; the notice above says it is still waiting.
+      if (r is CheckInResult && mounted) _done(r);
     } on LocationException catch (e) {
       if (mounted) setState(() => _locationProblem = e.problem);
     } on Object catch (e) {
       if (mounted) {
-        setState(() => _error = e is AppError && e.isUnavailable && _pastDeadline ? const AppError(code: 'live.errTimeUp') : e);
+        setState(() => _error = e);
         // Wrong or expired: empty the cells and keep the keyboard up for the next code. Anything else keeps
         // the digits so the button can send them again.
         if (e is AppError && e.code == _codeInvalid) {
@@ -246,12 +252,27 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     }
   }
 
+  void _done(CheckInResult r) {
+    setState(() {
+      _result = r;
+      _key = null;
+      _position = null;
+    });
+    ref
+        .read(liveProvider(widget.courseId).notifier)
+        .recordMyCheckIn(widget.sheet.id, MyCheckIn(status: r.status, checkedInAt: r.checkedInAt, gpsFlag: r.gpsFlag));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = context.appColors;
     final s = widget.sheet;
+    // A check-in that went through in the background.
+    ref.listen<Object?>(outboxProvider.select((m) => m[s.id]?.receipt), (_, r) {
+      if (r is CheckInResult) _done(r);
+    });
     final online = ref.watch(onlineProvider).value ?? true;
     final mine = _result == null
         ? s.mine

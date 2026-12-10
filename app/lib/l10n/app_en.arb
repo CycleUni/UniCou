@@ -2407,5 +2407,21 @@
   "legalHelp": "Can't open a document? Write to {email}.",
   "@legalHelp": {"placeholders": {"email": {"type": "String"}}},
   "legalHelpNoContact": "Can't open a document? Tell the school or organisation that runs this site.",
-  "legalUnavailable": "This document can't be opened right now."
+  "legalUnavailable": "This document can't be opened right now.",
+  "outboxExamWaiting": "Waiting to send: your answers are saved on this device and will be handed in when you're back online. If they arrive after the exam time, they may not count.",
+  "outboxAnswerWaiting": "Waiting to send: your answer is saved on this device and will be sent when you're back online. If it arrives after the time is up, it may not count.",
+  "outboxCheckInWaiting": "Waiting to send: you are not checked in yet. It will be sent again when you're back online, and counts from when the server receives it, so it may show as late or absent.",
+  "outboxSending": "Sending…",
+  "outboxExamDelivered": "Your exam was handed in",
+  "outboxAnswerDelivered": "Your answer was sent",
+  "outboxCheckInDelivered": "You are checked in",
+  "outboxExamRefused": "Not handed in: {reason}. The server does not have these answers; tell your teacher.",
+  "outboxAnswerRefused": "Your answer was not sent: {reason}",
+  "outboxCheckInRefused": "Not checked in: {reason}. Tell your teacher if you need to.",
+  "outboxUnverified": "Could not confirm it arrived: {reason}. Check with your teacher.",
+  "outboxExamReopened": "Your exam time was reopened, so the hand-in that was waiting was not sent. Check your answers and hand in again.",
+  "outboxReset": "The teacher reset this question; the answer that was waiting will not be sent.",
+  "outboxCodeExpiredReason": "the code expired before it could be sent",
+  "outboxRetryNow": "Send now",
+  "outboxDismiss": "OK"
 }

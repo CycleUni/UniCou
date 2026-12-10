@@ -7814,6 +7814,62 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get legalUnavailable => '這份文件目前無法開啟。';
+
+  @override
+  String get outboxExamWaiting => '待送出：答案已保存在這台裝置，連線後自動交卷。超過考試時間才送達的話，不保證計分。';
+
+  @override
+  String get outboxAnswerWaiting => '待送出：答案已保存在這台裝置，連線後自動送出。超過作答時間才送達的話，不保證計分。';
+
+  @override
+  String get outboxCheckInWaiting => '待送出：還沒簽到成功，連線後自動再送。以伺服器收到的時間判定，可能記為遲到或缺席。';
+
+  @override
+  String get outboxSending => '送出中…';
+
+  @override
+  String get outboxExamDelivered => '交卷已送達';
+
+  @override
+  String get outboxAnswerDelivered => '答案已送達';
+
+  @override
+  String get outboxCheckInDelivered => '簽到已送達';
+
+  @override
+  String outboxExamRefused(String reason) {
+    return '沒有交卷成功：$reason。伺服器沒有收到這份答案，請向老師反映。';
+  }
+
+  @override
+  String outboxAnswerRefused(String reason) {
+    return '答案沒有送出：$reason';
+  }
+
+  @override
+  String outboxCheckInRefused(String reason) {
+    return '沒有簽到成功：$reason。如有需要請向老師反映。';
+  }
+
+  @override
+  String outboxUnverified(String reason) {
+    return '無法確認是否已送達：$reason。請向老師確認。';
+  }
+
+  @override
+  String get outboxExamReopened => '考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。';
+
+  @override
+  String get outboxReset => '老師已重設這個題目，先前待送出的作答不會再送出。';
+
+  @override
+  String get outboxCodeExpiredReason => '點名碼在送達前就過期了';
+
+  @override
+  String get outboxRetryNow => '立即重送';
+
+  @override
+  String get outboxDismiss => '知道了';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -1,0 +1,349 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/auth/auth_state.dart';
+import '../../core/network/api_client.dart';
+import '../../core/network/providers.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart';
+import '../activities/activities_repository.dart';
+import '../activities/activity_models.dart';
+import '../attendance/attendance_models.dart';
+import '../attendance/attendance_repository.dart';
+import '../attendance/check_in_page.dart' show onlineProvider;
+import '../exam/exam_draft_store.dart';
+import 'pending_send.dart';
+
+export 'pending_send.dart';
+
+/// Waits between background resends (the last one repeats): well under the server's per-minute limits.
+const outboxRetryDelays = [Duration(seconds: 5), Duration(seconds: 10), Duration(seconds: 20), Duration(seconds: 30)];
+
+/// A rotating attendance code is only worth resending this long (POLICY.ATT_CODE_STEP). Past it the server would
+/// count a failed code against the student.
+const outboxCodeLifetime = Duration(seconds: 30);
+
+/// Why a coded check-in was given up on (not a server code).
+const outboxCodeExpired = 'outbox.codeExpired';
+
+/// The server forgets an Idempotency-Key after this (POLICY.IDEMPOTENCY_TTL): nothing older is sent again.
+const outboxMaxAge = Duration(hours: 24);
+
+/// Hand-ins, answers and check-ins that have not reached the server (SDD §22.47), by activity / sheet id. Written
+/// down before the first request; what the page could not get through is resent when the connection is back, the
+/// app is resumed or started again, and on a backoff timer. The server alone decides whether a late one counts.
+class Outbox extends Notifier<Map<String, OutboxEntry>> {
+  final Set<String> _inFlight = {};
+  Timer? _timer;
+  int _round = 0;
+  String? _userId;
+
+  OutboxStore get _store => ref.read(outboxStoreProvider);
+
+  @override
+  Map<String, OutboxEntry> build() {
+    final userId = _userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    _inFlight.clear();
+    _round = 0;
+    ref.listen<AsyncValue<bool>>(onlineProvider, (prev, next) {
+      if (next.value == true && prev?.value == false) _now();
+    });
+    final lifecycle = AppLifecycleListener(onResume: _now);
+    ref.onDispose(() {
+      _timer?.cancel();
+      _timer = null;
+      lifecycle.dispose();
+    });
+    if (userId != null) scheduleMicrotask(() => _restore(userId));
+    return const {};
+  }
+
+  Future<void> _restore(String userId) async {
+    final saved = await _store.all();
+    if (!ref.mounted || _userId != userId) return;
+    state = {
+      for (final e in saved)
+        if (e.send.userId == userId) e.send.targetId: e,
+      ...state,
+    };
+    await flush();
+  }
+
+  /// Sends [s] now, retrying network / 5xx failures after [retryDelays]. Returns the server's answer, or null
+  /// when it could not be reached: the entry then stays and is resent in the background. A refusal is thrown.
+  Future<Object?> send(PendingSend s, {required List<Duration> retryDelays}) async {
+    final id = s.targetId;
+    _inFlight.add(id);
+    try {
+      await _put(OutboxEntry(s, SendState.waiting, queued: false));
+      for (var attempt = 0; ; attempt++) {
+        try {
+          final receipt = await _post(s);
+          await _delivered(s, null);
+          return receipt;
+        } on AppError catch (e) {
+          if (!_unreachable(e)) {
+            await _forget(s);
+            rethrow;
+          }
+          if (attempt >= retryDelays.length) break;
+          await Future<void>.delayed(retryDelays[attempt]);
+          if (!ref.mounted || !_current(s)) return null;
+        } on Object {
+          await _forget(s);
+          rethrow;
+        }
+      }
+      if (_current(s)) {
+        await _put(OutboxEntry(s, SendState.waiting));
+        _arm();
+      }
+      return null;
+    } finally {
+      _inFlight.remove(id);
+    }
+  }
+
+  /// The student changed the answer (or read the outcome): what was written down is not sent any more.
+  Future<void> discard(String targetId) async {
+    if (!state.containsKey(targetId) && await _store.load(targetId) == null) return;
+    if (!ref.mounted) return;
+    state = {...state}..remove(targetId);
+    await _store.remove(targetId);
+  }
+
+  /// Resends everything that is waiting.
+  Future<void> flush() async {
+    _timer?.cancel();
+    _timer = null;
+    for (final e in state.values.toList()) {
+      if (!ref.mounted) return;
+      if (e.pending && !_inFlight.contains(e.send.targetId)) await _resend(e.send);
+    }
+    _arm();
+  }
+
+  void _now() {
+    _round = 0;
+    unawaited(flush());
+  }
+
+  void _arm() {
+    if (!ref.mounted || _timer != null || !state.values.any((e) => e.pending && e.queued)) return;
+    _timer = Timer(outboxRetryDelays[math.min(_round, outboxRetryDelays.length - 1)], () {
+      _timer = null;
+      _round++;
+      unawaited(flush());
+    });
+  }
+
+  Future<void> _resend(PendingSend s) async {
+    if (!_current(s)) return;
+    _inFlight.add(s.targetId);
+    try {
+      await _put(OutboxEntry(s, SendState.sending));
+      if (!await _stillWanted(s)) return;
+      final receipt = await _post(s);
+      await _delivered(s, receipt);
+    } on AppError catch (e) {
+      if (_unreachable(e) || _later(e)) {
+        await _wait(s);
+      } else {
+        await _refused(s, e);
+      }
+    } on Object {
+      await _wait(s);
+    } finally {
+      _inFlight.remove(s.targetId);
+    }
+  }
+
+  /// Asks the server before a resend; false when the entry was settled instead. Throws like a request.
+  Future<bool> _stillWanted(PendingSend s) async {
+    final age = DateTime.now().millisecondsSinceEpoch - s.savedAt;
+    if (s.kind == SendKind.checkIn) {
+      if (s.code == null && age < outboxMaxAge.inMilliseconds) return true;
+      final (:listed, :mine) = await _myCheckIn(s);
+      if (mine != null) {
+        await _delivered(s, mine);
+        return false;
+      }
+      if (s.code != null && age < outboxCodeLifetime.inMilliseconds) return true;
+      await _settle(s, SendState.refused, errorCode: s.code != null ? outboxCodeExpired : 'attendance.errClosed', verified: listed);
+      return false;
+    }
+    final repo = ref.read(activitiesRepositoryProvider);
+    final mine = await repo.myResponse(s.targetId);
+    if (mine.runNo != s.runNo) {
+      await _settle(s, SendState.reset);
+      return false;
+    }
+    if (_recorded(s, mine)) {
+      await _delivered(s, null);
+      return false;
+    }
+    // Answered again since (another device, a group mate): the older answer must not replace it.
+    if (_newer(s, mine)) {
+      await _forget(s);
+      return false;
+    }
+    if (age >= outboxMaxAge.inMilliseconds) {
+      await _settle(s, SendState.refused, errorCode: 'live.errTimeUp', verified: true);
+      return false;
+    }
+    if (s.kind == SendKind.exam) {
+      final a = await repo.get(s.targetId);
+      if (a.runNo != s.runNo) {
+        await _settle(s, SendState.reset);
+        return false;
+      }
+      if (_reopened(s, a)) {
+        await _settle(s, SendState.reopened);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// T-EXAM-14: whether sending the old paper would use up time given since the press. A make-up is a new sitting,
+  /// so nothing goes into it. Extra time only holds back a paper the countdown handed in: one the student handed in
+  /// themselves is sent. (The student copy reads `open` only while it is open to them.)
+  static bool _reopened(PendingSend s, Activity a) {
+    final window = a.myWindow;
+    if (window?.pending ?? false) return true;
+    if (a.status != 'open') return false;
+    final endsNow = window != null ? a.myEndsAt : a.endsAt;
+    final pressedEnd = s.endsAt;
+    final later = pressedEnd != null && (endsNow == null || endsNow > pressedEnd + 1000);
+    if (window?.state == 'makeup') return later || pressedEnd == null;
+    return later && s.auto;
+  }
+
+  /// The server said no. It may still have an earlier try (its Idempotency-Key record goes once the results are
+  /// stored), so look before telling the student.
+  Future<void> _refused(PendingSend s, AppError e) async {
+    var verified = false;
+    try {
+      if (s.kind == SendKind.checkIn) {
+        final (:listed, :mine) = await _myCheckIn(s);
+        if (mine != null) return await _delivered(s, mine);
+        // A sheet that has left the live channel cannot be asked about.
+        verified = listed;
+      } else {
+        final mine = await ref.read(activitiesRepositoryProvider).myResponse(s.targetId);
+        if (mine.runNo == s.runNo && _recorded(s, mine)) return await _delivered(s, null);
+        verified = true;
+      }
+    } on AppError catch (check) {
+      if (_unreachable(check)) return _wait(s);
+    } on Object {
+      // Cannot tell: say so.
+    }
+    await _settle(s, SendState.refused, errorCode: e.code, verified: verified);
+  }
+
+  Future<Object> _post(PendingSend s) async {
+    if (s.kind == SendKind.checkIn) {
+      return ref
+          .read(attendanceRepositoryProvider)
+          .checkIn(s.targetId, idempotencyKey: s.key, deviceId: s.deviceId, position: s.position, code: s.code);
+    }
+    final repo = ref.read(activitiesRepositoryProvider);
+    if (s.kind == SendKind.answer) {
+      final a = s.answers.entries.single;
+      return repo.answer(s.targetId, itemId: a.key, answer: a.value, idempotencyKey: s.key);
+    }
+    return repo.submitSet(s.targetId, answers: s.answers, idempotencyKey: s.key);
+  }
+
+  /// Whether the live channel still lists the sheet, and my check-in on it as the server has it.
+  Future<({bool listed, CheckInResult? mine})> _myCheckIn(PendingSend s) => apiCall(() async {
+    final res = await ref.read(apiClientProvider).dio.get<Map<String, dynamic>>('/courses/${s.courseId}/live');
+    for (final a in (res.data?['attendance'] as List<dynamic>? ?? const [])) {
+      final sheet = LiveAttendance.fromJson(Map<String, dynamic>.from(a as Map));
+      final mine = sheet.mine;
+      if (sheet.id != s.targetId) continue;
+      return (
+        listed: true,
+        mine: mine != null && mine.checkedIn
+            ? CheckInResult(status: mine.status, checkedInAt: mine.checkedInAt, gpsFlag: mine.gpsFlag)
+            : null,
+      );
+    }
+    return (listed: false, mine: null);
+  });
+
+  static bool _recorded(PendingSend s, MyResponse mine) {
+    if (s.kind == SendKind.exam) {
+      final sub = mine.submission;
+      if (sub == null || !sub.handedIn) return false;
+      // A blank paper has nothing to compare but when it was handed in.
+      if (s.answers.isEmpty) return (sub.submittedAt ?? 0) >= s.pressedAt - 60000;
+    }
+    final theirs = {for (final r in mine.results) r.itemId: jsonEncode(r.answer.toJson())};
+    return s.answers.entries.every((e) => theirs[e.key] == jsonEncode(e.value.toJson()));
+  }
+
+  static bool _newer(PendingSend s, MyResponse mine) {
+    final after = s.pressedAt + 2000;
+    if (s.kind == SendKind.exam) return (mine.submission?.handedIn ?? false) && (mine.submission?.submittedAt ?? 0) > after;
+    return mine.results.any((r) => s.answers.containsKey(r.itemId) && r.submittedAt > after);
+  }
+
+  static bool _unreachable(AppError e) => e.isUnavailable || (e.status ?? 0) >= 500;
+
+  /// Not a verdict on the answer: rate limited, signed out for the moment, or the app needs an update first.
+  static bool _later(AppError e) => e.isThrottled || e.isUnauthorized || e.code == appUpdateRequiredCode;
+
+  /// Still the entry for this target (not discarded or replaced while a request was out).
+  bool _current(PendingSend s) => ref.mounted && state[s.targetId]?.send.key == s.key;
+
+  Future<void> _put(OutboxEntry e) async {
+    if (!ref.mounted) return;
+    state = {...state, e.send.targetId: e};
+    await _store.save(e);
+  }
+
+  Future<void> _wait(PendingSend s) async {
+    if (_current(s)) await _put(OutboxEntry(s, SendState.waiting));
+  }
+
+  Future<void> _forget(PendingSend s) async {
+    if (!_current(s)) return;
+    state = {...state}..remove(s.targetId);
+    await _store.remove(s.targetId);
+  }
+
+  /// The server has it. The draft goes; a background delivery also stays in memory so the student is told.
+  Future<void> _delivered(PendingSend s, Object? receipt) async {
+    if (!ref.mounted) return;
+    final drafts = ref.read(examDraftStoreProvider);
+    if (_current(s)) {
+      if (state[s.targetId]!.queued) {
+        state = {...state, s.targetId: OutboxEntry(s, SendState.delivered, receipt: receipt)};
+      } else {
+        state = {...state}..remove(s.targetId);
+      }
+      await _store.remove(s.targetId);
+      if (s.kind != SendKind.checkIn) await drafts.clear(s.targetId);
+    }
+    // A course page that is open learns of its check-in at once (no event carries it back).
+    // (The replacement the deprecation names, `provider.exist`, is not in this Riverpod version.)
+    // ignore: deprecated_member_use
+    if (receipt is CheckInResult && ref.mounted && ref.exists(liveProvider(s.courseId))) {
+      ref
+          .read(liveProvider(s.courseId).notifier)
+          .recordMyCheckIn(s.targetId, MyCheckIn(status: receipt.status, checkedInAt: receipt.checkedInAt, gpsFlag: receipt.gpsFlag));
+    }
+  }
+
+  Future<void> _settle(PendingSend s, SendState to, {String? errorCode, bool verified = false}) async {
+    if (_current(s)) await _put(OutboxEntry(s.scrubbed(), to, errorCode: errorCode, verified: verified));
+  }
+}
+
+final outboxProvider = NotifierProvider<Outbox, Map<String, OutboxEntry>>(Outbox.new);

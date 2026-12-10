@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
@@ -27,7 +30,10 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
 import '../exam/exam_answer_view.dart';
+import '../exam/exam_draft_store.dart';
 import '../exam/exam_list.dart';
+import '../outbox/outbox.dart';
+import '../outbox/outbox_notices.dart';
 import '../peer/student_peer_view.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
@@ -82,6 +88,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
         if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+        OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
         TodayExams(courseId: widget.courseId),
         Expanded(
           child: current == null
@@ -218,8 +225,19 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// Seen as a scored exam once (M5-F04): stays on the exam paper through settling.
   bool _isExam = false;
 
+  /// The run and deadline as the last build had them, and the run whose local draft was already read.
+  int _runNo = 1;
+  int? _endsAt;
+  int? _draftRun;
+  List<ActivityItem> _items = const [];
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
+  Outbox get _outbox => ref.read(outboxProvider.notifier);
+  String get _userId => switch (ref.read(authStateProvider)) {
+    SignedIn(:final userId) => userId,
+    _ => '',
+  };
 
   _ItemInput _input(String itemId) => _inputs.putIfAbsent(itemId, _ItemInput.new);
 
@@ -311,6 +329,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
     if (prev != null && next.runNo != prev.runNo) {
       // Reset (T-LIVE-13): a new run starts unanswered.
+      unawaited(_outbox.discard(_aid));
+      unawaited(ref.read(examDraftStoreProvider).clear(_aid));
       setState(() {
         _mine.clear();
         for (final i in _inputs.values) {
@@ -326,30 +346,36 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (newer || next.submissionRev > (prev?.submissionRev ?? 0)) _fetchMine();
   }
 
-  /// Sends with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
-  Future<void> _send(Future<void> Function(String key) call) async {
+  /// Written down, then sent with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
+  /// When the server cannot be reached it goes on in the background (SDD §22.47).
+  Future<void> _send(SendKind kind, Map<String, Answer> answers, void Function(Object receipt) accepted) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     final key = _key ??= const Uuid().v7();
     try {
-      for (var attempt = 0; ; attempt++) {
-        try {
-          await call(key);
-          if (!mounted) return;
-          setState(() {
-            _editing = false;
-            _key = null;
-          });
-          return;
-        } on AppError catch (e) {
-          final transient = e.isUnavailable || (e.status ?? 0) >= 500;
-          if (!transient || attempt >= answerRetryDelays.length) rethrow;
-          await Future<void>.delayed(answerRetryDelays[attempt]);
-          if (!mounted) return;
-        }
-      }
+      final r = await _outbox.send(
+        PendingSend(
+          kind: kind,
+          targetId: _aid,
+          courseId: widget.courseId,
+          userId: _userId,
+          key: key,
+          runNo: _runNo,
+          answers: answers,
+          pressedAt: ref.read(liveProvider(widget.courseId)).serverNow(),
+          savedAt: DateTime.now().millisecondsSinceEpoch,
+          endsAt: _endsAt,
+        ),
+        retryDelays: answerRetryDelays,
+      );
+      if (r == null || !mounted) return;
+      setState(() {
+        accepted(r);
+        _editing = false;
+        _key = null;
+      });
     } on AppError catch (e) {
       if (!mounted) return;
       setState(() => _error = e);
@@ -367,10 +393,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   Future<void> _submitOne(ActivityItem item) {
     final answer = _input(item.id!).answerFor(item);
     _sentItems = [item.id!];
-    return _send((key) async {
-      final r = await _repo.answer(_aid, itemId: item.id!, answer: answer, idempotencyKey: key);
-      if (!mounted) return;
-      setState(() => _mine[item.id!] = MyAnswer(itemId: item.id!, answer: answer, rev: r.rev, submittedAt: r.acceptedAt));
+    return _send(SendKind.answer, {item.id!: answer}, (r) {
+      r as AnswerReceipt;
+      _mine[item.id!] = MyAnswer(itemId: item.id!, answer: answer, rev: r.rev, submittedAt: r.acceptedAt);
     });
   }
 
@@ -381,22 +406,65 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
     };
     _sentItems = answers.keys.toList();
-    return _send((key) async {
-      final r = await _repo.submitSet(_aid, answers: answers, idempotencyKey: key);
-      if (!mounted) return;
-      setState(() {
-        for (final e in answers.entries) {
-          _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
-        }
-      });
+    return _send(SendKind.set, answers, (r) {
+      r as SubmissionReceipt;
+      for (final e in answers.entries) {
+        _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
+      }
     });
   }
 
-  void _changed(VoidCallback f) => setState(() {
-    f();
-    _key = null; // a different answer is a different request (body hash)
-    _error = null;
-  });
+  void _changed(VoidCallback f) {
+    setState(() {
+      f();
+      _key = null; // a different answer is a different request (body hash)
+      _error = null;
+    });
+    unawaited(_outbox.discard(_aid));
+    _saveDraft();
+  }
+
+  /// What is typed is kept on this device until it is accepted, so a reload does not lose it.
+  void _saveDraft() {
+    unawaited(
+      ref
+          .read(examDraftStoreProvider)
+          .save(
+            _aid,
+            ExamDraft(
+              userId: _userId,
+              runNo: _runNo,
+              savedAt: DateTime.now().millisecondsSinceEpoch,
+              answers: {
+                for (final i in _items)
+                  if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
+              },
+            ),
+          ),
+    );
+  }
+
+  Future<void> _restoreDraft(int runNo) async {
+    final draft = await ref.read(examDraftStoreProvider).load(_aid);
+    if (!mounted || draft == null || draft.userId != _userId || draft.runNo != runNo) return;
+    setState(() {
+      for (final i in _items) {
+        final saved = draft.answers[i.id];
+        // Never over what the server has, or over what was typed meanwhile.
+        if (saved != null && _mine[i.id] == null && !_input(i.id!).touched(i)) _input(i.id!).fill(saved);
+      }
+    });
+  }
+
+  /// A send that went on in the background was settled.
+  void _onSent(SendState? prev, SendState? next) {
+    if (next == null || next == SendState.waiting || next == SendState.sending) return;
+    setState(() {
+      _key = null;
+      if (next == SendState.delivered) _editing = false;
+    });
+    _fetchMine();
+  }
 
   /// Field message for [itemId] from a `live.errInvalidAnswer` (`answer…` / `answers.N.answer…`).
   String? _fieldError(AppLocalizations l10n, String itemId, bool isSet) {
@@ -583,6 +651,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final theme = Theme.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    ref.listen<SendState?>(outboxProvider.select((m) => m[_aid]?.state), _onSent);
     final live = liveState.activities[_aid];
     final rest = _rest;
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
@@ -615,6 +684,13 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final noGroup = group && myGroup == null && _groupKnown;
     final endsAt = live?.endsAt ?? rest?.endsAt;
     final open = phase == 'open';
+    _items = items;
+    _endsAt = endsAt;
+    _runNo = live?.runNo ?? rest!.runNo;
+    if (open && _draftRun != _runNo) {
+      _draftRun = _runNo;
+      unawaited(_restoreDraft(_runNo));
+    }
     final timeUp = endsAt != null && liveState.serverNow() > endsAt;
     final answered = _mine.isNotEmpty || (live?.mine.isNotEmpty ?? false) || (live?.submissionRev ?? 0) > 0;
     // The key shows once answered (revealed): from then on the answer is final, as the server enforces.
@@ -831,7 +907,19 @@ class StudentActivityPage extends StatelessWidget {
     // An exam that asks for Safe Exam Browser shows the "open in SEB" screen instead until the request comes from SEB.
     body: SebGate(
       activityId: activityId,
-      child: StudentActivityView(courseId: courseId, activityId: activityId),
+      child: Column(
+        children: [
+          // An exam shows its own notice inside its paper.
+          Consumer(
+            builder: (context, ref, _) => ref.watch(outboxProvider.select((m) => m[activityId]?.send.kind == SendKind.exam))
+                ? const SizedBox.shrink()
+                : OutboxNotices(targetId: activityId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+          ),
+          Expanded(
+            child: StudentActivityView(courseId: courseId, activityId: activityId),
+          ),
+        ],
+      ),
     ),
   );
 }

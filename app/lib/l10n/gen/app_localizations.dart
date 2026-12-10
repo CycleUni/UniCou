@@ -14413,6 +14413,102 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這份文件目前無法開啟。'**
   String get legalUnavailable;
+
+  /// No description provided for @outboxExamWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'待送出：答案已保存在這台裝置，連線後自動交卷。超過考試時間才送達的話，不保證計分。'**
+  String get outboxExamWaiting;
+
+  /// No description provided for @outboxAnswerWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'待送出：答案已保存在這台裝置，連線後自動送出。超過作答時間才送達的話，不保證計分。'**
+  String get outboxAnswerWaiting;
+
+  /// No description provided for @outboxCheckInWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'待送出：還沒簽到成功，連線後自動再送。以伺服器收到的時間判定，可能記為遲到或缺席。'**
+  String get outboxCheckInWaiting;
+
+  /// No description provided for @outboxSending.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出中…'**
+  String get outboxSending;
+
+  /// No description provided for @outboxExamDelivered.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷已送達'**
+  String get outboxExamDelivered;
+
+  /// No description provided for @outboxAnswerDelivered.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案已送達'**
+  String get outboxAnswerDelivered;
+
+  /// No description provided for @outboxCheckInDelivered.
+  ///
+  /// In zh, this message translates to:
+  /// **'簽到已送達'**
+  String get outboxCheckInDelivered;
+
+  /// No description provided for @outboxExamRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有交卷成功：{reason}。伺服器沒有收到這份答案，請向老師反映。'**
+  String outboxExamRefused(String reason);
+
+  /// No description provided for @outboxAnswerRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案沒有送出：{reason}'**
+  String outboxAnswerRefused(String reason);
+
+  /// No description provided for @outboxCheckInRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有簽到成功：{reason}。如有需要請向老師反映。'**
+  String outboxCheckInRefused(String reason);
+
+  /// No description provided for @outboxUnverified.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法確認是否已送達：{reason}。請向老師確認。'**
+  String outboxUnverified(String reason);
+
+  /// No description provided for @outboxExamReopened.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。'**
+  String get outboxExamReopened;
+
+  /// No description provided for @outboxReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師已重設這個題目，先前待送出的作答不會再送出。'**
+  String get outboxReset;
+
+  /// No description provided for @outboxCodeExpiredReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名碼在送達前就過期了'**
+  String get outboxCodeExpiredReason;
+
+  /// No description provided for @outboxRetryNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即重送'**
+  String get outboxRetryNow;
+
+  /// No description provided for @outboxDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'知道了'**
+  String get outboxDismiss;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
