@@ -32,6 +32,7 @@ import {
   webauthnChallenges,
   type Database,
 } from '../db';
+import { earlyWarningReviews } from '../db/earlyWarning';
 import type { Env } from '../env';
 import { log } from '../lib/log';
 import { POLICY } from '../lib/policy';
@@ -272,7 +273,9 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) backlog = true;
-  const courseAlerts = await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)));
+  const courseAlerts =
+    (await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)))) +
+    (await purge('earlyWarningReviews', earlyWarningReviews, inArray(earlyWarningReviews.courseId, deletedCourseIds(db))));
   const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
   const resealed = await safe('reseal', () => resealSecrets(env), 0);
   return {

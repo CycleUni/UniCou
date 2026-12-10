@@ -296,6 +296,15 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     byKey,
   );
   await twins(
+    'early_warning_reviews',
+    `SELECT a.course_id, '' AS ref, NULL AS run_no, a.id AS mine_key, b.id AS their_key
+       FROM early_warning_reviews a
+       JOIN early_warning_reviews b ON b.course_id = a.course_id AND b.user_id = ?
+      WHERE a.user_id = ?`,
+    'id',
+    byKey,
+  );
+  await twins(
     'exam_monitor_events',
     `SELECT act.course_id, a.activity_id AS ref, a.run_no, a.id AS mine_key, b.id AS their_key
        FROM exam_monitor_events a
@@ -442,6 +451,8 @@ export function rekeyCourseRows(me: string, other: string, courseIds: readonly s
     move('activity_group_snapshots', 'user_id', inActs),
     move('learning_alerts', 'user_id', inCourses),
     move('learning_alerts', 'handled_by', inCourses),
+    move('early_warning_reviews', 'user_id', inCourses),
+    move('early_warning_reviews', 'decided_by', inCourses),
     move('course_messages', 'student_id', inCourses),
     move('course_messages', 'sender_id', inCourses),
     move('discussion_topics', 'author_id', inCourses),

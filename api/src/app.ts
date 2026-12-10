@@ -36,6 +36,7 @@ import { statsRoutes } from './routes/stats';
 import { gradeRoutes } from './routes/grades';
 import { gradebookRoutes } from './routes/gradebook';
 import { alertRoutes } from './routes/alerts';
+import { earlyWarningRoutes } from './routes/earlyWarning';
 import { fileRoutes, uploadRoutes } from './routes/uploads';
 import { attendanceRoutes, attendanceScheduleRoutes, courseAttendanceRoutes } from './routes/attendance';
 import { projectorRoutes } from './routes/projector';
@@ -103,6 +104,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/courses', gradeRoutes);
   api.route('/courses', gradebookRoutes);
   api.route('/courses', alertRoutes);
+  api.route('/courses', earlyWarningRoutes);
   api.route('/courses', courseExportRoutes);
   api.route('/exports', exportRoutes);
   api.route('/uploads', uploadRoutes);

@@ -253,6 +253,9 @@ export const ERROR_CODES = {
   'alerts.errCareAlreadySent': 409,
   /** The student left the course or has no device to receive the care message: reach out another way. */
   'alerts.errNoDevice': 409,
+  /** Early-warning draft (SDD §22.60): the student has nothing to confirm, or no confirmed student to hand over. */
+  'earlyWarning.errNotListed': 409,
+  'earlyWarning.errNothingConfirmed': 409,
 
   'upload.errTypeNotAllowed': 415,
   'upload.errContentMismatch': 415,

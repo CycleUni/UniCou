@@ -46,6 +46,7 @@
     "alerts.validation.messageLength",
     "alerts.validation.noteTooLong",
     "alerts.validation.thresholdRange",
+    "earlyWarning.validation.noteTooLong",
     "announce.validation.bodyTooLong",
     "announce.validation.titleRequired",
     "announce.validation.titleTooLong",
