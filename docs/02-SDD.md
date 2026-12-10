@@ -4007,7 +4007,7 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 
 - **建立**：`POST /courses/{cid}/activities` 的 `kind: exam` 必須帶 `title`（草稿亦然），否則 400 `fields.title = exam.validation.titleRequired`。App 編輯器同步必填。其他種類不變；`PUT` 省略 `title` 仍代表不改。
 - **SEB**：`PUT /activities/{aid}/seb/settings` 要把 SEB 或 Take a Test 設為 `required` 時，若標題仍是自動截取的（任何種類），回 400 `common.errValidation`、`reason: seb.needTitle`。
-- **舊資料**：不改寫。考卷標題等於某一題開頭時（`services/activities/titles.ts` 的 `isAutoTitle`），學生看到的是「考試」：題目清單、活動內容、首頁、即時快照、`activity.opened`（這則事件教職員收到的也是「考試」）、補考推播。教職員的 REST 讀取與快照仍是原標題。老師事後改過題幹、使標題不再吻合的舊考卷認不出來。
+- **舊資料**：不改寫。考卷標題等於某一題開頭時（`services/activities/titles.ts` 的 `isAutoTitle`），學生看到的是「考試」：題目清單、活動內容、首頁、即時快照、`activity.opened`（這則事件教職員收到的也是「考試」）、補考推播。教職員的 REST 讀取與快照仍是原標題。老師事後改過題幹、使標題不再吻合的舊考卷認不出來。只遮 `kind: exam`：已經要求 SEB 的其他種類若是自動標題，仍照原樣顯示。替代標題固定為中文「考試」，不隨語系。
 
 **測試**：`api/test/routes/examTitle.test.ts`、App `test/features/exam/exam_builder_test.dart`。
 

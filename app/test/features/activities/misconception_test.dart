@@ -80,6 +80,29 @@ void main() {
     expect(rest!.containsKey('items'), isFalse);
   });
 
+  testWidgets('a played question: a refused tag is explained under its own field', (tester) async {
+    final played = activityJson(status: 'closed');
+    final options = (((played['items'] as List).first as Map)['options'] as List).cast<Map<String, dynamic>>();
+    options[0]['is_correct'] = true;
+    options[1]['is_correct'] = false;
+    options[1]['misconception'] = '舊標籤';
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json(played),
+      'PUT /activities/q1/misconceptions': (o) async => FakeResponse.error(
+        400,
+        'common.errValidation',
+        extra: {
+          'fields': {'options.0.misconception': 'activities.validation.misconceptionInvalid'},
+        },
+      ),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 2000));
+    await tester.enterText(find.byKey(const ValueKey('opt-misconception-1')), '新標籤');
+    await tapKey(tester, 'act-save');
+    expect(tester.widget<UTextField>(find.byKey(const ValueKey('opt-misconception-1'))).error, isNotNull);
+    expect(api.calls('PUT', '/activities/q1'), isEmpty);
+  });
+
   testWidgets('check-up: the three most common misconceptions and their questions', (tester) async {
     final api = await staff(
       (o) async => json({

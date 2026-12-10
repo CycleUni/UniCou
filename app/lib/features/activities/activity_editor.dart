@@ -298,15 +298,34 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     return tags;
   }
 
+  /// The server names a refused tag by its place in that request ([ids]); the form knows it by item and option.
+  AppError _onTagFields(AppError e, List<String> ids) {
+    final paths = <String, String>{
+      for (final (i, item) in (_saved?.items ?? const <ActivityItem>[]).indexed)
+        for (final (j, option) in item.options.indexed)
+          if (option.id != null) option.id!: 'items.$i.options.$j.misconception',
+    };
+    String path(String field) {
+      final n = int.tryParse(RegExp(r'^options\.(\d+)\.misconception$').firstMatch(field)?.group(1) ?? '');
+      return n == null || n >= ids.length ? field : paths[ids[n]] ?? field;
+    }
+
+    return AppError(code: e.code, status: e.status, fields: {for (final f in e.fields.entries) path(f.key): f.value}, extra: e.extra);
+  }
+
   /// Saves over [current]. Once the questions are frozen only their misconception tags can change, by their own call.
   Future<Activity> _update(ActivitiesRepository repo, Activity current, int rev, ActivityDraft draft) async {
     var at = rev;
     if (current.itemsFrozen) {
       final tags = _changedTags;
       if (tags.isNotEmpty) {
-        final tagged = await repo.setMisconceptions(current.id, rev: at, tags: tags);
-        // Kept if the rest fails: trying again starts from this rev.
-        at = _rev = tagged.rev;
+        try {
+          final tagged = await repo.setMisconceptions(current.id, rev: at, tags: tags);
+          // Kept if the rest fails: trying again starts from this rev.
+          at = _rev = tagged.rev;
+        } on AppError catch (e) {
+          throw _onTagFields(e, tags.keys.toList());
+        }
       }
     }
     return repo.update(current.id, rev: at, draft: draft, content: current.contentEditable, items: !current.itemsFrozen);
