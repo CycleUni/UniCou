@@ -316,6 +316,14 @@
     "review.validation.hour",
     "review.validation.enabled",
     "review.validation.examTitle",
-    "review.validation.examAt"
+    "review.validation.examAt",
+    "qimport.validation.skipInvalid",
+    "qimport.validation.qtiUnreadableItem",
+    "qimport.validation.qtiMissingFile",
+    "qimport.validation.qtiNoInteraction",
+    "qimport.validation.qtiMultipleInteractions",
+    "qimport.validation.qtiUnsupportedType",
+    "qimport.validation.qtiEmptyOption",
+    "qimport.validation.qtiFormula"
   ]
 }

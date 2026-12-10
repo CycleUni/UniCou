@@ -36,7 +36,7 @@ export const CORS_ALLOW_HEADERS = [
   // Windows Take a Test (docs/05-seb-api.md §8): the page's report that the device is locked down.
   'X-UniCou-Tat',
 ] as const;
-export const CORS_EXPOSE_HEADERS = 'Retry-After, X-Cache-Version, Idempotent-Replayed';
+export const CORS_EXPOSE_HEADERS = 'Retry-After, X-Cache-Version, Idempotent-Replayed, X-UniCou-Exported, X-UniCou-Skipped';
 
 function appendVary(headers: Headers, value: string): void {
   const current = headers.get('Vary');

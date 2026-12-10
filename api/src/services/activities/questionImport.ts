@@ -1,23 +1,29 @@
 /**
  * Question import (T-QST-14, SDD §22.27): a csv (UTF-8, BOM optional) or xlsx file → one `question` per row.
+ * A QTI package (SDD §22.56.1, qti/read.ts) goes through the same preview and commit, one `question` per item;
+ * unlike a sheet, its items that cannot be imported may be skipped (`skip_invalid`).
  * Parsed here, not in the app, so the preview and the commit run the very same checks (the commit re-reads
  * the file and refuses it whole if any row is invalid). Stateless: nothing is stored between the two calls,
  * except the optional Idempotency-Key of a committed import (question_import_keys, kept IDEMPOTENCY_TTL).
  */
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, folders, itemOptions, questionImportKeys } from '../../db';
+import { activities, activityItems, createDb, files, folders, itemOptions, questionImportKeys } from '../../db';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { parseCsv, toCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
+import { inList, jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { XlsxWriter } from '../../lib/xlsx';
 import { XlsxReadError, isZip, readXlsxRows } from '../../lib/xlsxRead';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
+import { bankMatches, checkImport, type ImportCheck } from './importChecks';
+import { readQti, type ImportNote, type QtiImage, type QtiQuestion } from './qti/read';
+
+export type ImportFormat = 'sheet' | 'qti';
 
 export type ImportType = 'single' | 'multi' | 'text';
 
@@ -28,15 +34,22 @@ export interface ImportedQuestion {
   row: number;
   type: ImportType | null;
   prompt: string;
-  options: { label: string; is_correct: boolean; misconception: string | null }[];
+  options: { label: string; is_correct: boolean; misconception: string | null; has_image?: boolean }[];
   allow_other: boolean;
   folder: string | null;
   tags: string[];
   /** Field → i18n validation key; empty when the row is valid. */
-  errors: { field: string; message: string }[];
+  errors: { field: string; message: string; detail?: string }[];
+  /** Preview only (SDD §22.56.3): what the teacher should look at before importing. */
+  checks?: ImportCheck[];
+  /** QTI only: the item's file in the package, whether the question has a picture, and what is left behind. */
+  source?: string;
+  has_image?: boolean;
+  warnings?: ImportNote[];
 }
 
 export interface ImportPreview {
+  format: ImportFormat;
   total: number;
   valid_count: number;
   error_count: number;
@@ -171,7 +184,14 @@ export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<st
   const out = data.map(({ row, cells }) => parseRow(row, cells, col, optionCols, noteCols));
   const newFolders = [...new Set(out.flatMap((q) => (q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : [])))];
   const errorCount = out.filter((q) => q.errors.length > 0).length;
-  return { total: out.length, valid_count: out.length - errorCount, error_count: errorCount, new_folders: newFolders, rows: out };
+  return {
+    format: 'sheet',
+    total: out.length,
+    valid_count: out.length - errorCount,
+    error_count: errorCount,
+    new_folders: newFolders,
+    rows: out,
+  };
 }
 
 function parseRow(
@@ -268,9 +288,93 @@ async function courseFolders(env: Env, courseId: string): Promise<Map<string, st
   return byName;
 }
 
-export async function previewQuestionImport(env: Env, courseId: string, bytes: Uint8Array): Promise<ImportPreview> {
-  const rows = readRows(bytes);
-  return parseQuestions(rows, new Set((await courseFolders(env, courseId)).keys()));
+/** Where each row's pictures are in the package; sheets have none. */
+interface Parsed {
+  preview: ImportPreview;
+  media: Map<number, Pick<QtiQuestion, 'image' | 'options'>>;
+  images: Map<string, QtiImage>;
+}
+
+function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFolders: ReadonlySet<string>): Parsed {
+  if (format === 'sheet') return { preview: parseQuestions(readRows(bytes), existingFolders), media: new Map(), images: new Map() };
+  const pkg = readQti(bytes);
+  const rows: ImportedQuestion[] = pkg.questions.map((q) => ({
+    row: q.row,
+    type: q.type,
+    prompt: q.prompt,
+    options: q.options.map((o) => ({ label: o.label, is_correct: o.is_correct, misconception: null, has_image: o.image !== null })),
+    allow_other: false,
+    folder: null,
+    tags: [],
+    errors: q.errors,
+    source: q.source,
+    has_image: q.image !== null,
+    warnings: q.warnings,
+  }));
+  const errorCount = rows.filter((r) => r.errors.length > 0).length;
+  return {
+    preview: { format, total: rows.length, valid_count: rows.length - errorCount, error_count: errorCount, new_folders: [], rows },
+    media: new Map(pkg.questions.map((q) => [q.row, q])),
+    images: pkg.images,
+  };
+}
+
+export async function previewQuestionImport(
+  env: Env,
+  courseId: string,
+  bytes: Uint8Array,
+  format: ImportFormat = 'sheet',
+): Promise<ImportPreview> {
+  const { preview } = parseUpload(bytes, format, new Set((await courseFolders(env, courseId)).keys()));
+  const checks = checkImport(preview.rows, await bankMatches(env, courseId, preview.rows));
+  return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
+}
+
+type Purpose = 'item_media' | 'option_media';
+const mediaKey = (purpose: Purpose, path: string) => `${purpose}:${path}`;
+
+/**
+ * Stores the pictures of the rows being imported as `pending` uploads of the course (as in mediaCopy.ts): the
+ * import's batch commits them with the questions, so a failure anywhere leaves only pending rows that the hourly
+ * upload cleanup deletes with their objects.
+ */
+async function storeImages(
+  env: Env,
+  courseId: string,
+  actorId: string,
+  rows: readonly ImportedQuestion[],
+  parsed: Parsed,
+  t: number,
+): Promise<Map<string, string>> {
+  const planned = new Map<string, { id: string; p: Purpose; key: string; image: QtiImage; name: string }>();
+  const plan = (purpose: Purpose, path: string | null) => {
+    const image = path === null ? undefined : parsed.images.get(path);
+    if (path === null || image === undefined || planned.has(mediaKey(purpose, path))) return;
+    const id = uuidv7();
+    const name = path.slice(path.lastIndexOf('/') + 1).slice(0, 200);
+    planned.set(mediaKey(purpose, path), { id, p: purpose, key: `c/${courseId}/${purpose}/${id}`, image, name });
+  };
+  for (const r of rows) {
+    const m = parsed.media.get(r.row);
+    if (m === undefined) continue;
+    plan('item_media', m.image);
+    for (const o of m.options) plan('option_media', o.image);
+  }
+  const all = [...planned.values()];
+  if (all.length === 0) return new Map();
+  const json = JSON.stringify(
+    all.map((f) => ({ id: f.id, p: f.p, key: f.key, ct: f.image.type, size: f.image.bytes.byteLength, name: f.name })),
+  );
+  // files: id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, original_name, status, created_at, committed_at.
+  const j = (p: string) => jsonCol('j', p);
+  await createDb(env.UNICOU_DB)
+    .insert(files)
+    .select(
+      sql`SELECT ${j('id')}, ${actorId}, ${courseId}, ${j('p')}, ${j('key')}, ${j('ct')}, ${j('size')}, ${j('name')}, 'pending', ${t}, NULL
+            FROM ${jsonRows(json)}`,
+    );
+  for (const f of all) await env.UNICOU_R2_FILES.put(f.key, f.image.bytes, { httpMetadata: { contentType: f.image.type } });
+  return new Map([...planned].map(([k, f]) => [k, f.id]));
 }
 
 /** Rows per INSERT … SELECT FROM json_each (keeps each bound JSON well under D1's value size). */
@@ -285,13 +389,15 @@ export interface ImportResult {
   created: number;
   folders_created: number;
   status: 'draft' | 'ready';
+  /** QTI with `skip_invalid`: items of the package that were not imported. */
+  skipped?: number;
 }
 
-/** Hash of what the import writes: the course, the status and the file bytes. */
-async function importHash(courseId: string, status: string, bytes: Uint8Array): Promise<string> {
+/** Hash of what the import writes: the course, the status, the file bytes and, for QTI, whether bad items are skipped. */
+async function importHash(courseId: string, status: string, bytes: Uint8Array, skipInvalid?: boolean): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const file = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return sha256Hex(JSON.stringify({ courseId, status, file }));
+  return sha256Hex(JSON.stringify({ courseId, status, file, ...(skipInvalid === undefined ? {} : { skipInvalid }) }));
 }
 
 /** A live (within IDEMPOTENCY_TTL) key of this actor: the stored result, or 422 when it was used for another import. */
@@ -319,27 +425,38 @@ export async function commitQuestionImport(
   status: 'draft' | 'ready',
   meta: RequestMeta,
   idemKey?: string,
+  opts: { format?: ImportFormat; skipInvalid?: boolean } = {},
 ): Promise<{ result: ImportResult; replayed: boolean }> {
   const t = now();
-  const hash = idemKey === undefined ? null : await importHash(courseId, status, bytes);
+  const format = opts.format ?? 'sheet';
+  const hash =
+    idemKey === undefined ? null : await importHash(courseId, status, bytes, format === 'qti' ? opts.skipInvalid === true : undefined);
   if (idemKey !== undefined && hash !== null) {
     const hit = await replayOf(env, actorId, idemKey, courseId, hash, t);
     if (hit !== null) return { result: hit, replayed: true };
   }
   const existing = await courseFolders(env, courseId);
-  const preview = parseQuestions(readRows(bytes), new Set(existing.keys()));
-  if (preview.error_count > 0)
+  const parsed = parseUpload(bytes, format, new Set(existing.keys()));
+  const { preview } = parsed;
+  // A sheet can be fixed and sent again; a package from another system usually cannot, so its bad items may be left out.
+  const skip = format === 'qti' && opts.skipInvalid === true && preview.valid_count > 0;
+  if (preview.error_count > 0 && !skip)
     throw new AppError('qimport.errInvalidRows', {
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
     });
+  const rows = preview.rows.filter((q) => q.errors.length === 0);
+  const fileIds = await storeImages(env, courseId, actorId, rows, parsed, t);
+  const fileOf = (purpose: Purpose, path: string | null | undefined) =>
+    path === null || path === undefined ? null : (fileIds.get(mediaKey(purpose, path)) ?? null);
   const folderIds = new Map(existing);
   const newFolders = preview.new_folders.map((name) => ({ id: uuidv7(), name }));
   for (const f of newFolders) folderIds.set(f.name, f.id);
 
   const acts: { id: string; f: string | null; title: string; tags: string | null }[] = [];
-  const items: { id: string; a: string; type: string; prompt: string; other: number }[] = [];
-  const opts: { id: string; i: string; s: number; label: string; ok: number; c: string | null }[] = [];
-  for (const q of preview.rows) {
+  const items: { id: string; a: string; type: string; prompt: string; other: number; m: string | null }[] = [];
+  const options: { id: string; i: string; s: number; label: string; m: string | null; ok: number; c: string | null }[] = [];
+  for (const q of rows) {
+    const media = parsed.media.get(q.row);
     const aid = uuidv7();
     const iid = uuidv7();
     acts.push({
@@ -348,8 +465,25 @@ export async function commitQuestionImport(
       title: Array.from(q.prompt).slice(0, 50).join(''),
       tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
     });
-    items.push({ id: iid, a: aid, type: q.type ?? 'text', prompt: q.prompt, other: q.allow_other ? 1 : 0 });
-    q.options.forEach((o, s) => opts.push({ id: uuidv7(), i: iid, s, label: o.label, ok: o.is_correct ? 1 : 0, c: o.misconception }));
+    items.push({
+      id: iid,
+      a: aid,
+      type: q.type ?? 'text',
+      prompt: q.prompt,
+      other: q.allow_other ? 1 : 0,
+      m: fileOf('item_media', media?.image),
+    });
+    q.options.forEach((o, s) =>
+      options.push({
+        id: uuidv7(),
+        i: iid,
+        s,
+        label: o.label,
+        m: fileOf('option_media', media?.options[s]?.image),
+        ok: o.is_correct ? 1 : 0,
+        c: o.misconception,
+      }),
+    );
   }
 
   const db = createDb(env.UNICOU_DB);
@@ -378,29 +512,47 @@ export async function commitQuestionImport(
     // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json
     ...chunks(items, CHUNK).map((part) =>
       db.insert(activityItems).select(
-        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, NULL, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL
+        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL
                 FROM ${jsonRows(JSON.stringify(part))}`,
       ),
     ),
     // item_options: id, item_id, sort, label, media_file_id, is_correct, misconception
-    ...chunks(opts, CHUNK * 4).map((part) =>
+    ...chunks(options, CHUNK * 4).map((part) =>
       db
         .insert(itemOptions)
         .select(
-          sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, NULL, ${j('ok')}, ${j('c')} FROM ${jsonRows(JSON.stringify(part))}`,
+          sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, ${j('m')}, ${j('ok')}, ${j('c')} FROM ${jsonRows(JSON.stringify(part))}`,
         ),
     ),
+    ...(fileIds.size > 0
+      ? [
+          db
+            .update(files)
+            .set({ status: 'committed', committedAt: t })
+            .where(and(inList(files.id, [...fileIds.values()]), eq(files.status, 'pending'))),
+        ]
+      : []),
     auditInsert(db, {
       actorId,
       courseId,
       action: 'activity.import',
       targetType: 'course',
       targetId: courseId,
-      details: { count: acts.length, status, folders_created: newFolders.length },
+      details: {
+        count: acts.length,
+        status,
+        folders_created: newFolders.length,
+        ...(format === 'qti' ? { format, skipped: preview.error_count, files: fileIds.size } : {}),
+      },
       ...meta,
     }),
   ];
-  const result: ImportResult = { created: acts.length, folders_created: newFolders.length, status };
+  const result: ImportResult = {
+    created: acts.length,
+    folders_created: newFolders.length,
+    status,
+    ...(format === 'qti' ? { skipped: preview.error_count } : {}),
+  };
   const k = questionImportKeys;
   const keyStmts =
     idemKey === undefined || hash === null

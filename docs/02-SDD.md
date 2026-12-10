@@ -4510,3 +4510,73 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **上線**：先套 migration 0137（一個新欄位、兩張新表），再部署 Worker，最後 App。
 
 **測試**：`api/test/routes/scoreCorrections.test.ts`、授權矩陣；App `test/features/exam/score_correction_test.dart`、`exam_answer_test.dart`。
+
+### 22.56 題庫互通與匯入檢核（P1-3、P2-23；不需 migration）
+
+#### 22.56.1 QTI 匯入（P1-3）
+
+沿用 §22.27 的兩支匯入 API 與精靈，沒有新的資料表。`Content-Type` 是 `application/zip`（或 `x-zip-compressed`）、`application/xml`、`text/xml` 時當 QTI 讀（`services/activities/qti/read.ts`），其他照舊當 CSV／xlsx。
+
+- **格式**：QTI 3.0 內容套件（`imsmanifest.xml` 列出的 item）；沒有 manifest 的 zip 取其中所有 item XML；也接受單一 item XML。2.x 的駝峰元素名（`choiceInteraction`）同樣讀得懂。QTI 1.x 回 `qimport.errQtiVersion`。每個 item 變成一個 `question` 活動。
+- **題型**：
+
+| QTI | UniCou |
+|---|---|
+| choice，`cardinality=single`（含是非題） | `single` |
+| choice，`cardinality=multiple` 或 `max-choices≠1` | `multi` |
+| text entry（一個填空；句中的空格顯示為 `____`） | `text`，標準答案**不匯入**（只有考卷能存，§22.31），預覽列出被捨棄的答案 |
+| extended text | `text` |
+| 其他題型、一題多個作答欄位、沒有作答欄位 | 該題不匯入，預覽寫出原因 |
+
+- **內容**：標記一律轉純文字（`script`／`style` 連內容丟掉；`<sup>`／`<sub>` 轉 `^`／`_`）。MathML 有附 TeX（`annotation encoding="application/x-tex"`）時轉成 §22.53.1 的 `\( … \)`；沒有附的題目不匯入（拿掉標籤後的字元會讓題目變成另一題）。
+- **圖片**：題幹與每個選項各取第一張，依檔頭（`sniff`）限 jpeg／png／webp／heic、≤10 MB。提交時走 §22.31 的做法：先寫 `pending` 的 `files` 列（`item_media`／`option_media`）、放進 R2，再和題目同一個 batch 改為 `committed`；中途失敗由既有的上傳清理刪掉。只有圖片的選項補上 alt 或字母當文字。
+- **不靜默遺失**：預覽每題帶 `errors[]`（不匯入）與 `warnings[] {code, detail?}`（匯入但少了這部分）：`textKeyDropped`、`imageDropped`、`extraImageDropped`、`optionLabelAdded`、`feedbackDropped`、`mediaDropped`、`titleAsPrompt`。預覽回應多 `format: 'sheet' | 'qti'`；QTI 列多 `source`、`has_image`、`options[].has_image`。
+- **提交**：CSV／xlsx 仍是全有或全無。QTI 套件通常沒辦法由老師改檔，所以 `?skip_invalid=1` 時匯入可匯入的題目，回應多 `skipped`；沒帶而有錯誤時照舊 422。
+
+**不可信輸入**：
+
+| 風險 | 做法 |
+|---|---|
+| XXE、實體展開 | 自寫的 XML 讀取器（`lib/xml.ts`）：出現 `<!DOCTYPE`／`<!ENTITY` 就拒絕；只解五個內建實體與數字參照；深度 64、節點 20,000 |
+| 解壓炸彈 | 上傳 ≤20 MB、≤1000 個檔、單一 XML ≤512 KB、XML 合計 ≤4 MB、解開合計 ≤40 MB（解壓前依宣告大小檢查）；超過回 `qimport.errTooLarge` |
+| zip slip、SSRF | 只在記憶體裡解開，R2 key 由伺服器產生；圖片參照只在 zip 內解析，`..` 跳出根目錄、絕對路徑、反斜線、任何 URL（含 `data:`）一律不用，伺服器不發任何請求 |
+| 假圖片 | 依檔頭判斷型別，不看副檔名；SVG、GIF 不收 |
+
+題數上限同 CSV（200），圖片最多 100 張。
+
+#### 22.56.2 QTI 匯出
+
+`GET /courses/{cid}/question-exports/qti?folder_id=`（課程教師／助教，封存課程也可以；10/min；寫稽核 `activity.export_qti`）→ `application/zip`，QTI 3.0 內容套件：`imsmanifest.xml`、`items/{item_id}.xml`、`media/{file_id}.{ext}`、`export-report.txt`。header `X-UniCou-Exported`、`X-UniCou-Skipped`。zip 邊產生邊送出，記憶體裡一次只有一張圖。
+
+- 範圍：課程所有未刪除活動的題目（同儕互評除外），題組與考卷拆成單題。單選、多選、問答；考卷填空題的標準答案以 `correct-response`＋`mapping` 帶出。
+- 不匯出（列在 `export-report.txt`）：上傳圖片作答、圖片熱點、參數化數值、沒有題幹的題目。章節、標籤、迷思標籤、詳解、配分、活動設定與「其他」選項不在檔案裡。
+- 上限 1000 題、300 張圖、200 MB，超過回 `qimport.errExportTooLarge`（可改選單一章節）；沒有可匯出的題目回 `qimport.errNothingToExport`。
+
+**還沒驗證**：沒有用 Moodle 或其他產品實際匯出／匯入過檔案。測試用的是照 QTI 3.0 規格手寫的樣本，以及「匯出後再匯入結果相同」。Moodle 官方文件只提到舊版 QTI，沒有看到 3.0 支援；P1-3 的驗收「Moodle 匯出可完整匯入、匯出可被 Moodle 匯入」尚未達成。匯出的 XML 也沒有用 1EdTech 的 XSD 驗證。
+
+**測試**：`api/test/routes/qti.test.ts`、授權矩陣；App `test/features/activities/question_import_test.dart`。
+
+#### 22.56.3 外部題目匯入檢核（P2-23）
+
+老師帶進來的題目（含校外 AI 產生的）走既有的匯入（CSV／xlsx／QTI），沒有另外的入口。固定字串規則，不接 LLM，題目與任何學生資料都不送出伺服器。**只是提醒，不擋匯入。**
+
+預覽回應每題多 `checks: [{code, detail?}]`（`services/activities/importChecks.ts`；提交時不跑）：
+
+| `code` | 條件 | `detail` |
+|---|---|---|
+| `duplicateInFile`／`duplicateInFileKeyDiffers` | 和檔案裡較前面的題目題幹相同、選項相同（順序不拘）；後者是正解不一樣 | 那一題的列號 |
+| `duplicateInBank`／`duplicateInBankKeyDiffers` | 同上，對象是本課程最新的 2000 題 | 那一題的標題 |
+| `noKey` | 選擇題沒有正解（開放「其他」的調查題不報） | |
+| `allCorrect` | 多選題全部選項都是正解 | |
+| `conflictingOptions` | 兩個相同的選項一個是正解一個不是 | 選項字母 |
+| `answerInText` | 題幹有「答案：B」這類字樣，或選項標著「（正確答案）」、✓ | |
+| `optionPrefix` | 每個選項都依序自帶編號（A.、(1)） | |
+| `markdown` | 含 `**粗體**`、程式碼圍欄或 `#` 標題 | |
+
+「相同」只忽略全半形、空白、中文字旁的空格與句尾標點；大小寫、數字、符號保留。有圖片的題目不比重複。
+
+P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只在 App（`question_quality.dart`），匯入預覽套用同一個函式，所以和出題端的健檢一致。App 預覽固定顯示：「UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱」。
+
+**不做**：事實正確性、雙重正解、詞彙洩漏等語意檢查。
+
+**測試**：`api/test/routes/importChecks.test.ts`；App `test/features/activities/question_import_test.dart`。

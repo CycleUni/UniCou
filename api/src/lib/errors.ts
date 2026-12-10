@@ -160,6 +160,11 @@ export const ERROR_CODES = {
   'qimport.errTooManyRows': 400,
   /** Commit of a file with invalid rows (`extra.errors`, as in the preview); nothing is written. */
   'qimport.errInvalidRows': 422,
+  /** QTI (SDD §22.56): the package is too big once unpacked / is QTI 1.x / the bank is too big, or has nothing, to export. */
+  'qimport.errTooLarge': 413,
+  'qimport.errQtiVersion': 400,
+  'qimport.errExportTooLarge': 413,
+  'qimport.errNothingToExport': 409,
 
   'group.errNameTaken': 409,
   'group.errTooMany': 409,

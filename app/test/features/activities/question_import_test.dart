@@ -201,4 +201,114 @@ void main() {
     expect(commit.onPressed, isNotNull);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('QTI: what is lost and what cannot be imported is said, and the rest is imported', (tester) async {
+    String? contentType;
+    Map<String, dynamic>? query;
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+      'POST /courses/c1/question-imports/preview': (o) async {
+        contentType = o.contentType;
+        return json({
+          'format': 'qti',
+          'total': 2,
+          'valid_count': 1,
+          'error_count': 1,
+          'new_folders': <String>[],
+          'rows': [
+            {
+              ...row(1, type: 'text', prompt: 'Capital of France?'),
+              'warnings': [
+                {'code': 'textKeyDropped', 'detail': 'Paris'},
+              ],
+            },
+            row(
+              2,
+              type: null,
+              prompt: 'Match them',
+              errors: [
+                {'field': 'type', 'message': 'qimport.validation.qtiUnsupportedType', 'detail': 'qti-match-interaction'},
+              ],
+            ),
+          ],
+        });
+      },
+      'POST /courses/c1/question-imports': (o) async {
+        query = o.queryParameters;
+        return json({'created': 1, 'folders_created': 0, 'status': 'ready', 'skipped': 1}, 201);
+      },
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      size: const Size(1280, 900),
+      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('bank.zip', Uint8List(4)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+    expect(contentType, 'application/zip');
+    expect(find.textContaining('標準答案不會匯入（只有考卷能自動批改）：Paris'), findsOneWidget);
+    expect(find.textContaining('不支援的題型（qti-match-interaction）'), findsOneWidget);
+    expect(find.text('匯入 1 題（略過 1 題）'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('qimp-commit')));
+    await tester.pumpAndSettle();
+    expect(query?['skip_invalid'], '1');
+    expect(find.byKey(const ValueKey('qimp-done-skipped')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the question bank exports a QTI package and says what was left out', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+      'GET /courses/c1/question-exports/qti': (o) async =>
+          FakeResponse(200, null, const {'x-unicou-exported': '3', 'x-unicou-skipped': '1'}, 'zip'.codeUnits),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities', size: const Size(1280, 900));
+    await tester.tap(find.byKey(const ValueKey('export-qti')));
+    await tester.pumpAndSettle();
+    expect([for (final f in api.saved) '${f.name} ${f.mime} ${f.bytes.length}'], ['question-bank-qti.zip application/zip 3']);
+    expect(find.textContaining('已匯出 3 題；1 題的題型不支援匯出'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the import check lists what to look at, says AI questions are not verified, and does not block', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+      'POST /courses/c1/question-imports/preview': (o) async => json({
+        'total': 1,
+        'valid_count': 1,
+        'error_count': 0,
+        'new_folders': <String>[],
+        'rows': [
+          {
+            ...row(2, prompt: '台灣最高的山？'),
+            'checks': [
+              {'code': 'duplicateInBankKeyDiffers', 'detail': '最高峰'},
+              {'code': 'answerInText'},
+              {'code': 'duplicateInFile', 'detail': '4'},
+            ],
+          },
+        ],
+      }),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      size: const Size(1280, 900),
+      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('ai.csv', Uint8List(1)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('UniCou 不驗證 AI（或任何來源）題目的正確性'), findsOneWidget);
+    expect(find.text('題庫有同一題但正解不一樣：最高峰'), findsOneWidget);
+    expect(find.text('題目或選項裡疑似寫出了答案'), findsOneWidget);
+    expect(find.text('和第 4 列重複'), findsOneWidget);
+    expect(find.text('1 題有提醒'), findsOneWidget);
+    final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));
+    expect(commit.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
 }

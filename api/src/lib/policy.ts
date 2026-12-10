@@ -264,6 +264,22 @@ export const POLICY = {
   /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,
+  /**
+   * QTI packages (SDD §22.56): the upload, zip entries, one XML part / all of them, everything inflated (all held in
+   * memory), and pictures per package.
+   */
+  QTI_IMPORT_BODY_MAX: 20 * MB,
+  QTI_ZIP_ENTRIES_MAX: 1000,
+  QTI_XML_MAX_BYTES: 512 * 1024,
+  QTI_XML_TOTAL_MAX_BYTES: 4 * MB,
+  QTI_UNZIPPED_MAX_BYTES: 40 * MB,
+  QTI_IMAGES_MAX: 100,
+  /** QTI export: questions and pictures in one file (the zip is streamed, one picture in memory at a time). */
+  QTI_EXPORT_ITEMS_MAX: 1000,
+  QTI_EXPORT_IMAGES_MAX: 300,
+  QTI_EXPORT_BYTES_MAX: 200 * MB,
+  /** Import check (SDD §22.56.3): the newest questions of the course an import is compared with. */
+  IMPORT_CHECK_BANK_MAX: 2000,
   /** 計分簿回填 (SDD §22.43): the request carries the xlsx as base64, so the file itself may be about three quarters of this. */
   GRADEBOOK_BODY_MAX: 3 * MB,
   GRADEBOOK_ROWS_MAX: 2000,
@@ -472,6 +488,7 @@ export const PUBLIC_POLICY = {
   TEXT_KEY_MAX_CHARS: POLICY.TEXT_KEY_MAX_CHARS,
   QUESTION_IMPORT_MAX_ROWS: POLICY.QUESTION_IMPORT_MAX_ROWS,
   QUESTION_IMPORT_BODY_MAX: POLICY.QUESTION_IMPORT_BODY_MAX,
+  QTI_IMPORT_BODY_MAX: POLICY.QTI_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
   PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,

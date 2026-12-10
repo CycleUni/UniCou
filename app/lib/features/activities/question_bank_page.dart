@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/platform/file_saver.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -23,6 +24,7 @@ import 'activities_repository.dart';
 import 'activity_editor.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
+import 'question_import.dart';
 import 'schedule_dialog.dart';
 
 /// Marker for "new question" in the selection.
@@ -86,6 +88,26 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     if (mounted) await _list.reload();
   }
 
+  bool _exporting = false;
+
+  /// P1-3: the bank (or the chapter shown) as a QTI package.
+  Future<void> _exportQti() async {
+    final l10n = AppLocalizations.of(context);
+    final save = ref.read(fileSaverProvider);
+    setState(() => _exporting = true);
+    try {
+      final out = await ref.read(questionImportRepositoryProvider).exportQti(widget.courseId, folderId: _folder);
+      await save('question-bank-qti.zip', out.bytes, 'application/zip');
+      if (mounted) {
+        showToast(context, out.skipped > 0 ? l10n.qexpDoneSkipped(out.exported, out.skipped) : l10n.qexpDone(out.exported));
+      }
+    } on Object catch (e) {
+      if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   void _onSaved(Activity a) {
     final known = _list.items.any((x) => x.id == a.id);
     if (known) {
@@ -122,8 +144,15 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                   },
                 ),
               ),
+              const SizedBox(width: 12),
+              UIconButton(
+                key: const ValueKey('export-qti'),
+                tooltip: l10n.qexpQti,
+                icon: AppIcons.download,
+                onPressed: _exporting ? null : _exportQti,
+              ),
               if (!archived) ...[
-                const SizedBox(width: 12),
+                const SizedBox(width: 4),
                 // T-QST-14: import questions from an .xlsx / .csv file.
                 UIconButton(
                   key: const ValueKey('import-questions'),

@@ -694,12 +694,28 @@
       "status": 400
     },
     {
+      "code": "qimport.errExportTooLarge",
+      "status": 413
+    },
+    {
       "code": "qimport.errInvalidRows",
       "status": 422
     },
     {
       "code": "qimport.errNoHeader",
       "status": 400
+    },
+    {
+      "code": "qimport.errNothingToExport",
+      "status": 409
+    },
+    {
+      "code": "qimport.errQtiVersion",
+      "status": 400
+    },
+    {
+      "code": "qimport.errTooLarge",
+      "status": 413
     },
     {
       "code": "qimport.errTooManyRows",
