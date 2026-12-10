@@ -3948,11 +3948,11 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 
 | 依據 | 結果 |
 |---|---|
-| 校園 SSO 的身分別是教職員 | 登入當下 student → teacher；待審申請以 `sso` 核准並推播 |
+| 校園 SSO 的身分別是教師 | 登入當下 student → teacher；待審申請以 `sso` 核准並推播 |
 | 信箱是所選學校的網域 | 仍是 `pending`，佇列標示「學校信箱」（`school_email`） |
 | 同上，且該校開啟「教職員網域自動核准」 | 送出申請時直接核准（`closed_via: admin`、`auto_rule: staff_email`、`reviewed_by: null`），推播 |
 
-- **身分別**：以 `;`、`,`、`|` 分割，去掉 `@scope`。任一值是 `student`／`學生` 就不核准；否則任一值在清單內才核准。預設清單 `faculty, staff, teacher, 教師, 教職員, 教職員工, 專任教師, 兼任教師`（`employee`、`member` 不算）。平台管理員可逐校改清單，空清單＝該校永不依身分別核准。
+- **身分別**：以 `;`、`,`、`|` 分割，去掉 `@scope`。任一值是 `student`／`學生` 就不核准；否則任一值在清單內才核准。預設清單只含教師身分 `faculty, teacher, 教師, 專任教師, 兼任教師`（行政職員的 `staff`／`教職員`，以及 `employee`、`member` 都不算）。平台管理員可逐校改清單，空清單＝該校永不依身分別核准。
 - **網域自動核准**：預設關閉，僅平台管理員可開。只有主檔列出學生專用網域（`studentEmailDomain`）且另有其他網域的學校能開（否則 400 `schools.validation.noStudentDomain`）。信箱網域必須**完全等於**某個非學生網域（子網域不算）。改對應的主檔學校時自動關閉。
 - **管理員的否定優先**：退回申請、或把教師改回其他角色後，兩種自動核准都不再對該帳號生效（`auto_teacher_blocked_at`）；管理員核准或改回教師即解除。名單同步（22.33）不受此限，行為不變。
 - 只自動升 student；不降級任何人。

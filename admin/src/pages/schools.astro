@@ -101,7 +101,7 @@ import Layout from '../layouts/Layout.astro';
       const link = h('input', { type: 'text', maxlength: 36, value: s.registry?.id ?? '', placeholder: 'TW-NTU' }) as HTMLInputElement;
       const bySso = h('input', { type: 'checkbox' }) as HTMLInputElement;
       bySso.checked = rules.staff_affiliations === null || rules.staff_affiliations.length > 0;
-      const values = h('input', { type: 'text', value: (rules.staff_affiliations ?? []).join(', '), placeholder: 'faculty, staff, teacher, 教職員' }) as HTMLInputElement;
+      const values = h('input', { type: 'text', value: (rules.staff_affiliations ?? []).join(', '), placeholder: 'faculty, teacher, 教師' }) as HTMLInputElement;
       const byDomain = h('input', { type: 'checkbox' }) as HTMLInputElement;
       byDomain.checked = rules.auto_approve_staff_domain;
       byDomain.disabled = !rules.can_auto_approve_by_domain;
@@ -109,8 +109,8 @@ import Layout from '../layouts/Layout.astro';
         'form',
         { class: 'form', method: 'dialog' },
         h('label', { class: 'f' }, t('CycleUni 學校代碼（清空＝解除對應）'), link),
-        h('label', { class: 'row' }, bySso, t('校園帳號登入的身分別是教職員時，自動成為教師')),
-        h('label', { class: 'f' }, t('代表教職員的身分值（以逗號分隔，留空＝預設值）'), values),
+        h('label', { class: 'row' }, bySso, t('校園帳號登入的身分別是教師時，自動成為教師')),
+        h('label', { class: 'f' }, t('代表教師的身分值（以逗號分隔，留空＝預設值）'), values),
         h('label', { class: 'row' }, byDomain, t('教職員信箱網域的教師申請自動核准')),
         h(
           'p',

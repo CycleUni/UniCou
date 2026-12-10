@@ -272,7 +272,7 @@ describe('a school sign-in that says staff', () => {
     expect(push.sent).toHaveLength(1);
   });
 
-  it.each([undefined, 'student', 'faculty;student', 'staff@x.edu;student@x.edu', 'member', 'employee', 'alum'])(
+  it.each([undefined, 'student', 'faculty;student', 'staff@x.edu;student@x.edu', 'staff', '教職員', 'member', 'employee', 'alum'])(
     'affiliation %s does not',
     async (affiliation) => {
       const r = record();

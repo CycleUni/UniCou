@@ -1,6 +1,6 @@
 /**
  * Who counts as staff of a school (SDD §22.42). A school mailbox alone proves nothing — students have one too — so only
- * two things make a teacher without a reviewer: the school's sign-in calling the person staff, or, for a school whose
+ * two things make a teacher without a reviewer: the school's sign-in calling the person a teacher, or, for a school whose
  * students have their own mail domain and whose platform admin switched it on, an address on a staff domain.
  */
 import { eq } from 'drizzle-orm';
@@ -11,8 +11,11 @@ import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import type { SchoolRow } from './registry';
 
-/** Affiliation values that mean staff unless the school has its own list. "employee" and "member" also cover students. */
-export const DEFAULT_STAFF_AFFILIATIONS = ['faculty', 'staff', 'teacher', '教師', '教職員', '教職員工', '專任教師', '兼任教師'];
+/**
+ * Affiliation values that make a teacher unless the school has its own list. Teaching roles only: "staff" and 教職員
+ * include office staff, and "employee" and "member" also cover students.
+ */
+export const DEFAULT_STAFF_AFFILIATIONS = ['faculty', 'teacher', '教師', '專任教師', '兼任教師'];
 /** Anyone also described as one of these is not promoted: a student assistant is often "staff" too. */
 const STUDENT_AFFILIATIONS = new Set(['student', '學生']);
 
