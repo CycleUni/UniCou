@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -21,7 +22,8 @@ export '../activity/activity_monitor.dart' show connectivityChangesProvider;
 final liveConnectorProvider = Provider<LiveConnector>((ref) => connectWebSocket);
 
 /// Polls while the socket is degraded (SDD §10.8), each wait longer than the last; after the last one it stops
-/// and the banner offers a retry button instead of refreshing on a fixed beat forever.
+/// and the banner offers a retry button instead of refreshing on a fixed beat forever — except while a question
+/// is open, when it goes on at the last wait (SDD §22.47).
 const livePollDelays = [Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30), Duration(seconds: 60)];
 
 /// Native apps drop the socket after this long in the background (SDD §16.7).
@@ -158,20 +160,26 @@ class LiveController extends Notifier<LiveState> {
   void _syncPoll() {
     _poll?.cancel();
     _poll = null;
-    if (!_socket.degraded.value || !_activity.active.value || _polls > livePollDelays.length) return;
+    if (!_socket.degraded.value || !_activity.active.value || _spent) return;
     unawaited(_pollAndSchedule());
   }
+
+  bool get _spent => _polls > livePollDelays.length && !_questionOpen;
+
+  /// A question that can still be answered: the student must hear when it changes or ends.
+  bool get _questionOpen => state.activities.values.any((a) => a.isOpen && (a.endsAt == null || state.serverNow() <= a.endsAt!));
 
   Future<void> _pollAndSchedule() async {
     _polls++;
     await pollOnce();
     if (!_socket.degraded.value) return;
-    if (_polls > livePollDelays.length) {
+    if (_spent) {
       state = state.copyWith(stalled: true);
       return;
     }
+    if (state.stalled) state = state.copyWith(stalled: false);
     _poll?.cancel();
-    _poll = Timer(livePollDelays[_polls - 1], () {
+    _poll = Timer(livePollDelays[math.min(_polls, livePollDelays.length) - 1], () {
       _poll = null;
       if (_activity.active.value) unawaited(_pollAndSchedule());
     });

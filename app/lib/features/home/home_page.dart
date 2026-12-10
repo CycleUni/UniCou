@@ -12,6 +12,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../auth/teacher_application.dart';
+import '../outbox/outbox_notices.dart';
 import 'home_header.dart';
 import 'home_live.dart';
 import 'home_models.dart';
@@ -100,6 +101,8 @@ class _HomeContent extends StatelessWidget {
     final top = <Widget>[
       HomeHeader(summary: s),
       const TeacherApplicationNotice(margin: EdgeInsets.only(top: 16)),
+      // After a restart this is the first page: what is still owed to the server (SDD §22.47).
+      const OutboxNotices(padding: EdgeInsets.only(top: 16)),
       if (refreshFailed)
         Padding(
           padding: const EdgeInsets.only(top: 16),

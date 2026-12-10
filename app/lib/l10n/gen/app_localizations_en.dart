@@ -7984,4 +7984,61 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_courses_errSampleHasMembers => 'Others have joined this sample course; use Delete course in its settings instead';
+
+  @override
+  String get outboxExamWaiting =>
+      'Waiting to send: your answers are saved on this device and will be handed in when you\'re back online. If they arrive after the exam time, they may not count.';
+
+  @override
+  String get outboxAnswerWaiting =>
+      'Waiting to send: your answer is saved on this device and will be sent when you\'re back online. If it arrives after the time is up, it may not count.';
+
+  @override
+  String get outboxCheckInWaiting =>
+      'Waiting to send: you are not checked in yet. It will be sent again when you\'re back online, and counts from when the server receives it, so it may show as late or absent.';
+
+  @override
+  String get outboxSending => 'Sending…';
+
+  @override
+  String get outboxExamDelivered => 'Your exam was handed in';
+
+  @override
+  String get outboxAnswerDelivered => 'Your answer was sent';
+
+  @override
+  String get outboxCheckInDelivered => 'You are checked in';
+
+  @override
+  String outboxExamRefused(String reason) {
+    return 'Not handed in: $reason. The server does not have these answers; tell your teacher.';
+  }
+
+  @override
+  String outboxAnswerRefused(String reason) {
+    return 'Your answer was not sent: $reason';
+  }
+
+  @override
+  String outboxCheckInRefused(String reason) {
+    return 'Not checked in: $reason. Tell your teacher if you need to.';
+  }
+
+  @override
+  String outboxUnverified(String reason) {
+    return 'Could not confirm it arrived: $reason. Check with your teacher.';
+  }
+
+  @override
+  String get outboxExamReopened =>
+      'Your exam time was reopened, so the hand-in that was waiting was not sent. Check your answers and hand in again.';
+
+  @override
+  String get outboxReset => 'The teacher reset this question; the answer that was waiting will not be sent.';
+
+  @override
+  String get outboxRetryNow => 'Send now';
+
+  @override
+  String get outboxDismiss => 'OK';
 }

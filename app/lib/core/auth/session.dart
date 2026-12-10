@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/exam/exam_draft_store.dart';
+import '../../features/outbox/pending_send.dart';
 import '../../shared/auth/id_credential.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
@@ -284,6 +285,7 @@ class SessionService {
     }
     await _store.clear();
     await _ref.read(examDraftStoreProvider).clearAll();
+    await _ref.read(outboxStoreProvider).clearAll();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
@@ -294,6 +296,7 @@ class SessionService {
     await _unregisterPush();
     await _store.clear();
     await _ref.read(examDraftStoreProvider).clearAll();
+    await _ref.read(outboxStoreProvider).clearAll();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
@@ -305,6 +308,7 @@ class SessionService {
     await apiCall(() => _api.dio.delete<void>('/me'));
     await _store.clear();
     await _ref.read(examDraftStoreProvider).clearAll();
+    await _ref.read(outboxStoreProvider).clearAll();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }

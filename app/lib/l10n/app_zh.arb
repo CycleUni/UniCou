@@ -4108,5 +4108,48 @@
   "dataDialogPack": "完整的服務清單與保存期限，請向學校的系統管理者索取資料審查包。",
   "dataDialogClose": "知道了",
   "err_courses_errNotSample": "這不是範例課程",
-  "err_courses_errSampleHasMembers": "範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」"
+  "err_courses_errSampleHasMembers": "範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」",
+  "outboxExamWaiting": "待送出：答案已保存在這台裝置，連線後自動交卷。超過考試時間才送達的話，不保證計分。",
+  "outboxAnswerWaiting": "待送出：答案已保存在這台裝置，連線後自動送出。超過作答時間才送達的話，不保證計分。",
+  "outboxCheckInWaiting": "待送出：還沒簽到成功，連線後自動再送。以伺服器收到的時間判定，可能記為遲到或缺席。",
+  "outboxSending": "送出中…",
+  "outboxExamDelivered": "交卷已送達",
+  "outboxAnswerDelivered": "答案已送達",
+  "outboxCheckInDelivered": "簽到已送達",
+  "outboxExamRefused": "沒有交卷成功：{reason}。伺服器沒有收到這份答案，請向老師反映。",
+  "@outboxExamRefused": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "outboxAnswerRefused": "答案沒有送出：{reason}",
+  "@outboxAnswerRefused": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "outboxCheckInRefused": "沒有簽到成功：{reason}。如有需要請向老師反映。",
+  "@outboxCheckInRefused": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "outboxUnverified": "無法確認是否已送達：{reason}。請向老師確認。",
+  "@outboxUnverified": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "outboxExamReopened": "考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。",
+  "outboxReset": "老師已重設這個題目，先前待送出的作答不會再送出。",
+  "outboxRetryNow": "立即重送",
+  "outboxDismiss": "知道了"
 }
