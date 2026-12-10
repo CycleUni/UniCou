@@ -1483,6 +1483,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actTitleHint => '留空則以題目開頭作為標題';
 
   @override
+  String get actTitleHintExam => '考卷必須有標題；開考前學生就看得到，請不要寫出題目內容';
+
+  @override
+  String get sebNeedTitle => '請先為這個活動填一個標題。目前的標題取自題目內容，學生在清單上就看得到。';
+
+  @override
   String get actFolder => '章節';
 
   @override
@@ -5815,6 +5821,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_exam_validation_keyExamOnly => '只有計分考卷的問答題可以設正解';
+
+  @override
+  String get v_exam_validation_titleRequired => '請輸入考卷標題';
 
   @override
   String get pickTitle => '從其他課程加入題目';

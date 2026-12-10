@@ -2918,6 +2918,18 @@ abstract class AppLocalizations {
   /// **'留空則以題目開頭作為標題'**
   String get actTitleHint;
 
+  /// No description provided for @actTitleHintExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷必須有標題；開考前學生就看得到，請不要寫出題目內容'**
+  String get actTitleHintExam;
+
+  /// No description provided for @sebNeedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先為這個活動填一個標題。目前的標題取自題目內容，學生在清單上就看得到。'**
+  String get sebNeedTitle;
+
   /// No description provided for @actFolder.
   ///
   /// In zh, this message translates to:
@@ -10795,6 +10807,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'只有計分考卷的問答題可以設正解'**
   String get v_exam_validation_keyExamOnly;
+
+  /// No description provided for @v_exam_validation_titleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入考卷標題'**
+  String get v_exam_validation_titleRequired;
 
   /// No description provided for @pickTitle.
   ///

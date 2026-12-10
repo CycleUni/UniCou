@@ -77,6 +77,7 @@ import {
   type ExamWindowState,
 } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
+import { studentTitle } from '../../services/activities/titles';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
 
@@ -1098,7 +1099,12 @@ export class CourseLive extends DurableObject<Env> {
       {
         activity_id: input.activityId,
         run_no: input.runNo,
-        title: c.title,
+        // Sent to students too (titles.ts).
+        title: studentTitle(
+          c.kind,
+          c.title,
+          c.items.map((i) => i.prompt),
+        ),
         kind: c.kind,
         answer_mode: answerModeOf(c),
         anonymous: c.anonymous,
@@ -1825,7 +1831,13 @@ export class CourseLive extends DurableObject<Env> {
           activity_id: u.unit_id,
           run_no: u.run_no,
           phase: u.phase,
-          title: c.title,
+          title: staff
+            ? c.title
+            : studentTitle(
+                c.kind,
+                c.title,
+                c.items.map((i) => i.prompt),
+              ),
           kind: c.kind,
           answer_mode: answerModeOf(c),
           anonymous: c.anonymous,

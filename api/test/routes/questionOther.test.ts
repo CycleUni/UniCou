@@ -115,12 +115,15 @@ describe('"Other" on single choice (T-QST-13)', () => {
     const s0 = lc.students[0] as TestUser;
     const item = { type: 'single', prompt: 'p', points: 5, options: [{ label: 'A', is_correct: true }, { label: 'B' }] };
     const refused = await call('POST', `/courses/${lc.cid}/activities`, {
-      body: { kind: 'exam', status: 'draft', items: [{ ...item, allow_other: true }] },
+      body: { kind: 'exam', title: 'Quiz', status: 'draft', items: [{ ...item, allow_other: true }] },
       headers: lc.staffHeaders,
     });
     expect(refused.status).toBe(400);
     expect(await fields(refused)).toEqual({ 'items.0.allow_other': 'exam.validation.noOther' });
-    const res = await call('POST', `/courses/${lc.cid}/activities`, { body: { kind: 'exam', items: [item] }, headers: lc.staffHeaders });
+    const res = await call('POST', `/courses/${lc.cid}/activities`, {
+      body: { kind: 'exam', title: 'Quiz', items: [item] },
+      headers: lc.staffHeaders,
+    });
     const exam = await res.json<Question & { rev: number }>();
     const edit = await call('PUT', `/activities/${exam.id}`, {
       body: { rev: exam.rev, items: [{ ...item, allow_other: true }] },

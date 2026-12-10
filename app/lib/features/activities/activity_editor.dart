@@ -193,6 +193,9 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   bool _busy = false;
   Object? _error;
 
+  /// A save of an exam was tried with no title.
+  bool _titleMissing = false;
+
   /// Current server copy (null until the first save of a new question).
   Activity? _saved;
 
@@ -209,6 +212,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   void _load(Activity? a) {
     _formGen++;
     _saved = a;
+    _titleMissing = false;
     _title.text = a?.title ?? '';
     _kind = a == null ? widget.initialKind : (a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : 'question')));
     _exam = a?.exam ?? const ExamSettings();
@@ -321,7 +325,13 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     // Points the backend would refuse anyway are shown under their fields (T-EXAM-01).
     if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return;
     if (_contentEditable && !_drawGroupsOk) return;
+    // An exam is not named after its first question: students would read it in lists.
+    if (_isExam && _title.text.trim().isEmpty) {
+      setState(() => _titleMissing = true);
+      return;
+    }
     setState(() {
+      _titleMissing = false;
       _busy = true;
       _error = null;
     });
@@ -829,7 +839,13 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 enabled: !_busy,
                 maxLength: 200,
                 label: l10n.actTitle,
-                helper: l10n.actTitleHint,
+                helper: _isExam ? l10n.actTitleHintExam : l10n.actTitleHint,
+                error: _titleMissing
+                    ? ErrorCodeMapper.field(l10n, 'exam.validation.titleRequired')
+                    : ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+                onChanged: (_) {
+                  if (_titleMissing) setState(() => _titleMissing = false);
+                },
               ),
               USelect<String?>(
                 key: const ValueKey('act-folder'),

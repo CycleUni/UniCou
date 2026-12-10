@@ -3998,3 +3998,15 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 - **部署**：App 要和 API 一起更新。舊版網頁在 SEB（macOS／iOS，靠 JavaScript API）裡不會替 download-url 帶金鑰，考題圖片會載不出來。
 
 **測試**：`api/test/seb/leaks.test.ts`、`app/test/features/live/student_answer_test.dart`、`app/test/core/network/interceptors_test.dart`。
+
+### 22.48 考卷標題與已作答題目的標籤（不需 migration）
+
+#### 22.48.1 考卷標題不得外洩題目
+
+沒填標題的活動會以第一題開頭 50 字命名，而標題出現在題目清單、首頁、即時頁與推播，學生在能讀題之前就看得到。
+
+- **建立**：`POST /courses/{cid}/activities` 的 `kind: exam` 必須帶 `title`（草稿亦然），否則 400 `fields.title = exam.validation.titleRequired`。App 編輯器同步必填。其他種類不變；`PUT` 省略 `title` 仍代表不改。
+- **SEB**：`PUT /activities/{aid}/seb/settings` 要把 SEB 或 Take a Test 設為 `required` 時，若標題仍是自動截取的（任何種類），回 400 `common.errValidation`、`reason: seb.needTitle`。
+- **舊資料**：不改寫。考卷標題等於某一題開頭時（`services/activities/titles.ts` 的 `isAutoTitle`），學生看到的是「考試」：題目清單、活動內容、首頁、即時快照、`activity.opened`（這則事件教職員收到的也是「考試」）、補考推播。教職員的 REST 讀取與快照仍是原標題。老師事後改過題幹、使標題不再吻合的舊考卷認不出來。
+
+**測試**：`api/test/routes/examTitle.test.ts`、App `test/features/exam/exam_builder_test.dart`。

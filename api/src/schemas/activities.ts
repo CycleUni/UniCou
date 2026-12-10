@@ -176,6 +176,9 @@ export const createActivityBody = z
     if (b.kind === 'question' && b.items.length !== 1)
       ctx.addIssue({ code: 'custom', path: ['items'], message: 'activities.validation.questionNeedsOneItem' });
     if (b.peer !== undefined) ctx.addIssue({ code: 'custom', path: ['peer'], message: 'peer.validation.notPeer' });
+    // An exam without a title would be named after its first question, which students could read in lists (titles.ts).
+    if (b.kind === 'exam' && b.title === undefined)
+      ctx.addIssue({ code: 'custom', path: ['title'], message: 'exam.validation.titleRequired' });
     // T-EXAM-01: a scored exam is never anonymous (CHECK in 0003) and is answered individually.
     if (b.kind === 'exam' && b.anonymous) ctx.addIssue({ code: 'custom', path: ['anonymous'], message: 'exam.validation.notAnonymous' });
     if (b.kind === 'exam' && b.answer_mode === 'group')

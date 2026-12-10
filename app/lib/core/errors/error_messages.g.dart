@@ -333,6 +333,7 @@ String? validationMessageFor(AppLocalizations l, String key) => switch (key) {
   'v_exam_validation_scoreNumber' => l.v_exam_validation_scoreNumber,
   'v_exam_validation_scorePrecision' => l.v_exam_validation_scorePrecision,
   'v_exam_validation_scoreRange' => l.v_exam_validation_scoreRange,
+  'v_exam_validation_titleRequired' => l.v_exam_validation_titleRequired,
   'v_exam_validation_tooManyGrades' => l.v_exam_validation_tooManyGrades,
   'v_exam_validation_windowEmpty' => l.v_exam_validation_windowEmpty,
   'v_exam_validation_windowExtra' => l.v_exam_validation_windowExtra,

@@ -27,6 +27,7 @@ import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '.
 import { liveStub, unwrap } from '../live/liveClient';
 import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { studentTitle, UNTITLED, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
 import { makeupDueFor, myWindowRow, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
@@ -300,7 +301,14 @@ export function toActivityJson(
     course_id: r.course_id,
     folder_id: r.folder_id,
     kind: r.kind,
-    title: r.title,
+    title:
+      view === 'student'
+        ? studentTitle(
+            r.kind,
+            r.title,
+            a.items.map((i) => i.prompt),
+          )
+        : r.title,
     status: r.status,
     answer_mode: r.answer_mode,
     ...(extra.myGroup !== undefined ? { my_group: extra.myGroup } : {}),
@@ -597,7 +605,7 @@ export function assertTextKeys(kind: ActivityRow['kind'], items: readonly ItemIn
 
 function defaultTitle(items: readonly ItemInput[]): string {
   const p = items[0]?.prompt.trim() ?? '';
-  return p === '' ? '未命名題目' : p.slice(0, 50);
+  return p === '' ? UNTITLED : p.slice(0, 50);
 }
 
 // ── create (T-QST-01～05) ───────────────────────────────
@@ -723,7 +731,7 @@ export async function listActivities(
           view.userId,
         );
   return toPage(
-    results,
+    view.staff ? results : await withStudentTitles(db, results),
     q.limit,
     (r) => r.created_at,
     (r) => ({
