@@ -213,7 +213,7 @@ describe('GPS map data (T-ATT-08)', () => {
 });
 
 describe('coordinate retention (ATT_GPS_RETENTION_DAYS)', () => {
-  it('purges coordinates once the course’s last attendance is older than the retention period', async () => {
+  it('purges the coordinates of a sheet that closed longer than the retention period ago', async () => {
     const lc = await liveCourse(1);
     const st = lc.students[0] ?? lc.teacher;
     const s = await openSheet(lc, { mode: 'gps', center: CENTER });
@@ -227,7 +227,7 @@ describe('coordinate retention (ATT_GPS_RETENTION_DAYS)', () => {
       .first();
     expect(kept).toEqual({ lat: CENTER.lat });
 
-    // Age the course's only sheet past the retention period.
+    // Age the sheet past the retention period.
     const old = clock() - (POLICY.ATT_GPS_RETENTION_DAYS + 1) * DAY;
     await env.UNICOU_DB.prepare(`UPDATE attendance_sessions SET closed_at = ?, flushed_at = ? WHERE id = ?`).bind(old, old, s.id).run();
     const report = await cleanup(env);
@@ -244,7 +244,7 @@ describe('coordinate retention (ATT_GPS_RETENTION_DAYS)', () => {
     expect(map).toMatchObject({ purged: true, center: null, results: [] });
   });
 
-  it('keeps old sheets while the course still takes attendance', async () => {
+  it('purges each sheet on its own age, even while the course still takes attendance', async () => {
     const lc = await liveCourse(1);
     const st = lc.students[0] ?? lc.teacher;
     const s = await openSheet(lc, { mode: 'gps', center: CENTER });
@@ -252,12 +252,14 @@ describe('coordinate retention (ATT_GPS_RETENTION_DAYS)', () => {
     await closeAndSettle(lc, s.id);
     const old = clock() - (POLICY.ATT_GPS_RETENTION_DAYS + 1) * DAY;
     await env.UNICOU_DB.prepare(`UPDATE attendance_sessions SET closed_at = ?, flushed_at = ? WHERE id = ?`).bind(old, old, s.id).run();
-    // A recent manual sheet in the same course.
-    await call('POST', `/courses/${lc.cid}/attendance`, { body: { mode: 'manual' }, headers: lc.staffHeaders });
+    // A sheet of the same course that has just closed.
+    const recent = await openSheet(lc, { mode: 'gps', center: CENTER });
+    await checkIn(lc, st, recent.id, { lat: CENTER.lat, lng: CENTER.lng, accuracy_m: 5 });
+    await closeAndSettle(lc, recent.id);
     await cleanup(env);
-    const rec = await env.UNICOU_DB.prepare(`SELECT lat FROM attendance_records WHERE attendance_id = ? AND user_id = ?`)
-      .bind(s.id, st.id)
-      .first();
-    expect(rec).toEqual({ lat: CENTER.lat });
+    const lat = (id: string) =>
+      env.UNICOU_DB.prepare(`SELECT lat FROM attendance_records WHERE attendance_id = ? AND user_id = ?`).bind(id, st.id).first();
+    expect(await lat(s.id)).toEqual({ lat: null });
+    expect(await lat(recent.id)).toEqual({ lat: CENTER.lat });
   });
 });

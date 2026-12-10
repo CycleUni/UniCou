@@ -75,6 +75,15 @@ describe('roster import (T-ROS-02)', () => {
       .first<{ n: number }>();
     expect(pending?.n).toBe(1);
 
+    // New accounts start with a private timetable, on the import's raw insert and on a single add alike (SDD §22.46).
+    const n3 = `n3-${crypto.randomUUID()}@school.edu`;
+    expect((await call('POST', `/courses/${cid}/members`, { body: { email: n3, display_name: '單筆' }, headers: h })).status).toBe(201);
+    const visibility = await env.UNICOU_DB.prepare(`SELECT timetable_visibility AS v FROM users WHERE email IN (?, ?)`).bind(n1, n3).all();
+    expect(visibility.results).toEqual([{ v: 'private' }, { v: 'private' }]);
+    await env.UNICOU_DB.prepare(`DELETE FROM course_members WHERE course_id = ? AND user_id = (SELECT id FROM users WHERE email = ?)`)
+      .bind(cid, n3)
+      .run();
+
     const seats = await env.UNICOU_DB.prepare(
       `SELECT u.email, cm.seat_no, cm.student_no, cm.joined_via FROM course_members cm JOIN users u ON u.id = cm.user_id WHERE cm.course_id = ? AND cm.course_role = 'student' ORDER BY cm.seat_no`,
     )

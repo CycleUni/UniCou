@@ -42,6 +42,7 @@ import { purgeExpiredInvitations, renewActiveCourseInvitations } from '../servic
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
+import { resealSecrets } from '../services/schools/reseal';
 import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
 
 export interface CleanupReport {
@@ -88,6 +89,8 @@ export interface CleanupReport {
   courseAlertsDeleted: number;
   /** Private messages of deleted courses. */
   courseMessagesDeleted: number;
+  /** Stored secrets re-sealed under the new SECRET_KEY (only while SECRET_KEY_PREVIOUS is set). */
+  secretsResealed: number;
   /** Names of the steps that threw this run (their work is retried next hour). */
   failedSteps: string[];
   /** True when the batch limit was hit and rows remain for the next run. */
@@ -269,6 +272,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   if (deletedGuests.more) backlog = true;
   const courseAlerts = await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)));
   const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
+  const resealed = await safe('reseal', () => resealSecrets(env), 0);
   return {
     queueDedupe: queueDedupeN,
     exportsExpired,
@@ -293,6 +297,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,
     courseMessagesDeleted: messages,
+    secretsResealed: resealed,
     failedSteps,
     backlog,
   };

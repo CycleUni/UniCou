@@ -27,6 +27,9 @@ dependencies:
   geolocator: ^14.0.1
   go_router: ^18.1.4
   google_sign_in: ^7.2.0
+  # Takes google_sign_in_web's place so Google's script is not loaded on every page load (SDD §22.46).
+  google_sign_in_web_off:
+    path: packages/google_sign_in_web_off
   image_picker: ^1.2.4
   intl: ^0.20.3
   lucide_icons_flutter: ^4.0.5

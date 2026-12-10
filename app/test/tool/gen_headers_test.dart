@@ -6,10 +6,9 @@ import '../../tool/gen_headers.dart';
 void main() {
   String csp(Map<String, Object?> d) => cspFor(d).join('; ');
 
-  test('a build without Google or analytics ids allows no Google, GA or Clarity host but the GIS script', () {
+  test('a build without Google or analytics ids allows no Google, GA or Clarity host', () {
     final c = csp(const {'API_BASE': ''});
-    // The google_sign_in plugin's web part loads gsi/client on registration, configured or not.
-    expect(c.replaceAll('https://accounts.google.com/gsi/client', ''), isNot(contains('google')));
+    expect(c, isNot(contains('google')));
     expect(c, isNot(contains('clarity')));
     expect(c, isNot(contains('apple')));
     expect(c, contains("connect-src 'self'"));
@@ -31,6 +30,7 @@ void main() {
   test('the help centre (ABOUT_BASE) may be framed: the App shows its pages in an iframe', () {
     expect(csp(const {'ABOUT_BASE': 'https://help.example/about'}), contains(' https://help.example;'));
     expect(csp(const {}), contains('frame-src https://challenges.cloudflare.com http://localhost:5173;'));
+    expect(csp(const {'ENV': 'production'}), contains('frame-src https://challenges.cloudflare.com;'));
   });
 
   test('GA and Clarity ids allow their tags and collectors', () {

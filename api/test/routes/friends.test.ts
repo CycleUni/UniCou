@@ -50,7 +50,9 @@ describe('usernames (PATCH /me)', () => {
     const u = await createUser();
     const h = await bearer(u);
     const before = await (await call('GET', '/me', { headers: h })).json<Record<string, unknown>>();
-    expect(before).toMatchObject({ username: null, timetable_visibility: 'friends', friend_requests_open: true });
+    // The visibility of this raw-inserted account is the column's default; accounts the app creates start private
+    // (rosterImport.test.ts).
+    expect(before).toMatchObject({ username: null, friend_requests_open: true });
     const name = uname('Ke.C');
     const res = await call('PATCH', '/me', { headers: h, body: { username: ` @${name} ` } });
     expect(res.status).toBe(200);

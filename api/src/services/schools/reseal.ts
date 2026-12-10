@@ -1,0 +1,60 @@
+/**
+ * SECRET_KEY rotation (SDD §22.46, runbook §8): the secrets sealed at rest (a school's SSO client secret and its
+ * enrolment API token) are re-sealed under the new key while SECRET_KEY_PREVIOUS still opens them.
+ */
+import { and, eq, isNotNull } from 'drizzle-orm';
+import { createDb, schoolRosterSources, schoolSso } from '../../db';
+import type { Env } from '../../env';
+import { openSealed, requireSecret, sealSecret } from '../../lib/crypto';
+import { log } from '../../lib/log';
+import { ROSTER_TOKEN_INFO } from './rosterSource';
+import { SSO_SECRET_INFO } from './sso';
+
+/** The new sealed value, null when [sealed] needs nothing (already current) or opens under neither key. */
+async function reseal(env: Env, info: string, sealed: string, schoolId: string): Promise<string | null> {
+  const opened = await openSealed(env, info, sealed);
+  if (opened === null) {
+    log('error', { msg: 'secret.cannot_be_opened', info, school_id: schoolId });
+    return null;
+  }
+  return opened.previous ? sealSecret(requireSecret(env.SECRET_KEY), info, opened.plaintext) : null;
+}
+
+/** A no-op unless SECRET_KEY_PREVIOUS is set. One row per school and kind, so every run does them all. */
+export async function resealSecrets(env: Env): Promise<number> {
+  if (!env.SECRET_KEY_PREVIOUS) return 0;
+  const db = createDb(env.UNICOU_DB);
+  let n = 0;
+  const sso = await db
+    .select({ schoolId: schoolSso.schoolId, sealed: schoolSso.clientSecretSealed })
+    .from(schoolSso)
+    .where(isNotNull(schoolSso.clientSecretSealed));
+  for (const row of sso) {
+    const old = row.sealed ?? '';
+    const next = await reseal(env, SSO_SECRET_INFO, old, row.schoolId);
+    if (next === null) continue;
+    // Matching the old value: an admin who saved a new secret meanwhile keeps it.
+    const res = await db
+      .update(schoolSso)
+      .set({ clientSecretSealed: next })
+      .where(and(eq(schoolSso.schoolId, row.schoolId), eq(schoolSso.clientSecretSealed, old)))
+      .run();
+    n += res.meta.changes;
+  }
+  const sources = await db
+    .select({ schoolId: schoolRosterSources.schoolId, sealed: schoolRosterSources.tokenSealed })
+    .from(schoolRosterSources)
+    .where(isNotNull(schoolRosterSources.tokenSealed));
+  for (const row of sources) {
+    const old = row.sealed ?? '';
+    const next = await reseal(env, ROSTER_TOKEN_INFO, old, row.schoolId);
+    if (next === null) continue;
+    const res = await db
+      .update(schoolRosterSources)
+      .set({ tokenSealed: next })
+      .where(and(eq(schoolRosterSources.schoolId, row.schoolId), eq(schoolRosterSources.tokenSealed, old)))
+      .run();
+    n += res.meta.changes;
+  }
+  return n;
+}

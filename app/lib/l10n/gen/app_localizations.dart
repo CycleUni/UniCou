@@ -14303,7 +14303,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqGpsA.
   ///
   /// In zh, this message translates to:
-  /// **'該課程所有點名都結束滿 30 天後清除座標，出席結果會保留。'**
+  /// **'每次點名結束滿 30 天後清除該次的座標，出席結果會保留。'**
   String get faqGpsA;
 
   /// No description provided for @faqExportQ.
@@ -14395,6 +14395,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」'**
   String get err_courses_errSampleHasMembers;
+
+  /// No description provided for @legalHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'打不開文件？請寄信到 {email}。'**
+  String legalHelp(String email);
+
+  /// No description provided for @legalHelpNoContact.
+  ///
+  /// In zh, this message translates to:
+  /// **'打不開文件？請向提供本站的學校或單位回報。'**
+  String get legalHelpNoContact;
+
+  /// No description provided for @legalUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份文件目前無法開啟。'**
+  String get legalUnavailable;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

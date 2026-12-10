@@ -5,8 +5,11 @@
 ## 1. 佔位值與資源（A-08）
 
 - [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值；有網域時在 `routes` 加 Custom Domain
-- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`），`vars` 仍有 `TODO_` 就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
+- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下一項的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
 - [ ] `api/wrangler.jsonc`：填 `SITE_ORIGIN`（原生 App 呼叫的網址：workers.dev 或 Custom Domain）
+- [ ] `api/wrangler.jsonc`：填 `PRIVACY_URL`、`TERMS_URL`（已發布的隱私權政策與服務條款）與 `ABOUT_BASE`（說明中心 UniCou-About 的網址，不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
+- [ ] `api/wrangler.jsonc`：填 `SUPPORT_EMAIL`（同意條款頁「打不開文件？」會顯示它）
+- [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
 
@@ -62,6 +65,14 @@ npx wrangler secret put SECRET_KEY
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `npx wrangler d1 execute UNICOU_DB --remote --command "DELETE FROM user_passkeys WHERE user_id = '<id>'"` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
 - [ ] 站台網域（Custom Domain）上線後：`wrangler.jsonc` 的 `workers_dev` 改 `false` 並重新部署，關閉 `*.workers.dev` 入口（它不經過 WAF／Edge 快取，且 passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊）
 
+### passkey 的 RP ID 策略
+
+passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有設定可改）。換網域後舊的 passkey 一律無法使用，沒有搬移方法。
+
+- 正式網域定案並設好 `routes` 之前，不要請教師或一般管理員註冊 passkey；只在需要時讓部署者本人註冊，並預期換網域時重來
+- 切換網域的順序：先把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 部署 → 加上 Custom Domain → 在新網域登入並重新註冊（至少兩把）→ 改回 `"1"` → 關閉 `workers_dev`
+- 程式沒有擋 workers.dev 上的註冊，也沒有在註冊時提示，靠這份清單執行
+
 ## 7. 監控與告警
 
 目前程式端有的訊號：Sentry（`SENTRY_DSN`）、`/api/v1/health`（對已登入平台管理員顯示各項檢查與啟動設定警告）、Workers Analytics Engine 資料集（`unicou_api`、`unicou_live`、`unicou_activity`）、DLQ（`unicou-push-dlq`、`unicou-export-dlq`）。**下表的門檻與通知對象尚未決定，全部待填，不要在填寫前當作已設定。**
@@ -95,8 +106,13 @@ npx wrangler secret put SECRET_KEY
 `SECRET_KEY` 以 HKDF 導出的金鑰用於：access／refresh 等 JWT 簽章（info `unicou/v1/jwt/<type>`）、點名碼（`unicou/v1/attend-code`）、好友課表通行碼（`unicou/friend-pass`）、學校 SSO Client Secret 與選課 API 權杖的密封（`unicou/v1/school-sso-secret`、`unicou/v1/roster-source-token`）。
 
 - 遺失（沒有備份）：無法還原學校 SSO Client Secret 與選課 API 權杖，管理後台要重新填寫；所有登入狀態失效。請把 secret 放在團隊密碼管理員，不要只留在 Cloudflare
-- 輪替（疑似外洩）：`npx wrangler secret put SECRET_KEY` 換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效、**已密封的學校 SSO Secret 與選課 API 權杖無法解開**（程式內沒有雙金鑰過渡機制），每校須在管理後台「校務系統串接」重新填寫，同步在重填前會失敗
-- 因此輪替前先公告並備妥各校的 Client Secret／權杖原值；輪替時段建議避開上課與考試
+- 輪替：換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效（舊金鑰一律不再驗證任何權杖或代碼）。已密封的學校 SSO Secret 與選課 API 權杖用雙金鑰過渡，不必重填。步驟：
+  1. `npx wrangler secret put SECRET_KEY_PREVIOUS`，填**目前的**值
+  2. `npx wrangler secret put SECRET_KEY`，填新值
+  3. 等一次每小時清理（每小時 17 分）。日誌 `secretsResealed` 是改用新金鑰重新密封的筆數；出現 `secret.cannot_be_opened` 表示那間學校要在管理後台「校務系統串接」重新填寫
+  4. `npx wrangler secret delete SECRET_KEY_PREVIOUS`
+- 疑似外洩時照做同樣步驟，並考慮把各校的 Client Secret／權杖在對方系統換掉（舊金鑰外洩時，拿得到資料庫的人解得開舊的密文）
+- 輪替時段建議避開上課與考試
 - [ ] 輪替演練與各校原值保管方式（待填）
 
 ### 回滾後的 Durable Object 與 Queue

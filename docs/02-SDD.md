@@ -540,7 +540,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 36 | 全面 zod | 部分 | 100% 路由；`test/zod-coverage.test.ts` 掃描路由表確保每條都有 schema | 新增 |
 | 37 | 匿名保護 | 無此需求 | D-05：匿名 item 的作答 API 回應在序列化層移除 `user_id`、姓名；匯出同樣處理；匿名不可逆（開放後不可改回記名） | 新增 |
 | 38 | CSV／xlsx 公式注入 | 無此需求 | 以 `= + - @ \t \r` 開頭的儲存格前置 `'` | 新增 |
-| 39 | GPS 座標隱私 | 無此需求 | 座標只保留至課程結束後 30 天（政策值），只有 staff 可讀，日誌不記座標 | 新增 |
+| 39 | GPS 座標隱私 | 無此需求 | 座標只保留到該次點名結束後 30 天（政策值，§22.46），只有 staff 可讀，日誌不記座標 | 新增 |
 | 40 | CORS | 無（同源） | W 階段以 `APP_ORIGINS` 精確白名單開 CORS（不接受 `*`、`Vary: Origin`、cookie 模式帶 `Allow-Credentials`）；白名單為空即完全關閉；錯誤回應也帶 CORS 標頭（6.8.2） | 新增 |
 | 41 | 寄信 | Mailjet v3.1 經 `EMAIL_QUEUE`；10 秒 timeout；永久性 4xx 直接 ack；401/403/408/429 與 5xx 重試；不記錄收件者與連結 | 同；供應商以轉接器抽象（預設 Mailjet），secret 名稱通用化 `EMAIL_API_KEY`／`EMAIL_API_SECRET`（14.1） | 承襲＋改寫 |
 | 42 | DO 結算與轉存 | 無此需求 | 開放期間只存 DO；結束後分批冪等轉存 D1、驗證筆數與 rev 總和才標記 `closed`；cron sweeper 以 `runAlone` 補推（10.3） | 新增 |
@@ -1852,7 +1852,7 @@ stateDiagram-v2
 | `ATT_GPS_RADIUS_M` | 預設 100 公尺，教師可逐張調整；超出標「疑似場外」，人工確認 | 功能清單 D-03（已決定） |
 | `ATT_GPS_RADIUS_MIN_M` / `MAX_M` | 50 / 500 公尺 | 建議值 |
 | `ATT_GPS_MAX_ACCURACY_M` | 200 公尺（超過標 low_accuracy） | 建議（待確認） |
-| `ATT_GPS_RETENTION_DAYS` | 課程最後一次點名後 30 天清除座標 | 建議 |
+| `ATT_GPS_RETENTION_DAYS` | 每次點名結束滿 30 天清除該次的座標（§22.46） | 建議 |
 | `ATT_CODE_STEP` | 30 秒，接受目前與前一窗 | UniBooks（member-token） |
 | `ATT_CODE_DIGITS` | 6 | 建議 |
 | `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
@@ -2433,7 +2433,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **學生歷史**：`GET /courses/{cid}/me/attendance`、`GET /courses/{cid}/me/stats`；課程關閉歷史時回 403 `courses.errHistoryDisabled`。
 - **分組**：一位學生在一門課只屬一組；分組異動不遞增 `stats_rev`，只有重排座號會。自動分組會取代所有現有組別。
 - **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗（加 `ATT_SCHEDULE_LAG_GRACE`）都錯過時改為 `cancelled`（`auto_open` 關閉的排程也適用）；同課程有其他點名單進行中時延到下一分鐘。
-- **GPS 核對**另開 `GET /attendance/{atid}/locations`（一次回傳全部座標，不分頁）；座標在課程最後一次點名 30 天後清除。
+- **GPS 核對**另開 `GET /attendance/{atid}/locations`（一次回傳全部座標，不分頁）；座標在該次點名結束 30 天後清除（§22.46）。
 
 ### 22.5 作答擴充（M5-B04、B05、B08）
 
@@ -2572,7 +2572,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **自訂課表**（migration 0001，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。`GET /me/timetable`、`PUT /me/timetable {entries}`（整份取代，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表），只有本人可讀寫。
 - **使用者名稱**（migration 0001，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
-- **隱私設定**（migration 0001）：`timetable_visibility`＝`private`（只有自己）｜`friends`（自己與已接受的好友，預設）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
+- **隱私設定**（migration 0001）：`timetable_visibility`＝`private`（只有自己，新帳號預設，§22.46）｜`friends`（自己與已接受的好友）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
 - **好友**（`friendships`；沒有好友碼，由使用者名稱與好友通行碼取代）：只能透過對方主動分享的東西找到人——使用者名稱連結或當面出示的好友通行碼；不提供以姓名或 Email 搜尋。每個邀請都是待確認，須由對方接受；對方已邀請自己時，送出邀請即直接成為好友。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
   - `GET /me/friends`：`{friends[], incoming[], outgoing[], incoming_count}`，每人 `{user_id, username, display_name, since}`，`friends` 另含 `timetable_visible`（對方設為 private 時為 false）；不再回傳 `code`。`incoming_count` 供徽章使用。
   - `POST /me/friends/requests {username}` 或 `{pass}`（恰好一個，每人 10/min），回 `{status: 'pending'|'accepted', user}`。以使用者名稱：查無（含已刪除、停權、停用、未認領的邀請帳號）404 `friends.errUserNotFound`；對方 `friend_requests_open` 為 false 時 403 `friends.errRequestsClosed`（但對方已邀請自己時仍會直接接受）。以通行碼：不受 `friend_requests_open` 限制，同樣只建立待確認邀請；格式錯誤、簽章不符或持有人已不可用 400 `friends.errPassInvalid`；持有人 `friend_requests_open` 為 true 時，簽章正確即接受（即使時間步已過）；為 false 時時間步須為目前 ±1，否則 410 `friends.errPassExpired`。自己 409 `friends.errSelf`；已是好友 409 `friends.errAlreadyFriends`；已邀請過則不變（回 `pending`）。舊的 `POST /me/friends/code/reset` 與 `{code}` 已移除。
@@ -3998,3 +3998,35 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 - **部署**：App 要和 API 一起更新。舊版網頁在 SEB（macOS／iOS，靠 JavaScript API）裡不會替 download-url 帶金鑰，考題圖片會載不出來。
 
 **測試**：`api/test/seb/leaks.test.ts`、`app/test/features/live/student_answer_test.dart`、`app/test/core/network/interceptors_test.dart`。
+
+### 22.46 個資語意對齊與上線設定防呆（migration 0125）
+
+#### 22.46.1 保存與刪除
+
+repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以資料審查包（`api/src/services/admin/trustPack.ts`）的敘述為準；政策定稿時逐句比對這張表。下表只列本節改動過的敘述，其餘列的來源見審查包的「依據」欄。天數都取自 `api/src/lib/policy.ts`，例外是 App 常見問題 `faqGpsA` 的「30 天」寫在 arb 裡，改常數時要一起改。
+
+| 敘述 | 實作 | 測試 |
+|---|---|---|
+| 每次點名結束滿 30 天清除該次的簽到座標與中心點；出席結果與場外標記保留 | `services/attendance/attendance.ts` `purgeAttendanceCoords`（`ATT_GPS_RETENTION_DAYS`） | `test/routes/attendanceSchedules.test.ts` |
+| 刪除帳號時一併清除 passkey、WebAuthn 挑戰、第二因素紀錄、學校登入交接碼、個人匯出版面 | `services/accounts/deletion.ts`；migration 0125 清掉先前已刪除帳號的殘留 | `test/routes/deleteAccount.test.ts` |
+| 新帳號的課表預設只有自己看得到 | `db/schema.ts` 的預設值與 `services/roster/roster.ts` 的批次匯入 | `test/routes/rosterImport.test.ts` |
+
+- 考試監控事件仍照 §12.5「資料保存」：不依時間到期，考卷或課程刪除時移除。P0-11 建議的 180 天期限與該決定衝突，沒有實作。
+- 既有帳號的 `timetable_visibility` 不改（分不出是自己選的好友可見，還是沿用舊預設）。D1 欄位的 `DEFAULT` 仍是 `'friends'`（改它要重建 `users`），所以新增 `users` 的原生 SQL 必須自己寫出值。
+- 刪除帳號仍保留：同意紀錄 `user_consents`，以及課程紀錄。
+
+#### 22.46.2 `SECRET_KEY` 輪替
+
+選填 secret `SECRET_KEY_PREVIOUS`：只用來解開存放中的學校密文（SSO Client Secret、選課 API 權杖），每小時清理把它們改用 `SECRET_KEY` 重新密封（`services/schools/reseal.ts`）。JWT、點名碼、好友通行碼等不接受舊金鑰。步驟見 runbook §8。測試：`test/jobs/reseal.test.ts`。
+
+#### 22.46.3 網站分析與第三方腳本
+
+- Clarity 畫面錄製的允許清單只剩沒有內容的啟動畫面 `/`。首頁、課表、課程清單會顯示課名、教師與待辦標題，加入課程頁有學號；App 畫在 canvas 上，Clarity 的文字遮蔽不能當保證，所以改成暫停而不是遮蔽。腳本與事件名稱照舊送出。
+- `accounts.google.com/gsi/client` 只在顯示 Google 按鈕時載入。原本是 `google_sign_in_web` 外掛註冊時就載入；`app/packages/google_sign_in_web_off` 取代它（網頁版的按鈕本來就直接用 Google Identity Services）。CSP 只在有 `GOOGLE_CLIENT_ID` 時放行該腳本。
+
+#### 22.46.4 上線設定與法務連結
+
+- 新 var `ABOUT_BASE`（說明中心網址），由 `app/tool/defines.dart` 傳給 App；空值時不傳。正式建置沒有它時，App 不顯示「關於」，沒有 `PRIVACY_URL`／`TERMS_URL` 的文件連結會提示無法開啟；不再指向 localhost。
+- `npm run deploy:check` 缺 `SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE` 任一即中止（`api/scripts/deploy-config.mjs`；測試 `test/lib/deployConfig.test.ts`）。原生正式建置缺後三項會失敗；Web 建置不擋（CI 用空值建置）。
+- 同意條款頁固定顯示「打不開文件？」與 `SUPPORT_EMAIL`。瀏覽器分頁與 iframe 裡的載入失敗偵測不到，所以不是出錯時才顯示。
+- passkey 的 RP ID 策略見 runbook §6。

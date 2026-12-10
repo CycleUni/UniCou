@@ -2388,7 +2388,7 @@
   "faqProxyQ": "How do I make it harder to check in for a friend?",
   "faqProxyA": "A quick roll call can require a code that changes every 30 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.",
   "faqGpsQ": "How long are students' locations kept?",
-  "faqGpsA": "Coordinates are cleared 30 days after all of the course's roll calls have ended. The attendance results stay.",
+  "faqGpsA": "The coordinates of a roll call are cleared 30 days after it ends. The attendance results stay.",
   "faqExportQ": "How do I export grades?",
   "faqExportA": "Open exports from the course's Statistics: attendance, grade summary, answers and coursework grades. Exam scores are exported from that exam's statistics page. Files are CSV or Excel and are kept for 7 days.",
   "faqDeleteQ": "Is the data gone when I delete a course?",
@@ -2403,5 +2403,9 @@
   "dataDialogPack": "For the full list of services and retention periods, ask your school's administrator for the review pack.",
   "dataDialogClose": "OK",
   "err_courses_errNotSample": "This is not a sample course",
-  "err_courses_errSampleHasMembers": "Others have joined this sample course; use Delete course in its settings instead"
+  "err_courses_errSampleHasMembers": "Others have joined this sample course; use Delete course in its settings instead",
+  "legalHelp": "Can't open a document? Write to {email}.",
+  "@legalHelp": {"placeholders": {"email": {"type": "String"}}},
+  "legalHelpNoContact": "Can't open a document? Tell the school or organisation that runs this site.",
+  "legalUnavailable": "This document can't be opened right now."
 }

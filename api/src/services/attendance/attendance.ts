@@ -3,8 +3,7 @@
  * `absent` defaults; from `open` until `closed` the CourseLive DO owns every write, and reads of live
  * sheets overlay the DO's records on the D1 page.
  */
-import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, ne, notExists, notInArray, or, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import { attendanceRecords, attendanceSessions, classSessions, courseMembers, createDb, type Database, users } from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
@@ -806,38 +805,18 @@ export async function listLocations(env: Env, id: string) {
 
 // ── coordinate retention (ATT_GPS_RETENTION_DAYS, R-14) ─
 /**
- * Clears check-in and centre coordinates of closed sheets in courses whose most recent attendance closed more
- * than ATT_GPS_RETENTION_DAYS ago ("課程最後一次點名後 30 天"). Statuses and flags stay. At most
- * CRON_BATCH_LIMIT sheets per run; `backlog` says more remain.
+ * Clears check-in and centre coordinates of every sheet that closed more than ATT_GPS_RETENTION_DAYS ago, whatever
+ * the rest of its course is doing. Statuses and flags stay, and nothing reads the coordinates afterwards (only the
+ * map review, which says they were cleared). At most CRON_BATCH_LIMIT sheets per run; `backlog` says more remain.
  */
 export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number; backlog: boolean }> {
   const cutoff = now() - POLICY.ATT_GPS_RETENTION_DAYS * 86_400_000;
   const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
-  const x = alias(attendanceSessions, 'x');
   const results = await db
     .select({ id: s.id })
     .from(s)
-    .where(
-      and(
-        eq(s.status, 'closed'),
-        isNull(s.coordsPurgedAt),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(x)
-            .where(
-              and(
-                eq(x.courseId, s.courseId),
-                ne(x.status, 'cancelled'),
-                isNull(x.deletedAt),
-                or(ne(x.status, 'closed'), sql`COALESCE(${x.closedAt}, ${x.flushedAt}, ${x.createdAt}) >= ${cutoff}`),
-                ne(x.status, 'scheduled'),
-              ),
-            ),
-        ),
-      ),
-    )
+    .where(and(eq(s.status, 'closed'), isNull(s.coordsPurgedAt), sql`COALESCE(${s.closedAt}, ${s.flushedAt}, ${s.createdAt}) < ${cutoff}`))
     .limit(POLICY.CRON_BATCH_LIMIT + 1);
   const ids = results.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
   if (ids.length > 0) {

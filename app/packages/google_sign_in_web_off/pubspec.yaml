@@ -1,0 +1,25 @@
+name: google_sign_in_web_off
+description: >-
+  Replaces google_sign_in_web, whose registration loads accounts.google.com/gsi/client on every page load. The app's
+  web Google button talks to Google Identity Services itself (lib/shared/google/google_web.dart) and loads it only
+  when the button is shown.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.7.0
+  flutter: ">=3.29.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: google_sign_in
+    platforms:
+      web:
+        pluginClass: GoogleSignInWebOff
+        fileName: google_sign_in_web_off.dart
