@@ -40,6 +40,7 @@ import '../../features/exam/exam_stats_page.dart';
 import '../../features/exam/exam_windows.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
+import '../../features/grades/gradebook_page.dart';
 import '../../features/grading/grading_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/live/class_feedback.dart';
@@ -48,6 +49,7 @@ import '../../features/live/projector_page.dart';
 import '../../features/live/qa_wall.dart';
 import '../../features/live/review_page.dart';
 import '../../features/peer/peer_projector_page.dart';
+import '../../features/roster/enrolment_page.dart';
 import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
@@ -156,6 +158,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'import',
                                         builder: (_, state) => RosterImportPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'enrolment',
+                                        builder: (_, state) => EnrolmentPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
                                         parentNavigatorKey: rootNavigatorKey,
@@ -335,6 +342,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'exports',
                                         builder: (_, state) => ExportsPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'gradebook',
+                                        builder: (_, state) => GradebookPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       // Learning alerts (SDD §22.23), staff only; the daily alert push opens it.
                                       GoRoute(

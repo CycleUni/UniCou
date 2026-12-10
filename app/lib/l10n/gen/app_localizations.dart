@@ -13507,6 +13507,636 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{n} 題有提醒'**
   String qimpWarned(int n);
+
+  /// No description provided for @memberAuditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'試聽生'**
+  String get memberAuditing;
+
+  /// No description provided for @memberAddAuditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'以試聽生身分加入（可作答，不計分）'**
+  String get memberAddAuditing;
+
+  /// No description provided for @gradeAuditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'你是這門課的試聽生，不計算學期成績。'**
+  String get gradeAuditing;
+
+  /// No description provided for @importFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式名單已凍結，無法匯入新學生。如需加人，請授課教師先解除凍結。'**
+  String get importFrozen;
+
+  /// No description provided for @importPromotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案中有 {count} 位目前是試聽生，匯入後會改為正式學生。'**
+  String importPromotes(int count);
+
+  /// No description provided for @importPromoted.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 位試聽生改為正式學生'**
+  String importPromoted(int count);
+
+  /// No description provided for @importMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 位現有學生不在這份名單中'**
+  String importMissing(int count);
+
+  /// No description provided for @importMissingNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入不會移除任何人；若已退選，請自行移除。'**
+  String get importMissingNote;
+
+  /// No description provided for @enrolTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'加退選對帳'**
+  String get enrolTitle;
+
+  /// No description provided for @enrolRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式名單'**
+  String get enrolRoster;
+
+  /// No description provided for @enrolFreeze.
+  ///
+  /// In zh, this message translates to:
+  /// **'凍結正式名單'**
+  String get enrolFreeze;
+
+  /// No description provided for @enrolUnfreeze.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除凍結'**
+  String get enrolUnfreeze;
+
+  /// No description provided for @enrolFreezeConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前 {count} 位計分學生。凍結後無法新增、移除正式學生或切換試聽身分；用課程代碼加入的人會成為試聽生。授課教師可以解除凍結。'**
+  String enrolFreezeConfirm(int count);
+
+  /// No description provided for @enrolUnfreezeConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除後名單與成績分母可以再次變動。這次解除會留下紀錄。'**
+  String get enrolUnfreezeConfirm;
+
+  /// No description provided for @enrolNotFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未凍結，目前 {count} 位計分學生。'**
+  String enrolNotFrozen(int count);
+
+  /// No description provided for @enrolFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 由 {name} 凍結，{count} 位計分學生。'**
+  String enrolFrozen(String time, String name, int count);
+
+  /// No description provided for @enrolFreezeHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'紀錄：{frozenAt} {frozenBy} 凍結，{unfrozenAt} {unfrozenBy} 解除。'**
+  String enrolFreezeHistory(String frozenAt, String frozenBy, String unfrozenAt, String unfrozenBy);
+
+  /// No description provided for @enrolDiffs.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單差異報告'**
+  String get enrolDiffs;
+
+  /// No description provided for @enrolNoDiffs.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入名單或校務同步有變動時，差異會列在這裡。'**
+  String get enrolNoDiffs;
+
+  /// No description provided for @enrolSourceImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單匯入'**
+  String get enrolSourceImport;
+
+  /// No description provided for @enrolSourceSync.
+  ///
+  /// In zh, this message translates to:
+  /// **'校務同步'**
+  String get enrolSourceSync;
+
+  /// No description provided for @enrolNotApplied.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單已凍結，未套用'**
+  String get enrolNotApplied;
+
+  /// No description provided for @enrolDiffCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增 {added}・退選 {removed}・不在名單 {missing}'**
+  String enrolDiffCounts(int added, int removed, int missing);
+
+  /// No description provided for @enrolAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增'**
+  String get enrolAdded;
+
+  /// No description provided for @enrolRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'退選'**
+  String get enrolRemoved;
+
+  /// No description provided for @enrolMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在名單中（未移除）'**
+  String get enrolMissing;
+
+  /// No description provided for @enrolAuditors.
+  ///
+  /// In zh, this message translates to:
+  /// **'試聽生'**
+  String get enrolAuditors;
+
+  /// No description provided for @enrolAuditorsNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'打開的學生是試聽生：可以作答、簽到、交作業，但不計分，也不列入任何成績統計。'**
+  String get enrolAuditorsNote;
+
+  /// No description provided for @enrolWithdrawn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已退選（{count}）'**
+  String enrolWithdrawn(int count);
+
+  /// No description provided for @enrolNoWithdrawn.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有退選的學生。退選者的作答與成績紀錄會保留。'**
+  String get enrolNoWithdrawn;
+
+  /// No description provided for @gbTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'回填學校計分簿'**
+  String get gbTitle;
+
+  /// No description provided for @gbIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳學校給的 Excel 計分簿（.xlsx），指定學號欄與要填入的欄位。系統依學號填分數，其他欄位與格式不變；下載前先看預檢報告。'**
+  String get gbIntro;
+
+  /// No description provided for @gbPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇 .xlsx 檔'**
+  String get gbPick;
+
+  /// No description provided for @gbSheet.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作表'**
+  String get gbSheet;
+
+  /// No description provided for @gbHeaderRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'標題列'**
+  String get gbHeaderRow;
+
+  /// No description provided for @gbNoHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有標題列'**
+  String get gbNoHeader;
+
+  /// No description provided for @gbRowOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {row} 列：{preview}'**
+  String gbRowOption(int row, String preview);
+
+  /// No description provided for @gbIdColumn.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號欄'**
+  String get gbIdColumn;
+
+  /// No description provided for @gbFills.
+  ///
+  /// In zh, this message translates to:
+  /// **'要填入的成績'**
+  String get gbFills;
+
+  /// No description provided for @gbScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績'**
+  String get gbScore;
+
+  /// No description provided for @gbIntoColumn.
+  ///
+  /// In zh, this message translates to:
+  /// **'填到哪一欄'**
+  String get gbIntoColumn;
+
+  /// No description provided for @gbAddFill.
+  ///
+  /// In zh, this message translates to:
+  /// **'再填一欄'**
+  String get gbAddFill;
+
+  /// No description provided for @gbRemoveFill.
+  ///
+  /// In zh, this message translates to:
+  /// **'不填這一欄'**
+  String get gbRemoveFill;
+
+  /// No description provided for @gbCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'產生預檢報告'**
+  String get gbCheck;
+
+  /// No description provided for @gbReport.
+  ///
+  /// In zh, this message translates to:
+  /// **'預檢報告'**
+  String get gbReport;
+
+  /// No description provided for @gbSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案中 {students} 位學生，將填入 {changes} 格，{issues} 項需要注意。'**
+  String gbSummary(int students, int changes, int issues);
+
+  /// No description provided for @gbMissingScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺分（不填）'**
+  String get gbMissingScore;
+
+  /// No description provided for @gbDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號重複'**
+  String get gbDuplicate;
+
+  /// No description provided for @gbWithdrawn.
+  ///
+  /// In zh, this message translates to:
+  /// **'停修／退選'**
+  String get gbWithdrawn;
+
+  /// No description provided for @gbOutOfRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'超出 0–100'**
+  String get gbOutOfRange;
+
+  /// No description provided for @gbNotSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'有未送出的項目'**
+  String get gbNotSubmitted;
+
+  /// No description provided for @gbFormula.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存格是公式（不覆蓋）'**
+  String get gbFormula;
+
+  /// No description provided for @gbUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程名單中沒有這個學號'**
+  String get gbUnknown;
+
+  /// No description provided for @gbAuditor.
+  ///
+  /// In zh, this message translates to:
+  /// **'試聽生（不填）'**
+  String get gbAuditor;
+
+  /// No description provided for @gbNotInFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程學生不在檔案中'**
+  String get gbNotInFile;
+
+  /// No description provided for @gbSourceComponent.
+  ///
+  /// In zh, this message translates to:
+  /// **'平時成績項目：{title}'**
+  String gbSourceComponent(String title);
+
+  /// No description provided for @gbSourceExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試：{title}'**
+  String gbSourceExam(String title);
+
+  /// No description provided for @gbSourceHomework.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業：{title}'**
+  String gbSourceHomework(String title);
+
+  /// No description provided for @gbCellAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'位置 {cell}'**
+  String gbCellAt(String cell);
+
+  /// No description provided for @gbRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {row} 列'**
+  String gbRow(int row);
+
+  /// No description provided for @gbChanges.
+  ///
+  /// In zh, this message translates to:
+  /// **'將填入的內容（{count}）'**
+  String gbChanges(int count);
+
+  /// No description provided for @gbEmptyCell.
+  ///
+  /// In zh, this message translates to:
+  /// **'空白'**
+  String get gbEmptyCell;
+
+  /// No description provided for @gbDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載回填後的檔案'**
+  String get gbDownload;
+
+  /// No description provided for @layoutTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'校務匯出格式'**
+  String get layoutTitle;
+
+  /// No description provided for @layoutSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存匯出格式'**
+  String get layoutSaved;
+
+  /// No description provided for @layoutTextColumn.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定文字欄'**
+  String get layoutTextColumn;
+
+  /// No description provided for @layoutGoneColumn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已不存在的欄位（匯出為空白）'**
+  String get layoutGoneColumn;
+
+  /// No description provided for @layoutHeading.
+  ///
+  /// In zh, this message translates to:
+  /// **'欄位標題'**
+  String get layoutHeading;
+
+  /// No description provided for @layoutTextValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'每一列填入的文字'**
+  String get layoutTextValue;
+
+  /// No description provided for @layoutRemoveColumn.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除欄位'**
+  String get layoutRemoveColumn;
+
+  /// No description provided for @layoutAddColumn.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入欄位'**
+  String get layoutAddColumn;
+
+  /// No description provided for @layoutEncoding.
+  ///
+  /// In zh, this message translates to:
+  /// **'CSV 編碼'**
+  String get layoutEncoding;
+
+  /// No description provided for @layoutEncodingNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'只影響 CSV；xlsx 一律是 Unicode。'**
+  String get layoutEncodingNote;
+
+  /// No description provided for @layoutUtf8Bom.
+  ///
+  /// In zh, this message translates to:
+  /// **'UTF-8（含 BOM，Excel 可直接開）'**
+  String get layoutUtf8Bom;
+
+  /// No description provided for @layoutUtf8.
+  ///
+  /// In zh, this message translates to:
+  /// **'UTF-8（不含 BOM）'**
+  String get layoutUtf8;
+
+  /// No description provided for @layoutBig5.
+  ///
+  /// In zh, this message translates to:
+  /// **'Big5（舊版校務系統）'**
+  String get layoutBig5;
+
+  /// No description provided for @layoutHeaderRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸出標題列'**
+  String get layoutHeaderRow;
+
+  /// No description provided for @layoutScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存給'**
+  String get layoutScope;
+
+  /// No description provided for @layoutScopeMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有我'**
+  String get layoutScopeMine;
+
+  /// No description provided for @layoutScopeCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'整門課的教學團隊'**
+  String get layoutScopeCourse;
+
+  /// No description provided for @layoutSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存格式'**
+  String get layoutSave;
+
+  /// No description provided for @layoutExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'用這個格式匯出'**
+  String get layoutExport;
+
+  /// No description provided for @layoutUnencodable.
+  ///
+  /// In zh, this message translates to:
+  /// **'Big5 無法表示這些字，檔案中以「?」代替：{chars}'**
+  String layoutUnencodable(String chars);
+
+  /// No description provided for @err_roster_errFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式名單已凍結。如需變更，請授課教師先解除凍結。'**
+  String get err_roster_errFrozen;
+
+  /// No description provided for @err_grades_errGradebookUnreadable.
+  ///
+  /// In zh, this message translates to:
+  /// **'讀不到這個計分簿。請確認是沒有巨集、大小合理的 .xlsx 檔。'**
+  String get err_grades_errGradebookUnreadable;
+
+  /// No description provided for @err_grades_errReportStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績或名單在預檢之後有變動，請重新產生預檢報告。'**
+  String get err_grades_errReportStale;
+
+  /// No description provided for @v_roster_validation_auditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單已凍結，只能以試聽生身分加入'**
+  String get v_roster_validation_auditing;
+
+  /// No description provided for @v_exports_validation_column.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支援的欄位'**
+  String get v_exports_validation_column;
+
+  /// No description provided for @v_exports_validation_columnTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'欄位標題太長'**
+  String get v_exports_validation_columnTitle;
+
+  /// No description provided for @v_exports_validation_columnValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定文字太長'**
+  String get v_exports_validation_columnValue;
+
+  /// No description provided for @v_exports_validation_noColumns.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少要有一個欄位'**
+  String get v_exports_validation_noColumns;
+
+  /// No description provided for @v_exports_validation_tooManyColumns.
+  ///
+  /// In zh, this message translates to:
+  /// **'欄位太多'**
+  String get v_exports_validation_tooManyColumns;
+
+  /// No description provided for @v_exports_validation_encoding.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支援的編碼'**
+  String get v_exports_validation_encoding;
+
+  /// No description provided for @v_exports_validation_scope.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇儲存範圍'**
+  String get v_exports_validation_scope;
+
+  /// No description provided for @v_exports_validation_layoutUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'這種匯出不支援自訂格式'**
+  String get v_exports_validation_layoutUnsupported;
+
+  /// No description provided for @v_gradebook_validation_column.
+  ///
+  /// In zh, this message translates to:
+  /// **'欄位代號不正確'**
+  String get v_gradebook_validation_column;
+
+  /// No description provided for @v_gradebook_validation_source.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支援的成績來源'**
+  String get v_gradebook_validation_source;
+
+  /// No description provided for @v_gradebook_validation_noFills.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少要填一欄'**
+  String get v_gradebook_validation_noFills;
+
+  /// No description provided for @v_gradebook_validation_tooManyFills.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多填 20 欄'**
+  String get v_gradebook_validation_tooManyFills;
+
+  /// No description provided for @v_gradebook_validation_columnTwice.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一欄不能填兩次'**
+  String get v_gradebook_validation_columnTwice;
+
+  /// No description provided for @v_gradebook_validation_idColumn.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號欄不能同時填成績'**
+  String get v_gradebook_validation_idColumn;
+
+  /// No description provided for @v_gradebook_validation_file.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇 .xlsx 檔'**
+  String get v_gradebook_validation_file;
+
+  /// No description provided for @v_gradebook_validation_digest.
+  ///
+  /// In zh, this message translates to:
+  /// **'請重新產生預檢報告'**
+  String get v_gradebook_validation_digest;
+
+  /// No description provided for @v_gradebook_validation_sheet.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到這個工作表'**
+  String get v_gradebook_validation_sheet;
+
+  /// No description provided for @v_gradebook_validation_sourceGone.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇的成績項目已不存在'**
+  String get v_gradebook_validation_sourceGone;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

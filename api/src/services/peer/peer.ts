@@ -19,6 +19,7 @@ import { uuidv7 } from '../../lib/ids';
 import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import type { PeerReviewBody, PeerSettingsInput } from '../../schemas/peer';
 import { liveStub, unwrap } from '../live/liveClient';
+import { auditorIds } from '../roster/counted';
 import { computePeerResults, type PeerResults } from './results';
 
 export type { PeerConfig };
@@ -276,6 +277,9 @@ export async function peerResults(env: Env, id: string, opts: { hideReviewers: b
     groups = await snapshotGroupsOf(env, id, r.run_no);
     source = 'd1';
   }
+  // A 試聽生's ratings are not part of the results (SDD §22.43), live or settled.
+  const auditors = await auditorIds(env, r.course_id);
+  reviews = reviews.filter((x) => !auditors.has(x.reviewer_id));
   const anonymous = r.anonymous;
   const showReviewers = !anonymous && !opts.hideReviewers;
   const ids = new Set<string>(def.mode === 'intra' ? groups.flatMap((g) => g.user_ids) : []);

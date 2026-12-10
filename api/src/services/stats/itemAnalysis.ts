@@ -15,6 +15,7 @@ import { examSettingsOf, isKeyedText } from '../../durable-objects/live/policies
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { isSettling, loadActivity } from '../activities/activities';
+import { countedResponse, notAuditor } from '../roster/counted';
 
 export interface AnalysisItem {
   id: string;
@@ -300,6 +301,8 @@ export async function itemAnalysis(env: Env, id: string) {
         and(
           eq(responses.activityId, id),
           eq(responses.runNo, r.run_no),
+          // 試聽生 are left out (SDD §22.43).
+          countedResponse(r.course_id, responses.groupId, responses.userId),
           // Public-play guests are not the class (as in course statistics).
           notExists(
             db
@@ -317,6 +320,7 @@ export async function itemAnalysis(env: Env, id: string) {
           eq(submissions.activityId, id),
           eq(submissions.runNo, r.run_no),
           ne(submissions.status, 'in_progress'),
+          notAuditor(r.course_id, submissions.userId),
           notExists(
             db
               .select({ one: sql`1` })

@@ -185,6 +185,7 @@ class MyGradeCard extends StatelessWidget {
         children: [
           Text(l10n.gradeTab, style: theme.textTheme.labelLarge),
           Text(formatScore(grade.total), key: const ValueKey('my-grade-total'), style: theme.textTheme.headlineMedium),
+          if (grade.auditing) Text(l10n.gradeAuditing, key: const ValueKey('my-grade-auditing'), style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           Wrap(
             spacing: 16,

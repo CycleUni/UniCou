@@ -462,6 +462,20 @@ describe('memberships of a shared course', () => {
     expect(await deleted(t.personal.id)).toBe(false);
   });
 
+  it.each([
+    { school: 1, personal: 0, merged: 0 },
+    { school: 0, personal: 1, merged: 0 },
+    { school: 1, personal: 1, merged: 1 },
+  ])('auditing $school + $personal merges to $merged: a formal enrolment is never lost', async (c) => {
+    const t = await twins();
+    await run('UPDATE course_members SET auditing = ? WHERE user_id = ?', c.school, t.school.id);
+    await run('UPDATE course_members SET auditing = ? WHERE user_id = ?', c.personal, t.personal.id);
+    await mergeData(env, t.school.id, t.personal.id, {}, { checkProviders: false });
+    expect(await rows('SELECT auditing FROM course_members WHERE course_id = ? AND user_id = ?', t.cid, t.school.id)).toEqual([
+      { auditing: c.merged },
+    ]);
+  });
+
   it('two staff accounts keep the higher role', async () => {
     const teacher = await createUser({ role: 'teacher' });
     const second = await createUser({ role: 'teacher' });
@@ -506,6 +520,7 @@ describe('which account is the school one', () => {
     student_no: null,
     status: 'active' as const,
     removed_at: null,
+    auditing: 0,
   });
   const pick = (a: ReturnType<typeof row>, b: ReturnType<typeof row>, domains: string[] = []) => {
     const one = schoolAccount(a, b, new Set(domains));

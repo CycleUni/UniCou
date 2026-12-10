@@ -174,4 +174,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exports-empty')), findsOneWidget);
   });
+
+  testWidgets('a school format: reorder columns, pick Big5, save it for the course and export with it', (tester) async {
+    Map<String, dynamic>? saved;
+    Map<String, dynamic>? body;
+    final api = await signedInApi({
+      ...exportRoutes(() => []),
+      'GET /courses/c1/export-layouts/grade_summary': (o) async => json({
+        'kind': 'grade_summary',
+        'available': [
+          {'key': 'student_no', 'title': '學號'},
+          {'key': 'name', 'title': '姓名'},
+        ],
+        'mine': null,
+        'course': null,
+      }),
+      'PUT /courses/c1/export-layouts/grade_summary': (o) async {
+        saved = bodyOf(o);
+        return json({'kind': 'grade_summary', 'available': <Object>[], 'mine': null, 'course': null});
+      },
+      'POST /courses/c1/exports': (o) async {
+        body = bodyOf(o);
+        return json({
+          ...jobJson('e1'),
+          'params': {
+            'unencodable': ['堃'],
+          },
+        }, 202);
+      },
+    });
+    await bootApp(tester, api, location: _location, size: const Size(1280, 1600));
+    await tester.tap(find.byKey(const ValueKey('export-layout')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('layout-down-0')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('layout-encoding')));
+    await tester.tap(find.byKey(const ValueKey('layout-encoding')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Big5（舊版校務系統）').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('layout-scope')));
+    await tester.tap(find.byKey(const ValueKey('layout-scope')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('整門課的教學團隊').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('layout-save')));
+    await tester.pumpAndSettle();
+    final layout = {
+      'columns': [
+        {'key': 'name'},
+        {'key': 'student_no'},
+      ],
+      'encoding': 'big5',
+      'header': true,
+    };
+    expect(saved, {'scope': 'course', 'layout': layout});
+    await tester.tap(find.byKey(const ValueKey('layout-export')));
+    await tester.pumpAndSettle();
+    expect(body, {
+      'kind': 'grade_summary',
+      'format': 'csv',
+      'params': {'layout': layout},
+    });
+  });
 }

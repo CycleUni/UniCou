@@ -146,6 +146,7 @@ export const ERROR_CODES = {
   'roster.errImportNotPending': 409,
   'roster.errImportInProgress': 409,
   'roster.errImportConflict': 409,
+  'roster.errFrozen': 409,
 
   /** T-QST-14 question import (SDD §22.27): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
   'qimport.errUnreadable': 400,
@@ -222,6 +223,8 @@ export const ERROR_CODES = {
   'export.errExpired': 410,
   /** The course has not turned on students' view of their weighted grade (T-GRD-08, SDD §22.19). */
   'grades.errHidden': 403,
+  'grades.errGradebookUnreadable': 400,
+  'grades.errReportStale': 409,
 
   /** Learning alerts (SDD §22.23): one care message per alert episode. */
   'alerts.errCareAlreadySent': 409,

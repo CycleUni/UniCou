@@ -18,6 +18,7 @@ import { setPeerTargets } from '../../src/services/peer/peer';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
 import { liveStub, unwrap } from '../../src/services/live/liveClient';
 import { call, testEnv } from '../helpers/app';
+import { xlsxBase64 } from '../helpers/xlsx';
 import { accessToken } from '../helpers/fixtures';
 
 const PERSONAS = ['anon', 'user', 'cstudent', 'ta', 'owner', 'otherOwner', 'admin'] as const;
@@ -80,6 +81,8 @@ const authed = { ...all('allow'), anon: 401 } as const;
 const member = { anon: 401, user: 404, cstudent: 'allow', ta: 'allow', owner: 'allow', otherOwner: 404, admin: 404 } as const;
 const staff = { ...member, cstudent: 403 } as const;
 const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
+const GRADEBOOK = xlsxBase64([['學號', '成績'], ['B001']]);
+const MAPPING = { sheet: 'Sheet1', header_row: 1, id_column: 'A', fills: [{ column: 'B', source: 'total' }] };
 const SSO_SETTINGS = {
   enabled: false,
   authorization_endpoint: 'https://idp.example.edu/authorize',
@@ -263,6 +266,12 @@ export const ROUTES: Row[] = [
   },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
+  // 加退選 (SDD §22.43); freezing is for the course's teachers only.
+  { method: 'PATCH', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent', body: () => ({ auditing: true }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/roster-diffs', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/roster-freeze', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/roster-freeze', expect: ownerOnly },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/roster-freeze', expect: ownerOnly },
   // roster v1.1 (M5-B03): seat order and groups
   {
     method: 'POST',
@@ -518,6 +527,18 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
   { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },
+  // 計分簿回填 (SDD §22.43); a made-up digest is answered 409 after authorisation.
+  { method: 'GET', path: '/api/v1/courses/:cid/gradebook/sources', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/gradebook/inspect', expect: staff, body: () => ({ file: GRADEBOOK }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/gradebook/preflight', expect: staff, body: () => ({ file: GRADEBOOK, mapping: MAPPING }) },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/gradebook/fill',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ file: GRADEBOOK, mapping: MAPPING, digest: '0'.repeat(64) }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/export-layouts/:kind', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/export-layouts/:kind', expect: staff, body: () => ({ scope: 'mine', layout: null }) },
   // uploads (M4)
   {
     method: 'POST',
@@ -911,6 +932,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':appId', f.ids.appId)
     .replace(':cid', f.ids.cid)
     .replace(':provider', 'apple')
+    .replace(':kind', 'weighted_grades')
     .replace(':id', 'no-such-passkey')
     .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
     .replace(':hid', f.ids.hid)

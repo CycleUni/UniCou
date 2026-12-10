@@ -46,6 +46,7 @@ interface MemberRow {
   status: 'active' | 'removed';
   created_at: number;
   removed_at: number | null;
+  auditing: number;
   email: string;
 }
 
@@ -88,7 +89,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     ).results;
 
   const members = await all<MemberRow>(
-    `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.joined_via, m.status, m.created_at, m.removed_at,
+    `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.joined_via, m.status, m.created_at, m.removed_at, m.auditing,
             u.email
        FROM course_members m JOIN users u ON u.id = m.user_id
       WHERE m.user_id IN (?, ?)`,
@@ -394,12 +395,16 @@ function mergedMembership(
   const ordered = [kept, lost].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'));
   const free = <K extends 'seat_no' | 'student_no'>(k: K): MemberRow[K] | null =>
     ordered.map((r) => r[k]).find((v) => v !== null && !(active && taken.some((x) => x.course_id === cid && x[k] === v))) ?? null;
+  // Formally enrolled on either account (among the rows that still count) means formally enrolled: merging never
+  // takes a student's grades out of the course by turning them into an auditor (SDD §22.43).
+  const auditing = [kept, lost].filter((r) => !active || r.status === 'active').every((r) => r.auditing === 1);
   const removedAt = active ? null : Math.max(kept.removed_at ?? 0, lost.removed_at ?? 0);
   return [
     sql`DELETE FROM course_members WHERE course_id = ${cid} AND user_id = ${lost.user_id}`,
     sql`UPDATE course_members SET
         course_role = ${higher.course_role},
         joined_via = ${higher.joined_via},
+        auditing = ${higher.course_role === 'student' && auditing ? 1 : 0},
         seat_no = ${higher.course_role === 'student' ? free('seat_no') : null},
         student_no = ${free('student_no')},
         status = ${active ? 'active' : 'removed'},

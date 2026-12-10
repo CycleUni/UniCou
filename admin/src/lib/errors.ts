@@ -78,6 +78,7 @@ const MESSAGES: Record<string, Msg> = {
   'teachers.errNotTeacher': '此帳號不是教師帳號。',
   'teachers.errNoAccount': '找不到這個帳號。',
   'courses.errRosterFull': '這門課的學生人數已達上限。',
+  'roster.errFrozen': '這門課的正式名單已凍結，名單沒有變動。請授課教師解除凍結後再同步。',
 };
 
 export function messageFor(code: string): string {

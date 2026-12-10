@@ -490,8 +490,16 @@
       "status": 404
     },
     {
+      "code": "grades.errGradebookUnreadable",
+      "status": 400
+    },
+    {
       "code": "grades.errHidden",
       "status": 403
+    },
+    {
+      "code": "grades.errReportStale",
+      "status": 409
     },
     {
       "code": "group.errNameTaken",
@@ -655,6 +663,10 @@
     },
     {
       "code": "roster.errCannotRemoveStaff",
+      "status": 409
+    },
+    {
+      "code": "roster.errFrozen",
       "status": 409
     },
     {

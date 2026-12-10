@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
@@ -14,6 +15,7 @@ import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
+import 'export_layout_dialog.dart';
 import 'export_models.dart';
 import 'exports_repository.dart';
 
@@ -108,17 +110,25 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
     _idempotencyKey = null;
   });
 
-  Future<void> _create() async {
+  Future<void> _createWithLayout() async {
+    final layout = await showExportLayoutDialog(context, courseId: widget.courseId, kind: _kind);
+    if (layout == null || !mounted) return;
+    await _create(layout);
+  }
+
+  Future<void> _create([ExportLayout? layout]) async {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
     // One key per distinct request: a retry after a network failure is not a second job.
-    final key = _idempotencyKey ??= const Uuid().v4();
+    final key = layout == null ? _idempotencyKey ??= const Uuid().v4() : const Uuid().v4();
     setState(() {
       _creating = true;
       _error = null;
     });
     try {
-      final job = await ref.read(exportsRepositoryProvider).create(widget.courseId, kind: _kind, format: _format, idempotencyKey: key);
+      final job = await ref
+          .read(exportsRepositoryProvider)
+          .create(widget.courseId, kind: _kind, format: _format, idempotencyKey: key, layout: layout);
       if (!mounted) return;
       _idempotencyKey = null;
       if (!_history.items.any((j) => j.id == job.id)) {
@@ -190,9 +200,21 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
                 ),
                 UButton(
                   key: const ValueKey('export-create'),
-                  onPressed: _creating ? null : _create,
+                  onPressed: _creating ? null : () => _create(),
                   icon: AppIcons.download,
                   label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
+                ),
+                if (layoutKinds.contains(_kind))
+                  UButton.secondary(
+                    key: const ValueKey('export-layout'),
+                    onPressed: _creating ? null : _createWithLayout,
+                    label: Text(l10n.layoutTitle),
+                  ),
+                UButton.secondary(
+                  key: const ValueKey('export-gradebook'),
+                  onPressed: () => context.push('/courses/${widget.courseId}/stats/gradebook'),
+                  icon: AppIcons.fileUp,
+                  label: Text(l10n.gbTitle),
                 ),
               ],
             ),
@@ -272,6 +294,8 @@ class _JobTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(details.join(' · ')),
+          if (job.unencodable.isNotEmpty)
+            Text(l10n.layoutUnencodable(job.unencodable.join(' ')), key: ValueKey('export-unencodable-${job.id}')),
           if (failed)
             Text(
               l10n.exportFailedReason(ErrorCodeMapper.message(l10n, job.errorCode ?? 'common.errInternal')),

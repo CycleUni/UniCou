@@ -227,6 +227,23 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                 ],
               ),
               if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
+              if (p.frozen) ...[const SizedBox(height: 8), Text(l10n.importFrozen, key: const ValueKey('import-frozen'))],
+              if (p.rows.any((r) => r.auditing)) ...[
+                const SizedBox(height: 8),
+                Text(l10n.importPromotes(p.rows.where((r) => r.auditing).length), key: const ValueKey('import-promotes')),
+              ],
+              if (p.missing.isNotEmpty)
+                UExpander(
+                  key: const ValueKey('import-missing'),
+                  title: Text(l10n.importMissing(p.missing.length)),
+                  subtitle: Text(l10n.importMissingNote),
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 160),
+                      child: ListView(shrinkWrap: true, children: [for (final m in p.missing) URow(dense: true, title: Text(m.label))]),
+                    ),
+                  ],
+                ),
               if (p.groups.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(l10n.importGroupsTitle, style: Theme.of(context).textTheme.titleSmall),
@@ -284,7 +301,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                     key: const ValueKey('commit-import'),
                     label: l10n.importConfirm(p.importable),
                     busy: _busy,
-                    onPressed: p.importable == 0 ? null : _commit,
+                    onPressed: p.importable == 0 || p.frozen ? null : _commit,
                   ),
                 ],
               ),
@@ -311,6 +328,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       if (r.pendingInvitations > 0)
         Text(l10n.importPendingInvitations(r.pendingInvitations), key: const ValueKey('import-invitations'), textAlign: TextAlign.center),
       if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
+      if (r.promoted > 0) Text(l10n.importPromoted(r.promoted), key: const ValueKey('import-promoted'), textAlign: TextAlign.center),
       const SizedBox(height: 16),
       Align(
         child: UButton(onPressed: () => context.pop(true), label: Text(l10n.importBackToRoster)),

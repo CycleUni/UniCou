@@ -42,6 +42,8 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { myStats } from '../stats/me';
 import { attributedActs, studentStats } from '../stats/stats';
 import { itemShare } from '../stats/applicable';
+import { notAuditor } from '../roster/counted';
+import { membershipOf } from '../roster/members';
 
 export interface GradeScheme extends GradeConfig {
   visible_to_students: boolean;
@@ -239,7 +241,16 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
       snap,
       and(isNotNull(pr.targetGroupId), eq(snap.activityId, pr.activityId), eq(snap.runNo, pr.runNo), eq(snap.groupId, pr.targetGroupId)),
     )
-    .where(and(closedOf('peer'), isNotNull(pr.score), eq(peerCriteria.ratingEnabled, true), sql`${peerCriteria.maxScore} > 0`))
+    .where(
+      and(
+        closedOf('peer'),
+        isNotNull(pr.score),
+        eq(peerCriteria.ratingEnabled, true),
+        sql`${peerCriteria.maxScore} > 0`,
+        // A 試聽生's rating does not move anyone's grade (SDD §22.43).
+        notAuditor(courseId, pr.reviewerId),
+      ),
+    )
     .groupBy(pr.activityId, sql`target_user`);
   const peerByUser = new Map<string, number[]>();
   for (const r of peerRows) {
@@ -412,7 +423,12 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
 export async function myGrade(env: Env, courseId: string, userId: string) {
   const scheme = await getScheme(env, courseId);
   if (!scheme.visible_to_students) throw new AppError('grades.errHidden');
-  const [mine, other] = await Promise.all([myStats(env, courseId, userId), otherComponents(env, courseId, [userId], scheme.attendance)]);
+  const [mine, other, member] = await Promise.all([
+    myStats(env, courseId, userId),
+    otherComponents(env, courseId, [userId], scheme.attendance),
+    membershipOf(env, courseId, userId),
+  ]);
+  const auditing = member?.auditing === true;
   const available = new Set(other.available);
   if (mine.total_items > 0) available.add('answer_rate');
   const scores: ComponentScores = { ...other.of(userId), answer_rate: mine.answer_rate, correct_rate: mine.correct_rate };
@@ -420,6 +436,8 @@ export async function myGrade(env: Env, courseId: string, userId: string) {
     components: componentInfo(scheme, available),
     scores,
     attendance: scheme.attendance,
-    total: combine(scheme, available, scores),
+    // A 試聽生 sees their own components and no grade.
+    auditing,
+    total: auditing ? null : combine(scheme, available, scores),
   };
 }

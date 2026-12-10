@@ -6,6 +6,7 @@ import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { attendanceRecords, attendanceSessions, courseMembers, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { toCsv } from '../../lib/csv';
+import { countedStudents } from '../roster/counted';
 
 interface StudentRow {
   user_id: string;
@@ -17,8 +18,6 @@ interface StudentRow {
 
 const closedOf = (courseId: string) =>
   and(eq(attendanceSessions.courseId, courseId), eq(attendanceSessions.status, 'closed'), isNull(attendanceSessions.deletedAt));
-const activeStudents = (courseId: string) =>
-  and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
 const seatKey = sql`COALESCE(${courseMembers.seatNo}, 1000000000)`;
 
 export async function attendanceSummary(env: Env, courseId: string) {
@@ -45,7 +44,7 @@ export async function attendanceSummary(env: Env, courseId: string) {
       .innerJoin(users, eq(users.id, cm.userId))
       .leftJoin(s, and(eq(s.courseId, cm.courseId), eq(s.status, 'closed'), isNull(s.deletedAt)))
       .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, cm.userId)))
-      .where(activeStudents(courseId))
+      .where(countedStudents(courseId))
       .groupBy(cm.userId)
       .orderBy(seatKey, asc(cm.userId)),
   ]);
@@ -78,7 +77,7 @@ export async function attendanceRows(env: Env, courseId: string): Promise<unknow
       .select({ user_id: cm.userId, display_name: users.displayName, email: users.email, student_no: cm.studentNo, seat_no: cm.seatNo })
       .from(cm)
       .innerJoin(users, eq(users.id, cm.userId))
-      .where(activeStudents(courseId))
+      .where(countedStudents(courseId))
       .orderBy(seatKey, asc(cm.userId)),
     db
       .select({ attendance_id: ar.attendanceId, user_id: ar.userId, status: ar.status, leave_type: ar.leaveType })
