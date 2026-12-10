@@ -540,7 +540,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 36 | 全面 zod | 部分 | 100% 路由；`test/zod-coverage.test.ts` 掃描路由表確保每條都有 schema | 新增 |
 | 37 | 匿名保護 | 無此需求 | D-05：匿名 item 的作答 API 回應在序列化層移除 `user_id`、姓名；匯出同樣處理；匿名不可逆（開放後不可改回記名） | 新增 |
 | 38 | CSV／xlsx 公式注入 | 無此需求 | 以 `= + - @ \t \r` 開頭的儲存格前置 `'` | 新增 |
-| 39 | GPS 座標隱私 | 無此需求 | 座標只保留至課程結束後 30 天（政策值），只有 staff 可讀，日誌不記座標 | 新增 |
+| 39 | GPS 座標隱私 | 無此需求 | 座標只保留到該次點名結束後 30 天（政策值，§22.46），只有 staff 可讀，日誌不記座標 | 新增 |
 | 40 | CORS | 無（同源） | W 階段以 `APP_ORIGINS` 精確白名單開 CORS（不接受 `*`、`Vary: Origin`、cookie 模式帶 `Allow-Credentials`）；白名單為空即完全關閉；錯誤回應也帶 CORS 標頭（6.8.2） | 新增 |
 | 41 | 寄信 | Mailjet v3.1 經 `EMAIL_QUEUE`；10 秒 timeout；永久性 4xx 直接 ack；401/403/408/429 與 5xx 重試；不記錄收件者與連結 | 同；供應商以轉接器抽象（預設 Mailjet），secret 名稱通用化 `EMAIL_API_KEY`／`EMAIL_API_SECRET`（14.1） | 承襲＋改寫 |
 | 42 | DO 結算與轉存 | 無此需求 | 開放期間只存 DO；結束後分批冪等轉存 D1、驗證筆數與 rev 總和才標記 `closed`；cron sweeper 以 `runAlone` 補推（10.3） | 新增 |
@@ -1852,7 +1852,7 @@ stateDiagram-v2
 | `ATT_GPS_RADIUS_M` | 預設 100 公尺，教師可逐張調整；超出標「疑似場外」，人工確認 | 功能清單 D-03（已決定） |
 | `ATT_GPS_RADIUS_MIN_M` / `MAX_M` | 50 / 500 公尺 | 建議值 |
 | `ATT_GPS_MAX_ACCURACY_M` | 200 公尺（超過標 low_accuracy） | 建議（待確認） |
-| `ATT_GPS_RETENTION_DAYS` | 課程最後一次點名後 30 天清除座標 | 建議 |
+| `ATT_GPS_RETENTION_DAYS` | 每次點名結束滿 30 天清除該次的座標（§22.46） | 建議 |
 | `ATT_CODE_STEP` | 30 秒，接受目前與前一窗 | UniBooks（member-token） |
 | `ATT_CODE_DIGITS` | 6 | 建議 |
 | `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
@@ -2433,7 +2433,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **學生歷史**：`GET /courses/{cid}/me/attendance`、`GET /courses/{cid}/me/stats`；課程關閉歷史時回 403 `courses.errHistoryDisabled`。
 - **分組**：一位學生在一門課只屬一組；分組異動不遞增 `stats_rev`，只有重排座號會。自動分組會取代所有現有組別。
 - **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗（加 `ATT_SCHEDULE_LAG_GRACE`）都錯過時改為 `cancelled`（`auto_open` 關閉的排程也適用）；同課程有其他點名單進行中時延到下一分鐘。
-- **GPS 核對**另開 `GET /attendance/{atid}/locations`（一次回傳全部座標，不分頁）；座標在課程最後一次點名 30 天後清除。
+- **GPS 核對**另開 `GET /attendance/{atid}/locations`（一次回傳全部座標，不分頁）；座標在該次點名結束 30 天後清除（§22.46）。
 
 ### 22.5 作答擴充（M5-B04、B05、B08）
 

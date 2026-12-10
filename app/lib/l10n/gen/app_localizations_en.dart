@@ -7930,7 +7930,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get faqGpsQ => 'How long are students\' locations kept?';
 
   @override
-  String get faqGpsA => 'Coordinates are cleared 30 days after all of the course\'s roll calls have ended. The attendance results stay.';
+  String get faqGpsA => 'The coordinates of a roll call are cleared 30 days after it ends. The attendance results stay.';
 
   @override
   String get faqExportQ => 'How do I export grades?';

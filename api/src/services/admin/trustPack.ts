@@ -157,7 +157,7 @@ export function retentionRows(): Retention[] {
     {
       category: 'GPS 點名座標',
       items: '學生簽到座標、精確度、距離、教師設定的中心點',
-      retention: `該課程所有點名都結束滿 ${POLICY.ATT_GPS_RETENTION_DAYS} 天後清除（學期中持續點名時，較早的座標會一起留到那時）。`,
+      retention: `每次點名結束滿 ${POLICY.ATT_GPS_RETENTION_DAYS} 天後清除該次的座標（每小時清理一次，資料量大時分批）；出席結果與場外標記保留。`,
       source: 'services/attendance/attendance.ts（purgeAttendanceCoords）；POLICY.ATT_GPS_RETENTION_DAYS',
     },
     {

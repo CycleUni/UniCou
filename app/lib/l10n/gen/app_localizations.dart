@@ -14297,7 +14297,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqGpsA.
   ///
   /// In zh, this message translates to:
-  /// **'該課程所有點名都結束滿 30 天後清除座標，出席結果會保留。'**
+  /// **'每次點名結束滿 30 天後清除該次的座標，出席結果會保留。'**
   String get faqGpsA;
 
   /// No description provided for @faqExportQ.

@@ -7752,7 +7752,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqGpsQ => '學生的定位資料會保存多久？';
 
   @override
-  String get faqGpsA => '該課程所有點名都結束滿 30 天後清除座標，出席結果會保留。';
+  String get faqGpsA => '每次點名結束滿 30 天後清除該次的座標，出席結果會保留。';
 
   @override
   String get faqExportQ => '怎麼匯出成績？';
