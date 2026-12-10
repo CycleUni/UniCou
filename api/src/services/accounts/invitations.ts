@@ -212,6 +212,19 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
 }
 
 /**
+ * With UniAuth on, a person can claim their account there (password reset, e-mail confirmation) long before they open
+ * UniCou, and the row here still looks pending. Ask before deleting: extendInvites with a date that is already past
+ * extends nothing and lists who has activated. A failed call throws, so nothing is deleted until UniAuth answers.
+ */
+async function activateClaimedAtUniauth(env: Env, userIds: readonly string[], t: number): Promise<void> {
+  if (!uniauthEnabled(env)) return;
+  for (let i = 0; i < userIds.length; i += EXTEND_CHUNK) {
+    const r = unwrapAuth(await env.UNICOU_AUTH.extendInvites({ userIds: userIds.slice(i, i + EXTEND_CHUNK), expiresAt: t }));
+    await activateInvited(env, new Set(r.activated));
+  }
+}
+
+/**
  * Cleanup job step: delete up to CRON_BATCH_LIMIT expired invitations (oldest expiry first).
  * `backlog` = more may remain for the next run.
  */
@@ -223,6 +236,11 @@ export async function purgeExpiredInvitations(env: Env): Promise<{ deleted: numb
     .where(and(isNull(users.activatedAt), isNull(users.deletedAt), isNotNull(users.inviteExpiresAt), lt(users.inviteExpiresAt, t)))
     .orderBy(users.inviteExpiresAt)
     .limit(POLICY.CRON_BATCH_LIMIT);
+  await activateClaimedAtUniauth(
+    env,
+    rows.map((r) => r.id),
+    t,
+  );
   let deleted = 0;
   let kept = 0;
   for (const r of rows) {
