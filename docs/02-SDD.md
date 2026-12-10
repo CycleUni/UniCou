@@ -3702,3 +3702,48 @@ App：
 - **合併被拒**：UniCou 回覆 `ackMerge(ok:false)` 的原因寫入 `merge_refusals`（保留 90 天，成功合併即清除），名單每列 `merge_refused: {reason, at} | null`。UniAuth 自己擋下的（跨產品、逾時）UniCou 收不到。
 
 **測試**：`api/test/routes/duplicates.test.ts`。
+
+### 22.41 題目品質：迷思概念標籤、出題提醒、誘答分流（migration 0118）
+
+全部是固定規則與統計，不接 LLM。
+
+#### 22.41.1 迷思概念標籤
+
+- **資料**：`item_options.misconception`（`NULL`＝沒標）。每個選項一個標籤，去前後空白後 1～60 字（`POLICY.MISCONCEPTION_MAX_CHARS`）、不可含控制字元，空字串存 `NULL`。正解選項上的標籤照存（答案鍵之後可能改），統計時忽略。
+- **API**：`POST /courses/{cid}/activities`、`PUT /activities/{aid}` 的 `items[].options[].misconception`（錯誤 `activities.validation.misconceptionTooLong`／`misconceptionInvalid`）。教職員的 `GET /activities/{aid}`、`question-picks` 回傳它。跟著內容凍結規則：作答過的題目不能再改標籤。
+- **只給教職員**：學生與公開遊玩訪客的任何回應都沒有這個欄位（作答中、公布答案後、結束後、WebSocket、考卷）。`toActivityJson` 只在 `staff` 檢視輸出；`CourseLive` 的快照不讀這一欄。匯出只有教職員能做，且匯出內容不含標籤。
+- **複製**：題目複製、跨課程複製、跨課程挑題、整門課複製都帶著。
+- **匯入**：選填欄 `迷思1…`／`misconception1…`（也接受 `選項A迷思`、`Option 1 misconception`），編號對應同編號的選項欄。沒有這些欄的舊檔照常匯入。錯誤（欄位 `misconception`）：`qimport.validation.misconceptionNoOption`（有標籤但該選項空白）、`misconceptionTooLong`、`misconceptionInvalid`。預覽的 `options[]` 多 `misconception`。範本把新欄加在最後。
+- **統計**（併入 22.35 的回應）：`options[].misconception`，以及
+  `misconception_status`：`none`（沒有任何錯誤選項被標）｜`insufficient_data`（有標，但這些題的作答都不到 10 人）｜`ok`；
+  `misconceptions: [{label, count, respondent_count, share, items: [{item_id, count, option_ids}]}]`，依人數多到少。
+  只差全半形、大小寫、空白的標籤視為同一個。`count`＝至少選過一次帶該標籤錯誤選項的人（同一人跨多題算一次），`respondent_count`＝被問到含該標籤題目的人，不到 10 人的題不計。分組作答每組算一份。App 在題目健檢上方列前三名與對應題號。
+- 範圍是單一活動；跨活動／跨週彙總未做。
+
+#### 22.41.2 出題提醒（只在 App，`features/activities/question_quality.dart`）
+
+出題編輯器邊打邊檢查，題目匯入預覽每一列套同樣兩條。只是提醒，不擋儲存、發佈或匯入。原則：寧可漏報。
+
+長度以「寬度」算：中日韓與全形字 2，其他 1。
+
+1. **正解顯著最長**：至少 3 個選項且全部有字、沒有圖片、恰好一個正解、正解含文字（純數字不算）；正解寬度 ≥ 最長錯誤選項的 1.5 倍，且至少多 12（6 個中文字或 12 個字母）。
+2. **選項幾乎相同**：正規化後完全相同。正規化只拿掉不會變成另一個答案的差異：全半形、多餘空白、句尾的句號／逗號／分號、三個詞以上句子的句首大寫；寬度 ≥ 20 的中文選項再忽略「的」與逗號、頓號。否定詞、數字、符號、單位、其他大小寫一律保留（「會增加／會減少」「Co／CO」不報）。有圖片的選項不比。刻意不用編輯距離類的相似度：只差一兩個字的平行誘答（大於／小於、具有／不具有）是正常題目。
+
+規格中的「≥500 題人工標註、誤報率 <10%」與教師忽略率尚未量測。
+
+#### 22.41.3 誘答分流
+
+`item-analysis` 的每題多 `wrong_pattern: {kind, wrong_count, top_option_id, top_share} | null`。只看單選題的錯誤選項被選次數（空白與「其他」不算）。
+
+| `kind` | 條件 | App 的說法 |
+|---|---|---|
+| `concentrated` | 最多人選的錯誤選項占錯答 ≥ 0.65 | 錯得很集中：建議重講（附該選項與其迷思標籤） |
+| `scattered` | 分布均勻度（正規化 Shannon 熵）≥ 0.9，且最大占比 ≤ 0.5 | 錯得很分散：建議先複習基礎 |
+| `mixed` | 兩者之間 | 不顯示 |
+| `insufficient_data` | 作答不到 10 人，或錯答不到 10 次 | 不顯示 |
+
+`null`：不是計分的單選題、錯誤選項少於 3 個、錯答比例低於 0.3（不是全班性問題），或該題被標 `possible_miskey`（先確認答案）。
+
+閾值在 `POLICY.DISTRACTOR_*`。依據：錯誤選項少於 3 個時，隨機亂猜也很容易「集中」。3 個錯誤選項、10 次錯答下若完全隨機，某一個拿到 7 次以上的機率是 3 × P(Bin(10, 1/3) ≥ 7) ≈ 6%（4 個錯誤選項約 1.4%），所以 0.65 不太會是巧合；樣本更大時更低。均勻度 0.9 約相當於三個選項 50／30／20 或更平均。這些是起始值，尚未用實際課堂資料回測。「分散＝先備知識不足」是教學上的推測，畫面以「可能」表述。
+
+**測試**：`api/test/routes/misconceptions.test.ts`（儲存、四種複製、匯入、統計、學生與訪客拿不到）、`api/test/services/itemAnalysis.test.ts`；App `test/features/activities/question_quality_test.dart`、`misconception_test.dart`、`question_import_test.dart`。
