@@ -123,6 +123,39 @@ export function misconceptionSummary(items: readonly AnalysisItem[], papers: rea
   };
 }
 
+export type WrongPatternKind = 'concentrated' | 'scattered' | 'mixed' | 'insufficient_data';
+
+/**
+ * 誘答分流 (SDD §22.41.3; thresholds in POLICY): from the picks of each wrong option, whether the wrong answers pile up
+ * on one (teach that point again) or spread evenly (check the groundwork). Blank and "Other" answers are not picks.
+ * Null when there is nothing to say: too few wrong options, or only a small share got it wrong.
+ */
+export function wrongPattern(wrong: readonly { option_id: string; count: number }[], respondents: number) {
+  if (wrong.length < POLICY.DISTRACTOR_MIN_OPTIONS) return null;
+  const total = wrong.reduce((n, o) => n + o.count, 0);
+  const none = { wrong_count: total, top_option_id: null, top_share: null };
+  if (respondents < POLICY.ITEM_ANALYSIS_MIN_RESPONDENTS)
+    return { kind: 'insufficient_data' as WrongPatternKind, ...none, wrong_count: null };
+  if (total / respondents < POLICY.DISTRACTOR_MIN_WRONG_SHARE) return null;
+  if (total < POLICY.DISTRACTOR_MIN_WRONG) return { kind: 'insufficient_data' as WrongPatternKind, ...none };
+  const top = wrong.reduce((a, b) => (b.count > a.count ? b : a));
+  const topShare = top.count / total;
+  const evenness =
+    -wrong.reduce((sum, o) => sum + (o.count === 0 ? 0 : (o.count / total) * Math.log(o.count / total)), 0) / Math.log(wrong.length);
+  const kind: WrongPatternKind =
+    topShare >= POLICY.DISTRACTOR_CONCENTRATED_AT
+      ? 'concentrated'
+      : evenness >= POLICY.DISTRACTOR_SCATTERED_EVENNESS && topShare <= POLICY.DISTRACTOR_SCATTERED_TOP_AT_MOST
+        ? 'scattered'
+        : 'mixed';
+  return {
+    kind,
+    wrong_count: total,
+    top_option_id: kind === 'concentrated' ? top.option_id : null,
+    top_share: round(topShare),
+  };
+}
+
 /**
  * `unanswered: 'wrong'` (exams): everyone whose paper has the question counts, a blank as wrong — the denominator of
  * exam statistics' correct_rate. `'skipped'` (live questions): only those who answered it.
@@ -232,6 +265,16 @@ export function analyzeItem(item: AnalysisItem, items: readonly AnalysisItem[], 
     group_size: groups?.size ?? null,
     options,
     flags: [...flags],
+    // A key that is probably wrong would make the right answer look like a shared mistake: no advice then.
+    wrong_pattern:
+      item.type === 'single' && scored && !flags.has('possible_miskey')
+        ? wrongPattern(
+            item.options
+              .filter((o) => !o.is_correct)
+              .map((o) => ({ option_id: o.id, count: answers.filter((a) => a?.options.includes(o.id) === true).length })),
+            n,
+          )
+        : null,
   };
 }
 

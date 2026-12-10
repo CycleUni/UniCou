@@ -7241,6 +7241,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_misconceptionNoOption => '填了迷思概念，但對應的選項是空白';
+
+  @override
+  String get wrongConcentrated => '錯得很集中：建議重講';
+
+  @override
+  String wrongConcentratedWhy(String rate, String option) {
+    return '答錯的人有 $rate 選了同一個答案「$option」，很可能是同一個誤解。';
+  }
+
+  @override
+  String get wrongScattered => '錯得很分散：建議先複習基礎';
+
+  @override
+  String get wrongScatteredWhy => '答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

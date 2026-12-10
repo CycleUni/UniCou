@@ -5,7 +5,7 @@ import 'package:unicou_app/features/activities/activity_models.dart';
 import '../../a11y/accessibility_test.dart' show expectAccessible;
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
-import '../stats/item_analysis_test.dart' show analysisJson, page, staff;
+import '../stats/item_analysis_test.dart' show analysisJson, item, option, page, staff;
 import 'editor_test.dart' show fillChoice, staffApi, tapKey;
 
 void main() {
@@ -78,5 +78,45 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('analysis-refresh')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('analysis-misconceptions')), findsNothing);
+  });
+
+  testWidgets('wrong answers: one pile means teach again, an even spread means review the basics; plain words', (tester) async {
+    final four = [
+      option('o1', '甲', correct: true, count: 5),
+      {...option('o2', '乙', count: 12), 'misconception': '把重量當質量'},
+      option('o3', '丙', count: 2),
+      option('o4', '丁', count: 1),
+    ];
+    final api = await staff(
+      (o) async => json({
+        ...analysisJson(),
+        'items': [
+          {
+            ...item('a', options: four),
+            'wrong_pattern': {'kind': 'concentrated', 'wrong_count': 15, 'top_option_id': 'o2', 'top_share': 0.8},
+          },
+          {
+            ...item('b'),
+            'wrong_pattern': {'kind': 'scattered', 'wrong_count': 15, 'top_option_id': null, 'top_share': 0.4},
+          },
+          {
+            ...item('c'),
+            'wrong_pattern': {'kind': 'insufficient_data', 'wrong_count': 3, 'top_option_id': null, 'top_share': null},
+          },
+          {
+            ...item('d'),
+            'wrong_pattern': {'kind': 'mixed', 'wrong_count': 15, 'top_option_id': null, 'top_share': 0.6},
+          },
+        ],
+      }),
+    );
+    await bootApp(tester, api, location: page, size: const Size(900, 3000));
+    expect(find.text('錯得很集中：建議重講'), findsOneWidget);
+    expect(find.textContaining('80% 選了同一個答案「乙」'), findsOneWidget);
+    expect(find.text('迷思概念：把重量當質量'), findsOneWidget);
+    expect(find.text('錯得很分散：建議先複習基礎'), findsOneWidget);
+    expect(find.byKey(const ValueKey('analysis-wrong-c')), findsNothing);
+    expect(find.byKey(const ValueKey('analysis-wrong-d')), findsNothing);
+    expect(find.textContaining('熵'), findsNothing);
   });
 }

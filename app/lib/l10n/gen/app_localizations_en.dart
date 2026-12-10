@@ -7410,4 +7410,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_qimport_validation_misconceptionNoOption => 'A misconception is filled in but its option is blank';
+
+  @override
+  String get wrongConcentrated => 'Wrong in the same way: worth teaching again';
+
+  @override
+  String wrongConcentratedWhy(String rate, String option) {
+    return '$rate of those who got it wrong chose the same answer, \"$option\". They probably share one misunderstanding.';
+  }
+
+  @override
+  String get wrongScattered => 'Wrong in different ways: review the basics first';
+
+  @override
+  String get wrongScatteredWhy =>
+      'Those who got it wrong are spread across the answers, so the groundwork this question needs may not be solid yet.';
 }

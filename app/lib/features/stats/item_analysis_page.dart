@@ -224,6 +224,25 @@ class _ItemCard extends StatelessWidget {
   final bool open;
   final VoidCallback onToggle;
 
+  Widget _wrongAdvice(AppLocalizations l10n, ThemeData theme, WrongPattern pattern) {
+    final top = pattern.isConcentrated ? item.options.where((o) => o.optionId == pattern.optionId).firstOrNull : null;
+    return _Line(
+      key: ValueKey('analysis-wrong-${item.itemId}'),
+      icon: AppIcons.info,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            pattern.isConcentrated ? l10n.wrongConcentrated : l10n.wrongScattered,
+            style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          Text(pattern.isConcentrated ? l10n.wrongConcentratedWhy(_pct(pattern.topShare!), top?.label ?? '') : l10n.wrongScatteredWhy),
+          if (top?.misconception case final m?) Text(l10n.itemOptionMisconception(m)),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -263,7 +282,9 @@ class _ItemCard extends StatelessWidget {
                 ],
               ),
             ),
-          if (i.status == ItemStatus.ok && i.flags.isEmpty) _Line(icon: AppIcons.circleCheck, child: Text(l10n.itemNoProblem)),
+          if (i.wrongPattern case final pattern?) _wrongAdvice(l10n, theme, pattern),
+          if (i.status == ItemStatus.ok && i.flags.isEmpty && i.wrongPattern == null)
+            _Line(icon: AppIcons.circleCheck, child: Text(l10n.itemNoProblem)),
           if (i.status == ItemStatus.insufficientData)
             _Line(icon: AppIcons.info, child: Text(l10n.itemInsufficient(analysis.minRespondents, i.respondentCount))),
           if (i.status == ItemStatus.notScored) ...[

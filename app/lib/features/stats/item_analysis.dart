@@ -135,11 +135,13 @@ class AnalysedItem {
     this.groupSize,
     this.options = const [],
     this.flags = const [],
+    this.wrongPattern,
   });
 
   factory AnalysedItem.fromJson(Map<String, dynamic> j, int number) {
     final wire = [for (final f in j['flags'] as List<dynamic>? ?? const []) '$f'];
     return AnalysedItem(
+      wrongPattern: WrongPattern.fromJson(j['wrong_pattern']),
       itemId: j['item_id'] as String,
       number: number,
       type: j['type'] as String? ?? 'single',
@@ -188,6 +190,33 @@ class AnalysedItem {
 
   /// Most serious first.
   final List<ItemFlag> flags;
+
+  /// What to do about the wrong answers; null = nothing to suggest.
+  final WrongPattern? wrongPattern;
+}
+
+/// How the wrong answers spread (SDD §22.41.3). Only the two patterns that come with advice are kept; too little
+/// data or an unclear spread is null.
+class WrongPattern {
+  const WrongPattern.concentrated(String this.optionId, double this.topShare);
+  const WrongPattern.scattered() : optionId = null, topShare = null;
+
+  static WrongPattern? fromJson(Object? v) {
+    if (v is! Map) return null;
+    final id = v['top_option_id'] as String?;
+    final share = (v['top_share'] as num?)?.toDouble();
+    return switch (v['kind']) {
+      'concentrated' when id != null && share != null => WrongPattern.concentrated(id, share),
+      'scattered' => const WrongPattern.scattered(),
+      _ => null,
+    };
+  }
+
+  /// The wrong option most of them chose; null = spread out.
+  final String? optionId;
+  final double? topShare;
+
+  bool get isConcentrated => optionId != null;
 }
 
 class AnalysedOption {

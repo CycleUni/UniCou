@@ -13363,6 +13363,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'填了迷思概念，但對應的選項是空白'**
   String get v_qimport_validation_misconceptionNoOption;
+
+  /// No description provided for @wrongConcentrated.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯得很集中：建議重講'**
+  String get wrongConcentrated;
+
+  /// No description provided for @wrongConcentratedWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'答錯的人有 {rate} 選了同一個答案「{option}」，很可能是同一個誤解。'**
+  String wrongConcentratedWhy(String rate, String option);
+
+  /// No description provided for @wrongScattered.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯得很分散：建議先複習基礎'**
+  String get wrongScattered;
+
+  /// No description provided for @wrongScatteredWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。'**
+  String get wrongScatteredWhy;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1,6 +1,13 @@
 /** Item analysis formulas and flag rules (SDD §22.35), hand-computed. */
 import { describe, expect, it } from 'vitest';
-import { analyzeItem, topWeights, type AnalysisAnswer, type AnalysisItem, type Paper } from '../../src/services/stats/itemAnalysis';
+import {
+  analyzeItem,
+  topWeights,
+  wrongPattern,
+  type AnalysisAnswer,
+  type AnalysisItem,
+  type Paper,
+} from '../../src/services/stats/itemAnalysis';
 
 const item = (id: string, type = 'single', keys = ['a']): AnalysisItem => ({
   id,
@@ -111,5 +118,47 @@ describe('analyzeItem', () => {
     const r = analyzeItem(poll, [poll], many(12, 'a', 0), 'skipped');
     expect(r).toMatchObject({ status: 'not_scored', correct_rate: null, discrimination: null, flags: [] });
     expect(option(r, 'a')).toMatchObject({ count: 12, share: 1 });
+  });
+});
+
+describe('wrongPattern (SDD §22.41.3)', () => {
+  const picks = (...counts: number[]) => counts.map((count, i) => ({ option_id: `w${i}`, count }));
+
+  it('one wrong option taking most of the wrong picks is concentrated', () => {
+    expect(wrongPattern(picks(7, 2, 1), 20)).toEqual({ kind: 'concentrated', wrong_count: 10, top_option_id: 'w0', top_share: 0.7 });
+    expect(wrongPattern(picks(0, 13, 7), 30)?.kind).toBe('concentrated');
+  });
+
+  it('an even spread is scattered; in between there is no advice', () => {
+    expect(wrongPattern(picks(4, 3, 3), 20)).toMatchObject({ kind: 'scattered', top_option_id: null, top_share: 0.4 });
+    expect(wrongPattern(picks(10, 5, 5), 20)?.kind).toBe('scattered');
+    expect(wrongPattern(picks(6, 3, 1), 20)?.kind).toBe('mixed');
+    // Two options share everything: neither one mistake nor all over the place.
+    expect(wrongPattern(picks(5, 5, 0), 20)?.kind).toBe('mixed');
+  });
+
+  it('gives nothing without enough data, enough wrong options or enough wrong answers', () => {
+    expect(wrongPattern(picks(9, 0, 0), 20)?.kind).toBe('insufficient_data');
+    expect(wrongPattern(picks(9, 0, 0), 9)?.kind).toBe('insufficient_data');
+    expect(wrongPattern(picks(10, 1), 20)).toBeNull();
+    // 11 of 100 wrong: not a class-wide problem.
+    expect(wrongPattern(picks(11, 0, 0), 100)).toBeNull();
+  });
+
+  it('only for single choice with a believable key', () => {
+    const four = (type: string): AnalysisItem => ({
+      id: 'q',
+      type,
+      keyed_text: false,
+      options: ['a', 'b', 'c', 'd'].map((o) => ({ id: o, is_correct: o === 'a' })),
+    });
+    const papers = [...many(8, 'a', 3), ...many(10, 'b', 0), ...many(1, 'c', 0), ...many(1, 'd', 0)];
+    expect(analyzeItem(four('single'), ITEMS, papers, 'wrong').wrong_pattern).toMatchObject({ kind: 'concentrated', top_option_id: 'b' });
+    expect(analyzeItem(four('multi'), ITEMS, papers, 'wrong').wrong_pattern).toBeNull();
+    // The strongest chose "b": check the key before reteaching.
+    const miskeyed = [...many(10, 'b', 3), ...many(6, 'a', 0), ...many(4, 'c', 0)];
+    const r = analyzeItem(four('single'), ITEMS, miskeyed, 'wrong');
+    expect(r.flags).toContain('possible_miskey');
+    expect(r.wrong_pattern).toBeNull();
   });
 });

@@ -2231,5 +2231,9 @@
   "v_activities_validation_misconceptionInvalid": "A misconception cannot contain line breaks or control characters",
   "v_qimport_validation_misconceptionTooLong": "A misconception can be at most 60 characters",
   "v_qimport_validation_misconceptionInvalid": "A misconception cannot contain line breaks or control characters",
-  "v_qimport_validation_misconceptionNoOption": "A misconception is filled in but its option is blank"
+  "v_qimport_validation_misconceptionNoOption": "A misconception is filled in but its option is blank",
+  "wrongConcentrated": "Wrong in the same way: worth teaching again",
+  "wrongConcentratedWhy": "{rate} of those who got it wrong chose the same answer, \"{option}\". They probably share one misunderstanding.",
+  "wrongScattered": "Wrong in different ways: review the basics first",
+  "wrongScatteredWhy": "Those who got it wrong are spread across the answers, so the groundwork this question needs may not be solid yet."
 }

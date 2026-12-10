@@ -3913,5 +3913,10 @@
   "v_activities_validation_misconceptionInvalid": "迷思概念不能包含換行或控制字元",
   "v_qimport_validation_misconceptionTooLong": "迷思概念最多 60 個字",
   "v_qimport_validation_misconceptionInvalid": "迷思概念不能包含換行或控制字元",
-  "v_qimport_validation_misconceptionNoOption": "填了迷思概念，但對應的選項是空白"
+  "v_qimport_validation_misconceptionNoOption": "填了迷思概念，但對應的選項是空白",
+  "wrongConcentrated": "錯得很集中：建議重講",
+  "wrongConcentratedWhy": "答錯的人有 {rate} 選了同一個答案「{option}」，很可能是同一個誤解。",
+  "@wrongConcentratedWhy": {"placeholders": {"rate": {"type": "String"}, "option": {"type": "String"}}},
+  "wrongScattered": "錯得很分散：建議先複習基礎",
+  "wrongScatteredWhy": "答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。"
 }
