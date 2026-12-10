@@ -278,6 +278,8 @@ export const POLICY = {
   QTI_EXPORT_ITEMS_MAX: 1000,
   QTI_EXPORT_IMAGES_MAX: 300,
   QTI_EXPORT_BYTES_MAX: 200 * MB,
+  /** Import check (SDD §22.56.3): the newest questions of the course an import is compared with. */
+  IMPORT_CHECK_BANK_MAX: 2000,
   /** 計分簿回填 (SDD §22.43): the request carries the xlsx as base64, so the file itself may be about three quarters of this. */
   GRADEBOOK_BODY_MAX: 3 * MB,
   GRADEBOOK_ROWS_MAX: 2000,

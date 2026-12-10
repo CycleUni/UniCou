@@ -47,7 +47,7 @@ class ImportRowError {
   final String? detail;
 }
 
-/// Something a QTI question loses when imported.
+/// A code and its detail: what a QTI question loses when imported, or what the import check found.
 class ImportNote {
   const ImportNote(this.code, [this.detail]);
   final String code;
@@ -75,6 +75,7 @@ class ImportedQuestion {
     this.errors = const [],
     this.hasImage = false,
     this.warnings = const [],
+    this.checks = const [],
   });
 
   factory ImportedQuestion.fromJson(Map<String, dynamic> j) => ImportedQuestion(
@@ -98,10 +99,8 @@ class ImportedQuestion {
         ImportRowError((e as Map)['field'] as String? ?? '', e['message'] as String? ?? '', e['detail'] as String?),
     ],
     hasImage: j['has_image'] == true,
-    warnings: [
-      for (final w in (j['warnings'] as List<dynamic>? ?? const []))
-        ImportNote((w as Map)['code'] as String? ?? '', w['detail'] as String?),
-    ],
+    warnings: _notes(j['warnings']),
+    checks: _notes(j['checks']),
   );
 
   /// Row number in the file (the header is row 1 in the template).
@@ -119,6 +118,13 @@ class ImportedQuestion {
   /// The question has a picture (QTI).
   final bool hasImage;
   final List<ImportNote> warnings;
+
+  /// SDD §22.56.3: duplicates, answer contradictions and paste leftovers worth a look. Never blocks.
+  final List<ImportNote> checks;
+
+  static List<ImportNote> _notes(Object? list) => [
+    for (final n in (list as List<dynamic>? ?? const [])) ImportNote((n as Map)['code'] as String? ?? '', n['detail'] as String?),
+  ];
 
   bool get isError => errors.isNotEmpty;
 }

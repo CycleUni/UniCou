@@ -191,6 +191,29 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     _ => l10n.qimpNoteOther,
   };
 
+  /// SDD §22.56.3: what the server's import check found.
+  String _checkLabel(AppLocalizations l10n, ImportNote n, bool qti) {
+    // The other question, named the way its own row is.
+    String other() {
+      final row = int.tryParse(n.detail ?? '') ?? 0;
+      return qti ? l10n.qimpItem(row) : l10n.qimpRow(row);
+    }
+
+    return switch (n.code) {
+      'duplicateInFile' => l10n.qchkDuplicateInFile(other()),
+      'duplicateInFileKeyDiffers' => l10n.qchkDuplicateInFileKey(other()),
+      'duplicateInBank' => l10n.qchkDuplicateInBank(n.detail ?? ''),
+      'duplicateInBankKeyDiffers' => l10n.qchkDuplicateInBankKey(n.detail ?? ''),
+      'noKey' => l10n.qchkNoKey,
+      'allCorrect' => l10n.qchkAllCorrect,
+      'conflictingOptions' => l10n.qchkConflictingOptions(n.detail ?? ''),
+      'answerInText' => l10n.qchkAnswerInText,
+      'optionPrefix' => l10n.qchkOptionPrefix,
+      'markdown' => l10n.qchkMarkdown,
+      _ => l10n.qchkOther,
+    };
+  }
+
   /// The same two rules as the editor (SDD §22.41.2). Heads-ups only: they never stop the import.
   List<QualityWarning> _warnings(ImportedQuestion q) =>
       checkOptions([for (final o in q.options) (label: o.label, correct: o.isCorrect, hasImage: o.hasImage)]);
@@ -220,7 +243,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     final warnings = _warnings(q);
     final row = URow(
       key: ValueKey('qimp-row-${q.row}'),
-      threeLine: q.isError || warnings.isNotEmpty || q.warnings.isNotEmpty,
+      threeLine: q.isError || warnings.isNotEmpty || q.warnings.isNotEmpty || q.checks.isNotEmpty,
       leading: Text(qti ? l10n.qimpItem(q.row) : l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
       title: MathText(q.prompt.isEmpty ? '–' : q.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Column(
@@ -232,6 +255,12 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
             Text(
               _noteLabel(l10n, n),
               key: ValueKey('qimp-note-${q.row}-$i'),
+              style: TextStyle(color: scheme.tertiary),
+            ),
+          for (final (i, c) in q.checks.indexed)
+            Text(
+              _checkLabel(l10n, c, qti),
+              key: ValueKey('qimp-check-${q.row}-$i'),
               style: TextStyle(color: scheme.tertiary),
             ),
           for (final e in q.errors)
@@ -250,7 +279,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     final theme = Theme.of(context);
     final warned = {
       for (final q in p.rows)
-        if (_warnings(q).isNotEmpty || q.warnings.isNotEmpty) q.row,
+        if (_warnings(q).isNotEmpty || q.warnings.isNotEmpty || q.checks.isNotEmpty) q.row,
     };
     // Errors first, then rows worth a second look, then the rest; each in file order.
     int rank(ImportedQuestion q) => q.isError ? 0 : (warned.contains(q.row) ? 1 : 2);
@@ -292,7 +321,16 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           ),
         ),
         Expanded(
-          child: ListView.builder(itemCount: rows.length, itemBuilder: (context, i) => _rowTile(l10n, rows[i], p.isQti)),
+          child: ListView.builder(
+            itemCount: rows.length + 1,
+            // The notice scrolls with the rows, so large text never pushes the list off a small screen.
+            itemBuilder: (context, i) => i == 0
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text(l10n.qchkNotice, key: const ValueKey('qimp-review-notice'), style: theme.textTheme.bodySmall),
+                  )
+                : _rowTile(l10n, rows[i - 1], p.isQti),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.all(16),

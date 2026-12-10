@@ -272,4 +272,43 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the import check lists what to look at, says AI questions are not verified, and does not block', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+      'POST /courses/c1/question-imports/preview': (o) async => json({
+        'total': 1,
+        'valid_count': 1,
+        'error_count': 0,
+        'new_folders': <String>[],
+        'rows': [
+          {
+            ...row(2, prompt: '台灣最高的山？'),
+            'checks': [
+              {'code': 'duplicateInBankKeyDiffers', 'detail': '最高峰'},
+              {'code': 'answerInText'},
+              {'code': 'duplicateInFile', 'detail': '4'},
+            ],
+          },
+        ],
+      }),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      size: const Size(1280, 900),
+      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('ai.csv', Uint8List(1)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('UniCou 不驗證 AI（或任何來源）題目的正確性'), findsOneWidget);
+    expect(find.text('題庫有同一題但正解不一樣：最高峰'), findsOneWidget);
+    expect(find.text('題目或選項裡疑似寫出了答案'), findsOneWidget);
+    expect(find.text('和第 4 列重複'), findsOneWidget);
+    expect(find.text('1 題有提醒'), findsOneWidget);
+    final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));
+    expect(commit.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
 }

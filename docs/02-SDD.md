@@ -4498,3 +4498,28 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **還沒驗證**：沒有用 Moodle 或其他產品實際匯出／匯入過檔案。測試用的是照 QTI 3.0 規格手寫的樣本，以及「匯出後再匯入結果相同」。Moodle 官方文件只提到舊版 QTI，沒有看到 3.0 支援；P1-3 的驗收「Moodle 匯出可完整匯入、匯出可被 Moodle 匯入」尚未達成。匯出的 XML 也沒有用 1EdTech 的 XSD 驗證。
 
 **測試**：`api/test/routes/qti.test.ts`、授權矩陣；App `test/features/activities/question_import_test.dart`。
+
+#### 22.56.3 外部題目匯入檢核（P2-23）
+
+老師帶進來的題目（含校外 AI 產生的）走既有的匯入（CSV／xlsx／QTI），沒有另外的入口。固定字串規則，不接 LLM，題目與任何學生資料都不送出伺服器。**只是提醒，不擋匯入。**
+
+預覽回應每題多 `checks: [{code, detail?}]`（`services/activities/importChecks.ts`；提交時不跑）：
+
+| `code` | 條件 | `detail` |
+|---|---|---|
+| `duplicateInFile`／`duplicateInFileKeyDiffers` | 和檔案裡較前面的題目題幹相同、選項相同（順序不拘）；後者是正解不一樣 | 那一題的列號 |
+| `duplicateInBank`／`duplicateInBankKeyDiffers` | 同上，對象是本課程最新的 2000 題 | 那一題的標題 |
+| `noKey` | 選擇題沒有正解（開放「其他」的調查題不報） | |
+| `allCorrect` | 多選題全部選項都是正解 | |
+| `conflictingOptions` | 兩個相同的選項一個是正解一個不是 | 選項字母 |
+| `answerInText` | 題幹有「答案：B」這類字樣，或選項標著「（正確答案）」、✓ | |
+| `optionPrefix` | 每個選項都依序自帶編號（A.、(1)） | |
+| `markdown` | 含 `**粗體**`、程式碼圍欄或 `#` 標題 | |
+
+「相同」只忽略全半形、空白、中文字旁的空格與句尾標點；大小寫、數字、符號保留。有圖片的題目不比重複。
+
+P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只在 App（`question_quality.dart`），匯入預覽套用同一個函式，所以和出題端的健檢一致。App 預覽固定顯示：「UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱」。
+
+**不做**：事實正確性、雙重正解、詞彙洩漏等語意檢查。
+
+**測試**：`api/test/routes/importChecks.test.ts`；App `test/features/activities/question_import_test.dart`。

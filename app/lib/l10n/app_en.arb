@@ -2779,5 +2779,17 @@
   "v_qimport_validation_qtiMultipleInteractions": "Items with several answer fields (e.g. several blanks) are not supported",
   "v_qimport_validation_qtiUnsupportedType": "Unsupported question type",
   "v_qimport_validation_qtiEmptyOption": "An option has no text or picture that can be imported",
-  "v_qimport_validation_qtiFormula": "A formula has no LaTeX source, so importing it would change the question"
+  "v_qimport_validation_qtiFormula": "A formula has no LaTeX source, so importing it would change the question",
+  "qchkNotice": "This check only looks for duplicates, contradictory answers and formatting leftovers. UniCou does not verify that questions written by AI (or anyone) are correct: review each one before importing.",
+  "qchkDuplicateInFile": "Duplicate of {label}",
+  "qchkDuplicateInFileKey": "Same as {label}, but with a different answer",
+  "qchkDuplicateInBank": "Already in this course: {title}",
+  "qchkDuplicateInBankKey": "Already in this course with a different answer: {title}",
+  "qchkNoKey": "No correct answer is marked (fine for a poll)",
+  "qchkAllCorrect": "Every option of this multiple-choice question is correct",
+  "qchkConflictingOptions": "Options {letters} are the same, yet one is right and one is wrong",
+  "qchkAnswerInText": "The question or an option seems to give the answer away",
+  "qchkOptionPrefix": "The options carry their own numbering (A., 1.), which will show twice",
+  "qchkMarkdown": "Contains Markdown marks (**, ```, #), which will show as typed",
+  "qchkOther": "Check this question"
 }

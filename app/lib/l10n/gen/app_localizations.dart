@@ -16555,6 +16555,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'公式沒有附 LaTeX 原始碼，匯入會讓題目失真'**
   String get v_qimport_validation_qtiFormula;
+
+  /// No description provided for @qchkNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入檢核只找重複、答案矛盾與格式殘留，不驗證題目內容是否正確。UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱。'**
+  String get qchkNotice;
+
+  /// No description provided for @qchkDuplicateInFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'和{label}重複'**
+  String qchkDuplicateInFile(String label);
+
+  /// No description provided for @qchkDuplicateInFileKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'和{label}相同，但正解不一樣'**
+  String qchkDuplicateInFileKey(String label);
+
+  /// No description provided for @qchkDuplicateInBank.
+  ///
+  /// In zh, this message translates to:
+  /// **'題庫已經有這一題：{title}'**
+  String qchkDuplicateInBank(String title);
+
+  /// No description provided for @qchkDuplicateInBankKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'題庫有同一題但正解不一樣：{title}'**
+  String qchkDuplicateInBankKey(String title);
+
+  /// No description provided for @qchkNoKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有標正解（調查題可忽略）'**
+  String get qchkNoKey;
+
+  /// No description provided for @qchkAllCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'多選題的每個選項都是正解'**
+  String get qchkAllCorrect;
+
+  /// No description provided for @qchkConflictingOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項 {letters} 一樣，卻一個算對、一個算錯'**
+  String qchkConflictingOptions(String letters);
+
+  /// No description provided for @qchkAnswerInText.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目或選項裡疑似寫出了答案'**
+  String get qchkAnswerInText;
+
+  /// No description provided for @qchkOptionPrefix.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項開頭帶著自己的編號（A.、1.），顯示時會和系統的編號重複'**
+  String get qchkOptionPrefix;
+
+  /// No description provided for @qchkMarkdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'含有 Markdown 符號（**、```、#），會原樣顯示'**
+  String get qchkMarkdown;
+
+  /// No description provided for @qchkOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'請檢查這一題'**
+  String get qchkOther;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -20,6 +20,7 @@ import { XlsxWriter } from '../../lib/xlsx';
 import { XlsxReadError, isZip, readXlsxRows } from '../../lib/xlsxRead';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
+import { bankMatches, checkImport, type ImportCheck } from './importChecks';
 import { readQti, type ImportNote, type QtiImage, type QtiQuestion } from './qti/read';
 
 export type ImportFormat = 'sheet' | 'qti';
@@ -39,6 +40,8 @@ export interface ImportedQuestion {
   tags: string[];
   /** Field → i18n validation key; empty when the row is valid. */
   errors: { field: string; message: string; detail?: string }[];
+  /** Preview only (SDD §22.56.3): what the teacher should look at before importing. */
+  checks?: ImportCheck[];
   /** QTI only: the item's file in the package, whether the question has a picture, and what is left behind. */
   source?: string;
   has_image?: boolean;
@@ -322,7 +325,9 @@ export async function previewQuestionImport(
   bytes: Uint8Array,
   format: ImportFormat = 'sheet',
 ): Promise<ImportPreview> {
-  return parseUpload(bytes, format, new Set((await courseFolders(env, courseId)).keys())).preview;
+  const { preview } = parseUpload(bytes, format, new Set((await courseFolders(env, courseId)).keys()));
+  const checks = checkImport(preview.rows, await bankMatches(env, courseId, preview.rows));
+  return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
 }
 
 type Purpose = 'item_media' | 'option_media';
@@ -388,11 +393,11 @@ export interface ImportResult {
   skipped?: number;
 }
 
-/** Hash of what the import writes: the course, the status and the file bytes. */
-async function importHash(courseId: string, status: string, bytes: Uint8Array): Promise<string> {
+/** Hash of what the import writes: the course, the status, the file bytes and, for QTI, whether bad items are skipped. */
+async function importHash(courseId: string, status: string, bytes: Uint8Array, skipInvalid?: boolean): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const file = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return sha256Hex(JSON.stringify({ courseId, status, file }));
+  return sha256Hex(JSON.stringify({ courseId, status, file, ...(skipInvalid === undefined ? {} : { skipInvalid }) }));
 }
 
 /** A live (within IDEMPOTENCY_TTL) key of this actor: the stored result, or 422 when it was used for another import. */
@@ -423,13 +428,14 @@ export async function commitQuestionImport(
   opts: { format?: ImportFormat; skipInvalid?: boolean } = {},
 ): Promise<{ result: ImportResult; replayed: boolean }> {
   const t = now();
-  const hash = idemKey === undefined ? null : await importHash(courseId, status, bytes);
+  const format = opts.format ?? 'sheet';
+  const hash =
+    idemKey === undefined ? null : await importHash(courseId, status, bytes, format === 'qti' ? opts.skipInvalid === true : undefined);
   if (idemKey !== undefined && hash !== null) {
     const hit = await replayOf(env, actorId, idemKey, courseId, hash, t);
     if (hit !== null) return { result: hit, replayed: true };
   }
   const existing = await courseFolders(env, courseId);
-  const format = opts.format ?? 'sheet';
   const parsed = parseUpload(bytes, format, new Set(existing.keys()));
   const { preview } = parsed;
   // A sheet can be fixed and sent again; a package from another system usually cannot, so its bad items may be left out.

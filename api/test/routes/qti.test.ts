@@ -179,8 +179,12 @@ describe('QTI import', () => {
 
     const refused = await request('POST', `/courses/${cid}/question-imports`, headers, zip, 'application/zip');
     expect(await errCode(refused)).toBe('qimport.errInvalidRows');
-    const res = await request('POST', `/courses/${cid}/question-imports?skip_invalid=1`, headers, zip, 'application/zip');
+    const keyed = { ...headers, 'Idempotency-Key': crypto.randomUUID() };
+    const res = await request('POST', `/courses/${cid}/question-imports?skip_invalid=1`, keyed, zip, 'application/zip');
     expect(await res.json()).toMatchObject({ created: 1, skipped: 4 });
+    // The same key without skipping is another request, not a replay of the partial import.
+    const other = await request('POST', `/courses/${cid}/question-imports`, keyed, zip, 'application/zip');
+    expect(await errCode(other)).toBe('common.errIdempotencyMismatch');
   });
 
   it('reads a single item file in the QTI 2.1 spelling', async () => {

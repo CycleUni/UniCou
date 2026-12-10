@@ -9031,6 +9031,52 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_qtiFormula => '公式沒有附 LaTeX 原始碼，匯入會讓題目失真';
+
+  @override
+  String get qchkNotice => '匯入檢核只找重複、答案矛盾與格式殘留，不驗證題目內容是否正確。UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱。';
+
+  @override
+  String qchkDuplicateInFile(String label) {
+    return '和$label重複';
+  }
+
+  @override
+  String qchkDuplicateInFileKey(String label) {
+    return '和$label相同，但正解不一樣';
+  }
+
+  @override
+  String qchkDuplicateInBank(String title) {
+    return '題庫已經有這一題：$title';
+  }
+
+  @override
+  String qchkDuplicateInBankKey(String title) {
+    return '題庫有同一題但正解不一樣：$title';
+  }
+
+  @override
+  String get qchkNoKey => '沒有標正解（調查題可忽略）';
+
+  @override
+  String get qchkAllCorrect => '多選題的每個選項都是正解';
+
+  @override
+  String qchkConflictingOptions(String letters) {
+    return '選項 $letters 一樣，卻一個算對、一個算錯';
+  }
+
+  @override
+  String get qchkAnswerInText => '題目或選項裡疑似寫出了答案';
+
+  @override
+  String get qchkOptionPrefix => '選項開頭帶著自己的編號（A.、1.），顯示時會和系統的編號重複';
+
+  @override
+  String get qchkMarkdown => '含有 Markdown 符號（**、```、#），會原樣顯示';
+
+  @override
+  String get qchkOther => '請檢查這一題';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

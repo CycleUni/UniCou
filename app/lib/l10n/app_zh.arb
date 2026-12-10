@@ -4572,5 +4572,22 @@
   "v_qimport_validation_qtiMultipleInteractions": "一題有多個作答欄位（例如多個填空），不支援",
   "v_qimport_validation_qtiUnsupportedType": "不支援的題型",
   "v_qimport_validation_qtiEmptyOption": "有選項沒有可匯入的文字或圖片",
-  "v_qimport_validation_qtiFormula": "公式沒有附 LaTeX 原始碼，匯入會讓題目失真"
+  "v_qimport_validation_qtiFormula": "公式沒有附 LaTeX 原始碼，匯入會讓題目失真",
+  "qchkNotice": "匯入檢核只找重複、答案矛盾與格式殘留，不驗證題目內容是否正確。UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱。",
+  "qchkDuplicateInFile": "和{label}重複",
+  "@qchkDuplicateInFile": {"placeholders": {"label": {"type": "String"}}},
+  "qchkDuplicateInFileKey": "和{label}相同，但正解不一樣",
+  "@qchkDuplicateInFileKey": {"placeholders": {"label": {"type": "String"}}},
+  "qchkDuplicateInBank": "題庫已經有這一題：{title}",
+  "@qchkDuplicateInBank": {"placeholders": {"title": {"type": "String"}}},
+  "qchkDuplicateInBankKey": "題庫有同一題但正解不一樣：{title}",
+  "@qchkDuplicateInBankKey": {"placeholders": {"title": {"type": "String"}}},
+  "qchkNoKey": "沒有標正解（調查題可忽略）",
+  "qchkAllCorrect": "多選題的每個選項都是正解",
+  "qchkConflictingOptions": "選項 {letters} 一樣，卻一個算對、一個算錯",
+  "@qchkConflictingOptions": {"placeholders": {"letters": {"type": "String"}}},
+  "qchkAnswerInText": "題目或選項裡疑似寫出了答案",
+  "qchkOptionPrefix": "選項開頭帶著自己的編號（A.、1.），顯示時會和系統的編號重複",
+  "qchkMarkdown": "含有 Markdown 符號（**、```、#），會原樣顯示",
+  "qchkOther": "請檢查這一題"
 }

@@ -9244,4 +9244,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_qimport_validation_qtiFormula => 'A formula has no LaTeX source, so importing it would change the question';
+
+  @override
+  String get qchkNotice =>
+      'This check only looks for duplicates, contradictory answers and formatting leftovers. UniCou does not verify that questions written by AI (or anyone) are correct: review each one before importing.';
+
+  @override
+  String qchkDuplicateInFile(String label) {
+    return 'Duplicate of $label';
+  }
+
+  @override
+  String qchkDuplicateInFileKey(String label) {
+    return 'Same as $label, but with a different answer';
+  }
+
+  @override
+  String qchkDuplicateInBank(String title) {
+    return 'Already in this course: $title';
+  }
+
+  @override
+  String qchkDuplicateInBankKey(String title) {
+    return 'Already in this course with a different answer: $title';
+  }
+
+  @override
+  String get qchkNoKey => 'No correct answer is marked (fine for a poll)';
+
+  @override
+  String get qchkAllCorrect => 'Every option of this multiple-choice question is correct';
+
+  @override
+  String qchkConflictingOptions(String letters) {
+    return 'Options $letters are the same, yet one is right and one is wrong';
+  }
+
+  @override
+  String get qchkAnswerInText => 'The question or an option seems to give the answer away';
+
+  @override
+  String get qchkOptionPrefix => 'The options carry their own numbering (A., 1.), which will show twice';
+
+  @override
+  String get qchkMarkdown => 'Contains Markdown marks (**, ```, #), which will show as typed';
+
+  @override
+  String get qchkOther => 'Check this question';
 }
