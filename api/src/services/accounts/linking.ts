@@ -350,6 +350,9 @@ export async function mergeData(
     db.delete(reviewStates).where(eq(reviewStates.userId, other)),
     db.delete(studyReminders).where(eq(studyReminders.userId, other)),
     db.update(studyExams).set({ userId: me }).where(eq(studyExams.userId, other)),
+    // Saved export layouts (§22.43): where both saved one for the same course and kind, this account's stays.
+    sql`UPDATE OR IGNORE export_layouts SET user_id = ${me} WHERE user_id = ${other}`,
+    sql`DELETE FROM export_layouts WHERE user_id = ${other}`,
     db.delete(friendships).where(pairsOf(other)),
     ...moved.map((r) => {
       const [lo, hi] = me < r.friend ? [me, r.friend] : [r.friend, me];

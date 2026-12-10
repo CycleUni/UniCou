@@ -436,6 +436,24 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
     expect(await rows('SELECT DISTINCT author_id FROM discussion_replies WHERE topic_id = ?', topic)).toEqual([{ author_id: keep.id }]);
     expect(await rows('SELECT stats_rev FROM courses WHERE id = ?', t.cid)).toEqual([{ stats_rev: 1 }]);
   });
+
+  it('saved export layouts follow the account; where both saved one, the surviving account’s stays', async () => {
+    const t = await twins();
+    const other = await createCourse(t.teacher, { joinCode: null });
+    const layout = (course_id: string, u: TestUser, config_json: string) =>
+      insert('export_layouts', { course_id, kind: 'grade_summary', user_id: u.id, config_json, updated_by: u.id, updated_at: T });
+    const keepFirst = survivor === 'school' ? t.school : t.personal;
+    const dropFirst = survivor === 'school' ? t.personal : t.school;
+    await layout(t.cid, keepFirst, 'kept');
+    await layout(t.cid, dropFirst, 'dropped');
+    await layout(other, dropFirst, 'moved');
+    const { keep, drop } = await go(t);
+    expect(await rows('SELECT config_json FROM export_layouts WHERE user_id = ? ORDER BY config_json', keep.id)).toEqual([
+      { config_json: 'kept' },
+      { config_json: 'moved' },
+    ]);
+    expect(await rows('SELECT 1 FROM export_layouts WHERE user_id = ?', drop.id)).toEqual([]);
+  });
 });
 
 describe('memberships of a shared course', () => {

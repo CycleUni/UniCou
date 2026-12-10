@@ -4143,12 +4143,14 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 `POST /me/data-export`（本人；需近期登入；每人每小時 `DATA_EXPORT_LIMIT` = 5 次；寫稽核 `account.data_export`）回 JSON 附件（`format: "unicou.my-data"`、`version: 1`，時間皆為 epoch 毫秒）。同步組好直接回傳，不進 `export_jobs`、不寫 R2。實作：`services/accounts/dataExport.ts`。
 
-- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台）、`personal_timetable`、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。
+- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
+- **複習進度的限制**：有一筆進度就代表那題答錯或沒把握，所以只列已結束、非匿名且正解已公布的題目（目前這一輪）。
 - **只含本人**：他人的 id、姓名與文字不在內（互評只列自己寫的、不含對象；私訊只列自己送出的）。小組作答算組內每個人的，註明是否本人送出。
 - **匿名活動整個排除**（D-05）：D1 存有作答者，但檔案不能把匿名作答連回個人。提問牆與課堂回饋本來就只在 DO 且匿名。
 - **考試保護**（22.45）：只含 `closed` 的活動與點名單；任何題目、選項、正解、詳解與圖片都不輸出（作答只有題目 id 與自己填的內容）。對錯與分數在公布（`revealed`）後才有；作業分數與評語在公布成績後才有。
 - **沿用畫面上的限制**：課程關閉「學生可看紀錄」（D-19）時不含該課出席，`courses[].attendance_included` 為 false；加權成績只列開放學生查看的課程。
-- **不含**：密碼、登入方式、session、passkey（帳號資料屬 UniAuth）、行事曆與推播的 token、簽到座標與裝置 id、好友關係、匿名活動、學習預警紀錄。
+- **不含**：密碼、登入方式、session、passkey（帳號資料屬 UniAuth）、行事曆與推播的 token、簽到座標與裝置 id、好友關係、匿名活動、學習預警紀錄。只有 id、供系統運作且到期即清的紀錄（`course_copies`、`merge_refusals`）與教職員的名單紀錄（`roster_freezes`、`roster_diffs`）也不含。
+- **帳號刪除**：複習進度、讀書提醒、考試日期、學校身分、自己的匯出格式一併刪除；名單差異報告裡以 email 與學號記錄的本人項目改為只剩帳號 id。**帳號合併**：考試日期、學校身分、匯出格式移到留下的帳號（兩邊都有同一份匯出格式時留下的帳號的優先）；複習進度與提醒時間不搬（複習日期由作答重新推算）。名單凍結與差異報告是當時的紀錄，裡面的舊 id 不改寫。
 - **App**：「帳號 → 隱私」的「下載我的資料」。用 JSON 回應型別（不是 bytes），重新驗證身分的攔截器才讀得到錯誤碼。
 
 **測試**：`api/test/routes/dataExport.test.ts`、權限矩陣一列、`app/test/features/auth/data_export_test.dart`。

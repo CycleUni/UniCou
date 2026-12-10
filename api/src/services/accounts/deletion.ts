@@ -1,7 +1,7 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
  * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable and export layouts, devices,
- * links and sessions. Course records
+ * links and sessions, and the e-mail and student number kept in roster difference reports. Course records
  * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
  * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
  * account deleted at the account centre, which cannot be refused: its courses are archived first (SDD §22.39).
@@ -18,6 +18,7 @@ import {
   oneTimeTokens,
   personalTimetableEntries,
   refreshTokens,
+  rosterDiffs,
   sessionSecondFactors,
   ssoHandoffs,
   teacherApplications,
@@ -34,7 +35,33 @@ import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
+import type { DiffEntry } from '../roster/enrolment';
 import { closePendingApplication } from './teacherApplications';
+
+/**
+ * A frozen roster's difference reports (§22.43) name a student it did not take in by e-mail and student number: the
+ * updates that turn this person's entries into the bare account id.
+ */
+async function forgetInRosterDiffs(db: ReturnType<typeof createDb>, userId: string) {
+  const [account] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  if (account === undefined) return [];
+  const email = account.email.toLowerCase();
+  const t = rosterDiffs;
+  const rows = await db
+    .select()
+    .from(t)
+    .where(sql`instr(lower(${t.addedJson} || ${t.removedJson} || ${t.missingJson}), ${email}) > 0`);
+  const forget = (json: string) =>
+    JSON.stringify(
+      (JSON.parse(json) as DiffEntry[]).map((e) => ('email' in e && e.email.toLowerCase() === email ? { user_id: userId } : e)),
+    );
+  return rows.map((r) =>
+    db
+      .update(t)
+      .set({ addedJson: forget(r.addedJson), removedJson: forget(r.removedJson), missingJson: forget(r.missingJson) })
+      .where(eq(t.id, r.id)),
+  );
+}
 
 export async function deleteAccount(
   env: Env,
@@ -54,6 +81,7 @@ export async function deleteAccount(
       .from(courseMembers)
       .where(and(eq(courseMembers.userId, userId), eq(courseMembers.status, 'active')))
   ).map((r) => r.c);
+  const forgetDiffs = await forgetInRosterDiffs(db, userId);
   const t = now();
   await db.batch([
     db
@@ -78,6 +106,7 @@ export async function deleteAccount(
     db.delete(exportLayouts).where(eq(exportLayouts.userId, userId)),
     // Teacher applications (SDD §22.33): the free-text note is personal; the pending one is closed below.
     db.update(teacherApplications).set({ note: null }).where(eq(teacherApplications.userId, userId)),
+    ...forgetDiffs,
     // Student number and affiliation from a school sign-in (SDD §22.42).
     db.delete(userSchoolIdentities).where(eq(userSchoolIdentities.userId, userId)),
     db
