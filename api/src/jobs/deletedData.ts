@@ -4,7 +4,7 @@
  * those of all its activities plus its learning alerts and private messages. Nothing here expires by age, archiving or
  * resetting an activity removes nothing, and no row of a registered account's answers, scores or attendance is touched.
  */
-import { and, asc, eq, inArray, isNotNull, like, notExists, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, like, notExists, notInArray, or, sql } from 'drizzle-orm';
 import { activities, courses, examMonitorEvents, guests, responses, submissions, users, type Database } from '../db';
 import { POLICY } from '../lib/policy';
 import { inList } from '../lib/sql';
@@ -52,7 +52,6 @@ export async function purgeDeletedGuests(db: Database): Promise<{ n: number; mor
         ),
       ),
     )
-    .orderBy(asc(guests.createdAt))
     .limit(POLICY.CRON_BATCH_LIMIT + 1);
   const ids = rows.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
   if (ids.length === 0) return { n: 0, more: false };
