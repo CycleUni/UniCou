@@ -9,9 +9,13 @@
  *              account is resolved like Google / Apple (resolveProviderAccount), except that an existing account is
  *              matched by e-mail only for the school's own domains. Web: a session in cookies. Native: a one-time
  *              hand-off code in a redirect to the app, exchanged with the app's verifier (exchangeSchoolHandoff).
+ *
+ * AUTH_BACKEND=uniauth (SDD §22.42): the school's provider is UniAuth's business. The same three routes stay, but start
+ * sends the browser to CycleUni's sign-in page (which goes straight to that school) and the callback redeems CycleUni's
+ * one-time code; the App cannot tell the difference. The local settings below are not read.
  */
 import { and, eq, gt, isNull } from 'drizzle-orm';
-import { createDb, ssoFlows, ssoHandoffs } from '../../db';
+import { createDb, schools, ssoFlows, ssoHandoffs } from '../../db';
 import type { Env } from '../../env';
 import { randomToken, sha256B64Url, sha256Hex, timingSafeEqual } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
@@ -19,7 +23,16 @@ import { fetchWithTimeout } from '../../lib/http';
 import { now } from '../../lib/time';
 import type { RequestMeta } from '../admin/audit';
 import { loadEnabledSso, type SchoolSsoConfig, type SsoClaims } from '../schools/sso';
-import { resolveProviderAccount, startProviderSession, type SessionResult, type SignInProfile } from './auth';
+import {
+  redeemUniauthCode,
+  resolveProviderAccount,
+  startProviderSession,
+  startUniauthSession,
+  uniauthCodeSignIn,
+  type SessionResult,
+  type SignInProfile,
+} from './auth';
+import { uniauthEnabled } from './uniauth';
 import { GoogleTokenInvalid, GoogleUnavailable, verifyRs256IdToken } from './google';
 import type { ClientKind } from './sessions';
 import { findUserById, normaliseEmail } from './users';
@@ -57,7 +70,7 @@ export async function startSchoolSignIn(
   origin: string,
   input: StartInput,
 ): Promise<{ location: string; binding: string | null }> {
-  const { config } = await loadEnabledSso(env, input.schoolId);
+  const provider = uniauthEnabled(env) ? await accountCenterProvider(env, input.schoolId) : await schoolProvider(env, input.schoolId);
   if (input.client === 'native' && !/^[A-Za-z0-9_-]{43}$/.test(input.codeChallenge ?? '')) {
     throw new AppError('common.errValidation', { extra: { fields: { code_challenge: 'common.validation.invalid_value' } } });
   }
@@ -79,17 +92,49 @@ export async function startSchoolSignIn(
       expiresAt: t + FLOW_TTL_MS,
       createdAt: t,
     });
-  const url = new URL(config.authorizationEndpoint);
+  const url = new URL(provider.endpoint);
   const q = url.searchParams;
   q.set('response_type', 'code');
-  q.set('client_id', config.clientId);
   q.set('redirect_uri', origin + CALLBACK_PATH);
-  q.set('scope', config.scopes);
   q.set('state', state);
-  if (config.scopes.split(/\s+/).includes('openid')) q.set('nonce', nonce);
   q.set('code_challenge', await sha256B64Url(verifier));
   q.set('code_challenge_method', 'S256');
+  for (const [k, v] of Object.entries(provider.params(nonce))) q.set(k, v);
   return { location: url.toString(), binding };
+}
+
+interface Provider {
+  endpoint: string;
+  params: (nonce: string) => Record<string, string>;
+}
+
+async function schoolProvider(env: Env, schoolId: string): Promise<Provider> {
+  const { config } = await loadEnabledSso(env, schoolId);
+  return {
+    endpoint: config.authorizationEndpoint,
+    params: (nonce) => ({
+      client_id: config.clientId,
+      scope: config.scopes,
+      ...(config.scopes.split(/\s+/).includes('openid') ? { nonce } : {}),
+    }),
+  };
+}
+
+/** CycleUni's sign-in page, told to go straight to this school. */
+async function accountCenterProvider(env: Env, schoolId: string): Promise<Provider> {
+  const [school] = await createDb(env.UNICOU_DB)
+    .select({ uniauthId: schools.uniauthId })
+    .from(schools)
+    .where(eq(schools.id, schoolId))
+    .limit(1);
+  const center = env.ACCOUNT_CENTER_URL?.trim().replace(/\/+$/, '') ?? '';
+  const uniauthId = school?.uniauthId ?? null;
+  if (uniauthId === null || center === '') throw new AppError('auth.errSchoolSsoUnavailable');
+  return {
+    endpoint: `${center}/authorize`,
+    // prompt=login: someone else's session in this browser must not be the one that answers.
+    params: () => ({ client_id: 'unicou', school: uniauthId, prompt: 'login' }),
+  };
 }
 
 // ── callback ────────────────────────────────────────────
@@ -154,6 +199,7 @@ async function completeFlow(
     throw new AppError('auth.errSchoolSsoFailed');
   }
   if (input.error !== undefined || input.code === undefined || input.code === '') throw new AppError('auth.errSchoolSsoFailed');
+  if (uniauthEnabled(env)) return completeViaUniauth(env, flow, input.code, origin + CALLBACK_PATH, meta);
 
   const { config, clientSecret } = await loadEnabledSso(env, flow.schoolId);
   const tokens = await redeemCode(config, clientSecret, {
@@ -170,19 +216,42 @@ async function completeFlow(
     const signIn = await startProviderSession(env, user, { provider: 'school', created, client }, meta);
     return { client: 'web', returnTo: flow.returnTo ?? '/', signIn };
   }
+  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created) };
+}
+
+/** Native: the one-time code the app trades for its session, bound to the app's PKCE challenge. */
+async function createHandoff(env: Env, userId: string, bindingHash: string, created: boolean, authTokenVersion?: number): Promise<string> {
   const code = randomToken();
   const t = now();
   await createDb(env.UNICOU_DB)
     .insert(ssoHandoffs)
     .values({
       codeHash: await sha256Hex(code),
-      userId: user.id,
-      bindingHash: flow.bindingHash,
+      userId,
+      bindingHash,
       created,
+      authTokenVersion: authTokenVersion ?? null,
       expiresAt: t + HANDOFF_TTL_MS,
       createdAt: t,
     });
-  return { client: 'native', handoffCode: code };
+  return code;
+}
+
+/** The code is CycleUni's: PKCE with the verifier this flow made, then a session as for any sign-in through UniAuth. */
+async function completeViaUniauth(
+  env: Env,
+  flow: typeof ssoFlows.$inferSelect,
+  code: string,
+  redirectUri: string,
+  meta: RequestMeta,
+): Promise<CallbackResult> {
+  const proof = { code, codeVerifier: flow.codeVerifier, redirectUri };
+  if (flow.client === 'web') {
+    const signIn = await uniauthCodeSignIn(env, { ...proof, client: 'web' }, meta);
+    return { client: 'web', returnTo: flow.returnTo ?? '/', signIn };
+  }
+  const { res, user, created } = await redeemUniauthCode(env, proof);
+  return { client: 'native', handoffCode: await createHandoff(env, user.id, flow.bindingHash, created, res.user.tokenVersion) };
 }
 
 interface TokenResponse {
@@ -327,10 +396,10 @@ export async function exchangeSchoolHandoff(
     throw new AppError('auth.errSchoolHandoffInvalid');
   const user = await findUserById(env, row.userId);
   if (user === null) throw new AppError('auth.errSchoolHandoffInvalid');
-  return startProviderSession(
-    env,
-    user,
-    { provider: 'school', created: row.created, client: 'native', deviceLabel: input.deviceLabel },
-    meta,
-  );
+  const how = { client: 'native' as const, deviceLabel: input.deviceLabel };
+  if (uniauthEnabled(env)) {
+    if (row.authTokenVersion === null) throw new AppError('auth.errSchoolHandoffInvalid');
+    return startUniauthSession(env, user, { tokenVersion: row.authTokenVersion }, 'school', how, meta, row.created);
+  }
+  return startProviderSession(env, user, { provider: 'school', created: row.created, ...how }, meta);
 }
