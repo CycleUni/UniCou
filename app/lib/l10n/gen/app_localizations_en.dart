@@ -6384,6 +6384,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherApplySubmitted => 'Application sent; it is waiting for review';
 
   @override
+  String get teacherApplyApproved => 'Your school address is verified; you can create courses now';
+
+  @override
   String get teacherApplyPendingTitle => 'Teacher application under review';
 
   @override

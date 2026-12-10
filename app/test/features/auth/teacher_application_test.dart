@@ -126,6 +126,30 @@ void main() {
     ]);
   });
 
+  testWidgets('approved on the spot (staff mail domain): says so and the account is a teacher at once', (tester) async {
+    var me = _student();
+    final api = await signedInApi({
+      ..._schools(),
+      'POST /me/teacher-application': (o) async {
+        me = {...meJson(role: 'teacher', name: '林同學'), 'teacher_application': _state('approved', _app(status: 'approved'))};
+        return json(_state('approved', _app(status: 'approved')), 201);
+      },
+    }, me: me);
+    api.routes['GET /me'] = (o) async => json(me);
+    final c = await bootApp(tester, api, location: '/me/profile');
+    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
+    await tester.tap(find.byKey(const ValueKey('teacher-apply')));
+    await tester.pumpAndSettle();
+    await _pickSchool(tester, '示範大學');
+    await tester.enterText(find.byKey(const ValueKey('teacher-apply-unit')), '資工系 講師');
+    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-submit')));
+    await tester.tap(find.byKey(const ValueKey('teacher-apply-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('你的學校信箱已通過驗證，現在可以建立課程'), findsOneWidget);
+    expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.teacher);
+    expect(find.byKey(const ValueKey('teacher-application')), findsNothing);
+  });
+
   testWidgets('already waiting (409): the error shows in the form', (tester) async {
     final api = await signedInApi({
       ..._schools(),

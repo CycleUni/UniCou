@@ -11558,6 +11558,12 @@ abstract class AppLocalizations {
   /// **'已送出教師申請，請等候審核'**
   String get teacherApplySubmitted;
 
+  /// No description provided for @teacherApplyApproved.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的學校信箱已通過驗證，現在可以建立課程'**
+  String get teacherApplyApproved;
+
   /// No description provided for @teacherApplyPendingTitle.
   ///
   /// In zh, this message translates to:
