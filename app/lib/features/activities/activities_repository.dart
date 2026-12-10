@@ -141,15 +141,20 @@ class ActivitiesRepository {
       });
 
   /// S-LIVE-02～05. [idempotencyKey] is made once per answer attempt and reused on every retry (SDD §16.8).
-  Future<AnswerReceipt> answer(String aid, {required String itemId, required Answer answer, required String idempotencyKey}) =>
-      apiCall(() async {
-        final res = await _api.dio.post<Map<String, dynamic>>(
-          '/activities/$aid/responses',
-          data: {'item_id': itemId, 'answer': answer.toJson()},
-          options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
-        );
-        return AnswerReceipt.fromJson(res.data!);
-      });
+  Future<AnswerReceipt> answer(
+    String aid, {
+    required String itemId,
+    required Answer answer,
+    required String idempotencyKey,
+    String? confidence,
+  }) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/activities/$aid/responses',
+      data: {'item_id': itemId, 'answer': answer.toJson(), 'confidence': ?confidence},
+      options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+    );
+    return AnswerReceipt.fromJson(res.data!);
+  });
 
   /// My accepted answers — for a group activity, my group's, whoever sent them (S-LIVE-08).
   Future<MyResponse> myResponse(String aid) => apiCall(() async {

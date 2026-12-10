@@ -538,6 +538,26 @@
       "status": 403
     },
     {
+      "code": "learning.errNoDiscussion",
+      "status": 409
+    },
+    {
+      "code": "learning.errNoTransfer",
+      "status": 409
+    },
+    {
+      "code": "learning.errNotSupported",
+      "status": 409
+    },
+    {
+      "code": "learning.errRevealed",
+      "status": 409
+    },
+    {
+      "code": "learning.errTransferNotReady",
+      "status": 409
+    },
+    {
       "code": "live.errAlreadyAnswered",
       "status": 409
     },
@@ -547,6 +567,10 @@
     },
     {
       "code": "live.errClosed",
+      "status": 409
+    },
+    {
+      "code": "live.errDiscussing",
       "status": 409
     },
     {

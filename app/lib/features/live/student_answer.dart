@@ -32,6 +32,8 @@ import '../attendance/live_banner.dart';
 import '../exam/exam_answer_view.dart';
 import '../exam/exam_draft_store.dart';
 import '../exam/exam_list.dart';
+import '../learning/calibration_dialog.dart';
+import '../learning/student_rounds.dart';
 import '../outbox/outbox.dart';
 import '../outbox/outbox_notices.dart';
 import '../peer/student_peer_view.dart';
@@ -231,6 +233,12 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   int? _draftRun;
   List<ActivityItem> _items = const [];
 
+  /// SDD §22.49: how sure I am of the answer being composed.
+  String? _confidence;
+
+  /// My second vote is in (the live state says so too, once it hears).
+  bool _revoted = false;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
   Outbox get _outbox => ref.read(outboxProvider.notifier);
@@ -290,7 +298,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         if (res.results.isEmpty) return;
         for (final r in res.results) {
           _mine[r.itemId] = r;
-          if (!_editing) _input(r.itemId).fill(r.answer);
+          if (!_editing) {
+            _input(r.itemId).fill(r.answer);
+            _confidence ??= r.confidence;
+          }
         }
       });
     } on Object {
@@ -327,11 +338,23 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       _fetchMine();
       _fetchStats();
     }
+    if (next.discussionEndsAt != null && prev != null && prev.discussionEndsAt == null) {
+      // Peer instruction: the second vote is a new request, with a new "how sure".
+      setState(() {
+        _editing = false;
+        _revoted = false;
+        _confidence = null;
+        _key = null;
+        _error = null;
+      });
+    }
     if (prev != null && next.runNo != prev.runNo) {
       // Reset (T-LIVE-13): a new run starts unanswered.
       unawaited(_outbox.discard(_aid));
       unawaited(ref.read(examDraftStoreProvider).clear(_aid));
       setState(() {
+        _confidence = null;
+        _revoted = false;
         _mine.clear();
         for (final i in _inputs.values) {
           i.clear();
@@ -348,7 +371,13 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   /// Written down, then sent with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
   /// When the server cannot be reached it goes on in the background (SDD §22.47).
-  Future<void> _send(SendKind kind, Map<String, Answer> answers, void Function(Object receipt) accepted) async {
+  Future<void> _send(
+    SendKind kind,
+    Map<String, Answer> answers,
+    void Function(Object receipt) accepted, {
+    String? confidence,
+    bool secondVote = false,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -364,6 +393,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           key: key,
           runNo: _runNo,
           answers: answers,
+          confidence: confidence,
+          secondVote: secondVote,
           pressedAt: ref.read(liveProvider(widget.courseId)).serverNow(),
           savedAt: DateTime.now().millisecondsSinceEpoch,
           endsAt: _endsAt,
@@ -381,6 +412,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       setState(() => _error = e);
       if (e.code == 'live.errAlreadyAnswered') {
         _key = null;
+        setState(() => _revoted = true);
         await _fetchMine();
       }
     } on Object catch (e) {
@@ -390,12 +422,15 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
   }
 
-  Future<void> _submitOne(ActivityItem item) {
+  Future<void> _submitOne(ActivityItem item, {required bool askConfidence}) {
     final answer = _input(item.id!).answerFor(item);
+    final confidence = askConfidence ? _confidence : null;
+    final second = ref.read(liveProvider(widget.courseId)).activities[_aid]?.discussionEndsAt != null;
     _sentItems = [item.id!];
-    return _send(SendKind.answer, {item.id!: answer}, (r) {
+    return _send(SendKind.answer, {item.id!: answer}, confidence: confidence, secondVote: second, (r) {
       r as AnswerReceipt;
-      _mine[item.id!] = MyAnswer(itemId: item.id!, answer: answer, rev: r.rev, submittedAt: r.acceptedAt);
+      if (second) _revoted = true;
+      _mine[item.id!] = MyAnswer(itemId: item.id!, answer: answer, rev: r.rev, submittedAt: r.acceptedAt, confidence: confidence);
     });
   }
 
@@ -693,14 +728,19 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
     final timeUp = endsAt != null && liveState.serverNow() > endsAt;
     final answered = _mine.isNotEmpty || (live?.mine.isNotEmpty ?? false) || (live?.submissionRev ?? 0) > 0;
+    // SDD §22.49: nobody answers during the discussion; after it, one more vote while the key is still hidden.
+    final discussEnd = live?.discussionEndsAt;
+    final discussing = open && discussEnd != null && liveState.serverNow() < discussEnd;
+    final revote = open && discussEnd != null && !discussing && !revealed && answered && !_revoted && !(live?.revoted ?? false);
     // The key shows once answered (revealed): from then on the answer is final, as the server enforces.
-    final canEdit = open && !timeUp && !noGroup && (!answered || (_editing && !revealed));
+    final canEdit = open && !timeUp && !noGroup && !discussing && (!answered || revote || (_editing && !revealed));
+    final askConfidence = (live?.confidence ?? false) && !isSet && !group && items.first.isChoice;
     final online = ref.watch(onlineProvider).value ?? true;
     final statsMap = live?.stats;
     final stats = statsMap != null ? ActivityStats.fromJson(statsMap) : _restStats;
     final ready = isSet
         ? items.any((i) => _input(i.id!).valid(i)) && items.every((i) => !_input(i.id!).touched(i) || _input(i.id!).valid(i))
-        : _input(items.first.id!).valid(items.first);
+        : _input(items.first.id!).valid(items.first) && (!askConfidence || _confidence != null);
     MyAnswer? latest;
     for (final m in _mine.values) {
       if (latest == null || m.submittedAt > latest.submittedAt) latest = m;
@@ -764,8 +804,23 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   itemStats: stats?.item(items[i].id),
                 ),
               ],
+              if (revealed && !isSet)
+                if (_mine[items.first.id] case MyAnswer(:final confidence?, :final isCorrect?))
+                  CalibrationNote(
+                    confidence: confidence,
+                    correct: isCorrect,
+                    onHistory: () => showMyCalibration(context, ref, widget.courseId),
+                  ),
               const SizedBox(height: 12),
-              if (answered && !_editing)
+              if (discussing) DiscussionNotice(endsAt: discussEnd, offsetMs: liveState.offsetMs, onDone: () => setState(() {})),
+              if (revote)
+                Text(
+                  l10n.learnRevoteHint,
+                  key: const ValueKey('revote-hint'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium,
+                ),
+              if (answered && !_editing && !revote)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
@@ -788,14 +843,24 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
               else if (timeUp && !answered)
                 Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
               ErrorBanner(error: _error),
+              if (canEdit && askConfidence) ...[
+                const SizedBox(height: 8),
+                ConfidencePicker(value: _confidence, onChanged: _busy ? null : (v) => _changed(() => _confidence = v)),
+              ],
               if (canEdit) ...[
                 if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
                 const SizedBox(height: 8),
                 SubmitButton(
                   key: const ValueKey('submit-answer'),
-                  label: _editing ? l10n.liveSubmitRevision : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
+                  label: revote
+                      ? l10n.learnSubmitSecond
+                      : _editing
+                      ? l10n.liveSubmitRevision
+                      : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
                   busy: _busy,
-                  onPressed: online && ready ? () => isSet ? _submitSet(items) : _submitOne(items.first) : null,
+                  onPressed: online && ready
+                      ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence)
+                      : null,
                 ),
                 if (_editing)
                   UButton.quiet(
@@ -810,7 +875,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                           }),
                     label: Text(l10n.cancel),
                   ),
-              ] else if (answered && open && !timeUp && allowRevise && !revealed && !noGroup)
+              ] else if (answered && open && !timeUp && !discussing && allowRevise && !revealed && !noGroup)
                 UButton.secondary(
                   key: const ValueKey('revise-answer'),
                   onPressed: () => setState(() => _editing = true),

@@ -25,6 +25,8 @@ class PendingSend {
     required this.key,
     this.runNo = 0,
     this.answers = const {},
+    this.confidence,
+    this.secondVote = false,
     this.position,
     this.deviceId = '',
     this.code,
@@ -44,6 +46,8 @@ class PendingSend {
       key: j['key'] as String,
       runNo: (j['run'] as num?)?.toInt() ?? 0,
       answers: {for (final e in Map<String, dynamic>.from(j['answers'] as Map? ?? const {}).entries) e.key: Answer.fromJson(e.value)},
+      confidence: j['confidence'] as String?,
+      secondVote: j['second_vote'] == true,
       position: p is Map
           ? GeoPoint(lat: (p['lat'] as num).toDouble(), lng: (p['lng'] as num).toDouble(), accuracyM: (p['accuracy_m'] as num).toDouble())
           : null,
@@ -69,6 +73,12 @@ class PendingSend {
 
   /// item id → answer, in the order they are sent (the server hashes the body).
   final Map<String, Answer> answers;
+
+  /// [SendKind.answer], SDD §22.49: how sure the student said they were.
+  final String? confidence;
+
+  /// The vote after a peer discussion. It may equal the first vote, so the server holding that answer proves nothing.
+  final bool secondVote;
   final GeoPoint? position;
   final String deviceId;
   final String? code;
@@ -94,6 +104,8 @@ class PendingSend {
     key: key,
     runNo: runNo,
     answers: answers,
+    confidence: confidence,
+    secondVote: secondVote,
     pressedAt: pressedAt,
     savedAt: savedAt,
     endsAt: endsAt,
@@ -108,6 +120,8 @@ class PendingSend {
     'key': key,
     'run': runNo,
     'answers': {for (final e in answers.entries) e.key: e.value.toJson()},
+    'confidence': confidence,
+    'second_vote': secondVote,
     'position': position?.toJson(),
     'device': deviceId,
     'code': code,

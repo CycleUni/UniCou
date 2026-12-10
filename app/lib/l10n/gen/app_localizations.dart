@@ -14533,6 +14533,420 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'知道了'**
   String get outboxDismiss;
+
+  /// No description provided for @learnSure.
+  ///
+  /// In zh, this message translates to:
+  /// **'有把握'**
+  String get learnSure;
+
+  /// No description provided for @learnUnsure.
+  ///
+  /// In zh, this message translates to:
+  /// **'不確定'**
+  String get learnUnsure;
+
+  /// No description provided for @learnGuess.
+  ///
+  /// In zh, this message translates to:
+  /// **'用猜的'**
+  String get learnGuess;
+
+  /// No description provided for @learnConfidenceAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'你有多確定？'**
+  String get learnConfidenceAsk;
+
+  /// No description provided for @learnDiscussTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'和旁邊的同學討論'**
+  String get learnDiscussTitle;
+
+  /// No description provided for @learnDiscussHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'說說你為什麼這樣選。倒數結束後可以再投一次。'**
+  String get learnDiscussHint;
+
+  /// No description provided for @learnRevoteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'第二輪投票：可以改答案或維持原答案，再送出一次'**
+  String get learnRevoteHint;
+
+  /// No description provided for @learnSubmitSecond.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出第二輪答案'**
+  String get learnSubmitSecond;
+
+  /// No description provided for @learnRevoteOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'第二輪投票中'**
+  String get learnRevoteOpen;
+
+  /// No description provided for @learnYouSaid.
+  ///
+  /// In zh, this message translates to:
+  /// **'你當時選：{level}'**
+  String learnYouSaid(String level);
+
+  /// No description provided for @learnNoteSureRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'很有把握，也答對了。'**
+  String get learnNoteSureRight;
+
+  /// No description provided for @learnNoteSureWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'你很有把握但答錯了。這種題目看懂一次最容易記住：比較正解和你原本的想法差在哪，明天再看一次。'**
+  String get learnNoteSureWrong;
+
+  /// No description provided for @learnNoteUnsureRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對了，只是你還不太確定。過幾天再看一次會更穩。'**
+  String get learnNoteUnsureRight;
+
+  /// No description provided for @learnNoteUnsureWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題還沒掌握，看看正解。'**
+  String get learnNoteUnsureWrong;
+
+  /// No description provided for @learnMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的把握度紀錄'**
+  String get learnMine;
+
+  /// No description provided for @learnClassTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班把握度校準'**
+  String get learnClassTitle;
+
+  /// No description provided for @learnHistoryOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課不開放回顧過去的作答。'**
+  String get learnHistoryOff;
+
+  /// No description provided for @learnNoData.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有附上把握度的作答紀錄。結束且公布答案的題目才會算進來。'**
+  String get learnNoData;
+
+  /// No description provided for @learnTooFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答還太少，暫時看不出趨勢。'**
+  String get learnTooFew;
+
+  /// No description provided for @learnLevelRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'選「{level}」時答對 {percent}%（{count} 次）'**
+  String learnLevelRight(String level, int percent, int count);
+
+  /// No description provided for @learnOverconfidentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'很有把握卻答錯的概念'**
+  String get learnOverconfidentTitle;
+
+  /// No description provided for @learnOverconfidentNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有特別突出的題目。'**
+  String get learnOverconfidentNone;
+
+  /// No description provided for @learnSureWrongShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}% 有把握但答錯'**
+  String learnSureWrongShare(int percent);
+
+  /// No description provided for @learnReviewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'建議再看一次'**
+  String get learnReviewTitle;
+
+  /// No description provided for @learnReviewSureWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'很有把握但答錯'**
+  String get learnReviewSureWrong;
+
+  /// No description provided for @learnReviewUnsureRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對但不確定'**
+  String get learnReviewUnsureRight;
+
+  /// No description provided for @learnReviewDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'建議 {date} 起複習'**
+  String learnReviewDue(String date);
+
+  /// No description provided for @learnPanelTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'同儕教學'**
+  String get learnPanelTitle;
+
+  /// No description provided for @learnCollect.
+  ///
+  /// In zh, this message translates to:
+  /// **'收集把握度'**
+  String get learnCollect;
+
+  /// No description provided for @learnTransferLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'連結同概念變式題'**
+  String get learnTransferLink;
+
+  /// No description provided for @learnTransferLinked.
+  ///
+  /// In zh, this message translates to:
+  /// **'變式題：{title}'**
+  String learnTransferLinked(String title);
+
+  /// No description provided for @learnTransferRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消連結'**
+  String get learnTransferRemove;
+
+  /// No description provided for @learnTransferPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'選一題考同一個概念的題目'**
+  String get learnTransferPick;
+
+  /// No description provided for @learnTransferNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有可用的題目。請先在題庫建立一題待播放的選擇題。'**
+  String get learnTransferNone;
+
+  /// No description provided for @learnTransferMixed.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩題的匿名設定不同，不做對照。'**
+  String get learnTransferMixed;
+
+  /// No description provided for @learnStartDiscussion.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始討論，再投一次'**
+  String get learnStartDiscussion;
+
+  /// No description provided for @learnMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分鐘'**
+  String learnMinutes(int minutes);
+
+  /// No description provided for @learnDiscussing.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論中'**
+  String get learnDiscussing;
+
+  /// No description provided for @learnEndDiscussion.
+  ///
+  /// In zh, this message translates to:
+  /// **'提前開放第二輪'**
+  String get learnEndDiscussion;
+
+  /// No description provided for @learnRevoted.
+  ///
+  /// In zh, this message translates to:
+  /// **'第二輪進行中：{count} 人已再投'**
+  String learnRevoted(int count);
+
+  /// No description provided for @learnPushAndEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束本題（不公布答案）並播放變式題'**
+  String get learnPushAndEnd;
+
+  /// No description provided for @learnPush.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放變式題'**
+  String get learnPush;
+
+  /// No description provided for @learnSuppressed.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名作答人數太少，暫不顯示細部統計。'**
+  String get learnSuppressed;
+
+  /// No description provided for @learnVerdictUnderstood.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班大致都懂，可以往下'**
+  String get learnVerdictUnderstood;
+
+  /// No description provided for @learnVerdictDiscuss.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對的人不到七成：適合討論後再投一次'**
+  String get learnVerdictDiscuss;
+
+  /// No description provided for @learnVerdictAfter.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論後懂了'**
+  String get learnVerdictAfter;
+
+  /// No description provided for @learnVerdictNot.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論後仍不懂：建議重講'**
+  String get learnVerdictNot;
+
+  /// No description provided for @learnVerdictFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答人數太少，還不能判斷'**
+  String get learnVerdictFew;
+
+  /// No description provided for @learnRoundsHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'第一輪 → 第二輪'**
+  String get learnRoundsHeader;
+
+  /// No description provided for @learnTransitions.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯改對 {gained} 人、對改錯 {lost} 人、一直對 {kept} 人、一直錯 {stuck} 人'**
+  String learnTransitions(int gained, int lost, int kept, int stuck);
+
+  /// No description provided for @learnQuadrants.
+  ///
+  /// In zh, this message translates to:
+  /// **'有把握但答錯 {sureWrong}（優先重講）· 有把握且答對 {sureRight} · 沒把握但答對 {unsureRight} · 沒把握且答錯 {unsureWrong}'**
+  String learnQuadrants(int sureWrong, int sureRight, int unsureRight, int unsureWrong);
+
+  /// No description provided for @learnTransferMatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一批 {count} 人'**
+  String learnTransferMatched(int count);
+
+  /// No description provided for @learnStageFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'首投答對 {percent}%'**
+  String learnStageFirst(int percent);
+
+  /// No description provided for @learnStageSecond.
+  ///
+  /// In zh, this message translates to:
+  /// **'重投 {percent}%'**
+  String learnStageSecond(int percent);
+
+  /// No description provided for @learnStageTransfer.
+  ///
+  /// In zh, this message translates to:
+  /// **'變式題 {percent}%'**
+  String learnStageTransfer(int percent);
+
+  /// No description provided for @learnConformity.
+  ///
+  /// In zh, this message translates to:
+  /// **'從眾風險：重投答對的 {base} 人中，有 {wrong} 人在變式題答錯'**
+  String learnConformity(int wrong, int base);
+
+  /// No description provided for @err_live_errDiscussing.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論時間，等第二輪開放再作答'**
+  String get err_live_errDiscussing;
+
+  /// No description provided for @err_learning_errNotSupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有個人作答的單一選擇題可以使用這個功能'**
+  String get err_learning_errNotSupported;
+
+  /// No description provided for @err_learning_errRevealed.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案已經公布，不能再開始第二輪'**
+  String get err_learning_errRevealed;
+
+  /// No description provided for @err_learning_errNoDiscussion.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題還沒開始討論'**
+  String get err_learning_errNoDiscussion;
+
+  /// No description provided for @err_learning_errNoTransfer.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有連結變式題'**
+  String get err_learning_errNoTransfer;
+
+  /// No description provided for @err_learning_errTransferNotReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'變式題已經播放過，請先清除它的紀錄或改連結另一題'**
+  String get err_learning_errTransferNotReady;
+
+  /// No description provided for @v_learning_validation_confidence.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇把握程度'**
+  String get v_learning_validation_confidence;
+
+  /// No description provided for @v_learning_validation_confidenceFlag.
+  ///
+  /// In zh, this message translates to:
+  /// **'把握度設定不正確'**
+  String get v_learning_validation_confidenceFlag;
+
+  /// No description provided for @v_learning_validation_action.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作不正確'**
+  String get v_learning_validation_action;
+
+  /// No description provided for @v_learning_validation_discussionSec.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論時間要在 10 秒到 15 分鐘之間'**
+  String get v_learning_validation_discussionSec;
+
+  /// No description provided for @v_learning_validation_transferNotUsable.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選同一門課、個人作答的另一題選擇題'**
+  String get v_learning_validation_transferNotUsable;
+
+  /// No description provided for @v_learning_validation_transferNeedsKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩題都要先設定正確答案'**
+  String get v_learning_validation_transferNeedsKey;
+
+  /// No description provided for @v_learning_validation_transferAnonymity.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩題的匿名設定要一樣'**
+  String get v_learning_validation_transferAnonymity;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

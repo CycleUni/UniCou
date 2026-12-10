@@ -613,6 +613,7 @@ class MyAnswer {
     this.isCorrect,
     this.submittedByMe = true,
     this.score,
+    this.confidence,
   });
 
   factory MyAnswer.fromJson(Map<String, dynamic> j) => MyAnswer(
@@ -623,6 +624,7 @@ class MyAnswer {
     isCorrect: j['is_correct'] as bool?,
     submittedByMe: j['submitted_by_me'] != false,
     score: _doubleOrNull(j['score']),
+    confidence: j['confidence'] as String?,
   );
 
   final String itemId;
@@ -636,6 +638,9 @@ class MyAnswer {
 
   /// Exam: this answer's score once settled and revealed (S-EXAM-02).
   final double? score;
+
+  /// My own confidence in it: `sure` / `unsure` / `guess` (SDD §22.49).
+  final String? confidence;
 }
 
 /// `GET /activities/{aid}/my-response`: my (or my group's) answers.

@@ -182,7 +182,8 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       await _settle(s, SendState.reset);
       return false;
     }
-    if (_recorded(s, mine)) {
+    // A second vote is always sent: its Idempotency-Key keeps a vote that did arrive from counting twice.
+    if (!s.secondVote && _recorded(s, mine)) {
       await _delivered(s, null);
       return false;
     }
@@ -255,7 +256,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
     final repo = ref.read(activitiesRepositoryProvider);
     if (s.kind == SendKind.answer) {
       final a = s.answers.entries.single;
-      return repo.answer(s.targetId, itemId: a.key, answer: a.value, idempotencyKey: s.key);
+      return repo.answer(s.targetId, itemId: a.key, answer: a.value, confidence: s.confidence, idempotencyKey: s.key);
     }
     return repo.submitSet(s.targetId, answers: s.answers, idempotencyKey: s.key);
   }

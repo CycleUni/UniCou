@@ -242,6 +242,46 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('a second vote equal to the first is still sent, with how sure the student was', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final first = {
+      'item_id': 'i2',
+      'answer': {'text': '我的答案'},
+      'rev': 1,
+      'submitted_at': now - 120000,
+    };
+    final server = _Server()..mine = _mine(results: [first]);
+    SharedPreferences.setMockInitialValues({
+      'uc_outbox_q1': jsonEncode({
+        'send': {
+          'kind': 'answer',
+          'target': 'q1',
+          'course': 'c1',
+          'user': 's1',
+          'key': '0192f0a0-0000-7000-8000-000000000002',
+          'run': 1,
+          'answers': {
+            'i2': {'text': '我的答案'},
+          },
+          'confidence': 'sure',
+          'second_vote': true,
+          'pressed_at': now - 30000,
+          'saved_at': now - 30000,
+        },
+        'state': 'waiting',
+      }),
+    });
+    final api = await server.api({
+      'POST /activities/q1/responses': (o) async => json({'item_id': 'i2', 'rev': 2, 'accepted_at': now}),
+    });
+    await _bootHome(tester, api);
+    final sent = api.calls('POST', '/activities/q1/responses');
+    expect(sent, hasLength(1));
+    expect((sent.single.data as Map)['confidence'], 'sure');
+    expect(await _stored('uc_outbox_q1'), isNull);
+    await _close(tester);
+  });
+
   testWidgets('a reset run: the old paper is not sent into the new one', (tester) async {
     final server = _Server()..mine = _mine(runNo: 2);
     SharedPreferences.setMockInitialValues(_left());

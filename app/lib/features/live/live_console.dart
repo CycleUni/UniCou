@@ -29,6 +29,7 @@ import '../attendance/live_banner.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_windows.dart';
+import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
@@ -770,6 +771,24 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   showCorrect: true,
                 ),
               ],
+            ),
+          ),
+        // SDD §22.49: confidence, two votes and the transfer question; below the chart, where it can scroll.
+        if (supportsPeerInstruction(a))
+          PeerInstructionPanel(
+            key: ValueKey('peer-instruction-$_aid-${a.runNo}'),
+            courseId: widget.courseId,
+            activity: a,
+            phase: phase,
+            discussionEndsAt: liveAct?.discussionEndsAt,
+            offsetMs: liveState.offsetMs,
+            revision: (
+              phase,
+              a.revealed,
+              liveAct?.discussionEndsAt,
+              liveAct?.confidence,
+              stats?.answeredCount,
+              identityHashCode(liveAct?.stats),
             ),
           ),
       ],
