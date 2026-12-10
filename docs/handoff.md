@@ -24,7 +24,7 @@
 
 ## 進行中
 
-`agent/pulse`（P1-19 課堂脈衝、P1-30 關題決策卡，SDD §22.57）：功能已 commit，因用量限制中斷在最後驗證；併入前要跑完整檢查並看過 diff。下一個可用的 migration 號碼是 0138，SDD 下一節 §22.59。
+`agent/pulse`（P1-19 課堂脈衝、P1-30 關題決策卡，SDD §22.57）：功能已 commit，因用量限制中斷在最後驗證；併入前要跑完整檢查並看過 diff。另有 `agent/ordering`（P1-31 排序診斷題，migration 0138、§22.59）與 `agent/early-warning`（P1-28 早期預警，migration 0139、§22.60）。下一個可用的 migration 號碼是 0140，SDD 下一節 §22.61。
 
 ## 尚未開始
 
