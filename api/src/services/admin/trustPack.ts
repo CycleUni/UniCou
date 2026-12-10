@@ -463,7 +463,7 @@ export function renderReviewPack(env: Env, generatedAt: number): string {
   const contact = env.SUPPORT_EMAIL?.trim() || '【待填】';
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>UniCou 資料審查包</title><style>${STYLE}</style></head><body>
 <h1>UniCou 資料審查包</h1>
-<p>產生時間：${date}（台北時間）　版本：${esc(env.UNICOU_VERSION_METADATA.id || '—')}　聯絡窗口：${esc(contact)}</p>
+<p>產生時間：${date}（台北時間）｜版本：${esc(env.UNICOU_VERSION_METADATA.id || '—')}｜聯絡窗口：${esc(contact)}</p>
 <p>本文件由系統依程式內的政策值與本站目前設定產生，供學校審查參考。它不是認證、稽核報告或法律意見。「依據」欄的路徑指 UniCou 原始碼。</p>
 ${body}
 </body></html>
