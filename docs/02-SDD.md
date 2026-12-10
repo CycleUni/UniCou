@@ -3898,3 +3898,36 @@ App：
 - 頁面寫明沒有 Zuvio 自動匯入工具，只列手動搬家方式。
 
 **測試**：`api/test/services/trustPack.test.ts`、`api/test/routes/sampleCourse.test.ts`、授權矩陣、`app/test/features/onboarding_test.dart`。
+
+### 22.46 個資語意對齊與上線設定防呆（migration 0125）
+
+#### 22.46.1 保存與刪除
+
+repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以資料審查包（`api/src/services/admin/trustPack.ts`）的敘述為準；政策定稿時逐句比對這張表。下表只列本節改動過的敘述，其餘列的來源見審查包的「依據」欄。天數都取自 `api/src/lib/policy.ts`，例外是 App 常見問題 `faqGpsA` 的「30 天」寫在 arb 裡，改常數時要一起改。
+
+| 敘述 | 實作 | 測試 |
+|---|---|---|
+| 每次點名結束滿 30 天清除該次的簽到座標與中心點；出席結果與場外標記保留 | `services/attendance/attendance.ts` `purgeAttendanceCoords`（`ATT_GPS_RETENTION_DAYS`） | `test/routes/attendanceSchedules.test.ts` |
+| 考試監控事件收到後 180 天刪除；考卷或課程刪除時提前移除 | `jobs/cleanup.ts`（`EXAM_MONITOR_RETENTION`，每小時最多 `EXAM_MONITOR_PURGE_BATCH` 筆） | `test/jobs/deletedData.test.ts` |
+| 刪除帳號時一併清除 passkey、WebAuthn 挑戰、第二因素紀錄、學校登入交接碼、個人匯出版面 | `services/accounts/deletion.ts`；migration 0125 清掉先前已刪除帳號的殘留 | `test/routes/deleteAccount.test.ts` |
+| 新帳號的課表預設只有自己看得到 | `db/schema.ts` 的預設值與 `services/roster/roster.ts` 的批次匯入 | `test/routes/rosterImport.test.ts` |
+
+- 監控事件的起算點是事件本身的 `received_at`：資料庫沒有「課程結束日」可用。
+- 既有帳號的 `timetable_visibility` 不改（分不出是自己選的好友可見，還是沿用舊預設）。D1 欄位的 `DEFAULT` 仍是 `'friends'`（改它要重建 `users`），所以新增 `users` 的原生 SQL 必須自己寫出值。
+- 刪除帳號仍保留：同意紀錄 `user_consents`，以及課程紀錄。
+
+#### 22.46.2 `SECRET_KEY` 輪替
+
+選填 secret `SECRET_KEY_PREVIOUS`：只用來解開存放中的學校密文（SSO Client Secret、選課 API 權杖），每小時清理把它們改用 `SECRET_KEY` 重新密封（`services/schools/reseal.ts`）。JWT、點名碼、好友通行碼等不接受舊金鑰。步驟見 runbook §8。測試：`test/jobs/reseal.test.ts`。
+
+#### 22.46.3 網站分析與第三方腳本
+
+- Clarity 畫面錄製的允許清單只剩沒有內容的啟動畫面 `/`。首頁、課表、課程清單會顯示課名、教師與待辦標題，加入課程頁有學號；App 畫在 canvas 上，Clarity 的文字遮蔽不能當保證，所以改成暫停而不是遮蔽。腳本與事件名稱照舊送出。
+- `accounts.google.com/gsi/client` 只在顯示 Google 按鈕時載入。原本是 `google_sign_in_web` 外掛註冊時就載入；`app/packages/google_sign_in_web_off` 取代它（網頁版的按鈕本來就直接用 Google Identity Services）。CSP 只在有 `GOOGLE_CLIENT_ID` 時放行該腳本。
+
+#### 22.46.4 上線設定與法務連結
+
+- 新 var `ABOUT_BASE`（說明中心網址），由 `app/tool/defines.dart` 傳給 App；空值時不傳。正式建置沒有它時，App 不顯示「關於」，沒有 `PRIVACY_URL`／`TERMS_URL` 的文件連結會提示無法開啟；不再指向 localhost。
+- `npm run deploy:check` 缺 `SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE` 任一即中止（`api/scripts/deploy-config.mjs`；測試 `test/lib/deployConfig.test.ts`）。原生正式建置缺後三項會失敗；Web 建置不擋（CI 用空值建置）。
+- 同意條款頁固定顯示「打不開文件？」與 `SUPPORT_EMAIL`。瀏覽器分頁與 iframe 裡的載入失敗偵測不到，所以不是出錯時才顯示。
+- passkey 的 RP ID 策略見 runbook §6。
