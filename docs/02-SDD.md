@@ -4072,7 +4072,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - **資料**：同一時間最多一則，存 `platform_settings` 鍵 `site.notice`：`{id, level: "info"|"warning", message_zh, message_en, published_at, ends_at}`。中文必填、英文選填（空白時顯示中文），各 300 字以內，純文字。每次發布換新 `id`。歷史只留在稽核（`site_notice.publish`、`site_notice.withdraw`）。
 - **管理**（僅平台管理員；寫入需近期登入）：`GET /admin/site-notice` → `{notice}`（含已到期的）；`PUT /admin/site-notice`（`ends_at` 選填，須是未來時間）→ `{notice}`；`DELETE /admin/site-notice` → 204。後台頁 `/admin/site-notice/`。
-- **公開**：`GET /status` → `{status: "ok"|"degraded", notice}`，不需登入，`Cache-Control: public, max-age=30`。只說正常與否，不含哪個依賴壞掉、版本或設定（那些在 `/health`，限平台管理員）。
+- **公開**：`GET /status` → `{status: "ok"|"degraded", notice}`，不需登入，`Cache-Control: public, max-age=30`。只說正常與否，不含哪個依賴壞掉、版本或設定（那些在 `/health`，限平台管理員）。每次開 App 都會問，所以只做一次 D1 讀取（公告本身），讀得到就是 `ok`；KV 等其他依賴的檢查仍看 `/health`。
 - **狀態頁**：`site/status/` 靜態頁，`scripts/build-site.sh` 放到 `/status/`。以 `credentials: 'omit'` 讀 `/api/v1/status`，每分鐘一次；連不上時顯示「目前連不上服務」。它和 API 部署在同一個 Worker，整個站台下線時這個頁面也打不開。
 - **App**：`features/notice/site_notice.dart`，掛在 `MaterialApp.builder`，所有頁面（含登入前）上方顯示橫幅。啟動與回到前景時讀取；關閉後記住該 `id`（`uc_notice_dismissed`）。讀不到就不顯示。
 - 不發推播。
@@ -4086,6 +4086,6 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **規則與後端相同**（`features/grades/grade_whatif.dart` 的 `weightedTotal` 對應 `combine()`）：只算有資料的項目、其餘權重等比放大；有資料而沒有值以 0 計（缺交輸入 0）；超出 0～1 夾住；取兩位小數。兩邊跑同一份案例 `app/test/fixtures/grade_combine.json`，改規則時兩個測試都要過。
 - **尚未評分的項目**（`available: false`）輸入分數後才納入計算；留白就維持不計。已有分數的項目也可以改，留白沿用目前值。
 - 試聽生沒有學期成績，不顯示入口。課程未開放學生看成績時整張卡片本來就不存在。
-- 以「項目」為單位，不是逐份作業或考卷：學生端沒有每份考卷的滿分與各項的份數。
+- 以「項目」為單位，不能逐份試算。考卷學生端沒有每份滿分；作業清單其實帶有滿分、截止時間與已公布分數，可以做成逐份輸入，目前沒做。
 
 **測試**：`app/test/features/grades/grade_whatif_test.dart`、`api/test/lib/gradeCombine.test.ts`。

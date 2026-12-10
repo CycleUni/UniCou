@@ -116,14 +116,14 @@ export const systemRoutes = new Hono<AppEnv>()
   })
   // The public status page and the App's banner (SDD §22.50.2): up or not, and the platform's notice. Nothing about
   // which dependency failed, versions or settings — those are /health's, for a signed-in platform admin.
+  // Every App launch asks, so it costs one D1 read (the notice, which doubles as the liveness check).
   .get('/status', async (c) => {
-    const [d1, kv, notice] = await Promise.all([
-      check(() => pingD1(c.env)),
-      check(() => c.env.UNICOU_KV.get('health:probe')),
-      activeNotice(c.env).catch(() => null),
-    ]);
     c.header('Cache-Control', 'public, max-age=30');
-    return c.json({ status: d1 === 'ok' && kv === 'ok' ? 'ok' : 'degraded', notice });
+    try {
+      return c.json({ status: 'ok', notice: await activeNotice(c.env) });
+    } catch {
+      return c.json({ status: 'degraded', notice: null });
+    }
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
   .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))

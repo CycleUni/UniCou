@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { nowSeconds } from '../../src/lib/time';
-import { call, errCode } from '../helpers/app';
+import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
 
 const platformAdmin = () => createUser({ role: 'admin' });
@@ -52,6 +52,19 @@ describe('site notice', () => {
     expect((await status()).notice).toBeNull();
     // The admin still sees what is stored.
     expect((await (await call('GET', '/admin/site-notice', { headers })).json<{ notice: unknown }>()).notice).not.toBeNull();
+  });
+
+  it('says degraded, and nothing else, when the database cannot be read', async () => {
+    const broken = testEnv({
+      UNICOU_DB: {
+        prepare: () => {
+          throw new Error('down');
+        },
+      } as unknown as D1Database,
+    });
+    const res = await call('GET', '/status', { env: broken });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'degraded', notice: null });
   });
 
   it('platform admins only, with a recent sign-in', async () => {
