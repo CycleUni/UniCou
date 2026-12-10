@@ -212,6 +212,8 @@ export const ERROR_CODES = {
   'export.errExpired': 410,
   /** The course has not turned on students' view of their weighted grade (T-GRD-08, SDD §22.19). */
   'grades.errHidden': 403,
+  'grades.errGradebookUnreadable': 400,
+  'grades.errReportStale': 409,
 
   /** Learning alerts (SDD §22.23): one care message per alert episode. */
   'alerts.errCareAlreadySent': 409,

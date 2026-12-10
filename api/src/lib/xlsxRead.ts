@@ -35,10 +35,13 @@ function unescapeXml(s: string): string {
 /** OOXML string escapes (`_x000D_` for a carriage return, `_x005F_` for a literal `_`). */
 const unescapeOoxml = (s: string) => s.replace(/_x([0-9a-fA-F]{4})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 
-interface Element {
+export interface Element {
   attrs: string;
   /** Text between the tags; undefined for a self-closing element. */
   body: string | undefined;
+  /** Where the element starts and ends (exclusive) in the input, tags included. */
+  start: number;
+  end: number;
 }
 
 /**
@@ -46,7 +49,7 @@ interface Element {
  * closing tag ends it). A linear indexOf scan: an unclosed element ends the walk, because no later start can find a
  * closing tag either. (A lazy `[\s\S]*?` regex rescans to the end of the input from every unclosed start: O(n²).)
  */
-function* elements(xml: string, tag: string): Generator<Element> {
+export function* elements(xml: string, tag: string): Generator<Element> {
   const open = `<${tag}`;
   const close = `</${tag}>`;
   let pos = 0;
@@ -61,13 +64,13 @@ function* elements(xml: string, tag: string): Generator<Element> {
     const gt = xml.indexOf('>', after);
     if (gt === -1) return;
     if (xml.charAt(gt - 1) === '/') {
-      yield { attrs: xml.slice(after, gt - 1), body: undefined };
+      yield { attrs: xml.slice(after, gt - 1), body: undefined, start, end: gt + 1 };
       pos = gt + 1;
       continue;
     }
     const end = xml.indexOf(close, gt + 1);
     if (end === -1) return;
-    yield { attrs: xml.slice(after, gt), body: xml.slice(gt + 1, end) };
+    yield { attrs: xml.slice(after, gt), body: xml.slice(gt + 1, end), start, end: end + close.length };
     pos = end + close.length;
   }
 }
@@ -85,13 +88,13 @@ function runsText(xml: string): string {
   return out;
 }
 
-function attr(attrs: string, name: string): string | undefined {
+export function attr(attrs: string, name: string): string | undefined {
   const m = new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs);
   return m?.[1];
 }
 
 /** "AB12" → column index 27 (0-based); null without letters. */
-function colOf(ref: string | undefined): number | null {
+export function colOf(ref: string | undefined): number | null {
   const m = /^([A-Z]+)/.exec(ref ?? '');
   if (!m?.[1]) return null;
   let n = 0;
@@ -146,13 +149,23 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
     if (e instanceof XlsxReadError) throw e;
     throw new XlsxReadError('bad zip');
   }
-  const shared: string[] = [];
-  const ss = files['xl/sharedStrings.xml'];
-  if (ss) for (const e of elements(strFromU8(ss), 'si')) shared.push(runsText(e.body ?? ''));
-
   const sheet = files[firstSheetPath(files)];
   if (!sheet) throw new XlsxReadError('no worksheet');
   const xml = strFromU8(sheet);
+  const out = sheetRows(xml, sharedStrings(files));
+  fillVerticalMerges(xml, out);
+  return out;
+}
+
+export function sharedStrings(files: Record<string, Uint8Array>): string[] {
+  const shared: string[] = [];
+  const ss = files['xl/sharedStrings.xml'];
+  if (ss) for (const e of elements(strFromU8(ss), 'si')) shared.push(runsText(e.body ?? ''));
+  return shared;
+}
+
+/** The cell text of one worksheet's XML, indexed by row number − 1; merged cells are not filled in. */
+export function sheetRows(xml: string, shared: readonly string[]): string[][] {
   const rows: string[][] = [];
   let nextRow = 0;
   for (const rm of elements(xml, 'row')) {
@@ -182,9 +195,7 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
     rows[rowIdx] = cells;
   }
   // Formatting-only cells (Excel writes them for bordered or cleared ranges) do not make a row.
-  const out = rows.map((r) => (r.some((c) => c.trim() !== '') ? r : []));
-  fillVerticalMerges(xml, out);
-  return out;
+  return rows.map((r) => (r.some((c) => c.trim() !== '') ? r : []));
 }
 
 /** "A2:A5" → the value of A2 repeated in A3…A5 (a merged chapter column); wider merges are left alone. */

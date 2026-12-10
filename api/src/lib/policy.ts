@@ -185,6 +185,9 @@ export const POLICY = {
   /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,
+  /** 計分簿回填 (SDD §22.43): the request carries the xlsx as base64, so the file itself may be about three quarters of this. */
+  GRADEBOOK_BODY_MAX: 3 * MB,
+  GRADEBOOK_ROWS_MAX: 2000,
   ANNOUNCEMENT_TITLE_MAX: 100,
   ANNOUNCEMENT_BODY_MAX: 10_000,
   /** Discussion board (SDD §22.24): topic title / topic body / one reply or message to the teacher. */
