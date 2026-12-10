@@ -128,7 +128,9 @@ npx wrangler secret put SECRET_KEY
 - [ ] **既有帳號**：UniCou 本地帳號的 id 不在 UniAuth 裡，同一個 Email 從 UniAuth 登入會得到 409 `common.errConflict`，且目前**沒有** UniCou → UniAuth 的帳號搬移工具。所以切換只適用於還沒有真實使用者（含管理員列）的資料庫；已有使用者時要先完成搬移（待開發）
 - [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`updateProfile`、`exchangeCode` 的 `ctx.passkeyAt` 的版本）
 - [ ] UniAuth 管理 API 為 client `unicou` 登記 `redirect_uris`（`PATCH /admin/clients/unicou`）：`https://<UniCou 站台>/admin/login/`（精確比對，含結尾斜線）
-- [ ] UniCou migration `0119` 已套用（`npm run deploy` 會做）；queue `uniauth-events-unicou` 與 DLQ 已建立
+- [ ] UniCou migration `0119`、`0122` 已套用（`npm run deploy` 會做）；queue `uniauth-events-unicou` 與 DLQ 已建立
+- [ ] 學校主檔已匯入 UniAuth（`POST /account/api/admin/schools/import`）。學生有專用信箱網域的學校要填 `student_email_domain`
+- [ ] 學校帳號登入（SDD §22.42.6）：UniAuth 版本含 `listSsoSchools` 與 authorize 的 `school=`；各校 SSO 設定建在 UniAuth（欄位對應含 `affiliation` 才能自動核准教師）；請校方把回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`；`unicou` 的 `redirect_uris` 加上 `https://<UniCou 站台>/api/v1/auth/sso/callback`
 - [ ] `wrangler.jsonc`：`ACCOUNT_CENTER_URL`（例 `https://cycleuni.com/account/`）、`UNIAUTH_CHECK_GRACE_HOURS`（預設 `"6"`）
 
 ### 上線順序（避免把管理員鎖在外面）
@@ -138,6 +140,7 @@ npx wrangler secret put SECRET_KEY
 3. 每位管理員到帳號中心新增**至少兩把**通行金鑰
 4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行金鑰登入，確認進得了後台
 5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
+6. 後台「學校」頁按「立即從 CycleUni 同步」，檢查既有學校是否對到正確的主檔代碼（沒對到的會多出一列，用「主檔與教師規則」更正）。需要時逐校設定教職員身分值或網域自動核准
 
 注意：在帳號中心開啟「登入一定要通行金鑰」的帳號，App 內的 Email／密碼與 Google／Apple 登入、以及確認身分視窗都會被拒絕（`auth.errSecondFactorRequired`），只能走後台的 CycleUni 登入。管理員若也用 App，不要開這個選項。
 
