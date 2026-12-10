@@ -85,7 +85,7 @@ export function processors(env: Env): Processor[] {
       hosts: ['www.googletagmanager.com', '*.google-analytics.com'],
       enabled: set(env.GA_MEASUREMENT_ID),
       purpose: '網頁版使用量分析',
-      data: '頁面路徑（網址中的 UUID 與加課碼以代號取代，公開個人頁的 /@使用者名稱 不會被取代）、登入／加課／簽到／作答等事件名稱、是否登入與角色。不傳使用者 ID。另有 Google 腳本自行蒐集的瀏覽器資訊與 Cookie。',
+      data: '頁面路徑（網址中的 UUID 與加課碼以代號取代，公開個人頁的使用者名稱也以代號取代）、登入／加課／簽到／作答等事件名稱、是否登入與角色。不傳使用者 ID。另有 Google 腳本自行蒐集的瀏覽器資訊與 Cookie。',
       source: 'app/web/analytics.js、app/lib/core/analytics/analytics.dart',
     },
     {
@@ -93,7 +93,7 @@ export function processors(env: Env): Processor[] {
       hosts: ['www.clarity.ms', '*.clarity.ms', 'c.bing.com'],
       enabled: set(env.CLARITY_PROJECT_ID),
       purpose: '網頁版操作錄製與熱點分析',
-      data: '僅在首頁、課表、課程清單、加入課程、封存課程這幾頁錄製（其他頁面暫停錄製）。這些頁面會顯示課程名稱、教師姓名、課表與待辦項目標題。Clarity 對畫布繪製內容的遮蔽方式，本專案未能確認。',
+      data: 'App 要求 Clarity 在所有有內容的頁面暫停畫面錄製（只有空白的啟動畫面例外）。腳本仍會載入，送出事件名稱、是否登入與角色，另有 Clarity 自行蒐集的瀏覽器資訊與 Cookie。暫停的實際效果由 Microsoft 的腳本決定，本專案未能驗證。',
       source: 'app/web/analytics.js、app/lib/core/analytics/analytics.dart（isSensitivePath）',
     },
     {
