@@ -64,6 +64,8 @@ export const ERROR_CODES = {
   /** Password change on an account without a password (created by Google / Apple sign-in). */
   'auth.errNoPassword': 409,
   'auth.errReauthWrongAccount': 403,
+  /** AUTH_BACKEND=uniauth: sign-in methods, merging and deleting the account are done in UniAuth's account centre. */
+  'auth.errManagedByAccountCenter': 409,
   /** School sign-in (SDD §22.20): the account with this address is linked to another account at the same school. */
   'auth.errSchoolAccountMismatch': 409,
   /** School sign-in: the address belongs to an account the school's provider may not claim (not its domain, or an admin). */

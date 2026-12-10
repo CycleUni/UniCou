@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
+import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { email, rawNonce } from '../schemas/common';
@@ -28,6 +29,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .post(
     '/identities/google',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('identity-link', '10/min'),
     validate('json', credentialBody),
@@ -39,6 +41,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .post(
     '/identities/apple',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('identity-link', '10/min'),
     validate('json', credentialBody),
@@ -51,6 +54,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .post(
     '/identities/sso',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('identity-link', '10/min'),
     validate('json', passwordAccountBody),
@@ -59,6 +63,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .delete(
     '/identities/:provider',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('me-update', '30/min'),
     validate('param', providerParam),
@@ -71,6 +76,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .post(
     '/merge',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('identity-link', '10/min'),
     validate('json', mergeBody),

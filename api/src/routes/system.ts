@@ -39,7 +39,19 @@ export function errorCodesDocument() {
   };
 }
 
+/** UniAuth's account centre and its hosted pages; all "" with local accounts or when no centre is configured. */
+function accountPages(env: Env) {
+  const center = env.AUTH_BACKEND === 'uniauth' ? (env.ACCOUNT_CENTER_URL?.trim() ?? '') : '';
+  const base = center.replace(/\/+$/, '');
+  return {
+    account_center_url: center,
+    register_url: base && `${base}/register`,
+    password_reset_url: base && `${base}/forgot-password`,
+  };
+}
+
 export function configDocument(env: Env) {
+  const pages = accountPages(env);
   return {
     api_version: API_VERSION,
     environment: env.ENVIRONMENT,
@@ -50,16 +62,17 @@ export function configDocument(env: Env) {
     apple_enabled: appleAudiences(env).length > 0,
     /** Sign in with Apple on the web (Apple JS client id, public); "" = no Apple button on the web. */
     apple_services_id: env.APPLE_SERVICES_ID?.trim() ?? '',
-    /** Always false: e-mail is not sent, so there is no e-mail/password self-registration; accounts come from Google /
-     *  Apple (and later school SSO). Kept because clients default a missing flag to true. */
-    signup_enabled: false,
+    /** True when anyone can create an account: UniAuth's sign-up page (`register_url`). With local accounts it is false
+     *  (no e-mail is sent, so accounts come from Google / Apple / school sign-in). Clients default a missing flag to true. */
+    signup_enabled: pages.register_url !== '',
     min_app_version: env.MIN_APP_VERSION,
     // SDD §22.32.5: null = exams never ask for a newer App.
     exam_min_app_version: env.EXAM_MIN_APP_VERSION?.trim() || null,
     web_auth_mode: env.WEB_AUTH_MODE,
+    /** UniAuth's account centre (password, e-mail, sign-in methods, devices, deletion, merging duplicate accounts) and
+     *  its hosted sign-up / forgot-password pages; "" = not linked, or UniCou keeps its own accounts. */
+    ...pages,
     /** Privacy Policy / Terms of Service: public URLs ("" = not linked) and the version users must accept. */
-    /** UniAuth's account centre ("" = not linked, or UniCou keeps its own accounts): merging duplicate accounts. */
-    account_center_url: env.AUTH_BACKEND === 'uniauth' ? (env.ACCOUNT_CENTER_URL?.trim() ?? '') : '',
     privacy_url: env.PRIVACY_URL?.trim() ?? '',
     terms_url: env.TERMS_URL?.trim() ?? '',
     terms_version: POLICY.TERMS_VERSION,

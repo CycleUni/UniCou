@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
+import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
 import { noBody, validate } from '../middleware/validate';
@@ -103,6 +104,7 @@ export const meRoutes = new Hono<AppEnv>()
   .delete(
     '/',
     requireAuth({ pendingTerms: true }),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('me-update', '30/min'),
     noBody(),

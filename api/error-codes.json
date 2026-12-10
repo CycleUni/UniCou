@@ -150,6 +150,10 @@
       "status": 409
     },
     {
+      "code": "auth.errManagedByAccountCenter",
+      "status": 409
+    },
+    {
       "code": "auth.errMergeBusy",
       "status": 409
     },
