@@ -18,6 +18,7 @@ import { appleAudiences } from '../services/accounts/apple';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
 import { pingD1 } from '../services/system/health';
+import { activeNotice } from '../services/system/notice';
 
 export const API_VERSION = 'v1';
 
@@ -112,6 +113,17 @@ export const systemRoutes = new Hono<AppEnv>()
       },
       ok ? 200 : 503,
     );
+  })
+  // The public status page and the App's banner (SDD §22.50.2): up or not, and the platform's notice. Nothing about
+  // which dependency failed, versions or settings — those are /health's, for a signed-in platform admin.
+  // Every App launch asks, so it costs one D1 read (the notice, which doubles as the liveness check).
+  .get('/status', async (c) => {
+    c.header('Cache-Control', 'public, max-age=30');
+    try {
+      return c.json({ status: 'ok', notice: await activeNotice(c.env) });
+    } catch {
+      return c.json({ status: 'degraded', notice: null });
+    }
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
   .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))

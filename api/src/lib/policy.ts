@@ -126,6 +126,8 @@ export const POLICY = {
   CALENDAR_ICS_MISS_LIMIT: { limit: 120, windowMs: MINUTE },
   UPLOAD_LIMIT: { limit: 30, windowMs: MINUTE },
   EXPORT_LIMIT: { limit: 20, windowMs: HOUR },
+  /** 下載我的資料 (SDD §22.50.1): reads many tables, and a person needs it rarely. */
+  DATA_EXPORT_LIMIT: { limit: 5, windowMs: HOUR },
   WS_MSG_LIMIT: { limit: 20, windowMs: 10 * SECOND },
 
   // ── 請求與欄位 ─────────────────────────────────────────

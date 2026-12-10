@@ -4136,3 +4136,41 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 具名題不遮：老師本來就看得到每個人的答案，但進行中逐筆看加總變化，理論上推得出剛送出那個人的信心度。
 
 **測試**：`api/test/routes/learning.test.ts`、`api/test/services/learningAnalysis.test.ts`、授權矩陣；App `test/features/learning/peer_instruction_test.dart`。規格中的教師試用與抽查指標尚未量測。
+
+### 22.50 自助功能：下載我的資料、全站公告與狀態頁、成績試算（不需 migration）
+
+#### 22.50.1 下載我的資料
+
+`POST /me/data-export`（本人；需近期登入；每人每小時 `DATA_EXPORT_LIMIT` = 5 次；寫稽核 `account.data_export`）回 JSON 附件（`format: "unicou.my-data"`、`version: 1`，時間皆為 epoch 毫秒）。同步組好直接回傳，不進 `export_jobs`、不寫 R2。實作：`services/accounts/dataExport.ts`。
+
+- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台）、`personal_timetable`、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。
+- **只含本人**：他人的 id、姓名與文字不在內（互評只列自己寫的、不含對象；私訊只列自己送出的）。小組作答算組內每個人的，註明是否本人送出。
+- **匿名活動整個排除**（D-05）：D1 存有作答者，但檔案不能把匿名作答連回個人。提問牆與課堂回饋本來就只在 DO 且匿名。
+- **考試保護**（22.45）：只含 `closed` 的活動與點名單；任何題目、選項、正解、詳解與圖片都不輸出（作答只有題目 id 與自己填的內容）。對錯與分數在公布（`revealed`）後才有；作業分數與評語在公布成績後才有。
+- **沿用畫面上的限制**：課程關閉「學生可看紀錄」（D-19）時不含該課出席，`courses[].attendance_included` 為 false；加權成績只列開放學生查看的課程。
+- **不含**：密碼、登入方式、session、passkey（帳號資料屬 UniAuth）、行事曆與推播的 token、簽到座標與裝置 id、好友關係、匿名活動、學習預警紀錄。
+- **App**：「帳號 → 隱私」的「下載我的資料」。用 JSON 回應型別（不是 bytes），重新驗證身分的攔截器才讀得到錯誤碼。
+
+**測試**：`api/test/routes/dataExport.test.ts`、權限矩陣一列、`app/test/features/auth/data_export_test.dart`。
+
+#### 22.50.2 全站公告與服務狀態頁
+
+- **資料**：同一時間最多一則，存 `platform_settings` 鍵 `site.notice`：`{id, level: "info"|"warning", message_zh, message_en, published_at, ends_at}`。中文必填、英文選填（空白時顯示中文），各 300 字以內，純文字。每次發布換新 `id`。歷史只留在稽核（`site_notice.publish`、`site_notice.withdraw`）。
+- **管理**（僅平台管理員；寫入需近期登入）：`GET /admin/site-notice` → `{notice}`（含已到期的）；`PUT /admin/site-notice`（`ends_at` 選填，須是未來時間）→ `{notice}`；`DELETE /admin/site-notice` → 204。後台頁 `/admin/site-notice/`。
+- **公開**：`GET /status` → `{status: "ok"|"degraded", notice}`，不需登入，`Cache-Control: public, max-age=30`。只說正常與否，不含哪個依賴壞掉、版本或設定（那些在 `/health`，限平台管理員）。每次開 App 都會問，所以只做一次 D1 讀取（公告本身），讀得到就是 `ok`；KV 等其他依賴的檢查仍看 `/health`。
+- **狀態頁**：`site/status/` 靜態頁，`scripts/build-site.sh` 放到 `/status/`。以 `credentials: 'omit'` 讀 `/api/v1/status`，每分鐘一次；連不上時顯示「目前連不上服務」。它和 API 部署在同一個 Worker，整個站台下線時這個頁面也打不開。
+- **App**：`features/notice/site_notice.dart`，掛在 `MaterialApp.builder`，所有頁面（含登入前）上方顯示橫幅。啟動與回到前景時讀取；關閉後記住該 `id`（`uc_notice_dismissed`）。讀不到就不顯示。
+- 不發推播。
+
+**測試**：`api/test/routes/siteNotice.test.ts`、權限矩陣、`app/test/features/site_notice_test.dart`。
+
+#### 22.50.3 成績試算（只改 App）
+
+學生的「平時成績」卡片多一個「成績試算」：對每個權重大於 0 的項目（22.19）輸入假設的得分率（0～100），即時看到加權總成績。對話框明說這是試算、不會送出；不發任何請求，也不保存。
+
+- **規則與後端相同**（`features/grades/grade_whatif.dart` 的 `weightedTotal` 對應 `combine()`）：只算有資料的項目、其餘權重等比放大；有資料而沒有值以 0 計（缺交輸入 0）；超出 0～1 夾住；取兩位小數。兩邊跑同一份案例 `app/test/fixtures/grade_combine.json`，改規則時兩個測試都要過。
+- **尚未評分的項目**（`available: false`）輸入分數後才納入計算；留白就維持不計。已有分數的項目也可以改，留白沿用目前值。
+- 試聽生沒有學期成績，不顯示入口。課程未開放學生看成績時整張卡片本來就不存在。
+- 以「項目」為單位，不能逐份試算。考卷學生端沒有每份滿分；作業清單其實帶有滿分、截止時間與已公布分數，可以做成逐份輸入，目前沒做。
+
+**測試**：`app/test/features/grades/grade_whatif_test.dart`、`api/test/lib/gradeCombine.test.ts`。

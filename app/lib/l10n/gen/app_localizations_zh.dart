@@ -3920,6 +3920,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyRequestsOpenOff => '只能當面掃描你的好友條碼加入';
 
   @override
+  String get gradeWhatIf => '成績試算';
+
+  @override
+  String get gradeWhatIfNote => '輸入假設的得分率，看看加權後的總成績。這只是試算，不會送出，也不會改變你的成績。缺交請輸入 0。';
+
+  @override
+  String get gradeWhatIfPending => '尚未評分，留白就不計入';
+
+  @override
+  String get gradeWhatIfMissing => '目前沒有分數，以 0 計';
+
+  @override
+  String gradeWhatIfCurrent(String value) {
+    return '目前 $value，留白就沿用';
+  }
+
+  @override
+  String get gradeWhatIfInvalid => '請輸入 0 到 100';
+
+  @override
+  String get gradeWhatIfTotal => '試算結果（不是正式成績）';
+
+  @override
+  String gradeWhatIfActual(String value) {
+    return '目前平時成績：$value';
+  }
+
+  @override
+  String get dataExportTitle => '下載我的資料';
+
+  @override
+  String get dataExportHint => '把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考試題目、進行中的活動，以及密碼等登入資料。';
+
+  @override
   String get usernameTitle => '使用者名稱';
 
   @override

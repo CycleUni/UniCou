@@ -7316,6 +7316,66 @@ abstract class AppLocalizations {
   /// **'只能當面掃描你的好友條碼加入'**
   String get privacyRequestsOpenOff;
 
+  /// No description provided for @gradeWhatIf.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績試算'**
+  String get gradeWhatIf;
+
+  /// No description provided for @gradeWhatIfNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入假設的得分率，看看加權後的總成績。這只是試算，不會送出，也不會改變你的成績。缺交請輸入 0。'**
+  String get gradeWhatIfNote;
+
+  /// No description provided for @gradeWhatIfPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未評分，留白就不計入'**
+  String get gradeWhatIfPending;
+
+  /// No description provided for @gradeWhatIfMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有分數，以 0 計'**
+  String get gradeWhatIfMissing;
+
+  /// No description provided for @gradeWhatIfCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前 {value}，留白就沿用'**
+  String gradeWhatIfCurrent(String value);
+
+  /// No description provided for @gradeWhatIfInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入 0 到 100'**
+  String get gradeWhatIfInvalid;
+
+  /// No description provided for @gradeWhatIfTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'試算結果（不是正式成績）'**
+  String get gradeWhatIfTotal;
+
+  /// No description provided for @gradeWhatIfActual.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前平時成績：{value}'**
+  String gradeWhatIfActual(String value);
+
+  /// No description provided for @dataExportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載我的資料'**
+  String get dataExportTitle;
+
+  /// No description provided for @dataExportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考試題目、進行中的活動，以及密碼等登入資料。'**
+  String get dataExportHint;
+
   /// No description provided for @usernameTitle.
   ///
   /// In zh, this message translates to:

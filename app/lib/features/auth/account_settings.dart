@@ -10,9 +10,11 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../friends/friends_repository.dart';
 import '../friends/site_base.dart';
+import 'data_export.dart';
 
 /// S-AUTH-02: display name and (students) the default student number, saved with `PATCH /me`.
 class ProfileSettings extends ConsumerStatefulWidget {
@@ -375,6 +377,8 @@ class _PrivacySettingsState extends ConsumerState<PrivacySettings> {
           value: open,
           onChanged: saving ? null : (v) => _save(open: v),
         ),
+        const RuleDivider(height: 16),
+        const DataExportRow(),
       ],
     );
   }

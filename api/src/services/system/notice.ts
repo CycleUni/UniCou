@@ -1,0 +1,73 @@
+/**
+ * 全站公告 (SDD §22.50.2): at most one notice, written by a platform admin and read by anyone (the App's banner and
+ * the status page). Kept in platform_settings; the audit log is its history. Plain text, never push.
+ */
+import { eq } from 'drizzle-orm';
+import { createDb, platformSettings } from '../../db';
+import type { Env } from '../../env';
+import { AppError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
+import { now } from '../../lib/time';
+import type { PutSiteNoticeBody } from '../../schemas/admin';
+import { auditInsert, type RequestMeta } from '../admin/audit';
+
+const KEY = 'site.notice';
+
+export interface SiteNotice {
+  /** New on every publish, so a banner someone closed comes back when the text changes. */
+  id: string;
+  level: 'info' | 'warning';
+  message_zh: string;
+  /** '' = no English text; readers fall back to message_zh. */
+  message_en: string;
+  published_at: number;
+  /** null = until withdrawn. */
+  ends_at: number | null;
+}
+
+/** The stored notice, expired or not (admin view). */
+export async function storedNotice(env: Env): Promise<SiteNotice | null> {
+  const [row] = await createDb(env.UNICOU_DB).select().from(platformSettings).where(eq(platformSettings.key, KEY)).limit(1);
+  return row ? (JSON.parse(row.valueJson) as SiteNotice) : null;
+}
+
+/** What the public sees now. */
+export async function activeNotice(env: Env): Promise<SiteNotice | null> {
+  const n = await storedNotice(env);
+  return n === null || (n.ends_at !== null && n.ends_at <= now()) ? null : n;
+}
+
+export async function publishNotice(env: Env, actorId: string, input: PutSiteNoticeBody, meta: RequestMeta): Promise<SiteNotice> {
+  const t = now();
+  if (input.ends_at !== null && input.ends_at <= t)
+    throw new AppError('common.errValidation', { extra: { fields: { ends_at: 'common.validation.invalid_value' } } });
+  const notice: SiteNotice = { id: uuidv7(), ...input, published_at: t };
+  const db = createDb(env.UNICOU_DB);
+  const values = { valueJson: JSON.stringify(notice), updatedAt: t, updatedBy: actorId };
+  await db.batch([
+    db
+      .insert(platformSettings)
+      .values({ key: KEY, ...values })
+      .onConflictDoUpdate({ target: platformSettings.key, set: values }),
+    auditInsert(db, {
+      actorId,
+      action: 'site_notice.publish',
+      targetType: 'site_notice',
+      targetId: notice.id,
+      details: { ...input },
+      ...meta,
+    }),
+  ]);
+  return notice;
+}
+
+/** Withdrawing when there is nothing to withdraw changes nothing. */
+export async function withdrawNotice(env: Env, actorId: string, meta: RequestMeta): Promise<void> {
+  const current = await storedNotice(env);
+  if (current === null) return;
+  const db = createDb(env.UNICOU_DB);
+  await db.batch([
+    db.delete(platformSettings).where(eq(platformSettings.key, KEY)),
+    auditInsert(db, { actorId, action: 'site_notice.withdraw', targetType: 'site_notice', targetId: current.id, ...meta }),
+  ]);
+}

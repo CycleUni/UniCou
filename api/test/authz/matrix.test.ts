@@ -112,6 +112,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/error-codes', expect: 'pub' },
   { method: 'GET', path: '/api/v1/periods', expect: 'pub' },
   { method: 'GET', path: '/api/v1/schools', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/status', expect: 'pub' },
   // auth (public flows: covered by test/routes/auth*.test.ts)
   // Public play: guests are identified by X-Guest-Token (test/routes/publicPlay.test.ts).
   { method: 'POST', path: '/api/v1/public/join', expect: 'pub' },
@@ -148,6 +149,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
+  // download my data (SDD §22.50.1): behaviour in test/routes/dataExport.test.ts
+  { method: 'POST', path: '/api/v1/me/data-export', expect: authed },
   // personal class-period table (SDD §22.10)
   { method: 'PUT', path: '/api/v1/me/periods', expect: authed, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/me/periods', expect: authed },
@@ -624,6 +627,10 @@ export const ROUTES: Row[] = [
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+  // site notice (SDD §22.50.2): behaviour in test/routes/siteNotice.test.ts
+  { method: 'GET', path: '/api/v1/admin/site-notice', expect: adminOnly },
+  { method: 'PUT', path: '/api/v1/admin/site-notice', expect: adminOnly, body: () => ({ level: 'info', message_zh: '公告' }) },
+  { method: 'DELETE', path: '/api/v1/admin/site-notice', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/trust-pack', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/teacher-applications', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/teacher-applications/:appId/approve', expect: adminOnly },
@@ -1050,6 +1057,9 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
   'POST /api/v1/admin/courses/:cid/teacher': platformOnly,
   'GET /api/v1/admin/audit': platformOnly,
+  'GET /api/v1/admin/site-notice': platformOnly,
+  'PUT /api/v1/admin/site-notice': platformOnly,
+  'DELETE /api/v1/admin/site-notice': platformOnly,
   'GET /api/v1/admin/trust-pack': filtered,
   'GET /api/v1/admin/teacher-applications': filtered,
   'POST /api/v1/admin/teacher-applications/:appId/approve': ownSchoolOnly,

@@ -109,3 +109,14 @@ export const retentionQuery = z.object({
   role: z.enum(['student', 'teacher']).default('student'),
   school_id: uuid.optional(),
 });
+
+// ── 全站公告 (SDD §22.50.2) ──
+export const putSiteNoticeBody = z.strictObject({
+  level: z.enum(['info', 'warning']),
+  message_zh: z.string().trim().min(1).max(300),
+  /** Optional; readers show message_zh when it is empty. */
+  message_en: z.string().trim().max(300).default(''),
+  /** When it stops showing by itself (epoch ms, in the future); null = until withdrawn. */
+  ends_at: z.number().int().positive().nullable().default(null),
+});
+export type PutSiteNoticeBody = z.infer<typeof putSiteNoticeBody>;

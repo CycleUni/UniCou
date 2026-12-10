@@ -17,6 +17,7 @@ import {
   listTeacherApplicationsQuery,
   listUsersQuery,
   patchCourseBody,
+  putSiteNoticeBody,
   rejectTeacherApplicationBody,
   retentionQuery,
   statsPeriodQuery,
@@ -47,6 +48,7 @@ import { engagement, retention, type StatsScope, timeseries } from '../services/
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
 import { reviewPackZip } from '../services/admin/trustPack';
 import { audit } from '../services/admin/audit';
+import { publishNotice, storedNotice, withdrawNotice } from '../services/system/notice';
 import { approveTeacherApplication, listTeacherApplications, rejectTeacherApplication } from '../services/accounts/teacherApplications';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { localAccountsOnly, sharedAccountsOnly } from '../middleware/localAccounts';
@@ -267,6 +269,30 @@ export const adminRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listAudit(c.env, c.req.valid('query')));
   })
+  // 全站公告 (SDD §22.50.2): platform admins only. Anyone reads the active one at GET /status.
+  .get('/site-notice', requirePlatformAdmin(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ notice: await storedNotice(c.env) });
+  })
+  .put(
+    '/site-notice',
+    requirePlatformAdmin(),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', putSiteNoticeBody),
+    async (c) => c.json({ notice: await publishNotice(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)) }),
+  )
+  .delete(
+    '/site-notice',
+    requirePlatformAdmin(),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    noBody(),
+    async (c) => {
+      await withdrawNotice(c.env, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
   // Schools (docs/04-admin.md §4.3): the list is platform-managed; a school admin sees only their own.
   .get('/schools', async (c) => {
     c.header('Cache-Control', 'private, no-store');

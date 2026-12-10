@@ -3996,6 +3996,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyRequestsOpenOff => 'People can add you only by scanning your friend pass in person';
 
   @override
+  String get gradeWhatIf => 'What-if grade';
+
+  @override
+  String get gradeWhatIfNote =>
+      'Enter scores you might get to see the weighted total. This is only a trial calculation: nothing is sent and your grade does not change. Enter 0 for work you will not hand in.';
+
+  @override
+  String get gradeWhatIfPending => 'Not graded yet; left empty it does not count';
+
+  @override
+  String get gradeWhatIfMissing => 'No score yet, counted as 0';
+
+  @override
+  String gradeWhatIfCurrent(String value) {
+    return 'Now $value; leave empty to keep it';
+  }
+
+  @override
+  String get gradeWhatIfInvalid => 'Enter 0 to 100';
+
+  @override
+  String get gradeWhatIfTotal => 'Trial result (not your actual grade)';
+
+  @override
+  String gradeWhatIfActual(String value) {
+    return 'Course grade now: $value';
+  }
+
+  @override
+  String get dataExportTitle => 'Download my data';
+
+  @override
+  String get dataExportHint =>
+      'Saves what UniCou holds about you as one JSON file: profile, settings, courses, attendance, grades, answers and assignment hand-ins. Anonymous answers, exam questions, activities still running, and sign-in data such as passwords are not in it.';
+
+  @override
   String get usernameTitle => 'Username';
 
   @override
