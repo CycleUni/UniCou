@@ -8721,4 +8721,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reportGainTooFew => 'Fewer than 5 students answered both';
+
+  @override
+  String get patternsTitle => 'Papers worth a look';
+
+  @override
+  String get patternsNotice =>
+      'For review only. These are hints worked out from how questions were answered. They are not evidence of cheating and change no score. The reason may well be simple: running out of time, giving up, or having revised only part of the material. Students cannot see this page.';
+
+  @override
+  String patternsTooFew(int min) {
+    return 'Fewer than $min papers were handed in, so there is not enough to compare with.';
+  }
+
+  @override
+  String patternsNone(int total) {
+    return 'Nothing stands out in the $total papers.';
+  }
+
+  @override
+  String patternsCount(int count, int total) {
+    return '$count of $total papers may be worth a look';
+  }
+
+  @override
+  String get patternsOpenPaper => 'Open paper';
+
+  @override
+  String get patternFast => 'Very little time taken';
+
+  @override
+  String patternFastWhy(String seconds, String median, int scored, int correct) {
+    return '$seconds s per question on average; the class median is $median s. $correct right out of $scored automatically scored questions.';
+  }
+
+  @override
+  String get patternSamePosition => 'Same position many times in a row';
+
+  @override
+  String patternSamePositionWhy(int run, int position, int correct) {
+    return 'Picked option number $position as shown on screen for $run single-choice questions in a row; $correct of them were right.';
+  }
+
+  @override
+  String get patternReversed => 'Easier questions missed, harder ones right';
+
+  @override
+  String patternReversedWhy(int easy, int easyCorrect, int hard, int hardCorrect) {
+    return '$easyCorrect right out of the $easy questions the class found easier, but $hardCorrect right out of the $hard it found harder.';
+  }
 }

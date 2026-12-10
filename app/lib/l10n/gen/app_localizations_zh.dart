@@ -8520,6 +8520,54 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get reportGainTooFew => '兩題都作答的人不到 5 位，不顯示';
+
+  @override
+  String get patternsTitle => '值得查看的作答';
+
+  @override
+  String get patternsNotice => '僅供複查。這些是依作答型態算出的提示，不代表作弊，也不會影響任何分數。背後的原因可能很單純，例如趕時間、放棄作答，或只複習了部分範圍。學生看不到這個頁面。';
+
+  @override
+  String patternsTooFew(int min) {
+    return '交卷人數不到 $min 人，沒有足夠的資料可以跟全班比較。';
+  }
+
+  @override
+  String patternsNone(int total) {
+    return '$total 份考卷裡沒有特別需要查看的。';
+  }
+
+  @override
+  String patternsCount(int count, int total) {
+    return '$total 份考卷中有 $count 份值得看一下';
+  }
+
+  @override
+  String get patternsOpenPaper => '查看考卷';
+
+  @override
+  String get patternFast => '作答時間很短';
+
+  @override
+  String patternFastWhy(String seconds, String median, int scored, int correct) {
+    return '平均每題 $seconds 秒，全班中位數是 $median 秒。自動計分的 $scored 題中答對 $correct 題。';
+  }
+
+  @override
+  String get patternSamePosition => '連續選同一個位置';
+
+  @override
+  String patternSamePositionWhy(int run, int position, int correct) {
+    return '連續 $run 題單選題都選畫面上的第 $position 個選項，其中答對 $correct 題。';
+  }
+
+  @override
+  String get patternReversed => '容易的題目答錯、較難的題目答對';
+
+  @override
+  String patternReversedWhy(int easy, int easyCorrect, int hard, int hardCorrect) {
+    return '全班答對率較高的 $easy 題中答對 $easyCorrect 題，答對率較低的 $hard 題中卻答對 $hardCorrect 題。';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

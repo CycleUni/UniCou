@@ -4317,3 +4317,33 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **App**：教師統計分頁「課後報告」。**限制**：報告是打開時即時計算，不另存、不寄送；目前只在畫面上看，沒有匯出。
 
 **測試**：`api/test/routes/classReport.test.ts`、授權矩陣；App `test/features/study/class_report_test.dart`。
+
+### 22.55 值得查看的作答：作答異常與快速猜測偵測（P1-21，不需 migration）
+
+結束的考試裡，作答方式和全班明顯不同的考卷，列給教職員看，附上數字。**只是提示**：不是作弊判定，不自動扣分，不改任何成績或統計，學生看不到。只用規則與統計，不接 LLM。
+
+`GET /activities/{aid}/answer-patterns`（教職員：任課老師、助教；`Cache-Control: private, no-store`）。只適用考試（其他活動與任何匿名活動 `409 exam.errNotExam`），而且要已結束（`live.errStillOpen`、`live.errSettling`、`live.errNotClosed`）。
+
+```json
+{"activity_id": "…", "run_no": 1, "status": "ok|insufficient_data", "paper_count": 30, "min_papers": 10,
+ "students": [{"user_id": "…", "display_name": "…", "seat_no": 3, "student_no": "…", "reasons": [
+   {"code": "fast", "seconds_per_item": 2.1, "class_median_seconds_per_item": 38.5, "correct": 4, "scored": 20},
+   {"code": "same_position", "run_length": 12, "position": 3, "correct_in_run": 2},
+   {"code": "reversed_difficulty", "easy_correct": 1, "easy_count": 10, "hard_correct": 8, "hard_count": 10}]}]}
+```
+
+`students` 只含有理由的人，依座號排（不是嚴重程度排行）。交卷少於 10 份時 `insufficient_data`、清單為空。只看已交的考卷，不含試聽生。
+
+| 規則 | 條件（常數 `ANSWER_PATTERN`） |
+|---|---|
+| `fast` 作答時間很短 | 答了至少 8 題；（交卷時間 − 開卷時間）÷ 作答題數 < 8 秒，**且** < 全班中位數的 35% |
+| `same_position` 連續同位置 | 單選題（至少 3 個選項）依**學生看到的**題序與選項順序（用 `order_seed` 還原亂序），連續至少 8 題選同一個位置，且其中答對不超過一半 |
+| `reversed_difficulty` 難易顛倒 | 自動計分題至少 10 題、對錯各至少 3 題、題目答對率相差至少 0.3；normed Guttman errors ≥ 0.65（0 = 完全照難易順序，0.5 = 無關，1 = 完全相反）。答對率只算考卷上有該題的人（抽題） |
+
+- **不儲存**：讀取時從 D1 算，沒有新表，所以不影響資料匯出、帳號刪除與合併。作答路徑（CourseLive）沒有任何改動。
+- **做不到的**：考試是整卷一次交，沒有每題作答時間，也沒有改答紀錄，所以 `fast` 看的是整卷平均，「改答行為」沒有納入。開卷時間不明（沒開卷就交）時不判斷速度。離開畫面的時間不扣除（看監控紀錄，§22.28）。
+- **驗收**：`api/test/services/answerPatterns.test.ts` 以固定種子產生 100 班模擬資料（每班 54 位依 Rasch 模型作答的一般學生，加上快速猜測、直線作答、難易顛倒各 2 份）：召回率分別為 100%、99.5%、100%，一般考卷被列出的比例 0.2%。這是模擬資料，門檻還沒有用真實考試校準。
+
+**App**：考試統計頁的「值得查看的作答」（`/courses/{cid}/activities/{aid}/answer-patterns`），頁首固定標明僅供複查、不代表作弊、不影響分數；每個理由用白話附數字，可直接打開該生考卷。
+
+**測試**：`api/test/services/answerPatterns.test.ts`、`api/test/routes/answerPatterns.test.ts`（含「呼叫前後作答與成績完全相同」、學生 403）、授權矩陣；App `test/features/stats/answer_patterns_test.dart`。

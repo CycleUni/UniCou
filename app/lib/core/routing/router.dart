@@ -59,6 +59,7 @@ import '../../features/roster/tas_page.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
 import '../../features/slides/slide_presenter_page.dart';
 import '../../features/slides/slides_page.dart';
+import '../../features/stats/answer_patterns_page.dart';
 import '../../features/stats/item_analysis_page.dart';
 import '../../features/stats/stats_tab.dart';
 import '../../features/study/class_report_page.dart';
@@ -254,6 +255,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'item-analysis',
                                             builder: (_, state) => ItemAnalysisPage(activityId: state.pathParameters['aid']!),
+                                          ),
+                                          // 值得查看的作答 (SDD §22.55, staff).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'answer-patterns',
+                                            builder: (_, state) => AnswerPatternsPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
                                           ),
                                           GoRoute(
                                             parentNavigatorKey: rootNavigatorKey,

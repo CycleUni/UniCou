@@ -21,6 +21,7 @@ import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/e
 import { getActivityRow } from '../services/activities/activities';
 import { activityCourseId } from '../services/courses/membership';
 import { setTextKey } from '../services/exams/answerKey';
+import { answerPatterns } from '../services/exams/answerPatterns';
 import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/grading';
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
@@ -74,6 +75,11 @@ export const examActivityRoutes = new Hono<AppEnv>()
   .get('/:aid/item-analysis', requireAuth(), validate('param', aidParam), byActivity, itemAnalysisCache, async (c) =>
     c.json(await itemAnalysis(c.env, c.req.valid('param').aid)),
   )
+  // 值得查看的作答 (SDD §22.55): names students, so never cached. Computed on request; changes nothing.
+  .get('/:aid/answer-patterns', requireAuth(), validate('param', aidParam), byActivity, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await answerPatterns(c.env, c.req.valid('param').aid));
+  })
   // T-EXAM-09 / S-EXAM-03 (SDD §22.28): the student's App reports leaving the paper and the devices that
   // opened it, only while the exam is open. Batched (weak network) and idempotent per client event id.
   .post(
