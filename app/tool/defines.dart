@@ -4,7 +4,7 @@
 // `wrangler dev` reads (or .dev.vars.example before the first `npm run dev`). Only public values are read.
 //
 //   dart run tool/defines.dart                 # local: flutter run / native build against wrangler dev
-//   dart run tool/defines.dart --production    # release native build (needs SITE_ORIGIN)
+//   dart run tool/defines.dart --production    # release native build (needs SITE_ORIGIN, ABOUT_BASE, PRIVACY_URL, TERMS_URL)
 //   dart run tool/defines.dart --web [--production]   # Web build: always same origin (API_BASE "")
 //
 // Web builds are served by the Worker itself, on every host it answers (workers.dev, the Custom Domain), so
@@ -70,8 +70,22 @@ Map<String, String> defines({
   if (!web && origin.isEmpty) {
     throw StateError('SITE_ORIGIN is empty: set it in api/wrangler.jsonc (production) or api/.dev.vars (local) for native builds');
   }
+  // A store build must not ship with legal links that go nowhere. Web builds are not stopped here: CI builds the Web
+  // App without these, and a real deploy is stopped by `npm run deploy:check` (api/scripts/deploy-config.mjs).
+  if (production && !web) {
+    final missing = [
+      for (final k in const ['ABOUT_BASE', 'PRIVACY_URL', 'TERMS_URL'])
+        if ((vars[k] ?? '').trim().isEmpty) k,
+    ];
+    if (missing.isNotEmpty) {
+      throw StateError('${missing.join(', ')} empty: set in the "vars" of api/wrangler.jsonc before a release build');
+    }
+  }
+  final about = (vars['ABOUT_BASE'] ?? '').trim().replaceAll(RegExp(r'/+$'), '');
   return {
     'ENV': production ? 'production' : 'local',
+    // Left out when empty: an empty define would override Env's local default with ''.
+    if (about.isNotEmpty) 'ABOUT_BASE': about,
     'API_BASE': web ? '' : origin,
     'TURNSTILE_SITE_KEY': vars['TURNSTILE_SITE_KEY'] ?? '',
     'GOOGLE_CLIENT_ID': vars['GOOGLE_CLIENT_ID'] ?? '',

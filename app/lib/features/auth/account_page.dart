@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
+import '../../core/config/env.dart';
 import '../../core/l10n/locale.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
@@ -153,12 +154,13 @@ class _AccountMenu extends ConsumerWidget {
             ),
         ],
         const RuleDivider(height: 16),
-        URow(
-          key: const ValueKey('account-about'),
-          leading: const Icon(AppIcons.info),
-          title: Text(l10n.aboutUniCou),
-          onTap: () => openAbout(context, ref),
-        ),
+        if (Env.aboutBase.isNotEmpty)
+          URow(
+            key: const ValueKey('account-about'),
+            leading: const Icon(AppIcons.info),
+            title: Text(l10n.aboutUniCou),
+            onTap: () => openAbout(context, ref),
+          ),
         if (me.canCreateCourses)
           URow(
             key: const ValueKey('account-teacher-faq'),

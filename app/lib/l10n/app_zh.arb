@@ -4107,5 +4107,9 @@
   "dataDialogPack": "完整的服務清單與保存期限，請向學校的系統管理者索取資料審查包。",
   "dataDialogClose": "知道了",
   "err_courses_errNotSample": "這不是範例課程",
-  "err_courses_errSampleHasMembers": "範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」"
+  "err_courses_errSampleHasMembers": "範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」",
+  "legalHelp": "打不開文件？請寄信到 {email}。",
+  "@legalHelp": {"placeholders": {"email": {"type": "String"}}},
+  "legalHelpNoContact": "打不開文件？請向提供本站的學校或單位回報。",
+  "legalUnavailable": "這份文件目前無法開啟。"
 }

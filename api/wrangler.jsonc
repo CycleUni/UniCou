@@ -95,6 +95,10 @@
     // TERMS_VERSION in src/lib/policy.ts when either document changes materially (everyone accepts again).
     "PRIVACY_URL": "",
     "TERMS_URL": "",
+    // The help centre (UniCou-About) as the App links it, e.g. "https://cycleuni.com/about" (no trailing slash): its
+    // About page, and the documents when the two URLs above are empty. Only the Flutter build reads it.
+    // A real deploy needs SITE_ORIGIN, TURNSTILE_SITE_KEY and these three (npm run deploy:check).
+    "ABOUT_BASE": "",
   },
   "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou", "migrations_dir": "src/db/migrations" }],
   "kv_namespaces": [{ "binding": "UNICOU_KV" }],

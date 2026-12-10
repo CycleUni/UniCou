@@ -2402,5 +2402,9 @@
   "dataDialogPack": "For the full list of services and retention periods, ask your school's administrator for the review pack.",
   "dataDialogClose": "OK",
   "err_courses_errNotSample": "This is not a sample course",
-  "err_courses_errSampleHasMembers": "Others have joined this sample course; use Delete course in its settings instead"
+  "err_courses_errSampleHasMembers": "Others have joined this sample course; use Delete course in its settings instead",
+  "legalHelp": "Can't open a document? Write to {email}.",
+  "@legalHelp": {"placeholders": {"email": {"type": "String"}}},
+  "legalHelpNoContact": "Can't open a document? Tell the school or organisation that runs this site.",
+  "legalUnavailable": "This document can't be opened right now."
 }

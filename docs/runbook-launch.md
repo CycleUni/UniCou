@@ -5,8 +5,11 @@
 ## 1. 佔位值與資源（A-08）
 
 - [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值；有網域時在 `routes` 加 Custom Domain
-- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`），`vars` 仍有 `TODO_` 就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
+- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下一項的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
 - [ ] `api/wrangler.jsonc`：填 `SITE_ORIGIN`（原生 App 呼叫的網址：workers.dev 或 Custom Domain）
+- [ ] `api/wrangler.jsonc`：填 `PRIVACY_URL`、`TERMS_URL`（已發布的隱私權政策與服務條款）與 `ABOUT_BASE`（說明中心 UniCou-About 的網址，不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
+- [ ] `api/wrangler.jsonc`：填 `SUPPORT_EMAIL`（同意條款頁「打不開文件？」會顯示它）
+- [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
 
@@ -61,6 +64,14 @@ npx wrangler secret put SECRET_KEY
 - [ ] 第一位管理員：先以密碼／SSO 登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時最後一把刪不掉，但裝置遺失仍會鎖死
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `npx wrangler d1 execute UNICOU_DB --remote --command "DELETE FROM user_passkeys WHERE user_id = '<id>'"` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
 - [ ] 站台網域（Custom Domain）上線後：`wrangler.jsonc` 的 `workers_dev` 改 `false` 並重新部署，關閉 `*.workers.dev` 入口（它不經過 WAF／Edge 快取，且 passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊）
+
+### passkey 的 RP ID 策略
+
+passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有設定可改）。換網域後舊的 passkey 一律無法使用，沒有搬移方法。
+
+- 正式網域定案並設好 `routes` 之前，不要請教師或一般管理員註冊 passkey；只在需要時讓部署者本人註冊，並預期換網域時重來
+- 切換網域的順序：先把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 部署 → 加上 Custom Domain → 在新網域登入並重新註冊（至少兩把）→ 改回 `"1"` → 關閉 `workers_dev`
+- 程式沒有擋 workers.dev 上的註冊，也沒有在註冊時提示，靠這份清單執行
 
 ## 7. 監控與告警
 

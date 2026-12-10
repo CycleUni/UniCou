@@ -7800,6 +7800,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_courses_errSampleHasMembers => '範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」';
+
+  @override
+  String legalHelp(String email) {
+    return '打不開文件？請寄信到 $email。';
+  }
+
+  @override
+  String get legalHelpNoContact => '打不開文件？請向提供本站的學校或單位回報。';
+
+  @override
+  String get legalUnavailable => '這份文件目前無法開啟。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

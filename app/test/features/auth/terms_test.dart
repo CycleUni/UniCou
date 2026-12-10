@@ -134,9 +134,22 @@ void main() {
     expect(api.store.accessToken, isNotNull);
     expect(api.calls('POST', '/auth/logout'), isEmpty);
     expect(find.text('同意並繼續'), findsOneWidget);
+    // A document that will not open is not a dead end: the page says whom to tell.
+    expect(find.text('打不開文件？請向提供本站的學校或單位回報。'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('consent-terms')));
     await tester.tap(find.byKey(const ValueKey('consent-privacy')));
     expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
+  });
+
+  testWidgets('consent page: shows the support mailbox when the site has one', (tester) async {
+    final api = await signedInApi({}, me: _me());
+    await bootApp(
+      tester,
+      api,
+      location: '/courses',
+      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', supportEmail: 'help@example.edu'),
+    );
+    expect(find.text('打不開文件？請寄信到 help@example.edu。'), findsOneWidget);
   });
 
   testWidgets('agreeing on the consent page sends the version and goes on', (tester) async {

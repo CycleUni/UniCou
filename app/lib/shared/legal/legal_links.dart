@@ -8,7 +8,7 @@ import '../ui/ui.dart';
 import 'open_document_native.dart' if (dart.library.js_interop) 'open_document_web.dart' as platform;
 
 /// The two documents users accept: the URLs from `GET /config` when the server sets them, else the help centre's
-/// pages of the same name.
+/// pages of the same name (empty when the build has no help centre either).
 enum LegalDocument {
   privacy,
   terms;
@@ -27,8 +27,17 @@ enum LegalDocument {
   }
 }
 
-/// Opens a document: a new browser tab on the web, an in-app web view on iOS / Android. Overridden in tests.
-final openLegalDocumentProvider = Provider<void Function(BuildContext context, String url, String title)>((ref) => platform.openDocument);
+/// Opens a document: a new browser tab on the web, an in-app web view on iOS / Android; an empty [url] says the
+/// document cannot be opened. Overridden in tests.
+final openLegalDocumentProvider = Provider<void Function(BuildContext context, String url, String title)>(
+  (ref) => (context, url, title) {
+    if (url.isEmpty) {
+      showToast(context, AppLocalizations.of(context).legalUnavailable, key: const ValueKey('legal-unavailable'));
+      return;
+    }
+    platform.openDocument(context, url, title);
+  },
+);
 
 /// The line under the sign-in buttons (UniBooks' login page): "signing in means you agree to the Terms of Service and
 /// the Privacy Policy", each name a link. Signing in is the acceptance (the session records it).
@@ -82,9 +91,10 @@ class LegalNotice extends ConsumerWidget {
 /// A page of the help centre ([Env.aboutBase]), in the UI language: English pages live under `/en`, in the site's
 /// embed mode (no site navigation: the app page's title bar and back button do that) and the app's current
 /// appearance. It opens in an app page: a web view on iOS / Android, an iframe on the web.
-String helpCentreUrl(BuildContext context, String page) =>
-    '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/$page'
-    '?embed&theme=${Theme.of(context).brightness.name}';
+String helpCentreUrl(BuildContext context, String page) => Env.aboutBase.isEmpty
+    ? ''
+    : '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/$page'
+          '?embed&theme=${Theme.of(context).brightness.name}';
 
 /// The help centre's About page.
 String aboutUrl(BuildContext context) => helpCentreUrl(context, 'us');

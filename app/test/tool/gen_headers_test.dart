@@ -30,6 +30,7 @@ void main() {
   test('the help centre (ABOUT_BASE) may be framed: the App shows its pages in an iframe', () {
     expect(csp(const {'ABOUT_BASE': 'https://help.example/about'}), contains(' https://help.example;'));
     expect(csp(const {}), contains('frame-src https://challenges.cloudflare.com http://localhost:5173;'));
+    expect(csp(const {'ENV': 'production'}), contains('frame-src https://challenges.cloudflare.com;'));
   });
 
   test('GA and Clarity ids allow their tags and collectors', () {

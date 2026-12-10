@@ -7981,4 +7981,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_courses_errSampleHasMembers => 'Others have joined this sample course; use Delete course in its settings instead';
+
+  @override
+  String legalHelp(String email) {
+    return 'Can\'t open a document? Write to $email.';
+  }
+
+  @override
+  String get legalHelpNoContact => 'Can\'t open a document? Tell the school or organisation that runs this site.';
+
+  @override
+  String get legalUnavailable => 'This document can\'t be opened right now.';
 }
