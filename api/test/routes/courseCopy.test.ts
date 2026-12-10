@@ -169,7 +169,8 @@ describe('POST /courses/{cid}/copy', () => {
         .bind(id)
         .first<{ course_id: string; status: string; r2_key: string }>();
       expect(f).toMatchObject({ course_id: n, status: 'committed' });
-      expect(await env.UNICOU_R2_FILES.head(f?.r2_key ?? '')).not.toBeNull();
+      const bytes = new Uint8Array((await (await env.UNICOU_R2_FILES.get(f?.r2_key ?? ''))?.arrayBuffer()) ?? new ArrayBuffer(0));
+      expect([PNG, PDF]).toContainEqual(bytes);
       expect((await call('POST', `/uploads/${id}/download-url`, { headers: w.h })).status).toBe(200);
     }
   });

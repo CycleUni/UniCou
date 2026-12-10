@@ -93,7 +93,8 @@ export async function copyFileObjects(
       onCopied(p.src.id, null);
       continue;
     }
-    await env.UNICOU_R2_FILES.put(p.key, await obj.arrayBuffer(), { httpMetadata: { contentType: p.src.content_type } });
+    // Streamed: an assignment brief may be HOMEWORK_MAX_BYTES, too big to hold in a Worker's memory.
+    await env.UNICOU_R2_FILES.put(p.key, obj.body, { httpMetadata: { contentType: p.src.content_type } });
     onCopied(p.src.id, p.id);
   }
 }
