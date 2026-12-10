@@ -97,6 +97,14 @@ describe('joining by code with a student number', () => {
     const second = await createUser();
     expect((await join(second, code, { student_no: 'A1' })).status).toBe(201);
     expect(await memberRow(cid, second.id)).toEqual({ student_no: null });
+
+    // A number already on the profile (e.g. from school sign-in) is not replaced by what was typed.
+    const third = await createUser();
+    await run("UPDATE users SET default_student_no = 'KEEP1' WHERE id = ?", third.id);
+    expect((await join(third, code, { student_no: 'A1' })).status).toBe(201);
+    expect(await env.UNICOU_DB.prepare('SELECT default_student_no FROM users WHERE id = ?').bind(third.id).first()).toEqual({
+      default_student_no: 'KEEP1',
+    });
   });
 
   it('is required from the configured App version on; older Apps and teachers join without', async () => {

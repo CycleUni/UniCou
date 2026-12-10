@@ -1964,7 +1964,7 @@ sequenceDiagram
 
 ### 14.1 Email（已移除）
 
-> 2026-12：**目前不寄任何 Email**。`UNICOU_EMAIL_QUEUE`、寄信 consumer、Mailjet 轉接器、信件範本與 `EMAIL_*` 設定都已移除；自行註冊、驗證信、啟用連結、忘記／重設密碼端點一併移除。roster／TA 邀請改為 14 天到期的待啟用帳號，由 Google／Apple 登入認領（6.7）。以下為原設計，僅供日後恢復寄信時參考。（2026-12 核對：`api/src`、`wrangler.jsonc`、`api/test/queues` 已無寄信程式、設定或測試，本節以下全部是歷史紀錄；14.2 起仍有效。）
+> 2026-12：**目前不寄任何 Email**。`UNICOU_EMAIL_QUEUE`、寄信 consumer、Mailjet 轉接器、信件範本與 `EMAIL_*` 設定都已移除；自行註冊、驗證信、啟用連結、忘記／重設密碼端點一併移除。roster／TA 邀請改為有到期日的待啟用帳號（現為 90 天，22.36），由 Google／Apple 登入認領（6.7）。以下為原設計，僅供日後恢復寄信時參考。（2026-12 核對：`api/src`、`wrangler.jsonc`、`api/test/queues` 已無寄信程式、設定或測試，本節以下全部是歷史紀錄；14.2 起仍有效。）
 
 | 觸發 | 範本 | 功能 |
 |---|---|---|
@@ -2314,7 +2314,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 | 編號 | 項目 | 優先級 | 採用的預設值 | 設計落點 |
 |---|---|---|---|---|
-| D-13 | 預設密碼 | **P0（已採用）** | 不沿用預設密碼；~~寄一次性啟用連結~~ 2026-12 起不寄信：匯入／新增帳號為 14 天到期的邀請，以 Google／Apple 登入認領 | 6.7、`users.invite_expires_at` |
+| D-13 | 預設密碼 | **P0（已採用）** | 不沿用預設密碼；~~寄一次性啟用連結~~ 2026-12 起不寄信：匯入／新增帳號為 90 天到期、可續期的邀請（22.36），以 Google／Apple 登入認領 | 6.7、`users.invite_expires_at` |
 | D-03 | GPS 判定 | **已決定** | 教師座標為圓心；半徑預設 100 m，教師可逐張調整（50～500 m，建議值）；超出仍可簽到但標「疑似場外」，人工確認 | 10.12、`attendance_sessions.radius_m`、`ATT_GPS_RADIUS_*`、9.2 點名端點 |
 | D-12 | 學號與帳號 | **已決定** | email 為登入帳號；學號存於每門課的 `course_members.student_no`，加入課程時綁定 | 8.3 course_members |
 | D-05 | 匿名對教師可見 | **已決定** | 匿名作答者對任何人都不顯示：後端保留 user_id，但沒有任何 API、匯出或 WS 推送揭露；序列化層去識別 | 7 #37、10.7、12.2、15 |
@@ -3696,7 +3696,7 @@ App：
 
 - **加課帶學號**：`POST /courses/join {code, student_no?}`。未帶時用個人檔案的預設學號。相容舊版 App：只有 `JOIN_STUDENT_NO_MIN_APP_VERSION` 有設定、請求的 `X-UniCou-App` 版本不低於它、且帳號是學生時，缺學號才回 400（`fields.student_no = courses.validation.studentNoRequired`）；預設空字串＝不強制。
 - **命中未認領邀請**（同課程、學號相同不分大小寫、尚未到期）：409 `courses.errClaimInvitation`，不建立成員，只回 `email_domain`（不回信箱），並計入加課碼失敗限流，避免拿學號探名單。學生登出後以學校信箱登入即認領。
-- **學號已被已啟用成員使用**：照舊以空學號加入，輸入的學號存到個人預設學號，供下面比對。
+- **學號已被已啟用成員使用**：照舊以空學號加入；個人預設學號原本是空的才存入輸入值（不覆蓋已有的），供下面比對。
 - **疑似重複**（僅教職員的 `GET /courses/{cid}/members?role=student`）：每列 `duplicates: [{user_id, display_name, email, activated, reason}]`；`reason` 為 `student_no`（學號相同）或 `name`（同姓名且至少一方沒有學號）。比對全課程。
 - **合併**：一律由學生本人在 UniAuth 帳號中心進行，UniCou 不提供合併。`GET /config` 的 `account_center_url`（`ACCOUNT_CENTER_URL`，僅 `uniauth` 模式）供 App 連結。限制：兩帳號在同一門課（含已移出的紀錄）時合併會被拒絕。
 - **合併被拒**：UniCou 回覆 `ackMerge(ok:false)` 的原因寫入 `merge_refusals`（保留 90 天，成功合併即清除），名單每列 `merge_refused: {reason, at} | null`。UniAuth 自己擋下的（跨產品、逾時）UniCou 收不到。

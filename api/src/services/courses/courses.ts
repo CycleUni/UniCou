@@ -617,17 +617,16 @@ export async function joinByCode(
     }
   }
   const write = (no: string | null) => db.batch([upsertStudent(db, course.id, user.id, no, 'join_code'), bumpStatsRev(db, course.id)]);
-  let taken = false;
   try {
     await write(studentNo);
   } catch (e) {
     // Someone in the course already holds this student number: join without it; staff see a suspected duplicate.
     if (!isUniqueViolation(e, 'student_no')) throw e;
-    taken = true;
     await write(null);
   }
-  // Remember what was typed: for next time, and (when taken) so the roster can match the two.
-  if (input.studentNo !== undefined && (taken || (profile?.default_student_no ?? null) === null))
+  // Remember what was typed (never over a number the profile already has): for next time, and so the roster can match
+  // two members when the number was taken.
+  if (input.studentNo !== undefined && (profile?.default_student_no ?? null) === null)
     await db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id));
   await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(course.id)), notifyRosterChanged(env, course.id)]);
   return { course_id: course.id, already_member: false };
