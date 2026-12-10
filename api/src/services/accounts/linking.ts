@@ -296,6 +296,13 @@ export async function mergeData(
     // Close before moving: two pending rows for one user would break ux_teacher_apps_pending.
     ...closeApps,
     db.update(teacherApplications).set({ userId: me }).where(eq(teacherApplications.userId, other)),
+    // School sign-in details (SDD §22.42): this account's own win; an admin's "not a teacher" survives from either.
+    sql`INSERT INTO user_school_identities (user_id, uniauth_school_id, student_no, affiliation, verified_at, auto_teacher_blocked_at)
+      SELECT ${me}, uniauth_school_id, student_no, affiliation, verified_at, auto_teacher_blocked_at
+        FROM user_school_identities WHERE user_id = ${other}
+      ON CONFLICT (user_id) DO UPDATE SET
+        auto_teacher_blocked_at = COALESCE(auto_teacher_blocked_at, excluded.auto_teacher_blocked_at)`,
+    sql`DELETE FROM user_school_identities WHERE user_id = ${other}`,
     ...(becomesTeacher
       ? [
           db

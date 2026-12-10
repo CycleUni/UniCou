@@ -13,3 +13,9 @@ export const localAccountsOnly = (): MiddlewareHandler<AppEnv> => async (c, next
   if (uniauthEnabled(c.env)) throw new AppError('auth.errManagedByAccountCenter');
   await next();
 };
+
+/** The opposite: routes that only exist with AUTH_BACKEND=uniauth (404 otherwise). Goes after requireAuth. */
+export const sharedAccountsOnly = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  if (!uniauthEnabled(c.env)) throw new AppError('common.errNotFound');
+  await next();
+};

@@ -9,6 +9,9 @@
  * Trusted sources make a teacher without review and close the pending application (closePendingApplication):
  * school sign-in that calls the person staff, the school's roster sync, an admin setting the role. A ban /
  * deactivation, account deletion and account merging close it too. Every transition is audited.
+ *
+ * AUTH_BACKEND=uniauth (SDD §22.42): an application also records whether the address is the named school's (the
+ * reviewer sees it), and a school that tells staff from students by mail domain can have it approved on the spot.
  */
 import { and, desc, eq, exists, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
@@ -17,10 +20,14 @@ import type { Env } from '../../env';
 import { type Cursor, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { enqueueDeliveries } from '../notify/push';
 import { isUniqueViolation } from '../roster/members';
+import { isSchoolEmail, staffEmailApproves } from '../schools/staffRules';
+import { isAutoTeacherBlocked, setAutoTeacherBlocked } from './schoolIdentity';
+import { uniauthEnabled } from './uniauth';
 import { findUserById, parseNotifyPrefs, type GlobalRole } from './users';
 
 export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
@@ -139,6 +146,14 @@ export async function closePendingApplication(
   return res.meta.changes > 0;
 }
 
+/** The school's sign-in made this person a teacher: a pending application is approved, and they are told. */
+export async function approvedBySchoolSignIn(env: Env, userId: string): Promise<void> {
+  const id = await pendingIdOf(createDb(env.UNICOU_DB), userId);
+  if (id === null) return;
+  if (await closePendingApplication(env, userId, { outcome: 'approved', via: 'sso', actorId: null }))
+    await notifyResult(env, id, userId, 'approved');
+}
+
 /** Pending application ids of both accounts, read before a merge (services/accounts/linking.ts). */
 export async function pendingIdsForMerge(env: Env, me: string, other: string) {
   const db = createDb(env.UNICOU_DB);
@@ -159,10 +174,13 @@ export async function submitTeacherApplication(
   // Global TAs and admins are set by admins only.
   if (user.role !== 'student') throw new AppError('common.errForbidden');
   const db = createDb(env.UNICOU_DB);
+  let school: typeof schools.$inferSelect | undefined;
   if (input.school_id !== null) {
-    const [s] = await db.select({ id: schools.id }).from(schools).where(eq(schools.id, input.school_id)).limit(1);
-    if (!s) throw new AppError('common.errValidation', { extra: { fields: { school_id: 'schools.validation.unknown' } } });
+    [school] = await db.select().from(schools).where(eq(schools.id, input.school_id)).limit(1);
+    if (!school) throw new AppError('common.errValidation', { extra: { fields: { school_id: 'schools.validation.unknown' } } });
   }
+  const confirmed = uniauthEnabled(env) && user.email_verified_at !== null && school !== undefined;
+  const schoolEmail = confirmed && school !== undefined && isSchoolEmail(user.email, school);
   const id = uuidv7();
   const t = now();
   try {
@@ -174,6 +192,7 @@ export async function submitTeacherApplication(
         unitTitle: input.unit_title,
         note: input.note,
         status: 'pending',
+        schoolEmail,
         createdAt: t,
         updatedAt: t,
       }),
@@ -190,7 +209,36 @@ export async function submitTeacherApplication(
     if (isUniqueViolation(e)) throw new AppError('users.errTeacherApplicationPending');
     throw e;
   }
+  if (confirmed && school !== undefined && staffEmailApproves(user.email, school) && !(await isAutoTeacherBlocked(env, userId))) {
+    await approveByStaffEmail(env, id, userId, school.id, meta);
+    return teacherApplicationState(env, userId, 'teacher');
+  }
   return teacherApplicationState(env, userId, user.role);
+}
+
+/** The school's staff-domain rule approves [appId]: no reviewer, closed_via admin (the rule is an admin's), auto_rule says so. */
+async function approveByStaffEmail(env: Env, appId: string, userId: string, schoolId: string, meta: RequestMeta): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  await db.batch([
+    db
+      .update(teacherApplications)
+      .set({ status: 'approved', closedVia: 'admin', autoRule: 'staff_email', reviewedAt: t, updatedAt: t })
+      .where(and(eq(teacherApplications.id, appId), eq(teacherApplications.status, 'pending'))),
+    db
+      .update(users)
+      .set({ role: 'teacher', updatedAt: t })
+      .where(and(eq(users.id, userId), eq(users.role, 'student'), isNull(users.deletedAt))),
+    auditInsert(db, {
+      actorId: null,
+      action: 'teacher.auto_approve',
+      targetType: 'user',
+      targetId: userId,
+      details: { via: 'staff_email', school_id: schoolId, application_id: appId },
+      ...meta,
+    }),
+  ]);
+  await notifyResult(env, appId, userId, 'approved');
 }
 
 export async function withdrawTeacherApplication(env: Env, auth: { userId: string; role: GlobalRole }, meta: RequestMeta) {
@@ -229,6 +277,8 @@ function adminQuery(db: Database) {
       applicant_school_id: applicant.schoolId,
       applicant_school_name: applicantSchool.name,
       reviewer_name: reviewer.displayName,
+      school_email: teacherApplications.schoolEmail,
+      auto_rule: teacherApplications.autoRule,
     })
     .from(teacherApplications)
     .innerJoin(applicant, eq(applicant.id, teacherApplications.userId))
@@ -239,9 +289,17 @@ function adminQuery(db: Database) {
 
 type AdminAppRow = Awaited<ReturnType<ReturnType<typeof adminQuery>['limit']>>[number];
 
-function adminApplicationJson(r: AdminAppRow) {
+function adminApplicationJson(env: Env, r: AdminAppRow) {
   return {
     ...applicationJson(r),
+    // SDD §22.42, only with shared accounts: what helps the reviewer, and which applications have waited too long.
+    ...(uniauthEnabled(env)
+      ? {
+          school_email: r.school_email,
+          auto_rule: r.auto_rule,
+          overdue: r.status === 'pending' && now() - r.created_at > POLICY.TEACHER_REVIEW_SLA,
+        }
+      : {}),
     user: {
       id: r.user_id,
       email: r.applicant_email,
@@ -293,7 +351,12 @@ export async function listTeacherApplications(
     .where(and(...where))
     .orderBy(desc(teacherApplications.createdAt), desc(teacherApplications.id))
     .limit(q.limit + 1);
-  return toPage(rows, q.limit, (r) => r.created_at, adminApplicationJson);
+  return toPage(
+    rows,
+    q.limit,
+    (r) => r.created_at,
+    (r) => adminApplicationJson(env, r),
+  );
 }
 
 async function reviewable(db: Database, appId: string, confined: string | null): Promise<AdminAppRow> {
@@ -374,7 +437,8 @@ export async function approveTeacherApplication(
   await notifyResult(env, appId, row.user_id, 'approved');
   const [after] = await adminQuery(db).where(eq(teacherApplications.id, appId)).limit(1);
   if (!after) throw new AppError('common.errNotFound');
-  return { ...adminApplicationJson(after), promoted: promoted.meta.changes > 0 };
+  if (uniauthEnabled(env)) await setAutoTeacherBlocked(env, row.user_id, false);
+  return { ...adminApplicationJson(env, after), promoted: promoted.meta.changes > 0 };
 }
 
 /** Reject with a reason the applicant sees; they may submit a new application afterwards. */
@@ -401,8 +465,10 @@ export async function rejectTeacherApplication(
     details: { user_id: row.user_id, school_id: row.school_id },
     ...meta,
   });
+  // A reviewer's no outranks the automatic rules.
+  if (uniauthEnabled(env)) await setAutoTeacherBlocked(env, row.user_id, true);
   await notifyResult(env, appId, row.user_id, 'rejected');
   const [after] = await adminQuery(db).where(eq(teacherApplications.id, appId)).limit(1);
   if (!after) throw new AppError('common.errNotFound');
-  return adminApplicationJson(after);
+  return adminApplicationJson(env, after);
 }

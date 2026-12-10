@@ -32,6 +32,8 @@ import {
   putSchoolSsoBody,
   rosterSyncBody,
   updateSchoolBody,
+  linkSchoolBody,
+  teacherRulesBody,
 } from '../schemas/schools';
 import { assignCourseTeacher, getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
 import { adminAlertsExportQuery, adminAlertsQuery } from '../schemas/alerts';
@@ -44,7 +46,10 @@ import { engagement, retention, type StatsScope, timeseries } from '../services/
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
 import { approveTeacherApplication, listTeacherApplications, rejectTeacherApplication } from '../services/accounts/teacherApplications';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
-import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
+import { localAccountsOnly, sharedAccountsOnly } from '../middleware/localAccounts';
+import { linkSchool, syncSchoolRegistry } from '../services/schools/registry';
+import { createSchool, deleteSchool, getAdminSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
+import { setTeacherRules } from '../services/schools/staffRules';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
 import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
@@ -256,6 +261,44 @@ export const adminRoutes = new Hono<AppEnv>()
     validate('json', createSchoolBody),
     async (c) => c.json(await createSchool(c.env, getAuth(c).userId, c.req.valid('json').name, requestMeta(c)), 201),
   )
+  // SDD §22.42 (AUTH_BACKEND=uniauth): the shared school registry and who counts as staff. Platform admins only.
+  .post(
+    '/schools/registry-sync',
+    requirePlatformAdmin(),
+    sharedAccountsOnly(),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    noBody(),
+    async (c) => c.json(await syncSchoolRegistry(c.env, { full: true })),
+  )
+  .put(
+    '/schools/:schoolId/uniauth',
+    requirePlatformAdmin(),
+    sharedAccountsOnly(),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', linkSchoolBody),
+    async (c) => {
+      const { schoolId } = c.req.valid('param');
+      await linkSchool(c.env, getAuth(c).userId, schoolId, c.req.valid('json').uniauth_id, requestMeta(c));
+      return c.json(await getAdminSchool(c.env, schoolId));
+    },
+  )
+  .put(
+    '/schools/:schoolId/teacher-rules',
+    requirePlatformAdmin(),
+    sharedAccountsOnly(),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', teacherRulesBody),
+    async (c) => {
+      const { schoolId } = c.req.valid('param');
+      await setTeacherRules(c.env, getAuth(c).userId, schoolId, c.req.valid('json'), requestMeta(c));
+      return c.json(await getAdminSchool(c.env, schoolId));
+    },
+  )
   .patch(
     '/schools/:schoolId',
     requirePlatformAdmin(),
@@ -290,6 +333,8 @@ export const adminRoutes = new Hono<AppEnv>()
   .put(
     '/schools/:schoolId/sso',
     requirePlatformAdmin(),
+    // With shared accounts the school's provider is configured in UniAuth (SDD §22.42).
+    localAccountsOnly(),
     validate('param', params.schoolId),
     requireRecentSignIn(),
     platformRateLimit('admin-settings', '30/min'),

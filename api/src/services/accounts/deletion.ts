@@ -17,6 +17,7 @@ import {
   personalTimetableEntries,
   refreshTokens,
   teacherApplications,
+  userSchoolIdentities,
   userIdentities,
   users,
 } from '../../db';
@@ -61,6 +62,8 @@ export async function deleteAccount(
     db.delete(refreshTokens).where(eq(refreshTokens.userId, userId)),
     // Teacher applications (SDD §22.33): the free-text note is personal; the pending one is closed below.
     db.update(teacherApplications).set({ note: null }).where(eq(teacherApplications.userId, userId)),
+    // Student number and affiliation from a school sign-in (SDD §22.42).
+    db.delete(userSchoolIdentities).where(eq(userSchoolIdentities.userId, userId)),
     db
       .update(users)
       .set({

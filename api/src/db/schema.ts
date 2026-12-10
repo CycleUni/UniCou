@@ -363,9 +363,35 @@ export const schools = sqliteTable(
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     updatedBy: text('updated_by'),
+    /** The school in UniAuth's shared registry (SDD §22.42, migration 0122), e.g. TW-NTU; NULL = only UniCou knows it. */
+    uniauthId: text('uniauth_id'),
+    uniauthDomainsJson: text('uniauth_domains_json'),
+    uniauthStudentDomain: text('uniauth_student_domain'),
+    uniauthActive: integer('uniauth_active', { mode: 'boolean' }),
+    /** UniCou's own: affiliation values that mean staff (NULL = built-in list). */
+    staffAffiliationsJson: text('staff_affiliations_json'),
+    autoApproveStaffDomain: integer('auto_approve_staff_domain', { mode: 'boolean' }).notNull().default(false),
   },
-  (t) => [uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`)],
+  (t) => [
+    uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`),
+    uniqueIndex('ux_schools_uniauth')
+      .on(t.uniauthId)
+      .where(sql`${t.uniauthId} IS NOT NULL`),
+  ],
 );
+
+/** What the school's sign-in said about a person, via UniAuth (SDD §22.42, migration 0122). */
+export const userSchoolIdentities = sqliteTable('user_school_identities', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  uniauthSchoolId: text('uniauth_school_id'),
+  studentNo: text('student_no'),
+  affiliation: text('affiliation'),
+  verifiedAt: integer('verified_at'),
+  /** An admin rejected or demoted them: no automatic promotion to teacher any more. */
+  autoTeacherBlockedAt: integer('auto_teacher_blocked_at'),
+});
 
 /** Teacher applications (A-07, SDD §22.33, migration 0010): at most one pending row per user. */
 export const teacherApplications = sqliteTable(
@@ -386,6 +412,10 @@ export const teacherApplications = sqliteTable(
     reviewedBy: text('reviewed_by').references((): AnySQLiteColumn => users.id),
     reviewedAt: integer('reviewed_at'),
     closedVia: text('closed_via', { enum: ['self', 'admin', 'sso', 'roster', 'merge', 'ban', 'delete'] }),
+    /** SDD §22.42 (migration 0122): the address was on the school's mailbox domain when they applied. */
+    schoolEmail: integer('school_email', { mode: 'boolean' }).notNull().default(false),
+    /** The rule that approved it without a reviewer. */
+    autoRule: text('auto_rule', { enum: ['staff_email'] }),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },
@@ -441,6 +471,8 @@ export const ssoHandoffs = sqliteTable('sso_handoffs', {
     .references(() => users.id),
   bindingHash: text('binding_hash').notNull(),
   created: integer('created', { mode: 'boolean' }).notNull().default(false),
+  /** School sign-in through UniAuth (migration 0122): the token version the session will start with. */
+  authTokenVersion: integer('auth_token_version'),
   expiresAt: integer('expires_at').notNull(),
   consumedAt: integer('consumed_at'),
   createdAt: integer('created_at').notNull(),
