@@ -58,6 +58,8 @@ export function configDocument(env: Env) {
     exam_min_app_version: env.EXAM_MIN_APP_VERSION?.trim() || null,
     web_auth_mode: env.WEB_AUTH_MODE,
     /** Privacy Policy / Terms of Service: public URLs ("" = not linked) and the version users must accept. */
+    /** UniAuth's account centre ("" = not linked, or UniCou keeps its own accounts): merging duplicate accounts. */
+    account_center_url: env.AUTH_BACKEND === 'uniauth' ? (env.ACCOUNT_CENTER_URL?.trim() ?? '') : '',
     privacy_url: env.PRIVACY_URL?.trim() ?? '',
     terms_url: env.TERMS_URL?.trim() ?? '',
     terms_version: POLICY.TERMS_VERSION,

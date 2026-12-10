@@ -7,8 +7,8 @@
  *     that sign-in is refused (common.errConflict) until invitations are created through UniAuth's createInvite.
  *   - Bans stay here (is_banned / is_active on the mirror); UniAuth's own lock arrives as errAccountDisabled.
  */
-import { and, eq, isNull } from 'drizzle-orm';
-import { createDb, userConsents, users } from '../../db';
+import { and, eq, isNull, or } from 'drizzle-orm';
+import { createDb, mergeRefusals, userConsents, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -138,8 +138,16 @@ export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserI
           .onConflictDoNothing();
       }
       await mergeData(env, e.toUserId, e.fromUserId, {}, { checkProviders: false });
+      await createDb(env.UNICOU_DB)
+        .delete(mergeRefusals)
+        .where(or(eq(mergeRefusals.fromUserId, e.fromUserId), eq(mergeRefusals.toUserId, e.fromUserId)));
     } catch (err) {
       if (!(err instanceof AppError)) throw err;
+      // Kept for course staff (the roster shows why). Written before the ack, which may fail and redeliver.
+      await createDb(env.UNICOU_DB)
+        .insert(mergeRefusals)
+        .values({ requestId: e.requestId, fromUserId: e.fromUserId, toUserId: e.toUserId, reason: err.code, createdAt: now() })
+        .onConflictDoNothing();
       unwrapAuth(await env.UNICOU_AUTH.ackMerge({ requestId: e.requestId, ok: false, reason: err.code }));
       return;
     }

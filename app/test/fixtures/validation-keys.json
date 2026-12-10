@@ -84,6 +84,7 @@
     "courses.validation.meetingsTooMany",
     "courses.validation.periodsMeetingOutOfRange",
     "courses.validation.semesterTooLong",
+    "courses.validation.studentNoRequired",
     "courses.validation.titleRequired",
     "courses.validation.titleTooLong",
     "discuss.validation.bodyTooLong",

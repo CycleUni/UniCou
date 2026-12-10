@@ -60,6 +60,10 @@ export interface Env {
   FCM_PROJECT_ID: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */
   MIN_APP_VERSION: string;
+  /** SDD §22.37: from this App version on, joining by code requires a student number. Empty = never required. */
+  JOIN_STUDENT_NO_MIN_APP_VERSION?: string;
+  /** UniAuth's account centre (where a person links sign-ins and merges accounts); used only with AUTH_BACKEND=uniauth. */
+  ACCOUNT_CENTER_URL?: string;
   /** SDD §22.32.5: proctored / drawing / windowed exams need at least this App (`X-UniCou-App`). Empty = no check. */
   EXAM_MIN_APP_VERSION?: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */

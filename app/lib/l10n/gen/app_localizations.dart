@@ -410,6 +410,12 @@ abstract class AppLocalizations {
   /// **'加課碼錯誤或已停用'**
   String get err_courses_errJoinCodeInvalid;
 
+  /// No description provided for @err_courses_errClaimInvitation.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師已用你的學校信箱把你加進名單。請登出後，改用學校信箱登入認領，不需要輸入加課碼'**
+  String get err_courses_errClaimInvitation;
+
   /// No description provided for @err_roster_errInviteNotPending.
   ///
   /// In zh, this message translates to:
@@ -865,6 +871,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'加課碼為 6 碼英數字'**
   String get v_courses_validation_joinCodeFormat;
+
+  /// No description provided for @v_courses_validation_studentNoRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入學號'**
+  String get v_courses_validation_studentNoRequired;
 
   /// No description provided for @v_courses_validation_semesterTooLong.
   ///

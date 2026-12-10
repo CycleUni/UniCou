@@ -25,6 +25,7 @@ import { courseBadges, markDiscussionsSeen } from '../services/courses/badges';
 import { copyActivities } from '../services/courses/copy';
 import { copyCourse } from '../services/courses/copyCourse';
 import { requireIdempotencyKey } from '../middleware/idempotency';
+import { APP_HEADER } from '../services/exams/appVersion';
 import { pickQuestions, questionSources } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
 import {
@@ -65,7 +66,11 @@ export const courseRoutes = new Hono<AppEnv>()
 
   .post('/join', requireAuth(), platformRateLimit('join', '10/min'), validate('json', joinBody), async (c) => {
     const auth = getAuth(c);
-    const result = await joinByCode(c.env, { id: auth.userId, role: auth.role }, c.req.valid('json').code);
+    const body = c.req.valid('json');
+    const result = await joinByCode(c.env, { id: auth.userId, role: auth.role }, body.code, {
+      studentNo: body.student_no,
+      appHeader: c.req.header(APP_HEADER),
+    });
     return c.json(result, result.already_member ? 200 : 201);
   })
 

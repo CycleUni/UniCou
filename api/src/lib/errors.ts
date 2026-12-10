@@ -78,6 +78,8 @@ export const ERROR_CODES = {
   'auth.errSchoolHandoffInvalid': 401,
 
   'courses.errJoinCodeInvalid': 404,
+  /** Join by code: the student number belongs to an unclaimed roster invitation (`email_domain`); sign in with that address. */
+  'courses.errClaimInvitation': 409,
   /** SDD §22.13: no active account has this username. */
   'friends.errUserNotFound': 404,
   'friends.errSelf': 409,

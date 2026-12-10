@@ -16,6 +16,7 @@ import {
   exportJobs,
   guests,
   learningAlerts,
+  mergeRefusals,
   oneTimeTokens,
   queueDedupe,
   questionImportKeys,
@@ -65,6 +66,8 @@ export interface CleanupReport {
   courseCopies: number;
   /** Closed teacher applications past TEACHER_APPLICATION_RETENTION (SDD §22.33; pending ones are kept). */
   teacherApplications: number;
+  /** Refused account merges past MERGE_REFUSAL_RETENTION. */
+  mergeRefusals: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
@@ -236,6 +239,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       lt(sql`coalesce(${teacherApplications.reviewedAt}, ${teacherApplications.updatedAt})`, t - POLICY.TEACHER_APPLICATION_RETENTION),
     ),
   );
+  const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
   // Before the purge, so a course that just started teaching again keeps its invitations.
   const renewals = await safe('inviteRenewal', () => renewActiveCourseInvitations(env), { renewed: 0, backlog: false });
   if (renewals.backlog) backlog = true;
@@ -278,6 +282,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     questionImportKeys: importKeys,
     courseCopies: copies,
     teacherApplications: teacherApps,
+    mergeRefusals: refusals,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,

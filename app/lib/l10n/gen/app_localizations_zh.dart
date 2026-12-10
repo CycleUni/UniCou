@@ -169,6 +169,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => '加課碼錯誤或已停用';
 
   @override
+  String get err_courses_errClaimInvitation => '老師已用你的學校信箱把你加進名單。請登出後，改用學校信箱登入認領，不需要輸入加課碼';
+
+  @override
   String get err_roster_errInviteNotPending => '此成員沒有待認領的邀請，不需要續期';
 
   @override
@@ -395,6 +398,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_courses_validation_joinCodeFormat => '加課碼為 6 碼英數字';
+
+  @override
+  String get v_courses_validation_studentNoRequired => '請輸入學號';
 
   @override
   String get v_courses_validation_semesterTooLong => '學期最多 20 字';

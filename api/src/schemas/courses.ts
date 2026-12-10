@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { POLICY } from '../lib/policy';
-import { uuid } from './common';
+import { studentNo, uuid } from './common';
 import { periodTable } from './periods';
 
 const title = z.string().trim().min(1, 'courses.validation.titleRequired').max(100, 'courses.validation.titleTooLong');
@@ -36,6 +36,8 @@ export const joinBody = z.object({
     .trim()
     .transform((s) => s.toUpperCase())
     .pipe(z.string().regex(/^[A-Z0-9]{6}$/, 'courses.validation.joinCodeFormat')),
+  /** Omitted by older Apps (the profile's default number is used then). See JOIN_STUDENT_NO_MIN_APP_VERSION. */
+  student_no: studentNo.optional(),
 });
 
 const folderName = z.string().trim().min(1, 'folders.validation.nameRequired').max(50, 'folders.validation.nameTooLong');

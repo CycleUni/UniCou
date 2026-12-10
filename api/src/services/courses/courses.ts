@@ -8,6 +8,7 @@ import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
+import { appSemver, below } from '../exams/appVersion';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from '../roster/members';
@@ -543,10 +544,39 @@ export async function disableJoinCode(env: Env, cid: string, actorId: string, me
 }
 
 // ── join by code (S-CRS-01) ─────────────────────────────
+/**
+ * Whether this App must send a student number: JOIN_STUDENT_NO_MIN_APP_VERSION names the first App that asks for one;
+ * older ones (which have no such field) keep joining without. Empty = never required.
+ */
+function joinNeedsStudentNo(env: Env, appHeader: string | undefined): boolean {
+  const min = /^(\d+)\.(\d+)\.(\d+)$/.exec(env.JOIN_STUDENT_NO_MIN_APP_VERSION?.trim() ?? '');
+  const app = appSemver(appHeader);
+  return min !== null && app !== null && !below(app, min.slice(1).map(Number));
+}
+
+/**
+ * A roster invitation for this student number that nobody has claimed (SDD §22.37). Joining beside it would make the
+ * same person twice, so the student is sent to claim it by signing in with the invited address. Only that address's
+ * domain is returned: the join code and a guessed number must not reveal anyone's e-mail.
+ */
+async function unclaimedInvitation(env: Env, courseId: string, userId: string, studentNo: string): Promise<{ emailDomain: string } | null> {
+  const row = await env.UNICOU_DB.prepare(
+    `SELECT u.email FROM course_members m JOIN users u ON u.id = m.user_id
+      WHERE m.course_id = ? AND m.status = 'active' AND m.course_role = 'student' AND m.user_id != ?
+        AND UPPER(m.student_no) = UPPER(?) AND u.activated_at IS NULL AND u.deleted_at IS NULL
+        AND (u.invite_expires_at IS NULL OR u.invite_expires_at > ?)
+      LIMIT 1`,
+  )
+    .bind(courseId, userId, studentNo, now())
+    .first<{ email: string }>();
+  return row === null ? null : { emailDomain: row.email.slice(row.email.lastIndexOf('@') + 1) };
+}
+
 export async function joinByCode(
   env: Env,
   user: { id: string; role: string },
   code: string,
+  input: { studentNo?: string | undefined; appHeader?: string | undefined } = {},
 ): Promise<{ course_id: string; already_member: boolean }> {
   // Students and teachers may join as students (a teacher can also take someone else's course);
   // global ta accounts may not use the student side (C-AUTH-03), and admins are not students either.
@@ -574,15 +604,31 @@ export async function joinByCode(
   if ((await activeStudentCount(env, course.id)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
 
   const [profile] = await db.select({ default_student_no: users.defaultStudentNo }).from(users).where(eq(users.id, user.id)).limit(1);
-  const write = (studentNo: string | null) =>
-    db.batch([upsertStudent(db, course.id, user.id, studentNo, 'join_code'), bumpStatsRev(db, course.id)]);
+  const studentNo = input.studentNo ?? profile?.default_student_no ?? null;
+  // A teacher taking a course need not have a student number.
+  if (studentNo === null && user.role === 'student' && joinNeedsStudentNo(env, input.appHeader))
+    throw new AppError('common.errValidation', { extra: { fields: { student_no: 'courses.validation.studentNoRequired' } } });
+  if (studentNo !== null) {
+    const invited = await unclaimedInvitation(env, course.id, user.id, studentNo);
+    if (invited !== null) {
+      // Counts towards the same limit as wrong codes: the answer tells whether a number is on the roster.
+      await guard.fail();
+      throw new AppError('courses.errClaimInvitation', { extra: { email_domain: invited.emailDomain } });
+    }
+  }
+  const write = (no: string | null) => db.batch([upsertStudent(db, course.id, user.id, no, 'join_code'), bumpStatsRev(db, course.id)]);
+  let taken = false;
   try {
-    await write(profile?.default_student_no ?? null);
+    await write(studentNo);
   } catch (e) {
-    // Someone in the course already holds this student number: join without it; staff can fix it later.
+    // Someone in the course already holds this student number: join without it; staff see a suspected duplicate.
     if (!isUniqueViolation(e, 'student_no')) throw e;
+    taken = true;
     await write(null);
   }
+  // Remember what was typed: for next time, and (when taken) so the roster can match the two.
+  if (input.studentNo !== undefined && (taken || (profile?.default_student_no ?? null) === null))
+    await db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id));
   await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(course.id)), notifyRosterChanged(env, course.id)]);
   return { course_id: course.id, already_member: false };
 }

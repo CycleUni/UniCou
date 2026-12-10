@@ -1153,6 +1153,23 @@ export const courseCopies = sqliteTable(
   (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_course_copies_created').on(t.createdAt)],
 );
 
+/** Account merges refused here (migration 0115, SDD §22.37). */
+export const mergeRefusals = sqliteTable(
+  'merge_refusals',
+  {
+    requestId: text('request_id').primaryKey(),
+    fromUserId: text('from_user_id').notNull(),
+    toUserId: text('to_user_id').notNull(),
+    reason: text('reason').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('ix_merge_refusals_from').on(t.fromUserId),
+    index('ix_merge_refusals_to').on(t.toUserId),
+    index('ix_merge_refusals_created').on(t.createdAt),
+  ],
+);
+
 export const calendarFeeds = sqliteTable(
   'calendar_feeds',
   {

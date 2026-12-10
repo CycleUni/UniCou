@@ -314,6 +314,10 @@
       "status": 409
     },
     {
+      "code": "courses.errClaimInvitation",
+      "status": 409
+    },
+    {
       "code": "courses.errCrossSchool",
       "status": 403
     },

@@ -169,6 +169,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => 'The join code is wrong or disabled';
 
   @override
+  String get err_courses_errClaimInvitation =>
+      'Your teacher already added you with your school e-mail address. Sign out, then sign in with that address to claim your place; no join code is needed';
+
+  @override
   String get err_roster_errInviteNotPending => 'This member has no invitation waiting to be claimed, so there is nothing to renew';
 
   @override
@@ -395,6 +399,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_courses_validation_joinCodeFormat => 'Join codes are 6 letters or digits';
+
+  @override
+  String get v_courses_validation_studentNoRequired => 'Enter your student number';
 
   @override
   String get v_courses_validation_semesterTooLong => 'Semesters can be at most 20 characters';

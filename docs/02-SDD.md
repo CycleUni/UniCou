@@ -3689,3 +3689,16 @@ App：
 - **可見性**：`GET /courses/{cid}/members` 每列 `invite_expires_at`（已認領為 null），外層 `invites: {pending, expiring_soon, earliest_expires_at, warning_days: 14}`（全課程，不受分頁影響）。到期提醒：UniCou 沒有站內通知匣，`GET /courses/{cid}/badges` 對教職員回 `invites_expiring`（上限 100，學生為 null）。
 
 **測試**：`api/test/routes/invites.test.ts`、授權矩陣。
+
+### 22.37 加課碼與重複身分（migration 0115）
+
+學生用個人信箱自行加課，名單上又有以學校信箱建立的待啟用邀請時，同一人會有兩個帳號。以下 `local`、`uniauth` 兩種模式都適用（合併連結除外）。
+
+- **加課帶學號**：`POST /courses/join {code, student_no?}`。未帶時用個人檔案的預設學號。相容舊版 App：只有 `JOIN_STUDENT_NO_MIN_APP_VERSION` 有設定、請求的 `X-UniCou-App` 版本不低於它、且帳號是學生時，缺學號才回 400（`fields.student_no = courses.validation.studentNoRequired`）；預設空字串＝不強制。
+- **命中未認領邀請**（同課程、學號相同不分大小寫、尚未到期）：409 `courses.errClaimInvitation`，不建立成員，只回 `email_domain`（不回信箱），並計入加課碼失敗限流，避免拿學號探名單。學生登出後以學校信箱登入即認領。
+- **學號已被已啟用成員使用**：照舊以空學號加入，輸入的學號存到個人預設學號，供下面比對。
+- **疑似重複**（僅教職員的 `GET /courses/{cid}/members?role=student`）：每列 `duplicates: [{user_id, display_name, email, activated, reason}]`；`reason` 為 `student_no`（學號相同）或 `name`（同姓名且至少一方沒有學號）。比對全課程。
+- **合併**：一律由學生本人在 UniAuth 帳號中心進行，UniCou 不提供合併。`GET /config` 的 `account_center_url`（`ACCOUNT_CENTER_URL`，僅 `uniauth` 模式）供 App 連結。限制：兩帳號在同一門課（含已移出的紀錄）時合併會被拒絕。
+- **合併被拒**：UniCou 回覆 `ackMerge(ok:false)` 的原因寫入 `merge_refusals`（保留 90 天，成功合併即清除），名單每列 `merge_refused: {reason, at} | null`。UniAuth 自己擋下的（跨產品、逾時）UniCou 收不到。
+
+**測試**：`api/test/routes/duplicates.test.ts`。

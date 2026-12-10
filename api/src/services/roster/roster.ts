@@ -27,6 +27,7 @@ import { courseNs, userCoursesNs } from '../courses/courses';
 import { notifyRosterChanged } from '../live/liveClient';
 import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { type InviteSummary, inviteSummary } from './invites';
+import { type Duplicate, type MergeRefusal, mergeRefusals, suspectedDuplicates } from './duplicates';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from './members';
 
 // ── list (T-ROS-03) ─────────────────────────────────────
@@ -62,7 +63,7 @@ export async function listMembers(
   env: Env,
   cid: string,
   q: { role: 'student' | 'staff'; cursor?: Cursor | undefined; limit: number },
-): Promise<Page<ReturnType<typeof toMemberJson>> & { invites: InviteSummary }> {
+): Promise<Page<MemberJson> & { invites: InviteSummary }> {
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   const isStudent = q.role === 'student';
   const key = isStudent ? courseMembers.seatNo : courseMembers.createdAt;
@@ -92,11 +93,28 @@ export async function listMembers(
     )
     .orderBy(key, courseMembers.userId)
     .limit(q.limit + 1);
+  const page = toPage(results, q.limit, (r) => (isStudent ? (r.seat_no ?? 0) : r.created_at), toMemberJson);
+  const [duplicates, refusals, invites] = await Promise.all([
+    // Matched across the whole course, so a twin on another page still shows.
+    isStudent ? suspectedDuplicates(env, cid) : new Map<string, Duplicate[]>(),
+    mergeRefusals(
+      env,
+      page.results.map((m) => m.user_id),
+    ),
+    inviteSummary(env, cid),
+  ]);
   return {
-    ...toPage(results, q.limit, (r) => (isStudent ? (r.seat_no ?? 0) : r.created_at), toMemberJson),
-    invites: await inviteSummary(env, cid),
+    ...page,
+    results: page.results.map((m) => ({
+      ...m,
+      duplicates: duplicates.get(m.user_id) ?? [],
+      merge_refused: refusals.get(m.user_id) ?? null,
+    })),
+    invites,
   };
 }
+
+type MemberJson = ReturnType<typeof toMemberJson> & { duplicates: Duplicate[]; merge_refused: MergeRefusal | null };
 
 // ── shared account creation ─────────────────────────────
 /** An id per import row: UniAuth's for a new account when it is on (a few at a time), else a new one. */
