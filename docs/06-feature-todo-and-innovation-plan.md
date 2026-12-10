@@ -48,6 +48,7 @@
   - [x] 投影畫面測試指定 1280×720
   - [x] 修正 runbook §6 的敘述
   - [x] CI 六個項目全部通過
+- 注意：`feat/uniauth-integration` 的基底早於 `ba2ebed` 與同批依賴升級（Vitest 5、ESLint 10 等），合併後要重跑全部測試。
 - 留給 P0-8：切換 UniAuth 後，UniCou admin 的第二道驗證由誰負責。
 
 ### P0-1 Zuvio 搬家匯入工具
@@ -138,13 +139,12 @@
 ### P0-8 完成 UniAuth 切換
 
 - 狀態：待辦（分支已完成核心接線，差合併、部署與周邊接線）
-- 更新：`d170cf4` 已讓登入與 `POST /me/terms` 透過 UniAuth 記錄條款同意；`consent.changed` 事件仍未處理。
 - 現況證據：UniCou 分支 `feat/uniauth-integration`（`fd18083`）已完成 service binding、登入／rebind 走 UniAuth、邀請取 id、事件消費與合併搬移；`AUTH_BACKEND` 預設仍為 `local`，main 尚未合併。UniAuth 本體 133 個測試全過（2026-12-10 本機驗證）。以下為切換完成前仍缺的項目（查證自 UniAuth docs/02-rpc-api.md §11、§13 與分支程式碼）：
 - 要做：
   - [ ] 分支合併至 main；部署順序固定 UniAuth 先、UniCou 後；正式環境 `AUTH_BACKEND=uniauth` 前先在 staging 以真實 UniAuth 跑完整登入／邀請認領／合併流程
   - [ ] UniAuth 正式設定：secrets（`SECRET_KEY`、`TURNSTILE_SECRET`、`MAILJET_API_KEY`、`MAILJET_SECRET_KEY`）、vars（`GOOGLE_CLIENT_IDS`、`APPLE_CLIENT_IDS`、`APPLE_SERVICES_ID`、`TURNSTILE_SITE_KEY`）、`clients` 表 UniCou 的 `redirect_uris` 與 audiences、Workers Route `cycleuni.com/account/*`、`cycleuni.com` 的 SPF／DKIM／DMARC（Mailjet）
   - [ ] refresh 時呼叫 `checkSession`：分支目前未呼叫，UniAuth 端改密碼／鎖定只靠事件傳播；依設計在 refresh 輪替時檢查，並決定 fail-open 期限（`CHECK_GRACE` 預設 6 小時待確認），UniAuth 故障時不把全站登出
-  - [ ] 條款同意分層落地：發布 UniCou 產品條款與隱私政策版本（與 P0-6 的 `PRIVACY_URL`／`TERMS_URL` 一併），首次進入 UniCou 時檢查 `unicou` 文件同意；`consent.changed` 事件目前未消費，需處理版本更新後的重新同意
+  - [ ] 條款同意分層落地：接線已完成（分支 `d170cf4`：登入交換的 `consentsRequired` 為空時同步本地同意紀錄；`POST /me/terms` 在 uniauth 模式先向 UniAuth `acceptConsents` 再寫本地）。剩餘：UniAuth 正式環境發布 `unicou` 文件版本（與 P0-6 的 `PRIVACY_URL`／`TERMS_URL` 一併）、App 首次進入提示流程實機驗證、`consent.changed` 事件消費（版本更新後重新同意）
   - [ ] UniCou admin 第二道驗證歸屬決策：分支仍用本地 passkey middleware（`secondFactor.ts`），與 UniAuth 的 `passkey_required` 並存。決定 admin 第二道改認 UniAuth passkey（登入交換的 amr／第二步結果）或保留本地 passkey 僅供 admin，並讓 `ADMIN_PASSKEY_REQUIRED` 的語意只剩一處
   - [ ] App 帳號中心接線：個人資料、密碼、登入方式、裝置、刪除帳號改導向 UniAuth 託管帳號中心（deep link），或補 RPC；目前 Flutter App 未隨分支修改
   - [ ] UniAuth 管理後台畫面缺席的應對：學校 SSO 設定、使用者鎖定、學校匯入目前只有 API；2 月遷移期至少備好操作腳本或最小管理頁，避免臨場手改資料庫
