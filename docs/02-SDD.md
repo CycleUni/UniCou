@@ -4087,3 +4087,13 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 同一個瀏覽器的兩個分頁共用 device id，第二個即時連線會取代第一個（既有規則），所以遙控器要在另一台裝置上開。
 
 **測試**：`api/test/routes/projector.test.ts`、授權矩陣；App `test/features/live/projector_remote_test.dart`。
+
+#### 22.51.2 QR 帶入代碼（只改 App）
+
+- **加課**：投影的 QR 是 `<site>/courses/join?code=<加課碼>`，加入頁填好代碼，學生仍要自己按「加入」（學生還要填學號）。未登入時走 `login?from=`，代碼保留。
+- **簽到**：需要點名碼的簽到單，QR 是 `…/attendance/check-in?sheet=<id>&code=<目前點名碼>&exp=<伺服器毫秒>`，碼一換 QR 就換。掃描後自動簽到。
+- **防代簽規則不變**：伺服器沒有任何改動，同一個 6 位碼、同樣只收目前與前一個 30 秒時段（§10.11）、同樣的錯碼次數限制、裝置與 GPS 標記。所以一張 QR 截圖和一張數字的照片價值相同，最多約 60 秒後失效。`exp` 只讓 App 知道不要送出過期的碼（否則白白算一次錯誤），過期時請學生重掃或手動輸入；改 `exp` 沒有用。
+- **限制**：在那 60 秒內把畫面即時傳給遠方同學，仍然簽得到，和現在把數字傳出去一樣。要擋這種情況得用 GPS 模式。
+- 原生 app link 不做（需要正式網域）；掃描開的是網頁版。
+
+**測試**：App `test/features/attendance/check_in_test.dart`、`console_test.dart`、`test/features/courses/join_course_test.dart`、`test/shared/projector/projector_qr_test.dart`。

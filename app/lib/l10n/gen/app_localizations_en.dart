@@ -6972,10 +6972,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectorHintLandscape => 'Rotate to landscape for more room';
 
   @override
-  String get projectorScanToJoin => 'Scan the QR code to open the join page';
+  String get projectorScanToJoin => 'Scan to join; the code is filled in for you';
 
   @override
-  String get projectorScanToCheckIn => 'Scan the QR code to open the check-in page';
+  String get projectorScanToCheckIn => 'Scan the QR code to check in';
 
   @override
   String get projectorQrCheckInLabel => 'QR code for the check-in page';
@@ -8111,4 +8111,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteHeldHint => 'It appears here when the teacher opens it';
+
+  @override
+  String get qrCodeExpired => 'The code in that QR has expired. Scan again, or type the code on the screen now.';
 }

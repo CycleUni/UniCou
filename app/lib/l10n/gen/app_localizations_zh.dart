@@ -6817,10 +6817,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get projectorHintLandscape => '橫向擺放可顯示更多內容';
 
   @override
-  String get projectorScanToJoin => '掃描 QR code 開啟加入課程頁';
+  String get projectorScanToJoin => '掃描 QR code 加入課程，加課碼會自動填好';
 
   @override
-  String get projectorScanToCheckIn => '掃描 QR code 開啟簽到頁';
+  String get projectorScanToCheckIn => '掃描 QR code 直接簽到';
 
   @override
   String get projectorQrCheckInLabel => '簽到頁面的 QR code';
@@ -7924,6 +7924,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteHeldHint => '老師開放作答後，題目會出現在這裡';
+
+  @override
+  String get qrCodeExpired => 'QR code 裡的簽到碼已過期，請重新掃描，或輸入畫面上現在的代碼。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -115,7 +115,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.courses,
                 builder: (_, _) => const CourseListPage(),
                 routes: [
-                  GoRoute(path: 'join', builder: (_, _) => const JoinCoursePage()),
+                  GoRoute(
+                    path: 'join',
+                    builder: (_, state) => JoinCoursePage(initialCode: state.uri.queryParameters['code']),
+                  ),
                   // Before :cid so `archived` is never read as a course id.
                   GoRoute(path: 'archived', builder: (_, _) => const ArchivedCoursesPage()),
                   // :cid lives on the parent so each branch's default route is parameter-free (go_router rule).
@@ -440,6 +443,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         builder: (_, state) => CheckInRoutePage(
                                           courseId: state.pathParameters['cid']!,
                                           autoSheetId: state.uri.queryParameters['sheet'],
+                                          linkCode: state.uri.queryParameters['code'],
+                                          linkExpiresAt: int.tryParse(state.uri.queryParameters['exp'] ?? ''),
                                         ),
                                       ),
                                       GoRoute(

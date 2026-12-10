@@ -12683,13 +12683,13 @@ abstract class AppLocalizations {
   /// No description provided for @projectorScanToJoin.
   ///
   /// In zh, this message translates to:
-  /// **'掃描 QR code 開啟加入課程頁'**
+  /// **'掃描 QR code 加入課程，加課碼會自動填好'**
   String get projectorScanToJoin;
 
   /// No description provided for @projectorScanToCheckIn.
   ///
   /// In zh, this message translates to:
-  /// **'掃描 QR code 開啟簽到頁'**
+  /// **'掃描 QR code 直接簽到'**
   String get projectorScanToCheckIn;
 
   /// No description provided for @projectorQrCheckInLabel.
@@ -14617,6 +14617,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'老師開放作答後，題目會出現在這裡'**
   String get remoteHeldHint;
+
+  /// No description provided for @qrCodeExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'QR code 裡的簽到碼已過期，請重新掃描，或輸入畫面上現在的代碼。'**
+  String get qrCodeExpired;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

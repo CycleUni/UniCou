@@ -3584,8 +3584,8 @@
   "projectorHintFullscreen": "F 全螢幕",
   "projectorHintExit": "Esc 退出",
   "projectorHintLandscape": "橫向擺放可顯示更多內容",
-  "projectorScanToJoin": "掃描 QR code 開啟加入課程頁",
-  "projectorScanToCheckIn": "掃描 QR code 開啟簽到頁",
+  "projectorScanToJoin": "掃描 QR code 加入課程，加課碼會自動填好",
+  "projectorScanToCheckIn": "掃描 QR code 直接簽到",
   "projectorQrCheckInLabel": "簽到頁面的 QR code",
   "projectorQrJoinLabel": "加入課程頁面的 QR code，加課碼 {code}",
   "@projectorQrJoinLabel": {
@@ -4174,5 +4174,6 @@
   "remoteNothing": "還沒有可以出的題目。先到「題庫」新增，或在主控台出快速題。",
   "remoteConsoleOnly": "測驗與互評請在主控台操作。",
   "remoteHeldTitle": "下一題準備好了",
-  "remoteHeldHint": "老師開放作答後，題目會出現在這裡"
+  "remoteHeldHint": "老師開放作答後，題目會出現在這裡",
+  "qrCodeExpired": "QR code 裡的簽到碼已過期，請重新掃描，或輸入畫面上現在的代碼。"
 }

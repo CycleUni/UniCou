@@ -2118,8 +2118,8 @@
   "projectorHintFullscreen": "F full screen",
   "projectorHintExit": "Esc exit",
   "projectorHintLandscape": "Rotate to landscape for more room",
-  "projectorScanToJoin": "Scan the QR code to open the join page",
-  "projectorScanToCheckIn": "Scan the QR code to open the check-in page",
+  "projectorScanToJoin": "Scan to join; the code is filled in for you",
+  "projectorScanToCheckIn": "Scan the QR code to check in",
   "projectorQrCheckInLabel": "QR code for the check-in page",
   "projectorQrJoinLabel": "QR code for the join page, join code {code}",
   "courseCopyTitle": "Copy this course to a new term",
@@ -2441,5 +2441,6 @@
   "remoteNothing": "Nothing to play yet. Add questions, or start a quick one from the console.",
   "remoteConsoleOnly": "Run exams and peer reviews from the console.",
   "remoteHeldTitle": "The next question is ready",
-  "remoteHeldHint": "It appears here when the teacher opens it"
+  "remoteHeldHint": "It appears here when the teacher opens it",
+  "qrCodeExpired": "The code in that QR has expired. Scan again, or type the code on the screen now."
 }

@@ -49,8 +49,12 @@ const _codeInvalid = 'attendance.errCodeInvalid';
 
 /// S-ATT-01/02: the open sheet, location (GPS mode), the code (when required), and the result.
 class CheckInPage extends ConsumerWidget {
-  const CheckInPage({super.key, required this.courseId, this.autoSheetId});
+  const CheckInPage({super.key, required this.courseId, this.autoSheetId, this.linkCode, this.linkExpiresAt});
   final String courseId;
+
+  /// The code carried by the projector's QR for [autoSheetId], and when the server stops taking it (SDD §22.51.2).
+  final String? linkCode;
+  final int? linkExpiresAt;
 
   /// Opened from a one-tap entry for this sheet: a sheet that needs no code checks in straight away.
   final String? autoSheetId;
@@ -101,6 +105,8 @@ class CheckInPage extends ConsumerWidget {
                           sheet: sheet,
                           offsetMs: live.offsetMs,
                           autoSubmit: autoSheetId == sheet.id,
+                          linkCode: autoSheetId == sheet.id ? linkCode : null,
+                          linkExpiresAt: linkExpiresAt,
                         ),
                 ),
                 if (sheet != null)
@@ -119,9 +125,11 @@ class CheckInPage extends ConsumerWidget {
 
 /// The check-in page as its own screen, for one-tap entry from Home (above the course shell).
 class CheckInRoutePage extends StatelessWidget {
-  const CheckInRoutePage({super.key, required this.courseId, this.autoSheetId});
+  const CheckInRoutePage({super.key, required this.courseId, this.autoSheetId, this.linkCode, this.linkExpiresAt});
   final String courseId;
   final String? autoSheetId;
+  final String? linkCode;
+  final int? linkExpiresAt;
 
   @override
   Widget build(BuildContext context) {
@@ -130,13 +138,23 @@ class CheckInRoutePage extends StatelessWidget {
       topBar: UTopBar(backgroundColor: card),
       documentTitle: AppLocalizations.of(context).attCheckIn,
       backgroundColor: card,
-      body: CheckInPage(courseId: courseId, autoSheetId: autoSheetId),
+      body: CheckInPage(courseId: courseId, autoSheetId: autoSheetId, linkCode: linkCode, linkExpiresAt: linkExpiresAt),
     );
   }
 }
 
 class _CheckInCard extends ConsumerStatefulWidget {
-  const _CheckInCard({super.key, required this.courseId, required this.sheet, required this.offsetMs, this.autoSubmit = false});
+  const _CheckInCard({
+    super.key,
+    required this.courseId,
+    required this.sheet,
+    required this.offsetMs,
+    this.autoSubmit = false,
+    this.linkCode,
+    this.linkExpiresAt,
+  });
+  final String? linkCode;
+  final int? linkExpiresAt;
   final String courseId;
   final LiveAttendance sheet;
   final int offsetMs;
@@ -155,6 +173,9 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   bool _busy = false;
   bool _locating = false;
 
+  /// The QR's code was already too old when the page opened (a slow load or sign-in): say so, type the new one.
+  bool _linkExpired = false;
+
   /// One key (and the position it was sent with) per check-in attempt, reused on every retry so a resend
   /// can never record twice or mismatch its body hash.
   String? _key;
@@ -164,12 +185,21 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   void initState() {
     super.initState();
     final s = widget.sheet;
-    // One tap from Home: nothing to type, so that tap was the check-in.
-    if (widget.autoSubmit && !s.codeRequired && s.isOpen && !(s.mine?.checkedIn ?? false)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && (ref.read(onlineProvider).value ?? true)) _submit();
-      });
+    // One tap from Home, or one scan of the projector's QR: nothing to type, so that was the check-in.
+    if (!widget.autoSubmit || !s.isOpen || (s.mine?.checkedIn ?? false)) return;
+    if (s.codeRequired) {
+      final code = widget.linkCode;
+      if (code == null || !RegExp('^\\d{$_digits}\$').hasMatch(code)) return;
+      // An expired code is not sent: it would only count against the student's failed tries.
+      if (DateTime.now().millisecondsSinceEpoch + widget.offsetMs >= (widget.linkExpiresAt ?? 0)) {
+        _linkExpired = true;
+        return;
+      }
+      _code.text = code;
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && (ref.read(onlineProvider).value ?? true)) _submit();
+    });
   }
 
   @override
@@ -336,6 +366,15 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                 _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
                 const SizedBox(height: 20),
                 if (s.codeRequired) ...[
+                  if (_linkExpired)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        l10n.qrCodeExpired,
+                        key: const ValueKey('qr-code-expired'),
+                        style: TextStyle(color: c.onCautionContainer),
+                      ),
+                    ),
                   // The field carries the label for screen readers.
                   ExcludeSemantics(
                     child: Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),

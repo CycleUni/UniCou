@@ -24,6 +24,20 @@ void main() {
     expect(currentPath(c), '/courses/c1/live');
   });
 
+  testWidgets('the QR link fills the code in; joining is still the student\'s tap', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(detail: courseDetail(role: 'student')),
+      'POST /courses/join': (o) async => json({'course_id': 'c1', 'already_member': false}, 201),
+    }, me: meJson(role: 'student'));
+    final c = await bootApp(tester, api, location: '/courses/join?code=abc123');
+    expect(find.text('ABC123'), findsOneWidget);
+    expect(api.calls('POST', '/courses/join'), isEmpty);
+    await tester.tap(find.widgetWithText(UButton, '加入'));
+    await pumpFrames(tester);
+    expect(bodyOf(api.calls('POST', '/courses/join').single), {'code': 'ABC123'});
+    expect(currentPath(c), '/courses/c1/live');
+  });
+
   testWidgets('wrong code shows the translated error', (tester) async {
     final api = await signedInApi({
       'POST /courses/join': (o) async => FakeResponse.error(404, 'courses.errJoinCodeInvalid'),
