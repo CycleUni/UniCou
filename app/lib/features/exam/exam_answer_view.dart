@@ -35,6 +35,8 @@ import '../outbox/outbox.dart';
 import '../outbox/outbox_notices.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
 import '../question_types/update_needed.dart';
 import '../seb/exam_protection.dart';
 import 'exam_draft_store.dart';
@@ -77,12 +79,14 @@ class _Input {
     note.text = a.note ?? '';
     fileId = a.fileId;
     point = a.point;
+    if (a.number case final n?) text.text = formatNumber(n);
     other = a.isOther;
     otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
     if (item.isHotspot) return Answer(point: point);
+    if (item.isNumeric) return Answer(number: parseNumber(text.text));
     if (item.isImage) {
       final n = note.text.trim();
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
@@ -94,6 +98,9 @@ class _Input {
 
   bool touched(ActivityItem item) => item.isHotspot
       ? point != null
+      : item.isNumeric
+      // Something that is not a number yet is not an answer.
+      ? parseNumber(text.text) != null
       : item.isImage
       ? fileId != null
       : (item.type == 'text'
@@ -547,6 +554,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           const SizedBox(height: 12),
           if (item.isUnsupported)
             const UpdateNeeded()
+          else if (item.isNumeric)
+            NumericAnswer(
+              fieldKey: ValueKey(_k(index, 'exam-number')),
+              controller: input.text,
+              enabled: canEdit && !_busy,
+              expected: showResult ? item.expected : null,
+              onChanged: () => _changed(() {}),
+            )
           else if (item.isHotspot && item.mediaFileId != null) ...[
             if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
             HotspotImage(

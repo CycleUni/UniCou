@@ -3,6 +3,7 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
+import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
 import { assertItemTypes } from '../exams/itemTypeSupport';
 import { hasSpecKey, specFields, storedType, type ItemType } from '../../durable-objects/live/policies/questionTypes';
 import { itemType } from '../../db/itemType';
@@ -297,13 +298,45 @@ export function examSettingsOfRow(r: ActivityRow): ExamSettings | null {
   return r.kind === 'exam' ? examSettingsOf(r.settings_json) : null;
 }
 
+/**
+ * What of a newer type's definition a viewer gets. Staff: all of it. Students: hotspot regions with the other keys;
+ * of a numeric item never the ranges or the formula — their own prompt, and their own answer once keys show.
+ */
+function specView(i: ItemRow, view: 'staff' | 'student', showCorrect: boolean, seed: string | null) {
+  const spec = specFields(i.type, i.spec_json);
+  if (view === 'staff') return spec;
+  if (i.type !== 'numeric') return showCorrect ? spec : {};
+  if (spec.numeric === undefined || seed === null) return { pending_values: true as const };
+  const values = drawValues(spec.numeric, itemSeed(seed, i.id));
+  return {
+    prompt: fillPrompt(i.prompt, spec.numeric, values),
+    ...(showCorrect ? { expected: expectedAnswer(spec.numeric, values) } : {}),
+  };
+}
+
 /** Staff see everything; students never see correct answers before `revealed`, nor while it is still open (S-LIVE, T-LIVE-07). */
 export function toActivityJson(
   a: FullActivity,
   view: 'staff' | 'student',
-  extra: { myGroup?: MyGroup | null; peerGroup?: Awaited<ReturnType<typeof myPeerGroup>>; answered?: boolean } = {},
+  extra: {
+    myGroup?: MyGroup | null;
+    peerGroup?: Awaited<ReturnType<typeof myPeerGroup>>;
+    answered?: boolean;
+    /** The student reading: a numeric item shows their values. */
+    userId?: string;
+  } = {},
 ) {
   const r = a.row;
+  // Who answers: the student, or in a group activity their group (none = no values yet).
+  const respondent =
+    extra.userId === undefined
+      ? null
+      : r.answer_mode === 'group'
+        ? extra.myGroup
+          ? `g:${extra.myGroup.group_id}`
+          : null
+        : `u:${extra.userId}`;
+  const seed = respondent === null ? null : valueSeed(r.id, r.run_no, respondent);
   // Still open: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
   const showCorrect = view === 'staff' || (r.revealed === 1 && (r.status !== 'open' || extra.answered === true));
   const settings = examSettingsOfRow(r);
@@ -356,8 +389,8 @@ export function toActivityJson(
       require_image: i.type === 'image' || i.require_image === 1,
       allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
-      // P1-5: the regions are the answer key.
-      ...(showCorrect ? specFields(i.type, i.spec_json) : {}),
+      // P1-5 / P1-6: the definition holds the answer key.
+      ...specView(i, view, showCorrect, seed),
       ...(exam !== null
         ? // S-EXAM-02: the explanation file is visible to students only after reveal.
           // T-EXAM-07: a text item's key follows the same rule as choice keys.
@@ -500,10 +533,10 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
  * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
  */
 export function readinessErrors(
-  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other' | 'media_file_id' | 'hotspot'> & {
+  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other' | 'media_file_id' | 'hotspot' | 'numeric'> & {
     points?: number | null | undefined;
   })[],
-  opts: { promptOptional?: boolean; exam?: boolean } = {},
+  opts: { promptOptional?: boolean; exam?: boolean; anonymous?: boolean } = {},
 ): Record<string, string> | null {
   const fields: Record<string, string> = {};
   items.forEach((it, i) => {
@@ -513,6 +546,12 @@ export function readinessErrors(
       fields[`items.${i}.points`] = 'exam.validation.pointsRequired';
     if (opts.exam === true && (it.type === 'single' || it.type === 'multi') && !it.options.some((o) => o.is_correct))
       fields[`items.${i}.options`] = 'exam.validation.keyRequired';
+    if (it.type === 'numeric') {
+      if (it.numeric == null) fields[`items.${i}.numeric`] = 'activities.validation.numericRequired';
+      // The values in an answer would tell whose it is.
+      else if (opts.anonymous === true) fields[`items.${i}.type`] = 'activities.validation.numericNotAnonymous';
+      return;
+    }
     if (it.type === 'hotspot') {
       if (!it.media_file_id) fields[`items.${i}.media_file_id`] = 'activities.validation.hotspotImageRequired';
       if (opts.exam === true && !hasSpecKey(it)) fields[`items.${i}.hotspot`] = 'exam.validation.hotspotKeyRequired';
@@ -646,7 +685,11 @@ export async function createActivity(
   if (input.kind === 'peer' && input.peer === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.settingsRequired' } } });
   if (input.status === 'ready') {
-    const errs = readinessErrors(input.items, { promptOptional: input.kind === 'quick', exam: input.kind === 'exam' });
+    const errs = readinessErrors(input.items, {
+      promptOptional: input.kind === 'quick',
+      exam: input.kind === 'exam',
+      anonymous: input.anonymous,
+    });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   await assertFolder(env, courseId, input.folder_id);
@@ -861,19 +904,24 @@ export async function getActivityFor(
       );
       const answered = !mine.gone && mine.view === 'mine' && mine.answers.length > 0;
       if (a.row.answer_mode === 'group')
-        return toActivityJson(a, 'student', { answered, myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
-      return toActivityJson(a, 'student', { answered });
+        return toActivityJson(a, 'student', {
+          userId: view.userId,
+          answered,
+          myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId),
+        });
+      return toActivityJson(a, 'student', { userId: view.userId, answered });
     }
     // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
     // T-EXAM-02 / S-EXAM-01: the student's own order; opening an open exam starts the paper.
-    if (a.row.kind === 'exam' && view.userId !== undefined) return examStudentView(env, a, toActivityJson(a, 'student'), view.userId);
+    if (a.row.kind === 'exam' && view.userId !== undefined)
+      return examStudentView(env, a, toActivityJson(a, 'student', { userId: view.userId }), view.userId);
     if (a.row.answer_mode === 'group' && view.userId !== undefined)
-      return toActivityJson(a, 'student', { myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
+      return toActivityJson(a, 'student', { userId: view.userId, myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
     // M5-B07: a peer reviewer sees their snapshotted group and teammates (whom to rate in intra mode).
     if (a.row.kind === 'peer' && view.userId !== undefined)
       return toActivityJson(a, 'student', { peerGroup: await myPeerGroup(env, id, a.row.run_no, view.userId) });
   }
-  return toActivityJson(a, view.staff ? 'staff' : 'student');
+  return toActivityJson(a, view.staff ? 'staff' : 'student', view.userId === undefined ? {} : { userId: view.userId });
 }
 
 // ── edit (T-QST-06) ─────────────────────────────────────
@@ -925,7 +973,11 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   const status = input.status ?? (r.status === 'draft' || r.status === 'ready' ? r.status : undefined);
   const items = input.items;
   if (editable && status === 'ready') {
-    const errs = readinessErrors(items ?? itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
+    const errs = readinessErrors(items ?? itemsAsInput(a), {
+      promptOptional: r.kind === 'quick',
+      exam: r.kind === 'exam',
+      anonymous: input.anonymous ?? r.anonymous === 1,
+    });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   const settingsJson =

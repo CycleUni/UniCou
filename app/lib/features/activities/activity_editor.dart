@@ -22,6 +22,7 @@ import '../exam/question_picker.dart';
 import '../peer/peer_editor.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_editor.dart';
+import '../question_types/numeric_editor.dart';
 import '../seb/seb_settings_button.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
@@ -64,6 +65,7 @@ class _ItemEdit {
       correctText = TextEditingController(text: item?.textKeyAnswers.join('\n') ?? ''),
       drawGroup = item?.drawGroup,
       hotspot = item?.hotspot ?? const HotspotSpec(),
+      numeric = NumericDraft(item?.numeric),
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
           : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId, o.misconception)],
@@ -95,6 +97,9 @@ class _ItemEdit {
   /// P1-5: the correct regions of a hotspot item.
   HotspotSpec hotspot;
 
+  /// P1-6: variables, formula and tolerance of a numeric item.
+  final NumericDraft numeric;
+
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
 
@@ -103,6 +108,7 @@ class _ItemEdit {
     explanationFileId: exam ? explanationFileId : null,
     drawGroup: exam ? drawGroup : null,
     hotspot: type == 'hotspot' ? hotspot : null,
+    numeric: type == 'numeric' ? numeric.toJson() : null,
     correctText: exam && type == 'text' && !requireImage ? correctText.text : null,
     type: type,
     prompt: prompt.text,
@@ -125,6 +131,7 @@ class _ItemEdit {
   );
 
   void dispose() {
+    numeric.dispose();
     prompt.dispose();
     points.dispose();
     correctText.dispose();
@@ -137,7 +144,7 @@ class _ItemEdit {
 /// Item types the editor offers (T-QST-02～04, T-QST-08).
 const _itemTypeRows = [
   ['single', 'multi', 'text', 'image'],
-  ['hotspot'],
+  ['hotspot', 'numeric'],
 ];
 
 /// Most items in a set (POLICY.ITEMS_PER_ACTIVITY_MAX).
@@ -594,6 +601,19 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               enabled: editable,
               error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.hotspot'),
               onChanged: (s) => setState(() => item.hotspot = s),
+            ),
+          ),
+        if (item.type == 'numeric')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: NumericEditor(
+              key: ValueKey(_k(index, 'numeric-editor')),
+              courseId: widget.courseId,
+              draft: item.numeric,
+              prompt: item.prompt,
+              enabled: editable,
+              error: numericError(l10n, _error, 'items.$index.numeric') ?? ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.type'),
+              onChanged: () => setState(() {}),
             ),
           ),
         if (item.type == 'image')

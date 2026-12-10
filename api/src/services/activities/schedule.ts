@@ -32,7 +32,11 @@ export async function scheduleActivity(
   if (input.open_at <= t) throw new AppError('common.errValidation', { extra: { fields: { open_at: 'live.validation.openAtPast' } } });
   if (closeAt !== null && (closeAt <= input.open_at || closeAt - input.open_at > POLICY.LIVE_DURATION_MAX))
     throw new AppError('common.errValidation', { extra: { fields: { close_at: 'live.validation.closeAtRange' } } });
-  const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
+  const errs = readinessErrors(itemsAsInput(a), {
+    promptOptional: r.kind === 'quick',
+    exam: r.kind === 'exam',
+    anonymous: r.anonymous === 1,
+  });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   const res = await createDb(env.UNICOU_DB)
     .update(activities)

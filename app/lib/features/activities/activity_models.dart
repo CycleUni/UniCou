@@ -59,6 +59,9 @@ class ActivityItem {
     this.correctText,
     this.drawGroup,
     this.hotspot,
+    this.numeric,
+    this.expected,
+    this.pendingValues = false,
   });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
@@ -75,6 +78,9 @@ class ActivityItem {
     correctText: j['correct_text'] as String?,
     drawGroup: j['draw_group'] as String?,
     hotspot: HotspotSpec.fromJson(j['hotspot']),
+    numeric: j['numeric'] as Map<String, dynamic>?,
+    expected: _doubleOrNull(j['expected']),
+    pendingValues: j['pending_values'] == true,
   );
 
   final String? id;
@@ -110,6 +116,16 @@ class ActivityItem {
 
   bool get isHotspot => type == 'hotspot';
 
+  /// P1-6: the definition of a numeric item (staff only).
+  final Map<String, dynamic>? numeric;
+
+  /// P1-6: the right answer for my own values (students, once the key shows).
+  final double? expected;
+
+  /// P1-6: the prompt is still the template; my version comes from `GET /activities/{aid}`.
+  final bool pendingValues;
+  bool get isNumeric => type == 'numeric';
+
   /// A type added after this App was built.
   bool get isUnsupported => !knownItemTypes.contains(type);
 
@@ -142,6 +158,7 @@ class ActivityItem {
     if (type == 'text' && !requireImage && textKeyAnswers.isNotEmpty) 'correct_text': textKeyAnswers.join('\n'),
     'draw_group': ?drawGroup,
     if (isHotspot) 'hotspot': ?hotspot?.toJson(),
+    if (isNumeric) 'numeric': ?numeric,
   };
 }
 
@@ -538,7 +555,17 @@ class ActivityStats {
 /// `{options: [...]}`, `{text: "..."}`, an image `{file_id, note?}` (S-LIVE-07) or "Other" `{other}` (T-QST-13;
 /// read back as `{options: [], other}`).
 class Answer {
-  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl, this.other, this.point});
+  const Answer({
+    this.options = const [],
+    this.text,
+    this.fileId,
+    this.note,
+    this.fileUrl,
+    this.other,
+    this.point,
+    this.number,
+    this.vars = const {},
+  });
 
   factory Answer.fromJson(Object? v) {
     final j = _map(v);
@@ -549,6 +576,8 @@ class Answer {
       note: j['note'] as String?,
       fileUrl: j['file_url'] as String?,
       other: j['other'] as String?,
+      number: _doubleOrNull(j['number']),
+      vars: j['vars'] is Map ? Map<String, num>.from(j['vars'] as Map) : const {},
       point: switch (j['point']) {
         {'x': final num x, 'y': final num y} => (x: x.toDouble(), y: y.toDouble()),
         _ => null,
@@ -573,7 +602,12 @@ class Answer {
   /// P1-5: where on the picture.
   final TapPoint? point;
 
+  /// P1-6: the number answered, and the values it was marked with (output only).
+  final double? number;
+  final Map<String, num> vars;
+
   Map<String, Object> toJson() {
+    if (number != null) return {'number': number!};
     if (point != null) {
       return {
         'point': {'x': point!.x, 'y': point!.y},

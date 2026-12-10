@@ -8227,6 +8227,93 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get itemTypeNeedsUpdate => '這一題是新的題型，請更新 App（網頁版重新整理）後再作答。';
+
+  @override
+  String get actTypeNumeric => '數值';
+
+  @override
+  String get numericYourAnswer => '你的答案（數字）';
+
+  @override
+  String get numericNotNumber => '請輸入數字';
+
+  @override
+  String numericExpected(String value) {
+    return '正確答案：$value';
+  }
+
+  @override
+  String numericEditorHint(String example) {
+    return '在題目裡寫 $example 代入變數，每位學生拿到不同的數值。';
+  }
+
+  @override
+  String get numericName => '變數';
+
+  @override
+  String get numericMin => '最小';
+
+  @override
+  String get numericMax => '最大';
+
+  @override
+  String get numericStep => '間隔';
+
+  @override
+  String get numericDecimals => '小數位';
+
+  @override
+  String get numericAddVariable => '新增變數';
+
+  @override
+  String get numericRemoveVariable => '移除變數';
+
+  @override
+  String get numericFormula => '答案公式';
+
+  @override
+  String numericFormulaHint(String functions) {
+    return '可用：$functions';
+  }
+
+  @override
+  String get numericTolerance => '容許誤差';
+
+  @override
+  String get numericAbsolute => '絕對值';
+
+  @override
+  String get numericPercent => '百分比';
+
+  @override
+  String get numericPreview => '預覽三組數值';
+
+  @override
+  String get v_activities_validation_numericVariable => '變數設定不正確：名稱需以英文字母開頭且不重複，範圍與間隔要合理';
+
+  @override
+  String get v_activities_validation_numericTooManyVariables => '變數最多 8 個';
+
+  @override
+  String get v_activities_validation_numericFormula => '公式無法解讀，請檢查括號、函式與變數名稱';
+
+  @override
+  String get v_activities_validation_numericTolerance => '容許誤差需為 0 以上的數字';
+
+  @override
+  String get v_activities_validation_numericNotFinite => '有些數值組合會讓公式算不出結果（例如除以零或負數開根號）';
+
+  @override
+  String get v_activities_validation_numericType => '只有數值題可以設定公式';
+
+  @override
+  String get v_activities_validation_numericPlaceholder => '題目裡有沒定義的變數';
+
+  @override
+  String get v_activities_validation_numericRequired => '請設定答案公式';
+
+  @override
+  String get v_activities_validation_numericNotAnonymous => '數值題不能匿名（每個人的數值不同，會認出是誰）';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

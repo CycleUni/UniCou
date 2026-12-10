@@ -3,6 +3,7 @@
  * Reopening a closed run hydrates D1 rows back into the DO with their ids and revs, so unchanged
  * answers flush as no-ops and keep their manual grades; changed answers carry a higher rev and clear them.
  */
+import type { NumericSpec } from '../policies/numeric';
 import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
@@ -69,6 +70,7 @@ export interface ActivityConfig {
     type: ItemType;
     /** P1-5 (SDD §22.53.2): correct regions — the key, so students get it only with the key. */
     hotspot?: HotspotSpec;
+    numeric?: NumericSpec;
     prompt: string;
     max_chars: number;
     /** T-QST-08 (implied by type `image`). */

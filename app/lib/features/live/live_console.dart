@@ -33,6 +33,8 @@ import '../exam/exam_windows.dart';
 import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
 import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
@@ -966,7 +968,7 @@ class _QuestionPanel extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         MathText(
-          it.prompt,
+          it.isNumeric ? templateText(it.prompt) : it.prompt,
           textKey: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
           style: theme.textTheme.titleMedium,
         ),
@@ -1036,6 +1038,13 @@ class _ChartPanel extends StatelessWidget {
             regions: showCorrect ? it.hotspot?.regions ?? const [] : const [],
           ),
         ],
+      );
+    }
+    if (it.isNumeric) {
+      return NumericResult(
+        countKey: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+        stats: s,
+        showCorrect: showCorrect,
       );
     }
     if (!it.isChoice) {

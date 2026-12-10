@@ -340,6 +340,13 @@ export const ROUTES: Row[] = [
   // activities (M3)
   { method: 'GET', path: '/api/v1/courses/:cid/activities', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/activities', expect: staff, body: () => ({ items: [{ type: 'text', prompt: 'Why?' }] }) },
+  // parametric question preview (P1-6, SDD §22.53.3)
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/numeric-preview',
+    expect: staff,
+    body: () => ({ numeric: { variables: [], formula: '1', tolerance: { mode: 'abs', value: 0 } } }),
+  },
   // question import (T-QST-14, SDD §22.27)
   { method: 'GET', path: '/api/v1/courses/:cid/question-imports/template', expect: staff },
   {

@@ -5,7 +5,7 @@ import { POLICY } from '../lib/policy';
 import { CONFIDENCE_LEVELS } from '../durable-objects/live/units/learning';
 import { uuid } from './common';
 import { peerSettingsInput, type PeerSettingsInput } from './peer';
-import { hotspotInput, pointAnswer } from './questionTypes';
+import { hotspotInput, numberAnswer, numericInput, unknownPlaceholder, pointAnswer } from './questionTypes';
 
 /** T-EXAM-13: a draw group key (stored on items, copied as is). */
 export const DRAW_KEY_RE = /^[a-z0-9_-]{1,16}$/;
@@ -69,7 +69,9 @@ export const IMAGE_ITEM_TYPES = ['text', 'image'] as const;
 export const itemInput = z
   .object({
     // `image` = image answer item (always requires an image); `text` + require_image is the same answer shape.
-    type: z.enum(['single', 'multi', 'text', 'image', 'hotspot'], 'activities.validation.itemType'),
+    type: z.enum(['single', 'multi', 'text', 'image', 'hotspot', 'numeric'], 'activities.validation.itemType'),
+    /** P1-6 (SDD §22.53.3): variables, answer formula and tolerance of a `numeric` item. */
+    numeric: numericInput.nullable().optional(),
     /** P1-5 (SDD §22.53.2): the correct regions of a `hotspot` item (its image is `media_file_id`). */
     hotspot: hotspotInput.nullable().optional(),
     prompt: z.string().max(POLICY.PROMPT_MAX_CHARS, 'activities.validation.promptTooLong').default(''),
@@ -109,7 +111,11 @@ export const itemInput = z
       ctx.addIssue({ code: 'custom', path: ['require_image'], message: 'activities.validation.requireImageType' });
     if (it.hotspot != null && it.type !== 'hotspot')
       ctx.addIssue({ code: 'custom', path: ['hotspot'], message: 'activities.validation.hotspotType' });
-    if (it.type === 'hotspot' && it.options.length > 0)
+    if (it.numeric != null && it.type !== 'numeric')
+      ctx.addIssue({ code: 'custom', path: ['numeric'], message: 'activities.validation.numericType' });
+    if (it.numeric != null && unknownPlaceholder(it.prompt, it.numeric))
+      ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'activities.validation.numericPlaceholder' });
+    if ((it.type === 'hotspot' || it.type === 'numeric') && it.options.length > 0)
       ctx.addIssue({ code: 'custom', path: ['options'], message: 'activities.validation.textHasNoOptions' });
     if (it.allow_other && it.type !== 'single')
       ctx.addIssue({ code: 'custom', path: ['allow_other'], message: 'activities.validation.allowOtherType' });
@@ -323,6 +329,7 @@ export const answerBody = z.object({
       z.strictObject({ other: z.string().max(POLICY.OTHER_TEXT_MAX_CHARS * 4) }),
       // P1-5: where the student tapped on the image.
       pointAnswer,
+      numberAnswer,
     ],
     'live.validation.answerShape',
   ),

@@ -33,6 +33,7 @@ import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
+import { valueSeed } from './policies/numeric';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
@@ -444,6 +445,7 @@ export interface Snapshot {
 }
 
 interface PublicItem {
+  pending_values?: true;
   id: string;
   type: string;
   prompt: string;
@@ -489,6 +491,8 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
     ...(withCorrect && i.hotspot !== undefined ? { hotspot: i.hotspot } : {}),
+    // P1-6: one message goes to everybody, so the prompt is the template; each student reads their own over REST.
+    ...(i.type === 'numeric' ? { pending_values: true as const } : {}),
     options: i.options.map((o) => ({
       id: o.id,
       label: o.label,
@@ -1283,6 +1287,7 @@ export class CourseLive extends DurableObject<Env> {
       effectiveEndAt: u.effective_end_at,
       closeReason: u.close_reason,
       config: c,
+      seed: valueSeed(u.unit_id, u.run_no, rk),
       itemId: input.itemId,
       answer: input.answer,
       alreadyAnswered: existing !== null && !revoting,
@@ -1463,6 +1468,7 @@ export class CourseLive extends DurableObject<Env> {
         effectiveEndAt: u.effective_end_at,
         closeReason: u.close_reason,
         config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
         itemId: a.itemId,
         answer: a.answer,
         alreadyAnswered: sub !== null,
@@ -1715,6 +1721,7 @@ export class CourseLive extends DurableObject<Env> {
         effectiveEndAt: null,
         closeReason: null,
         config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
         itemId: a.itemId,
         answer: a.answer,
         alreadyAnswered: false,

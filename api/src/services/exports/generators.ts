@@ -241,7 +241,14 @@ export function answerCell(answerJson: string, labels: ReadonlyMap<string, strin
     note?: string;
     other?: string;
     point?: { x: number; y: number };
+    number?: number;
+    vars?: Record<string, number>;
   };
+  // P1-6: the answer with the values that student was given.
+  if (a.number !== undefined) {
+    const vars = Object.entries(a.vars ?? {}).map(([k, v]) => `${k}=${v}`);
+    return vars.length === 0 ? String(a.number) : `${a.number}（${vars.join('、')}）`;
+  }
   // P1-5: where on the image, in percent from the left and the top.
   if (a.point !== undefined) return `[圖上位置] 左 ${Math.round(a.point.x * 100)}%、上 ${Math.round(a.point.y * 100)}%`;
   if (a.file_id !== undefined) return `[圖片]${a.note ? ` ${a.note}` : ''}`; // image answer (T-QST-08): the file itself is viewed in the app

@@ -186,7 +186,11 @@ export async function openActivity(
       };
   }
   if (r.status !== 'ready' && r.status !== 'closed' && r.status !== 'open') throw new AppError('live.errNotOpenable');
-  const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
+  const errs = readinessErrors(itemsAsInput(a), {
+    promptOptional: r.kind === 'quick',
+    exam: r.kind === 'exam',
+    anonymous: r.anonymous === 1,
+  });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   const groups = r.answer_mode === 'group' || r.kind === 'peer' ? await groupsForPlay(env, a) : [];
   // A group activity without any (non-empty) group could never be answered.

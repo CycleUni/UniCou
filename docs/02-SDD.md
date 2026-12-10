@@ -4197,9 +4197,20 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **統計**：`stats.items[].points = [[x, y], …]`，依座標排序、不含作答者；學生看到的時機與選項票數相同。投影在公布前不畫落點也不畫區域。
 - **其他路徑**：複製（單題、整門課、跨課挑題）帶 `ext_type`／`spec_json`；題目健檢視為有正解的題目；成績匯出寫成「[圖上位置] 左 x%、上 y%」；公開試玩不支援；CSV 匯入不支援，列錯誤 `qimport.validation.typeNeedsEditor`。
 
+#### 22.53.3 參數化數值題（P1-6；沿用 migration 0132）
+
+- **題目**：`items[].type = 'numeric'`，題幹用 `{{a}}` 代入變數；`items[].numeric = {variables:[{name, min, max, step, decimals}], formula, tolerance:{mode:'abs'|'rel', value}}`。變數最多 8 個，名稱英文字母開頭、不可與函式或常數同名；每個變數最多 100,000 種取值。儲存同熱點題（`ext_type` / `spec_json`）。
+- **公式**：伺服器自寫的解析器（不使用 eval）：`+ - * / ^`、括號、`pi`、`e`、`sqrt abs ln log exp sin cos tan asin acos atan round floor ceil min max`；最長 200 字、有巢狀深度上限。存檔時任一組數值算不出有限結果就拒絕（`activities.validation.numericNotFinite`）：組合數 5,000 以內全部檢查，超過則檢查兩端極值與 300 組抽樣；抽樣漏掉的情況在作答時一律判錯。
+- **誤差**：`abs` 為 |作答 − 正解| ≤ value；`rel` 為 ≤ value × |正解|（0.01 = 1%），正解為 0 時等同要求剛好 0。正解取 12 位有效數字。
+- **每人的數值**：由 `活動 id : run_no : 作答者（u:使用者 或 g:小組）: 題目 id : 變數名` 的雜湊決定，不需另存即可重現；重新開放（新 run）會換一組。題目開始後內容鎖定，所以不會中途改變。
+- **稽核與重算**：接受作答時把當時的數值寫進 `answer_json = {number, vars}`；判分只看這份紀錄與題目公式，任何時候重算結果相同。學生送出的 `vars` 會被拒絕。
+- **學生端看得到什麼**：只有代入自己數值的題幹（`GET /activities/{aid}`，沿用 SEB 與考卷的所有限制）；公布後多一個 `expected`（自己這組的正解）。變數範圍、公式、容許誤差永遠不送到學生端。即時推播與快照是全班共用的，只帶樣板與 `pending_values: true`，App 看到後改走 REST。活動標題裡的 `{{…}}` 對學生顯示為 `?`。
+- **限制**：不可匿名（數值會認出作答者，`activities.validation.numericNotAnonymous`）；公開試玩、CSV 匯入不支援；統計只有作答數與答對數（各人題目不同，答案分布沒有意義）。考試結束後不支援修改公式重算（既有的「改正解」只支援考卷文字題）。
+- **預覽**：`POST /courses/{cid}/numeric-preview`（課程教師／助教）`{prompt, numeric}` → `{samples:[{values, prompt, answer}]}` 三組，不寫入任何資料。
+
 #### 22.53.4 舊版 App
 
-- 新版 App 每個請求帶 `X-UniCou-Item-Types: hotspot`（CORS 已允許）。
+- 新版 App 每個請求帶 `X-UniCou-Item-Types: hotspot,numeric`（CORS 已允許）。
 - 舊版 App 開啟含新題型的**考卷**：`GET /activities/{aid}` 回 426 `exam.errAppUpdateRequired`，舊版本來就會顯示更新提示。不依賴 `EXAM_MIN_APP_VERSION`。
 - 舊版 App 在**即時作答**看到的是文字框；送出文字時伺服器回同一個 426（不會存下任何答案）。
 - 新版 App 遇到不認識的題型顯示「請更新 App」，不顯示輸入框、不能送出。

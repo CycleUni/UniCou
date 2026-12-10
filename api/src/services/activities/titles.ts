@@ -5,6 +5,7 @@
  */
 import type { Database } from '../../db';
 import { activityItems } from '../../db';
+import { maskPlaceholders } from '../../durable-objects/live/policies/numeric';
 import { inList } from '../../lib/sql';
 
 export const UNTITLED = '未命名題目';
@@ -28,7 +29,9 @@ export function isAutoTitle(title: string, prompts: readonly string[]): boolean 
 
 /** The title a student may see: an exam's never quotes a question. */
 export function studentTitle(kind: string, title: string, prompts: readonly string[]): string {
-  return kind === 'exam' && isAutoTitle(title, prompts) ? HIDDEN_EXAM_TITLE : title;
+  if (kind === 'exam' && isAutoTitle(title, prompts)) return HIDDEN_EXAM_TITLE;
+  // A title taken from a numeric question quotes its placeholders (P1-6).
+  return maskPlaceholders(title);
 }
 
 /** {@link studentTitle} for list rows, which come without their questions: one query for the exams among them. */

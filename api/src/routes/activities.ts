@@ -34,6 +34,8 @@ import {
 } from '../schemas/activities';
 import { params, uuid } from '../schemas/common';
 import { setPublicBody } from '../schemas/public';
+import { numericPreviewBody } from '../schemas/questionTypes';
+import { previewNumeric } from '../services/activities/numericPreview';
 import { setPublic } from '../services/public/public';
 import {
   createActivity,
@@ -129,6 +131,16 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('activities', '60/min'),
     validate('json', createActivityBody),
     async (c) => c.json(await createActivity(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  // P1-6: what some students would see of a parametric question (SDD §22.53.3). Writes nothing.
+  .post(
+    '/:cid/numeric-preview',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('activities', '60/min'),
+    validate('json', numericPreviewBody),
+    (c) => c.json(previewNumeric(c.req.valid('json'))),
   )
   // T-QST-14: question import — template, preview (nothing written), commit (all rows or none).
   .get(

@@ -8,6 +8,9 @@ import '../../shared/paging/paged.dart';
 import '../exports/export_models.dart';
 import 'activity_models.dart';
 
+/// One drawn version of a numeric question: what a student would read, and the right answer.
+typedef NumericSample = ({String prompt, num answer});
+
 /// Question bank and live activity endpoints (SDD §9.2 題目與活動).
 class ActivitiesRepository {
   ActivitiesRepository(this._api);
@@ -117,6 +120,15 @@ class ActivitiesRepository {
       data: {'revealed': ?revealed, 'show_names': ?showNames, 'allow_revise': ?allowRevise, 'extend_sec': ?extendSec, 'correct': ?correct},
     );
     return res.data!;
+  });
+
+  /// P1-6: three students' versions of a parametric question, as the server would draw them.
+  Future<List<NumericSample>> numericPreview(String cid, String prompt, Map<String, dynamic> numeric) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/numeric-preview', data: {'prompt': prompt, 'numeric': numeric});
+    return [
+      for (final s in (res.data!['samples'] as List<dynamic>).cast<Map<String, dynamic>>())
+        (prompt: s['prompt'] as String, answer: s['answer'] as num),
+    ];
   });
 
   Future<ActivityStats?> stats(String aid) => apiCall(() async {

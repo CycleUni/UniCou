@@ -21,7 +21,7 @@ import { isUniqueViolation } from '../roster/members';
 
 export type ImportType = 'single' | 'multi' | 'text';
 
-const EDITOR_ONLY = new Set(['hotspot', '熱點', '熱點題', '圖片熱點', '圖片熱點題']);
+const EDITOR_ONLY = new Set(['hotspot', '熱點', '熱點題', '圖片熱點', '圖片熱點題', 'numeric', '數值', '數值題', '參數題']);
 
 export interface ImportedQuestion {
   /** Row number in the file (1 = the first line / spreadsheet row 1). */

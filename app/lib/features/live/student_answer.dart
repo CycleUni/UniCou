@@ -22,6 +22,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -40,6 +41,8 @@ import '../outbox/outbox_notices.dart';
 import '../peer/student_peer_view.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
 import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
@@ -153,12 +156,14 @@ class _ItemInput {
     note.text = a.note ?? '';
     fileId = a.fileId;
     point = a.point;
+    if (a.number case final n?) text.text = formatNumber(n);
     other = a.isOther;
     otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
     if (item.isHotspot) return Answer(point: point);
+    if (item.isNumeric) return Answer(number: parseNumber(text.text));
     if (item.isImage) {
       final n = note.text.trim();
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
@@ -171,6 +176,7 @@ class _ItemInput {
   /// Something was entered (a set sends only these items).
   bool touched(ActivityItem item) {
     if (item.isHotspot) return point != null;
+    if (item.isNumeric) return text.text.trim().isNotEmpty;
     return item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty || other);
   }
 
@@ -178,6 +184,7 @@ class _ItemInput {
     final max = item.maxChars ?? 1000;
     if (item.isUnsupported) return false;
     if (item.isHotspot) return point != null;
+    if (item.isNumeric) return parseNumber(text.text) != null;
     if (item.isImage) return fileId != null && note.text.trim().runes.length <= max;
     if (item.type == 'text') return text.text.trim().isNotEmpty && text.text.trim().runes.length <= max;
     if (item.type == 'single' && item.allowOther && other) {
@@ -268,7 +275,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     super.initState();
     final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
     // An exam reads its paper in its own view; anything else that is SEB-locked reads its questions here.
-    if (live == null || (live.sebLocked && !live.isExam)) _fetchRest();
+    if (live == null || (live.needsRest && !live.isExam)) _fetchRest();
     if (live == null || live.mine.isNotEmpty || live.revealed || live.isGroup || live.submissionRev > 0) _fetchMine();
     if (live?.revealed ?? false) _fetchStats();
   }
@@ -340,8 +347,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       }
       return;
     }
-    // SEB-locked: the push carries no questions, so a change (opened, key revealed, new run) is read over REST.
-    if (next.sebLocked && !next.isExam && (prev == null || !identical(next.items, prev.items) || next.runNo != prev.runNo)) {
+    // The push does not carry my questions, so a change (opened, key revealed, new run) is read over REST.
+    if (next.needsRest && !next.isExam && (prev == null || !identical(next.items, prev.items) || next.runNo != prev.runNo)) {
       _fetchRest();
     }
     if (next.revealed && !(prev?.revealed ?? false)) {
@@ -564,6 +571,15 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         const SizedBox(height: 12),
         if (item.isUnsupported)
           const UpdateNeeded()
+        else if (item.isNumeric)
+          NumericAnswer(
+            fieldKey: ValueKey(_k(index, 'answer-number')),
+            controller: input.text,
+            enabled: canEdit && !_busy,
+            expected: revealed ? item.expected : null,
+            error: fieldError,
+            onChanged: () => _changed(() {}),
+          )
         else if (item.isHotspot && item.mediaFileId != null) ...[
           if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
           HotspotImage(
@@ -724,8 +740,18 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
           : const ULoading();
     }
-    final locked = live?.sebLocked ?? false;
+    final locked = live?.needsRest ?? false;
     if (locked && rest == null && !_restFailed) return const ULoading();
+    if (locked && rest == null) {
+      return ErrorView(
+        key: const ValueKey('activity-load-failed'),
+        error: StateError('activity'),
+        onRetry: () {
+          setState(() => _restFailed = false);
+          _fetchRest();
+        },
+      );
+    }
     final allItems = live != null && !locked
         ? [for (final i in live.items) ActivityItem.fromJson(i)]
         : rest?.items ?? const <ActivityItem>[];

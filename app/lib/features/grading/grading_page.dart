@@ -19,6 +19,7 @@ import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_repository.dart';
+import '../question_types/numeric.dart';
 
 /// T-EXAM-05 批改 (`/courses/{cid}/activities/{aid}/grading`) of a settled exam: a whole class per item
 /// (一次批改全班某題, saved with `grades:bulk`) or one student at a time (逐生, one PATCH per answer).
@@ -661,6 +662,7 @@ class _TextKeyDialogState extends State<_TextKeyDialog> {
 /// Summary of a choice / text answer for the grading list.
 String answerSummaryOrEmpty(AppLocalizations l10n, Answer a, ActivityItem? item) {
   if (a.text != null) return a.text!;
+  if (a.number case final n?) return numberSummary(n, a.vars);
   // P1-5: where on the picture.
   if (a.point case final p?) return '(${(p.x * 100).round()}%, ${(p.y * 100).round()}%)';
   // T-QST-13: "Other" with the student's own words (scores 0).

@@ -21,6 +21,8 @@ import '../activities/media_image.dart';
 import '../exam/exam_windows.dart';
 import '../learning/rounds_chart.dart';
 import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
 import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
@@ -85,7 +87,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// The item whose answers the wall shows: sets and exams ask for one item, a question for all.
   String? get _wallItem => (_activity?.isMultiItem ?? false) ? _current?.id : null;
 
-  bool get _currentIsOpenText => !(_current?.isChoice ?? true) && !(_current?.isHotspot ?? false);
+  bool get _currentIsOpenText => !(_current?.isChoice ?? true) && !(_current?.isHotspot ?? false) && !(_current?.isNumeric ?? false);
 
   /// Answers are listed for open questions.
   bool get _currentNeedsWall => _currentIsOpenText;
@@ -259,6 +261,9 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         key: ValueKey(examOpen ? 'projector-exam-later' : 'projector-exam-pending'),
         style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
       );
+    }
+    if (item.isNumeric) {
+      return NumericResult(countKey: ValueKey('projector-numeric-${item.id}'), stats: itemStats, showCorrect: revealed, large: true);
     }
     if (item.isHotspot && item.mediaFileId != null) {
       // The picture without anyone's taps until the teacher reveals: dots would give the place away.
@@ -440,7 +445,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   AutoFitText(
-                                    item.prompt,
+                                    item.isNumeric ? templateText(item.prompt) : item.prompt,
                                     textKey: const ValueKey('projector-prompt'),
                                     style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w700, height: 1.35),
                                     minFontSize: 18,

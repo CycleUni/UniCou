@@ -15151,6 +15151,168 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這一題是新的題型，請更新 App（網頁版重新整理）後再作答。'**
   String get itemTypeNeedsUpdate;
+
+  /// No description provided for @actTypeNumeric.
+  ///
+  /// In zh, this message translates to:
+  /// **'數值'**
+  String get actTypeNumeric;
+
+  /// No description provided for @numericYourAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的答案（數字）'**
+  String get numericYourAnswer;
+
+  /// No description provided for @numericNotNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入數字'**
+  String get numericNotNumber;
+
+  /// No description provided for @numericExpected.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案：{value}'**
+  String numericExpected(String value);
+
+  /// No description provided for @numericEditorHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在題目裡寫 {example} 代入變數，每位學生拿到不同的數值。'**
+  String numericEditorHint(String example);
+
+  /// No description provided for @numericName.
+  ///
+  /// In zh, this message translates to:
+  /// **'變數'**
+  String get numericName;
+
+  /// No description provided for @numericMin.
+  ///
+  /// In zh, this message translates to:
+  /// **'最小'**
+  String get numericMin;
+
+  /// No description provided for @numericMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大'**
+  String get numericMax;
+
+  /// No description provided for @numericStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'間隔'**
+  String get numericStep;
+
+  /// No description provided for @numericDecimals.
+  ///
+  /// In zh, this message translates to:
+  /// **'小數位'**
+  String get numericDecimals;
+
+  /// No description provided for @numericAddVariable.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增變數'**
+  String get numericAddVariable;
+
+  /// No description provided for @numericRemoveVariable.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除變數'**
+  String get numericRemoveVariable;
+
+  /// No description provided for @numericFormula.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案公式'**
+  String get numericFormula;
+
+  /// No description provided for @numericFormulaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可用：{functions}'**
+  String numericFormulaHint(String functions);
+
+  /// No description provided for @numericTolerance.
+  ///
+  /// In zh, this message translates to:
+  /// **'容許誤差'**
+  String get numericTolerance;
+
+  /// No description provided for @numericAbsolute.
+  ///
+  /// In zh, this message translates to:
+  /// **'絕對值'**
+  String get numericAbsolute;
+
+  /// No description provided for @numericPercent.
+  ///
+  /// In zh, this message translates to:
+  /// **'百分比'**
+  String get numericPercent;
+
+  /// No description provided for @numericPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'預覽三組數值'**
+  String get numericPreview;
+
+  /// No description provided for @v_activities_validation_numericVariable.
+  ///
+  /// In zh, this message translates to:
+  /// **'變數設定不正確：名稱需以英文字母開頭且不重複，範圍與間隔要合理'**
+  String get v_activities_validation_numericVariable;
+
+  /// No description provided for @v_activities_validation_numericTooManyVariables.
+  ///
+  /// In zh, this message translates to:
+  /// **'變數最多 8 個'**
+  String get v_activities_validation_numericTooManyVariables;
+
+  /// No description provided for @v_activities_validation_numericFormula.
+  ///
+  /// In zh, this message translates to:
+  /// **'公式無法解讀，請檢查括號、函式與變數名稱'**
+  String get v_activities_validation_numericFormula;
+
+  /// No description provided for @v_activities_validation_numericTolerance.
+  ///
+  /// In zh, this message translates to:
+  /// **'容許誤差需為 0 以上的數字'**
+  String get v_activities_validation_numericTolerance;
+
+  /// No description provided for @v_activities_validation_numericNotFinite.
+  ///
+  /// In zh, this message translates to:
+  /// **'有些數值組合會讓公式算不出結果（例如除以零或負數開根號）'**
+  String get v_activities_validation_numericNotFinite;
+
+  /// No description provided for @v_activities_validation_numericType.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有數值題可以設定公式'**
+  String get v_activities_validation_numericType;
+
+  /// No description provided for @v_activities_validation_numericPlaceholder.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目裡有沒定義的變數'**
+  String get v_activities_validation_numericPlaceholder;
+
+  /// No description provided for @v_activities_validation_numericRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請設定答案公式'**
+  String get v_activities_validation_numericRequired;
+
+  /// No description provided for @v_activities_validation_numericNotAnonymous.
+  ///
+  /// In zh, this message translates to:
+  /// **'數值題不能匿名（每個人的數值不同，會認出是誰）'**
+  String get v_activities_validation_numericNotAnonymous;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
