@@ -45,11 +45,15 @@ export function unwrapAuth<T>(r: UniAuthResult<T>): T {
   throw new AppError(code, Object.keys(extra).length === 0 ? {} : { extra });
 }
 
+/** UniCou's languages are zh-TW and en: UniAuth's zh-HK is kept as zh-TW here. */
+export const unicouLocale = (l: UniAuthUser['locale']): 'zh-TW' | 'en' => (l === 'en' ? 'en' : 'zh-TW');
+
 /** The local row for a UniAuth user, created on first sight and refreshed (name, address, locale, username) after. */
 export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
   const db = createDb(env.UNICOU_DB);
   const t = now();
   const email = normaliseEmail(au.email);
+  const locale = unicouLocale(au.locale);
   const existing = await findUserById(env, au.id);
   if (existing !== null) {
     if (existing.activated_at === null) {
@@ -59,9 +63,9 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
         .set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: au.emailVerified ? t : null, updatedAt: t })
         .where(eq(users.id, au.id));
     }
-    if (existing.email !== email || existing.display_name !== au.displayName || existing.locale !== au.locale) {
+    if (existing.email !== email || existing.display_name !== au.displayName || existing.locale !== locale) {
       try {
-        await db.update(users).set({ email, displayName: au.displayName, locale: au.locale, updatedAt: t }).where(eq(users.id, au.id));
+        await db.update(users).set({ email, displayName: au.displayName, locale, updatedAt: t }).where(eq(users.id, au.id));
       } catch (e) {
         if (!isUniqueViolation(e)) throw e;
         throw new AppError('common.errConflict');
@@ -77,7 +81,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
       passwordHash: null,
       passwordParams: null,
       displayName: au.displayName,
-      locale: au.locale,
+      locale,
       role: 'student',
       emailVerifiedAt: au.emailVerified ? t : null,
       activatedAt: t,

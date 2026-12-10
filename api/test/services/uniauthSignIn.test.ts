@@ -68,6 +68,17 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(rows.results).toEqual([{ display_name: 'Renamed' }]);
   });
 
+  it("UniAuth's zh-HK locale is stored as zh-TW (UniCou has two languages), on create and on refresh", async () => {
+    const hk = fakeAuth({ ok: true, data: { user: au({ locale: 'zh-HK' }) } });
+    expect((await call('POST', '/auth/login', { body, env: hk.env })).status).toBe(200);
+    const q = () => env.UNICOU_DB.prepare("SELECT locale FROM users WHERE id = 'ua-user-1'").first();
+    expect(await q()).toEqual({ locale: 'zh-TW' });
+    await call('POST', '/auth/login', { body, env: fakeAuth({ ok: true, data: { user: au({ locale: 'en' }) } }).env });
+    expect(await q()).toEqual({ locale: 'en' });
+    await call('POST', '/auth/login', { body, env: hk.env });
+    expect(await q()).toEqual({ locale: 'zh-TW' });
+  });
+
   it("UniAuth's refusals pass through; unknown codes become 503", async () => {
     const bad = await call('POST', '/auth/login', {
       body,

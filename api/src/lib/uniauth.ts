@@ -14,7 +14,7 @@ export interface UniAuthUser {
   givenName: string | null;
   familyName: string | null;
   avatarUrl: string | null;
-  locale: 'zh-TW' | 'en';
+  locale: 'zh-TW' | 'zh-HK' | 'en';
   tokenVersion: number;
   profileVersion: number;
   hasPassword: boolean;
@@ -51,8 +51,13 @@ export interface UniAuthRpc {
     clientIp?: string | undefined;
   }): Promise<UniAuthResult<UniAuthExchange>>;
   rebind(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
-  register(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
-  requestPasswordReset(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
+  /**
+   * The RPCs that can lead to a mail take an optional `locale` (zh-TW | zh-HK | en, max 16 chars): the language of that mail.
+   * Without it UniAuth uses the account's stored locale, then 'en' (UniAuth docs/02-rpc-api.md, language section).
+   * UniCou calls none of them today (no self-registration or password reset in the app); pass the user's locale when it does.
+   */
+  register(input: { locale?: string | undefined; [key: string]: unknown }): Promise<UniAuthResult<{ status: 'pending' }>>;
+  requestPasswordReset(input: { locale?: string | undefined; [key: string]: unknown }): Promise<UniAuthResult<{ status: 'pending' }>>;
   exchangeCode(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
   checkSession(input: { userId: string; tokenVersion?: number }): Promise<UniAuthResult<UniAuthSessionCheck>>;
   getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
