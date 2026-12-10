@@ -155,7 +155,14 @@ export async function findUserById(env: Env, id: string): Promise<UserRow | null
  * the user's own teacher application; attendance never pushes). Missing keys = on; keys no longer listed (the old
  * `attendance_open`) are dropped on read.
  */
-export const NOTIFY_PREF_KEYS = ['announcement', 'activity_open', 'exam_makeup', 'teacher_application', 'study_reminder'] as const;
+export const NOTIFY_PREF_KEYS = [
+  'announcement',
+  'activity_open',
+  'exam_makeup',
+  'teacher_application',
+  'study_reminder',
+  'score_change',
+] as const;
 /** Off until the user turns it on; every other switch is on unless turned off. */
 const OPT_IN: readonly string[] = ['study_reminder'];
 export type NotifyPrefs = Record<(typeof NOTIFY_PREF_KEYS)[number], boolean>;

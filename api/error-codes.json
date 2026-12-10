@@ -402,6 +402,22 @@
       "status": 409
     },
     {
+      "code": "exam.errCorrectionNoChange",
+      "status": 409
+    },
+    {
+      "code": "exam.errCorrectionRosterFrozen",
+      "status": 409
+    },
+    {
+      "code": "exam.errCorrectionStale",
+      "status": 409
+    },
+    {
+      "code": "exam.errCorrectionUnsupported",
+      "status": 409
+    },
+    {
       "code": "exam.errEverRevealed",
       "status": 409
     },

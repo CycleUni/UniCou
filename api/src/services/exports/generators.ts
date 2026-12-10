@@ -351,7 +351,13 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
     .limit(1);
   if (!act) throw new AppError('export.errNotReady');
   const items = await db
-    .select({ id: activityItems.id, type: itemType, points: activityItems.points, draw_group: activityItems.drawGroup })
+    .select({
+      id: activityItems.id,
+      type: itemType,
+      points: activityItems.points,
+      draw_group: activityItems.drawGroup,
+      full_credit_run: activityItems.fullCreditRun,
+    })
     .from(activityItems)
     .where(eq(activityItems.activityId, activityId))
     .orderBy(activityItems.sort, activityItems.id);
@@ -463,7 +469,16 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
           : []),
         // A drawn item the student did not get reads "—" (not unanswered).
         ...items.map((i) =>
-          drawing && mine !== null && !drew(i) ? '—' : r.sid === null ? null : (scores.get(`${r.sid}:${i.id}`) ?? null),
+          drawing && mine !== null && !drew(i)
+            ? '—'
+            : r.sid === null
+              ? null
+              : scores.has(`${r.sid}:${i.id}`)
+                ? (scores.get(`${r.sid}:${i.id}`) ?? null)
+                : // 整題送分 (SDD §22.58): a blank handed-in paper has the points too.
+                  i.full_credit_run === act.run_no && r.status !== 'in_progress'
+                  ? i.points
+                  : null,
         ),
         ...(monitor === null ? [] : monitorCells(monitor.get(r.user_id))),
       ];

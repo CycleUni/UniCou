@@ -226,7 +226,7 @@ export async function answerReview(env: Env, userId: string, itemId: string, cho
   const picked = [...new Set(chosen)];
   if (picked.some((id) => !options.some((o) => o.id === id)) || (entry.type === 'single' && picked.length > 1))
     throw new AppError('live.errInvalidAnswer');
-  const correct = choiceCorrectness(picked, key) === 1;
+  const correct = choiceCorrectness(picked, key, entry.type === 'single') === 1;
   const next = afterReview(entry.step, correct, at);
   const row = { runNo: entry.run_no, step: next.step, dueAt: next.due_at, reviewedAt: at };
   // A second tap (or another device) finds the date already moved and changes nothing.

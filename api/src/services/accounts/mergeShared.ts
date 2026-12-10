@@ -220,6 +220,8 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     const json = JSON.stringify(droppedPapers);
     const ids = sql`SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(json)}`;
     del(sql`DELETE FROM responses WHERE submission_id IN (${ids})`);
+    // The correction history of a dropped paper goes with it (§22.58).
+    del(sql`DELETE FROM score_correction_changes WHERE submission_id IN (${ids})`);
     del(sql`DELETE FROM exam_item_assignments WHERE (activity_id, run_no, user_id) IN
             (SELECT ${jsonCol('j', 'a')}, ${jsonCol('j', 'run')}, ${jsonCol('j', 'u')} FROM ${jsonRows(json)})`);
     del(sql`DELETE FROM submissions WHERE id IN (${ids})`);
@@ -450,6 +452,12 @@ export function rekeyCourseRows(me: string, other: string, courseIds: readonly s
     // One-time sign-in codes of the retired account.
     sql`DELETE FROM seb_logins WHERE user_id = ${other} AND ${inActs}`,
     move('responses', 'graded_by', inActs),
+    move('score_corrections', 'actor_id', inCourses),
+    move(
+      'score_correction_changes',
+      'replaced_graded_by',
+      sql`correction_id IN (SELECT id FROM score_corrections WHERE course_id IN ${courses})`,
+    ),
     move('assignment_submissions', 'graded_by', sql`assignment_id IN (SELECT id FROM assignments WHERE course_id IN ${courses})`),
     move('attendance_records', 'updated_by', sql`attendance_id IN (SELECT id FROM attendance_sessions WHERE course_id IN ${courses})`),
   ];

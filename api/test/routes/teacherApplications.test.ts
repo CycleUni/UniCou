@@ -131,6 +131,7 @@ describe('applicant', () => {
       exam_makeup: true,
       teacher_application: false,
       study_reminder: false,
+      score_change: true,
     });
   });
 });

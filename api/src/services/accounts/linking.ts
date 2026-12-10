@@ -42,6 +42,7 @@ import {
   userIdentities,
   users,
 } from '../../db';
+import { scoreCorrectionChanges } from '../../db/regrade';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
@@ -335,6 +336,8 @@ export async function mergeData(
     db.update(examWindows).set({ createdBy: me }).where(eq(examWindows.createdBy, other)),
     db.update(groupMembers).set({ userId: me }).where(eq(groupMembers.userId, other)),
     ...rekeyCourseRows(me, other, theirCourses),
+    // Score corrections (§22.58) follow the papers they are about.
+    db.update(scoreCorrectionChanges).set({ userId: me }).where(eq(scoreCorrectionChanges.userId, other)),
     db.update(peerReviews).set({ reviewerId: me }).where(eq(peerReviews.reviewerId, other)),
     db.update(peerReviews).set({ targetUserId: me }).where(eq(peerReviews.targetUserId, other)),
     db.update(files).set({ ownerId: me }).where(eq(files.ownerId, other)),

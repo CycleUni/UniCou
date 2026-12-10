@@ -80,6 +80,8 @@ export const updateMeBody = z
         teacher_application: z.boolean().optional(),
         /** SDD §22.52: the daily study reminder (off until turned on). */
         study_reminder: z.boolean().optional(),
+        /** SDD §22.58: the push telling that a correction changed one's own exam score. */
+        score_change: z.boolean().optional(),
       })
       .optional(),
     /** SDD §22.13: null clears it. Taken → users.errUsernameTaken, reserved → users.errUsernameReserved. */

@@ -322,6 +322,15 @@ export const ERROR_CODES = {
   'exam.errMonitorSubmitted': 409,
   /** The App is older than EXAM_MIN_APP_VERSION for an exam that needs it (details.min_version). */
   'exam.errAppUpdateRequired': 426,
+  // SDD §22.58: retroactive corrections of a closed exam
+  /** This correction cannot be made on this kind of question (e.g. "also accept" on a multiple-choice item). */
+  'exam.errCorrectionUnsupported': 409,
+  /** Nothing would change: neither the key nor anyone's score. */
+  'exam.errCorrectionNoChange': 409,
+  /** Answers, grades or the roster freeze changed since the preview: preview again. */
+  'exam.errCorrectionStale': 409,
+  /** The course roster is frozen (§22.43): applying needs `acknowledge_frozen: true`. */
+  'exam.errCorrectionRosterFrozen': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

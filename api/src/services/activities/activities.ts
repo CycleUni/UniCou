@@ -141,6 +141,8 @@ export interface ItemRow {
   allow_other: number;
   /** T-EXAM-07: accepted answers of an exam text item, one per line (null = graded by hand). */
   correct_text: string | null;
+  /** SDD §22.58: the run in which this item is 送分 (null = none). */
+  full_credit_run: number | null;
   /** T-EXAM-13: the item's draw group key (null = every student gets it). */
   draw_group: string | null;
 }
@@ -221,6 +223,7 @@ const itemRowCols = {
   allow_other: flag(activityItems.allowOther),
   correct_text: activityItems.correctText,
   draw_group: activityItems.drawGroup,
+  full_credit_run: activityItems.fullCreditRun,
 };
 
 const optionRowCols = {
@@ -536,7 +539,8 @@ export function readinessErrors(
   items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other' | 'media_file_id' | 'hotspot' | 'numeric'> & {
     points?: number | null | undefined;
   })[],
-  opts: { promptOptional?: boolean; exam?: boolean; anonymous?: boolean } = {},
+  /** `stored`: the items come from the database, where a correction may have given a single-choice item two keys (SDD §22.58). */
+  opts: { promptOptional?: boolean; exam?: boolean; anonymous?: boolean; stored?: boolean } = {},
 ): Record<string, string> | null {
   const fields: Record<string, string> = {};
   items.forEach((it, i) => {
@@ -562,7 +566,7 @@ export function readinessErrors(
       return;
     }
     if (it.options.length < 2) fields[`items.${i}.options`] = 'activities.validation.needTwoOptions';
-    if (it.type === 'single' && it.options.filter((o) => o.is_correct).length > 1)
+    if (it.type === 'single' && it.options.filter((o) => o.is_correct).length > 1 && !(opts.stored === true && opts.exam === true))
       fields[`items.${i}.options`] = 'activities.validation.singleOneCorrect';
     if (it.allow_other === true && it.type !== 'single') fields[`items.${i}.allow_other`] = 'activities.validation.allowOtherType';
   });
@@ -977,6 +981,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
       promptOptional: r.kind === 'quick',
       exam: r.kind === 'exam',
       anonymous: input.anonymous ?? r.anonymous === 1,
+      stored: items === undefined,
     });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }

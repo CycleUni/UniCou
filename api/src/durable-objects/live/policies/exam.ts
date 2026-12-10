@@ -2,6 +2,7 @@
  * Scored exams (T-EXAM-02～04; D-06) — pure. Per-student order comes from a deterministic seed, so a reload
  * (or a DO restart) shows the same order; answers reference option ids, so scoring never depends on order.
  */
+import { choiceCorrectness } from './choice';
 import { isNewItemType, scoreSpecAnswer, type HotspotSpec } from './questionTypes';
 import { POLICY } from '../../../lib/policy';
 
@@ -163,14 +164,15 @@ export function scoreTextAnswerJson(
     points?: number | null | undefined;
     require_image?: boolean | number | null | undefined;
     correct_text?: string | null | undefined;
+    full_credit?: boolean | undefined;
   },
   answerJson: string,
 ): { score: number | null; isCorrect: number | null } {
-  if (!isKeyedText(item)) return { score: null, isCorrect: null };
+  const points = item.points ?? null;
+  if (!isKeyedText(item)) return { score: item.full_credit === true ? points : null, isCorrect: null };
   const a = JSON.parse(answerJson) as { text?: unknown };
   const ok = typeof a.text === 'string' && matchTextKey(item.correct_text, a.text) === true;
-  const points = item.points ?? null;
-  return { score: points === null ? null : ok ? points : 0, isCorrect: ok ? 1 : 0 };
+  return { score: points === null ? null : ok || item.full_credit === true ? points : 0, isCorrect: ok ? 1 : 0 };
 }
 
 /** Round to SCORE_DECIMALS (2) places. */
@@ -237,7 +239,8 @@ export function examOrder<I extends { id: string; options: readonly unknown[] }>
 
 /**
  * Automatic score of a choice answer (T-EXAM-03/04). `null` for manual items and for items without points.
- *  - single, and multi with all_or_nothing: full points iff the chosen set equals the key.
+ *  - single, and multi with all_or_nothing: full points iff the chosen set equals the key. A single-choice item with
+ *    several keys (a correction accepted another answer, SDD §22.58) takes any one of them.
  *  - multi with per_option: points × (options judged right ÷ options), where an option is right when it is
  *    chosen and correct or not chosen and incorrect. No negative marking (D-06).
  */
@@ -253,8 +256,7 @@ export function scoreChoice(
     const right = item.options.filter((o) => key.has(o.id) === picked.has(o.id)).length;
     return roundScore((item.points * right) / item.options.length);
   }
-  const exact = key.size === picked.size && [...key].every((id) => picked.has(id));
-  return exact ? item.points : 0;
+  return choiceCorrectness(chosen, [...key], item.type === 'single') === 1 ? item.points : 0;
 }
 
 /** Score of an accepted answer JSON (the DO stores it with the answer and flushes it to responses.score). */
@@ -265,11 +267,14 @@ export function scoreAnswerJson(
     require_image?: boolean | undefined;
     correct_text?: string | null | undefined;
     hotspot?: HotspotSpec | null | undefined;
+    /** SDD §22.58 整題送分: whatever the answer. */
+    full_credit?: boolean | undefined;
     options: readonly { id: string; is_correct: boolean }[];
   },
   answerJson: string,
   rule: MultiScoring,
 ): number | null {
+  if (item.full_credit === true) return item.points ?? null;
   // P1-5: scored from its own key.
   if (isNewItemType(item.type)) return scoreSpecAnswer(item, answerJson);
   // T-EXAM-07: a keyed text item is scored now, like a choice item.

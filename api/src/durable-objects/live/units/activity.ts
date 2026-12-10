@@ -85,6 +85,8 @@ export interface ActivityConfig {
     points?: number | null;
     /** T-EXAM-07: accepted answers of an exam text item, one per line (absent / null = graded by hand). */
     correct_text?: string | null;
+    /** SDD §22.58 整題送分: every answer to this exam item earns its full points in this run. */
+    full_credit?: boolean;
     /** T-EXAM-13: draw group key (absent / null = fixed item). */
     draw_group?: string | null;
     options: { id: string; label: string; is_correct: boolean; media_file_id?: string | null }[];
