@@ -19,6 +19,7 @@ import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
 import type { ExamSettings } from '../policies/exam';
+import type { TwoRound } from './learning';
 import { examScores, examScoresForKeys } from './examScores';
 
 /** One snapshotted default group (D-14): who may answer for `g:<id>`. */
@@ -47,6 +48,10 @@ export interface ActivityConfig {
   duration_sec: number | null;
   class_session_id: string | null;
   roster_count: number;
+  /** SDD §22.49: answers may carry a confidence level. */
+  confidence?: boolean;
+  /** SDD §22.49: peer instruction — set once the discussion started. */
+  two_round?: TwoRound;
   /**
    * T-EXAM-14 (SDD §22.32.3): the class period ended at this time but students with a window go on (extension
    * phase); in a make-up reopen it is the run's class end. Absent / null = the class period is running.

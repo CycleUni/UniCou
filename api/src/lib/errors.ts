@@ -200,6 +200,17 @@ export const ERROR_CODES = {
   'live.errClosed': 409,
   'live.errTimeUp': 409,
   'live.errAlreadyAnswered': 409,
+  /** SDD §22.49: between the two votes of peer instruction nobody answers. */
+  'live.errDiscussing': 409,
+  /** SDD §22.49: confidence, two rounds and transfer checks need one choice question answered individually. */
+  'learning.errNotSupported': 409,
+  /** The answer is already shown, so a second vote would only copy it. */
+  'learning.errRevealed': 409,
+  'learning.errNoDiscussion': 409,
+  /** No transfer question is linked (or it was deleted). */
+  'learning.errNoTransfer': 409,
+  /** The linked transfer question was already played: reset it or link another. */
+  'learning.errTransferNotReady': 409,
   'live.errInvalidAnswer': 400,
   'live.errExtendBeyondCap': 422,
   'live.errNotRevealed': 403,

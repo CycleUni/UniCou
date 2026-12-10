@@ -202,6 +202,24 @@ export const POLICY = {
   DISTRACTOR_CONCENTRATED_AT: 0.65,
   DISTRACTOR_SCATTERED_EVENNESS: 0.9,
   DISTRACTOR_SCATTERED_TOP_AT_MOST: 0.5,
+  /**
+   * Peer instruction and confidence calibration (SDD §22.49). A class "understands" a question when this share answers it
+   * right; below MIN_FOR_VERDICT answers no such call is made. An anonymous question with fewer than ANONYMOUS_MIN
+   * respondents shows no confidence or round breakdown.
+   */
+  PEER_UNDERSTOOD_AT: 0.7,
+  PEER_MIN_FOR_VERDICT: 5,
+  LEARNING_ANONYMOUS_MIN: 5,
+  PEER_DISCUSSION_SEC_DEFAULT: 120,
+  PEER_DISCUSSION_SEC_MIN: 10,
+  PEER_DISCUSSION_SEC_MAX: 900,
+  /** A question is listed as overconfident with this many confidence answers, this share of them sure and wrong. */
+  CALIBRATION_MIN_ANSWERS: 10,
+  CALIBRATION_OVERCONFIDENT_SHARE: 0.2,
+  CALIBRATION_ITEMS_MAX: 20,
+  /** When to look at a question again: after a confident mistake, and after a right answer the student doubted. */
+  REVIEW_SURE_WRONG_AFTER: 1 * DAY,
+  REVIEW_UNSURE_CORRECT_AFTER: 3 * DAY,
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,

@@ -418,6 +418,13 @@ export const ROUTES: Row[] = [
     headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/peer/results', expect: staff, activity: 'peer' },
+  // Peer instruction and confidence (SDD §22.49). No transfer question is linked, so a push is refused after authz.
+  { method: 'GET', path: '/api/v1/activities/:aid/learning', expect: staff },
+  { method: 'PUT', path: '/api/v1/activities/:aid/learning', expect: staff, body: () => ({ confidence: true }) },
+  { method: 'POST', path: '/api/v1/activities/:aid/rounds', expect: staff, body: () => ({ action: 'discuss' }) },
+  { method: 'POST', path: '/api/v1/activities/:aid/transfer/push', expect: { ...staff, ta: 409, owner: 409 } },
+  { method: 'GET', path: '/api/v1/courses/:cid/calibration', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/my-calibration', expect: courseStudentOnly },
   // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
   {
     method: 'POST',
