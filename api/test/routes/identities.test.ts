@@ -176,7 +176,7 @@ describe('/me/identities', () => {
     expect((await guess(b)).status).toBe(429);
   });
 
-  it('school-SSO stand-in: proving another password account offers the merge; shared courses refuse it', async () => {
+  it('school-SSO stand-in: proving another password account offers the merge; a shared course is merged', async () => {
     const teacher = await createUser({ role: 'teacher' });
     const cid = await createCourse(teacher);
     const a = await createUser();
@@ -192,7 +192,11 @@ describe('/me/identities', () => {
     const offer = await call('POST', '/me/identities/sso', { headers: h, body: { email: b.email, password: 'b-secret-password-1' } });
     expect(offer.status, await offer.clone().text()).toBe(409);
     const token = (await offer.json<{ error: { merge_token: string } }>()).error.merge_token;
-    expect(await errCode(await call('POST', '/me/merge', { headers: h, body: { merge_token: token } }))).toBe('auth.errMergeSharedCourse');
+    expect(await (await call('POST', '/me/merge', { headers: h, body: { merge_token: token } })).json()).toEqual({ moved_courses: 1 });
+    const rows = await env.UNICOU_DB.prepare("SELECT user_id FROM course_members WHERE course_id = ? AND course_role = 'student'")
+      .bind(cid)
+      .all();
+    expect(rows.results).toEqual([{ user_id: a.id }]);
   });
 
   it('the school account is one per account: bound → refused to bind another; unbinding needs another method', async () => {

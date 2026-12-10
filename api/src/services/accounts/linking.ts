@@ -6,14 +6,14 @@
  * caller has just proven they own that other account (a fresh provider token, or its password), so a short-lived
  * merge token lets them move it into the current one. Merging moves the other account's courses (memberships and
  * everything in them), friends, own timetable, sign-in methods and teacher applications (a teacher on either side makes
- * a teacher), then retires it. It is refused when both
- * accounts are in the same course, when one of the other account's courses has something live right now, or when
- * both hold a different identity of the same provider.
+ * a teacher), then retires it. A course both are in is merged record by record (SDD §22.40, mergeShared.ts). It is
+ * refused when one is staff and the other a student of the same course, when one of the other account's courses has
+ * something live right now, or when both hold a different identity of the same provider.
  */
-import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { SQLiteAsyncDialect } from 'drizzle-orm/sqlite-core';
 import {
   activities,
-  announcementReads,
   announcements,
   assignmentSubmissions,
   assignments,
@@ -45,20 +45,25 @@ import {
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
+import { inList } from '../../lib/sql';
 import { POLICY } from '../../lib/policy';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { now } from '../../lib/time';
-import { audit, type RequestMeta } from '../admin/audit';
+import type { RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { bumpStatsRev } from '../roster/members';
 import { verifiedAppleClaims, verifiedGoogleClaims } from './auth';
 import { identityOf, identityOwner, type IdentityProvider } from './identities';
+import { planSharedMerge, rekeyCourseRows } from './mergeShared';
 import { dummyVerify, verifyPassword } from './passwords';
 import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
 import { findUserByEmail, findUserById, normaliseEmail } from './users';
 
 const MERGE_TTL_S = 600;
+/** Overridden records listed in the audit row (a D1 row is capped; `overridden_count` is always the full number). */
+const AUDIT_OVERRIDES_MAX = 2000;
 
 /** GET /me/identities. */
 export async function signInMethods(env: Env, userId: string) {
@@ -188,7 +193,9 @@ export async function mergeData(
   const memberCourses = async (uid: string) =>
     (await db.select({ c: courseMembers.courseId }).from(courseMembers).where(eq(courseMembers.userId, uid))).map((r) => r.c);
   const [mineCourses, theirCourses] = await Promise.all([memberCourses(me), memberCourses(other)]);
-  if (theirCourses.some((c) => mineCourses.includes(c))) throw new AppError('auth.errMergeSharedCourse');
+  const shared = theirCourses.filter((c) => mineCourses.includes(c));
+  // Courses both are in (SDD §22.40): refuses a staff / student mix, else says which records to drop.
+  const sharedMerge = await planSharedMerge(env, me, other);
   if (theirCourses.length > 0) {
     const live = await db.batch([
       db
@@ -210,14 +217,14 @@ export async function mergeData(
     if (live.some((rows) => rows.length > 0)) throw new AppError('auth.errMergeBusy');
   }
   // T-EXAM-14 (SDD §22.32.8): not while the absorbed account still has an exam window to come (not yet played, or a
-  // make-up not over).
+  // make-up not over). In a shared course this account's windows are merged too, so they count as well.
   const [pendingWindow] = await db
     .select({ id: examWindows.id })
     .from(examWindows)
     .innerJoin(activities, and(eq(activities.id, examWindows.activityId), eq(activities.runNo, examWindows.runNo)))
     .where(
       and(
-        eq(examWindows.userId, other),
+        or(eq(examWindows.userId, other), and(eq(examWindows.userId, me), inList(activities.courseId, shared))),
         isNull(activities.deletedAt),
         or(inArray(activities.status, ['draft', 'ready', 'scheduled']), gt(examWindows.makeupEndsAt, now())),
       ),
@@ -263,7 +270,28 @@ export async function mergeData(
       : []),
   ];
 
-  await db.batch([
+  const details = {
+    courses: theirCourses.length,
+    ...(becomesTeacher ? { became_teacher: true } : {}),
+    // Which account counted as the school one, and which records of which account were dropped (ids only).
+    ...(sharedMerge.courses.length === 0
+      ? {}
+      : {
+          shared: sharedMerge.courses,
+          overridden_count: sharedMerge.overridden.length,
+          overridden: sharedMerge.overridden.slice(0, AUDIT_OVERRIDES_MAX),
+        }),
+  };
+
+  // The D1 binding's batch (one transaction) rather than drizzle's, which cannot bind parameters of raw statements.
+  const dialect = new SQLiteAsyncDialect();
+  const statements: (SQL | { getSQL(): SQL })[] = [
+    // First, and the batch's guard: audit_events.id is NOT NULL, so if another delivery retired [other] since it was read,
+    // the whole batch fails and writes nothing (the retry then finds the account gone and just acknowledges).
+    sql`INSERT INTO audit_events (id, actor_id, action, target_type, target_id, details_json, ip, ua, created_at)
+      SELECT CASE WHEN EXISTS (SELECT 1 FROM users WHERE id = ${other} AND deleted_at IS NULL) THEN ${uuidv7()} END,
+             ${me}, 'account.merge', 'user', ${other}, ${JSON.stringify(details)}, ${meta.ip ?? null},
+             ${meta.ua?.slice(0, 200) ?? null}, ${t}`,
     db.update(userIdentities).set({ userId: me }).where(eq(userIdentities.userId, other)),
     // Close before moving: two pending rows for one user would break ux_teacher_apps_pending.
     ...closeApps,
@@ -276,6 +304,8 @@ export async function mergeData(
             .where(and(eq(users.id, me), inArray(users.role, ['student', 'ta']))),
         ]
       : []),
+    // Shared courses: drop the losing rows before anything is re-keyed onto them.
+    ...sharedMerge.resolve,
     db.update(courseMembers).set({ userId: me }).where(eq(courseMembers.userId, other)),
     db.update(courses).set({ ownerId: me }).where(eq(courses.ownerId, other)),
     db.update(attendanceRecords).set({ userId: me }).where(eq(attendanceRecords.userId, other)),
@@ -296,7 +326,7 @@ export async function mergeData(
     db.update(examWindows).set({ userId: me }).where(eq(examWindows.userId, other)),
     db.update(examWindows).set({ createdBy: me }).where(eq(examWindows.createdBy, other)),
     db.update(groupMembers).set({ userId: me }).where(eq(groupMembers.userId, other)),
-    db.update(announcementReads).set({ userId: me }).where(eq(announcementReads.userId, other)),
+    ...rekeyCourseRows(me, other, theirCourses),
     db.update(peerReviews).set({ reviewerId: me }).where(eq(peerReviews.reviewerId, other)),
     db.update(peerReviews).set({ targetUserId: me }).where(eq(peerReviews.targetUserId, other)),
     db.update(files).set({ ownerId: me }).where(eq(files.ownerId, other)),
@@ -339,20 +369,19 @@ export async function mergeData(
         updatedAt: t,
       })
       .where(and(eq(users.id, other), isNull(users.deletedAt))),
+    ...sharedMerge.recount,
     ...theirCourses.map((cid) => bumpStatsRev(db, cid)),
-  ]);
+  ];
+  await env.UNICOU_DB.batch(
+    statements.map((s) => {
+      const q = dialect.sqlToQuery(s.getSQL());
+      return env.UNICOU_DB.prepare(q.sql).bind(...q.params);
+    }),
+  );
   await Promise.all([
     bumpVersion(env, userCoursesNs(me)),
     bumpVersion(env, userCoursesNs(other)),
     ...theirCourses.map((cid) => bumpVersion(env, courseNs(cid))),
   ]);
-  await audit(env, {
-    actorId: me,
-    action: 'account.merge',
-    targetType: 'user',
-    targetId: other,
-    details: { courses: theirCourses.length, ...(becomesTeacher ? { became_teacher: true } : {}) },
-    ...meta,
-  });
   return { moved_courses: theirCourses.length };
 }
