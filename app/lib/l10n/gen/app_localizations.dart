@@ -8174,6 +8174,18 @@ abstract class AppLocalizations {
   /// **'課程已封存，無法進行此操作'**
   String get err_courses_errArchived;
 
+  /// No description provided for @err_courses_errOwnerDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'主授教師已刪除帳號，需由平台管理員指派新教師後才能解除封存'**
+  String get err_courses_errOwnerDeleted;
+
+  /// No description provided for @err_courses_errOwnerActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課程的主授教師仍在，不需要指派'**
+  String get err_courses_errOwnerActive;
+
   /// No description provided for @archivedCoursesTitle.
   ///
   /// In zh, this message translates to:
@@ -8396,6 +8408,18 @@ abstract class AppLocalizations {
   /// **'這個 Google 帳號的 Email 尚未驗證'**
   String get err_auth_errGoogleEmailUnverified;
 
+  /// No description provided for @err_auth_errEmailNotVerified.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先到信箱收 CycleUni 的確認信完成 Email 驗證；也可以用「忘記密碼」重設密碼來完成驗證'**
+  String get err_auth_errEmailNotVerified;
+
+  /// No description provided for @err_auth_errSignInCodeInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'這次登入已失效，請重新登入'**
+  String get err_auth_errSignInCodeInvalid;
+
   /// No description provided for @err_auth_errGoogleAccountMismatch.
   ///
   /// In zh, this message translates to:
@@ -8501,7 +8525,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountCenterDeleteHint.
   ///
   /// In zh, this message translates to:
-  /// **'在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除。'**
+  /// **'在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。'**
   String get accountCenterDeleteHint;
 
   /// No description provided for @err_auth_errManagedByAccountCenter.

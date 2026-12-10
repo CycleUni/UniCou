@@ -4401,6 +4401,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errArchived => '課程已封存，無法進行此操作';
 
   @override
+  String get err_courses_errOwnerDeleted => '主授教師已刪除帳號，需由平台管理員指派新教師後才能解除封存';
+
+  @override
+  String get err_courses_errOwnerActive => '這門課程的主授教師仍在，不需要指派';
+
+  @override
   String get archivedCoursesTitle => '封存的課程';
 
   @override
@@ -4522,6 +4528,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errGoogleEmailUnverified => '這個 Google 帳號的 Email 尚未驗證';
 
   @override
+  String get err_auth_errEmailNotVerified => '請先到信箱收 CycleUni 的確認信完成 Email 驗證；也可以用「忘記密碼」重設密碼來完成驗證';
+
+  @override
+  String get err_auth_errSignInCodeInvalid => '這次登入已失效，請重新登入';
+
+  @override
   String get err_auth_errGoogleAccountMismatch => '此 Email 的帳號已連結另一個 Google 帳號';
 
   @override
@@ -4573,7 +4585,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountCenterManage => '開啟帳號中心';
 
   @override
-  String get accountCenterDeleteHint => '在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除。';
+  String get accountCenterDeleteHint => '在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。';
 
   @override
   String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';

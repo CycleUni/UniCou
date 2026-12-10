@@ -4489,6 +4489,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errArchived => 'This course is archived and is read-only';
 
   @override
+  String get err_courses_errOwnerDeleted => 'The main teacher deleted their account. A platform admin has to assign a new teacher first';
+
+  @override
+  String get err_courses_errOwnerActive => 'This course still has its main teacher';
+
+  @override
   String get archivedCoursesTitle => 'Archived courses';
 
   @override
@@ -4614,6 +4620,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errGoogleEmailUnverified => 'This Google account\'s email address is not verified';
 
   @override
+  String get err_auth_errEmailNotVerified =>
+      'Confirm your email address first: open the message CycleUni sent you, or reset your password to confirm it';
+
+  @override
+  String get err_auth_errSignInCodeInvalid => 'That sign-in has expired. Please sign in again';
+
+  @override
   String get err_auth_errGoogleAccountMismatch => 'The account with this email is linked to a different Google account';
 
   @override
@@ -4666,7 +4679,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountCenterManage => 'Open the account center';
 
   @override
-  String get accountCenterDeleteHint => 'Delete it in the CycleUni account center; your personal data is removed from every service.';
+  String get accountCenterDeleteHint =>
+      'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.';
 
   @override
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
