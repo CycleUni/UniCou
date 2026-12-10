@@ -47,10 +47,14 @@ export const users = sqliteTable(
     inviteExpiresAt: integer('invite_expires_at'),
     /** Public handle (SDD §22.13, migration 0001), stored lowercase; NULL = not chosen. Replaces the friend code. */
     username: text('username'),
-    /** Who sees the week timetable (migration 0001). */
+    /**
+     * Who sees the week timetable (migration 0001). New accounts start `private` (SDD §22.46): drizzle writes this
+     * default on every insert. The column's own DEFAULT in D1 is still 'friends' (changing it means rebuilding
+     * `users`), so a raw INSERT must name the value.
+     */
     timetableVisibility: text('timetable_visibility', { enum: ['private', 'friends', 'public'] })
       .notNull()
-      .default('friends'),
+      .default('private'),
     /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,

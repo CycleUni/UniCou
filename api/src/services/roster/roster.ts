@@ -466,14 +466,14 @@ export async function commitImport(
       // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
-      // token_version 0, locale 'zh-TW', attendance_show_on_home 1, timetable_visibility 'friends', friend_requests_open 1;
+      // token_version 0, locale 'zh-TW', attendance_show_on_home 1, timetable_visibility 'private', friend_requests_open 1;
       // the rest NULL, username included; invite_expires_at = INVITE_TTL from now: a pending invitation).
       db
         .insert(users)
         .select(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
                      ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, 1,
-                     ${inviteExpiry(t)}, NULL, 'friends', 1, ${t}, ${t}, NULL
+                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL
                 FROM ${jsonRows(payload)} WHERE ${committed}`,
         )
         .onConflictDoNothing(),

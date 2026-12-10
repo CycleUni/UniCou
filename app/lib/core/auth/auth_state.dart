@@ -55,7 +55,7 @@ class SignedIn extends AuthState {
     this.googleLinked = false,
     this.attendanceShowOnHome = true,
     this.username,
-    this.timetableVisibility = TimetableVisibility.friends,
+    this.timetableVisibility = TimetableVisibility.private,
     this.friendRequestsOpen = true,
     this.termsVersion = '',
     this.termsAccepted = true,
@@ -182,13 +182,13 @@ class SignedIn extends AuthState {
   bool get showsTeacherApplication => role == GlobalRole.student;
 }
 
-/// `timetable_visibility` of `GET /me`: only me, me and my friends (default), or anyone with the link.
+/// `timetable_visibility` of `GET /me`: only me (default for new accounts), me and my friends, or anyone with the link.
 enum TimetableVisibility {
   private,
   friends,
   public;
 
-  static TimetableVisibility fromWire(String? v) => values.firstWhere((e) => e.name == v, orElse: () => TimetableVisibility.friends);
+  static TimetableVisibility fromWire(String? v) => values.firstWhere((e) => e.name == v, orElse: () => TimetableVisibility.private);
 }
 
 bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == GlobalRole.teacher;
