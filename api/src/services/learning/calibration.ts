@@ -1,8 +1,7 @@
 /**
  * Confidence calibration across a course (SDD §22.49), over settled answers that carry a confidence level.
  * Staff get class totals only; a student gets their own, and only for questions whose answer has been shown.
- * The review dates come from the spaced-review schedule (schedule.ts, §22.52): one set of (item, due date) pairs, so
- * the review queue and this list never disagree or remind twice.
+ * The review list is the spaced-review queue's (review.ts, §22.52), so the two never disagree or remind twice.
  */
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, itemOptions, responses } from '../../db';
@@ -12,9 +11,8 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonField } from '../../lib/sql';
 import { tagsOf } from '../activities/activities';
 import { countedResponse } from '../roster/counted';
-import { confidenceSummary, quadrantOf, type LearningRow } from './analysis';
-import { reviewProgress } from './review';
-import { firstSchedule } from './schedule';
+import { confidenceSummary } from './analysis';
+import { reviewEntries } from './review';
 
 async function rowsOf(env: Env, courseId: string, own: string | null) {
   const rows = await createDb(env.UNICOU_DB)
@@ -29,7 +27,6 @@ async function rowsOf(env: Env, courseId: string, own: string | null) {
       anonymous: activities.anonymous,
       tags_json: activities.tagsJson,
       closed_at: activities.closedAt,
-      run_no: activities.runNo,
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
@@ -123,24 +120,12 @@ export async function courseCalibration(env: Env, courseId: string) {
   };
 }
 
-export type ReviewReason = 'sure_wrong' | 'unsure_correct';
-
-/** What a student should look at again: confident mistakes and doubted right answers, dated by the shared schedule. */
-export function reviewOf(r: LearningRow & { submitted_at: number }): { reason: ReviewReason; due_at: number } | null {
-  const c = parseAnswer(r.answer_json).confidence;
-  if (c === undefined || r.is_correct === null) return null;
-  const q = quadrantOf(c, r.is_correct === 1);
-  if (q !== 'sure_wrong' && q !== 'unsure_correct') return null;
-  const first = firstSchedule({ correct: r.is_correct === 1, confidence: c, submitted_at: r.submitted_at });
-  return first === null ? null : { reason: q, due_at: first.due_at };
-}
-
 /** `history` off (the course hides past activities from students) → nothing. */
 export async function myCalibration(env: Env, courseId: string, userId: string, history: boolean) {
-  const [rows, progress] = await Promise.all([
+  const [rows, entries] = await Promise.all([
     history ? rowsOf(env, courseId, userId) : [],
-    // Reviewed since (§22.52): the list shows the queue's date, and drops what has been learned.
-    reviewProgress(env, userId),
+    // The review queue's own list (§22.52.1): same questions, same dates, same rules about what may be listed.
+    reviewEntries(env, userId, { courseId }),
   ]);
   const summary = confidenceSummary(rows);
   const perActivity = new Map<string, Row[]>();
@@ -154,15 +139,13 @@ export async function myCalibration(env: Env, courseId: string, userId: string, 
       const first = g[0] as Row;
       return { activity_id: first.activity_id, activity_title: first.title, closed_at: first.closed_at, ...confidenceSummary(g).quadrants };
     }),
-    /** Titles only: the questions are read through the activity, which applies its own access rules (SEB included). */
-    reviews: rows
-      .flatMap((r) => {
-        const review = reviewOf(r);
-        if (review === null) return [];
-        const moved = progress.get(`${r.item_id}:${r.run_no}`);
-        const due_at = moved === undefined ? review.due_at : moved.due_at;
-        return due_at === null ? [] : [{ activity_id: r.activity_id, activity_title: r.title, item_id: r.item_id, ...review, due_at }];
-      })
+    /** Confident mistakes and doubted right answers still to be reviewed. Titles only. */
+    reviews: entries
+      .flatMap((e) =>
+        e.due_at === null || e.reason === 'wrong'
+          ? []
+          : [{ activity_id: e.activity_id, activity_title: e.title, item_id: e.item_id, reason: e.reason, due_at: e.due_at }],
+      )
       .sort((a, b) => a.due_at - b.due_at),
   };
 }

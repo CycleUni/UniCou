@@ -1,8 +1,6 @@
-/** The counting behind SDD §22.49: quadrants (every combination), review dates and the three class verdicts. */
+/** The counting behind SDD §22.49: quadrants (every combination) and the three class verdicts. */
 import { describe, expect, it } from 'vitest';
-import { POLICY } from '../../src/lib/policy';
 import { quadrantOf, verdictOf, type VoteSummary } from '../../src/services/learning/analysis';
-import { reviewOf } from '../../src/services/learning/calibration';
 import { markFirst, storedAnswer, withoutLearning } from '../../src/durable-objects/live/units/learning';
 
 describe('confidence quadrants', () => {
@@ -15,18 +13,6 @@ describe('confidence quadrants', () => {
     ['guess', false, 'unsure_wrong'],
   ] as const)('%s + right=%s → %s', (c, right, want) => {
     expect(quadrantOf(c, right)).toBe(want);
-  });
-
-  it.each([
-    ['sure', 0, { reason: 'sure_wrong', due_at: 1000 + POLICY.REVIEW_SURE_WRONG_AFTER }],
-    ['guess', 1, { reason: 'unsure_correct', due_at: 1000 + POLICY.REVIEW_UNSURE_CORRECT_AFTER }],
-    ['sure', 1, null],
-    ['unsure', 0, null],
-    ['sure', null, null],
-    [undefined, 0, null],
-  ] as const)('review of confidence=%s correct=%s', (confidence, is_correct, want) => {
-    const row = { respondent_key: 'u:1', answer_json: JSON.stringify({ options: [], confidence }), is_correct, submitted_at: 1000 };
-    expect(reviewOf(row)).toEqual(want);
   });
 });
 

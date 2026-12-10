@@ -10,6 +10,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -115,7 +116,8 @@ class StudyPlanSection extends ConsumerWidget {
     }
 
     String when(int ms) {
-      final d = DateTime.fromMillisecondsSinceEpoch(ms);
+      // Taiwan time, like the timetable and the server's plan.
+      final d = taipeiTime(ms);
       return '${dateText(l10n, d)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
     }
 
@@ -196,7 +198,9 @@ class _AddExamDialogState extends ConsumerState<_AddExamDialog> {
     final d = _date!;
     setState(() => _saving = true);
     try {
-      await ref.read(studyPlanRepositoryProvider).addExam(_title.text.trim(), DateTime(d.year, d.month, d.day, _time.hour, _time.minute));
+      // What was picked is Taiwan time, whatever the device is set to.
+      final at = DateTime.utc(d.year, d.month, d.day, _time.hour - 8, _time.minute);
+      await ref.read(studyPlanRepositoryProvider).addExam(_title.text.trim(), at);
       ref.invalidate(studyPlanProvider);
       if (mounted) Navigator.of(context).pop();
     } on Object catch (e) {

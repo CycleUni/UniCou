@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/l10n/date_text.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -94,10 +95,7 @@ class _ReviewSessionState extends ConsumerState<ReviewSession> {
         if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 8)],
         if (f != null) ...[
           Text(f.correct ? l10n.studyRight : l10n.studyWrong, key: const ValueKey('review-feedback'), style: text.titleSmall),
-          Text(
-            f.dueAt == null ? l10n.studyLearned : l10n.studyNextOn(dateText(l10n, DateTime.fromMillisecondsSinceEpoch(f.dueAt!))),
-            style: text.bodySmall,
-          ),
+          Text(f.dueAt == null ? l10n.studyLearned : l10n.studyNextOn(dateText(l10n, taipeiTime(f.dueAt!))), style: text.bodySmall),
           const SizedBox(height: 8),
         ],
         if (f == null && _error == null)

@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/date_text.dart';
+import '../../core/routing/routes.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
@@ -22,6 +25,17 @@ class _StudyPageState extends ConsumerState<StudyPage> {
   /// The questions being reviewed; null outside a session.
   List<ReviewQuestion>? _session;
 
+  @override
+  void initState() {
+    super.initState();
+    // Home keeps these loaded; a reminder tapped hours later must not show this morning's list.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.invalidate(reviewQueueProvider);
+      ref.invalidate(studyPlanProvider);
+    });
+  }
+
   void _finish() {
     setState(() => _session = null);
     ref.invalidate(reviewQueueProvider);
@@ -34,6 +48,8 @@ class _StudyPageState extends ConsumerState<StudyPage> {
     final session = _session;
     return UPage(
       title: Text(l10n.studyTitle),
+      // Opened from a notification there is nothing to go back to: go Home.
+      leading: UBackButton(onPressed: () => context.canPop() ? context.pop() : context.go(Routes.home)),
       body: ListView(
         key: const ValueKey('study-page'),
         padding: const EdgeInsets.all(16),
@@ -82,7 +98,7 @@ class _Due extends ConsumerWidget {
               Text(q.isEmpty ? l10n.studyEmpty : l10n.studyDueCount(q.due), key: const ValueKey('study-due'), style: text.titleMedium),
               if (!q.isEmpty) Text(l10n.studyCounts(q.scheduled, q.learned), style: text.bodySmall),
               if (q.due == 0 && q.nextDueAt != null)
-                Text(l10n.studyNextOn(dateText(l10n, DateTime.fromMillisecondsSinceEpoch(q.nextDueAt!))), style: text.bodySmall),
+                Text(l10n.studyNextOn(dateText(l10n, taipeiTime(q.nextDueAt!))), style: text.bodySmall),
               if (q.items.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 UButton(key: const ValueKey('study-start'), onPressed: () => onStart(q.items), label: Text(l10n.studyStart)),
@@ -158,7 +174,7 @@ class _Book extends ConsumerWidget {
             key: ValueKey('book-${q.itemId}'),
             title: Text(q.prompt.isEmpty ? q.activityTitle : q.prompt),
             subtitle: Text(
-              '${q.courseTitle} · ${q.dueAt == null ? l10n.studyLearned : l10n.studyNextOn(dateText(l10n, DateTime.fromMillisecondsSinceEpoch(q.dueAt!)))}',
+              '${q.courseTitle} · ${q.dueAt == null ? l10n.studyLearned : l10n.studyNextOn(dateText(l10n, taipeiTime(q.dueAt!)))}',
             ),
             children: [
               for (final o in q.options)

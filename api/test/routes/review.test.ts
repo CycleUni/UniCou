@@ -139,6 +139,38 @@ describe('spaced review', () => {
     expect((await dates())[0]?.due_at).toBe((await queue(s)).next_due_at);
   });
 
+  it('keeps an anonymous answer off both the queue and the calibration list', async () => {
+    const lc = await liveCourse(1);
+    const [s] = lc.students as [TestUser];
+    const q = await createQuestion(lc, { anonymous: true });
+    await call('PUT', `/activities/${q.id}/learning`, { body: { confidence: true }, headers: lc.staffHeaders });
+    await playQuestion(lc, q);
+    await call('POST', `/activities/${q.id}/responses`, {
+      body: { item_id: q.items[0]?.id, answer: { options: [opt(q, 'A')] }, confidence: 'sure' },
+      headers: { ...(await bearer(s)), 'Idempotency-Key': crypto.randomUUID() },
+    });
+    await close(lc, q);
+    await reveal(lc, q);
+    await later(lc, DAY);
+    expect((await get<{ reviews: unknown[] }>(s, `/courses/${lc.cid}/my-calibration`)).reviews).toEqual([]);
+    expect((await queue(s)).due_count).toBe(0);
+  });
+
+  it('counts spellings of one misconception together', async () => {
+    const lc = await liveCourse(6);
+    const options = [
+      { label: 'A', misconception: '質量=重量' },
+      { label: 'C', misconception: '質量＝重量' },
+      { label: 'B', is_correct: true },
+    ];
+    const q = await createQuestion(lc, {}, { options });
+    await playQuestion(lc, q);
+    for (const [i, s] of lc.students.entries()) await answer(s, q, { options: [opt(q, i < 4 ? 'A' : 'C')] });
+    await close(lc, q);
+    const res = await call('GET', `/courses/${lc.cid}/review-hotspots`, { headers: lc.staffHeaders });
+    expect((await res.json<{ items: unknown[] }>()).items).toMatchObject([{ misconceptions: [{ picks: 6 }] }]);
+  });
+
   it('shows nothing until the question is closed and its answer revealed, and hides it again', async () => {
     const lc = await liveCourse(1);
     const [s] = lc.students as [TestUser];

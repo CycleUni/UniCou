@@ -11,7 +11,7 @@ import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { countedResponse, countedStudents } from '../roster/counted';
-import { misconceptionPicks } from './review';
+import { mergeTags, misconceptionPicks } from './review';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
 
@@ -129,9 +129,7 @@ export async function classReport(env: Env, courseId: string, sessionId: string)
   const named = timeline.some((t) => !t.anonymous && !t.group);
   const shown = new Set(open);
   const itemIds = [...new Set(answers.filter((r) => shown.has(r.activity_id) && r.is_correct === 0).map((r) => r.item_id))];
-  const totals = new Map<string, number>();
-  for (const list of (await misconceptionPicks(env, courseId, itemIds)).values())
-    for (const m of list) totals.set(m.label, (totals.get(m.label) ?? 0) + m.picks);
+  const picked = [...(await misconceptionPicks(env, courseId, itemIds)).values()].flat();
 
   return {
     session,
@@ -140,10 +138,7 @@ export async function classReport(env: Env, courseId: string, sessionId: string)
     participation_rate: named ? ratio(participants.size, students) : null,
     correct_rate: ratio(correct, keyed),
     timeline,
-    misconceptions: [...totals]
-      .map(([label, picks]) => ({ label, picks }))
-      .sort((a, b) => b.picks - a.picks || a.label.localeCompare(b.label))
-      .slice(0, POLICY.CLASS_REPORT_MISCONCEPTIONS_MAX),
+    misconceptions: mergeTags(picked).slice(0, POLICY.CLASS_REPORT_MISCONCEPTIONS_MAX),
   };
 }
 

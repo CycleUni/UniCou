@@ -67,7 +67,7 @@ const membersOf = (item: AnalysisItem, papers: readonly Paper[], unanswered: 'wr
   papers.filter((p) => has(p, item.id) && (unanswered === 'wrong' || p.answers.has(item.id)));
 
 /** Spellings of one tag that differ only in width, case or spacing are one misconception. */
-const tagKey = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+export const tagKey = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
  * 迷思概念分布 (SDD §22.41.1): per tag, how many respondents picked a wrong option carrying it, out of those who were

@@ -20,6 +20,7 @@ import { now } from '../../lib/time';
 import { tagsOf } from '../activities/activities';
 import { withStudentTitles } from '../activities/titles';
 import { countedResponse } from '../roster/counted';
+import { tagKey } from '../stats/itemAnalysis';
 import { orderSession } from './interleave';
 import { afterReview, firstSchedule, type ReviewReason } from './schedule';
 
@@ -91,7 +92,7 @@ type Answer = Awaited<ReturnType<typeof eligibleAnswers>>[number];
 export type ReviewEntry = Answer & { reason: ReviewReason; step: number; due_at: number | null };
 
 /** The student's stored progress, keyed `item:run`. */
-export async function reviewProgress(env: Env, userId: string) {
+async function reviewProgress(env: Env, userId: string) {
   const rows = await createDb(env.UNICOU_DB).select().from(reviewStates).where(eq(reviewStates.userId, userId));
   return new Map(rows.map((r) => [`${r.itemId}:${r.runNo}`, { step: r.step, due_at: r.dueAt }]));
 }
@@ -292,6 +293,16 @@ export async function courseHotspots(env: Env, courseId: string) {
   };
 }
 
+/** One row per misconception (spellings merged as in 題目健檢, §22.41.1), most picked first. */
+export function mergeTags(list: readonly { label: string; picks: number }[]) {
+  const merged = new Map<string, { label: string; picks: number }>();
+  for (const { label, picks } of list) {
+    const seen = merged.get(tagKey(label));
+    merged.set(tagKey(label), { label: seen?.label ?? label.trim(), picks: (seen?.picks ?? 0) + picks });
+  }
+  return [...merged.values()].sort((a, b) => b.picks - a.picks || a.label.localeCompare(b.label));
+}
+
 /** Per question, the misconception tags the counted wrong answers picked, most picked first. */
 export async function misconceptionPicks(env: Env, courseId: string, itemIds: readonly string[]) {
   if (itemIds.length === 0) return new Map<string, { label: string; picks: number }[]>();
@@ -312,7 +323,6 @@ export async function misconceptionPicks(env: Env, courseId: string, itemIds: re
     )
     .groupBy(itemOptions.itemId, itemOptions.misconception);
   const out = new Map<string, { label: string; picks: number }[]>();
-  for (const r of rows) out.set(r.item_id, [...(out.get(r.item_id) ?? []), { label: r.label, picks: r.picks }]);
-  for (const list of out.values()) list.sort((a, b) => b.picks - a.picks);
+  for (const r of rows) out.set(r.item_id, mergeTags([...(out.get(r.item_id) ?? []), { label: r.label, picks: r.picks }]));
   return out;
 }
