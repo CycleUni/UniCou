@@ -114,6 +114,7 @@ class LiveActivity {
     this.myWindowState,
     this.myEndsAt,
     this.endedReason,
+    this.sebLocked = false,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -141,6 +142,7 @@ class LiveActivity {
     myWindowState: j['my_window'] is Map ? (j['my_window'] as Map)['state'] as String? : null,
     myEndsAt: _intOrNull(j['my_ends_at']),
     endedReason: j['ended_reason'] as String?,
+    sebLocked: j['seb_locked'] == true,
   );
 
   final String id;
@@ -190,6 +192,10 @@ class LiveActivity {
   /// Exam (student copy): `time_up` when my time is over while others may still write.
   final String? endedReason;
 
+  /// Student copy of an activity that requires Safe Exam Browser: the live channel carries no [items]; they are read
+  /// over REST, which checks SEB (docs/05-seb-api.md §3).
+  final bool sebLocked;
+
   /// My deadline: `my_ends_at` once the server sent my window, else the class's.
   int? get studentEndsAt => myWindowState != null ? myEndsAt : endsAt;
 
@@ -218,6 +224,7 @@ class LiveActivity {
     bool clearMyEndsAt = false,
     String? endedReason,
     bool clearEndedReason = false,
+    bool? sebLocked,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -242,6 +249,7 @@ class LiveActivity {
     myWindowState: myWindowState ?? this.myWindowState,
     myEndsAt: clearMyEndsAt ? null : (myEndsAt ?? this.myEndsAt),
     endedReason: clearEndedReason ? null : (endedReason ?? this.endedReason),
+    sebLocked: sebLocked ?? this.sebLocked,
   );
 }
 
@@ -713,6 +721,7 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             revealed: d['revealed'] as bool?,
             showNames: d['show_names'] as bool?,
             items: d['items'] is List ? [for (final i in d['items'] as List<dynamic>) _map(i)] : null,
+            sebLocked: d['items'] is List ? d['seb_locked'] == true : null,
             myWindowState: mine?['state'] as String?,
             myEndsAt: _intOrNull(d['my_ends_at']),
             clearMyEndsAt: mine != null && d['my_ends_at'] == null,

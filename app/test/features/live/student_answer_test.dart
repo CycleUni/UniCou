@@ -34,6 +34,33 @@ UButton submitButton(WidgetTester tester) =>
     tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton)));
 
 void main() {
+  testWidgets('a SEB-locked push carries no questions: they are read over REST', (tester) async {
+    final api = await studentApi({
+      'GET /activities/q1/seb/status': (o) async => json({'mode': 'required', 'required': true, 'exempt': false, 'satisfied': true}),
+    });
+    await open(tester, api, [
+      {...liveActivity(), 'items': <Object>[], 'seb_locked': true},
+    ]);
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/activities/q1'), isNotEmpty);
+    expect(find.byKey(const ValueKey('answer-prompt')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('SEB-locked and not inside SEB: the "open in SEB" screen, no question', (tester) async {
+    final api = await studentApi({
+      'GET /activities/q1': (o) async => FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.required'}),
+      'GET /activities/q1/seb/status': (o) async => json({'mode': 'required', 'required': true, 'exempt': false, 'satisfied': false}),
+    });
+    await open(tester, api, [
+      {...liveActivity(), 'items': <Object>[], 'seb_locked': true},
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('seb-required')), findsOneWidget);
+    expect(find.byKey(const ValueKey('answer-prompt')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('nothing live: says so; a pushed question appears (S-LIVE-01)', (tester) async {
     final api = await studentApi();
     await open(tester, api);

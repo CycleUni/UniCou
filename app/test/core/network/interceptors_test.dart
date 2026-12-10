@@ -2,12 +2,21 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/core/network/api_client.dart';
 import 'package:unicou_app/core/network/interceptors/idempotency.dart';
+import 'package:unicou_app/core/network/interceptors/seb.dart';
 import 'package:unicou_app/core/network/token_store.dart';
 import 'package:unicou_app/core/network/token_stores.dart';
 
 import '../../helpers/fake_adapter.dart';
 
 void main() {
+  test('SEB keys go with activity requests and picture download URLs, nothing else', () {
+    expect(sebChecked('/activities/a1'), isTrue);
+    expect(sebChecked('/activities/a1/submission'), isTrue);
+    expect(sebChecked('/uploads/f1/download-url'), isTrue);
+    expect(sebChecked('/uploads'), isFalse);
+    expect(sebChecked('/me'), isFalse);
+  });
+
   test('requests use the /api/v1 base, credentials, and carry no request id', () async {
     final a = FakeAdapter((_) async => const FakeResponse(200, {'ok': true}));
     final c = ApiClient(baseUrl: 'https://api.example/api/v1', store: MemoryTokenStore(), adapter: a);
