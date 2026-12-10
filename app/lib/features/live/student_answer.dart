@@ -92,6 +92,13 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
                     : const SizedBox.shrink())
               : _peer.contains(current)
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
+              : live.activities[current]?.sebLocked ?? false
+              // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
+              ? SebGate(
+                  key: ValueKey('seb-$current'),
+                  activityId: current,
+                  child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                )
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
         ),
         StudentQaBar(courseId: widget.courseId),
@@ -220,7 +227,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   void initState() {
     super.initState();
     final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
-    if (live == null) _fetchRest();
+    // An exam reads its paper in its own view; anything else that is SEB-locked reads its questions here.
+    if (live == null || (live.sebLocked && !live.isExam)) _fetchRest();
     if (live == null || live.mine.isNotEmpty || live.revealed || live.isGroup || live.submissionRev > 0) _fetchMine();
     if (live?.revealed ?? false) _fetchStats();
   }
@@ -288,6 +296,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         _fetchMine();
       }
       return;
+    }
+    // SEB-locked: the push carries no questions, so a change (opened, key revealed, new run) is read over REST.
+    if (next.sebLocked && !next.isExam && (prev == null || !identical(next.items, prev.items) || next.runNo != prev.runNo)) {
+      _fetchRest();
     }
     if (next.revealed && !(prev?.revealed ?? false)) {
       _fetchMine(); // is_correct appears only after reveal
@@ -581,7 +593,11 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
           : const ULoading();
     }
-    final allItems = live != null ? [for (final i in live.items) ActivityItem.fromJson(i)] : rest!.items;
+    final locked = live?.sebLocked ?? false;
+    if (locked && rest == null && !_restFailed) return const ULoading();
+    final allItems = live != null && !locked
+        ? [for (final i in live.items) ActivityItem.fromJson(i)]
+        : rest?.items ?? const <ActivityItem>[];
     final isSet = live?.isSet ?? rest!.isSet;
     final items = [
       for (final i in isSet ? allItems : allItems.take(1))

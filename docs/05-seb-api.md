@@ -13,6 +13,7 @@ UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定�
 | `sebs://` 啟動連結（一次性、10 分鐘內有效的下載權杖） | 完成 |
 | Windows「Take a Test」：啟動連結、由網頁回報的環境檢查（見 §8，**無法在伺服器端驗證**） | 完成 |
 | 學生豁免（補考、無法安裝 SEB） | 完成 |
+| 題目的其他讀取途徑（即時頁、題目圖片、公開作答）同樣要求 SEB（§3） | 完成 |
 | 被擋下的嘗試記錄、老師查看 | 完成 |
 | Flutter 介面：老師的設定頁（`app/lib/features/seb/seb_settings_page.dart`）、學生的「用 SEB 開啟」畫面（`seb_gate.dart`）、網頁版從 SEB 的 JavaScript API 送出金鑰（`core/network/seb_headers_web.dart`） | 完成 |
 | 輸出加密的 `.seb`、憑證加密（pkhs/phsk） | 不做 |
@@ -53,16 +54,34 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 
 雜湊對同一網址是固定值：從 SEB 取得過一次的人可以在一般瀏覽器重放。這是 SEB 的模型（Moodle 等亦同）。它能擋的是「學生在普通瀏覽器開考試」，擋不了惡意改造 SEB 或截取流量的人。要更高保證，需搭配場地（機房網路限制、監考）。
 
+伺服器擋不到的另外幾件事：
+
+- **已簽章的圖片網址**：`GET /files/{fid}?t=…` 是 5 分鐘內有效的持有者連結，圖片載入不帶 SEB 金鑰，所以只在發放網址時檢查。在 SEB 裡取得的網址，5 分鐘內在別處打得開（帶著另一位使用者的登入憑證則會被拒）。
+- **已經送出的內容收不回來**：考試開放後才打開 SEB 要求時，學生裝置上已經收到的題目還在。請在開放考試前設定好。
+- **考試結束後的圖片**：圖片檢查只在考試進行中（含補考開放中）。結束後，知道檔案 id 的課程學生可以下載；題目頁（`GET /activities/{aid}`）仍然要求 SEB。
+- **標題**：活動標題在清單、首頁與即時頁一律看得到。建立時沒有填標題的活動，標題是第一題題目的前 50 個字，所以考試請自己命名。
+
 ## 3. 保護範圍
 
-只擋「學生」角色；老師、助教預覽不受限。受保護的路由（`mode` 為 `required` 時）：
+只擋「學生」角色；老師、助教不受限。豁免名單內的學生不受限。「要求 SEB」指 SEB 或 Take a Test 任一設為 `required`。判斷集中在 `api/src/services/seb/access.ts`，下列途徑都用它。
 
-- `GET /activities/{aid}`（題目內容）
-- `POST /activities/{aid}/responses`
-- `POST /activities/{aid}/submission`
-- `GET /activities/{aid}/my-response`
+| 途徑 | 要求 SEB 時，非 SEB 的學生 | 檢查時機 |
+| --- | --- | --- |
+| `GET /activities/{aid}`（題目內容） | 403 | 任何狀態 |
+| `POST /activities/{aid}/responses`、`/submission` | 403 | 任何狀態 |
+| `GET /activities/{aid}/my-response` | 403 | 任何狀態 |
+| `GET /courses/{cid}/live`（即時快照） | 該活動 `items: []`、`seb_locked: true` | 進行中 |
+| WebSocket：`activity.opened`、`activity.updated`、`snapshot`、補送的舊事件 | 同上，不含題目、選項、圖片 id 與答案 | 進行中 |
+| `POST /uploads/{fid}/download-url`（題目、選項、詳解圖片） | 403 | 使用該檔案的活動進行中 |
+| `GET /public/activities/{aid}`（公開作答的訪客） | 403（訪客沒有豁免，也不驗證金鑰） | 任何狀態 |
 
-不通過回 **403**，`error.code` 為 `common.errForbidden`，`extra.reason` 為 `seb.required`（完全沒帶 SEB 金鑰）或 `seb.invalid`（金鑰不符）。`mode` 為 `record` 時放行，只記錄。即時（WebSocket）活動不在保護範圍內。
+403 的 `error.code` 為 `common.errForbidden`，`extra.reason` 為 `seb.required`（完全沒帶 SEB 金鑰）或 `seb.invalid`（金鑰不符；Take a Test 為 `tat.required`／`tat.insecure`）。`record` 模式一律放行，REST 途徑（含 download-url）留下記錄；即時頻道不記錄。
+
+**即時頻道不分是否在 SEB 內，一律不送題目給需要 SEB 的學生。** WebSocket 無法帶 SEB 的標頭，伺服器在連線上分不出來。App 看到 `seb_locked` 就改用 `GET /activities/{aid}` 讀題目（那裡驗證 SEB）；考試頁本來就是這樣讀。豁免學生照常從即時頻道收到題目。CourseLive 在 DO 儲存裡保存「是否要求、誰豁免」的副本，開放活動時載入，教師改設定或豁免名單時更新（`syncSeb`），送訊息時不查 D1；副本不存在或載入失敗時視為要求 SEB。
+
+**圖片**：一個檔案被多個進行中的 SEB 活動使用時，請求通過其中任何一個即可（SEB 只有啟動它的那份考試的金鑰）；同一檔案也被不需要 SEB 的活動使用，不會因此放行。沒有任何進行中的 SEB 活動使用的檔案照原本的課程權限。
+
+不含題目內容、因此沒有檢查的途徑：活動清單、`/me/home`、`/courses/{cid}/me/stats`、`/activities/{aid}/stats`（考試進行中學生一律拿不到；只含選項 id 與人數）、`/activities/{aid}/seb/*`。review、responses、匯出、題目健檢、監考畫面限教職員。
 
 ## 4. 端點（皆在 `/api/v1` 下）
 
@@ -120,13 +139,14 @@ SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」時，�
   - **Wasm 版**（目前多數 Chromium、Firefox、新版 Safari）：程式仍在 `main.dart.wasm` 裡（約占壓縮後 1.7 MB 中的 40 KB），只是用到才初始化，不會另外下載。`flutter build web --enable-wasm-deferred-loading` 可以切成多個 `.wasm` 模組，但實測主檔壓縮後反而多約 86 KB，換來延後約 39 KB，得不償失，所以 `tool/build_web.sh` 沒有開。
 - **考卷頁只放一行**：作答時只顯示「考試防護：標準／完整」與問號按鈕，按下才用對話框列出會記錄的項目（`seb/exam_protection.dart`，狀態由 `SebGate` 經 `ExamProtectionScope` 傳下）。手機等無法使用 SEB／Take a Test 的裝置不提產品名稱，只說要改用哪種電腦。
 - **考試獨立一頁**：學生的考試在 `/courses/{cid}/exam/{aid}`（`ExamPage`），全螢幕、不帶課程側欄，包在 `SebGate` 裡；SEB 的 `startURL` 與 Take a Test 連結也指向這裡。「即時」頁不再嵌入考卷，改列「今天的考試」：今天開啟過的考試各一張卡片（開放中的顯示剩餘時間與「進入考試」，已結束的可「查看」），同時開多份考試或考試中再出小題都不會互相蓋掉；其餘考試在學生的「測驗」課程分頁（`/courses/{cid}/exams`，寬螢幕在左側、手機在頂端分頁列，位於「作業」之後；教職員沒有這個分頁，考試在「題目」建立與開放），「題目」列表不再列考試。只有進入某份考試才是全螢幕頁，返回回到原本的分頁（即時或測驗）。首頁與補考推播直接開到該份考試的頁面；一般「活動已開放」推播仍開「即時」頁，因為可能同時有多份考試，由學生在列表中選擇。改網址後考試共用的 Config Key 會跟著變（自動重算，教師不必動作）。
-- **網頁版在 SEB 內**：對 `/activities/*` 的每個請求，先呼叫 `SafeExamBrowser.security.updateKeys`（若有），再把 `configKey`、`browserExamKey` 與目前頁面網址放進 `X-UniCou-Seb-*` 標頭。
+- **即時頁的 SEB 活動**：即時資料帶 `seb_locked` 時沒有題目，作答畫面改用 `GET /activities/{aid}` 讀取；不在 SEB 內時顯示「用 SEB 開啟」。
+- **網頁版在 SEB 內**：對 `/activities/*` 與 `/uploads/{fid}/download-url` 的每個請求，先呼叫 `SafeExamBrowser.security.updateKeys`（若有），再把 `configKey`、`browserExamKey` 與目前頁面網址放進 `X-UniCou-Seb-*` 標頭。
 
 ## 8. Windows Take a Test
 
 Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessment:<網址>#enforceLockdown` 開啟。它**沒有伺服器能驗證的金鑰或標頭**；網頁只能在裡面呼叫 `SecureBrowser.security.isEnvironmentSecure` 得知環境是否鎖定。因此：
 
-- 網頁版在偵測到全域 `SecureBrowser` 物件時，對 `/activities/*` 的每個請求先呼叫 `isEnvironmentSecure`，把結果放進標頭 `X-UniCou-Tat: secure`（鎖定）或 `insecure`（未鎖定）。
+- 網頁版在偵測到全域 `SecureBrowser` 物件時，對 `/activities/*` 與圖片下載網址的每個請求先呼叫 `isEnvironmentSecure`，把結果放進標頭 `X-UniCou-Tat: secure`（鎖定）或 `insecure`（未鎖定）。
 - 伺服器把它當作**用戶端自行回報**：`required` 模式會擋下沒有回報 `secure` 的學生，`record` 模式只記錄。知道這個標頭的學生可以在一般瀏覽器自己送出，所以它是嚇阻與紀錄，**不是鎖**。要真正的伺服器端驗證請用 SEB。
 - 同一份考試可同時開 SEB 與 Take a Test：任何一種通過就放行；嚴格度取兩者中較嚴的。豁免名單兩者通用。
 - 設定（`take_a_test`）：`mode`（`off`｜`record`｜`required`）、`enforce_lockdown`（預設 true；關閉時是寬鬆模式，下列選項不寫入連結）、`text_suggestions`、`printing`、`screen_capture`（對應連結的 `&enableTextSuggestions`、`&requirePrinting`、`&enableScreenCapture`）。
