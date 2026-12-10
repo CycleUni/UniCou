@@ -378,6 +378,8 @@ export const ROUTES: Row[] = [
     body: () => ({ csv: '題型,題目,選項1,選項2\nsingle,Q,A,B' }),
   },
   { method: 'POST', path: '/api/v1/courses/:cid/question-imports', expect: staff, body: () => ({ csv: '題型,題目\ntext,Why?' }) },
+  // QTI export (SDD §22.56.2)
+  { method: 'GET', path: '/api/v1/courses/:cid/question-exports/qti', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
   // random draws (M5-B08)
   { method: 'POST', path: '/api/v1/courses/:cid/draws', expect: staff, body: () => ({ scope: 'all', count: 1 }) },

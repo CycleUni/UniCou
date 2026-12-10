@@ -27,6 +27,7 @@ import {
   openActivityBody,
   questionImportBody,
   questionImportQuery,
+  qtiExportQuery,
   questionTemplateQuery,
   responsesQuery,
   scheduleActivityBody,
@@ -59,8 +60,9 @@ import {
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
 import { activityCourseId } from '../services/courses/membership';
-import { commitQuestionImport, previewQuestionImport, questionTemplate } from '../services/activities/questionImport';
+import { commitQuestionImport, previewQuestionImport, questionTemplate, type ImportFormat } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
+import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
@@ -80,12 +82,14 @@ const viewOf = (c: Context<AppEnv>) => {
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
 
 /**
- * T-QST-14 import body: the raw file (text/csv, an xlsx type or application/octet-stream) or JSON `{csv}`;
- * capped at QUESTION_IMPORT_BODY_MAX either way.
+ * T-QST-14 import body: the raw file (text/csv, an xlsx type or application/octet-stream) or JSON `{csv}`, capped at
+ * QUESTION_IMPORT_BODY_MAX; or a QTI package (application/zip, SDD §22.56) or item (application/xml), capped at
+ * QTI_IMPORT_BODY_MAX.
  */
-async function readQuestionFile(c: Context<AppEnv>): Promise<Uint8Array> {
+async function readQuestionFile(c: Context<AppEnv>): Promise<{ bytes: Uint8Array; format: ImportFormat }> {
   const ct = c.req.header('content-type') ?? '';
-  const bytes = await readCapped(c.req.raw, BODY_LIMITS.questionImport);
+  const qti = /^(application\/(zip|x-zip-compressed|xml)|text\/xml)\b/i.test(ct);
+  const bytes = await readCapped(c.req.raw, qti ? BODY_LIMITS.qtiImport : BODY_LIMITS.questionImport);
   if (/^application\/json\b/i.test(ct)) {
     let parsed: unknown;
     try {
@@ -95,13 +99,14 @@ async function readQuestionFile(c: Context<AppEnv>): Promise<Uint8Array> {
     }
     const r = questionImportBody.safeParse(parsed);
     if (!r.success) throw validationError(issuesToFields(r.error.issues));
-    return new TextEncoder().encode(r.data.csv);
+    return { bytes: new TextEncoder().encode(r.data.csv), format: 'sheet' };
   }
   if (
+    qti ||
     /^(text\/(csv|plain)|application\/(octet-stream|vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|vnd\.ms-excel))\b/i.test(ct)
   ) {
     if (bytes.byteLength === 0) throw validationError({ _: 'qimport.validation.fileEmpty' });
-    return bytes;
+    return { bytes, format: qti ? 'qti' : 'sheet' };
   }
   throw new AppError('common.errUnsupportedMediaType');
 }
@@ -166,7 +171,10 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('question-import', '30/min'),
     questionFileBody,
-    async (c) => c.json(await previewQuestionImport(c.env, getCourse(c).courseId, await readQuestionFile(c))),
+    async (c) => {
+      const file = await readQuestionFile(c);
+      return c.json(await previewQuestionImport(c.env, getCourse(c).courseId, file.bytes, file.format));
+    },
   )
   .post(
     '/:cid/question-imports',
@@ -180,17 +188,39 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     optionalIdempotencyKey(),
     questionFileBody,
     async (c) => {
+      const file = await readQuestionFile(c);
+      const q = c.req.valid('query');
       const { result, replayed } = await commitQuestionImport(
         c.env,
         getCourse(c).courseId,
         getAuth(c).userId,
-        await readQuestionFile(c),
-        c.req.valid('query').status,
+        file.bytes,
+        q.status,
         requestMeta(c),
         c.get('idemKey'),
+        { format: file.format, skipInvalid: q.skip_invalid === '1' },
       );
       if (replayed) c.header(REPLAYED_HEADER, 'true');
       return c.json(result, replayed ? 200 : 201);
+    },
+  )
+  // P1-3 (SDD §22.56.2): the question bank as a QTI 3.0 package.
+  .get(
+    '/:cid/question-exports/qti',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('question-export', '10/min'),
+    validate('query', qtiExportQuery),
+    async (c) => {
+      const { courseId } = getCourse(c);
+      const out = await exportQti(c.env, courseId, getAuth(c).userId, c.req.valid('query').folder_id, requestMeta(c));
+      c.header('Content-Type', 'application/zip');
+      c.header('Content-Disposition', 'attachment; filename="question-bank-qti.zip"');
+      c.header('Cache-Control', 'private, no-store');
+      c.header('X-UniCou-Exported', String(out.count));
+      c.header('X-UniCou-Skipped', String(out.skipped));
+      return c.body(out.body);
     },
   )
   // T-QST-07: create + open in one tap (Idempotency-Key 選填).

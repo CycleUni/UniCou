@@ -437,7 +437,13 @@ export const bulkGradesBody = z
 // ── T-QST-14: question import (SDD §22.27) ──────────────
 /** JSON form of the import body (the raw csv / xlsx file is accepted too). */
 export const questionImportBody = z.strictObject({ csv: z.string().min(1, 'qimport.validation.fileEmpty') });
-export const questionImportQuery = z.object({ status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready') });
+export const questionImportQuery = z.object({
+  status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready'),
+  /** QTI only (SDD §22.56.1): import the items that can be imported and leave the others out. */
+  skip_invalid: z.enum(['0', '1'], 'qimport.validation.skipInvalid').default('0'),
+});
+/** SDD §22.56.2: the whole question bank, or one chapter of it. */
+export const qtiExportQuery = z.object({ folder_id: uuid.optional() });
 export const questionTemplateQuery = z.object({
   format: z.enum(['csv', 'xlsx']).default('xlsx'),
   lang: z.enum(['zh', 'en']).default('zh'),

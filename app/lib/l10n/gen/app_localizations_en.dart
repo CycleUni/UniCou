@@ -5387,7 +5387,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qimpTemplateCsv => 'Download CSV template';
 
   @override
-  String get qimpPick => 'Choose a file (.xlsx / .csv)';
+  String get qimpPick => 'Choose a file (.xlsx / .csv / QTI)';
 
   @override
   String get qimpParsing => 'Checking the file…';
@@ -9133,4 +9133,115 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_explain_validation_enabled => 'Invalid setting';
+
+  @override
+  String get qimpQtiHint =>
+      'QTI 3.0 / 2.x question banks can be imported too (a .zip package or a single .xml, with pictures), up to 200 questions and 20 MB. Single choice, multiple choice, true/false, fill-in-the-blank and short answer are supported; other types are listed in the preview.';
+
+  @override
+  String qimpItem(int n) {
+    return 'Item $n';
+  }
+
+  @override
+  String get qimpHasImage => 'Has pictures';
+
+  @override
+  String qimpSkipNote(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0 cannot be imported (see why below) and will be skipped.';
+  }
+
+  @override
+  String qimpConfirmSkip(int n, int skipped) {
+    return 'Import $n (skip $skipped)';
+  }
+
+  @override
+  String qimpDoneSkipped(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0 skipped';
+  }
+
+  @override
+  String qimpNoteTextKey(String answers) {
+    return 'The accepted answers are not imported (only exams score text): $answers';
+  }
+
+  @override
+  String qimpNoteImage(String file) {
+    return 'A picture cannot be used and is left out: $file';
+  }
+
+  @override
+  String qimpNoteExtraImage(String file) {
+    return 'Only one picture per question or option; left out: $file';
+  }
+
+  @override
+  String qimpNoteOptionLabel(String label) {
+    return 'A picture-only option was given the text “$label”';
+  }
+
+  @override
+  String get qimpNoteFeedback => 'Feedback and scoring notes are not imported';
+
+  @override
+  String get qimpNoteMedia => 'Audio, video and embedded content are not imported';
+
+  @override
+  String get qimpNoteTitle => 'No question text; the title is used instead';
+
+  @override
+  String get qimpNoteOther => 'Some content is not imported';
+
+  @override
+  String get qexpQti => 'Export question bank (QTI)';
+
+  @override
+  String qexpDone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0 exported';
+  }
+
+  @override
+  String qexpDoneSkipped(int n, int skipped) {
+    return '$n exported; $skipped of types QTI export does not cover are listed in export-report.txt in the zip';
+  }
+
+  @override
+  String get err_qimport_errTooLarge => 'The package is too big once unpacked (or holds too many files or pictures); split it';
+
+  @override
+  String get err_qimport_errQtiVersion => 'This is QTI 1.x; only QTI 2.x and 3.0 are supported';
+
+  @override
+  String get err_qimport_errExportTooLarge => 'The question bank is too big for one file; pick a chapter and export it';
+
+  @override
+  String get err_qimport_errNothingToExport => 'There is no question to export';
+
+  @override
+  String get v_qimport_validation_skipInvalid => 'Invalid skip setting';
+
+  @override
+  String get v_qimport_validation_qtiUnreadableItem => 'This item file cannot be read';
+
+  @override
+  String get v_qimport_validation_qtiMissingFile => 'The item file is missing from the package';
+
+  @override
+  String get v_qimport_validation_qtiNoInteraction => 'The item has nothing to answer';
+
+  @override
+  String get v_qimport_validation_qtiMultipleInteractions => 'Items with several answer fields (e.g. several blanks) are not supported';
+
+  @override
+  String get v_qimport_validation_qtiUnsupportedType => 'Unsupported question type';
+
+  @override
+  String get v_qimport_validation_qtiEmptyOption => 'An option has no text or picture that can be imported';
+
+  @override
+  String get v_qimport_validation_qtiFormula => 'A formula has no LaTeX source, so importing it would change the question';
 }

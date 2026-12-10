@@ -22,8 +22,9 @@ enum _Step { pick, preview, done }
 /// Most questions per file (POLICY.QUESTION_IMPORT_MAX_ROWS).
 const questionImportMaxRows = 200;
 
-/// T-QST-14 wizard (`/courses/{cid}/activities/import`): download a template, choose an .xlsx / .csv →
-/// server preview, every row checked with its reasons → import as draft or ready (all rows or none).
+/// T-QST-14 wizard (`/courses/{cid}/activities/import`): download a template, choose an .xlsx / .csv or a QTI
+/// package → server preview, every row checked with its reasons → import as draft or ready (a spreadsheet: all rows
+/// or none; QTI: what cannot be imported is skipped, as the preview says).
 /// Pops `true` when something was imported so the question bank reloads.
 class QuestionImportPage extends ConsumerStatefulWidget {
   const QuestionImportPage({super.key, required this.courseId});
@@ -83,9 +84,13 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     });
   });
 
+  /// Whether the preview can be imported: a spreadsheet needs every row right, a QTI package at least one.
+  bool _canImport(QuestionImportPreview p) => p.validCount > 0 && (p.errorCount == 0 || p.isQti);
+
   Future<void> _commit() => _guard(() async {
     final key = _commitKeys[_status] ??= const Uuid().v7();
-    final result = await _repo.commit(widget.courseId, _file!, status: _status, idempotencyKey: key);
+    final skip = _preview!.isQti && _preview!.errorCount > 0;
+    final result = await _repo.commit(widget.courseId, _file!, status: _status, idempotencyKey: key, skipInvalid: skip);
     if (!mounted) return;
     setState(() {
       _result = result;
@@ -130,6 +135,8 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
         Text(l10n.qimpLimits(questionImportMaxRows), style: theme.textTheme.bodySmall),
         const SizedBox(height: 4),
         Text(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodySmall),
+        const SizedBox(height: 4),
+        Text(l10n.qimpQtiHint, key: const ValueKey('qimp-qti-hint'), style: theme.textTheme.bodySmall),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
@@ -173,11 +180,22 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     _ => field,
   };
 
+  String _noteLabel(AppLocalizations l10n, ImportNote n) => switch (n.code) {
+    'textKeyDropped' => l10n.qimpNoteTextKey(n.detail ?? ''),
+    'imageDropped' => l10n.qimpNoteImage(n.detail ?? ''),
+    'extraImageDropped' => l10n.qimpNoteExtraImage(n.detail ?? ''),
+    'optionLabelAdded' => l10n.qimpNoteOptionLabel(n.detail ?? ''),
+    'feedbackDropped' => l10n.qimpNoteFeedback,
+    'mediaDropped' => l10n.qimpNoteMedia,
+    'titleAsPrompt' => l10n.qimpNoteTitle,
+    _ => l10n.qimpNoteOther,
+  };
+
   /// The same two rules as the editor (SDD §22.41.2). Heads-ups only: they never stop the import.
   List<QualityWarning> _warnings(ImportedQuestion q) =>
-      checkOptions([for (final o in q.options) (label: o.label, correct: o.isCorrect, hasImage: false)]);
+      checkOptions([for (final o in q.options) (label: o.label, correct: o.isCorrect, hasImage: o.hasImage)]);
 
-  Widget _rowTile(AppLocalizations l10n, ImportedQuestion q) {
+  Widget _rowTile(AppLocalizations l10n, ImportedQuestion q, bool qti) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     // The letter and the option text, so a key typed as numbers that were meant as option texts shows up here.
@@ -194,6 +212,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       if (q.options.isNotEmpty) q.options.map((o) => o.label).join(' / '),
       if (key.isNotEmpty) l10n.qimpKey(key.join(', ')),
       if (q.allowOther) l10n.actAllowOther,
+      if (q.hasImage || q.options.any((o) => o.hasImage)) l10n.qimpHasImage,
       if (q.folder != null) q.folder!,
       if (q.tags.isNotEmpty) q.tags.map((t) => '#$t').join(' '),
       if (misconceptions.isNotEmpty) l10n.qimpMisconceptions(misconceptions.join(', ')),
@@ -201,17 +220,23 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     final warnings = _warnings(q);
     final row = URow(
       key: ValueKey('qimp-row-${q.row}'),
-      threeLine: q.isError || warnings.isNotEmpty,
-      leading: Text(l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
+      threeLine: q.isError || warnings.isNotEmpty || q.warnings.isNotEmpty,
+      leading: Text(qti ? l10n.qimpItem(q.row) : l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
       title: MathText(q.prompt.isEmpty ? '–' : q.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (details.isNotEmpty) Text(details),
           if (warnings.isNotEmpty) QualityHints(key: ValueKey('qimp-warnings-${q.row}'), warnings: warnings),
+          for (final (i, n) in q.warnings.indexed)
+            Text(
+              _noteLabel(l10n, n),
+              key: ValueKey('qimp-note-${q.row}-$i'),
+              style: TextStyle(color: scheme.tertiary),
+            ),
           for (final e in q.errors)
             Text(
-              '${_fieldLabel(l10n, e.field)}：${ErrorCodeMapper.field(l10n, e.message)}',
+              '${_fieldLabel(l10n, e.field)}：${ErrorCodeMapper.field(l10n, e.message)}${e.detail == null ? '' : '（${e.detail}）'}',
               key: ValueKey('qimp-error-${q.row}-${e.field}'),
               style: TextStyle(color: scheme.error),
             ),
@@ -225,7 +250,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     final theme = Theme.of(context);
     final warned = {
       for (final q in p.rows)
-        if (_warnings(q).isNotEmpty) q.row,
+        if (_warnings(q).isNotEmpty || q.warnings.isNotEmpty) q.row,
     };
     // Errors first, then rows worth a second look, then the rest; each in file order.
     int rank(ImportedQuestion q) => q.isError ? 0 : (warned.contains(q.row) ? 1 : 2);
@@ -258,7 +283,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
               if (p.errorCount > 0) ...[
                 const SizedBox(height: 8),
                 Text(
-                  l10n.qimpFixErrors,
+                  p.isQti ? l10n.qimpSkipNote(p.errorCount) : l10n.qimpFixErrors,
                   key: const ValueKey('qimp-fix-errors'),
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
@@ -267,7 +292,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
           ),
         ),
         Expanded(
-          child: ListView.builder(itemCount: rows.length, itemBuilder: (context, i) => _rowTile(l10n, rows[i])),
+          child: ListView.builder(itemCount: rows.length, itemBuilder: (context, i) => _rowTile(l10n, rows[i], p.isQti)),
         ),
         Padding(
           padding: const EdgeInsets.all(16),
@@ -282,7 +307,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (p.errorCount == 0)
+                  if (_canImport(p))
                     SizedBox(
                       width: 240,
                       child: USelect<String>(
@@ -301,9 +326,9 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                   ),
                   SubmitButton(
                     key: const ValueKey('qimp-commit'),
-                    label: l10n.qimpConfirm(p.validCount),
+                    label: p.isQti && p.errorCount > 0 ? l10n.qimpConfirmSkip(p.validCount, p.errorCount) : l10n.qimpConfirm(p.validCount),
                     busy: _busy,
-                    onPressed: p.errorCount > 0 || p.validCount == 0 ? null : _commit,
+                    onPressed: _canImport(p) ? _commit : null,
                   ),
                 ],
               ),
@@ -321,6 +346,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       const SizedBox(height: 12),
       Text(l10n.qimpDone(r.created), key: const ValueKey('qimp-done'), textAlign: TextAlign.center),
       if (r.foldersCreated > 0) Text(l10n.qimpDoneFolders(r.foldersCreated), textAlign: TextAlign.center),
+      if (r.skipped > 0) Text(l10n.qimpDoneSkipped(r.skipped), key: const ValueKey('qimp-done-skipped'), textAlign: TextAlign.center),
       const SizedBox(height: 16),
       Align(
         child: UButton(key: const ValueKey('qimp-back'), onPressed: () => context.pop(true), label: Text(l10n.qimpBack)),

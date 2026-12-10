@@ -9827,7 +9827,7 @@ abstract class AppLocalizations {
   /// No description provided for @qimpPick.
   ///
   /// In zh, this message translates to:
-  /// **'選擇檔案（.xlsx／.csv）'**
+  /// **'選擇檔案（.xlsx／.csv／QTI）'**
   String get qimpPick;
 
   /// No description provided for @qimpParsing.
@@ -16381,6 +16381,180 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'設定值不正確'**
   String get v_explain_validation_enabled;
+
+  /// No description provided for @qimpQtiHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可以匯入 QTI 3.0／2.x 題庫（.zip 套件或單一 .xml，含圖片），最多 200 題、20 MB。支援單選、多選、是非、填空與簡答；其他題型會在預覽中列出。'**
+  String get qimpQtiHint;
+
+  /// No description provided for @qimpItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 題'**
+  String qimpItem(int n);
+
+  /// No description provided for @qimpHasImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'含圖片'**
+  String get qimpHasImage;
+
+  /// No description provided for @qimpSkipNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 題無法匯入（原因列在下方），匯入時會略過。'**
+  String qimpSkipNote(int n);
+
+  /// No description provided for @qimpConfirmSkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入 {n} 題（略過 {skipped} 題）'**
+  String qimpConfirmSkip(int n, int skipped);
+
+  /// No description provided for @qimpDoneSkipped.
+  ///
+  /// In zh, this message translates to:
+  /// **'略過了 {n} 題'**
+  String qimpDoneSkipped(int n);
+
+  /// No description provided for @qimpNoteTextKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'標準答案不會匯入（只有考卷能自動批改）：{answers}'**
+  String qimpNoteTextKey(String answers);
+
+  /// No description provided for @qimpNoteImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片無法使用，未匯入：{file}'**
+  String qimpNoteImage(String file);
+
+  /// No description provided for @qimpNoteExtraImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'每題與每個選項只保留一張圖片，未匯入：{file}'**
+  String qimpNoteExtraImage(String file);
+
+  /// No description provided for @qimpNoteOptionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項只有圖片，文字補上「{label}」'**
+  String qimpNoteOptionLabel(String label);
+
+  /// No description provided for @qimpNoteFeedback.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答回饋與評分說明不會匯入'**
+  String get qimpNoteFeedback;
+
+  /// No description provided for @qimpNoteMedia.
+  ///
+  /// In zh, this message translates to:
+  /// **'影音或嵌入內容不會匯入'**
+  String get qimpNoteMedia;
+
+  /// No description provided for @qimpNoteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有題目內文，以標題代替'**
+  String get qimpNoteTitle;
+
+  /// No description provided for @qimpNoteOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分內容不會匯入'**
+  String get qimpNoteOther;
+
+  /// No description provided for @qexpQti.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出題庫（QTI）'**
+  String get qexpQti;
+
+  /// No description provided for @qexpDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已匯出 {n} 題'**
+  String qexpDone(int n);
+
+  /// No description provided for @qexpDoneSkipped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已匯出 {n} 題；{skipped} 題的題型不支援匯出，清單在壓縮檔的 export-report.txt'**
+  String qexpDoneSkipped(int n, int skipped);
+
+  /// No description provided for @err_qimport_errTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'題庫套件解開後太大（或檔案、圖片太多），請分成幾份匯入'**
+  String get err_qimport_errTooLarge;
+
+  /// No description provided for @err_qimport_errQtiVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是 QTI 1.x 格式，目前只支援 QTI 2.x 與 3.0'**
+  String get err_qimport_errQtiVersion;
+
+  /// No description provided for @err_qimport_errExportTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'題庫太大，無法一次匯出；請先選一個章節再匯出'**
+  String get err_qimport_errExportTooLarge;
+
+  /// No description provided for @err_qimport_errNothingToExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有可匯出的題目'**
+  String get err_qimport_errNothingToExport;
+
+  /// No description provided for @v_qimport_validation_skipInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'略過設定不正確'**
+  String get v_qimport_validation_skipInvalid;
+
+  /// No description provided for @v_qimport_validation_qtiUnreadableItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個題目檔無法讀取'**
+  String get v_qimport_validation_qtiUnreadableItem;
+
+  /// No description provided for @v_qimport_validation_qtiMissingFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'套件裡找不到這個題目檔'**
+  String get v_qimport_validation_qtiMissingFile;
+
+  /// No description provided for @v_qimport_validation_qtiNoInteraction.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到作答欄位'**
+  String get v_qimport_validation_qtiNoInteraction;
+
+  /// No description provided for @v_qimport_validation_qtiMultipleInteractions.
+  ///
+  /// In zh, this message translates to:
+  /// **'一題有多個作答欄位（例如多個填空），不支援'**
+  String get v_qimport_validation_qtiMultipleInteractions;
+
+  /// No description provided for @v_qimport_validation_qtiUnsupportedType.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支援的題型'**
+  String get v_qimport_validation_qtiUnsupportedType;
+
+  /// No description provided for @v_qimport_validation_qtiEmptyOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'有選項沒有可匯入的文字或圖片'**
+  String get v_qimport_validation_qtiEmptyOption;
+
+  /// No description provided for @v_qimport_validation_qtiFormula.
+  ///
+  /// In zh, this message translates to:
+  /// **'公式沒有附 LaTeX 原始碼，匯入會讓題目失真'**
+  String get v_qimport_validation_qtiFormula;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

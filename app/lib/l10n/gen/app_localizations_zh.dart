@@ -5279,7 +5279,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qimpTemplateCsv => '下載 CSV 範本';
 
   @override
-  String get qimpPick => '選擇檔案（.xlsx／.csv）';
+  String get qimpPick => '選擇檔案（.xlsx／.csv／QTI）';
 
   @override
   String get qimpParsing => '正在檢查檔案…';
@@ -8924,6 +8924,113 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_explain_validation_enabled => '設定值不正確';
+
+  @override
+  String get qimpQtiHint => '也可以匯入 QTI 3.0／2.x 題庫（.zip 套件或單一 .xml，含圖片），最多 200 題、20 MB。支援單選、多選、是非、填空與簡答；其他題型會在預覽中列出。';
+
+  @override
+  String qimpItem(int n) {
+    return '第 $n 題';
+  }
+
+  @override
+  String get qimpHasImage => '含圖片';
+
+  @override
+  String qimpSkipNote(int n) {
+    return '$n 題無法匯入（原因列在下方），匯入時會略過。';
+  }
+
+  @override
+  String qimpConfirmSkip(int n, int skipped) {
+    return '匯入 $n 題（略過 $skipped 題）';
+  }
+
+  @override
+  String qimpDoneSkipped(int n) {
+    return '略過了 $n 題';
+  }
+
+  @override
+  String qimpNoteTextKey(String answers) {
+    return '標準答案不會匯入（只有考卷能自動批改）：$answers';
+  }
+
+  @override
+  String qimpNoteImage(String file) {
+    return '圖片無法使用，未匯入：$file';
+  }
+
+  @override
+  String qimpNoteExtraImage(String file) {
+    return '每題與每個選項只保留一張圖片，未匯入：$file';
+  }
+
+  @override
+  String qimpNoteOptionLabel(String label) {
+    return '選項只有圖片，文字補上「$label」';
+  }
+
+  @override
+  String get qimpNoteFeedback => '作答回饋與評分說明不會匯入';
+
+  @override
+  String get qimpNoteMedia => '影音或嵌入內容不會匯入';
+
+  @override
+  String get qimpNoteTitle => '沒有題目內文，以標題代替';
+
+  @override
+  String get qimpNoteOther => '部分內容不會匯入';
+
+  @override
+  String get qexpQti => '匯出題庫（QTI）';
+
+  @override
+  String qexpDone(int n) {
+    return '已匯出 $n 題';
+  }
+
+  @override
+  String qexpDoneSkipped(int n, int skipped) {
+    return '已匯出 $n 題；$skipped 題的題型不支援匯出，清單在壓縮檔的 export-report.txt';
+  }
+
+  @override
+  String get err_qimport_errTooLarge => '題庫套件解開後太大（或檔案、圖片太多），請分成幾份匯入';
+
+  @override
+  String get err_qimport_errQtiVersion => '這是 QTI 1.x 格式，目前只支援 QTI 2.x 與 3.0';
+
+  @override
+  String get err_qimport_errExportTooLarge => '題庫太大，無法一次匯出；請先選一個章節再匯出';
+
+  @override
+  String get err_qimport_errNothingToExport => '沒有可匯出的題目';
+
+  @override
+  String get v_qimport_validation_skipInvalid => '略過設定不正確';
+
+  @override
+  String get v_qimport_validation_qtiUnreadableItem => '這個題目檔無法讀取';
+
+  @override
+  String get v_qimport_validation_qtiMissingFile => '套件裡找不到這個題目檔';
+
+  @override
+  String get v_qimport_validation_qtiNoInteraction => '找不到作答欄位';
+
+  @override
+  String get v_qimport_validation_qtiMultipleInteractions => '一題有多個作答欄位（例如多個填空），不支援';
+
+  @override
+  String get v_qimport_validation_qtiUnsupportedType => '不支援的題型';
+
+  @override
+  String get v_qimport_validation_qtiEmptyOption => '有選項沒有可匯入的文字或圖片';
+
+  @override
+  String get v_qimport_validation_qtiFormula => '公式沒有附 LaTeX 原始碼，匯入會讓題目失真';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
