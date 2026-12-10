@@ -1,6 +1,6 @@
 # 開發順序
 
-> 2026-12-10 排定。項目編號見 [06-feature-todo-and-innovation-plan.md](06-feature-todo-and-innovation-plan.md)；本檔只管順序與進度。
+> 2026-12-10 排定。項目編號見 [06-feature-todo-and-innovation-plan.md](06-feature-todo-and-innovation-plan.md)；本檔只管順序與進度。P0 各項的任務細節另見 [07-agent-task-specs-p0.md](07-agent-task-specs-p0.md)。
 > 原則：依序全部做完，不以工時取捨。先做開學會卡住的帳號與名單，再做學校端需要的，再做課堂功能，最後是 P2。後端先於 App。
 
 ## 已完成（分支 `feat/backlog-2026-12`，尚未推送）
@@ -8,6 +8,7 @@
 - [x] 整門課複製到新學期（API、App）
 - [x] 題目健檢：難度、鑑別度、選項分布（API、App；P1-12 的考後報表部分）
 - [x] 合併 UniAuth 整合分支
+- [x] 順位 1 的後端（邀請效期、重複帳號）
 
 ## 依序
 
