@@ -12,7 +12,7 @@ export const friendRequestBody = z
       .max(200, 'friends.validation.passFormat')
       .optional(),
   })
-  .refine((b) => (b.username === undefined) !== (b.pass === undefined), { message: 'friends.validation.usernameOrPass' });
+  .refine((b) => (b.username === undefined) !== (b.pass === undefined), { error: 'friends.validation.usernameOrPass' });
 
 export const friendParam = z.object({ uid: uuid });
 

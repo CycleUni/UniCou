@@ -35,7 +35,7 @@ export const rosterImportBody = z
     paste: z.string().min(1, 'roster.validation.pasteEmpty').optional(),
     email_domain: emailDomain.optional(),
   })
-  .refine((b) => (b.csv === undefined) !== (b.paste === undefined), { message: 'roster.validation.csvEmpty', path: ['csv'] });
+  .refine((b) => (b.csv === undefined) !== (b.paste === undefined), { error: 'roster.validation.csvEmpty', path: ['csv'] });
 
 export const rosterImportQuery = z.object({ email_domain: emailDomain.optional() });
 
@@ -55,7 +55,7 @@ const groupName = z.string().trim().min(1, 'group.validation.nameRequired').max(
 export const createGroupBody = z.object({ name: groupName.optional(), user_ids: userIds.optional() });
 export const updateGroupBody = z
   .object({ name: groupName.optional(), sort: z.number().int().min(0).max(100_000).optional() })
-  .refine((b) => b.name !== undefined || b.sort !== undefined, { message: 'common.validation.nothingToUpdate' });
+  .refine((b) => b.name !== undefined || b.sort !== undefined, { error: 'common.validation.nothingToUpdate' });
 export const groupMembersBody = z.object({ user_ids: userIds });
 export const autoGroupBody = z.object({
   group_count: z.number().int().min(1, 'group.validation.countRange').max(POLICY.GROUPS_MAX, 'group.validation.countRange'),

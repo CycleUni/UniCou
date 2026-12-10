@@ -53,7 +53,7 @@ const updateBody = z
     max_score: maxScore,
     scores_released: z.boolean().optional(),
   })
-  .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { message: 'common.validation.nothingToUpdate' });
+  .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { error: 'common.validation.nothingToUpdate' });
 const hidParam = z.object({ hid: uuid });
 const gradeParam = z.object({ hid: uuid, uid: uuid });
 const gradeBody = z

@@ -34,7 +34,7 @@ export const personalEntry = z
     location: optionalText(50, 'courses.validation.meetingLocationTooLong'),
     teacher: optionalText(50, 'timetable.validation.teacherTooLong'),
   })
-  .refine((m) => m.period_to >= m.period_from, { message: 'courses.validation.meetingPeriodOrder', path: ['period_to'] });
+  .refine((m) => m.period_to >= m.period_from, { error: 'courses.validation.meetingPeriodOrder', path: ['period_to'] });
 export type PersonalEntryInput = z.output<typeof personalEntry>;
 
 export const putPersonalTimetableBody = z.object({

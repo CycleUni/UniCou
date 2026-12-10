@@ -18,7 +18,7 @@ const period = z
     start_time: hhmm,
     end_time: hhmm,
   })
-  .refine((p) => p.end_time > p.start_time, { message: 'periods.validation.endBeforeStart', path: ['end_time'] });
+  .refine((p) => p.end_time > p.start_time, { error: 'periods.validation.endBeforeStart', path: ['end_time'] });
 
 export type Period = z.output<typeof period>;
 

@@ -15,7 +15,7 @@ export const publicJoinBody = z
     guest_token: z.string().min(20).max(200).optional(),
   })
   .refine((b) => b.turnstile_token !== undefined || b.guest_token !== undefined, {
-    message: 'auth.validation.turnstileRequired',
+    error: 'auth.validation.turnstileRequired',
     path: ['turnstile_token'],
   });
 

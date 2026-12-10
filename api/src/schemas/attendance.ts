@@ -32,9 +32,9 @@ export const createAttendanceBody = z
     /** false = students only see the open sheet inside the course, not on GET /me/home (SDD §22.10). Omitted = the teacher's last choice. */
     show_on_home: z.boolean().optional(),
   })
-  .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
+  .refine(windowOk, { error: 'attendance.validation.windowRange', path: ['late_min'] })
   .refine((b) => !(b.mode === 'gps' && b.open && b.center === undefined), {
-    message: 'attendance.validation.centerRequired',
+    error: 'attendance.validation.centerRequired',
     path: ['center'],
   });
 
@@ -51,10 +51,10 @@ export const updateAttendanceBody = z
     /** Any status, also while open (SDD §22.10). */
     show_on_home: z.boolean().optional(),
   })
-  .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
-  .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { message: 'common.validation.nothingToUpdate' })
+  .refine(windowOk, { error: 'attendance.validation.windowRange', path: ['late_min'] })
+  .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { error: 'common.validation.nothingToUpdate' })
   .refine((b) => b.rev !== undefined || Object.keys(b).every((k) => k === 'show_on_home'), {
-    message: 'attendance.validation.revRequired',
+    error: 'attendance.validation.revRequired',
     path: ['rev'],
   });
 
@@ -79,10 +79,10 @@ export const patchRecordBody = z
     gps_flag: z.literal('confirmed').optional(),
   })
   .refine((b) => b.status !== undefined || b.gps_flag !== undefined || b.leave_type !== undefined, {
-    message: 'common.validation.nothingToUpdate',
+    error: 'common.validation.nothingToUpdate',
   })
   .refine((b) => !(b.leave_type && b.status !== undefined && b.status !== 'leave'), {
-    message: 'attendance.validation.leaveTypeOnlyForLeave',
+    error: 'attendance.validation.leaveTypeOnlyForLeave',
     path: ['leave_type'],
   });
 
@@ -102,7 +102,7 @@ const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'attendance.validation.dateFormat')
   .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), {
-    message: 'attendance.validation.dateFormat',
+    error: 'attendance.validation.dateFormat',
   });
 const SCHEDULE_MAX_SPAN_DAYS = 366;
 
@@ -121,7 +121,7 @@ export const createScheduleBody = z
       .string()
       .min(1)
       .max(64)
-      .refine((tz) => isTimeZone(tz), { message: 'attendance.validation.timezone' })
+      .refine((tz) => isTimeZone(tz), { error: 'attendance.validation.timezone' })
       .default('Asia/Taipei'),
     on_time_min: minutes.default(POLICY.ATT_ON_TIME_MIN_DEFAULT),
     late_min: minutes.default(POLICY.ATT_LATE_MIN_DEFAULT),
@@ -134,11 +134,11 @@ export const createScheduleBody = z
     /** Opt-in (SDD §22.17): only then does the cron open the sheets on time; otherwise the teacher opens them. */
     auto_open: z.boolean().default(false),
   })
-  .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
-  .refine((b) => b.mode !== 'gps' || b.center !== undefined, { message: 'attendance.validation.centerRequired', path: ['center'] })
-  .refine((b) => b.end_date >= b.start_date, { message: 'attendance.validation.dateRange', path: ['end_date'] })
+  .refine(windowOk, { error: 'attendance.validation.windowRange', path: ['late_min'] })
+  .refine((b) => b.mode !== 'gps' || b.center !== undefined, { error: 'attendance.validation.centerRequired', path: ['center'] })
+  .refine((b) => b.end_date >= b.start_date, { error: 'attendance.validation.dateRange', path: ['end_date'] })
   .refine((b) => Date.parse(b.end_date) - Date.parse(b.start_date) <= SCHEDULE_MAX_SPAN_DAYS * 86_400_000, {
-    message: 'attendance.validation.dateRange',
+    error: 'attendance.validation.dateRange',
     path: ['end_date'],
   });
 

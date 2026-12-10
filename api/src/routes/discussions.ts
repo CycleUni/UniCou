@@ -37,7 +37,7 @@ const text = z.object({
 const createBody = z.object({ title, body: body.default('') });
 const updateBody = z
   .object({ title: title.optional(), body: body.optional(), replies_open: z.boolean().optional() })
-  .refine((b) => Object.keys(b).length > 0, { message: 'common.validation.nothingToUpdate' });
+  .refine((b) => Object.keys(b).length > 0, { error: 'common.validation.nothingToUpdate' });
 const didParam = z.object({ did: uuid });
 const replyParam = z.object({ did: uuid, replyId: uuid });
 const byTopic = (roles: Parameters<typeof requireCourseRole>[0]) =>

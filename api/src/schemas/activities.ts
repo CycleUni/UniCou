@@ -260,7 +260,7 @@ export const liveActivityBody = z
       b.allow_revise !== undefined ||
       b.extend_sec !== undefined ||
       b.correct !== undefined,
-    { message: 'common.validation.nothingToUpdate' },
+    { error: 'common.validation.nothingToUpdate' },
   )
   .superRefine((b, ctx) => {
     if (b.correct !== undefined && new Set(b.correct).size !== b.correct.length)

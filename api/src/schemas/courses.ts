@@ -27,7 +27,7 @@ export const updateCourseBody = z
       b.description !== undefined ||
       b.visible_to_students !== undefined ||
       b.student_history_enabled !== undefined,
-    { message: 'common.validation.nothingToUpdate' },
+    { error: 'common.validation.nothingToUpdate' },
   );
 
 export const joinBody = z.object({
@@ -42,7 +42,7 @@ const folderName = z.string().trim().min(1, 'folders.validation.nameRequired').m
 export const createFolderBody = z.object({ name: folderName, sort: z.number().int().min(0).max(1_000_000).optional() });
 export const updateFolderBody = z
   .object({ name: folderName.optional(), sort: z.number().int().min(0).max(1_000_000).optional() })
-  .refine((b) => b.name !== undefined || b.sort !== undefined, { message: 'common.validation.nothingToUpdate' });
+  .refine((b) => b.name !== undefined || b.sort !== undefined, { error: 'common.validation.nothingToUpdate' });
 
 /** T-CRS-07: copy activities from another course the caller is staff of (or the same course). */
 /** T-CRS-07 (SDD §22.31): activities per copy (was 50 before pictures were copied along). */
@@ -96,7 +96,7 @@ const meeting = z
       .optional()
       .transform((l) => (l === undefined || l === null || l === '' ? null : l)),
   })
-  .refine((m) => m.period_to >= m.period_from, { message: 'courses.validation.meetingPeriodOrder', path: ['period_to'] });
+  .refine((m) => m.period_to >= m.period_from, { error: 'courses.validation.meetingPeriodOrder', path: ['period_to'] });
 
 export const meetingsList = z
   .array(meeting)

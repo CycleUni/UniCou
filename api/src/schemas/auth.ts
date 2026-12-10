@@ -86,7 +86,7 @@ export const updateMeBody = z
       b.locale !== undefined ||
       b.school_id !== undefined ||
       b.notify_prefs !== undefined,
-    { message: 'common.validation.nothingToUpdate' },
+    { error: 'common.validation.nothingToUpdate' },
   );
 
 /**

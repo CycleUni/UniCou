@@ -40,7 +40,7 @@ export const updateUserBody = z
       b.is_banned !== undefined ||
       b.is_active !== undefined,
     {
-      message: 'common.validation.nothingToUpdate',
+      error: 'common.validation.nothingToUpdate',
     },
   );
 

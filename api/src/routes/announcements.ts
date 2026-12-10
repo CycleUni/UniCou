@@ -31,7 +31,7 @@ const attachmentIds = z.array(uuid).max(POLICY.ANNOUNCEMENT_ATTACH_MAX, 'announc
 const createBody = z.object({ title, body: body.default(''), attachment_ids: attachmentIds });
 const updateBody = z
   .object({ rev: z.number().int().min(0), title: title.optional(), body: body.optional(), attachment_ids: attachmentIds })
-  .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { message: 'common.validation.nothingToUpdate' });
+  .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { error: 'common.validation.nothingToUpdate' });
 const nidParam = z.object({ nid: uuid });
 const byAnnouncement = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => announcementCourseId(c.env, c.req.param('nid') ?? ''));
