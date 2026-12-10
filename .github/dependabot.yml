@@ -9,13 +9,20 @@ updates:
     directory: /api
     schedule: { interval: weekly, day: monday }
     groups:
-      # minor/patch together; majors get their own PR
+      # minor/patch together; majors get their own PR, except ESLint's two packages, which only install as a pair
+      eslint: { patterns: [eslint, '@eslint/js'] }
       api-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      # typescript-eslint and @astrojs/check do not support TypeScript 7 yet; drop this once they do.
+      - { dependency-name: typescript, update-types: ['version-update:semver-major'] }
   - package-ecosystem: npm
     directory: /admin
     schedule: { interval: weekly, day: monday }
     groups:
       admin-minor-patch: { update-types: [minor, patch] }
+    ignore:
+      # typescript-eslint and @astrojs/check do not support TypeScript 7 yet; drop this once they do.
+      - { dependency-name: typescript, update-types: ['version-update:semver-major'] }
   - package-ecosystem: pub
     directory: /app
     schedule: { interval: weekly, day: monday }
