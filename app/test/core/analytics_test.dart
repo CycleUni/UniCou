@@ -61,6 +61,7 @@ void main() {
     expect(js, isNot(contains('"identify"')));
     expect(js, contains("'pause'"));
     expect(js, contains("'resume'"));
+    expect(js, isNot(contains('user_id')));
   });
 
   group('tracking', () {
@@ -96,12 +97,12 @@ void main() {
       expect(spy.sensitive.last, isFalse);
     });
 
-    testWidgets('sign-in hands the id and role to setUser (the web bridge sends the id to GA only)', (tester) async {
+    testWidgets('sign-in reports the role to analytics, never the user id', (tester) async {
       await tester.pumpWidget(MaterialApp.router(routerConfig: router));
       final c = boot();
       c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.teacher, displayName: 'T'));
       await tester.pump();
-      expect(spy.users, [('u1', 'teacher')]);
+      expect(spy.users, [(true, 'teacher')]);
     });
   });
 }
@@ -109,13 +110,13 @@ void main() {
 class _Spy implements Analytics {
   final sensitive = <bool>[];
   final pages = <String>[];
-  final users = <(String?, String?)>[];
+  final users = <(bool, String?)>[];
   @override
   void pageView(String path) => pages.add(path);
   @override
   void event(String name, [Map<String, Object?> params = const {}]) {}
   @override
-  void setUser(String? userId, {String? role}) => users.add((userId, role));
+  void setUser({required bool signedIn, String? role}) => users.add((signedIn, role));
   @override
   void setSensitive({required bool sensitive}) => this.sensitive.add(sensitive);
 }

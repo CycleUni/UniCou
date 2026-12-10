@@ -51,14 +51,11 @@
       else document.body.removeAttribute('data-clarity-mask');
       if (window.clarity) window.clarity(on ? 'pause' : 'resume');
     },
-    user: function (id, role) {
-      if (gaId) {
-        gtag('config', gaId, { user_id: id || null, send_page_view: false });
-        gtag('set', 'user_properties', { role: role || null });
-      }
+    // No user id reaches GA or Clarity (it would tie page views and recordings to a person). Only coarse tags.
+    user: function (signedIn, role) {
+      if (gaId) gtag('set', 'user_properties', { role: role || null });
       if (window.clarity) {
-        // Never Clarity's identify call: a user id would tie recordings to a person. Only coarse tags.
-        window.clarity('set', 'logged_in', id ? 'true' : 'false');
+        window.clarity('set', 'logged_in', signedIn ? 'true' : 'false');
         if (role) window.clarity('set', 'role', role);
       }
     },

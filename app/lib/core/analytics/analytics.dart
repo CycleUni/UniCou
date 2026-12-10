@@ -1,6 +1,6 @@
 /// Product analytics, modelled on UniBooks' GoogleAnalyticsService + ClarityService: page views on every route
-/// change, a few named events (sign-in / sign-up / joining a course / checking in / answering), and the signed-in
-/// user's id and role. Web only, and only when the build has GA_MEASUREMENT_ID or CLARITY_PROJECT_ID; native builds
+/// change, a few named events (sign-in / sign-up / joining a course / checking in / answering), and whether someone
+/// is signed in and with which role, never who. Web only, and only when the build has GA_MEASUREMENT_ID or CLARITY_PROJECT_ID; native builds
 /// and tests use [NoAnalytics]. Never sends tokens: paths lose their query and fragment, and ids in paths are
 /// replaced by `:id`.
 library;
@@ -15,8 +15,8 @@ abstract class Analytics {
   void pageView(String path);
   void event(String name, [Map<String, Object?> params = const {}]);
 
-  /// null on sign-out. Only GA gets the id (a random UUID); Clarity never sees it (see `web/analytics.js`).
-  void setUser(String? userId, {String? role});
+  /// Coarse tags only: no user id is sent to any analytics service.
+  void setUser({required bool signedIn, String? role});
 
   /// The current page shows exams, answers, attendance, rosters, grades or account data ([isSensitivePath]):
   /// session recording stays paused (and the page masked) until this is called with false.
@@ -30,7 +30,7 @@ class NoAnalytics implements Analytics {
   @override
   void event(String name, [Map<String, Object?> params = const {}]) {}
   @override
-  void setUser(String? userId, {String? role}) {}
+  void setUser({required bool signedIn, String? role}) {}
   @override
   void setSensitive({required bool sensitive}) {}
 }
