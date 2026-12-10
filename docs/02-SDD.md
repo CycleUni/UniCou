@@ -454,7 +454,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 > 2026-12 更新：**目前完全不寄 Email**（14.1）。原本的啟用連結、自行註冊與驗證信、忘記／重設密碼端點都已移除。
 
-- 教師匯入、單筆加入學生或邀請 TA 時，若 email 不存在：仍預先建立 `users`（`password_hash = NULL`、`activated_at = NULL`）與選課／TA 資料列，但**不寄信**。這個待啟用帳號就是一份「邀請」：`users.invite_expires_at`（migration 0001）＝現在＋`POLICY.INVITE_TTL`（**14 天**）；再次邀請同一個待啟用帳號會延長期限。
+- 教師匯入、單筆加入學生或邀請 TA 時，若 email 不存在：仍預先建立 `users`（`password_hash = NULL`、`activated_at = NULL`）與選課／TA 資料列，但**不寄信**。這個待啟用帳號就是一份「邀請」：`users.invite_expires_at`（migration 0001）＝現在＋`POLICY.INVITE_TTL`（**90 天**，寒假匯入的名單開學時仍可認領）；再次邀請、教職員手動續期、課程有在上課都會延長期限，且只延後不提前（22.36）。
 - 受邀者以 **Google 或 Apple 登入**，且供應商回報的 Email 已驗證（Google `email_verified=true`）並與待啟用帳號相同 → 認領該帳號：連結登入方式、設定 `activated_at`、清除 `invite_expires_at`，登入的就是這個帳號（不會另建一個）。已過期的邀請不認領：先比照清理工作刪除，再當作新 Email 處理。
 - 過期邀請由每小時的清理工作（cron `17 * * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。
 - 待啟用帳號沒有密碼也無法取得密碼，只能用 Google／Apple 登入；`POST /auth/login` 對它回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉）。
@@ -1793,7 +1793,7 @@ stateDiagram-v2
 | `WS_TICKET_TTL` | 60 秒 | 建議 |
 | `UPLOAD_TOKEN_TTL` | 15 分 | UniBooks |
 | `DOWNLOAD_TOKEN_TTL` | 5 分 | 建議 |
-| `INVITE_TTL` | 14 天 | 邀請（待啟用帳號）效期，再次邀請即延長（6.7） |
+| `INVITE_TTL` | 90 天 | 邀請（待啟用帳號）效期，再次邀請即延長（6.7、22.36） |
 | `RESET_TOKEN_TTL` | 1 小時 | 建議 |
 | `VERIFY_EMAIL_TTL` | 24 小時 | 建議 |
 | `PBKDF2_ITERATIONS` | 100,000 | UniBooks（Workers 上限） |
@@ -3678,3 +3678,14 @@ App：
 ```
 
 **測試**：`api/test/services/itemAnalysis.test.ts`（公式與旗標）、`api/test/routes/itemAnalysis.test.ts`（實際作答與結算、與考卷統計一致、權限）、授權矩陣。
+
+### 22.36 邀請效期與續期（修訂 6.7；不需 migration）
+
+寒假匯入的名單要能撐到開學。`INVITE_TTL` 90 天，`local` 與 `uniauth` 兩種模式都適用；任何續期都只延後、不提前。
+
+- **UniAuth 同步**（`AUTH_BACKEND=uniauth`）：`createInvite` 帶 `expiresAt`；續期一律先呼叫 `extendInvites`（每次最多 500 筆），UniCou 只寫入 UniAuth 回覆的日期，所以 UniAuth 不會比 UniCou 先刪。UniAuth 不認得的 id 不續期。部署順序：UniAuth 先。
+- **自動續期**：每小時清理工作在刪除到期邀請**之前**執行。待啟用成員所屬課程（未刪除、未封存）在 `INVITE_ACTIVITY_WINDOW`（14 天）內開過活動或點名，且距上次續期已滿 `INVITE_RENEW_EVERY`（7 天），就續到現在＋90 天。每次最多 2000 筆。不掛在開活動／點名的請求上。
+- **手動續期**（教職員，封存課程不可）：`POST /courses/{cid}/invites/renew`（全部）、`POST /courses/{cid}/members/{uid}/invite/renew`（單一；已認領或沒有期限者 409 `roster.errInviteNotPending`）。回 `{renewed, activated, not_renewed, invite_expires_at}`。
+- **可見性**：`GET /courses/{cid}/members` 每列 `invite_expires_at`（已認領為 null），外層 `invites: {pending, expiring_soon, earliest_expires_at, warning_days: 14}`（全課程，不受分頁影響）。到期提醒：UniCou 沒有站內通知匣，`GET /courses/{cid}/badges` 對教職員回 `invites_expiring`（上限 100，學生為 null）。
+
+**測試**：`api/test/routes/invites.test.ts`、授權矩陣。

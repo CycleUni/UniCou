@@ -252,6 +252,14 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
   { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
+  { method: 'POST', path: '/api/v1/courses/:cid/invites/renew', expect: staff },
+  // The fixture student has signed in, so staff get 409 (renewal itself: test/routes/invites.test.ts).
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/members/:uid/invite/renew',
+    expect: { ...staff, owner: 409, ta: 409 },
+    uid: 'targetStudent',
+  },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
   // roster v1.1 (M5-B03): seat order and groups

@@ -25,7 +25,8 @@ import { activeGroupCount, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, parseImportSource } from './importParse';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { notifyRosterChanged } from '../live/liveClient';
-import { inviteExpiry, renewInvites } from '../accounts/invitations';
+import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
+import { type InviteSummary, inviteSummary } from './invites';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from './members';
 
 // ── list (T-ROS-03) ─────────────────────────────────────
@@ -39,6 +40,7 @@ interface MemberRow {
   course_role: string;
   joined_via: string;
   activated_at: number | null;
+  invite_expires_at: number | null;
   created_at: number;
 }
 
@@ -51,6 +53,8 @@ const toMemberJson = (r: MemberRow) => ({
   course_role: r.course_role,
   joined_via: r.joined_via,
   activated: r.activated_at !== null,
+  /** When a pending invitation lapses; null once claimed (or for an old invitation without an end). */
+  invite_expires_at: r.activated_at === null ? r.invite_expires_at : null,
   joined_at: r.created_at,
 });
 
@@ -58,7 +62,7 @@ export async function listMembers(
   env: Env,
   cid: string,
   q: { role: 'student' | 'staff'; cursor?: Cursor | undefined; limit: number },
-): Promise<Page<ReturnType<typeof toMemberJson>>> {
+): Promise<Page<ReturnType<typeof toMemberJson>> & { invites: InviteSummary }> {
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   const isStudent = q.role === 'student';
   const key = isStudent ? courseMembers.seatNo : courseMembers.createdAt;
@@ -73,6 +77,7 @@ export async function listMembers(
       course_role: courseMembers.courseRole,
       joined_via: courseMembers.joinedVia,
       activated_at: users.activatedAt,
+      invite_expires_at: users.inviteExpiresAt,
       created_at: courseMembers.createdAt,
     })
     .from(courseMembers)
@@ -87,7 +92,10 @@ export async function listMembers(
     )
     .orderBy(key, courseMembers.userId)
     .limit(q.limit + 1);
-  return toPage(results, q.limit, (r) => (isStudent ? (r.seat_no ?? 0) : r.created_at), toMemberJson);
+  return {
+    ...toPage(results, q.limit, (r) => (isStudent ? (r.seat_no ?? 0) : r.created_at), toMemberJson),
+    invites: await inviteSummary(env, cid),
+  };
 }
 
 // ── shared account creation ─────────────────────────────
@@ -185,7 +193,7 @@ export async function addMember(
     throw e;
   }
   // A still-pending invitation runs INVITE_TTL from this (re-)invite; nothing is mailed.
-  if (user.activated_at === null) await renewInvites(env, [user.id]);
+  if (user.activated_at === null) await renewInvitesQuietly(env, [user.id]);
   await invalidateCourse(env, cid, [user.id]);
   return { user_id: user.id, created_account: created, already_member: false };
 }
@@ -445,7 +453,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
   });
   if (!res.ran) throw new AppError('roster.errImportInProgress');
   // Pending invitations (new or re-invited) run INVITE_TTL from now; nothing is mailed.
-  await renewInvites(env, res.result.pendingActivation);
+  await renewInvitesQuietly(env, res.result.pendingActivation);
   await invalidateCourse(env, cid, res.result.userIds);
   return {
     created_accounts: res.result.created_accounts,

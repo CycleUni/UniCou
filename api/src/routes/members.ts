@@ -6,7 +6,7 @@ import { readCappedText } from '../lib/body';
 import { AppError } from '../lib/errors';
 import { BODY_LIMITS } from '../lib/limits';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { getCourse, isStaff, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { issuesToFields, noBody, validate, validationError } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
@@ -33,6 +33,7 @@ import {
 } from '../services/roster/groups';
 import type { ImportSource } from '../services/roster/importParse';
 import { rosterImportCourseId } from '../services/courses/membership';
+import { renewCourseInvites } from '../services/roster/invites';
 import { addMember, commitImport, leaveCourse, listMembers, previewImport, removeMember, reorderMembers } from '../services/roster/roster';
 import { requestMeta } from './helpers';
 
@@ -103,6 +104,29 @@ export const memberRoutes = new Hono<AppEnv>()
       await removeMember(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').uid, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+
+  // Renew unclaimed invitations: every one of the course's, or one member's.
+  .post(
+    '/:cid/invites/renew',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('invite-renew-all', '10/min'),
+    noBody(),
+    async (c) => c.json(await renewCourseInvites(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+  .post(
+    '/:cid/members/:uid/invite/renew',
+    requireAuth(),
+    validate('param', params.cidUid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('members', '60/min'),
+    noBody(),
+    async (c) =>
+      c.json(await renewCourseInvites(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c), c.req.valid('param').uid)),
   )
 
   // A student leaves the course (22.12); works on archived courses too.

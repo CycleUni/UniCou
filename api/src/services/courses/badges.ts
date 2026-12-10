@@ -8,6 +8,7 @@ import type { Env } from '../../env';
 import { now } from '../../lib/time';
 import { unreadAcross } from '../announcements/announcements';
 import { studentTodo } from '../assignments/assignments';
+import { inviteSummary } from '../roster/invites';
 
 /** A count is capped here (the App shows "9+" above 9). */
 export const BADGE_CAP = 100;
@@ -18,6 +19,8 @@ export interface CourseBadges {
   assignments: number | null;
   /** Topics and replies by others since the member last opened 討論 (or joined the course). */
   discussions: number;
+  /** Staff: unclaimed invitations about to expire (the in-app reminder). Students: null. */
+  invites_expiring: number | null;
 }
 
 export async function courseBadges(env: Env, courseId: string, userId: string, student: boolean): Promise<CourseBadges> {
@@ -49,6 +52,7 @@ export async function courseBadges(env: Env, courseId: string, userId: string, s
     announcements: cap(ann[0]?.n ?? 0),
     assignments: student ? cap(todo.length) : null,
     discussions: cap((topics[0]?.n ?? 0) + (replies[0]?.n ?? 0)),
+    invites_expiring: student ? null : cap((await inviteSummary(env, courseId)).expiring_soon),
   };
 }
 

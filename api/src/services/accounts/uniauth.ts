@@ -86,7 +86,13 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
  */
 export async function inviteId(env: Env, email: string, displayName?: string, activated?: Set<string>): Promise<string> {
   if (!uniauthEnabled(env)) return uuidv7();
-  const r = unwrapAuth(await env.UNICOU_AUTH.createInvite({ email, ...(displayName === undefined ? {} : { displayName }) }));
+  const r = unwrapAuth(
+    await env.UNICOU_AUTH.createInvite({
+      email,
+      ...(displayName === undefined ? {} : { displayName }),
+      expiresAt: now() + POLICY.INVITE_TTL,
+    }),
+  );
   if (r.activated) activated?.add(r.userId);
   return r.userId;
 }

@@ -410,6 +410,12 @@ abstract class AppLocalizations {
   /// **'加課碼錯誤或已停用'**
   String get err_courses_errJoinCodeInvalid;
 
+  /// No description provided for @err_roster_errInviteNotPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'此成員沒有待認領的邀請，不需要續期'**
+  String get err_roster_errInviteNotPending;
+
   /// No description provided for @err_courses_errNotStudentAccount.
   ///
   /// In zh, this message translates to:

@@ -3,8 +3,9 @@
  * pre-creates the account, unactivated (activated_at NULL, no password), with its enrolment or TA seat; nothing is
  * mailed. The invitee claims it by signing in with Google or Apple under the same verified address
  * (accounts/auth.ts providerSignIn), which activates it and clears invite_expires_at. An invitation expires after
- * POLICY.INVITE_TTL (each re-invite extends it); the hourly cleanup job then deletes the account and everything keyed
- * to it (enrolments, group seats, attendance marks, …). An activated account is never deleted here.
+ * POLICY.INVITE_TTL; re-inviting, staff renewal and a course being taught extend it. The hourly cleanup job then
+ * deletes the account and everything keyed to it (enrolments, group seats, attendance marks, …). An activated account
+ * is never deleted here.
  */
 import { and, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
@@ -14,7 +15,6 @@ import {
   attendanceRecords,
   courseMembers,
   createDb,
-  type Database,
   calendarFeeds,
   deviceTokens,
   friendships,
@@ -39,22 +39,95 @@ import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { audit } from '../admin/audit';
 import { courseNs } from '../courses/courses';
+import { activateInvited, uniauthEnabled, unwrapAuth } from './uniauth';
 import { bumpStatsRev } from '../roster/members';
 
 /** When an invitation made (or renewed) at [t] expires. */
 export const inviteExpiry = (t: number): number => t + POLICY.INVITE_TTL;
 
-/** (Re-)invite: a still-pending account's invitation runs INVITE_TTL from now. No-op for activated accounts. */
-export function renewInviteQuery(db: Database, userIds: readonly string[], t: number) {
-  return db
-    .update(users)
-    .set({ inviteExpiresAt: inviteExpiry(t) })
-    .where(and(inList(users.id, userIds), isNull(users.activatedAt), isNull(users.deletedAt)));
+/** UniAuth's extendInvites takes at most this many ids. */
+const EXTEND_CHUNK = 500;
+
+export interface Renewal {
+  /** Pending accounts that now run to at least `expiresAt`. */
+  renewed: string[];
+  /** Claimed through UniAuth meanwhile: marked activated here. */
+  activated: string[];
+  expiresAt: number;
 }
 
-export async function renewInvites(env: Env, userIds: readonly string[]): Promise<void> {
-  if (userIds.length === 0) return;
-  await renewInviteQuery(createDb(env.UNICOU_DB), userIds, now()).run();
+/** Never shortens: a date already further away stays. */
+async function extendLocal(env: Env, userIds: readonly string[], expiresAt: number): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const rows = await createDb(env.UNICOU_DB)
+    .update(users)
+    .set({ inviteExpiresAt: sql`MAX(COALESCE(${users.inviteExpiresAt}, 0), ${expiresAt})` })
+    .where(and(inList(users.id, userIds), isNull(users.activatedAt), isNull(users.deletedAt)))
+    .returning({ id: users.id });
+  return rows.map((r) => r.id);
+}
+
+/**
+ * (Re-)invite: still-pending accounts run INVITE_TTL from now. No-op for activated accounts. With UniAuth on, UniAuth
+ * is extended first and only what it confirms is extended here, so it never deletes an invitation before UniCou does;
+ * an id it does not know is left to expire.
+ */
+export async function renewInvites(env: Env, userIds: readonly string[]): Promise<Renewal> {
+  const expiresAt = inviteExpiry(now());
+  if (!uniauthEnabled(env)) return { renewed: await extendLocal(env, userIds, expiresAt), activated: [], expiresAt };
+  const renewed: string[] = [];
+  const activated: string[] = [];
+  for (let i = 0; i < userIds.length; i += EXTEND_CHUNK) {
+    const r = unwrapAuth(await env.UNICOU_AUTH.extendInvites({ userIds: userIds.slice(i, i + EXTEND_CHUNK), expiresAt }));
+    // UniAuth may hold a later date than asked (another product's invite): group so both sides store the same one.
+    const byExpiry = new Map<number, string[]>();
+    for (const v of r.invites) byExpiry.set(v.expiresAt, [...(byExpiry.get(v.expiresAt) ?? []), v.userId]);
+    for (const [at, ids] of byExpiry) renewed.push(...(await extendLocal(env, ids, at)));
+    await activateInvited(env, new Set(r.activated));
+    activated.push(...r.activated);
+  }
+  return { renewed, activated, expiresAt };
+}
+
+/**
+ * Renewal after a (re-)invite whose own write is already committed: a UniAuth failure is logged, not reported as a
+ * failed invite. The roster shows each expiry date and staff can renew from there.
+ */
+export async function renewInvitesQuietly(env: Env, userIds: readonly string[]): Promise<void> {
+  try {
+    await renewInvites(env, userIds);
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'invite.renew_failed', count: userIds.length, err: String(e) }));
+  }
+}
+
+/**
+ * Cleanup job step, run before the purge: courses that are being taught keep their unclaimed invitations alive (a
+ * student may turn up weeks into term). Teaching = an activity or a roll call opened within INVITE_ACTIVITY_WINDOW.
+ * Only invitations not renewed for INVITE_RENEW_EVERY are touched, so a busy course costs one write a week.
+ */
+export async function renewActiveCourseInvitations(env: Env): Promise<{ renewed: number; backlog: boolean }> {
+  const t = now();
+  const since = t - POLICY.INVITE_ACTIVITY_WINDOW;
+  const staleBefore = inviteExpiry(t) - POLICY.INVITE_RENEW_EVERY;
+  const { results } = await env.UNICOU_DB.prepare(
+    `SELECT u.id FROM users u
+      WHERE u.activated_at IS NULL AND u.deleted_at IS NULL AND u.invite_expires_at IS NOT NULL AND u.invite_expires_at < ?1
+        AND EXISTS (SELECT 1 FROM course_members m JOIN courses c ON c.id = m.course_id
+                     WHERE m.user_id = u.id AND m.status = 'active' AND c.deleted_at IS NULL AND c.archived_at IS NULL
+                       AND (EXISTS (SELECT 1 FROM activities a WHERE a.course_id = c.id AND a.opened_at >= ?2)
+                         OR EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.course_id = c.id AND s.opened_at >= ?2)))
+      ORDER BY u.invite_expires_at
+      LIMIT ?3`,
+  )
+    .bind(staleBefore, since, POLICY.INVITE_RENEW_BATCH)
+    .all<{ id: string }>();
+  if (results.length === 0) return { renewed: 0, backlog: false };
+  const r = await renewInvites(
+    env,
+    results.map((x) => x.id),
+  );
+  return { renewed: r.renewed.length, backlog: results.length >= POLICY.INVITE_RENEW_BATCH };
 }
 
 /** Pending, never activated, and past its invitation: the only accounts this module may delete. */

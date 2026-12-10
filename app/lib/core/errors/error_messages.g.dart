@@ -167,6 +167,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_roster_errImportConflict' => l.err_roster_errImportConflict,
   'err_roster_errImportInProgress' => l.err_roster_errImportInProgress,
   'err_roster_errImportNotPending' => l.err_roster_errImportNotPending,
+  'err_roster_errInviteNotPending' => l.err_roster_errInviteNotPending,
   'err_roster_errNotStudentAccount' => l.err_roster_errNotStudentAccount,
   'err_tas_errIsOwner' => l.err_tas_errIsOwner,
   'err_tas_errNotEligible' => l.err_tas_errNotEligible,

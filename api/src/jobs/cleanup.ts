@@ -37,7 +37,7 @@ import { POLICY } from '../lib/policy';
 import { captureError } from '../lib/sentry';
 import { inList } from '../lib/sql';
 import { DAY, now } from '../lib/time';
-import { purgeExpiredInvitations } from '../services/accounts/invitations';
+import { purgeExpiredInvitations, renewActiveCourseInvitations } from '../services/accounts/invitations';
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
@@ -65,6 +65,8 @@ export interface CleanupReport {
   courseCopies: number;
   /** Closed teacher applications past TEACHER_APPLICATION_RETENTION (SDD §22.33; pending ones are kept). */
   teacherApplications: number;
+  /** Pending invitations extended because their course is being taught. */
+  invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
   invitesExpired: number;
   /** Expired passkey challenges and second-factor marks of sessions older than any refresh token. */
@@ -234,6 +236,9 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       lt(sql`coalesce(${teacherApplications.reviewedAt}, ${teacherApplications.updatedAt})`, t - POLICY.TEACHER_APPLICATION_RETENTION),
     ),
   );
+  // Before the purge, so a course that just started teaching again keeps its invitations.
+  const renewals = await safe('inviteRenewal', () => renewActiveCourseInvitations(env), { renewed: 0, backlog: false });
+  if (renewals.backlog) backlog = true;
   const invites = await safe('invitations', () => purgeExpiredInvitations(env), { deleted: 0, kept: 0, backlog: false });
   if (invites.backlog) backlog = true;
   const audit = await purge('auditEvents', auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * DAY));
@@ -273,6 +278,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     questionImportKeys: importKeys,
     courseCopies: copies,
     teacherApplications: teacherApps,
+    invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,
     exportJobsDeleted: exportRows,

@@ -642,6 +642,10 @@
       "status": 409
     },
     {
+      "code": "roster.errInviteNotPending",
+      "status": 409
+    },
+    {
       "code": "roster.errNotStudentAccount",
       "status": 409
     },

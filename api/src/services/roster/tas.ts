@@ -16,7 +16,7 @@ import { bumpVersion } from '../../lib/cache';
 import { activateInvited, inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
-import { inviteExpiry, renewInvites } from '../accounts/invitations';
+import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { normaliseEmail, findUserByEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
@@ -136,7 +136,7 @@ export async function addTa(
     await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(cid))]);
   }
   // A pending invitation (new or never activated) runs INVITE_TTL from every invite; nothing is mailed.
-  if (user.activated_at === null) await renewInvites(env, [user.id]);
+  if (user.activated_at === null) await renewInvitesQuietly(env, [user.id]);
 
   const [row] = await selectTaRows(db)
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, user.id)))

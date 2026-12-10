@@ -37,8 +37,20 @@ export const POLICY = {
   /**
    * A roster / TA invitation (a pending, never-activated account) is claimed by signing in with Google or Apple
    * under the same verified address within this long; each re-invite extends it; then the cleanup job deletes it.
+   * Long enough that a roster imported during the winter break is still claimable when term starts.
+   * With AUTH_BACKEND=uniauth the same date is given to UniAuth (which caps it at 180 days).
    */
-  INVITE_TTL: 14 * DAY,
+  INVITE_TTL: 90 * DAY,
+  /**
+   * Automatic renewal (hourly cleanup): a pending invitation of a course that opened an activity or a roll call within
+   * INVITE_ACTIVITY_WINDOW runs INVITE_TTL again, once at least INVITE_RENEW_EVERY has passed since it was last renewed.
+   */
+  INVITE_ACTIVITY_WINDOW: 14 * DAY,
+  INVITE_RENEW_EVERY: 7 * DAY,
+  /** Invitations renewed by one cleanup run (the next run takes the rest). */
+  INVITE_RENEW_BATCH: 2000,
+  /** Staff are told how many invitations expire within this long. */
+  INVITE_EXPIRY_WARNING: 14 * DAY,
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
   TURNSTILE_TIMEOUT: 5 * SECOND,

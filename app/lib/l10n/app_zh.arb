@@ -56,6 +56,7 @@
   "err_common_errUnsupportedMediaType": "不支援的資料格式",
   "err_common_errValidation": "輸入內容有誤，請檢查欄位",
   "err_courses_errJoinCodeInvalid": "加課碼錯誤或已停用",
+  "err_roster_errInviteNotPending": "此成員沒有待認領的邀請，不需要續期",
   "err_courses_errNotStudentAccount": "這個帳號無法以學生身分加入課程",
   "err_courses_errRosterFull": "課程人數已達上限",
   "err_export_errExpired": "匯出檔已過期，請重新匯出",

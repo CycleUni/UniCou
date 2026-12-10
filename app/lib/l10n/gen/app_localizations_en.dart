@@ -169,6 +169,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => 'The join code is wrong or disabled';
 
   @override
+  String get err_roster_errInviteNotPending => 'This member has no invitation waiting to be claimed, so there is nothing to renew';
+
+  @override
   String get err_courses_errNotStudentAccount => 'This account can\'t join courses as a student';
 
   @override

@@ -169,6 +169,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => '加課碼錯誤或已停用';
 
   @override
+  String get err_roster_errInviteNotPending => '此成員沒有待認領的邀請，不需要續期';
+
+  @override
   String get err_courses_errNotStudentAccount => '這個帳號無法以學生身分加入課程';
 
   @override

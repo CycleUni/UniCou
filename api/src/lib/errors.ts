@@ -125,6 +125,8 @@ export const ERROR_CODES = {
   'courses.errPrimaryOnly': 403,
 
   'roster.errNotStudentAccount': 409,
+  /** Renewing one invitation: that member has already signed in, or the invitation has no end. */
+  'roster.errInviteNotPending': 409,
   'roster.errCannotRemoveStaff': 409,
   'roster.errImportNotPending': 409,
   'roster.errImportInProgress': 409,

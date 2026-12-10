@@ -20,7 +20,7 @@ import { inList, notInList } from '../../lib/sql';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { inviteExpiry, renewInvites } from '../accounts/invitations';
+import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { createCourse } from '../courses/courses';
 import { bumpStatsRev, isUniqueViolation } from '../roster/members';
@@ -96,7 +96,7 @@ async function ensureStaffAccount(env: Env, email: string, name: string, role: '
     user = await findUserByEmail(env, email);
   }
   if (user === null) throw new AppError('common.errInternal');
-  if (user.activated_at === null) await renewInvites(env, [user.id]);
+  if (user.activated_at === null) await renewInvitesQuietly(env, [user.id]);
   return user;
 }
 

@@ -61,10 +61,17 @@ export interface UniAuthRpc {
     userId: string;
     documents: { document: string; version: string }[];
   }): Promise<UniAuthResult<{ missing: string[] }>>;
+  /** `expiresAt` (ms): when the pending account lapses (default 14 days, capped at 180); never shortens an invite. */
   createInvite(input: {
     email: string;
     displayName?: string | undefined;
-  }): Promise<UniAuthResult<{ userId: string; created: boolean; activated: boolean }>>;
+    expiresAt?: number | undefined;
+  }): Promise<UniAuthResult<{ userId: string; created: boolean; activated: boolean; expiresAt?: number | null }>>;
+  /** Extend up to 500 pending invites of this product. Ids in neither list are unknown to UniAuth. */
+  extendInvites(input: {
+    userIds: string[];
+    expiresAt: number;
+  }): Promise<UniAuthResult<{ invites: { userId: string; expiresAt: number }[]; activated: string[] }>>;
   ackMerge(input: { requestId: string; ok: boolean; reason?: string | undefined }): Promise<UniAuthResult<{ status: string }>>;
   resolveUsername(input: { username: string }): Promise<UniAuthResult<{ userId: string } | null>>;
 }
