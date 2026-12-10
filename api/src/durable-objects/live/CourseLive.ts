@@ -78,6 +78,7 @@ import {
 } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
 import { isUniqueViolation } from '../../services/roster/members';
+import { liveLock, type LiveLock } from '../../services/seb/access';
 
 /** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
 const ALARM_FAILURES = 'alarm_failures';
@@ -117,6 +118,12 @@ const HOME_NUDGE_BATCH = 50;
 
 /** Events whose items may carry a revealed key: a student who has not answered yet gets them without it. */
 const KEY_EVENTS = new Set(['activity.opened', 'activity.updated']);
+
+/** meta key of an activity's copy of the SEB lock (SDD §22.45). */
+const sebKey = (activityId: string) => `seb:${activityId}`;
+
+/** What a student who needs SEB gets instead of the questions: the client reads them over REST, which checks SEB. */
+const WITHHELD = { items: [], seb_locked: true as const };
 
 /** The event with every option's `is_correct` removed. */
 function withoutKey(data: unknown): unknown {
@@ -343,6 +350,8 @@ export interface SnapshotActivity {
   opened_at: number;
   ends_at: number | null;
   items: PublicItem[];
+  /** SDD §22.45: the questions are only readable inside Safe Exam Browser / Take a Test; `items` is empty. */
+  seb_locked?: true;
   /** T-EXAM-14 (students of an exam): their window and deadline (SDD §22.32.3). */
   my_window?: { state: ExamWindowState; ends_at: number | null };
   my_ends_at?: number | null;
@@ -612,6 +621,7 @@ export class CourseLive extends DurableObject<Env> {
     if (KEY_EVENTS.has(type) && !att.staff) {
       d = this.keyLocked((data as { activity_id?: unknown }).activity_id, att.uid) ? withoutKey(data) : data;
       d = this.examFrame(d, att.uid);
+      d = this.sebFrame(d, att.uid);
     }
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
   }
@@ -640,6 +650,46 @@ export class CourseLive extends DurableObject<Env> {
       out.results_pending = true;
     }
     return out;
+  }
+
+  // ── Safe Exam Browser (SDD §22.45) ───────────────────
+  /**
+   * A socket cannot prove SEB (WebSockets carry no SEB headers), so while an activity requires it the live channel
+   * sends no question to any student who is not exempt. The lock is a copy in DO storage: sending never reads D1.
+   * No copy (not loaded, or the load failed) withholds too.
+   */
+  private sebWithholds(activityId: string, uid: string): boolean {
+    const raw = this.store.meta(sebKey(activityId));
+    if (raw === null) return true;
+    const lock = JSON.parse(raw) as LiveLock;
+    return lock.enforced && !lock.exempt.includes(uid);
+  }
+
+  private sebFrame(data: unknown, uid: string): unknown {
+    const d = data as { activity_id?: unknown; items?: unknown } | null;
+    if (typeof d?.activity_id !== 'string' || d.items === undefined || !this.sebWithholds(d.activity_id, uid)) return data;
+    return { ...d, ...WITHHELD };
+  }
+
+  private async loadSeb(activityId: string): Promise<void> {
+    try {
+      this.store.setMeta(sebKey(activityId), JSON.stringify(await liveLock(this.env, activityId)));
+    } catch (e) {
+      log('warn', { msg: 'live.seb_load_failed', unit: activityId, err: String(e) });
+    }
+  }
+
+  /** Activities opened before this copy existed (or whose load failed) get it before the next snapshot. */
+  private async ensureSeb(): Promise<void> {
+    for (const u of this.store.units())
+      if (u.kind === 'activity' && u.phase !== 'closed' && this.store.meta(sebKey(u.unit_id)) === null) await this.loadSeb(u.unit_id);
+  }
+
+  /** The Worker calls this after the SEB settings or exemptions of an activity changed. */
+  async syncSeb(input: { courseId: string; activityId: string }): Promise<RpcResult<null>> {
+    this.bindCourse(input.courseId);
+    if (!this.tornDown()) await this.loadSeb(input.activityId);
+    return ok(null);
   }
 
   private canSee(att: Attachment, audience: string, type: string, data: unknown): boolean {
@@ -979,6 +1029,8 @@ export class CourseLive extends DurableObject<Env> {
     }
     const t = clockNow();
     const endsAt = input.config.duration_sec === null ? null : t + input.config.duration_sec * 1000;
+    // Before the unit exists, so no snapshot ever sees it without the lock.
+    await this.loadSeb(input.activityId);
     const hardCloseAt = t + POLICY.LIVE_IDLE_CLOSE;
     const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
     const peer = isPeerConfig(input.config);
@@ -1724,7 +1776,12 @@ export class CourseLive extends DurableObject<Env> {
     return ok({ closed });
   }
 
-  snapshot(actor: Actor): RpcResult<Snapshot> {
+  async snapshot(actor: Actor): Promise<RpcResult<Snapshot>> {
+    await this.ensureSeb();
+    return this.buildSnapshot(actor);
+  }
+
+  private buildSnapshot(actor: Actor): RpcResult<Snapshot> {
     const staff = isStaffRole(actor.courseRole);
     const units = this.store.units().filter((u) => u.phase !== 'closed');
     const attendance = units
@@ -1776,9 +1833,13 @@ export class CourseLive extends DurableObject<Env> {
           revealed: c.revealed,
           opened_at: u.opened_at,
           ends_at: u.ends_at,
-          items: publicItems(c, staff || (c.revealed && !this.keyLocked(u.unit_id, actor.userId))).filter(
-            (i) => mine === null || mine.has(i.id),
-          ),
+          ...(!staff && this.sebWithholds(u.unit_id, actor.userId)
+            ? WITHHELD
+            : {
+                items: publicItems(c, staff || (c.revealed && !this.keyLocked(u.unit_id, actor.userId))).filter(
+                  (i) => mine === null || mine.has(i.id),
+                ),
+              }),
           ...(acc !== null ? { my_window: { state: acc.state, ends_at: acc.ends_at }, my_ends_at: acc.ends_at } : {}),
           ...(staff
             ? { answered_count: new Set(answers.map((a) => a.respondent_key)).size }
@@ -2191,6 +2252,7 @@ export class CourseLive extends DurableObject<Env> {
       })),
     };
     if (row.kind === 'exam') await this.loadExamWindows(unitId, row.run_no);
+    await this.loadSeb(unitId);
     const t = clockNow();
     return {
       ...this.blankUnit(unitId, 'activity', t),
@@ -2512,6 +2574,7 @@ export class CourseLive extends DurableObject<Env> {
     if (existing !== null) this.store.deleteUnit(input.activityId);
     const t = clockNow();
     const hydrated = await hydrateRows(this.db, input.activityId, input.runNo, input.userIds);
+    await this.loadSeb(input.activityId);
     const hard = this.makeupEnd(input.windows, input.userIds) + POLICY.LIVE_SUBMIT_GRACE_MS;
     const config: ActivityConfig = {
       ...input.config,
@@ -3236,6 +3299,7 @@ export class CourseLive extends DurableObject<Env> {
         }
         att.device = device;
         ws.serializeAttachment(att);
+        await this.ensureSeb();
         this.resume(ws, att, typeof data.last_seq === 'number' ? data.last_seq : null);
         return;
       }
@@ -3271,7 +3335,7 @@ export class CourseLive extends DurableObject<Env> {
       this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: { activity_id: att.guestOf } }));
       return;
     }
-    const snap = this.snapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });
+    const snap = this.buildSnapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });
     this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: snap.ok ? snap.value : {} }));
   }
 

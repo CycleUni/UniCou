@@ -9,6 +9,7 @@ import { fromBase64Url } from '../../lib/crypto';
 import { now } from '../../lib/time';
 import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
+import { liveStub, unwrap } from '../live/liveClient';
 import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } from './config';
 import { readSebFile, writeSebFile } from './file';
 import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
@@ -99,6 +100,11 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   };
 }
 
+/** A change to who needs SEB reaches the live channel of an exam that is already running (SDD §22.45). */
+async function syncLive(env: Env, courseId: string, activityId: string): Promise<void> {
+  unwrap(await liveStub(env, courseId).syncSeb({ courseId, activityId }));
+}
+
 export async function getSettings(env: Env, activityId: string, origin: string): Promise<SettingsJson> {
   const courseId = await courseOf(env, activityId);
   return render(env, (await loadSettings(env, activityId)) ?? { ...DEFAULTS, activityId }, origin, courseId);
@@ -164,6 +170,7 @@ export async function putSettings(
     },
     ...meta,
   });
+  await syncLive(env, courseId, activityId);
   return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
 }
 
@@ -329,6 +336,7 @@ export async function setExempt(
     details: { activityId, exempt },
     ...meta,
   });
+  await syncLive(env, courseId, activityId);
   return { exempt };
 }
 
