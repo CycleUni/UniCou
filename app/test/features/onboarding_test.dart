@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/features/exports/exports_page.dart';
 import 'package:unicou_app/features/onboarding/onboarding_card.dart';
+import 'package:unicou_app/features/roster/roster_import_page.dart';
 
 import '../helpers/course_fixtures.dart';
 import '../helpers/fake_api.dart';
@@ -37,6 +39,34 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboarding-export')));
     await pumpFrames(tester);
     expect(currentPath(c), '/courses/c1/stats/exports');
+    expect(find.byType(ExportsPage), findsOneWidget);
+  });
+
+  testWidgets('the first step opens the roster import page', (tester) async {
+    final api = await signedInApi(courseRoutes(list: [courseSummary('c1', '微積分')]));
+    final c = await bootApp(tester, api, location: '/courses');
+    await tester.tap(find.byKey(const ValueKey('onboarding-roster')));
+    await pumpFrames(tester);
+    expect(currentPath(c), '/courses/c1/roster/import');
+    expect(find.byType(RosterImportPage), findsOneWidget);
+  });
+
+  testWidgets('with the guide closed, the FAQ still makes the sample course', (tester) async {
+    SharedPreferences.setMockInitialValues({onboardingHiddenKey: true});
+    var posted = 0;
+    final api = await signedInApi({
+      ...courseRoutes(detail: _sample()),
+      'POST /courses/sample': (o) async {
+        posted++;
+        return json(_sample(), 201);
+      },
+      'GET /courses/c1/activities': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+    });
+    final c = await bootApp(tester, api, location: '/help/teacher');
+    await tester.tap(find.byKey(const ValueKey('create-sample-course')));
+    await pumpFrames(tester);
+    expect(posted, 1);
+    expect(currentPath(c), '/courses/c1/activities');
   });
 
   testWidgets('with two courses of their own, the guide is gone', (tester) async {

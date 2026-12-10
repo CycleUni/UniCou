@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import 'sample_course.dart';
 
 class TeacherFaqPage extends ConsumerWidget {
   const TeacherFaqPage({super.key});
@@ -19,6 +21,8 @@ class TeacherFaqPage extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final email = ref.watch(appConfigProvider).supportEmail;
+    final auth = ref.watch(authStateProvider);
+    final canCreate = auth is SignedIn && auth.canCreateCourses;
     final questions = [
       (l.faqJoinQ, l.faqJoinA),
       (l.faqZuvioQ, l.faqZuvioA),
@@ -54,6 +58,19 @@ class TeacherFaqPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Always here for teachers: the course list's guide can be closed (SDD §22.44).
+                  if (canCreate)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l.sampleCreateHint, style: theme.textTheme.bodySmall),
+                          const SizedBox(height: 8),
+                          const CreateSampleCourseButton(),
+                        ],
+                      ),
+                    ),
                   for (final (q, a) in questions) entry(q, Text(a, style: theme.textTheme.bodyMedium)),
                   entry(
                     l.faqContactTitle,

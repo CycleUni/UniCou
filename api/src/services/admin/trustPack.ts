@@ -250,7 +250,7 @@ function sections(env: Env): { title: string; blocks: Block[] }[] {
       title: '一、資料流向',
       blocks: [
         { pre: FLOW },
-        { h: '關於「學生資料不送第三方 AI 模型」' },
+        { h: '關於第三方 AI 模型' },
         {
           p: 'UniCou 的伺服器、網頁與 App 程式沒有呼叫任何生成式 AI 或大型語言模型服務，相依套件中也沒有這類 SDK，Worker 設定沒有 AI 綁定。依據：api/package.json、app/pubspec.yaml、admin/package.json、api/wrangler.jsonc；伺服器的對外連線即下列清單。',
         },
@@ -414,7 +414,7 @@ function sections(env: Env): { title: string; blocks: Block[] }[] {
             rows: [
               [
                 '0–3 分',
-                '教師登入，在「課程」頁按「建立範例課程」。',
+                '教師登入，到「帳號」→「教師常見問題」按「建立範例課程」（第一次開課時「課程」頁的引導裡也有）。',
                 '出現範例課程，內有一筆範例點名、題目與一份考卷，沒有任何學生。',
                 '□',
               ],

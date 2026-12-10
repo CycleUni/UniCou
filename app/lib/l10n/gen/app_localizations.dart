@@ -13511,7 +13511,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqDeleteA.
   ///
   /// In zh, this message translates to:
-  /// **'主授教師可以在課程「設定」刪除課程，刪除後無法復原。課程會從畫面上消失，但學生的作答、成績、出席紀錄與上傳的檔案仍留在系統裡。需要永久刪除請聯絡客服。'**
+  /// **'主授教師可以在課程「設定」刪除課程，刪除後無法復原。課程會從畫面上消失，但學生的作答、成績、出席紀錄與上傳的檔案仍留在系統裡。UniCou 目前沒有永久刪除這些資料的功能。'**
   String get faqDeleteA;
 
   /// No description provided for @faqContactTitle.
@@ -13541,7 +13541,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataDialogNoAi.
   ///
   /// In zh, this message translates to:
-  /// **'UniCou 的程式不呼叫任何第三方 AI 模型服務，作答、名單與成績不會送給 AI 模型。'**
+  /// **'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。'**
   String get dataDialogNoAi;
 
   /// No description provided for @dataDialogHosting.

@@ -7476,7 +7476,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqDeleteA =>
-      'The primary teacher can delete a course in its Settings, and it cannot be undone. The course disappears from the screen, but students\' answers, grades, attendance and uploaded files remain in the system. Contact support if they must be erased.';
+      'The primary teacher can delete a course in its Settings, and it cannot be undone. The course disappears from the screen, but students\' answers, grades, attendance and uploaded files remain in the system. UniCou currently has no function that erases them permanently.';
 
   @override
   String get faqContactTitle => 'Contact support';
@@ -7491,8 +7491,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataDialogTitle => 'How student data is handled';
 
   @override
-  String get dataDialogNoAi =>
-      'UniCou\'s software calls no third-party AI model service. Answers, rosters and grades are not sent to AI models.';
+  String get dataDialogNoAi => 'UniCou\'s software does not send answers, rosters or grades to any AI model service.';
 
   @override
   String get dataDialogHosting =>
