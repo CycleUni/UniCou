@@ -405,6 +405,8 @@ export const ROUTES: Row[] = [
     body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
+  // 題目健檢 (SDD §22.35): settled runs only, so the open activity is 409 for staff.
+  { method: 'GET', path: '/api/v1/activities/:aid/item-analysis', expect: { ...staff, ta: 409, owner: 409 } },
   // T-EXAM-07 key change (SDD §22.31): a question is not an exam (409).
   {
     method: 'PUT',

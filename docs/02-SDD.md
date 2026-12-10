@@ -3644,3 +3644,33 @@ App：
 - 順帶修正：`copy-activities` 不再複製快速提問的 `idem_key`（原作者複製自己的快速提問會撞唯一索引）。
 
 **測試**：`api/test/routes/courseCopy.test.ts`、授權矩陣。
+
+### 22.35 題目健檢（item analysis）
+
+`GET /activities/{aid}/item-analysis`：教職員（owner、助教，同考卷統計）；任何活動種類；只算已結束的目前這輪（409 `live.errStillOpen`／`live.errSettling`／`live.errNotClosed`）。依 `stats_rev` 做 edge cache。只回彙總數字，不含使用者 id、姓名或文字答案，匿名活動亦可用。不計公開遊玩訪客。不需 migration。程式：`services/stats/itemAnalysis.ts`。
+
+- **分母**：考卷為有抽到該題且已交卷者（空白算錯，與考卷統計的 `correct_rate` 相同）；其他活動為回答該題者（分組作答每組算一份）。
+- **可計分**：有正解的選擇題、有文字正解的問答題；其餘 `status: "not_scored"`（仍給選項分布）。
+- **鑑別度**：高低分組差 `D = p(高) − p(低)`，高低分組各 27%，依**其他題**的答對比例排序（避免本題灌高自己的 D）；組界同分者平分名額。選這個而非點二系列相關，是因為同一組分法可直接呈現各選項的高／低分組選擇率。
+- **資料不足**：少於 10 人 `status: "insufficient_data"`，所有比率與人數分布為 null。鑑別度另需至少 20 人、每份至少 4 題可計分、其他題分數有差異，否則 null 並附 `discrimination_unavailable`（`too_few_respondents`｜`too_few_items`｜`no_spread`；未計分題兩者皆 null）。
+- **旗標**（題）：`too_hard`（答對率 < 0.3）、`too_easy`（> 0.9）、`negative_discrimination`（D < 0）、`low_discrimination`（0 ≤ D < 0.2，且非太易／太難）、`unused_distractor`（有錯誤選項選擇率 < 5%）、`possible_miskey`（高分組選某錯誤選項多於正解；複選題另需超過半數高分組選它）。（選項）：`unused_distractor`、`attracts_strong`（高分組比低分組多 ≥ 0.1）、`possible_miskey`。
+
+回應：
+
+```jsonc
+{
+  "activity_id": "…", "run_no": 1, "kind": "exam", "respondent_count": 20,
+  "thresholds": { "min_respondents": 10, "min_respondents_discrimination": 20, "min_items_discrimination": 4 },
+  "items": [{
+    "item_id": "…", "sort": 0, "type": "single", "prompt": "…",
+    "status": "ok", // ok | insufficient_data | not_scored
+    "respondent_count": 20, "answered_count": 20, "blank_count": 0, "other_count": 0,
+    "correct_count": 10, "correct_rate": 0.5,
+    "discrimination": 1, "discrimination_unavailable": null, "group_size": 5,
+    "options": [{ "option_id": "…", "label": "A", "is_correct": true, "count": 10, "share": 0.5, "upper_share": 1, "lower_share": 0, "flags": [] }],
+    "flags": ["unused_distractor"]
+  }]
+}
+```
+
+**測試**：`api/test/services/itemAnalysis.test.ts`（公式與旗標）、`api/test/routes/itemAnalysis.test.ts`（實際作答與結算、與考卷統計一致、權限）、授權矩陣。

@@ -154,6 +154,19 @@ export const POLICY = {
   QUESTION_PICK_MAX: 100,
   COPY_MEDIA_FILES_MAX: 100,
   COPY_MEDIA_BYTES_MAX: 200 * MB,
+  /**
+   * Item analysis 題目健檢 (SDD §22.35). Below MIN_RESPONDENTS no rate is given; discrimination also needs
+   * MIN_FOR_DISCRIMINATION respondents and MIN_ITEMS scored questions per paper. The rest are the flag thresholds.
+   */
+  ITEM_ANALYSIS_MIN_RESPONDENTS: 10,
+  ITEM_ANALYSIS_MIN_FOR_DISCRIMINATION: 20,
+  ITEM_ANALYSIS_MIN_ITEMS: 4,
+  ITEM_ANALYSIS_GROUP_SHARE: 0.27,
+  ITEM_ANALYSIS_TOO_HARD_BELOW: 0.3,
+  ITEM_ANALYSIS_TOO_EASY_ABOVE: 0.9,
+  ITEM_ANALYSIS_LOW_DISCRIMINATION_BELOW: 0.2,
+  ITEM_ANALYSIS_UNUSED_OPTION_BELOW: 0.05,
+  ITEM_ANALYSIS_ATTRACTS_STRONG_GAP: 0.1,
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,

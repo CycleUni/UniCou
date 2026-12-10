@@ -24,12 +24,14 @@ import { setTextKey } from '../services/exams/answerKey';
 import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/grading';
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
+import { itemAnalysis } from '../services/stats/itemAnalysis';
 import { requestMeta } from './helpers';
 
 const aidParam = z.object({ aid: uuid });
 const ridParam = z.object({ rid: uuid });
 const itemParam = z.object({ aid: uuid, iid: uuid });
 const examStatsCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`exam-stats/${c.req.param('aid') ?? ''}`)(c, next);
+const itemAnalysisCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`item-analysis/${c.req.param('aid') ?? ''}`)(c, next);
 const byActivity = requireCourseRole(STAFF, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const asStudent = requireCourseRole(['student'], (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 
@@ -67,6 +69,10 @@ export const examActivityRoutes = new Hono<AppEnv>()
   // T-EXAM-06. Staff view shared per course and stats_rev; the activity id is part of the cache route id.
   .get('/:aid/exam-stats', requireAuth(), validate('param', aidParam), byActivity, examStatsCache, async (c) =>
     c.json(await examStats(c.env, c.req.valid('param').aid)),
+  )
+  // 題目健檢 (SDD §22.35): per-question quality of the settled run; aggregates only, any activity kind.
+  .get('/:aid/item-analysis', requireAuth(), validate('param', aidParam), byActivity, itemAnalysisCache, async (c) =>
+    c.json(await itemAnalysis(c.env, c.req.valid('param').aid)),
   )
   // T-EXAM-09 / S-EXAM-03 (SDD §22.28): the student's App reports leaving the paper and the devices that
   // opened it, only while the exam is open. Batched (weak network) and idempotent per client event id.
