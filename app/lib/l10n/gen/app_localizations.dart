@@ -15589,6 +15589,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'復原上一次填入'**
   String get clusterGradeUndo;
+
+  /// No description provided for @reasonLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'為什麼？（選填）'**
+  String get reasonLabel;
+
+  /// No description provided for @reasonHelper.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師看到的理由不顯示姓名。請不要寫能認出你的內容。'**
+  String get reasonHelper;
+
+  /// No description provided for @reasonAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'請學生寫一句理由'**
+  String get reasonAsk;
+
+  /// No description provided for @reasonOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'看理由分群（{n} 則）'**
+  String reasonOpen(int n);
+
+  /// No description provided for @reasonTooFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有 {n} 則理由；少於 {min} 則時不顯示，以免認出是誰寫的'**
+  String reasonTooFew(int n, int min);
+
+  /// No description provided for @reasonAfterClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止作答後才看得到理由'**
+  String get reasonAfterClose;
+
+  /// No description provided for @reasonTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'理由分群'**
+  String get reasonTitle;
+
+  /// No description provided for @reasonChose.
+  ///
+  /// In zh, this message translates to:
+  /// **'選 {options}'**
+  String reasonChose(String options);
+
+  /// No description provided for @reasonEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有可以顯示的理由'**
+  String get reasonEmpty;
+
+  /// No description provided for @v_explain_validation_reason.
+  ///
+  /// In zh, this message translates to:
+  /// **'理由最多 30 個字'**
+  String get v_explain_validation_reason;
+
+  /// No description provided for @v_explain_validation_enabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定值不正確'**
+  String get v_explain_validation_enabled;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

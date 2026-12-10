@@ -232,6 +232,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                               itemId: state.uri.queryParameters['item'],
+                                              reasons: state.uri.queryParameters['source'] == 'reasons',
                                             ),
                                           ),
                                           // Safe Exam Browser settings of the activity (staff).

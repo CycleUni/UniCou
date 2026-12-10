@@ -26,6 +26,7 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
+import '../clustering/reasons_panel.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_windows.dart';
@@ -778,6 +779,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
               ],
             ),
           ),
+        // SDD §22.54.3: ask for one line on why; the reasons are read once the question is closed.
+        if (supportsPeerInstruction(a))
+          ReasonsPanel(key: ValueKey('reasons-$_aid-${a.runNo}-$phase'), courseId: widget.courseId, activityId: _aid),
         // SDD §22.49: confidence, two votes and the transfer question; below the chart, where it can scroll.
         if (supportsPeerInstruction(a))
           PeerInstructionPanel(

@@ -11,11 +11,13 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
+import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../live/other_texts.dart';
 import 'answer_clusters.dart';
 import 'cluster_poll.dart';
 import 'cluster_wall.dart';
+import 'reasons_repository.dart';
 
 /// The teacher's boards of this app run, so their rearranging survives leaving the page and coming back. Kept in
 /// memory only, and dropped when another account signs in.
@@ -29,12 +31,16 @@ final clusterBoardsProvider = Provider<Map<String, ClusterBoard>>((ref) {
 ///
 /// Answers are read when the page opens and when the teacher presses refresh, never on every live update.
 class ClusterPage extends ConsumerStatefulWidget {
-  const ClusterPage({super.key, required this.courseId, required this.activityId, this.itemId});
+  const ClusterPage({super.key, required this.courseId, required this.activityId, this.itemId, this.reasons = false});
   final String courseId;
   final String activityId;
 
   /// The item of a set or exam; the first open question when absent.
   final String? itemId;
+
+  /// Group the one-line reasons of a choice question instead (SDD §22.54.3). They arrive without anything that
+  /// says who wrote them; each may name the options its author picked.
+  final bool reasons;
 
   @override
   ConsumerState<ClusterPage> createState() => _ClusterPageState();
@@ -52,7 +58,10 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
   /// Groups whose members are listed.
   final Set<int> _open = {};
 
-  String get _boardKey => '${widget.activityId}/${_item?.id}';
+  /// Reasons: the option letters next to each, by doc id.
+  Map<String, String> _tags = const {};
+
+  String get _boardKey => '${widget.activityId}/${_item?.id}${widget.reasons ? '/reasons' : ''}';
 
   @override
   void initState() {
@@ -81,9 +90,26 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
         for (final i in items)
           if (!i.isChoice && !i.isImage) i,
       ];
-      final item = open.where((i) => i.id == widget.itemId).firstOrNull ?? open.firstOrNull;
+      final item = widget.reasons ? items.firstOrNull : open.where((i) => i.id == widget.itemId).firstOrNull ?? open.firstOrNull;
       var docs = const <ClusterDoc>[];
-      if (item != null) {
+      final tags = <String, String>{};
+      if (item != null && widget.reasons) {
+        final report = await ref.read(reasonsRepositoryProvider).report(widget.activityId);
+        final seen = <String, int>{};
+        docs = [
+          for (final r in report.reasons)
+            () {
+              final letters = [
+                for (var i = 0; i < item.options.length; i++)
+                  if (r.optionIds?.contains(item.options[i].id) ?? false) optionLetter(i),
+              ].join();
+              final base = '$letters:${r.text}';
+              final id = '$base#${seen[base] = (seen[base] ?? 0) + 1}';
+              if (letters.isNotEmpty) tags[id] = letters;
+              return ClusterDoc(id, r.text);
+            }(),
+        ];
+      } else if (item != null) {
         final rows = await loadItemResponses(repo, widget.activityId, a.isMultiItem ? item.id : null);
         docs = [
           for (final r in rows)
@@ -94,6 +120,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
       setState(() {
         _activity = a;
         _item = item;
+        _tags = tags;
         if (item != null) {
           final boards = ref.read(clusterBoardsProvider);
           final board = boards[_boardKey];
@@ -156,6 +183,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
     dense: true,
     padding: EdgeInsets.zero,
     title: Text(board.doc(id).text),
+    subtitle: _tags[id] == null ? null : Text(l10n.reasonChose(_tags[id]!)),
     trailing: UMenuButton<int>(
       key: ValueKey('cluster-move-$id'),
       tooltip: l10n.clusterMove,
@@ -163,6 +191,16 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
       onSelected: (to) => _change(() => to == _newGroup ? board.split(id) : board.move(id, to == _pool ? null : to)),
     ),
   );
+
+  /// "A × 3　B × 1": which options the reasons of a group came with.
+  String _tagCounts(ClusterGroup g) {
+    final n = <String, int>{};
+    for (final id in g.ids) {
+      final t = _tags[id];
+      if (t != null) n[t] = (n[t] ?? 0) + 1;
+    }
+    return [for (final t in n.keys.toList()..sort()) '$t × ${n[t]}'].join('　');
+  }
 
   Widget _groupCard(BuildContext context, ClusterBoard board, ClusterGroup g) {
     final l10n = AppLocalizations.of(context);
@@ -190,6 +228,11 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                     [for (final t in terms) '${t.term} ${t.count}'].join('　'),
                     style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
                   ),
+                ),
+              if (_tagCounts(g).isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(_tagCounts(g), key: ValueKey('cluster-tags-${g.key}'), style: theme.textTheme.bodySmall),
                 ),
               if (board.isMixed(g))
                 Padding(
@@ -406,12 +449,12 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
       body = EmptyView(
         key: const ValueKey('cluster-empty'),
         icon: AppIcons.messageCircle,
-        message: l10n.clusterEmpty,
+        message: widget.reasons ? l10n.reasonEmpty : l10n.clusterEmpty,
         action: _item == null ? null : UButton.secondary(onPressed: _loading ? null : _load, label: Text(l10n.clusterRefresh)),
       );
     } else {
       body = _body(context, board);
     }
-    return UPage(title: Text(l10n.clusterTitle), body: body);
+    return UPage(title: Text(widget.reasons ? l10n.reasonTitle : l10n.clusterTitle), body: body);
   }
 }

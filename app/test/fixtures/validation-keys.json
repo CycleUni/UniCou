@@ -112,6 +112,8 @@
     "exam.validation.scorePrecision",
     "exam.validation.scoreRange",
     "exam.validation.tooManyGrades",
+    "explain.validation.enabled",
+    "explain.validation.reason",
     "exports.validation.activityRequired",
     "exports.validation.column",
     "exports.validation.columnTitle",

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { hasScorePrecision, normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
 import { POLICY } from '../lib/policy';
+import { REASON_MAX_CHARS } from '../durable-objects/live/units/explain';
 import { CONFIDENCE_LEVELS } from '../durable-objects/live/units/learning';
 import { uuid } from './common';
 import { peerSettingsInput, type PeerSettingsInput } from './peer';
@@ -320,6 +321,12 @@ export const answerBody = z.object({
   expected_rev: z.number().int().min(0).optional(),
   /** SDD §22.49: how sure the student is; ignored unless the activity collects it. */
   confidence: z.enum(CONFIDENCE_LEVELS, 'learning.validation.confidence').optional(),
+  /** SDD §22.54.3: one line on why; ignored unless the activity asks for it. */
+  reason: z
+    .string('explain.validation.reason')
+    .trim()
+    .refine((s) => Array.from(s).length <= REASON_MAX_CHARS, 'explain.validation.reason')
+    .optional(),
 });
 
 // ── M5-B05: quick questions (T-QST-07), sets (T-QST-11), review (T-LIVE-11), export (T-LIVE-12) ──

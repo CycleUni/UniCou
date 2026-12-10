@@ -47,6 +47,9 @@ const answerRetryDelays = [Duration(seconds: 1), Duration(seconds: 2), Duration(
 
 /// Student "live" tab (S-LIVE-01): the question being played, pushed over the socket. Keeps showing the
 /// last one after it ends so the student sees their answer and, once revealed, the result.
+/// The server's limit on a reason (SDD §22.54.3).
+const reasonMaxChars = 30;
+
 class StudentLivePage extends ConsumerStatefulWidget {
   const StudentLivePage({super.key, required this.courseId});
   final String courseId;
@@ -236,6 +239,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// SDD §22.49: how sure I am of the answer being composed.
   String? _confidence;
 
+  /// SDD §22.54.3: why, in one line (optional).
+  final _reason = TextEditingController();
+
   /// My second vote is in (the live state says so too, once it hears).
   bool _revoted = false;
 
@@ -264,6 +270,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     for (final i in _inputs.values) {
       i.dispose();
     }
+    _reason.dispose();
     super.dispose();
   }
 
@@ -301,6 +308,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           if (!_editing) {
             _input(r.itemId).fill(r.answer);
             _confidence ??= r.confidence;
+            if (_reason.text.isEmpty) _reason.text = r.reason ?? '';
           }
         }
       });
@@ -344,6 +352,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         _editing = false;
         _revoted = false;
         _confidence = null;
+        _reason.clear();
         _key = null;
         _error = null;
       });
@@ -354,6 +363,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       unawaited(ref.read(examDraftStoreProvider).clear(_aid));
       setState(() {
         _confidence = null;
+        _reason.clear();
         _revoted = false;
         _mine.clear();
         for (final i in _inputs.values) {
@@ -376,6 +386,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     Map<String, Answer> answers,
     void Function(Object receipt) accepted, {
     String? confidence,
+    String? reason,
     bool secondVote = false,
   }) async {
     setState(() {
@@ -394,6 +405,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           runNo: _runNo,
           answers: answers,
           confidence: confidence,
+          reason: reason,
           secondVote: secondVote,
           pressedAt: ref.read(liveProvider(widget.courseId)).serverNow(),
           savedAt: DateTime.now().millisecondsSinceEpoch,
@@ -422,15 +434,25 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
   }
 
-  Future<void> _submitOne(ActivityItem item, {required bool askConfidence}) {
+  Future<void> _submitOne(ActivityItem item, {required bool askConfidence, required bool askReason}) {
     final answer = _input(item.id!).answerFor(item);
     final confidence = askConfidence ? _confidence : null;
+    // The server counts code points; the field counts what the reader sees, so trim here too.
+    final typed = String.fromCharCodes(_reason.text.trim().runes.take(reasonMaxChars));
+    final reason = askReason && typed.isNotEmpty ? typed : null;
     final second = ref.read(liveProvider(widget.courseId)).activities[_aid]?.discussionEndsAt != null;
     _sentItems = [item.id!];
-    return _send(SendKind.answer, {item.id!: answer}, confidence: confidence, secondVote: second, (r) {
+    return _send(SendKind.answer, {item.id!: answer}, confidence: confidence, reason: reason, secondVote: second, (r) {
       r as AnswerReceipt;
       if (second) _revoted = true;
-      _mine[item.id!] = MyAnswer(itemId: item.id!, answer: answer, rev: r.rev, submittedAt: r.acceptedAt, confidence: confidence);
+      _mine[item.id!] = MyAnswer(
+        itemId: item.id!,
+        answer: answer,
+        rev: r.rev,
+        submittedAt: r.acceptedAt,
+        confidence: confidence,
+        reason: reason,
+      );
     });
   }
 
@@ -735,6 +757,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     // The key shows once answered (revealed): from then on the answer is final, as the server enforces.
     final canEdit = open && !timeUp && !noGroup && !discussing && (!answered || revote || (_editing && !revealed));
     final askConfidence = (live?.confidence ?? false) && !isSet && !group && items.first.isChoice;
+    final askReason = (live?.reason ?? false) && !isSet && !group && items.first.isChoice;
     final online = ref.watch(onlineProvider).value ?? true;
     final statsMap = live?.stats;
     final stats = statsMap != null ? ActivityStats.fromJson(statsMap) : _restStats;
@@ -847,6 +870,19 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 const SizedBox(height: 8),
                 ConfidencePicker(value: _confidence, onChanged: _busy ? null : (v) => _changed(() => _confidence = v)),
               ],
+              if (canEdit && askReason) ...[
+                const SizedBox(height: 8),
+                UTextField(
+                  key: const ValueKey('answer-reason'),
+                  controller: _reason,
+                  enabled: !_busy,
+                  maxLength: reasonMaxChars,
+                  label: l10n.reasonLabel,
+                  helper: l10n.reasonHelper,
+                  helperMaxLines: 3,
+                  onChanged: (_) => _changed(() {}),
+                ),
+              ],
               if (canEdit) ...[
                 if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
                 const SizedBox(height: 8),
@@ -859,7 +895,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                       : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
                   busy: _busy,
                   onPressed: online && ready
-                      ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence)
+                      ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence, askReason: askReason)
                       : null,
                 ),
                 if (_editing)

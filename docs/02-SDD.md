@@ -4270,3 +4270,29 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **與規劃文件的出入**：06 文件寫「首版僅形成性作業，正式考試批次套分不做」，但 UniCou 目前只有考試能對簡答題評分（題組、單題沒有分數，作業只收檔案），也沒有形成性／總結性的區分。這裡的做法是「草稿＋逐群確認＋老師按儲存」，不是系統批次套分；是否要在驗證前先對考試隱藏，由產品決定。**200 份真實短答的誤群率 <10%、省時 ≥40% 都還沒驗證。**
 
 **測試**：`app/test/features/grading/cluster_grading_test.dart`。
+
+#### 22.54.3 匿名自我解釋與理由分群（P2-20，migration 0133）
+
+單一的單選／複選題（與 §22.49 信心度同一範圍：`question`／`quick`、個人作答）可開「請學生寫一句理由」（主控台開關，作答中也能開關，預設關）。
+
+**學生端**：送出按鈕上方多一格選填、最多 30 字的理由，並寫明「老師看到的理由不顯示姓名」。只讀得到自己的理由；沒有任何看別人理由的路徑。
+
+**儲存**：放在 `responses.answer_json` 的 `reason`，旗標在開題時讀進 CourseLive 設定，**作答時不多查 D1**。逐筆作答輸出（主控台、投影、`/responses`、複習頁、匯出）一律拿掉；本人的 `my-response` 與「下載我的資料」才看得到。
+
+**API**（都限課程教職員）：
+
+| 路由 | 內容 |
+|---|---|
+| `PUT /activities/{aid}/reasons` | `{enabled: boolean}` → `{enabled}`；不支援的題型回 `learning.errNotSupported`；課程須未封存 |
+| `GET /activities/{aid}/reasons` | `{activity_id, status, supported, enabled, minimum: 3, count, results:[{reason, option_ids \| null}]}` |
+| `POST /activities/{aid}/responses` | 多收選填 `reason`（去頭尾空白、≤30 字，超過回 400 `explain.validation.reason`）；沒開時忽略 |
+
+**匿名規則**：`results` 沒有使用者、作答 id、姓名、時間，依文字排序；題目 `closed` 之前 `count` 是 null（看不到理由陸續冒出來的時間點）；少於 3 則時只給則數。某個選項組合的理由少於 3 則時 `option_ids` 為 null；被遮掉的合計仍少於 3 則時，再從最小的組合遮起，直到遮住的至少 3 則。**限制**：理由的文字本身可能透露身分（自稱、特殊用語），這個擋不住。
+
+**分群**：`…/clusters?source=reasons`，同 §22.54.1 的工作台，每群多顯示各選項的則數；老師釘選代表理由投影。
+
+**還沒量**：分群教師可用率 ≥70%。30 字的理由很短，共同用字少，未分類比例預期比長答案高。
+
+**上線**：先套 migration 0133（只新增一張表），再部署 Worker 與 App。舊版 App 不送 `reason`，行為不變。
+
+**測試**：`api/test/routes/reasons.test.ts`、授權矩陣；App `test/features/clustering/reasons_test.dart`。

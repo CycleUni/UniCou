@@ -8476,6 +8476,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clusterGradeUndo => '復原上一次填入';
+
+  @override
+  String get reasonLabel => '為什麼？（選填）';
+
+  @override
+  String get reasonHelper => '老師看到的理由不顯示姓名。請不要寫能認出你的內容。';
+
+  @override
+  String get reasonAsk => '請學生寫一句理由';
+
+  @override
+  String reasonOpen(int n) {
+    return '看理由分群（$n 則）';
+  }
+
+  @override
+  String reasonTooFew(int n, int min) {
+    return '只有 $n 則理由；少於 $min 則時不顯示，以免認出是誰寫的';
+  }
+
+  @override
+  String get reasonAfterClose => '停止作答後才看得到理由';
+
+  @override
+  String get reasonTitle => '理由分群';
+
+  @override
+  String reasonChose(String options) {
+    return '選 $options';
+  }
+
+  @override
+  String get reasonEmpty => '沒有可以顯示的理由';
+
+  @override
+  String get v_explain_validation_reason => '理由最多 30 個字';
+
+  @override
+  String get v_explain_validation_enabled => '設定值不正確';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

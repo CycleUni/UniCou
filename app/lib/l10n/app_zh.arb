@@ -4369,5 +4369,19 @@
   "clusterGradeFilled": "已填入 {n} 則草稿，保留原分數 {kept} 則",
   "@clusterGradeFilled": {"placeholders": {"n": {"type": "int"}, "kept": {"type": "int"}}},
   "clusterGradeMixedConfirm": "這一群裡有否定、數字或增減方向不同的答案。確定要給整群同樣的分數嗎？",
-  "clusterGradeUndo": "復原上一次填入"
+  "clusterGradeUndo": "復原上一次填入",
+  "reasonLabel": "為什麼？（選填）",
+  "reasonHelper": "老師看到的理由不顯示姓名。請不要寫能認出你的內容。",
+  "reasonAsk": "請學生寫一句理由",
+  "reasonOpen": "看理由分群（{n} 則）",
+  "@reasonOpen": {"placeholders": {"n": {"type": "int"}}},
+  "reasonTooFew": "只有 {n} 則理由；少於 {min} 則時不顯示，以免認出是誰寫的",
+  "@reasonTooFew": {"placeholders": {"n": {"type": "int"}, "min": {"type": "int"}}},
+  "reasonAfterClose": "停止作答後才看得到理由",
+  "reasonTitle": "理由分群",
+  "reasonChose": "選 {options}",
+  "@reasonChose": {"placeholders": {"options": {"type": "String"}}},
+  "reasonEmpty": "沒有可以顯示的理由",
+  "v_explain_validation_reason": "理由最多 30 個字",
+  "v_explain_validation_enabled": "設定值不正確"
 }

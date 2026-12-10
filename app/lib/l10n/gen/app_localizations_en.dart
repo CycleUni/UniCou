@@ -8674,4 +8674,43 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clusterGradeUndo => 'Undo last fill';
+
+  @override
+  String get reasonLabel => 'Why? (optional)';
+
+  @override
+  String get reasonHelper => 'Your teacher sees reasons without names. Don\'t write anything that identifies you.';
+
+  @override
+  String get reasonAsk => 'Ask for a one-line reason';
+
+  @override
+  String reasonOpen(int n) {
+    return 'Grouped reasons ($n)';
+  }
+
+  @override
+  String reasonTooFew(int n, int min) {
+    return 'Only $n reasons; fewer than $min stay hidden so nobody can be picked out';
+  }
+
+  @override
+  String get reasonAfterClose => 'Reasons appear after answering stops';
+
+  @override
+  String get reasonTitle => 'Grouped reasons';
+
+  @override
+  String reasonChose(String options) {
+    return 'Chose $options';
+  }
+
+  @override
+  String get reasonEmpty => 'No reasons to show';
+
+  @override
+  String get v_explain_validation_reason => 'A reason is at most 30 characters';
+
+  @override
+  String get v_explain_validation_enabled => 'Invalid setting';
 }

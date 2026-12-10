@@ -2614,5 +2614,19 @@
   "clusterGradeFilled": "Filled {n} drafts, kept {kept} existing scores",
   "@clusterGradeFilled": {"placeholders": {"n": {"type": "int"}, "kept": {"type": "int"}}},
   "clusterGradeMixedConfirm": "This group mixes answers that differ in negation, numbers or direction. Give them all the same score?",
-  "clusterGradeUndo": "Undo last fill"
+  "clusterGradeUndo": "Undo last fill",
+  "reasonLabel": "Why? (optional)",
+  "reasonHelper": "Your teacher sees reasons without names. Don't write anything that identifies you.",
+  "reasonAsk": "Ask for a one-line reason",
+  "reasonOpen": "Grouped reasons ({n})",
+  "@reasonOpen": {"placeholders": {"n": {"type": "int"}}},
+  "reasonTooFew": "Only {n} reasons; fewer than {min} stay hidden so nobody can be picked out",
+  "@reasonTooFew": {"placeholders": {"n": {"type": "int"}, "min": {"type": "int"}}},
+  "reasonAfterClose": "Reasons appear after answering stops",
+  "reasonTitle": "Grouped reasons",
+  "reasonChose": "Chose {options}",
+  "@reasonChose": {"placeholders": {"options": {"type": "String"}}},
+  "reasonEmpty": "No reasons to show",
+  "v_explain_validation_reason": "A reason is at most 30 characters",
+  "v_explain_validation_enabled": "Invalid setting"
 }

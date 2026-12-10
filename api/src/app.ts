@@ -17,6 +17,7 @@ import { activityRoutes, courseActivityRoutes } from './routes/activities';
 import { drawRoutes } from './routes/draws';
 import { feedbackRoutes } from './routes/feedback';
 import { qaRoutes } from './routes/qa';
+import { reasonRoutes } from './routes/reasons';
 import { peerRoutes } from './routes/peer';
 import { activityLearningRoutes, courseLearningRoutes } from './routes/learning';
 import { examActivityRoutes, responseRoutes } from './routes/exams';
@@ -118,6 +119,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/courses', qaRoutes);
   api.route('/activities', peerRoutes);
   api.route('/activities', activityLearningRoutes);
+  api.route('/activities', reasonRoutes);
   api.route('/courses', courseLearningRoutes);
   // M5-B06: scored exams (grading, exam statistics).
   api.route('/activities', examActivityRoutes);

@@ -256,7 +256,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
     final repo = ref.read(activitiesRepositoryProvider);
     if (s.kind == SendKind.answer) {
       final a = s.answers.entries.single;
-      return repo.answer(s.targetId, itemId: a.key, answer: a.value, confidence: s.confidence, idempotencyKey: s.key);
+      return repo.answer(s.targetId, itemId: a.key, answer: a.value, confidence: s.confidence, reason: s.reason, idempotencyKey: s.key);
     }
     return repo.submitSet(s.targetId, answers: s.answers, idempotencyKey: s.key);
   }

@@ -26,6 +26,7 @@ class PendingSend {
     this.runNo = 0,
     this.answers = const {},
     this.confidence,
+    this.reason,
     this.secondVote = false,
     this.position,
     this.deviceId = '',
@@ -47,6 +48,7 @@ class PendingSend {
       runNo: (j['run'] as num?)?.toInt() ?? 0,
       answers: {for (final e in Map<String, dynamic>.from(j['answers'] as Map? ?? const {}).entries) e.key: Answer.fromJson(e.value)},
       confidence: j['confidence'] as String?,
+      reason: j['reason'] as String?,
       secondVote: j['second_vote'] == true,
       position: p is Map
           ? GeoPoint(lat: (p['lat'] as num).toDouble(), lng: (p['lng'] as num).toDouble(), accuracyM: (p['accuracy_m'] as num).toDouble())
@@ -77,6 +79,9 @@ class PendingSend {
   /// [SendKind.answer], SDD §22.49: how sure the student said they were.
   final String? confidence;
 
+  /// [SendKind.answer], SDD §22.54.3: the one line the student gave.
+  final String? reason;
+
   /// The vote after a peer discussion. It may equal the first vote, so the server holding that answer proves nothing.
   final bool secondVote;
   final GeoPoint? position;
@@ -105,6 +110,7 @@ class PendingSend {
     runNo: runNo,
     answers: answers,
     confidence: confidence,
+    reason: reason,
     secondVote: secondVote,
     pressedAt: pressedAt,
     savedAt: savedAt,
@@ -121,6 +127,7 @@ class PendingSend {
     'run': runNo,
     'answers': {for (final e in answers.entries) e.key: e.value.toJson()},
     'confidence': confidence,
+    'reason': reason,
     'second_vote': secondVote,
     'position': position?.toJson(),
     'device': deviceId,

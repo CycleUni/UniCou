@@ -614,6 +614,7 @@ class MyAnswer {
     this.submittedByMe = true,
     this.score,
     this.confidence,
+    this.reason,
   });
 
   factory MyAnswer.fromJson(Map<String, dynamic> j) => MyAnswer(
@@ -625,6 +626,7 @@ class MyAnswer {
     submittedByMe: j['submitted_by_me'] != false,
     score: _doubleOrNull(j['score']),
     confidence: j['confidence'] as String?,
+    reason: j['reason'] as String?,
   );
 
   final String itemId;
@@ -641,6 +643,9 @@ class MyAnswer {
 
   /// My own confidence in it: `sure` / `unsure` / `guess` (SDD §22.49).
   final String? confidence;
+
+  /// The one line I gave for it (SDD §22.54.3).
+  final String? reason;
 }
 
 /// `GET /activities/{aid}/my-response`: my (or my group's) answers.

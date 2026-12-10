@@ -50,6 +50,8 @@ export interface ActivityConfig {
   roster_count: number;
   /** SDD §22.49: answers may carry a confidence level. */
   confidence?: boolean;
+  /** SDD §22.54.3: answers may carry a one-line reason. */
+  reason?: boolean;
   /** SDD §22.49: peer instruction — set once the discussion started. */
   two_round?: TwoRound;
   /**
