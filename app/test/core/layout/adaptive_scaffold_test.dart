@@ -65,6 +65,8 @@ void main() {
           ),
         ),
       ),
+      // The scale follows the screen size (projector_scale.dart): ×1.6 at 720p.
+      size: const Size(1280, 720),
     );
     expect(tester.widget<Text>(find.byKey(const Key('t'))).style?.fontSize, closeTo(16, 0.01));
     expect(AppTheme.projector().filledButtonTheme.style?.minimumSize?.resolve({})?.height, AppTheme.projectorMinTarget);

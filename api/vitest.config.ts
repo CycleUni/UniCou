@@ -16,6 +16,8 @@ export default defineConfig({
           APP_ORIGINS: 'http://localhost:8080',
           WEB_AUTH_MODE: 'cookie',
           SMOKE_ENABLED: '0',
+          // Passkey enforcement has its own test (passkeys.test.ts); other admin tests sign in without one.
+          ADMIN_PASSKEY_REQUIRED: '0',
           APPLE_CLIENT_IDS: 'com.cycleuni.unicou,app.unicou.web',
           TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
           TURNSTILE_SECRET: 'test-turnstile-secret',
