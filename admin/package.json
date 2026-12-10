@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
-    "astro": "7.4.13"
+    "astro": "7.4.14"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
