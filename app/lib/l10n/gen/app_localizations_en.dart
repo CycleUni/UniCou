@@ -8934,4 +8934,203 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_activities_validation_numericNotAnonymous => 'Numeric questions cannot be anonymous: the values would identify the student';
+
+  @override
+  String get clusterTitle => 'Grouped answers';
+
+  @override
+  String get clusterOpen => 'Group answers';
+
+  @override
+  String clusterCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n answers', one: '$n answer');
+    return '$_temp0';
+  }
+
+  @override
+  String clusterSummary(int total, int groups, int pool, int percent) {
+    return '$total answers · $groups groups · $pool unclustered ($percent%)';
+  }
+
+  @override
+  String get clusterRuleNote =>
+      'Grouped by shared wording, not meaning: a paraphrase may end up apart, and similar words that say different things may end up together. Please check.';
+
+  @override
+  String clusterSkipped(int n) {
+    return '$n more answers are over the limit and were left out';
+  }
+
+  @override
+  String get clusterRefresh => 'Fetch answers again';
+
+  @override
+  String get clusterRegroup => 'Group again';
+
+  @override
+  String get clusterRegroupConfirm => 'This discards what you merged or moved by hand. Group again?';
+
+  @override
+  String get clusterWall => 'Show pinned groups';
+
+  @override
+  String get clusterPoll => 'Make a follow-up poll';
+
+  @override
+  String get clusterPollAfterClose =>
+      'You can make a follow-up poll once answering has stopped, so nobody sees other answers before giving their own.';
+
+  @override
+  String get clusterPollWarning =>
+      'These texts come from students\' answers and the whole class will read them. Remove anything that identifies someone. The question is created but not opened.';
+
+  @override
+  String get clusterPollPrompt => 'Which do you agree with most?';
+
+  @override
+  String get clusterPollQuestion => 'Question';
+
+  @override
+  String clusterPollOption(int n) {
+    return 'Option $n';
+  }
+
+  @override
+  String get clusterPollCreate => 'Create question';
+
+  @override
+  String get clusterPollCreated => 'Poll created. Open it from the activity list';
+
+  @override
+  String get clusterKeywordLabel => 'Your keyword (answers containing it become one group)';
+
+  @override
+  String get clusterKeywordAdd => 'Add keyword';
+
+  @override
+  String clusterKeywordGroup(String word) {
+    return 'Keyword “$word”';
+  }
+
+  @override
+  String get clusterMixed => 'This group mixes answers that differ in negation, numbers or direction. Read each one';
+
+  @override
+  String get clusterPin => 'Pin';
+
+  @override
+  String get clusterUnpin => 'Unpin';
+
+  @override
+  String get clusterMerge => 'Merge groups';
+
+  @override
+  String clusterMergeInto(String name) {
+    return 'Merge into “$name”';
+  }
+
+  @override
+  String get clusterMove => 'Move this answer';
+
+  @override
+  String clusterMoveTo(String name) {
+    return 'Move to “$name”';
+  }
+
+  @override
+  String get clusterMoveNew => 'Split into a new group';
+
+  @override
+  String get clusterMovePool => 'Move to unclustered';
+
+  @override
+  String get clusterShowAnswers => 'Show all answers';
+
+  @override
+  String get clusterHideAnswers => 'Hide';
+
+  @override
+  String clusterPool(int n, int percent) {
+    return '$n unclustered ($percent%)';
+  }
+
+  @override
+  String get clusterAssign => 'Assign all to the closest group';
+
+  @override
+  String clusterAssigned(int n) {
+    return 'Assigned $n; the rest share no wording with any group';
+  }
+
+  @override
+  String get clusterEmpty => 'No text answers to group yet';
+
+  @override
+  String get clusterGradeToggle => 'Grade similar answers together';
+
+  @override
+  String get clusterGradeNote =>
+      'A group score is only filled into each student\'s score field as a draft; nothing changes until you press Save. Fields graded by hand, scored by the answer key or edited by you just now are not overwritten. Expand and read the answers before saving.';
+
+  @override
+  String clusterGroupNo(int n) {
+    return 'Group $n';
+  }
+
+  @override
+  String get clusterGradeScore => 'Group score';
+
+  @override
+  String get clusterGradeFill => 'Fill this group (draft)';
+
+  @override
+  String clusterGradeFilled(int n, int kept) {
+    return 'Filled $n drafts, kept $kept existing scores';
+  }
+
+  @override
+  String get clusterGradeMixedConfirm =>
+      'This group mixes answers that differ in negation, numbers or direction. Give them all the same score?';
+
+  @override
+  String get clusterGradeUndo => 'Undo last fill';
+
+  @override
+  String get reasonLabel => 'Why? (optional)';
+
+  @override
+  String get reasonHelper => 'Your teacher sees reasons without names. Don\'t write anything that identifies you.';
+
+  @override
+  String get reasonAsk => 'Ask for a one-line reason';
+
+  @override
+  String reasonOpen(int n) {
+    return 'Grouped reasons ($n)';
+  }
+
+  @override
+  String reasonTooFew(int n, int min) {
+    return 'Only $n reasons; fewer than $min stay hidden so nobody can be picked out';
+  }
+
+  @override
+  String get reasonAfterClose => 'Reasons appear after answering stops';
+
+  @override
+  String get reasonTitle => 'Grouped reasons';
+
+  @override
+  String reasonChose(String options) {
+    return 'Chose $options';
+  }
+
+  @override
+  String get reasonEmpty => 'No reasons to show';
+
+  @override
+  String get v_explain_validation_reason => 'A reason is at most 30 characters';
+
+  @override
+  String get v_explain_validation_enabled => 'Invalid setting';
 }

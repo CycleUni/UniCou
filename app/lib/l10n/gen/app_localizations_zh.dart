@@ -8731,6 +8731,199 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_activities_validation_numericNotAnonymous => '數值題不能匿名（每個人的數值不同，會認出是誰）';
+
+  @override
+  String get clusterTitle => '答案分群';
+
+  @override
+  String get clusterOpen => '分群';
+
+  @override
+  String clusterCount(int n) {
+    return '$n 則';
+  }
+
+  @override
+  String clusterSummary(int total, int groups, int pool, int percent) {
+    return '$total 則答案 · $groups 群 · 未分類 $pool 則（$percent%）';
+  }
+
+  @override
+  String get clusterRuleNote => '依用字重疊分群，不理解語意：換句話說的答案可能分開，用字相近但意思不同的可能放在一起。請自行確認。';
+
+  @override
+  String clusterSkipped(int n) {
+    return '另有 $n 則超過上限，未納入分群';
+  }
+
+  @override
+  String get clusterRefresh => '重新抓取答案';
+
+  @override
+  String get clusterRegroup => '重新分群';
+
+  @override
+  String get clusterRegroupConfirm => '你手動合併、移動過的結果會被清除，確定重新分群？';
+
+  @override
+  String get clusterWall => '投影釘選的群組';
+
+  @override
+  String get clusterPoll => '轉成追問投票';
+
+  @override
+  String get clusterPollAfterClose => '停止作答後才能轉成追問投票，避免還沒作答的學生先看到別人的答案。';
+
+  @override
+  String get clusterPollWarning => '以下文字取自學生的回答，開放投票後全班都看得到。請先改寫掉可辨識身分的內容。只會建立題目，不會自動開放。';
+
+  @override
+  String get clusterPollPrompt => '你最同意哪一個說法？';
+
+  @override
+  String get clusterPollQuestion => '題目';
+
+  @override
+  String clusterPollOption(int n) {
+    return '選項 $n';
+  }
+
+  @override
+  String get clusterPollCreate => '建立題目';
+
+  @override
+  String get clusterPollCreated => '已建立投票題，請到活動清單開放';
+
+  @override
+  String get clusterKeywordLabel => '自訂關鍵詞（含這個詞的答案歸成一群）';
+
+  @override
+  String get clusterKeywordAdd => '加入關鍵詞';
+
+  @override
+  String clusterKeywordGroup(String word) {
+    return '關鍵詞「$word」';
+  }
+
+  @override
+  String get clusterMixed => '這一群裡有否定、數字或增減方向不同的答案，請逐則看過';
+
+  @override
+  String get clusterPin => '釘選';
+
+  @override
+  String get clusterUnpin => '取消釘選';
+
+  @override
+  String get clusterMerge => '合併群組';
+
+  @override
+  String clusterMergeInto(String name) {
+    return '併入「$name」';
+  }
+
+  @override
+  String get clusterMove => '移動這則答案';
+
+  @override
+  String clusterMoveTo(String name) {
+    return '移到「$name」';
+  }
+
+  @override
+  String get clusterMoveNew => '拆成新群組';
+
+  @override
+  String get clusterMovePool => '移到未分類';
+
+  @override
+  String get clusterShowAnswers => '看全部答案';
+
+  @override
+  String get clusterHideAnswers => '收合';
+
+  @override
+  String clusterPool(int n, int percent) {
+    return '未分類 $n 則（$percent%）';
+  }
+
+  @override
+  String get clusterAssign => '全部指派到最接近的群組';
+
+  @override
+  String clusterAssigned(int n) {
+    return '已指派 $n 則，其餘和任何群組都沒有共同用字';
+  }
+
+  @override
+  String get clusterEmpty => '還沒有可以分群的文字答案';
+
+  @override
+  String get clusterGradeToggle => '依相似答案分群批改';
+
+  @override
+  String get clusterGradeNote => '群組分數只會填進每個人的分數欄當草稿，按「儲存」才會生效。已手動批改、標準答案已給分、或你剛自己改過的欄位不會被覆蓋。儲存前請展開逐則看過。';
+
+  @override
+  String clusterGroupNo(int n) {
+    return '第 $n 群';
+  }
+
+  @override
+  String get clusterGradeScore => '本群分數';
+
+  @override
+  String get clusterGradeFill => '填入本群（草稿）';
+
+  @override
+  String clusterGradeFilled(int n, int kept) {
+    return '已填入 $n 則草稿，保留原分數 $kept 則';
+  }
+
+  @override
+  String get clusterGradeMixedConfirm => '這一群裡有否定、數字或增減方向不同的答案。確定要給整群同樣的分數嗎？';
+
+  @override
+  String get clusterGradeUndo => '復原上一次填入';
+
+  @override
+  String get reasonLabel => '為什麼？（選填）';
+
+  @override
+  String get reasonHelper => '老師看到的理由不顯示姓名。請不要寫能認出你的內容。';
+
+  @override
+  String get reasonAsk => '請學生寫一句理由';
+
+  @override
+  String reasonOpen(int n) {
+    return '看理由分群（$n 則）';
+  }
+
+  @override
+  String reasonTooFew(int n, int min) {
+    return '只有 $n 則理由；少於 $min 則時不顯示，以免認出是誰寫的';
+  }
+
+  @override
+  String get reasonAfterClose => '停止作答後才看得到理由';
+
+  @override
+  String get reasonTitle => '理由分群';
+
+  @override
+  String reasonChose(String options) {
+    return '選 $options';
+  }
+
+  @override
+  String get reasonEmpty => '沒有可以顯示的理由';
+
+  @override
+  String get v_explain_validation_reason => '理由最多 30 個字';
+
+  @override
+  String get v_explain_validation_enabled => '設定值不正確';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

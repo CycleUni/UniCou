@@ -159,10 +159,11 @@ class ActivitiesRepository {
     required Answer answer,
     required String idempotencyKey,
     String? confidence,
+    String? reason,
   }) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/activities/$aid/responses',
-      data: {'item_id': itemId, 'answer': answer.toJson(), 'confidence': ?confidence},
+      data: {'item_id': itemId, 'answer': answer.toJson(), 'confidence': ?confidence, 'reason': ?reason},
       options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
     );
     return AnswerReceipt.fromJson(res.data!);

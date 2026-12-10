@@ -116,6 +116,7 @@ class LiveActivity {
     this.endedReason,
     this.sebLocked = false,
     this.confidence = false,
+    this.reason = false,
     this.discussionEndsAt,
     this.revoted = false,
   });
@@ -147,6 +148,7 @@ class LiveActivity {
     endedReason: j['ended_reason'] as String?,
     sebLocked: j['seb_locked'] == true,
     confidence: j['confidence'] == true,
+    reason: j['reason'] == true,
     discussionEndsAt: _discussionEnd(j),
     revoted: (j['mine'] as List<dynamic>? ?? const []).any((m) => m is Map && m['revoted'] == true),
   );
@@ -211,6 +213,9 @@ class LiveActivity {
   /// SDD §22.49: answers carry a confidence level.
   final bool confidence;
 
+  /// SDD §22.54.3: answers may carry a one-line reason.
+  final bool reason;
+
   /// Peer instruction: set once the discussion started; the second vote opens at this server time.
   final int? discussionEndsAt;
 
@@ -247,6 +252,7 @@ class LiveActivity {
     bool clearEndedReason = false,
     bool? sebLocked,
     bool? confidence,
+    bool? reason,
     int? discussionEndsAt,
     bool? revoted,
     bool clearEndsAt = false,
@@ -276,6 +282,7 @@ class LiveActivity {
     endedReason: clearEndedReason ? null : (endedReason ?? this.endedReason),
     sebLocked: sebLocked ?? this.sebLocked,
     confidence: confidence ?? this.confidence,
+    reason: reason ?? this.reason,
     discussionEndsAt: discussionEndsAt ?? this.discussionEndsAt,
     revoted: revoted ?? this.revoted,
   );
@@ -756,6 +763,7 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             // SDD §22.49: a full state (it has `allow_revise`) says whether confidence is on; starting the discussion
             // drops the question's countdown.
             confidence: d.containsKey('allow_revise') ? d['confidence'] == true : null,
+            reason: d.containsKey('allow_revise') ? d['reason'] == true : null,
             discussionEndsAt: LiveActivity._discussionEnd(d),
             clearEndsAt: d['two_round'] is Map && d['ends_at'] == null,
           ),

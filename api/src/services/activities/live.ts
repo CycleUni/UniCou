@@ -34,6 +34,7 @@ import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { parseAnswer, withoutLearning, type Confidence } from '../../durable-objects/live/units/learning';
 import { ensureClassSession } from '../attendance/attendance';
+import { asksReason } from '../learning/explainSetting';
 import { collectsConfidence } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
 import { liveStub, unwrap } from '../live/liveClient';
@@ -213,6 +214,7 @@ export async function openActivity(
       config: {
         ...configOf(a, input, classSessionId, roster, groups),
         ...((await collectsConfidence(createDb(env.UNICOU_DB), id)) ? { confidence: true } : {}),
+        ...((await asksReason(createDb(env.UNICOU_DB), id)) ? { reason: true } : {}),
       },
       folderId,
     }),
@@ -412,7 +414,7 @@ export async function submitAnswer(
   env: Env,
   id: string,
   actor: Actor,
-  input: { item_id: string; answer: Answer; confidence?: Confidence | undefined },
+  input: { item_id: string; answer: Answer; confidence?: Confidence | undefined; reason?: string | undefined },
   idemKey: string,
 ): Promise<SubmitResult> {
   const courseId = (
@@ -423,8 +425,10 @@ export async function submitAnswer(
       .limit(1)
   )[0]?.course_id;
   if (courseId === undefined) throw new AppError('common.errNotFound');
-  // `confidence` is left out of the JSON when absent, so hashes of requests without it are unchanged.
-  const bodyHash = await sha256Hex(JSON.stringify({ item_id: input.item_id, answer: input.answer, confidence: input.confidence }));
+  // `confidence` and `reason` are left out of the JSON when absent, so hashes of requests without them are unchanged.
+  const bodyHash = await sha256Hex(
+    JSON.stringify({ item_id: input.item_id, answer: input.answer, confidence: input.confidence, reason: input.reason }),
+  );
   return unwrap(
     await liveStub(env, courseId).submitAnswer({
       courseId,
@@ -433,6 +437,7 @@ export async function submitAnswer(
       itemId: input.item_id,
       answer: input.answer,
       ...(input.confidence !== undefined ? { confidence: input.confidence } : {}),
+      ...(input.reason ? { reason: input.reason } : {}),
       idemKey,
       bodyHash,
       usableFileIds: await usableAnswerFiles(env, courseId, actor.userId, [input.answer]),
@@ -687,6 +692,8 @@ export async function myResponse(env: Env, id: string, userId: string) {
         answer: await answerOut(env, userId, p.answer_json),
         // SDD §22.49: the student's own confidence (staff only ever see class totals).
         ...(parseAnswer(p.answer_json).confidence !== undefined ? { confidence: parseAnswer(p.answer_json).confidence } : {}),
+        // SDD §22.54.3: and their own reason.
+        ...(parseAnswer(p.answer_json).reason !== undefined ? { reason: parseAnswer(p.answer_json).reason } : {}),
         rev: p.rev,
         submitted_at: p.submitted_at,
         // Only whether *this* student sent it — never who else did (D-05 holds for anonymous groups).

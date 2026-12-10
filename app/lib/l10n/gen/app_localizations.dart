@@ -16051,6 +16051,336 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'數值題不能匿名（每個人的數值不同，會認出是誰）'**
   String get v_activities_validation_numericNotAnonymous;
+
+  /// No description provided for @clusterTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案分群'**
+  String get clusterTitle;
+
+  /// No description provided for @clusterOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'分群'**
+  String get clusterOpen;
+
+  /// No description provided for @clusterCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 則'**
+  String clusterCount(int n);
+
+  /// No description provided for @clusterSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{total} 則答案 · {groups} 群 · 未分類 {pool} 則（{percent}%）'**
+  String clusterSummary(int total, int groups, int pool, int percent);
+
+  /// No description provided for @clusterRuleNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'依用字重疊分群，不理解語意：換句話說的答案可能分開，用字相近但意思不同的可能放在一起。請自行確認。'**
+  String get clusterRuleNote;
+
+  /// No description provided for @clusterSkipped.
+  ///
+  /// In zh, this message translates to:
+  /// **'另有 {n} 則超過上限，未納入分群'**
+  String clusterSkipped(int n);
+
+  /// No description provided for @clusterRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新抓取答案'**
+  String get clusterRefresh;
+
+  /// No description provided for @clusterRegroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新分群'**
+  String get clusterRegroup;
+
+  /// No description provided for @clusterRegroupConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'你手動合併、移動過的結果會被清除，確定重新分群？'**
+  String get clusterRegroupConfirm;
+
+  /// No description provided for @clusterWall.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影釘選的群組'**
+  String get clusterWall;
+
+  /// No description provided for @clusterPoll.
+  ///
+  /// In zh, this message translates to:
+  /// **'轉成追問投票'**
+  String get clusterPoll;
+
+  /// No description provided for @clusterPollAfterClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止作答後才能轉成追問投票，避免還沒作答的學生先看到別人的答案。'**
+  String get clusterPollAfterClose;
+
+  /// No description provided for @clusterPollWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下文字取自學生的回答，開放投票後全班都看得到。請先改寫掉可辨識身分的內容。只會建立題目，不會自動開放。'**
+  String get clusterPollWarning;
+
+  /// No description provided for @clusterPollPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'你最同意哪一個說法？'**
+  String get clusterPollPrompt;
+
+  /// No description provided for @clusterPollQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get clusterPollQuestion;
+
+  /// No description provided for @clusterPollOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項 {n}'**
+  String clusterPollOption(int n);
+
+  /// No description provided for @clusterPollCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立題目'**
+  String get clusterPollCreate;
+
+  /// No description provided for @clusterPollCreated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已建立投票題，請到活動清單開放'**
+  String get clusterPollCreated;
+
+  /// No description provided for @clusterKeywordLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'自訂關鍵詞（含這個詞的答案歸成一群）'**
+  String get clusterKeywordLabel;
+
+  /// No description provided for @clusterKeywordAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入關鍵詞'**
+  String get clusterKeywordAdd;
+
+  /// No description provided for @clusterKeywordGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'關鍵詞「{word}」'**
+  String clusterKeywordGroup(String word);
+
+  /// No description provided for @clusterMixed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一群裡有否定、數字或增減方向不同的答案，請逐則看過'**
+  String get clusterMixed;
+
+  /// No description provided for @clusterPin.
+  ///
+  /// In zh, this message translates to:
+  /// **'釘選'**
+  String get clusterPin;
+
+  /// No description provided for @clusterUnpin.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消釘選'**
+  String get clusterUnpin;
+
+  /// No description provided for @clusterMerge.
+  ///
+  /// In zh, this message translates to:
+  /// **'合併群組'**
+  String get clusterMerge;
+
+  /// No description provided for @clusterMergeInto.
+  ///
+  /// In zh, this message translates to:
+  /// **'併入「{name}」'**
+  String clusterMergeInto(String name);
+
+  /// No description provided for @clusterMove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移動這則答案'**
+  String get clusterMove;
+
+  /// No description provided for @clusterMoveTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'移到「{name}」'**
+  String clusterMoveTo(String name);
+
+  /// No description provided for @clusterMoveNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'拆成新群組'**
+  String get clusterMoveNew;
+
+  /// No description provided for @clusterMovePool.
+  ///
+  /// In zh, this message translates to:
+  /// **'移到未分類'**
+  String get clusterMovePool;
+
+  /// No description provided for @clusterShowAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'看全部答案'**
+  String get clusterShowAnswers;
+
+  /// No description provided for @clusterHideAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'收合'**
+  String get clusterHideAnswers;
+
+  /// No description provided for @clusterPool.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分類 {n} 則（{percent}%）'**
+  String clusterPool(int n, int percent);
+
+  /// No description provided for @clusterAssign.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部指派到最接近的群組'**
+  String get clusterAssign;
+
+  /// No description provided for @clusterAssigned.
+  ///
+  /// In zh, this message translates to:
+  /// **'已指派 {n} 則，其餘和任何群組都沒有共同用字'**
+  String clusterAssigned(int n);
+
+  /// No description provided for @clusterEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有可以分群的文字答案'**
+  String get clusterEmpty;
+
+  /// No description provided for @clusterGradeToggle.
+  ///
+  /// In zh, this message translates to:
+  /// **'依相似答案分群批改'**
+  String get clusterGradeToggle;
+
+  /// No description provided for @clusterGradeNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'群組分數只會填進每個人的分數欄當草稿，按「儲存」才會生效。已手動批改、標準答案已給分、或你剛自己改過的欄位不會被覆蓋。儲存前請展開逐則看過。'**
+  String get clusterGradeNote;
+
+  /// No description provided for @clusterGroupNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 群'**
+  String clusterGroupNo(int n);
+
+  /// No description provided for @clusterGradeScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'本群分數'**
+  String get clusterGradeScore;
+
+  /// No description provided for @clusterGradeFill.
+  ///
+  /// In zh, this message translates to:
+  /// **'填入本群（草稿）'**
+  String get clusterGradeFill;
+
+  /// No description provided for @clusterGradeFilled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已填入 {n} 則草稿，保留原分數 {kept} 則'**
+  String clusterGradeFilled(int n, int kept);
+
+  /// No description provided for @clusterGradeMixedConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一群裡有否定、數字或增減方向不同的答案。確定要給整群同樣的分數嗎？'**
+  String get clusterGradeMixedConfirm;
+
+  /// No description provided for @clusterGradeUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原上一次填入'**
+  String get clusterGradeUndo;
+
+  /// No description provided for @reasonLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'為什麼？（選填）'**
+  String get reasonLabel;
+
+  /// No description provided for @reasonHelper.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師看到的理由不顯示姓名。請不要寫能認出你的內容。'**
+  String get reasonHelper;
+
+  /// No description provided for @reasonAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'請學生寫一句理由'**
+  String get reasonAsk;
+
+  /// No description provided for @reasonOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'看理由分群（{n} 則）'**
+  String reasonOpen(int n);
+
+  /// No description provided for @reasonTooFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有 {n} 則理由；少於 {min} 則時不顯示，以免認出是誰寫的'**
+  String reasonTooFew(int n, int min);
+
+  /// No description provided for @reasonAfterClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止作答後才看得到理由'**
+  String get reasonAfterClose;
+
+  /// No description provided for @reasonTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'理由分群'**
+  String get reasonTitle;
+
+  /// No description provided for @reasonChose.
+  ///
+  /// In zh, this message translates to:
+  /// **'選 {options}'**
+  String reasonChose(String options);
+
+  /// No description provided for @reasonEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有可以顯示的理由'**
+  String get reasonEmpty;
+
+  /// No description provided for @v_explain_validation_reason.
+  ///
+  /// In zh, this message translates to:
+  /// **'理由最多 30 個字'**
+  String get v_explain_validation_reason;
+
+  /// No description provided for @v_explain_validation_enabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定值不正確'**
+  String get v_explain_validation_enabled;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

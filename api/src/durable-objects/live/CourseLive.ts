@@ -46,7 +46,9 @@ import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type Submis
 import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { awaitsRevote, markFirst, parseAnswer, storedAnswer, supportsLearning, type Confidence, type TwoRound } from './units/learning';
+import { asksReason } from '../../services/learning/explainSetting';
 import { collectsConfidence } from '../../services/learning/settings';
+import { withReason } from './units/explain';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { FeedbackStore, trendMinute, type FeedbackChoice, type FeedbackMine, type FeedbackStats } from './units/feedback';
 import { publicQuestion, QaStore, type QaPatch, type QaQuestion, type QaView } from './units/qa';
@@ -232,6 +234,8 @@ export interface ActivityLiveState {
   show_names: boolean;
   /** SDD §22.49 (present only when on). */
   confidence?: true;
+  /** SDD §22.54.3 (present only when on): answers may carry a one-line reason. */
+  reason?: true;
   two_round?: TwoRound;
 }
 
@@ -243,6 +247,8 @@ export interface SubmitAnswerInput {
   answer: Answer;
   /** SDD §22.49: stored only when the activity collects confidence. */
   confidence?: Confidence;
+  /** SDD §22.54.3: stored only when the activity asks for it. */
+  reason?: string;
   idemKey: string;
   bodyHash: string;
   /** Image answers: ids the Worker verified as the actor's committed answer_image uploads (SDD §13.1). */
@@ -371,6 +377,7 @@ export interface SnapshotActivity {
   mine?: { item_id: string; rev: number; revoted?: true }[];
   /** SDD §22.49: answers may carry a confidence level / the discussion started (round 2 opens at its end). */
   confidence?: true;
+  reason?: true;
   two_round?: TwoRound;
   /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
   group?: { group_id: string; group_name: string } | null;
@@ -512,8 +519,9 @@ function membersOf(c: ActivityConfig, who: Respondent, userId: string): string[]
 }
 
 /** SDD §22.49: the parts of the config every viewer needs; no question content, so nothing for SEB to withhold. */
-const learningState = (c: ActivityConfig): { confidence?: true; two_round?: TwoRound } => ({
+const learningState = (c: ActivityConfig): { confidence?: true; reason?: true; two_round?: TwoRound } => ({
   ...(c.confidence === true ? { confidence: true as const } : {}),
+  ...(c.reason === true ? { reason: true as const } : {}),
   ...(c.two_round !== undefined ? { two_round: c.two_round } : {}),
 });
 
@@ -1345,7 +1353,10 @@ export class CourseLive extends DurableObject<Env> {
         lseq: this.store.next('lseq'),
         user_id: input.actor.userId,
         group_id: who.groupId,
-        answer_json: storedAnswer(verdict.answerJson, c.confidence ? input.confidence : undefined, existing?.answer_json ?? null),
+        answer_json: withReason(
+          storedAnswer(verdict.answerJson, c.confidence ? input.confidence : undefined, existing?.answer_json ?? null),
+          c.reason ? input.reason : undefined,
+        ),
         is_correct: verdict.isCorrect,
         submitted_at: t,
         rev,
@@ -1380,6 +1391,19 @@ export class CourseLive extends DurableObject<Env> {
     const next: ActivityConfig = { ...c, confidence: input.enabled };
     this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next) });
     this.push('activity.updated', this.activityState({ ...u, config_json: JSON.stringify(next) }), 'all');
+    return ok(null);
+  }
+
+  /** SDD §22.54.3: the teacher switched the reason line on or off while the question is up. */
+  setAsksReason(input: { courseId: string; activityId: string; enabled: boolean }): RpcResult<null> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return ok(null);
+    const { reason, ...c } = actCfg(u);
+    if (!supportsLearning(c) || (reason === true) === input.enabled) return ok(null);
+    const config_json = JSON.stringify(input.enabled ? { ...c, reason: true } : c);
+    this.store.patchUnit(u.unit_id, { config_json });
+    this.push('activity.updated', this.activityState({ ...u, config_json }), 'all');
     return ok(null);
   }
 
@@ -2376,6 +2400,7 @@ export class CourseLive extends DurableObject<Env> {
       class_session_id: row.class_session_id,
       roster_count: group ? groups.size : 0,
       ...((await collectsConfidence(this.db, unitId)) ? { confidence: true } : {}),
+      ...((await asksReason(this.db, unitId)) ? { reason: true } : {}),
       ...(row.kind === 'exam' && row.general_ended_at !== null
         ? { general_ended_at: row.general_ended_at, general_end_reason: 'timer', general_end_synced: true }
         : {}),

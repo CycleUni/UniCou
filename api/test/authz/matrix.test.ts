@@ -456,6 +456,9 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/activities/:aid/rounds', expect: staff, body: () => ({ action: 'discuss' }) },
   { method: 'POST', path: '/api/v1/activities/:aid/transfer/push', expect: { ...staff, ta: 409, owner: 409 } },
   { method: 'GET', path: '/api/v1/courses/:cid/calibration', expect: staff },
+  // One-line reasons next to choice answers (SDD §22.54.3).
+  { method: 'GET', path: '/api/v1/activities/:aid/reasons', expect: staff },
+  { method: 'PUT', path: '/api/v1/activities/:aid/reasons', expect: staff, body: () => ({ enabled: true }) },
   { method: 'GET', path: '/api/v1/courses/:cid/my-calibration', expect: courseStudentOnly },
   // Spaced review (SDD §22.52): /me is the caller's own, so any account may ask; an unknown question is 404.
   { method: 'GET', path: '/api/v1/me/review/queue', expect: authed },

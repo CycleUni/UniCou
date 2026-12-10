@@ -18,6 +18,8 @@ export interface Choice {
 }
 
 export interface LearningAnswer extends Choice {
+  /** SDD §22.54.3: why, in the student's words. */
+  reason?: string;
   first?: Choice;
   revoted?: boolean;
 }
@@ -69,8 +71,8 @@ export function storedAnswer(acceptedJson: string, confidence: Confidence | unde
   });
 }
 
-/** An answer as API output: without the confidence and round-1 vote kept next to it. */
+/** An answer as API output: without the confidence, reason and round-1 vote kept next to it. */
 export function withoutLearning<T extends object>(answer: T): T {
-  const { confidence: _c, first: _f, revoted: _r, ...rest } = answer as T & LearningAnswer;
+  const { confidence: _c, reason: _w, first: _f, revoted: _r, ...rest } = answer as T & LearningAnswer;
   return rest as T;
 }

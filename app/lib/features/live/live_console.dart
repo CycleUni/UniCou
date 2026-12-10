@@ -27,6 +27,7 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
+import '../clustering/reasons_panel.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_windows.dart';
@@ -775,10 +776,16 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
                   showCorrect: true,
+                  onCluster: items[i].id == null
+                      ? null
+                      : () => context.push('/courses/${widget.courseId}/activities/${a.id}/clusters?item=${items[i].id}'),
                 ),
               ],
             ),
           ),
+        // SDD §22.54.3: ask for one line on why; the reasons are read once the question is closed.
+        if (supportsPeerInstruction(a))
+          ReasonsPanel(key: ValueKey('reasons-$_aid-${a.runNo}-$phase'), courseId: widget.courseId, activityId: _aid),
         // SDD §22.49: confidence, two votes and the transfer question; below the chart, where it can scroll.
         if (supportsPeerInstruction(a))
           PeerInstructionPanel(
@@ -1007,8 +1014,19 @@ class _QuestionPanel extends StatelessWidget {
 }
 
 class _ChartPanel extends StatelessWidget {
-  const _ChartPanel({super.key, required this.item, required this.stats, required this.showCorrect, this.index, this.texts = const []});
+  const _ChartPanel({
+    super.key,
+    required this.item,
+    required this.stats,
+    required this.showCorrect,
+    this.index,
+    this.texts = const [],
+    this.onCluster,
+  });
   final ActivityItem? item;
+
+  /// Open the answers grouped by wording (SDD §22.54).
+  final VoidCallback? onCluster;
 
   /// Text answers loaded for this item (open questions: the word cloud, T-LIVE-17).
   final List<String> texts;
@@ -1062,6 +1080,15 @@ class _ChartPanel extends StatelessWidget {
           count,
           const SizedBox(height: 12),
           WordCloud(terms: terms, maxSize: 32),
+          if (onCluster != null && texts.length > 1)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton.quiet(
+                key: ValueKey(index == null || index == 0 ? 'open-clusters' : 'open-clusters-$index'),
+                onPressed: onCluster,
+                label: Text(l10n.clusterOpen),
+              ),
+            ),
         ],
       );
     }
