@@ -4072,3 +4072,18 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - App：內容鎖定的題目只有標籤欄可打字；按儲存先送標籤，再送標題與章節。重設過的題目（`run_no > 1`）題目欄位一併鎖定，原本儲存會被 `live.errNotEditable` 拒絕。
 
 **測試**：`api/test/routes/misconceptions.test.ts`、授權矩陣；App `test/features/activities/misconception_test.dart`。
+
+### 22.51 講台操作：遙控器、QR 帶碼、投影片提問
+
+#### 22.51.1 投影遙控器（不需 migration）
+
+老師用手機控制教室電腦上的投影畫面。**配對方式是同一帳號**：手機登入同一個帳號即可，沒有另外的配對碼，也沒有未登入裝置可以控制的路徑。
+
+- **開放、停止、公布**：沿用既有的 `POST /activities/{aid}/open`、`/close`、`PATCH /activities/{aid}/live`，權限不變。
+- **投影游標**：`GET`／`PUT /courses/{cid}/projector`（課程教職員；PUT 120/min）。PUT body `{activity_id, item}`（strict，`item` 0–999；活動不屬於該課程回 404），兩者都回 `{activity_id, item, screens}`，`screens` 是這個帳號目前連著的投影頁數。游標存在 CourseLive 的 `meta`（`projector:<user_id>`），**每個帳號一份**：助教的指令動不到老師的投影。
+- **事件**：PUT 後對該帳號在這門課的連線送 `projector.cursor`（seq 0，不進事件緩衝，重連後用 GET 取回）。內容只有 id 與索引，不含題目（§22.45）；學生收不到。
+- **投影頁**：開啟時回報自己顯示的題目；收到游標就換題或換小題（同一個頁面，全螢幕不中斷）；用鍵盤或簡報筆換小題也回報。被遙控器換到尚未開放的題目時只顯示「下一題準備好了」，開放後才出現題目。
+- **遙控器**（`/courses/{cid}/live/remote`，即時分頁上方的「手機遙控投影」）：開放作答、停止作答、公布答案、下一題四顆大按鈕固定在畫面下方。「下一題」在題組裡是下一小題，否則把下一個「已儲存」的題目（依建立順序）放上投影，**不會**自動開放。測驗與互評只能換小題，其餘仍在主控台操作。停止作答不先詢問，改為提供「復原」。
+- 同一個瀏覽器的兩個分頁共用 device id，第二個即時連線會取代第一個（既有規則），所以遙控器要在另一台裝置上開。
+
+**測試**：`api/test/routes/projector.test.ts`、授權矩陣；App `test/features/live/projector_remote_test.dart`。

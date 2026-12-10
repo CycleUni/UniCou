@@ -8069,4 +8069,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get outboxDismiss => 'OK';
+
+  @override
+  String get remoteTitle => 'Projector remote';
+
+  @override
+  String get remoteEntry => 'Phone remote';
+
+  @override
+  String get remoteScreenOn => 'Projector connected';
+
+  @override
+  String get remoteScreenOff => 'No projector found. Open the projector on the classroom computer with this same account.';
+
+  @override
+  String get remoteOpen => 'Open';
+
+  @override
+  String get remoteReopen => 'Reopen';
+
+  @override
+  String get remoteReveal => 'Reveal';
+
+  @override
+  String get remoteRevealed => 'Revealed';
+
+  @override
+  String get remoteNext => 'Next';
+
+  @override
+  String get remoteUpNext => 'Saved questions (tap to put one on the projector; it does not open yet)';
+
+  @override
+  String get remoteNothing => 'Nothing to play yet. Add questions, or start a quick one from the console.';
+
+  @override
+  String get remoteConsoleOnly => 'Run exams and peer reviews from the console.';
+
+  @override
+  String get remoteHeldTitle => 'The next question is ready';
+
+  @override
+  String get remoteHeldHint => 'It appears here when the teacher opens it';
 }

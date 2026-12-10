@@ -7882,6 +7882,48 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get outboxDismiss => '知道了';
+
+  @override
+  String get remoteTitle => '投影遙控器';
+
+  @override
+  String get remoteEntry => '手機遙控投影';
+
+  @override
+  String get remoteScreenOn => '投影畫面已連線';
+
+  @override
+  String get remoteScreenOff => '沒有偵測到投影畫面。請在教室電腦用同一個帳號打開投影。';
+
+  @override
+  String get remoteOpen => '開放作答';
+
+  @override
+  String get remoteReopen => '重新開放';
+
+  @override
+  String get remoteReveal => '公布答案';
+
+  @override
+  String get remoteRevealed => '答案已公布';
+
+  @override
+  String get remoteNext => '下一題';
+
+  @override
+  String get remoteUpNext => '待出題目（點一下放上投影，不會開放作答）';
+
+  @override
+  String get remoteNothing => '還沒有可以出的題目。先到「題庫」新增，或在主控台出快速題。';
+
+  @override
+  String get remoteConsoleOnly => '測驗與互評請在主控台操作。';
+
+  @override
+  String get remoteHeldTitle => '下一題準備好了';
+
+  @override
+  String get remoteHeldHint => '老師開放作答後，題目會出現在這裡';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -206,6 +206,9 @@ class LiveController extends Notifier<LiveState> {
     }
   }
 
+  /// Every message of the socket, for what [LiveState] does not keep (the projector cursor, SDD §22.51.1).
+  Stream<LiveEnvelope> get events => _socket.events;
+
   /// Staff console / projector view (decides whether `attendance.code` is pushed).
   void setView(String mode) => _socket.setView(mode);
 

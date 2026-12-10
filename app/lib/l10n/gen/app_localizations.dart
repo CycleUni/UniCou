@@ -14533,6 +14533,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'知道了'**
   String get outboxDismiss;
+
+  /// No description provided for @remoteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影遙控器'**
+  String get remoteTitle;
+
+  /// No description provided for @remoteEntry.
+  ///
+  /// In zh, this message translates to:
+  /// **'手機遙控投影'**
+  String get remoteEntry;
+
+  /// No description provided for @remoteScreenOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影畫面已連線'**
+  String get remoteScreenOn;
+
+  /// No description provided for @remoteScreenOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有偵測到投影畫面。請在教室電腦用同一個帳號打開投影。'**
+  String get remoteScreenOff;
+
+  /// No description provided for @remoteOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放作答'**
+  String get remoteOpen;
+
+  /// No description provided for @remoteReopen.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新開放'**
+  String get remoteReopen;
+
+  /// No description provided for @remoteReveal.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布答案'**
+  String get remoteReveal;
+
+  /// No description provided for @remoteRevealed.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案已公布'**
+  String get remoteRevealed;
+
+  /// No description provided for @remoteNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一題'**
+  String get remoteNext;
+
+  /// No description provided for @remoteUpNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'待出題目（點一下放上投影，不會開放作答）'**
+  String get remoteUpNext;
+
+  /// No description provided for @remoteNothing.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有可以出的題目。先到「題庫」新增，或在主控台出快速題。'**
+  String get remoteNothing;
+
+  /// No description provided for @remoteConsoleOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'測驗與互評請在主控台操作。'**
+  String get remoteConsoleOnly;
+
+  /// No description provided for @remoteHeldTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一題準備好了'**
+  String get remoteHeldTitle;
+
+  /// No description provided for @remoteHeldHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師開放作答後，題目會出現在這裡'**
+  String get remoteHeldHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

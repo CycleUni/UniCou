@@ -334,6 +334,9 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/live/ticket', expect: member },
   { method: 'GET', path: '/api/v1/courses/:cid/live/ws', expect: 'pub' }, // ticket-authenticated; see test/do/courseLive.ws.test.ts
+  // projector remote (SDD §22.51.1); behaviour: test/routes/projector.test.ts
+  { method: 'GET', path: '/api/v1/courses/:cid/projector', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/projector', expect: staff, body: (f) => ({ activity_id: f.ids.openAid, item: 0 }) },
   // activities (M3)
   { method: 'GET', path: '/api/v1/courses/:cid/activities', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/activities', expect: staff, body: () => ({ items: [{ type: 'text', prompt: 'Why?' }] }) },

@@ -4160,5 +4160,19 @@
   "outboxReset": "老師已重設這個題目，先前待送出的作答不會再送出。",
   "outboxCodeExpiredReason": "點名碼在送達前就過期了",
   "outboxRetryNow": "立即重送",
-  "outboxDismiss": "知道了"
+  "outboxDismiss": "知道了",
+  "remoteTitle": "投影遙控器",
+  "remoteEntry": "手機遙控投影",
+  "remoteScreenOn": "投影畫面已連線",
+  "remoteScreenOff": "沒有偵測到投影畫面。請在教室電腦用同一個帳號打開投影。",
+  "remoteOpen": "開放作答",
+  "remoteReopen": "重新開放",
+  "remoteReveal": "公布答案",
+  "remoteRevealed": "答案已公布",
+  "remoteNext": "下一題",
+  "remoteUpNext": "待出題目（點一下放上投影，不會開放作答）",
+  "remoteNothing": "還沒有可以出的題目。先到「題庫」新增，或在主控台出快速題。",
+  "remoteConsoleOnly": "測驗與互評請在主控台操作。",
+  "remoteHeldTitle": "下一題準備好了",
+  "remoteHeldHint": "老師開放作答後，題目會出現在這裡"
 }

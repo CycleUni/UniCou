@@ -37,6 +37,7 @@ import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkI
 import { chunkRows } from './policies/chunk';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
+import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
 import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
 import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
@@ -684,6 +685,12 @@ export class CourseLive extends DurableObject<Env> {
   private async ensureSeb(): Promise<void> {
     for (const u of this.store.units())
       if (u.kind === 'activity' && u.phase !== 'closed' && this.store.meta(sebKey(u.unit_id)) === null) await this.loadSeb(u.unit_id);
+  }
+
+  /** SDD §22.51.1: reads or moves the cursor of one teacher's projector. */
+  projector(input: { courseId: string; userId: string; set?: ProjectorCursor }): RpcResult<ProjectorState> {
+    this.bindCourse(input.courseId);
+    return ok(projectorCursor(this.store, this.sockets(), input.userId, this.tornDown() ? undefined : input.set, clockNow()));
   }
 
   /** The Worker calls this after the SEB settings or exemptions of an activity changed. */

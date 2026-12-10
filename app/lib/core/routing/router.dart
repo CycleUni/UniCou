@@ -45,7 +45,8 @@ import '../../features/grading/grading_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/live/class_feedback.dart';
 import '../../features/live/live_tab.dart';
-import '../../features/live/projector_page.dart';
+import '../../features/live/projector_remote_page.dart';
+import '../../features/live/projector_stage.dart';
 import '../../features/live/qa_wall.dart';
 import '../../features/live/review_page.dart';
 import '../../features/onboarding/teacher_faq_page.dart';
@@ -283,6 +284,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         builder: (_, state) => QaProjectorPage(courseId: state.pathParameters['cid']!),
                                       ),
+                                      // The phone remote for the projector (SDD §22.51.1, staff).
+                                      GoRoute(
+                                        path: 'remote',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => ProjectorRemotePage(courseId: state.pathParameters['cid']!),
+                                      ),
                                       // In the frame: the live console is the tab itself, for one activity.
                                       GoRoute(
                                         path: ':aid',
@@ -293,7 +300,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           GoRoute(
                                             path: 'projector',
                                             parentNavigatorKey: rootNavigatorKey,
-                                            builder: (_, state) => ProjectorPage(
+                                            builder: (_, state) => ProjectorStage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                               // Sets and exams: the item the console was on (SDD §22.25).

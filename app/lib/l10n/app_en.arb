@@ -2427,5 +2427,19 @@
   "outboxReset": "The teacher reset this question; the answer that was waiting will not be sent.",
   "outboxCodeExpiredReason": "the code expired before it could be sent",
   "outboxRetryNow": "Send now",
-  "outboxDismiss": "OK"
+  "outboxDismiss": "OK",
+  "remoteTitle": "Projector remote",
+  "remoteEntry": "Phone remote",
+  "remoteScreenOn": "Projector connected",
+  "remoteScreenOff": "No projector found. Open the projector on the classroom computer with this same account.",
+  "remoteOpen": "Open",
+  "remoteReopen": "Reopen",
+  "remoteReveal": "Reveal",
+  "remoteRevealed": "Revealed",
+  "remoteNext": "Next",
+  "remoteUpNext": "Saved questions (tap to put one on the projector; it does not open yet)",
+  "remoteNothing": "Nothing to play yet. Add questions, or start a quick one from the console.",
+  "remoteConsoleOnly": "Run exams and peer reviews from the console.",
+  "remoteHeldTitle": "The next question is ready",
+  "remoteHeldHint": "It appears here when the teacher opens it"
 }
