@@ -19,6 +19,7 @@ import { inList, jsonIndex, jsonRows, jsonValue, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { countedStudents } from '../roster/counted';
 
 export interface AssignmentRow {
   id: string;
@@ -85,7 +86,8 @@ export function staffTodo(db: Database, courseIds: readonly string[], since: num
   const a = assignments;
   const s = assignmentSubmissions;
   const cm = courseMembers;
-  const activeStudent = and(eq(cm.courseId, outer(a.courseId)), eq(cm.courseRole, 'student'), eq(cm.status, 'active'));
+  // Counted students only: a 試聽生's hand-in is in the grading list but not in these numbers (SDD §22.43).
+  const activeStudent = countedStudents(outer(a.courseId));
   const submitted = db
     .select({ n: sql<number>`COUNT(*)` })
     .from(s)
@@ -320,6 +322,7 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
       display_name: users.displayName,
       student_no: cm.studentNo,
       seat_no: cm.seatNo,
+      auditing: cm.auditing,
       file_id: s.fileId,
       submitted_at: s.submittedAt,
       version: s.version,
@@ -352,6 +355,7 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
       display_name: r.display_name,
       student_no: r.student_no,
       seat_no: r.seat_no,
+      auditing: r.auditing,
       submitted: r.file_id !== null,
       ...(r.file_id !== null
         ? {

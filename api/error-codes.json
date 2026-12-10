@@ -638,6 +638,10 @@
       "status": 409
     },
     {
+      "code": "roster.errFrozen",
+      "status": 409
+    },
+    {
       "code": "roster.errImportConflict",
       "status": 409
     },

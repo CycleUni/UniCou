@@ -28,6 +28,7 @@ import { deviceLabel, monitorTotals, type MonitorDevice, type MonitorTotals } fr
 import { examSettingsOf, paperShape } from '../../durable-objects/live/policies/exam';
 import { now } from '../../lib/time';
 import { activeWindows, isPending, type WindowRecord } from '../exams/windows';
+import { countedResponse, countedStudents } from '../roster/counted';
 
 export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
 /** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
@@ -268,7 +269,13 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
       .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
       .innerJoin(users, eq(users.id, responses.userId))
       .leftJoin(courseMembers, and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, responses.userId)))
-      .where(and(eq(responses.activityId, activityId), eq(responses.runNo, act.run_no)))
+      .where(
+        and(
+          eq(responses.activityId, activityId),
+          eq(responses.runNo, act.run_no),
+          countedResponse(courseId, responses.groupId, responses.userId),
+        ),
+      )
       .orderBy(...order)
       .limit(BATCH)
       .offset(offset);
@@ -376,7 +383,7 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
           eq(submissions.respondentKey, sql`'u:' || ${courseMembers.userId}`),
         ),
       )
-      .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')))
+      .where(countedStudents(courseId))
       .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId)
       .limit(BATCH)
       .offset(offset);

@@ -18,6 +18,7 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { requestExport } from '../exports/exports';
 import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
+import { countedResponse, countedStudents } from '../roster/counted';
 import { createActivity, isSettling, loadActivity, snapshotGroups, toActivityJson, type ActivityRow } from './activities';
 import { openActivity, usableAnswerFiles } from './live';
 import { jsonField } from '../../lib/sql';
@@ -242,12 +243,14 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
         is_correct: sql<number | null>`${responses.isCorrect}`,
       })
       .from(responses)
-      .where(and(eq(responses.activityId, id), eq(responses.runNo, runNo))),
+      .where(
+        and(eq(responses.activityId, id), eq(responses.runNo, runNo), countedResponse(r.course_id, responses.groupId, responses.userId)),
+      ),
     db
       .select({ user_id: cm.userId, seat_no: cm.seatNo, student_no: cm.studentNo, display_name: users.displayName })
       .from(cm)
       .innerJoin(users, eq(users.id, cm.userId))
-      .where(and(eq(cm.courseId, r.course_id), eq(cm.courseRole, 'student'), eq(cm.status, 'active')))
+      .where(countedStudents(r.course_id))
       .orderBy(sql`COALESCE(${cm.seatNo}, 1000000000)`, asc(cm.userId)),
   ]);
   const items = a.items.map((i) => ({

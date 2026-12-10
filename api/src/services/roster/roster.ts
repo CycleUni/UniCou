@@ -29,6 +29,8 @@ import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { type InviteSummary, inviteSummary } from './invites';
 import { type Duplicate, type MergeRefusal, mergeRefusals, suspectedDuplicates } from './duplicates';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from './members';
+import { frozenFlag } from './counted';
+import { assertRosterOpen, insertRosterDiff, isRosterFrozen } from './enrolment';
 
 // ── list (T-ROS-03) ─────────────────────────────────────
 interface MemberRow {
@@ -40,6 +42,7 @@ interface MemberRow {
   seat_no: number | null;
   course_role: string;
   joined_via: string;
+  auditing: boolean;
   activated_at: number | null;
   invite_expires_at: number | null;
   created_at: number;
@@ -53,6 +56,8 @@ const toMemberJson = (r: MemberRow) => ({
   seat_no: r.seat_no,
   course_role: r.course_role,
   joined_via: r.joined_via,
+  /** 試聽生 (SDD §22.43): takes part, counts in no statistic. */
+  auditing: r.auditing,
   activated: r.activated_at !== null,
   /** When a pending invitation lapses; null once claimed (or for an old invitation without an end). */
   invite_expires_at: r.activated_at === null ? r.invite_expires_at : null,
@@ -62,11 +67,12 @@ const toMemberJson = (r: MemberRow) => ({
 export async function listMembers(
   env: Env,
   cid: string,
-  q: { role: 'student' | 'staff'; cursor?: Cursor | undefined; limit: number },
+  q: { role: 'student' | 'staff' | 'withdrawn'; cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<MemberJson> & { invites: InviteSummary }> {
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
+  // `withdrawn` = students who dropped or were removed: archived, never deleted (SDD §22.43), latest first by seat.
   const isStudent = q.role === 'student';
-  const key = isStudent ? courseMembers.seatNo : courseMembers.createdAt;
+  const key = q.role === 'staff' ? courseMembers.createdAt : courseMembers.seatNo;
   const results: MemberRow[] = await createDb(env.UNICOU_DB)
     .select({
       id: courseMembers.userId,
@@ -77,6 +83,7 @@ export async function listMembers(
       seat_no: courseMembers.seatNo,
       course_role: courseMembers.courseRole,
       joined_via: courseMembers.joinedVia,
+      auditing: courseMembers.auditing,
       activated_at: users.activatedAt,
       invite_expires_at: users.inviteExpiresAt,
       created_at: courseMembers.createdAt,
@@ -86,14 +93,14 @@ export async function listMembers(
     .where(
       and(
         eq(courseMembers.courseId, cid),
-        eq(courseMembers.status, 'active'),
-        isStudent ? eq(courseMembers.courseRole, 'student') : inArray(courseMembers.courseRole, ['owner', 'ta']),
+        eq(courseMembers.status, q.role === 'withdrawn' ? 'removed' : 'active'),
+        q.role === 'staff' ? inArray(courseMembers.courseRole, ['owner', 'ta']) : eq(courseMembers.courseRole, 'student'),
         q.cursor ? sql`(${key} > ${q.cursor.k} OR (${key} = ${q.cursor.k} AND ${courseMembers.userId} > ${q.cursor.id}))` : undefined,
       ),
     )
     .orderBy(key, courseMembers.userId)
     .limit(q.limit + 1);
-  const page = toPage(results, q.limit, (r) => (isStudent ? (r.seat_no ?? 0) : r.created_at), toMemberJson);
+  const page = toPage(results, q.limit, (r) => (q.role === 'staff' ? r.created_at : (r.seat_no ?? 0)), toMemberJson);
   const [duplicates, refusals, invites] = await Promise.all([
     // Matched across the whole course, so a twin on another page still shows.
     isStudent ? suspectedDuplicates(env, cid) : new Map<string, Duplicate[]>(),
@@ -167,12 +174,15 @@ export async function addMember(
   env: Env,
   cid: string,
   actorId: string,
-  input: { email: string; display_name?: string | undefined; student_no?: string | undefined },
+  input: { email: string; display_name?: string | undefined; student_no?: string | undefined; auditing?: boolean | undefined },
   meta: RequestMeta,
 ): Promise<{ user_id: string; created_account: boolean; already_member: boolean }> {
   const db = createDb(env.UNICOU_DB);
   const email = normaliseEmail(input.email);
   let user = await findUserByEmail(env, email);
+  // A frozen roster takes only 試聽生. Checked before anything is created.
+  if (input.auditing !== true && (user === null || (await membershipOf(env, cid, user.id))?.status !== 'active'))
+    await assertRosterOpen(env, cid);
   let created = false;
   if (user === null) {
     const activated = new Set<string>();
@@ -193,7 +203,7 @@ export async function addMember(
   if ((await activeStudentCount(env, cid)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
   try {
     await db.batch([
-      upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual'),
+      upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', input.auditing === true),
       bumpStatsRev(db, cid),
       auditInsert(db, {
         actorId,
@@ -201,7 +211,7 @@ export async function addMember(
         action: 'roster.add',
         targetType: 'user',
         targetId: user.id,
-        details: { created_account: created },
+        details: { created_account: created, ...(input.auditing === true ? { auditing: true } : {}) },
         ...meta,
       }),
     ]);
@@ -241,6 +251,8 @@ async function markRemoved(
   action: 'roster.remove' | 'roster.leave',
   meta: RequestMeta,
 ): Promise<void> {
+  // A counted student cannot leave a frozen roster; a 試聽生 is not part of it.
+  if ((await membershipOf(env, cid, userId))?.auditing === false) await assertRosterOpen(env, cid);
   const t = now();
   const db = createDb(env.UNICOU_DB);
   await db.batch([
@@ -267,6 +279,8 @@ export interface PreviewRow {
   group: string | null;
   status: RowStatus;
   error?: string;
+  /** An `already_member` who is a 試聽生 now: importing makes them a counted student. */
+  auditing?: boolean;
 }
 
 export interface ImportGroup {
@@ -298,12 +312,20 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
 
   // Current course state, fetched once.
   const db = createDb(env.UNICOU_DB);
-  const members: { email: string; student_no: string | null; course_role: string }[] = await db
-    .select({ email: users.email, student_no: courseMembers.studentNo, course_role: courseMembers.courseRole })
+  const members = await db
+    .select({
+      user_id: courseMembers.userId,
+      email: users.email,
+      display_name: users.displayName,
+      student_no: courseMembers.studentNo,
+      course_role: courseMembers.courseRole,
+      auditing: courseMembers.auditing,
+    })
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active')));
   const memberEmails = new Map(members.map((m) => [m.email, m.course_role]));
+  const auditors = new Set(members.filter((m) => m.auditing).map((m) => m.email));
   const takenNos = new Set(members.filter((m) => m.student_no !== null).map((m) => m.student_no));
 
   const emails = [...new Set(parsed.map((p) => p.email).filter((e) => e !== ''))];
@@ -325,7 +347,10 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     if (seenEmails.has(p.email)) return fail('roster.validation.duplicateEmail');
     seenEmails.add(p.email);
     const role = memberEmails.get(p.email);
-    if (role !== undefined) return role === 'student' ? { ...row, status: 'already_member' } : fail('roster.validation.isStaff');
+    if (role !== undefined) {
+      if (role !== 'student') return fail('roster.validation.isStaff');
+      return { ...row, status: 'already_member', ...(auditors.has(p.email) ? { auditing: true } : {}) };
+    }
     if (p.student_no !== null) {
       if (seenNos.has(p.student_no) || takenNos.has(p.student_no)) return fail('roster.validation.duplicateStudentNo');
       seenNos.add(p.student_no);
@@ -359,10 +384,41 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     expiresAt: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
     createdAt: t,
   });
-  return { import_id: id, expires_at: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL, summary, groups, rows: out };
+  // 加退選差異 (SDD §22.43): who is in the course and not in this file. Importing never removes anyone.
+  const missing = members
+    .filter((m) => m.course_role === 'student' && !m.auditing && !seenEmails.has(m.email))
+    .map((m) => ({ user_id: m.user_id, display_name: m.display_name, email: m.email, student_no: m.student_no }));
+  return {
+    import_id: id,
+    expires_at: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
+    summary,
+    groups,
+    rows: out,
+    missing,
+    frozen: await isRosterFrozen(env, cid),
+  };
 }
 
-export async function commitImport(env: Env, importId: string, actorId: string, meta: RequestMeta) {
+/** Active students of the course by e-mail, for the difference report. */
+export async function studentsByEmail(env: Env, cid: string) {
+  return createDb(env.UNICOU_DB)
+    .select({ user_id: courseMembers.userId, email: users.email, joined_via: courseMembers.joinedVia, auditing: courseMembers.auditing })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')));
+}
+
+/**
+ * `onAdded`: the caller writes the difference report itself (school sync) and is told whom this commit added or
+ * turned from 試聽生 into a counted student.
+ */
+export async function commitImport(
+  env: Env,
+  importId: string,
+  actorId: string,
+  meta: RequestMeta,
+  opts: { onAdded?: (userIds: string[]) => void } = {},
+) {
   const db = createDb(env.UNICOU_DB);
   const [imp] = await db
     .select({
@@ -382,6 +438,12 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     if (imp.status !== 'preview' || imp.expires_at <= t) throw new AppError('roster.errImportNotPending');
     const all = JSON.parse(imp.rows_json) as PreviewRow[];
     const rows = all.filter((r) => r.status === 'new_account' || r.status === 'existing_account');
+    // The file against the course as it is now: listed 試聽生 become counted students.
+    const listed = new Set(all.map((r) => r.email));
+    const students = await studentsByEmail(env, cid);
+    const promoted = students.filter((s) => s.auditing && listed.has(s.email)).map((s) => s.user_id);
+    const missing = students.filter((s) => !s.auditing && !listed.has(s.email)).map((s) => s.user_id);
+    if (rows.length > 0 || promoted.length > 0) await assertRosterOpen(env, cid);
     if ((await activeStudentCount(env, cid)) + rows.length > POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
     // T-ROS-10: every valid row with a group (new or already a member) is (re)assigned to it.
     const assign = all.filter((r) => r.status !== 'error' && r.group !== null).map((r) => ({ email: r.email, group: r.group }));
@@ -419,7 +481,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
         .insert(courseMembers)
         .select(
           sql`SELECT ${cid}, u.id, 'student', (SELECT COALESCE(MAX(seat_no), 0) FROM ${courseMembers} WHERE course_id = ${cid}) + j.key + 1,
-                     ${jsonCol('j', 'student_no')}, 'import', 'active', ${t}, NULL
+                     ${jsonCol('j', 'student_no')}, 'import', 'active', ${t}, NULL, ${frozenFlag(cid)}
                 FROM ${jsonRows(payload)} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
                WHERE ${committed}`,
         )
@@ -430,11 +492,16 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
             removedAt: null,
             seatNo: sql`excluded.seat_no`,
             joinedVia: 'import',
+            auditing: sql`excluded.auditing`,
             studentNo: sql`COALESCE(excluded.student_no, ${courseMembers.studentNo})`,
           },
           setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
         }),
       ...(assign.length > 0 ? importGroupQueries(db, cid, importId, groupNames, JSON.stringify(assign), t) : []),
+      db
+        .update(courseMembers)
+        .set({ auditing: false })
+        .where(and(eq(courseMembers.courseId, cid), inList(courseMembers.userId, promoted), committed)),
       bumpStatsRev(db, cid),
       auditInsert(db, {
         actorId,
@@ -442,7 +509,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
         action: 'roster.import',
         targetType: 'roster_import',
         targetId: importId,
-        details: { rows: rows.length, grouped: assign.length },
+        details: { rows: rows.length, grouped: assign.length, promoted: promoted.length },
         ...meta,
       }),
     ];
@@ -464,8 +531,11 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     return {
       created_accounts: results[1]?.meta.changes ?? 0,
       added: results[2]?.meta.changes ?? 0,
-      grouped: assign.length > 0 ? (results[results.length - 3]?.meta.changes ?? 0) : 0,
-      userIds: affected.map((a) => a.id),
+      grouped: assign.length > 0 ? (results[results.length - 4]?.meta.changes ?? 0) : 0,
+      promoted,
+      missing,
+      userIds: [...new Set([...affected.map((a) => a.id), ...promoted])],
+      addedIds: [...affected.map((a) => a.id), ...promoted],
       pendingActivation: affected.filter((a) => a.activated_at === null).map((a) => a.id),
     };
   });
@@ -473,12 +543,23 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
   // Pending invitations (new or re-invited) run INVITE_TTL from now; nothing is mailed.
   await renewInvitesQuietly(env, res.result.pendingActivation);
   await invalidateCourse(env, cid, res.result.userIds);
+  if (opts.onAdded !== undefined) opts.onAdded(res.result.addedIds);
+  else
+    await insertRosterDiff(env, cid, actorId, {
+      source: 'import',
+      applied: true,
+      added: res.result.addedIds.map((user_id) => ({ user_id })),
+      removed: [],
+      missing: res.result.missing.map((user_id) => ({ user_id })),
+    });
   return {
     created_accounts: res.result.created_accounts,
     added: res.result.added,
     /** Accounts in this import still waiting to be claimed by a Google / Apple sign-in (no e-mail is sent). */
     pending_invitations: res.result.pendingActivation.length,
     grouped: res.result.grouped,
+    /** 試聽生 who became counted students because the file lists them. */
+    promoted: res.result.promoted.length,
   };
 }
 

@@ -135,6 +135,7 @@ export const ERROR_CODES = {
   'roster.errImportNotPending': 409,
   'roster.errImportInProgress': 409,
   'roster.errImportConflict': 409,
+  'roster.errFrozen': 409,
 
   /** T-QST-14 question import (SDD §22.27): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
   'qimport.errUnreadable': 400,

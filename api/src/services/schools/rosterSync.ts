@@ -8,7 +8,9 @@
  *    sign-in or Google claims it later);
  *  - adds students through the ordinary roster import (same validation, student numbers, pending invitations);
  *  - removes students who came from an import and are no longer listed (dropped the course). Students who joined
- *    by code or were added by hand, and staff, are never removed by a sync.
+ *    by code or were added by hand, and staff, are never removed by a sync, and neither are 試聽生.
+ *  - writes a difference report (added / removed / in the course but not listed, SDD §22.43); on a frozen roster it
+ *    changes no student and only reports what the school's list would have changed.
  * Problems are per row or per course and do not stop the batch; they come back in the summary.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -16,7 +18,7 @@ import { courseMembers, courses, createDb, groupMembers, schoolRosterSyncs, user
 import type { Env } from '../../env';
 import { activateInvited, inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
-import { inList, notInList } from '../../lib/sql';
+import { inList } from '../../lib/sql';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
@@ -24,7 +26,8 @@ import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { createCourse } from '../courses/courses';
 import { bumpStatsRev, isUniqueViolation } from '../roster/members';
-import { commitImport, invalidateCourse, previewImport } from '../roster/roster';
+import { commitImport, invalidateCourse, previewImport, studentsByEmail } from '../roster/roster';
+import { type DiffEntry, insertRosterDiff, isRosterFrozen } from '../roster/enrolment';
 import { addTa } from '../roster/tas';
 import { addTeacher } from '../roster/teachers';
 import { closePendingApplication } from '../accounts/teacherApplications';
@@ -154,7 +157,34 @@ async function syncCourse(
     }
   }
 
-  const students = rows.filter((r) => r.role === 'student');
+  await syncStudents(
+    env,
+    cid,
+    actorId,
+    rows.filter((r) => r.role === 'student'),
+    out,
+    fail,
+    meta,
+  );
+  return out;
+}
+
+async function syncStudents(
+  env: Env,
+  cid: string,
+  actorId: string,
+  students: SyncRow[],
+  out: CourseOutcome,
+  fail: (email: string, e: unknown) => void,
+  meta: RequestMeta,
+): Promise<void> {
+  const emails = new Set(students.map((s) => s.email));
+  const before = await studentsByEmail(env, cid);
+  const dropped = before.filter((m) => !m.auditing && m.joined_via === 'import' && !emails.has(m.email)).map((m) => m.user_id);
+  /** Not listed, but not ours to remove: added by hand or joined by code. */
+  const missing = before.filter((m) => !m.auditing && m.joined_via !== 'import' && !emails.has(m.email)).map((m) => m.user_id);
+  const frozen = await isRosterFrozen(env, cid);
+  let added: DiffEntry[] = [];
   if (students.length > 0) {
     const csv = ['name,email,student_no', ...students.map((s) => [s.name ?? '', s.email, s.student_no ?? ''].map(cell).join(','))].join(
       '\n',
@@ -162,41 +192,33 @@ async function syncCourse(
     try {
       const preview = await previewImport(env, cid, actorId, csv);
       for (const r of preview.rows) if (r.status === 'error') fail(r.email, r.error);
-      if (preview.summary.new_accounts + preview.summary.existing_accounts > 0) {
-        out.added = (await commitImport(env, preview.import_id, actorId, meta)).added;
+      const incoming = preview.rows.filter((r) => r.status === 'new_account' || r.status === 'existing_account' || r.auditing === true);
+      if (frozen) added = incoming.map((r) => ({ email: r.email, student_no: r.student_no }));
+      else if (incoming.length > 0) {
+        const done = await commitImport(env, preview.import_id, actorId, meta, {
+          onAdded: (ids) => (added = ids.map((user_id) => ({ user_id }))),
+        });
+        out.added = done.added;
       }
     } catch (e) {
       fail('', e);
     }
   }
-  out.removed = await removeDropped(
-    env,
-    cid,
-    actorId,
-    students.map((s) => s.email),
-    meta,
-  );
-  return out;
+  if (!frozen) out.removed = await removeDropped(env, cid, actorId, dropped, meta);
+  else if (added.length + dropped.length > 0) fail('', 'roster.errFrozen');
+  await insertRosterDiff(env, cid, actorId, {
+    source: 'sync',
+    applied: !frozen,
+    added,
+    removed: dropped.map((user_id) => ({ user_id })),
+    missing: missing.map((user_id) => ({ user_id })),
+  });
 }
 
-/** Students who came from an import and are not in [listed] any more: removed (with their groups), in one batch. */
-async function removeDropped(env: Env, cid: string, actorId: string, listed: string[], meta: RequestMeta): Promise<number> {
-  const db = createDb(env.UNICOU_DB);
-  const dropped = await db
-    .select({ id: courseMembers.userId })
-    .from(courseMembers)
-    .innerJoin(users, eq(users.id, courseMembers.userId))
-    .where(
-      and(
-        eq(courseMembers.courseId, cid),
-        eq(courseMembers.courseRole, 'student'),
-        eq(courseMembers.joinedVia, 'import'),
-        eq(courseMembers.status, 'active'),
-        notInList(users.email, listed),
-      ),
-    );
-  const ids = dropped.map((d) => d.id);
+/** Removes the students the school's list no longer has (with their groups), in one batch. Their records stay. */
+async function removeDropped(env: Env, cid: string, actorId: string, ids: string[], meta: RequestMeta): Promise<number> {
   if (ids.length === 0) return 0;
+  const db = createDb(env.UNICOU_DB);
   const t = now();
   await db.batch([
     db

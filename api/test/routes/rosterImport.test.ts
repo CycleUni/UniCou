@@ -65,7 +65,7 @@ describe('roster import (T-ROS-02)', () => {
 
     const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
     expect(commit.status).toBe(200);
-    expect(await commit.json()).toEqual({ created_accounts: 1, added: 2, pending_invitations: 1, grouped: 0 });
+    expect(await commit.json()).toEqual({ created_accounts: 1, added: 2, pending_invitations: 1, grouped: 0, promoted: 0 });
     // The new account is a pending invitation (nothing mailed) that expires INVITE_TTL from now.
     const pending = await env.UNICOU_DB.prepare(
       `SELECT COUNT(*) AS n FROM course_members cm JOIN users u ON u.id = cm.user_id
@@ -148,7 +148,7 @@ describe('roster import (T-ROS-02)', () => {
     const p = await (await preview(cid, h, csv)).json<Preview>();
     expect(p.summary.new_accounts).toBe(POLICY.ROSTER_MAX);
     const res = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
-    expect(await res.json()).toEqual({ created_accounts: 500, added: 500, pending_invitations: 500, grouped: 0 });
+    expect(await res.json()).toEqual({ created_accounts: 500, added: 500, pending_invitations: 500, grouped: 0, promoted: 0 });
     const seats = await env.UNICOU_DB.prepare(
       `SELECT MIN(seat_no) AS lo, MAX(seat_no) AS hi, COUNT(DISTINCT seat_no) AS n FROM course_members WHERE course_id = ? AND course_role = 'student'`,
     )

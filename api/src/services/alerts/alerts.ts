@@ -28,6 +28,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { gradePage } from '../grades/grades';
 import { enqueueDeliveries } from '../notify/push';
 import { applicableItems } from '../stats/applicable';
+import { countedStudents } from '../roster/counted';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -155,7 +156,7 @@ async function activeStudents(db: Database, courseId: string): Promise<Student[]
   return db
     .select({ user_id: courseMembers.userId, joined_at: courseMembers.createdAt })
     .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')));
+    .where(countedStudents(courseId));
 }
 
 async function attendanceRows(db: Database, courseId: string): Promise<AttendanceRow[]> {
@@ -166,7 +167,7 @@ async function attendanceRows(db: Database, courseId: string): Promise<Attendanc
     JOIN attendance_sessions s ON s.id = ar.attendance_id
     JOIN course_members cm ON cm.course_id = s.course_id AND cm.user_id = ar.user_id
     WHERE s.course_id = ${courseId} AND s.status = 'closed' AND s.deleted_at IS NULL
-      AND cm.course_role = 'student' AND cm.status = 'active'`);
+      AND cm.course_role = 'student' AND cm.status = 'active' AND cm.auditing = 0`);
   return r;
 }
 
@@ -265,7 +266,8 @@ async function overdueCandidates(db: Database, courseId: string, t: number, conf
     JOIN assignments a ON a.course_id = cm.course_id AND a.status IN ('published', 'closed') AND a.deleted_at IS NULL
       AND a.due_at IS NOT NULL AND a.due_at < ${t} AND a.due_at > cm.created_at
     LEFT JOIN assignment_submissions sub ON sub.assignment_id = a.id AND sub.user_id = cm.user_id
-    WHERE cm.course_id = ${courseId} AND cm.course_role = 'student' AND cm.status = 'active' AND sub.user_id IS NULL
+    WHERE cm.course_id = ${courseId} AND cm.course_role = 'student' AND cm.status = 'active' AND cm.auditing = 0
+      AND sub.user_id IS NULL
     GROUP BY cm.user_id`);
   return rows
     .filter((r) => r.n >= config.overdue_homework.count)
@@ -695,7 +697,12 @@ export async function alertStats(env: Env, q: { days: number; schoolId: string |
             .select({ course_id: courseMembers.courseId, n: sql<number>`COUNT(*)` })
             .from(courseMembers)
             .where(
-              and(inArray(courseMembers.courseId, courseIds), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')),
+              and(
+                inArray(courseMembers.courseId, courseIds),
+                eq(courseMembers.courseRole, 'student'),
+                eq(courseMembers.status, 'active'),
+                eq(courseMembers.auditing, false),
+              ),
             )
             .groupBy(courseMembers.courseId),
           db

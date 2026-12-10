@@ -150,6 +150,8 @@ export const courseMembers = sqliteTable(
       .default('active'),
     createdAt: integer('created_at').notNull(),
     removedAt: integer('removed_at'),
+    /** 試聽生 (0120, SDD §22.43): takes part like any student, counts in no scoring statistic. */
+    auditing: integer('auditing', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.courseId, t.userId] }),
@@ -172,6 +174,34 @@ export const rosterImports = sqliteTable('roster_imports', {
     .notNull()
     .default('preview'),
   expiresAt: integer('expires_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+// ── 名單凍結與加退選對帳（0120，SDD §22.43）──────────────
+export const rosterFreezes = sqliteTable('roster_freezes', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  frozenAt: integer('frozen_at').notNull(),
+  frozenBy: text('frozen_by').notNull(),
+  studentCount: integer('student_count').notNull(),
+  studentIdsJson: text('student_ids_json').notNull(),
+  unfrozenAt: integer('unfrozen_at'),
+  unfrozenBy: text('unfrozen_by'),
+});
+
+export const rosterDiffs = sqliteTable('roster_diffs', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  source: text('source', { enum: ['import', 'sync'] }).notNull(),
+  applied: integer('applied', { mode: 'boolean' }).notNull().default(true),
+  addedJson: text('added_json').notNull().default('[]'),
+  removedJson: text('removed_json').notNull().default('[]'),
+  missingJson: text('missing_json').notNull().default('[]'),
+  createdBy: text('created_by').notNull(),
   createdAt: integer('created_at').notNull(),
 });
 
