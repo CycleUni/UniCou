@@ -28,7 +28,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@sentry/cloudflare": "^11.15.0",
+    "@sentry/cloudflare": "^11.23.0",
     "@simplewebauthn/server": "^14.1.0",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.3",
@@ -36,16 +36,16 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.8.5",
-    "@cloudflare/workers-types": "^5.20261119.1",
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/workers-types": "^5.20261203.1",
     "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",
-    "globals": "^17.14.0",
-    "prettier": "^3.10.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.73.0",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^4.1.12",
-    "wrangler": "^4.165.0"
+    "wrangler": "^4.171.0"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
