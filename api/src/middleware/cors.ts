@@ -32,7 +32,7 @@ export const CORS_ALLOW_HEADERS = [
   'X-UniCou-Seb-Config-Key',
   'X-UniCou-Seb-Browser-Key',
 ] as const;
-export const CORS_EXPOSE_HEADERS = 'Retry-After, X-Cache-Version, Idempotent-Replayed, X-Request-Id';
+export const CORS_EXPOSE_HEADERS = 'Retry-After, X-Cache-Version, Idempotent-Replayed';
 
 function appendVary(headers: Headers, value: string): void {
   const current = headers.get('Vary');

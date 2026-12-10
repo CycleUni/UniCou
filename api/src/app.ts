@@ -1,11 +1,10 @@
 /**
  * Hono app and global middleware chain (SDD §5.3):
- *   requestId → observe → secureHeaders → configGuard → cors → apiThrottle → sameOriginGuard → routes
+ *   observe → secureHeaders → configGuard → cors → apiThrottle → sameOriginGuard → routes
  * Everything outside /api/v1 is 404 (the workers.dev host only serves /api/*).
  */
 import { Hono } from 'hono';
 import { contextStorage } from 'hono/context-storage';
-import { requestId } from 'hono/request-id';
 import type { AppEnv } from './env';
 import { configGuard } from './middleware/config';
 import { cors } from './middleware/cors';
@@ -56,8 +55,6 @@ export function createApp(): Hono<AppEnv> {
 
   // Lets request-scoped helpers read the current request without threading it through.
   app.use('*', contextStorage());
-  // Sets X-Request-Id (a client-sent id is kept only if <=255 chars of [A-Za-z0-9_=-]; otherwise a UUID is generated).
-  app.use('*', requestId());
   app.use('*', observe());
   app.use('*', secureHeaders());
   app.use('*', configGuard());

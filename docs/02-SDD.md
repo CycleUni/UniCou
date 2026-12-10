@@ -340,7 +340,7 @@ observe → secureHeaders → cors → apiThrottle → sameOriginGuard → (rout
 onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* 標頭，前端才讀得到 error code
 ```
 
-- `requestId`（`hono/request-id`）在最前：每個回應帶 `X-Request-Id`，只寫進結構化日誌的 `request_id` 與 Sentry tag `request_id`，不存 D1、不進 Analytics Engine；用戶端傳入的 id 僅在 ≤255 字元且只含 `[A-Za-z0-9_=-]` 時沿用，否則改用伺服器產生的 UUID（防日誌注入）。`observe` 最前，確保限流與錯誤回應也被記錄與量測。
+- 不產生、不儲存每請求編號（`X-Request-Id`／`request_id`）：錯誤監測交給外部服務（Sentry），暫不做使用者自行回報的機制。`observe` 最前，確保限流與錯誤回應也被記錄與量測。
 - `cors` 在 `apiThrottle` 之前：預檢 `OPTIONS` 不帶 cookie、不碰 D1，直接由 cors 回應（白名單外或白名單為空 → 404，不帶任何 `Access-Control-*`）。
 - `apiThrottle` 在 `sameOriginGuard` 之前（承襲 UniBooks 順序），被擋的請求不碰 D1。
 - `apiThrottle` 的計數對象（7 #11）：請求帶的 access token（同 auth 的取法：有 `Authorization: Bearer` 用它，否則 `__Host-uc_at`）只驗 HMAC 簽章與 `token_type`（不查 D1、不看停權與 `token_version`），通過就以 `u:<sub>` 計；過期但簽章正確、且過期未滿 `REFRESH_TTL` 者也算（08:10 多數用戶端是帶著過期 token 開 App 的）。無 token、格式錯、簽章不符、型別不符一律退回 `ip:<CF-Connecting-IP>`，因此偽造 token 無法換到別的桶。驗出的 user id **不**寫入 context，授權只信 `auth`。
@@ -477,7 +477,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 - 請求 `Origin` 與白名單逐字比對（scheme＋host＋port，大小寫正規化後比對；不做後綴或萬用字元比對）。不在白名單 → 不加 CORS 標頭（瀏覽器自然擋下讀取），預檢回 404。
 - 命中時：`Access-Control-Allow-Origin: <該 origin>`（絕不回 `*`）、`Vary: Origin`、cookie 模式另加 `Access-Control-Allow-Credentials: true`。
 - 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers: Content-Type, Idempotency-Key, Authorization`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
-- `Access-Control-Expose-Headers: Retry-After, X-Cache-Version, Idempotent-Replayed, X-Request-Id`（前端需讀 429 等待時間）。
+- `Access-Control-Expose-Headers: Retry-After, X-Cache-Version, Idempotent-Replayed`（前端需讀 429 等待時間）。
 - 錯誤回應（含 401、429、5xx）同樣加 CORS 標頭，否則前端只看到 network error。
 - CORS 只決定「瀏覽器能否讀回應」，不是 CSRF 防線；寫入仍由 sameOriginGuard 檢查 Origin（6.2 第 4 點）。
 
@@ -533,7 +533,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 29 | 整合測試 | vitest-pool-workers、applyD1Migrations | 同 | 承襲 |
 | 30 | CI 閘門 | typecheck、format:check、test、deploy --dry-run | 同，加 `lint` 與錯誤碼同步檢查 | 承襲＋新增 |
 | 31 | secureHeaders | 無（Worker 層） | Hono `secureHeaders`：HSTS、`X-Content-Type-Options`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`（只開 `geolocation=(self)`、`camera=(self)`）、`X-Frame-Options: DENY`（API Worker 回應）；`Cross-Origin-Resource-Policy` 設 `same-site`（Hono 預設 `same-origin` 會讓 W 階段 App 以 `<img>` 載入 API 主機的 `/api/v1/files/*` 失敗；bearer 後備模式為 cross-site，`/files/*` 改 `cross-origin`，檔案仍由短效 download token 保護）；Web 文件的 CSP 與 Permissions-Policy 由 App Worker 的 `_headers` 提供（7.1） | 新增 |
-| 32 | Request ID | 無 | 採用 Hono 內建 `request-id`：回應帶 `X-Request-Id`，只進日誌與 Sentry tag，不存 D1（不佔儲存空間）；使用者回報機制仍暫不做 | 新增 |
+| 32 | Request ID | 無 | 取消：不產生、不儲存每請求編號（避免每筆都存 ID 佔空間）；錯誤監測交給外部服務（Sentry），暫不做使用者自行回報機制 | 取消 |
 | 33 | Idempotency-Key | 無 | 送出答案、交卷、簽到、互評必填；DO 內以 `(user_id, key)` 存 24 小時；同 key 不同 body → 422 `common.errIdempotencyMismatch` | 新增（技術需求） |
 | 34 | Cursor 分頁 | `page/page_size` | 高頻清單（名單、作答、點名紀錄、稽核）一律 cursor | 新增 |
 | 35 | ESLint | 無 | typescript-eslint strict；禁止 `any`、禁止 routes import db | 新增 |
@@ -2279,8 +2279,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 | 面向 | 做法 |
 |---|---|
-| Request ID | `hono/request-id`：`X-Request-Id` 回應標頭、日誌 `request_id`、Sentry tag；不存 D1 |
-| 結構化日誌 | 單行 JSON：`{ts, level, request_id?, route, method, status, ms, user_id?, course_id?, code?}`；不記 body、token、座標、email |
+| Request ID | 不做：不產生、不儲存每請求編號；錯誤監測交給外部服務（Sentry） |
+| 結構化日誌 | 單行 JSON：`{ts, level, route, method, status, ms, user_id?, course_id?, code?}`；不記 body、token、座標、email |
 | Workers Logs / Traces | `observability.enabled`；head sampling：production 10%；錯誤 100% |
 | Analytics Engine `API_METRICS` | 每請求一點：blobs=[route, method, status_class, error_code]、doubles=[ms, d1_queries]、index=route |
 | Analytics Engine `LIVE_METRICS` | 每個轉存回合：rows、ms、attempts；每次結算：觸發種類、封存到 `closed` 的時間、是否進入 `flush_failed`；每分鐘：連線數（staff／student）、送出數、拒絕數（依 code） |
