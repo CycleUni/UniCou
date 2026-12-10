@@ -16,6 +16,18 @@ export const EN = {
   節次表: 'Periods',
   稽核: 'Audit',
   稽核紀錄: 'Audit log',
+  資料審查包: 'Review pack',
+
+  // school review pack
+  '供學校圖資處、教發中心審查用。下載後解壓縮，用瀏覽器打開 unicou-review-pack.html，可直接列印。':
+    'For a school\'s IT or teaching-centre reviewers. Unzip it and open unicou-review-pack.html in a browser; it prints as is.',
+  '資料流向、個資類別與保存期限、子處理者清單（依本站目前設定）': 'Data flows, personal data categories and retention, sub-processors (from this site\'s settings)',
+  '資料返還與銷毀流程、資通系統防護基準對照（自評草稿）': 'Data return and destruction, security baseline mapping (self-assessment draft)',
+  '個資委託處理條款範本（待法務審閱）、30 分鐘 POC 驗收清單': 'Data processing clause template (needs legal review), 30-minute proof-of-concept checklist',
+  '這份文件不是認證、稽核報告或法律意見；標示「待填」的欄位請在交給學校前補齊。內容目前只有繁體中文。':
+    'It is not a certification, an audit report or legal advice; fill in the fields marked 待填 before giving it to a school. The document is in Traditional Chinese only.',
+  '附上稽核紀錄（CSV，不含 IP）': 'Include the audit log (CSV, without IP addresses)',
+  下載審查包: 'Download the review pack',
   帳號: 'Account',
   登入: 'Sign in',
   課程詳情: 'Course details',

@@ -76,6 +76,12 @@ export interface Env {
   ADMIN_PASSKEY_REQUIRED?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
+  /** Web analytics ids; the Web build reads them (app/tool/defines.dart). The Worker only reports in the school review
+   *  pack (SDD §22.44) whether they are set. */
+  GA_MEASUREMENT_ID?: string;
+  CLARITY_PROJECT_ID?: string;
+  /** Support mailbox shown on /welcome/, in the teacher FAQ and in the review pack (SDD §22.44). Empty = not yet given. */
+  SUPPORT_EMAIL?: string;
   /** Public URLs of the Privacy Policy and the Terms of Service (published separately; GET /config). Empty = not linked. */
   PRIVACY_URL?: string;
   TERMS_URL?: string;

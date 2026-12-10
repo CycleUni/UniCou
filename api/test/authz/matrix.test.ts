@@ -585,6 +585,7 @@ export const ROUTES: Row[] = [
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/trust-pack', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/teacher-applications', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/teacher-applications/:appId/approve', expect: adminOnly },
   {
@@ -987,6 +988,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
   'GET /api/v1/admin/audit': platformOnly,
+  'GET /api/v1/admin/trust-pack': filtered,
   'GET /api/v1/admin/teacher-applications': filtered,
   'POST /api/v1/admin/teacher-applications/:appId/approve': ownSchoolOnly,
   'POST /api/v1/admin/teacher-applications/:appId/reject': ownSchoolOnly,

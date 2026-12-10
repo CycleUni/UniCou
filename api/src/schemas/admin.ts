@@ -63,6 +63,14 @@ export const rejectTeacherApplicationBody = z.object({ reason: z.string().trim()
 
 export const auditQuery = pageQuery.extend({ actor: uuid.optional(), course: uuid.optional() });
 
+/** School review pack (SDD §22.44). `include_audit` adds the audit log; platform admins only. */
+export const trustPackQuery = z.object({
+  include_audit: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+
 // ── Statistics (docs/04-admin.md §4.4) ──
 const days = (allowed: readonly number[], fallback: number) =>
   z

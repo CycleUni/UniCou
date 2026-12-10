@@ -1,0 +1,32 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="資料審查包">
+  <p class="muted">供學校圖資處、教發中心審查用。下載後解壓縮，用瀏覽器打開 unicou-review-pack.html，可直接列印。</p>
+  <ul class="muted">
+    <li>資料流向、個資類別與保存期限、子處理者清單（依本站目前設定）</li>
+    <li>資料返還與銷毀流程、資通系統防護基準對照（自評草稿）</li>
+    <li>個資委託處理條款範本（待法務審閱）、30 分鐘 POC 驗收清單</li>
+  </ul>
+  <p class="muted">這份文件不是認證、稽核報告或法律意見；標示「待填」的欄位請在交給學校前補齊。內容目前只有繁體中文。</p>
+  <div class="filters">
+    <label class="f" id="audit-field" hidden><input type="checkbox" id="include-audit" /> 附上稽核紀錄（CSV，不含 IP）</label>
+    <button class="btn primary" type="button" id="download">下載審查包</button>
+  </div>
+</Layout>
+
+<script>
+  import { apiDownload, qs } from '../lib/api';
+  import { bootstrap, isPlatform } from '../lib/shell';
+  import { $, guarded } from '../lib/ui';
+
+  const me = await bootstrap();
+  $('#audit-field').hidden = !isPlatform(me);
+  const audit = $<HTMLInputElement>('#include-audit');
+  $<HTMLButtonElement>('#download').addEventListener('click', (e) =>
+    void guarded(e.currentTarget as HTMLButtonElement, () =>
+      apiDownload(`/admin/trust-pack${qs({ include_audit: audit.checked ? true : undefined })}`, 'unicou-review-pack.zip'),
+    ),
+  );
+</script>

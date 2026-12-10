@@ -76,6 +76,8 @@ export function configDocument(env: Env) {
     privacy_url: env.PRIVACY_URL?.trim() ?? '',
     terms_url: env.TERMS_URL?.trim() ?? '',
     terms_version: POLICY.TERMS_VERSION,
+    /** SDD §22.44: support mailbox for the teacher FAQ; "" = none given yet. */
+    support_email: env.SUPPORT_EMAIL?.trim() ?? '',
     policy: PUBLIC_POLICY,
   };
 }

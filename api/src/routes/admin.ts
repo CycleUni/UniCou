@@ -19,6 +19,7 @@ import {
   rejectTeacherApplicationBody,
   retentionQuery,
   statsPeriodQuery,
+  trustPackQuery,
   updateUserBody,
 } from '../schemas/admin';
 import { params } from '../schemas/common';
@@ -41,6 +42,8 @@ import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
 import { engagement, retention, type StatsScope, timeseries } from '../services/admin/platformStats';
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
+import { reviewPackZip } from '../services/admin/trustPack';
+import { audit } from '../services/admin/audit';
 import { approveTeacherApplication, listTeacherApplications, rejectTeacherApplication } from '../services/accounts/teacherApplications';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
@@ -225,6 +228,24 @@ export const adminRoutes = new Hono<AppEnv>()
         ),
       ),
   )
+  // School review pack (SDD §22.44): any admin; the audit log inside it only for a platform admin, like /audit.
+  .get('/trust-pack', platformRateLimit('trust-pack', '10/min'), validate('query', trustPackQuery), async (c) => {
+    const auth = getAuth(c);
+    const includeAudit = c.req.valid('query').include_audit ?? false;
+    if (includeAudit && auth.adminScope !== 'platform') throw new AppError('common.errForbidden');
+    const zip = await reviewPackZip(c.env, { includeAudit });
+    await audit(c.env, {
+      actorId: auth.userId,
+      action: 'admin.trust_pack_download',
+      details: { include_audit: includeAudit },
+      ...requestMeta(c),
+    });
+    return c.body(zip as Uint8Array<ArrayBuffer>, 200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="unicou-review-pack-${new Date().toISOString().slice(0, 10)}.zip"`,
+      'Cache-Control': 'private, no-store',
+    });
+  })
   .get('/audit', requirePlatformAdmin(), validate('query', auditQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listAudit(c.env, c.req.valid('query')));
