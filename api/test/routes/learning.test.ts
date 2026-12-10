@@ -30,8 +30,8 @@ interface Report {
     rounds: {
       first: { answered: number; correct_count: number; option_counts: Record<string, number> };
       second: { answered: number; correct_count: number } | null;
-      revoted: number;
-      changed: number;
+      revoted: number | null;
+      changed: number | null;
       transitions: Record<string, number> | null;
     } | null;
     verdict: string | null;
@@ -221,6 +221,30 @@ describe('confidence', () => {
     expect(await report(lc, q)).toMatchObject({ suppressed: true, result: null, answered: 4 });
     await vote(lc.students[4] as TestUser, q, 'A', 'sure');
     expect(await report(lc, q)).toMatchObject({ suppressed: false, answered: 5 });
+  });
+
+  it('holds confidence and vote changes of an anonymous question until it is closed', async () => {
+    const lc = await liveCourse(5);
+    const q = await createQuestion(lc, { anonymous: true });
+    await ok(await settings(lc, q, { confidence: true }));
+    await playQuestion(lc, q);
+    for (const s of lc.students) await vote(s, q, 'A', 'sure');
+    await ok(await rounds(lc, q, { action: 'discuss' }));
+    await ok(await rounds(lc, q, { action: 'revote' }));
+    await vote(lc.students[0] as TestUser, q, 'B', 'guess');
+    const open = (await report(lc, q)).result;
+    expect(open?.confidence).toBeNull();
+    expect(open?.rounds).toMatchObject({
+      first: { answered: 5 },
+      second: { answered: 5 },
+      revoted: null,
+      changed: null,
+      transitions: null,
+    });
+    await close(lc, q);
+    const closed = (await report(lc, q)).result;
+    expect(closed?.confidence?.answered).toBe(5);
+    expect(closed?.rounds).toMatchObject({ revoted: 1, changed: 1 });
   });
 });
 

@@ -237,7 +237,7 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
             ),
           ] else if (open && end != null) ...[
             const SizedBox(height: 12),
-            Text(l10n.learnRevoted(r.revoted), key: const ValueKey('revoting')),
+            Text(r.revoted == null ? l10n.learnRevoteOpen : l10n.learnRevoted(r.revoted!), key: const ValueKey('revoting')),
           ],
           if (canPush) ...[
             const SizedBox(height: 12),

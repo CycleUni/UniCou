@@ -77,7 +77,7 @@ class LearningReport {
     this.first,
     this.second,
     this.transitions,
-    this.revoted = 0,
+    this.revoted,
     this.verdict,
     this.quadrants,
     this.transfer,
@@ -105,7 +105,7 @@ class LearningReport {
       first: first == null ? null : VoteRound.fromJson(first),
       second: second == null ? null : VoteRound.fromJson(second),
       transitions: transitions == null ? null : {for (final e in transitions.entries) e.key: _int(e.value)},
-      revoted: _int(rounds?['revoted']),
+      revoted: (rounds?['revoted'] as num?)?.toInt(),
       verdict: result?['verdict'] as String?,
       quadrants: quadrants == null ? null : Quadrants.fromJson(quadrants),
       transfer: j['transfer_result'] is Map ? TransferResult.fromJson(_map(j['transfer_result'])!) : null,
@@ -125,7 +125,9 @@ class LearningReport {
   final VoteRound? first;
   final VoteRound? second;
   final Map<String, int>? transitions;
-  final int revoted;
+
+  /// Null on an anonymous question that is still open (the server holds it back until the close).
+  final int? revoted;
   final String? verdict;
   final Quadrants? quadrants;
   final TransferResult? transfer;

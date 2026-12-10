@@ -4090,6 +4090,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 任何逐筆回應（教師作答清單、匯出、檢討頁、WebSocket、統計推播）都不含 `confidence`、`first`；老師只看得到加總。本人在 `my-response` 讀得到自己的 `confidence`。
 - 匿名題作答不到 5 人（`POLICY.LEARNING_ANONYMOUS_MIN`）時報表 `suppressed: true`、不給任何細分；課程彙總整題排除；轉移對照需同一批 ≥ 5 人。
 - 兩題匿名設定不同時不做逐人對照（`comparable: false`），否則記名那題會指出匿名那題是誰答的。
-- 具名題的老師在題目進行中逐筆看加總變化，理論上推得出剛送出那個人的信心度；匿名題沒有身分可對。
+- 匿名題**進行中**，報表的 `confidence`、`rounds.revoted`／`changed`／`transitions`、`transfer_result`（任一題還開著時）一律是 `null`，結束後才給：否則每送出一筆加總就加一，老師看得到是誰剛按。各輪的選項票數照常給（原本的即時統計就有）。
+- 具名題不遮：老師本來就看得到每個人的答案，但進行中逐筆看加總變化，理論上推得出剛送出那個人的信心度。
 
 **測試**：`api/test/routes/learning.test.ts`、`api/test/services/learningAnalysis.test.ts`、授權矩陣；App `test/features/learning/peer_instruction_test.dart`。規格中的教師試用與抽查指標尚未量測。

@@ -84,14 +84,17 @@ export async function activityLearningReport(env: Env, id: string) {
   const discussing = twoRound !== null && now() < twoRound.discussion_ends_at;
   const suppressed = anonymous && rows.length > 0 && rows.length < POLICY.LEARNING_ANONYMOUS_MIN;
 
+  // While an anonymous question takes answers, each new one moves these totals by one, and the teacher can see who just
+  // tapped. Confidence and who changed their vote wait for the close; the vote counts are on screen already.
+  const held = anonymous && isLive(a.row.status);
   let result = null;
   if (item !== null && rows.length > 0 && !suppressed) {
     const confidence = confidenceSummary(rows);
     const rounds = twoRounds ? roundSummary(item, rows, discussing) : null;
     result = {
       item_id: item.id,
-      confidence: confidence.answered === 0 ? null : confidence,
-      rounds,
+      confidence: held || confidence.answered === 0 ? null : confidence,
+      rounds: rounds !== null && held ? { ...rounds, revoted: null, changed: null, transitions: null } : rounds,
       verdict: rounds === null ? verdictOf(currentVotes(item, rows), null) : verdictOf(rounds.first, rounds.second),
     };
   }
@@ -99,7 +102,8 @@ export async function activityLearningReport(env: Env, id: string) {
   // Matching the same students across two questions would name them if only one of the two is anonymous.
   const comparable = target !== null && (target.row.anonymous === 1) === anonymous;
   let transfer = null;
-  if (item !== null && target !== null && comparable && !discussing && !notPlayed(target.row.status)) {
+  const transferHeld = held || (anonymous && target !== null && isLive(target.row.status));
+  if (item !== null && target !== null && comparable && !transferHeld && !discussing && !notPlayed(target.row.status)) {
     const summary = transferSummary(item, rows, (await runAnswers(env, target)).rows);
     if (!anonymous || summary.matched >= POLICY.LEARNING_ANONYMOUS_MIN) transfer = summary;
   }
