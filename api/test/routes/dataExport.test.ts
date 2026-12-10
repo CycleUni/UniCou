@@ -276,3 +276,93 @@ describe('POST /me/data-export', () => {
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
   });
 });
+
+describe('POST /me/data-export: study data, school identity and saved layouts', () => {
+  it('lists review progress only for revealed, attributed questions of this person', async () => {
+    const { me, other, teacher, cid } = await seed();
+    const shown = await activity(cid, teacher, 'review-shown', { revealed: true });
+    const hidden = await activity(cid, teacher, 'review-hidden');
+    const anon = await activity(cid, teacher, 'review-anon', { anonymous: true, revealed: true });
+    const running = await activity(cid, teacher, 'review-running', { status: 'open', revealed: true });
+    for (const [a, u, step] of [
+      [shown, me, 2],
+      [hidden, me, 1],
+      [anon, me, 1],
+      [running, me, 1],
+      [shown, other, 4],
+    ] as const)
+      await run(
+        `INSERT INTO review_states (user_id, item_id, run_no, step, due_at, reviewed_at) VALUES (?, ?, 1, ?, ?, ?)`,
+        u.id,
+        a.item,
+        step,
+        T + 1000,
+        T,
+      );
+    const res = await download(me);
+    const text = await res.text();
+    const body = JSON.parse(text) as { review_progress: Record<string, unknown>[] };
+    expect(body.review_progress).toEqual([
+      {
+        course_id: cid,
+        activity_id: shown.id,
+        activity_title: 'review-shown',
+        item_id: shown.item,
+        step: 2,
+        due_at: T + 1000,
+        reviewed_at: T,
+      },
+    ]);
+    for (const banned of [anon.id, anon.item, hidden.item, running.item, 'PROMPT ', 'KEY ']) expect(text).not.toContain(banned);
+  });
+
+  it('has study dates, the reminder hour, the school identity and own export layouts', async () => {
+    const { me, other, teacher, cid } = await seed();
+    for (const u of [me, other]) {
+      await run(
+        `INSERT INTO study_exams (id, user_id, title, exam_at, created_at) VALUES (?, ?, ?, ?, ?)`,
+        uuidv7(),
+        u.id,
+        `EXAM ${u.id}`,
+        T + 5000,
+        T,
+      );
+      await run(`INSERT INTO study_reminders (user_id, hour, updated_at) VALUES (?, ?, ?)`, u.id, u === me ? 20 : 7, T);
+      await run(
+        `INSERT INTO user_school_identities (user_id, uniauth_school_id, student_no, affiliation, verified_at) VALUES (?, 'school-1', ?, 'student', ?)`,
+        u.id,
+        `NO-${u.id}`,
+        T,
+      );
+    }
+    for (const owner of [me.id, other.id, ''])
+      await run(
+        `INSERT INTO export_layouts (course_id, kind, user_id, config_json, updated_by, updated_at) VALUES (?, 'grade_summary', ?, ?, ?, ?)`,
+        cid,
+        owner,
+        JSON.stringify({ owner: owner === me.id ? 'mine' : 'not-mine' }),
+        teacher.id,
+        T,
+      );
+    const text = await (await download(me)).text();
+    expect(JSON.parse(text)).toMatchObject({
+      study_exams: [{ title: `EXAM ${me.id}`, exam_at: T + 5000, created_at: T }],
+      settings: {
+        study_reminder: { hour: 20, last_sent_day: null },
+        export_layouts: [{ course_id: cid, kind: 'grade_summary', layout: { owner: 'mine' }, updated_at: T }],
+      },
+      school_identity: { school_id: 'school-1', student_no: `NO-${me.id}`, affiliation: 'student', verified_at: T },
+    });
+    expect(text).not.toContain(other.id);
+    expect(text).not.toContain('not-mine');
+  });
+
+  it("keeps the confidence level in the person's own answer", async () => {
+    const { me, teacher, cid } = await seed();
+    const a = await activity(cid, teacher, 'sure');
+    await answered(a, me, 'with-confidence');
+    await run(`UPDATE responses SET answer_json = ? WHERE activity_id = ?`, JSON.stringify({ text: 'x', confidence: 'sure' }), a.id);
+    const body = await (await download(me)).json<{ answers: { activity_title: string; answer: unknown }[] }>();
+    expect(body.answers.find((x) => x.activity_title === 'sure')?.answer).toEqual({ text: 'x', confidence: 'sure' });
+  });
+});

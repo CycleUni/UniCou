@@ -86,6 +86,7 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
           : _StatsBody(
               stats: s,
               onAnalysis: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/item-analysis'),
+              onPatterns: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/answer-patterns'),
               onStudent: (u) => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/grading?user=$u'),
             ),
     );
@@ -119,9 +120,10 @@ class _Tile extends StatelessWidget {
 }
 
 class _StatsBody extends StatelessWidget {
-  const _StatsBody({required this.stats, required this.onStudent, required this.onAnalysis});
+  const _StatsBody({required this.stats, required this.onStudent, required this.onAnalysis, required this.onPatterns});
   final ExamStats stats;
   final VoidCallback onAnalysis;
+  final VoidCallback onPatterns;
   final ValueChanged<String> onStudent;
 
   @override
@@ -199,14 +201,23 @@ class _StatsBody extends StatelessWidget {
             const SizedBox(height: 24),
             Text(l10n.examByItem, style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: UButton.secondary(
-                key: const ValueKey('exam-item-analysis'),
-                onPressed: onAnalysis,
-                icon: AppIcons.searchCheck,
-                label: Text(l10n.itemAnalysisTitle),
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                UButton.secondary(
+                  key: const ValueKey('exam-item-analysis'),
+                  onPressed: onAnalysis,
+                  icon: AppIcons.searchCheck,
+                  label: Text(l10n.itemAnalysisTitle),
+                ),
+                UButton.secondary(
+                  key: const ValueKey('exam-answer-patterns'),
+                  onPressed: onPatterns,
+                  icon: AppIcons.eye,
+                  label: Text(l10n.patternsTitle),
+                ),
+              ],
             ),
             for (var i = 0; i < s.items.length; i++)
               URow(

@@ -6,6 +6,7 @@
  *  - anonymous activities are left out entirely (D-05): D1 keeps who answered, a file must not say so;
  *  - only `closed` activities and attendance sheets, and never a question, option or answer key (§22.45);
  *  - correctness and scores only once revealed (exams) / released (assignments);
+ *  - review progress only for revealed questions: a row says the person missed it (or was unsure);
  *  - attendance only for courses that let students see their history (D-19); the weighted grade only where shown.
  */
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
@@ -25,6 +26,8 @@ import {
   discussionReplies,
   discussionTopics,
   examMonitorEvents,
+  activityItems,
+  exportLayouts,
   files,
   gradeSchemes,
   peerReviews,
@@ -34,8 +37,10 @@ import {
   submissions,
   teacherApplications,
   userConsents,
+  userSchoolIdentities,
   users,
 } from '../../db';
+import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
@@ -96,6 +101,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         note: teacherApplications.note,
         status: teacherApplications.status,
         reject_reason: teacherApplications.rejectReason,
+        school_email: teacherApplications.schoolEmail,
+        auto_rule: teacherApplications.autoRule,
         created_at: teacherApplications.createdAt,
         reviewed_at: teacherApplications.reviewedAt,
       })
@@ -122,6 +129,38 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .orderBy(asc(courseMembers.createdAt)),
   ]);
   const courseIds = memberships.map((m) => m.course_id);
+
+  const [schoolIdentity, layouts, reminder, studyDates] = await db.batch([
+    db
+      .select({
+        school_id: userSchoolIdentities.uniauthSchoolId,
+        student_no: userSchoolIdentities.studentNo,
+        affiliation: userSchoolIdentities.affiliation,
+        verified_at: userSchoolIdentities.verifiedAt,
+        auto_teacher_blocked_at: userSchoolIdentities.autoTeacherBlockedAt,
+      })
+      .from(userSchoolIdentities)
+      .where(eq(userSchoolIdentities.userId, userId)),
+    // Their own saved export layouts; a course's shared one has user_id ''.
+    db
+      .select({
+        course_id: exportLayouts.courseId,
+        kind: exportLayouts.kind,
+        config_json: exportLayouts.configJson,
+        updated_at: exportLayouts.updatedAt,
+      })
+      .from(exportLayouts)
+      .where(eq(exportLayouts.userId, userId)),
+    db
+      .select({ hour: studyReminders.hour, last_sent_day: studyReminders.lastSentDay })
+      .from(studyReminders)
+      .where(eq(studyReminders.userId, userId)),
+    db
+      .select({ title: studyExams.title, exam_at: studyExams.examAt, created_at: studyExams.createdAt })
+      .from(studyExams)
+      .where(eq(studyExams.userId, userId))
+      .orderBy(asc(studyExams.examAt)),
+  ]);
 
   /** Activities whose content about this person may leave the system: finished and attributed. */
   const exportable = and(eq(activities.status, 'closed'), eq(activities.anonymous, false), isNull(activities.deletedAt));
@@ -301,6 +340,23 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .where(and(inList(activities.courseId, courseIds), exportable)),
   ]);
 
+  // Review progress (§22.52). Never for an anonymous activity, and not before the answer is revealed.
+  const review = await db
+    .select({
+      course_id: activities.courseId,
+      activity_id: activities.id,
+      activity_title: activities.title,
+      item_id: reviewStates.itemId,
+      step: reviewStates.step,
+      due_at: reviewStates.dueAt,
+      reviewed_at: reviewStates.reviewedAt,
+    })
+    .from(reviewStates)
+    .innerJoin(activityItems, eq(activityItems.id, reviewStates.itemId))
+    .innerJoin(activities, and(eq(activities.id, activityItems.activityId), eq(activities.runNo, reviewStates.runNo)))
+    .where(and(eq(reviewStates.userId, userId), exportable, eq(activities.revealed, true)))
+    .orderBy(asc(reviewStates.reviewedAt));
+
   // The weighted grade is computed, not stored: only for courses that show it to this student.
   const shown = await db
     .select({ course_id: gradeSchemes.courseId })
@@ -349,8 +405,13 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       periods: json(user.periodsJson),
       calendar_feed: feed[0] ?? null,
       push_devices: devices,
+      study_reminder: reminder[0] ?? null,
+      export_layouts: layouts.map(({ config_json, ...l }) => ({ ...l, layout: json(config_json) })),
     },
+    school_identity: schoolIdentity[0] ?? null,
     personal_timetable: timetable,
+    study_exams: studyDates,
+    review_progress: review,
     terms_accepted: consents,
     teacher_applications: applications,
     courses: memberships.map(({ history_enabled, course_deleted_at, ...m }) => ({

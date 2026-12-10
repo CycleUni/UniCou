@@ -482,6 +482,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
   // 題目健檢 (SDD §22.35): settled runs only, so the open activity is 409 for staff.
   { method: 'GET', path: '/api/v1/activities/:aid/item-analysis', expect: { ...staff, ta: 409, owner: 409 } },
+  // 值得查看的作答 (SDD §22.55): staff only; the fixture's activity is a question → 409 exam.errNotExam.
+  { method: 'GET', path: '/api/v1/activities/:aid/answer-patterns', expect: { ...staff, ta: 409, owner: 409 } },
   // T-EXAM-07 key change (SDD §22.31): a question is not an exam (409).
   {
     method: 'PUT',

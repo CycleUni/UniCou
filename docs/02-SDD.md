@@ -4143,12 +4143,14 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 `POST /me/data-export`（本人；需近期登入；每人每小時 `DATA_EXPORT_LIMIT` = 5 次；寫稽核 `account.data_export`）回 JSON 附件（`format: "unicou.my-data"`、`version: 1`，時間皆為 epoch 毫秒）。同步組好直接回傳，不進 `export_jobs`、不寫 R2。實作：`services/accounts/dataExport.ts`。
 
-- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台）、`personal_timetable`、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。
+- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
+- **複習進度的限制**：有一筆進度就代表那題答錯或沒把握，所以只列已結束、非匿名且正解已公布的題目（目前這一輪）。
 - **只含本人**：他人的 id、姓名與文字不在內（互評只列自己寫的、不含對象；私訊只列自己送出的）。小組作答算組內每個人的，註明是否本人送出。
 - **匿名活動整個排除**（D-05）：D1 存有作答者，但檔案不能把匿名作答連回個人。提問牆與課堂回饋本來就只在 DO 且匿名。
 - **考試保護**（22.45）：只含 `closed` 的活動與點名單；任何題目、選項、正解、詳解與圖片都不輸出（作答只有題目 id 與自己填的內容）。對錯與分數在公布（`revealed`）後才有；作業分數與評語在公布成績後才有。
 - **沿用畫面上的限制**：課程關閉「學生可看紀錄」（D-19）時不含該課出席，`courses[].attendance_included` 為 false；加權成績只列開放學生查看的課程。
-- **不含**：密碼、登入方式、session、passkey（帳號資料屬 UniAuth）、行事曆與推播的 token、簽到座標與裝置 id、好友關係、匿名活動、學習預警紀錄。
+- **不含**：密碼、登入方式、session、passkey（帳號資料屬 UniAuth）、行事曆與推播的 token、簽到座標與裝置 id、好友關係、匿名活動、學習預警紀錄。只有 id、供系統運作且到期即清的紀錄（`course_copies`、`merge_refusals`）與教職員的名單紀錄（`roster_freezes`、`roster_diffs`）也不含。
+- **帳號刪除**：複習進度、讀書提醒、考試日期、學校身分、自己的匯出格式一併刪除；名單差異報告裡以 email 與學號記錄的本人項目改為只剩帳號 id。**帳號合併**：考試日期、學校身分、匯出格式移到留下的帳號（兩邊都有同一份匯出格式時留下的帳號的優先）；複習進度與提醒時間不搬（複習日期由作答重新推算）。名單凍結與差異報告是當時的紀錄，裡面的舊 id 不改寫。
 - **App**：「帳號 → 隱私」的「下載我的資料」。用 JSON 回應型別（不是 bytes），重新驗證身分的攔截器才讀得到錯誤碼。
 
 **測試**：`api/test/routes/dataExport.test.ts`、權限矩陣一列、`app/test/features/auth/data_export_test.dart`。
@@ -4315,3 +4317,33 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **App**：教師統計分頁「課後報告」。**限制**：報告是打開時即時計算，不另存、不寄送；目前只在畫面上看，沒有匯出。
 
 **測試**：`api/test/routes/classReport.test.ts`、授權矩陣；App `test/features/study/class_report_test.dart`。
+
+### 22.55 值得查看的作答：作答異常與快速猜測偵測（P1-21，不需 migration）
+
+結束的考試裡，作答方式和全班明顯不同的考卷，列給教職員看，附上數字。**只是提示**：不是作弊判定，不自動扣分，不改任何成績或統計，學生看不到。只用規則與統計，不接 LLM。
+
+`GET /activities/{aid}/answer-patterns`（教職員：任課老師、助教；`Cache-Control: private, no-store`）。只適用考試（其他活動與任何匿名活動 `409 exam.errNotExam`），而且要已結束（`live.errStillOpen`、`live.errSettling`、`live.errNotClosed`）。
+
+```json
+{"activity_id": "…", "run_no": 1, "status": "ok|insufficient_data", "paper_count": 30, "min_papers": 10,
+ "students": [{"user_id": "…", "display_name": "…", "seat_no": 3, "student_no": "…", "reasons": [
+   {"code": "fast", "seconds_per_item": 2.1, "class_median_seconds_per_item": 38.5, "correct": 4, "scored": 20},
+   {"code": "same_position", "run_length": 12, "position": 3, "correct_in_run": 2},
+   {"code": "reversed_difficulty", "easy_correct": 1, "easy_count": 10, "hard_correct": 8, "hard_count": 10}]}]}
+```
+
+`students` 只含有理由的人，依座號排（不是嚴重程度排行）。交卷少於 10 份時 `insufficient_data`、清單為空。只看已交的考卷，不含試聽生。
+
+| 規則 | 條件（常數 `ANSWER_PATTERN`） |
+|---|---|
+| `fast` 作答時間很短 | 答了至少 8 題；（交卷時間 − 開卷時間）÷ 作答題數 < 8 秒，**且** < 全班中位數的 35% |
+| `same_position` 連續同位置 | 單選題（至少 3 個選項）依**學生看到的**題序與選項順序（用 `order_seed` 還原亂序），連續至少 8 題選同一個位置，且其中答對不超過一半 |
+| `reversed_difficulty` 難易顛倒 | 自動計分題至少 10 題、對錯各至少 3 題、題目答對率相差至少 0.3；normed Guttman errors ≥ 0.65（0 = 完全照難易順序，0.5 = 無關，1 = 完全相反）。答對率只算考卷上有該題的人（抽題） |
+
+- **不儲存**：讀取時從 D1 算，沒有新表，所以不影響資料匯出、帳號刪除與合併。作答路徑（CourseLive）沒有任何改動。
+- **做不到的**：考試是整卷一次交，沒有每題作答時間，也沒有改答紀錄，所以 `fast` 看的是整卷平均，「改答行為」沒有納入。開卷時間不明（沒開卷就交）時不判斷速度。離開畫面的時間不扣除（看監控紀錄，§22.28）。
+- **驗收**：`api/test/services/answerPatterns.test.ts` 以固定種子產生 100 班模擬資料（每班 54 位依 Rasch 模型作答的一般學生，加上快速猜測、直線作答、難易顛倒各 2 份）：召回率分別為 100%、99.5%、100%，一般考卷被列出的比例 0.2%。這是模擬資料，門檻還沒有用真實考試校準。
+
+**App**：考試統計頁的「值得查看的作答」（`/courses/{cid}/activities/{aid}/answer-patterns`），頁首固定標明僅供複查、不代表作弊、不影響分數；每個理由用白話附數字，可直接打開該生考卷。
+
+**測試**：`api/test/services/answerPatterns.test.ts`、`api/test/routes/answerPatterns.test.ts`（含「呼叫前後作答與成績完全相同」、學生 403）、授權矩陣；App `test/features/stats/answer_patterns_test.dart`。

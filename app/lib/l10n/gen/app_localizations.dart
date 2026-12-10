@@ -15673,6 +15673,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'兩題都作答的人不到 5 位，不顯示'**
   String get reportGainTooFew;
+
+  /// No description provided for @patternsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'值得查看的作答'**
+  String get patternsTitle;
+
+  /// No description provided for @patternsNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'僅供複查。這些是依作答型態算出的提示，不代表作弊，也不會影響任何分數。背後的原因可能很單純，例如趕時間、放棄作答，或只複習了部分範圍。學生看不到這個頁面。'**
+  String get patternsNotice;
+
+  /// No description provided for @patternsTooFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷人數不到 {min} 人，沒有足夠的資料可以跟全班比較。'**
+  String patternsTooFew(int min);
+
+  /// No description provided for @patternsNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'{total} 份考卷裡沒有特別需要查看的。'**
+  String patternsNone(int total);
+
+  /// No description provided for @patternsCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{total} 份考卷中有 {count} 份值得看一下'**
+  String patternsCount(int count, int total);
+
+  /// No description provided for @patternsOpenPaper.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看考卷'**
+  String get patternsOpenPaper;
+
+  /// No description provided for @patternFast.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答時間很短'**
+  String get patternFast;
+
+  /// No description provided for @patternFastWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'平均每題 {seconds} 秒，全班中位數是 {median} 秒。自動計分的 {scored} 題中答對 {correct} 題。'**
+  String patternFastWhy(String seconds, String median, int scored, int correct);
+
+  /// No description provided for @patternSamePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'連續選同一個位置'**
+  String get patternSamePosition;
+
+  /// No description provided for @patternSamePositionWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'連續 {run} 題單選題都選畫面上的第 {position} 個選項，其中答對 {correct} 題。'**
+  String patternSamePositionWhy(int run, int position, int correct);
+
+  /// No description provided for @patternReversed.
+  ///
+  /// In zh, this message translates to:
+  /// **'容易的題目答錯、較難的題目答對'**
+  String get patternReversed;
+
+  /// No description provided for @patternReversedWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班答對率較高的 {easy} 題中答對 {easyCorrect} 題，答對率較低的 {hard} 題中卻答對 {hardCorrect} 題。'**
+  String patternReversedWhy(int easy, int easyCorrect, int hard, int hardCorrect);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

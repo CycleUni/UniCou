@@ -2617,5 +2617,17 @@
   "reportGain": "Correct {pre} → {post} ({matched} students answered both)",
   "reportGainNormalised": "Normalised learning gain {percent}%",
   "reportNotComparable": "These two cannot be compared student by student (different anonymity, or group answers)",
-  "reportGainTooFew": "Fewer than 5 students answered both"
+  "reportGainTooFew": "Fewer than 5 students answered both",
+  "patternsTitle": "Papers worth a look",
+  "patternsNotice": "For review only. These are hints worked out from how questions were answered. They are not evidence of cheating and change no score. The reason may well be simple: running out of time, giving up, or having revised only part of the material. Students cannot see this page.",
+  "patternsTooFew": "Fewer than {min} papers were handed in, so there is not enough to compare with.",
+  "patternsNone": "Nothing stands out in the {total} papers.",
+  "patternsCount": "{count} of {total} papers may be worth a look",
+  "patternsOpenPaper": "Open paper",
+  "patternFast": "Very little time taken",
+  "patternFastWhy": "{seconds} s per question on average; the class median is {median} s. {correct} right out of {scored} automatically scored questions.",
+  "patternSamePosition": "Same position many times in a row",
+  "patternSamePositionWhy": "Picked option number {position} as shown on screen for {run} single-choice questions in a row; {correct} of them were right.",
+  "patternReversed": "Easier questions missed, harder ones right",
+  "patternReversedWhy": "{easyCorrect} right out of the {easy} questions the class found easier, but {hardCorrect} right out of the {hard} it found harder."
 }
