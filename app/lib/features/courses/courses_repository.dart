@@ -169,9 +169,13 @@ class CoursesRepository {
 
   Future<void> disableJoinCode(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/join-code'));
 
-  /// S-CRS-01. Returns the course id (also when already a member).
-  Future<String> join(String code) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/join', data: {'code': code});
+  /// S-CRS-01. Returns the course id (also when already a member). [studentNo] lets the server spot that the teacher
+  /// already invited this student under their school address (`courses.errClaimInvitation`, SDD §22.37).
+  Future<String> join(String code, {String? studentNo}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/join',
+      data: {'code': code, if (studentNo != null && studentNo.isNotEmpty) 'student_no': studentNo},
+    );
     return res.data!['course_id'] as String;
   });
 
