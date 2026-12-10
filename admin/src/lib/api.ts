@@ -137,6 +137,11 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     location.assign(loginUrl());
     return new Promise<T>(() => undefined); // navigating away
   }
+  // SDD §22.39: with shared accounts the passkey is used on CycleUni's page, so the console signs in again through it.
+  if (err.code === 'auth.errSecondFactorRequired' && err.extra.via === 'account_center') {
+    location.assign(loginUrl(`?passkey=1&next=${encodeURIComponent(location.pathname)}`));
+    return new Promise<T>(() => undefined);
+  }
   // SDD §22.16: the admin API wants this session's passkey (once per sign-in) — ask, then retry once.
   if (err.code === 'auth.errSecondFactorRequired' && !retried) {
     const { passSecondFactor } = await import('./passkeys');
@@ -238,7 +243,8 @@ export interface AdminCourse {
   id: string;
   title: string;
   semester: string | null;
-  owner: { id: string; display_name: string; email: string };
+  /** `deleted`: the teacher deleted their account; a platform admin assigns a new one. */
+  owner: { id: string; display_name: string; email: string; deleted: boolean };
   archived: boolean;
   archived_at: number | null;
   student_count: number;

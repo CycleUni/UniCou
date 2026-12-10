@@ -13,6 +13,10 @@ import Layout from '../layouts/Layout.astro';
   </div>
   <p class="muted login-note">限網站管理員與校方管理者使用。</p>
   <div id="msg" class="alert bad" hidden></div>
+  <div id="center-box" hidden>
+    <button id="center-go" class="btn primary block" type="button">用 CycleUni 帳號登入（通行密鑰）</button>
+    <div class="or"><span>或</span></div>
+  </div>
   <form id="form" class="login-form" novalidate>
     <label class="f">Email<input name="email" type="email" autocomplete="username" required /></label>
     <label class="f">密碼<input name="password" type="password" autocomplete="current-password" required /></label>
@@ -29,6 +33,7 @@ import Layout from '../layouts/Layout.astro';
 
 <script>
   import { api, ApiError, BASE, API_BASE, forgetAll, remember, type Me } from '../lib/api';
+  import { accountCenterUrl, finishAccountCenterSignIn, goToAccountCenter } from '../lib/accountCenter';
   import { lang, t } from '../lib/i18n';
   import { languagePicker } from '../lib/shell';
   import { $, showErrorBanner } from '../lib/ui';
@@ -40,6 +45,7 @@ import Layout from '../layouts/Layout.astro';
   const show = (t: string, err?: unknown) => showErrorBanner(msg, t, err);
   if (params.get('denied')) show(t('此帳號沒有後台權限。'));
   if (params.get('reauth')) show(t('為了安全，請重新輸入密碼以繼續。'));
+  if (params.get('passkey')) show(t('後台需要通行密鑰：請按「用 CycleUni 帳號登入」，並在登入頁使用通行密鑰。'));
 
   declare global {
     interface Window {
@@ -70,7 +76,7 @@ import Layout from '../layouts/Layout.astro';
   // Whoever was signed in before (another account, this tab) is not who the next page should show.
   forgetAll();
 
-  async function afterSignIn(user: Me) {
+  async function afterSignIn(user: Me, next = params.get('next')) {
     // The sign-in answer is the same user GET /me returns: the first page uses it instead of asking again.
     if (user.role === 'admin') remember('/me', user);
     if (user.role !== 'admin') {
@@ -78,9 +84,23 @@ import Layout from '../layouts/Layout.astro';
       show(t('此帳號沒有後台權限。'));
       return;
     }
-    const next = params.get('next');
     location.assign(next && next.startsWith(`${BASE}/`) ? next : `${BASE}/`);
   }
+
+  /** With shared accounts, CycleUni's own page is the way in that can use a passkey. */
+  async function loadAccountCenter() {
+    const returned = await finishAccountCenterSignIn(params).catch((err: unknown) => {
+      show(err instanceof ApiError ? err.message : t('登入失敗。'), err);
+      return null;
+    });
+    if (returned) return afterSignIn(returned.user, returned.next);
+    const center = await accountCenterUrl();
+    if (!center) return;
+    $('#center-box').hidden = false;
+    $('#center-go').addEventListener('click', () => void goToAccountCenter(center, params.get('next')));
+  }
+  // An unreachable backend is reported by loadTurnstile below.
+  loadAccountCenter().catch(() => undefined);
 
   /**
    * Google sign-in (UniBooks' design): Google Identity Services draws its own button; its ID token goes to

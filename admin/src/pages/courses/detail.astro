@@ -8,6 +8,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <div id="box" class="card" hidden>
     <h2 id="name" class="section"></h2>
     <dl class="kv" id="info"></dl>
+    <div id="ownerless" class="mt-16" hidden>
+      <p class="alert bad">開課教師已刪除帳號，課程已封存（學生仍可查看自己的成績）。指派新的開課教師後才能取消封存。</p>
+      <form id="assign" class="row" hidden>
+        <input name="email" type="email" required placeholder="新教師的 Email" />
+        <button class="btn primary" type="submit">指派開課教師</button>
+      </form>
+      <p id="assign-note" class="muted" hidden>請聯絡平台管理員指派新的開課教師。</p>
+    </div>
     <div class="row mt-16"><button id="toggle" class="btn"></button></div>
     <p class="muted">封存後課程轉為唯讀、離開學生首頁與課表，並取消排程中的點名；資料與加入碼都會保留，可隨時取消封存。</p>
   </div>
@@ -20,7 +28,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   import { $, badge, clear, confirmDialog, fmtTime, guarded, h, toast, errText } from '../../lib/ui';
 
   type Detail = AdminCourse & { counts: { activities: number; attendance_sessions: number; assignments: number } };
-  await bootstrap();
+  const me = await bootstrap();
+  const assign = $<HTMLFormElement>('#assign');
   const id = new URLSearchParams(location.search).get('id') ?? '';
   const toggle = $<HTMLButtonElement>('#toggle');
   let course: Detail;
@@ -39,6 +48,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     row(t('建立時間'), fmtTime(c.created_at));
     if (c.archived_at) row(t('封存時間'), fmtTime(c.archived_at));
     toggle.textContent = t(c.archived ? '取消封存' : '封存課程');
+    toggle.hidden = c.owner.deleted;
+    $('#ownerless').hidden = !c.owner.deleted;
+    assign.hidden = me.admin_scope !== 'platform';
+    $('#assign-note').hidden = me.admin_scope === 'platform';
     $('#box').hidden = false;
   }
   try {
@@ -46,6 +59,15 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   } catch (e) {
     toast(errText(e), 'error');
   }
+  assign.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = String(new FormData(assign).get('email')).trim();
+    if (!(await confirmDialog(t('把「{title}」的開課教師指派為 {email}？', { title: course.title, email })))) return;
+    await guarded(assign.querySelector('button')!, async () => {
+      render(await api<Detail>('POST', `/admin/courses/${encodeURIComponent(course.id)}/teacher`, { email }));
+      toast(t('已指派開課教師'));
+    });
+  });
   toggle.addEventListener('click', async () => {
     const next = !course.archived;
     if (!(await confirmDialog(t(next ? '封存「{title}」？' : '取消封存「{title}」？', { title: course.title })))) return;
