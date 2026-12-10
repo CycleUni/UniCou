@@ -209,8 +209,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       }
       // Also later reads: a paper that opens now (a make-up begins) gets the draft kept for it.
       final draft = initial || !_dirty ? await _store.load(_aid) : null;
+      if (!mounted) return; // the page was left while reading: `ref` is gone
       // A hand-in still on this device (waiting, or refused) keeps its draft even once the paper is closed.
       final owed = draft != null && await ref.read(outboxStoreProvider).load(_aid) != null;
+      if (!mounted) return;
       final acked = a.exam?.monitor == true && await ref.read(examMonitorStoreProvider).acknowledged(_aid, _userId, a.runNo);
       if (!mounted) return;
       setState(() {
