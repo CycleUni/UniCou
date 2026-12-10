@@ -286,8 +286,10 @@ export const EN = {
   '這個 Google 帳號的 Email 尚未驗證。': 'The email of this Google account is not verified.',
   '此 Email 的帳號已連結另一個 Google 帳號。': 'The account with this email is linked to another Google account.',
   '找不到這個 Google 帳號 Email 對應的後台帳號。': 'No admin account matches this Google account’s email.',
-  '此帳號沒有密碼（以 Google 登入建立），請用「忘記密碼」設定。':
-    'This account has no password (it was created with Google). Use “Forgot password” to set one.',
+  '此帳號沒有密碼（以 Google 登入建立），請改用 Google 登入。':
+    'This account has no password (it was created with Google). Sign in with Google instead.',
+  '請到 CycleUni 帳號中心進行這項操作。': 'Do this in the CycleUni account center.',
+  '忘記密碼？': 'Forgot password?',
   '此網站來源未被 API 允許（請檢查 APP_ORIGINS）。': 'The API does not allow this site’s origin (check APP_ORIGINS).',
   '請先登入。': 'Please sign in first.',
   '你沒有權限執行此操作。': 'You do not have permission to do this.',

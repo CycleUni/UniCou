@@ -19,6 +19,7 @@ import Layout from '../layouts/Layout.astro';
     <div id="ts" class="challenge-box"></div>
     <button class="btn primary block" type="submit" id="go">登入</button>
   </form>
+  <p id="forgot" class="login-forgot" hidden><a target="_blank" rel="noopener noreferrer">忘記密碼？</a></p>
   <div id="google-box" class="google-box" hidden>
     <div class="or"><span>或</span></div>
     <div id="google-btn" class="google-btn" aria-busy="false"></div>
@@ -130,9 +131,22 @@ import Layout from '../layouts/Layout.astro';
     gid.renderButton(host, { type: 'standard', theme: dark ? 'filled_black' : 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', locale: lang, width: Math.min(host.clientWidth || 360, 400) });
   }
 
+  /** With UniAuth accounts, passwords are reset on its page; the API serves no address otherwise. */
+  function showForgotPassword(url: string) {
+    if (!url.startsWith('https://')) return;
+    const box = $('#forgot');
+    box.querySelector('a')!.href = url;
+    box.hidden = false;
+  }
+
   async function loadTurnstile() {
-    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { turnstile_site_key: string; google_client_id?: string };
+    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as {
+      turnstile_site_key: string;
+      google_client_id?: string;
+      password_reset_url?: string;
+    };
     void loadGoogle(cfg.google_client_id ?? '');
+    showForgotPassword(cfg.password_reset_url ?? '');
     await new Promise<void>((ok, fail) => {
       const s = document.createElement('script');
       s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
