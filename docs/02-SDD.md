@@ -3715,3 +3715,35 @@ App：
 - **限制**：`POST /auth/reauth` 仍以本地密碼／登入方式驗證，鏡像列兩者皆無，App 的確認身分視窗只會提供「重新登入」。
 
 **測試**：`api/test/routes/uniauthAccount.test.ts`、`api/test/routes/uniauthInviteExpiry.test.ts`、`app/test/features/auth/uniauth_account_test.dart`。
+
+### 22.43 加退選對帳、校務匯出格式、計分簿回填（migration 0120、0121）
+
+三項都是教職員功能，`local`、`uniauth` 兩種模式行為相同。
+
+#### 22.43.1 加退選對帳與試聽生（P1-17，migration 0120）
+
+- **試聽生**：`course_members.auditing`。可作答、簽到、交作業，但不進任何計分統計：成績總表與資料夾統計、平時成績（含其給出的互評）、考卷統計、題目健檢、匯出、學習預警、點名彙總、活動回顧、作業待批人數。本人的 `GET .../grades/me` 回 `auditing: true`、`total: null`。刻意不過濾的是課堂操作：點名名單、抽籤、分組、考試時段、監考畫面、批改佇列、上課中的即時人數。判斷條件集中在 `services/roster/counted.ts`。
+- **標記**：`POST /courses/{cid}/members {…, auditing?}`、`PATCH /courses/{cid}/members/{uid} {auditing}`。名單匯入或校務同步列到的試聽生改為正式學生（匯入回應 `promoted`）；校務同步不會移除試聽生。
+- **差異報告**：每次匯入與校務同步有差異時寫入 `roster_diffs`。`GET /courses/{cid}/roster-diffs`（最近 30 筆）每筆含 `source`（`import`／`sync`）、`applied`、`added`、`removed`、`missing`。匯入只新增，不在檔案中的現有學生列在 `missing`（預覽回應也有），由教師決定是否移除。
+- **凍結**：`GET|POST|DELETE /courses/{cid}/roster-freeze`（讀取限教職員，凍結與解除限授課教師）。`roster_freezes` 記錄時間、操作者、當時的人數與學號清單；解除只填 `unfrozen_at`／`unfrozen_by`，不刪紀錄，兩者都寫稽核事件。凍結期間「誰計分」不能改：新增、移除正式學生、切換試聽、匯入新學生回 409 `roster.errFrozen`；用加課碼加入者成為試聽生；校務同步只寫 `applied: false` 的差異報告。
+- **退選**：沿用 `status = 'removed'`，作答與成績紀錄不刪；`GET /courses/{cid}/members?role=withdrawn` 列出。
+- **已知限制**：帳號側的流程（待啟用邀請到期清除、帳號合併、帳號刪除）仍可能改變已凍結課程的人數。
+
+#### 22.43.2 校務匯出格式（P1-10，migration 0121）
+
+- 適用 `grade_summary`、`weighted_grades`。`GET /courses/{cid}/export-layouts/{kind}` 回 `{kind, available: [{key,title}], mine, course}`；`PUT` 送 `{scope: "mine"|"course", layout|null}`（null＝刪除）。
+- `layout = {columns: [{key, title?, value?}]（1～60）, encoding: "utf-8-bom"|"utf-8"|"big5", header}`。`key: "text"` 是每列相同的固定文字欄。版面指到的欄位已不存在時保留該欄、內容留空。
+- 匯出時以 `POST /courses/{cid}/exports {kind, format, params: {layout}}` 帶入。編碼只影響 CSV。Big5 以 `TextDecoder('big5')` 反查表產生，不支援的字寫成 `?`，並列在工作的 `params.unencodable`（最多 50 字）。
+- 尚未以任何學校的實際上傳格式驗證。
+
+#### 22.43.3 計分簿回填與預檢（P1-18，不需 migration）
+
+- `GET /courses/{cid}/gradebook/sources`；`POST .../gradebook/inspect {file(base64), sheet?}`、`.../preflight {file, mapping}`、`.../fill {file, mapping, digest}`。伺服器不保存上傳檔。每分鐘 30 次、請求上限 3 MB、資料列上限 2000。
+- `mapping = {sheet, header_row, id_column, fills: [{column, source}]}`，`source` 為 `total`、`component:<key>`、`exam:<id>`、`homework:<id>`。欄位由教師自己選。
+- 預檢類型：`missing_score`、`duplicate_student_no`、`withdrawn`、`out_of_range`、`not_submitted`，另有 `auditor`、`unknown_student`、`formula_cell`、`not_in_file`。`fill` 必須帶預檢回傳的 `digest`；其間成績或名單有變回 409 `grades.errReportStale`。
+- 回填只改指定儲存格，且只寫數字（沒有公式注入的可能），其餘 zip 內容原樣保留，並要求開檔時重算。拒絕含巨集的檔案；解壓上限 300 個項目、單一部分 8 MB、合計 20 MB。讀不了回 400 `grades.errGradebookUnreadable`。
+- 尚未以任何學校的實際範本驗證。
+
+**App**：名單頁選單「加退選對帳」（`/courses/{cid}/roster/enrolment`）；匯出頁的「校務匯出格式」與「回填學校計分簿」（`/courses/{cid}/stats/gradebook`）。
+
+**測試**：`api/test/routes/rosterEnrolment.test.ts`、`exportLayouts.test.ts`、`gradebook.test.ts`、授權矩陣；`app/test/features/roster/enrolment_test.dart`、`grades/gradebook_test.dart`、`exports/exports_test.dart`。
