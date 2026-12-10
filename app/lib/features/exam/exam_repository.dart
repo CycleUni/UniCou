@@ -7,6 +7,7 @@ import '../../core/network/providers.dart';
 import '../exports/export_models.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
+import 'score_correction_models.dart';
 
 /// Scored exam endpoints (SDD §9.2 EXAM): grading, statistics and the score export. Building, playing and
 /// handing in reuse the activity endpoints ([ActivitiesRepository]).
@@ -63,6 +64,54 @@ class ExamRepository {
     );
     final d = res.data!;
     return (regraded: (d['regraded'] as num?)?.toInt() ?? 0, keptManual: (d['kept_manual'] as num?)?.toInt() ?? 0);
+  });
+
+  /// SDD §22.58: what a correction of one item would do. Writes nothing. [change] is `{op, …key}`.
+  Future<CorrectionPreview> previewCorrection(String aid, String itemId, Map<String, Object?> change, List<String> overrideManual) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/activities/$aid/items/$itemId/corrections:preview',
+          data: {'change': change, 'override_manual': overrideManual},
+        );
+        return CorrectionPreview.fromJson(res.data!);
+      });
+
+  /// Applies what was previewed ([digest]); the same [idempotencyKey] applies once.
+  Future<void> applyCorrection(
+    String aid,
+    String itemId, {
+    required Map<String, Object?> change,
+    required List<String> overrideManual,
+    required String reason,
+    required String digest,
+    required bool acknowledgeFrozen,
+    required String idempotencyKey,
+  }) => apiCall(() async {
+    await _api.dio.post<Map<String, dynamic>>(
+      '/activities/$aid/items/$itemId/corrections',
+      data: {
+        'change': change,
+        'override_manual': overrideManual,
+        'reason': reason,
+        'digest': digest,
+        if (acknowledgeFrozen) 'acknowledge_frozen': true,
+      },
+      options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+    );
+  });
+
+  /// The record of an exam's corrections (staff), newest first.
+  Future<List<ScoreCorrection>> corrections(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/corrections');
+    return [
+      for (final r in res.data!['results'] as List<dynamic>? ?? const []) ScoreCorrection.fromJson(Map<String, dynamic>.from(r as Map)),
+    ];
+  });
+
+  /// The changes of my own score (student; empty until the exam is revealed).
+  Future<List<MyCorrection>> myCorrections(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/corrections');
+    return [for (final r in res.data!['results'] as List<dynamic>? ?? const []) MyCorrection.fromJson(Map<String, dynamic>.from(r as Map))];
   });
 
   /// T-EXAM-06; 409 (`live.errStillOpen` / `live.errSettling`) until the exam is settled.

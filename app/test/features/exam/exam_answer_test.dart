@@ -403,4 +403,47 @@ void main() {
     expect(find.byKey(const ValueKey('exam-result')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('revealed result: my own score corrections with the reason (SDD §22.58)', (tester) async {
+    final api = await studentApi(
+      {
+        'GET /activities/q1/my-response': (o) async => json(
+          mine(
+            const [],
+            submission: submissionJson(status: 'graded', submittedAt: _now, auto: 5, manual: 0, total: 5),
+          ),
+        ),
+        'GET /activities/q1/corrections': (o) async => json({
+          'results': [
+            {
+              'id': 'c1',
+              'item_id': 'i1',
+              'item_no': 1,
+              'op': 'full_credit',
+              'reason': '題目有誤',
+              'created_at': _now,
+              'item_before': 0,
+              'item_after': 5,
+              'total_before': 0,
+              'total_after': 5,
+            },
+          ],
+        }),
+      },
+      exam: examJson(
+        status: 'closed',
+        revealed: true,
+        student: true,
+        items: _studentItems,
+        mySubmission: submissionJson(status: 'graded', total: 5),
+      ),
+    );
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', settle: false, size: const Size(600, 1600));
+    await connectLive(tester, api);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('my-corrections')), findsOneWidget);
+    expect(find.textContaining('0 → 5 分，總分 0 → 5'), findsOneWidget);
+    expect(find.text('理由：題目有誤'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

@@ -16381,6 +16381,324 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'設定值不正確'**
   String get v_explain_validation_enabled;
+
+  /// No description provided for @notifyScoreChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試成績更正'**
+  String get notifyScoreChange;
+
+  /// No description provided for @corrTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績更正'**
+  String get corrTitle;
+
+  /// No description provided for @corrIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷結束後更正某一題。先試算看誰的分數會變，確認前不會寫入任何資料。'**
+  String get corrIntro;
+
+  /// No description provided for @corrQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get corrQuestion;
+
+  /// No description provided for @corrOpSetKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'改正解'**
+  String get corrOpSetKey;
+
+  /// No description provided for @corrOpAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增多解'**
+  String get corrOpAdd;
+
+  /// No description provided for @corrOpFullCredit.
+  ///
+  /// In zh, this message translates to:
+  /// **'整題送分'**
+  String get corrOpFullCredit;
+
+  /// No description provided for @corrFullCreditHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'有交卷且拿到這一題的學生都給滿分，包含空白作答。答對與否的紀錄不變。'**
+  String get corrFullCreditHint;
+
+  /// No description provided for @corrCorrectOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確選項'**
+  String get corrCorrectOptions;
+
+  /// No description provided for @corrAlsoAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'另外也算對'**
+  String get corrAlsoAccept;
+
+  /// No description provided for @corrAlreadyCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'原本就是正解'**
+  String get corrAlreadyCorrect;
+
+  /// No description provided for @corrAcceptedAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案'**
+  String get corrAcceptedAnswers;
+
+  /// No description provided for @corrOnePerLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一個答案'**
+  String get corrOnePerLine;
+
+  /// No description provided for @corrFormula.
+  ///
+  /// In zh, this message translates to:
+  /// **'公式'**
+  String get corrFormula;
+
+  /// No description provided for @corrToleranceAbs.
+  ///
+  /// In zh, this message translates to:
+  /// **'絕對誤差'**
+  String get corrToleranceAbs;
+
+  /// No description provided for @corrToleranceRel.
+  ///
+  /// In zh, this message translates to:
+  /// **'相對誤差'**
+  String get corrToleranceRel;
+
+  /// No description provided for @corrTolerance.
+  ///
+  /// In zh, this message translates to:
+  /// **'容許誤差'**
+  String get corrTolerance;
+
+  /// No description provided for @corrNeedKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先填寫要更正的答案'**
+  String get corrNeedKey;
+
+  /// No description provided for @corrPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'試算'**
+  String get corrPreview;
+
+  /// No description provided for @corrSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{papers} 份考卷中，{changed} 人分數會變（加分 {up} 人、減分 {down} 人）'**
+  String corrSummary(int papers, int changed, int up, int down);
+
+  /// No description provided for @corrBlank.
+  ///
+  /// In zh, this message translates to:
+  /// **'其中 {count} 份這一題空白'**
+  String corrBlank(int count);
+
+  /// No description provided for @corrNoChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'和目前的正解與分數相同，沒有需要套用的內容'**
+  String get corrNoChange;
+
+  /// No description provided for @corrPendingWindows.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {count} 位學生的補考尚未結束；他們會用更正後的答案計分，但不會列在這次紀錄裡'**
+  String corrPendingWindows(int count);
+
+  /// No description provided for @corrWillNotify.
+  ///
+  /// In zh, this message translates to:
+  /// **'套用後，分數有變的學生會收到通知，並看得到自己更正前後的分數。'**
+  String get corrWillNotify;
+
+  /// No description provided for @corrNotRevealed.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績尚未公布，不會通知學生；公布後他們看得到自己的更正紀錄。'**
+  String get corrNotRevealed;
+
+  /// No description provided for @corrExportsStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'先前下載的成績檔不會自動更新，需要時請重新匯出。'**
+  String get corrExportsStale;
+
+  /// No description provided for @corrManualTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'人工給過分的作答'**
+  String get corrManualTitle;
+
+  /// No description provided for @corrManualHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'預設保留人工分數；勾選的才改用更正後的分數。'**
+  String get corrManualHint;
+
+  /// No description provided for @corrManualRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'人工 {manual} 分，更正後為 {corrected} 分'**
+  String corrManualRow(String manual, String corrected);
+
+  /// No description provided for @corrStudentRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}：總分 {before} → {after}'**
+  String corrStudentRow(String name, String before, String after);
+
+  /// No description provided for @corrFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課的名單已凍結，成績可能已經送交校務。套用後請自行確認是否需要辦理成績更正。'**
+  String get corrFrozen;
+
+  /// No description provided for @corrFrozenAck.
+  ///
+  /// In zh, this message translates to:
+  /// **'我了解，仍要更正'**
+  String get corrFrozenAck;
+
+  /// No description provided for @corrReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正理由'**
+  String get corrReason;
+
+  /// No description provided for @corrReasonHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數有變的學生看得到這段文字'**
+  String get corrReasonHint;
+
+  /// No description provided for @corrApply.
+  ///
+  /// In zh, this message translates to:
+  /// **'套用更正'**
+  String get corrApply;
+
+  /// No description provided for @corrConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'套用更正？'**
+  String get corrConfirmTitle;
+
+  /// No description provided for @corrConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 位學生的分數會改變，並留下紀錄。'**
+  String corrConfirmBody(int count);
+
+  /// No description provided for @corrApplied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已套用更正'**
+  String get corrApplied;
+
+  /// No description provided for @corrHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正紀錄'**
+  String get corrHistory;
+
+  /// No description provided for @corrHistoryEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有更正過'**
+  String get corrHistoryEmpty;
+
+  /// No description provided for @corrChangedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 人分數變動'**
+  String corrChangedCount(int count);
+
+  /// No description provided for @corrWhileFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單凍結期間'**
+  String get corrWhileFrozen;
+
+  /// No description provided for @corrReplacedManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'取代原人工分 {score}'**
+  String corrReplacedManual(String score);
+
+  /// No description provided for @corrReasonShown.
+  ///
+  /// In zh, this message translates to:
+  /// **'理由：{reason}'**
+  String corrReasonShown(String reason);
+
+  /// No description provided for @corrMineTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績更正'**
+  String get corrMineTitle;
+
+  /// No description provided for @corrMineLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {number} 題 {before} → {after} 分，總分 {totalBefore} → {totalAfter}'**
+  String corrMineLine(int number, String before, String after, String totalBefore, String totalAfter);
+
+  /// No description provided for @err_exam_errCorrectionUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'這種題目不能做這項更正，請改用「改正解」或「整題送分」'**
+  String get err_exam_errCorrectionUnsupported;
+
+  /// No description provided for @err_exam_errCorrectionNoChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有任何內容會改變'**
+  String get err_exam_errCorrectionNoChange;
+
+  /// No description provided for @err_exam_errCorrectionStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答或成績在試算後有變動，請重新試算'**
+  String get err_exam_errCorrectionStale;
+
+  /// No description provided for @err_exam_errCorrectionRosterFrozen.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單已凍結，請先勾選確認再套用'**
+  String get err_exam_errCorrectionRosterFrozen;
+
+  /// No description provided for @v_exam_validation_correctionKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正的內容格式不正確'**
+  String get v_exam_validation_correctionKey;
+
+  /// No description provided for @v_exam_validation_correctionReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'請填寫更正理由（200 字以內）'**
+  String get v_exam_validation_correctionReason;
+
+  /// No description provided for @v_exam_validation_correctionOverride.
+  ///
+  /// In zh, this message translates to:
+  /// **'選取的人工分數已不適用，請重新試算'**
+  String get v_exam_validation_correctionOverride;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
