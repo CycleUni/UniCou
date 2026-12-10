@@ -986,6 +986,23 @@ export const gradeSchemes = sqliteTable('grade_schemes', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+// ── 校務匯出格式（0121，SDD §22.43）───────────────────────
+/** user_id '' = the course's shared layout. config_json is validated by schemas/exports.ts. */
+export const exportLayouts = sqliteTable(
+  'export_layouts',
+  {
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    kind: text('kind').notNull(),
+    userId: text('user_id').notNull().default(''),
+    configJson: text('config_json').notNull(),
+    updatedBy: text('updated_by').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.courseId, t.kind, t.userId] })],
+);
+
 // ── 學習預警（0015, T-ALT-01）────────────────────────────
 /** Per-course alert rules (SDD §22.23); config_json is validated by schemas/alerts.ts. No row = defaults. */
 export const alertSettings = sqliteTable('alert_settings', {

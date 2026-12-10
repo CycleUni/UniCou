@@ -523,6 +523,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
   { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/export-layouts/:kind', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/export-layouts/:kind', expect: staff, body: () => ({ scope: 'mine', layout: null }) },
   // uploads (M4)
   {
     method: 'POST',
@@ -909,6 +911,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':appId', f.ids.appId)
     .replace(':cid', f.ids.cid)
     .replace(':provider', 'apple')
+    .replace(':kind', 'weighted_grades')
     .replace(':id', 'no-such-passkey')
     .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
     .replace(':hid', f.ids.hid)
