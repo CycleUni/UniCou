@@ -22,9 +22,23 @@ import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './u
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
 
 /** The data of a successful RPC, or the AppError for its error code (unknown codes: 503 unavailable). */
+// UniAuth codes UniCou words differently (or answers with a plain validation error).
+const RENAMED: Record<string, ErrorCode> = {
+  'auth.errIdTokenInvalid': 'auth.errGoogleTokenInvalid',
+  'auth.errEmailUnverified': 'auth.errGoogleEmailUnverified',
+  'auth.errInvalidCode': 'auth.errInvalidCredentials',
+  'auth.errTokenInvalid': 'common.errValidation',
+  'auth.errPasswordNotSet': 'common.errValidation',
+  'auth.errProviderNotConfigured': 'common.errUnavailable',
+  'users.errEmailTaken': 'common.errConflict',
+  'users.errUsernameCooldown': 'common.errConflict',
+  'auth.errPasskeyFailed': 'auth.errInvalidCredentials',
+  'auth.errInvalidRedirect': 'common.errValidation',
+};
+
 export function unwrapAuth<T>(r: UniAuthResult<T>): T {
   if (r.ok) return r.data;
-  const code = r.code in ERROR_CODES ? (r.code as ErrorCode) : 'common.errUnavailable';
+  const code = r.code in ERROR_CODES ? (r.code as ErrorCode) : (RENAMED[r.code] ?? 'common.errUnavailable');
   // UniAuth names the rebind offer in camelCase; UniCou's clients know snake_case.
   const { rebindToken, ...rest } = r.extra ?? {};
   const extra = rebindToken === undefined ? rest : { ...rest, rebind_token: rebindToken };
