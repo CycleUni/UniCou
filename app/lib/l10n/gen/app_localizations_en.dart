@@ -8437,4 +8437,73 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_review_validation_examAt => 'Invalid exam time';
+
+  @override
+  String get reportTitle => 'Class report';
+
+  @override
+  String get reportEmpty => 'No class to report yet. A report appears once questions run in class have ended.';
+
+  @override
+  String get reportSession => 'Class session';
+
+  @override
+  String reportActivities(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count activities', one: '1 activity');
+    return '$_temp0';
+  }
+
+  @override
+  String reportSummary(String participation, String correct, int students) {
+    return 'Participation $participation · Correct $correct · $students students';
+  }
+
+  @override
+  String get reportTimeline => 'Timeline';
+
+  @override
+  String reportMinute(int minute) {
+    return 'Minute $minute';
+  }
+
+  @override
+  String reportAnswered(int count) {
+    return '$count answered';
+  }
+
+  @override
+  String get reportSuppressed => 'Too few anonymous answers to show the correct rate';
+
+  @override
+  String get reportMisconceptions => 'Top misconceptions';
+
+  @override
+  String reportPicks(int count) {
+    return 'picked $count×';
+  }
+
+  @override
+  String get reportGainTitle => 'Pre-test and post-test';
+
+  @override
+  String get reportPre => 'Pre-test';
+
+  @override
+  String get reportPost => 'Post-test';
+
+  @override
+  String reportGain(String pre, String post, int matched) {
+    return 'Correct $pre → $post ($matched students answered both)';
+  }
+
+  @override
+  String reportGainNormalised(int percent) {
+    return 'Normalised learning gain $percent%';
+  }
+
+  @override
+  String get reportNotComparable => 'These two cannot be compared student by student (different anonymity, or group answers)';
+
+  @override
+  String get reportGainTooFew => 'Fewer than 5 students answered both';
 }

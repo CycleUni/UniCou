@@ -15175,6 +15175,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'考試時間不正確'**
   String get v_review_validation_examAt;
+
+  /// No description provided for @reportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課後報告'**
+  String get reportTitle;
+
+  /// No description provided for @reportEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有可以統計的課堂。上課時開放的題目結束後，這裡會有報告。'**
+  String get reportEmpty;
+
+  /// No description provided for @reportSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'哪一堂課'**
+  String get reportSession;
+
+  /// No description provided for @reportActivities.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 個活動'**
+  String reportActivities(int count);
+
+  /// No description provided for @reportSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'參與率 {participation} · 答對率 {correct} · 全班 {students} 人'**
+  String reportSummary(String participation, String correct, int students);
+
+  /// No description provided for @reportTimeline.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂節奏'**
+  String get reportTimeline;
+
+  /// No description provided for @reportMinute.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {minute} 分鐘'**
+  String reportMinute(int minute);
+
+  /// No description provided for @reportAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 人作答'**
+  String reportAnswered(int count);
+
+  /// No description provided for @reportSuppressed.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名作答人數太少，不顯示答對率'**
+  String get reportSuppressed;
+
+  /// No description provided for @reportMisconceptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念排行'**
+  String get reportMisconceptions;
+
+  /// No description provided for @reportPicks.
+  ///
+  /// In zh, this message translates to:
+  /// **'被選 {count} 次'**
+  String reportPicks(int count);
+
+  /// No description provided for @reportGainTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'前後測比較'**
+  String get reportGainTitle;
+
+  /// No description provided for @reportPre.
+  ///
+  /// In zh, this message translates to:
+  /// **'前測'**
+  String get reportPre;
+
+  /// No description provided for @reportPost.
+  ///
+  /// In zh, this message translates to:
+  /// **'後測'**
+  String get reportPost;
+
+  /// No description provided for @reportGain.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對率 {pre} → {post}（兩題都作答的 {matched} 人）'**
+  String reportGain(String pre, String post, int matched);
+
+  /// No description provided for @reportGainNormalised.
+  ///
+  /// In zh, this message translates to:
+  /// **'標準化學習增益 {percent}%'**
+  String reportGainNormalised(int percent);
+
+  /// No description provided for @reportNotComparable.
+  ///
+  /// In zh, this message translates to:
+  /// **'這兩個活動不能逐人比較（匿名設定不同，或是小組作答）'**
+  String get reportNotComparable;
+
+  /// No description provided for @reportGainTooFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩題都作答的人不到 5 位，不顯示'**
+  String get reportGainTooFew;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

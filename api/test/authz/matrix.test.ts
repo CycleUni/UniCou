@@ -437,6 +437,11 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me/study-reminder', expect: authed },
   { method: 'PUT', path: '/api/v1/me/study-reminder', expect: authed, body: () => ({ hour: 8 }) },
   { method: 'GET', path: '/api/v1/courses/:cid/review-hotspots', expect: staff },
+  // After-class report (§22.52.4). The fixture has no such session and its activities are still open → 404 for staff.
+  { method: 'GET', path: '/api/v1/courses/:cid/class-sessions', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/class-sessions/:sid/report', expect: { ...staff, ta: 404, owner: 404 } },
+  // Without ?pre=&post= the staff get past authz and are refused by validation.
+  { method: 'GET', path: '/api/v1/courses/:cid/learning-gain', expect: { ...staff, ta: 400, owner: 400 } },
   { method: 'GET', path: '/api/v1/me/study-plan', expect: authed },
   { method: 'GET', path: '/api/v1/me/study-plan.ics', expect: authed },
   { method: 'POST', path: '/api/v1/me/study-exams', expect: authed, body: () => ({ title: 'Midterm', exam_at: 4_000_000_000_000 }) },

@@ -58,6 +58,7 @@ import '../../features/roster/tas_page.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
 import '../../features/stats/item_analysis_page.dart';
 import '../../features/stats/stats_tab.dart';
+import '../../features/study/class_report_page.dart';
 import '../../features/study/study_page.dart';
 import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -357,6 +358,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'alerts',
                                         builder: (_, state) => AlertsPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // After-class report (SDD §22.52.4), staff only.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'class-report',
+                                        builder: (_, state) => ClassReportPage(courseId: state.pathParameters['cid']!),
                                       ),
                                     ],
                                     if (t.path == 'assignments') ...[

@@ -237,6 +237,9 @@ export const POLICY = {
   STUDY_HORIZON: 60 * DAY,
   STUDY_EXAMS_MAX: 50,
   STUDY_EXAM_TITLE_MAX_CHARS: 100,
+  /** After-class report (P2-5/P2-7): sessions listed, misconceptions ranked. */
+  CLASS_REPORT_SESSIONS_MAX: 50,
+  CLASS_REPORT_MISCONCEPTIONS_MAX: 10,
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,

@@ -4199,3 +4199,22 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **App**：`/study` 的「考試倒數」（新增／刪除日期、建議時段、下載 .ics）；首頁卡片顯示最近一場考試的倒數（作業已在首頁待辦，不重複）。規格的「7 日留存與開啟率基線」沒有量測。
 
 **測試**：`api/test/routes/studyPlan.test.ts`、`test/features/study/study_page_test.dart`。
+
+#### 22.52.4 課後學習報告、前後測、課堂節奏時間軸（P2-5、P2-7；不需 migration）
+
+以既有的 `class_sessions`（點名或播題時自動建立）為一堂課。**只有教職員**看得到，只計**已結束**活動目前那一輪、不含試聽生；全部是班級加總，不含任何人。
+
+| 路由 | 回應 |
+|---|---|
+| `GET /courses/{cid}/class-sessions` | `{items[≤50]: {id, date, started_at, ended_at, activity_count}}`，新的在前，只列有已結束活動的 |
+| `GET /courses/{cid}/class-sessions/{sid}/report` | `{session, students, participants, participation_rate, correct_rate, timeline: [{activity_id, title, kind, anonymous, group, opened_at, closed_at, minute, answered, participation_rate, correct_rate, suppressed}], misconceptions[≤10]: [{label, picks}]}` |
+| `GET /courses/{cid}/learning-gain?pre={aid}&post={aid}` | `{pre, post, status: ok\|insufficient_data\|not_comparable, matched, pre_rate, post_rate, gain}` |
+
+- `timeline` 按開放時間排，`minute` 是距該堂開始的分鐘數。小組活動不算個人參與率（`null`）。
+- 整堂參與人數只累計**具名、個人作答**的活動（匿名活動不說是誰，整堂都匿名時為 `null`）。
+- 匿名活動作答不到 5 人：`suppressed: true`、不給答對率，也不進整堂答對率與迷思排行。
+- 前後測：同一課程兩個已結束活動，只算兩邊都作答的人；各人分數＝有正解題目的答對比例；`gain = (post − pre) / (1 − pre)`（前測已 100% 時為 `null`）。不到 5 人 `insufficient_data`；匿名設定不同或小組作答 `not_comparable`。
+
+**App**：教師統計分頁「課後報告」。**限制**：報告是打開時即時計算，不另存、不寄送；目前只在畫面上看，沒有匯出。
+
+**測試**：`api/test/routes/classReport.test.ts`、授權矩陣；App `test/features/study/class_report_test.dart`。

@@ -8241,6 +8241,74 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_review_validation_examAt => '考試時間不正確';
+
+  @override
+  String get reportTitle => '課後報告';
+
+  @override
+  String get reportEmpty => '還沒有可以統計的課堂。上課時開放的題目結束後，這裡會有報告。';
+
+  @override
+  String get reportSession => '哪一堂課';
+
+  @override
+  String reportActivities(int count) {
+    return '$count 個活動';
+  }
+
+  @override
+  String reportSummary(String participation, String correct, int students) {
+    return '參與率 $participation · 答對率 $correct · 全班 $students 人';
+  }
+
+  @override
+  String get reportTimeline => '課堂節奏';
+
+  @override
+  String reportMinute(int minute) {
+    return '第 $minute 分鐘';
+  }
+
+  @override
+  String reportAnswered(int count) {
+    return '$count 人作答';
+  }
+
+  @override
+  String get reportSuppressed => '匿名作答人數太少，不顯示答對率';
+
+  @override
+  String get reportMisconceptions => '迷思概念排行';
+
+  @override
+  String reportPicks(int count) {
+    return '被選 $count 次';
+  }
+
+  @override
+  String get reportGainTitle => '前後測比較';
+
+  @override
+  String get reportPre => '前測';
+
+  @override
+  String get reportPost => '後測';
+
+  @override
+  String reportGain(String pre, String post, int matched) {
+    return '答對率 $pre → $post（兩題都作答的 $matched 人）';
+  }
+
+  @override
+  String reportGainNormalised(int percent) {
+    return '標準化學習增益 $percent%';
+  }
+
+  @override
+  String get reportNotComparable => '這兩個活動不能逐人比較（匿名設定不同，或是小組作答）';
+
+  @override
+  String get reportGainTooFew => '兩題都作答的人不到 5 位，不顯示';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

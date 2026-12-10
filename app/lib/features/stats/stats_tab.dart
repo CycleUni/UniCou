@@ -82,6 +82,12 @@ class _StatsTabState extends ConsumerState<StatsTab> {
                   label: Text(l10n.alertsTitle),
                 ),
                 UButton.secondary(
+                  key: const ValueKey('stats-class-report'),
+                  onPressed: () => context.push('/courses/$courseId/stats/class-report'),
+                  icon: AppIcons.trendingUp,
+                  label: Text(l10n.reportTitle),
+                ),
+                UButton.secondary(
                   key: const ValueKey('stats-hotspots'),
                   onPressed: () => showHotspots(context, ref, courseId),
                   icon: AppIcons.chartColumn,
