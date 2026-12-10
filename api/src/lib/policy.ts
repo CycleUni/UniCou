@@ -226,6 +226,8 @@ export const POLICY = {
   REVIEW_SESSION_MAX: 20,
   /** Rows of the review book. */
   REVIEW_BOOK_MAX: 200,
+  /** Tags at least this alike (character-pair overlap) are interleaved as confusable concepts (P2-18). */
+  REVIEW_SIMILAR_TAGS: 0.4,
   /** Class hotspots: fewest answers a question needs, and how many questions are listed. */
   REVIEW_HOTSPOT_MIN_ANSWERS: 5,
   REVIEW_HOTSPOTS_MAX: 20,

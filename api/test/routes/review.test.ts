@@ -225,6 +225,15 @@ describe('spaced review', () => {
     await nothing(s);
   });
 
+  it('hands out a session with look-alike concepts taking turns', async () => {
+    const lc = await liveCourse(1);
+    const [s] = lc.students as [TestUser];
+    for (const tag of ['正比關係', '正比關係', '反比關係', '反比關係']) await reveal(lc, await missed(lc, { tags: [tag], title: tag }));
+    await later(lc, DAY);
+    const { items } = await get<{ items: { activity_title: string }[] }>(s, '/me/review/queue');
+    expect(items.map((i) => i.activity_title)).toEqual(['正比關係', '反比關係', '正比關係', '反比關係']);
+  });
+
   it('rejects options of another question and two picks on a single choice', async () => {
     const lc = await liveCourse(1);
     const [s] = lc.students as [TestUser];

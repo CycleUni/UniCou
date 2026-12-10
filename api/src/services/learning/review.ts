@@ -17,8 +17,10 @@ import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonArrayHas } from '../../lib/sql';
 import { now } from '../../lib/time';
+import { tagsOf } from '../activities/activities';
 import { withStudentTitles } from '../activities/titles';
 import { countedResponse } from '../roster/counted';
+import { orderSession } from './interleave';
 import { afterReview, firstSchedule, type ReviewReason } from './schedule';
 
 /**
@@ -179,7 +181,9 @@ export async function reviewQueue(env: Env, userId: string, courseId: string | u
   const all = await reviewEntries(env, userId, { courseId });
   const due = all.filter((e) => isDue(e, at)).sort((a, b) => (a.due_at ?? 0) - (b.due_at ?? 0));
   const later = all.flatMap((e) => (e.due_at !== null && e.due_at > at ? [e.due_at] : []));
-  const shown = await present(env, due.slice(0, POLICY.REVIEW_SESSION_MAX));
+  // Which questions come is decided by how overdue they are; the order within the session by their concepts (P2-18).
+  const session = orderSession(due.slice(0, POLICY.REVIEW_SESSION_MAX).map((e) => ({ ...e, tags: tagsOf(e.tags_json) })));
+  const shown = await present(env, session);
   return {
     due_count: due.length,
     scheduled_count: later.length,

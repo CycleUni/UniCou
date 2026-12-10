@@ -4170,3 +4170,13 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **App**：`/study`（開始複習、錯題本、提醒開關與時間）；首頁在有複習資料時出現一張卡片；教師統計分頁多「錯題熱點」。
 
 **測試**：`api/test/routes/review.test.ts`、`api/test/services/reviewSchedule.test.ts`、授權矩陣；App `test/features/study/study_page_test.dart`。
+
+#### 22.52.2 相似概念交錯（P2-18）
+
+只決定一次複習（最多 20 題，仍按逾期最久者先取）**裡面的順序**，不改變任何到期日。規則在 `services/learning/interleave.ts`：
+
+1. 一題的概念＝它的第一個標籤；沒有標籤就以所屬活動為概念。
+2. 兩個概念的任一對標籤「字元二元組 Dice 係數」≥ 0.4（`POLICY.REVIEW_SIMILAR_TAGS`）視為易混淆，歸為同一族；族內各概念輪流出題。不相似的概念各自成族、依序排。
+3. 標籤含「單字、詞彙、生字、片語、字彙、vocab、spelling」的是單字類：永遠自成一族，同一組集中練習。
+
+**限制**：相似度只看標籤文字，看不出「用詞不同但容易混淆」的概念。規格要求的「交錯組對集中組、延遲 ≥7 天」對照量測**沒有做**（沒有分組，也沒有記錄每次複習的歷史）。測試：`api/test/services/reviewSchedule.test.ts`、`review.test.ts`。
