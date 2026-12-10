@@ -2,7 +2,8 @@
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
  * e-mail, name, password, sign-in methods, friends, own timetable, devices, links and sessions. Course records
  * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
- * first delete their courses or hand them over, so no course is left without its owner.
+ * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
+ * account deleted at the account centre, which cannot be refused: its courses are archived first (SDD §22.39).
  */
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import {
@@ -27,13 +28,18 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { closePendingApplication } from './teacherApplications';
 
-export async function deleteAccount(env: Env, userId: string, meta: RequestMeta): Promise<void> {
+export async function deleteAccount(
+  env: Env,
+  userId: string,
+  meta: RequestMeta,
+  opts: { ownedCoursesArchived?: boolean } = {},
+): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const [{ n } = { n: 0 }] = await db
     .select({ n: sql<number>`COUNT(*)` })
     .from(courses)
     .where(and(eq(courses.ownerId, userId), isNull(courses.deletedAt)));
-  if (n > 0) throw new AppError('auth.errDeleteOwnsCourses', { extra: { course_count: n } });
+  if (n > 0 && opts.ownedCoursesArchived !== true) throw new AppError('auth.errDeleteOwnsCourses', { extra: { course_count: n } });
   const memberships = (
     await db
       .select({ c: courseMembers.courseId })

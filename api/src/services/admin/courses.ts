@@ -8,8 +8,14 @@ import { activities, assignments, attendanceSessions, courseMembers, courses, cr
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
+import { bumpVersion } from '../../lib/cache';
+import { now } from '../../lib/time';
+import { findUserByEmail, normaliseEmail } from '../accounts/users';
+import { bumpMemberCourseLists, courseNs, userCoursesNs } from '../courses/courses';
 import { setCourseArchived } from '../courses/lifecycle';
-import type { RequestMeta } from './audit';
+import { membershipOf } from '../roster/members';
+import { kickMember } from '../roster/teachers';
+import { auditInsert, type RequestMeta } from './audit';
 
 interface CourseRow {
   id: string;
@@ -18,6 +24,7 @@ interface CourseRow {
   owner_id: string;
   owner_name: string;
   owner_email: string;
+  owner_deleted_at: number | null;
   archived_at: number | null;
   created_at: number;
   student_count: number;
@@ -28,7 +35,8 @@ const toAdminCourse = (r: CourseRow) => ({
   id: r.id,
   title: r.title,
   semester: r.semester,
-  owner: { id: r.owner_id, display_name: r.owner_name, email: r.owner_email },
+  /** `deleted`: the primary teacher deleted their account; a platform admin assigns a new one (SDD §22.39). */
+  owner: { id: r.owner_id, display_name: r.owner_name, email: r.owner_email, deleted: r.owner_deleted_at !== null },
   archived: r.archived_at !== null,
   archived_at: r.archived_at,
   student_count: r.student_count,
@@ -47,6 +55,7 @@ function adminCourseQuery(db: Database) {
       title: courses.title,
       semester: courses.semester,
       owner_id: courses.ownerId,
+      owner_deleted_at: courses.ownerDeletedAt,
       archived_at: courses.archivedAt,
       created_at: courses.createdAt,
       owner_name: users.displayName,
@@ -121,4 +130,41 @@ export async function setAdminCourseArchived(
   await getAdminCourse(env, cid, actor.schoolId);
   await setCourseArchived(env, cid, 'student', archived, actor.id, meta);
   return getAdminCourse(env, cid, actor.schoolId);
+}
+
+/**
+ * POST /admin/courses/{cid}/teacher (platform admins, SDD §22.39): a new primary teacher for a course whose teacher
+ * deleted their account. Same rules as adding a co-teacher: an existing teacher account, never someone who is a student
+ * of the course; a TA or co-teacher is promoted. The course stays archived; the new teacher decides when to reopen it.
+ */
+export async function assignCourseTeacher(env: Env, cid: string, actorId: string, rawEmail: string, meta: RequestMeta) {
+  const course = await getAdminCourse(env, cid, null);
+  if (!course.owner.deleted) throw new AppError('courses.errOwnerActive');
+  const user = await findUserByEmail(env, normaliseEmail(rawEmail));
+  if (user === null || user.is_banned === 1 || user.is_active === 0) throw new AppError('teachers.errNoAccount');
+  if (user.role !== 'teacher') throw new AppError('teachers.errNotTeacher');
+  const existing = await membershipOf(env, cid, user.id);
+  if (existing?.course_role === 'student') throw new AppError('tas.errNotEligible');
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  await db.batch([
+    db
+      .update(courses)
+      .set({ ownerId: user.id, ownerDeletedAt: null, updatedAt: t, rev: sql`${courses.rev} + 1` })
+      .where(and(eq(courses.id, cid), isNotNull(courses.ownerDeletedAt))),
+    db
+      .insert(courseMembers)
+      .values({ courseId: cid, userId: user.id, courseRole: 'owner', joinedVia: 'invite', status: 'active', createdAt: t })
+      .onConflictDoUpdate({
+        target: [courseMembers.courseId, courseMembers.userId],
+        set: { courseRole: 'owner', status: 'active', removedAt: null },
+        setWhere: sql`${courseMembers.courseRole} IN ('ta', 'owner')`,
+      }),
+    auditInsert(db, { actorId, courseId: cid, action: 'admin.course_teacher_assign', targetType: 'user', targetId: user.id, ...meta }),
+  ]);
+  await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(cid))]);
+  await bumpMemberCourseLists(env, cid);
+  // A promoted TA's open sockets still carry the TA role.
+  if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
+  return getAdminCourse(env, cid, null);
 }

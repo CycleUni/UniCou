@@ -88,7 +88,7 @@ export async function addTeacher(
     ]);
     await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(cid))]);
     // A promoted TA's open sockets still carry the TA role: make them reconnect as a teacher.
-    if (existing?.course_role === 'ta') await kick(env, cid, user.id, 4001);
+    if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
   }
   const { results } = await listStaff(env, cid);
   const teacher = results.find((r) => r.user_id === user.id);
@@ -122,10 +122,10 @@ export async function removeTeacher(
     auditInsert(db, { actorId: actor.id, courseId: cid, action: 'course.teacher_remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
   await Promise.all([bumpVersion(env, userCoursesNs(userId)), bumpVersion(env, courseNs(cid))]);
-  await kick(env, cid, userId, 4003);
+  await kickMember(env, cid, userId, 4003);
 }
 
-async function kick(env: Env, cid: string, userId: string, code: 4001 | 4003): Promise<void> {
+export async function kickMember(env: Env, cid: string, userId: string, code: 4001 | 4003): Promise<void> {
   try {
     await liveStub(env, cid).kick({ userId, code });
   } catch (e) {

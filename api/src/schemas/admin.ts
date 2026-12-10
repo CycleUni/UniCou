@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
-import { uuid } from './common';
+import { email, uuid } from './common';
 import { schoolIdOrNull } from './schools';
 
 export const listCoursesQuery = pageQuery.extend({
@@ -12,6 +12,9 @@ export const listCoursesQuery = pageQuery.extend({
 });
 
 export const patchCourseBody = z.object({ archived: z.boolean() });
+
+/** POST /admin/courses/{cid}/teacher: the new primary teacher's account e-mail. */
+export const assignTeacherBody = z.strictObject({ email });
 
 export const listUsersQuery = pageQuery.extend({
   q: z.string().trim().max(100).optional(),

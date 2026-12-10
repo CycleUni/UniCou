@@ -598,6 +598,13 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/admin/courses', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/courses/:cid', expect: adminOnly },
   { method: 'PATCH', path: '/api/v1/admin/courses/:cid', expect: adminOnly, body: () => ({ archived: false }) },
+  // SDD §22.39: only for a course whose teacher deleted their account (the fixture's has one: 409).
+  {
+    method: 'POST',
+    path: '/api/v1/admin/courses/:cid/teacher',
+    expect: { ...adminOnly, admin: 409 },
+    body: () => ({ email: 'new.teacher@example.edu' }),
+  },
   // schools and their class-period tables (docs/04-admin.md §4.3); school admins are covered by the 'school admin matrix' below
   { method: 'GET', path: '/api/v1/admin/schools', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/schools', expect: adminOnly, body: () => ({ name: `Matrix ${uuidv7()}` }) },
@@ -986,6 +993,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/courses': filtered,
   'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
+  'POST /api/v1/admin/courses/:cid/teacher': platformOnly,
   'GET /api/v1/admin/audit': platformOnly,
   'GET /api/v1/admin/teacher-applications': filtered,
   'POST /api/v1/admin/teacher-applications/:appId/approve': ownSchoolOnly,

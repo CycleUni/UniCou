@@ -90,11 +90,16 @@ export async function deleteCourse(env: Env, cid: string, actorId: string, meta:
  * course stays as it is (200, no audit). Archive cancels scheduled attendance and tears down live units like a
  * delete (close reason `manual`; the DO stays usable), but the course, its join code and its data are kept:
  * the course leaves the default lists, home and timetable, and requireActiveCourse refuses writes (409).
- * Unarchive only clears archived_at; cancelled scheduled sheets are not restored.
+ * Unarchive only clears archived_at; cancelled scheduled sheets are not restored. A course whose primary teacher
+ * deleted their account cannot be unarchived until a new one is assigned (409 courses.errOwnerDeleted, SDD §22.39).
  */
 export async function setCourseArchived(env: Env, cid: string, role: CourseRole, archived: boolean, actorId: string, meta: RequestMeta) {
   const t = now();
   const db = createDb(env.UNICOU_DB);
+  if (!archived) {
+    const [c] = await db.select({ gone: courses.ownerDeletedAt }).from(courses).where(eq(courses.id, cid)).limit(1);
+    if (c !== undefined && c.gone !== null) throw new AppError('courses.errOwnerDeleted');
+  }
   const archive = db
     .update(courses)
     .set({ archivedAt: archived ? t : null, updatedAt: t, rev: sql`${courses.rev} + 1` })
@@ -143,4 +148,21 @@ export async function setCourseArchived(env: Env, cid: string, role: CourseRole,
   const view = await loadCourseView(env, cid);
   if (view === null) throw new AppError('common.errNotFound');
   return toCourseJson(view.row, role, view);
+}
+
+/**
+ * The primary teacher's account is being deleted (a UniAuth `account.deleted` event, SDD §22.39): every course of
+ * theirs is archived and marked, so it stays read-only until a platform admin assigns a new teacher. Co-teachers keep
+ * their seats but do not take over. Safe to run again.
+ */
+export async function archiveCoursesOfDeletedTeacher(env: Env, userId: string): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const owned = and(eq(courses.ownerId, userId), isNull(courses.deletedAt));
+  await db
+    .update(courses)
+    .set({ ownerDeletedAt: now(), rev: sql`${courses.rev} + 1`, updatedAt: now() })
+    .where(and(owned, isNull(courses.ownerDeletedAt)));
+  for (const { id } of await db.select({ id: courses.id }).from(courses).where(owned)) {
+    await setCourseArchived(env, id, 'owner', true, userId, {});
+  }
 }

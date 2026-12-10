@@ -1,21 +1,22 @@
 /**
  * Events from UniAuth (the uniauth-events-unicou queue; UniAuth docs/02-rpc-api.md §5). At-least-once, so each eventId is
  * handled once (KV mark, 2 days); a failure retries and the mark is written only after success.
- *   account.deleted : the person deleted the CycleUni account → delete it here too; one that still owns courses
- *                     cannot be deleted, so it is switched off and signed out instead (the courses need an owner decision).
+ *   account.deleted : the person deleted the CycleUni account → delete it here too. Courses they are the primary
+ *                     teacher of are archived first (read-only, students keep their grades) until a platform admin
+ *                     assigns a new teacher; co-teachers do not take over by themselves (SDD §22.39).
  *   account.locked  : end every session here; the next sign-in goes through UniAuth and is refused.
  *   account.merged  : move the data like the in-app merge, then ackMerge (a refusal is acked as failed with its reason).
- *   school.changed / consent.changed : not used here yet.
+ *   consent.changed : a new version of the CycleUni or UniCou terms → everybody is asked to accept again.
+ *   school.changed  : not used here yet.
  */
-import { eq } from 'drizzle-orm';
-import { createDb, users } from '../db';
+import { createDb } from '../db';
 import type { Env } from '../env';
-import { AppError } from '../lib/errors';
-import { now } from '../lib/time';
 import { deleteAccount } from '../services/accounts/deletion';
 import { revokeAllForUser } from '../services/accounts/sessions';
+import { recordTermsVersion } from '../services/accounts/termsVersion';
 import { mergeFromEvent } from '../services/accounts/uniauth';
 import { findUserById } from '../services/accounts/users';
+import { archiveCoursesOfDeletedTeacher } from '../services/courses/lifecycle';
 
 export type UniAuthEvent =
   | { type: 'account.deleted'; userId: string }
@@ -51,13 +52,8 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
   switch (event.type) {
     case 'account.deleted': {
       if ((await findUserById(env, event.userId)) === null) return;
-      try {
-        await deleteAccount(env, event.userId, {});
-      } catch (e) {
-        if (!(e instanceof AppError)) throw e;
-        await db.update(users).set({ isActive: false, tokenVersion: 0, updatedAt: now() }).where(eq(users.id, event.userId));
-        await db.batch(revokeAllForUser(db, event.userId));
-      }
+      await archiveCoursesOfDeletedTeacher(env, event.userId);
+      await deleteAccount(env, event.userId, {}, { ownedCoursesArchived: true });
       return;
     }
     case 'account.locked':
@@ -65,6 +61,9 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
       return;
     case 'account.merged':
       await mergeFromEvent(env, event);
+      return;
+    case 'consent.changed':
+      await recordTermsVersion(env, event.document, event.version);
       return;
     default:
       return;

@@ -11,6 +11,7 @@ import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import {
   activeUsersQuery,
+  assignTeacherBody,
   auditQuery,
   listCoursesQuery,
   listTeacherApplicationsQuery,
@@ -32,7 +33,7 @@ import {
   rosterSyncBody,
   updateSchoolBody,
 } from '../schemas/schools';
-import { getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
+import { assignCourseTeacher, getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
 import { adminAlertsExportQuery, adminAlertsQuery } from '../schemas/alerts';
 import { alertStats, alertStatsRows } from '../services/alerts/alerts';
 import { toCsv } from '../lib/csv';
@@ -224,6 +225,17 @@ export const adminRoutes = new Hono<AppEnv>()
           requestMeta(c),
         ),
       ),
+  )
+  // SDD §22.39: a new primary teacher for a course whose teacher deleted their account.
+  .post(
+    '/courses/:cid/teacher',
+    requirePlatformAdmin(),
+    validate('param', params.cid),
+    requireRecentSignIn(),
+    platformRateLimit('admin-courses', '30/min'),
+    validate('json', assignTeacherBody),
+    async (c) =>
+      c.json(await assignCourseTeacher(c.env, c.req.valid('param').cid, getAuth(c).userId, c.req.valid('json').email, requestMeta(c))),
   )
   .get('/audit', requirePlatformAdmin(), validate('query', auditQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
