@@ -31,6 +31,7 @@ class AppConfig {
     this.privacyUrl = '',
     this.termsUrl = '',
     this.termsVersion = '',
+    this.accountCenterUrl = '',
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -65,6 +66,7 @@ class AppConfig {
       privacyUrl: j['privacy_url'] is String ? j['privacy_url'] as String : '',
       termsUrl: j['terms_url'] is String ? j['terms_url'] as String : '',
       termsVersion: j['terms_version'] is String ? j['terms_version'] as String : '',
+      accountCenterUrl: j['account_center_url'] is String ? j['account_center_url'] as String : '',
     );
   }
 
@@ -120,6 +122,9 @@ class AppConfig {
 
   /// The terms version users must accept (`POLICY.TERMS_VERSION`); the account (`GET /me`) carries it too.
   final String termsVersion;
+
+  /// The shared account center, where a person manages their own accounts; empty = none (local accounts).
+  final String accountCenterUrl;
 }
 
 /// Overridden in main() with the fetched config.
