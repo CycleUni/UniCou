@@ -181,7 +181,7 @@ flowchart LR
 | Version metadata | `UNICOU_VERSION_METADATA` | — | `/health` 與 Sentry release 的版本 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
-| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`） |
+| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、從未作答的公開訪客（30 天）、已刪除活動／課程留下的紀錄（12.5「資料保存」） |
 | Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
@@ -931,7 +931,7 @@ erDiagram
 
 `feedback_posts`、`feedback_replies`（T-FBK-02/03）、`discussion_topics`、`discussion_posts`（T-FBK-04）、`buzz_rounds`（T-INT-04，D-04）。（原預留的 `monitor_events` 已實作為 `exam_monitor_events`，見下方與 22.28。）
 
-**exam_monitor_events**（migration 0005，T-EXAM-09、S-EXAM-03，22.28）：`id PK`、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('device','leave','multi_device')`、`client_id`（用戶端事件 id，`1～80` 字）、`device_id NULL`、`client NULL`（`web`/`ios`/`android`/`other`）、`left_at`／`returned_at`（學生裝置時鐘，僅供參考）、`duration_ms`、`device_count`、`suspicious CHECK IN (0,1)`、`received_at`（伺服器時間，排序依據）。索引：`ux_eme_client (activity_id, run_no, user_id, client_id)` UNIQUE（去重）、`ix_eme_activity (activity_id, run_no, received_at)`。考卷結束後保留；帳號合併時改掛到保留的帳號。migration 0007（T-EXAM-11／12，22.30）加 `os NULL CHECK IN ('windows','macos','linux','chromeos','ios','android','other')`、`browser NULL CHECK IN ('chrome','edge','firefox','safari','opera','samsung','other')`（裝置類型，只存種類、不存 User-Agent），把既有 `multi_device` 列設為 `suspicious = 1`，並把已有監控紀錄的考卷 `settings_json.monitor` 設為 true。
+**exam_monitor_events**（migration 0005，T-EXAM-09、S-EXAM-03，22.28）：`id PK`、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('device','leave','multi_device')`、`client_id`（用戶端事件 id，`1～80` 字）、`device_id NULL`、`client NULL`（`web`/`ios`/`android`/`other`）、`left_at`／`returned_at`（學生裝置時鐘，僅供參考）、`duration_ms`、`device_count`、`suspicious CHECK IN (0,1)`、`received_at`（伺服器時間，排序依據）。索引：`ux_eme_client (activity_id, run_no, user_id, client_id)` UNIQUE（去重）、`ix_eme_activity (activity_id, run_no, received_at)`。考卷結束後保留，直到考卷或課程被刪除（12.5「資料保存」）；帳號合併時改掛到保留的帳號。migration 0007（T-EXAM-11／12，22.30）加 `os NULL CHECK IN ('windows','macos','linux','chromeos','ios','android','other')`、`browser NULL CHECK IN ('chrome','edge','firefox','safari','opera','samsung','other')`（裝置類型，只存種類、不存 User-Agent），把既有 `multi_device` 列設為 `suspicious = 1`，並把已有監控紀錄的考卷 `settings_json.monitor` 設為 true。
 
 **exam_windows**（migration 0009，T-EXAM-14，22.32.3）：`id PK`、`activity_id`、`run_no`、`user_id`、`extra_sec NULL CHECK 1～10800`、`multiplier_pct NULL CHECK 110～300 且為 5 的倍數`（兩者至多擇一）、`makeup_starts_at`／`makeup_ends_at`（同時為空或同時有值，迄 > 起）、`reason CHECK IN ('accommodation','leave','other')`、`note NULL`（只給教職員）、`created_by`、`created_at`、`updated_at`、`rev`；`CHECK` 延長或補考至少一項。索引：`ux_exam_windows_user (activity_id, run_no, user_id)` UNIQUE、`ix_exam_windows_starts (makeup_starts_at)`、`ix_exam_windows_ends (makeup_ends_at)`、`ix_exam_windows_user (user_id)`。重設（新一輪）不沿用；帳號合併時改掛到保留的帳號。
 
@@ -1900,6 +1900,15 @@ stateDiagram-v2
 | `CRON_BATCH_LIMIT` | 200 筆 / 次 | 建議（UniBooks 有上限概念） |
 | `QUEUE_MAX_RETRIES` | 5，之後進 DLQ | 建議 |
 | `EMAIL_SEND_TIMEOUT` | 10 秒（超過視為暫時失敗重試） | UniBooks |
+
+**資料保存：跟著課程與活動**（使用者決定，2026-12-10）。下列紀錄不依時間到期；課程或活動還在就保留（封存、清除紀錄重新作答都不算刪除），教師刪除後由下一次每小時清理移除（刪除是軟刪除且沒有復原功能，所以沒有緩衝期；`jobs/deletedData.ts`，每步每次最多 `CRON_BATCH_LIMIT` 筆，可重跑）：
+
+| 刪除 | 清除 |
+|---|---|
+| 活動 | 該活動的 `exam_monitor_events`、公開作答訪客（`users`、`guests`，含其 `responses`、`submissions`；在其他現存活動有作答的訪客整個保留） |
+| 課程 | 底下所有活動的上列資料，加上 `learning_alerts` 與 `course_messages`（兩者只掛在課程，沒有附件） |
+
+註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，從未作答的訪客仍照舊在加入 30 天後刪除（`GUEST_RETENTION`）。
 
 ---
 
