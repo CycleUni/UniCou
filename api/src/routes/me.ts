@@ -10,6 +10,7 @@ import { noBody, validate } from '../middleware/validate';
 import { acceptTermsBody, teacherApplicationBody, updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
 import { putPersonalTimetableBody } from '../schemas/timetable';
+import { exportMyData } from '../services/accounts/dataExport';
 import { deleteAccount } from '../services/accounts/deletion';
 import { becomeTeacher, updateProfile } from '../services/accounts/profile';
 import { acceptTerms } from '../services/accounts/terms';
@@ -98,6 +99,14 @@ export const meRoutes = new Hono<AppEnv>()
   .post('/become-teacher', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await becomeTeacher(c.env, getAuth(c).userId));
+  })
+
+  // 下載我的資料 (SDD §22.50.1). POST: it writes an audit row, and a link must not trigger it.
+  .post('/data-export', requireAuth(), requireRecentSignIn(), rateLimit('data-export', POLICY.DATA_EXPORT_LIMIT), noBody(), async (c) => {
+    const data = await exportMyData(c.env, getAuth(c).userId, requestMeta(c));
+    c.header('Cache-Control', 'private, no-store');
+    c.header('Content-Disposition', `attachment; filename="unicou-my-data-${new Date(data.generated_at).toISOString().slice(0, 10)}.json"`);
+    return c.json(data);
   })
 
   // Account self-deletion (SDD §22.15): recent sign-in, then the personal data goes and every session ends.

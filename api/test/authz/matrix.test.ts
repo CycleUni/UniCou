@@ -148,6 +148,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
+  // download my data (SDD §22.50.1): behaviour in test/routes/dataExport.test.ts
+  { method: 'POST', path: '/api/v1/me/data-export', expect: authed },
   // personal class-period table (SDD §22.10)
   { method: 'PUT', path: '/api/v1/me/periods', expect: authed, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/me/periods', expect: authed },

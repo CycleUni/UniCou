@@ -3911,6 +3911,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyRequestsOpenOff => '只能當面掃描你的好友條碼加入';
 
   @override
+  String get dataExportTitle => '下載我的資料';
+
+  @override
+  String get dataExportHint => '把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考試題目、進行中的活動，以及密碼等登入資料。';
+
+  @override
   String get usernameTitle => '使用者名稱';
 
   @override

@@ -1217,6 +1217,8 @@
   "privacyRequestsOpen": "Accept requests by link",
   "privacyRequestsOpenOn": "Anyone with your link can send you a friend request",
   "privacyRequestsOpenOff": "People can add you only by scanning your friend pass in person",
+  "dataExportTitle": "Download my data",
+  "dataExportHint": "Saves what UniCou holds about you as one JSON file: profile, settings, courses, attendance, grades, answers and assignment hand-ins. Anonymous answers, exam questions, activities still running, and sign-in data such as passwords are not in it.",
   "usernameTitle": "Username",
   "usernameHelper": "3–20 characters: lowercase letters, digits, underscores and dots",
   "usernameSaved": "Username updated",

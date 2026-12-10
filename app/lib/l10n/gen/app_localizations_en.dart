@@ -3985,6 +3985,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyRequestsOpenOff => 'People can add you only by scanning your friend pass in person';
 
   @override
+  String get dataExportTitle => 'Download my data';
+
+  @override
+  String get dataExportHint =>
+      'Saves what UniCou holds about you as one JSON file: profile, settings, courses, attendance, grades, answers and assignment hand-ins. Anonymous answers, exam questions, activities still running, and sign-in data such as passwords are not in it.';
+
+  @override
   String get usernameTitle => 'Username';
 
   @override

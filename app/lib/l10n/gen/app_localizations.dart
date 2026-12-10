@@ -7298,6 +7298,18 @@ abstract class AppLocalizations {
   /// **'只能當面掃描你的好友條碼加入'**
   String get privacyRequestsOpenOff;
 
+  /// No description provided for @dataExportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載我的資料'**
+  String get dataExportTitle;
+
+  /// No description provided for @dataExportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考試題目、進行中的活動，以及密碼等登入資料。'**
+  String get dataExportHint;
+
   /// No description provided for @usernameTitle.
   ///
   /// In zh, this message translates to:
