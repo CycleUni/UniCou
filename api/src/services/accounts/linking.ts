@@ -150,6 +150,20 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
     if (e instanceof JwtError) throw new AppError('auth.errMergeTokenInvalid');
     throw e;
   }
+  return mergeData(env, me, other, meta, { checkProviders: true });
+}
+
+/**
+ * Move every row of [other] to [me] and retire [other] (see mergeAccounts). Used by the token flow and by UniAuth's
+ * `account.merged` event (where UniAuth owns identities, so the provider check is off).
+ */
+export async function mergeData(
+  env: Env,
+  me: string,
+  other: string,
+  meta: RequestMeta,
+  opts: { checkProviders: boolean },
+): Promise<{ moved_courses: number }> {
   const db = createDb(env.UNICOU_DB);
   const src = await findUserById(env, other);
   if (src === null || other === me) throw new AppError('auth.errMergeTokenInvalid');
@@ -182,7 +196,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
     db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, me)),
     db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, other)),
   ]);
-  if (theirIds.some((t) => mineIds.some((m) => m.p === t.p))) throw new AppError('auth.errMergeProviderConflict');
+  if (opts.checkProviders && theirIds.some((t) => mineIds.some((m) => m.p === t.p))) throw new AppError('auth.errMergeProviderConflict');
 
   const t = now();
   const uKey = (u: string) => `u:${u}`;

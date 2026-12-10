@@ -4,7 +4,7 @@
  *   account.deleted : the person deleted the CycleUni account → delete it here too; one that still owns courses
  *                     cannot be deleted, so it is switched off and signed out instead (the courses need an owner decision).
  *   account.locked  : end every session here; the next sign-in goes through UniAuth and is refused.
- *   account.merged  : UniCou cannot move data between two accounts yet → say so, UniAuth then keeps both.
+ *   account.merged  : move the data like the in-app merge, then ackMerge (a refusal is acked as failed with its reason).
  *   school.changed / consent.changed : not used here yet.
  */
 import { eq } from 'drizzle-orm';
@@ -14,6 +14,7 @@ import { AppError } from '../lib/errors';
 import { now } from '../lib/time';
 import { deleteAccount } from '../services/accounts/deletion';
 import { revokeAllForUser } from '../services/accounts/sessions';
+import { mergeFromEvent } from '../services/accounts/uniauth';
 import { findUserById } from '../services/accounts/users';
 
 export type UniAuthEvent =
@@ -63,7 +64,7 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
       await db.batch(revokeAllForUser(db, event.userId));
       return;
     case 'account.merged':
-      await env.UNICOU_AUTH.ackMerge({ requestId: event.requestId, ok: false, reason: 'unicou does not merge accounts yet' });
+      await mergeFromEvent(env, event);
       return;
     default:
       return;

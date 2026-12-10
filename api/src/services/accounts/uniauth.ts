@@ -15,6 +15,7 @@ import { uuidv7 } from '../../lib/ids';
 import type { UniAuthResult, UniAuthUser } from '../../lib/uniauth';
 import { now } from '../../lib/time';
 import { isUniqueViolation } from '../roster/members';
+import { mergeData } from './linking';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
@@ -100,4 +101,41 @@ export async function activateInvited(env: Env, ids: ReadonlySet<string>): Promi
       .set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: t, updatedAt: t })
       .where(and(eq(users.id, id), isNull(users.activatedAt)));
   }
+}
+
+/**
+ * UniAuth's `account.merged`: move [from]'s UniCou data into [to] with the same rules as the in-app merge, then tell
+ * UniAuth. If UniCou only knows [from], [to] gets a row first (its address is fixed at its next sign-in). A refusal
+ * (shared course, live activity) is answered as a failed merge with the reason code, so UniAuth keeps both accounts.
+ */
+export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserId: string; toUserId: string }): Promise<void> {
+  const src = await findUserById(env, e.fromUserId);
+  if (src !== null) {
+    try {
+      if ((await findUserById(env, e.toUserId)) === null) {
+        const t = now();
+        await createDb(env.UNICOU_DB)
+          .insert(users)
+          .values({
+            id: e.toUserId,
+            email: `merged-target+${e.toUserId}@invalid.unicou`,
+            displayName: src.display_name,
+            role: src.role,
+            schoolId: src.school_id,
+            locale: src.locale,
+            activatedAt: t,
+            emailVerifiedAt: t,
+            createdAt: t,
+            updatedAt: t,
+          })
+          .onConflictDoNothing();
+      }
+      await mergeData(env, e.toUserId, e.fromUserId, {}, { checkProviders: false });
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      unwrapAuth(await env.UNICOU_AUTH.ackMerge({ requestId: e.requestId, ok: false, reason: err.code }));
+      return;
+    }
+  }
+  unwrapAuth(await env.UNICOU_AUTH.ackMerge({ requestId: e.requestId, ok: true }));
 }
