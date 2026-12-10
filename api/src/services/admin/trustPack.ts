@@ -132,7 +132,7 @@ export function retentionRows(): Retention[] {
       category: '帳號資料',
       items: 'email、姓名、學號、使用者名稱、密碼雜湊、學校、語言',
       retention:
-        '保留到本人刪除帳號。刪除時清除 email、姓名、預設學號、密碼、使用者名稱與登入方式；各課程名冊中的學號欄位與課程紀錄保留（顯示為「已刪除的使用者」）。',
+        '保留到本人刪除帳號。刪除時清除 email、姓名、預設學號、密碼、使用者名稱與登入方式（含 passkey）；各課程名冊中的學號欄位與課程紀錄保留（顯示為「已刪除的使用者」）。',
       source: 'services/accounts/deletion.ts',
     },
     {

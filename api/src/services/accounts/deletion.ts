@@ -1,6 +1,7 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
- * e-mail, name, password, sign-in methods, friends, own timetable, devices, links and sessions. Course records
+ * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable and export layouts, devices,
+ * links and sessions. Course records
  * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
  * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
  * account deleted at the account centre, which cannot be refused: its courses are archived first (SDD §22.39).
@@ -12,13 +13,18 @@ import {
   courses,
   createDb,
   deviceTokens,
+  exportLayouts,
   friendships,
   oneTimeTokens,
   personalTimetableEntries,
   refreshTokens,
+  sessionSecondFactors,
+  ssoHandoffs,
   teacherApplications,
   userIdentities,
+  userPasskeys,
   users,
+  webauthnChallenges,
 } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
@@ -59,6 +65,12 @@ export async function deleteAccount(
     db.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId)),
     db.delete(oneTimeTokens).where(eq(oneTimeTokens.userId, userId)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, userId)),
+    db.delete(userPasskeys).where(eq(userPasskeys.userId, userId)),
+    db.delete(webauthnChallenges).where(eq(webauthnChallenges.userId, userId)),
+    db.delete(sessionSecondFactors).where(eq(sessionSecondFactors.userId, userId)),
+    db.delete(ssoHandoffs).where(eq(ssoHandoffs.userId, userId)),
+    // Only their own layouts; the course's shared one has user_id ''.
+    db.delete(exportLayouts).where(eq(exportLayouts.userId, userId)),
     // Teacher applications (SDD §22.33): the free-text note is personal; the pending one is closed below.
     db.update(teacherApplications).set({ note: null }).where(eq(teacherApplications.userId, userId)),
     db
