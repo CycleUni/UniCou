@@ -158,6 +158,10 @@
       "status": 409
     },
     {
+      "code": "auth.errMergeRoleConflict",
+      "status": 409
+    },
+    {
       "code": "auth.errMergeSharedCourse",
       "status": 409
     },

@@ -562,7 +562,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String mergeMessage(String name, String email, int count) {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count courses', one: '1 course');
-    return 'Merge “$name” ($email) into this account? Its $_temp0, answers and attendance, friends and own timetable move here, and that account is closed. This cannot be undone.';
+    return 'Merge “$name” ($email) into this account? Its $_temp0, answers and attendance, friends and own timetable move here, and that account is closed. This cannot be undone. In a course both accounts are in, attendance and grades are combined; where both have the same record, the school-email account\'s is kept and the other is deleted.';
   }
 
   @override
@@ -590,8 +590,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errLastSignInMethod => 'An account keeps at least one sign-in method';
 
   @override
-  String get err_auth_errMergeSharedCourse =>
-      'Both accounts are in the same course (past memberships count too) and cannot be merged at present';
+  String get err_auth_errMergeSharedCourse => 'Both accounts are in the same course; please start the merge again';
+
+  @override
+  String get err_auth_errMergeRoleConflict =>
+      'In one course, one account is a teacher or TA and the other a student, so they cannot be merged';
 
   @override
   String get err_auth_errMergeBusy =>
@@ -7269,7 +7272,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String dupAdviceRemoveSelfJoined(String email) {
-    return 'This one joined with the join code; $email is a roster invitation nobody has claimed yet. After confirming with the student that both are theirs, you can remove this self-joined account and ask them to sign in with $email. Records of the removed account in this course do not move over.';
+    return 'This one joined with the join code; $email is a roster invitation nobody has claimed yet. After confirming with the student that both are theirs, ask them to sign in with $email to claim it, then merge the two accounts themselves. You can also just remove this self-joined account, but without a merge its records in this course do not move over.';
   }
 
   @override
@@ -7279,18 +7282,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dupAdviceBothActivated =>
-      'Both accounts have signed in. Two accounts in the same course cannot be merged at present, not even after removing one. Ask the student which one they will use; removing the other does not move its records.';
+      'Both accounts have signed in. After confirming with the student that both are theirs, ask them to merge the two accounts. Removing one does not move its records to the other.';
 
   @override
   String get dupAdviceCheck =>
-      'Ask the student which address they use, then remove the other entry. Removing an account does not move its records to the other.';
+      'Ask the student which address they use. If both are theirs, they can merge them once the invitation is claimed; removing an account does not move its records to the other.';
 
   @override
   String get dupRemoveSelfJoined => 'Remove this self-joined account';
 
   @override
   String get dupAccountCenter =>
-      'Students manage their own accounts in the account center. Two accounts already in this course cannot be merged there either.';
+      'The student merges the accounts themselves in the account center. Attendance and grades are combined; where both have the same record, the school-email account\'s is kept and the other is deleted for good. Accounts that are staff and student in the same course cannot be merged.';
 
   @override
   String get dupCopyAccountCenter => 'Copy account center link';
@@ -7302,7 +7305,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mergeRefusedSharedCourse =>
-      'Both accounts are in the same course (removed memberships count too), so they cannot be merged at present.';
+      'Two accounts in the same course could not be merged at the time; they can now. The student can try again.';
+
+  @override
+  String get mergeRefusedRole => 'In one course, one account is a teacher or TA and the other a student, so they cannot be merged.';
 
   @override
   String get mergeRefusedBusy =>

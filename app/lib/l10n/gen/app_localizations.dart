@@ -1175,7 +1175,7 @@ abstract class AppLocalizations {
   /// No description provided for @mergeMessage.
   ///
   /// In zh, this message translates to:
-  /// **'要把「{name}」（{email}）合併到目前的帳號嗎？它的 {count} 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。'**
+  /// **'要把「{name}」（{email}）合併到目前的帳號嗎？它的 {count} 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。兩個帳號在同一門課時，出缺席和成績會合在一起；同一筆紀錄兩邊都有時，以學校信箱帳號的為準，另一筆會刪除。'**
   String mergeMessage(String name, String email, int count);
 
   /// No description provided for @mergeConfirm.
@@ -1223,8 +1223,14 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errMergeSharedCourse.
   ///
   /// In zh, this message translates to:
-  /// **'兩個帳號在同一門課程中（包括已退出的紀錄），目前無法合併'**
+  /// **'兩個帳號在同一門課程中，請重新合併一次'**
   String get err_auth_errMergeSharedCourse;
+
+  /// No description provided for @err_auth_errMergeRoleConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個帳號在同一門課程中，一個是教師或助教、另一個是學生，不能合併'**
+  String get err_auth_errMergeRoleConflict;
 
   /// No description provided for @err_auth_errMergeBusy.
   ///
@@ -13139,7 +13145,7 @@ abstract class AppLocalizations {
   /// No description provided for @dupAdviceRemoveSelfJoined.
   ///
   /// In zh, this message translates to:
-  /// **'這一筆是用加課碼自行加入的帳號，{email} 是名單上還沒有人認領的邀請。向學生確認是同一人後，可以移除這個自行加入的帳號，再請學生改用 {email} 登入認領。移除的帳號在這門課的紀錄不會轉過去。'**
+  /// **'這一筆是用加課碼自行加入的帳號，{email} 是名單上還沒有人認領的邀請。向學生確認是同一人後，請學生改用 {email} 登入認領，再由本人合併兩個帳號。也可以直接移除這個自行加入的帳號，但只移除、不合併時，它在這門課的紀錄不會轉過去。'**
   String dupAdviceRemoveSelfJoined(String email);
 
   /// No description provided for @dupAdviceTwinActivated.
@@ -13151,13 +13157,13 @@ abstract class AppLocalizations {
   /// No description provided for @dupAdviceBothActivated.
   ///
   /// In zh, this message translates to:
-  /// **'兩個帳號都已啟用。同一門課裡的兩個帳號目前無法合併，移除其中一個之後也一樣。請向學生確認之後要用哪一個；移除另一個時，它的紀錄不會搬過去。'**
+  /// **'兩個帳號都已啟用。向學生確認是同一人後，請學生本人合併兩個帳號。只移除其中一個不會把它的紀錄搬到另一個。'**
   String get dupAdviceBothActivated;
 
   /// No description provided for @dupAdviceCheck.
   ///
   /// In zh, this message translates to:
-  /// **'請向學生確認要用哪個信箱，再移除不用的那一筆。移除帳號不會把它的紀錄搬到另一個。'**
+  /// **'請向學生確認要用哪個信箱。兩筆都是同一人時，認領邀請後可以由本人合併；只移除帳號不會把它的紀錄搬到另一個。'**
   String get dupAdviceCheck;
 
   /// No description provided for @dupRemoveSelfJoined.
@@ -13169,7 +13175,7 @@ abstract class AppLocalizations {
   /// No description provided for @dupAccountCenter.
   ///
   /// In zh, this message translates to:
-  /// **'學生可以在帳號中心管理自己的帳號。已經同在這門課的兩個帳號，在那裡也無法合併。'**
+  /// **'合併要由學生本人在帳號中心操作。出缺席和成績會合在一起；同一筆紀錄兩邊都有時，以學校信箱帳號的為準，另一筆會刪除，無法復原。在同一門課裡一個是教職員、一個是學生時不能合併。'**
   String get dupAccountCenter;
 
   /// No description provided for @dupCopyAccountCenter.
@@ -13187,8 +13193,14 @@ abstract class AppLocalizations {
   /// No description provided for @mergeRefusedSharedCourse.
   ///
   /// In zh, this message translates to:
-  /// **'兩個帳號都在同一門課裡（包括已移出的紀錄），目前無法合併。'**
+  /// **'當時還不能合併同一門課裡的兩個帳號，現在可以了。請學生再試一次。'**
   String get mergeRefusedSharedCourse;
+
+  /// No description provided for @mergeRefusedRole.
+  ///
+  /// In zh, this message translates to:
+  /// **'在某一門課裡，一個帳號是教師或助教，另一個是學生，所以不能合併。'**
+  String get mergeRefusedRole;
 
   /// No description provided for @mergeRefusedBusy.
   ///

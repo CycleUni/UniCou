@@ -199,7 +199,8 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/roster', config: centerConfig);
     await tester.tap(find.byKey(const ValueKey('duplicate-1')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('目前無法合併，移除其中一個之後也一樣'), findsOneWidget);
+    expect(find.textContaining('請學生本人合併兩個帳號'), findsOneWidget);
+    expect(find.textContaining('以學校信箱帳號的為準'), findsOneWidget);
     expect(find.textContaining('也可能只是同名的兩個人'), findsOneWidget);
     expect(find.byKey(const ValueKey('duplicate-remove')), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('copy-account-center')));
@@ -214,10 +215,12 @@ void main() {
         row('1', mergeRefused: {'reason': 'auth.errMergeSharedCourse', 'at': 0}),
         row('2', mergeRefused: {'reason': 'auth.errMergeBusy', 'at': 0}),
         row('3', mergeRefused: {'reason': 'auth.errSomethingNew', 'at': 0}),
+        row('4', mergeRefused: {'reason': 'auth.errMergeRoleConflict', 'at': 0}),
       ]),
     );
     await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(390, 1200));
-    expect(find.textContaining('兩個帳號都在同一門課裡'), findsOneWidget);
+    expect(find.textContaining('現在可以了'), findsOneWidget);
+    expect(find.textContaining('一個帳號是教師或助教'), findsOneWidget);
     expect(find.textContaining('結束後再試一次'), findsOneWidget);
     expect(find.textContaining('系統沒有接受這次合併'), findsOneWidget);
   });
