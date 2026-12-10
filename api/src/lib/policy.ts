@@ -34,6 +34,12 @@ export const POLICY = {
   WS_TICKET_TTL: 60 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
+  // Slides (SDD §22.51.3), deliberately small: page images per deck, and per course.
+  SLIDES_PAGES_MAX: 50,
+  SLIDES_PAGE_MAX_BYTES: 1024 * 1024,
+  SLIDES_DECK_MAX_BYTES: 20 * 1024 * 1024,
+  SLIDES_COURSE_MAX_BYTES: 100 * 1024 * 1024,
+  SLIDES_DECKS_MAX: 20,
   /**
    * AUTH_BACKEND=uniauth: how long a session keeps refreshing while UniAuth cannot be reached, counted from its last
    * successful check (var UNIAUTH_CHECK_GRACE_HOURS overrides it).

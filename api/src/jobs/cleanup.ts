@@ -42,6 +42,7 @@ import { purgeExpiredInvitations, renewActiveCourseInvitations } from '../servic
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
+import { purgeSlides } from '../services/slides/slides';
 import { resealSecrets } from '../services/schools/reseal';
 import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
 
@@ -219,6 +220,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     0,
   );
   const files = await safe('files', () => cleanupFiles(env), { pending: 0, orphaned: 0 });
+  await safe('slides', () => purgeSlides(env), 0);
   const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, backlog: false });
   if (coords.backlog) backlog = true;
   const t = now();

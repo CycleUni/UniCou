@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveEnvelope;
@@ -24,7 +25,7 @@ import 'quick_key_picker.dart';
 /// How often the remote re-reads whether a projector is connected.
 const remotePollInterval = Duration(seconds: 10);
 
-/// The way into the remote, above the live console.
+/// The ways into the remote, and the slides when they are switched on, above the live console.
 class RemoteEntry extends ConsumerWidget {
   const RemoteEntry({super.key, required this.courseId});
   final String courseId;
@@ -32,16 +33,30 @@ class RemoteEntry extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(courseArchivedProvider(courseId))) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
     return Align(
       alignment: AlignmentDirectional.centerEnd,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: UButton.quiet(
-          key: const ValueKey('live-remote'),
-          compact: true,
-          icon: AppIcons.presentation,
-          label: Text(AppLocalizations.of(context).remoteEntry),
-          onPressed: () => context.push('/courses/$courseId/live/remote'),
+        child: Wrap(
+          spacing: 8,
+          children: [
+            if (ref.watch(appConfigProvider).slidesEnabled)
+              UButton.quiet(
+                key: const ValueKey('live-slides'),
+                compact: true,
+                icon: AppIcons.fileText,
+                label: Text(l10n.slidesEntry),
+                onPressed: () => context.push('/courses/$courseId/live/slides'),
+              ),
+            UButton.quiet(
+              key: const ValueKey('live-remote'),
+              compact: true,
+              icon: AppIcons.presentation,
+              label: Text(l10n.remoteEntry),
+              onPressed: () => context.push('/courses/$courseId/live/remote'),
+            ),
+          ],
         ),
       ),
     );

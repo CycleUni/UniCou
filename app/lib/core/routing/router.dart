@@ -57,6 +57,8 @@ import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
+import '../../features/slides/slide_presenter_page.dart';
+import '../../features/slides/slides_page.dart';
 import '../../features/stats/item_analysis_page.dart';
 import '../../features/stats/stats_tab.dart';
 import '../../features/timetable/timetable_page.dart';
@@ -286,6 +288,22 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         path: 'qa-projector',
                                         parentNavigatorKey: rootNavigatorKey,
                                         builder: (_, state) => QaProjectorPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // Slides with live questions (SDD §22.51.3, staff).
+                                      GoRoute(
+                                        path: 'slides',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => SlidesPage(courseId: state.pathParameters['cid']!),
+                                        routes: [
+                                          GoRoute(
+                                            path: ':sid',
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            builder: (_, state) => SlidePresenterPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              deckId: state.pathParameters['sid']!,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                       // The phone remote for the projector (SDD §22.51.1, staff).
                                       GoRoute(

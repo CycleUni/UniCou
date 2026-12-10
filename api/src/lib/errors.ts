@@ -119,6 +119,8 @@ export const ERROR_CODES = {
   'public.errNotAllowed': 409,
   'public.errGuestInvalid': 401,
   'courses.errRosterFull': 409,
+  /** SDD §22.51.3: the course's slide storage or deck count is full. */
+  'slides.errQuota': 409,
   'courses.errNotStudentAccount': 403,
   /** T-CRS-08 (D-19): the course hides students' own history. */
   'courses.errHistoryDisabled': 403,

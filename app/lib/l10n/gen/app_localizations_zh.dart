@@ -7927,6 +7927,132 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qrCodeExpired => 'QR code 裡的簽到碼已過期，請重新掃描，或輸入畫面上現在的代碼。';
+
+  @override
+  String get slidesEntry => '投影片提問';
+
+  @override
+  String get slidesTitle => '投影片提問';
+
+  @override
+  String get slidesIntro => '上傳講義 PDF，投影時停在哪一頁，就能在那一頁直接出題。';
+
+  @override
+  String get slidesRights => '我確認有權在課堂上使用這份教材';
+
+  @override
+  String get slidesUpload => '上傳 PDF';
+
+  @override
+  String get slidesLimits => '只接受 PDF，最大 20 MB、50 頁。檔案在你的瀏覽器裡轉成圖片，原始 PDF 不會上傳。';
+
+  @override
+  String get slidesWebOnly => '上傳 PDF 請在電腦瀏覽器開啟網頁版。已上傳的投影片可以直接投影。';
+
+  @override
+  String slidesConverting(int done, int total) {
+    return '轉換頁面中 $done／$total';
+  }
+
+  @override
+  String slidesUploading(int done, int total) {
+    return '上傳中 $done／$total';
+  }
+
+  @override
+  String get slidesTooLarge => 'PDF 超過 20 MB';
+
+  @override
+  String get slidesTooManyPages => 'PDF 超過 50 頁';
+
+  @override
+  String get slidesPageTooLarge => '有一頁的圖片太大，無法壓縮到上限內';
+
+  @override
+  String get slidesBadPdf => '無法讀取這個 PDF（可能已加密或損毀）';
+
+  @override
+  String get slidesEmpty => '這門課還沒有投影片';
+
+  @override
+  String slidesDeckInfo(int pages, String size) {
+    return '$pages 頁・$size MB';
+  }
+
+  @override
+  String get slidesIncomplete => '上傳未完成，刪除後重新上傳';
+
+  @override
+  String get slidesPresent => '投影';
+
+  @override
+  String get slidesDelete => '刪除';
+
+  @override
+  String slidesDeleteTitle(String title) {
+    return '刪除「$title」？';
+  }
+
+  @override
+  String get slidesDeleteMessage => '頁面圖片會立即刪除。已出過的題目與作答仍保留在題庫。';
+
+  @override
+  String slidesUsage(String used, String quota) {
+    return '這門課已用 $used MB，上限 $quota MB';
+  }
+
+  @override
+  String get slidesRetention => '學期結束後，請刪除不再使用的投影片。';
+
+  @override
+  String slidesPageOf(int page, int total) {
+    return '第 $page 頁／共 $total 頁';
+  }
+
+  @override
+  String get slidesPrev => '上一頁';
+
+  @override
+  String get slidesNext => '下一頁';
+
+  @override
+  String get slidesAskSingle => '出單選題';
+
+  @override
+  String get slidesAskMulti => '出複選題';
+
+  @override
+  String get slidesAskText => '出簡答題';
+
+  @override
+  String get slidesResults => '看結果';
+
+  @override
+  String get slidesBadPage => '這一頁無法顯示';
+
+  @override
+  String get err_slides_errQuota => '這門課的投影片空間已滿，請先刪除舊的投影片';
+
+  @override
+  String get v_slides_validation_titleRequired => '請輸入標題';
+
+  @override
+  String get v_slides_validation_titleTooLong => '標題太長';
+
+  @override
+  String get v_slides_validation_rightsRequired => '請先確認有權使用這份教材';
+
+  @override
+  String get v_slides_validation_pageType => '頁面圖片格式不正確';
+
+  @override
+  String get v_slides_validation_pageTooLarge => '頁面圖片太大';
+
+  @override
+  String get v_slides_validation_noPages => 'PDF 沒有任何頁面';
+
+  @override
+  String get v_slides_validation_tooManyPages => '超過 50 頁';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

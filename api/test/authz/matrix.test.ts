@@ -337,6 +337,25 @@ export const ROUTES: Row[] = [
   // projector remote (SDD §22.51.1); behaviour: test/routes/projector.test.ts
   { method: 'GET', path: '/api/v1/courses/:cid/projector', expect: staff },
   { method: 'PUT', path: '/api/v1/courses/:cid/projector', expect: staff, body: (f) => ({ activity_id: f.ids.openAid, item: 0 }) },
+  // slides (SDD §22.51.3), flag on in tests; the deck does not exist, so allowed staff get 404 where one is needed.
+  // Behaviour: test/routes/slides.test.ts
+  { method: 'GET', path: '/api/v1/courses/:cid/slides', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/slides',
+    expect: staff,
+    body: () => ({ title: 'S', rights_confirmed: true, pages: [{ content_type: 'image/webp', size: 10 }] }),
+  },
+  { method: 'PUT', path: '/api/v1/courses/:cid/slides/:deckId/pages/:page', expect: { ...staff, ta: 404, owner: 404 } },
+  { method: 'GET', path: '/api/v1/courses/:cid/slides/:deckId', expect: { ...staff, ta: 404, owner: 404 } },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/slides/:deckId', expect: { ...staff, ta: 404, owner: 404 } },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/slides/:deckId/pages/:page/questions',
+    expect: { ...staff, ta: 404, owner: 404 },
+    body: () => ({ type: 'single' }),
+  },
+  { method: 'GET', path: '/api/v1/slides/pages/:deckId/:page', expect: 'pub' }, // signed URL
   // activities (M3)
   { method: 'GET', path: '/api/v1/courses/:cid/activities', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/activities', expect: staff, body: () => ({ items: [{ type: 'text', prompt: 'Why?' }] }) },
@@ -958,6 +977,8 @@ function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
     .replace(':appId', f.ids.appId)
+    .replace(':deckId', '00000000-0000-7000-8000-000000000000')
+    .replace(':page', '1')
     .replace(':cid', f.ids.cid)
     .replace(':provider', 'apple')
     .replace(':kind', 'weighted_grades')

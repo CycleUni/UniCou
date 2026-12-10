@@ -276,6 +276,13 @@
     "qimport.validation.textHasOptions",
     "qimport.validation.tooManyOptions",
     "qimport.validation.tooManyTags",
-    "qimport.validation.typeInvalid"
+    "qimport.validation.typeInvalid",
+    "slides.validation.titleRequired",
+    "slides.validation.titleTooLong",
+    "slides.validation.rightsRequired",
+    "slides.validation.pageType",
+    "slides.validation.pageTooLarge",
+    "slides.validation.noPages",
+    "slides.validation.tooManyPages"
   ]
 }

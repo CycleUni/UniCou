@@ -78,6 +78,8 @@ export function configDocument(env: Env) {
     terms_version: POLICY.TERMS_VERSION,
     /** SDD §22.44: support mailbox for the teacher FAQ; "" = none given yet. */
     support_email: env.SUPPORT_EMAIL?.trim() ?? '',
+    /** SDD §22.51.3: the slides feature is switched on. */
+    slides_enabled: env.SLIDES_ENABLED === '1',
     policy: PUBLIC_POLICY,
   };
 }

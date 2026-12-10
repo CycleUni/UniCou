@@ -4097,3 +4097,37 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 原生 app link 不做（需要正式網域）；掃描開的是網頁版。
 
 **測試**：App `test/features/attendance/check_in_test.dart`、`console_test.dart`、`test/features/courses/join_course_test.dart`、`test/shared/projector/projector_qr_test.dart`。
+
+#### 22.51.3 投影片提問（PDF 最小版，migration 0130，功能旗標預設關閉）
+
+待辦文件的 P1-11。老師上傳一份 PDF，在 UniCou 全螢幕翻頁，停在哪一頁就按一下在那一頁出題。
+
+**開關**：Worker var `SLIDES_ENABLED`，只有 `"1"` 是開（`wrangler.jsonc` 預設 `"0"`）。關閉時所有投影片路由回 404、`GET /config` 的 `slides_enabled` 為 false、App 不顯示入口；作答、題庫與投影都不受影響。清理排程在關閉時照樣執行。
+
+**轉圖**：在老師的瀏覽器裡用 pdf.js（`pdfjs-dist`，固定版本）把每頁轉成長邊 1600 px 的 WebP（Safari 不能寫 WebP，改 JPEG），超過單頁上限就降品質、再降解析度。**PDF 本身不上傳。** pdf.js 由 `scripts/build-site.sh` 從 `api/node_modules` 複製到同源的 `/pdfjs/`（含 cMap，中文字型不內嵌的 PDF 才畫得出來；不含執行 PDF 腳本的 quickjs），只在上傳時才下載，不進 Flutter bundle。所以只有網頁版能上傳（原生 App 只能投影已上傳的），而且 `flutter run` 的開發伺服器沒有 `/pdfjs/`，要用建好的網站測上傳。
+
+**寫死的上限**（`POLICY.SLIDES_*`）：PDF 20 MB（App 端）、50 頁、單頁圖 1 MB、一份合計 20 MB、每門課 100 MB 且最多 20 份。份數與容量在同一個 INSERT 裡檢查。
+
+**API**（`/courses/{cid}/slides*` 限課程教職員；寫入類另要求課程未封存，刪除除外）：
+
+| 路由 | 內容 |
+|---|---|
+| `GET /courses/{cid}/slides` | `{results:[{id,title,page_count,bytes,ready,created_at}], used_bytes, quota_bytes}` |
+| `POST /courses/{cid}/slides` | `{title, rights_confirmed: true, pages:[{content_type:"image/webp"\|"image/jpeg", size}]}` → 201 `{id}`；滿了回 `slides.errQuota` |
+| `PUT /courses/{cid}/slides/{deckId}/pages/{page}` | 圖片原始 bytes；型別與檔頭須符合宣告、大小不得超過宣告 → 201 `{page, ready}`；全部到齊才能投影 |
+| `GET /courses/{cid}/slides/{deckId}` | `{id,title,page_count,pages:[{page,url}], questions:[{page,activity_id,title,status}], expires_in}` |
+| `GET /slides/pages/{deckId}/{page}?t=` | 5 分鐘簽名網址；帶了登入憑證時必須是簽給同一人 |
+| `POST /courses/{cid}/slides/{deckId}/pages/{page}/questions` | `{type:"single"\|"multi"\|"text"}`，可帶 `Idempotency-Key` → 既有的快速出題（立即開放），回 Activity，並記下頁碼 |
+| `DELETE /courses/{cid}/slides/{deckId}` | 立即刪除圖片與資料列；出過的題目與作答留在題庫 |
+
+**資料**：`slide_decks`、`slide_pages`、`slide_questions`（0130）；圖片在 `UNICOU_R2_FILES` 的 `slides/{course}/{deck}/{page}`。清理排程刪掉超過 24 小時未傳完的與已刪除課程的投影片（每次最多 20 份）。
+
+**不在作答熱路徑上**：沒有新的 Durable Object 方法或廣播；學生端的作答流程完全沒變。
+
+**SEB（§22.45）**：投影片路由只給教職員，學生沒有任何路徑拿得到頁面圖；出題只能建立快速題，碰不到考卷。
+
+**App**：即時分頁上方的「投影片提問」→ `/courses/{cid}/live/slides`（上傳前要勾授權確認、可刪除、顯示用量）→ `…/slides/{deckId}` 全螢幕投影。下方直接列出上一頁、下一頁、出單選題、出複選題、出簡答題；開放中換成已作答人數、停止作答、看結果；停止後可公布答案。方向鍵與簡報筆翻頁。「看結果」疊在投影片上打開，返回時仍是全螢幕（投影平台改為最後一個投影頁關閉才退出）。
+
+**還沒做**：學生端的頁面縮圖與放大（P1-11「要做」第二點的後半）；學期末自動提醒刪除（只在頁面上寫一句）。P1-11 的驗收（轉圖時間、300 人推題 p95、旗標開關的壓測、教師試用）都還沒量。
+
+**測試**：`api/test/routes/slides.test.ts`、授權矩陣；App `test/features/slides/slides_test.dart`（轉圖以假的代替）。轉圖本身只用兩頁的樣本在瀏覽器裡、套正式的 CSP 手動跑過。

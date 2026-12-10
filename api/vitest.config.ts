@@ -28,6 +28,8 @@ export default defineConfig({
           SMOKE_ENABLED: '0',
           // Passkey enforcement has its own test (passkeys.test.ts); other admin tests sign in without one.
           ADMIN_PASSKEY_REQUIRED: '0',
+          // Off in production; on here so the permission matrix sees the routes (slides.test.ts covers "0").
+          SLIDES_ENABLED: '1',
           APPLE_CLIENT_IDS: 'com.cycleuni.unicou,app.unicou.web',
           TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
           TURNSTILE_SECRET: 'test-turnstile-secret',
