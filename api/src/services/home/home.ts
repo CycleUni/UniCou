@@ -11,6 +11,7 @@ import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { openActivities } from '../activities/activities';
+import { withStudentTitles } from '../activities/titles';
 import { latestAcross, unreadAcross } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
@@ -152,10 +153,11 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   // during the extension phase or a make-up the rest of the class no longer sees it here.
   const studentExams = acts.filter((r) => r.kind === 'exam' && !isStaff(role(r.course_id)));
   const myWindows = await myWindowRows(env, studentExams, userId);
+  const masked = new Map((await withStudentTitles(db, studentExams)).map((r) => [r.id, r.title]));
   const shown = acts.flatMap((r) => {
     if (r.kind !== 'exam' || isStaff(role(r.course_id))) return [r];
     const v = studentExamStatus(r, myWindows.get(r.id) ?? null, t);
-    return v === null || v.status !== 'open' ? [] : [{ ...r, ends_at: v.my_ends_at ?? r.ends_at }];
+    return v === null || v.status !== 'open' ? [] : [{ ...r, title: masked.get(r.id) ?? r.title, ends_at: v.my_ends_at ?? r.ends_at }];
   });
 
   const live: HomeLive[] = [

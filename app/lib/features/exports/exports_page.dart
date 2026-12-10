@@ -147,10 +147,11 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
   Future<void> _download(ExportJob job) async {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
+    final save = ref.read(fileSaverProvider);
     setState(() => _downloading.add(job.id));
     try {
       final bytes = await ref.read(exportsRepositoryProvider).download(job.id);
-      await ref.read(fileSaverProvider)(job.saveName, bytes, job.mimeType);
+      await save(job.saveName, bytes, job.mimeType);
       if (mounted) toast.show(l10n.exportDownloaded);
     } on Object catch (e) {
       if (!mounted) return;

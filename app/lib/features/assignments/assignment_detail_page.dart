@@ -159,18 +159,20 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
   }
 
   Future<bool> _act(Future<Object?> Function() f) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final courseId = widget.courseId;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await f();
-      ref.invalidate(assignmentsProvider(widget.courseId));
+      container.invalidate(assignmentsProvider(courseId));
       return true;
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
       // A stale rev: show the server copy.
-      ref.invalidate(assignmentsProvider(widget.courseId));
+      container.invalidate(assignmentsProvider(courseId));
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -416,6 +418,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
 
   Future<void> _submit(String fileId) async {
     if (!mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
     setState(() {
@@ -426,7 +429,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
     try {
       final mine = await ref.read(assignmentsRepositoryProvider).submit(widget.assignment.id, fileId);
       // 作業's count drops by this one.
-      unawaited(ref.read(courseBadgesProvider(widget.assignment.courseId).notifier).refresh());
+      unawaited(container.read(courseBadgesProvider(widget.assignment.courseId).notifier).refresh());
       if (!mounted) return;
       setState(() {
         // A released grade stays (it now belongs to the earlier submission, S-HW-02) until the teacher regrades.

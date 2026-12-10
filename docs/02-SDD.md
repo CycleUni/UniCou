@@ -476,7 +476,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 - `APP_ORIGINS` 為空 → middleware 完全不輸出任何 `Access-Control-*`，`OPTIONS` 一律 404。
 - 請求 `Origin` 與白名單逐字比對（scheme＋host＋port，大小寫正規化後比對；不做後綴或萬用字元比對）。不在白名單 → 不加 CORS 標頭（瀏覽器自然擋下讀取），預檢回 404。
 - 命中時：`Access-Control-Allow-Origin: <該 origin>`（絕不回 `*`）、`Vary: Origin`、cookie 模式另加 `Access-Control-Allow-Credentials: true`。
-- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers: Content-Type, Idempotency-Key, Authorization`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
+- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers` 為 `CORS_ALLOW_HEADERS`（`middleware/cors.ts`）：`Content-Type, Idempotency-Key, Authorization`，加上 `X-Guest-Token`、`X-UniCou-App`、SEB 的五個標頭與 `X-UniCou-Tat`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
 - `Access-Control-Expose-Headers: Retry-After, X-Cache-Version, Idempotent-Replayed`（前端需讀 429 等待時間）。
 - 錯誤回應（含 401、429、5xx）同樣加 CORS 標頭，否則前端只看到 network error。
 - CORS 只決定「瀏覽器能否讀回應」，不是 CSRF 防線；寫入仍由 sameOriginGuard 檢查 Origin（6.2 第 4 點）。
@@ -3643,7 +3643,7 @@ App：
 - **帶走**：說明、對學生可見、歷程開關、節次表、系所、私訊開關；資料夾；所有未刪除的活動（含題目、選項、互評指標、標籤、考卷設定；`draft` 維持 `draft`，其餘為 `ready`）；作業（一律草稿、無截止時間，含附件）；平時成績加權；學習預警規則。
 - **不帶**：任何成員（含助教、共同教師）、分組、作答、成績、出缺席、公告、討論、加入碼（產生新的）、每週上課時間與點名排程、依日期自動建立的資料夾（其中的活動在新課程為未分類）、SEB／Take a Test／瀏覽器檢查設定（回應 `seb_not_copied` 為需重新設定的活動數）。
 - **檔案**：複製成新課程自己的 R2 物件與 `files` 列，刪除舊課程不影響。來源物件遺失者略過並計入 `files_missing`。
-- **不會出現半套課程**：新課程的所有列在單一 D1 batch 寫入。檔案先複製（`pending`、尚無課程），每個請求最多 `COPY_MEDIA_FILES_MAX`（100）個／`COPY_MEDIA_BYTES_MAX`（200 MB），避免超過 Workers 子請求上限；未完成回 **202** `{status: "copying", files_done, files_total}`，用戶端以**相同 key 與 body** 再送一次直到 201。進度存 `course_copies`（保留 `IDEMPOTENCY_TTL`）；中途放棄的檔案由每小時的上傳清理刪除。
+- **不會出現半套課程**：新課程的所有列在單一 D1 batch 寫入。檔案先複製（`pending`、尚無課程），每個請求最多 `COPY_MEDIA_FILES_MAX`（100）個／`COPY_MEDIA_BYTES_MAX`（200 MB），避免超過 Workers 子請求上限；未完成回 **202** `{status: "copying", files_done, files_total}`，用戶端以**相同 key 與 body** 再送一次直到 201。進度存 `course_copies`（保留 `IDEMPOTENCY_TTL`）；中途放棄的檔案由每小時的上傳清理刪除。App 依帳號與課程把未完成的 key 與 body 存在本機，重新整理後顯示為「中斷」並以同一把 key 續傳；完成、被拒或放棄即清掉，超過 24 小時（`IDEMPOTENCY_TTL`）丟棄。
 - **回應**：201（重送已完成的請求為 200）`{status: "done", course, copied: {folders, activities, assignments, files, files_missing}, seb_not_copied}`，`course` 同 `GET /courses/{cid}`（owner 視角）。同一 key 換內容 422 `common.errIdempotencyMismatch`。
 - 順帶修正：`copy-activities` 不再複製快速提問的 `idem_key`（原作者複製自己的快速提問會撞唯一索引）。
 
@@ -3800,7 +3800,7 @@ App：
 #### 22.41.1 迷思概念標籤
 
 - **資料**：`item_options.misconception`（`NULL`＝沒標）。每個選項一個標籤，去前後空白後 1～60 字（`POLICY.MISCONCEPTION_MAX_CHARS`）、不可含控制字元，空字串存 `NULL`。正解選項上的標籤照存（答案鍵之後可能改），統計時忽略。
-- **API**：`POST /courses/{cid}/activities`、`PUT /activities/{aid}` 的 `items[].options[].misconception`（錯誤 `activities.validation.misconceptionTooLong`／`misconceptionInvalid`）。教職員的 `GET /activities/{aid}`、`question-picks` 回傳它。跟著內容凍結規則：作答過的題目不能再改標籤。
+- **API**：`POST /courses/{cid}/activities`、`PUT /activities/{aid}` 的 `items[].options[].misconception`（錯誤 `activities.validation.misconceptionTooLong`／`misconceptionInvalid`）。教職員的 `GET /activities/{aid}`、`question-picks` 回傳它。標籤是分析用的中繼資料，作答過的題目仍可用 `PUT /activities/{aid}/misconceptions` 改（22.48.2）。
 - **只給教職員**：學生與公開遊玩訪客的任何回應都沒有這個欄位（作答中、公布答案後、結束後、WebSocket、考卷）。`toActivityJson` 只在 `staff` 檢視輸出；`CourseLive` 的快照不讀這一欄。匯出只有教職員能做，且匯出內容不含標籤。
 - **複製**：題目複製、跨課程複製、跨課程挑題、整門課複製都帶著。
 - **匯入**：選填欄 `迷思1…`／`misconception1…`（也接受 `選項A迷思`、`Option 1 misconception`），編號對應同編號的選項欄。沒有這些欄的舊檔照常匯入。錯誤（欄位 `misconception`）：`qimport.validation.misconceptionNoOption`（有標籤但該選項空白）、`misconceptionTooLong`、`misconceptionInvalid`。預覽的 `options[]` 多 `misconception`。範本把新欄加在最後。
@@ -4051,3 +4051,24 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **未做**：伺服器端草稿同步與到時自動收卷。要讓「斷網到時限後」也能計分只能走這條，屬新功能，待決定。
 
 **測試**：`app/test/features/outbox/outbox_test.dart`、`app/test/core/realtime/live_controller_test.dart`。
+
+### 22.48 考卷標題與已作答題目的標籤（不需 migration）
+
+#### 22.48.1 考卷標題不得外洩題目
+
+沒填標題的活動會以第一題開頭 50 字命名，而標題出現在題目清單、首頁、即時頁與推播，學生在能讀題之前就看得到。
+
+- **建立**：`POST /courses/{cid}/activities` 的 `kind: exam` 必須帶 `title`（草稿亦然），否則 400 `fields.title = exam.validation.titleRequired`。App 編輯器同步必填。其他種類不變；`PUT` 省略 `title` 仍代表不改。
+- **SEB**：`PUT /activities/{aid}/seb/settings` 要把 SEB 或 Take a Test 設為 `required` 時，若標題仍是自動截取的（任何種類），回 400 `common.errValidation`、`reason: seb.needTitle`。
+- **舊資料**：不改寫。考卷標題等於某一題開頭時（`services/activities/titles.ts` 的 `isAutoTitle`），學生看到的是「考試」：題目清單、活動內容、首頁、即時快照、`activity.opened`（這則事件教職員收到的也是「考試」）、補考推播。教職員的 REST 讀取與快照仍是原標題。老師事後改過題幹、使標題不再吻合的舊考卷認不出來。只遮 `kind: exam`：已經要求 SEB 的其他種類若是自動標題，仍照原樣顯示。替代標題固定為中文「考試」，不隨語系。
+
+**測試**：`api/test/routes/examTitle.test.ts`、App `test/features/exam/exam_builder_test.dart`。
+
+#### 22.48.2 已作答題目的迷思概念標籤
+
+- `PUT /activities/{aid}/misconceptions`（課程教職員；封存課程不可；60/min）：`{rev, options: [{option_id, misconception: string | null}]}`，回傳教職員檢視的活動（`rev` +1）。沒列到的選項不變。
+- 任何狀態都可以（含進行中、已結束、重設後），只有結算中回 `live.errSettling`。`rev` 過期回 `common.errConflict`；`option_id` 不屬於該活動回 404。
+- body 是 strict：題幹、選項文字、正解、配分都沒有欄位可送，只寫 `item_options.misconception`。同時遞增 `stats_rev`，題目健檢立即反映。
+- App：內容鎖定的題目只有標籤欄可打字；按儲存先送標籤，再送標題與章節。重設過的題目（`run_no > 1`）題目欄位一併鎖定，原本儲存會被 `live.errNotEditable` 拒絕。
+
+**測試**：`api/test/routes/misconceptions.test.ts`、授權矩陣；App `test/features/activities/misconception_test.dart`。

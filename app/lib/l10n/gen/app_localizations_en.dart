@@ -1511,6 +1511,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actTitleHint => 'Leave empty to use the start of the question';
 
   @override
+  String get actTitleHintExam => 'Required for exams. Students see it before the exam opens, so keep the questions out of it';
+
+  @override
+  String get sebNeedTitle =>
+      'Give this activity a title first. Its current one is taken from a question, which students can read in the list.';
+
+  @override
   String get actFolder => 'Chapter';
 
   @override
@@ -1521,6 +1528,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get actLockedNotice => 'This question has been played: only title and chapter can change. Duplicate it to edit the content.';
+
+  @override
+  String get actLockedNoticeTags =>
+      'This question has been played, so its content is locked. You can still change the title, chapter and misconception tags. Duplicate it to edit the content.';
 
   @override
   String get actConflictTitle => 'Question changed';
@@ -5940,6 +5951,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_exam_validation_keyExamOnly => 'Only scored exams can have text answer keys';
+
+  @override
+  String get v_exam_validation_titleRequired => 'Enter a title for the exam';
 
   @override
   String get pickTitle => 'Add questions from another course';

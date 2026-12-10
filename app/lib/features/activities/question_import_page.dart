@@ -62,9 +62,11 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
 
   Future<void> _template(String format) => _guard(() async {
     final lang = Localizations.localeOf(context).languageCode == 'en' ? 'en' : 'zh';
+    // Read now: the page may be left while the file is on its way.
+    final save = ref.read(fileSaverProvider);
     final bytes = await _repo.template(widget.courseId, format: format, lang: lang);
     final name = lang == 'en' ? 'question-import-template-en.$format' : 'question-import-template.$format';
-    await ref.read(fileSaverProvider)(name, bytes, format == 'xlsx' ? xlsxMime : 'text/csv');
+    await save(name, bytes, format == 'xlsx' ? xlsxMime : 'text/csv');
   });
 
   Future<void> _pick() => _guard(() async {

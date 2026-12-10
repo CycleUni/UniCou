@@ -46,6 +46,7 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
   }
 
   Future<void> _save(SchoolRef? school) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final toast = UToaster.of(context);
     final saved = AppLocalizations.of(context).schoolSaved;
     setState(() {
@@ -55,7 +56,7 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
     try {
       await ref.read(sessionProvider).updateMe(schoolId: school?.id);
       // Course JSON carries times derived from the owner's school table, and the home page lists today's courses.
-      ref
+      container
         ..invalidate(coursesProvider)
         ..invalidate(archivedCoursesProvider)
         ..invalidate(homeProvider);

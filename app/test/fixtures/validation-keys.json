@@ -256,6 +256,7 @@
     "exam.validation.keyTextOnly",
     "exam.validation.keyTooLong",
     "exam.validation.keyTooManyAnswers",
+    "exam.validation.titleRequired",
     "live.validation.otherNotAllowed",
     "live.validation.otherText",
     "qimport.validation.correctAmbiguous",

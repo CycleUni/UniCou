@@ -25,8 +25,15 @@ import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import { liveStub, unwrap } from '../live/liveClient';
-import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
+import {
+  SINGLE_ITEM_KINDS,
+  type CreateActivityInput,
+  type ItemInput,
+  type MisconceptionsInput,
+  type UpdateActivityInput,
+} from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { studentTitle, UNTITLED, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
 import { makeupDueFor, myWindowRow, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
@@ -300,7 +307,14 @@ export function toActivityJson(
     course_id: r.course_id,
     folder_id: r.folder_id,
     kind: r.kind,
-    title: r.title,
+    title:
+      view === 'student'
+        ? studentTitle(
+            r.kind,
+            r.title,
+            a.items.map((i) => i.prompt),
+          )
+        : r.title,
     status: r.status,
     answer_mode: r.answer_mode,
     ...(extra.myGroup !== undefined ? { my_group: extra.myGroup } : {}),
@@ -597,7 +611,7 @@ export function assertTextKeys(kind: ActivityRow['kind'], items: readonly ItemIn
 
 function defaultTitle(items: readonly ItemInput[]): string {
   const p = items[0]?.prompt.trim() ?? '';
-  return p === '' ? '未命名題目' : p.slice(0, 50);
+  return p === '' ? UNTITLED : p.slice(0, 50);
 }
 
 // ── create (T-QST-01～05) ───────────────────────────────
@@ -723,7 +737,7 @@ export async function listActivities(
           view.userId,
         );
   return toPage(
-    results,
+    view.staff ? results : await withStudentTitles(db, results),
     q.limit,
     (r) => r.created_at,
     (r) => ({
@@ -925,6 +939,53 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     const cur = await getActivityRow(env, id);
     if (cur === null) throw new AppError('common.errNotFound');
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
+    throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
+  }
+  return toActivityJson(await loadActivity(env, id), 'staff');
+}
+
+/**
+ * SDD §22.48.2: misconception tags are notes for the analysis, not part of the paper, so unlike the rest of a question
+ * they can still be written once it has been played. Only `item_options.misconception` changes.
+ */
+export async function setMisconceptions(env: Env, id: string, input: MisconceptionsInput) {
+  const a = await loadActivity(env, id);
+  const r = a.row;
+  if (isSettling(r.status)) throw new AppError('live.errSettling');
+  const own = new Set(a.items.flatMap((i) => i.options.map((o) => o.id)));
+  if (input.options.some((o) => !own.has(o.option_id))) throw new AppError('common.errNotFound');
+  const db = createDb(env.UNICOU_DB);
+  const json = JSON.stringify(input.options.map((o) => ({ id: o.option_id, m: o.misconception })));
+  const unchanged = and(eq(activities.id, id), eq(activities.rev, input.rev), isNull(activities.deletedAt));
+  // One transaction: the tags are written only while `rev` is still the caller's, and then it moves on.
+  const res = await db.batch([
+    db
+      .update(itemOptions)
+      .set({ misconception: sql`(SELECT ${jsonCol('j', 'm')} FROM ${jsonRows(json)} WHERE ${jsonCol('j', 'id')} = ${itemOptions.id})` })
+      .where(
+        and(
+          inList(
+            itemOptions.id,
+            input.options.map((o) => o.option_id),
+          ),
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(activities)
+              .where(unchanged),
+          ),
+        ),
+      ),
+    db
+      .update(activities)
+      .set({ rev: sql`${activities.rev} + 1`, updatedAt: now() })
+      .where(unchanged),
+    // Item analysis is cached per stats_rev and shows the tags.
+    bumpStatsRev(db, r.course_id),
+  ]);
+  if (((res[1] as D1Result | undefined)?.meta.changes ?? 0) === 0) {
+    const cur = await getActivityRow(env, id);
+    if (cur === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
   return toActivityJson(await loadActivity(env, id), 'staff');

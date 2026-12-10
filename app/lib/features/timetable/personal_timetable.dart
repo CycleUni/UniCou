@@ -115,6 +115,8 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
       final ok = await confirm(context, title: l10n.ttPersonalDelete, message: l10n.ttPersonalDeleteConfirm(widget.existing!.title));
       if (!ok || !mounted) return;
     }
+    final container = ProviderScope.containerOf(context, listen: false);
+    final repo = ref.read(personalTimetableRepositoryProvider);
     setState(() {
       _busy = true;
       _error = null;
@@ -132,8 +134,8 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
           if (e.id != id) e else if (!delete) edited,
         if (id == null) edited,
       ];
-      await ref.read(personalTimetableRepositoryProvider).replace(next);
-      ref.invalidate(personalTimetableProvider);
+      await repo.replace(next);
+      container.invalidate(personalTimetableProvider);
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);

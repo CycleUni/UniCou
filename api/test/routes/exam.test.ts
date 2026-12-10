@@ -120,7 +120,10 @@ describe('creating exams (T-EXAM-01/02/04)', () => {
     const fields = async (over: Record<string, unknown>, items: unknown[] = ITEMS) =>
       (
         await (
-          await call('POST', `/courses/${lc.cid}/activities`, { body: { kind: 'exam', items, ...over }, headers: lc.staffHeaders })
+          await call('POST', `/courses/${lc.cid}/activities`, {
+            body: { kind: 'exam', title: 'Quiz', items, ...over },
+            headers: lc.staffHeaders,
+          })
         ).json<{ error: { fields?: Record<string, string> } }>()
       ).error.fields;
     expect(await fields({ anonymous: true })).toMatchObject({ anonymous: 'exam.validation.notAnonymous' });

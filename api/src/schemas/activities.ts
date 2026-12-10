@@ -45,20 +45,20 @@ export const examSettingsInput = z
   .strict();
 export type ExamSettingsInput = z.output<typeof examSettingsInput>;
 
+const misconceptionTag = z
+  .string('activities.validation.misconceptionInvalid')
+  .trim()
+  .max(POLICY.MISCONCEPTION_MAX_CHARS, 'activities.validation.misconceptionTooLong')
+  .refine((t) => !/\p{Cc}/u.test(t), 'activities.validation.misconceptionInvalid')
+  .transform((v) => v || null);
+
 export const optionInput = z.object({
   label: z.string().trim().min(1, 'activities.validation.optionLabelRequired').max(500, 'activities.validation.optionLabelTooLong'),
   is_correct: z.boolean().default(false),
   /** T-QST-10: an `option_media` upload of this course. */
   media_file_id: uuid.nullable().optional(),
   /** SDD §22.41.1: what picking this wrong option suggests the student misunderstood (staff only). Blank = none. */
-  misconception: z
-    .string('activities.validation.misconceptionInvalid')
-    .trim()
-    .max(POLICY.MISCONCEPTION_MAX_CHARS, 'activities.validation.misconceptionTooLong')
-    .refine((t) => !/\p{Cc}/u.test(t), 'activities.validation.misconceptionInvalid')
-    .transform((v) => v || null)
-    .nullable()
-    .optional(),
+  misconception: misconceptionTag.nullable().optional(),
 });
 
 /** Item types that take an image answer `{file_id, note}` (T-QST-08, S-LIVE-07). */
@@ -176,6 +176,9 @@ export const createActivityBody = z
     if (b.kind === 'question' && b.items.length !== 1)
       ctx.addIssue({ code: 'custom', path: ['items'], message: 'activities.validation.questionNeedsOneItem' });
     if (b.peer !== undefined) ctx.addIssue({ code: 'custom', path: ['peer'], message: 'peer.validation.notPeer' });
+    // An exam without a title would be named after its first question, which students could read in lists (titles.ts).
+    if (b.kind === 'exam' && b.title === undefined)
+      ctx.addIssue({ code: 'custom', path: ['title'], message: 'exam.validation.titleRequired' });
     // T-EXAM-01: a scored exam is never anonymous (CHECK in 0003) and is answered individually.
     if (b.kind === 'exam' && b.anonymous) ctx.addIssue({ code: 'custom', path: ['anonymous'], message: 'exam.validation.notAnonymous' });
     if (b.kind === 'exam' && b.answer_mode === 'group')
@@ -217,6 +220,22 @@ export const updateActivityBody = z.object({
   exam: examSettingsInput.optional(),
 });
 export type UpdateActivityInput = z.output<typeof updateActivityBody>;
+
+/**
+ * SDD §22.48.2: PUT /activities/{aid}/misconceptions — the tags of the named options, whatever the activity's state.
+ * Strict: nothing else about a question can be sent here.
+ */
+export const misconceptionsBody = z.strictObject({
+  rev: z.number().int().min(0),
+  options: z
+    .array(
+      z.strictObject({ option_id: uuid, misconception: misconceptionTag.nullable() }, 'activities.validation.misconceptionInvalid'),
+      'activities.validation.misconceptionInvalid',
+    )
+    .min(1, 'activities.validation.misconceptionInvalid')
+    .max(POLICY.ITEMS_PER_ACTIVITY_MAX * POLICY.OPTIONS_MAX, 'activities.validation.misconceptionInvalid'),
+});
+export type MisconceptionsInput = z.output<typeof misconceptionsBody>;
 
 export const listActivitiesQuery = pageQuery.extend({
   folder: uuid.optional(),

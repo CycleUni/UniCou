@@ -27,10 +27,11 @@ class _CreateSampleCourseButtonState extends ConsumerState<CreateSampleCourseBut
   bool _busy = false;
 
   Future<void> _create() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _busy = true);
     try {
       final course = await ref.read(coursesRepositoryProvider).createSample();
-      ref.invalidate(coursesProvider);
+      container.invalidate(coursesProvider);
       if (mounted) context.go(Routes.courseTab(course.id, 'activities'));
     } on Object catch (e) {
       if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));

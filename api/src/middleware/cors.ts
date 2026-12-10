@@ -31,6 +31,8 @@ export const CORS_ALLOW_HEADERS = [
   'X-UniCou-Seb-Page',
   'X-UniCou-Seb-Config-Key',
   'X-UniCou-Seb-Browser-Key',
+  // Windows Take a Test (docs/05-seb-api.md §8): the page's report that the device is locked down.
+  'X-UniCou-Tat',
 ] as const;
 export const CORS_EXPOSE_HEADERS = 'Retry-After, X-Cache-Version, Idempotent-Replayed';
 

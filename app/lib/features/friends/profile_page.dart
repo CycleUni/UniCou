@@ -39,14 +39,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   String get _name => normaliseUsername(widget.username);
 
   Future<void> _act(Future<void> Function() action) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _busy = true);
     try {
       await action();
     } on Object catch (e) {
       if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));
     } finally {
-      ref.invalidate(publicProfileProvider(_name));
-      ref.invalidate(friendsProvider);
+      container.invalidate(publicProfileProvider(_name));
+      container.invalidate(friendsProvider);
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -209,9 +210,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               onPressed: _busy
                   ? null
                   : () async {
+                      final container = ProviderScope.containerOf(context, listen: false);
                       if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(p.displayName))) return;
                       await _act(() => repo.remove(p.userId));
-                      ref.invalidate(friendTimetableProvider(p.userId));
+                      container.invalidate(friendTimetableProvider(p.userId));
                     },
               label: Text(l10n.friendsRemove),
             ),

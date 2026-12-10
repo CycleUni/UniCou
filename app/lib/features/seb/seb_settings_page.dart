@@ -262,7 +262,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       setState(() => _apply(s));
       toast.show(l10n.sebSaved);
     } on Object catch (e) {
-      if (mounted) toast.show(ErrorCodeMapper.describe(context, e));
+      if (mounted) toast.show(_reasonOf(e) == 'seb.needTitle' ? l10n.sebNeedTitle : ErrorCodeMapper.describe(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

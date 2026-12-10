@@ -177,10 +177,11 @@ class _ThreadList extends ConsumerWidget {
     final archived = ref.watch(courseArchivedProvider(courseId));
 
     Future<void> setOpen(bool open) async {
+      final container = ProviderScope.containerOf(context, listen: false);
       final toast = UToaster.of(context);
       try {
         await ref.read(discussionsRepositoryProvider).setMessagesOpen(courseId, open: open);
-        ref.invalidate(messageThreadsProvider(courseId));
+        container.invalidate(messageThreadsProvider(courseId));
       } on Object catch (e) {
         if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
       }
