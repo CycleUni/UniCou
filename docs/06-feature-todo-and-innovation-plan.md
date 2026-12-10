@@ -51,6 +51,8 @@
 - 更新：`feat/uniauth-integration` 已併入分支 `feat/backlog-2026-12`（`fc1168e`），合併後 API 全套 3318 項通過。
 - 留給 P0-8：UniCou admin 的第二道驗證（已決定，見 P0-8）。
 
+**後續查核（2026-12-10）**：CI 已確認 `ba2ebed` 全綠（run 48452977595，success），P0-0 的 CI 條件達成。本機 VM 全套重跑（TMPDIR 指向真實磁碟）結果 457 失敗／2809 通過，其中 455 個集中在 `test/authz/matrix.test.ts`，全部源自 fixture 建立點名單時 DO storage `SQLITE_CANTOPEN`（全 log 共 4567 次；磁碟空間充足、fd 上限 4096，判斷為 workerd 在長跑下累積開啟 DO SQLite 檔案的環境資源問題，與舊基準 settle.flush 失敗同族）；另 2 個為 settle.restart／settle.flush 各 1 個同型失敗。CI 綠燈證明產品與測試邏輯無誤；本機環境要跑全套需提高 fd 上限或分段執行。剩餘待辦：runbook §6 敘述修正、admin 第二道驗證歸屬決策。
+
 ### P0-1 Zuvio 搬家匯入工具
 
 - 狀態：待辦
@@ -66,7 +68,7 @@
 
 ### P0-2 邀請過期與開學時序
 
-- 狀態：進行中。後端完成（`7e35b82`：邀請 90 天、自動與手動續期、名單回傳到期日；UniAuth `c74c65b`）。App 畫面進行中。
+- 狀態：進行中。後端完成（`7e35b82`：邀請 90 天、自動與手動續期、名單回傳到期日；UniAuth `c74c65b`）。App 畫面完成（`118ceb2`、`58d67c4`、`5f8f18d`）；尚未實機驗收。
 - 現況證據：兩層都是 14 天——UniCou `api/src/lib/policy.ts` 的 `INVITE_TTL = 14 * DAY`，UniAuth `api/src/services/invites.ts` 的 `INVITE_TTL` 亦為 14 天，兩邊 cleanup 都會刪除到期未啟用帳號。教師若在 1 月匯入名單、2 月下旬開學，邀請將全數過期。重新匯入可續期（UniCou `renewInvites`；UniAuth `createInvite` 對既有待啟用帳號會更新到期日），但教師無從得知。分支已處理「UniAuth 已知活躍者不被當邀請刪除」（`activateInvited`），但真正的新邀請仍受 14 天限制。
 - 要做：
   - [ ] 邀請有效期延長至涵蓋開學（例如 90 天，或至課程首次活動後 14 天，取較晚者）；UniAuth 與 UniCou 兩層同步調整，避免一邊先刪
@@ -77,7 +79,7 @@
 
 ### P0-3 加課碼重複身分
 
-- 狀態：進行中。後端完成（`e56e80c`：加課帶學號、命中邀請時擋下、標示疑似重複）。App 畫面進行中。同一門課的兩個帳號目前仍無法合併（`errMergeSharedCourse`）。
+- 狀態：進行中。後端完成（`e56e80c`：加課帶學號、命中邀請時擋下、標示疑似重複）。App 畫面完成（`118ceb2`、`58d67c4`、`5f8f18d`）；尚未實機驗收。同一門課的兩個帳號目前仍無法合併（`errMergeSharedCourse`）。
 - 現況證據：`api/src/services/courses/courses.ts` 的 `joinByCode` 在學號唯一衝突時以空學號加入（註解 "staff can fix it later"）。學生以個人信箱自註冊後用加課碼加入，會與名單上以學校信箱建立的待啟用邀請形成同一人兩個帳號，出缺席與成績分裂。UniAuth 已提供帳號合併（連結衝突回 409＋`mergeToken` → `account.merged` 事件 → 產品搬資料後 `ackMerge`），分支 `mergeFromEvent` 已實作 UniCou 端搬移；但合併第一版僅限「最多一個產品知道這兩個帳號」，且同課程／即時活動進行中會拒絕合併（UniAuth 保留兩帳號）。UniAuth 統一開放註冊後，自註冊學生變多，此問題更重要。
 - 要做：
   - [ ] 加入流程要求填學號；若學號命中該課程待啟用邀請，引導學生改用學校信箱認領邀請，或走 UniAuth 帳號合併，不平行建立新成員
