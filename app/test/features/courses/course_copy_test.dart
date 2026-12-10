@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/features/courses/course_copy.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../a11y/accessibility_test.dart' show expectAccessible;
@@ -125,6 +126,67 @@ void main() {
     await tapKey(tester, 'copy-start');
     expect(find.byKey(const ValueKey('copy-done')), findsOneWidget);
     expect(keysOf(api).toSet(), hasLength(2));
+  });
+
+  /// Leaves a copy interrupted: the first request and its three retries all fail.
+  Future<void> interrupt(WidgetTester tester) async {
+    await fill(tester);
+    await tapKey(tester, 'copy-start', settle: false);
+    for (final s in [2, 5, 10]) {
+      await tester.pump(Duration(seconds: s));
+      await pumpFrames(tester);
+    }
+    expect(find.byKey(const ValueKey('copy-interrupted')), findsOneWidget);
+  }
+
+  /// A page reload: everything in memory goes, storage stays.
+  Future<void> reload(WidgetTester tester, FakeApi api) async {
+    await tester.pumpWidget(const SizedBox());
+    await openDialog(tester, api);
+  }
+
+  testWidgets('copy: after a reload the unfinished copy resumes with the same key; once done it is forgotten', (tester) async {
+    var healthy = false;
+    final api = await teacher((o) async => healthy ? json(doneJson(), 200) : FakeResponse.error(503, 'common.errUnavailable'));
+    await openDialog(tester, api);
+    await interrupt(tester);
+
+    healthy = true;
+    await reload(tester, api);
+    expect(find.byKey(const ValueKey('copy-interrupted')), findsOneWidget);
+    await tapKey(tester, 'copy-resume');
+    expect(find.byKey(const ValueKey('copy-done')), findsOneWidget);
+    expect(keysOf(api).toSet(), hasLength(1));
+    expect(api.calls('POST', '/courses/c1/copy').map(bodyOf).map((b) => '$b').toSet(), hasLength(1));
+
+    await reload(tester, api);
+    expect(find.byKey(const ValueKey('copy-start')), findsOneWidget);
+    await tapKey(tester, 'copy-start');
+    expect(keysOf(api).toSet(), hasLength(2));
+  });
+
+  testWidgets('copy: a copy given up stays given up after a reload', (tester) async {
+    var healthy = false;
+    final api = await teacher((o) async => healthy ? json(doneJson(), 201) : FakeResponse.error(503, 'common.errUnavailable'));
+    await openDialog(tester, api);
+    await interrupt(tester);
+    await tapKey(tester, 'copy-abandon');
+
+    healthy = true;
+    await reload(tester, api);
+    await tapKey(tester, 'copy-start');
+    expect(keysOf(api).toSet(), hasLength(2));
+  });
+
+  test('a stored copy older than the server keeps its key is dropped', () async {
+    const store = CourseCopyStore();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    CourseCopyJob job(Duration age) => CourseCopyJob(key: 'k', title: 't', semester: '', startedAt: now - age.inMilliseconds);
+    await store.save('u1', 'c1', job(const Duration(hours: 23)));
+    expect((await store.load('u1', 'c1'))?.key, 'k');
+    expect(await store.load('u2', 'c1'), isNull);
+    await store.save('u1', 'c1', job(courseCopyKeyLife));
+    expect(await store.load('u1', 'c1'), isNull);
   });
 
   testWidgets('copy: offered on an archived course', (tester) async {

@@ -3643,7 +3643,7 @@ App：
 - **帶走**：說明、對學生可見、歷程開關、節次表、系所、私訊開關；資料夾；所有未刪除的活動（含題目、選項、互評指標、標籤、考卷設定；`draft` 維持 `draft`，其餘為 `ready`）；作業（一律草稿、無截止時間，含附件）；平時成績加權；學習預警規則。
 - **不帶**：任何成員（含助教、共同教師）、分組、作答、成績、出缺席、公告、討論、加入碼（產生新的）、每週上課時間與點名排程、依日期自動建立的資料夾（其中的活動在新課程為未分類）、SEB／Take a Test／瀏覽器檢查設定（回應 `seb_not_copied` 為需重新設定的活動數）。
 - **檔案**：複製成新課程自己的 R2 物件與 `files` 列，刪除舊課程不影響。來源物件遺失者略過並計入 `files_missing`。
-- **不會出現半套課程**：新課程的所有列在單一 D1 batch 寫入。檔案先複製（`pending`、尚無課程），每個請求最多 `COPY_MEDIA_FILES_MAX`（100）個／`COPY_MEDIA_BYTES_MAX`（200 MB），避免超過 Workers 子請求上限；未完成回 **202** `{status: "copying", files_done, files_total}`，用戶端以**相同 key 與 body** 再送一次直到 201。進度存 `course_copies`（保留 `IDEMPOTENCY_TTL`）；中途放棄的檔案由每小時的上傳清理刪除。
+- **不會出現半套課程**：新課程的所有列在單一 D1 batch 寫入。檔案先複製（`pending`、尚無課程），每個請求最多 `COPY_MEDIA_FILES_MAX`（100）個／`COPY_MEDIA_BYTES_MAX`（200 MB），避免超過 Workers 子請求上限；未完成回 **202** `{status: "copying", files_done, files_total}`，用戶端以**相同 key 與 body** 再送一次直到 201。進度存 `course_copies`（保留 `IDEMPOTENCY_TTL`）；中途放棄的檔案由每小時的上傳清理刪除。App 依帳號與課程把未完成的 key 與 body 存在本機，重新整理後顯示為「中斷」並以同一把 key 續傳；完成、被拒或放棄即清掉，超過 24 小時（`IDEMPOTENCY_TTL`）丟棄。
 - **回應**：201（重送已完成的請求為 200）`{status: "done", course, copied: {folders, activities, assignments, files, files_missing}, seb_not_copied}`，`course` 同 `GET /courses/{cid}`（owner 視角）。同一 key 換內容 422 `common.errIdempotencyMismatch`。
 - 順帶修正：`copy-activities` 不再複製快速提問的 `idem_key`（原作者複製自己的快速提問會撞唯一索引）。
 
