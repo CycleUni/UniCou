@@ -27,6 +27,7 @@ void main() {
   testWidgets('reviews a due question, shows the answer and the next date, and turns the reminder on', (tester) async {
     final sent = <Map<String, dynamic>>[];
     var reminder = {'enabled': false, 'hour': 19};
+    final deleted = <String>[];
     final api = await signedInApi({
       'GET /me/review/queue': (o) async => json({
         'due_count': sent.isEmpty ? 1 : 0,
@@ -50,6 +51,16 @@ void main() {
         });
       },
       'GET /me/study-reminder': (o) async => json(reminder),
+      'GET /me/study-plan': (o) async => json({
+        'events': [
+          {'id': 'e1', 'kind': 'exam', 'title': '普物期中', 'course_title': null, 'at': 4000000000000, 'days_left': 7},
+        ],
+        'sessions': <Object>[],
+      }),
+      'DELETE /me/study-exams/e1': (o) async {
+        deleted.add('e1');
+        return const FakeResponse(204);
+      },
       'PUT /me/study-reminder': (o) async {
         reminder = {...reminder, ...bodyOf(o).cast<String, Object>()};
         return json(reminder);
@@ -70,6 +81,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('study-start')), findsNothing);
 
+    expect(find.text('普物期中 · 還有 7 天'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('study-remove-e1')));
+    await tester.tap(find.byKey(const ValueKey('study-remove-e1')));
+    await tester.pumpAndSettle();
+    expect(deleted, ['e1']);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('study-reminder')));
     await tester.tap(find.byKey(const ValueKey('study-reminder')));
     await tester.pumpAndSettle();
     expect(reminder['enabled'], true);

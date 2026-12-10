@@ -8200,6 +8200,47 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_review_validation_enabled => '提醒開關設定不正確';
+
+  @override
+  String get studyCountdown => '考試倒數';
+
+  @override
+  String get studyCountdownEmpty => '新增考試日期，就會幫你排考前兩週的複習時段。作業截止日會自動列出。';
+
+  @override
+  String get studyToday => '就是今天';
+
+  @override
+  String studyDaysLeft(int days) {
+    return '還有 $days 天';
+  }
+
+  @override
+  String get studySessions => '建議複習時段（避開你的課表）';
+
+  @override
+  String get studyAddExam => '新增考試日期';
+
+  @override
+  String get studyRemoveExam => '刪除這個考試日期';
+
+  @override
+  String get studyExamName => '考試名稱';
+
+  @override
+  String get studyExamDate => '選擇日期';
+
+  @override
+  String get studyAddToCalendar => '加入行事曆（.ics）';
+
+  @override
+  String get err_review_errTooManyExams => '考試日期太多了，請先刪掉一些';
+
+  @override
+  String get v_review_validation_examTitle => '請輸入考試名稱（100 字以內）';
+
+  @override
+  String get v_review_validation_examAt => '考試時間不正確';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

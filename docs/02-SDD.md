@@ -4180,3 +4180,22 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 3. 標籤含「單字、詞彙、生字、片語、字彙、vocab、spelling」的是單字類：永遠自成一族，同一組集中練習。
 
 **限制**：相似度只看標籤文字，看不出「用詞不同但容易混淆」的概念。規格要求的「交錯組對集中組、延遲 ≥7 天」對照量測**沒有做**（沒有分組，也沒有記錄每次複習的歷史）。測試：`api/test/services/reviewSchedule.test.ts`、`review.test.ts`。
+
+#### 22.52.3 考試倒數與衝刺排程（P1-22；migration 0132）
+
+**倒數哪些日期**（60 天內，只有學生本來就看得到的）：自己在 App 寫下的考試日期（`study_exams`，只有本人看得到）、自己的補考時段、所屬課程已發布作業的截止時間。**老師排程但尚未開放的考試不列入**：學生目前看不到它，倒數不能成為洩漏管道。只有標題與時間，沒有題目。
+
+**時段規則**（`services/learning/plan.ts`，台灣時間）：考試與補考在 14、10、7、5、3、2、1 天前各排一小時；作業在 2、1 天前。時段優先用學生選的提醒時間，撞到課表（課程上課時間與自訂課表）就往同一天後面找（最晚 21:00 開始），再往前找（最早 08:00），整天都滿就跳過。一天最多一個時段，兩個日期同一天時給比較近的那個。
+
+| 路由 | 回應 |
+|---|---|
+| `GET /me/study-plan` | `{events: [{id, kind: exam\|makeup\|assignment, title, course_title, at, days_left}], sessions: [{start_at, end_at, event_id, title}]}` |
+| `GET /me/study-plan.ics` | 尚未過去的時段與各日期的 `text/calendar` 檔（一次性匯入；不加進訂閱連結） |
+| `POST /me/study-exams {title, exam_at}` | 201 `{id, title, exam_at}`；未來的日期最多 50 個（`review.errTooManyExams`） |
+| `DELETE /me/study-exams/{id}` | 204；不是自己的 404 |
+
+**提醒**：沿用 §22.52.1 的同一則每日提醒（同一個開關、同一個時間、每天最多一則）。當天有考試或補考的複習時段時，即使沒有到期題目也會發，內容帶「「名稱」還有 N 天」。
+
+**App**：`/study` 的「考試倒數」（新增／刪除日期、建議時段、下載 .ics）；首頁卡片顯示最近一場考試的倒數（作業已在首頁待辦，不重複）。規格的「7 日留存與開啟率基線」沒有量測。
+
+**測試**：`api/test/routes/studyPlan.test.ts`、`test/features/study/study_page_test.dart`。

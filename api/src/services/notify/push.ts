@@ -62,6 +62,8 @@ export const deliverMessage = z.object({
   ref_title: z.string(),
   /** `alert`: students newly alerted in the course. `study`: questions due for review. */
   count: z.number().int().min(0).optional(),
+  /** `study` only: days until the exam named in `ref_title`, when one is being prepared for. */
+  days_left: z.number().int().min(0).optional(),
   /** `teacher_application` only: the review result. */
   status: z.enum(['approved', 'rejected']).optional(),
 });
@@ -127,9 +129,12 @@ const TEACHER_APPLICATION_TEXT = {
 
 function studyText(m: DeliverMessage): string {
   const n = m.count ?? 0;
-  return m.locale === 'en'
-    ? `${PREFIX.study.en}${n} question${n === 1 ? '' : 's'} to go over again`
-    : `${PREFIX.study['zh-TW']}有 ${n} 題錯題到期了`;
+  const en = m.locale === 'en';
+  const parts: string[] = [];
+  if (m.days_left !== undefined)
+    parts.push(en ? `“${m.ref_title}” in ${m.days_left} day${m.days_left === 1 ? '' : 's'}` : `「${m.ref_title}」還有 ${m.days_left} 天`);
+  if (n > 0) parts.push(en ? `${n} question${n === 1 ? '' : 's'} to go over again` : `有 ${n} 題錯題到期了`);
+  return `${PREFIX.study[m.locale]}${parts.join(en ? '; ' : '，')}`;
 }
 
 function bodyText(m: DeliverMessage): string {

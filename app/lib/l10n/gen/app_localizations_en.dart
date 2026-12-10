@@ -8394,4 +8394,47 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_review_validation_enabled => 'Invalid reminder switch';
+
+  @override
+  String get studyCountdown => 'Exam countdown';
+
+  @override
+  String get studyCountdownEmpty =>
+      'Add an exam date to get review sessions over the two weeks before it. Assignment due dates are listed automatically.';
+
+  @override
+  String get studyToday => 'today';
+
+  @override
+  String studyDaysLeft(int days) {
+    String _temp0 = intl.Intl.pluralLogic(days, locale: localeName, other: 'in $days days', one: 'in 1 day');
+    return '$_temp0';
+  }
+
+  @override
+  String get studySessions => 'Suggested review sessions (around your classes)';
+
+  @override
+  String get studyAddExam => 'Add an exam date';
+
+  @override
+  String get studyRemoveExam => 'Remove this exam date';
+
+  @override
+  String get studyExamName => 'Exam name';
+
+  @override
+  String get studyExamDate => 'Choose a date';
+
+  @override
+  String get studyAddToCalendar => 'Add to calendar (.ics)';
+
+  @override
+  String get err_review_errTooManyExams => 'Too many exam dates: remove some first';
+
+  @override
+  String get v_review_validation_examTitle => 'Enter an exam name (up to 100 characters)';
+
+  @override
+  String get v_review_validation_examAt => 'Invalid exam time';
 }

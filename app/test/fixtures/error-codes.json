@@ -698,6 +698,10 @@
       "status": 409
     },
     {
+      "code": "review.errTooManyExams",
+      "status": 409
+    },
+    {
       "code": "roster.errCannotRemoveStaff",
       "status": 409
     },

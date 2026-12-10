@@ -42,7 +42,7 @@ import {
   userIdentities,
   users,
 } from '../../db';
-import { reviewStates, studyReminders } from '../../db/review';
+import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -349,6 +349,7 @@ export async function mergeData(
     // Review dates are derived from the answers, which move; the other account's progress and reminder hour go.
     db.delete(reviewStates).where(eq(reviewStates.userId, other)),
     db.delete(studyReminders).where(eq(studyReminders.userId, other)),
+    db.update(studyExams).set({ userId: me }).where(eq(studyExams.userId, other)),
     db.delete(friendships).where(pairsOf(other)),
     ...moved.map((r) => {
       const [lo, hi] = me < r.friend ? [me, r.friend] : [r.friend, me];

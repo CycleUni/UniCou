@@ -286,6 +286,8 @@
     "qimport.validation.typeInvalid",
     "review.validation.options",
     "review.validation.hour",
-    "review.validation.enabled"
+    "review.validation.enabled",
+    "review.validation.examTitle",
+    "review.validation.examAt"
   ]
 }

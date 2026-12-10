@@ -437,6 +437,11 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me/study-reminder', expect: authed },
   { method: 'PUT', path: '/api/v1/me/study-reminder', expect: authed, body: () => ({ hour: 8 }) },
   { method: 'GET', path: '/api/v1/courses/:cid/review-hotspots', expect: staff },
+  { method: 'GET', path: '/api/v1/me/study-plan', expect: authed },
+  { method: 'GET', path: '/api/v1/me/study-plan.ics', expect: authed },
+  { method: 'POST', path: '/api/v1/me/study-exams', expect: authed, body: () => ({ title: 'Midterm', exam_at: 4_000_000_000_000 }) },
+  // Only the owner of the date can delete it; an unknown id is 404 for everybody.
+  { method: 'DELETE', path: '/api/v1/me/study-exams/:iid', expect: { ...all(404), anon: 401 } },
   // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
   {
     method: 'POST',

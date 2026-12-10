@@ -233,6 +233,10 @@ export const POLICY = {
   REVIEW_HOTSPOTS_MAX: 20,
   /** The daily study reminder (Asia/Taipei hour) until the student picks another. */
   STUDY_REMINDER_DEFAULT_HOUR: 19,
+  /** Exam countdown (P1-22): how far ahead dates are listed, and how many a student may write down. */
+  STUDY_HORIZON: 60 * DAY,
+  STUDY_EXAMS_MAX: 50,
+  STUDY_EXAM_TITLE_MAX_CHARS: 100,
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,

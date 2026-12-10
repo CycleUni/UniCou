@@ -1,4 +1,4 @@
-/** Drizzle tables of migration 0131_study_review.sql (SDD §22.52), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of migrations 0131_study_review.sql and 0132_study_exams.sql (SDD §22.52), kept out of schema.ts like the other independent modules. */
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 export const reviewStates = sqliteTable(
@@ -23,4 +23,16 @@ export const studyReminders = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
   },
   (t) => [index('ix_study_reminders_hour').on(t.hour)],
+);
+
+export const studyExams = sqliteTable(
+  'study_exams',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    title: text('title').notNull(),
+    examAt: integer('exam_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('ix_study_exams_user').on(t.userId, t.examAt)],
 );

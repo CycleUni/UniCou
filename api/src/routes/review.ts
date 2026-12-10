@@ -4,6 +4,8 @@
  *  - GET  /me/review/book           every question in the book, with the original answer and the key
  *  - POST /me/review/items/{iid}    answer one due question → feedback and the next date
  *  - GET/PUT /me/study-reminder     the one daily reminder: on/off and the hour
+ *  - GET  /me/study-plan(.ics)      exam countdown and suggested review sessions (§22.52.3)
+ *  - POST/DELETE /me/study-exams    the student's own exam dates
  *  - GET  /courses/{cid}/review-hotspots   staff: the questions the class missed most
  */
 import { Hono } from 'hono';
@@ -11,11 +13,12 @@ import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
-import { validate } from '../middleware/validate';
+import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
-import { reminderBody, reviewAnswerBody, reviewQuery } from '../schemas/review';
+import { reminderBody, reviewAnswerBody, reviewQuery, studyExamBody } from '../schemas/review';
 import { readReminder, saveReminder } from '../services/learning/reminders';
 import { answerReview, courseHotspots, reviewBook, reviewQueue } from '../services/learning/review';
+import { addStudyExam, deleteStudyExam, studyPlan, studyPlanCalendar } from '../services/learning/studyPlan';
 
 export const meReviewRoutes = new Hono<AppEnv>()
   .get('/review/queue', requireAuth(), validate('query', reviewQuery), async (c) => {
@@ -33,6 +36,30 @@ export const meReviewRoutes = new Hono<AppEnv>()
     validate('param', params.iid),
     validate('json', reviewAnswerBody),
     async (c) => c.json(await answerReview(c.env, getAuth(c).userId, c.req.valid('param').iid, c.req.valid('json').options)),
+  )
+  .get('/study-plan', requireAuth(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await studyPlan(c.env, getAuth(c).userId));
+  })
+  .get('/study-plan.ics', requireAuth(), platformRateLimit('study-plan-ics', '30/min'), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    c.header('Content-Type', 'text/calendar; charset=utf-8');
+    c.header('Content-Disposition', 'attachment; filename="unicou-study-plan.ics"');
+    return c.body(await studyPlanCalendar(c.env, getAuth(c).userId));
+  })
+  .post('/study-exams', requireAuth(), platformRateLimit('study-exams', '30/min'), validate('json', studyExamBody), async (c) =>
+    c.json(await addStudyExam(c.env, getAuth(c).userId, c.req.valid('json')), 201),
+  )
+  .delete(
+    '/study-exams/:iid',
+    requireAuth(),
+    platformRateLimit('study-exams', '30/min'),
+    validate('param', params.iid),
+    noBody(),
+    async (c) => {
+      await deleteStudyExam(c.env, getAuth(c).userId, c.req.valid('param').iid);
+      return c.body(null, 204);
+    },
   )
   .get('/study-reminder', requireAuth(), async (c) => {
     c.header('Cache-Control', 'private, no-store');

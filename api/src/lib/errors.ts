@@ -213,6 +213,7 @@ export const ERROR_CODES = {
   'learning.errTransferNotReady': 409,
   /** SDD §22.52: the question is not up for review yet (or was just answered). */
   'review.errNotDue': 409,
+  'review.errTooManyExams': 409,
   'live.errInvalidAnswer': 400,
   'live.errExtendBeyondCap': 422,
   'live.errNotRevealed': 403,

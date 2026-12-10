@@ -2521,5 +2521,18 @@
   "err_review_errNotDue": "This question is not due for review yet",
   "v_review_validation_options": "Choose an answer",
   "v_review_validation_hour": "Invalid reminder time",
-  "v_review_validation_enabled": "Invalid reminder switch"
+  "v_review_validation_enabled": "Invalid reminder switch",
+  "studyCountdown": "Exam countdown",
+  "studyCountdownEmpty": "Add an exam date to get review sessions over the two weeks before it. Assignment due dates are listed automatically.",
+  "studyToday": "today",
+  "studyDaysLeft": "{days, plural, =1{in 1 day} other{in {days} days}}",
+  "studySessions": "Suggested review sessions (around your classes)",
+  "studyAddExam": "Add an exam date",
+  "studyRemoveExam": "Remove this exam date",
+  "studyExamName": "Exam name",
+  "studyExamDate": "Choose a date",
+  "studyAddToCalendar": "Add to calendar (.ics)",
+  "err_review_errTooManyExams": "Too many exam dates: remove some first",
+  "v_review_validation_examTitle": "Enter an exam name (up to 100 characters)",
+  "v_review_validation_examAt": "Invalid exam time"
 }

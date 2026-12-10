@@ -15097,6 +15097,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'提醒開關設定不正確'**
   String get v_review_validation_enabled;
+
+  /// No description provided for @studyCountdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試倒數'**
+  String get studyCountdown;
+
+  /// No description provided for @studyCountdownEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增考試日期，就會幫你排考前兩週的複習時段。作業截止日會自動列出。'**
+  String get studyCountdownEmpty;
+
+  /// No description provided for @studyToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'就是今天'**
+  String get studyToday;
+
+  /// No description provided for @studyDaysLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {days} 天'**
+  String studyDaysLeft(int days);
+
+  /// No description provided for @studySessions.
+  ///
+  /// In zh, this message translates to:
+  /// **'建議複習時段（避開你的課表）'**
+  String get studySessions;
+
+  /// No description provided for @studyAddExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增考試日期'**
+  String get studyAddExam;
+
+  /// No description provided for @studyRemoveExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除這個考試日期'**
+  String get studyRemoveExam;
+
+  /// No description provided for @studyExamName.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試名稱'**
+  String get studyExamName;
+
+  /// No description provided for @studyExamDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇日期'**
+  String get studyExamDate;
+
+  /// No description provided for @studyAddToCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入行事曆（.ics）'**
+  String get studyAddToCalendar;
+
+  /// No description provided for @err_review_errTooManyExams.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試日期太多了，請先刪掉一些'**
+  String get err_review_errTooManyExams;
+
+  /// No description provided for @v_review_validation_examTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入考試名稱（100 字以內）'**
+  String get v_review_validation_examTitle;
+
+  /// No description provided for @v_review_validation_examAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試時間不正確'**
+  String get v_review_validation_examAt;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

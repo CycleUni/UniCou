@@ -4272,5 +4272,19 @@
   "err_review_errNotDue": "這題還沒到複習時間",
   "v_review_validation_options": "請選擇答案",
   "v_review_validation_hour": "提醒時間不正確",
-  "v_review_validation_enabled": "提醒開關設定不正確"
+  "v_review_validation_enabled": "提醒開關設定不正確",
+  "studyCountdown": "考試倒數",
+  "studyCountdownEmpty": "新增考試日期，就會幫你排考前兩週的複習時段。作業截止日會自動列出。",
+  "studyToday": "就是今天",
+  "studyDaysLeft": "還有 {days} 天",
+  "@studyDaysLeft": {"placeholders": {"days": {"type": "int"}}},
+  "studySessions": "建議複習時段（避開你的課表）",
+  "studyAddExam": "新增考試日期",
+  "studyRemoveExam": "刪除這個考試日期",
+  "studyExamName": "考試名稱",
+  "studyExamDate": "選擇日期",
+  "studyAddToCalendar": "加入行事曆（.ics）",
+  "err_review_errTooManyExams": "考試日期太多了，請先刪掉一些",
+  "v_review_validation_examTitle": "請輸入考試名稱（100 字以內）",
+  "v_review_validation_examAt": "考試時間不正確"
 }

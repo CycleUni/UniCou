@@ -7,9 +7,10 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import 'review_session.dart';
+import 'study_plan.dart';
 import 'study_repository.dart';
 
-/// `/study`: what is due for review, the review book and the daily reminder (SDD §22.52).
+/// `/study`: what is due for review, the exam countdown, the daily reminder and the review book (SDD §22.52).
 class StudyPage extends ConsumerStatefulWidget {
   const StudyPage({super.key});
 
@@ -46,6 +47,8 @@ class _StudyPageState extends ConsumerState<StudyPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _Due(onStart: (items) => setState(() => _session = items)),
+                        const SizedBox(height: 24),
+                        const StudyPlanSection(),
                         const SizedBox(height: 24),
                         const _Reminder(),
                         const SizedBox(height: 24),
@@ -104,6 +107,8 @@ class _Reminder extends ConsumerWidget {
       try {
         await ref.read(studyRepositoryProvider).setReminder(enabled: enabled, hour: hour);
         ref.invalidate(studyReminderProvider);
+        // The suggested sessions follow the chosen hour.
+        ref.invalidate(studyPlanProvider);
       } on Object catch (e) {
         if (context.mounted) toast.show(errorText(context, e));
       }

@@ -1,7 +1,8 @@
 /**
  * Hourly: the daily study reminder of the students whose chosen hour this is (SDD §22.52). One push a day at most:
  * the day is claimed on the row before the message is queued, and the queue dedupes on the same day. Nothing to review
- * today → no push. Counts only in the message, never a question.
+ * today and no study session planned → no push. A count, and the name of the exam being counted down to; never a
+ * question.
  */
 import { and, eq, exists, isNull, ne, or, sql } from 'drizzle-orm';
 import { createDb, deviceTokens, users } from '../db';
@@ -12,6 +13,7 @@ import { log } from '../lib/log';
 import { now } from '../lib/time';
 import { parseNotifyPrefs } from '../services/accounts/users';
 import { dueCount } from '../services/learning/review';
+import { examToday } from '../services/learning/studyPlan';
 import { enqueueDeliveries } from '../services/notify/push';
 
 const TAIPEI_OFFSET = 8 * 3_600_000;
@@ -44,8 +46,8 @@ export async function studyRemindersJob(env: Env): Promise<{ candidates: number;
   const report = { candidates: wanted.length, sent: 0, failed: 0 };
   await forEachLimit(wanted, 4, async (u) => {
     try {
-      const due = await dueCount(env, u.id);
-      if (due === 0) return;
+      const [due, exam] = await Promise.all([dueCount(env, u.id), examToday(env, u.id)]);
+      if (due === 0 && exam === null) return;
       const claimed = await db
         .update(studyReminders)
         .set({ lastSentDay: day })
@@ -60,8 +62,9 @@ export async function studyRemindersJob(env: Env): Promise<{ candidates: number;
           ref_id: day,
           locale: u.locale === 'en' ? 'en' : 'zh-TW',
           course_title: 'UniCou',
-          ref_title: '',
+          ref_title: exam?.title ?? '',
           count: due,
+          ...(exam !== null ? { days_left: exam.days_left } : {}),
         },
       ]);
       if (queued) report.sent++;
