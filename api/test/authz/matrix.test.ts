@@ -211,6 +211,14 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/archive', expect: ownerOnly },
   { method: 'POST', path: '/api/v1/courses/:cid/unarchive', expect: ownerOnly },
   { method: 'POST', path: '/api/v1/courses/:cid/leave', expect: courseStudentOnly },
+  // whole-course copy (SDD §22.34): primary teacher only.
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/copy',
+    expect: ownerOnly,
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+    body: () => ({ title: 'Copy' }),
+  },
   {
     method: 'POST',
     path: '/api/v1/courses/:cid/copy-activities',

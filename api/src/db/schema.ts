@@ -1136,6 +1136,23 @@ export const questionImportKeys = sqliteTable(
   (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_question_import_keys_created').on(t.createdAt)],
 );
 
+/** Whole-course copy jobs keyed by Idempotency-Key (migration 0114, SDD §22.34); resultJson NULL = still copying files. */
+export const courseCopies = sqliteTable(
+  'course_copies',
+  {
+    actorId: text('actor_id').notNull(),
+    idemKey: text('idem_key').notNull(),
+    sourceCourseId: text('source_course_id').notNull(),
+    bodyHash: text('body_hash').notNull(),
+    newCourseId: text('new_course_id').notNull(),
+    /** Source file id → copied file id (null = the source object is gone). */
+    filesJson: text('files_json').notNull().default('{}'),
+    resultJson: text('result_json'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_course_copies_created').on(t.createdAt)],
+);
+
 export const calendarFeeds = sqliteTable(
   'calendar_feeds',
   {
@@ -1193,6 +1210,7 @@ export const allTables = {
   examMonitorEvents,
   deviceTokens,
   calendarFeeds,
+  courseCopies,
   userConsents,
   teacherApplications,
 };

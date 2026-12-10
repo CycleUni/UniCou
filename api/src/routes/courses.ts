@@ -10,6 +10,7 @@ import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import {
   copyActivitiesBody,
+  copyCourseBody,
   createCourseBody,
   createFolderBody,
   joinBody,
@@ -22,6 +23,8 @@ import {
 } from '../schemas/courses';
 import { courseBadges, markDiscussionsSeen } from '../services/courses/badges';
 import { copyActivities } from '../services/courses/copy';
+import { copyCourse } from '../services/courses/copyCourse';
+import { requireIdempotencyKey } from '../middleware/idempotency';
 import { pickQuestions, questionSources } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
 import {
@@ -186,6 +189,34 @@ export const courseRoutes = new Hono<AppEnv>()
     async (c) => {
       const course = getCourse(c);
       return c.json(await setCourseArchived(c.env, course.courseId, course.role, false, getAuth(c).userId, requestMeta(c)));
+    },
+  )
+
+  // SDD §22.34: copy the course's teaching content into a new course. Primary teacher only; an archived source is fine.
+  // 202 while files are still being copied: send the same request with the same Idempotency-Key again.
+  .post(
+    '/:cid/copy',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    async (c, next) => {
+      if (!getCourse(c).primary) throw new AppError('courses.errPrimaryOnly');
+      await next();
+    },
+    requireGlobalRole('teacher'),
+    platformRateLimit('course-copy', '60/min'),
+    requireIdempotencyKey(),
+    validate('json', copyCourseBody),
+    async (c) => {
+      const r = await copyCourse(
+        c.env,
+        getCourse(c).courseId,
+        getAuth(c).userId,
+        c.get('idemKey') ?? '',
+        c.req.valid('json'),
+        requestMeta(c),
+      );
+      return c.json(r.body, r.status);
     },
   )
 

@@ -44,6 +44,9 @@ export const updateFolderBody = z
   .object({ name: folderName.optional(), sort: z.number().int().min(0).max(1_000_000).optional() })
   .refine((b) => b.name !== undefined || b.sort !== undefined, { error: 'common.validation.nothingToUpdate' });
 
+/** POST /courses/{cid}/copy (SDD §22.34): the new course. An omitted description is taken from the source. */
+export const copyCourseBody = z.strictObject({ title, semester: semester.optional(), description: description.optional() });
+
 /** T-CRS-07: copy activities from another course the caller is staff of (or the same course). */
 /** T-CRS-07 (SDD §22.31): activities per copy (was 50 before pictures were copied along). */
 export const COPY_ACTIVITIES_MAX = POLICY.COPY_ACTIVITIES_MAX;

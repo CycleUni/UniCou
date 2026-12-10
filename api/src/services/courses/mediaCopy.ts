@@ -51,6 +51,56 @@ export interface MediaCopy {
   commit: (db: Database) => ReturnType<typeof commitStmt> | null;
 }
 
+/** The source course's committed files among `ids` that belong to a copyable purpose. */
+export async function usableFiles(db: Database, sourceCid: string, ids: readonly string[], purposes: readonly string[]) {
+  const rows = await db
+    .select({ id: files.id, purpose: files.purpose, r2_key: files.r2Key, content_type: files.contentType, size_bytes: files.sizeBytes })
+    .from(files)
+    .where(and(inList(files.id, ids), eq(files.courseId, sourceCid), eq(files.status, 'committed')));
+  return rows.filter((r) => purposes.includes(r.purpose));
+}
+
+export type SourceFile = Awaited<ReturnType<typeof usableFiles>>[number];
+
+/**
+ * Copies R2 objects into new `pending` files rows owned by the actor. `keyCid` names the R2 prefix; `rowCid` is the rows'
+ * course (null while that course does not exist yet — whoever commits the rows sets it). `onCopied` is called for each
+ * object that arrived, with the new id; null = the source object is gone (the caller drops the reference).
+ */
+export async function copyFileObjects(
+  env: Env,
+  f: { sources: readonly SourceFile[]; keyCid: string; rowCid: string | null; actorId: string; t: number },
+  onCopied: (sourceId: string, newId: string | null) => void,
+): Promise<void> {
+  if (f.sources.length === 0) return;
+  const db = createDb(env.UNICOU_DB);
+  const planned = f.sources.map((r) => {
+    const id = uuidv7();
+    return { src: r, id, key: `c/${f.keyCid}/${r.purpose}/${id}` };
+  });
+  // One statement whatever the number (json_each; D1 caps bound parameters). Columns in table order: id,
+  // owner_id, course_id, purpose, r2_key, content_type, size_bytes, original_name, status, created_at, committed_at.
+  const json = JSON.stringify(planned.map((p) => ({ id: p.id, src: p.src.id, key: p.key })));
+  await db.insert(files).select(
+    sql`SELECT ${jsonCol('m', 'id')}, ${f.actorId}, ${f.rowCid}, s.purpose, ${jsonCol('m', 'key')}, s.content_type, s.size_bytes,
+                 s.original_name, 'pending', ${f.t}, NULL
+            FROM ${jsonRows(json, 'm')} JOIN ${files} s ON s.id = ${jsonCol('m', 'src')}`,
+  );
+  for (const p of planned) {
+    const obj = await env.UNICOU_R2_FILES.get(p.src.r2_key);
+    // The object is gone (should not happen for a committed file): the new row stays pending.
+    if (obj === null) {
+      onCopied(p.src.id, null);
+      continue;
+    }
+    await env.UNICOU_R2_FILES.put(p.key, await obj.arrayBuffer(), { httpMetadata: { contentType: p.src.content_type } });
+    onCopied(p.src.id, p.id);
+  }
+}
+
+/** Purposes of the files a question refers to. */
+export const QUESTION_FILE_PURPOSES: readonly string[] = ['item_media', 'option_media', 'explanation'];
+
 /**
  * Copies the given source-course files into the target course (pending until committed). Limits: at most
  * COPY_MEDIA_FILES_MAX files and COPY_MEDIA_BYTES_MAX bytes per request → 422 with `field`.
@@ -63,18 +113,7 @@ export async function copyMedia(
   const map = new Map<string, string>();
   if (ids.length === 0) return { map, commit: () => null };
   const db = createDb(env.UNICOU_DB);
-  const rows = await db
-    .select({
-      id: files.id,
-      purpose: files.purpose,
-      r2_key: files.r2Key,
-      content_type: files.contentType,
-      size_bytes: files.sizeBytes,
-      original_name: files.originalName,
-    })
-    .from(files)
-    .where(and(inList(files.id, ids), eq(files.courseId, f.sourceCid), eq(files.status, 'committed')));
-  const usable = rows.filter((r) => r.purpose === 'item_media' || r.purpose === 'option_media' || r.purpose === 'explanation');
+  const usable = await usableFiles(db, f.sourceCid, ids, QUESTION_FILE_PURPOSES);
   const bytes = usable.reduce((s, r) => s + r.size_bytes, 0);
   if (usable.length > POLICY.COPY_MEDIA_FILES_MAX)
     throw new AppError('common.errValidation', {
@@ -87,25 +126,9 @@ export async function copyMedia(
   if (usable.length === 0) return { map, commit: () => null };
 
   const t = now();
-  const planned = usable.map((r) => {
-    const id = uuidv7();
-    return { src: r, id, key: `c/${f.targetCid}/${r.purpose}/${id}` };
+  await copyFileObjects(env, { sources: usable, keyCid: f.targetCid, rowCid: f.targetCid, actorId: f.actorId, t }, (src, id) => {
+    if (id !== null) map.set(src, id);
   });
-  // One statement whatever the number (json_each; D1 caps bound parameters). Columns in table order: id,
-  // owner_id, course_id, purpose, r2_key, content_type, size_bytes, original_name, status, created_at, committed_at.
-  const json = JSON.stringify(planned.map((p) => ({ id: p.id, src: p.src.id, key: p.key })));
-  await db.insert(files).select(
-    sql`SELECT ${jsonCol('m', 'id')}, ${f.actorId}, ${f.targetCid}, s.purpose, ${jsonCol('m', 'key')}, s.content_type, s.size_bytes,
-                 s.original_name, 'pending', ${t}, NULL
-            FROM ${jsonRows(json, 'm')} JOIN ${files} s ON s.id = ${jsonCol('m', 'src')}`,
-  );
-  for (const p of planned) {
-    const obj = await env.UNICOU_R2_FILES.get(p.src.r2_key);
-    // The object is gone (should not happen for a committed file): drop the reference; the row stays pending.
-    if (obj === null) continue;
-    await env.UNICOU_R2_FILES.put(p.key, await obj.arrayBuffer(), { httpMetadata: { contentType: p.src.content_type } });
-    map.set(p.src.id, p.id);
-  }
   const copied = [...map.values()];
   return { map, commit: (d) => (copied.length === 0 ? null : commitStmt(d, copied, t)) };
 }

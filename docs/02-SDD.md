@@ -3631,3 +3631,16 @@ App：
 後台（`docs/04-admin.md` §4.5）：`/teachers/` 教師審核頁（狀態篩選預設待審、平台 admin 可篩學校與「未選學校」、搜尋、游標分頁；核准確認、退回必填理由 1–500 字；已結案顯示結果、結案方式、審核者、時間與理由；409 `admin.errApplicationClosed` 提示並重新整理）；導覽列「教師審核」旁顯示待審數；總覽多「待審教師申請」卡（可點）與「前往審核」待辦；`admin/src/lib/errors.ts` 加 `admin.errApplicationClosed`、`users.errAlreadyTeacher`。
 
 **測試**：`api/test/routes/teacherApplications.test.ts`（送出與 `GET /me` 狀態、審核中仍是學生不能開課、重複申請 409、欄位驗證與未知學校、teacher 409／ta 與 admin 403、撤回後再申請、退回需理由且申請人看得到、退回後再申請、核准後同一個 token 立即可開課與推播內容、推播可關閉、已是教師時只結案、school admin 只看與處理自己學校（跨校 404、`no_school` 與指定別校 403）、總覽待審數、近期登入、刪除學校後改由平台審、學校帳號登入帶教師身分關閉申請、學生身分登入不關閉、名單同步、admin 改角色與停權、刪除帳號、帳號合併三種情況）；授權矩陣新增 6 列（含 school admin 矩陣）；`POST /me/become-teacher` 改為學生 409（`auth.test.ts`）。
+
+### 22.34 整門課複製到新學期（migration 0114）
+
+`POST /courses/{cid}/copy`，`Idempotency-Key` 必填，body `{title, semester?, description?}`（省略 `description` 則沿用原課程）。僅主授教師（`courses.owner_id`；共同教師 403 `courses.errPrimaryOnly`），且帳號為 teacher；原課程可為封存。原課程屬另一所學校（`courses.school_id` 與操作者不同）回 403 `courses.errCrossSchool`。限流 60/min。
+
+- **帶走**：說明、對學生可見、歷程開關、節次表、系所、私訊開關；資料夾；所有未刪除的活動（含題目、選項、互評指標、標籤、考卷設定；`draft` 維持 `draft`，其餘為 `ready`）；作業（一律草稿、無截止時間，含附件）；平時成績加權；學習預警規則。
+- **不帶**：任何成員（含助教、共同教師）、分組、作答、成績、出缺席、公告、討論、加入碼（產生新的）、每週上課時間與點名排程、依日期自動建立的資料夾、SEB／Take a Test／瀏覽器檢查設定（回應 `seb_not_copied` 為需重新設定的活動數）。
+- **檔案**：複製成新課程自己的 R2 物件與 `files` 列，刪除舊課程不影響。來源物件遺失者略過並計入 `files_missing`。
+- **不會出現半套課程**：新課程的所有列在單一 D1 batch 寫入。檔案先複製（`pending`、尚無課程），每個請求最多 `COPY_MEDIA_FILES_MAX`（100）個／`COPY_MEDIA_BYTES_MAX`（200 MB），避免超過 Workers 子請求上限；未完成回 **202** `{status: "copying", files_done, files_total}`，用戶端以**相同 key 與 body** 再送一次直到 201。進度存 `course_copies`（保留 `IDEMPOTENCY_TTL`）；中途放棄的檔案由每小時的上傳清理刪除。
+- **回應**：201（重送已完成的請求為 200）`{status: "done", course, copied: {folders, activities, assignments, files, files_missing}, seb_not_copied}`，`course` 同 `GET /courses/{cid}`（owner 視角）。同一 key 換內容 422 `common.errIdempotencyMismatch`。
+- 順帶修正：`copy-activities` 不再複製快速提問的 `idem_key`（原作者複製自己的快速提問會撞唯一索引）。
+
+**測試**：`api/test/routes/courseCopy.test.ts`、授權矩陣。

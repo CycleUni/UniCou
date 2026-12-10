@@ -9,6 +9,7 @@ import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'd
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
   auditEvents,
+  courseCopies,
   courseMessages,
   createDb,
   examMonitorEvents,
@@ -60,6 +61,8 @@ export interface CleanupReport {
   auditEvents: number;
   /** Question import Idempotency-Keys past IDEMPOTENCY_TTL (SDD §22.27). */
   questionImportKeys: number;
+  /** Course copy jobs past IDEMPOTENCY_TTL (SDD §22.34). */
+  courseCopies: number;
   /** Closed teacher applications past TEACHER_APPLICATION_RETENTION (SDD §22.33; pending ones are kept). */
   teacherApplications: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
@@ -219,6 +222,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const handoffs = await purge('ssoHandoffs', ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
   const imports = await purge('rosterImports', rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
   const importKeys = await purge('questionImportKeys', questionImportKeys, lt(questionImportKeys.createdAt, t - POLICY.IDEMPOTENCY_TTL));
+  // Their uncommitted files are pending uploads, removed by the files step above.
+  const copies = await purge('courseCopies', courseCopies, lt(courseCopies.createdAt, t - POLICY.IDEMPOTENCY_TTL));
   // Closed (anything but pending) for TEACHER_APPLICATION_RETENTION: the row goes, the audit event of the decision stays.
   // `reviewed_at` is the closing time of every closed row; `updated_at` only covers a row that somehow lacks it.
   const teacherApps = await purge(
@@ -266,6 +271,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     rosterImports: imports,
     auditEvents: audit,
     questionImportKeys: importKeys,
+    courseCopies: copies,
     teacherApplications: teacherApps,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,

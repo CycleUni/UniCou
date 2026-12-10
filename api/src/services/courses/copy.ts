@@ -11,7 +11,7 @@
  */
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { activities, activityItems, createDb, folders, itemOptions } from '../../db';
+import { activities, activityItems, createDb, folders, itemOptions, type Database } from '../../db';
 import { inList, jsonCol, jsonLookup, jsonRows } from '../../lib/sql';
 import { copyPeerCriteria } from '../peer/peer';
 import type { Env } from '../../env';
@@ -28,6 +28,59 @@ function chunks<T>(xs: readonly T[], n: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
   return out;
+}
+
+export interface ActivityCopyMaps {
+  targetCid: string;
+  actorId: string;
+  t: number;
+  /** o = source id, n = new id, f = folder of the copy. In list order. */
+  activities: readonly { o: string; n: string; f: string | null }[];
+  /** a = new activity id. */
+  items: readonly { o: string; n: string; a: string }[];
+  /** i = new item id. */
+  options: readonly { o: string; n: string; i: string }[];
+  /** Source file id → copied file id; a reference without an entry becomes NULL. */
+  files: ReadonlyMap<string, string>;
+}
+
+/**
+ * The inserts that copy activities, items and options (also used by the whole-course copy), for the caller's db.batch.
+ * json_each INSERTs are db.insert(t).select(sql`…`) (db.run(sql) is not batchable on D1), which lists every column in table
+ * order: columns left out of a copy get their migration defaults spelled out here.
+ */
+export function activityCopyStatements(db: Database, c: ActivityCopyMaps): BatchItem<'sqlite'>[] {
+  const fileJson = JSON.stringify(Object.fromEntries(c.files));
+  const stmts: BatchItem<'sqlite'>[] = [];
+  for (const part of chunks(c.activities, MAP_CHUNK))
+    stmts.push(
+      db.insert(activities).select(
+        // A quick question keeps its Idempotency-Key in settings_json under a unique index per creator: never copied.
+        sql`SELECT ${jsonCol('m', 'n')}, ${c.targetCid}, ${jsonCol('m', 'f')}, a.kind, a.title,
+                   CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END, a.answer_mode, a.anonymous, a.allow_revise,
+                   0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${c.t}, NULL, NULL, NULL, NULL,
+                   1, CASE WHEN a.kind = 'quick' THEN NULL ELSE a.settings_json END, 0, ${c.actorId}, ${c.t}, ${c.t}, NULL, 0, NULL,
+                   a.tags_json, NULL, NULL, NULL
+              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
+             ORDER BY m.key`,
+      ),
+    );
+  for (const part of chunks(c.items, MAP_CHUNK))
+    stmts.push(
+      db.insert(activityItems).select(
+        sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, i.sort, i.type, i.prompt, ${jsonLookup(fileJson, sql`i.media_file_id`)},
+                   i.points, i.correct_text, i.require_image, i.max_chars, ${jsonLookup(fileJson, sql`i.explanation_file_id`)}, i.allow_other, i.draw_group
+              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activityItems} i ON i.id = ${jsonCol('m', 'o')}`,
+      ),
+    );
+  for (const part of chunks(c.options, MAP_CHUNK))
+    stmts.push(
+      db.insert(itemOptions).select(
+        sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'i')}, o.sort, o.label, ${jsonLookup(fileJson, sql`o.media_file_id`)}, o.is_correct
+              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${itemOptions} o ON o.id = ${jsonCol('m', 'o')}`,
+      ),
+    );
+  return stmts;
 }
 
 export interface CopyInput {
@@ -70,7 +123,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
       .where(inSource)
       .orderBy(asc(activityItems.sort), asc(activityItems.id)),
     db
-      .select({ id: itemOptions.id, media: itemOptions.mediaFileId })
+      .select({ id: itemOptions.id, item_id: itemOptions.itemId, media: itemOptions.mediaFileId })
       .from(itemOptions)
       .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
       .innerJoin(activities, eq(activities.id, activityItems.activityId))
@@ -93,7 +146,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
     a: newActOf.get(r.activity_id) ?? '',
   }));
   const newItemOf = new Map(itemMap.map((m) => [m.o, m.n]));
-  const optMap = optsRes.map((r) => ({ o: r.id, n: uuidv7() }));
+  const optMap = optsRes.map((r) => ({ o: r.id, n: uuidv7(), i: newItemOf.get(r.item_id) ?? '' }));
   const media = await copyMedia(env, {
     sourceCid: input.source_course_id,
     targetCid,
@@ -101,40 +154,16 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
     field: 'activity_ids',
     fileIds: [...itemsRes.flatMap((r) => [r.media, r.explanation]), ...optsRes.map((r) => r.media)].filter((x): x is string => x !== null),
   });
-  const fileJson = JSON.stringify(Object.fromEntries(media.map));
-
   const t = now();
-  // One db.batch, a fixed number of statements, so the copy stays all-or-nothing. The json_each INSERTs are
-  // db.insert(t).select(sql`…`) (db.run(sql) is not batchable on D1), which lists every column in table order:
-  // columns the native statement left out get their migration defaults spelled out here.
-  const stmts: BatchItem<'sqlite'>[] = [];
-  for (const part of chunks(actMap, MAP_CHUNK))
-    stmts.push(
-      db.insert(activities).select(
-        sql`SELECT ${jsonCol('m', 'n')}, ${targetCid}, ${input.folder_id ?? null}, a.kind, a.title,
-                   CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END, a.answer_mode, a.anonymous, a.allow_revise,
-                   0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
-                   1, a.settings_json, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL, a.tags_json, NULL, NULL, NULL
-              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
-             ORDER BY m.key`,
-      ),
-    );
-  for (const part of chunks(itemMap, MAP_CHUNK))
-    stmts.push(
-      db.insert(activityItems).select(
-        sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, i.sort, i.type, i.prompt, ${jsonLookup(fileJson, sql`i.media_file_id`)},
-                   i.points, i.correct_text, i.require_image, i.max_chars, ${jsonLookup(fileJson, sql`i.explanation_file_id`)}, i.allow_other, i.draw_group
-              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activityItems} i ON i.id = ${jsonCol('m', 'o')}`,
-      ),
-    );
-  const itemJson = JSON.stringify(Object.fromEntries(newItemOf));
-  for (const part of chunks(optMap, MAP_CHUNK))
-    stmts.push(
-      db.insert(itemOptions).select(
-        sql`SELECT ${jsonCol('m', 'n')}, ${jsonLookup(itemJson, sql`o.item_id`)}, o.sort, o.label, ${jsonLookup(fileJson, sql`o.media_file_id`)}, o.is_correct
-              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${itemOptions} o ON o.id = ${jsonCol('m', 'o')}`,
-      ),
-    );
+  const stmts = activityCopyStatements(db, {
+    targetCid,
+    actorId,
+    t,
+    activities: actMap.map((m) => ({ ...m, f: input.folder_id ?? null })),
+    items: itemMap,
+    options: optMap,
+    files: media.map,
+  });
   stmts.push(...(await copyPeerCriteria(db, actMap))); // M5-B07: peer criteria travel with the activity
   const commit = media.commit(db);
   if (commit !== null) stmts.push(commit);
