@@ -399,6 +399,7 @@ export const EN = {
   '此帳號不是教師帳號。': 'This account is not a teacher account.',
   '找不到這個帳號。': 'Account not found.',
   '這門課的學生人數已達上限。': 'This course has reached its student limit.',
+  '這門課的正式名單已凍結，名單沒有變動。請授課教師解除凍結後再同步。': "This course's official roster is frozen, so nothing changed. Sync again after the course teacher unfreezes it.",
   '發生錯誤（{code}）': 'Something went wrong ({code})',
   '（{n} 門課程）': ' ({n} courses)',
 
