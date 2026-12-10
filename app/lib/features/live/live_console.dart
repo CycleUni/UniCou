@@ -36,6 +36,7 @@ import 'class_feedback.dart';
 import 'draws.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
+import 'projector_remote_page.dart' show RemoteEntry;
 import 'qa_wall.dart';
 import 'quick_key_picker.dart';
 import 'vote_bars.dart';
@@ -74,6 +75,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
         AttendanceShortcut(courseId: courseId),
+        RemoteEntry(courseId: courseId),
         FeedbackStrip(courseId: courseId),
         QaStrip(courseId: courseId),
         if (activityId == null && playing.length > 1)

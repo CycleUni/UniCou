@@ -149,9 +149,9 @@ Future<void> showJoinCodeFullScreen(BuildContext context, {required String title
             return ProjectorShell(
               key: const ValueKey('join-code-fullscreen'),
               title: title,
-              // The QR opens the join page; the code is still typed there (there is no link that carries it).
+              // The QR opens the join page with the code filled in.
               child: ProjectorCodeLayout(
-                qrData: joinCourseLink(ref.watch(siteBaseProvider)).toString(),
+                qrData: joinCourseLink(ref.watch(siteBaseProvider), code: code).toString(),
                 qrLabel: l10n.projectorQrJoinLabel(code),
                 caption: l10n.projectorScanToJoin,
                 main: Center(

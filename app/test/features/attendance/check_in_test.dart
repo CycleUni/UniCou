@@ -96,6 +96,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('scanned QR with a fresh code: checks in without typing', (tester) async {
+    final api = await studentApi({'POST /attendance/a1/check-in': (o) async => json(result('on_time'))});
+    final exp = DateTime.now().millisecondsSinceEpoch + 40000;
+    await bootApp(tester, api, location: '/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=$exp', settle: false);
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    expect(bodyOf(api.calls('POST', '/attendance/a1/check-in').single), {'code': '120034', 'device_id': 'device-1'});
+    expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('scanned QR with an expired code: nothing is sent, the student is told', (tester) async {
+    final api = await studentApi();
+    final exp = DateTime.now().millisecondsSinceEpoch - 1000;
+    await bootApp(tester, api, location: '/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=$exp', settle: false);
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
+    expect(find.byKey(const ValueKey('qr-code-expired')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('503 twice then success: retried with the same Idempotency-Key', (tester) async {
     var n = 0;
     final api = await studentApi({

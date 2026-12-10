@@ -13,6 +13,9 @@ class NativeProjectorPlatform implements ProjectorPlatform {
 
   bool _immersive = false;
 
+  /// Projector pages on the stack: a results page opened over the slides must not bring the bars back.
+  int _pages = 0;
+
   @override
   bool get isMobile => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -21,14 +24,14 @@ class NativeProjectorPlatform implements ProjectorPlatform {
 
   @override
   Future<void> enter() async {
-    if (!isMobile) return;
+    if (!isMobile || _pages++ > 0) return;
     await _keepAwake(true);
     await _setImmersive(true);
   }
 
   @override
   Future<void> exit() async {
-    if (!isMobile) return;
+    if (!isMobile || _pages == 0 || --_pages > 0) return;
     await _setImmersive(false);
     await _keepAwake(false);
   }

@@ -98,9 +98,15 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
             courseId: widget.courseId,
             title: l10n.attCode,
             sync: _sync,
-            // The QR opens the student's check-in screen for this sheet (the code itself is still read off the wall).
+            // The QR opens the student's check-in screen with the code shown now; it changes when the code does.
             child: ProjectorCodeLayout(
-              qrData: checkInLink(ref.watch(siteBaseProvider), widget.courseId, widget.attendanceId).toString(),
+              qrData: checkInLink(
+                ref.watch(siteBaseProvider),
+                widget.courseId,
+                widget.attendanceId,
+                code: _code,
+                expiresAt: _expiresAt + attCodeGraceMs,
+              ).toString(),
               qrLabel: l10n.projectorQrCheckInLabel,
               caption: l10n.projectorScanToCheckIn,
               main: Center(

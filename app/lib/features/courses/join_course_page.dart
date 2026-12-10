@@ -21,7 +21,10 @@ const _claimInvitation = 'courses.errClaimInvitation';
 /// S-CRS-01: a student types the join code (and their student number) and lands in the course. When that number has an
 /// unclaimed roster invitation, the page explains how to claim it instead (SDD §22.37).
 class JoinCoursePage extends ConsumerStatefulWidget {
-  const JoinCoursePage({super.key});
+  const JoinCoursePage({super.key, this.initialCode});
+
+  /// From the projector's QR (`?code=`). It fills the field; joining stays the student's own tap.
+  final String? initialCode;
 
   @override
   ConsumerState<JoinCoursePage> createState() => _JoinCoursePageState();
@@ -41,6 +44,8 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
   @override
   void initState() {
     super.initState();
+    final linked = (widget.initialCode ?? '').toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+    if (linked.length == ref.read(appConfigProvider).joinCodeLength) _code.text = linked;
     _studentNo = TextEditingController(text: _me?.defaultStudentNo ?? '');
   }
 

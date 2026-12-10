@@ -35,6 +35,7 @@ class AppConfig {
     this.registerUrl = '',
     this.passwordResetUrl = '',
     this.supportEmail = '',
+    this.slidesEnabled = false,
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -73,6 +74,7 @@ class AppConfig {
       registerUrl: j['register_url'] is String ? j['register_url'] as String : '',
       passwordResetUrl: j['password_reset_url'] is String ? j['password_reset_url'] as String : '',
       supportEmail: j['support_email'] is String ? j['support_email'] as String : '',
+      slidesEnabled: j['slides_enabled'] == true,
     );
   }
 
@@ -138,6 +140,9 @@ class AppConfig {
 
   /// Support mailbox (`support_email` of /config, SDD §22.44); empty = none given.
   final String supportEmail;
+
+  /// SDD §22.51.3: the backend has slides with live questions switched on.
+  final bool slidesEnabled;
 }
 
 /// Overridden in main() with the fetched config.

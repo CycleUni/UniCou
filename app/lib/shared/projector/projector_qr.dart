@@ -6,15 +6,22 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/routing/routes.dart';
 import '../ui/ui.dart';
 
-/// `<site>/courses/join`: the join page (the student still types the code, which is on the screen). Built with
-/// the app's own route ([Routes.joinCourse]) against [site] (the page's `<base href>` on the web, so route mode's
-/// `/app/` prefix survives), like the profile share links.
-Uri joinCourseLink(Uri site) => _inside(site, Routes.joinCourse);
+/// How long past its rotation the server still takes a check-in code (the previous 30-second step, SDD §10.11).
+const attCodeGraceMs = 30000;
+
+/// `<site>/courses/join?code=<code>`: the join page with the code on the screen filled in. Built with the app's own
+/// route ([Routes.joinCourse]) against [site] (the page's `<base href>` on the web, so route mode's `/app/` prefix
+/// survives), like the profile share links.
+Uri joinCourseLink(Uri site, {String? code}) => _inside(site, code == null ? Routes.joinCourse : '${Routes.joinCourse}?code=$code');
 
 /// `<site>/courses/<course>/attendance/check-in?sheet=<attendance>`: the student's check-in screen for this sheet
-/// ([Routes.checkIn], the same link Home's one-tap entry uses). It never carries the rotating code: that is
-/// read off the projector.
-Uri checkInLink(Uri site, String courseId, String attendanceId) => _inside(site, Routes.checkIn(courseId, sheet: attendanceId));
+/// ([Routes.checkIn], the same link Home's one-tap entry uses). With [code], the rotating code the wall shows right
+/// now, and [expiresAt] (server ms), after which the server no longer takes it — so a photo of the QR is worth
+/// exactly as much, and as briefly, as a photo of the digits (SDD §22.51.2).
+Uri checkInLink(Uri site, String courseId, String attendanceId, {String? code, int? expiresAt}) {
+  final route = Routes.checkIn(courseId, sheet: attendanceId);
+  return _inside(site, code == null || expiresAt == null ? route : '$route&code=$code&exp=$expiresAt');
+}
 
 Uri _inside(Uri site, String route) {
   final base = site.path.endsWith('/') ? site : site.replace(path: '${site.path}/');

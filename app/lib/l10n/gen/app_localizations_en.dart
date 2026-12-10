@@ -7008,10 +7008,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectorHintLandscape => 'Rotate to landscape for more room';
 
   @override
-  String get projectorScanToJoin => 'Scan the QR code to open the join page';
+  String get projectorScanToJoin => 'Scan to join; the code is filled in for you';
 
   @override
-  String get projectorScanToCheckIn => 'Scan the QR code to open the check-in page';
+  String get projectorScanToCheckIn => 'Scan the QR code to check in';
 
   @override
   String get projectorQrCheckInLabel => 'QR code for the check-in page';
@@ -8341,4 +8341,177 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_learning_validation_transferAnonymity => 'Both questions must have the same anonymity setting';
+
+  @override
+  String get remoteTitle => 'Projector remote';
+
+  @override
+  String get remoteEntry => 'Phone remote';
+
+  @override
+  String get remoteScreenOn => 'Projector connected';
+
+  @override
+  String get remoteScreenOff => 'No projector found. Open the projector on the classroom computer with this same account.';
+
+  @override
+  String get remoteOpen => 'Open';
+
+  @override
+  String get remoteReopen => 'Reopen';
+
+  @override
+  String get remoteReveal => 'Reveal';
+
+  @override
+  String get remoteRevealed => 'Revealed';
+
+  @override
+  String get remoteNext => 'Next';
+
+  @override
+  String get remoteUpNext => 'Saved questions (tap to put one on the projector; it does not open yet)';
+
+  @override
+  String get remoteNothing => 'Nothing to play yet. Add questions, or start a quick one from the console.';
+
+  @override
+  String get remoteConsoleOnly => 'Run exams and peer reviews from the console.';
+
+  @override
+  String get remoteHeldTitle => 'The next question is ready';
+
+  @override
+  String get remoteHeldHint => 'It appears here when the teacher opens it';
+
+  @override
+  String get qrCodeExpired => 'The code in that QR has expired. Scan again, or type the code on the screen now.';
+
+  @override
+  String get slidesEntry => 'Slide questions';
+
+  @override
+  String get slidesTitle => 'Slide questions';
+
+  @override
+  String get slidesIntro => 'Upload your handout as a PDF, then ask a question on whichever page is on the screen.';
+
+  @override
+  String get slidesRights => 'I confirm I have the right to use this material in class';
+
+  @override
+  String get slidesUpload => 'Upload PDF';
+
+  @override
+  String get slidesLimits =>
+      'PDF only, up to 20 MB and 50 pages. Your browser turns the pages into images; the PDF itself is not uploaded.';
+
+  @override
+  String get slidesWebOnly => 'To upload a PDF, open the web version in a computer browser. Uploaded slides can be presented here.';
+
+  @override
+  String slidesConverting(int done, int total) {
+    return 'Converting pages $done of $total';
+  }
+
+  @override
+  String slidesUploading(int done, int total) {
+    return 'Uploading $done of $total';
+  }
+
+  @override
+  String get slidesTooLarge => 'The PDF is larger than 20 MB';
+
+  @override
+  String get slidesTooManyPages => 'The PDF has more than 50 pages';
+
+  @override
+  String get slidesPageTooLarge => 'A page is too detailed to fit within the size limit';
+
+  @override
+  String get slidesBadPdf => 'This PDF could not be read (it may be encrypted or damaged)';
+
+  @override
+  String get slidesEmpty => 'This course has no slides yet';
+
+  @override
+  String slidesDeckInfo(int pages, String size) {
+    return '$pages pages · $size MB';
+  }
+
+  @override
+  String get slidesIncomplete => 'Upload not finished. Delete it and upload again';
+
+  @override
+  String get slidesPresent => 'Present';
+
+  @override
+  String get slidesDelete => 'Delete';
+
+  @override
+  String slidesDeleteTitle(String title) {
+    return 'Delete \"$title\"?';
+  }
+
+  @override
+  String get slidesDeleteMessage =>
+      'The page images are deleted at once. Questions already asked, and their answers, stay in the question bank.';
+
+  @override
+  String slidesUsage(String used, String quota) {
+    return 'This course uses $used MB of $quota MB';
+  }
+
+  @override
+  String get slidesRetention => 'Delete slides you no longer need when the term ends.';
+
+  @override
+  String slidesPageOf(int page, int total) {
+    return 'Page $page of $total';
+  }
+
+  @override
+  String get slidesPrev => 'Previous';
+
+  @override
+  String get slidesNext => 'Next';
+
+  @override
+  String get slidesAskSingle => 'Single choice';
+
+  @override
+  String get slidesAskMulti => 'Multiple choice';
+
+  @override
+  String get slidesAskText => 'Short answer';
+
+  @override
+  String get slidesResults => 'Results';
+
+  @override
+  String get slidesBadPage => 'This page cannot be shown';
+
+  @override
+  String get err_slides_errQuota => 'This course has no room for more slides. Delete old ones first';
+
+  @override
+  String get v_slides_validation_titleRequired => 'Enter a title';
+
+  @override
+  String get v_slides_validation_titleTooLong => 'The title is too long';
+
+  @override
+  String get v_slides_validation_rightsRequired => 'Confirm you have the right to use this material';
+
+  @override
+  String get v_slides_validation_pageType => 'Unsupported page image format';
+
+  @override
+  String get v_slides_validation_pageTooLarge => 'A page image is too large';
+
+  @override
+  String get v_slides_validation_noPages => 'The PDF has no pages';
+
+  @override
+  String get v_slides_validation_tooManyPages => 'More than 50 pages';
 }

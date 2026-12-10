@@ -45,7 +45,8 @@ import '../../features/grading/grading_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/live/class_feedback.dart';
 import '../../features/live/live_tab.dart';
-import '../../features/live/projector_page.dart';
+import '../../features/live/projector_remote_page.dart';
+import '../../features/live/projector_stage.dart';
 import '../../features/live/qa_wall.dart';
 import '../../features/live/review_page.dart';
 import '../../features/onboarding/teacher_faq_page.dart';
@@ -56,6 +57,8 @@ import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
+import '../../features/slides/slide_presenter_page.dart';
+import '../../features/slides/slides_page.dart';
 import '../../features/stats/item_analysis_page.dart';
 import '../../features/stats/stats_tab.dart';
 import '../../features/timetable/timetable_page.dart';
@@ -114,7 +117,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.courses,
                 builder: (_, _) => const CourseListPage(),
                 routes: [
-                  GoRoute(path: 'join', builder: (_, _) => const JoinCoursePage()),
+                  GoRoute(
+                    path: 'join',
+                    builder: (_, state) => JoinCoursePage(initialCode: state.uri.queryParameters['code']),
+                  ),
                   // Before :cid so `archived` is never read as a course id.
                   GoRoute(path: 'archived', builder: (_, _) => const ArchivedCoursesPage()),
                   // :cid lives on the parent so each branch's default route is parameter-free (go_router rule).
@@ -283,6 +289,28 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         builder: (_, state) => QaProjectorPage(courseId: state.pathParameters['cid']!),
                                       ),
+                                      // Slides with live questions (SDD §22.51.3, staff).
+                                      GoRoute(
+                                        path: 'slides',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => SlidesPage(courseId: state.pathParameters['cid']!),
+                                        routes: [
+                                          GoRoute(
+                                            path: ':sid',
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            builder: (_, state) => SlidePresenterPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              deckId: state.pathParameters['sid']!,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      // The phone remote for the projector (SDD §22.51.1, staff).
+                                      GoRoute(
+                                        path: 'remote',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => ProjectorRemotePage(courseId: state.pathParameters['cid']!),
+                                      ),
                                       // In the frame: the live console is the tab itself, for one activity.
                                       GoRoute(
                                         path: ':aid',
@@ -293,7 +321,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           GoRoute(
                                             path: 'projector',
                                             parentNavigatorKey: rootNavigatorKey,
-                                            builder: (_, state) => ProjectorPage(
+                                            builder: (_, state) => ProjectorStage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                               // Sets and exams: the item the console was on (SDD §22.25).
@@ -433,6 +461,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         builder: (_, state) => CheckInRoutePage(
                                           courseId: state.pathParameters['cid']!,
                                           autoSheetId: state.uri.queryParameters['sheet'],
+                                          linkCode: state.uri.queryParameters['code'],
+                                          linkExpiresAt: int.tryParse(state.uri.queryParameters['exp'] ?? ''),
                                         ),
                                       ),
                                       GoRoute(

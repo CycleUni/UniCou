@@ -722,6 +722,10 @@
       "status": 409
     },
     {
+      "code": "slides.errQuota",
+      "status": 409
+    },
+    {
       "code": "tas.errIsOwner",
       "status": 409
     },

@@ -31,9 +31,22 @@ import 'word_cloud.dart';
 /// turned on "show names" (D-21) — the server leaves them out of the `projector` view otherwise.
 /// Sets and exams show one item at a time: previous / next, the item numbers and ← → (SDD §22.25).
 class ProjectorPage extends ConsumerStatefulWidget {
-  const ProjectorPage({super.key, required this.courseId, required this.activityId, this.initialItem = 0});
+  const ProjectorPage({
+    super.key,
+    required this.courseId,
+    required this.activityId,
+    this.initialItem = 0,
+    this.holdUntilOpen = false,
+    this.onItemChanged,
+  });
   final String courseId;
   final String activityId;
+
+  /// Cover the question until it has been opened (the phone remote put it up, SDD §22.51.1).
+  final bool holdUntilOpen;
+
+  /// The item was changed on this screen (buttons, keys, clicker).
+  final ValueChanged<int>? onItemChanged;
 
   /// The item to start on (sets and exams).
   final int initialItem;
@@ -96,6 +109,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     if (i == null || n == 0) return;
     final next = i.clamp(0, n - 1);
     if (next == _index.clamp(0, n - 1)) return;
+    _show(next);
+    widget.onItemChanged?.call(next);
+  }
+
+  void _show(int next) {
     setState(() {
       _index = next;
       _wall = const [];
@@ -119,6 +137,24 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 
   @override
+  void didUpdateWidget(ProjectorPage old) {
+    super.didUpdateWidget(old);
+    if (old.activityId != widget.activityId) {
+      // The remote moved to another activity: nothing of the last one stays on screen.
+      _activity = null;
+      _stats = null;
+      _wall = const [];
+      _other = const [];
+      _otherItem = null;
+      _cloud = false;
+      _index = widget.initialItem < 0 ? 0 : widget.initialItem;
+      _refresh();
+    } else if (old.initialItem != widget.initialItem && widget.initialItem != _index) {
+      _show(widget.initialItem < 0 ? 0 : widget.initialItem);
+    }
+  }
+
+  @override
   void dispose() {
     // Back to the console view (no projector-only pushes while nobody projects).
     _live?.setView('console');
@@ -127,10 +163,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 
   Future<void> _refresh() async {
+    final id = widget.activityId;
     try {
-      final a = await _repo.get(widget.activityId);
-      final s = await _repo.stats(widget.activityId);
-      if (!mounted) return;
+      final a = await _repo.get(id);
+      final s = await _repo.stats(id);
+      if (!mounted || id != widget.activityId) return;
       setState(() {
         _activity = a;
         _stats = s;
@@ -365,7 +402,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final peerQuestion = a != null && !a.isMultiItem && !a.isExam && !a.isGroup && (item?.isChoice ?? false);
     // A quick question's title is its prompt: say it once.
     final title = a?.title.trim() ?? '';
-    final showTitle = item != null && title.isNotEmpty && title != item.prompt.trim();
+    final held = widget.holdUntilOpen && a != null && const {'draft', 'ready', 'scheduled'}.contains(phase);
+    final showTitle = !held && item != null && title.isNotEmpty && title != item.prompt.trim();
     return ProjectorMode(
       child: Builder(
         builder: (context) {
@@ -375,8 +413,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
             courseId: widget.courseId,
             title: showTitle ? title : null,
             sync: _sync,
+            empty: held
+                ? ProjectorEmpty(key: const ValueKey('projector-held'), text: l10n.remoteHeldTitle, hint: l10n.remoteHeldHint)
+                : null,
             // Sets and exams: Space, → and PageDown go to the next item, ← and PageUp to the previous.
-            onStep: multi ? (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)) : null,
+            onStep: multi && !held ? (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)) : null,
             // The answer wall, and a long list of options, scroll: the keys page them.
             pager: _currentNeedsWall || (_current?.options.length ?? 0) > 6 ? _wallScroll : null,
             // The time left (or the phase) on the right of the top strip.

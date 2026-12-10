@@ -12743,13 +12743,13 @@ abstract class AppLocalizations {
   /// No description provided for @projectorScanToJoin.
   ///
   /// In zh, this message translates to:
-  /// **'掃描 QR code 開啟加入課程頁'**
+  /// **'掃描 QR code 加入課程，加課碼會自動填好'**
   String get projectorScanToJoin;
 
   /// No description provided for @projectorScanToCheckIn.
   ///
   /// In zh, this message translates to:
-  /// **'掃描 QR code 開啟簽到頁'**
+  /// **'掃描 QR code 直接簽到'**
   String get projectorScanToCheckIn;
 
   /// No description provided for @projectorQrCheckInLabel.
@@ -15007,6 +15007,324 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'兩題的匿名設定要一樣'**
   String get v_learning_validation_transferAnonymity;
+
+  /// No description provided for @remoteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影遙控器'**
+  String get remoteTitle;
+
+  /// No description provided for @remoteEntry.
+  ///
+  /// In zh, this message translates to:
+  /// **'手機遙控投影'**
+  String get remoteEntry;
+
+  /// No description provided for @remoteScreenOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影畫面已連線'**
+  String get remoteScreenOn;
+
+  /// No description provided for @remoteScreenOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有偵測到投影畫面。請在教室電腦用同一個帳號打開投影。'**
+  String get remoteScreenOff;
+
+  /// No description provided for @remoteOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放作答'**
+  String get remoteOpen;
+
+  /// No description provided for @remoteReopen.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新開放'**
+  String get remoteReopen;
+
+  /// No description provided for @remoteReveal.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布答案'**
+  String get remoteReveal;
+
+  /// No description provided for @remoteRevealed.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案已公布'**
+  String get remoteRevealed;
+
+  /// No description provided for @remoteNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一題'**
+  String get remoteNext;
+
+  /// No description provided for @remoteUpNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'待出題目（點一下放上投影，不會開放作答）'**
+  String get remoteUpNext;
+
+  /// No description provided for @remoteNothing.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有可以出的題目。先到「題庫」新增，或在主控台出快速題。'**
+  String get remoteNothing;
+
+  /// No description provided for @remoteConsoleOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'測驗與互評請在主控台操作。'**
+  String get remoteConsoleOnly;
+
+  /// No description provided for @remoteHeldTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一題準備好了'**
+  String get remoteHeldTitle;
+
+  /// No description provided for @remoteHeldHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師開放作答後，題目會出現在這裡'**
+  String get remoteHeldHint;
+
+  /// No description provided for @qrCodeExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'QR code 裡的簽到碼已過期，請重新掃描，或輸入畫面上現在的代碼。'**
+  String get qrCodeExpired;
+
+  /// No description provided for @slidesEntry.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影片提問'**
+  String get slidesEntry;
+
+  /// No description provided for @slidesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影片提問'**
+  String get slidesTitle;
+
+  /// No description provided for @slidesIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳講義 PDF，投影時停在哪一頁，就能在那一頁直接出題。'**
+  String get slidesIntro;
+
+  /// No description provided for @slidesRights.
+  ///
+  /// In zh, this message translates to:
+  /// **'我確認有權在課堂上使用這份教材'**
+  String get slidesRights;
+
+  /// No description provided for @slidesUpload.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳 PDF'**
+  String get slidesUpload;
+
+  /// No description provided for @slidesLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **'只接受 PDF，最大 20 MB、50 頁。檔案在你的瀏覽器裡轉成圖片，原始 PDF 不會上傳。'**
+  String get slidesLimits;
+
+  /// No description provided for @slidesWebOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳 PDF 請在電腦瀏覽器開啟網頁版。已上傳的投影片可以直接投影。'**
+  String get slidesWebOnly;
+
+  /// No description provided for @slidesConverting.
+  ///
+  /// In zh, this message translates to:
+  /// **'轉換頁面中 {done}／{total}'**
+  String slidesConverting(int done, int total);
+
+  /// No description provided for @slidesUploading.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳中 {done}／{total}'**
+  String slidesUploading(int done, int total);
+
+  /// No description provided for @slidesTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'PDF 超過 20 MB'**
+  String get slidesTooLarge;
+
+  /// No description provided for @slidesTooManyPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'PDF 超過 50 頁'**
+  String get slidesTooManyPages;
+
+  /// No description provided for @slidesPageTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'有一頁的圖片太大，無法壓縮到上限內'**
+  String get slidesPageTooLarge;
+
+  /// No description provided for @slidesBadPdf.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法讀取這個 PDF（可能已加密或損毀）'**
+  String get slidesBadPdf;
+
+  /// No description provided for @slidesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課還沒有投影片'**
+  String get slidesEmpty;
+
+  /// No description provided for @slidesDeckInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{pages} 頁・{size} MB'**
+  String slidesDeckInfo(int pages, String size);
+
+  /// No description provided for @slidesIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳未完成，刪除後重新上傳'**
+  String get slidesIncomplete;
+
+  /// No description provided for @slidesPresent.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影'**
+  String get slidesPresent;
+
+  /// No description provided for @slidesDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除'**
+  String get slidesDelete;
+
+  /// No description provided for @slidesDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除「{title}」？'**
+  String slidesDeleteTitle(String title);
+
+  /// No description provided for @slidesDeleteMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'頁面圖片會立即刪除。已出過的題目與作答仍保留在題庫。'**
+  String get slidesDeleteMessage;
+
+  /// No description provided for @slidesUsage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課已用 {used} MB，上限 {quota} MB'**
+  String slidesUsage(String used, String quota);
+
+  /// No description provided for @slidesRetention.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期結束後，請刪除不再使用的投影片。'**
+  String get slidesRetention;
+
+  /// No description provided for @slidesPageOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {page} 頁／共 {total} 頁'**
+  String slidesPageOf(int page, int total);
+
+  /// No description provided for @slidesPrev.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一頁'**
+  String get slidesPrev;
+
+  /// No description provided for @slidesNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一頁'**
+  String get slidesNext;
+
+  /// No description provided for @slidesAskSingle.
+  ///
+  /// In zh, this message translates to:
+  /// **'出單選題'**
+  String get slidesAskSingle;
+
+  /// No description provided for @slidesAskMulti.
+  ///
+  /// In zh, this message translates to:
+  /// **'出複選題'**
+  String get slidesAskMulti;
+
+  /// No description provided for @slidesAskText.
+  ///
+  /// In zh, this message translates to:
+  /// **'出簡答題'**
+  String get slidesAskText;
+
+  /// No description provided for @slidesResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'看結果'**
+  String get slidesResults;
+
+  /// No description provided for @slidesBadPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一頁無法顯示'**
+  String get slidesBadPage;
+
+  /// No description provided for @err_slides_errQuota.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課的投影片空間已滿，請先刪除舊的投影片'**
+  String get err_slides_errQuota;
+
+  /// No description provided for @v_slides_validation_titleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入標題'**
+  String get v_slides_validation_titleRequired;
+
+  /// No description provided for @v_slides_validation_titleTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'標題太長'**
+  String get v_slides_validation_titleTooLong;
+
+  /// No description provided for @v_slides_validation_rightsRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先確認有權使用這份教材'**
+  String get v_slides_validation_rightsRequired;
+
+  /// No description provided for @v_slides_validation_pageType.
+  ///
+  /// In zh, this message translates to:
+  /// **'頁面圖片格式不正確'**
+  String get v_slides_validation_pageType;
+
+  /// No description provided for @v_slides_validation_pageTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'頁面圖片太大'**
+  String get v_slides_validation_pageTooLarge;
+
+  /// No description provided for @v_slides_validation_noPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'PDF 沒有任何頁面'**
+  String get v_slides_validation_noPages;
+
+  /// No description provided for @v_slides_validation_tooManyPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'超過 50 頁'**
+  String get v_slides_validation_tooManyPages;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

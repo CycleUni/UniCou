@@ -57,7 +57,7 @@ export const fileRoutes = new Hono<AppEnv>().get(
  * credentials, so the signed URL still works without them; but when they are sent, serveFile requires the URL to have been
  * issued to that same user. Unreadable or expired tokens are ignored (the URL is a bearer link either way).
  */
-async function presentedViewer(secret: string | undefined, token: string | null): Promise<string | undefined> {
+export async function presentedViewer(secret: string | undefined, token: string | null): Promise<string | undefined> {
   if (token === null) return undefined;
   try {
     return (await verifyJwt(secret, 'access', token)).sub;
