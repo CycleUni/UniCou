@@ -81,6 +81,8 @@ export function configDocument(env: Env) {
     support_email: env.SUPPORT_EMAIL?.trim() ?? '',
     /** SDD §22.51.3: the slides feature is switched on. */
     slides_enabled: env.SLIDES_ENABLED === '1',
+    /** SDD §22.59.4: ordering questions can be written. */
+    ordering_enabled: env.ORDERING_ENABLED === '1',
     policy: PUBLIC_POLICY,
   };
 }

@@ -110,6 +110,7 @@ const SKIP_REASONS = {
   image: '要學生上傳圖片作答 / image answer',
   hotspot: '圖片熱點題 / image hotspot',
   numeric: '參數化數值題 / parametric numeric',
+  ordering: '排序題 / ordering',
   empty: '沒有題目文字 / no question text',
 } as const;
 
@@ -163,7 +164,7 @@ export async function exportQti(
   const skipped: string[] = [];
   const kept = rows.filter((r) => {
     const reason =
-      r.type === 'hotspot' || r.type === 'numeric'
+      r.type === 'hotspot' || r.type === 'numeric' || r.type === 'ordering'
         ? r.type
         : r.type === 'image' || r.require_image
           ? 'image'

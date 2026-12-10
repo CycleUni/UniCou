@@ -79,6 +79,8 @@ const badKey = (field: string, message = 'exam.validation.correctionKey') =>
 
 /** The key after the change. Giving a key again (either way) ends an earlier 送分. */
 function nextKey(item: Item, before: ItemKey, change: CorrectionChange): ItemKey {
+  // P1-31: ordering is never scored (no exam can hold one), so there is nothing to correct, 送分 included.
+  if (item.type === 'ordering') throw new AppError('exam.errCorrectionUnsupported');
   if (change.op === 'full_credit') return { ...before, full_credit: true };
   const add = change.op === 'add_accepted';
   if (isChoice(item.type)) {

@@ -111,6 +111,10 @@ export async function pickQuestions(
   if (missing.length > 0)
     throw new AppError('common.errValidation', { extra: { fields: { item_ids: 'courses.validation.pickItemNotFound' }, missing } });
 
+  // P1-31: this fills exam papers, which cannot hold an ordering question.
+  if (items.some((i) => i.type === 'ordering'))
+    throw new AppError('common.errValidation', { extra: { fields: { item_ids: 'exam.validation.orderingNotInExam' } } });
+
   const media = await copyMedia(env, {
     sourceCid: input.source_course_id,
     targetCid,
