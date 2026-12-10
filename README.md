@@ -7,7 +7,7 @@ UniCou 的 monorepo：後端 API、Flutter App、管理後台與設計文件放�
 | [`api/`](api) | 後端 API，以及整個站的 Worker 設定（`api/wrangler.jsonc`） | Hono on Cloudflare Workers（D1、KV、R2、Durable Objects…） | `/api/*` |
 | [`app/`](app) | 前端 App（iOS、Android、Web） | Flutter | `/`（Static Assets） |
 | [`admin/`](admin) | 管理後台 | Astro 靜態站 | `/admin/`（Static Assets） |
-| [`docs/`](docs) | 功能清單、SDD、開發計劃、管理後台設計、上線 runbook、功能待辦與創新規劃、P0 代理任務規格 | Markdown | — |
+| [`docs/`](docs) | 功能清單、SDD、開發計劃、管理後台設計、上線 runbook、功能待辦與創新規劃、P0 與即時互動代理任務規格 | Markdown | — |
 
 各目錄仍是獨立專案（自己的 `package.json`／`pubspec.yaml` 與 README），指令都在該目錄下執行。
 

@@ -25,6 +25,7 @@
 | 5 | T1 Zuvio 匯入器 | 解析器可先以文件格式開工；真實驗收依賴樣本 | 樣本徵集（人工）與解析器開發平行 |
 | 6 | T6 上線 runbook | 設定類可平行分工 | 網域註冊由使用者執行；設定在網域定案後進行 |
 | 7 | T7 致理試用準備 | 與 T6 後段平行 | 人工招募＋代理做量測與回饋工具 |
+| 8 | T9 SEB 補強、T10 離線補交、T11 個資對齊、T12 設定防呆（2026-12-10 審查新增） | 四者彼此可平行，亦可與 T1–T8 平行 | T9/T10 阻擋對應功能宣稱與成績正確性，優先序與 T2/T3 同級；T11 阻擋隱私政策定稿；T12 與 T6a 互補 |
 
 ## 需使用者決策（代理不得自行決定）
 
@@ -246,6 +247,100 @@
 
 **測試指令**：`cd api && npm run check`（兩 repo）；`cd app && flutter test`；staging 流程以檢查清單實測並附紀錄
 **依賴**：T8a 依賴 T0；T4、T5 依賴 T8a；T8b 與 T6a 的網域設定互有關聯（`SITE_ORIGIN`、redirect URI）。**工時**：T8a 0.5 人日、T8b 1 人日、T8c 3–4 人日、T8d 2 人日。
+
+---
+
+## T9（P0-9）SEB 保護範圍補強
+
+**目標**：SEB 活動進行中，學生無法經任何非 SEB 通道讀到考題內容。
+
+**背景證據**：2026-12-10 程式碼審查（基準 ba2ebed）：SEB 閘門僅守 `/activities/*` 四條路由（`api/src/middleware/sebGate.ts`、`api/src/app.ts`）；live snapshot／WebSocket（`api/src/routes/live.ts`、`CourseLive.snapshot`）與題目圖片下載（`api/src/services/files/uploads.ts` 的 `createDownloadUrl`）未納入保護，非抽題的 SEB 考卷任何課程學生可在一般瀏覽器先讀全部題目再進 SEB 交卷。
+
+**範圍**
+- 做：盤點所有能取得考題內容的路徑（REST 讀取、live snapshot、WS 訂閱與事件 payload、圖片與附件下載、投影相關端點）；SEB 活動 open 期間，學生身分的非 SEB 請求一律拒絕或回傳去除題內容的版本；圖片簽章 URL 發放前做 SEB 檢查且效期與活動綁定；修正 `docs/05-seb-api.md` §3 描述。
+- 不做：SEB 設定格式變更、新的監考功能、教師端流程變更（staff 放行維持）。
+
+**涉及檔案**：`api/src/middleware/sebGate.ts`、`api/src/app.ts`、`api/src/routes/live.ts`、`api/src/durable-objects/live/CourseLive.ts`（snapshot 與 WS 事件過濾）、`api/src/services/files/uploads.ts`、`api/src/services/seb/`、`docs/05-seb-api.md`、相關測試。
+
+**實作要點**：以「活動是否 SEB 保護中」為唯一判斷點（集中函數），所有內容路徑共用；WS 事件在 SEB 活動期間對未通過 SEB 檢查的學生連線不送題內容欄位；豁免名單（exempt）與 record 模式語意維持不變。
+
+**驗收**
+- [ ] 繞過測試進 CI：一般瀏覽器身分經 snapshot／WS／圖片下載讀 SEB 考題，全部被擋
+- [ ] SEB 內正常作答、交卷、圖片顯示不受影響（既有 SEB 測試全過）
+- [ ] staff 與豁免學生行為不變；record 模式維持只記錄
+- [ ] `docs/05-seb-api.md` §3 與實作一致
+
+**測試指令**：`cd api && npm run check`
+**依賴**：無（可與 T1–T8 平行）。**工時**：2–3 人日。
+
+## T10（P0-10）考試離線補交與作答待送佇列
+
+**目標**：網路中斷不造成交卷或作答永久遺失；所有送出意圖持久化、恢復後自動補送且只計一次。
+
+**背景證據**：2026-12-10 UX 審查：考試時間到自動交卷若當下離線，重試用完後網路恢復不會補交（`app/lib/features/exam/exam_answer_view.dart` 的 `_autoTried` 只嘗試一次）；即時作答與簽到無待送佇列、重試窗口約 7 秒；即時作答輸入無本機草稿。監控事件已有持久化佇列模式可沿用（`exam_monitor.dart` 的 MonitorBacklog）。
+
+**範圍**
+- 做：交卷意圖（答案快照＋Idempotency-Key＋交卷時間）隨草稿存入 `ExamDraftStore`；網路恢復或 App 重啟後在伺服器寬限期內自動補送；畫面常駐「答案已保存在本機，連線後自動交卷」狀態。即時作答與簽到改「先記錄意圖」：本機存答案＋Idempotency-Key＋按下時伺服器時間，背景退避重送至 endsAt，顯示送出中／待送／已送出三態；即時作答輸入即時存本機草稿；有題目 open 時輪詢不進入 stalled。
+- 不做：離線作答（SDD §16.8 明定不支援，定位不變）；伺服器端計分規則變更。文案須明說逾時待送不保證計分。
+
+**涉及檔案**：`app/lib/features/exam/exam_answer_view.dart`、`app/lib/features/exam/exam_draft_store.dart`、`app/lib/features/activities/student_answer.dart`、`app/lib/features/attendance/check_in_page.dart`、`app/lib/core/live/`（live_socket／live_controller）、對應測試。
+
+**實作要點**：冪等鍵在記錄意圖時產生並持久化，重送沿用同鍵；伺服器時間以既有 clock offset 校正計算按下時刻；補送成功後清除佇列並更新三態；寬限期外補送被拒時顯示明確結果（不假裝成功）。
+
+**驗收**
+- [ ] 情境測試：時間到瞬間斷網、30 秒後恢復，交卷自動補送成功且只計一次
+- [ ] App 重啟後待送交卷仍在寬限期內自動補送
+- [ ] 即時作答斷網重連後待送答案自動送達；三態顯示正確
+- [ ] 逾時待送被拒時學生看到明確訊息（非假成功）
+- [ ] 新增測試進 CI，`flutter test` 全過
+
+**測試指令**：`cd app && flutter test`；情境以 widget/integration 測試模擬斷網
+**依賴**：無。**工時**：3–4 人日。
+
+## T11（P0-11）個資語意對齊
+
+**目標**：隱私政策每一句保存期限敘述都有對應實作與測試；個資最小化落差清零。
+
+**背景證據**：2026-12-10 程式碼審查：GPS 清除為「課程最後一次點名後 30 天」（`api/src/services/attendance/attendance.ts` 的 `purgeAttendanceCoords`），進行中課程舊座標保留超過 30 天；考試監控事件無保留期限；課表預設 `friends`；帳號刪除未清 `user_passkeys`；`SECRET_KEY` 無雙金鑰過渡。
+
+**範圍**
+- 做：GPS 改逐筆 30 天清除（以簽到時間計）並補測試；考試監控事件定保留期限（預設課程結束後 180 天，寫成政策常數）並實作清除排程；課表預設可見性改 `private`（migration＋測試）；帳號刪除補清 `user_passkeys` 與殘留列並補測試；`SECRET_KEY` 雙金鑰過渡（新舊並行解密、背景重加密）或在 runbook 寫明輪替程序與影響——先實作雙金鑰，工時不足才退回文件方案並回報。
+- 不做：隱私政策文案定稿（法務審查另行）；已清除資料的復原。
+
+**涉及檔案**：`api/src/services/attendance/attendance.ts`、`api/src/jobs/cleanup.ts`、`api/src/lib/policy.ts`、`api/src/db/migrations/`（課表預設）、`api/src/services/accounts/deletion.ts`、加密相關模組、`docs/runbook-launch.md`、隱私政策草稿對照表。
+
+**實作要點**：保留期限集中於 `policy.ts` 常數，清除排程與政策文案共用同一常數來源（避免再次漂移）；逐筆清除以簽到紀錄時間為準，批次執行不阻塞點名熱路徑。
+
+**驗收**
+- [ ] 政策草稿逐句對照表：每句期限敘述對應實作檔案與測試
+- [ ] 逐筆 GPS 清除、監控保留、課表預設 private、刪除補清皆有測試進 CI
+- [ ] 雙金鑰過渡有測試（舊金鑰加密資料在輪替後仍可讀）或 runbook 輪替程序完成並經回報確認
+
+**測試指令**：`cd api && npm run check`
+**依賴**：政策常數決策（監控保留 180 天）如需調整回報使用者。**工時**：2–3 人日（雙金鑰另計 1–2 人日）。
+
+## T12（P0-12）上線設定防呆與法務連結修正
+
+**目標**：正式環境不可能在法務連結失效或關鍵設定缺失下部署；同意流程永不死路。
+
+**背景證據**：2026-12-10 程式碼審查：正式管線法務連結指向 `http://localhost:5173/about`（`app/lib/core/config/env.dart`、`app/tool/defines.dart` 未含 `ABOUT_BASE`）；`TURNSTILE_SITE_KEY` 為 TODO、關鍵 vars 為空時部署仍可進行；passkey RP ID 綁 workers.dev 的換網域失效風險。
+
+**範圍**
+- 做：`defines.dart` 補法務 URL 注入（`ABOUT_BASE` 或直接 `PRIVACY_URL`／`TERMS_URL`），正式建置缺法務 URL 時建置失敗；deploy:check 擴充為正式部署缺 `SITE_ORIGIN`／`TURNSTILE_SITE_KEY`／`PRIVACY_URL`／`TERMS_URL` 任一即中止並明示缺項；同意流程在法務頁面不可達時顯示可理解錯誤與聯絡方式；passkey RP ID 策略寫入 runbook（正式網域確定前不開放正式 passkey 註冊，或註冊時提示）。
+- 不做：實際填寫正式設定值（屬 T6a 與使用者註冊網域後）；法務文案內容。
+
+**涉及檔案**：`app/tool/defines.dart`、`app/lib/core/config/env.dart`、`app/lib/shared/legal/legal_links.dart`、`api/` 的 deploy:check 腳本與 `api/src/lib/envCheck.ts`、`docs/runbook-launch.md`、相關測試。
+
+**實作要點**：防呆只擋正式（production）管線，本機開發維持可跑（localhost 僅限本機模式）；錯誤訊息明示缺哪一項與去哪填。
+
+**驗收**
+- [ ] 空法務 URL 跑正式建置會失敗且訊息明確
+- [ ] deploy:check 對四項缺項逐一中止，有測試進 CI
+- [ ] 同意流程實機走通：連結可開、同意後可正常使用；法務頁面不可達時顯示錯誤與聯絡方式而非死路
+- [ ] runbook 載明 passkey RP ID 策略
+
+**測試指令**：`cd api && npm run check`；`cd app && flutter test`；正式建置以缺值情境實測
+**依賴**：與 T6a（設定填寫）互補，可平行。**工時**：1–2 人日。
 
 ---
 
