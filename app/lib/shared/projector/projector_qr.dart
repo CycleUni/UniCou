@@ -6,8 +6,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/routing/routes.dart';
 import '../ui/ui.dart';
 
-/// How long past its rotation the server still takes a check-in code (the previous 30-second step, SDD §10.11).
-const attCodeGraceMs = 30000;
+/// How long past its rotation the server still takes a check-in code (the previous 15-second step, SDD §10.11).
+const attCodeGraceMs = 15000;
 
 /// `<site>/courses/join?code=<code>`: the join page with the code on the screen filled in. Built with the app's own
 /// route ([Routes.joinCourse]) against [site] (the page's `<base href>` on the web, so route mode's `/app/` prefix

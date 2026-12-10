@@ -1108,7 +1108,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attCodeRequired => 'Require a code';
 
   @override
-  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 30 s)';
+  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 15 s)';
 
   @override
   String attRadius(int n) {
@@ -7977,7 +7977,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqProxyA =>
-      'A quick roll call can require a code that changes every 30 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
+      'A quick roll call can require a code that changes every 15 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
 
   @override
   String get faqGpsQ => 'How long are students\' locations kept?';
@@ -8514,4 +8514,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_slides_validation_tooManyPages => 'More than 50 pages';
+
+  @override
+  String get joinLinkCopy => 'Copy invite link';
+
+  @override
+  String get joinLinkCopied => 'Invite link copied. Send it to your students.';
 }

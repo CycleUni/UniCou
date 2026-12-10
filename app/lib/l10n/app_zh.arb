@@ -431,7 +431,7 @@
   "minutesUnit": "分鐘",
   "attRecordLate": "記錄遲到（關閉則一律算準時）",
   "attCodeRequired": "需要點名碼",
-  "attCodeRequiredHint": "學生須輸入投影上每 30 秒更新的 6 位數碼",
+  "attCodeRequiredHint": "學生須輸入投影上每 15 秒更新的 6 位數碼",
   "attRadius": "範圍半徑 {n} 公尺",
   "attCreateManual": "建立點名單",
   "attOpenNow": "開始",
@@ -4106,7 +4106,7 @@
   "faqAppQ": "學生一定要安裝 App 嗎？",
   "faqAppA": "不用，用手機瀏覽器就能簽到和作答。",
   "faqProxyQ": "怎麼降低代簽？",
-  "faqProxyA": "快速點名可以要求輸入每 30 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。",
+  "faqProxyA": "快速點名可以要求輸入每 15 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。",
   "faqGpsQ": "學生的定位資料會保存多久？",
   "faqGpsA": "每次點名結束滿 30 天後清除該次的座標，出席結果會保留。",
   "faqExportQ": "怎麼匯出成績？",
@@ -4314,5 +4314,7 @@
   "v_slides_validation_pageType": "頁面圖片格式不正確",
   "v_slides_validation_pageTooLarge": "頁面圖片太大",
   "v_slides_validation_noPages": "PDF 沒有任何頁面",
-  "v_slides_validation_tooManyPages": "超過 50 頁"
+  "v_slides_validation_tooManyPages": "超過 50 頁",
+  "joinLinkCopy": "複製邀請連結",
+  "joinLinkCopied": "已複製邀請連結，貼給學生就能加入"
 }

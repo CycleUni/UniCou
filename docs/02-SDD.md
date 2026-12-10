@@ -387,7 +387,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `ws` | `unicou/v1/jwt/ws` | 60 秒（只用於握手） | WebSocket 連線 |
 | `upload` | `unicou/v1/jwt/upload` | 15 分 | 兩段式上傳第二段 |
 | `download` | `unicou/v1/jwt/download` | 5 分 | 私有檔案短效下載連結 |
-| （非 JWT）點名碼 | `unicou/v1/attend-code` | 30 秒時間窗 | 動態點名碼（A-04） |
+| （非 JWT）點名碼 | `unicou/v1/attend-code` | 15 秒時間窗 | 動態點名碼（A-04） |
 | （非 JWT）啟用／重設連結 | 存 SHA-256 | —（已停用：不寄信，14.1） | 原 D-13 啟用連結、C-AUTH-04 |
 
 - 所有 info 字串帶 `unicou/v1/` 前綴，與 UniBooks 的 `unibooks/jwt/*`、`unibooks/member-token` 不同，即使誤用同一把 `SECRET_KEY` 也不能互通。
@@ -1281,7 +1281,7 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `attendance.updated` | staff | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
 | `attendance.settled` | staff | attendance_id、record_count（轉存驗證完成，可在 D1 覆寫與請假） | T-ATT-05 |
-| `attendance.code` | projector 模式的 staff | code、expires_in_ms（每 30 秒） | 技術需求（A-04） |
+| `attendance.code` | projector 模式的 staff | code、expires_in_ms（每 15 秒） | 技術需求（A-04） |
 | `monitor.event` | staff | activity_id、run_no、event（一筆已存的離開或多裝置事件，含學生姓名、座號、`duration_ms`、`suspicious`） | T-EXAM-09（22.28） |
 | `monitor.away` | staff | activity_id、user_id、display_name、away（學生剛離開作答畫面／已回來；只推播不存） | T-EXAM-09（22.28） |
 | `exam.window` | staff、當事學生 | activity_id、run_no、user_id、state、my_ends_at（個別時段異動或補考開始） | T-EXAM-14（22.32.12） |
@@ -1606,11 +1606,11 @@ step   = floor(server_now_ms / 30_000)
 key    = HKDF(SECRET_KEY, info="unicou/v1/attend-code")         // 與 JWT 金鑰分離
 mac    = HMAC-SHA256(key, "<attendance_id>:<step>")
 code   = (uint32(mac[0..4]) mod 1_000_000) 補零成 6 位
-驗證   = 常數時間比對 step 與 step-1 兩組（code 存活約 30～60 秒）
+驗證   = 常數時間比對 step 與 step-1 兩組（code 存活約 15～30 秒；2026-12-10 使用者決定由 30 秒時間窗縮短，保留掃碼直接簽到）
 ```
 
 - 不儲存（承襲 member-token），staff 以 `GET /attendance/{id}/code` 或 WS `attendance.code` 取得投影。
-- 錯誤嘗試以 outcomeLimit 計（每人 10 次／10 分鐘），防暴力猜碼（6 位數 + 60 秒存活 + 10 次上限，猜中機率 ≈ 2×10⁻⁵）。
+- 錯誤嘗試以 outcomeLimit 計（每人 10 次／10 分鐘），防暴力猜碼（6 位數 + 30 秒存活 + 10 次上限，猜中機率 ≈ 2×10⁻⁵）。
 
 ### 10.12 GPS 判定（D-03）
 
@@ -1853,7 +1853,7 @@ stateDiagram-v2
 | `ATT_GPS_RADIUS_MIN_M` / `MAX_M` | 50 / 500 公尺 | 建議值 |
 | `ATT_GPS_MAX_ACCURACY_M` | 200 公尺（超過標 low_accuracy） | 建議（待確認） |
 | `ATT_GPS_RETENTION_DAYS` | 每次點名結束滿 30 天清除該次的座標（§22.46） | 建議 |
-| `ATT_CODE_STEP` | 30 秒，接受目前與前一窗 | UniBooks（member-token） |
+| `ATT_CODE_STEP` | 15 秒，接受目前與前一窗 | UniBooks（member-token） |
 | `ATT_CODE_DIGITS` | 6 | 建議 |
 | `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
 | `ATT_SCHEDULE_BATCH_LIMIT` | 排程點名 cron 每分鐘最多開 500 張 | 建議 |
@@ -4042,7 +4042,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **補送前先問伺服器**（`GET …/my-response`）：已收到 → 視為送達、不再送；`run_no` 變了（重設）→ 丟棄；之後在別台裝置送過更新的 → 丟棄。考卷另讀一次活動：按下之後開了補考 → 不送；被加時且原本是倒數結束自動交的 → 不送，讓學生用新的時間（自己按的交卷照送）。
 - **被拒**：再查一次伺服器有沒有（結算後 Idempotency 紀錄會刪除，重放會回 `live.errClosed`），沒有才顯示「沒有交卷成功」；查不到就只說無法確認。考卷草稿保留在本機直到學生按「知道了」之後的下一次讀取。超過 24 小時（`IDEMPOTENCY_TTL`）不再送。結束的項目不再保留 GPS 座標與點名碼。
 - **改答案**：可作答期間任何修改都丟掉等待中的那份，要再按一次交卷。
-- **點名碼**：碼 30 秒輪換，且錯碼會計入學生的失敗次數，所以帶碼的簽到只在按下後 30 秒內重送。
+- **點名碼**：碼 15 秒輪換，且錯碼會計入學生的失敗次數，所以帶碼的簽到只在按下後 15 秒內重送。
 - **SEB**：補送走原本的端點，標頭在送出當下由 `SebInterceptor` 加上，本機不存任何 SEB 金鑰或題目內容；在 SEB 外被拒就結束，不重試。
 - **畫面**：待送出／送出中／已送達／被拒的提示出現在考卷、即時頁、簽到頁與首頁。待送出的文字明說逾時不保證計分。
 - **即時題目草稿**：沿用 `ExamDraftStore`。
@@ -4194,7 +4194,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - **加課**：投影的 QR 是 `<site>/courses/join?code=<加課碼>`，加入頁填好代碼，學生仍要自己按「加入」（學生還要填學號）。未登入時走 `login?from=`，代碼保留。
 - **簽到**：需要點名碼的簽到單，QR 是 `…/attendance/check-in?sheet=<id>&code=<目前點名碼>&exp=<伺服器毫秒>`，碼一換 QR 就換。掃描後自動簽到。
-- **防代簽規則不變**：伺服器沒有任何改動，同一個 6 位碼、同樣只收目前與前一個 30 秒時段（§10.11）、同樣的錯碼次數限制、裝置與 GPS 標記。所以一張 QR 截圖和一張數字的照片價值相同，最多約 60 秒後失效。`exp` 只讓 App 知道不要送出過期的碼（否則白白算一次錯誤），過期時請學生重掃或手動輸入；改 `exp` 沒有用。
+- **防代簽規則不變**：伺服器沒有任何改動，同一個 6 位碼、同樣只收目前與前一個 15 秒時段（§10.11）、同樣的錯碼次數限制、裝置與 GPS 標記。所以一張 QR 截圖和一張數字的照片價值相同，最多約 30 秒後失效。`exp` 只讓 App 知道不要送出過期的碼（否則白白算一次錯誤），過期時請學生重掃或手動輸入；改 `exp` 沒有用。
 - **限制**：在那 60 秒內把畫面即時傳給遠方同學，仍然簽得到，和現在把數字傳出去一樣。要擋這種情況得用 GPS 模式。
 - 原生 app link 不做（需要正式網域）；掃描開的是網頁版。
 

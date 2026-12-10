@@ -1090,7 +1090,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attCodeRequired => '需要點名碼';
 
   @override
-  String get attCodeRequiredHint => '學生須輸入投影上每 30 秒更新的 6 位數碼';
+  String get attCodeRequiredHint => '學生須輸入投影上每 15 秒更新的 6 位數碼';
 
   @override
   String attRadius(int n) {
@@ -7795,7 +7795,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqProxyQ => '怎麼降低代簽？';
 
   @override
-  String get faqProxyA => '快速點名可以要求輸入每 30 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。';
+  String get faqProxyA => '快速點名可以要求輸入每 15 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。';
 
   @override
   String get faqGpsQ => '學生的定位資料會保存多久？';
@@ -8322,6 +8322,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_slides_validation_tooManyPages => '超過 50 頁';
+
+  @override
+  String get joinLinkCopy => '複製邀請連結';
+
+  @override
+  String get joinLinkCopied => '已複製邀請連結，貼給學生就能加入';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

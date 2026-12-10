@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -81,6 +82,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('join-code-disabled')), findsOneWidget);
     expect(find.text('啟用加課碼'), findsOneWidget);
+  });
+
+  testWidgets('join code: the invite link is copied with the code in it', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final api = await signedInApi(courseRoutes());
+    await bootApp(tester, api, location: '/courses/c1/settings');
+    await tester.ensureVisible(find.byKey(const ValueKey('copy-join-link')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('copy-join-link')));
+    await tester.pump();
+    expect(copied, endsWith('/courses/join?code=ABC123'));
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('edit sends rev; a concurrent edit (409) offers a reload', (tester) async {

@@ -22,14 +22,14 @@ describe('dynamic attendance code (SDD §10.11)', () => {
   it('accepts the current and previous 30 s windows only', async () => {
     const c = await attendCode(SECRET, ID, codeStep(T));
     expect(await verifyAttendCode(SECRET, ID, c, T)).toBe(true);
-    expect(await verifyAttendCode(SECRET, ID, c, T + 30_000)).toBe(true);
-    expect(await verifyAttendCode(SECRET, ID, c, T + 60_000)).toBe(false);
+    expect(await verifyAttendCode(SECRET, ID, c, T + 15_000)).toBe(true);
+    expect(await verifyAttendCode(SECRET, ID, c, T + 30_000)).toBe(false);
     expect(await verifyAttendCode(SECRET, ID, '000000', T)).toBe(c === '000000');
     expect(await verifyAttendCode(SECRET, ID, `${c}0`, T)).toBe(false);
   });
 
   it('reports time to rotation', () => {
-    expect(codeExpiresInMs(30_000 * 10 + 5_000)).toBe(25_000);
+    expect(codeExpiresInMs(15_000 * 10 + 5_000)).toBe(10_000);
   });
 
   it('cannot be derived from a JWT signed with the same secret', async () => {

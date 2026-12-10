@@ -714,7 +714,7 @@ export async function checkIn(
     input.lat !== undefined && input.lng !== undefined
       ? { lat: input.lat, lng: input.lng, accuracy_m: input.accuracy_m ?? POLICY.ATT_GPS_MAX_ACCURACY_M + 1 }
       : undefined;
-  // The code is excluded from the hash: it legitimately differs on a retry across a 30 s rotation.
+  // The code is excluded from the hash: it legitimately differs on a retry across a code rotation.
   const bodyHash = await sha256Hex(
     JSON.stringify({
       lat: input.lat ?? null,

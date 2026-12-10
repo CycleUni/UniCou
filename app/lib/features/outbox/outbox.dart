@@ -25,7 +25,7 @@ const outboxRetryDelays = [Duration(seconds: 5), Duration(seconds: 10), Duration
 
 /// A rotating attendance code is only worth resending this long (POLICY.ATT_CODE_STEP). Past it the server would
 /// count a failed code against the student.
-const outboxCodeLifetime = Duration(seconds: 30);
+const outboxCodeLifetime = Duration(seconds: 15);
 
 /// Why a coded check-in was given up on (not a server code).
 const outboxCodeExpired = 'outbox.codeExpired';

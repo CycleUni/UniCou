@@ -354,7 +354,7 @@
   "minutesUnit": "min",
   "attRecordLate": "Record lateness (off: everyone is on time)",
   "attCodeRequired": "Require a code",
-  "attCodeRequiredHint": "Students enter the 6-digit code shown on the projector (changes every 30 s)",
+  "attCodeRequiredHint": "Students enter the 6-digit code shown on the projector (changes every 15 s)",
   "attRadius": "Radius {n} m",
   "attCreateManual": "Create sheet",
   "attOpenNow": "Start",
@@ -2400,7 +2400,7 @@
   "faqAppQ": "Do students have to install an app?",
   "faqAppA": "No. They can check in and answer in their phone's browser.",
   "faqProxyQ": "How do I make it harder to check in for a friend?",
-  "faqProxyA": "A quick roll call can require a code that changes every 30 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.",
+  "faqProxyA": "A quick roll call can require a code that changes every 15 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.",
   "faqGpsQ": "How long are students' locations kept?",
   "faqGpsA": "The coordinates of a roll call are cleared 30 days after it ends. The attendance results stay.",
   "faqExportQ": "How do I export grades?",
@@ -2559,5 +2559,7 @@
   "v_slides_validation_pageType": "Unsupported page image format",
   "v_slides_validation_pageTooLarge": "A page image is too large",
   "v_slides_validation_noPages": "The PDF has no pages",
-  "v_slides_validation_tooManyPages": "More than 50 pages"
+  "v_slides_validation_tooManyPages": "More than 50 pages",
+  "joinLinkCopy": "Copy invite link",
+  "joinLinkCopied": "Invite link copied. Send it to your students."
 }

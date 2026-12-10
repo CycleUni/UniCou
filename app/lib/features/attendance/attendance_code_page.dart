@@ -32,7 +32,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   Timer? _tick;
   LiveController? _live;
   ProjectorSync _sync = const ProjectorSync();
-  int _periodMs = 30000; // longest code lifetime seen: the line's full width
+  int _periodMs = 15000; // longest code lifetime seen: the line's full width
 
   @override
   void initState() {

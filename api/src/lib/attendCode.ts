@@ -1,7 +1,7 @@
 /**
  * Dynamic attendance code (SDD §10.11, A-04): HMAC over "<attendance_id>:<step>" with a key derived
  * from SECRET_KEY under info "unicou/v1/attend-code" (separate from every JWT key). Not stored;
- * accepted for the current and the previous 30-second step.
+ * accepted for the current and the previous 15-second step.
  */
 import { derivedHmacKey, hmacSign, requireSecret, timingSafeEqual } from './crypto';
 import { POLICY } from './policy';

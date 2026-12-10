@@ -2195,7 +2195,7 @@ abstract class AppLocalizations {
   /// No description provided for @attCodeRequiredHint.
   ///
   /// In zh, this message translates to:
-  /// **'學生須輸入投影上每 30 秒更新的 6 位數碼'**
+  /// **'學生須輸入投影上每 15 秒更新的 6 位數碼'**
   String get attCodeRequiredHint;
 
   /// No description provided for @attRadius.
@@ -14375,7 +14375,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqProxyA.
   ///
   /// In zh, this message translates to:
-  /// **'快速點名可以要求輸入每 30 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。'**
+  /// **'快速點名可以要求輸入每 15 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。'**
   String get faqProxyA;
 
   /// No description provided for @faqGpsQ.
@@ -15325,6 +15325,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'超過 50 頁'**
   String get v_slides_validation_tooManyPages;
+
+  /// No description provided for @joinLinkCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製邀請連結'**
+  String get joinLinkCopy;
+
+  /// No description provided for @joinLinkCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已複製邀請連結，貼給學生就能加入'**
+  String get joinLinkCopied;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

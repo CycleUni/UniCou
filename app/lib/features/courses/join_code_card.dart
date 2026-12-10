@@ -101,6 +101,17 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
           Wrap(
             spacing: 8,
             children: [
+              // The same link the projected QR holds: it opens the join page with the code filled in.
+              if (code != null)
+                UButton(
+                  key: const ValueKey('copy-join-link'),
+                  icon: AppIcons.copy,
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: joinCourseLink(ref.read(siteBaseProvider), code: code).toString()));
+                    showToast(context, l10n.joinLinkCopied);
+                  },
+                  label: Text(l10n.joinLinkCopy),
+                ),
               if (code == null)
                 UButton(
                   key: const ValueKey('reset-join-code'),
