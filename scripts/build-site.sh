@@ -3,6 +3,7 @@
 #   /         Flutter Web App (app/, root mode, <base href="/">)
 #   /admin/   Astro admin console (admin/)
 #   /welcome/ Public page for people without an account (site/welcome/)
+#   /status/  Public service status page (site/status/)
 #   _headers  App rules for /*; Admin rules for /admin/* replace them (detach, then set)
 #
 #   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
@@ -22,6 +23,7 @@ cp -R "$ROOT/app/build/site/." "$OUT/"
 rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
 node "$ROOT/scripts/build-welcome.mjs" "$ENV" "$OUT"
+cp -R "$ROOT/site/status" "$OUT/status"
 
 {
   cat "$ROOT/app/build/site/_headers"

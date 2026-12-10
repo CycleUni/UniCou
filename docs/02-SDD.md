@@ -4067,3 +4067,14 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **App**：「帳號 → 隱私」的「下載我的資料」。用 JSON 回應型別（不是 bytes），重新驗證身分的攔截器才讀得到錯誤碼。
 
 **測試**：`api/test/routes/dataExport.test.ts`、權限矩陣一列、`app/test/features/auth/data_export_test.dart`。
+
+#### 22.50.2 全站公告與服務狀態頁
+
+- **資料**：同一時間最多一則，存 `platform_settings` 鍵 `site.notice`：`{id, level: "info"|"warning", message_zh, message_en, published_at, ends_at}`。中文必填、英文選填（空白時顯示中文），各 300 字以內，純文字。每次發布換新 `id`。歷史只留在稽核（`site_notice.publish`、`site_notice.withdraw`）。
+- **管理**（僅平台管理員；寫入需近期登入）：`GET /admin/site-notice` → `{notice}`（含已到期的）；`PUT /admin/site-notice`（`ends_at` 選填，須是未來時間）→ `{notice}`；`DELETE /admin/site-notice` → 204。後台頁 `/admin/site-notice/`。
+- **公開**：`GET /status` → `{status: "ok"|"degraded", notice}`，不需登入，`Cache-Control: public, max-age=30`。只說正常與否，不含哪個依賴壞掉、版本或設定（那些在 `/health`，限平台管理員）。
+- **狀態頁**：`site/status/` 靜態頁，`scripts/build-site.sh` 放到 `/status/`。以 `credentials: 'omit'` 讀 `/api/v1/status`，每分鐘一次；連不上時顯示「目前連不上服務」。它和 API 部署在同一個 Worker，整個站台下線時這個頁面也打不開。
+- **App**：`features/notice/site_notice.dart`，掛在 `MaterialApp.builder`，所有頁面（含登入前）上方顯示橫幅。啟動與回到前景時讀取；關閉後記住該 `id`（`uc_notice_dismissed`）。讀不到就不顯示。
+- 不發推播。
+
+**測試**：`api/test/routes/siteNotice.test.ts`、權限矩陣、`app/test/features/site_notice_test.dart`。

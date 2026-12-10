@@ -531,6 +531,27 @@ export const EN = {
     'This site uses shared CycleUni accounts, so school single sign-on is set up in CycleUni, not here. If a school registered UniCou’s callback address, ask it to register this one instead.',
   '學校主檔沒有學生專用網域，無法只憑信箱分辨師生。': 'The school registry has no separate student domain, so an address cannot tell staff from students.',
   '學校代碼格式不正確，例如 TW-NTU。': 'Enter a school code such as TW-NTU.',
+  // site notice
+  '全站公告': 'Site notice',
+  '全站公告僅限平台管理員管理。': 'Only platform administrators manage the site notice.',
+  '公告會以橫幅顯示在 App（使用者可以關閉）與公開的服務狀態頁，同一時間只有一則。不會發送推播。': 'The notice shows as a banner in the App (people can close it) and on the public status page. There is one at a time. No push notification is sent.',
+  '開啟服務狀態頁': 'Open the status page',
+  '類型': 'Type',
+  '一般公告': 'General notice',
+  '維護或服務異常': 'Maintenance or outage',
+  '中文內容': 'Chinese text',
+  '英文內容（選填，空白時顯示中文）': 'English text (optional; the Chinese one shows when empty)',
+  '自動撤下時間（選填）': 'Take down automatically at (optional)',
+  '發布': 'Publish',
+  '撤下公告': 'Take down',
+  '這則公告已在 {when} 自動撤下。': 'This notice came down by itself at {when}.',
+  '目前顯示中（{when} 發布）。': 'Showing now (published {when}).',
+  '請輸入中文內容': 'Enter the Chinese text',
+  '自動撤下時間必須晚於現在': 'The take-down time must be in the future',
+  '已發布': 'Published',
+  '撤下這則公告？': 'Take this notice down?',
+  '撤下': 'Take down',
+  '已撤下': 'Taken down',
 } as const satisfies Record<string, string>;
 
 export type Msg = keyof typeof EN;

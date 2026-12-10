@@ -8,6 +8,7 @@ import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/teacher_application.dart';
+import 'features/notice/site_notice.dart';
 import 'features/outbox/outbox.dart';
 import 'features/timetable/class_reminders.dart';
 import 'l10n/gen/app_localizations.dart';
@@ -36,6 +37,8 @@ class UniCouApp extends ConsumerWidget {
       scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),
       // One look and scroll feel on every platform (lib/shared/ui).
       scrollBehavior: const UScrollBehavior(),
+      // SDD §22.50.2: the platform's notice sits above every page.
+      builder: (context, child) => SiteNoticeFrame(child: child ?? const SizedBox.shrink()),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,

@@ -1,0 +1,65 @@
+/** 全站公告與公開狀態 (SDD §22.50.2). */
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { nowSeconds } from '../../src/lib/time';
+import { call, errCode } from '../helpers/app';
+import { bearer, createUser } from '../helpers/fixtures';
+
+const platformAdmin = () => createUser({ role: 'admin' });
+const status = async () => (await call('GET', '/status')).json<{ status: string; notice: Record<string, unknown> | null }>();
+
+describe('site notice', () => {
+  it('publish → everyone sees it; republish gets a new id; withdraw → gone; all audited', async () => {
+    const admin = await platformAdmin();
+    const headers = await bearer(admin);
+    expect(await status()).toEqual({ status: 'ok', notice: null });
+
+    const put = await call('PUT', '/admin/site-notice', { headers, body: { level: 'warning', message_zh: ' 週六凌晨維護 ' } });
+    expect(put.status).toBe(200);
+    const first = (await put.json<{ notice: { id: string } }>()).notice;
+    const seen = await call('GET', '/status');
+    expect(seen.headers.get('Cache-Control')).toBe('public, max-age=30');
+    const body = await seen.json<{ status: string; notice: Record<string, unknown> }>();
+    expect(Object.keys(body)).toEqual(['status', 'notice']);
+    expect(body.notice).toMatchObject({ id: first.id, level: 'warning', message_zh: '週六凌晨維護', message_en: '', ends_at: null });
+    expect(Object.keys(body.notice).sort()).toEqual(['ends_at', 'id', 'level', 'message_en', 'message_zh', 'published_at']);
+
+    const again = await call('PUT', '/admin/site-notice', { headers, body: { level: 'info', message_zh: '完成' } });
+    expect((await again.json<{ notice: { id: string } }>()).notice.id).not.toBe(first.id);
+
+    expect((await call('DELETE', '/admin/site-notice', { headers })).status).toBe(204);
+    expect((await status()).notice).toBeNull();
+    expect((await call('DELETE', '/admin/site-notice', { headers })).status).toBe(204);
+
+    const { results } = await env.UNICOU_DB.prepare(
+      `SELECT action FROM audit_events WHERE actor_id = ? AND action LIKE 'site_notice.%' ORDER BY id`,
+    )
+      .bind(admin.id)
+      .all<{ action: string }>();
+    expect(results.map((r) => r.action)).toEqual(['site_notice.publish', 'site_notice.publish', 'site_notice.withdraw']);
+  });
+
+  it('an ended notice is not shown, and one cannot be published already ended', async () => {
+    const headers = await bearer(await platformAdmin());
+    const past = await call('PUT', '/admin/site-notice', { headers, body: { level: 'info', message_zh: 'x', ends_at: Date.now() - 1 } });
+    expect(past.status).toBe(400);
+    expect(await errCode(past)).toBe('common.errValidation');
+    await call('PUT', '/admin/site-notice', { headers, body: { level: 'info', message_zh: 'x', ends_at: Date.now() + 60_000 } });
+    expect((await status()).notice).not.toBeNull();
+    await env.UNICOU_DB.prepare(
+      `UPDATE platform_settings SET value_json = json_set(value_json, '$.ends_at', 1) WHERE key = 'site.notice'`,
+    ).run();
+    expect((await status()).notice).toBeNull();
+    // The admin still sees what is stored.
+    expect((await (await call('GET', '/admin/site-notice', { headers })).json<{ notice: unknown }>()).notice).not.toBeNull();
+  });
+
+  it('platform admins only, with a recent sign-in', async () => {
+    const school = await createUser({ role: 'admin', adminScope: 'school' });
+    const body = { level: 'info', message_zh: 'x' };
+    expect((await call('PUT', '/admin/site-notice', { headers: await bearer(school), body })).status).toBe(403);
+    const stale = await bearer(await platformAdmin(), { authTime: nowSeconds() - 3600 });
+    const res = await call('PUT', '/admin/site-notice', { headers: stale, body });
+    expect(await errCode(res)).toBe('auth.errRecentSignInRequired');
+  });
+});

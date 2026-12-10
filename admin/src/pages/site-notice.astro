@@ -1,0 +1,94 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="全站公告">
+  <div id="deny" class="alert bad" hidden>全站公告僅限平台管理員管理。</div>
+  <div id="wrap" hidden>
+    <p class="muted">公告會以橫幅顯示在 App（使用者可以關閉）與公開的服務狀態頁，同一時間只有一則。不會發送推播。</p>
+    <p><a href="/status/" target="_blank" rel="noopener">開啟服務狀態頁</a></p>
+    <div id="current" class="alert" hidden></div>
+    <form id="form" class="notice-form">
+      <label class="f">類型
+        <select name="level">
+          <option value="info">一般公告</option>
+          <option value="warning">維護或服務異常</option>
+        </select>
+      </label>
+      <label class="f">中文內容<textarea name="message_zh" maxlength="300" required></textarea></label>
+      <label class="f">英文內容（選填，空白時顯示中文）<textarea name="message_en" maxlength="300"></textarea></label>
+      <label class="f">自動撤下時間（選填）<input name="ends_at" type="datetime-local" /></label>
+      <div class="row">
+        <button id="publish" class="btn primary" type="submit">發布</button>
+        <button id="withdraw" class="btn danger" type="button" hidden>撤下公告</button>
+      </div>
+    </form>
+  </div>
+</Layout>
+
+<script>
+  import { api } from '../lib/api';
+  import { t } from '../lib/i18n';
+  import { bootstrap, isPlatform } from '../lib/shell';
+  import { $, confirmDialog, errText, fmtTime, guarded, toast } from '../lib/ui';
+
+  interface Notice { id: string; level: 'info' | 'warning'; message_zh: string; message_en: string; published_at: number; ends_at: number | null }
+
+  const me = await bootstrap();
+  const form = $<HTMLFormElement>('#form');
+  const withdraw = $<HTMLButtonElement>('#withdraw');
+  const field = <T extends HTMLElement>(name: string) => form.elements.namedItem(name) as unknown as T;
+
+  /** `datetime-local` wants local time without a zone. */
+  const localInput = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+  function render(n: Notice | null) {
+    const current = $('#current');
+    current.hidden = n === null;
+    withdraw.hidden = n === null;
+    field<HTMLSelectElement>('level').value = n?.level ?? 'info';
+    field<HTMLTextAreaElement>('message_zh').value = n?.message_zh ?? '';
+    field<HTMLTextAreaElement>('message_en').value = n?.message_en ?? '';
+    field<HTMLInputElement>('ends_at').value = n?.ends_at ? localInput(n.ends_at) : '';
+    if (n === null) return;
+    const ended = n.ends_at !== null && n.ends_at <= Date.now();
+    current.textContent = ended
+      ? t('這則公告已在 {when} 自動撤下。', { when: fmtTime(n.ends_at) })
+      : t('目前顯示中（{when} 發布）。', { when: fmtTime(n.published_at) });
+  }
+
+  if (!isPlatform(me)) {
+    $('#deny').hidden = false;
+  } else {
+    $('#wrap').hidden = false;
+    try {
+      render((await api<{ notice: Notice | null }>('GET', '/admin/site-notice')).notice);
+    } catch (e) {
+      toast(errText(e), 'error');
+    }
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ends = field<HTMLInputElement>('ends_at').value;
+      const body = {
+        level: field<HTMLSelectElement>('level').value,
+        message_zh: field<HTMLTextAreaElement>('message_zh').value.trim(),
+        message_en: field<HTMLTextAreaElement>('message_en').value.trim(),
+        ends_at: ends ? new Date(ends).getTime() : null,
+      };
+      if (!body.message_zh) return toast(t('請輸入中文內容'), 'error');
+      if (body.ends_at !== null && body.ends_at <= Date.now()) return toast(t('自動撤下時間必須晚於現在'), 'error');
+      void guarded($<HTMLButtonElement>('#publish'), async () => {
+        render((await api<{ notice: Notice }>('PUT', '/admin/site-notice', body)).notice);
+        toast(t('已發布'));
+      });
+    });
+    withdraw.addEventListener('click', async () => {
+      if (!(await confirmDialog(t('撤下這則公告？'), t('撤下')))) return;
+      await guarded(withdraw, async () => {
+        await api('DELETE', '/admin/site-notice');
+        render(null);
+        toast(t('已撤下'));
+      });
+    });
+  }
+</script>
