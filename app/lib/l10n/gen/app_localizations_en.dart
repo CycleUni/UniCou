@@ -8037,6 +8037,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get outboxReset => 'The teacher reset this question; the answer that was waiting will not be sent.';
 
   @override
+  String get outboxCodeExpiredReason => 'the code expired before it could be sent';
+
+  @override
   String get outboxRetryNow => 'Send now';
 
   @override

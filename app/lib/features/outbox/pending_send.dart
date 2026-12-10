@@ -31,6 +31,7 @@ class PendingSend {
     this.pressedAt = 0,
     this.savedAt = 0,
     this.endsAt,
+    this.auto = false,
   });
 
   factory PendingSend.fromJson(Map<String, dynamic> j) {
@@ -51,6 +52,7 @@ class PendingSend {
       pressedAt: (j['pressed_at'] as num?)?.toInt() ?? 0,
       savedAt: (j['saved_at'] as num?)?.toInt() ?? 0,
       endsAt: (j['ends_at'] as num?)?.toInt(),
+      auto: j['auto'] == true,
     );
   }
 
@@ -80,6 +82,24 @@ class PendingSend {
   /// My deadline as it stood at the press.
   final int? endsAt;
 
+  /// Handed in by the countdown, not by the student.
+  final bool auto;
+
+  /// Without the position and the attendance code: nothing is sent again once an entry is settled.
+  PendingSend scrubbed() => PendingSend(
+    kind: kind,
+    targetId: targetId,
+    courseId: courseId,
+    userId: userId,
+    key: key,
+    runNo: runNo,
+    answers: answers,
+    pressedAt: pressedAt,
+    savedAt: savedAt,
+    endsAt: endsAt,
+    auto: auto,
+  );
+
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     'target': targetId,
@@ -94,6 +114,7 @@ class PendingSend {
     'pressed_at': pressedAt,
     'saved_at': savedAt,
     'ends_at': endsAt,
+    'auto': auto,
   };
 }
 

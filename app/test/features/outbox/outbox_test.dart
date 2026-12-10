@@ -98,7 +98,7 @@ Future<void> _handInOffline(WidgetTester tester, _Server server) async {
 Future<String?> _stored(String key) async => (await SharedPreferences.getInstance()).getString(key);
 
 /// A hand-in left on the device by an earlier run of the app.
-Map<String, Object> _left({String user = 's1', int runNo = 1, int? endsAt, String? savedState}) {
+Map<String, Object> _left({String user = 's1', int runNo = 1, int? endsAt, bool auto = false}) {
   final now = DateTime.now().millisecondsSinceEpoch;
   return {
     'uc_outbox_q1': jsonEncode({
@@ -115,8 +115,9 @@ Map<String, Object> _left({String user = 's1', int runNo = 1, int? endsAt, Strin
         'pressed_at': now - 30000,
         'saved_at': now - 30000,
         'ends_at': endsAt,
+        'auto': auto,
       },
-      'state': savedState ?? 'waiting',
+      'state': 'waiting',
     }),
   };
 }
@@ -251,10 +252,35 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('more time given since the press: not sent, so the extra time is not used up', (tester) async {
+  testWidgets('more time given after the countdown handed in: not sent, so the extra time is not used up', (tester) async {
+    final server = _Server();
+    SharedPreferences.setMockInitialValues(_left(endsAt: server.endsAt - 300000, auto: true));
+    final api = await server.api();
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+    expect(await _stored('uc_outbox_q1'), contains('"state":"reopened"'));
+    await _close(tester);
+  });
+
+  testWidgets('more time given after the student handed in themselves: their paper is sent', (tester) async {
     final server = _Server();
     SharedPreferences.setMockInitialValues(_left(endsAt: server.endsAt - 300000));
     final api = await server.api();
+    await _bootHome(tester, api);
+    expect(api.calls('POST', '/activities/q1/submission'), hasLength(1));
+    await _close(tester);
+  });
+
+  testWidgets('a make-up since the press: nothing from the earlier sitting goes into it', (tester) async {
+    final server = _Server();
+    SharedPreferences.setMockInitialValues(_left(endsAt: server.endsAt - 300000));
+    final api = await server.api({
+      'GET /activities/q1': (o) async => json({
+        ...examJson(student: true, items: _items, endsAt: server.endsAt - 300000, mySubmission: submissionJson()),
+        'my_window': {'state': 'makeup', 'ends_at': server.endsAt},
+        'my_ends_at': server.endsAt,
+      }),
+    });
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
     expect(await _stored('uc_outbox_q1'), contains('"state":"reopened"'));
@@ -366,7 +392,9 @@ void main() {
     }, me: meJson(id: 's1', role: 'student'));
     await _bootHome(tester, api);
     expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
-    expect(await _stored('uc_outbox_a1'), contains('attendance.errCodeInvalid'));
+    expect(await _stored('uc_outbox_a1'), contains('outbox.codeExpired'));
+    // The code is not kept once there is nothing left to send.
+    expect(await _stored('uc_outbox_a1'), isNot(contains('123456')));
     await _close(tester);
   });
 }

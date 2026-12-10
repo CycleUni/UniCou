@@ -4150,6 +4150,7 @@
   },
   "outboxExamReopened": "考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。",
   "outboxReset": "老師已重設這個題目，先前待送出的作答不會再送出。",
+  "outboxCodeExpiredReason": "點名碼在送達前就過期了",
   "outboxRetryNow": "立即重送",
   "outboxDismiss": "知道了"
 }

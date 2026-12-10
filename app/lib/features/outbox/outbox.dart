@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
@@ -25,6 +26,9 @@ const outboxRetryDelays = [Duration(seconds: 5), Duration(seconds: 10), Duration
 /// A rotating attendance code is only worth resending this long (POLICY.ATT_CODE_STEP). Past it the server would
 /// count a failed code against the student.
 const outboxCodeLifetime = Duration(seconds: 30);
+
+/// Why a coded check-in was given up on (not a server code).
+const outboxCodeExpired = 'outbox.codeExpired';
 
 /// The server forgets an Idempotency-Key after this (POLICY.IDEMPOTENCY_TTL): nothing older is sent again.
 const outboxMaxAge = Duration(hours: 24);
@@ -169,12 +173,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
         return false;
       }
       if (s.code != null && age < outboxCodeLifetime.inMilliseconds) return true;
-      await _settle(
-        s,
-        SendState.refused,
-        errorCode: s.code != null ? 'attendance.errCodeInvalid' : 'attendance.errClosed',
-        verified: listed,
-      );
+      await _settle(s, SendState.refused, errorCode: s.code != null ? outboxCodeExpired : 'attendance.errClosed', verified: listed);
       return false;
     }
     final repo = ref.read(activitiesRepositoryProvider);
@@ -202,17 +201,26 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
         await _settle(s, SendState.reset);
         return false;
       }
-      // T-EXAM-14: more time or a make-up since the press. Sending the old paper would use it up, so the student
-      // goes on writing and hands in again.
-      final endsNow = a.myWindow != null ? a.myEndsAt : a.endsAt;
-      final pressedEnd = s.endsAt;
-      if ((a.myWindow?.pending ?? false) ||
-          (a.status == 'open' && pressedEnd != null && (endsNow == null || endsNow > pressedEnd + 1000))) {
+      if (_reopened(s, a)) {
         await _settle(s, SendState.reopened);
         return false;
       }
     }
     return true;
+  }
+
+  /// T-EXAM-14: whether sending the old paper would use up time given since the press. A make-up is a new sitting,
+  /// so nothing goes into it. Extra time only holds back a paper the countdown handed in: one the student handed in
+  /// themselves is sent. (The student copy reads `open` only while it is open to them.)
+  static bool _reopened(PendingSend s, Activity a) {
+    final window = a.myWindow;
+    if (window?.pending ?? false) return true;
+    if (a.status != 'open') return false;
+    final endsNow = window != null ? a.myEndsAt : a.endsAt;
+    final pressedEnd = s.endsAt;
+    final later = pressedEnd != null && (endsNow == null || endsNow > pressedEnd + 1000);
+    if (window?.state == 'makeup') return later || pressedEnd == null;
+    return later && s.auto;
   }
 
   /// The server said no. It may still have an earlier try (its Idempotency-Key record goes once the results are
@@ -323,10 +331,18 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       await _store.remove(s.targetId);
       if (s.kind != SendKind.checkIn) await drafts.clear(s.targetId);
     }
+    // A course page that is open learns of its check-in at once (no event carries it back).
+    // (The replacement the deprecation names, `provider.exist`, is not in this Riverpod version.)
+    // ignore: deprecated_member_use
+    if (receipt is CheckInResult && ref.mounted && ref.exists(liveProvider(s.courseId))) {
+      ref
+          .read(liveProvider(s.courseId).notifier)
+          .recordMyCheckIn(s.targetId, MyCheckIn(status: receipt.status, checkedInAt: receipt.checkedInAt, gpsFlag: receipt.gpsFlag));
+    }
   }
 
   Future<void> _settle(PendingSend s, SendState to, {String? errorCode, bool verified = false}) async {
-    if (_current(s)) await _put(OutboxEntry(s, to, errorCode: errorCode, verified: verified));
+    if (_current(s)) await _put(OutboxEntry(s.scrubbed(), to, errorCode: errorCode, verified: verified));
   }
 }
 

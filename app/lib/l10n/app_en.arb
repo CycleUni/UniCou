@@ -2417,6 +2417,7 @@
   "outboxUnverified": "Could not confirm it arrived: {reason}. Check with your teacher.",
   "outboxExamReopened": "Your exam time was reopened, so the hand-in that was waiting was not sent. Check your answers and hand in again.",
   "outboxReset": "The teacher reset this question; the answer that was waiting will not be sent.",
+  "outboxCodeExpiredReason": "the code expired before it could be sent",
   "outboxRetryNow": "Send now",
   "outboxDismiss": "OK"
 }

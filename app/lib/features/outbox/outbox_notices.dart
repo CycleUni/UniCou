@@ -44,7 +44,9 @@ class _Notice extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
     final kind = entry.send.kind;
-    final reason = ErrorCodeMapper.message(l10n, entry.errorCode ?? '');
+    final reason = entry.errorCode == outboxCodeExpired
+        ? l10n.outboxCodeExpiredReason
+        : ErrorCodeMapper.message(l10n, entry.errorCode ?? '');
     final message = switch (entry.state) {
       SendState.waiting => switch (kind) {
         SendKind.exam => l10n.outboxExamWaiting,

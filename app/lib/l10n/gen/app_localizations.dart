@@ -14474,6 +14474,12 @@ abstract class AppLocalizations {
   /// **'老師已重設這個題目，先前待送出的作答不會再送出。'**
   String get outboxReset;
 
+  /// No description provided for @outboxCodeExpiredReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名碼在送達前就過期了'**
+  String get outboxCodeExpiredReason;
+
   /// No description provided for @outboxRetryNow.
   ///
   /// In zh, this message translates to:

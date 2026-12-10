@@ -7852,6 +7852,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get outboxReset => '老師已重設這個題目，先前待送出的作答不會再送出。';
 
   @override
+  String get outboxCodeExpiredReason => '點名碼在送達前就過期了';
+
+  @override
   String get outboxRetryNow => '立即重送';
 
   @override

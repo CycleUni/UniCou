@@ -395,6 +395,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           pressedAt: ref.read(liveProvider(widget.courseId)).serverNow(),
           savedAt: DateTime.now().millisecondsSinceEpoch,
           endsAt: _myEndsAt,
+          auto: auto,
         ),
         retryDelays: examSubmitRetryDelays,
       );
