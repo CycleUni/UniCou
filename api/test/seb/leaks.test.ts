@@ -287,7 +287,7 @@ describe('paths that carry no question content', () => {
   it('activity list, home and own statistics', async () => {
     const x = await openExam();
     const headers = await bearer(x.student);
-    for (const path of [`/courses/${x.lc.cid}/activities`, '/me/home', `/courses/${x.lc.cid}/me/stats`]) {
+    for (const path of [`/courses/${x.lc.cid}/activities`, '/me/home', `/courses/${x.lc.cid}/me/stats`, `/courses/${x.lc.cid}/me/grade`]) {
       const res = await call('GET', path, { headers });
       expectNoContent(x, await res.text());
     }
