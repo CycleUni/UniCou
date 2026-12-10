@@ -207,10 +207,24 @@ export async function secondFactorVerifiedAt(env: Env, familyId: string, userId:
   return row?.at ?? null;
 }
 
+/**
+ * The one reading of ADMIN_PASSKEY_REQUIRED: the admin API needs a passkey. What counts as one depends on who owns the
+ * accounts, which middleware/secondFactor.ts decides.
+ */
+export const adminPasskeyRequired = (env: Env): boolean => env.ADMIN_PASSKEY_REQUIRED === '1';
+
+/** Mark a session as having passed the passkey step at [verifiedAt] (ms). */
+export async function recordSecondFactor(env: Env, session: { userId: string; familyId: string }, verifiedAt: number): Promise<void> {
+  await createDb(env.UNICOU_DB)
+    .insert(sessionSecondFactors)
+    .values({ familyId: session.familyId, userId: session.userId, verifiedAt })
+    .onConflictDoUpdate({ target: sessionSecondFactors.familyId, set: { verifiedAt } });
+}
+
 /** Remove a passkey; an admin who must have one keeps the last (ADMIN_PASSKEY_REQUIRED). */
 export async function deletePasskey(env: Env, user: { id: string; role: string }, id: string, meta: RequestMeta): Promise<void> {
   const n = await countPasskeys(env, user.id);
-  if (n <= 1 && user.role === 'admin' && env.ADMIN_PASSKEY_REQUIRED === '1') throw new AppError('auth.errPasskeyLast');
+  if (n <= 1 && user.role === 'admin' && adminPasskeyRequired(env)) throw new AppError('auth.errPasskeyLast');
   await createDb(env.UNICOU_DB)
     .delete(userPasskeys)
     .where(and(eq(userPasskeys.id, id), eq(userPasskeys.userId, user.id)));

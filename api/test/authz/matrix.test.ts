@@ -120,6 +120,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/google', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/apple', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/rebind', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/uniauth/exchange', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/schools', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/callback', expect: 'pub' },

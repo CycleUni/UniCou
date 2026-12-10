@@ -6,6 +6,7 @@
  *    (deterministic re-sign of the successor row); beyond it the whole family is revoked.
  *  - Families are bound to their channel: `web` only via cookie, `native`/`web_bearer` only via body.
  *  - D1 failure → 503, never 401 (do not log users out because of our outage).
+ *  - AUTH_BACKEND=uniauth: each rotation asks UniAuth whether the session still stands (uniauthSession.ts).
  */
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { createDb, refreshTokens, users, type Database } from '../../db';
@@ -13,10 +14,13 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
+import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { loadAuthUser } from './users';
+import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
+import { checkUniauthSession, type SessionStamp } from './uniauthSession';
+import { findUserById, loadAuthUser } from './users';
 
 export type ClientKind = 'web' | 'native' | 'web_bearer';
 export type RefreshChannel = 'cookie' | 'body';
@@ -53,6 +57,8 @@ interface RefreshRow {
   rotated_at: number | null;
   replaced_by: string | null;
   revoked_at: number | null;
+  auth_token_version: number | null;
+  auth_checked_at: number | null;
 }
 
 const ACCESS_TTL_S = POLICY.ACCESS_TTL / 1000;
@@ -100,7 +106,12 @@ export async function issueSession(
   userId: string,
   tokenVersion: number,
   clientKind: ClientKind,
-  opts: { deviceLabel?: string | null; authTime?: number } = {},
+  opts: {
+    deviceLabel?: string | null;
+    authTime?: number;
+    /** AUTH_BACKEND=uniauth: the account's token version UniAuth answered for this sign-in. */
+    authTokenVersion?: number;
+  } = {},
 ): Promise<IssuedSession> {
   const iat = nowSeconds();
   const familyId = uuidv7();
@@ -118,6 +129,7 @@ export async function issueSession(
         deviceLabel: opts.deviceLabel?.slice(0, 60) ?? null,
         issuedAt: row.issued_at,
         expiresAt: row.expires_at,
+        ...(opts.authTokenVersion === undefined ? {} : { authTokenVersion: opts.authTokenVersion, authCheckedAt: now() }),
       }),
   );
   const access = await signAccess(env, userId, tokenVersion, authTime, familyId, iat);
@@ -199,6 +211,8 @@ const refreshRowCols = {
   rotated_at: refreshTokens.rotatedAt,
   replaced_by: refreshTokens.replacedBy,
   revoked_at: refreshTokens.revokedAt,
+  auth_token_version: refreshTokens.authTokenVersion,
+  auth_checked_at: refreshTokens.authCheckedAt,
 };
 
 async function refreshRow(db: Database, jti: string): Promise<RefreshRow | null> {
@@ -240,6 +254,10 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   const user = await loadAuthUser(env, row.user_id);
   if (user === null) throw revoked();
   if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
+
+  const stamp = uniauthEnabled(env)
+    ? await confirmWithUniauth(env, row, claims.fst * 1000, input.meta)
+    : { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at };
 
   const t = now();
   const extraBase = { fam: row.family_id, ck: row.client_kind, fst: claims.fst, at: claims.at };
@@ -299,6 +317,8 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
             rotatedAt: sql<number | null>`NULL`.as('rotated_at'),
             replacedBy: sql<string | null>`NULL`.as('replaced_by'),
             revokedAt: sql<number | null>`NULL`.as('revoked_at'),
+            authTokenVersion: sql<number | null>`${stamp.authTokenVersion}`.as('auth_token_version'),
+            authCheckedAt: sql<number | null>`${stamp.authCheckedAt}`.as('auth_checked_at'),
           })
           .from(refreshTokens)
           .where(currentRow),
@@ -322,6 +342,49 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     clientKind: row.client_kind,
     issuedAt: iat,
   };
+}
+
+/**
+ * AUTH_BACKEND=uniauth, before a rotation: revoke the family when UniAuth says so, refuse it when UniAuth has been
+ * silent too long, else answer what the next row records. A changed name, address or terms are picked up here too.
+ */
+async function confirmWithUniauth(env: Env, row: RefreshRow, startedAt: number, meta: RequestMeta): Promise<SessionStamp> {
+  const verdict = await checkUniauthSession(
+    env,
+    row.user_id,
+    { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at },
+    startedAt,
+  );
+  if (verdict.kind === 'stale') throw new AppError('auth.errSessionExpired');
+  if (verdict.kind === 'revoke') {
+    const db = createDb(env.UNICOU_DB);
+    await d1(() =>
+      db.batch([
+        revokeFamilyUpdate(db, row.family_id),
+        auditInsert(db, {
+          actorId: row.user_id,
+          action: 'auth.refresh_uniauth_revoked',
+          targetType: 'refresh_family',
+          targetId: row.family_id,
+          details: { reason: verdict.reason },
+          ...meta,
+        }),
+      ]),
+    );
+    throw verdict.reason === 'locked' ? new AppError('auth.errAccountDisabled') : revoked();
+  }
+  const check = verdict.check;
+  if (check?.user !== undefined) {
+    // Best effort: a stale mirror must not end a session UniAuth just confirmed.
+    try {
+      const mirror = await findUserById(env, row.user_id);
+      if (mirror !== null) await refreshMirror(env, mirror, check.user);
+      if (check.consentsOutdated) await forgetConsent(env, row.user_id);
+    } catch (e) {
+      log('warn', { msg: 'uniauth.mirror_refresh_failed', err: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return verdict.stamp;
 }
 
 /** Revoke the family of a presented refresh token (native logout body). Invalid tokens are ignored. */

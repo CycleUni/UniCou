@@ -1,12 +1,13 @@
 /**
  * Consent to the Terms of Service and Privacy Policy (migration 0001). The documents are published separately
- * (vars PRIVACY_URL / TERMS_URL) and carry POLICY.TERMS_VERSION; accepting records that version and the time.
+ * (vars PRIVACY_URL / TERMS_URL) and carry POLICY.TERMS_VERSION (see termsVersion.ts for the version in force with
+ * UniAuth accounts); accepting records that version and the time.
  */
 import { createDb, userConsents } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { currentTermsVersion } from './termsVersion';
 import { acceptInUniauth, uniauthEnabled } from './uniauth';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 
@@ -15,7 +16,8 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
  * while it was open is not accepted unseen (409 auth.errTermsOutdated). Accepting again keeps the first time.
  */
 export async function acceptTerms(env: Env, userId: string, version: string, meta: RequestMeta): Promise<void> {
-  if (version !== POLICY.TERMS_VERSION) throw new AppError('auth.errTermsOutdated', { extra: { version: POLICY.TERMS_VERSION } });
+  const current = await currentTermsVersion(env);
+  if (version !== current) throw new AppError('auth.errTermsOutdated', { extra: { version: current } });
   if (uniauthEnabled(env)) await acceptInUniauth(env, userId);
   const db = createDb(env.UNICOU_DB);
   const insert = await db.insert(userConsents).values({ userId, version, acceptedAt: now() }).onConflictDoNothing();

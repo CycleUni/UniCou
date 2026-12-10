@@ -1,0 +1,344 @@
+/**
+ * AUTH_BACKEND=uniauth after sign-in (SDD §22.39): confirmed e-mail only, UniAuth consulted at every refresh,
+ * re-authentication, the CycleUni passkey for admins, profile edits and new terms.
+ */
+import { env } from 'cloudflare:workers';
+import { describe, expect, it, vi } from 'vitest';
+import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
+import { POLICY } from '../../src/lib/policy';
+import { handleUniAuthEvents, type UniAuthEvent } from '../../src/queues/uniauthEvents';
+import { currentTermsVersion } from '../../src/services/accounts/termsVersion';
+import { call, errCode, testEnv } from '../helpers/app';
+import { createUser, type TestUser } from '../helpers/fixtures';
+
+const HOUR = 3_600_000;
+
+const au = (u: { id: string; email: string }, over: Partial<UniAuthUser> = {}): UniAuthUser => ({
+  id: u.id,
+  email: u.email,
+  emailVerified: true,
+  username: null,
+  displayName: 'Ua Person',
+  givenName: null,
+  familyName: null,
+  avatarUrl: null,
+  locale: 'en',
+  tokenVersion: 0,
+  profileVersion: 1,
+  hasPassword: true,
+  passkeyRequired: false,
+  ...over,
+});
+
+const ok = <T>(data: T) => Promise.resolve({ ok: true as const, data });
+const refuse = (code: string, status = 400) => Promise.resolve({ ok: false as const, code, status });
+const check = (user: UniAuthUser, over: Record<string, unknown> = {}) =>
+  ok({ status: 'ok', tokenVersion: user.tokenVersion, consentsOutdated: false, user, ...over });
+
+type Stub = Partial<Record<keyof UniAuthRpc, unknown>>;
+const withAuth = (rpc: Stub, over: Parameters<typeof testEnv>[0] = {}) =>
+  testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: rpc as unknown as UniAuthRpc, ...over });
+
+interface Native {
+  access_token: string;
+  refresh_token: string;
+}
+
+async function signIn(user: TestUser, over: Partial<UniAuthUser> = {}): Promise<Native> {
+  const e = withAuth({ signInWithPassword: () => ok({ user: au(user, over), consentsRequired: [] }) });
+  const res = await call('POST', '/auth/login', {
+    body: { email: user.email, password: 'whatever-pw', client: 'native', turnstile_token: 't' },
+    env: e,
+  });
+  expect(res.status).toBe(200);
+  return res.json<Native>();
+}
+
+const refresh = (token: string, e = testEnv()) => call('POST', '/auth/refresh', { body: { refresh_token: token }, env: e });
+const auth = (s: Native) => ({ Authorization: `Bearer ${s.access_token}` });
+
+describe('an unconfirmed e-mail address', () => {
+  it('cannot sign in, and nothing is created or claimed for it', async () => {
+    const e = withAuth({
+      signInWithPassword: () => ok({ user: au({ id: 'ua-unverified', email: 'victim@example.edu' }, { emailVerified: false }) }),
+    });
+    const res = await call('POST', '/auth/login', {
+      body: { email: 'victim@example.edu', password: 'whatever-pw', client: 'web', turnstile_token: 't' },
+      env: e,
+    });
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('auth.errEmailNotVerified');
+    expect(await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM users WHERE id = 'ua-unverified'").first()).toEqual({ n: 0 });
+  });
+
+  it('ends a session at the next refresh', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const res = await refresh(s.refresh_token, withAuth({ checkSession: () => check(au(u, { emailVerified: false })) }));
+    expect(res.status).toBe(401);
+  });
+
+  it('the owner taking the account over (new token version) ends the earlier session', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const e = withAuth({ checkSession: () => check(au(u, { tokenVersion: 1 })) });
+    const res = await refresh(s.refresh_token, e);
+    expect(res.status).toBe(401);
+    expect(await errCode(res)).toBe('auth.errSessionRevoked');
+    // Revoked for good, also if UniAuth were unreachable afterwards.
+    expect((await refresh(s.refresh_token, withAuth({ checkSession: () => Promise.reject(new Error('down')) }))).status).toBe(401);
+    expect((await call('GET', '/me', { headers: auth(s), env: e })).status).toBe(401);
+  });
+});
+
+describe('refresh asks UniAuth', () => {
+  it('carries on while nothing changed, and copies a new name over', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const checkSession = vi.fn(() => check(au(u, { displayName: 'Renamed There', locale: 'zh-TW' })));
+    const first = await refresh(s.refresh_token, withAuth({ checkSession }));
+    expect(first.status).toBe(200);
+    expect(checkSession).toHaveBeenCalledWith({ userId: u.id });
+    expect(await env.UNICOU_DB.prepare('SELECT display_name, locale FROM users WHERE id = ?').bind(u.id).first()).toEqual({
+      display_name: 'Renamed There',
+      locale: 'zh-TW',
+    });
+    const next = (await first.json<Native>()).refresh_token;
+    expect((await refresh(next, withAuth({ checkSession }))).status).toBe(200);
+  });
+
+  it.each([
+    ['locked', 403, 'auth.errAccountDisabled'],
+    ['deleted', 401, 'auth.errSessionRevoked'],
+    ['not_found', 401, 'auth.errSessionRevoked'],
+  ])('a %s account is signed out', async (status, http, code) => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const res = await refresh(s.refresh_token, withAuth({ checkSession: () => ok({ status, tokenVersion: 0, consentsOutdated: false }) }));
+    expect(res.status).toBe(http);
+    expect(await errCode(res)).toBe(code);
+    const live = await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL')
+      .bind(u.id)
+      .first();
+    expect(live).toEqual({ n: 0 });
+  });
+
+  const unreachable: Stub = { checkSession: () => Promise.reject(new Error('down')) };
+  const down: [string, Stub][] = [
+    ['throws', unreachable],
+    ['answers an error', { checkSession: () => refuse('common.errUnavailable', 503) }],
+  ];
+  const age = (userId: string, ms: number) =>
+    env.UNICOU_DB.prepare('UPDATE refresh_tokens SET auth_checked_at = auth_checked_at - ? WHERE user_id = ?').bind(ms, userId).run();
+
+  it.each(down)('when UniAuth %s, a session checked within 6 hours carries on, without restarting the clock', async (_n, rpc) => {
+    const u = await createUser();
+    const s = await signIn(u);
+    await age(u.id, 5 * HOUR);
+    const res = await refresh(s.refresh_token, withAuth(rpc));
+    expect(res.status).toBe(200);
+    await age(u.id, 2 * HOUR);
+    const later = await refresh((await res.json<Native>()).refresh_token, withAuth(rpc));
+    expect(later.status).toBe(401);
+    expect(await errCode(later)).toBe('auth.errSessionExpired');
+  });
+
+  it('the grace period is a setting', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    await age(u.id, 2 * HOUR);
+    expect((await refresh(s.refresh_token, withAuth(unreachable, { UNIAUTH_CHECK_GRACE_HOURS: '1' }))).status).toBe(401);
+    expect((await refresh(s.refresh_token, withAuth(unreachable, { UNIAUTH_CHECK_GRACE_HOURS: '3' }))).status).toBe(200);
+  });
+
+  it('local accounts never ask', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const checkSession = vi.fn();
+    const res = await refresh(s.refresh_token, testEnv({ UNICOU_AUTH: { checkSession } as unknown as UniAuthRpc }));
+    expect(res.status).toBe(200);
+    expect(checkSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /auth/reauth through UniAuth', () => {
+  const reauth = (s: Native, rpc: Stub, body: unknown = { provider: 'sso', password: 'their-password' }) =>
+    call('POST', '/auth/reauth', { body, headers: auth(s), env: withAuth(rpc) });
+
+  it('the password is checked there and a new session replaces the old one', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const reauthProof = vi.fn(() => ok({ user: au(u) }));
+    const res = await reauth(s, { reauthProof });
+    expect(res.status).toBe(200);
+    expect(reauthProof).toHaveBeenCalledWith({ userId: u.id, proof: { type: 'password', password: 'their-password' } });
+    const next = await res.json<Native>();
+    expect((await call('GET', '/me', { headers: auth(next), env: withAuth({}) })).status).toBe(200);
+    expect((await call('GET', '/me', { headers: auth(s), env: withAuth({}) })).status).toBe(401);
+  });
+
+  it.each([
+    ['auth.errInvalidCredentials', { provider: 'sso', password: 'wrong' }, 'auth.errInvalidCredentials'],
+    ['auth.errInvalidCredentials', { provider: 'google', credential: 'x'.repeat(40) }, 'auth.errReauthWrongAccount'],
+    ['auth.errIdTokenInvalid', { provider: 'google', credential: 'x'.repeat(40) }, 'auth.errGoogleTokenInvalid'],
+    ['auth.errIdTokenInvalid', { provider: 'apple', credential: 'x'.repeat(40) }, 'auth.errAppleTokenInvalid'],
+    ['auth.errSecondFactorRequired', { provider: 'sso', password: 'right' }, 'auth.errSecondFactorRequired'],
+  ])('UniAuth answering %s for %j becomes %s', async (upstream, body, code) => {
+    const u = await createUser();
+    const s = await signIn(u);
+    expect(await errCode(await reauth(s, { reauthProof: () => refuse(upstream) }, body))).toBe(code);
+  });
+
+  it('a proof for another account is refused', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const res = await reauth(s, { reauthProof: () => ok({ user: au({ id: 'someone-else', email: 'e@example.com' }) }) });
+    expect(await errCode(res)).toBe('auth.errReauthWrongAccount');
+  });
+});
+
+describe('admin second factor with CycleUni passkeys', () => {
+  const REDIRECT = 'http://localhost:8787/admin/login/';
+  const body = { code: 'one-time-code', code_verifier: 'v'.repeat(43), redirect_uri: REDIRECT, client: 'native' };
+  const required = { ADMIN_PASSKEY_REQUIRED: '1' };
+
+  async function exchange(u: TestUser, passkeyAt?: number): Promise<Native> {
+    const exchangeCode = vi.fn(() =>
+      ok({
+        user: au(u),
+        consentsRequired: [],
+        ctx: { authTime: Date.now(), amr: passkeyAt ? ['passkey'] : ['pwd'], ...(passkeyAt ? { passkeyAt } : {}) },
+      }),
+    );
+    const res = await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode }) });
+    expect(res.status).toBe(200);
+    expect(exchangeCode).toHaveBeenCalledWith({ code: body.code, codeVerifier: body.code_verifier, redirectUri: REDIRECT });
+    return res.json<Native>();
+  }
+  const overview = (s: Native, e = withAuth({}, required)) => call('GET', '/admin/overview', { headers: auth(s), env: e });
+
+  it('a sign-in that used a passkey opens the admin API', async () => {
+    const admin = await createUser({ role: 'admin' });
+    expect((await overview(await exchange(admin, Date.now()))).status).toBe(200);
+  });
+
+  it('one without a passkey, or with an old one, does not', async () => {
+    const admin = await createUser({ role: 'admin' });
+    for (const at of [undefined, Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000]) {
+      const res = await overview(await exchange(admin, at));
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: { code: 'auth.errSecondFactorRequired', via: 'account_center' } });
+    }
+    expect((await overview(await signIn(admin))).status).toBe(403);
+  });
+
+  it('re-entering the password keeps the passkey of the session', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const s = await exchange(admin, Date.now());
+    const res = await call('POST', '/auth/reauth', {
+      body: { provider: 'sso', password: 'their-password' },
+      headers: auth(s),
+      env: withAuth({ reauthProof: () => ok({ user: au(admin) }) }),
+    });
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+  });
+
+  it('ADMIN_PASSKEY_REQUIRED=0 asks for nothing, even from an admin with an old UniCou passkey', async () => {
+    const admin = await createUser({ role: 'admin' });
+    await env.UNICOU_DB.prepare("INSERT INTO user_passkeys (id, user_id, public_key, name, created_at) VALUES (?, ?, 'AA', 'Old key', 1)")
+      .bind(`pk-${admin.id}`, admin.id)
+      .run();
+    expect((await overview(await signIn(admin), withAuth({}, { ADMIN_PASSKEY_REQUIRED: '0' }))).status).toBe(200);
+  });
+
+  it('the exchange only exists with UniAuth accounts; a bad code is named', async () => {
+    expect((await call('POST', '/auth/uniauth/exchange', { body })).status).toBe(404);
+    const res = await call('POST', '/auth/uniauth/exchange', {
+      body,
+      env: withAuth({ exchangeCode: () => refuse('auth.errInvalidCode') }),
+    });
+    expect(res.status).toBe(400);
+    expect(await errCode(res)).toBe('auth.errSignInCodeInvalid');
+  });
+});
+
+describe('PATCH /me name and language', () => {
+  const patch = async (u: TestUser, body: unknown, rpc: Stub) =>
+    call('PATCH', '/me', { body, headers: auth(await signIn(u)), env: withAuth(rpc) });
+  const row = (id: string) => env.UNICOU_DB.prepare('SELECT display_name, default_student_no FROM users WHERE id = ?').bind(id).first();
+
+  it('are changed at UniAuth first, and stored as it answers', async () => {
+    const u = await createUser();
+    const updateProfile = vi.fn(() => ok({ user: au(u, { displayName: 'As Stored' }) }));
+    const res = await patch(u, { display_name: 'As Typed' }, { updateProfile });
+    expect(res.status).toBe(200);
+    expect(updateProfile).toHaveBeenCalledWith({ userId: u.id, displayName: 'As Typed', locale: undefined });
+    expect(await row(u.id)).toMatchObject({ display_name: 'As Stored' });
+  });
+
+  it('are not saved when UniAuth refuses', async () => {
+    const u = await createUser();
+    const res = await patch(u, { display_name: 'Nope' }, { updateProfile: () => refuse('common.errUnavailable', 503) });
+    expect(res.status).toBe(503);
+    expect(await row(u.id)).toMatchObject({ display_name: 'Ua Person' });
+  });
+
+  it('stay local for an account UniAuth does not have; other settings never go there', async () => {
+    const u = await createUser();
+    expect((await patch(u, { display_name: 'Local Only' }, { updateProfile: () => refuse('common.errNotFound', 404) })).status).toBe(200);
+    expect(await row(u.id)).toMatchObject({ display_name: 'Local Only' });
+    const updateProfile = vi.fn();
+    expect((await patch(u, { default_student_no: 'B123' }, { updateProfile })).status).toBe(200);
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe('new terms', () => {
+  async function publish(event: UniAuthEvent): Promise<void> {
+    await handleUniAuthEvents(
+      {
+        queue: 'uniauth-events-unicou',
+        messages: [{ body: { ...event, eventId: crypto.randomUUID(), at: Date.now() }, ack: () => 0, retry: () => 0 }],
+      } as unknown as MessageBatch,
+      env,
+    );
+  }
+
+  it('consent.changed asks everybody again; accepting the new version lets them back in', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const me = () => call('GET', '/me', { headers: auth(s), env: withAuth({}) });
+    const courses = () => call('GET', '/courses', { headers: auth(s), env: withAuth({}) });
+    expect((await courses()).status).toBe(200);
+
+    await publish({ type: 'consent.changed', document: 'unibooks', version: '2027-01-01' });
+    expect(await currentTermsVersion(env)).toBe(POLICY.TERMS_VERSION);
+
+    await publish({ type: 'consent.changed', document: 'unicou', version: '2027-01-01' });
+    const version = await currentTermsVersion(env);
+    expect(version).not.toBe(POLICY.TERMS_VERSION);
+    expect(version.length).toBeLessThanOrEqual(32);
+    expect(await errCode(await courses())).toBe('auth.errTermsRequired');
+    expect(await (await me()).json()).toMatchObject({ terms: { version, accepted_at: null } });
+
+    // The same version announced again changes nothing.
+    await publish({ type: 'consent.changed', document: 'unicou', version: '2027-01-01' });
+    expect(await currentTermsVersion(env)).toBe(version);
+
+    const accept = await call('POST', '/me/terms', {
+      body: { version },
+      headers: auth(s),
+      env: withAuth({ getTerms: () => ok({ documents: [] }), acceptConsents: () => ok({ missing: [] }) }),
+    });
+    expect(accept.status).toBeLessThan(300);
+    expect((await courses()).status).toBe(200);
+  });
+
+  it('a refresh that finds the consents outdated asks that person again', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    const res = await refresh(s.refresh_token, withAuth({ checkSession: () => check(au(u), { consentsOutdated: true }) }));
+    expect(res.status).toBe(200);
+    expect((await res.json<{ user: { terms: { accepted_at: number | null } } }>()).user.terms.accepted_at).toBeNull();
+  });
+});

@@ -24,6 +24,15 @@ export const googleSignInBody = z.object({
 /** SDD §22.15: Apple identity token; `name` only on the first authorisation (Apple sends it to the app once). */
 export const appleSignInBody = googleSignInBody.extend({ name: z.string().trim().max(100).optional() });
 
+/** POST /auth/uniauth/exchange: what the browser brought back from CycleUni's `/account/authorize` (PKCE). */
+export const uniauthExchangeBody = z.strictObject({
+  code: z.string().min(1).max(512),
+  code_verifier: z.string().min(43).max(128),
+  redirect_uri: z.url().max(2048),
+  client: clientKind,
+  device_label: deviceLabel,
+});
+
 export const refreshBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
 
 export const logoutBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getOriginConfig, isAllowedOrigin } from '../lib/origins';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
+import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { findUserById } from '../services/accounts/users';
@@ -44,14 +45,24 @@ export const passkeyRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
   })
   .get('/passkeys', requireAuth(), async (c) => c.json({ results: await listPasskeys(c.env, getAuth(c).userId) }))
-  .post('/passkeys/register/options', requireAuth(), requireRecentSignIn(), platformRateLimit('passkey', '10/min'), noBody(), async (c) => {
-    const user = await findUserById(c.env, getAuth(c).userId);
-    if (user === null) throw new AppError('common.errUnauthorized');
-    return c.json(await registrationOptions(c.env, relyingParty(c), { id: user.id, email: user.email, displayName: user.display_name }));
-  })
+  // AUTH_BACKEND=uniauth: passkeys belong to the account centre. A UniCou one must not pass the admin second factor.
+  .post(
+    '/passkeys/register/options',
+    requireAuth(),
+    localAccountsOnly(),
+    requireRecentSignIn(),
+    platformRateLimit('passkey', '10/min'),
+    noBody(),
+    async (c) => {
+      const user = await findUserById(c.env, getAuth(c).userId);
+      if (user === null) throw new AppError('common.errUnauthorized');
+      return c.json(await registrationOptions(c.env, relyingParty(c), { id: user.id, email: user.email, displayName: user.display_name }));
+    },
+  )
   .post(
     '/passkeys/register/verify',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('passkey', '10/min'),
     validate('json', registerBody),
@@ -70,6 +81,7 @@ export const passkeyRoutes = new Hono<AppEnv>()
   .delete(
     '/passkeys/:id',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('passkey', '10/min'),
     validate('param', idParam),
@@ -80,19 +92,26 @@ export const passkeyRoutes = new Hono<AppEnv>()
       return c.body(null, 204);
     },
   )
-  .post('/second-factor/options', requireAuth(), platformRateLimit('passkey', '10/min'), noBody(), async (c) =>
+  .post('/second-factor/options', requireAuth(), localAccountsOnly(), platformRateLimit('passkey', '10/min'), noBody(), async (c) =>
     c.json(await secondFactorOptions(c.env, relyingParty(c), getAuth(c).userId)),
   )
-  .post('/second-factor/verify', requireAuth(), platformRateLimit('passkey', '10/min'), validate('json', verifyBody), async (c) => {
-    const a = getAuth(c);
-    const body = c.req.valid('json');
-    return c.json(
-      await verifySecondFactor(
-        c.env,
-        relyingParty(c),
-        { userId: a.userId, familyId: a.family },
-        { challenge_id: body.challenge_id, response: body.response as unknown as AuthenticationResponseJSON },
-        requestMeta(c),
-      ),
-    );
-  });
+  .post(
+    '/second-factor/verify',
+    requireAuth(),
+    localAccountsOnly(),
+    platformRateLimit('passkey', '10/min'),
+    validate('json', verifyBody),
+    async (c) => {
+      const a = getAuth(c);
+      const body = c.req.valid('json');
+      return c.json(
+        await verifySecondFactor(
+          c.env,
+          relyingParty(c),
+          { userId: a.userId, familyId: a.family },
+          { challenge_id: body.challenge_id, response: body.response as unknown as AuthenticationResponseJSON },
+          requestMeta(c),
+        ),
+      );
+    },
+  );

@@ -3,8 +3,8 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import { POLICY } from '../../lib/policy';
 import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
+import { effectiveTermsVersion } from './termsVersion';
 import { teacherApplicationState } from './teacherApplications';
 
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
@@ -22,14 +22,14 @@ export interface AuthUser {
   isActive: boolean;
   isBanned: boolean;
   tokenVersion: number;
-  /** Whether the current POLICY.TERMS_VERSION has been accepted (migration 0001). */
+  /** Whether the current terms version (termsVersion.ts) has been accepted (migration 0001). */
   termsAccepted: boolean;
 }
 
-/** When the user accepted the current POLICY.TERMS_VERSION (epoch ms), NULL if not yet. */
+/** When the user accepted the current terms version (epoch ms), NULL if not yet. */
 const termsAcceptedAt = sql<
   number | null
->`(SELECT accepted_at FROM user_consents WHERE user_id = ${users.id} AND version = ${POLICY.TERMS_VERSION})`;
+>`(SELECT accepted_at FROM user_consents WHERE user_id = ${users.id} AND version = ${effectiveTermsVersion})`;
 
 /** Per-request re-read (SDD §6.6). Soft-deleted users are treated as absent. D1 failure → 503. */
 export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | null> {
@@ -83,7 +83,8 @@ export interface UserRow {
   username: string | null;
   timetable_visibility: TimetableVisibility;
   friend_requests_open: boolean;
-  /** When the current POLICY.TERMS_VERSION was accepted (migration 0001); NULL = not yet. */
+  /** The terms version in force, and when this user accepted it (migration 0001); NULL = not yet. */
+  terms_version: string;
   terms_accepted_at: number | null;
   created_at: number;
   updated_at: number;
@@ -119,6 +120,7 @@ export const userRowCols = {
   username: users.username,
   timetable_visibility: users.timetableVisibility,
   friend_requests_open: users.friendRequestsOpen,
+  terms_version: effectiveTermsVersion,
   terms_accepted_at: termsAcceptedAt,
   created_at: users.createdAt,
   updated_at: users.updatedAt,
@@ -197,7 +199,7 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     school: u.school_id === null ? null : { id: u.school_id, name: schoolName ?? '' },
     periods: resolvePeriods(parsePeriods(u.periods_json), 'user', schoolTable),
     /** Terms of Service / Privacy Policy: the current version, and when this user accepted it (null = must accept). */
-    terms: { version: POLICY.TERMS_VERSION, accepted_at: u.terms_accepted_at },
+    terms: { version: u.terms_version, accepted_at: u.terms_accepted_at },
   };
 }
 

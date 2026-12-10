@@ -9,8 +9,17 @@ import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
 import { bindingLimit, clientIp, hitLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { appleSignInBody, googleSignInBody, loginBody, logoutBody, reauthBody, rebindBody, refreshBody } from '../schemas/auth';
-import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate, rebindIdentity } from '../services/accounts/auth';
+import {
+  appleSignInBody,
+  googleSignInBody,
+  loginBody,
+  logoutBody,
+  reauthBody,
+  rebindBody,
+  refreshBody,
+  uniauthExchangeBody,
+} from '../schemas/auth';
+import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate, rebindIdentity, uniauthCodeSignIn } from '../services/accounts/auth';
 import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { uniauthEnabled } from '../services/accounts/uniauth';
 import { findUserById, normaliseEmail } from '../services/accounts/users';
@@ -110,6 +119,25 @@ export const authRoutes = new Hono<AppEnv>()
       requestMeta(c),
     );
     return sessionResponse(c, session, user);
+  })
+
+  // AUTH_BACKEND=uniauth: sign in with the code from CycleUni's own sign-in page (the admin console, for its passkey).
+  .post('/uniauth/exchange', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', uniauthExchangeBody), async (c) => {
+    if (!uniauthEnabled(c.env)) throw new AppError('common.errNotFound');
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    const { session, user, created } = await uniauthCodeSignIn(
+      c.env,
+      {
+        code: body.code,
+        codeVerifier: body.code_verifier,
+        redirectUri: body.redirect_uri,
+        client: body.client,
+        deviceLabel: body.device_label,
+      },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user, created ? 201 : 200);
   })
 
   .post('/refresh', validate('json', refreshBody, { optional: true }), async (c) => {

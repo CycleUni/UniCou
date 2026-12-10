@@ -5,6 +5,9 @@
  *   - Mirror: found by UniAuth id; else created (student, activated, no password). A local row with the same e-mail
  *     but another id (a pending roster / TA invitation made before UniAuth knew the person) cannot be re-keyed, so
  *     that sign-in is refused (common.errConflict) until invitations are created through UniAuth's createInvite.
+ *   - An account whose e-mail was never confirmed is refused (auth.errEmailNotVerified): UniAuth lets it sign in, but
+ *     anyone can register somebody else's address, and the mirror would give them that person's courses.
+ *   - Name, e-mail and language are UniAuth's: they are copied here on sign-in and refresh, and edits go there first.
  *   - Bans stay here (is_banned / is_active on the mirror); UniAuth's own lock arrives as errAccountDisabled.
  */
 import { and, eq, isNull, or } from 'drizzle-orm';
@@ -15,24 +18,51 @@ import { uuidv7 } from '../../lib/ids';
 import type { UniAuthResult, UniAuthUser } from '../../lib/uniauth';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { currentTermsVersion } from './termsVersion';
 import { isUniqueViolation } from '../roster/members';
 import { mergeData } from './linking';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
 
+/** UniAuth codes UniCou has its own name for. */
+const ALIASES: Record<string, ErrorCode> = {
+  'auth.errIdTokenInvalid': 'auth.errInvalidCredentials',
+  'auth.errInvalidCode': 'auth.errSignInCodeInvalid',
+};
+
 /** The data of a successful RPC, or the AppError for its error code (unknown codes: 503 unavailable). */
 export function unwrapAuth<T>(r: UniAuthResult<T>): T {
   if (r.ok) return r.data;
-  const code = r.code in ERROR_CODES ? (r.code as ErrorCode) : 'common.errUnavailable';
+  const code = ALIASES[r.code] ?? (r.code in ERROR_CODES ? (r.code as ErrorCode) : 'common.errUnavailable');
   // UniAuth names the rebind offer in camelCase; UniCou's clients know snake_case.
   const { rebindToken, ...rest } = r.extra ?? {};
   const extra = rebindToken === undefined ? rest : { ...rest, rebind_token: rebindToken };
   throw new AppError(code, Object.keys(extra).length === 0 ? {} : { extra });
 }
 
-/** The local row for a UniAuth user, created on first sight and refreshed (name, address, locale, username) after. */
+export function assertEmailVerified(au: UniAuthUser): void {
+  if (!au.emailVerified) throw new AppError('auth.errEmailNotVerified');
+}
+
+/** Copy UniAuth's name, address and language onto the mirror row, when they differ. */
+export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser): Promise<void> {
+  const email = normaliseEmail(au.email);
+  if (existing.email === email && existing.display_name === au.displayName && existing.locale === au.locale) return;
+  try {
+    await createDb(env.UNICOU_DB)
+      .update(users)
+      .set({ email, displayName: au.displayName, locale: au.locale, updatedAt: now() })
+      .where(eq(users.id, au.id));
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e;
+    throw new AppError('common.errConflict');
+  }
+}
+
+/** The local row for a UniAuth user, created on first sight and refreshed (name, address, locale) after. */
 export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
+  assertEmailVerified(au); // before anything is written: this also claims invitations
   const db = createDb(env.UNICOU_DB);
   const t = now();
   const email = normaliseEmail(au.email);
@@ -40,19 +70,9 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
   if (existing !== null) {
     if (existing.activated_at === null) {
       // The invited row (made with UniAuth's id): signing in claims it.
-      await db
-        .update(users)
-        .set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: au.emailVerified ? t : null, updatedAt: t })
-        .where(eq(users.id, au.id));
+      await db.update(users).set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: t, updatedAt: t }).where(eq(users.id, au.id));
     }
-    if (existing.email !== email || existing.display_name !== au.displayName || existing.locale !== au.locale) {
-      try {
-        await db.update(users).set({ email, displayName: au.displayName, locale: au.locale, updatedAt: t }).where(eq(users.id, au.id));
-      } catch (e) {
-        if (!isUniqueViolation(e)) throw e;
-        throw new AppError('common.errConflict');
-      }
-    }
+    await refreshMirror(env, existing, au);
     return (await findUserById(env, au.id)) ?? existing;
   }
   if ((await findUserByEmail(env, email)) !== null) throw new AppError('common.errConflict');
@@ -65,7 +85,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
       displayName: au.displayName,
       locale: au.locale,
       role: 'student',
-      emailVerifiedAt: au.emailVerified ? t : null,
+      emailVerifiedAt: t,
       activatedAt: t,
       createdAt: t,
       updatedAt: t,
@@ -156,20 +176,54 @@ export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserI
 }
 
 /**
- * UniAuth already holds this person's acceptance of the current terms (nothing left in consentsRequired): record it
- * locally for POLICY.TERMS_VERSION so UniCou does not ask a second time. Otherwise UniCou's own prompt runs, and
- * acceptTerms passes the acceptance on to UniAuth.
+ * Make the local acceptance agree with UniAuth after a sign-in. Nothing left to accept there: record it here, so UniCou
+ * does not ask a second time. Something left: forget the local one, so UniCou's prompt runs and acceptTerms passes the
+ * acceptance on to UniAuth. No answer: leave things as they are.
  */
 export async function syncConsent(env: Env, userId: string, consentsRequired: readonly string[] | undefined): Promise<void> {
-  if (consentsRequired === undefined || consentsRequired.length > 0) return;
+  if (consentsRequired === undefined) return;
+  if (consentsRequired.length > 0) return forgetConsent(env, userId);
   await createDb(env.UNICOU_DB)
     .insert(userConsents)
-    .values({ userId, version: POLICY.TERMS_VERSION, acceptedAt: now() })
+    .values({ userId, version: await currentTermsVersion(env), acceptedAt: now() })
     .onConflictDoNothing();
+}
+
+/** UniAuth no longer holds an acceptance of the current documents: the person is asked again. */
+export async function forgetConsent(env: Env, userId: string): Promise<void> {
+  await createDb(env.UNICOU_DB)
+    .delete(userConsents)
+    .where(and(eq(userConsents.userId, userId), eq(userConsents.version, await currentTermsVersion(env))));
 }
 
 /** The person accepted UniCou's terms screen: record the current UniAuth versions of the documents it covers. */
 export async function acceptInUniauth(env: Env, userId: string): Promise<void> {
   const { documents } = unwrapAuth(await env.UNICOU_AUTH.getTerms());
   unwrapAuth(await env.UNICOU_AUTH.acceptConsents({ userId, documents }));
+}
+
+/**
+ * PATCH /me name and language: UniAuth owns them, so it is changed first and UniCou stores what it answers. An account
+ * UniAuth does not have (a UniCou school sign-in) keeps the local edit.
+ */
+export async function pushProfile(
+  env: Env,
+  userId: string,
+  patch: { displayName?: string | undefined; locale?: 'zh-TW' | 'en' | undefined },
+): Promise<{ displayName?: string | undefined; locale?: 'zh-TW' | 'en' | undefined }> {
+  const r = await env.UNICOU_AUTH.updateProfile({ userId, ...patch });
+  if (!r.ok && r.code === 'common.errNotFound') return patch;
+  const { user } = unwrapAuth(r);
+  return { displayName: user.displayName, locale: user.locale };
+}
+
+/** GET /me/identities: how this person can confirm themselves, as UniAuth knows it (the mirror row has none). */
+export async function uniauthSignInMethods(env: Env, userId: string) {
+  const r = await env.UNICOU_AUTH.getAuthState({ userId });
+  if (!r.ok && r.code === 'common.errNotFound') return { identities: [], has_password: false };
+  const { user, identities } = unwrapAuth(r);
+  return {
+    identities: identities.map((i) => ({ provider: i.provider, email: i.email, created_at: i.createdAt })),
+    has_password: user.hasPassword,
+  };
 }
