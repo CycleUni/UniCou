@@ -4,7 +4,7 @@
 
 ## 現況
 
-- UniCou 分支 `feat/backlog-2026-12`：領先 `origin/main` 120 多個 commit，**尚未推送**。最後一次完整檢查全過（API 4185、App 1193 + 17 golden）。
+- UniCou 分支 `feat/backlog-2026-12`：領先 `origin/main` 120 多個 commit，**尚未推送**。最後一次完整檢查全過（API 4275、App 1203 + 17 golden）。
 - UniAuth 分支 `feat/unicou-integration-2026-12`：領先 `origin/main` 8 個 commit，**尚未推送**。必須比 UniCou 先部署。
 
 ## 該看哪些文件
@@ -24,13 +24,12 @@
 
 ## 進行中
 
-`agent/pulse`（P1-19 課堂脈衝、P1-30 關題決策卡，SDD §22.57）：功能已 commit，因用量限制中斷在最後驗證；併入前要跑完整檢查並看過 diff。另有 `agent/ordering`（P1-31 排序診斷題，migration 0138、§22.59）與 `agent/early-warning`（P1-28 早期預警，migration 0139、§22.60）。下一個可用的 migration 號碼是 0140，SDD 下一節 §22.61。
+`agent/ordering`（P1-31 排序診斷題，migration 0138、§22.59）、`agent/early-warning`（P1-28 早期預警，0139、§22.60）、`agent/feedback-first`（P1-26 回饋先行，0140、§22.61）。下一個可用的 migration 號碼是 0141，SDD 下一節 §22.62。
 
 ## 尚未開始
 
 | 項目 | 內容 | 參考 |
 |---|---|---|
-| P1-19 | 30 秒課堂脈衝與困惑警示（P1-8 弱網補送已由 P0-10 涵蓋大部分，需對照驗收） | 06 |
 | P1-23、P2-10 | 方案權益與用量（不含金流） | 06 |
 | P1-30～P1-34 | 即時互動 L1–L5（排序題、概念地圖、關題決策卡、兩階段共識題、異質配對） | 06、08 |
 | P1-24～P1-29 | 更正沙盒、教學證據包、回饋先行、入場門票、早期預警、先解後講 | 06 |
@@ -66,6 +65,7 @@
 7. 課程關閉「學生可看紀錄」時，個資下載也不含該課出席，是否維持。
 8. 考試倒數的日期目前靠學生自己輸入；要不要讓學生看到老師排程的考試時間並自動帶入。
 9. 分群批改放在考試批改頁（草稿，老師按儲存才生效）；規格原本寫「首版只用在非正式作業」，但目前只有考試能替簡答題打分。要保留嗎？
+10. 決策卡的做法與規格不同：老師按「收答，看建議」後停止收件但不結束題目（否則沒辦法再開第二輪討論）。可以嗎？
 
 已決定：簽到 QR 保留掃碼直接簽到，點名碼改為每 15 秒輪換（最多 30 秒有效）。
 
@@ -76,7 +76,7 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 ## 上線前設定
 
 1. 先部署 UniAuth，再套 UniCou 的 D1 migrations，再部署 Worker 與 App（一起更新）。
-2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`。
+2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`、決策卡設 `DECISION_CARD_ENABLED="1"`。
 3. UniAuth client `unicou` 的 redirect URI：`https://<站台>/admin/login/`、`https://<站台>/api/v1/auth/sso/callback`。
 4. 各校 SSO 回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`，欄位對應要含身分別與學號。
 5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。
