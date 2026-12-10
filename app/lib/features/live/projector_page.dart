@@ -9,6 +9,7 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/projector_scale.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projector_chrome.dart';
@@ -682,7 +683,7 @@ class _ProjectorBars extends StatelessWidget {
                   children: [
                     if (hasLabel)
                       Flexible(
-                        child: Text(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
+                        child: MathText(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
                       ),
                     if (o.mediaFileId != null) ...[
                       if (hasLabel) const SizedBox(width: 12),

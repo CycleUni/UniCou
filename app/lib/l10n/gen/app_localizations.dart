@@ -2852,6 +2852,18 @@ abstract class AppLocalizations {
   /// **'題目'**
   String get actPrompt;
 
+  /// No description provided for @mathPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'公式預覽'**
+  String get mathPreview;
+
+  /// No description provided for @mathSyntaxHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'支援公式與化學式：{examples}'**
+  String mathSyntaxHint(String examples);
+
   /// No description provided for @actOption.
   ///
   /// In zh, this message translates to:

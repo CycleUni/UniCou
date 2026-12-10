@@ -16,6 +16,7 @@ import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
@@ -538,7 +539,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
           ),
-        Text(item.prompt, key: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
+        MathText(item.prompt, textKey: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
         if (item.mediaFileId != null) ...[
           const SizedBox(height: 8),
           Align(
@@ -931,11 +932,11 @@ class _OptionTile extends StatelessWidget {
           color: selected ? colors.accent : null,
         ),
         title: option.mediaFileId == null
-            ? Text(caption, style: TextStyle(color: tone))
+            ? MathText(caption, style: TextStyle(color: tone))
             : Row(
                 children: [
                   Flexible(
-                    child: Text(caption, style: TextStyle(color: tone)),
+                    child: MathText(caption, style: TextStyle(color: tone)),
                   ),
                   const SizedBox(width: 8),
                   MediaImage(fileId: option.mediaFileId!, height: 48),

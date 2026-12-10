@@ -12,6 +12,7 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -963,9 +964,9 @@ class _QuestionPanel extends StatelessWidget {
           style: theme.textTheme.labelLarge,
         ),
         const SizedBox(height: 4),
-        Text(
+        MathText(
           it.prompt,
-          key: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
+          textKey: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
           style: theme.textTheme.titleMedium,
         ),
         if (it.mediaFileId != null) ...[
@@ -985,10 +986,10 @@ class _QuestionPanel extends StatelessWidget {
               padding: EdgeInsets.zero,
               leading: SizedBox(width: 28, child: Text(optionLetter(i), style: Theme.of(context).textTheme.titleMedium)),
               title: it.options[i].mediaFileId == null
-                  ? Text(it.options[i].label)
+                  ? MathText(it.options[i].label)
                   : Row(
                       children: [
-                        Flexible(child: Text(it.options[i].label)),
+                        Flexible(child: MathText(it.options[i].label)),
                         const SizedBox(width: 8),
                         MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
                       ],

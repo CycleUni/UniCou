@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
@@ -255,7 +256,7 @@ class _ReviewItem extends StatelessWidget {
             style: theme.textTheme.labelLarge,
           ),
           const SizedBox(height: 4),
-          Text(item.prompt, style: theme.textTheme.titleMedium),
+          MathText(item.prompt, style: theme.textTheme.titleMedium),
           if (item.mediaFileId != null) ...[
             const SizedBox(height: 8),
             Align(

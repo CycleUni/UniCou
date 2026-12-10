@@ -16,6 +16,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
@@ -524,7 +525,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ],
           ),
           const SizedBox(height: 4),
-          Text(item.prompt, key: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
+          MathText(item.prompt, textKey: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
           if (item.mediaFileId != null) ...[
             const SizedBox(height: 8),
             Align(
@@ -1053,10 +1054,10 @@ class _ExamOptionTile extends StatelessWidget {
           color: selected ? c.accent : null,
         ),
         title: option.mediaFileId == null
-            ? Text(caption)
+            ? MathText(caption)
             : Row(
                 children: [
-                  Flexible(child: Text(caption)),
+                  Flexible(child: MathText(caption)),
                   const SizedBox(width: 8),
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],

@@ -1476,6 +1476,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actPrompt => 'Question';
 
   @override
+  String get mathPreview => 'Formula preview';
+
+  @override
+  String mathSyntaxHint(String examples) {
+    return 'Formulas and chemistry: $examples';
+  }
+
+  @override
   String actOption(String letter) {
     return 'Option $letter';
   }

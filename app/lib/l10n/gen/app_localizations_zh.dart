@@ -1448,6 +1448,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actPrompt => '題目';
 
   @override
+  String get mathPreview => '公式預覽';
+
+  @override
+  String mathSyntaxHint(String examples) {
+    return '支援公式與化學式：$examples';
+  }
+
+  @override
   String actOption(String letter) {
     return '選項 $letter';
   }

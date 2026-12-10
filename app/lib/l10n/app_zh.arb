@@ -632,6 +632,8 @@
   "actAnonymousShort": "匿名",
   "actResponseCount": "{n} 人作答",
   "actPrompt": "題目",
+  "mathPreview": "公式預覽",
+  "mathSyntaxHint": "支援公式與化學式：{examples}",
   "actOption": "選項 {letter}",
   "actAddOption": "新增選項",
   "actMarkCorrect": "設為正解",
@@ -717,6 +719,13 @@
     "placeholders": {
       "n": {
         "type": "int"
+      }
+    }
+  },
+  "@mathSyntaxHint": {
+    "placeholders": {
+      "examples": {
+        "type": "String"
       }
     }
   },

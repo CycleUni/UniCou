@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -353,7 +354,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           ),
           if (!byItem && item != null) ...[
             const SizedBox(height: 4),
-            Text(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+            MathText(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
           ],
           const SizedBox(height: 8),
           _answer(context, r, item),
@@ -439,7 +440,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ),
         if (item != null) ...[
           const SizedBox(height: 8),
-          Text(item.prompt, style: theme.textTheme.titleMedium),
+          MathText(item.prompt, style: theme.textTheme.titleMedium),
           if (item.mediaFileId != null)
             Align(
               alignment: AlignmentDirectional.centerStart,

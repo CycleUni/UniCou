@@ -10,6 +10,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_preview.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
@@ -515,7 +516,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
           maxLines: 8,
           boxed: true,
           label: l10n.actPrompt,
+          helper: l10n.mathSyntaxHint(mathSyntaxExamples),
           error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.prompt'),
+        ),
+        MathPreview(
+          key: ValueKey(_k(index, 'math-preview')),
+          texts: [
+            (controller: item.prompt, caption: null),
+            if (isChoice)
+              for (var i = 0; i < item.options.length; i++) (controller: item.options[i].text, caption: optionLetter(i)),
+          ],
         ),
         const SizedBox(height: 8),
         ImageUploadField(

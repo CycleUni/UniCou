@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
@@ -224,7 +225,7 @@ class _StatsBody extends StatelessWidget {
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
                     // T-EXAM-13: a drawn item counts only the students who got it.
                     if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
                       Text(l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!), key: ValueKey('exam-stat-item-$i-drawn')),
