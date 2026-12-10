@@ -4453,3 +4453,60 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **上線**：先套 migration 0133（只新增一張表），再部署 Worker 與 App。舊版 App 不送 `reason`，行為不變。
 
 **測試**：`api/test/routes/reasons.test.ts`、授權矩陣；App `test/features/clustering/reasons_test.dart`。
+
+### 22.58 成績更正：改正解、新增多解、整題送分（P1-24 窗口內最小版；migration 0137）
+
+**範圍**：只做考卷（`kind='exam'`）本輪、已結束（`closed`）且沒有補考正在進行時的更正；開放中回 `exam.errKeyWhileOpen`。封存課程也可以做。權限同 §22.31 改正解（owner、TA）。P1-24 其餘項目（發布版本快照與雜湊、學生證據包、結構化申訴）**沒有做**。
+
+#### 22.58.1 三種操作
+
+| op | 單選 | 複選 | 有正解的文字題 | 人工批改的文字題 | 熱點 | 參數數值 | 圖片作答 |
+|---|---|---|---|---|---|---|---|
+| `set_key` 改正解 | 一個選項 | 可 | 可 | 可（變成有正解） | 重畫區域 | 改公式、誤差（變數不可改） | 不可 |
+| `add_accepted` 新增多解 | 任選其一即對 | 不可 | 多一行答案 | 不可 | 多加區域 | 不可 | 不可 |
+| `full_credit` 整題送分 | 可 | 可 | 可 | 可 | 可 | 可 | 可 |
+
+不可的組合回 409 `exam.errCorrectionUnsupported`。複選的「多解」需要第二組完整答案，現有正解格式放不下。熱點圖的長寬比不可改。
+
+- 單選有多個正解時，選中任一個即對（`policies/choice.ts` 的 `choiceCorrectness`，DO 即時判分、考卷判分、複習共用）。沿用這種題目開放或排程時不會被「單選只能一個正解」擋下；但在編輯器重新送出整題仍會被擋。
+- 送分記在 `activity_items.full_credit_run = run_no`：有交卷且拿到該題（含抽題）的人都得滿分，**空白作答也算**；沒交卷的人不算。答對／答錯紀錄不變。重開新的一輪後送分失效，改過的正解則保留。對同一題再做 `set_key`／`add_accepted` 會取消送分。清除送分題的人工分數時回到滿分。
+- 之後的補考從 D1 重建考卷，會用更正後的正解與送分。
+
+#### 22.58.2 試算與套用
+
+`services/exams/corrections.ts` 的同一個 planner 供兩者使用。
+
+- 試算只讀不寫。回傳 `digest`，涵蓋活動版本、輪次、題目、更正內容、所有作答的版本與批改版本、各卷總分、名單是否凍結。
+- 套用需帶 `Idempotency-Key`、`digest`、`reason`（1～200 字）。`digest` 不符回 409 `exam.errCorrectionStale`；同一 key 重送回原結果（`replayed: true`，標頭 `Idempotent-Replayed`），同一 key 換內容回 `common.errIdempotencyMismatch`。
+- 寫入是一個 D1 batch：第一句帶條件的 `INSERT … SELECT`（再次檢查版本、狀態、作答指紋、凍結狀態），其餘每一句都以該筆紀錄存在為前提。不改 `responses.rev`。
+- **人工分數**：預設保留。試算列出「更正後分數會不同」的人工批改作答，只有列在 `override_manual` 的才取代（並清掉批改人與時間，紀錄保留原分與原批改人）。
+- **名單凍結（§22.43）**：凍結只固定名單、不固定成績，所以允許更正，但必須帶 `acknowledge_frozen: true`，否則 409 `exam.errCorrectionRosterFrozen`；紀錄標記 `roster_frozen`。
+- 已下載的匯出檔不會改變；之後產生的匯出用新分數（送分的空白作答也會出現在題目欄）。
+- 沒有「復原」：要改回就再做一次更正。
+
+#### 22.58.3 紀錄、學生端、通知
+
+- `score_corrections`（誰、何時、理由、更正前後的正解）與 `score_correction_changes`（每張受影響考卷的題分、總分前後、被取代的人工分）。另寫稽核 `exam.score_correction`。
+- 學生只拿得到自己的列：題號、操作、理由、題分與總分前後；不含正解、操作者與他人資料。成績公布且考卷為結束狀態時才有。
+- 通知事件 `regrade`：只在成績已公布時，推給總分有變的在學學生，不含分數；偏好鍵 `score_change`（預設開）。每次更正每人一則。
+- 資料下載含本人的 `score_corrections`。帳號合併會一併改掛。帳號刪除時保留（屬課程成績紀錄）。複製課程／考卷不帶送分狀態。
+
+#### 22.58.4 API
+
+| 端點 | 說明 |
+|---|---|
+| `POST /activities/{aid}/items/{iid}/corrections:preview` | 教學人員。`{change, override_manual?: uuid[]}` → `{item_id, op, run_no, points, key_before, key_after, revealed, roster_frozen, pending_windows, no_change, counts, students[], digest}`；限流同批改 |
+| `POST /activities/{aid}/items/{iid}/corrections` | 教學人員，需 `Idempotency-Key`。另帶 `reason`、`digest`、`acknowledge_frozen?` → `{correction, replayed}` |
+| `GET /activities/{aid}/corrections` | 教學人員：完整紀錄；學生：自己的變動 |
+
+`change` 為 `{op:'full_credit'}`，或 `{op:'set_key'\|'add_accepted', option_ids? \| correct_text? \| hotspot?:{regions, tolerance?} \| numeric?:{formula, tolerance:{mode:'abs'\|'rel', value}}}`。
+`counts`：`papers, answered, blank, changed, up, down, marks_changed, manual_kept, manual_replaced`。
+`students[]`：`user_id, display_name, student_no, seat_no, auditing, answered, item_before, item_after, total_before, total_after, manual?{response_id, score, corrected, replace}`。
+
+**已知限制**：`pending_windows`（尚未結束的個別補考）之後用新正解計分，但不在這筆紀錄裡。考試統計的單題平均不含空白作答拿到的送分（總分統計有含）。§22.31 的舊「改正解」端點照舊可用，但不會出現在更正紀錄。
+
+**App**：考試統計頁的「成績更正」→ `/courses/{cid}/activities/{aid}/corrections`；學生在公布後的考卷頁看到自己的變動；帳號設定多一個通知開關。
+
+**上線**：先套 migration 0137（一個新欄位、兩張新表），再部署 Worker，最後 App。
+
+**測試**：`api/test/routes/scoreCorrections.test.ts`、授權矩陣；App `test/features/exam/score_correction_test.dart`、`exam_answer_test.dart`。
