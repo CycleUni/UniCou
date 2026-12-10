@@ -2138,7 +2138,6 @@
   "itemAnalysisCannotJudge": "No question can be judged yet",
   "itemAnalysisBasis": "Checked automatically from the answers of {n} respondents. Use your own judgement.",
   "itemAnalysisTooFewItems": "Questions with too few answers: {n}.",
-  "itemAnalysisFilterAll": "All ({n})",
   "itemAnalysisFilterFlagged": "To check ({n})",
   "itemCorrectRate": "{rate} correct ({correct} of {total})",
   "itemFlagMiskey": "The answer key may be wrong",

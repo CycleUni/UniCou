@@ -6895,11 +6895,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String itemAnalysisFilterAll(int n) {
-    return '全部 $n 題';
-  }
-
-  @override
   String itemAnalysisFilterFlagged(int n) {
     return '只看要檢查的 $n 題';
   }

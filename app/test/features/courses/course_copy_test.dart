@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
+import '../../a11y/accessibility_test.dart' show expectAccessible;
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
@@ -64,6 +65,16 @@ void main() {
 
     await tapKey(tester, 'copy-go', settle: false);
     expect(api.calls('GET', '/courses/c2'), isNotEmpty);
+  });
+
+  testWidgets('copy dialog meets the accessibility guidelines', (tester) async {
+    final handle = tester.ensureSemantics();
+    final api = await teacher((o) async => json(doneJson(seb: 2, missing: 1), 201));
+    await openDialog(tester, api);
+    await expectAccessible(tester);
+    await tapKey(tester, 'copy-start');
+    await expectAccessible(tester);
+    handle.dispose();
   });
 
   testWidgets('copy: warns about exam security settings and missing files', (tester) async {

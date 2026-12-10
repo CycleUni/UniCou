@@ -7043,11 +7043,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String itemAnalysisFilterAll(int n) {
-    return 'All ($n)';
-  }
-
-  @override
   String itemAnalysisFilterFlagged(int n) {
     return 'To check ($n)';
   }

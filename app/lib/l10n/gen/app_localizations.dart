@@ -12800,12 +12800,6 @@ abstract class AppLocalizations {
   /// **'另有 {n} 題作答人數不足。'**
   String itemAnalysisTooFewItems(int n);
 
-  /// No description provided for @itemAnalysisFilterAll.
-  ///
-  /// In zh, this message translates to:
-  /// **'全部 {n} 題'**
-  String itemAnalysisFilterAll(int n);
-
   /// No description provided for @itemAnalysisFilterFlagged.
   ///
   /// In zh, this message translates to:

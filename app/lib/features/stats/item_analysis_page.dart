@@ -95,22 +95,12 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
             ),
             if (flagged > 0 && flagged < a.items.length) ...[
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  UChip(
-                    key: const ValueKey('analysis-filter-all'),
-                    label: l10n.itemAnalysisFilterAll(a.items.length),
-                    selected: !_flaggedOnly,
-                    onSelected: (_) => setState(() => _flaggedOnly = false),
-                  ),
-                  UChip(
-                    key: const ValueKey('analysis-filter-flagged'),
-                    label: l10n.itemAnalysisFilterFlagged(flagged),
-                    selected: _flaggedOnly,
-                    onSelected: (_) => setState(() => _flaggedOnly = true),
-                  ),
-                ],
+              USwitchRow(
+                key: const ValueKey('analysis-filter-flagged'),
+                padding: EdgeInsets.zero,
+                title: Text(l10n.itemAnalysisFilterFlagged(flagged)),
+                value: _flaggedOnly,
+                onChanged: (v) => setState(() => _flaggedOnly = v),
               ),
             ],
             for (final item in shown)

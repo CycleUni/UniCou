@@ -3682,14 +3682,6 @@
       }
     }
   },
-  "itemAnalysisFilterAll": "全部 {n} 題",
-  "@itemAnalysisFilterAll": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "itemAnalysisFilterFlagged": "只看要檢查的 {n} 題",
   "@itemAnalysisFilterFlagged": {
     "placeholders": {

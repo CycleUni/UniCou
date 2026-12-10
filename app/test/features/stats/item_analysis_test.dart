@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../a11y/accessibility_test.dart' show expectAccessible;
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import '../exam/exam_fixtures.dart';
@@ -123,6 +124,16 @@ void main() {
     expect(find.text('高分組的答對率比低分組低 40 個百分點。'), findsOneWidget);
     // Too few respondents: nothing to open.
     expect(find.byKey(const ValueKey('analysis-toggle-few')), findsNothing);
+  });
+
+  testWidgets('accessibility guidelines, details open', (tester) async {
+    final handle = tester.ensureSemantics();
+    final api = await staff((o) async => json(analysisJson()));
+    await bootApp(tester, api, location: page, size: const Size(390, 3000));
+    await tester.tap(find.byKey(const ValueKey('analysis-toggle-miskey')));
+    await tester.pumpAndSettle();
+    await expectAccessible(tester);
+    handle.dispose();
   });
 
   testWidgets('filter: only the questions to check', (tester) async {
