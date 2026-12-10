@@ -3838,7 +3838,7 @@ App：
 
 ### 22.42 學校主檔與教師自動核准（`AUTH_BACKEND=uniauth`；migration 0122）
 
-全部只在 `uniauth` 模式；`local` 行為與回應格式不變（0122 只新增欄位與資料表）。實作：`services/schools/registry.ts`（主檔）、`staffRules.ts`（誰算教職員）、`services/accounts/schoolIdentity.ts`（登入時套用）。
+全部只在 `uniauth` 模式；`local` 行為與回應格式不變（0122 只新增欄位與資料表）。本節在 `uniauth` 模式下修訂 22.33 的「可信來源自動關閉不推播」：校園 SSO 身分別使待審申請核准時會推播。實作：`services/schools/registry.ts`（主檔）、`staffRules.ts`（誰算教職員）、`services/accounts/schoolIdentity.ts`（登入時套用）。
 
 #### 22.42.1 兩邊學校 id 的對應
 
@@ -3867,7 +3867,7 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 - 查不到某個 registry id 時（SSO 登入、信箱比對、SSO 按鈕清單）：`getSchool` 取一筆寫入。
 - 平台管理員手動：`POST /admin/schools/registry-sync`（全量）。
 
-已套用版本存在 `platform_settings` 的 `uniauth.schools_version`。
+已套用版本存在 `platform_settings` 的 `uniauth.schools_version`。已知限制：UniAuth 先編版本號再寫資料列，若同步剛好落在兩者之間且該次的 `school.changed` 事件遺失，增量同步會漏掉那一筆；手動全量同步可補回。
 
 #### 22.42.3 登入時套用學校
 
