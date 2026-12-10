@@ -98,6 +98,12 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     if (done == true) await _paged.reload();
   }
 
+  /// 加退選: 試聽生, freezing the roster, difference reports and withdrawn students (SDD §22.43).
+  Future<void> _enrolment() async {
+    await context.push<void>('/courses/${widget.courseId}/roster/enrolment');
+    if (mounted) await _reload();
+  }
+
   Future<void> _startReorder() async {
     _search.clear();
     setState(() {
@@ -355,6 +361,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       items: [
         UMenuItem(key: const ValueKey('import-roster'), value: _import, icon: AppIcons.fileUp, label: l10n.rosterImport),
         UMenuItem(key: const ValueKey('reorder-seats'), value: _startReorder, icon: AppIcons.arrowUpDown, label: l10n.rosterReorder),
+        UMenuItem(key: const ValueKey('roster-enrolment'), value: _enrolment, icon: AppIcons.clipboardCheck, label: l10n.enrolTitle),
         if (!archived && _invites.pending > 0)
           UMenuItem(key: const ValueKey('renew-all'), value: _renew, icon: AppIcons.refreshCw, label: l10n.inviteRenewAll),
       ],

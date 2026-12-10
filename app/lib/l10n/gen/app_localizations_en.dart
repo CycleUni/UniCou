@@ -7379,4 +7379,358 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get claimSignOut => 'Sign out and use my school address';
+
+  @override
+  String get memberAuditing => 'Auditing';
+
+  @override
+  String get memberAddAuditing => 'Add as an auditor (can take part, not graded)';
+
+  @override
+  String get gradeAuditing => 'You are auditing this course, so there is no course grade.';
+
+  @override
+  String get importFrozen => 'The official roster is frozen, so no students can be imported. Ask the course teacher to unfreeze it first.';
+
+  @override
+  String importPromotes(int count) {
+    return '$count auditors are in this file and will become enrolled students.';
+  }
+
+  @override
+  String importPromoted(int count) {
+    return '$count auditors became enrolled students';
+  }
+
+  @override
+  String importMissing(int count) {
+    return '$count current students are not in this file';
+  }
+
+  @override
+  String get importMissingNote => 'Importing removes nobody. Remove the ones who dropped the course yourself.';
+
+  @override
+  String get enrolTitle => 'Add/drop reconciliation';
+
+  @override
+  String get enrolRoster => 'Official roster';
+
+  @override
+  String get enrolFreeze => 'Freeze the roster';
+
+  @override
+  String get enrolUnfreeze => 'Unfreeze';
+
+  @override
+  String enrolFreezeConfirm(int count) {
+    return '$count students count toward grades now. While frozen, enrolled students cannot be added or removed and auditing cannot be switched; people joining with the course code become auditors. A course teacher can unfreeze it.';
+  }
+
+  @override
+  String get enrolUnfreezeConfirm => 'The roster and the grade denominator can change again. Unfreezing is recorded.';
+
+  @override
+  String enrolNotFrozen(int count) {
+    return 'Not frozen. $count students count toward grades.';
+  }
+
+  @override
+  String enrolFrozen(String time, String name, int count) {
+    return 'Frozen $time by $name with $count students.';
+  }
+
+  @override
+  String enrolFreezeHistory(String frozenAt, String frozenBy, String unfrozenAt, String unfrozenBy) {
+    return 'History: frozen $frozenAt by $frozenBy, unfrozen $unfrozenAt by $unfrozenBy.';
+  }
+
+  @override
+  String get enrolDiffs => 'Roster difference reports';
+
+  @override
+  String get enrolNoDiffs => 'Changes from roster imports and school syncs appear here.';
+
+  @override
+  String get enrolSourceImport => 'Import';
+
+  @override
+  String get enrolSourceSync => 'School sync';
+
+  @override
+  String get enrolNotApplied => 'Not applied (roster frozen)';
+
+  @override
+  String enrolDiffCounts(int added, int removed, int missing) {
+    return 'Added $added · Dropped $removed · Not listed $missing';
+  }
+
+  @override
+  String get enrolAdded => 'Added';
+
+  @override
+  String get enrolRemoved => 'Dropped';
+
+  @override
+  String get enrolMissing => 'Not listed (not removed)';
+
+  @override
+  String get enrolAuditors => 'Auditors';
+
+  @override
+  String get enrolAuditorsNote =>
+      'Switched-on students are auditors: they can answer, check in and submit, but are not graded or counted in any score statistic.';
+
+  @override
+  String enrolWithdrawn(int count) {
+    return 'Withdrawn ($count)';
+  }
+
+  @override
+  String get enrolNoWithdrawn => 'Nobody has withdrawn. Their records are kept when they do.';
+
+  @override
+  String get gbTitle => 'Fill the school gradebook';
+
+  @override
+  String get gbIntro =>
+      'Upload the Excel gradebook (.xlsx) from your school, then choose the student-number column and the columns to fill. Scores are matched by student number and everything else stays as it is. Read the check report before downloading.';
+
+  @override
+  String get gbPick => 'Choose an .xlsx file';
+
+  @override
+  String get gbSheet => 'Sheet';
+
+  @override
+  String get gbHeaderRow => 'Header row';
+
+  @override
+  String get gbNoHeader => 'No header row';
+
+  @override
+  String gbRowOption(int row, String preview) {
+    return 'Row $row: $preview';
+  }
+
+  @override
+  String get gbIdColumn => 'Student number column';
+
+  @override
+  String get gbFills => 'Scores to fill in';
+
+  @override
+  String get gbScore => 'Score';
+
+  @override
+  String get gbIntoColumn => 'Into column';
+
+  @override
+  String get gbAddFill => 'Add a column';
+
+  @override
+  String get gbRemoveFill => 'Remove';
+
+  @override
+  String get gbCheck => 'Check before filling';
+
+  @override
+  String get gbReport => 'Check report';
+
+  @override
+  String gbSummary(int students, int changes, int issues) {
+    return '$students students in the file, $changes cells to fill, $issues things to look at.';
+  }
+
+  @override
+  String get gbMissingScore => 'Missing score (left as is)';
+
+  @override
+  String get gbDuplicate => 'Duplicate student number';
+
+  @override
+  String get gbWithdrawn => 'Withdrawn';
+
+  @override
+  String get gbOutOfRange => 'Outside 0–100';
+
+  @override
+  String get gbNotSubmitted => 'Items not submitted';
+
+  @override
+  String get gbFormula => 'Cell holds a formula (not overwritten)';
+
+  @override
+  String get gbUnknown => 'Student number not in this course';
+
+  @override
+  String get gbAuditor => 'Auditor (not filled)';
+
+  @override
+  String get gbNotInFile => 'Course student not in the file';
+
+  @override
+  String gbSourceComponent(String title) {
+    return 'Grade component: $title';
+  }
+
+  @override
+  String gbSourceExam(String title) {
+    return 'Exam: $title';
+  }
+
+  @override
+  String gbSourceHomework(String title) {
+    return 'Assignment: $title';
+  }
+
+  @override
+  String gbCellAt(String cell) {
+    return 'At $cell';
+  }
+
+  @override
+  String gbRow(int row) {
+    return 'row $row';
+  }
+
+  @override
+  String gbChanges(int count) {
+    return 'Cells to be filled ($count)';
+  }
+
+  @override
+  String get gbEmptyCell => 'empty';
+
+  @override
+  String get gbDownload => 'Download the filled file';
+
+  @override
+  String get layoutTitle => 'School export format';
+
+  @override
+  String get layoutSaved => 'Export format saved';
+
+  @override
+  String get layoutTextColumn => 'Fixed text column';
+
+  @override
+  String get layoutGoneColumn => 'Column that no longer exists (exported empty)';
+
+  @override
+  String get layoutHeading => 'Column heading';
+
+  @override
+  String get layoutTextValue => 'Text on every row';
+
+  @override
+  String get layoutRemoveColumn => 'Remove column';
+
+  @override
+  String get layoutAddColumn => 'Add a column';
+
+  @override
+  String get layoutEncoding => 'CSV encoding';
+
+  @override
+  String get layoutEncodingNote => 'CSV only; xlsx is always Unicode.';
+
+  @override
+  String get layoutUtf8Bom => 'UTF-8 with BOM (opens in Excel)';
+
+  @override
+  String get layoutUtf8 => 'UTF-8 without BOM';
+
+  @override
+  String get layoutBig5 => 'Big5 (older school systems)';
+
+  @override
+  String get layoutHeaderRow => 'Include the header row';
+
+  @override
+  String get layoutScope => 'Save for';
+
+  @override
+  String get layoutScopeMine => 'Only me';
+
+  @override
+  String get layoutScopeCourse => 'The whole course staff';
+
+  @override
+  String get layoutSave => 'Save format';
+
+  @override
+  String get layoutExport => 'Export with this format';
+
+  @override
+  String layoutUnencodable(String chars) {
+    return 'Big5 cannot hold these characters; the file has \"?\" instead: $chars';
+  }
+
+  @override
+  String get err_roster_errFrozen => 'The official roster is frozen. A course teacher has to unfreeze it before it can change.';
+
+  @override
+  String get err_grades_errGradebookUnreadable =>
+      'This gradebook can\'t be read. Use an .xlsx file without macros and of a reasonable size.';
+
+  @override
+  String get err_grades_errReportStale => 'Scores or the roster changed after the check. Run the check again.';
+
+  @override
+  String get v_roster_validation_auditing => 'The roster is frozen: you can only add an auditor';
+
+  @override
+  String get v_exports_validation_column => 'Unknown column';
+
+  @override
+  String get v_exports_validation_columnTitle => 'The column heading is too long';
+
+  @override
+  String get v_exports_validation_columnValue => 'The fixed text is too long';
+
+  @override
+  String get v_exports_validation_noColumns => 'Keep at least one column';
+
+  @override
+  String get v_exports_validation_tooManyColumns => 'Too many columns';
+
+  @override
+  String get v_exports_validation_encoding => 'Unsupported encoding';
+
+  @override
+  String get v_exports_validation_scope => 'Choose who the format is for';
+
+  @override
+  String get v_exports_validation_layoutUnsupported => 'This export has no custom format';
+
+  @override
+  String get v_gradebook_validation_column => 'Not a valid column';
+
+  @override
+  String get v_gradebook_validation_source => 'Unknown score';
+
+  @override
+  String get v_gradebook_validation_noFills => 'Fill at least one column';
+
+  @override
+  String get v_gradebook_validation_tooManyFills => 'At most 20 columns at a time';
+
+  @override
+  String get v_gradebook_validation_columnTwice => 'A column can only be filled once';
+
+  @override
+  String get v_gradebook_validation_idColumn => 'Scores can\'t go into the student-number column';
+
+  @override
+  String get v_gradebook_validation_file => 'Choose an .xlsx file';
+
+  @override
+  String get v_gradebook_validation_digest => 'Run the check again';
+
+  @override
+  String get v_gradebook_validation_sheet => 'No such sheet';
+
+  @override
+  String get v_gradebook_validation_sourceGone => 'That score no longer exists';
 }

@@ -7211,6 +7211,357 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get claimSignOut => '登出，改用學校信箱登入';
+
+  @override
+  String get memberAuditing => '試聽生';
+
+  @override
+  String get memberAddAuditing => '以試聽生身分加入（可作答，不計分）';
+
+  @override
+  String get gradeAuditing => '你是這門課的試聽生，不計算學期成績。';
+
+  @override
+  String get importFrozen => '正式名單已凍結，無法匯入新學生。如需加人，請授課教師先解除凍結。';
+
+  @override
+  String importPromotes(int count) {
+    return '檔案中有 $count 位目前是試聽生，匯入後會改為正式學生。';
+  }
+
+  @override
+  String importPromoted(int count) {
+    return '$count 位試聽生改為正式學生';
+  }
+
+  @override
+  String importMissing(int count) {
+    return '$count 位現有學生不在這份名單中';
+  }
+
+  @override
+  String get importMissingNote => '匯入不會移除任何人；若已退選，請自行移除。';
+
+  @override
+  String get enrolTitle => '加退選對帳';
+
+  @override
+  String get enrolRoster => '正式名單';
+
+  @override
+  String get enrolFreeze => '凍結正式名單';
+
+  @override
+  String get enrolUnfreeze => '解除凍結';
+
+  @override
+  String enrolFreezeConfirm(int count) {
+    return '目前 $count 位計分學生。凍結後無法新增、移除正式學生或切換試聽身分；用課程代碼加入的人會成為試聽生。授課教師可以解除凍結。';
+  }
+
+  @override
+  String get enrolUnfreezeConfirm => '解除後名單與成績分母可以再次變動。這次解除會留下紀錄。';
+
+  @override
+  String enrolNotFrozen(int count) {
+    return '尚未凍結，目前 $count 位計分學生。';
+  }
+
+  @override
+  String enrolFrozen(String time, String name, int count) {
+    return '$time 由 $name 凍結，$count 位計分學生。';
+  }
+
+  @override
+  String enrolFreezeHistory(String frozenAt, String frozenBy, String unfrozenAt, String unfrozenBy) {
+    return '紀錄：$frozenAt $frozenBy 凍結，$unfrozenAt $unfrozenBy 解除。';
+  }
+
+  @override
+  String get enrolDiffs => '名單差異報告';
+
+  @override
+  String get enrolNoDiffs => '匯入名單或校務同步有變動時，差異會列在這裡。';
+
+  @override
+  String get enrolSourceImport => '名單匯入';
+
+  @override
+  String get enrolSourceSync => '校務同步';
+
+  @override
+  String get enrolNotApplied => '名單已凍結，未套用';
+
+  @override
+  String enrolDiffCounts(int added, int removed, int missing) {
+    return '新增 $added・退選 $removed・不在名單 $missing';
+  }
+
+  @override
+  String get enrolAdded => '新增';
+
+  @override
+  String get enrolRemoved => '退選';
+
+  @override
+  String get enrolMissing => '不在名單中（未移除）';
+
+  @override
+  String get enrolAuditors => '試聽生';
+
+  @override
+  String get enrolAuditorsNote => '打開的學生是試聽生：可以作答、簽到、交作業，但不計分，也不列入任何成績統計。';
+
+  @override
+  String enrolWithdrawn(int count) {
+    return '已退選（$count）';
+  }
+
+  @override
+  String get enrolNoWithdrawn => '沒有退選的學生。退選者的作答與成績紀錄會保留。';
+
+  @override
+  String get gbTitle => '回填學校計分簿';
+
+  @override
+  String get gbIntro => '上傳學校給的 Excel 計分簿（.xlsx），指定學號欄與要填入的欄位。系統依學號填分數，其他欄位與格式不變；下載前先看預檢報告。';
+
+  @override
+  String get gbPick => '選擇 .xlsx 檔';
+
+  @override
+  String get gbSheet => '工作表';
+
+  @override
+  String get gbHeaderRow => '標題列';
+
+  @override
+  String get gbNoHeader => '沒有標題列';
+
+  @override
+  String gbRowOption(int row, String preview) {
+    return '第 $row 列：$preview';
+  }
+
+  @override
+  String get gbIdColumn => '學號欄';
+
+  @override
+  String get gbFills => '要填入的成績';
+
+  @override
+  String get gbScore => '成績';
+
+  @override
+  String get gbIntoColumn => '填到哪一欄';
+
+  @override
+  String get gbAddFill => '再填一欄';
+
+  @override
+  String get gbRemoveFill => '不填這一欄';
+
+  @override
+  String get gbCheck => '產生預檢報告';
+
+  @override
+  String get gbReport => '預檢報告';
+
+  @override
+  String gbSummary(int students, int changes, int issues) {
+    return '檔案中 $students 位學生，將填入 $changes 格，$issues 項需要注意。';
+  }
+
+  @override
+  String get gbMissingScore => '缺分（不填）';
+
+  @override
+  String get gbDuplicate => '學號重複';
+
+  @override
+  String get gbWithdrawn => '停修／退選';
+
+  @override
+  String get gbOutOfRange => '超出 0–100';
+
+  @override
+  String get gbNotSubmitted => '有未送出的項目';
+
+  @override
+  String get gbFormula => '儲存格是公式（不覆蓋）';
+
+  @override
+  String get gbUnknown => '課程名單中沒有這個學號';
+
+  @override
+  String get gbAuditor => '試聽生（不填）';
+
+  @override
+  String get gbNotInFile => '課程學生不在檔案中';
+
+  @override
+  String gbSourceComponent(String title) {
+    return '平時成績項目：$title';
+  }
+
+  @override
+  String gbSourceExam(String title) {
+    return '考試：$title';
+  }
+
+  @override
+  String gbSourceHomework(String title) {
+    return '作業：$title';
+  }
+
+  @override
+  String gbCellAt(String cell) {
+    return '位置 $cell';
+  }
+
+  @override
+  String gbRow(int row) {
+    return '第 $row 列';
+  }
+
+  @override
+  String gbChanges(int count) {
+    return '將填入的內容（$count）';
+  }
+
+  @override
+  String get gbEmptyCell => '空白';
+
+  @override
+  String get gbDownload => '下載回填後的檔案';
+
+  @override
+  String get layoutTitle => '校務匯出格式';
+
+  @override
+  String get layoutSaved => '已儲存匯出格式';
+
+  @override
+  String get layoutTextColumn => '固定文字欄';
+
+  @override
+  String get layoutGoneColumn => '已不存在的欄位（匯出為空白）';
+
+  @override
+  String get layoutHeading => '欄位標題';
+
+  @override
+  String get layoutTextValue => '每一列填入的文字';
+
+  @override
+  String get layoutRemoveColumn => '移除欄位';
+
+  @override
+  String get layoutAddColumn => '加入欄位';
+
+  @override
+  String get layoutEncoding => 'CSV 編碼';
+
+  @override
+  String get layoutEncodingNote => '只影響 CSV；xlsx 一律是 Unicode。';
+
+  @override
+  String get layoutUtf8Bom => 'UTF-8（含 BOM，Excel 可直接開）';
+
+  @override
+  String get layoutUtf8 => 'UTF-8（不含 BOM）';
+
+  @override
+  String get layoutBig5 => 'Big5（舊版校務系統）';
+
+  @override
+  String get layoutHeaderRow => '輸出標題列';
+
+  @override
+  String get layoutScope => '儲存給';
+
+  @override
+  String get layoutScopeMine => '只有我';
+
+  @override
+  String get layoutScopeCourse => '整門課的教學團隊';
+
+  @override
+  String get layoutSave => '儲存格式';
+
+  @override
+  String get layoutExport => '用這個格式匯出';
+
+  @override
+  String layoutUnencodable(String chars) {
+    return 'Big5 無法表示這些字，檔案中以「?」代替：$chars';
+  }
+
+  @override
+  String get err_roster_errFrozen => '正式名單已凍結。如需變更，請授課教師先解除凍結。';
+
+  @override
+  String get err_grades_errGradebookUnreadable => '讀不到這個計分簿。請確認是沒有巨集、大小合理的 .xlsx 檔。';
+
+  @override
+  String get err_grades_errReportStale => '成績或名單在預檢之後有變動，請重新產生預檢報告。';
+
+  @override
+  String get v_roster_validation_auditing => '名單已凍結，只能以試聽生身分加入';
+
+  @override
+  String get v_exports_validation_column => '不支援的欄位';
+
+  @override
+  String get v_exports_validation_columnTitle => '欄位標題太長';
+
+  @override
+  String get v_exports_validation_columnValue => '固定文字太長';
+
+  @override
+  String get v_exports_validation_noColumns => '至少要有一個欄位';
+
+  @override
+  String get v_exports_validation_tooManyColumns => '欄位太多';
+
+  @override
+  String get v_exports_validation_encoding => '不支援的編碼';
+
+  @override
+  String get v_exports_validation_scope => '請選擇儲存範圍';
+
+  @override
+  String get v_exports_validation_layoutUnsupported => '這種匯出不支援自訂格式';
+
+  @override
+  String get v_gradebook_validation_column => '欄位代號不正確';
+
+  @override
+  String get v_gradebook_validation_source => '不支援的成績來源';
+
+  @override
+  String get v_gradebook_validation_noFills => '至少要填一欄';
+
+  @override
+  String get v_gradebook_validation_tooManyFills => '一次最多填 20 欄';
+
+  @override
+  String get v_gradebook_validation_columnTwice => '同一欄不能填兩次';
+
+  @override
+  String get v_gradebook_validation_idColumn => '學號欄不能同時填成績';
+
+  @override
+  String get v_gradebook_validation_file => '請選擇 .xlsx 檔';
+
+  @override
+  String get v_gradebook_validation_digest => '請重新產生預檢報告';
+
+  @override
+  String get v_gradebook_validation_sheet => '找不到這個工作表';
+
+  @override
+  String get v_gradebook_validation_sourceGone => '選擇的成績項目已不存在';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
