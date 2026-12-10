@@ -8792,6 +8792,12 @@ abstract class AppLocalizations {
   /// **'這次脈衝已經結束'**
   String get err_feedback_errPulseOver;
 
+  /// No description provided for @decisionThresholds.
+  ///
+  /// In zh, this message translates to:
+  /// **'閾值 {version}'**
+  String decisionThresholds(String version);
+
   /// No description provided for @decisionAsk.
   ///
   /// In zh, this message translates to:

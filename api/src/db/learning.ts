@@ -14,6 +14,7 @@ export const decisionCards = sqliteTable(
   {
     activityId: text('activity_id').notNull(),
     runNo: integer('run_no').notNull(),
+    openedAt: integer('opened_at').notNull(),
     round: integer('round').notNull(),
     sessionId: text('session_id'),
     questionId: text('question_id').notNull(),
@@ -48,5 +49,5 @@ export const decisionCards = sqliteTable(
     repairVerdict: text('repair_verdict'),
     verifiedAt: integer('verified_at'),
   },
-  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.round] })],
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.openedAt, t.round] })],
 );

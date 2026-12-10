@@ -1,10 +1,11 @@
 -- The card a teacher gets when they stop a choice question to decide what to do next (SDD §22.57.2): the class totals
 -- it was computed from, the recommendation (and two shadow ones), what the teacher did, and how the follow-up question
--- went. Totals only, no user ids. One row per question run and voting round. Additive only: safe to apply before the new
--- Worker is deployed.
+-- went. Totals only, no user ids. One row per time the question was opened (a re-open keeps `run_no`) and voting round.
+-- Additive only: safe to apply before the new Worker is deployed.
 CREATE TABLE decision_cards (
   activity_id                    TEXT NOT NULL REFERENCES activities (id) ON DELETE CASCADE,
   run_no                         INTEGER NOT NULL,
+  opened_at                      INTEGER NOT NULL,
   round                          INTEGER NOT NULL CHECK (round IN (1, 2)),
   session_id                     TEXT,
   question_id                    TEXT NOT NULL,
@@ -38,6 +39,6 @@ CREATE TABLE decision_cards (
   repair_cluster_rate            REAL,
   repair_verdict                 TEXT CHECK (repair_verdict IN ('repaired', 'not_repaired', 'insufficient_data')),
   verified_at                    INTEGER,
-  PRIMARY KEY (activity_id, run_no, round)
+  PRIMARY KEY (activity_id, run_no, opened_at, round)
 );
 CREATE INDEX ix_decision_cards_verify ON decision_cards (verify_activity_id) WHERE verify_activity_id IS NOT NULL;

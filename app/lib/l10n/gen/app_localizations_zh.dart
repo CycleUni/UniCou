@@ -4744,6 +4744,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_feedback_errPulseOver => '這次脈衝已經結束';
 
   @override
+  String decisionThresholds(String version) {
+    return '閾值 $version';
+  }
+
+  @override
   String get decisionAsk => '收答，看建議';
 
   @override

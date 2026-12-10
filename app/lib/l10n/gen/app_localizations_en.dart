@@ -4843,6 +4843,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_feedback_errPulseOver => 'This pulse is over';
 
   @override
+  String decisionThresholds(String version) {
+    return 'Thresholds $version';
+  }
+
+  @override
   String get decisionAsk => 'Stop answers and advise';
 
   @override

@@ -60,7 +60,8 @@ const view = async (lc: LiveCourse, q: Question) =>
 const act = (lc: LiveCourse, q: Question, action: string) =>
   call('POST', `/activities/${q.id}/decision/action`, { body: { action }, headers: lc.staffHeaders });
 const rows = async (aid: string) =>
-  (await env.UNICOU_DB.prepare(`SELECT * FROM decision_cards WHERE activity_id = ? ORDER BY run_no, round`).bind(aid).all()).results;
+  (await env.UNICOU_DB.prepare(`SELECT * FROM decision_cards WHERE activity_id = ? ORDER BY run_no, closed_at, round`).bind(aid).all())
+    .results;
 const status = async (aid: string) =>
   (await env.UNICOU_DB.prepare(`SELECT status, revealed FROM activities WHERE id = ?`)
     .bind(aid)
@@ -176,6 +177,26 @@ describe('decision card', () => {
     expect(repair).toMatchObject({ verdict: 'repaired' });
     expect(repair?.cluster_rate).toBeCloseTo(1 / 12);
     expect(await rows(q.id)).toMatchObject([{ teacher_action: 'accepted', verify_activity_id: check.id, repair_verdict: 'repaired' }]);
+  });
+
+  it('gives a new card when the question is re-opened, and keeps the earlier record', async () => {
+    const lc = await liveCourse(13);
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    await votes(lc, q, 'BBBBBBBBBBBB');
+    await take(lc, q);
+    expect((await act(lc, q, 'ignore')).status).toBe(200);
+    await drainAlarms(lc.stub);
+
+    advance(1_000);
+    await playQuestion(lc, q);
+    expect((await view(lc, q)).card).toBeNull();
+    await ok(await vote(lc.students[12] as TestUser, q, 'A'));
+    expect((await take(lc, q)).card).toMatchObject({ answered: 13, teacher_action: null });
+    expect(await rows(q.id)).toMatchObject([
+      { teacher_action: 'ignored', n_answered: 12 },
+      { teacher_action: null, n_answered: 13 },
+    ]);
   });
 
   it('computes the card after the countdown ended the question; discussing is no longer possible', async () => {

@@ -39,6 +39,13 @@ const actionFor: Record<Recommendation, DecisionAction | null> = {
   insufficient: null,
 };
 
+const sameCard = (c: CardRow) =>
+  and(
+    eq(decisionCards.activityId, c.activityId),
+    eq(decisionCards.runNo, c.runNo),
+    eq(decisionCards.openedAt, c.openedAt),
+    eq(decisionCards.round, c.round),
+  );
 const share = (n: number, of: number) => (of === 0 ? null : n / of);
 const played = (status: string) => status !== 'draft' && status !== 'ready' && status !== 'scheduled';
 
@@ -65,11 +72,14 @@ async function tally(env: Env, a: FullActivity) {
   };
 }
 
-async function latestCard(env: Env, id: string, runNo: number): Promise<CardRow | null> {
+/** The card of the question as it is up now: a re-open keeps the run number, so it is told apart by when it opened. */
+async function latestCard(env: Env, a: FullActivity): Promise<CardRow | null> {
   const [row] = await createDb(env.UNICOU_DB)
     .select()
     .from(decisionCards)
-    .where(and(eq(decisionCards.activityId, id), eq(decisionCards.runNo, runNo)))
+    .where(
+      and(eq(decisionCards.activityId, a.row.id), eq(decisionCards.runNo, a.row.run_no), eq(decisionCards.openedAt, a.row.opened_at ?? 0)),
+    )
     .orderBy(desc(decisionCards.round))
     .limit(1);
   return row ?? null;
@@ -81,7 +91,7 @@ async function computeCard(env: Env, a: FullActivity): Promise<CardRow> {
   const t = await tally(env, a);
   const round = t.secondRound ? 2 : 1;
   const db = createDb(env.UNICOU_DB);
-  const existing = await latestCard(env, r.id, r.run_no);
+  const existing = await latestCard(env, a);
   if (existing !== null && existing.round === round && existing.teacherAction !== null) return existing;
   const [joined, roster] = await Promise.all([
     liveStub(env, r.course_id).readJoined({ courseId: r.course_id, activityId: r.id, runNo: r.run_no }),
@@ -95,6 +105,7 @@ async function computeCard(env: Env, a: FullActivity): Promise<CardRow> {
   const values = {
     activityId: r.id,
     runNo: r.run_no,
+    openedAt: r.opened_at ?? 0,
     round,
     sessionId: r.class_session_id,
     questionId: t.item.id,
@@ -121,7 +132,10 @@ async function computeCard(env: Env, a: FullActivity): Promise<CardRow> {
   const [row] = await db
     .insert(decisionCards)
     .values(values)
-    .onConflictDoUpdate({ target: [decisionCards.activityId, decisionCards.runNo, decisionCards.round], set: values })
+    .onConflictDoUpdate({
+      target: [decisionCards.activityId, decisionCards.runNo, decisionCards.openedAt, decisionCards.round],
+      set: values,
+    })
     .returning();
   if (row === undefined) throw new AppError('common.errInternal');
   return row;
@@ -205,7 +219,7 @@ async function repairOf(env: Env, a: FullActivity) {
       repairVerdict: verdict,
       verifiedAt: row.verifiedAt ?? now(),
     })
-    .where(and(eq(decisionCards.activityId, row.activityId), eq(decisionCards.runNo, row.runNo), eq(decisionCards.round, row.round)));
+    .where(sameCard(row));
   const suppressed = a.row.anonymous === 1 && t.answered < POLICY.LEARNING_ANONYMOUS_MIN;
   return {
     ...source,
@@ -219,7 +233,7 @@ async function repairOf(env: Env, a: FullActivity) {
 
 export async function viewDecision(env: Env, id: string) {
   const a = await loadActivity(env, id);
-  const row = await latestCard(env, id, a.row.run_no);
+  const row = await latestCard(env, a);
   return { card: row === null ? null : await cardJson(env, a, row), repair: await repairOf(env, a) };
 }
 
@@ -244,7 +258,7 @@ export async function takeDecision(env: Env, id: string) {
 /** Runs what the teacher chose through the same paths as the console's own buttons, then writes it down. */
 export async function actOnDecision(env: Env, id: string, action: DecisionAction) {
   const a = await loadActivity(env, id);
-  const row = await latestCard(env, id, a.row.run_no);
+  const row = await latestCard(env, a);
   if (row === null || row.teacherAction !== null) throw new AppError('learning.errNoCard');
   const open = a.row.status === 'open';
   let verify: { activityId: string; runNo: number } | null = null;
@@ -270,18 +284,15 @@ export async function actOnDecision(env: Env, id: string, action: DecisionAction
       verifyActivityId: verify?.activityId ?? null,
       verifyRunNo: verify?.runNo ?? null,
     })
-    .where(and(eq(decisionCards.activityId, id), eq(decisionCards.runNo, row.runNo), eq(decisionCards.round, row.round)));
+    .where(sameCard(row));
   return { action, verify_activity_id: verify?.activityId ?? null };
 }
 
 export async function saveOverrideReason(env: Env, id: string, reason: (typeof OVERRIDE_REASONS)[number]) {
   const a = await loadActivity(env, id);
-  const row = await latestCard(env, id, a.row.run_no);
+  const row = await latestCard(env, a);
   if (row === null || row.teacherAction !== 'changed') throw new AppError('learning.errNoCard');
-  await createDb(env.UNICOU_DB)
-    .update(decisionCards)
-    .set({ overrideReason: reason })
-    .where(and(eq(decisionCards.activityId, id), eq(decisionCards.runNo, row.runNo), eq(decisionCards.round, row.round)));
+  await createDb(env.UNICOU_DB).update(decisionCards).set({ overrideReason: reason }).where(sameCard(row));
   return { reason };
 }
 

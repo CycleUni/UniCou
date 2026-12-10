@@ -767,6 +767,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             held: liveAct?.held ?? false,
             revealed: a.revealed,
             discussionEndsAt: liveAct?.discussionEndsAt,
+            offsetMs: liveState.offsetMs,
           ),
         for (final i in shown)
           Padding(

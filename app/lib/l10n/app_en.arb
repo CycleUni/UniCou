@@ -1469,6 +1469,7 @@
   "pulseTrend": "Lost: {values}",
   "pulseHide": "Hide",
   "err_feedback_errPulseOver": "This pulse is over",
+  "decisionThresholds": "Thresholds {version}",
   "decisionAsk": "Stop answers and advise",
   "decisionAskClosed": "Show advice",
   "decisionRecAdvance": "Show the answer and move on",

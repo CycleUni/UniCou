@@ -78,6 +78,7 @@ void main() {
     expect(find.byKey(const ValueKey('decision-rec-discuss')), findsOneWidget);
     expect(find.textContaining('答對 50%'), findsOneWidget);
     expect(find.text('最多人錯選 B（40%）'), findsOneWidget);
+    expect(find.textContaining('閾值 global_v1'), findsOneWidget);
     // No verification question linked: the button says why it is off.
     expect(find.byKey(const ValueKey('decision-no-verify')), findsOneWidget);
 
@@ -91,6 +92,27 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('decision-reason-no_time')));
     await _settle(tester);
     expect(sent.last, {'reason': 'no_time'});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('teacher: the card comes up by itself when the question ends', (tester) async {
+    var taken = 0;
+    final api = await signedInApi({
+      ...activityRoutes(activity: activityJson(status: 'open')),
+      'GET /activities/q1/decision': (o) async => json({'card': null, 'repair': null}),
+      'POST /activities/q1/decision': (o) async {
+        taken++;
+        return json({'card': _card(recommendation: 'advance'), 'repair': null});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', size: _large, settle: false, config: _on);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await _settle(tester);
+    expect(taken, 0);
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, 'closed_at': 0, 'reason': 'timer'});
+    await _settle(tester);
+    expect(taken, 1);
+    expect(find.byKey(const ValueKey('decision-rec-advance')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -2723,6 +2723,8 @@
   "@pulseTrend": {"placeholders": {"values": {"type": "String"}}},
   "pulseHide": "收起",
   "err_feedback_errPulseOver": "這次脈衝已經結束",
+  "decisionThresholds": "閾值 {version}",
+  "@decisionThresholds": {"placeholders": {"version": {"type": "String"}}},
   "decisionAsk": "收答，看建議",
   "decisionAskClosed": "看建議",
   "decisionRecAdvance": "建議：公布答案，往下講",

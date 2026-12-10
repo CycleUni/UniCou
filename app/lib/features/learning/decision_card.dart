@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,6 +40,7 @@ class DecisionCardPanel extends ConsumerStatefulWidget {
     required this.held,
     required this.revealed,
     required this.discussionEndsAt,
+    required this.offsetMs,
   });
 
   final Activity activity;
@@ -45,6 +48,9 @@ class DecisionCardPanel extends ConsumerStatefulWidget {
   final bool held;
   final bool revealed;
   final int? discussionEndsAt;
+
+  /// server − local (ms): the discussion ends at a server time.
+  final int offsetMs;
 
   @override
   ConsumerState<DecisionCardPanel> createState() => _DecisionCardPanelState();
@@ -55,6 +61,7 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
   RepairResult? _repair;
   Object? _error;
   bool _busy = false;
+  Timer? _discussionOver;
 
   LearningRepository get _repo => ref.read(learningRepositoryProvider);
   String get _aid => widget.activity.id;
@@ -63,12 +70,42 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
   void initState() {
     super.initState();
     _load();
+    _awaitDiscussionEnd();
+  }
+
+  @override
+  void dispose() {
+    _discussionOver?.cancel();
+    super.dispose();
+  }
+
+  /// Rebuild when the discussion ends, so the button for the second vote's card appears.
+  void _awaitDiscussionEnd() {
+    _discussionOver?.cancel();
+    final end = widget.discussionEndsAt;
+    if (end == null) return;
+    final ms = end - (DateTime.now().millisecondsSinceEpoch + widget.offsetMs);
+    if (ms > 0) _discussionOver = Timer(Duration(milliseconds: ms + 50), () => mounted ? setState(() {}) : null);
   }
 
   @override
   void didUpdateWidget(DecisionCardPanel old) {
     super.didUpdateWidget(old);
-    if (old.phase != widget.phase || old.held != widget.held || old.discussionEndsAt != widget.discussionEndsAt) _load();
+    if (old.discussionEndsAt != widget.discussionEndsAt) _awaitDiscussionEnd();
+    if (old.phase == 'open' && widget.phase != 'open') {
+      _ended();
+    } else if (old.phase != widget.phase || old.held != widget.held || old.discussionEndsAt != widget.discussionEndsAt) {
+      _load();
+    }
+  }
+
+  /// The question just ended (its countdown, or the stop button): the card comes up without another tap.
+  Future<void> _ended() async {
+    await _load();
+    if (!mounted || widget.revealed) return;
+    final card = _card;
+    // None yet, or the only one is the first vote's, which led to the discussion that just finished.
+    if (card == null || (card.chosenAction == 'discuss' && widget.discussionEndsAt != null)) await _take();
   }
 
   void _show(DecisionView v) => setState(() {
@@ -126,7 +163,8 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
     final card = _card;
     final pending = card != null && card.teacherAction == null && (widget.held || !open);
     // Open and taking answers (first vote, or the second after the discussion), or ended with no card yet.
-    final askOpen = open && !widget.held && !widget.revealed && (end == null || DateTime.now().millisecondsSinceEpoch >= end);
+    final askOpen =
+        open && !widget.held && !widget.revealed && (end == null || DateTime.now().millisecondsSinceEpoch + widget.offsetMs >= end);
     final askClosed = widget.phase == 'closed' && card == null && !widget.revealed;
     final repair = _repair;
     return Column(
@@ -196,14 +234,15 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
           Text(headline, key: ValueKey('decision-rec-${card.recommendation}'), style: text.headlineSmall),
           const SizedBox(height: 4),
           Text(why, style: text.bodyLarge),
-          if (card.clustered && card.distractorId != null) ...[
+          if (card.distractorId != null) ...[
             const SizedBox(height: 8),
+            // Always shown; in red once it drew enough of the class to be a shared wrong idea.
             Text(
               l10n.decisionDistractor(_option(card.distractorId!), _percent(card.distractorRate)),
               key: const ValueKey('decision-distractor'),
-              style: text.titleMedium?.copyWith(color: c.danger),
+              style: card.clustered ? text.titleMedium?.copyWith(color: c.danger) : text.bodyMedium,
             ),
-            if (card.recommendation == 'advance') Text(l10n.decisionClarify(_option(card.distractorId!))),
+            if (card.clustered && card.recommendation == 'advance') Text(l10n.decisionClarify(_option(card.distractorId!))),
           ],
           if (card.lowParticipation && card.recommendation != 'insufficient')
             Text(
@@ -219,6 +258,7 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
               if (card.confidence == 'medium') l10n.decisionConfidenceMedium,
               if (card.confidence == 'low') l10n.decisionConfidenceLow,
               if ((card.sureWrong ?? 0) > 0) l10n.decisionSureWrong(card.sureWrong!),
+              l10n.decisionThresholds(card.thresholds),
             ].join(' · '),
             style: text.bodySmall?.copyWith(color: c.muted),
           ),
