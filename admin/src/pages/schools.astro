@@ -6,6 +6,10 @@ import Layout from '../layouts/Layout.astro';
   <p class="muted">每間學校有自己的節次表；使用者可在 App 自己選學校，管理員也能在「使用者」頁指派。課程使用開課教師所屬學校的節次表。</p>
   <div id="deny" class="alert bad" hidden>學校管理僅限平台管理員。</div>
   <div id="box" hidden>
+    <div id="registry-bar" hidden>
+      <p class="muted">學校清單由 CycleUni 的學校主檔自動同步；節次表、名單串接與下面的教師規則是 UniCou 自己的設定，同步不會覆蓋。主檔沒有的學校仍可手動新增。</p>
+      <button id="registry-sync" class="btn" type="button">立即從 CycleUni 同步</button>
+    </div>
     <form id="create" class="filters" novalidate>
       <label class="f">新增學校<input name="name" maxlength="60" placeholder="學校名稱" required /></label>
       <button class="btn primary" type="submit">新增</button>
@@ -42,12 +46,14 @@ import Layout from '../layouts/Layout.astro';
         const { results } = all;
         clear(rows);
         $('#empty').hidden = results.length > 0;
+        // Only an API with shared CycleUni accounts sends the registry fields.
+        $('#registry-bar').hidden = !results.some((s) => s.teacher_rules);
         for (const s of results)
           rows.append(
             h(
               'tr',
               {},
-              h('td', {}, s.name),
+              h('td', {}, s.name, registryLine(s)),
               h('td', {}, String(s.member_count)),
               h('td', {}, s.has_periods ? badge(t('自訂'), 'success') : badge(t('沿用平台預設'), 'muted')),
               h('td', {}, fmtTime(s.created_at)),
@@ -55,8 +61,11 @@ import Layout from '../layouts/Layout.astro';
                 'td',
                 { class: 'actions' },
                 h('a', { class: 'btn small', href: `${BASE}/settings/periods/?school=${encodeURIComponent(s.id)}` }, t('節次表')),
-                ' ',
-                h('button', { class: 'btn small', onclick: (e: Event) => void rename(s, e.currentTarget as HTMLButtonElement) }, t('改名')),
+                // A registry school's name comes from the registry.
+                s.registry ? null : ' ',
+                s.registry ? null : h('button', { class: 'btn small', onclick: (e: Event) => void rename(s, e.currentTarget as HTMLButtonElement) }, t('改名')),
+                s.teacher_rules ? ' ' : null,
+                s.teacher_rules ? h('button', { class: 'btn small', onclick: () => editShared(s) }, t('主檔與教師規則')) : null,
                 ' ',
                 h('button', { class: 'btn small danger', onclick: (e: Event) => void remove(s, e.currentTarget as HTMLButtonElement) }, t('刪除')),
               ),
@@ -66,6 +75,87 @@ import Layout from '../layouts/Layout.astro';
         toast(errText(e), 'error');
       }
     }
+
+    function registryLine(s: AdminSchool): HTMLElement | null {
+      if (!s.teacher_rules) return null;
+      const r = s.registry;
+      if (!r) return h('div', { class: 'sub' }, t('未對應學校主檔'));
+      return h(
+        'div',
+        { class: 'sub' },
+        `${r.id}・${r.email_domains.join(', ')}`,
+        r.active ? null : h('span', {}, ' ', badge(t('主檔已停用'), 'muted')),
+        s.teacher_rules.auto_approve_staff_domain ? h('span', {}, ' ', badge(t('教職員網域自動核准'), 'brick')) : null,
+      );
+    }
+
+    /** Which registry school this is, and who becomes a teacher there without a reviewer. */
+    function editShared(s: AdminSchool) {
+      const rules = s.teacher_rules;
+      if (!rules) return;
+      const dlg = h('dialog', { class: 'dlg' });
+      const close = () => {
+        dlg.close();
+        dlg.remove();
+      };
+      const link = h('input', { type: 'text', maxlength: 36, value: s.registry?.id ?? '', placeholder: 'TW-NTU' }) as HTMLInputElement;
+      const bySso = h('input', { type: 'checkbox' }) as HTMLInputElement;
+      bySso.checked = rules.staff_affiliations === null || rules.staff_affiliations.length > 0;
+      const values = h('input', { type: 'text', value: (rules.staff_affiliations ?? []).join(', '), placeholder: 'faculty, staff, teacher, 教職員' }) as HTMLInputElement;
+      const byDomain = h('input', { type: 'checkbox' }) as HTMLInputElement;
+      byDomain.checked = rules.auto_approve_staff_domain;
+      byDomain.disabled = !rules.can_auto_approve_by_domain;
+      const form = h(
+        'form',
+        { class: 'form', method: 'dialog' },
+        h('label', { class: 'f' }, t('CycleUni 學校代碼（清空＝解除對應）'), link),
+        h('label', { class: 'row' }, bySso, t('校園帳號登入的身分別是教職員時，自動成為教師')),
+        h('label', { class: 'f' }, t('代表教職員的身分值（以逗號分隔，留空＝預設值）'), values),
+        h('label', { class: 'row' }, byDomain, t('教職員信箱網域的教師申請自動核准')),
+        h(
+          'p',
+          { class: 'muted' },
+          rules.can_auto_approve_by_domain
+            ? t('只在學生確實拿不到這些網域的信箱時開啟（學生網域：{domain}）。', { domain: s.registry?.student_email_domain ?? '' })
+            : t('主檔沒有這間學校的學生專用網域，無法只憑信箱分辨師生。'),
+        ),
+        h(
+          'div',
+          { class: 'row end' },
+          h('button', { class: 'btn', type: 'button', onclick: close }, t('取消')),
+          h('button', { class: 'btn primary', type: 'submit' }, t('儲存')),
+        ),
+      );
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        void guarded(form.querySelector<HTMLButtonElement>('button[type=submit]'), async () => {
+          const code = link.value.trim().toUpperCase() || null;
+          const relinked = code !== (s.registry?.id ?? null);
+          if (relinked) await api('PUT', `/admin/schools/${s.id}/uniauth`, { uniauth_id: code });
+          const list = values.value.split(/[,，]/).map((v) => v.trim()).filter(Boolean);
+          await api('PUT', `/admin/schools/${s.id}/teacher-rules`, {
+            // The domain rule was chosen for the school it was linked to before.
+            auto_approve_staff_domain: !relinked && byDomain.checked,
+            staff_affiliations: !bySso.checked ? [] : list.length > 0 ? list : null,
+          });
+          close();
+          toast(t('已儲存'));
+          await load();
+        });
+      });
+      dlg.append(h('h3', { style: 'margin:0 0 12px' }, s.name), form);
+      dlg.addEventListener('cancel', close);
+      document.body.append(dlg);
+      dlg.showModal();
+    }
+
+    $<HTMLButtonElement>('#registry-sync').addEventListener('click', (e) =>
+      guarded(e.currentTarget as HTMLButtonElement, async () => {
+        const r = await api<{ created: number; linked: number; updated: number }>('POST', '/admin/schools/registry-sync');
+        toast(t('同步完成：新增 {created}、對應 {linked}、更新 {updated}', { created: String(r.created), linked: String(r.linked), updated: String(r.updated) }));
+        await load();
+      }),
+    );
 
     async function rename(s: AdminSchool, btn: HTMLButtonElement) {
       const name = await promptDialog(t('學校名稱'), s.name);

@@ -11,7 +11,13 @@ import Layout from '../../layouts/Layout.astro';
       <div id="own-school" class="muted" hidden></div>
     </div>
 
-    <section class="card section">
+    <section id="sso-shared" class="card section" hidden>
+      <h2>校務帳號登入</h2>
+      <p class="muted">這個站台使用 CycleUni 共用帳號，學校的單一登入在 CycleUni 設定，不在這裡。已向學校登記過 UniCou 回呼網址的，請學校改登記下面這個網址。</p>
+      <p><code id="shared-callback"></code></p>
+    </section>
+
+    <section id="sso-local" class="card section">
       <h2>校務帳號登入</h2>
       <p class="muted">學校的單一登入（OAuth 2.0／OpenID Connect）。請把下面的回呼網址登記在學校的登入系統。</p>
       <p><code id="callback"></code></p>
@@ -109,6 +115,7 @@ import Layout from '../../layouts/Layout.astro';
 </style>
 
 <script>
+  import { accountCenterUrl } from '../../lib/accountCenter';
   import { api, cachedGet, type AdminSchool } from '../../lib/api';
   import { batches, parseEnrolments, readText, TEMPLATE, type SyncRow } from '../../lib/enrolments';
   import { t, tr } from '../../lib/i18n';
@@ -147,6 +154,13 @@ import Layout from '../../layouts/Layout.astro';
   const notFound = (e: unknown) => e instanceof ApiError && e.status === 404;
 
   $('#callback').textContent = `${location.origin}/api/v1/auth/sso/callback`;
+  // Shared CycleUni accounts (SDD §22.42): the provider is configured there.
+  const center = await accountCenterUrl().catch(() => '');
+  if (center !== '') {
+    $('#sso-local').hidden = true;
+    $('#sso-shared').hidden = false;
+    $('#shared-callback').textContent = `${center}api/sso/callback`;
+  }
   if (!platform) {
     $('#sso-readonly').hidden = false;
     for (const el of ssoForm.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button')) el.disabled = true;

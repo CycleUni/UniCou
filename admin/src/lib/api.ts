@@ -207,6 +207,9 @@ export interface AdminSchool extends School {
   has_periods: boolean;
   created_at: number;
   updated_at: number;
+  /** Shared CycleUni accounts only (SDD §22.42): the school in the shared registry; null = only UniCou knows it. */
+  registry?: { id: string; email_domains: string[]; student_email_domain: string; active: boolean } | null;
+  teacher_rules?: { auto_approve_staff_domain: boolean; staff_affiliations: string[] | null; can_auto_approve_by_domain: boolean };
 }
 
 export interface Me {
@@ -268,6 +271,11 @@ export interface AdminTeacherApplication {
   /** The applicant as the account is now. */
   user: { id: string; email: string; display_name: string; role: Role; school: School | null };
   reviewed_by: { id: string; display_name: string } | null;
+  /** Shared CycleUni accounts only (SDD §22.42): the address is the named school's; waited over 48 hours. */
+  school_email?: boolean;
+  overdue?: boolean;
+  /** Approved without a reviewer: the school's staff mail domain. */
+  auto_rule?: 'staff_email' | null;
 }
 
 /** `GET /admin/overview` (docs/04-admin.md §3). */

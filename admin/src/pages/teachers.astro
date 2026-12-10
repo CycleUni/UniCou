@@ -4,6 +4,7 @@ import Layout from '../layouts/Layout.astro';
 
 <Layout title="教師審核">
   <p class="muted">學生在 App 申請教師帳號，由申請時選的學校的校方或平台管理員審核；學校不在清單中的申請只有平台管理員審核。核准後對方立即可以開課，退回時對方會在 App 看到理由並可修改後重新申請。</p>
+  <p id="school-email-hint" class="muted" hidden>「學校信箱」表示申請人的 Email 是所選學校的網域，可作為快速核准的參考；學生也可能使用同一個網域，核准前請看單位／職稱。</p>
   <form id="filters" class="filters">
     <label class="f">狀態
       <select name="status">
@@ -89,10 +90,14 @@ import Layout from '../layouts/Layout.astro';
   function outcome(a: App): HTMLElement {
     const [label, tone] = STATUS[a.status];
     const cell = h('td', {}, badge(t(label), tone));
-    if (a.status === 'pending') return cell;
+    if (a.status === 'pending') {
+      if (a.overdue) cell.append(' ', badge(t('超過 48 小時'), 'danger'));
+      return cell;
+    }
     const by = a.reviewed_by?.display_name;
+    const via: Msg | null = a.auto_rule === 'staff_email' ? '學校教職員信箱網域（自動）' : a.closed_via ? CLOSED_VIA[a.closed_via] : null;
     cell.append(
-      h('div', { class: 'sub' }, a.closed_via ? t(CLOSED_VIA[a.closed_via]) : ''),
+      h('div', { class: 'sub' }, via ? t(via) : ''),
       h('div', { class: 'sub' }, by ? t('{name}・{time}', { name: by, time: fmtTime(a.reviewed_at) }) : fmtTime(a.reviewed_at)),
     );
     if (a.reject_reason) cell.append(h('div', { class: 'sub note' }, t('理由：{reason}', { reason: a.reject_reason })));
@@ -190,13 +195,14 @@ import Layout from '../layouts/Layout.astro';
     (cursor) => api<Page<App>>('GET', `/admin/teacher-applications${query(cursor)}`),
     (data, reset) => {
       if (reset) clear(rows);
+      if (data.some((a) => a.school_email)) $('#school-email-hint').hidden = false;
       for (const a of data)
         rows.append(
           h(
             'tr',
             {},
             applicant(a),
-            h('td', {}, a.user.email),
+            h('td', {}, a.user.email, a.school_email ? h('div', {}, badge(t('學校信箱'), 'success')) : null),
             h('td', {}, a.school?.name ?? t('未選學校（不在清單中）')),
             h('td', { class: 'note' }, a.unit_title),
             h('td', { class: 'note' }, a.note ?? '—'),
