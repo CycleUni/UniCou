@@ -1501,6 +1501,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actLockedNotice => '這題已播放過，只能修改標題與章節；要改內容請先複製。';
 
   @override
+  String get actLockedNoticeTags => '這題已播放過，題目內容已鎖定；仍可修改標題、章節與迷思概念標籤。要改內容請先複製。';
+
+  @override
   String get actConflictTitle => '題目已被修改';
 
   @override

@@ -3800,7 +3800,7 @@ App：
 #### 22.41.1 迷思概念標籤
 
 - **資料**：`item_options.misconception`（`NULL`＝沒標）。每個選項一個標籤，去前後空白後 1～60 字（`POLICY.MISCONCEPTION_MAX_CHARS`）、不可含控制字元，空字串存 `NULL`。正解選項上的標籤照存（答案鍵之後可能改），統計時忽略。
-- **API**：`POST /courses/{cid}/activities`、`PUT /activities/{aid}` 的 `items[].options[].misconception`（錯誤 `activities.validation.misconceptionTooLong`／`misconceptionInvalid`）。教職員的 `GET /activities/{aid}`、`question-picks` 回傳它。跟著內容凍結規則：作答過的題目不能再改標籤。
+- **API**：`POST /courses/{cid}/activities`、`PUT /activities/{aid}` 的 `items[].options[].misconception`（錯誤 `activities.validation.misconceptionTooLong`／`misconceptionInvalid`）。教職員的 `GET /activities/{aid}`、`question-picks` 回傳它。標籤是分析用的中繼資料，作答過的題目仍可用 `PUT /activities/{aid}/misconceptions` 改（22.48.2）。
 - **只給教職員**：學生與公開遊玩訪客的任何回應都沒有這個欄位（作答中、公布答案後、結束後、WebSocket、考卷）。`toActivityJson` 只在 `staff` 檢視輸出；`CourseLive` 的快照不讀這一欄。匯出只有教職員能做，且匯出內容不含標籤。
 - **複製**：題目複製、跨課程複製、跨課程挑題、整門課複製都帶著。
 - **匯入**：選填欄 `迷思1…`／`misconception1…`（也接受 `選項A迷思`、`Option 1 misconception`），編號對應同編號的選項欄。沒有這些欄的舊檔照常匯入。錯誤（欄位 `misconception`）：`qimport.validation.misconceptionNoOption`（有標籤但該選項空白）、`misconceptionTooLong`、`misconceptionInvalid`。預覽的 `options[]` 多 `misconception`。範本把新欄加在最後。
@@ -4010,3 +4010,12 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 - **舊資料**：不改寫。考卷標題等於某一題開頭時（`services/activities/titles.ts` 的 `isAutoTitle`），學生看到的是「考試」：題目清單、活動內容、首頁、即時快照、`activity.opened`（這則事件教職員收到的也是「考試」）、補考推播。教職員的 REST 讀取與快照仍是原標題。老師事後改過題幹、使標題不再吻合的舊考卷認不出來。
 
 **測試**：`api/test/routes/examTitle.test.ts`、App `test/features/exam/exam_builder_test.dart`。
+
+#### 22.48.2 已作答題目的迷思概念標籤
+
+- `PUT /activities/{aid}/misconceptions`（課程教職員；封存課程不可；60/min）：`{rev, options: [{option_id, misconception: string | null}]}`，回傳教職員檢視的活動（`rev` +1）。沒列到的選項不變。
+- 任何狀態都可以（含進行中、已結束、重設後），只有結算中回 `live.errSettling`。`rev` 過期回 `common.errConflict`；`option_id` 不屬於該活動回 404。
+- body 是 strict：題幹、選項文字、正解、配分都沒有欄位可送，只寫 `item_options.misconception`。同時遞增 `stats_rev`，題目健檢立即反映。
+- App：內容鎖定的題目只有標籤欄可打字；按儲存先送標籤，再送標題與章節。重設過的題目（`run_no > 1`）題目欄位一併鎖定，原本儲存會被 `live.errNotEditable` 拒絕。
+
+**測試**：`api/test/routes/misconceptions.test.ts`、授權矩陣；App `test/features/activities/misconception_test.dart`。

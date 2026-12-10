@@ -23,6 +23,7 @@ import {
   submissionBody,
   listActivitiesQuery,
   liveActivityBody,
+  misconceptionsBody,
   openActivityBody,
   questionImportBody,
   questionImportQuery,
@@ -40,6 +41,7 @@ import {
   duplicateActivity,
   getActivityFor,
   listActivities,
+  setMisconceptions,
   updateActivity,
 } from '../services/activities/activities';
 import {
@@ -223,6 +225,17 @@ export const activityRoutes = new Hono<AppEnv>()
     platformRateLimit('activities', '60/min'),
     validate('json', updateActivityBody),
     async (c) => c.json(await updateActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+  )
+  // SDD §22.48.2: the one part of a question that can still change after it has been played.
+  .put(
+    '/:aid/misconceptions',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('activities', '60/min'),
+    validate('json', misconceptionsBody),
+    async (c) => c.json(await setMisconceptions(c.env, c.req.valid('param').aid, c.req.valid('json'))),
   )
   .delete(
     '/:aid',

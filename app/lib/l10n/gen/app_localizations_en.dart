@@ -1530,6 +1530,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actLockedNotice => 'This question has been played: only title and chapter can change. Duplicate it to edit the content.';
 
   @override
+  String get actLockedNoticeTags =>
+      'This question has been played, so its content is locked. You can still change the title, chapter and misconception tags. Duplicate it to edit the content.';
+
+  @override
   String get actConflictTitle => 'Question changed';
 
   @override

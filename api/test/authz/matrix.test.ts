@@ -435,6 +435,13 @@ export const ROUTES: Row[] = [
     expect: { ...staff, ta: 409, owner: 409 },
     body: () => ({ correct_text: 'a', rev: 0 }),
   },
+  // SDD §22.48.2 tags of a played question: staff only; the option id is nobody's here, so staff get 404 past authz.
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/misconceptions',
+    expect: { ...staff, ta: 404, owner: 404 },
+    body: () => ({ rev: 0, options: [{ option_id: '01900000-0000-7000-8000-000000000000', misconception: 'x' }] }),
+  },
   // exam proctoring (SDD §22.28): students report, staff read; a question is not an exam (409).
   {
     method: 'POST',

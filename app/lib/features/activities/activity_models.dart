@@ -323,6 +323,9 @@ class Activity {
 
   /// Content (prompt, options, key, anonymity, timing) is editable only before the first play (T-QST-06).
   bool get contentEditable => status == 'draft' || status == 'ready';
+
+  /// The questions themselves are fixed once played, also after a reset (earlier answers still point at them).
+  bool get itemsFrozen => !contentEditable || runNo > 1;
   bool get playable => status == 'ready' || status == 'closed';
   bool get isScheduled => status == 'scheduled';
   ActivityItem? get item => items.isEmpty ? null : items.first;

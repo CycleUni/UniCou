@@ -42,12 +42,25 @@ class ActivitiesRepository {
 
   /// Optimistic lock on [rev]: a stale one answers 409 `common.errConflict` (T-QST-06). Once played only
   /// title and folder may change ([content] false).
-  Future<Activity> update(String aid, {required int rev, required ActivityDraft draft, bool content = true}) => apiCall(() async {
+  /// [items] false leaves the questions out: a reset activity keeps them as they were played.
+  Future<Activity> update(String aid, {required int rev, required ActivityDraft draft, bool content = true, bool items = true}) =>
+      apiCall(() async {
+        final res = await _api.dio.put<Map<String, dynamic>>(
+          '/activities/$aid',
+          data: {'rev': rev, ...draft.toJson(content: content)}..removeWhere((k, _) => k == 'items' && !items),
+        );
+        return Activity.fromJson(res.data!);
+      });
+
+  /// SDD §22.48.2: misconception tags by option id (null clears one). Works on questions already played.
+  Future<Activity> setMisconceptions(String aid, {required int rev, required Map<String, String?> tags}) => apiCall(() async {
     final res = await _api.dio.put<Map<String, dynamic>>(
-      '/activities/$aid',
+      '/activities/$aid/misconceptions',
       data: {
         'rev': rev,
-        ...draft.toJson(content: content),
+        'options': [
+          for (final t in tags.entries) {'option_id': t.key, 'misconception': t.value},
+        ],
       },
     );
     return Activity.fromJson(res.data!);

@@ -7,8 +7,8 @@ import { createExecutionContext, createMessageBatch, waitOnExecutionContext } fr
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import worker from '../../src/index';
-import { call, API, fakeQueue, testEnv } from '../helpers/app';
-import { bearer, createCourse } from '../helpers/fixtures';
+import { call, API, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { bearer, createCourse, type TestUser } from '../helpers/fixtures';
 import { turnstile } from '../helpers/outbound';
 import {
   answer,
@@ -68,6 +68,56 @@ async function close(lc: LiveCourse, q: { id: string }) {
 }
 
 describe('misconception tags', () => {
+  it('can still be written once the question has been answered, and nothing else changes with them', async () => {
+    const lc = await liveCourse(1);
+    const q = (await createQuestion(lc)) as Staff & { rev: number };
+    await playQuestion(lc, q);
+    expect((await answer(lc.students[0] as TestUser, q, { options: [opt(q, 'A')] })).status).toBe(200);
+    const read = () => get<Staff & { rev: number }>(`/activities/${q.id}`, lc.staffHeaders);
+    const put = (body: unknown, headers = lc.staffHeaders) => call('PUT', `/activities/${q.id}/misconceptions`, { body, headers });
+    const paper = async () => {
+      const a = await read();
+      return a.items.map((i) => ({ ...i, options: i.options.map((o) => ({ ...o, misconception: undefined })) }));
+    };
+
+    // While it is open, then after it closed.
+    let before = await paper();
+    let res = await put({ rev: (await read()).rev, options: [{ option_id: opt(q, 'A'), misconception: `  ${SECRET}  ` }] });
+    expect(res.status).toBe(200);
+    expect(tagsOfFirst(await res.json<Staff>())).toEqual([SECRET, null, null, null]);
+    expect(await paper()).toEqual(before);
+    await close(lc, q);
+    before = await paper();
+    const { rev } = await read();
+    res = await put({
+      rev,
+      options: [
+        { option_id: opt(q, 'A'), misconception: null },
+        { option_id: opt(q, 'C'), misconception: `${SECRET}2` },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(tagsOfFirst(await read())).toEqual([null, null, `${SECRET}2`, null]);
+    expect(await paper()).toEqual(before);
+
+    // A stale rev changes nothing.
+    expect(await errCode(await put({ rev, options: [{ option_id: opt(q, 'D'), misconception: 'late' }] }))).toBe('common.errConflict');
+    // The body takes tags and nothing else.
+    const now = (await read()).rev;
+    for (const extra of [{ is_correct: true }, { label: 'new' }]) {
+      expect((await put({ rev: now, options: [{ option_id: opt(q, 'A'), misconception: 'x', ...extra }] })).status).toBe(400);
+    }
+    expect((await put({ rev: now, options: [{ option_id: opt(q, 'A'), misconception: 'x' }], items: [] })).status).toBe(400);
+    // An option of another question is not found.
+    const other = await createQuestion(lc);
+    expect((await put({ rev: now, options: [{ option_id: opt(other, 'A'), misconception: 'x' }] })).status).toBe(404);
+    expect(
+      (await put({ rev: now, options: [{ option_id: opt(q, 'A'), misconception: 'x' }] }, await bearer(lc.students[0] as TestUser))).status,
+    ).toBe(403);
+    expect(tagsOfFirst(await read())).toEqual([null, null, `${SECRET}2`, null]);
+    expect(tagsOfFirst(await get<Staff>(`/activities/${other.id}`, lc.staffHeaders))).toEqual([null, null, null, null]);
+  });
+
   it('are saved trimmed (blank = none), returned to staff, replaced by an edit and validated', async () => {
     const lc = await liveCourse(0);
     const q = (await createQuestion(
