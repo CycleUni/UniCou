@@ -67,19 +67,20 @@ Map<String, String> defines({
 }) {
   final vars = <String, String>{for (final e in wranglerVars.entries) e.key: '${e.value}', if (!production) ...devVars};
   final origin = (vars['SITE_ORIGIN'] ?? '').replaceAll(RegExp(r'/+$'), '');
-  if (!web && origin.isEmpty) {
-    throw StateError('SITE_ORIGIN is empty: set it in api/wrangler.jsonc (production) or api/.dev.vars (local) for native builds');
-  }
   // A store build must not ship with legal links that go nowhere. Web builds are not stopped here: CI builds the Web
   // App without these, and a real deploy is stopped by `npm run deploy:check` (api/scripts/deploy-config.mjs).
-  if (production && !web) {
-    final missing = [
-      for (final k in const ['ABOUT_BASE', 'PRIVACY_URL', 'TERMS_URL'])
+  final missing = [
+    if (!web)
+      for (final k in [
+        'SITE_ORIGIN',
+        if (production) ...const ['ABOUT_BASE', 'PRIVACY_URL', 'TERMS_URL'],
+      ])
         if ((vars[k] ?? '').trim().isEmpty) k,
-    ];
-    if (missing.isNotEmpty) {
-      throw StateError('${missing.join(', ')} empty: set in the "vars" of api/wrangler.jsonc before a release build');
-    }
+  ];
+  if (missing.isNotEmpty) {
+    throw StateError(
+      '${missing.join(', ')} empty: set in the "vars" of api/wrangler.jsonc (production) or api/.dev.vars (local) for native builds',
+    );
   }
   final about = (vars['ABOUT_BASE'] ?? '').trim().replaceAll(RegExp(r'/+$'), '');
   return {
