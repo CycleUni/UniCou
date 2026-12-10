@@ -47,7 +47,7 @@ function drawGroupsOf(raw: unknown): DrawGroup[] {
 
 /** Exam settings out of activities.settings_json (unknown / missing keys → defaults). */
 export function examSettingsOf(settingsJson: string | null | undefined): ExamSettings {
-  let raw: Partial<ExamSettings> = {};
+  let raw: Partial<ExamSettings>;
   try {
     raw = settingsJson ? (JSON.parse(settingsJson) as Partial<ExamSettings>) : {};
   } catch {

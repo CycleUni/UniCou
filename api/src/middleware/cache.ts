@@ -41,7 +41,7 @@ export const viewerEdgeCache =
       { staff: isStaff(course.role), userId: getAuth(c).userId },
       new URL(c.req.url).searchParams,
     );
-    let cache: Cache | null = null;
+    let cache: Cache | null;
     try {
       cache = caches.default;
       const hit = await cache.match(key);

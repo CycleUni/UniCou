@@ -117,7 +117,7 @@ export async function verifyRs256IdToken(
   const jwk = jwks.keys.find((k) => k.kid === header.kid);
   if (!jwk) throw new GoogleTokenInvalid('unknown kid');
 
-  let ok = false;
+  let ok: boolean;
   try {
     const key = await crypto.subtle.importKey(
       'jwk',

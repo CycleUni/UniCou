@@ -244,7 +244,7 @@ export async function sendToToken(deps: FcmDeps, accessToken: string, token: str
     await res.body?.cancel();
     return { kind: 'sent' };
   }
-  let body: FcmErrorBody | null = null;
+  let body: FcmErrorBody | null;
   try {
     body = await res.json<FcmErrorBody>();
   } catch {

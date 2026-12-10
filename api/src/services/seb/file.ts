@@ -94,7 +94,7 @@ export async function encryptPassword(plain: Uint8Array, password: string): Prom
 
 /** Reads a `.seb` (or a bare plist) into its settings. */
 export async function readSebFile(bytes: Uint8Array, password?: string): Promise<{ settings: PDict; xml: string }> {
-  let data = isGzip(bytes) ? await safeGunzip(bytes) : bytes;
+  const data = isGzip(bytes) ? await safeGunzip(bytes) : bytes;
   let xml: Uint8Array;
   const prefix = dec.decode(data.slice(0, 4));
   if (prefix === 'plnd') {
@@ -109,7 +109,6 @@ export async function readSebFile(bytes: Uint8Array, password?: string): Promise
   } else {
     xml = data;
   }
-  data = xml;
   const text = dec.decode(xml);
   try {
     return { settings: parsePlist(text), xml: text };
