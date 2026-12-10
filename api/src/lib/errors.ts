@@ -37,6 +37,10 @@ export const ERROR_CODES = {
   'auth.errGoogleNotConfigured': 503,
   /** The credential is not a valid Google ID token for this app. */
   'auth.errGoogleTokenInvalid': 401,
+  /** AUTH_BACKEND=uniauth: the CycleUni account's e-mail address was never confirmed. */
+  'auth.errEmailNotVerified': 403,
+  /** POST /auth/uniauth/exchange: the one-time code from CycleUni is unknown, used, expired or not for this verifier. */
+  'auth.errSignInCodeInvalid': 400,
   /** The Google account has no verified address. */
   'auth.errGoogleEmailUnverified': 403,
   /** The address belongs to an account linked to a different Google account. */
@@ -117,6 +121,10 @@ export const ERROR_CODES = {
   'courses.errHistoryDisabled': 403,
   /** SDD §22.11: the course is archived (read-only): no joining, live units, assignments, announcements or draws. */
   'courses.errArchived': 409,
+  /** SDD §22.39: the primary teacher deleted their account; a platform admin assigns a new one before it can be unarchived. */
+  'courses.errOwnerDeleted': 409,
+  /** SDD §22.39: assigning a teacher to a course whose primary teacher is still there. */
+  'courses.errOwnerActive': 409,
   /** Copying questions between courses of different schools (T-CRS-07, T-EXAM-08; SDD §22.31). */
   'courses.errCrossSchool': 403,
 

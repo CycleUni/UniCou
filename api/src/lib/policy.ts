@@ -35,6 +35,13 @@ export const POLICY = {
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
   /**
+   * AUTH_BACKEND=uniauth: how long a session keeps refreshing while UniAuth cannot be reached, counted from its last
+   * successful check (var UNIAUTH_CHECK_GRACE_HOURS overrides it).
+   */
+  UNIAUTH_CHECK_GRACE: 6 * HOUR,
+  /** A UniAuth call at refresh that takes longer counts as unreachable. */
+  UNIAUTH_TIMEOUT: 5 * SECOND,
+  /**
    * A roster / TA invitation (a pending, never-activated account) is claimed by signing in with Google or Apple
    * under the same verified address within this long; each re-invite extends it; then the cleanup job deletes it.
    * Long enough that a roster imported during the winter break is still claimable when term starts.

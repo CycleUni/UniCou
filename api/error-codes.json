@@ -118,6 +118,10 @@
       "status": 400
     },
     {
+      "code": "auth.errEmailNotVerified",
+      "status": 403
+    },
+    {
       "code": "auth.errGoogleAccountMismatch",
       "status": 409
     },
@@ -242,6 +246,10 @@
       "status": 401
     },
     {
+      "code": "auth.errSignInCodeInvalid",
+      "status": 400
+    },
+    {
       "code": "auth.errTermsOutdated",
       "status": 409
     },
@@ -336,6 +344,14 @@
     {
       "code": "courses.errNotStudentAccount",
       "status": 403
+    },
+    {
+      "code": "courses.errOwnerActive",
+      "status": 409
+    },
+    {
+      "code": "courses.errOwnerDeleted",
+      "status": 409
     },
     {
       "code": "courses.errPrimaryOnly",

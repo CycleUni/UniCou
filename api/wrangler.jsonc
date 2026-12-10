@@ -44,6 +44,8 @@
     "SMOKE_ENABLED": "0",
     // "local" = UniCou's own accounts (today); "uniauth" = sign in through UniAuth (needs the UNICOU_AUTH service to be deployed).
     "AUTH_BACKEND": "local",
+    // Only with "uniauth": hours a signed-in session keeps refreshing while UniAuth cannot be reached (SDD §22.39).
+    "UNIAUTH_CHECK_GRACE_HOURS": "6",
     "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
     "FCM_PROJECT_ID": "",
     "MIN_APP_VERSION": "0.0.0",
@@ -67,9 +69,11 @@
     // with a trailing slash. Both empty = Apple sign-in off. Fill in after the Apple Developer setup (see the PR).
     "APPLE_CLIENT_IDS": "",
     "APPLE_SERVICES_ID": "",
-    // SDD §22.16: "1" = every admin must register a passkey and pass it once per sign-in. On in production: the
-    // enrol endpoints (/me/passkeys) are outside /admin, so a passkey-less admin can always register the first one
-    // (runbook-launch §6). Local dev overrides it to "0" in .dev.vars. Emergency lock-out: set "0" and redeploy.
+    // "1" = the admin API needs a passkey. With "local" accounts (SDD §22.16) every admin registers one in UniCou and
+    // passes it once per sign-in; the enrol endpoints (/me/passkeys) are outside /admin, so a passkey-less admin can
+    // always register the first one. With "uniauth" (SDD §22.39) the admin signs in to the console through CycleUni
+    // with a passkey: every admin needs one there BEFORE the switch (runbook-launch §6, §10).
+    // Local dev overrides it to "0" in .dev.vars. Emergency lock-out: set "0" and redeploy.
     "ADMIN_PASSKEY_REQUIRED": "1",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
     "GOOGLE_IOS_CLIENT_ID": "",

@@ -32,6 +32,8 @@ export interface UniAuthExchange {
   user: UniAuthUser;
   /** Documents the person still has to accept for this product (empty: all accepted at their current versions). */
   consentsRequired?: string[];
+  /** Evidence of this sign-in. `passkeyAt` (ms) is there only when a passkey was used (`exchangeCode`). */
+  ctx?: { authTime: number; amr: string[]; passkeyAt?: number };
   [key: string]: unknown;
 }
 
@@ -53,8 +55,22 @@ export interface UniAuthRpc {
   rebind(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
   register(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
   requestPasswordReset(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
-  exchangeCode(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
-  checkSession(input: { userId: string; tokenVersion?: number }): Promise<UniAuthResult<UniAuthSessionCheck>>;
+  /** Redeem the one-time code a browser brought back from `/account/authorize` (PKCE). */
+  exchangeCode(input: { code: string; codeVerifier: string; redirectUri: string }): Promise<UniAuthResult<UniAuthExchange>>;
+  /** At refresh rotation. UniCou compares `tokenVersion` with the one the session started with. */
+  checkSession(input: { userId: string }): Promise<UniAuthResult<UniAuthSessionCheck>>;
+  getAuthState(input: {
+    userId: string;
+  }): Promise<UniAuthResult<{ user: UniAuthUser; identities: { provider: string; email: string | null; createdAt: number }[] }>>;
+  reauthProof(input: {
+    userId: string;
+    proof: { type: 'password'; password: string } | { type: 'google' | 'apple'; credential: string; nonce?: string | undefined };
+  }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
+  updateProfile(input: {
+    userId: string;
+    displayName?: string | undefined;
+    locale?: 'zh-TW' | 'en' | undefined;
+  }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
   getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
   getTerms(): Promise<UniAuthResult<{ documents: { document: string; version: string }[] }>>;
   acceptConsents(input: {

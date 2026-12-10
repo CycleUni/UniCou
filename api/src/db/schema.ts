@@ -82,6 +82,10 @@ export const refreshTokens = sqliteTable(
     rotatedAt: integer('rotated_at'),
     replacedBy: text('replaced_by'),
     revokedAt: integer('revoked_at'),
+    /** AUTH_BACKEND=uniauth (migration 0119): UniAuth's token version when this session family started. */
+    authTokenVersion: integer('auth_token_version'),
+    /** When UniAuth last answered for this session (ms): the fail-open window counts from here. */
+    authCheckedAt: integer('auth_checked_at'),
   },
   (t) => [index('ix_rt_family').on(t.familyId), index('ix_rt_user').on(t.userId, t.revokedAt), index('ix_rt_expiry').on(t.expiresAt)],
 );
@@ -130,6 +134,8 @@ export const courses = sqliteTable('courses', {
   /** Students may write to the course's staff (migration 0002, SDD §22.24). */
   messagesOpen: integer('messages_open', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
+  /** The primary teacher deleted their account (migration 0119, SDD §22.39): archived until a new one is assigned. */
+  ownerDeletedAt: integer('owner_deleted_at'),
 });
 
 export const courseMembers = sqliteTable(
@@ -289,6 +295,13 @@ export const userIdentities = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.provider, t.subject] }), uniqueIndex('ux_identities_user_provider').on(t.userId, t.provider)],
 );
+
+/** Versions UniAuth announced with `consent.changed` (migration 0119); see services/accounts/termsVersion.ts. */
+export const uniauthTerms = sqliteTable('uniauth_terms', {
+  document: text('document').primaryKey(),
+  version: text('version').notNull(),
+  changedAt: integer('changed_at').notNull(),
+});
 
 /** Terms of Service / Privacy Policy consent (migration 0001): one row per accepted POLICY.TERMS_VERSION. */
 export const userConsents = sqliteTable(
@@ -1229,5 +1242,6 @@ export const allTables = {
   calendarFeeds,
   courseCopies,
   userConsents,
+  uniauthTerms,
   teacherApplications,
 };
