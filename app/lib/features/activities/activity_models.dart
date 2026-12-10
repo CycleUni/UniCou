@@ -12,13 +12,14 @@ const settlingStatuses = {'closing', 'flushing', 'flush_failed'};
 
 /// One choice of a single / multi item. [isCorrect] is null when the viewer may not see the key.
 class ActivityOption {
-  const ActivityOption({this.id, required this.label, this.isCorrect, this.mediaFileId});
+  const ActivityOption({this.id, required this.label, this.isCorrect, this.mediaFileId, this.misconception});
 
   factory ActivityOption.fromJson(Map<String, dynamic> j) => ActivityOption(
     id: j['id'] as String?,
     label: j['label'] as String? ?? '',
     isCorrect: j['is_correct'] as bool?,
     mediaFileId: j['media_file_id'] as String?,
+    misconception: j['misconception'] as String?,
   );
 
   final String? id;
@@ -28,7 +29,16 @@ class ActivityOption {
   /// T-QST-10: an `option_media` upload shown with the option.
   final String? mediaFileId;
 
-  Map<String, Object?> toInput() => {'label': label, 'is_correct': isCorrect ?? false, 'media_file_id': ?mediaFileId};
+  /// SDD §22.41.1: what picking this wrong option suggests the student misunderstood. Staff only (never sent to
+  /// students).
+  final String? misconception;
+
+  Map<String, Object?> toInput() => {
+    'label': label,
+    'is_correct': isCorrect ?? false,
+    'media_file_id': ?mediaFileId,
+    if (misconception != null && misconception!.isNotEmpty) 'misconception': misconception,
+  };
 }
 
 /// `single` / `multi` / `text` / `image` (T-QST-02～04, T-QST-08).

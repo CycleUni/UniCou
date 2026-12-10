@@ -5211,7 +5211,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qimpIntro =>
-      '每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。';
+      '每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔），以及選填的迷思1、迷思2…（對應同編號的選項，只有老師看得到）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。';
 
   @override
   String qimpLimits(int max) {
@@ -7229,6 +7229,98 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get claimSignOut => '登出，改用學校信箱登入';
+
+  @override
+  String get actMisconceptionToggle => '標記錯誤選項的迷思概念（選填）';
+
+  @override
+  String get actMisconceptionHint => '寫下選這個答案的學生可能誤會了什麼，題目健檢會統計。只有老師和助教看得到。';
+
+  @override
+  String actMisconceptionLabel(String letter) {
+    return '選項 $letter 的迷思概念';
+  }
+
+  @override
+  String qimpMisconceptions(String list) {
+    return '迷思概念：$list';
+  }
+
+  @override
+  String get qimpFieldMisconception => '迷思概念';
+
+  @override
+  String get misconTitle => '全班最常見的迷思概念';
+
+  @override
+  String misconShare(int n, String rate, int total) {
+    return '$n 人（$rate）選了這類答案，共 $total 人作答';
+  }
+
+  @override
+  String misconWhere(String list) {
+    return '出現在$list';
+  }
+
+  @override
+  String misconTooFew(int min) {
+    return '已標記迷思概念，但作答不到 $min 人，暫不統計。';
+  }
+
+  @override
+  String get misconNobody => '沒有人選到標了迷思概念的答案。';
+
+  @override
+  String itemOptionMisconception(String label) {
+    return '迷思概念：$label';
+  }
+
+  @override
+  String get v_activities_validation_misconceptionTooLong => '迷思概念最多 60 個字';
+
+  @override
+  String get v_activities_validation_misconceptionInvalid => '迷思概念不能包含換行或控制字元';
+
+  @override
+  String get v_qimport_validation_misconceptionTooLong => '迷思概念最多 60 個字';
+
+  @override
+  String get v_qimport_validation_misconceptionInvalid => '迷思概念不能包含換行或控制字元';
+
+  @override
+  String get v_qimport_validation_misconceptionNoOption => '填了迷思概念，但對應的選項是空白';
+
+  @override
+  String get wrongConcentrated => '錯得很集中：建議重講';
+
+  @override
+  String wrongConcentratedWhy(String rate, String option) {
+    return '答錯的人有 $rate 選了同一個答案「$option」，很可能是同一個誤解。';
+  }
+
+  @override
+  String get wrongScattered => '錯得很分散：建議先複習基礎';
+
+  @override
+  String get wrongScatteredWhy => '答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。';
+
+  @override
+  String qualityLongestKey(String letter) {
+    return '正確答案（$letter）比其他選項長很多，學生可能光看長短就猜中。';
+  }
+
+  @override
+  String qualitySimilar(String a, String b) {
+    return '選項 $a 和 $b 幾乎一模一樣。';
+  }
+
+  @override
+  String get qualityIgnorable => '只是提醒，不影響儲存和使用。';
+
+  @override
+  String qimpWarned(int n) {
+    return '$n 題有提醒';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

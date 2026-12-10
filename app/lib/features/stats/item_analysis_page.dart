@@ -103,6 +103,11 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
                 onChanged: (v) => setState(() => _flaggedOnly = v),
               ),
             ],
+            if (a.misconceptionStatus != MisconceptionStatus.none)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _MisconceptionCard(analysis: a),
+              ),
             for (final item in shown)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -162,12 +167,81 @@ class _Line extends StatelessWidget {
   );
 }
 
+/// Most listed at once.
+const _topMisconceptions = 3;
+
+/// 迷思概念分布 (SDD §22.41.1): the three misunderstandings most students showed, and where.
+class _MisconceptionCard extends StatelessWidget {
+  const _MisconceptionCard({required this.analysis});
+  final ItemAnalysis analysis;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final numbers = {for (final i in analysis.items) i.itemId: i.number};
+    final top = analysis.misconceptions.take(_topMisconceptions).toList();
+    return UCard(
+      key: const ValueKey('analysis-misconceptions'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.misconTitle, style: theme.textTheme.titleMedium),
+          if (analysis.misconceptionStatus == MisconceptionStatus.insufficientData)
+            _Line(icon: AppIcons.info, child: Text(l10n.misconTooFew(analysis.minRespondents)))
+          else if (top.isEmpty)
+            _Line(icon: AppIcons.info, child: Text(l10n.misconNobody)),
+          for (var k = 0; k < top.length; k++)
+            Padding(
+              key: ValueKey('analysis-misconception-$k'),
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('${k + 1}. ${top[k].label}', style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  UProgressBar(value: top[k].share, height: 8),
+                  const SizedBox(height: 2),
+                  Text(l10n.misconShare(top[k].count, _pct(top[k].share), top[k].respondentCount)),
+                  Text(
+                    l10n.misconWhere(([for (final id in top[k].itemIds) ?numbers[id]]..sort()).map(l10n.actItemNo).join('、')),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ItemCard extends StatelessWidget {
   const _ItemCard({super.key, required this.item, required this.analysis, required this.open, required this.onToggle});
   final AnalysedItem item;
   final ItemAnalysis analysis;
   final bool open;
   final VoidCallback onToggle;
+
+  Widget _wrongAdvice(AppLocalizations l10n, ThemeData theme, WrongPattern pattern) {
+    final top = pattern.isConcentrated ? item.options.where((o) => o.optionId == pattern.optionId).firstOrNull : null;
+    return _Line(
+      key: ValueKey('analysis-wrong-${item.itemId}'),
+      icon: AppIcons.info,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            pattern.isConcentrated ? l10n.wrongConcentrated : l10n.wrongScattered,
+            style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          Text(pattern.isConcentrated ? l10n.wrongConcentratedWhy(_pct(pattern.topShare!), top?.label ?? '') : l10n.wrongScatteredWhy),
+          if (top?.misconception case final m?) Text(l10n.itemOptionMisconception(m)),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +282,9 @@ class _ItemCard extends StatelessWidget {
                 ],
               ),
             ),
-          if (i.status == ItemStatus.ok && i.flags.isEmpty) _Line(icon: AppIcons.circleCheck, child: Text(l10n.itemNoProblem)),
+          if (i.wrongPattern case final pattern?) _wrongAdvice(l10n, theme, pattern),
+          if (i.status == ItemStatus.ok && i.flags.isEmpty && i.wrongPattern == null)
+            _Line(icon: AppIcons.circleCheck, child: Text(l10n.itemNoProblem)),
           if (i.status == ItemStatus.insufficientData)
             _Line(icon: AppIcons.info, child: Text(l10n.itemInsufficient(analysis.minRespondents, i.respondentCount))),
           if (i.status == ItemStatus.notScored) ...[
@@ -303,6 +379,7 @@ class _Option extends StatelessWidget {
           UProgressBar(value: share, height: 8, color: o.isCorrect ? context.appColors.success : null),
           const SizedBox(height: 2),
           Text(l10n.itemOptionShare(_pct(share), o.count ?? 0)),
+          if (!o.isCorrect && o.misconception != null) Text(l10n.itemOptionMisconception(o.misconception!)),
           if (o.upperShare != null && o.lowerShare != null) Text(l10n.itemOptionGroups(_pct(o.upperShare!), _pct(o.lowerShare!))),
           for (final f in o.flags)
             _Line(icon: AppIcons.circleAlert, color: context.appColors.caution, child: Text(_optionFlagText(l10n, f))),

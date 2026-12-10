@@ -26,7 +26,7 @@ export interface ImportedQuestion {
   row: number;
   type: ImportType | null;
   prompt: string;
-  options: { label: string; is_correct: boolean }[];
+  options: { label: string; is_correct: boolean; misconception: string | null }[];
   allow_other: boolean;
   folder: string | null;
   tags: string[];
@@ -62,6 +62,9 @@ const optionNo = (m: RegExpExecArray): number | null => {
   return /^\d+$/.test(v) ? Number(v) : v.charCodeAt(0) - 96;
 };
 const norm = (s: string) => s.replace(/[\s_]+/g, '').toLowerCase();
+/** SDD §22.41.1: 迷思1… / misconception1… / 選項A迷思 / option1 misconception — the number names the option column. */
+const MISCONCEPTION_HEADER =
+  /^(?:(?:迷思概念|迷思|misconception)(\d{1,2}|[a-t])|(?:選項|option)(\d{1,2}|[a-t])(?:迷思概念|迷思|misconception))$/;
 
 /** The file's rows (index = row number − 1, blank rows []). xlsx is recognised by its zip signature. */
 export function readRows(bytes: Uint8Array): string[][] {
@@ -136,9 +139,16 @@ export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<st
   const header = rows[headerIdx] ?? [];
   const col: Partial<Record<Column, number>> = {};
   const optionCols: { n: number; at: number }[] = [];
+  const noteCols = new Map<number, number>();
   header.forEach((h, at) => {
     const k = norm(h);
     if (k === '') return;
+    const note = MISCONCEPTION_HEADER.exec(k);
+    const noteNo = note === null ? null : optionNo(note);
+    if (noteNo !== null) {
+      if (!noteCols.has(noteNo)) noteCols.set(noteNo, at);
+      return;
+    }
     const opt = OPTION_HEADER.exec(k);
     const n = opt === null ? null : optionNo(opt);
     if (n !== null) {
@@ -156,7 +166,7 @@ export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<st
   if (data.length > POLICY.QUESTION_IMPORT_MAX_ROWS)
     throw new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
 
-  const out = data.map(({ row, cells }) => parseRow(row, cells, col, optionCols));
+  const out = data.map(({ row, cells }) => parseRow(row, cells, col, optionCols, noteCols));
   const newFolders = [...new Set(out.flatMap((q) => (q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : [])))];
   const errorCount = out.filter((q) => q.errors.length > 0).length;
   return { total: out.length, valid_count: out.length - errorCount, error_count: errorCount, new_folders: newFolders, rows: out };
@@ -166,7 +176,8 @@ function parseRow(
   row: number,
   cells: readonly string[],
   col: Partial<Record<Column, number>>,
-  optionCols: readonly { at: number }[],
+  optionCols: readonly { n: number; at: number }[],
+  noteCols: ReadonlyMap<number, number>,
 ): ImportedQuestion {
   const cell = (c: Column) => (col[c] === undefined ? '' : (cells[col[c]] ?? '').trim());
   const errors: { field: string; message: string }[] = [];
@@ -182,7 +193,14 @@ function parseRow(
   if (prompt === '') err('prompt', 'qimport.validation.promptRequired');
   else if (prompt.length > POLICY.PROMPT_MAX_CHARS) err('prompt', 'qimport.validation.promptTooLong');
 
-  const labels = optionCols.map((o) => (cells[o.at] ?? '').trim()).filter((l) => l !== '');
+  const text = (at: number | undefined) => (at === undefined ? '' : (cells[at] ?? '').trim());
+  // Pair each option with its tag by option number *before* blank option cells are dropped.
+  const filled = optionCols.map((o) => ({ label: text(o.at), note: text(noteCols.get(o.n)) })).filter((o) => o.label !== '');
+  const labels = filled.map((o) => o.label);
+  const orphan = [...noteCols].some(([n, at]) => text(at) !== '' && !optionCols.some((o) => o.n === n && text(o.at) !== ''));
+  if (orphan) err('misconception', 'qimport.validation.misconceptionNoOption');
+  if (filled.some((o) => o.note.length > POLICY.MISCONCEPTION_MAX_CHARS)) err('misconception', 'qimport.validation.misconceptionTooLong');
+  else if (filled.some((o) => /\p{Cc}/u.test(o.note))) err('misconception', 'qimport.validation.misconceptionInvalid');
   if (labels.some((l) => l.length > 500)) err('options', 'qimport.validation.optionTooLong');
   const choice = type === 'single' || type === 'multi';
   if (type === 'text' && labels.length > 0) err('options', 'qimport.validation.textHasOptions');
@@ -228,7 +246,7 @@ function parseRow(
     row,
     type,
     prompt,
-    options: type === 'text' ? [] : labels.map((label, i) => ({ label, is_correct: key.has(i) })),
+    options: type === 'text' ? [] : filled.map(({ label, note }, i) => ({ label, is_correct: key.has(i), misconception: note || null })),
     allow_other: allowOther && type === 'single',
     folder: folder === '' ? null : folder,
     tags,
@@ -317,7 +335,7 @@ export async function commitQuestionImport(
 
   const acts: { id: string; f: string | null; title: string; tags: string | null }[] = [];
   const items: { id: string; a: string; type: string; prompt: string; other: number }[] = [];
-  const opts: { id: string; i: string; s: number; label: string; ok: number }[] = [];
+  const opts: { id: string; i: string; s: number; label: string; ok: number; c: string | null }[] = [];
   for (const q of preview.rows) {
     const aid = uuidv7();
     const iid = uuidv7();
@@ -328,7 +346,7 @@ export async function commitQuestionImport(
       tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
     });
     items.push({ id: iid, a: aid, type: q.type ?? 'text', prompt: q.prompt, other: q.allow_other ? 1 : 0 });
-    q.options.forEach((o, s) => opts.push({ id: uuidv7(), i: iid, s, label: o.label, ok: o.is_correct ? 1 : 0 }));
+    q.options.forEach((o, s) => opts.push({ id: uuidv7(), i: iid, s, label: o.label, ok: o.is_correct ? 1 : 0, c: o.misconception }));
   }
 
   const db = createDb(env.UNICOU_DB);
@@ -361,11 +379,13 @@ export async function commitQuestionImport(
                 FROM ${jsonRows(JSON.stringify(part))}`,
       ),
     ),
-    // item_options: id, item_id, sort, label, media_file_id, is_correct
+    // item_options: id, item_id, sort, label, media_file_id, is_correct, misconception
     ...chunks(opts, CHUNK * 4).map((part) =>
       db
         .insert(itemOptions)
-        .select(sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, NULL, ${j('ok')} FROM ${jsonRows(JSON.stringify(part))}`),
+        .select(
+          sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, NULL, ${j('ok')}, ${j('c')} FROM ${jsonRows(JSON.stringify(part))}`,
+        ),
     ),
     auditInsert(db, {
       actorId,
@@ -408,33 +428,22 @@ export async function commitQuestionImport(
 }
 
 // ── template ────────────────────────────────────────────
+// The misconception columns come after the older ones, whose positions therefore stay the same.
+// prettier-ignore
 const TEMPLATE = {
   zh: [
-    ['題型', '題目', '選項1', '選項2', '選項3', '選項4', '選項5', '選項6', '正解', '開放其他', '章節', '標籤'],
-    ['single', '台灣最高的山是哪一座？', '玉山', '雪山', '合歡山', '', '', '', '1', '否', '第一章', '地理、基礎'],
-    ['multi', '下列哪些是質數？', '2', '3', '4', '9', '', '', 'A,B', '', '第一章', '數學'],
-    ['single', '你最常用的通勤方式是？', '公車', '捷運', '機車', '', '', '', '', '是', '課堂調查', ''],
-    ['text', '請用一句話說明本週學到的重點。', '', '', '', '', '', '', '', '', '第二章', '心得'],
+    ['題型', '題目', '選項1', '選項2', '選項3', '選項4', '選項5', '選項6', '正解', '開放其他', '章節', '標籤', '迷思1', '迷思2', '迷思3', '迷思4', '迷思5', '迷思6'],
+    ['single', '台灣最高的山是哪一座？', '玉山', '雪山', '合歡山', '', '', '', '1', '否', '第一章', '地理、基礎', '', '以為雪山比玉山高', '把熱門景點當成最高峰', '', '', ''],
+    ['multi', '下列哪些是質數？', '2', '3', '4', '9', '', '', 'A,B', '', '第一章', '數學', '', '', '忘了 4 能被 2 整除', '以為奇數都是質數', '', ''],
+    ['single', '你最常用的通勤方式是？', '公車', '捷運', '機車', '', '', '', '', '是', '課堂調查', '', '', '', '', '', '', ''],
+    ['text', '請用一句話說明本週學到的重點。', '', '', '', '', '', '', '', '', '第二章', '心得', '', '', '', '', '', ''],
   ],
   en: [
-    ['type', 'prompt', 'option1', 'option2', 'option3', 'option4', 'option5', 'option6', 'correct', 'allow_other', 'chapter', 'tags'],
-    [
-      'single',
-      'What is the tallest mountain in Taiwan?',
-      'Yushan',
-      'Xueshan',
-      'Hehuanshan',
-      '',
-      '',
-      '',
-      '1',
-      'no',
-      'Chapter 1',
-      'geography, basics',
-    ],
-    ['multi', 'Which of these are prime numbers?', '2', '3', '4', '9', '', '', 'A,B', '', 'Chapter 1', 'math'],
-    ['single', 'How do you usually get to class?', 'Bus', 'Metro', 'Scooter', '', '', '', '', 'yes', 'Class survey', ''],
-    ['text', "Sum up this week's key idea in one sentence.", '', '', '', '', '', '', '', '', 'Chapter 2', 'reflection'],
+    ['type', 'prompt', 'option1', 'option2', 'option3', 'option4', 'option5', 'option6', 'correct', 'allow_other', 'chapter', 'tags', 'misconception1', 'misconception2', 'misconception3', 'misconception4', 'misconception5', 'misconception6'],
+    ['single', 'What is the tallest mountain in Taiwan?', 'Yushan', 'Xueshan', 'Hehuanshan', '', '', '', '1', 'no', 'Chapter 1', 'geography, basics', '', 'Thinks Xueshan is higher than Yushan', 'Takes the best-known spot for the highest', '', '', ''],
+    ['multi', 'Which of these are prime numbers?', '2', '3', '4', '9', '', '', 'A,B', '', 'Chapter 1', 'math', '', '', 'Forgets that 4 divides by 2', 'Thinks every odd number is prime', '', ''],
+    ['single', 'How do you usually get to class?', 'Bus', 'Metro', 'Scooter', '', '', '', '', 'yes', 'Class survey', '', '', '', '', '', '', ''],
+    ['text', "Sum up this week's key idea in one sentence.", '', '', '', '', '', '', '', '', 'Chapter 2', 'reflection', '', '', '', '', '', ''],
   ],
 } as const;
 

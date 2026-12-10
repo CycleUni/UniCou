@@ -5314,7 +5314,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpIntro =>
-      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
+      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated), and optionally misconception1, misconception2… (for the option with the same number; only teachers see them). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
 
   @override
   String qimpLimits(int max) {
@@ -7399,4 +7399,98 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get claimSignOut => 'Sign out and use my school address';
+
+  @override
+  String get actMisconceptionToggle => 'Tag the misconception behind wrong options (optional)';
+
+  @override
+  String get actMisconceptionHint =>
+      'Note what a student choosing this answer has probably misunderstood; the question check-up counts it. Only teachers and TAs see this.';
+
+  @override
+  String actMisconceptionLabel(String letter) {
+    return 'Misconception behind option $letter';
+  }
+
+  @override
+  String qimpMisconceptions(String list) {
+    return 'Misconceptions: $list';
+  }
+
+  @override
+  String get qimpFieldMisconception => 'Misconception';
+
+  @override
+  String get misconTitle => 'Most common misconceptions';
+
+  @override
+  String misconShare(int n, String rate, int total) {
+    return '$n of $total ($rate) chose an answer showing it';
+  }
+
+  @override
+  String misconWhere(String list) {
+    return 'Seen in $list';
+  }
+
+  @override
+  String misconTooFew(int min) {
+    return 'Misconceptions are tagged, but fewer than $min people answered, so they are not counted yet.';
+  }
+
+  @override
+  String get misconNobody => 'Nobody chose an answer tagged with a misconception.';
+
+  @override
+  String itemOptionMisconception(String label) {
+    return 'Misconception: $label';
+  }
+
+  @override
+  String get v_activities_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_activities_validation_misconceptionInvalid => 'A misconception cannot contain line breaks or control characters';
+
+  @override
+  String get v_qimport_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_qimport_validation_misconceptionInvalid => 'A misconception cannot contain line breaks or control characters';
+
+  @override
+  String get v_qimport_validation_misconceptionNoOption => 'A misconception is filled in but its option is blank';
+
+  @override
+  String get wrongConcentrated => 'Wrong in the same way: worth teaching again';
+
+  @override
+  String wrongConcentratedWhy(String rate, String option) {
+    return '$rate of those who got it wrong chose the same answer, \"$option\". They probably share one misunderstanding.';
+  }
+
+  @override
+  String get wrongScattered => 'Wrong in different ways: review the basics first';
+
+  @override
+  String get wrongScatteredWhy =>
+      'Those who got it wrong are spread across the answers, so the groundwork this question needs may not be solid yet.';
+
+  @override
+  String qualityLongestKey(String letter) {
+    return 'The correct answer ($letter) is much longer than the others, so students may guess it from its length.';
+  }
+
+  @override
+  String qualitySimilar(String a, String b) {
+    return 'Options $a and $b are practically the same.';
+  }
+
+  @override
+  String get qualityIgnorable => 'Just a heads-up: you can still save and use the question.';
+
+  @override
+  String qimpWarned(int n) {
+    return '$n with a heads-up';
+  }
 }

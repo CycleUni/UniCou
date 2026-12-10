@@ -12,7 +12,9 @@ import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import 'activity_labels.dart';
+import 'quality_hints.dart';
 import 'question_import.dart';
+import 'question_quality.dart';
 
 enum _Step { pick, preview, done }
 
@@ -164,8 +166,13 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     'other' => l10n.qimpFieldOther,
     'folder' => l10n.qimpFieldFolder,
     'tags' => l10n.qimpFieldTags,
+    'misconception' => l10n.qimpFieldMisconception,
     _ => field,
   };
+
+  /// The same two rules as the editor (SDD §22.41.2). Heads-ups only: they never stop the import.
+  List<QualityWarning> _warnings(ImportedQuestion q) =>
+      checkOptions([for (final o in q.options) (label: o.label, correct: o.isCorrect, hasImage: false)]);
 
   Widget _rowTile(AppLocalizations l10n, ImportedQuestion q) {
     final theme = Theme.of(context);
@@ -175,6 +182,10 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       for (var i = 0; i < q.options.length; i++)
         if (q.options[i].isCorrect) '${optionLetter(i)}（${q.options[i].label}）',
     ];
+    final misconceptions = [
+      for (var i = 0; i < q.options.length; i++)
+        if (q.options[i].misconception != null) '${optionLetter(i)}（${q.options[i].misconception}）',
+    ];
     final details = [
       if (q.type != null) actTypeLabel(l10n, q.type!),
       if (q.options.isNotEmpty) q.options.map((o) => o.label).join(' / '),
@@ -182,16 +193,19 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       if (q.allowOther) l10n.actAllowOther,
       if (q.folder != null) q.folder!,
       if (q.tags.isNotEmpty) q.tags.map((t) => '#$t').join(' '),
+      if (misconceptions.isNotEmpty) l10n.qimpMisconceptions(misconceptions.join(', ')),
     ].join(' · ');
+    final warnings = _warnings(q);
     final row = URow(
       key: ValueKey('qimp-row-${q.row}'),
-      threeLine: q.isError,
+      threeLine: q.isError || warnings.isNotEmpty,
       leading: Text(l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
       title: Text(q.prompt.isEmpty ? '–' : q.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (details.isNotEmpty) Text(details),
+          if (warnings.isNotEmpty) QualityHints(key: ValueKey('qimp-warnings-${q.row}'), warnings: warnings),
           for (final e in q.errors)
             Text(
               '${_fieldLabel(l10n, e.field)}：${ErrorCodeMapper.field(l10n, e.message)}',
@@ -206,7 +220,13 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
 
   Widget _previewStep(AppLocalizations l10n, QuestionImportPreview p) {
     final theme = Theme.of(context);
-    final rows = [...p.rows]..sort((a, b) => a.isError == b.isError ? a.row - b.row : (a.isError ? -1 : 1));
+    final warned = {
+      for (final q in p.rows)
+        if (_warnings(q).isNotEmpty) q.row,
+    };
+    // Errors first, then rows worth a second look, then the rest; each in file order.
+    int rank(ImportedQuestion q) => q.isError ? 0 : (warned.contains(q.row) ? 1 : 2);
+    final rows = [...p.rows]..sort((a, b) => rank(a) == rank(b) ? a.row - b.row : rank(a) - rank(b));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -225,6 +245,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
                   PaperTag(l10n.qimpTotal(p.total)),
                   PaperTag(l10n.qimpValid(p.validCount)),
                   PaperTag(l10n.qimpErrors(p.errorCount), variant: p.errorCount > 0 ? PaperTagVariant.brick : PaperTagVariant.normal),
+                  if (warned.isNotEmpty) PaperTag(l10n.qimpWarned(warned.length), key: const ValueKey('qimp-warned')),
                 ],
               ),
               if (p.newFolders.isNotEmpty) ...[

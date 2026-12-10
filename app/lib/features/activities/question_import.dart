@@ -42,9 +42,10 @@ class ImportRowError {
 }
 
 class ImportedOption {
-  const ImportedOption(this.label, this.isCorrect);
+  const ImportedOption(this.label, this.isCorrect, [this.misconception]);
   final String label;
   final bool isCorrect;
+  final String? misconception;
 }
 
 /// One row of the preview.
@@ -66,7 +67,7 @@ class ImportedQuestion {
     prompt: j['prompt'] as String? ?? '',
     options: [
       for (final o in (j['options'] as List<dynamic>? ?? const []))
-        ImportedOption((o as Map)['label'] as String? ?? '', o['is_correct'] == true),
+        ImportedOption((o as Map)['label'] as String? ?? '', o['is_correct'] == true, o['misconception'] as String?),
     ],
     allowOther: j['allow_other'] == true,
     folder: j['folder'] as String?,

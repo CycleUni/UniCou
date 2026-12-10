@@ -186,9 +186,25 @@ export const POLICY = {
   ITEM_ANALYSIS_LOW_DISCRIMINATION_BELOW: 0.2,
   ITEM_ANALYSIS_UNUSED_OPTION_BELOW: 0.05,
   ITEM_ANALYSIS_ATTRACTS_STRONG_GAP: 0.1,
+  /**
+   * 誘答分流 (SDD §22.41.3): how the wrong answers of a single-choice question spread over its wrong options.
+   * Judged only with at least MIN_OPTIONS wrong options, MIN_WRONG wrong picks, and MIN_WRONG_SHARE of respondents
+   * picking wrong. Concentrated: one option takes CONCENTRATED_AT of the wrong picks — if students picked among 3
+   * wrong options at random, 10 picks would reach that (7 of 10) only about 6 % of the time (4 options: 1.4 %).
+   * Scattered: the spread is at least SCATTERED_EVENNESS of a perfectly even one (normalised Shannon entropy) and no
+   * option takes more than SCATTERED_TOP_AT_MOST. Anything between gets no advice.
+   */
+  DISTRACTOR_MIN_OPTIONS: 3,
+  DISTRACTOR_MIN_WRONG: 10,
+  DISTRACTOR_MIN_WRONG_SHARE: 0.3,
+  DISTRACTOR_CONCENTRATED_AT: 0.65,
+  DISTRACTOR_SCATTERED_EVENNESS: 0.9,
+  DISTRACTOR_SCATTERED_TOP_AT_MOST: 0.5,
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,
+  /** Misconception tag of an answer option (SDD §22.41.1), characters. */
+  MISCONCEPTION_MAX_CHARS: 60,
   /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,

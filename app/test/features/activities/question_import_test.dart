@@ -159,4 +159,46 @@ void main() {
     expect(find.text('第一列需要「題型」與「題目」欄位，請參考範本'), findsOneWidget);
     expect(find.byKey(const ValueKey('qimp-pick')), findsOneWidget);
   });
+
+  testWidgets('preview: quality heads-ups and misconception tags show, and the import is still allowed', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+      'POST /courses/c1/question-imports/preview': (o) async => json({
+        'total': 2,
+        'valid_count': 2,
+        'error_count': 0,
+        'new_folders': <String>[],
+        'rows': [
+          row(2, prompt: 'fine'),
+          {
+            ...row(3, prompt: 'flawed'),
+            'options': [
+              {'label': '細胞膜由磷脂雙層構成並嵌有蛋白質', 'is_correct': true, 'misconception': null},
+              {'label': '細胞壁', 'is_correct': false, 'misconception': '把細胞壁當細胞膜'},
+              {'label': '細胞壁。', 'is_correct': false, 'misconception': null},
+            ],
+          },
+        ],
+      }),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      size: const Size(1280, 900),
+      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('q.csv', Uint8List(1)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 題有提醒'), findsOneWidget);
+    expect(find.byKey(const ValueKey('qimp-warnings-2')), findsNothing);
+    expect(find.textContaining('正確答案（A）比其他選項長很多'), findsOneWidget);
+    expect(find.text('選項 B 和 C 幾乎一模一樣。'), findsOneWidget);
+    expect(find.textContaining('迷思概念：B（把細胞壁當細胞膜）'), findsOneWidget);
+    // The flawed row is listed first.
+    expect(tester.getTopLeft(find.text('flawed')).dy, lessThan(tester.getTopLeft(find.text('fine')).dy));
+    final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));
+    expect(commit.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
 }

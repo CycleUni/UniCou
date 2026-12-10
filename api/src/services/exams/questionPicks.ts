@@ -95,6 +95,7 @@ export async function pickQuestions(
         label: itemOptions.label,
         is_correct: itemOptions.isCorrect,
         media_file_id: itemOptions.mediaFileId,
+        misconception: itemOptions.misconception,
       })
       .from(itemOptions)
       .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
@@ -148,7 +149,12 @@ export async function pickQuestions(
         correct_text: keyed ? i.correct_text : null,
         options: options
           .filter((o) => o.item_id === id)
-          .map((o) => ({ label: o.label, is_correct: o.is_correct, media_file_id: file(o.media_file_id) })),
+          .map((o) => ({
+            label: o.label,
+            is_correct: o.is_correct,
+            media_file_id: file(o.media_file_id),
+            misconception: o.misconception,
+          })),
         source: { course_id: input.source_course_id, activity_id: i.activity_id, activity_title: i.activity_title, item_id: i.id },
       };
     }),

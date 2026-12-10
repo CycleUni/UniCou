@@ -711,6 +711,8 @@ export const itemOptions = sqliteTable('item_options', {
   label: text('label').notNull(),
   mediaFileId: text('media_file_id'),
   isCorrect: integer('is_correct', { mode: 'boolean' }).notNull().default(false),
+  /** 0118 (SDD §22.41.1): the misunderstanding this wrong option stands for. Staff only. */
+  misconception: text('misconception'),
 });
 
 export const activityGroupSnapshots = sqliteTable(
