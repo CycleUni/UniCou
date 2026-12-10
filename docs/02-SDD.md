@@ -4287,6 +4287,8 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 | `GET /activities/{aid}/reasons` | `{activity_id, status, supported, enabled, minimum: 3, count, results:[{reason, option_ids \| null}]}` |
 | `POST /activities/{aid}/responses` | 多收選填 `reason`（去頭尾空白、≤30 字，超過回 400 `explain.validation.reason`）；沒開時忽略 |
 
+**兩輪投票（§22.49）**：理由跟著寫它的那一票。第二輪沒寫理由時，列表仍用第一輪的理由與當時選的選項。
+
 **匿名規則**：`results` 沒有使用者、作答 id、姓名、時間，依文字排序；題目 `closed` 之前 `count` 是 null（看不到理由陸續冒出來的時間點）；少於 3 則時只給則數。某個選項組合的理由少於 3 則時 `option_ids` 為 null；被遮掉的合計仍少於 3 則時，再從最小的組合遮起，直到遮住的至少 3 則。**限制**：理由的文字本身可能透露身分（自稱、特殊用語），這個擋不住。
 
 **分群**：`…/clusters?source=reasons`，同 §22.54.1 的工作台，每群多顯示各選項的則數；老師釘選代表理由投影。

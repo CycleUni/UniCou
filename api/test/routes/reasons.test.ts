@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { anonymousReasons } from '../../src/services/learning/reasons';
 import { call } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { createQuestion, drainAlarms, liveCourse, opt, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { connect, createQuestion, drainAlarms, liveCourse, opt, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
 async function ok<T>(res: Response): Promise<T> {
   if (res.status !== 200) throw new Error(`${res.status} ${await res.text()}`);
@@ -93,6 +93,46 @@ describe('reasons', () => {
     await close(lc, q);
     // One reason is fewer than the minimum: counted, not shown.
     expect(await reasons(lc, q)).toMatchObject({ count: 1, results: [] });
+  });
+
+  it('tells students whether to show the field, when the question opens and when it is switched on later', async () => {
+    const lc = await liveCourse(2);
+    const [s1, s2] = lc.students as [TestUser, TestUser];
+    const asked = await createQuestion(lc);
+    await ask(lc, asked, true);
+    await playQuestion(lc, asked);
+    const first = await connect(lc, s1);
+    if (!first.socket) throw new Error('socket');
+    first.socket.send('hello', {});
+    expect(JSON.stringify(await first.socket.next('snapshot'))).toContain('"reason":true');
+
+    const later = await createQuestion(lc);
+    await playQuestion(lc, later);
+    const w = (await connect(lc, s2)).socket;
+    if (!w) throw new Error('socket');
+    w.send('hello', {});
+    await w.next('snapshot');
+    await ask(lc, later, true);
+    expect(await w.next('activity.updated')).toMatchObject({ data: { activity_id: later.id, reason: true } });
+  });
+
+  it('keeps the reason of the first vote when the second vote after a discussion has none', async () => {
+    const lc = await liveCourse(3);
+    const q = await createQuestion(lc);
+    await ask(lc, q, true);
+    await playQuestion(lc, q, { duration_sec: 60 });
+    const [s1, s2, s3] = lc.students as [TestUser, TestUser, TestUser];
+    await ok(await vote(s1, q, 'A', '第一輪甲'));
+    await ok(await vote(s2, q, 'A', '第一輪乙'));
+    await ok(await vote(s3, q, 'A', '第一輪丙'));
+    const rounds = (body: Record<string, unknown>) => call('POST', `/activities/${q.id}/rounds`, { body, headers: lc.staffHeaders });
+    await ok(await rounds({ action: 'discuss' }));
+    await ok(await rounds({ action: 'revote' }));
+    await ok(await vote(s1, q, 'B'));
+    await ok(await vote(s2, q, 'B', '第二輪乙'));
+    await close(lc, q);
+    const report = await reasons(lc, q);
+    expect(report.results.map((r) => r.reason).sort()).toEqual(['第一輪丙', '第一輪甲', '第二輪乙'].sort());
   });
 
   it('shows options only where enough reasons share them', () => {

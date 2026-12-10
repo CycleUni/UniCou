@@ -4,13 +4,12 @@
  * The list carries a reason and, when enough others share it, the options its author picked; no name, id or time. It
  * exists only once the question is closed, so nobody can watch a reason appear as one student answers.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import { createDb, responses } from '../../db';
 import { activityExplain } from '../../db/explain';
 import type { Env } from '../../env';
-import { parseAnswer, supportsLearning } from '../../durable-objects/live/units/learning';
+import { parseAnswer, supportsLearning, type LearningAnswer } from '../../durable-objects/live/units/learning';
 import { AppError } from '../../lib/errors';
-import { jsonIsText } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { isLive, loadActivity, type FullActivity } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
@@ -76,14 +75,18 @@ export async function reasonsReport(env: Env, id: string) {
       and(
         eq(responses.activityId, id),
         eq(responses.runNo, r.run_no),
-        jsonIsText(responses.answerJson, 'reason'),
+        // Either the vote's own reason or, after a discussion, the first vote's.
+        like(responses.answerJson, '%"reason":%'),
         countedResponse(r.course_id, responses.groupId, responses.userId),
       ),
     )
     .limit(REASONS_MAX);
   const reasons = rows.map((x) => {
     const p = parseAnswer(x.answer_json);
-    return { reason: p.reason ?? '', options: p.options ?? [] };
+    // After a peer discussion (§22.49) the reason belongs to the vote it was written with: a second vote without one
+    // leaves the first vote's reason, and its options, in the list.
+    const vote: LearningAnswer = p.reason !== undefined ? p : (p.first ?? p);
+    return { reason: vote.reason ?? '', options: vote.options ?? [] };
   });
   return { ...base, count: reasons.length, results: reasons.length < REASONS_MIN ? [] : anonymousReasons(reasons) };
 }
