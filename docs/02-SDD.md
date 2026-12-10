@@ -4078,3 +4078,14 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 不發推播。
 
 **測試**：`api/test/routes/siteNotice.test.ts`、權限矩陣、`app/test/features/site_notice_test.dart`。
+
+#### 22.50.3 成績試算（只改 App）
+
+學生的「平時成績」卡片多一個「成績試算」：對每個權重大於 0 的項目（22.19）輸入假設的得分率（0～100），即時看到加權總成績。對話框明說這是試算、不會送出；不發任何請求，也不保存。
+
+- **規則與後端相同**（`features/grades/grade_whatif.dart` 的 `weightedTotal` 對應 `combine()`）：只算有資料的項目、其餘權重等比放大；有資料而沒有值以 0 計（缺交輸入 0）；超出 0～1 夾住；取兩位小數。兩邊跑同一份案例 `app/test/fixtures/grade_combine.json`，改規則時兩個測試都要過。
+- **尚未評分的項目**（`available: false`）輸入分數後才納入計算；留白就維持不計。已有分數的項目也可以改，留白沿用目前值。
+- 試聽生沒有學期成績，不顯示入口。課程未開放學生看成績時整張卡片本來就不存在。
+- 以「項目」為單位，不是逐份作業或考卷：學生端沒有每份考卷的滿分與各項的份數。
+
+**測試**：`app/test/features/grades/grade_whatif_test.dart`、`api/test/lib/gradeCombine.test.ts`。

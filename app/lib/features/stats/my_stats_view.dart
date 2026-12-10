@@ -10,6 +10,7 @@ import '../attendance/attendance_labels.dart';
 import '../attendance/my_attendance_page.dart' show historyErrorView;
 import '../grades/grade_models.dart';
 import '../grades/grade_scheme_dialog.dart' show gradeComponentLabel;
+import '../grades/grade_whatif.dart';
 import '../grades/grades_repository.dart';
 import 'my_stats_repository.dart';
 import 'stats_models.dart' show formatRate;
@@ -198,6 +199,16 @@ class MyGradeCard extends StatelessWidget {
                 ),
             ],
           ),
+          // 成績試算 (SDD §22.50.3): not for a 試聽生, who has no course grade.
+          if (!grade.auditing && grade.components.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            UButton.secondary(
+              key: const ValueKey('my-grade-whatif'),
+              compact: true,
+              onPressed: () => showGradeWhatIf(context, grade),
+              label: Text(l10n.gradeWhatIf),
+            ),
+          ],
         ],
       ),
     );

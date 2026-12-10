@@ -1,0 +1,47 @@
+[
+  {
+    "name": "a missing student value counts as 0",
+    "components": [
+      { "key": "attendance", "weight": 50, "available": true },
+      { "key": "answer_rate", "weight": 25, "available": true },
+      { "key": "exam", "weight": 25, "available": true }
+    ],
+    "scores": { "attendance": 0.8, "answer_rate": null, "exam": 0.6 },
+    "total": 55
+  },
+  {
+    "name": "a component without data is left out and the others rescaled",
+    "components": [
+      { "key": "attendance", "weight": 40, "available": true },
+      { "key": "answer_rate", "weight": 30, "available": true },
+      { "key": "exam", "weight": 30, "available": false }
+    ],
+    "scores": { "attendance": 1, "answer_rate": 0.5, "exam": null },
+    "total": 78.57
+  },
+  {
+    "name": "two decimals",
+    "components": [
+      { "key": "attendance", "weight": 33, "available": true },
+      { "key": "exam", "weight": 33, "available": true },
+      { "key": "homework", "weight": 34, "available": true }
+    ],
+    "scores": { "attendance": 0.6667, "exam": 0.1234, "homework": 0.9999 },
+    "total": 60.07
+  },
+  {
+    "name": "values outside 0..1 are clamped",
+    "components": [
+      { "key": "exam", "weight": 50, "available": true },
+      { "key": "peer", "weight": 50, "available": true }
+    ],
+    "scores": { "exam": 1.4, "peer": -0.2 },
+    "total": 50
+  },
+  {
+    "name": "nothing has data yet",
+    "components": [{ "key": "exam", "weight": 100, "available": false }],
+    "scores": { "exam": null },
+    "total": null
+  }
+]
