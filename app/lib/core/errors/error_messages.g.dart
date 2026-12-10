@@ -122,6 +122,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_export_errExpired' => l.err_export_errExpired,
   'err_export_errNotReady' => l.err_export_errNotReady,
   'err_feedback_errClosed' => l.err_feedback_errClosed,
+  'err_feedback_errPulseOver' => l.err_feedback_errPulseOver,
   'err_friends_errAlreadyFriends' => l.err_friends_errAlreadyFriends,
   'err_friends_errNotFriends' => l.err_friends_errNotFriends,
   'err_friends_errPassExpired' => l.err_friends_errPassExpired,

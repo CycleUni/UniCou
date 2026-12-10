@@ -8630,6 +8630,168 @@ abstract class AppLocalizations {
   /// **'請到 CycleUni 帳號中心進行這項操作'**
   String get err_auth_errManagedByAccountCenter;
 
+  /// No description provided for @pulseButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'30 秒脈衝'**
+  String get pulseButton;
+
+  /// No description provided for @pulseCollecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人已回答'**
+  String pulseCollecting(int n);
+
+  /// No description provided for @pulseEndNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'現在結束'**
+  String get pulseEndNow;
+
+  /// No description provided for @pulseStudentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師想知道現在的狀況（匿名）'**
+  String get pulseStudentTitle;
+
+  /// No description provided for @pulseAxisUnderstanding.
+  ///
+  /// In zh, this message translates to:
+  /// **'理解'**
+  String get pulseAxisUnderstanding;
+
+  /// No description provided for @pulseAxisPace.
+  ///
+  /// In zh, this message translates to:
+  /// **'節奏'**
+  String get pulseAxisPace;
+
+  /// No description provided for @pulseAxisVolume.
+  ///
+  /// In zh, this message translates to:
+  /// **'音量'**
+  String get pulseAxisVolume;
+
+  /// No description provided for @pulseClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽懂'**
+  String get pulseClear;
+
+  /// No description provided for @pulsePartly.
+  ///
+  /// In zh, this message translates to:
+  /// **'一半'**
+  String get pulsePartly;
+
+  /// No description provided for @pulseLost.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽不懂'**
+  String get pulseLost;
+
+  /// No description provided for @pulseSlow.
+  ///
+  /// In zh, this message translates to:
+  /// **'太慢'**
+  String get pulseSlow;
+
+  /// No description provided for @pulseOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'剛好'**
+  String get pulseOk;
+
+  /// No description provided for @pulseFast.
+  ///
+  /// In zh, this message translates to:
+  /// **'太快'**
+  String get pulseFast;
+
+  /// No description provided for @pulseQuiet.
+  ///
+  /// In zh, this message translates to:
+  /// **'太小聲'**
+  String get pulseQuiet;
+
+  /// No description provided for @pulseLoud.
+  ///
+  /// In zh, this message translates to:
+  /// **'太大聲'**
+  String get pulseLoud;
+
+  /// No description provided for @pulseSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出，謝謝'**
+  String get pulseSent;
+
+  /// No description provided for @pulseAlertReteach.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}% 聽不懂：換個方式再講一次'**
+  String pulseAlertReteach(int percent);
+
+  /// No description provided for @pulseAlertSlowDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}% 覺得太快：放慢一點'**
+  String pulseAlertSlowDown(int percent);
+
+  /// No description provided for @pulseAlertSpeedUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}% 覺得太慢：可以加快'**
+  String pulseAlertSpeedUp(int percent);
+
+  /// No description provided for @pulseAlertLouder.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}% 聽不清楚：大聲一點'**
+  String pulseAlertLouder(int percent);
+
+  /// No description provided for @pulseAlertQuieter.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}% 覺得太大聲：小聲一點'**
+  String pulseAlertQuieter(int percent);
+
+  /// No description provided for @pulseAllFine.
+  ///
+  /// In zh, this message translates to:
+  /// **'大致跟得上，照原本的步調即可'**
+  String get pulseAllFine;
+
+  /// No description provided for @pulseTooFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有 {n} 人回答，人數太少不顯示比例'**
+  String pulseTooFew(int n);
+
+  /// No description provided for @pulseResultCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一次脈衝 · {n} 人回答'**
+  String pulseResultCount(int n);
+
+  /// No description provided for @pulseTrend.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽不懂比例：{values}'**
+  String pulseTrend(String values);
+
+  /// No description provided for @pulseHide.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get pulseHide;
+
+  /// No description provided for @err_feedback_errPulseOver.
+  ///
+  /// In zh, this message translates to:
+  /// **'這次脈衝已經結束'**
+  String get err_feedback_errPulseOver;
+
   /// No description provided for @feedbackTitle.
   ///
   /// In zh, this message translates to:

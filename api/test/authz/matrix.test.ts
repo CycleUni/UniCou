@@ -385,6 +385,15 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/reset', expect: staff },
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback/mine', expect: courseStudentOnly, body: () => ({ choice: 'lost' }) },
+  // 30-second pulse (SDD §22.57)
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/pulse', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/pulse/end', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/live-feedback/pulse/mine',
+    expect: courseStudentOnly,
+    body: () => ({ understanding: 'lost', pace: 'ok', volume: 'ok' }),
+  },
   // anonymous Q&A wall (SDD §22.21)
   { method: 'PUT', path: '/api/v1/courses/:cid/live-qa', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-qa/clear', expect: staff },
@@ -860,6 +869,7 @@ async function fixture(): Promise<Fixture> {
   await openActivity(env, live.id, {});
   // Class feedback is on, so a student's vote passes (SDD §22.18).
   await liveStub(env, cid).setFeedback({ courseId: cid, open: true });
+  await liveStub(env, cid).startPulse({ courseId: cid }); // SDD §22.57: /pulse/mine needs one running
   // The Q&A wall is on with another student's question (SDD §22.21): a vote on it passes.
   await liveStub(env, cid).setQa({ courseId: cid, actor: { userId: users.owner.id, courseRole: 'owner', displayName: '' }, open: true });
   const fileRow = (owner: string, purpose: string) => {

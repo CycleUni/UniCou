@@ -46,6 +46,7 @@ import '../question_types/numeric_answer.dart';
 import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
+import 'pulse.dart';
 import 'qa_wall.dart';
 import 'vote_bars.dart';
 
@@ -120,6 +121,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
                 )
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
         ),
+        StudentPulseCard(courseId: widget.courseId),
         StudentQaBar(courseId: widget.courseId),
         StudentFeedbackBar(courseId: widget.courseId),
       ],

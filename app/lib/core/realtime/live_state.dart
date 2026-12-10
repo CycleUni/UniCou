@@ -401,6 +401,77 @@ class LiveFeedback {
   );
 }
 
+/// The three axes of the 30-second pulse (SDD §22.57) and their choices, in display order.
+const pulseAxes = {
+  'understanding': ['clear', 'partly', 'lost'],
+  'pace': ['slow', 'ok', 'fast'],
+  'volume': ['quiet', 'ok', 'loud'],
+};
+
+/// One ended pulse: class totals only.
+class PulseResult {
+  const PulseResult({required this.round, required this.responders, this.counts, this.alerts = const []});
+
+  factory PulseResult.fromJson(Map<String, dynamic> j) => PulseResult(
+    round: _int(j['round']),
+    responders: _int(j['responders']),
+    counts: j['counts'] is Map ? {for (final e in _map(j['counts']).entries) e.key: _counts(e.value)} : null,
+    alerts: [for (final a in (j['alerts'] as List<dynamic>? ?? const [])) '$a'],
+  );
+
+  final int round;
+  final int responders;
+
+  /// Null: too few answered for a breakdown.
+  final Map<String, Map<String, int>>? counts;
+
+  /// `reteach`, `slow_down`, `speed_up`, `louder`, `quieter`.
+  final List<String> alerts;
+
+  /// Whole-percent share of [choice] on [axis]; null without a breakdown.
+  int? share(String axis, String choice) =>
+      counts == null || responders == 0 ? null : ((counts![axis]?[choice] ?? 0) * 100 / responders).round();
+}
+
+/// The 30-second pulse (SDD §22.57). Staff get [responders] and [results]; a student gets [answered].
+class LivePulse {
+  const LivePulse({this.round = 0, this.endsAt, this.responders = 0, this.answered = false, this.results = const []});
+
+  factory LivePulse.fromJson(Map<String, dynamic> j) {
+    final running = _map(j['running']);
+    return LivePulse(
+      round: _int(j['round']),
+      endsAt: _intOrNull(running['ends_at']),
+      responders: _int(running['responders']),
+      answered: running['answered'] == true,
+      results: [
+        for (final r in (j['results'] as List<dynamic>? ?? const []))
+          if (r is Map) PulseResult.fromJson(_map(r)),
+      ],
+    );
+  }
+
+  final int round;
+
+  /// Null: none is running.
+  final int? endsAt;
+  final int responders;
+  final bool answered;
+
+  /// Ended pulses of this class, oldest first.
+  final List<PulseResult> results;
+
+  bool runningAt(int serverNow) => endsAt != null && endsAt! > serverNow;
+
+  LivePulse copyWith({int? responders, bool? answered}) => LivePulse(
+    round: round,
+    endsAt: endsAt,
+    responders: responders ?? this.responders,
+    answered: answered ?? this.answered,
+    results: results,
+  );
+}
+
 /// One question on the anonymous Q&A wall (T-INT-05/06, S-INT-03/04; SDD §22.21). Never the author:
 /// a student only learns which questions are [mine] and which they [voted] for.
 class QaQuestion {
@@ -577,6 +648,7 @@ class LiveState {
     this.rosterRevision = 0,
     this.lastDraw,
     this.feedback = const LiveFeedback(),
+    this.pulse = const LivePulse(),
     this.qa = const LiveQa(),
     this.monitor = const {},
     this.examWindows = const {},
@@ -608,6 +680,7 @@ class LiveState {
   final LiveDraw? lastDraw;
 
   final LiveFeedback feedback;
+  final LivePulse pulse;
   final LiveQa qa;
 
   /// Exam proctoring by activity id (staff only; SDD §22.28).
@@ -647,6 +720,7 @@ class LiveState {
     int? rosterRevision,
     LiveDraw? lastDraw,
     LiveFeedback? feedback,
+    LivePulse? pulse,
     LiveQa? qa,
     Map<String, LiveMonitor>? monitor,
     Map<String, ExamWindowSignal>? examWindows,
@@ -664,6 +738,7 @@ class LiveState {
     rosterRevision: rosterRevision ?? this.rosterRevision,
     lastDraw: lastDraw ?? this.lastDraw,
     feedback: feedback ?? this.feedback,
+    pulse: pulse ?? this.pulse,
     qa: qa ?? this.qa,
     monitor: monitor ?? this.monitor,
     examWindows: examWindows ?? this.examWindows,
@@ -700,6 +775,7 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             if (a is Map) (a['activity_id'] as String): LiveActivity.fromJson(_map(a)),
         },
         feedback: d['feedback'] is Map ? LiveFeedback.fromJson(_map(d['feedback'])) : const LiveFeedback(),
+        pulse: d['pulse'] is Map ? LivePulse.fromJson(_map(d['pulse'])) : const LivePulse(),
         qa: d['qa'] is Map ? LiveQa.fromJson(_map(d['qa'])) : const LiveQa(),
       );
     case 'attendance.opened' when attId != null:
@@ -914,6 +990,24 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       if (_int(d['round'], -1) != f.round) return s;
       final mine = _map(d['mine']);
       return s.copyWith(feedback: f.withMine(mine['choice'] as String?, _intOrNull(mine['expires_at'])));
+    // The 30-second pulse (SDD §22.57): started (with its end) or over.
+    case 'pulse.state':
+      final p = s.pulse;
+      final round = _int(d['round'], p.round);
+      final same = round == p.round;
+      return s.copyWith(
+        pulse: LivePulse(
+          round: round,
+          endsAt: _intOrNull(d['ends_at']),
+          responders: same ? p.responders : 0,
+          answered: same && p.answered,
+          results: p.results,
+        ),
+      );
+    case 'pulse.update':
+      return _int(d['round'], -1) == s.pulse.round ? s.copyWith(pulse: s.pulse.copyWith(responders: _int(d['responders']))) : s;
+    case 'pulse.result':
+      return s.copyWith(pulse: LivePulse.fromJson(d));
     // Q&A wall (SDD §22.21). `cleared`: the list went with it.
     case 'qa.state':
       final open = d['open'] == true;

@@ -4645,6 +4645,105 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';
 
   @override
+  String get pulseButton => '30 秒脈衝';
+
+  @override
+  String pulseCollecting(int n) {
+    return '$n 人已回答';
+  }
+
+  @override
+  String get pulseEndNow => '現在結束';
+
+  @override
+  String get pulseStudentTitle => '老師想知道現在的狀況（匿名）';
+
+  @override
+  String get pulseAxisUnderstanding => '理解';
+
+  @override
+  String get pulseAxisPace => '節奏';
+
+  @override
+  String get pulseAxisVolume => '音量';
+
+  @override
+  String get pulseClear => '聽懂';
+
+  @override
+  String get pulsePartly => '一半';
+
+  @override
+  String get pulseLost => '聽不懂';
+
+  @override
+  String get pulseSlow => '太慢';
+
+  @override
+  String get pulseOk => '剛好';
+
+  @override
+  String get pulseFast => '太快';
+
+  @override
+  String get pulseQuiet => '太小聲';
+
+  @override
+  String get pulseLoud => '太大聲';
+
+  @override
+  String get pulseSent => '已送出，謝謝';
+
+  @override
+  String pulseAlertReteach(int percent) {
+    return '$percent% 聽不懂：換個方式再講一次';
+  }
+
+  @override
+  String pulseAlertSlowDown(int percent) {
+    return '$percent% 覺得太快：放慢一點';
+  }
+
+  @override
+  String pulseAlertSpeedUp(int percent) {
+    return '$percent% 覺得太慢：可以加快';
+  }
+
+  @override
+  String pulseAlertLouder(int percent) {
+    return '$percent% 聽不清楚：大聲一點';
+  }
+
+  @override
+  String pulseAlertQuieter(int percent) {
+    return '$percent% 覺得太大聲：小聲一點';
+  }
+
+  @override
+  String get pulseAllFine => '大致跟得上，照原本的步調即可';
+
+  @override
+  String pulseTooFew(int n) {
+    return '只有 $n 人回答，人數太少不顯示比例';
+  }
+
+  @override
+  String pulseResultCount(int n) {
+    return '上一次脈衝 · $n 人回答';
+  }
+
+  @override
+  String pulseTrend(String values) {
+    return '聽不懂比例：$values';
+  }
+
+  @override
+  String get pulseHide => '收起';
+
+  @override
+  String get err_feedback_errPulseOver => '這次脈衝已經結束';
+
+  @override
   String get feedbackTitle => '課堂回饋';
 
   @override

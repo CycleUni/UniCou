@@ -4744,6 +4744,105 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override
+  String get pulseButton => '30s pulse';
+
+  @override
+  String pulseCollecting(int n) {
+    return '$n answered';
+  }
+
+  @override
+  String get pulseEndNow => 'End now';
+
+  @override
+  String get pulseStudentTitle => 'Quick check from your teacher (anonymous)';
+
+  @override
+  String get pulseAxisUnderstanding => 'Following';
+
+  @override
+  String get pulseAxisPace => 'Pace';
+
+  @override
+  String get pulseAxisVolume => 'Volume';
+
+  @override
+  String get pulseClear => 'Got it';
+
+  @override
+  String get pulsePartly => 'Partly';
+
+  @override
+  String get pulseLost => 'Lost';
+
+  @override
+  String get pulseSlow => 'Too slow';
+
+  @override
+  String get pulseOk => 'Just right';
+
+  @override
+  String get pulseFast => 'Too fast';
+
+  @override
+  String get pulseQuiet => 'Too quiet';
+
+  @override
+  String get pulseLoud => 'Too loud';
+
+  @override
+  String get pulseSent => 'Sent, thank you';
+
+  @override
+  String pulseAlertReteach(int percent) {
+    return '$percent% are lost: explain it another way';
+  }
+
+  @override
+  String pulseAlertSlowDown(int percent) {
+    return '$percent% say too fast: slow down';
+  }
+
+  @override
+  String pulseAlertSpeedUp(int percent) {
+    return '$percent% say too slow: you can speed up';
+  }
+
+  @override
+  String pulseAlertLouder(int percent) {
+    return '$percent% can barely hear: speak up';
+  }
+
+  @override
+  String pulseAlertQuieter(int percent) {
+    return '$percent% say too loud: turn it down';
+  }
+
+  @override
+  String get pulseAllFine => 'The class is keeping up';
+
+  @override
+  String pulseTooFew(int n) {
+    return 'Only $n answered: too few to show shares';
+  }
+
+  @override
+  String pulseResultCount(int n) {
+    return 'Last pulse · $n answered';
+  }
+
+  @override
+  String pulseTrend(String values) {
+    return 'Lost: $values';
+  }
+
+  @override
+  String get pulseHide => 'Hide';
+
+  @override
+  String get err_feedback_errPulseOver => 'This pulse is over';
+
+  @override
   String get feedbackTitle => 'Class feedback';
 
   @override

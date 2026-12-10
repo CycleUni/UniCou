@@ -226,6 +226,8 @@ export const ERROR_CODES = {
   'draw.errAnonymous': 409,
   /** SDD §22.18: class feedback is switched off (a student's tap, or a reset). */
   'feedback.errClosed': 409,
+  /** SDD §22.57: the 30 seconds are over (or no pulse is running). */
+  'feedback.errPulseOver': 409,
   /** SDD §22.21: the Q&A wall is switched off (a question or a vote). */
   'qa.errClosed': 409,
   /** SDD §22.21: the wall holds LIVE_QA_MAX_QUESTIONS, or the student has LIVE_QA_MAX_PER_USER visible questions. */

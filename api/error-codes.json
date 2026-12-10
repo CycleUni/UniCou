@@ -462,6 +462,10 @@
       "status": 409
     },
     {
+      "code": "feedback.errPulseOver",
+      "status": 409
+    },
+    {
       "code": "friends.errAlreadyFriends",
       "status": 409
     },

@@ -4453,3 +4453,24 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **上線**：先套 migration 0133（只新增一張表），再部署 Worker 與 App。舊版 App 不送 `reason`，行為不變。
 
 **測試**：`api/test/routes/reasons.test.ts`、授權矩陣；App `test/features/clustering/reasons_test.dart`。
+
+### 22.57 課堂脈衝與關題決策卡（P1-19、P1-30）
+
+全部是固定規則與計數，不接 LLM。
+
+#### 22.57.1 30 秒課堂脈衝（P1-19，不需 migration）
+
+和 §22.18 的課堂回饋放在一起（同一組路由、控制台同一列、學生端同一塊底部區域），差別是：回饋是學生隨時按、一直開著；脈衝是老師發起、30 秒、每人一次、三軸一起答。不計分、不進成績、不上投影。
+
+- **三軸**：理解 `understanding: clear|partly|lost`、節奏 `pace: slow|ok|fast`、音量 `volume: quiet|ok|loud`。
+- **API**：
+  - `POST /courses/{cid}/live-feedback/pulse`（教職員）開始；進行中再按回傳同一次。
+  - `POST /courses/{cid}/live-feedback/pulse/end`（教職員）提前結束。
+  - `PUT /courses/{cid}/live-feedback/pulse/mine {understanding, pace, volume}`（學生）。三項必填，只有第一次算數；結束後 409 `feedback.errPulseOver`。
+  - 教職員回應與快照 `pulse`：`{round, running: {ends_at, responders} | null, results: [{round, at, responders, counts | null, alerts}]}`；學生：`{round, running: {ends_at, answered} | null}`。學生拿不到任何加總。
+- **推播**：`pulse.state {round, ends_at | null}` 給全班（開始、結束各一次）；`pulse.update {round, responders}` 只給教職員、最多每秒一次；`pulse.result` 結束時只給教職員。
+- **匿名**：只存在 CourseLive，不寫 D1。學生的選擇直接加到計數器，沒有任何一列同時放著「誰」和「選了什麼」；判斷是否答過用「每次脈衝一個隨機鹽的 HMAC(user_id)」，結束時鹽與雜湊一起刪除。也不推任何只給本人的事件（事件緩衝區會留下誰、什麼順序）。進行中老師只看得到人數；加總在結束後才出現，不會一票一票跳。不到 5 人（`PULSE_MIN_RESPONDERS`）連資料庫都不留加總。限制：全班一致時（例如 5 人全選聽不懂）加總本身就說明了每個人。進行中持有該 DO 全部資料的平台人員，理論上可用鹽重算誰答過（看不出選什麼）。
+- **提醒規則**（`pulseAlerts`，`POLICY.PULSE_*`；起始值，尚未用實際課堂資料回測）：聽不懂 ≥ 30% → 再講一次；太快 ≥ 40% → 放慢；太慢 ≥ 40% → 加快；太小聲／太大聲 ≥ 30% → 調音量。
+- **趨勢**：保留本堂最近 20 次結果；下課、封存、刪課時清除。
+- **App**：控制台「課堂回饋」列直接有「30 秒脈衝」按鈕，下方顯示倒數與人數，結束後是一句大字提醒、三軸百分比、各次「聽不懂」比例，可收起。學生端在底部出現三排按鈕，按完第三個就送出。
+- **測試**：`api/test/do/pulse.test.ts`、授權矩陣三列；App `test/features/live/pulse_test.dart`。「發起到可作答 < 3 秒」只有一次廣播、沒有查詢，未做真實網路量測；教師質性回饋未收集。
