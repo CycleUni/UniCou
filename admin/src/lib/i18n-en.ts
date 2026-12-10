@@ -507,6 +507,30 @@ export const EN = {
   同步紀錄清單: 'Sync history list',
   系所預警統計表: 'Alerts by department',
   課程預警統計表: 'Alerts by course',
+  // shared school registry and teacher auto-approval (SDD §22.42)
+  '學校教職員信箱網域（自動）': 'School staff mail domain (automatic)',
+  '超過 48 小時': 'Over 48 hours',
+  '學校信箱': 'School address',
+  '「學校信箱」表示申請人的 Email 是所選學校的網域，可作為快速核准的參考；學生也可能使用同一個網域，核准前請看單位／職稱。':
+    '“School address” means the applicant’s e-mail is on the chosen school’s domain, which helps you approve quickly. Students may use the same domain, so check the department and title first.',
+  '學校清單由 CycleUni 的學校主檔自動同步；節次表、名單串接與下面的教師規則是 UniCou 自己的設定，同步不會覆蓋。主檔沒有的學校仍可手動新增。':
+    'Schools are synced from the CycleUni school registry. Class periods, roster integration and the teacher rules are UniCou’s own settings and a sync never overwrites them. You can still add a school the registry does not have.',
+  '立即從 CycleUni 同步': 'Sync from CycleUni now',
+  '主檔與教師規則': 'Registry and teacher rules',
+  '未對應學校主檔': 'Not in the school registry',
+  '主檔已停用': 'Inactive in the registry',
+  '教職員網域自動核准': 'Staff domain auto-approval',
+  'CycleUni 學校代碼（清空＝解除對應）': 'CycleUni school code (empty = unlink)',
+  '校園帳號登入的身分別是教職員時，自動成為教師': 'Make someone a teacher when the school sign-in says they are staff',
+  '代表教職員的身分值（以逗號分隔，留空＝預設值）': 'Affiliation values that mean staff (comma-separated; empty = defaults)',
+  '教職員信箱網域的教師申請自動核准': 'Approve teacher applications from a staff mail domain automatically',
+  '只在學生確實拿不到這些網域的信箱時開啟（學生網域：{domain}）。': 'Turn this on only if students really cannot get a mailbox on these domains (student domain: {domain}).',
+  '主檔沒有這間學校的學生專用網域，無法只憑信箱分辨師生。': 'The registry has no separate student domain for this school, so an address cannot tell staff from students.',
+  '同步完成：新增 {created}、對應 {linked}、更新 {updated}': 'Synced: {created} added, {linked} linked, {updated} updated',
+  '這個站台使用 CycleUni 共用帳號，學校的單一登入在 CycleUni 設定，不在這裡。已向學校登記過 UniCou 回呼網址的，請學校改登記下面這個網址。':
+    'This site uses shared CycleUni accounts, so school single sign-on is set up in CycleUni, not here. If a school registered UniCou’s callback address, ask it to register this one instead.',
+  '學校主檔沒有學生專用網域，無法只憑信箱分辨師生。': 'The school registry has no separate student domain, so an address cannot tell staff from students.',
+  '學校代碼格式不正確，例如 TW-NTU。': 'Enter a school code such as TW-NTU.',
 } as const satisfies Record<string, string>;
 
 export type Msg = keyof typeof EN;

@@ -21,6 +21,18 @@ export interface UniAuthUser {
   passkeyRequired: boolean;
 }
 
+/** One school of the shared registry. `id` is `<REGION>-<CODE>`, e.g. TW-NTU. */
+export interface UniAuthSchool {
+  id: string;
+  name: string;
+  translations: Record<string, Record<string, string>>;
+  emailDomain: string;
+  emailDomains: string[];
+  /** Where students' mailboxes are, when the school gives them their own; '' otherwise. */
+  studentEmailDomain: string;
+  isActive: boolean;
+}
+
 export interface UniAuthSessionCheck {
   status: 'ok' | 'locked' | 'deleted' | 'not_found';
   tokenVersion: number;
@@ -32,8 +44,17 @@ export interface UniAuthExchange {
   user: UniAuthUser;
   /** Documents the person still has to accept for this product (empty: all accepted at their current versions). */
   consentsRequired?: string[];
-  /** Evidence of this sign-in. `passkeyAt` (ms) is there only when a passkey was used (`exchangeCode`). */
-  ctx?: { authTime: number; amr: string[]; passkeyAt?: number };
+  /**
+   * Evidence of this sign-in. `passkeyAt` (ms) is there only when a passkey was used, `schoolId` / `schoolClaims` only
+   * after a school sign-in (both `exchangeCode` only). `affiliation` is the school's own wording, ";"-joined if several.
+   */
+  ctx?: {
+    authTime: number;
+    amr: string[];
+    passkeyAt?: number;
+    schoolId?: string;
+    schoolClaims?: { studentNo?: string; affiliation?: string };
+  };
   [key: string]: unknown;
 }
 
@@ -93,4 +114,11 @@ export interface UniAuthRpc {
   }): Promise<UniAuthResult<{ invites: { userId: string; expiresAt: number }[]; activated: string[] }>>;
   ackMerge(input: { requestId: string; ok: boolean; reason?: string | undefined }): Promise<UniAuthResult<{ status: string }>>;
   resolveUsername(input: { username: string }): Promise<UniAuthResult<{ userId: string } | null>>;
+  /** With `since` (a version from an earlier answer) only what changed, inactive schools included. */
+  listSchools(input: { since?: number | undefined }): Promise<UniAuthResult<{ version: number; schools: UniAuthSchool[] }>>;
+  getSchool(input: { id: string }): Promise<UniAuthResult<UniAuthSchool | null>>;
+  /** By mailbox domain, parent domains included. */
+  matchSchoolByEmail(input: { email: string }): Promise<UniAuthResult<UniAuthSchool | null>>;
+  /** Schools whose school sign-in is on. */
+  listSsoSchools(): Promise<UniAuthResult<{ id: string; buttonLabel: string | null }[]>>;
 }

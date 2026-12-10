@@ -7,16 +7,17 @@
  *   account.locked  : end every session here; the next sign-in goes through UniAuth and is refused.
  *   account.merged  : move the data like the in-app merge, then ackMerge (a refusal is acked as failed with its reason).
  *   consent.changed : a new version of the CycleUni or UniCou terms → everybody is asked to accept again.
- *   school.changed  : not used here yet.
+ *   school.changed  : fetch what changed in the shared school registry (SDD §22.42).
  */
 import { createDb } from '../db';
 import type { Env } from '../env';
 import { deleteAccount } from '../services/accounts/deletion';
 import { revokeAllForUser } from '../services/accounts/sessions';
 import { recordTermsVersion } from '../services/accounts/termsVersion';
-import { mergeFromEvent } from '../services/accounts/uniauth';
+import { mergeFromEvent, uniauthEnabled } from '../services/accounts/uniauth';
 import { findUserById } from '../services/accounts/users';
 import { archiveCoursesOfDeletedTeacher } from '../services/courses/lifecycle';
+import { syncSchoolRegistry } from '../services/schools/registry';
 
 export type UniAuthEvent =
   | { type: 'account.deleted'; userId: string }
@@ -64,6 +65,9 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
       return;
     case 'consent.changed':
       await recordTermsVersion(env, event.document, event.version);
+      return;
+    case 'school.changed':
+      if (uniauthEnabled(env)) await syncSchoolRegistry(env, { announced: event.version });
       return;
     default:
       return;

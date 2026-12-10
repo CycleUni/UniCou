@@ -1930,6 +1930,7 @@
   "teacherApplyNoteHint": "e.g. the courses you plan to teach",
   "teacherApplySubmit": "Submit application",
   "teacherApplySubmitted": "Application sent; it is waiting for review",
+  "teacherApplyApproved": "Your school address is verified; you can create courses now",
   "teacherApplyPendingTitle": "Teacher application under review",
   "teacherApplyPendingBody": "Once it is approved you can create courses; the result comes as a notification",
   "teacherApplyRejectedTitle": "Teacher application not approved",

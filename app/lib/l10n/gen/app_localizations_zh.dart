@@ -6242,6 +6242,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teacherApplySubmitted => '已送出教師申請，請等候審核';
 
   @override
+  String get teacherApplyApproved => '你的學校信箱已通過驗證，現在可以建立課程';
+
+  @override
   String get teacherApplyPendingTitle => '教師申請審核中';
 
   @override

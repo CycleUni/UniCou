@@ -20,6 +20,8 @@ const MESSAGES: Record<string, Msg> = {
   'schools.validation.nameRequired': '請輸入學校名稱。',
   'schools.validation.nameTooLong': '學校名稱太長（最多 60 字）。',
   'schools.validation.unknown': '找不到這間學校。',
+  'schools.validation.noStudentDomain': '學校主檔沒有學生專用網域，無法只憑信箱分辨師生。',
+  'schools.validation.registryIdInvalid': '學校代碼格式不正確，例如 TW-NTU。',
   'courses.validation.periodsMeetingOutOfRange': '有課程的上課時段超出新的節次表範圍，請先調整那些課程的上課時間。',
   'auth.errInvalidCredentials': 'Email 或密碼錯誤。',
   'auth.errAccountDisabled': '此帳號已停用或停權。',

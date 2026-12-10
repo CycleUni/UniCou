@@ -104,11 +104,13 @@ class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm>
     final toast = UToaster.of(context);
     setState(() => _busy = true);
     try {
-      await ref
+      // Read before the call: an approval on the spot changes the account and may remove this form.
+      final onSubmitted = widget.onSubmitted;
+      final approved = await ref
           .read(sessionProvider)
           .applyForTeacher(schoolId: _school == _notListed ? null : _school, unitTitle: _unit.text.trim(), note: _note.text.trim());
-      toast.show(l10n.teacherApplySubmitted);
-      widget.onSubmitted?.call();
+      toast.show(approved ? l10n.teacherApplyApproved : l10n.teacherApplySubmitted);
+      onSubmitted?.call();
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {

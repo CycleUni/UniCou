@@ -3898,3 +3898,91 @@ App：
 - 頁面寫明沒有 Zuvio 自動匯入工具，只列手動搬家方式。
 
 **測試**：`api/test/services/trustPack.test.ts`、`api/test/routes/sampleCourse.test.ts`、授權矩陣、`app/test/features/onboarding_test.dart`。
+
+### 22.42 學校主檔與教師自動核准（`AUTH_BACKEND=uniauth`；migration 0122）
+
+全部只在 `uniauth` 模式；`local` 行為與回應格式不變（0122 只新增欄位與資料表）。本節在 `uniauth` 模式下修訂 22.33 的「可信來源自動關閉不推播」：校園 SSO 身分別使待審申請核准時會推播。實作：`services/schools/registry.ts`（主檔）、`staffRules.ts`（誰算教職員）、`services/accounts/schoolIdentity.ts`（登入時套用）。
+
+#### 22.42.1 兩邊學校 id 的對應
+
+UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，使用者、課程、申請、節次表、名單串接都指向它。**本地 id 不變**，`schools.uniauth_id`（唯一）記對應。
+
+| 欄位 | 擁有者 | 同步時 |
+|---|---|---|
+| `name`（已對應的學校） | 主檔（`translations['zh-TW'].name`，否則 `name`，截到 60 字） | 覆蓋；與別間撞名時保留原名 |
+| `uniauth_id`、`uniauth_domains_json`、`uniauth_student_domain`、`uniauth_active` | 主檔 | 覆蓋 |
+| `periods_json`、`school_sso`、`school_roster_sources`／`_syncs`、`staff_affiliations_json`、`auto_approve_staff_domain` | UniCou | 不動 |
+
+既有本地學校的比對（只在主檔學校還沒有對應列時）：
+
+1. 名稱相同（主檔任一語言的名稱；忽略大小寫、多餘空白，「臺」＝「台」）；沒有時
+2. 本地校園 SSO 的 `email_domains` 與主檔網域有交集。
+3. 只有在「剛好一間符合，且沒有另一間主檔學校也想要它」時自動對應；否則新增一列（撞名時名稱加 ` (TW-XXX)`），由平台管理員手動更正。
+
+主檔停用的學校不刪列（成員與課程保留），只從 `GET /schools` 隱藏；停用且本地沒有的不新增。主檔沒有的學校仍可手動新增。
+
+#### 22.42.2 同步與快取
+
+本地 `schools` 表就是快取（不另放 KV）。觸發：
+
+- `school.changed` 事件：`listSchools({since})`，`since = min(已套用版本, 事件版本 − 1)`。UniAuth 先編版本號再寫資料列，所以事件宣告的版本一定重抓。
+- 每小時 cron `school-registry`：補漏。
+- 查不到某個 registry id 時（SSO 登入、信箱比對、SSO 按鈕清單）：`getSchool` 取一筆寫入。
+- 平台管理員手動：`POST /admin/schools/registry-sync`（全量）。
+
+已套用版本存在 `platform_settings` 的 `uniauth.schools_version`。已知限制：UniAuth 先編版本號再寫資料列，若同步剛好落在兩者之間且該次的 `school.changed` 事件遺失，增量同步會漏掉那一筆；手動全量同步可補回。
+
+#### 22.42.3 登入時套用學校
+
+所有 uniauth 登入路徑（密碼、Google／Apple、換綁、授權碼）。盡力而為：失敗只記 log，不擋登入。
+
+- **校園 SSO**（`exchangeCode` 的 `ctx.schoolId`／`schoolClaims`）：學號與身分別寫入 `user_school_identities`；帳號沒有學校、沒有學號時填入（不覆蓋）。
+- **其他登入**：帳號沒有學校時以 `matchSchoolByEmail` 設定。使用者自己清掉學校後，下次登入會再填。
+- **管理員帳號一律不設學校**：校方管理員的權限範圍就是 `school_id`。
+
+`user_school_identities` 在刪除帳號時刪除，帳號合併時搬到保留的帳號。
+
+#### 22.42.4 教師自動核准
+
+學生也用學校網域，所以**信箱網域本身不能證明是教師**。
+
+| 依據 | 結果 |
+|---|---|
+| 校園 SSO 的身分別是教職員 | 登入當下 student → teacher；待審申請以 `sso` 核准並推播 |
+| 信箱是所選學校的網域 | 仍是 `pending`，佇列標示「學校信箱」（`school_email`） |
+| 同上，且該校開啟「教職員網域自動核准」 | 送出申請時直接核准（`closed_via: admin`、`auto_rule: staff_email`、`reviewed_by: null`），推播 |
+
+- **身分別**：以 `;`、`,`、`|` 分割，去掉 `@scope`。任一值是 `student`／`學生` 就不核准；否則任一值在清單內才核准。預設清單 `faculty, staff, teacher, 教師, 教職員, 教職員工, 專任教師, 兼任教師`（`employee`、`member` 不算）。平台管理員可逐校改清單，空清單＝該校永不依身分別核准。
+- **網域自動核准**：預設關閉，僅平台管理員可開。只有主檔列出學生專用網域（`studentEmailDomain`）且另有其他網域的學校能開（否則 400 `schools.validation.noStudentDomain`）。信箱網域必須**完全等於**某個非學生網域（子網域不算）。改對應的主檔學校時自動關閉。
+- **管理員的否定優先**：退回申請、或把教師改回其他角色後，兩種自動核准都不再對該帳號生效（`auto_teacher_blocked_at`）；管理員核准或改回教師即解除。名單同步（22.33）不受此限，行為不變。
+- 只自動升 student；不降級任何人。
+
+#### 22.42.5 待審佇列
+
+`GET /admin/teacher-applications` 每筆多 `school_email`、`auto_rule`、`overdue`（待審超過 `TEACHER_REVIEW_SLA` 48 小時）。後台教師審核頁顯示「學校信箱」「超過 48 小時」標記。申請人看審核狀態與收通知沿用 22.33；App 只多處理「送出即核准」。
+
+#### 22.42.6 校園 SSO 改走 UniAuth
+
+學校的 OIDC 設定改在 UniAuth（`PUT /account/api/admin/schools/{TW-XXX}/sso`）；UniCou 的 `PUT /admin/schools/{id}/sso` 回 409 `auth.errManagedByAccountCenter`，本地設定保留但不讀。App 用的三個端點不變，所以 App 不需改版：
+
+- `GET /auth/sso/schools`：UniAuth `listSsoSchools` 的學校（以本地 id）。
+- `GET /auth/sso/{schoolId}/start`：302 到 `<ACCOUNT_CENTER_URL>authorize?client_id=unicou&school=TW-XXX&prompt=login&…`（PKCE），CycleUni 頁面直接轉到該校登入。
+- `GET /auth/sso/callback`：以 `exchangeCode` 換碼；web 設 cookie，native 照舊發一次性 hand-off code。
+
+**要改登記的回呼網址**：
+
+| 登記在哪裡 | 值 |
+|---|---|
+| 校方的身分系統（原本登記 `https://<UniCou>/api/v1/auth/sso/callback`） | `https://cycleuni.com/account/api/sso/callback` |
+| UniAuth `clients.unicou.redirect_uris`（新增，保留 `/admin/login/`） | `https://<UniCou>/api/v1/auth/sso/callback` |
+
+原生 App 建置時的站台網址必須是登記的那個 origin。回滾到 `local` 前校方要仍接受舊網址（建議兩個都留）。
+
+#### 22.42.7 API（皆 `uniauth` 模式；`local` 為 404；平台管理員、近期登入、30/min）
+
+- `POST /admin/schools/registry-sync` → `{version, created, linked, updated}`
+- `PUT /admin/schools/{id}/uniauth` `{uniauth_id: "TW-NTU" | null}` → 學校 JSON。該主檔學校已有另一列時：沒有任何資料就刪掉那列，否則 409 `admin.errSchoolInUse`；主檔查無 400。
+- `PUT /admin/schools/{id}/teacher-rules` `{auto_approve_staff_domain: boolean, staff_affiliations: string[] | null}` → 學校 JSON。
+- `GET /admin/schools` 每列多 `registry: {id, email_domains, student_email_domain, active} | null`、`teacher_rules: {auto_approve_staff_domain, staff_affiliations, can_auto_approve_by_domain}`。
+
+**測試**：`api/test/routes/schoolRegistry.test.ts`、授權矩陣；App `test/features/auth/teacher_application_test.dart`。

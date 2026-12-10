@@ -78,6 +78,7 @@ describe('cron dispatch', () => {
     expect(await runCron('17 * * * *', env)).toEqual([
       { name: 'cleanup', ran: true },
       { name: 'roster-sources', ran: true },
+      { name: 'school-registry', ran: true },
     ]);
   });
 

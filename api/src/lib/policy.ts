@@ -109,6 +109,8 @@ export const POLICY = {
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
+  /** SDD §22.42: a pending application older than this is marked overdue in the admin queue. */
+  TEACHER_REVIEW_SLA: 48 * HOUR,
   /** /auth/reauth: DO fail:5/15分 (per user). */
   REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },

@@ -12,6 +12,8 @@ import { liveSweeper } from './liveSweeper';
 import { scheduledActivityPlay } from './scheduledActivities';
 import { scheduledAttendanceOpen } from './scheduledAttendance';
 import { rosterSourceJob } from '../services/schools/rosterSource';
+import { syncSchoolRegistry } from '../services/schools/registry';
+import { uniauthEnabled } from '../services/accounts/uniauth';
 
 export interface Job {
   name: string;
@@ -30,6 +32,12 @@ export const CRON_JOBS: Record<string, Job[]> = {
     { name: 'cleanup', run: cleanup, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
     // School enrolment APIs (SDD §22.20): daily per school, resuming a paged sync every hour until it is done.
     { name: 'roster-sources', run: rosterSourceJob, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
+    // AUTH_BACKEND=uniauth (SDD §22.42): the shared school registry; `school.changed` does it at once, this catches up.
+    {
+      name: 'school-registry',
+      run: (env) => (uniauthEnabled(env) ? syncSchoolRegistry(env) : Promise.resolve(null)),
+      ttlMs: POLICY.HOURLY_JOB_LOCK_TTL,
+    },
   ],
   // Daily at 03:00 Taipei.
   '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],

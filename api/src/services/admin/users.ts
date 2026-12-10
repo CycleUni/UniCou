@@ -11,7 +11,9 @@ import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { findUserById, toUserRow, userRowCols, type AdminScope, type GlobalRole, type UserRow } from '../accounts/users';
+import { setAutoTeacherBlocked } from '../accounts/schoolIdentity';
 import { closePendingApplication } from '../accounts/teacherApplications';
+import { uniauthEnabled } from '../accounts/uniauth';
 import { setUserSchool } from '../schools/schools';
 import { audit, type RequestMeta } from './audit';
 
@@ -184,6 +186,9 @@ export async function updateUser(
   if (role !== undefined && role !== 'student')
     await closePendingApplication(env, userId, { outcome: role === 'teacher' ? 'approved' : 'withdrawn', via: 'admin', actorId });
   else if (losesAccess) await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'ban', actorId });
+  // SDD §22.42: taking the teacher role away must not be undone by the next school sign-in; giving it clears that.
+  if (uniauthEnabled(env) && role !== undefined && (role === 'teacher' || before.role === 'teacher'))
+    await setAutoTeacherBlocked(env, userId, role !== 'teacher');
   const [after] = await adminUserQuery(db).where(eq(users.id, userId)).limit(1);
   if (!after) throw new AppError('common.errNotFound');
   return toAdminUser(toUserRow(after));

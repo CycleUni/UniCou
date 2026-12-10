@@ -635,6 +635,20 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/admin/schools', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/schools', expect: adminOnly, body: () => ({ name: `Matrix ${uuidv7()}` }) },
   { method: 'PATCH', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly, body: () => ({ name: `Renamed ${uuidv7()}` }) },
+  // SDD §22.42, only with shared accounts: past authorisation the answer here is 404 (on: test/routes/schoolRegistry.test.ts).
+  { method: 'POST', path: '/api/v1/admin/schools/registry-sync', expect: { ...adminOnly, admin: 404 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/admin/schools/:schoolId/uniauth',
+    expect: { ...adminOnly, admin: 404 },
+    body: () => ({ uniauth_id: null }),
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/admin/schools/:schoolId/teacher-rules',
+    expect: { ...adminOnly, admin: 404 },
+    body: () => ({ auto_approve_staff_domain: false, staff_affiliations: null }),
+  },
   { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly },
   // No sign-in is set up for the fixture school: the admin's read is 404 (configured: test/routes/auth.schoolSso.test.ts).
   { method: 'GET', path: '/api/v1/admin/schools/:schoolId/sso', expect: { ...adminOnly, admin: 404 } },
@@ -1029,6 +1043,9 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/schools': filtered,
   'POST /api/v1/admin/schools': platformOnly,
   'PATCH /api/v1/admin/schools/:schoolId': platformOnly,
+  'POST /api/v1/admin/schools/registry-sync': platformOnly,
+  'PUT /api/v1/admin/schools/:schoolId/uniauth': platformOnly,
+  'PUT /api/v1/admin/schools/:schoolId/teacher-rules': platformOnly,
   'DELETE /api/v1/admin/schools/:schoolId': platformOnly,
   'GET /api/v1/admin/schools/:schoolId/sso': { same: 404, other: 403, none: 403 },
   'PUT /api/v1/admin/schools/:schoolId/sso': platformOnly,

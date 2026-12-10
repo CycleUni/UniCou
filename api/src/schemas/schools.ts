@@ -10,6 +10,33 @@ export const updateSchoolBody = z.object({ name: schoolName });
 /** `null` clears the user's school. */
 export const schoolIdOrNull = uuid.nullable();
 
+// ── shared school registry (SDD §22.42; AUTH_BACKEND=uniauth) ──
+/** PUT /admin/schools/{id}/uniauth: which registry school this is; null = none. */
+export const linkSchoolBody = z.strictObject({
+  uniauth_id: z
+    .string({ error: 'common.validation.invalid_value' })
+    .trim()
+    .regex(/^[A-Z]{2,3}-[A-Z0-9_-]{1,32}$/, 'schools.validation.registryIdInvalid')
+    .nullable(),
+});
+
+/** PUT /admin/schools/{id}/teacher-rules. */
+export const teacherRulesBody = z.strictObject({
+  auto_approve_staff_domain: z.boolean({ error: 'common.validation.invalid_value' }),
+  /** null = the built-in list; [] = a school sign-in never makes a teacher. */
+  staff_affiliations: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1, 'common.validation.invalid_value')
+        .max(60, 'common.validation.invalid_value')
+        .regex(/^[^;,|]+$/, 'common.validation.invalid_value'),
+    )
+    .max(20, 'common.validation.invalid_value')
+    .nullable(),
+});
+
 // ── school sign-in (SDD §22.20) ─────────────────────────
 const httpsUrl = z.url({ protocol: /^https$/, error: 'schools.validation.httpsRequired' }).max(500);
 const claimName = z
