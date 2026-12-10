@@ -6857,6 +6857,186 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get courseCopyGo => '前往新課程';
+
+  @override
+  String get itemAnalysisTitle => '題目健檢';
+
+  @override
+  String get itemAnalysisStillOpen => '這個活動還在作答中。結束作答後才能看題目健檢。';
+
+  @override
+  String get itemAnalysisSettling => '正在整理作答結果，請稍後再重新整理。';
+
+  @override
+  String get itemAnalysisNotClosed => '這個活動目前沒有已結束的作答。開放作答並結束後，這裡就會有結果。';
+
+  @override
+  String get itemAnalysisNoItems => '這個活動沒有題目。';
+
+  @override
+  String itemAnalysisToCheck(int n, int total) {
+    return '$total 題中有 $n 題建議檢查';
+  }
+
+  @override
+  String get itemAnalysisAllFine => '沒有發現需要檢查的題目';
+
+  @override
+  String get itemAnalysisCannotJudge => '目前沒有可以判斷好壞的題目';
+
+  @override
+  String itemAnalysisBasis(int n) {
+    return '依 $n 人的作答自動比對，僅供參考。';
+  }
+
+  @override
+  String itemAnalysisTooFewItems(int n) {
+    return '另有 $n 題作答人數不足。';
+  }
+
+  @override
+  String itemAnalysisFilterAll(int n) {
+    return '全部 $n 題';
+  }
+
+  @override
+  String itemAnalysisFilterFlagged(int n) {
+    return '只看要檢查的 $n 題';
+  }
+
+  @override
+  String itemCorrectRate(String rate, int total, int correct) {
+    return '答對率 $rate（$total 人中 $correct 人答對）';
+  }
+
+  @override
+  String get itemFlagMiskey => '正確答案可能設錯了';
+
+  @override
+  String get itemFlagMiskeyWhy => '整體表現好的同學，反而比較多選另一個選項。請核對答案。';
+
+  @override
+  String get itemFlagNegative => '表現好的同學反而比較常答錯';
+
+  @override
+  String get itemFlagNegativeWhy => '其他題答得好的同學，這題的答對比例比答得差的同學還低。可能題意讓人誤會，或答案有問題。';
+
+  @override
+  String get itemFlagTooHard => '太難：答對的人不到三成';
+
+  @override
+  String get itemFlagTooHardWhy => '可能還沒教熟，或敘述不清楚，建議課堂上再講一次。';
+
+  @override
+  String get itemFlagLow => '分不出誰會、誰不會';
+
+  @override
+  String get itemFlagLowWhy => '其他題答得好和答得差的同學，這題答對的比例差不多。';
+
+  @override
+  String get itemFlagUnused => '有錯誤選項幾乎沒人選';
+
+  @override
+  String get itemFlagUnusedWhy => '選它的人不到 5%，等於少了一個選項。可以換成更容易混淆的內容。';
+
+  @override
+  String get itemFlagTooEasy => '太簡單：超過九成答對';
+
+  @override
+  String get itemFlagTooEasyWhy => '如果是想確認基本觀念可以保留；想看出理解程度就加深一點。';
+
+  @override
+  String get itemNoProblem => '沒有發現問題';
+
+  @override
+  String itemInsufficient(int min, int n) {
+    return '作答人數不足：至少需要 $min 人，這題只有 $n 人，所以不判斷好壞。';
+  }
+
+  @override
+  String get itemNotScored => '這題沒有設定正確答案，所以不判斷對錯與好壞。';
+
+  @override
+  String itemDistributionHidden(int min, int n) {
+    return '作答人數少於 $min 人（目前 $n 人），不顯示作答分布。';
+  }
+
+  @override
+  String itemNoCompareRespondents(int min, int n) {
+    return '還不能比較高分組和低分組：至少需要 $min 人作答，目前 $n 人。';
+  }
+
+  @override
+  String itemNoCompareItems(int min) {
+    return '無法比較高分組和低分組：要靠其他題的成績分組，每人至少要有 $min 題有正確答案的題目。';
+  }
+
+  @override
+  String get itemNoCompareSpread => '無法比較高分組和低分組：大家在其他題的成績完全一樣，分不出高低。';
+
+  @override
+  String get itemShowDetail => '看詳細作答情形';
+
+  @override
+  String get itemHideDetail => '收起詳細作答情形';
+
+  @override
+  String itemGroupsExplained(int n) {
+    return '高分組、低分組：依其他題的答對比例排序，最高和最低的各 $n 人。';
+  }
+
+  @override
+  String itemGroupsUpperHigher(int points) {
+    return '高分組的答對率比低分組高 $points 個百分點。';
+  }
+
+  @override
+  String itemGroupsUpperLower(int points) {
+    return '高分組的答對率比低分組低 $points 個百分點。';
+  }
+
+  @override
+  String get itemGroupsSame => '高分組和低分組的答對率一樣。';
+
+  @override
+  String get itemMultiShares => '複選題可以選多個，各選項比例加起來會超過 100%。';
+
+  @override
+  String itemOptionNumber(int n) {
+    return '選項 $n';
+  }
+
+  @override
+  String get itemCorrectOption => '正確答案';
+
+  @override
+  String itemOptionShare(String rate, int n) {
+    return '全班 $rate 選這個（$n 人）';
+  }
+
+  @override
+  String itemOptionGroups(String upper, String lower) {
+    return '高分組 $upper、低分組 $lower';
+  }
+
+  @override
+  String get itemOptionMiskey => '高分組選它的比正確答案還多';
+
+  @override
+  String get itemOptionAttractsStrong => '這個錯誤選項，高分組比低分組更常選';
+
+  @override
+  String get itemOptionUnused => '幾乎沒人選';
+
+  @override
+  String itemBlank(int n) {
+    return '沒有作答：$n 人';
+  }
+
+  @override
+  String itemOther(int n) {
+    return '選「其他」：$n 人';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

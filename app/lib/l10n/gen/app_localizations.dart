@@ -12739,6 +12739,294 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往新課程'**
   String get courseCopyGo;
+
+  /// No description provided for @itemAnalysisTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目健檢'**
+  String get itemAnalysisTitle;
+
+  /// No description provided for @itemAnalysisStillOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個活動還在作答中。結束作答後才能看題目健檢。'**
+  String get itemAnalysisStillOpen;
+
+  /// No description provided for @itemAnalysisSettling.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在整理作答結果，請稍後再重新整理。'**
+  String get itemAnalysisSettling;
+
+  /// No description provided for @itemAnalysisNotClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個活動目前沒有已結束的作答。開放作答並結束後，這裡就會有結果。'**
+  String get itemAnalysisNotClosed;
+
+  /// No description provided for @itemAnalysisNoItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個活動沒有題目。'**
+  String get itemAnalysisNoItems;
+
+  /// No description provided for @itemAnalysisToCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'{total} 題中有 {n} 題建議檢查'**
+  String itemAnalysisToCheck(int n, int total);
+
+  /// No description provided for @itemAnalysisAllFine.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有發現需要檢查的題目'**
+  String get itemAnalysisAllFine;
+
+  /// No description provided for @itemAnalysisCannotJudge.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有可以判斷好壞的題目'**
+  String get itemAnalysisCannotJudge;
+
+  /// No description provided for @itemAnalysisBasis.
+  ///
+  /// In zh, this message translates to:
+  /// **'依 {n} 人的作答自動比對，僅供參考。'**
+  String itemAnalysisBasis(int n);
+
+  /// No description provided for @itemAnalysisTooFewItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'另有 {n} 題作答人數不足。'**
+  String itemAnalysisTooFewItems(int n);
+
+  /// No description provided for @itemAnalysisFilterAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部 {n} 題'**
+  String itemAnalysisFilterAll(int n);
+
+  /// No description provided for @itemAnalysisFilterFlagged.
+  ///
+  /// In zh, this message translates to:
+  /// **'只看要檢查的 {n} 題'**
+  String itemAnalysisFilterFlagged(int n);
+
+  /// No description provided for @itemCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對率 {rate}（{total} 人中 {correct} 人答對）'**
+  String itemCorrectRate(String rate, int total, int correct);
+
+  /// No description provided for @itemFlagMiskey.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案可能設錯了'**
+  String get itemFlagMiskey;
+
+  /// No description provided for @itemFlagMiskeyWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'整體表現好的同學，反而比較多選另一個選項。請核對答案。'**
+  String get itemFlagMiskeyWhy;
+
+  /// No description provided for @itemFlagNegative.
+  ///
+  /// In zh, this message translates to:
+  /// **'表現好的同學反而比較常答錯'**
+  String get itemFlagNegative;
+
+  /// No description provided for @itemFlagNegativeWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他題答得好的同學，這題的答對比例比答得差的同學還低。可能題意讓人誤會，或答案有問題。'**
+  String get itemFlagNegativeWhy;
+
+  /// No description provided for @itemFlagTooHard.
+  ///
+  /// In zh, this message translates to:
+  /// **'太難：答對的人不到三成'**
+  String get itemFlagTooHard;
+
+  /// No description provided for @itemFlagTooHardWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能還沒教熟，或敘述不清楚，建議課堂上再講一次。'**
+  String get itemFlagTooHardWhy;
+
+  /// No description provided for @itemFlagLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'分不出誰會、誰不會'**
+  String get itemFlagLow;
+
+  /// No description provided for @itemFlagLowWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他題答得好和答得差的同學，這題答對的比例差不多。'**
+  String get itemFlagLowWhy;
+
+  /// No description provided for @itemFlagUnused.
+  ///
+  /// In zh, this message translates to:
+  /// **'有錯誤選項幾乎沒人選'**
+  String get itemFlagUnused;
+
+  /// No description provided for @itemFlagUnusedWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'選它的人不到 5%，等於少了一個選項。可以換成更容易混淆的內容。'**
+  String get itemFlagUnusedWhy;
+
+  /// No description provided for @itemFlagTooEasy.
+  ///
+  /// In zh, this message translates to:
+  /// **'太簡單：超過九成答對'**
+  String get itemFlagTooEasy;
+
+  /// No description provided for @itemFlagTooEasyWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'如果是想確認基本觀念可以保留；想看出理解程度就加深一點。'**
+  String get itemFlagTooEasyWhy;
+
+  /// No description provided for @itemNoProblem.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有發現問題'**
+  String get itemNoProblem;
+
+  /// No description provided for @itemInsufficient.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答人數不足：至少需要 {min} 人，這題只有 {n} 人，所以不判斷好壞。'**
+  String itemInsufficient(int min, int n);
+
+  /// No description provided for @itemNotScored.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題沒有設定正確答案，所以不判斷對錯與好壞。'**
+  String get itemNotScored;
+
+  /// No description provided for @itemDistributionHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答人數少於 {min} 人（目前 {n} 人），不顯示作答分布。'**
+  String itemDistributionHidden(int min, int n);
+
+  /// No description provided for @itemNoCompareRespondents.
+  ///
+  /// In zh, this message translates to:
+  /// **'還不能比較高分組和低分組：至少需要 {min} 人作答，目前 {n} 人。'**
+  String itemNoCompareRespondents(int min, int n);
+
+  /// No description provided for @itemNoCompareItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法比較高分組和低分組：要靠其他題的成績分組，每人至少要有 {min} 題有正確答案的題目。'**
+  String itemNoCompareItems(int min);
+
+  /// No description provided for @itemNoCompareSpread.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法比較高分組和低分組：大家在其他題的成績完全一樣，分不出高低。'**
+  String get itemNoCompareSpread;
+
+  /// No description provided for @itemShowDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'看詳細作答情形'**
+  String get itemShowDetail;
+
+  /// No description provided for @itemHideDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起詳細作答情形'**
+  String get itemHideDetail;
+
+  /// No description provided for @itemGroupsExplained.
+  ///
+  /// In zh, this message translates to:
+  /// **'高分組、低分組：依其他題的答對比例排序，最高和最低的各 {n} 人。'**
+  String itemGroupsExplained(int n);
+
+  /// No description provided for @itemGroupsUpperHigher.
+  ///
+  /// In zh, this message translates to:
+  /// **'高分組的答對率比低分組高 {points} 個百分點。'**
+  String itemGroupsUpperHigher(int points);
+
+  /// No description provided for @itemGroupsUpperLower.
+  ///
+  /// In zh, this message translates to:
+  /// **'高分組的答對率比低分組低 {points} 個百分點。'**
+  String itemGroupsUpperLower(int points);
+
+  /// No description provided for @itemGroupsSame.
+  ///
+  /// In zh, this message translates to:
+  /// **'高分組和低分組的答對率一樣。'**
+  String get itemGroupsSame;
+
+  /// No description provided for @itemMultiShares.
+  ///
+  /// In zh, this message translates to:
+  /// **'複選題可以選多個，各選項比例加起來會超過 100%。'**
+  String get itemMultiShares;
+
+  /// No description provided for @itemOptionNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項 {n}'**
+  String itemOptionNumber(int n);
+
+  /// No description provided for @itemCorrectOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案'**
+  String get itemCorrectOption;
+
+  /// No description provided for @itemOptionShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班 {rate} 選這個（{n} 人）'**
+  String itemOptionShare(String rate, int n);
+
+  /// No description provided for @itemOptionGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'高分組 {upper}、低分組 {lower}'**
+  String itemOptionGroups(String upper, String lower);
+
+  /// No description provided for @itemOptionMiskey.
+  ///
+  /// In zh, this message translates to:
+  /// **'高分組選它的比正確答案還多'**
+  String get itemOptionMiskey;
+
+  /// No description provided for @itemOptionAttractsStrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個錯誤選項，高分組比低分組更常選'**
+  String get itemOptionAttractsStrong;
+
+  /// No description provided for @itemOptionUnused.
+  ///
+  /// In zh, this message translates to:
+  /// **'幾乎沒人選'**
+  String get itemOptionUnused;
+
+  /// No description provided for @itemBlank.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有作答：{n} 人'**
+  String itemBlank(int n);
+
+  /// No description provided for @itemOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'選「其他」：{n} 人'**
+  String itemOther(int n);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

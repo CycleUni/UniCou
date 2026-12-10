@@ -7005,4 +7005,185 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get courseCopyGo => 'Open the new course';
+
+  @override
+  String get itemAnalysisTitle => 'Question check-up';
+
+  @override
+  String get itemAnalysisStillOpen => 'This activity is still open. End it to see the question check-up.';
+
+  @override
+  String get itemAnalysisSettling => 'The results are being finalized. Reload in a moment.';
+
+  @override
+  String get itemAnalysisNotClosed => 'There is no finished round yet. Results appear here after the activity has been opened and ended.';
+
+  @override
+  String get itemAnalysisNoItems => 'This activity has no questions.';
+
+  @override
+  String itemAnalysisToCheck(int n, int total) {
+    return 'Questions to check: $n of $total';
+  }
+
+  @override
+  String get itemAnalysisAllFine => 'No questions need checking';
+
+  @override
+  String get itemAnalysisCannotJudge => 'No question can be judged yet';
+
+  @override
+  String itemAnalysisBasis(int n) {
+    return 'Checked automatically from the answers of $n respondents. Use your own judgement.';
+  }
+
+  @override
+  String itemAnalysisTooFewItems(int n) {
+    return 'Questions with too few answers: $n.';
+  }
+
+  @override
+  String itemAnalysisFilterAll(int n) {
+    return 'All ($n)';
+  }
+
+  @override
+  String itemAnalysisFilterFlagged(int n) {
+    return 'To check ($n)';
+  }
+
+  @override
+  String itemCorrectRate(String rate, int total, int correct) {
+    return '$rate correct ($correct of $total)';
+  }
+
+  @override
+  String get itemFlagMiskey => 'The answer key may be wrong';
+
+  @override
+  String get itemFlagMiskeyWhy => 'Students who did well overall mostly chose a different option. Check the key.';
+
+  @override
+  String get itemFlagNegative => 'Stronger students got it wrong more often';
+
+  @override
+  String get itemFlagNegativeWhy =>
+      'Those who did well on the other questions did worse here than those who did poorly. The wording may mislead, or the key may be off.';
+
+  @override
+  String get itemFlagTooHard => 'Too hard: under 30% got it right';
+
+  @override
+  String get itemFlagTooHardWhy => 'The topic may need another pass in class, or the wording is unclear.';
+
+  @override
+  String get itemFlagLow => 'Does not tell who understands';
+
+  @override
+  String get itemFlagLowWhy => 'Students who did well and poorly on the other questions answered this one about equally well.';
+
+  @override
+  String get itemFlagUnused => 'A wrong option is almost never chosen';
+
+  @override
+  String get itemFlagUnusedWhy => 'Under 5% picked it, so it does nothing. Replace it with a more tempting wrong answer.';
+
+  @override
+  String get itemFlagTooEasy => 'Too easy: over 90% got it right';
+
+  @override
+  String get itemFlagTooEasyWhy => 'Fine for confirming a basic idea; make it harder if you want to see who really understands.';
+
+  @override
+  String get itemNoProblem => 'No problems found';
+
+  @override
+  String itemInsufficient(int min, int n) {
+    return 'Too few answers to judge: $min are needed and this question has $n.';
+  }
+
+  @override
+  String get itemNotScored => 'This question has no correct answer set, so it is not judged.';
+
+  @override
+  String itemDistributionHidden(int min, int n) {
+    return 'The answer breakdown is hidden below $min respondents (now $n).';
+  }
+
+  @override
+  String itemNoCompareRespondents(int min, int n) {
+    return 'Strong and weak students cannot be compared yet: $min respondents are needed, there are $n.';
+  }
+
+  @override
+  String itemNoCompareItems(int min) {
+    return 'Strong and weak students cannot be compared: grouping uses the other questions, so each person needs at least $min questions with a correct answer.';
+  }
+
+  @override
+  String get itemNoCompareSpread => 'Strong and weak students cannot be compared: everyone scored the same on the other questions.';
+
+  @override
+  String get itemShowDetail => 'Show how they answered';
+
+  @override
+  String get itemHideDetail => 'Hide how they answered';
+
+  @override
+  String itemGroupsExplained(int n) {
+    return 'Strong and weak groups: the $n who did best and the $n who did worst on the other questions.';
+  }
+
+  @override
+  String itemGroupsUpperHigher(int points) {
+    return 'The strong group was $points percentage points more often correct than the weak group.';
+  }
+
+  @override
+  String itemGroupsUpperLower(int points) {
+    return 'The strong group was $points percentage points less often correct than the weak group.';
+  }
+
+  @override
+  String get itemGroupsSame => 'The strong and weak groups were equally often correct.';
+
+  @override
+  String get itemMultiShares => 'Several options can be chosen, so the shares can add up to more than 100%.';
+
+  @override
+  String itemOptionNumber(int n) {
+    return 'Option $n';
+  }
+
+  @override
+  String get itemCorrectOption => 'Correct answer';
+
+  @override
+  String itemOptionShare(String rate, int n) {
+    return 'Chosen by $rate ($n)';
+  }
+
+  @override
+  String itemOptionGroups(String upper, String lower) {
+    return 'Strong group $upper, weak group $lower';
+  }
+
+  @override
+  String get itemOptionMiskey => 'The strong group chose this over the correct answer';
+
+  @override
+  String get itemOptionAttractsStrong => 'This wrong option draws the strong group more than the weak group';
+
+  @override
+  String get itemOptionUnused => 'Almost nobody chose this';
+
+  @override
+  String itemBlank(int n) {
+    return 'Left blank: $n';
+  }
+
+  @override
+  String itemOther(int n) {
+    return 'Chose “Other”: $n';
+  }
 }

@@ -85,6 +85,7 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
           ? const ULoading()
           : _StatsBody(
               stats: s,
+              onAnalysis: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/item-analysis'),
               onStudent: (u) => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/grading?user=$u'),
             ),
     );
@@ -118,8 +119,9 @@ class _Tile extends StatelessWidget {
 }
 
 class _StatsBody extends StatelessWidget {
-  const _StatsBody({required this.stats, required this.onStudent});
+  const _StatsBody({required this.stats, required this.onStudent, required this.onAnalysis});
   final ExamStats stats;
+  final VoidCallback onAnalysis;
   final ValueChanged<String> onStudent;
 
   @override
@@ -196,6 +198,16 @@ class _StatsBody extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             Text(l10n.examByItem, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton.secondary(
+                key: const ValueKey('exam-item-analysis'),
+                onPressed: onAnalysis,
+                icon: AppIcons.searchCheck,
+                label: Text(l10n.itemAnalysisTitle),
+              ),
+            ),
             for (var i = 0; i < s.items.length; i++)
               URow(
                 key: ValueKey('exam-stat-item-$i'),

@@ -53,6 +53,7 @@ import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
+import '../../features/stats/item_analysis_page.dart';
 import '../../features/stats/stats_tab.dart';
 import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -229,6 +230,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                             ),
+                                          ),
+                                          // 題目健檢 (SDD §22.35, staff).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'item-analysis',
+                                            builder: (_, state) => ItemAnalysisPage(activityId: state.pathParameters['aid']!),
                                           ),
                                           GoRoute(
                                             parentNavigatorKey: rootNavigatorKey,

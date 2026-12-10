@@ -3647,5 +3647,203 @@
       }
     }
   },
-  "courseCopyGo": "前往新課程"
+  "courseCopyGo": "前往新課程",
+  "itemAnalysisTitle": "題目健檢",
+  "itemAnalysisStillOpen": "這個活動還在作答中。結束作答後才能看題目健檢。",
+  "itemAnalysisSettling": "正在整理作答結果，請稍後再重新整理。",
+  "itemAnalysisNotClosed": "這個活動目前沒有已結束的作答。開放作答並結束後，這裡就會有結果。",
+  "itemAnalysisNoItems": "這個活動沒有題目。",
+  "itemAnalysisToCheck": "{total} 題中有 {n} 題建議檢查",
+  "@itemAnalysisToCheck": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "itemAnalysisAllFine": "沒有發現需要檢查的題目",
+  "itemAnalysisCannotJudge": "目前沒有可以判斷好壞的題目",
+  "itemAnalysisBasis": "依 {n} 人的作答自動比對，僅供參考。",
+  "@itemAnalysisBasis": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemAnalysisTooFewItems": "另有 {n} 題作答人數不足。",
+  "@itemAnalysisTooFewItems": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemAnalysisFilterAll": "全部 {n} 題",
+  "@itemAnalysisFilterAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemAnalysisFilterFlagged": "只看要檢查的 {n} 題",
+  "@itemAnalysisFilterFlagged": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemCorrectRate": "答對率 {rate}（{total} 人中 {correct} 人答對）",
+  "@itemCorrectRate": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      },
+      "correct": {
+        "type": "int"
+      }
+    }
+  },
+  "itemFlagMiskey": "正確答案可能設錯了",
+  "itemFlagMiskeyWhy": "整體表現好的同學，反而比較多選另一個選項。請核對答案。",
+  "itemFlagNegative": "表現好的同學反而比較常答錯",
+  "itemFlagNegativeWhy": "其他題答得好的同學，這題的答對比例比答得差的同學還低。可能題意讓人誤會，或答案有問題。",
+  "itemFlagTooHard": "太難：答對的人不到三成",
+  "itemFlagTooHardWhy": "可能還沒教熟，或敘述不清楚，建議課堂上再講一次。",
+  "itemFlagLow": "分不出誰會、誰不會",
+  "itemFlagLowWhy": "其他題答得好和答得差的同學，這題答對的比例差不多。",
+  "itemFlagUnused": "有錯誤選項幾乎沒人選",
+  "itemFlagUnusedWhy": "選它的人不到 5%，等於少了一個選項。可以換成更容易混淆的內容。",
+  "itemFlagTooEasy": "太簡單：超過九成答對",
+  "itemFlagTooEasyWhy": "如果是想確認基本觀念可以保留；想看出理解程度就加深一點。",
+  "itemNoProblem": "沒有發現問題",
+  "itemInsufficient": "作答人數不足：至少需要 {min} 人，這題只有 {n} 人，所以不判斷好壞。",
+  "@itemInsufficient": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemNotScored": "這題沒有設定正確答案，所以不判斷對錯與好壞。",
+  "itemDistributionHidden": "作答人數少於 {min} 人（目前 {n} 人），不顯示作答分布。",
+  "@itemDistributionHidden": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemNoCompareRespondents": "還不能比較高分組和低分組：至少需要 {min} 人作答，目前 {n} 人。",
+  "@itemNoCompareRespondents": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemNoCompareItems": "無法比較高分組和低分組：要靠其他題的成績分組，每人至少要有 {min} 題有正確答案的題目。",
+  "@itemNoCompareItems": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
+  "itemNoCompareSpread": "無法比較高分組和低分組：大家在其他題的成績完全一樣，分不出高低。",
+  "itemShowDetail": "看詳細作答情形",
+  "itemHideDetail": "收起詳細作答情形",
+  "itemGroupsExplained": "高分組、低分組：依其他題的答對比例排序，最高和最低的各 {n} 人。",
+  "@itemGroupsExplained": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemGroupsUpperHigher": "高分組的答對率比低分組高 {points} 個百分點。",
+  "@itemGroupsUpperHigher": {
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "itemGroupsUpperLower": "高分組的答對率比低分組低 {points} 個百分點。",
+  "@itemGroupsUpperLower": {
+    "placeholders": {
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "itemGroupsSame": "高分組和低分組的答對率一樣。",
+  "itemMultiShares": "複選題可以選多個，各選項比例加起來會超過 100%。",
+  "itemOptionNumber": "選項 {n}",
+  "@itemOptionNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemCorrectOption": "正確答案",
+  "itemOptionShare": "全班 {rate} 選這個（{n} 人）",
+  "@itemOptionShare": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemOptionGroups": "高分組 {upper}、低分組 {lower}",
+  "@itemOptionGroups": {
+    "placeholders": {
+      "upper": {
+        "type": "String"
+      },
+      "lower": {
+        "type": "String"
+      }
+    }
+  },
+  "itemOptionMiskey": "高分組選它的比正確答案還多",
+  "itemOptionAttractsStrong": "這個錯誤選項，高分組比低分組更常選",
+  "itemOptionUnused": "幾乎沒人選",
+  "itemBlank": "沒有作答：{n} 人",
+  "@itemBlank": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "itemOther": "選「其他」：{n} 人",
+  "@itemOther": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

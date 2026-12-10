@@ -1,0 +1,199 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/network/api_client.dart';
+import '../../core/network/providers.dart';
+
+/// `GET /activities/{aid}/item-analysis` (SDD §22.35): how well each question of the settled run worked.
+class ItemAnalysis {
+  const ItemAnalysis({
+    required this.respondentCount,
+    required this.items,
+    this.minRespondents = 10,
+    this.minForDiscrimination = 20,
+    this.minItems = 4,
+  });
+
+  factory ItemAnalysis.fromJson(Map<String, dynamic> j) {
+    final t = Map<String, dynamic>.from(j['thresholds'] as Map? ?? const {});
+    final items = _list(j['items']);
+    return ItemAnalysis(
+      respondentCount: _int(j['respondent_count']),
+      minRespondents: _int(t['min_respondents'], 10),
+      minForDiscrimination: _int(t['min_respondents_discrimination'], 20),
+      minItems: _int(t['min_items_discrimination'], 4),
+      items: [for (var i = 0; i < items.length; i++) AnalysedItem.fromJson(items[i], i + 1)],
+    );
+  }
+
+  final int respondentCount;
+  final int minRespondents;
+  final int minForDiscrimination;
+  final int minItems;
+
+  /// In the activity's question order.
+  final List<AnalysedItem> items;
+
+  /// Questions with something to check first (most serious first), then the rest in their own order.
+  List<AnalysedItem> get byPriority {
+    final flagged =
+        [
+          for (final i in items)
+            if (i.flags.isNotEmpty) i,
+        ]..sort((a, b) {
+          final s = a.flags.first.index.compareTo(b.flags.first.index);
+          return s != 0 ? s : a.number.compareTo(b.number);
+        });
+    return [
+      ...flagged,
+      for (final i in items)
+        if (i.flags.isEmpty) i,
+    ];
+  }
+}
+
+/// Question flags, most serious first. Unknown ones (a newer server) are ignored.
+enum ItemFlag {
+  possibleMiskey('possible_miskey'),
+  negativeDiscrimination('negative_discrimination'),
+  tooHard('too_hard'),
+  lowDiscrimination('low_discrimination'),
+  unusedDistractor('unused_distractor'),
+  tooEasy('too_easy');
+
+  const ItemFlag(this.wire);
+  final String wire;
+}
+
+enum OptionFlag {
+  possibleMiskey('possible_miskey'),
+  attractsStrong('attracts_strong'),
+  unusedDistractor('unused_distractor');
+
+  const OptionFlag(this.wire);
+  final String wire;
+}
+
+enum ItemStatus { ok, insufficientData, notScored }
+
+class AnalysedItem {
+  const AnalysedItem({
+    required this.itemId,
+    required this.number,
+    required this.type,
+    required this.prompt,
+    required this.status,
+    this.respondentCount = 0,
+    this.blankCount,
+    this.otherCount,
+    this.correctCount,
+    this.correctRate,
+    this.discrimination,
+    this.discriminationUnavailable,
+    this.groupSize,
+    this.options = const [],
+    this.flags = const [],
+  });
+
+  factory AnalysedItem.fromJson(Map<String, dynamic> j, int number) {
+    final wire = [for (final f in j['flags'] as List<dynamic>? ?? const []) '$f'];
+    return AnalysedItem(
+      itemId: j['item_id'] as String,
+      number: number,
+      type: j['type'] as String? ?? 'single',
+      prompt: j['prompt'] as String? ?? '',
+      status: switch (j['status']) {
+        'insufficient_data' => ItemStatus.insufficientData,
+        'not_scored' => ItemStatus.notScored,
+        _ => ItemStatus.ok,
+      },
+      respondentCount: _int(j['respondent_count']),
+      blankCount: (j['blank_count'] as num?)?.toInt(),
+      otherCount: (j['other_count'] as num?)?.toInt(),
+      correctCount: (j['correct_count'] as num?)?.toInt(),
+      correctRate: (j['correct_rate'] as num?)?.toDouble(),
+      discrimination: (j['discrimination'] as num?)?.toDouble(),
+      discriminationUnavailable: j['discrimination_unavailable'] as String?,
+      groupSize: (j['group_size'] as num?)?.toInt(),
+      options: [for (final o in _list(j['options'])) AnalysedOption.fromJson(o)],
+      flags: [
+        for (final f in ItemFlag.values)
+          if (wire.contains(f.wire)) f,
+      ],
+    );
+  }
+
+  final String itemId;
+
+  /// 1-based position in the activity.
+  final int number;
+  final String type;
+  final String prompt;
+  final ItemStatus status;
+  final int respondentCount;
+  final int? blankCount;
+  final int? otherCount;
+  final int? correctCount;
+  final double? correctRate;
+
+  /// Share correct in the upper group minus that in the lower group.
+  final double? discrimination;
+
+  /// `too_few_respondents` | `too_few_items` | `no_spread`.
+  final String? discriminationUnavailable;
+  final int? groupSize;
+  final List<AnalysedOption> options;
+
+  /// Most serious first.
+  final List<ItemFlag> flags;
+}
+
+class AnalysedOption {
+  const AnalysedOption({
+    required this.optionId,
+    required this.label,
+    this.isCorrect = false,
+    this.count,
+    this.share,
+    this.upperShare,
+    this.lowerShare,
+    this.flags = const [],
+  });
+
+  factory AnalysedOption.fromJson(Map<String, dynamic> j) {
+    final wire = [for (final f in j['flags'] as List<dynamic>? ?? const []) '$f'];
+    return AnalysedOption(
+      optionId: j['option_id'] as String,
+      label: j['label'] as String? ?? '',
+      isCorrect: j['is_correct'] == true,
+      count: (j['count'] as num?)?.toInt(),
+      share: (j['share'] as num?)?.toDouble(),
+      upperShare: (j['upper_share'] as num?)?.toDouble(),
+      lowerShare: (j['lower_share'] as num?)?.toDouble(),
+      flags: [
+        for (final f in OptionFlag.values)
+          if (wire.contains(f.wire)) f,
+      ],
+    );
+  }
+
+  final String optionId;
+  final String label;
+  final bool isCorrect;
+  final int? count;
+  final double? share;
+  final double? upperShare;
+  final double? lowerShare;
+  final List<OptionFlag> flags;
+}
+
+int _int(Object? v, [int fallback = 0]) => (v as num?)?.toInt() ?? fallback;
+
+List<Map<String, dynamic>> _list(Object? v) => [for (final e in v as List<dynamic>? ?? const []) Map<String, dynamic>.from(e as Map)];
+
+final itemAnalysisProvider = FutureProvider.autoDispose.family<ItemAnalysis, String>((ref, aid) {
+  final api = ref.watch(apiClientProvider);
+  return apiCall(() async {
+    final res = await api.dio.get<Map<String, dynamic>>('/activities/$aid/item-analysis');
+    return ItemAnalysis.fromJson(res.data!);
+  });
+}, retry: noRetry);

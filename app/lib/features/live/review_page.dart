@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -68,6 +69,10 @@ class _ActivityReviewPageState extends ConsumerState<ActivityReviewPage> {
           ? const ULoading()
           : _ReviewBody(
               review: r,
+              // 題目健檢 reads the current run once it has ended.
+              onAnalysis: r.runNo == r.currentRunNo && r.activity.status == 'closed' && r.activity.items.isNotEmpty
+                  ? () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/item-analysis')
+                  : null,
               onRun: (n) {
                 setState(() => _runNo = n);
                 _load();
@@ -78,8 +83,9 @@ class _ActivityReviewPageState extends ConsumerState<ActivityReviewPage> {
 }
 
 class _ReviewBody extends StatelessWidget {
-  const _ReviewBody({required this.review, required this.onRun});
+  const _ReviewBody({required this.review, required this.onRun, this.onAnalysis});
   final ActivityReview review;
+  final VoidCallback? onAnalysis;
   final ValueChanged<int> onRun;
 
   @override
@@ -126,6 +132,18 @@ class _ReviewBody extends StatelessWidget {
               key: const ValueKey('review-respondents'),
               style: theme.textTheme.titleLarge,
             ),
+            if (onAnalysis != null) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: UButton.secondary(
+                  key: const ValueKey('review-item-analysis'),
+                  onPressed: onAnalysis,
+                  icon: AppIcons.searchCheck,
+                  label: Text(l10n.itemAnalysisTitle),
+                ),
+              ),
+            ],
             if (r.keyedItemCount > 0) ...[
               const SizedBox(height: 24),
               Text(l10n.reviewScoreDistribution, style: theme.textTheme.titleMedium),
