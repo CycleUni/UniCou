@@ -3722,7 +3722,7 @@ App：
 
 #### 22.43.1 加退選對帳與試聽生（P1-17，migration 0120）
 
-- **試聽生**：`course_members.auditing`。可作答、簽到、交作業，但不進任何計分統計：成績總表與資料夾統計、平時成績（含其給出的互評）、考卷統計、題目健檢、匯出、學習預警、點名彙總、活動回顧、作業待批人數。本人的 `GET .../grades/me` 回 `auditing: true`、`total: null`。刻意不過濾的是課堂操作：點名名單、抽籤、分組、考試時段、監考畫面、批改佇列、上課中的即時人數。判斷條件集中在 `services/roster/counted.ts`。
+- **試聽生**：`course_members.auditing`。可作答、簽到、交作業，但不進任何計分統計：成績總表與資料夾統計、平時成績（含其給出的互評）、考卷統計、題目健檢、匯出、學習預警、點名彙總、活動回顧、作業待批人數。本人的 `GET /courses/{cid}/me/grade` 回 `auditing: true`、`total: null`。刻意不過濾的是課堂操作：點名名單、抽籤、分組、考試時段、監考畫面、批改佇列、上課中的即時人數。判斷條件集中在 `services/roster/counted.ts`。
 - **標記**：`POST /courses/{cid}/members {…, auditing?}`、`PATCH /courses/{cid}/members/{uid} {auditing}`。名單匯入或校務同步列到的試聽生改為正式學生（匯入回應 `promoted`）；校務同步不會移除試聽生。
 - **差異報告**：每次匯入與校務同步有差異時寫入 `roster_diffs`。`GET /courses/{cid}/roster-diffs`（最近 30 筆）每筆含 `source`（`import`／`sync`）、`applied`、`added`、`removed`、`missing`。匯入只新增，不在檔案中的現有學生列在 `missing`（預覽回應也有），由教師決定是否移除。
 - **凍結**：`GET|POST|DELETE /courses/{cid}/roster-freeze`（讀取限教職員，凍結與解除限授課教師）。`roster_freezes` 記錄時間、操作者、當時的人數與學號清單；解除只填 `unfrozen_at`／`unfrozen_by`，不刪紀錄，兩者都寫稽核事件。凍結期間「誰計分」不能改：新增、移除正式學生、切換試聽、匯入新學生回 409 `roster.errFrozen`；用加課碼加入者成為試聽生；校務同步只寫 `applied: false` 的差異報告。

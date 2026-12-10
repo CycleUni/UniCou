@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -137,7 +140,14 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
   Future<void> _download() => _guard(() async {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
-    final bytes = await _repo.fill(widget.courseId, _file!.bytes, _mapping!, _report!.digest);
+    final Uint8List bytes;
+    try {
+      bytes = await _repo.fill(widget.courseId, _file!.bytes, _mapping!, _report!.digest);
+    } on AppError catch (e) {
+      // The report on screen no longer matches the grades: it has to be run again before anything downloads.
+      if (e.code == 'grades.errReportStale' && mounted) setState(() => _report = null);
+      rethrow;
+    }
     await ref.read(fileSaverProvider)(_file!.name, bytes, xlsxMime);
     if (mounted) toast.show(l10n.exportDownloaded);
   });

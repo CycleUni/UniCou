@@ -14,6 +14,7 @@ void main() {
   testWidgets('pick a file, map the columns, read the report, then download', (tester) async {
     Map<String, dynamic>? preflight;
     Map<String, dynamic>? fill;
+    var stale = false;
     final file = [0x50, 0x4b, 0x03, 0x04];
     final api = await signedInApi({
       ...courseRoutes(),
@@ -58,7 +59,7 @@ void main() {
       },
       'POST /courses/c1/gradebook/fill': (o) async {
         fill = bodyOf(o);
-        return FakeResponse(200, null, const {}, file);
+        return stale ? FakeResponse.error(409, 'grades.errReportStale') : FakeResponse(200, null, const {}, file);
       },
     });
     await bootApp(
@@ -94,5 +95,13 @@ void main() {
     expect(fill?['digest'], 'a' * 64);
     expect(api.saved.single.name, '計分簿.xlsx');
     expect(api.saved.single.bytes, file);
+
+    // Grades changed since the report: say so, and require a new report before another download.
+    stale = true;
+    await tester.tap(find.byKey(const ValueKey('gb-download')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('請重新產生預檢報告'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gb-download')), findsNothing);
+    expect(api.saved, hasLength(1));
   });
 }
