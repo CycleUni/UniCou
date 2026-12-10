@@ -103,8 +103,11 @@ class FriendsBar extends ConsumerWidget {
     );
     // Compact: the week below is what the page is for. Room above the avatars so the selected ring (and a request
     // count on the 好友 button, which sits above it) clears the header's rule.
+    // The label under each avatar grows with the text size, so the bar does too (a fixed 72 overflowed at 2x).
+    final labelSize = Theme.of(context).textTheme.labelSmall?.fontSize ?? 11;
+    final extra = MediaQuery.textScalerOf(context).scale(labelSize) - labelSize;
     return SizedBox(
-      height: 72,
+      height: 72 + extra,
       child: ListView(
         key: const ValueKey('friends-bar'),
         scrollDirection: Axis.horizontal,

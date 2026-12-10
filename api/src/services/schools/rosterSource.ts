@@ -11,6 +11,7 @@
 import { and, eq, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import { createDb, schoolRosterSources, schoolRosterSyncs } from '../../db';
 import type { Env } from '../../env';
+import { readCappedText } from '../../lib/body';
 import { openSecret, requireSecret, sealSecret } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { fetchWithTimeout } from '../../lib/http';
@@ -24,6 +25,8 @@ const TOKEN_INFO = 'unicou/v1/roster-source-token';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RUN_BUDGET_MS = 20_000;
 const FETCH_TIMEOUT_MS = 15_000;
+/** A page is at most 20000 rows (rosterSourcePage); a hostile or broken endpoint must not make the Worker buffer more. */
+export const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 
 type Row = typeof schoolRosterSources.$inferSelect;
 
@@ -101,7 +104,7 @@ async function fetchPage(env: Env, source: Row): Promise<{ rows: Parameters<type
   try {
     const res = await fetchWithTimeout(url, { headers }, FETCH_TIMEOUT_MS);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    body = await res.json();
+    body = JSON.parse(await readCappedText(res, MAX_PAGE_BYTES));
   } catch (e) {
     throw new AppError('admin.errRosterSourceFailed', { cause: e });
   }

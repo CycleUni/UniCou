@@ -118,6 +118,32 @@ describe('POST /auth/login (C-AUTH-01)', () => {
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get('Retry-After')).not.toBeNull();
   });
+
+  it('the failure lock is per e-mail: one locked account does not block another account from the same IP (no per-IP failure cap; Turnstile is the spray defence)', async () => {
+    passTurnstile();
+    const victim = await userWithPassword();
+    const other = await userWithPassword();
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
+    const ip = { 'CF-Connecting-IP': '203.0.113.77' };
+    for (let i = 0; i < 5; i++)
+      await call('POST', '/auth/login', {
+        body: { email: victim.email, password: 'nope', client: 'web', turnstile_token: 't' },
+        headers: ip,
+        env: e,
+      });
+    expect((await login(victim.email, 'web', {}, { env: e, headers: ip })).status).toBe(429);
+    expect((await login(other.email, 'web', {}, { env: e, headers: ip })).status).toBe(200);
+    // Spraying one wrong password over many accounts from one IP never trips a lock of its own.
+    for (let i = 0; i < 8; i++) {
+      const target = await userWithPassword();
+      const r = await call('POST', '/auth/login', {
+        body: { email: target.email, password: 'spray-1', client: 'web', turnstile_token: 't' },
+        headers: ip,
+        env: e,
+      });
+      expect(r.status).toBe(401);
+    }
+  });
 });
 
 describe('logout / logout-all / password change', () => {

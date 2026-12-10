@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { FEEDBACK_CHOICES } from '../durable-objects/live/units/feedback';
 
-export const feedbackSwitchBody = z.object({ open: z.boolean('feedback.validation.open') }).strict();
+export const feedbackSwitchBody = z.strictObject({ open: z.boolean('feedback.validation.open') });
 
 /** `null` withdraws the student's current choice. */
-export const feedbackVoteBody = z.object({ choice: z.enum(FEEDBACK_CHOICES, 'feedback.validation.choice').nullable() }).strict();
+export const feedbackVoteBody = z.strictObject({ choice: z.enum(FEEDBACK_CHOICES, 'feedback.validation.choice').nullable() });

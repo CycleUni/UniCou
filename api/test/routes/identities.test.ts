@@ -163,6 +163,19 @@ describe('/me/identities', () => {
     );
   });
 
+  it('school-SSO stand-in: wrong passwords for one target e-mail lock after 5 failures, across different signed-in users', async () => {
+    const target = await createUser();
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
+    const guess = async (headers: Record<string, string>) =>
+      call('POST', '/me/identities/sso', { headers, body: { email: target.email, password: 'wrong-guess-1' }, env: e });
+    const a = await bearer(await createUser());
+    const b = await bearer(await createUser());
+    for (let i = 0; i < 5; i++) expect(await errCode(await guess(i % 2 === 0 ? a : b))).toBe('auth.errInvalidCredentials');
+    const blocked = await guess(a);
+    expect(blocked.status).toBe(429);
+    expect((await guess(b)).status).toBe(429);
+  });
+
   it('school-SSO stand-in: proving another password account offers the merge; shared courses refuse it', async () => {
     const teacher = await createUser({ role: 'teacher' });
     const cid = await createCourse(teacher);

@@ -68,6 +68,18 @@ void main() {
     expect(currentPath(c), '/courses/join');
   });
 
+  testWidgets('empty list: create and join are two large buttons; with courses the head has the "+" menu instead', (tester) async {
+    final teacher = await signedInApi(courseRoutes());
+    final c = await bootApp(tester, teacher, location: '/courses');
+    expect(find.byKey(const ValueKey('empty-create-course')), findsOneWidget);
+    expect(find.byKey(const ValueKey('empty-join-course')), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('empty-join-course'))).height, greaterThanOrEqualTo(48));
+    expect(find.byKey(const ValueKey('course-add')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('empty-join-course')));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/courses/join');
+  });
+
   testWidgets('empty teacher: no create action next to "create the first course"', (tester) async {
     await bootApp(tester, await signedInApi(courseRoutes()), location: '/courses');
     expect(find.text('建立第一門課'), findsOneWidget);

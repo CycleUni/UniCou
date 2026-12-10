@@ -132,4 +132,29 @@ void main() {
   test('decodeCsv strips the UTF-8 BOM', () {
     expect(decodeCsv(Uint8List.fromList([0xEF, 0xBB, 0xBF, 0x61])), 'a');
   });
+
+  for (final size in [const Size(1280, 900), const Size(390, 844)]) {
+    testWidgets('toolbar at ${size.width.toInt()} px: add is listed, import and seat order sit in "more"; groups is a segment', (
+      tester,
+    ) async {
+      final api = await signedInApi(rosterRoutes([member(1)]));
+      await bootApp(tester, api, location: '/courses/c1/roster', size: size);
+      expect(find.byKey(const ValueKey('add-member')), findsOneWidget);
+      expect(find.byKey(const ValueKey('import-roster')), findsNothing);
+      expect(find.byKey(const ValueKey('reorder-seats')), findsNothing);
+      expect(find.byKey(const ValueKey('open-groups')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('roster-more')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('import-roster')), findsOneWidget);
+      expect(find.byKey(const ValueKey('reorder-seats')), findsOneWidget);
+      await tester.tapAt(const Offset(2, 2)); // dismiss the menu
+      await tester.pumpAndSettle();
+      // Groups: a view of the same page, no toolbar actions of the student list.
+      await tester.tap(find.descendant(of: find.byType(USegmented<String>), matching: find.text('分組')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('roster-groups')), findsOneWidget);
+      expect(find.byKey(const ValueKey('add-member')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 }

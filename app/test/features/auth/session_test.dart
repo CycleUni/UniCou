@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/network/api_client.dart';
@@ -229,6 +230,28 @@ void main() {
       expect(c.read(authStateProvider), isA<SignedOut>());
       expect(api.store.accessToken, isNull);
       expect(api.calls('POST', '/auth/logout'), hasLength(1));
+    });
+
+    test('logout, logout-all and account deletion wipe the local exam drafts', () async {
+      for (final how in ['logout', 'logoutAll', 'deleteAccount']) {
+        SharedPreferences.setMockInitialValues({'uc_exam_draft_a1': '{}', 'uc_exam_draft_a2': '{}', 'other': 'keep'});
+        final api = FakeApi({
+          'POST /auth/logout': (o) async => const FakeResponse(204),
+          'POST /auth/logout-all': (o) async => const FakeResponse(204),
+          'DELETE /me': (o) async => const FakeResponse(204),
+        });
+        await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+        final c = containerFor(api);
+        c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.student, displayName: 'S'));
+        final s = c.read(sessionProvider);
+        await switch (how) {
+          'logout' => s.logout(),
+          'logoutAll' => s.logoutAll(),
+          _ => s.deleteAccount(),
+        };
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getKeys(), {'other'}, reason: how);
+      }
     });
   });
 }

@@ -37,6 +37,8 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/roster');
+    await tester.tap(find.byKey(const ValueKey('roster-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reorder-seats')));
     await tester.pumpAndSettle();
     expect(find.text('拖曳或使用箭頭調整順序，座號會自動重新編排'), findsOneWidget);
@@ -74,6 +76,8 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(1280, 900));
+    await tester.tap(find.byKey(const ValueKey('roster-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reorder-seats')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('seat-down-u1')), findsNothing);
@@ -97,6 +101,8 @@ void main() {
       'POST /courses/c1/members/reorder': (o) async => FakeResponse.error(403, 'common.errForbidden'),
     });
     await bootApp(tester, api, location: '/courses/c1/roster');
+    await tester.tap(find.byKey(const ValueKey('roster-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reorder-seats')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('seat-down-u1')));

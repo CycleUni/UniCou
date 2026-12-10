@@ -15,6 +15,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -23,6 +24,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
+import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
@@ -70,6 +72,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
+        AttendanceShortcut(courseId: courseId),
         FeedbackStrip(courseId: courseId),
         QaStrip(courseId: courseId),
         if (activityId == null && playing.length > 1)
@@ -472,6 +475,36 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     if (mounted && _error == null) await _refreshAll();
   }
 
+  /// Ends answering. A question asks first and offers "undo" in the toast (the activity opens again, the
+  /// same way "replay" does); an exam keeps its own flow (T-EXAM-14: extensions, make-ups).
+  Future<void> _stop(Activity a) async {
+    if (a.isExam) {
+      await _act(() async => await stopExam(context, ref, _aid) ?? const <String, dynamic>{});
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(
+      context,
+      title: l10n.liveStopConfirmTitle,
+      message: l10n.liveStopConfirmMessage,
+      confirmLabel: l10n.liveStop,
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    final toast = UToaster.of(context);
+    await _act(() => _repo.close(_aid));
+    if (!mounted || _error != null) return;
+    toast.show(
+      l10n.liveStopDone,
+      actionLabel: l10n.liveStopUndo,
+      duration: const Duration(seconds: 8),
+      onAction: () => _act(() async {
+        final r = await _repo.open(_aid);
+        return {...r, 'status': r['phase']};
+      }),
+    );
+  }
+
   Future<void> _reset() async {
     final reset = await confirmResetActivity(context, ref, _aid);
     if (reset == null || !mounted) return;
@@ -483,38 +516,15 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final liveState = ref.watch(liveProvider(widget.courseId));
-    ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
-    final a = _activity;
-    if (a == null) {
-      return _loadError == null
-          ? const ULoading()
-          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
-    }
-    // M5-F05: a peer review has its own console (presenting groups, reviewers, ranking).
-    if (a.isPeer) return PeerConsole(courseId: widget.courseId, activity: a, onDone: widget.onDone);
-    final liveAct = liveState.activities[_aid];
-    final phase = liveAct?.phase ?? a.status;
-    final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
-    final item = a.item;
-    final open = phase == 'open';
-    final settling = settlingStatuses.contains(phase);
-    final anyChoice = a.items.any((i) => i.isChoice);
-    final quickChoice = a.isQuick && (item?.isChoice ?? false);
-    final timed = (liveAct?.endsAt ?? a.endsAt) != null;
-
-    final header = _Header(
-      activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
-      phase: phase,
-      offsetMs: liveState.offsetMs,
-      answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
-      roster: stats?.rosterCount,
-      group: a.isGroup,
-    );
-    final actions = Wrap(
+  Widget _actions(
+    AppLocalizations l10n,
+    Activity a, {
+    required String phase,
+    required bool open,
+    required bool timed,
+    required bool settling,
+  }) {
+    return Wrap(
       spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -523,11 +533,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           UButton.danger(
             key: const ValueKey('live-stop'),
             // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
-            onPressed: _busy
-                ? null
-                : () => _act(
-                    () async => a.isExam ? await stopExam(context, ref, _aid) ?? const <String, dynamic>{} : await _repo.close(_aid),
-                  ),
+            onPressed: _busy ? null : () => _stop(a),
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
@@ -570,12 +576,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             icon: AppIcons.download,
             label: Text(l10n.liveExport),
           ),
-          UButton.secondary(
-            key: const ValueKey('live-reset'),
-            onPressed: _busy ? null : _reset,
-            icon: AppIcons.rotateCcw,
-            label: Text(l10n.liveReset),
-          ),
         ],
         if (phase == 'closed' && widget.onDone != null)
           UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: AppIcons.check, label: Text(l10n.liveDone)),
@@ -614,8 +614,19 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       ],
     );
+  }
+
+  List<Widget> _toggles(
+    AppLocalizations l10n,
+    Activity a, {
+    required bool open,
+    required bool settling,
+    required bool anyChoice,
+    required bool quickChoice,
+    required ActivityItem? item,
+  }) {
     // The on/off settings in their own row, apart from the one-off actions above.
-    final toggles = <Widget>[
+    return <Widget>[
       // Exams: revealing also publishes scores and explanations (S-EXAM-02).
       if (anyChoice || a.isExam)
         UChip(
@@ -652,6 +663,42 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, showNames: v)),
         ),
     ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final liveState = ref.watch(liveProvider(widget.courseId));
+    ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    final a = _activity;
+    if (a == null) {
+      return _loadError == null
+          ? const ULoading()
+          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
+    }
+    // M5-F05: a peer review has its own console (presenting groups, reviewers, ranking).
+    if (a.isPeer) return PeerConsole(courseId: widget.courseId, activity: a, onDone: widget.onDone);
+    final liveAct = liveState.activities[_aid];
+    final phase = liveAct?.phase ?? a.status;
+    final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
+    final item = a.item;
+    final open = phase == 'open';
+    final settling = settlingStatuses.contains(phase);
+    final anyChoice = a.items.any((i) => i.isChoice);
+    final quickChoice = a.isQuick && (item?.isChoice ?? false);
+    final timed = (liveAct?.endsAt ?? a.endsAt) != null;
+
+    final header = _Header(
+      activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
+      phase: phase,
+      offsetMs: liveState.offsetMs,
+      answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
+      roster: stats?.rosterCount,
+      group: a.isGroup,
+    );
+    final actions = _actions(l10n, a, phase: phase, open: open, timed: timed, settling: settling);
+    // The on/off settings in their own row, apart from the one-off actions above.
+    final toggles = _toggles(l10n, a, open: open, settling: settling, anyChoice: anyChoice, quickChoice: quickChoice, item: item);
     final controls = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -664,6 +711,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: toggles,
+          ),
+        ],
+        // Clearing the records is the one thing here that cannot be taken back: apart, in red.
+        if (phase == 'closed') ...[
+          const SizedBox(height: 12),
+          UButton(
+            key: const ValueKey('live-reset'),
+            variant: UButtonVariant.dangerQuiet,
+            onPressed: _busy ? null : _reset,
+            icon: AppIcons.rotateCcw,
+            label: Text(l10n.liveReset),
           ),
         ],
       ],

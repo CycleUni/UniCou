@@ -2,8 +2,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth } from '../middleware/auth';
+import { getAuth, presentedAccessToken, requireAuth } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
+import { verifyJwt } from '../lib/jwt';
 import { noBody, validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import { createDownloadUrl, createUpload, PURPOSE_NAMES, putUpload, serveFile } from '../services/files/uploads';
@@ -44,5 +45,20 @@ export const fileRoutes = new Hono<AppEnv>().get(
   '/:fid',
   validate('param', fidParam),
   validate('query', z.object({ t: z.string().min(1).max(4096) })),
-  async (c) => serveFile(c.env, c.req.valid('param').fid, c.req.valid('query').t),
+  async (c) =>
+    serveFile(c.env, c.req.valid('param').fid, c.req.valid('query').t, await presentedViewer(c.env.SECRET_KEY, presentedAccessToken(c))),
 );
+
+/**
+ * Subject of a validly signed access token on the request, if any. `<img>` / native image loaders cannot always send
+ * credentials, so the signed URL still works without them; but when they are sent, serveFile requires the URL to have been
+ * issued to that same user. Unreadable or expired tokens are ignored (the URL is a bearer link either way).
+ */
+async function presentedViewer(secret: string | undefined, token: string | null): Promise<string | undefined> {
+  if (token === null) return undefined;
+  try {
+    return (await verifyJwt(secret, 'access', token)).sub;
+  } catch {
+    return undefined;
+  }
+}

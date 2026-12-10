@@ -85,3 +85,25 @@ describe('cron dispatch', () => {
     expect(await runCron('*/5 * * * *', env)).toEqual([]);
   });
 });
+
+describe('cron lock leases', () => {
+  it("the hourly jobs ask for a lease longer than runAlone's 5-minute default", () => {
+    for (const job of CRON_JOBS['17 * * * *'] ?? []) expect(job.ttlMs).toBeGreaterThan(5 * 60_000);
+  });
+
+  it('runAlone holds the lease for the requested ttl', async () => {
+    const n = name();
+    let heldFor = 0;
+    await runAlone(
+      env,
+      n,
+      async () => {
+        const stub = lockStub(env, n);
+        // 10 minutes ahead: a default 5-minute lease would already have lapsed.
+        heldFor = (await stub.holder(Date.now() + 10 * 60_000)) === null ? 0 : 10;
+      },
+      { ttlMs: 15 * 60_000 },
+    );
+    expect(heldFor).toBe(10);
+  });
+});

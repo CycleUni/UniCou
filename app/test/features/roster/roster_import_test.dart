@@ -43,6 +43,8 @@ void main() {
       size: const Size(1280, 900),
       extra: [csvPickerProvider.overrideWithValue(() async => const PickedCsv('roster.csv', csv))],
     );
+    await tester.tap(find.byKey(const ValueKey('roster-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('import-roster')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pick-csv')), findsOneWidget);

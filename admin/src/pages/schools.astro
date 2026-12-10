@@ -12,7 +12,8 @@ import Layout from '../layouts/Layout.astro';
     </form>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>學校</th><th>成員</th><th>節次表</th><th>建立時間</th><th></th></tr></thead>
+        <caption class="sr-only">學校清單</caption>
+        <thead><tr><th scope="col">學校</th><th scope="col">成員</th><th scope="col">節次表</th><th scope="col">建立時間</th><th scope="col"></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
       <div id="empty" class="empty" hidden>還沒有學校</div>

@@ -4565,7 +4565,7 @@ abstract class AppLocalizations {
   /// No description provided for @gpsMapHint.
   ///
   /// In zh, this message translates to:
-  /// **'北方朝上，圓心是開放點名時教師的位置。點選圓點查看學生。'**
+  /// **'北方朝上，圓心是開放點名時教師的位置。點選圓點，或用下方清單（鍵盤與螢幕閱讀器請用清單）查看學生。'**
   String get gpsMapHint;
 
   /// No description provided for @gpsMapNoPins.
@@ -5100,7 +5100,7 @@ abstract class AppLocalizations {
   ///
   /// In zh, this message translates to:
   /// **'{n} 個附件'**
-  String annAttachmentCount(Object n);
+  String annAttachmentCount(int n);
 
   /// No description provided for @annUnread.
   ///
@@ -9360,7 +9360,7 @@ abstract class AppLocalizations {
   ///
   /// In zh, this message translates to:
   /// **'{n} 則回覆'**
-  String discReplyCount(Object n);
+  String discReplyCount(int n);
 
   /// No description provided for @discClosed.
   ///
@@ -12379,6 +12379,192 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往登入'**
   String get errorGoSignIn;
+
+  /// No description provided for @drawCountDecrease.
+  ///
+  /// In zh, this message translates to:
+  /// **'減少抽取數量'**
+  String get drawCountDecrease;
+
+  /// No description provided for @drawCountIncrease.
+  ///
+  /// In zh, this message translates to:
+  /// **'增加抽取數量'**
+  String get drawCountIncrease;
+
+  /// No description provided for @projectorReconnecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新連線中…'**
+  String get projectorReconnecting;
+
+  /// No description provided for @projectorDisconnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'連線已中斷'**
+  String get projectorDisconnected;
+
+  /// No description provided for @projectorRefreshFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新失敗，稍後重試'**
+  String get projectorRefreshFailed;
+
+  /// No description provided for @projectorLastUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'最後更新 {time}'**
+  String projectorLastUpdated(String time);
+
+  /// No description provided for @peerProjectorResultsLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分進行中，名次與分數於結束後公布'**
+  String get peerProjectorResultsLater;
+
+  /// No description provided for @peerProjectorMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'成員 {n}'**
+  String peerProjectorMember(int n);
+
+  /// No description provided for @liveProjectorWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待同學作答…'**
+  String get liveProjectorWaiting;
+
+  /// No description provided for @liveProjectorWaitingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'請在手機或電腦上打開 UniCou，進入本課程作答'**
+  String get liveProjectorWaitingHint;
+
+  /// No description provided for @actUnsavedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'有未儲存的變更'**
+  String get actUnsavedTitle;
+
+  /// No description provided for @actUnsavedMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開後這題尚未儲存的內容會遺失。'**
+  String get actUnsavedMessage;
+
+  /// No description provided for @actDiscard.
+  ///
+  /// In zh, this message translates to:
+  /// **'放棄變更'**
+  String get actDiscard;
+
+  /// No description provided for @feedbackResetConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新統計會清掉目前所有同學的回饋，無法復原。'**
+  String get feedbackResetConfirm;
+
+  /// No description provided for @liveStopConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束作答？'**
+  String get liveStopConfirmTitle;
+
+  /// No description provided for @liveStopConfirmMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束後同學就不能再作答。'**
+  String get liveStopConfirmMessage;
+
+  /// No description provided for @liveStopDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已結束作答'**
+  String get liveStopDone;
+
+  /// No description provided for @liveStopUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原（重新開放）'**
+  String get liveStopUndo;
+
+  /// No description provided for @liveAttendanceRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名進行中'**
+  String get liveAttendanceRunning;
+
+  /// No description provided for @liveGoAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往點名'**
+  String get liveGoAttendance;
+
+  /// No description provided for @projectorTimeUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間到'**
+  String get projectorTimeUp;
+
+  /// No description provided for @projectorFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'全螢幕'**
+  String get projectorFullscreen;
+
+  /// No description provided for @projectorHintStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'空白、→、PageDown 下一步　←、PageUp 上一步'**
+  String get projectorHintStep;
+
+  /// No description provided for @projectorHintScroll.
+  ///
+  /// In zh, this message translates to:
+  /// **'空白、→、PageDown 往下　←、PageUp 往上'**
+  String get projectorHintScroll;
+
+  /// No description provided for @projectorHintFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'F 全螢幕'**
+  String get projectorHintFullscreen;
+
+  /// No description provided for @projectorHintExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'Esc 退出'**
+  String get projectorHintExit;
+
+  /// No description provided for @projectorHintLandscape.
+  ///
+  /// In zh, this message translates to:
+  /// **'橫向擺放可顯示更多內容'**
+  String get projectorHintLandscape;
+
+  /// No description provided for @projectorScanToJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描 QR code 開啟加入課程頁'**
+  String get projectorScanToJoin;
+
+  /// No description provided for @projectorScanToCheckIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描 QR code 開啟簽到頁'**
+  String get projectorScanToCheckIn;
+
+  /// No description provided for @projectorQrCheckInLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'簽到頁面的 QR code'**
+  String get projectorQrCheckInLabel;
+
+  /// No description provided for @projectorQrJoinLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入課程頁面的 QR code，加課碼 {code}'**
+  String projectorQrJoinLabel(String code);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

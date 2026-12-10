@@ -1,3 +1,12 @@
+# Admin CSP notes.
+#  script-src  inline <script> hashes are added by scripts/build-site.sh (no 'unsafe-inline'). challenges.cloudflare.com is Turnstile
+#              and accounts.google.com/gsi/client is Google Identity Services; both are loaded by login.astro (loadTurnstile / loadGoogle).
+#  frame-src / connect-src  Turnstile widget iframe; GSI button/One Tap iframe and its requests (Google's documented CSP set).
+#  style-src   no 'unsafe-inline': Astro is built with inlineStylesheets 'never' and pages use classes, not style="" (csp-script-hashes.mjs
+#              fails the build if an inline style appears). accounts.google.com/gsi/style is the GSI button stylesheet.
+#              Script-set styles (el.style.x = ..., CSSOM) are not blocked by CSP, so Turnstile/GSI positioning still works.
+#  img-src     'self' data: only. The console shows no Google avatars (GSI's button is a Google-hosted iframe with its own policy),
+#              so the old *.googleusercontent.com source was dropped.
 /admin/*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
@@ -5,4 +14,4 @@
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' __INLINE_SCRIPT_HASHES__ https://challenges.cloudflare.com https://accounts.google.com/gsi/client; frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' __INLINE_SCRIPT_HASHES__ https://challenges.cloudflare.com https://accounts.google.com/gsi/client; frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'

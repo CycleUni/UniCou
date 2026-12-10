@@ -27,7 +27,8 @@ import Layout from '../layouts/Layout.astro';
   <h2 class="section">依系所</h2>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>系所</th><th>課程數</th><th>修課人數</th><th>預警學生</th><th>預警次數</th><th>已關懷</th><th>已處理</th><th>處理率</th></tr></thead>
+      <caption class="sr-only">系所預警統計表</caption>
+      <thead><tr><th scope="col">系所</th><th scope="col">課程數</th><th scope="col">修課人數</th><th scope="col">預警學生</th><th scope="col">預警次數</th><th scope="col">已關懷</th><th scope="col">已處理</th><th scope="col">處理率</th></tr></thead>
       <tbody id="departments"></tbody>
     </table>
     <div id="departments-empty" class="empty" hidden>期間內沒有預警</div>
@@ -36,7 +37,8 @@ import Layout from '../layouts/Layout.astro';
   <h2 class="section">依課程</h2>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>課程</th><th>系所</th><th>授課教師</th><th>修課人數</th><th>預警學生</th><th>連續缺席</th><th>缺席率過高</th><th>作答率過低</th><th>平時成績偏低</th><th>作業逾期未繳</th><th>處理率</th></tr></thead>
+      <caption class="sr-only">課程預警統計表</caption>
+      <thead><tr><th scope="col">課程</th><th scope="col">系所</th><th scope="col">授課教師</th><th scope="col">修課人數</th><th scope="col">預警學生</th><th scope="col">連續缺席</th><th scope="col">缺席率過高</th><th scope="col">作答率過低</th><th scope="col">平時成績偏低</th><th scope="col">作業逾期未繳</th><th scope="col">處理率</th></tr></thead>
       <tbody id="courses"></tbody>
     </table>
     <div id="courses-empty" class="empty" hidden>期間內沒有預警</div>

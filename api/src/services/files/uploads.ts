@@ -265,10 +265,16 @@ export function rfc5987(name: string): string {
   return `filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
-export async function serveFile(env: Env, fid: string, token: string | undefined): Promise<Response> {
+/**
+ * `viewer`: the signed-in user making this request, when it presented credentials. A URL issued to someone else is then
+ * refused (a leaked link is useless to other signed-in users); anonymous fetches still work with the URL alone, because
+ * image widgets and the native byte loader do not send credentials (see routes/uploads.ts).
+ */
+export async function serveFile(env: Env, fid: string, token: string | undefined, viewer?: string): Promise<Response> {
   try {
     const claims = await verifyJwt<DownloadExtra>(env.SECRET_KEY, 'download', token ?? '');
     if (claims.fid !== fid) throw new AppError('upload.errNotAvailable');
+    if (viewer !== undefined && claims.sub !== viewer) throw new AppError('upload.errNotAvailable');
   } catch (e) {
     if (e instanceof JwtError || e instanceof AppError) throw new AppError('upload.errNotAvailable');
     throw e;

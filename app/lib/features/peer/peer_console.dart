@@ -12,6 +12,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -184,7 +185,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       ],
     );
 
-    final controls = Wrap(
+    final controlsRow = Wrap(
       spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -192,7 +193,18 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
         if (open) ...[
           UButton.danger(
             key: const ValueKey('live-stop'),
-            onPressed: _busy ? null : () => _run(() => _repo.close(_aid)),
+            onPressed: _busy
+                ? null
+                : () async {
+                    final ok = await confirm(
+                      context,
+                      title: l10n.liveStopConfirmTitle,
+                      message: l10n.liveStopConfirmMessage,
+                      confirmLabel: l10n.liveStop,
+                      destructive: true,
+                    );
+                    if (ok && mounted) await _run(() => _repo.close(_aid));
+                  },
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
@@ -215,13 +227,6 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
             icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
-        if (phase == 'closed')
-          UButton.secondary(
-            key: const ValueKey('live-reset'),
-            onPressed: _busy ? null : _reset,
-            icon: AppIcons.rotateCcw,
-            label: Text(l10n.liveReset),
-          ),
         if (phase == 'closed' && widget.onDone != null)
           UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: AppIcons.check, label: Text(l10n.liveDone)),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
@@ -242,6 +247,24 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
+      ],
+    );
+
+    // Clearing the records cannot be taken back: apart from the other buttons, in red.
+    final controls = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        controlsRow,
+        if (phase == 'closed') ...[
+          const SizedBox(height: 12),
+          UButton(
+            key: const ValueKey('live-reset'),
+            variant: UButtonVariant.dangerQuiet,
+            onPressed: _busy ? null : _reset,
+            icon: AppIcons.rotateCcw,
+            label: Text(l10n.liveReset),
+          ),
+        ],
       ],
     );
 

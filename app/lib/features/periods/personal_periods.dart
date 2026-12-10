@@ -49,7 +49,10 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
           load: () async => (await repo.school(schoolId: widget.me.school?.id)).periods,
         ),
       ],
-      onSave: (periods) async => _apply(await repo.setMine(periods)),
+      onSave: (periods) async {
+        final table = await repo.setMine(periods);
+        if (mounted) _apply(table);
+      },
     );
     if (saved && mounted) toast.show(l10n.periodsSaved);
   }
@@ -57,12 +60,15 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
   Future<void> _reset() async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.myPeriodsReset, message: l10n.myPeriodsResetConfirm)) return;
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      _apply(await ref.read(periodsRepositoryProvider).resetMine());
+      final table = await ref.read(periodsRepositoryProvider).resetMine();
+      if (!mounted) return;
+      _apply(table);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {

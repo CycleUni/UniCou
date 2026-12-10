@@ -9,17 +9,17 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
-import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'add_member_dialog.dart';
+import 'groups_page.dart' show GroupsBody;
 import 'roster_repository.dart';
 
 /// T-ROS-03: students by seat number (cursor scroll), search, remove; single add and CSV import.
 /// T-ROS-07: a seat-order mode (drag on wide windows, up/down buttons on compact ones); groups live on
-/// their own page (T-ROS-08～10).
+/// a view of their own beside students and staff (T-ROS-08～10).
 class RosterPage extends ConsumerStatefulWidget {
   const RosterPage({super.key, required this.courseId});
   final String courseId;
@@ -215,11 +215,12 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       segments: [
         USegment(value: 'student', label: l10n.rosterStudents),
         USegment(value: 'staff', label: l10n.rosterStaff),
+        USegment(value: 'groups', label: l10n.rosterGroups),
       ],
       selected: _role,
       onChanged: (s) {
         setState(() => _role = s);
-        _paged.setFetcher(_fetcher());
+        if (s != 'groups') _paged.setFetcher(_fetcher());
       },
     );
     final search = SizedBox(
@@ -233,30 +234,38 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         dense: true,
       ),
     );
-    final actions = <Widget>[
-      // The tab's main action sits first in its toolbar (course tabs have no head of their own).
-      if (students) UButton(key: const ValueKey('add-member'), onPressed: _add, icon: AppIcons.userPlus, label: Text(l10n.memberAdd)),
-      if (students)
-        UButton.secondary(key: const ValueKey('import-roster'), onPressed: _import, icon: AppIcons.fileUp, label: Text(l10n.rosterImport)),
-      if (students)
-        UButton.secondary(
-          key: const ValueKey('reorder-seats'),
-          onPressed: _startReorder,
-          icon: AppIcons.arrowUpDown,
-          label: Text(l10n.rosterReorder),
-        ),
-      if (students)
-        UButton.secondary(
-          key: const ValueKey('open-groups'),
-          onPressed: () => context.push('/courses/${widget.courseId}/roster/groups'),
-          icon: AppIcons.users,
-          label: Text(l10n.rosterGroups),
-        ),
-      if (!students && isOwner)
-        UButton.secondary(key: const ValueKey('manage-tas'), onPressed: _manageTas, icon: AppIcons.usersRound, label: Text(l10n.tasManage)),
-    ];
+    // "Add" is the one main action and stays in view; import and seat order go into "more" (two lines).
+    final add = UButton(key: const ValueKey('add-member'), onPressed: _add, icon: AppIcons.userPlus, label: Text(l10n.memberAdd));
+    final more = UMenuButton<VoidCallback>(
+      key: const ValueKey('roster-more'),
+      tooltip: l10n.actMore,
+      onSelected: (run) => run(),
+      items: [
+        UMenuItem(key: const ValueKey('import-roster'), value: _import, icon: AppIcons.fileUp, label: l10n.rosterImport),
+        UMenuItem(key: const ValueKey('reorder-seats'), value: _startReorder, icon: AppIcons.arrowUpDown, label: l10n.rosterReorder),
+      ],
+    );
+    final manageTas = UButton.secondary(
+      key: const ValueKey('manage-tas'),
+      onPressed: _manageTas,
+      icon: AppIcons.usersRound,
+      label: Text(l10n.tasManage),
+    );
+    if (_role == 'groups') {
+      return Align(alignment: AlignmentDirectional.centerStart, child: segment);
+    }
     if (wide) {
-      return Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [segment, search, ...actions]);
+      return Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          segment,
+          search,
+          if (students) ...[add, more],
+          if (!students && isOwner) manageTas,
+        ],
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -264,7 +273,18 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         segment,
         const SizedBox(height: 8),
         search,
-        if (actions.isNotEmpty) ActionBar(padding: const EdgeInsets.only(top: 8), secondary: actions),
+        if (students)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                Expanded(child: SizedBox(height: 48, child: add)),
+                const SizedBox(width: 8),
+                more,
+              ],
+            ),
+          ),
+        if (!students && isOwner) Padding(padding: const EdgeInsets.only(top: 8), child: manageTas),
       ],
     );
   }
@@ -291,7 +311,9 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                 : _toolbar(l10n, wide, students, isOwner),
           ),
           Expanded(
-            child: _reordering
+            child: _role == 'groups'
+                ? GroupsBody(key: const ValueKey('roster-groups'), courseId: widget.courseId)
+                : _reordering
                 ? _seatList(l10n, wide)
                 : PagedListView<Member>(
                     controller: _paged,

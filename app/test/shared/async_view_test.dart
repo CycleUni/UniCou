@@ -34,6 +34,12 @@ void main() {
     expect(retried, isTrue);
   });
 
+  testWidgets('a 403 error offers no retry (asking again answers the same)', (tester) async {
+    await pumpApp(tester, view(AsyncError(const AppError(code: 'common.errForbidden'), StackTrace.empty), retry: () {}));
+    expect(find.byType(ErrorView), findsOneWidget);
+    expect(find.text('重試'), findsNothing);
+  });
+
   testWidgets('a refresh keeps the previous data on screen', (tester) async {
     var calls = 0;
     final completers = <Completer<List<int>>>[];

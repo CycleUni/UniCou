@@ -9,7 +9,7 @@ import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
-import '../courses/courses_repository.dart';
+import '../courses/course_role_gate.dart';
 import '../live/student_answer.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
@@ -23,10 +23,10 @@ class ActivitiesTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(courseProvider(courseId)).value?.role;
-    return role == null
-        ? const Center(child: USpinner())
-        : (role.isStaff ? QuestionBankPage(courseId: courseId) : StudentActivitiesList(courseId: courseId));
+    return CourseRoleGate(
+      courseId: courseId,
+      builder: (role) => role.isStaff ? QuestionBankPage(courseId: courseId) : StudentActivitiesList(courseId: courseId),
+    );
   }
 }
 
@@ -38,11 +38,13 @@ class ActivityRoutePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(courseProvider(courseId)).value?.role;
-    if (role == null) return const UPage(body: Center(child: USpinner()));
-    return role.isStaff
-        ? ActivityEditorPage(courseId: courseId, activityId: activityId)
-        : StudentActivityPage(courseId: courseId, activityId: activityId);
+    return CourseRoleGate(
+      courseId: courseId,
+      loading: const UPage(body: ULoading()),
+      builder: (role) => role.isStaff
+          ? ActivityEditorPage(courseId: courseId, activityId: activityId)
+          : StudentActivityPage(courseId: courseId, activityId: activityId),
+    );
   }
 }
 

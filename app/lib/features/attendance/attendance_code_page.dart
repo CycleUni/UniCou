@@ -7,7 +7,12 @@ import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/projector/projector_qr.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/projected_code.dart';
+import '../../shared/widgets/projector_chrome.dart';
+import '../friends/site_base.dart';
 import 'attendance_repository.dart';
 
 /// Projector page for the rotating attendance code (A-04). The socket switches to `projector` view so
@@ -25,6 +30,8 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   String? _code;
   int _expiresAt = 0;
   Timer? _tick;
+  LiveController? _live;
+  ProjectorSync _sync = const ProjectorSync();
   int _periodMs = 30000; // longest code lifetime seen: the line's full width
 
   @override
@@ -32,7 +39,9 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(liveProvider(widget.courseId).notifier).setView('projector');
+      final live = ref.read(liveProvider(widget.courseId).notifier);
+      _live = live;
+      live.setView('projector');
       _fetch();
     });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -46,6 +55,8 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   @override
   void dispose() {
     _tick?.cancel();
+    // Back to the console view (no projector-only pushes while nobody projects).
+    _live?.setView('console');
     super.dispose();
   }
 
@@ -57,9 +68,11 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
       setState(() {
         _code = c.code;
         _expiresAt = now + c.expiresInMs;
+        _sync = _sync.ok();
       });
     } on Object {
-      // Keep the last code; the next tick retries.
+      // Keep the last code (the next tick retries) but say it may be stale.
+      if (mounted) setState(() => _sync = _sync.fail());
     }
   }
 
@@ -81,40 +94,20 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
           final leftMs = (_expiresAt - live.serverNow()).clamp(0, 1 << 30);
           _periodMs = leftMs > _periodMs ? leftMs : _periodMs;
           final code = _code ?? '······';
-          final digit = AppTypography.serifStyle(140, c.ink, height: 1.1);
-          return UPage(
-            backgroundColor: c.paper,
-            topBar: UTopBar(backgroundColor: c.paper, leading: const UCloseButton(), title: Text(l10n.attCode)),
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+          return ProjectorShell(
+            courseId: widget.courseId,
+            title: l10n.attCode,
+            sync: _sync,
+            // The QR opens the student's check-in screen for this sheet (the code itself is still read off the wall).
+            child: ProjectorCodeLayout(
+              qrData: checkInLink(ref.watch(siteBaseProvider), widget.courseId, widget.attendanceId).toString(),
+              qrLabel: l10n.projectorQrCheckInLabel,
+              caption: l10n.projectorScanToCheckIn,
+              main: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    FittedBox(
-                      child: Semantics(
-                        key: const ValueKey('projected-code'),
-                        label: code.split('').join(' '),
-                        excludeSemantics: true,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var i = 0; i < code.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 28),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  border: Border(bottom: BorderSide(color: c.ink, width: 4)),
-                                ),
-                                child: SizedBox(
-                                  width: 110,
-                                  child: Text(code[i], style: digit, textAlign: TextAlign.center),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
+                    ProjectedCode(code: code),
                     const SizedBox(height: 32),
                     Text(l10n.attCodeRefreshIn(left), style: AppTypography.serifStyle(28, c.ink)),
                     const SizedBox(height: 16),

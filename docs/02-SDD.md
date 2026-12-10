@@ -181,7 +181,7 @@ flowchart LR
 | Version metadata | `UNICOU_VERSION_METADATA` | — | `/health` 與 Sentry release 的版本 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
-| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`） |
+| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、從未作答的公開訪客（30 天）、已刪除活動／課程留下的紀錄（12.5「資料保存」） |
 | Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
@@ -931,7 +931,7 @@ erDiagram
 
 `feedback_posts`、`feedback_replies`（T-FBK-02/03）、`discussion_topics`、`discussion_posts`（T-FBK-04）、`buzz_rounds`（T-INT-04，D-04）。（原預留的 `monitor_events` 已實作為 `exam_monitor_events`，見下方與 22.28。）
 
-**exam_monitor_events**（migration 0005，T-EXAM-09、S-EXAM-03，22.28）：`id PK`、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('device','leave','multi_device')`、`client_id`（用戶端事件 id，`1～80` 字）、`device_id NULL`、`client NULL`（`web`/`ios`/`android`/`other`）、`left_at`／`returned_at`（學生裝置時鐘，僅供參考）、`duration_ms`、`device_count`、`suspicious CHECK IN (0,1)`、`received_at`（伺服器時間，排序依據）。索引：`ux_eme_client (activity_id, run_no, user_id, client_id)` UNIQUE（去重）、`ix_eme_activity (activity_id, run_no, received_at)`。考卷結束後保留；帳號合併時改掛到保留的帳號。migration 0007（T-EXAM-11／12，22.30）加 `os NULL CHECK IN ('windows','macos','linux','chromeos','ios','android','other')`、`browser NULL CHECK IN ('chrome','edge','firefox','safari','opera','samsung','other')`（裝置類型，只存種類、不存 User-Agent），把既有 `multi_device` 列設為 `suspicious = 1`，並把已有監控紀錄的考卷 `settings_json.monitor` 設為 true。
+**exam_monitor_events**（migration 0005，T-EXAM-09、S-EXAM-03，22.28）：`id PK`、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('device','leave','multi_device')`、`client_id`（用戶端事件 id，`1～80` 字）、`device_id NULL`、`client NULL`（`web`/`ios`/`android`/`other`）、`left_at`／`returned_at`（學生裝置時鐘，僅供參考）、`duration_ms`、`device_count`、`suspicious CHECK IN (0,1)`、`received_at`（伺服器時間，排序依據）。索引：`ux_eme_client (activity_id, run_no, user_id, client_id)` UNIQUE（去重）、`ix_eme_activity (activity_id, run_no, received_at)`。考卷結束後保留，直到考卷或課程被刪除（12.5「資料保存」）；帳號合併時改掛到保留的帳號。migration 0007（T-EXAM-11／12，22.30）加 `os NULL CHECK IN ('windows','macos','linux','chromeos','ios','android','other')`、`browser NULL CHECK IN ('chrome','edge','firefox','safari','opera','samsung','other')`（裝置類型，只存種類、不存 User-Agent），把既有 `multi_device` 列設為 `suspicious = 1`，並把已有監控紀錄的考卷 `settings_json.monitor` 設為 true。
 
 **exam_windows**（migration 0009，T-EXAM-14，22.32.3）：`id PK`、`activity_id`、`run_no`、`user_id`、`extra_sec NULL CHECK 1～10800`、`multiplier_pct NULL CHECK 110～300 且為 5 的倍數`（兩者至多擇一）、`makeup_starts_at`／`makeup_ends_at`（同時為空或同時有值，迄 > 起）、`reason CHECK IN ('accommodation','leave','other')`、`note NULL`（只給教職員）、`created_by`、`created_at`、`updated_at`、`rev`；`CHECK` 延長或補考至少一項。索引：`ux_exam_windows_user (activity_id, run_no, user_id)` UNIQUE、`ix_exam_windows_starts (makeup_starts_at)`、`ix_exam_windows_ends (makeup_ends_at)`、`ix_exam_windows_user (user_id)`。重設（新一輪）不沿用；帳號合併時改掛到保留的帳號。
 
@@ -1901,6 +1901,15 @@ stateDiagram-v2
 | `QUEUE_MAX_RETRIES` | 5，之後進 DLQ | 建議 |
 | `EMAIL_SEND_TIMEOUT` | 10 秒（超過視為暫時失敗重試） | UniBooks |
 
+**資料保存：跟著課程與活動**（使用者決定，2026-12-10）。下列紀錄不依時間到期；課程或活動還在就保留（封存、清除紀錄重新作答都不算刪除），教師刪除後由下一次每小時清理移除（刪除是軟刪除且沒有復原功能，所以沒有緩衝期；`jobs/deletedData.ts`，每步每次最多 `CRON_BATCH_LIMIT` 筆，可重跑）：
+
+| 刪除 | 清除 |
+|---|---|
+| 活動 | 該活動的 `exam_monitor_events`、公開作答訪客（`users`、`guests`，含其 `responses`、`submissions`；在其他現存活動有作答的訪客整個保留） |
+| 課程 | 底下所有活動的上列資料，加上 `learning_alerts` 與 `course_messages`（兩者只掛在課程，沒有附件） |
+
+註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，從未作答的訪客仍照舊在加入 30 天後刪除（`GUEST_RETENTION`）。
+
 ---
 
 ## 13. 檔案上傳（C-SYS-04，v1.1；M4 起實作）
@@ -1951,7 +1960,7 @@ sequenceDiagram
 
 ### 14.1 Email（已移除）
 
-> 2026-12：**目前不寄任何 Email**。`UNICOU_EMAIL_QUEUE`、寄信 consumer、Mailjet 轉接器、信件範本與 `EMAIL_*` 設定都已移除；自行註冊、驗證信、啟用連結、忘記／重設密碼端點一併移除。roster／TA 邀請改為 14 天到期的待啟用帳號，由 Google／Apple 登入認領（6.7）。以下為原設計，僅供日後恢復寄信時參考。
+> 2026-12：**目前不寄任何 Email**。`UNICOU_EMAIL_QUEUE`、寄信 consumer、Mailjet 轉接器、信件範本與 `EMAIL_*` 設定都已移除；自行註冊、驗證信、啟用連結、忘記／重設密碼端點一併移除。roster／TA 邀請改為 14 天到期的待啟用帳號，由 Google／Apple 登入認領（6.7）。以下為原設計，僅供日後恢復寄信時參考。（2026-12 核對：`api/src`、`wrangler.jsonc`、`api/test/queues` 已無寄信程式、設定或測試，本節以下全部是歷史紀錄；14.2 起仍有效。）
 
 | 觸發 | 範本 | 功能 |
 |---|---|---|
@@ -2412,7 +2421,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.4 帳號、課程、名單（M5-B01～B03、B09）
 
-- **重設密碼**成功回 204、不發 session，並登出所有裝置（`token_version` +1、撤銷 refresh）。忘記密碼一律回 202，未啟用帳號改寄啟用信。
+- ~~**重設密碼**成功回 204、不發 session，並登出所有裝置（`token_version` +1、撤銷 refresh）。忘記密碼一律回 202，未啟用帳號改寄啟用信。~~ **已移除（2026-12）**：忘記／重設密碼端點與寄信一併拿掉（見 14.1、6.7；已核對 `api/src/routes/auth.ts` 無相關路由，`api/src` 無 `EMAIL_*`）。原文保留供追溯。
 - **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open, exam_makeup, teacher_application}`（未設定為 true；`exam_makeup` 為考卷補考開始提醒，22.32；`teacher_application` 見 22.33）；`username`、`timetable_visibility`、`friend_requests_open`（22.13）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
 - **助教**（D-11）：只接受全域 `ta` 或 `teacher` 帳號；學生、admin、曾在本課當學生者不可。移除後 WS 以 4003 關閉。
 - **刪除課程**不等結算完成就回 204：DO `teardown` 開始關閉所有單位並以 4010 踢除連線，結算在背景完成；DO 呼叫失敗時每分鐘的 sweeper 重試。刪除後 DO 拒絕再開放任何單位。
@@ -2455,6 +2464,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - 推播 `data.route` 只會是 `/courses/{cid}/announcements` 或 `/courses/{cid}/live`；App 只接受 `/courses/` 開頭、不含 `//`、`..` 或 scheme 的路由。未設定 `FCM_SERVICE_ACCOUNT` 時不推播；App 沒有 Firebase 設定檔時停用推播、其他功能照常。
 
 ### 22.9 待處理
+
+> 2026-12 重新核對：下表各列對照程式碼後**仍成立**（例如 `exports.ts` 只有 `/:eid/download`、`assignments.ts` 沒有單筆查詢、`/grades` 仍同步計算），沒有可改為「已完成」的項目；「測試雜訊」一列未再重現驗證。之後完成的項目請保留該列並在說明前標「已完成（日期）」，不要直接刪除。
 
 | 項目 | 說明 |
 |---|---|

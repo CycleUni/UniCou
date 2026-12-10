@@ -3,9 +3,10 @@
  * conditional `scheduled → ready` UPDATE (so a concurrent cancel or a second cron run cannot double-open) and then
  * played through openActivity() — the manual path. The countdown starts at the real open, and `scheduled_close_at`
  * becomes the remaining duration. A failed open puts the activity back to `scheduled` and is retried next minute until
- * its window has passed (or, with no close time, ACTIVITY_SCHEDULE_GRACE_MS after the open time), then it is `ready` again.
+ * its window has passed (or, with no close time, POLICY.ACTIVITY_SCHEDULE_GRACE_MS after the open time), then it is `ready` again. A run that dies between the claim and the
+ * open leaves `ready` with the schedule still set: the next run puts such a stale claim back to `scheduled` first.
  */
-import { and, asc, eq, isNull, lte, ne } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lt, lte, ne } from 'drizzle-orm';
 import { activities, courses, createDb } from '../db';
 import type { Env } from '../env';
 import { isAppError } from '../lib/errors';
@@ -23,6 +24,8 @@ export interface ScheduledPlayReport {
   backlog: boolean;
   /** T-EXAM-14: exams whose make-up period began and that this run opened (restricted reopen). */
   makeups: number;
+  /** Claims left behind by a crashed run (ready, schedule still set) that went back to `scheduled`. */
+  reclaimed: number;
 }
 
 interface DueRow {
@@ -34,12 +37,29 @@ interface DueRow {
   course_archived_at: number | null;
 }
 
-const GRACE_MS = 10 * 60_000;
-
 export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayReport> {
-  const t = now();
   const db = createDb(env.UNICOU_DB);
   const a = activities;
+  // A claim flips scheduled → ready and keeps scheduled_open_at; every other way out of `scheduled` clears it (cancel, missed,
+  // opened). So `ready` with a schedule still set, for longer than any live claim takes, is a run that died before openActivity.
+  // Back to `scheduled`, the loop below opens it (still inside its window) or gives it up as missed; an open that did
+  // complete is no longer `ready`, so this never reopens anything.
+  const reclaimed = await db
+    .update(a)
+    .set({ status: 'scheduled', statusChangedAt: now() })
+    .where(
+      and(
+        eq(a.status, 'ready'),
+        isNotNull(a.scheduledOpenAt),
+        isNull(a.deletedAt),
+        lt(a.statusChangedAt, now() - POLICY.ACTIVITY_SCHEDULE_CLAIM_STALE),
+      ),
+    )
+    .run();
+  if (reclaimed.meta.changes > 0) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'activity.schedule_reclaimed', count: reclaimed.meta.changes }));
+  }
+  const t = now();
   const results = (await db
     .select({
       id: a.id,
@@ -63,6 +83,7 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
     failed: 0,
     backlog: results.length > batch.length,
     makeups: 0,
+    reclaimed: reclaimed.meta.changes,
   };
 
   const toReady = (id: string) => {
@@ -75,7 +96,7 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
   };
 
   for (const r of batch) {
-    const deadline = r.scheduled_close_at ?? r.scheduled_open_at + GRACE_MS;
+    const deadline = r.scheduled_close_at ?? r.scheduled_open_at + POLICY.ACTIVITY_SCHEDULE_GRACE_MS;
     if (r.course_deleted_at !== null || r.course_archived_at !== null || t >= deadline) {
       await toReady(r.id);
       report.missed++;

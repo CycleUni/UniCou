@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/app_bar_action.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../periods/period_models.dart';
 import 'course_models.dart';
@@ -397,9 +398,9 @@ class MeetingTimesButton extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final meetings = ref.watch(courseProvider(courseId)).value?.meetings ?? const [];
     if (meetings.isEmpty) return const SizedBox.shrink();
-    return UIconButton(
+    return AppBarAction(
       key: const ValueKey('course-meetings'),
-      tooltip: l10n.meetingsTitle,
+      label: l10n.meetingsTitle,
       icon: AppIcons.clock,
       onPressed: () => showUDialog<void>(
         context: context,

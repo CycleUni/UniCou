@@ -4,11 +4,14 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/features/announcements/announcement_detail.dart';
+import 'package:unicou_app/features/announcements/announcement_models.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 const t0 = 1767225600000; // 2026-01-01
 
@@ -278,6 +281,30 @@ void main() {
       expect(find.byKey(const ValueKey('ann-n1')), findsNothing);
       expect(find.byKey(const ValueKey('ann-n2')), findsOneWidget);
       expect(find.text('已刪除公告'), findsOneWidget);
+    });
+
+    testWidgets('delete: leaving while the confirm dialog is open neither throws nor deletes', (tester) async {
+      final api = await staffApi({'DELETE /announcements/n1': (o) async => const FakeResponse(204, null)});
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await pumpApp(
+        tester,
+        ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, on, _) => Scaffold(
+            body: on ? AnnouncementView(courseId: 'c1', announcement: Announcement.fromJson(annJson('n1', read: true))) : const SizedBox(),
+          ),
+        ),
+        overrides: api.overrides(),
+      );
+      await tester.tap(find.byKey(const ValueKey('ann-delete')));
+      await tester.pumpAndSettle();
+      shown.value = false;
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(api.calls('DELETE', '/announcements/n1'), isEmpty);
     });
   });
 }

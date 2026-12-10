@@ -21,7 +21,8 @@ void main() {
     );
     await bootApp(tester, student, location: '/courses/c1', size: const Size(1280, 800), settle: false);
     expect(find.text('名單'), findsNothing);
-    expect(find.text('設定'), findsNothing);
+    // 設定 is the student's own page now: the course details and leaving it.
+    expect(find.text('設定'), findsWidgets);
     expect(find.text('即時'), findsWidgets);
     expect(find.text('作業'), findsWidgets);
   });
@@ -31,7 +32,7 @@ void main() {
       courseRoutes(detail: courseDetail(role: 'student')),
       me: meJson(role: 'student'),
     );
-    await bootApp(tester, student, location: '/courses/c1/settings');
+    await bootApp(tester, student, location: '/courses/c1/roster');
     expect(find.text('只有教師與助教可以使用這個頁面'), findsOneWidget);
   });
 
@@ -119,5 +120,19 @@ void main() {
     await tester.tap(find.byType(UBackButton));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses');
+  });
+
+  testWidgets('title bar: wide windows show text on invite students, phones the icon with a tooltip', (tester) async {
+    for (final (size, text) in [(const Size(1280, 900), true), (const Size(390, 844), false)]) {
+      final api = await signedInApi(courseRoutes());
+      await bootApp(tester, api, location: '/courses/c1/settings', size: size);
+      expect(find.byKey(const ValueKey('invite-students')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('invite-students')), matching: find.text('邀請學生')),
+        text ? findsOneWidget : findsNothing,
+      );
+      expect(find.byType(UIconButton).evaluate().any((e) => (e.widget as UIconButton).tooltip == '邀請學生'), !text);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

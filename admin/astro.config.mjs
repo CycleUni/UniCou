@@ -8,6 +8,7 @@ export default defineConfig({
   output: 'static',
   trailingSlash: 'always',
   outDir: './dist/admin',
-  build: { format: 'directory' },
+  // 'never': every stylesheet is a file, so the CSP style-src needs no 'unsafe-inline'.
+  build: { format: 'directory', inlineStylesheets: 'never' },
   devToolbar: { enabled: false },
 });

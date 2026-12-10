@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ['*'] }
+  - package-ecosystem: npm
+    directory: /api
+    schedule: { interval: weekly, day: monday }
+    groups:
+      # minor/patch together; majors get their own PR
+      api-minor-patch: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /admin
+    schedule: { interval: weekly, day: monday }
+    groups:
+      admin-minor-patch: { update-types: [minor, patch] }
+  - package-ecosystem: pub
+    directory: /app
+    schedule: { interval: weekly, day: monday }
+    groups:
+      app-minor-patch: { update-types: [minor, patch] }

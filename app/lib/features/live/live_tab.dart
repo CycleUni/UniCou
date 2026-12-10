@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../shared/ui/ui.dart';
 import '../courses/course_models.dart';
-import '../courses/courses_repository.dart';
+import '../courses/course_role_gate.dart';
 import 'draws.dart';
 import 'live_console.dart';
 import 'student_answer.dart';
@@ -16,11 +15,12 @@ class LiveTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(courseProvider(courseId)).value?.role;
-    if (role == null) return const Center(child: USpinner());
-    return DrawListener(
+    return CourseRoleGate(
       courseId: courseId,
-      child: role.isStaff ? LiveConsole(courseId: courseId, activityId: activityId) : StudentLivePage(courseId: courseId),
+      builder: (role) => DrawListener(
+        courseId: courseId,
+        child: role.isStaff ? LiveConsole(courseId: courseId, activityId: activityId) : StudentLivePage(courseId: courseId),
+      ),
     );
   }
 }

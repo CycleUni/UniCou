@@ -3,12 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/theme.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/projector/projector_qr.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/projected_code.dart';
+import '../friends/site_base.dart';
 import 'course_banner.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
@@ -132,37 +138,36 @@ Future<void> showJoinCodeFullScreen(BuildContext context, {required String title
   return Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context);
-        final theme = Theme.of(context);
-        return UPage(
-          key: const ValueKey('join-code-fullscreen'),
-          title: Text(title),
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(l10n.joinCodeFullScreenHint, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
-                  const SizedBox(height: 24),
-                  FittedBox(
-                    child: SelectableText(
-                      code,
-                      style: theme.textTheme.displayLarge?.copyWith(
-                        fontSize: 120,
-                        letterSpacing: 16,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
+      builder: (context) => ProjectorMode(
+        child: Consumer(
+          builder: (context, ref, _) {
+            final l10n = AppLocalizations.of(context);
+            final theme = Theme.of(context);
+            // Same look as the other projector pages: white on black, the code on underlines. No course id, so
+            // no live connection to show.
+            return ProjectorShell(
+              key: const ValueKey('join-code-fullscreen'),
+              title: title,
+              // The QR opens the join page; the code is still typed there (there is no link that carries it).
+              child: ProjectorCodeLayout(
+                qrData: joinCourseLink(ref.watch(siteBaseProvider)).toString(),
+                qrLabel: l10n.projectorQrJoinLabel(code),
+                caption: l10n.projectorScanToJoin,
+                main: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.joinCodeFullScreenHint, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
+                      const SizedBox(height: 32),
+                      ProjectedCode(code: code),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     ),
   );
 }
@@ -218,9 +223,9 @@ class InviteStudentsButton extends StatelessWidget {
   final String courseId;
 
   @override
-  Widget build(BuildContext context) => UIconButton(
+  Widget build(BuildContext context) => AppBarAction(
     key: const ValueKey('invite-students'),
-    tooltip: AppLocalizations.of(context).inviteStudents,
+    label: AppLocalizations.of(context).inviteStudents,
     icon: AppIcons.userPlus,
     onPressed: () => showInviteStudentsSheet(context, courseId: courseId),
   );

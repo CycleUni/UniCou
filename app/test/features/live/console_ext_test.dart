@@ -308,6 +308,12 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
     await connectLive(tester, api);
     expect(find.byKey(const ValueKey('live-review')), findsOneWidget);
+    // Not beside review / export: a red text button of its own.
+    expect(find.byKey(const ValueKey('live-export')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('live-reset'))).dy,
+      greaterThan(tester.getBottomLeft(find.byKey(const ValueKey('live-export'))).dy),
+    );
     await tapKey(tester, 'live-reset');
     expect(find.text('清除後這題回到可播放狀態，重新開始新的一輪作答；先前的紀錄仍可在檢討頁查看。確定清除嗎？'), findsOneWidget);
     await tester.tap(find.text('清除紀錄').last);

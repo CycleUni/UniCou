@@ -37,6 +37,16 @@ describe('readXlsxRows (T-QST-14)', () => {
     zipSync({ 'xl/worksheets/sheet1.xml': strToU8(`<worksheet><sheetData>${sheet}</sheetData></worksheet>`), ...mapU8(extra) });
   const mapU8 = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, strToU8(v)]));
 
+  it('unclosed rows / cells are linear-time (no regex rescans) and the closed rows before them still read', () => {
+    const ok = '<row r="1"><c r="A1" t="inlineStr"><is><t>keep</t></is></c></row>';
+    const t0 = performance.now();
+    const rows = readXlsxRows(book(ok + '<row r="2"><c r="A2">'.repeat(200_000) + '<row'.repeat(100_000)));
+    const rows2 = readXlsxRows(book('<row r="1">' + '<c r="A1"><v>'.repeat(200_000)));
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(rows).toEqual([['keep']]);
+    expect(rows2).toEqual([]);
+  });
+
   it('reads rows of formatting-only cells as blank (before the header and after the data)', () => {
     const rows = readXlsxRows(
       book(

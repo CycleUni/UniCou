@@ -64,7 +64,7 @@ async function toError(res: Response): Promise<ApiError> {
  * Like UniBooks' AuthStore (profile fetched once, fetched again only when stale), an entry lives [CACHE_TTL_MS]
  * and is dropped by any successful change (POST/PUT/PATCH/DELETE — rare here, and the page shows its result) and by
  * a 401/403. Purely a UI shortcut: the server still checks admin rights on every `/admin/*` call. Storage that throws
- * (private mode, blocked) just means no cache.
+ * (private mode, blocked) just means no cache. sessionStorage dies with the tab; sign-out clears it in any case.
  */
 const CACHE_KEY = 'uc-admin-cache:';
 export const CACHE_TTL_MS = 5 * 60_000;
@@ -113,6 +113,8 @@ export async function cachedGet<T>(path: string): Promise<T> {
 }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+  // Signing out always drops the cached /me and lists, even when the request itself fails (offline, 5xx).
+  if (path === '/auth/logout') forgetAll();
   const init: RequestInit = { method, credentials: 'include', headers: {} };
   if (body !== undefined) {
     init.body = JSON.stringify(body);

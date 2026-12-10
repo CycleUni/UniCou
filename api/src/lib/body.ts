@@ -2,10 +2,10 @@
 import { AppError } from './errors';
 
 /**
- * Read the request body as bytes, aborting as soon as `max` bytes are exceeded.
+ * Read a request (or response) body as bytes, aborting as soon as `max` bytes are exceeded.
  * Rejects early when Content-Length already exceeds the cap. Never buffers more than max + one chunk.
  */
-export async function readCapped(req: Request, max: number): Promise<Uint8Array> {
+export async function readCapped(req: Pick<Request, 'headers' | 'body'>, max: number): Promise<Uint8Array> {
   const declared = req.headers.get('content-length');
   if (declared !== null) {
     const n = Number(declared);
@@ -36,6 +36,6 @@ export async function readCapped(req: Request, max: number): Promise<Uint8Array>
   return out;
 }
 
-export async function readCappedText(req: Request, max: number): Promise<string> {
+export async function readCappedText(req: Pick<Request, 'headers' | 'body'>, max: number): Promise<string> {
   return new TextDecoder().decode(await readCapped(req, max));
 }

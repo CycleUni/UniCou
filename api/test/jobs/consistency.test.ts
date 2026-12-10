@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { consistencyCheck } from '../../src/jobs/consistency';
 import { uuidv7 } from '../../src/lib/ids';
+import { POLICY } from '../../src/lib/policy';
 import {
   answer,
   checkIn,
@@ -120,5 +121,23 @@ describe('daily consistency check', () => {
     const r = await consistencyCheck(env);
     expect(r.overdue).toEqual(expect.arrayContaining([pastCap, stuck]));
     expect(r.overdue).not.toContain(live);
+  });
+});
+
+describe('consistency check: limits', () => {
+  it('reports truncated when a query hits CRON_BATCH_LIMIT, and not otherwise', async () => {
+    const lc = await liveCourse(0);
+    expect((await consistencyCheck(env)).truncated).toBe(false);
+    const at = clock();
+    // Closed sheets settled just now with record_count 0 and no records: consistent, but more of them than one run reads.
+    const insert = () =>
+      env.UNICOU_DB.prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, status_changed_at, flushed_at, record_count, created_by, created_at)
+         VALUES (?, ?, 'Done', 'quick', 'closed', 3, 5, ?, ?, ?, ?, 0, ?, ?)`,
+      ).bind(uuidv7(), lc.cid, at, at, at, at, lc.teacher.id, at);
+    await env.UNICOU_DB.batch(Array.from({ length: POLICY.CRON_BATCH_LIMIT + 1 }, insert));
+    const r = await consistencyCheck(env);
+    expect(r.truncated).toBe(true);
+    expect(r.checked).toBeGreaterThanOrEqual(POLICY.CRON_BATCH_LIMIT);
   });
 });

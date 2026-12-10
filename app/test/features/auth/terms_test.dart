@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
@@ -31,6 +32,28 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('legal-terms')));
     await tester.tap(find.byKey(const ValueKey('legal-privacy')));
     expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
+  });
+
+  testWidgets('the legal links are keyboard focusable and open with Enter', (tester) async {
+    final api = FakeApi({});
+    await bootApp(tester, api, location: '/login', config: _legalConfig);
+    bool onTerms() {
+      var found = false;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        found = e.widget.key == const ValueKey('legal-terms');
+        return !found;
+      });
+      return found;
+    }
+
+    for (var i = 0; i < 40 && !onTerms(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(onTerms(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(api.opened, [('https://legal.example/terms', '服務條款')]);
   });
 
   testWidgets('without URLs from the server the documents are the help centre pages; About is not on the login page', (tester) async {

@@ -41,6 +41,9 @@ class QuestionBankPage extends ConsumerStatefulWidget {
 class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   String? _folder;
   String? _selected;
+
+  /// The open editor has edits that are not saved.
+  bool _editorDirty = false;
   late final PagedController<Activity> _list = PagedController(_fetch);
 
   PageFetcher<Activity> get _fetch =>
@@ -60,7 +63,23 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
 
   Future<void> _open(String id) async {
     if (WindowSize.of(context).showsTwoPanes) {
-      setState(() => _selected = id);
+      if (id == _selected) return;
+      // Picking another question (or a new one) would drop the edits: ask first.
+      if (_editorDirty) {
+        final l10n = AppLocalizations.of(context);
+        final ok = await confirm(
+          context,
+          title: l10n.actUnsavedTitle,
+          message: l10n.actUnsavedMessage,
+          confirmLabel: l10n.actDiscard,
+          destructive: true,
+        );
+        if (!ok || !mounted) return;
+      }
+      setState(() {
+        _selected = id;
+        _editorDirty = false;
+      });
       return;
     }
     await context.push('/courses/${widget.courseId}/activities/$id');
@@ -161,6 +180,11 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               courseId: widget.courseId,
               activityId: sel == _newId ? null : sel,
               onSaved: _onSaved,
+              onDirtyChanged: (d) => _editorDirty = d,
+              onCancel: () => setState(() {
+                _selected = null;
+                _editorDirty = false;
+              }),
               onDeleted: () {
                 setState(() => _selected = null);
                 _list.reload();
@@ -184,6 +208,8 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
     required this.onDeleted,
     required this.onDuplicated,
     this.onActivity,
+    this.onCancel,
+    this.onDirtyChanged,
   });
 
   final String courseId;
@@ -197,6 +223,12 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
   /// The phone page shows the status next to its "編輯題目" title: it is told the activity whenever its
   /// status changes. Without it (list + detail) the panel shows that title row itself.
   final ValueChanged<Activity>? onActivity;
+
+  /// "Cancel" at the left of the editor's bottom bar.
+  final VoidCallback? onCancel;
+
+  /// The editor's unsaved-edits flag, for whoever can switch the panel away.
+  final ValueChanged<bool>? onDirtyChanged;
 
   @override
   ConsumerState<ActivityDetailPanel> createState() => _ActivityDetailPanelState();
@@ -293,7 +325,6 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
       return _loadError == null ? const ULoading() : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _fetch);
     }
     final a = _activity;
-    final compact = WindowSize.of(context) == WindowSize.compact;
     final report = widget.onActivity;
     if (report != null && a != null && a.status != _reportedStatus) {
       _reportedStatus = a.status;
@@ -362,20 +393,20 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     icon: AppIcons.trendingUp,
                     label: Text(l10n.liveReview),
                   ),
-                  // Phones: export goes into the "more" menu with copy and delete.
-                  if (!compact)
-                    UButton.secondary(
-                      key: const ValueKey('act-export'),
-                      onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                      icon: AppIcons.download,
-                      label: Text(l10n.liveExport),
-                    ),
+                  // Export is a first-level button next to the results on every width (the console and the review
+                  // page have the same one); it opens the same dialog everywhere.
+                  UButton.secondary(
+                    key: const ValueKey('act-export'),
+                    onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
+                    icon: AppIcons.download,
+                    label: Text(l10n.liveExport),
+                  ),
                 ],
                 if (a.isExam && a.status == 'closed')
                   ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id, monitor: a.exam?.monitor ?? false),
                 // T-EXAM-14: individual time is usually set before the exam.
                 if (a.isExam && a.status != 'closed') examWindowsButton(context, courseId: widget.courseId, activityId: a.id),
-                // Copy and delete (and, on phones, export) in one "more" menu.
+                // Copy, clear records and delete in one "more" menu (the same on every width).
                 UMenuButton<VoidCallback>(
                   key: const ValueKey('act-more'),
                   tooltip: l10n.actMore,
@@ -384,31 +415,26 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                   items: _busy
                       ? const []
                       : [
-                          if (compact && (a.status == 'closed' || a.runNo > 1))
-                            UMenuItem(
-                              key: const ValueKey('act-export'),
-                              value: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                              icon: AppIcons.download,
-                              label: l10n.liveExport,
-                            ),
-                          if (a.status == 'closed')
-                            UMenuItem(
-                              key: const ValueKey('act-reset'),
-                              value: () => _reset(a),
-                              icon: AppIcons.rotateCcw,
-                              label: l10n.liveReset,
-                            ),
                           UMenuItem(
                             key: const ValueKey('act-duplicate'),
                             value: () => _duplicate(a),
                             icon: AppIcons.copy,
                             label: l10n.actDuplicate,
                           ),
+                          if (a.status == 'closed')
+                            UMenuItem(
+                              key: const ValueKey('act-reset'),
+                              value: () => _reset(a),
+                              icon: AppIcons.rotateCcw,
+                              destructive: true,
+                              label: l10n.liveReset,
+                            ),
                           UMenuItem(
                             key: const ValueKey('act-delete'),
                             value: () => _delete(a),
                             // A playing activity cannot be deleted (stop it first).
                             enabled: !a.isLive,
+                            destructive: true,
                             icon: AppIcons.trash2,
                             label: l10n.delete,
                           ),
@@ -437,6 +463,8 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
             key: ValueKey('editor-${a?.id ?? 'new'}-${a?.runNo}'),
             courseId: widget.courseId,
             activity: a,
+            onCancel: widget.onCancel,
+            onDirtyChanged: widget.onDirtyChanged,
             onSaved: (saved) {
               setState(() => _activity = saved);
               widget.onSaved(saved);
@@ -517,6 +545,7 @@ class _EditorPageBodyState extends State<_EditorPageBody> {
     courseId: widget.courseId,
     activityId: _id,
     onActivity: widget.onActivity,
+    onCancel: () => Navigator.of(context).maybePop(),
     onSaved: (a) {
       // A new question becomes an existing one: actions appear above the editor.
       if (_id == null) setState(() => _id = a.id);

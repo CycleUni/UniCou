@@ -10,14 +10,15 @@ import Layout from '../../layouts/Layout.astro';
       <label class="f" id="pick-row">管理對象<select id="target"></select></label>
       <div id="own-school" class="muted" hidden></div>
     </div>
-    <div id="src" class="muted" style="margin-bottom: 8px"></div>
+    <div id="src" class="muted mb-8"></div>
     <div class="table-wrap">
       <table class="periods">
-        <thead><tr><th>節次名稱</th><th>開始</th><th>結束</th><th></th></tr></thead>
+        <caption class="sr-only">節次清單</caption>
+        <thead><tr><th scope="col">節次名稱</th><th scope="col">開始</th><th scope="col">結束</th><th scope="col"></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
-    <div class="row" style="margin-top: 14px">
+    <div class="row mt-14">
       <button id="add" class="btn">新增節次</button>
       <span class="grow"></span>
       <button id="reset" class="btn danger"></button>

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -182,5 +185,44 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('act-title')), '新標題');
     await tapKey(tester, 'act-save');
     expect(sent, {'rev': 4, 'title': '新標題', 'folder_id': null});
+  });
+
+  testWidgets('compact: leaving with unsaved edits asks first; keep editing stays, discard leaves', (tester) async {
+    final api = await staffApi({});
+    final c = await bootApp(tester, api, location: '/courses/c1/activities');
+    unawaited(c.read(routerProvider).push<void>('/courses/c1/activities/new'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('act-prompt')), '還沒存');
+    await tester.pump();
+    // Cancel sits at the bottom left, save at the right.
+    final cancel = tester.getTopLeft(find.byKey(const ValueKey('act-cancel')));
+    expect(cancel.dx, lessThan(tester.getTopLeft(find.byKey(const ValueKey('act-save'))).dx));
+    await tester.ensureVisible(find.byKey(const ValueKey('act-cancel')));
+    await tester.tap(find.byKey(const ValueKey('act-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('有未儲存的變更'), findsOneWidget);
+    await tester.tap(find.text('取消').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('act-prompt')), findsOneWidget);
+    expect(find.text('還沒存'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('act-cancel')));
+    await tester.tap(find.byKey(const ValueKey('act-cancel')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('act-prompt')), findsNothing);
+  });
+
+  testWidgets('compact: cancel without edits leaves at once', (tester) async {
+    final api = await staffApi({});
+    final c = await bootApp(tester, api, location: '/courses/c1/activities');
+    unawaited(c.read(routerProvider).push<void>('/courses/c1/activities/new'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('act-cancel')));
+    await tester.tap(find.byKey(const ValueKey('act-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('有未儲存的變更'), findsNothing);
+    expect(find.byKey(const ValueKey('act-prompt')), findsNothing);
   });
 }

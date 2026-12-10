@@ -5,15 +5,15 @@ import Layout from '../layouts/Layout.astro';
 <Layout title="帳號">
   <div class="card">
     <dl class="kv" id="info"></dl>
-    <div class="filters" id="language" style="margin-top: 16px"></div>
-    <div class="row" style="margin-top: 16px"><button id="logout" class="btn danger" type="button">登出</button></div>
+    <div class="filters mt-16" id="language"></div>
+    <div class="row mt-16"><button id="logout" class="btn danger" type="button">登出</button></div>
   </div>
-  <div class="card" style="margin-top: 16px">
+  <div class="card mt-16">
     <h2>通行密鑰（Passkey）</h2>
     <p id="enrol-notice" class="muted" hidden>使用管理後台前，請先註冊一把通行密鑰作為第二道驗證。</p>
     <p class="muted">登入後台時，除了密碼或 Google，還要用通行密鑰（指紋、Face ID 或安全金鑰）確認一次；每次登入有效 12 小時。</p>
     <ul id="passkeys" class="list"></ul>
-    <div class="row" style="margin-top: 12px">
+    <div class="row mt-12">
       <input id="passkey-name" type="text" maxlength="60" placeholder="名稱（例如：我的 MacBook）" />
       <button id="passkey-add" class="btn" type="button">新增通行密鑰</button>
     </div>

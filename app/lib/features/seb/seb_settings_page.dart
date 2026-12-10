@@ -469,6 +469,318 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     return '$why · $what';
   }
 
+  Widget _levelSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.secLevelLabel, [
+      USegmented<_Level>(
+        key: const ValueKey('sec-level'),
+        selected: _level,
+        onChanged: _busy ? null : _setLevel,
+        segments: [
+          USegment(value: _Level.off, label: l10n.secLevelOff),
+          USegment(value: _Level.standard, label: l10n.secLevelStandard),
+          USegment(value: _Level.full, label: l10n.secLevelFull),
+          if (_method != _Method.tat) USegment(value: _Level.strict, label: l10n.secLevelStrict),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Text(switch (_level) {
+        _Level.off => l10n.secLevelOffHelp,
+        _Level.standard => l10n.secLevelStandardHelp,
+        _Level.full => l10n.secLevelFullHelp,
+        _Level.strict => l10n.secLevelStrictHelp,
+      }, style: theme.textTheme.bodySmall),
+      if (_method != _Method.none) ...[
+        const SizedBox(height: 16),
+        Text(l10n.secTitle, style: theme.textTheme.labelMedium),
+        USelect<_Method>(
+          key: const ValueKey('sec-method'),
+          value: _method,
+          onChanged: _busy ? null : _setMethod,
+          options: [
+            USelectOption(_Method.seb, l10n.secMethodSeb),
+            USelectOption(_Method.tat, l10n.secMethodTat),
+            USelectOption(_Method.either, l10n.secMethodEither),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(switch (_method) {
+          _Method.tat => l10n.secTatHelp,
+          _Method.either => l10n.secEitherHelp,
+          _ => l10n.secSebHelp,
+        }, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Text(l10n.secPresetNote, style: theme.textTheme.bodySmall),
+      ],
+    ]);
+  }
+
+  Widget _browserSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.browserTitle, [
+      Text(l10n.browserHelp, style: theme.textTheme.bodySmall),
+      const SizedBox(height: 8),
+      USwitchRow(
+        key: const ValueKey('browser-tab'),
+        padding: EdgeInsets.zero,
+        title: Text(l10n.browserTabSwitch),
+        value: _browser.tabSwitch,
+        onChanged: (v) => setState(() => _browser = _browser.copyWith(tabSwitch: v)),
+      ),
+      USwitchRow(
+        key: const ValueKey('browser-fullscreen'),
+        padding: EdgeInsets.zero,
+        title: Text(l10n.browserFullscreen),
+        value: _browser.fullscreen,
+        onChanged: (v) => setState(() => _browser = _browser.copyWith(fullscreen: v)),
+      ),
+      USwitchRow(
+        key: const ValueKey('browser-clipboard'),
+        padding: EdgeInsets.zero,
+        title: Text(l10n.browserClipboard),
+        value: _browser.clipboard,
+        onChanged: (v) => setState(() => _browser = _browser.copyWith(clipboard: v)),
+      ),
+      USwitchRow(
+        key: const ValueKey('browser-context-menu'),
+        padding: EdgeInsets.zero,
+        title: Text(l10n.browserContextMenu),
+        value: _browser.contextMenu,
+        onChanged: (v) => setState(() => _browser = _browser.copyWith(contextMenu: v)),
+      ),
+    ]);
+  }
+
+  List<Widget> _sebSections(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return [
+      _section(context, l10n.sebVerifyLabel, [
+        USelect<SebVerify>(
+          key: const ValueKey('seb-verify'),
+          value: _verify,
+          onChanged: _busy ? null : (v) => setState(() => _verify = v),
+          options: [
+            USelectOption(SebVerify.configKey, l10n.sebVerifyConfigKey),
+            USelectOption(SebVerify.browserExamKey, l10n.sebVerifyBek),
+            USelectOption(SebVerify.either, l10n.sebVerifyEither),
+            USelectOption(SebVerify.both, l10n.sebVerifyBoth),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(l10n.sebConfigKeyLabel, style: theme.textTheme.labelMedium),
+        const SizedBox(height: 4),
+        SelectableText(s.configKey, key: const ValueKey('seb-config-key'), style: theme.textTheme.bodySmall),
+        if (_verify.needsBek) ...[
+          const SizedBox(height: 12),
+          UTextField(
+            key: const ValueKey('seb-bek'),
+            controller: _bek,
+            label: l10n.sebBekLabel,
+            helper: l10n.sebBekHelp,
+            error: _bekError,
+            minLines: 3,
+            maxLines: 8,
+            autocorrect: false,
+            enableSuggestions: false,
+          ),
+        ],
+      ]),
+      _section(context, l10n.sebFeaturesTitle, [
+        _feature('allow-quit', l10n.sebOptAllowQuit, _allowQuit, (v) => setState(() => _allowQuit = v)),
+        _feature('spellcheck', l10n.sebOptSpellcheck, _spellcheck, (v) => setState(() => _spellcheck = v)),
+        _feature('back-forward', l10n.sebOptBackForward, _backForward, (v) => setState(() => _backForward = v)),
+        _feature('reload', l10n.sebOptReload, _reload, (v) => setState(() => _reload = v)),
+        _feature('taskbar', l10n.sebOptTaskbar, _taskbar, (v) => setState(() => _taskbar = v)),
+        _feature('audio', l10n.sebOptAudio, _audio, (v) => setState(() => _audio = v)),
+        _feature('clear-cookies', l10n.sebOptClearCookies, _clearCookies, (v) => setState(() => _clearCookies = v)),
+        _feature('fullscreen', l10n.sebOptFullscreen, _fullscreen, (v) => setState(() => _fullscreen = v)),
+        const SizedBox(height: 12),
+        UTextField(
+          key: const ValueKey('seb-hosts'),
+          controller: _hosts,
+          label: l10n.sebHostsLabel,
+          helper: l10n.sebHostsHelp,
+          minLines: 2,
+          maxLines: 6,
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
+        const SizedBox(height: 12),
+        UTextField(
+          key: const ValueKey('seb-quit-password'),
+          controller: _quit,
+          label: l10n.sebQuitPasswordLabel,
+          helper: s.hasQuitPassword ? l10n.sebQuitPasswordSet : null,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
+        if (s.hasQuitPassword)
+          UCheckRow(
+            key: const ValueKey('seb-quit-clear'),
+            title: Text(l10n.sebQuitPasswordClear),
+            value: _clearQuit,
+            onChanged: (v) => setState(() => _clearQuit = v),
+          ),
+      ]),
+      _section(context, l10n.sebProgramsTitle, [
+        Text(l10n.sebProgramsHelp, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 12),
+        UTextField(
+          key: const ValueKey('seb-prohibited'),
+          controller: _prohibited,
+          label: l10n.sebProhibitedLabel,
+          helper: l10n.sebProhibitedHelp,
+          minLines: 2,
+          maxLines: 6,
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
+        const SizedBox(height: 12),
+        UTextField(
+          key: const ValueKey('seb-permitted'),
+          controller: _permitted,
+          label: l10n.sebPermittedLabel,
+          helper: l10n.sebPermittedHelp,
+          minLines: 2,
+          maxLines: 6,
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
+      ]),
+      _section(context, l10n.sebTemplateTitle, [
+        Text(l10n.sebTemplateHelp, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+        if (s.templatePresent) Text(l10n.sebTemplatePresent, key: const ValueKey('seb-template-present')),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            UButton.secondary(
+              key: const ValueKey('seb-template-upload'),
+              onPressed: _busy ? null : _uploadTemplate,
+              icon: AppIcons.fileUp,
+              label: Text(l10n.sebTemplateUpload),
+            ),
+            if (s.templatePresent)
+              UButton.quiet(
+                key: const ValueKey('seb-template-remove'),
+                onPressed: _busy ? null : _removeTemplate,
+                label: Text(l10n.sebTemplateRemove),
+              ),
+          ],
+        ),
+        if (s.templatePresent)
+          UCheckRow(
+            key: const ValueKey('seb-template-as-is'),
+            title: Text(l10n.sebTemplateAsIs),
+            value: _asIs,
+            onChanged: (v) => setState(() => _asIs = v),
+          ),
+      ]),
+    ];
+  }
+
+  Widget _tatSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.tatTitle, [
+      USwitchRow(
+        key: const ValueKey('tat-enforce'),
+        padding: EdgeInsets.zero,
+        title: Text(l10n.tatEnforce),
+        value: _tat.enforceLockdown,
+        onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
+      ),
+      if (_tat.enforceLockdown) ...[
+        USwitchRow(
+          key: const ValueKey('tat-text-suggestions'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.tatTextSuggestions),
+          value: _tat.textSuggestions,
+          onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
+        ),
+        USwitchRow(
+          key: const ValueKey('tat-printing'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.tatPrinting),
+          value: _tat.printing,
+          onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
+        ),
+        USwitchRow(
+          key: const ValueKey('tat-screen-capture'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.tatScreenCapture),
+          value: _tat.screenCapture,
+          onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
+        ),
+      ],
+      const SizedBox(height: 8),
+      Text(l10n.tatLink, style: theme.textTheme.labelMedium),
+      const SizedBox(height: 4),
+      SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
+    ]);
+  }
+
+  Widget _actionButtons(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          UButton(key: const ValueKey('seb-save'), onPressed: _busy ? null : _save, busy: _busy, label: Text(l10n.sebSave)),
+          if (s.mode != SebMode.off)
+            UButton.secondary(
+              key: const ValueKey('seb-config-download'),
+              onPressed: _busy ? null : _download,
+              icon: AppIcons.download,
+              label: Text(l10n.sebDownload),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _exemptSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.sebExemptTitle, [
+      Text(l10n.sebExemptHelp, style: theme.textTheme.bodySmall),
+      const SizedBox(height: 8),
+      for (final e in s.exempt)
+        URow(
+          key: ValueKey('seb-exempt-${e.userId}'),
+          title: Text(e.displayName),
+          padding: EdgeInsets.zero,
+          trailing: UIconButton(
+            key: ValueKey('seb-exempt-remove-${e.userId}'),
+            tooltip: l10n.sebExemptRemove,
+            onPressed: () => _setExempt(e.userId, exempt: false),
+            icon: AppIcons.x,
+          ),
+        ),
+      const SizedBox(height: 8),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: UButton.secondary(
+          key: const ValueKey('seb-exempt-add'),
+          onPressed: _addExempt,
+          icon: AppIcons.userPlus,
+          label: Text(l10n.sebExemptAdd),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _eventsSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.sebEventsTitle, [
+      if (_events.isEmpty) Text(l10n.sebEventsEmpty, key: const ValueKey('seb-events-empty')),
+      for (final e in _events)
+        URow(
+          key: ValueKey('seb-event-${e.id}'),
+          title: Text(e.displayName),
+          subtitle: Text('${_eventText(l10n, e)} · ${e.at.toLocal().toString().substring(0, 16)}'),
+          padding: EdgeInsets.zero,
+        ),
+      if (_eventsCursor != null) UButton.quiet(key: const ValueKey('seb-events-more'), onPressed: _moreEvents, label: Text(l10n.actMore)),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -491,305 +803,18 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
                     ),
-                    _section(context, l10n.secLevelLabel, [
-                      USegmented<_Level>(
-                        key: const ValueKey('sec-level'),
-                        selected: _level,
-                        onChanged: _busy ? null : _setLevel,
-                        segments: [
-                          USegment(value: _Level.off, label: l10n.secLevelOff),
-                          USegment(value: _Level.standard, label: l10n.secLevelStandard),
-                          USegment(value: _Level.full, label: l10n.secLevelFull),
-                          if (_method != _Method.tat) USegment(value: _Level.strict, label: l10n.secLevelStrict),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(switch (_level) {
-                        _Level.off => l10n.secLevelOffHelp,
-                        _Level.standard => l10n.secLevelStandardHelp,
-                        _Level.full => l10n.secLevelFullHelp,
-                        _Level.strict => l10n.secLevelStrictHelp,
-                      }, style: theme.textTheme.bodySmall),
-                      if (_method != _Method.none) ...[
-                        const SizedBox(height: 16),
-                        Text(l10n.secTitle, style: theme.textTheme.labelMedium),
-                        USelect<_Method>(
-                          key: const ValueKey('sec-method'),
-                          value: _method,
-                          onChanged: _busy ? null : _setMethod,
-                          options: [
-                            USelectOption(_Method.seb, l10n.secMethodSeb),
-                            USelectOption(_Method.tat, l10n.secMethodTat),
-                            USelectOption(_Method.either, l10n.secMethodEither),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(switch (_method) {
-                          _Method.tat => l10n.secTatHelp,
-                          _Method.either => l10n.secEitherHelp,
-                          _ => l10n.secSebHelp,
-                        }, style: theme.textTheme.bodySmall),
-                        const SizedBox(height: 8),
-                        Text(l10n.secPresetNote, style: theme.textTheme.bodySmall),
-                      ],
-                    ]),
-                    if (_level != _Level.off)
-                      _section(context, l10n.browserTitle, [
-                        Text(l10n.browserHelp, style: theme.textTheme.bodySmall),
-                        const SizedBox(height: 8),
-                        USwitchRow(
-                          key: const ValueKey('browser-tab'),
-                          padding: EdgeInsets.zero,
-                          title: Text(l10n.browserTabSwitch),
-                          value: _browser.tabSwitch,
-                          onChanged: (v) => setState(() => _browser = _browser.copyWith(tabSwitch: v)),
-                        ),
-                        USwitchRow(
-                          key: const ValueKey('browser-fullscreen'),
-                          padding: EdgeInsets.zero,
-                          title: Text(l10n.browserFullscreen),
-                          value: _browser.fullscreen,
-                          onChanged: (v) => setState(() => _browser = _browser.copyWith(fullscreen: v)),
-                        ),
-                        USwitchRow(
-                          key: const ValueKey('browser-clipboard'),
-                          padding: EdgeInsets.zero,
-                          title: Text(l10n.browserClipboard),
-                          value: _browser.clipboard,
-                          onChanged: (v) => setState(() => _browser = _browser.copyWith(clipboard: v)),
-                        ),
-                        USwitchRow(
-                          key: const ValueKey('browser-context-menu'),
-                          padding: EdgeInsets.zero,
-                          title: Text(l10n.browserContextMenu),
-                          value: _browser.contextMenu,
-                          onChanged: (v) => setState(() => _browser = _browser.copyWith(contextMenu: v)),
-                        ),
-                      ]),
-                    if (_method.usesSeb) ...[
-                      _section(context, l10n.sebVerifyLabel, [
-                        USelect<SebVerify>(
-                          key: const ValueKey('seb-verify'),
-                          value: _verify,
-                          onChanged: _busy ? null : (v) => setState(() => _verify = v),
-                          options: [
-                            USelectOption(SebVerify.configKey, l10n.sebVerifyConfigKey),
-                            USelectOption(SebVerify.browserExamKey, l10n.sebVerifyBek),
-                            USelectOption(SebVerify.either, l10n.sebVerifyEither),
-                            USelectOption(SebVerify.both, l10n.sebVerifyBoth),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(l10n.sebConfigKeyLabel, style: theme.textTheme.labelMedium),
-                        const SizedBox(height: 4),
-                        SelectableText(s.configKey, key: const ValueKey('seb-config-key'), style: theme.textTheme.bodySmall),
-                        if (_verify.needsBek) ...[
-                          const SizedBox(height: 12),
-                          UTextField(
-                            key: const ValueKey('seb-bek'),
-                            controller: _bek,
-                            label: l10n.sebBekLabel,
-                            helper: l10n.sebBekHelp,
-                            error: _bekError,
-                            minLines: 3,
-                            maxLines: 8,
-                            autocorrect: false,
-                            enableSuggestions: false,
-                          ),
-                        ],
-                      ]),
-                      _section(context, l10n.sebFeaturesTitle, [
-                        _feature('allow-quit', l10n.sebOptAllowQuit, _allowQuit, (v) => setState(() => _allowQuit = v)),
-                        _feature('spellcheck', l10n.sebOptSpellcheck, _spellcheck, (v) => setState(() => _spellcheck = v)),
-                        _feature('back-forward', l10n.sebOptBackForward, _backForward, (v) => setState(() => _backForward = v)),
-                        _feature('reload', l10n.sebOptReload, _reload, (v) => setState(() => _reload = v)),
-                        _feature('taskbar', l10n.sebOptTaskbar, _taskbar, (v) => setState(() => _taskbar = v)),
-                        _feature('audio', l10n.sebOptAudio, _audio, (v) => setState(() => _audio = v)),
-                        _feature('clear-cookies', l10n.sebOptClearCookies, _clearCookies, (v) => setState(() => _clearCookies = v)),
-                        _feature('fullscreen', l10n.sebOptFullscreen, _fullscreen, (v) => setState(() => _fullscreen = v)),
-                        const SizedBox(height: 12),
-                        UTextField(
-                          key: const ValueKey('seb-hosts'),
-                          controller: _hosts,
-                          label: l10n.sebHostsLabel,
-                          helper: l10n.sebHostsHelp,
-                          minLines: 2,
-                          maxLines: 6,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                        ),
-                        const SizedBox(height: 12),
-                        UTextField(
-                          key: const ValueKey('seb-quit-password'),
-                          controller: _quit,
-                          label: l10n.sebQuitPasswordLabel,
-                          helper: s.hasQuitPassword ? l10n.sebQuitPasswordSet : null,
-                          obscureText: true,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                        ),
-                        if (s.hasQuitPassword)
-                          UCheckRow(
-                            key: const ValueKey('seb-quit-clear'),
-                            title: Text(l10n.sebQuitPasswordClear),
-                            value: _clearQuit,
-                            onChanged: (v) => setState(() => _clearQuit = v),
-                          ),
-                      ]),
-                      _section(context, l10n.sebProgramsTitle, [
-                        Text(l10n.sebProgramsHelp, style: theme.textTheme.bodySmall),
-                        const SizedBox(height: 12),
-                        UTextField(
-                          key: const ValueKey('seb-prohibited'),
-                          controller: _prohibited,
-                          label: l10n.sebProhibitedLabel,
-                          helper: l10n.sebProhibitedHelp,
-                          minLines: 2,
-                          maxLines: 6,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                        ),
-                        const SizedBox(height: 12),
-                        UTextField(
-                          key: const ValueKey('seb-permitted'),
-                          controller: _permitted,
-                          label: l10n.sebPermittedLabel,
-                          helper: l10n.sebPermittedHelp,
-                          minLines: 2,
-                          maxLines: 6,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                        ),
-                      ]),
-                      _section(context, l10n.sebTemplateTitle, [
-                        Text(l10n.sebTemplateHelp, style: theme.textTheme.bodySmall),
-                        const SizedBox(height: 8),
-                        if (s.templatePresent) Text(l10n.sebTemplatePresent, key: const ValueKey('seb-template-present')),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            UButton.secondary(
-                              key: const ValueKey('seb-template-upload'),
-                              onPressed: _busy ? null : _uploadTemplate,
-                              icon: AppIcons.fileUp,
-                              label: Text(l10n.sebTemplateUpload),
-                            ),
-                            if (s.templatePresent)
-                              UButton.quiet(
-                                key: const ValueKey('seb-template-remove'),
-                                onPressed: _busy ? null : _removeTemplate,
-                                label: Text(l10n.sebTemplateRemove),
-                              ),
-                          ],
-                        ),
-                        if (s.templatePresent)
-                          UCheckRow(
-                            key: const ValueKey('seb-template-as-is'),
-                            title: Text(l10n.sebTemplateAsIs),
-                            value: _asIs,
-                            onChanged: (v) => setState(() => _asIs = v),
-                          ),
-                      ]),
-                    ],
-                    if (_method.usesTat)
-                      _section(context, l10n.tatTitle, [
-                        USwitchRow(
-                          key: const ValueKey('tat-enforce'),
-                          padding: EdgeInsets.zero,
-                          title: Text(l10n.tatEnforce),
-                          value: _tat.enforceLockdown,
-                          onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
-                        ),
-                        if (_tat.enforceLockdown) ...[
-                          USwitchRow(
-                            key: const ValueKey('tat-text-suggestions'),
-                            padding: EdgeInsets.zero,
-                            title: Text(l10n.tatTextSuggestions),
-                            value: _tat.textSuggestions,
-                            onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
-                          ),
-                          USwitchRow(
-                            key: const ValueKey('tat-printing'),
-                            padding: EdgeInsets.zero,
-                            title: Text(l10n.tatPrinting),
-                            value: _tat.printing,
-                            onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
-                          ),
-                          USwitchRow(
-                            key: const ValueKey('tat-screen-capture'),
-                            padding: EdgeInsets.zero,
-                            title: Text(l10n.tatScreenCapture),
-                            value: _tat.screenCapture,
-                            onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        Text(l10n.tatLink, style: theme.textTheme.labelMedium),
-                        const SizedBox(height: 4),
-                        SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
-                      ]),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          UButton(key: const ValueKey('seb-save'), onPressed: _busy ? null : _save, busy: _busy, label: Text(l10n.sebSave)),
-                          if (s.mode != SebMode.off)
-                            UButton.secondary(
-                              key: const ValueKey('seb-config-download'),
-                              onPressed: _busy ? null : _download,
-                              icon: AppIcons.download,
-                              label: Text(l10n.sebDownload),
-                            ),
-                        ],
-                      ),
-                    ),
+                    _levelSection(context, l10n, theme, s),
+                    if (_level != _Level.off) _browserSection(context, l10n, theme, s),
+                    if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
+                    if (_method.usesTat) _tatSection(context, l10n, theme, s),
+                    _actionButtons(context, l10n, theme, s),
                     if (s.mode != SebMode.off)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 16),
                         child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodySmall),
                       ),
-                    _section(context, l10n.sebExemptTitle, [
-                      Text(l10n.sebExemptHelp, style: theme.textTheme.bodySmall),
-                      const SizedBox(height: 8),
-                      for (final e in s.exempt)
-                        URow(
-                          key: ValueKey('seb-exempt-${e.userId}'),
-                          title: Text(e.displayName),
-                          padding: EdgeInsets.zero,
-                          trailing: UIconButton(
-                            key: ValueKey('seb-exempt-remove-${e.userId}'),
-                            tooltip: l10n.sebExemptRemove,
-                            onPressed: () => _setExempt(e.userId, exempt: false),
-                            icon: AppIcons.x,
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: UButton.secondary(
-                          key: const ValueKey('seb-exempt-add'),
-                          onPressed: _addExempt,
-                          icon: AppIcons.userPlus,
-                          label: Text(l10n.sebExemptAdd),
-                        ),
-                      ),
-                    ]),
-                    _section(context, l10n.sebEventsTitle, [
-                      if (_events.isEmpty) Text(l10n.sebEventsEmpty, key: const ValueKey('seb-events-empty')),
-                      for (final e in _events)
-                        URow(
-                          key: ValueKey('seb-event-${e.id}'),
-                          title: Text(e.displayName),
-                          subtitle: Text('${_eventText(l10n, e)} · ${e.at.toLocal().toString().substring(0, 16)}'),
-                          padding: EdgeInsets.zero,
-                        ),
-                      if (_eventsCursor != null)
-                        UButton.quiet(key: const ValueKey('seb-events-more'), onPressed: _moreEvents, label: Text(l10n.actMore)),
-                    ]),
+                    _exemptSection(context, l10n, theme, s),
+                    _eventsSection(context, l10n, theme, s),
                   ],
                 ),
               ),

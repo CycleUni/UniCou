@@ -38,7 +38,8 @@ class UploadRepository {
           responseType: ResponseType.json,
         ),
       ) {
-    // The PUT is authorised by the upload token alone: no session header, no refresh, no cookies.
+    // The PUT is authorised by the upload token alone: no session header, no refresh, no cookies. Downloads
+    // add the session credential per request (see [fetchUrl]).
     _bytes.httpClientAdapter = _api.dio.httpClientAdapter;
     _bytes.interceptors.addAll([ErrorInterceptor()]);
   }
@@ -104,12 +105,27 @@ class UploadRepository {
       fetchUrl(await downloadUrl(fileId), onProgress: onProgress);
 
   /// Bytes behind a signed `/api/v1/files/{fid}?t=…` URL the backend already handed out (e.g. `file_url`).
+  ///
+  /// The request carries the same session credential as any API call (native / bearer web: `Authorization:
+  /// Bearer`; cookie web: the browser's cookies, `withCredentials`), so the backend can check the URL was issued
+  /// to this user. The token never goes into the URL. An expired access token is simply ignored by the backend
+  /// (the signed URL still decides), so this does not refresh.
   Future<Uint8List> fetchUrl(String url, {ProgressCallback? onProgress}) async {
     return apiCall(() async {
+      final target = _local(url);
+      // Only to the API's own origin: a signed URL that points at another host (a CDN, say) never sees the token.
+      final base = Uri.parse(_api.dio.options.baseUrl);
+      final here = base.resolve(target);
+      final sameOrigin = here.scheme == base.scheme && here.host == base.host && here.port == base.port;
+      final token = sameOrigin ? _api.store.accessToken : null;
       final res = await _bytes.get<List<int>>(
-        _local(url),
+        target,
         onReceiveProgress: onProgress,
-        options: Options(responseType: ResponseType.bytes),
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: {'Authorization': ?(token == null ? null : 'Bearer $token')},
+          extra: {'withCredentials': sameOrigin},
+        ),
       );
       return Uint8List.fromList(res.data ?? const []);
     });

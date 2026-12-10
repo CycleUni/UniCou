@@ -267,11 +267,13 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
                 UIconButton(
                   key: const ValueKey('draw-count-minus'),
                   onPressed: _busy || _count <= 1 ? null : () => setState(() => _count--),
+                  tooltip: l10n.drawCountDecrease,
                   icon: AppIcons.minus,
                 ),
                 UIconButton(
                   key: const ValueKey('draw-count-plus'),
                   onPressed: _busy || _count >= drawCountMax ? null : () => setState(() => _count++),
+                  tooltip: l10n.drawCountIncrease,
                   icon: AppIcons.plus,
                 ),
               ],

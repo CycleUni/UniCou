@@ -1,7 +1,7 @@
 /** SDD §22.20: course-roster sync from the school (uploaded file, or the school's enrolment API). */
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
-import { rosterSourceJob } from '../../src/services/schools/rosterSource';
+import { MAX_PAGE_BYTES, rosterSourceJob } from '../../src/services/schools/rosterSource';
 import { chunkByCourse, SYNC_MAX_COURSES, type SyncRow } from '../../src/services/schools/rosterSync';
 import { call, errCode } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
@@ -212,5 +212,49 @@ describe('roster sync', () => {
       results: { status: string; summary: { error: string } }[];
     }>();
     expect(history.results[0]).toMatchObject({ status: 'failed', summary: { error: 'admin.errRosterSourceFailed' } });
+  });
+
+  async function failedWith(url: string, respond: () => Response | Promise<Response>) {
+    const { schoolId, h } = await schoolAdmin();
+    await call('PUT', `/admin/schools/${schoolId}/roster-source`, { headers: h, body: { enabled: true, url, term: TERM } });
+    const m = mockOutbound({ [url]: respond });
+    restore = m.restore;
+    await rosterSourceJob(env);
+    const failed = await env.UNICOU_DB.prepare(`SELECT status, summary_json FROM school_roster_syncs WHERE school_id = ?`)
+      .bind(schoolId)
+      .all<{ status: string; summary_json: string }>();
+    expect(failed.results.map((r) => r.status)).toEqual(['failed']);
+    expect(JSON.parse(failed.results[0]?.summary_json ?? '{}')).toEqual({ error: 'admin.errRosterSourceFailed' });
+    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM courses WHERE school_id = ?`).bind(schoolId).first<{ n: number }>();
+    expect(n?.n).toBe(0);
+  }
+
+  it('refuses a school API response over the size cap (declared length), without syncing anything', async () => {
+    await failedWith(
+      'https://registrar.example.edu/huge-declared',
+      () => new Response('{"rows":[],"next_cursor":null}', { headers: { 'Content-Length': String(MAX_PAGE_BYTES + 1) } }),
+    );
+  });
+
+  it('refuses a school API response that streams past the size cap with no Content-Length', async () => {
+    const chunk = new TextEncoder().encode(' '.repeat(1024 * 1024));
+    let sent = 0;
+    await failedWith('https://registrar.example.edu/huge-stream', () => {
+      const body = new ReadableStream<Uint8Array>({
+        pull(ctrl) {
+          if (sent++ > MAX_PAGE_BYTES / chunk.byteLength + 2) ctrl.close();
+          else ctrl.enqueue(chunk);
+        },
+      });
+      return new Response(body);
+    });
+    // The reader stopped early instead of draining an endless stream.
+    expect(sent).toBeLessThan(MAX_PAGE_BYTES / chunk.byteLength + 3);
+  });
+
+  it('a school API that hangs past the timeout is a recorded failure', async () => {
+    await failedWith('https://registrar.example.edu/hang', () => {
+      throw new DOMException('The operation timed out.', 'TimeoutError');
+    });
   });
 });

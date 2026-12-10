@@ -267,8 +267,12 @@ class GpsPlot extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final geo = GpsPlotGeometry(box.biggest, radiusM: radiusM, offsets: offsets);
+        // The dots are a picture: the list under it (focusable rows with the same action) is the way in for a
+        // keyboard or a screen reader, and the hint says so.
         return Semantics(
+          image: true,
           label: l10n.gpsMapSummary(radiusM.round(), pins.length),
+          hint: l10n.gpsMapHint,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: (details) {

@@ -4,6 +4,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
+import '../paper/rule_divider.dart';
 import 'tappable.dart';
 
 /// One line of a [UMenuButton] / [showUMenuAt] list.
@@ -66,7 +67,13 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
-                    children: [for (final i in items) i.selected ? _ShowOnOpen(child: _MenuRow(item: i)) : _MenuRow(item: i)],
+                    children: [
+                      for (var n = 0; n < items.length; n++) ...[
+                        // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
+                        if (items[n].destructive && n > 0 && !items[n - 1].destructive) const RuleDivider(height: 9),
+                        items[n].selected ? _ShowOnOpen(child: _MenuRow(item: items[n])) : _MenuRow(item: items[n]),
+                      ],
+                    ],
                   ),
                 ),
               ),

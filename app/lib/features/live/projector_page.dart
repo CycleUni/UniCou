@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,16 +7,21 @@ import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/projector_scale.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
-import '../../shared/widgets/countdown.dart';
+import '../../shared/widgets/projector_chrome.dart';
+import '../../shared/widgets/projector_countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../exam/exam_windows.dart';
+import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
+import 'projector_media.dart';
 import 'vote_bars.dart';
 import 'word_cloud.dart';
 
@@ -50,6 +57,10 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// Open text answers as a word cloud (T-LIVE-17) instead of cards.
   bool _cloud = false;
   LiveController? _live;
+  final _wallScroll = ScrollController();
+
+  /// Whether the last fetch worked: a failure is shown in the status badge, the old data stays.
+  ProjectorSync _sync = const ProjectorSync();
 
   /// The item on screen (sets and exams; always 0 otherwise).
   late int _index = widget.initialItem < 0 ? 0 : widget.initialItem;
@@ -110,6 +121,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   void dispose() {
     // Back to the console view (no projector-only pushes while nobody projects).
     _live?.setView('console');
+    _wallScroll.dispose();
     super.dispose();
   }
 
@@ -121,11 +133,17 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
       setState(() {
         _activity = a;
         _stats = s;
+        _sync = _sync.ok();
       });
       await Future.wait([if (_currentNeedsWall) _loadWall(), if (_currentNeedsOther) _loadOther()]);
     } on Object {
-      // The projector keeps what it has; the next live change refreshes.
+      // Keep what is on screen (the next live change refreshes) but say the data may be stale.
+      _markFailed();
     }
+  }
+
+  void _markFailed() {
+    if (mounted) setState(() => _sync = _sync.fail());
   }
 
   Future<void> _loadWall() async {
@@ -146,10 +164,13 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
           _wallDirty = true;
           continue;
         }
-        setState(() => _wall = entries);
+        setState(() {
+          _wall = entries;
+          _sync = _sync.ok();
+        });
       } while (_wallDirty && mounted);
     } on Object {
-      // Keep the wall.
+      _markFailed(); // keep the wall
     } finally {
       _loadingWall = false;
     }
@@ -177,10 +198,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         setState(() {
           _other = texts;
           _otherItem = id;
+          _sync = _sync.ok();
         });
       } while (_otherDirty && mounted);
     } on Object {
-      // Keep the texts.
+      _markFailed(); // keep the texts
     } finally {
       _loadingOther = false;
     }
@@ -214,6 +236,103 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     }
   }
 
+  /// The part under the question. Choices: the bars scale down together to fit (and never scroll); open answers
+  /// scroll, as there is no telling how many there are. While an exam is being written it shows how many answered,
+  /// never the distribution, the "Other" texts or the answers (SDD §22.25).
+  Widget _results(
+    BuildContext context, {
+    required ActivityItem item,
+    required ItemStats? itemStats,
+    required bool hidden,
+    required bool examOpen,
+    required bool revealed,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    if (hidden) {
+      return Text(
+        examOpen ? l10n.liveExamResultsLater : l10n.examProjectorPending,
+        key: ValueKey(examOpen ? 'projector-exam-later' : 'projector-exam-pending'),
+        style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
+      );
+    }
+    if (item.isChoice) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            flex: 3,
+            child: _BarsGrid(
+              key: ValueKey('projector-bars-${item.id}'),
+              options: [
+                ...item.options,
+                if (item.allowOther) ActivityOption(id: VoteBars.otherId, label: l10n.liveOtherOption),
+              ],
+              counts: {...?itemStats?.optionCounts, if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0},
+              answered: itemStats?.answeredCount ?? 0,
+              showCorrect: revealed,
+              controller: _wallScroll,
+            ),
+          ),
+          // T-QST-13: the "Other" texts, folded until the teacher opens them; never names.
+          if (item.allowOther)
+            Flexible(
+              child: SingleChildScrollView(
+                child: OtherAnswers(
+                  key: ValueKey('projector-other-${item.id}'),
+                  large: true,
+                  count: itemStats?.otherCount,
+                  texts: _otherItem == item.id ? _other : const [],
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!item.isImage)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Row(
+              children: [
+                UChip(
+                  key: const ValueKey('wall-mode-cards'),
+                  label: l10n.wordCloudCards,
+                  selected: !_cloud,
+                  showCheck: false,
+                  onSelected: (_) => setState(() => _cloud = false),
+                ),
+                const SizedBox(width: 8),
+                UChip(
+                  key: const ValueKey('wall-mode-cloud'),
+                  label: l10n.wordCloud,
+                  selected: _cloud,
+                  showCheck: false,
+                  onSelected: (_) => setState(() => _cloud = true),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            controller: _wallScroll,
+            child: _cloud && !item.isImage
+                ? WordCloud(
+                    terms: WordCloudTerms.count([for (final e in _wall) ?e.answer.text]),
+                    minSize: 22,
+                    maxSize: 72,
+                    emptyText: l10n.liveProjectorWaiting,
+                  )
+                : _AnswerWall(entries: _wall),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -242,82 +361,74 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final title = a?.title.trim() ?? '';
     final showTitle = item != null && title.isNotEmpty && title != item.prompt.trim();
     return ProjectorMode(
-      child: ItemKeys(
-        enabled: multi,
-        onStep: (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)),
-        child: Builder(
-          builder: (context) {
-            final theme = Theme.of(context);
-            final c = context.appColors;
-            return UPage(
-              backgroundColor: theme.scaffoldBackgroundColor,
-              body: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Top strip: close on the left, the time left (or the phase) on the right.
-                      Row(
-                        children: [
-                          UIconButton(
-                            key: const ValueKey('projector-close'),
-                            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                            icon: AppIcons.x,
-                            color: c.muted,
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
-                          if (showTitle) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                              ),
-                            ),
-                          ] else
-                            const Spacer(),
-                          if (phase == 'open' && endsAt != null)
-                            Countdown(
-                              key: ValueKey('cd-$endsAt'),
-                              endsAt: endsAt,
-                              offsetMs: live.offsetMs,
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
-                            )
-                          else if (phase != 'open')
-                            Text(
-                              actStatusLabel(l10n, phase),
-                              key: const ValueKey('projector-phase'),
-                              style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
-                            ),
-                        ],
-                      ),
-                      if (multi) ...[
-                        const SizedBox(height: 8),
-                        ItemNavigator(
-                          key: const ValueKey('projector-item-nav'),
-                          count: items.length,
-                          index: _index.clamp(0, items.length - 1),
-                          onChanged: _goTo,
-                          large: true,
-                        ),
-                      ],
-                      Expanded(
-                        child: item == null
-                            ? const ULoading()
-                            : ListView(
-                                padding: const EdgeInsets.only(top: 16),
+      child: Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          final c = context.appColors;
+          return ProjectorShell(
+            courseId: widget.courseId,
+            title: showTitle ? title : null,
+            sync: _sync,
+            // Sets and exams: Space, → and PageDown go to the next item, ← and PageUp to the previous.
+            onStep: multi ? (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)) : null,
+            // The answer wall, and a long list of options, scroll: the keys page them.
+            pager: _currentNeedsWall || (_current?.options.length ?? 0) > 6 ? _wallScroll : null,
+            // The time left (or the phase) on the right of the top strip.
+            trailing: phase == 'open' && endsAt != null
+                ? ProjectorCountdown(
+                    key: ValueKey('cd-$endsAt'),
+                    endsAt: endsAt,
+                    offsetMs: live.offsetMs,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  )
+                : phase != 'open'
+                ? Text(
+                    actStatusLabel(l10n, phase),
+                    key: const ValueKey('projector-phase'),
+                    style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
+                  )
+                : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (multi) ...[
+                  const SizedBox(height: 8),
+                  ItemNavigator(
+                    key: const ValueKey('projector-item-nav'),
+                    count: items.length,
+                    index: _index.clamp(0, items.length - 1),
+                    onChanged: _goTo,
+                    large: true,
+                  ),
+                ],
+                Expanded(
+                  child: item == null
+                      ? const ULoading()
+                      : LayoutBuilder(
+                          builder: (context, box) {
+                            // The question gets a share of the height (and shrinks its type to fit, scrolling only
+                            // at the floor); the results take the rest and scale down, so nothing needs scrolling.
+                            final height = box.maxHeight - 16;
+                            final hasMedia = item.mediaFileId != null;
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Text(
+                                  AutoFitText(
                                     item.prompt,
-                                    key: const ValueKey('projector-prompt'),
-                                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.35),
+                                    textKey: const ValueKey('projector-prompt'),
+                                    style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w700, height: 1.35),
+                                    minFontSize: 18,
+                                    maxHeight: height * (hasMedia ? 0.26 : 0.36),
                                   ),
+                                  if (hasMedia) ...[
+                                    const SizedBox(height: 12),
+                                    ProjectorMedia(fileId: item.mediaFileId!, maxHeight: height * 0.3, maxWidth: box.maxWidth),
+                                  ],
                                   const SizedBox(height: 12),
                                   Text(
                                     answeredText,
@@ -330,82 +441,116 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                       key: const ValueKey('projector-item-answered'),
                                       style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
                                     ),
-                                  const SizedBox(height: 32),
-                                  // The room sees this screen: while an exam is being written it shows how many
-                                  // answered, never the distribution, the "Other" texts or the answers (SDD §22.25).
-                                  if (examOpen || windowsPending)
-                                    Text(
-                                      examOpen ? l10n.liveExamResultsLater : l10n.examProjectorPending,
-                                      key: ValueKey(examOpen ? 'projector-exam-later' : 'projector-exam-pending'),
-                                      style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
-                                    )
-                                  else if (item.isChoice) ...[
-                                    _ProjectorBars(
-                                      key: ValueKey('projector-bars-${item.id}'),
-                                      options: [
-                                        ...item.options,
-                                        if (item.allowOther) ActivityOption(id: VoteBars.otherId, label: l10n.liveOtherOption),
-                                      ],
-                                      counts: {
-                                        ...?itemStats?.optionCounts,
-                                        if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0,
-                                      },
-                                      answered: itemStats?.answeredCount ?? 0,
-                                      showCorrect: liveAct?.revealed ?? a!.revealed,
+                                  const SizedBox(height: 24),
+                                  Expanded(
+                                    child: _results(
+                                      context,
+                                      item: item,
+                                      itemStats: itemStats,
+                                      hidden: examOpen || windowsPending,
+                                      examOpen: examOpen,
+                                      revealed: liveAct?.revealed ?? a!.revealed,
                                     ),
-                                    // T-QST-13: the "Other" texts, folded until the teacher opens them; never names.
-                                    if (item.allowOther)
-                                      OtherAnswers(
-                                        key: ValueKey('projector-other-${item.id}'),
-                                        large: true,
-                                        count: itemStats?.otherCount,
-                                        texts: _otherItem == item.id ? _other : const [],
-                                      ),
-                                  ] else ...[
-                                    if (!item.isImage)
-                                      Padding(
-                                        padding: const EdgeInsets.only(bottom: 16),
-                                        child: Row(
-                                          children: [
-                                            UChip(
-                                              key: const ValueKey('wall-mode-cards'),
-                                              label: l10n.wordCloudCards,
-                                              selected: !_cloud,
-                                              showCheck: false,
-                                              onSelected: (_) => setState(() => _cloud = false),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            UChip(
-                                              key: const ValueKey('wall-mode-cloud'),
-                                              label: l10n.wordCloud,
-                                              selected: _cloud,
-                                              showCheck: false,
-                                              onSelected: (_) => setState(() => _cloud = true),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    if (_cloud && !item.isImage)
-                                      WordCloud(
-                                        terms: WordCloudTerms.count([for (final e in _wall) ?e.answer.text]),
-                                        minSize: 22,
-                                        maxSize: 72,
-                                        emptyText: l10n.liveNoResponses,
-                                      )
-                                    else
-                                      _AnswerWall(entries: _wall),
-                                  ],
+                                  ),
                                 ],
                               ),
-                      ),
-                    ],
-                  ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The bars of a choice question in the room left for them. Few options: one column, scaled down together when the
+/// room is short. Many: split into two or three equal columns ([projectorColumns]) so the rows stay at a readable
+/// size instead of shrinking away. Only when even three columns would shrink below the floor does the area scroll,
+/// at full size (a last resort: rows are never shrunk below ~70 %).
+class _BarsGrid extends StatelessWidget {
+  const _BarsGrid({
+    super.key,
+    required this.options,
+    required this.counts,
+    required this.answered,
+    required this.showCorrect,
+    this.controller,
+  });
+
+  final List<ActivityOption> options;
+  final Map<String, int> counts;
+  final int answered;
+  final bool showCorrect;
+
+  /// Pages the area with the projector keys when it has to scroll.
+  final ScrollController? controller;
+
+  static const _minScale = 0.7;
+  static const _columnGap = 40.0;
+
+  /// A column needs room for the letter, the widest count ("12 票 · 100%", measured) and a bar of at least ~140 px;
+  /// narrower than that the label wraps to pieces, so fewer columns (up to three) however many options there are.
+  int _fittingColumns(BuildContext context, double width) {
+    final l10n = AppLocalizations.of(context);
+    final style = Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700);
+    final painter = TextPainter(
+      text: TextSpan(text: l10n.liveVotes(math.max(answered, 99), 100), style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final needed = _ProjectorBars.letterColumn + 20 + painter.width + 140;
+    painter.dispose();
+    return ((width + _columnGap) / (needed + _columnGap)).floor().clamp(1, 3);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final rowHeight = _ProjectorBars.rowHeight(context, options, showCorrect: showCorrect);
+        final cols = projectorColumns(
+          count: options.length,
+          availableHeight: box.maxHeight,
+          rowHeight: rowHeight,
+          minScale: _minScale,
+          maxColumns: _fittingColumns(context, box.maxWidth),
+        );
+        final per = (options.length / cols).ceil();
+        final grid = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var k = 0; k < cols; k++) ...[
+              if (k > 0) const SizedBox(width: _columnGap),
+              Expanded(
+                child: _ProjectorBars(
+                  key: ValueKey('projector-bars-col-$k'),
+                  options: options.sublist(math.min(k * per, options.length), math.min((k + 1) * per, options.length)),
+                  startIndex: k * per,
+                  counts: counts,
+                  answered: answered,
+                  showCorrect: showCorrect,
                 ),
               ),
-            );
-          },
-        ),
-      ),
+            ],
+          ],
+        );
+        // Still too many for three columns at the floor: full-size rows that scroll.
+        if (box.hasBoundedHeight && box.maxHeight / (per * rowHeight) < _minScale) {
+          return SingleChildScrollView(controller: controller, child: grid);
+        }
+        return Align(
+          alignment: AlignmentDirectional.topStart,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.topStart,
+            child: SizedBox(width: box.maxWidth, child: grid),
+          ),
+        );
+      },
     );
   }
 }
@@ -414,15 +559,46 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
 /// than the letter, so quick questions read "A", not "A A"), a thick bar and "n 票 · p%". After the reveal
 /// the correct options turn green with a check and the others dim; correct is never shown by colour alone.
 class _ProjectorBars extends StatelessWidget {
-  const _ProjectorBars({super.key, required this.options, required this.counts, required this.answered, required this.showCorrect});
+  const _ProjectorBars({
+    super.key,
+    required this.options,
+    required this.counts,
+    required this.answered,
+    required this.showCorrect,
+    this.startIndex = 0,
+  });
 
   final List<ActivityOption> options;
   final Map<String, int> counts;
   final int answered;
   final bool showCorrect;
 
+  /// The position of the first of [options] among all the options (the letters and keys of a later column go on).
+  final int startIndex;
+
   static const _letterBox = 56.0;
   static const _barHeight = 40.0;
+  static const _rowGap = 20.0;
+
+  /// The letter's column: the framed letter and the gap after it.
+  static const letterColumn = _letterBox + 20;
+
+  /// About how tall one row is at the current text scale (a one-line label above the bar when any option has one,
+  /// a picture or the correct-answer mark). Only used to choose the number of columns; layout does the rest.
+  static double rowHeight(BuildContext context, List<ActivityOption> options, {required bool showCorrect}) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.titleLarge;
+    final line = (style?.fontSize ?? 18) * MediaQuery.textScalerOf(context).scale(1) * (style?.height ?? 1.35);
+    var labelRow = 0.0;
+    for (var i = 0; i < options.length; i++) {
+      final o = options[i];
+      final isOther = o.id == VoteBars.otherId;
+      final hasLabel = isOther || (optionText(o.label, i) ?? '').isNotEmpty;
+      final correct = showCorrect && o.isCorrect == true;
+      labelRow = math.max(labelRow, o.mediaFileId != null ? 96.0 : (hasLabel || correct ? line : 0.0));
+    }
+    return math.max(_letterBox, (labelRow > 0 ? labelRow + 8 : 0) + _barHeight) + _rowGap;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -432,13 +608,14 @@ class _ProjectorBars extends StatelessWidget {
     // A table, so the counts share one right-aligned column and every bar gets the same track length.
     return Table(
       key: const ValueKey('vote-bars'),
-      columnWidths: const {0: FixedColumnWidth(_letterBox + 20), 1: FlexColumnWidth(), 2: IntrinsicColumnWidth()},
+      columnWidths: const {0: FixedColumnWidth(letterColumn), 1: FlexColumnWidth(), 2: IntrinsicColumnWidth()},
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-      children: [for (var i = 0; i < options.length; i++) _row(context, i, l10n, theme, c)],
+      children: [for (var i = 0; i < options.length; i++) _row(context, i, startIndex + i, l10n, theme, c)],
     );
   }
 
-  TableRow _row(BuildContext context, int i, AppLocalizations l10n, ThemeData theme, AppColors c) {
+  /// Row [i] of [options]; [at] is its position among all the options.
+  TableRow _row(BuildContext context, int i, int at, AppLocalizations l10n, ThemeData theme, AppColors c) {
     final o = options[i];
     final n = counts[o.id] ?? 0;
     final share = answered == 0 ? 0.0 : (n / answered).clamp(0.0, 1.0);
@@ -446,15 +623,15 @@ class _ProjectorBars extends StatelessWidget {
     final correct = showCorrect && o.isCorrect == true;
     final dimmed = showCorrect && !correct;
     final isOther = o.id == VoteBars.otherId;
-    final letter = isOther ? '…' : optionLetter(i);
-    final label = isOther ? o.label : (optionText(o.label, i) ?? '');
+    final letter = isOther ? '…' : optionLetter(at);
+    final label = isOther ? o.label : (optionText(o.label, at) ?? '');
     final hasLabel = label.isNotEmpty;
     final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
-    const gap = EdgeInsets.only(bottom: 20);
+    const gap = EdgeInsets.only(bottom: _rowGap);
     return TableRow(
       children: [
         Padding(
-          key: ValueKey('bar-$i'),
+          key: ValueKey('bar-$at'),
           padding: gap,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
@@ -485,21 +662,20 @@ class _ProjectorBars extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (hasLabel || correct) ...[
+              if (hasLabel || correct || o.mediaFileId != null) ...[
                 Row(
                   children: [
                     if (hasLabel)
                       Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink),
-                        ),
+                        child: Text(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
                       ),
-                    if (correct) ...[
+                    if (o.mediaFileId != null) ...[
                       if (hasLabel) const SizedBox(width: 12),
-                      Icon(AppIcons.circleCheck, key: ValueKey('correct-$i'), color: c.success, size: 28),
+                      ProjectorMedia(fileId: o.mediaFileId!, maxHeight: 96, maxWidth: 220),
+                    ],
+                    if (correct) ...[
+                      if (hasLabel || o.mediaFileId != null) const SizedBox(width: 12),
+                      Icon(AppIcons.circleCheck, key: ValueKey('correct-$at'), color: c.success, size: 28),
                       const SizedBox(width: 6),
                       Text(
                         l10n.liveCorrectAnswer,
@@ -511,7 +687,7 @@ class _ProjectorBars extends StatelessWidget {
                 const SizedBox(height: 8),
               ],
               ClipRRect(
-                key: ValueKey('bar-track-$i'),
+                key: ValueKey('bar-track-$at'),
                 borderRadius: BorderRadius.circular(4),
                 child: SizedBox(
                   height: _barHeight,
@@ -536,7 +712,7 @@ class _ProjectorBars extends StatelessWidget {
           padding: gap.add(const EdgeInsetsDirectional.only(start: 20)),
           child: Text(
             l10n.liveVotes(n, pct),
-            key: ValueKey('bar-count-$i'),
+            key: ValueKey('bar-count-$at'),
             softWrap: false,
             textAlign: TextAlign.end,
             style: theme.textTheme.titleLarge?.copyWith(
@@ -560,7 +736,22 @@ class _AnswerWall extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    if (entries.isEmpty) return Text(l10n.liveNoResponses, key: const ValueKey('wall-empty'));
+    if (entries.isEmpty) {
+      final c = context.appColors;
+      // Projector-size, with a pointer on how to take part: the room should never face an empty black screen.
+      return Padding(
+        key: const ValueKey('wall-empty'),
+        padding: const EdgeInsets.only(top: 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.liveProjectorWaiting, style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 16),
+            Text(l10n.liveProjectorWaitingHint, style: theme.textTheme.headlineSmall?.copyWith(color: c.muted)),
+          ],
+        ),
+      );
+    }
     return Wrap(
       key: const ValueKey('answer-wall'),
       spacing: 16,

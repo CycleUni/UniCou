@@ -5,29 +5,68 @@ import { app } from '../../src/app';
 import type { Env } from '../../src/env';
 import { PUBLIC_POLICY } from '../../src/lib/policy';
 import { API, testEnv } from '../helpers/app';
+import { bearer, createUser } from '../helpers/fixtures';
 
-async function get(path: string, env: Env = testEnv()) {
+async function get(path: string, env: Env = testEnv(), headers: Record<string, string> = {}) {
   const ctx = createExecutionContext();
-  const res = await app.request(`${API}/api/v1${path}`, {}, env, ctx);
+  const res = await app.request(`${API}/api/v1${path}`, { headers }, env, ctx);
   await waitOnExecutionContext(ctx);
   return res;
 }
 
 describe('GET /api/v1/health', () => {
-  it('reports D1, KV and the deployment version', async () => {
+  it('anonymous callers get only the status; no dependency checks or version', async () => {
     const res = await get('/health');
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    const body = await res.json<{ status: string; checks: Record<string, string>; version: string }>();
+    expect(await res.json()).toEqual({ status: 'ok' });
+    const student = await createUser();
+    expect(await (await get('/health', testEnv(), await bearer(student))).json()).toEqual({ status: 'ok' });
+  });
+
+  it('a stale or malformed credential does not break the probe (anonymous answer)', async () => {
+    const u = await createUser();
+    for (const h of [await bearer(u, { ttl: -1 }), { Authorization: 'Basic abc' }, { Authorization: 'Bearer garbage' }]) {
+      const res = await get('/health', testEnv(), h);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ status: 'ok' });
+    }
+  });
+
+  it('a platform admin sees D1, KV and the deployment version', async () => {
+    const admin = await createUser({ role: 'admin', adminScope: 'platform' });
+    const body = await (
+      await get('/health', testEnv(), await bearer(admin))
+    ).json<{
+      status: string;
+      checks: Record<string, string>;
+      version: string;
+    }>();
     expect(body).toMatchObject({ status: 'ok', checks: { d1: 'ok', kv: 'ok' } });
     expect(typeof body.version).toBe('string');
+  });
+
+  it('a platform admin sees production settings that are missing or placeholders; anonymous callers and a healthy config see none', async () => {
+    const admin = await createUser({ role: 'admin', adminScope: 'platform' });
+    const prod = (over: Partial<Env>) => testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '', ...over });
+    const headers = await bearer(admin);
+    const warned = await get('/health', prod({ TURNSTILE_SITE_KEY: 'TODO_TURNSTILE_SITE_KEY' }), headers);
+    expect(warned.status).toBe(200); // a warning never turns the probe into a failure
+    const body = await warned.json<{ status: string; config_warnings: string[] }>();
+    expect(body.status).toBe('ok');
+    expect(body.config_warnings).toHaveLength(1);
+    expect(body.config_warnings[0]).toContain('TURNSTILE_SITE_KEY');
+    expect(JSON.stringify(body)).not.toContain('TODO_TURNSTILE_SITE_KEY');
+    expect(await (await get('/health', prod({ TURNSTILE_SITE_KEY: 'TODO_X' }))).json()).toEqual({ status: 'ok' });
+    expect(await (await get('/health', prod({}), headers)).json()).not.toHaveProperty('config_warnings');
+    expect(await (await get('/health', testEnv(), headers)).json()).not.toHaveProperty('config_warnings');
   });
 
   it('returns 503 degraded when D1 fails', async () => {
     const brokenDb = { prepare: () => ({ first: () => Promise.reject(new Error('d1 down')) }) } as unknown as D1Database;
     const res = await get('/health', testEnv({ UNICOU_DB: brokenDb }));
     expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ status: 'degraded', checks: { d1: 'fail', kv: 'ok' } });
+    expect(await res.json()).toEqual({ status: 'degraded' });
   });
 });
 

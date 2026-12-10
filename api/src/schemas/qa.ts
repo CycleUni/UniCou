@@ -5,7 +5,7 @@ import { uuid } from './common';
 
 export const qaParams = z.object({ cid: uuid, qid: uuid });
 
-export const qaSwitchBody = z.object({ open: z.boolean('qa.validation.open') }).strict();
+export const qaSwitchBody = z.strictObject({ open: z.boolean('qa.validation.open') });
 
 /** Trimmed; length in characters (code points), so an emoji counts once. */
 export const qaAskBody = z
@@ -18,7 +18,7 @@ export const qaAskBody = z
   })
   .strict();
 
-export const qaVoteBody = z.object({ up: z.boolean('qa.validation.up') }).strict();
+export const qaVoteBody = z.strictObject({ up: z.boolean('qa.validation.up') });
 
 /** Staff moderation: at least one flag. */
 export const qaModerateBody = z

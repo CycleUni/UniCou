@@ -2381,7 +2381,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get gpsMapHint => '北方朝上，圓心是開放點名時教師的位置。點選圓點查看學生。';
+  String get gpsMapHint => '北方朝上，圓心是開放點名時教師的位置。點選圓點，或用下方清單（鍵盤與螢幕閱讀器請用清單）查看學生。';
 
   @override
   String get gpsMapNoPins => '尚無附定位的簽到';
@@ -2684,7 +2684,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get annAttachments => '附件';
 
   @override
-  String annAttachmentCount(Object n) {
+  String annAttachmentCount(int n) {
     return '$n 個附件';
   }
 
@@ -5028,7 +5028,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discEmpty => '尚無討論主題';
 
   @override
-  String discReplyCount(Object n) {
+  String discReplyCount(int n) {
     return '$n 則回覆';
   }
 
@@ -6661,6 +6661,105 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get errorGoSignIn => '前往登入';
+
+  @override
+  String get drawCountDecrease => '減少抽取數量';
+
+  @override
+  String get drawCountIncrease => '增加抽取數量';
+
+  @override
+  String get projectorReconnecting => '重新連線中…';
+
+  @override
+  String get projectorDisconnected => '連線已中斷';
+
+  @override
+  String get projectorRefreshFailed => '更新失敗，稍後重試';
+
+  @override
+  String projectorLastUpdated(String time) {
+    return '最後更新 $time';
+  }
+
+  @override
+  String get peerProjectorResultsLater => '評分進行中，名次與分數於結束後公布';
+
+  @override
+  String peerProjectorMember(int n) {
+    return '成員 $n';
+  }
+
+  @override
+  String get liveProjectorWaiting => '等待同學作答…';
+
+  @override
+  String get liveProjectorWaitingHint => '請在手機或電腦上打開 UniCou，進入本課程作答';
+
+  @override
+  String get actUnsavedTitle => '有未儲存的變更';
+
+  @override
+  String get actUnsavedMessage => '離開後這題尚未儲存的內容會遺失。';
+
+  @override
+  String get actDiscard => '放棄變更';
+
+  @override
+  String get feedbackResetConfirm => '重新統計會清掉目前所有同學的回饋，無法復原。';
+
+  @override
+  String get liveStopConfirmTitle => '結束作答？';
+
+  @override
+  String get liveStopConfirmMessage => '結束後同學就不能再作答。';
+
+  @override
+  String get liveStopDone => '已結束作答';
+
+  @override
+  String get liveStopUndo => '復原（重新開放）';
+
+  @override
+  String get liveAttendanceRunning => '點名進行中';
+
+  @override
+  String get liveGoAttendance => '前往點名';
+
+  @override
+  String get projectorTimeUp => '時間到';
+
+  @override
+  String get projectorFullscreen => '全螢幕';
+
+  @override
+  String get projectorHintStep => '空白、→、PageDown 下一步　←、PageUp 上一步';
+
+  @override
+  String get projectorHintScroll => '空白、→、PageDown 往下　←、PageUp 往上';
+
+  @override
+  String get projectorHintFullscreen => 'F 全螢幕';
+
+  @override
+  String get projectorHintExit => 'Esc 退出';
+
+  @override
+  String get projectorHintLandscape => '橫向擺放可顯示更多內容';
+
+  @override
+  String get projectorScanToJoin => '掃描 QR code 開啟加入課程頁';
+
+  @override
+  String get projectorScanToCheckIn => '掃描 QR code 開啟簽到頁';
+
+  @override
+  String get projectorQrCheckInLabel => '簽到頁面的 QR code';
+
+  @override
+  String projectorQrJoinLabel(String code) {
+    return '加入課程頁面的 QR code，加課碼 $code';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

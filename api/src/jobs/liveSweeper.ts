@@ -5,6 +5,7 @@
  */
 import { and, eq, exists, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { union } from 'drizzle-orm/sqlite-core';
+import { z } from 'zod';
 import { activities, attendanceSessions, courses, createDb } from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
@@ -20,6 +21,15 @@ export interface SweepReport {
   /** Deleted courses whose live units were (re)torn down (T-CRS-05 retry). */
   tornDown: number;
 }
+
+/**
+ * What CourseLive.settle() returns. The RPC stub does not show the payload's type, and a refusal carries no `value`,
+ * so it is parsed rather than asserted.
+ */
+const settleResult = z.object({
+  ok: z.boolean(),
+  value: z.object({ units: z.array(z.object({ unit_id: z.string(), phase: z.string(), hard_close_at: z.number() })) }).optional(),
+});
 
 export async function liveSweeper(env: Env): Promise<SweepReport> {
   const t = now();
@@ -63,15 +73,14 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
   let failed = 0;
   for (const r of batch) {
     try {
-      const res = await liveStub(env, r.course_id).settle({ courseId: r.course_id, unitId: r.id, kind: r.kind });
-      // RPC results are plain data; `ok` is false only for domain refusals (e.g. not found).
-      if ((res as { ok: boolean }).ok) settled++;
+      const parsed = settleResult.safeParse(await liveStub(env, r.course_id).settle({ courseId: r.course_id, unitId: r.id, kind: r.kind }));
+      // `ok` is false only for domain refusals (e.g. not found); an unreadable result counts as one.
+      if (parsed.success && parsed.data.ok) settled++;
       else failed++;
       // Still open because someone kept using it: D1's idle deadline was stale (the DO moves it without
       // writing D1). Copy the DO's so the next sweeps leave the unit alone until then.
       if (r.kind === 'activity') {
-        // A refusal carries no value (the typed stub does not show it).
-        const units = (res as { value?: { units: { unit_id: string; phase: string; hard_close_at: number }[] } }).value?.units ?? [];
+        const units = parsed.success ? (parsed.data.value?.units ?? []) : [];
         const live = units.find((u) => u.unit_id === r.id);
         if (live?.phase === 'open' && live.hard_close_at > t) {
           await db
@@ -114,7 +123,7 @@ async function retryTeardowns(env: Env): Promise<number> {
         ),
       ),
     )
-    .limit(20);
+    .limit(POLICY.LIVE_TEARDOWN_RETRY_LIMIT);
   let n = 0;
   for (const r of results) {
     try {

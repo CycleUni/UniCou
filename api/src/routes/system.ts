@@ -8,8 +8,10 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
 import { edgeCached } from '../lib/edgeCache';
+import { configWarnings } from '../lib/envCheck';
 import { AppError, ERROR_CODES } from '../lib/errors';
 import { POLICY, PUBLIC_POLICY } from '../lib/policy';
+import { optionalAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import { appleAudiences } from '../services/accounts/apple';
@@ -70,11 +72,29 @@ const periodsQuery = z.object({ school_id: uuid.optional() });
 const PERIODS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
 
 export const systemRoutes = new Hono<AppEnv>()
+  // Anonymous probes (uptime monitors) get the status code and `status` only; the per-dependency checks and the
+  // deployed version are for a signed-in platform admin (rollback verification in runbook-launch).
   .get('/health', async (c) => {
+    // Best effort: a stale / malformed credential must never turn a monitor's probe into a 401.
+    await optionalAuth()(c, () => Promise.resolve()).catch(() => undefined);
     const [d1, kv] = await Promise.all([check(() => pingD1(c.env)), check(() => c.env.UNICOU_KV.get('health:probe'))]);
     const ok = d1 === 'ok' && kv === 'ok';
     c.header('Cache-Control', 'no-store');
-    return c.json({ status: ok ? 'ok' : 'degraded', checks: { d1, kv }, version: c.env.UNICOU_VERSION_METADATA.id }, ok ? 200 : 503);
+    const auth = c.get('auth');
+    const detail = auth?.role === 'admin' && auth.adminScope === 'platform';
+    const status = ok ? 'ok' : 'degraded';
+    if (!detail) return c.json({ status }, ok ? 200 : 503);
+    // Production settings that are missing or still placeholders (never their values); the key is absent when there are none.
+    const warnings = configWarnings(c.env);
+    return c.json(
+      {
+        status,
+        checks: { d1, kv },
+        version: c.env.UNICOU_VERSION_METADATA.id,
+        ...(warnings.length > 0 ? { config_warnings: warnings } : {}),
+      },
+      ok ? 200 : 503,
+    );
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
   .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))

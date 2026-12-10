@@ -259,7 +259,7 @@ void main() {
     expect(await c.retry(), 'f1');
   });
 
-  test('download: a fresh download token, then the bytes without a session header', () async {
+  test('download: a fresh download token, then the bytes with the session credential beside the signed URL', () async {
     final adapter = FakeAdapter(
       (o) async => o.path == '/uploads/f9/download-url'
           ? const FakeResponse(200, {'url': '/api/v1/files/f9?t=dl', 'expires_in': 300})
@@ -271,6 +271,34 @@ void main() {
     expect(await repo.download('f9'), [1, 2, 3]);
     final get = adapter.requests.last;
     expect('${get.method} ${get.uri}', 'GET http://api.test/api/v1/files/f9?t=dl');
-    expect(get.headers['Authorization'], isNull);
+    expect(get.headers['Authorization'], 'Bearer at');
+    expect(get.uri.queryParameters.keys, ['t']); // the credential is never in the URL
+    expect(get.extra['withCredentials'], isTrue);
+  });
+
+  test('download: cookie web sends no Authorization header (the cookie authenticates); signed URL fetches still work', () async {
+    final adapter = FakeAdapter((o) async => const FakeResponse(200, null, {}, [7]));
+    final repo = UploadRepository(ApiClient(baseUrl: 'http://api.test/api/v1', store: MemoryTokenStore(), adapter: adapter));
+    expect(await repo.fetchUrl('/api/v1/files/f9?t=dl'), [7]);
+    expect(adapter.requests.single.headers.containsKey('Authorization'), isFalse);
+    expect(adapter.requests.single.extra['withCredentials'], isTrue);
+  });
+
+  test('download: a signed URL on another host never receives the token or cookies', () async {
+    final adapter = FakeAdapter((o) async => const FakeResponse(200, null, {}, [9]));
+    final store = MemoryTokenStore();
+    await store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+    final repo = UploadRepository(ApiClient(baseUrl: 'http://api.test/api/v1', store: store, adapter: adapter));
+    expect(await repo.fetchUrl('https://cdn.other.test/files/f9?t=dl'), [9]);
+    final get = adapter.requests.single;
+    expect(get.uri.host, 'cdn.other.test');
+    expect(get.headers.containsKey('Authorization'), isFalse);
+    expect(get.extra['withCredentials'], isFalse);
+  });
+
+  test('the upload PUT still uses the upload token, never the session', () async {
+    final (c, a) = await setUp0((o, b) async => o.method == 'POST' ? ticketJson('f1') : const FakeResponse(201, {}));
+    await c.start(await picked(jpegBytes(32), 'a.zip'));
+    expect(a.requests.firstWhere((r) => r.method == 'PUT').headers['Authorization'], startsWith('Upload '));
   });
 }

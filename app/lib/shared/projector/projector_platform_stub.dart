@@ -1,0 +1,61 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'projector_platform_base.dart';
+
+ProjectorPlatform createProjectorPlatform() => NativeProjectorPlatform();
+
+/// iOS and Android: `SystemChrome` hides the bars (immersive sticky); the screen is kept on by a small channel to
+/// the runner (`FLAG_KEEP_SCREEN_ON` / `isIdleTimerDisabled`), so no plugin is needed. Desktop builds are not
+/// targets: everything is a no-op there, and in tests the missing channel is swallowed.
+class NativeProjectorPlatform implements ProjectorPlatform {
+  static const _channel = MethodChannel('com.cycleuni.unicou/projector');
+
+  bool _immersive = false;
+
+  @override
+  bool get isMobile => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  bool get canFullscreen => isMobile;
+
+  @override
+  Future<void> enter() async {
+    if (!isMobile) return;
+    await _keepAwake(true);
+    await _setImmersive(true);
+  }
+
+  @override
+  Future<void> exit() async {
+    if (!isMobile) return;
+    await _setImmersive(false);
+    await _keepAwake(false);
+  }
+
+  @override
+  Future<void> toggleFullscreen() async {
+    if (!isMobile) return;
+    await _setImmersive(!_immersive);
+  }
+
+  Future<void> _setImmersive(bool on) async {
+    _immersive = on;
+    try {
+      await SystemChrome.setEnabledSystemUIMode(
+        on ? SystemUiMode.immersiveSticky : SystemUiMode.manual,
+        overlays: on ? null : SystemUiOverlay.values,
+      );
+    } on Object {
+      // Best effort.
+    }
+  }
+
+  Future<void> _keepAwake(bool on) async {
+    try {
+      await _channel.invokeMethod<void>('keepAwake', on);
+    } on Object {
+      // No runner support (tests, an old build): the screen may sleep, nothing else.
+    }
+  }
+}

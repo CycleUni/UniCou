@@ -185,7 +185,7 @@ class UIconButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.onPressed,
-    this.tooltip,
+    required this.tooltip,
     this.color,
     this.size = 24,
     this.selected = false,
@@ -196,7 +196,7 @@ class UIconButton extends StatelessWidget {
 
   final IconData icon;
   final VoidCallback? onPressed;
-  final String? tooltip;
+  final String tooltip;
   final Color? color;
   final double size;
   final bool selected;

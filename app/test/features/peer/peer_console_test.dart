@@ -117,6 +117,7 @@ void main() {
     expect(api.calls('GET', '/activities/p1/peer/results').length, before + 1);
 
     await tapKey(tester, 'live-stop');
+    await tapKey(tester, 'confirm-ok');
     expect(api.calls('POST', '/activities/p1/close'), hasLength(1));
     phase = 'closed';
     api.live.last.push('activity.closed', seq: 3, data: {'activity_id': 'p1', 'run_no': 1});
@@ -129,7 +130,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('projector: presenting group, reviewer count and ranking, no names', (tester) async {
+  testWidgets('projector: presenting group and reviewer count while open; the ranking is held back until it ended', (tester) async {
     final api = await signedInApi(peerStaffRoutes(results: peerResultsJson(current: [peerTarget('g2', '第二組')])));
     await bootApp(tester, api, location: '/courses/c1/live/p1', size: large, settle: false);
     await connectLive(
@@ -144,9 +145,46 @@ void main() {
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'projector'});
     expect(find.text('報告中：第二組'), findsOneWidget);
     expect(find.byKey(const ValueKey('projector-reviewers')), findsOneWidget);
-    expect(find.byKey(const ValueKey('peer-result-g:g2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('projector-peer-later')), findsOneWidget);
+    expect(find.byKey(const ValueKey('peer-result-g:g2')), findsNothing);
+    expect(find.textContaining('12.5'), findsNothing);
     expect(api.calls('GET', '/activities/p1/peer/results').last.queryParameters['hide_reviewers'], 'true');
     expect(find.text('投影片很清楚'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('projector: after it ended the group ranking shows, still without comments', (tester) async {
+    final api = await signedInApi(peerStaffRoutes(results: peerResultsJson(phase: 'closed')));
+    await bootApp(tester, api, location: '/courses/c1/live/p1', size: large, settle: false);
+    await connectLive(tester, api, activities: [livePeerJson(phase: 'closed')]);
+    await tapKey(tester, 'live-projector');
+    expect(find.byKey(const ValueKey('projector-peer-later')), findsNothing);
+    expect(find.byKey(const ValueKey('peer-result-g:g2')), findsOneWidget);
+    expect(find.text('投影片很清楚'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('projector: an intra-group ranking never shows member names', (tester) async {
+    final results = {
+      ...peerResultsJson(phase: 'closed'),
+      'mode': 'intra',
+      'targets': [
+        {...peerTargetResult('g1', '第一組', rank: 1, total: 12, reviewers: 3), 'target_type': 'user', 'user_id': 'u1', 'display_name': '王小明'},
+        {...peerTargetResult('g1', '第一組', rank: 2, total: 9, reviewers: 3), 'target_type': 'user', 'user_id': 'u2', 'display_name': '李小華'},
+      ],
+    };
+    final api = await signedInApi(peerStaffRoutes(results: results));
+    await bootApp(tester, api, location: '/courses/c1/live/p1', size: large, settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [livePeerJson(phase: 'closed', mode: 'intra')],
+    );
+    await tapKey(tester, 'live-projector');
+    expect(find.textContaining('王小明'), findsNothing);
+    expect(find.textContaining('李小華'), findsNothing);
+    expect(find.textContaining('成員 1'), findsOneWidget);
+    expect(find.textContaining('成員 2'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

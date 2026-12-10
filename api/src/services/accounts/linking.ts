@@ -45,6 +45,8 @@ import {
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
+import { POLICY } from '../../lib/policy';
+import { outcomeGuard } from '../../middleware/rateLimit';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
@@ -110,12 +112,20 @@ export async function linkApple(env: Env, me: string, credential: string, nonce?
  * the same account → nothing to do; another one → a merge offer. Wrong credentials look the same whatever the reason.
  */
 export async function linkPasswordAccount(env: Env, me: string, input: { email: string; password: string }): Promise<LinkResult> {
-  const user = await findUserByEmail(env, normaliseEmail(input.email));
+  const email = normaliseEmail(input.email);
+  // Same failure lock as login, keyed by the target e-mail: this endpoint is otherwise a password-guessing channel
+  // for any signed-in user (many accounts, one target).
+  const guard = outcomeGuard(env, 'link-sso-fail', POLICY.LOGIN_FAIL_LIMIT, email);
+  await guard.check();
+  const user = await findUserByEmail(env, email);
   const ok =
     user !== null && user.activated_at !== null
       ? await verifyPassword(input.password, user.password_hash, user.password_params)
       : (await dummyVerify(input.password), false);
-  if (!ok || user === null) throw new AppError('auth.errInvalidCredentials');
+  if (!ok || user === null) {
+    await guard.fail();
+    throw new AppError('auth.errInvalidCredentials');
+  }
   if (user.id === me) return { status: 'already_linked' };
   // One school account per account: unbind the current one first.
   const self = await findUserById(env, me);

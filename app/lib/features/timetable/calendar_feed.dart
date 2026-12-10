@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/l10n/date_text.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/theme/app_icons.dart';
@@ -193,9 +193,7 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  l10n.calendarFeedLastFetched(
-                    DateFormat('yyyy-MM-dd HH:mm').format(DateTime.fromMillisecondsSinceEpoch(f.lastFetchedAt!)),
-                  ),
+                  l10n.calendarFeedLastFetched(dateTimeText(l10n, DateTime.fromMillisecondsSinceEpoch(f.lastFetchedAt!))),
                   key: const ValueKey('calendar-feed-last-fetched'),
                   style: theme.textTheme.bodySmall?.copyWith(color: muted),
                 ),

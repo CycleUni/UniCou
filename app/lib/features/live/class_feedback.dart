@@ -12,7 +12,9 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 
 /// Class feedback (T-FBK-03, S-FBK-02, D-17; SDD §22.18): `PUT /courses/{cid}/live-feedback[/mine]`, reset.
@@ -463,10 +465,24 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                   UMenuButton<String>(
                     key: const ValueKey('feedback-menu'),
                     items: [
-                      UMenuItem(value: 'reset', label: l10n.feedbackReset, icon: AppIcons.rotateCcw),
                       UMenuItem(value: 'off', label: l10n.feedbackTurnOff, icon: AppIcons.x),
+                      UMenuItem(value: 'reset', label: l10n.feedbackReset, icon: AppIcons.rotateCcw, destructive: true),
                     ],
-                    onSelected: (v) => _busy ? null : _run((r) => v == 'reset' ? r.reset(cid) : r.setOpen(cid, open: false)),
+                    onSelected: (v) async {
+                      if (_busy) return;
+                      if (v == 'reset') {
+                        // Starting over drops every vote so far: ask first.
+                        final ok = await confirm(
+                          context,
+                          title: l10n.feedbackReset,
+                          message: l10n.feedbackResetConfirm,
+                          confirmLabel: l10n.feedbackReset,
+                          destructive: true,
+                        );
+                        if (!ok || !mounted) return;
+                      }
+                      await _run((r) => v == 'reset' ? r.reset(cid) : r.setOpen(cid, open: false));
+                    },
                   ),
                 ] else
                   USwitch(
@@ -540,41 +556,38 @@ class _FeedbackProjectorPageState extends ConsumerState<FeedbackProjectorPage> {
         builder: (context) {
           final theme = Theme.of(context);
           final c = context.appColors;
-          return UPage(
-            backgroundColor: theme.scaffoldBackgroundColor,
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+          return ProjectorShell(
+            courseId: widget.courseId,
+            trailing: Text(
+              f.open ? l10n.feedbackResponders(f.responders) : l10n.actStatusClosed,
+              key: const ValueKey('projector-feedback-responders'),
+              style: theme.textTheme.titleLarge?.copyWith(color: f.open ? c.muted : c.brick),
+            ),
+            // The title and the rows scale down together when the screen is short (never more than ~60% of the
+            // height); the trend takes what is left.
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ProjectorFit(
+                    maxHeight: box.maxHeight * 0.62,
+                    minWidth: 640,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        UIconButton(
-                          key: const ValueKey('projector-close'),
-                          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                          icon: AppIcons.x,
-                          color: c.muted,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
-                        const Spacer(),
-                        Text(
-                          f.open ? l10n.feedbackResponders(f.responders) : l10n.actStatusClosed,
-                          key: const ValueKey('projector-feedback-responders'),
-                          style: theme.textTheme.titleLarge?.copyWith(color: f.open ? c.muted : c.brick),
-                        ),
+                        const SizedBox(height: 16),
+                        Text(l10n.feedbackTitle, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 24),
+                        FeedbackRows(feedback: f, big: true),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    Text(l10n.feedbackTitle, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 24),
-                    FeedbackRows(feedback: f, big: true),
-                    const SizedBox(height: 24),
-                    Expanded(
-                      child: FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: double.infinity),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: FeedbackTrend(feedback: f, serverNow: live.serverNow(), height: double.infinity),
+                  ),
+                ],
               ),
             ),
           );

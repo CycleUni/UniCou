@@ -16,5 +16,17 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // The projector pages keep the screen on while they are open (lib/shared/projector).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UniCouProjector") {
+      let channel = FlutterMethodChannel(name: "com.cycleuni.unicou/projector", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { call, result in
+        if call.method == "keepAwake" {
+          UIApplication.shared.isIdleTimerDisabled = (call.arguments as? Bool) ?? false
+          result(nil)
+        } else {
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
   }
 }

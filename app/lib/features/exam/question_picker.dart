@@ -254,7 +254,7 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
                   ? const SizedBox.shrink()
                   : acts.isEmpty
                   ? Center(child: Text(l10n.copyNoActivities, key: const ValueKey('pick-empty')))
-                  : ListView(children: [for (final a in acts) _activityTile(context, a)]),
+                  : ListView.builder(itemCount: acts.length, itemBuilder: (context, i) => _activityTile(context, acts[i])),
             ),
             if (fieldError != null) Text(fieldError, style: TextStyle(color: theme.colorScheme.error)),
             ErrorBanner(error: _error is Object && fieldError == null ? _error : null),

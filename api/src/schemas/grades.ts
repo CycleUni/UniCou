@@ -25,9 +25,9 @@ export const gradeWeights = z
  * Attendance credit per status, in percent of one on-time check-in (on time = 100, absent = 0).
  * `leave_credit: null` leaves excused sheets out of the student's denominator.
  */
-export const attendanceRules = z.object({ late_credit: credit, leave_credit: credit.nullable() }).strict();
+export const attendanceRules = z.strictObject({ late_credit: credit, leave_credit: credit.nullable() });
 
-export const gradeConfig = z.object({ weights: gradeWeights, attendance: attendanceRules }).strict();
+export const gradeConfig = z.strictObject({ weights: gradeWeights, attendance: attendanceRules });
 export type GradeConfig = z.infer<typeof gradeConfig>;
 
 export const putGradeSchemeBody = gradeConfig.extend({ rev: z.number().int().min(0), visible_to_students: z.boolean() }).strict();

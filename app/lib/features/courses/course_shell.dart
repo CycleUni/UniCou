@@ -51,7 +51,8 @@ final courseTabs = [
   CourseTab('roster', AppIcons.users, (l) => l.tabRoster, staffOnly: true),
   // Students see their own statistics here (S-GRD-01).
   CourseTab('stats', AppIcons.chartColumn, (l) => l.tabStats),
-  CourseTab('settings', AppIcons.settings, (l) => l.tabSettings, staffOnly: true),
+  // Staff: the course's settings; students: the course's details and leaving it.
+  CourseTab('settings', AppIcons.settings, (l) => l.tabSettings),
   // Appended last so the other branch indexes stay put; the label depends on the role (see the shell).
   CourseTab('hub', AppIcons.layoutDashboard, (l) => l.tabHubStudent, hubOnly: true),
 ];
@@ -128,7 +129,6 @@ class CourseShell extends ConsumerWidget {
         if (role != null && role.isStaff && !archived) InviteStudentsButton(courseId: courseId),
         MeetingTimesButton(courseId: courseId),
         if (isStudent) MyGroupButton(courseId: courseId),
-        if (isStudent && course.value != null) LeaveCourseMenu(course: course.value!),
       ],
       userMenu: const UserMenuButton(),
       // Phones: the course's tabs are its contents, under the title; the bottom bar is not swapped out.

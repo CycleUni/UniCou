@@ -114,6 +114,7 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
     if (!await confirm(context, title: l10n.annDelete, message: l10n.annDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) {
       return;
     }
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _error = null;

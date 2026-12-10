@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +13,7 @@ import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/courses_repository.dart';
 import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
@@ -111,7 +114,15 @@ String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
 /// anonymity, revising, time limit, title and folder. Saves as draft or ready; a stale `rev` asks whether
 /// to reload or overwrite. After the first play only title and folder stay editable.
 class ActivityEditor extends ConsumerStatefulWidget {
-  const ActivityEditor({super.key, required this.courseId, this.activity, required this.onSaved, this.initialKind = 'question'});
+  const ActivityEditor({
+    super.key,
+    required this.courseId,
+    this.activity,
+    required this.onSaved,
+    this.initialKind = 'question',
+    this.onCancel,
+    this.onDirtyChanged,
+  });
 
   final String courseId;
 
@@ -121,6 +132,13 @@ class ActivityEditor extends ConsumerStatefulWidget {
 
   /// Kind of a new one (`question` / `set`).
   final String initialKind;
+
+  /// Leaves the editor (closes the pane or the page) once edits are saved or thrown away; without it the
+  /// bottom bar has no "Cancel".
+  final VoidCallback? onCancel;
+
+  /// Told whenever "has unsaved edits" flips, so a list beside the editor can ask before switching away.
+  final ValueChanged<bool>? onDirtyChanged;
 
   @override
   ConsumerState<ActivityEditor> createState() => _ActivityEditorState();
@@ -151,6 +169,10 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   /// Current server copy (null until the first save of a new question).
   Activity? _saved;
 
+  /// The form as last loaded or saved; any difference from it is an unsaved edit.
+  String _baseline = '';
+  bool _reportedDirty = false;
+
   @override
   void initState() {
     super.initState();
@@ -179,6 +201,35 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _allowRevise = a?.allowRevise ?? false;
     _durationSec = a?.durationSec ?? (a == null ? 60 : null);
     _rev = a?.rev ?? 0;
+    _baseline = _snapshot();
+  }
+
+  String _snapshot() => jsonEncode(_draft('draft').toJson());
+
+  /// A peer review keeps its own form (PeerEditor): not tracked here.
+  bool get _dirty => _kind != 'peer' && _snapshot() != _baseline;
+
+  /// Every text the form edits; the guard below rebuilds on any of them.
+  Listenable get _edits => Listenable.merge([
+    _title,
+    for (final i in _items) ...[i.prompt, i.points, i.correctText, for (final o in i.options) o.text],
+    ..._groupTitles.values,
+  ]);
+
+  /// Leaving with edits asks first (same wording as the grading page).
+  Future<bool> _confirmDiscard() {
+    final l10n = AppLocalizations.of(context);
+    return confirm(context, title: l10n.actUnsavedTitle, message: l10n.actUnsavedMessage, confirmLabel: l10n.actDiscard, destructive: true);
+  }
+
+  Future<void> _cancel() async {
+    if (_dirty && !await _confirmDiscard()) return;
+    if (!mounted) return;
+    // Back to the saved copy first, so the route guard no longer sees edits.
+    setState(() => _load(_saved));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onCancel?.call();
+    });
   }
 
   @override
@@ -567,7 +618,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     }
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final isSet = _multiItem;
-    return SingleChildScrollView(
+    final form = SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Center(
         child: ConstrainedBox(
@@ -725,23 +776,33 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               const SizedBox(height: 8),
               ErrorBanner(error: _error is AppError && (_error! as AppError).fields.isNotEmpty ? null : _error),
               const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
+              // Cancel sits on the left of the bar, save on the right.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
-                    UButton.secondary(
-                      key: const ValueKey('act-save-draft'),
-                      onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
-                      label: Text(l10n.actSaveDraft),
+                  if (widget.onCancel != null)
+                    UButton.quiet(key: const ValueKey('act-cancel'), onPressed: _busy ? null : _cancel, label: Text(l10n.cancel)),
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
+                          UButton.secondary(
+                            key: const ValueKey('act-save-draft'),
+                            onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
+                            label: Text(l10n.actSaveDraft),
+                          ),
+                        SubmitButton(
+                          key: const ValueKey('act-save'),
+                          label: l10n.save,
+                          busy: _busy,
+                          // T-EXAM-13: a draw group the server would refuse keeps it from saving (the reason is under the group).
+                          onPressed: _drawGroupsOk || !_contentEditable ? () => _save('ready') : null,
+                        ),
+                      ],
                     ),
-                  SubmitButton(
-                    key: const ValueKey('act-save'),
-                    label: l10n.save,
-                    busy: _busy,
-                    // T-EXAM-13: a draw group the server would refuse keeps it from saving (the reason is under the group).
-                    onPressed: _drawGroupsOk || !_contentEditable ? () => _save('ready') : null,
                   ),
                 ],
               ),
@@ -749,6 +810,31 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
           ),
         ),
       ),
+    );
+    // Edits not saved yet: leaving by back or by picking another question asks first.
+    return ListenableBuilder(
+      listenable: _edits,
+      child: form,
+      builder: (context, child) {
+        final dirty = _dirty;
+        if (dirty != _reportedDirty) {
+          _reportedDirty = dirty;
+          WidgetsBinding.instance.addPostFrameCallback((_) => widget.onDirtyChanged?.call(dirty));
+        }
+        return PopScope(
+          canPop: !dirty,
+          onPopInvokedWithResult: (didPop, _) async {
+            if (didPop) return;
+            if (await _confirmDiscard() && context.mounted) {
+              setState(() => _load(_saved));
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (context.mounted) Navigator.of(context).maybePop();
+              });
+            }
+          },
+          child: child!,
+        );
+      },
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 import 'open_document_native.dart' if (dart.library.js_interop) 'open_document_web.dart' as platform;
 
 /// The two documents users accept: the URLs from `GET /config` when the server sets them, else the help centre's
@@ -47,13 +48,16 @@ class LegalNotice extends ConsumerWidget {
       baseline: TextBaseline.alphabetic,
       child: Semantics(
         link: true,
-        child: GestureDetector(
+        // Focusable and activated by Enter / Space as well as by pointer, unlike a bare GestureDetector.
+        child: UTappable(
           key: ValueKey('legal-${d.name}'),
-          behavior: HitTestBehavior.opaque,
+          button: false,
           onTap: () => open(context, d.url(context, config), d.label(l10n)),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Text(d.label(l10n), style: linkStyle),
+          builder: (context, states) => Text(
+            d.label(l10n),
+            style: states.contains(WidgetState.focused) || states.contains(WidgetState.hovered)
+                ? linkStyle?.copyWith(decorationThickness: 2.5)
+                : linkStyle,
           ),
         ),
       ),

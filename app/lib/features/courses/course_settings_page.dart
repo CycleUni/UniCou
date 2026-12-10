@@ -18,7 +18,7 @@ import 'folders_panel.dart';
 import 'join_code_card.dart';
 import 'meetings_editor.dart';
 
-/// Staff-only course settings tab: details (T-CRS-02), period table and meeting times (timetable, SDD §22.10), join code (T-CRS-03), chapters (M1-F05), student
+/// Course settings tab (staff; a student sees the details and "leave the course"): details (T-CRS-02), period table and meeting times (timetable, SDD §22.10), join code (T-CRS-03), chapters (M1-F05), student
 /// access switches (T-CRS-06, T-CRS-08), copying questions in (T-CRS-07), archiving / restoring and deleting the course (T-CRS-05).
 class CourseSettingsPage extends ConsumerWidget {
   const CourseSettingsPage({super.key, required this.courseId});
@@ -33,6 +33,18 @@ class CourseSettingsPage extends ConsumerWidget {
       onRetry: () => ref.invalidate(courseProvider(courseId)),
       describeError: ErrorCodeMapper.describe,
       data: (c) {
+        // A student has no settings to change: the course's details and the way out.
+        if (c.role == CourseRole.student) {
+          return ListView(
+            key: const ValueKey('student-settings'),
+            padding: const EdgeInsets.all(16),
+            children: [
+              _CourseInfoCard(course: c, editable: false),
+              const SizedBox(height: 12),
+              LeaveCourseCard(course: c),
+            ],
+          );
+        }
         // Archived: read-only, so restoring comes first (full width above both columns).
         final restore = c.isArchived ? ArchiveCourseCard(course: c) : null;
         final details = [_CourseInfoCard(course: c), CoursePeriodsCard(course: c), MeetingTimesCard(course: c), JoinCodeCard(course: c)];
@@ -82,8 +94,9 @@ class _Stack extends StatelessWidget {
 }
 
 class _CourseInfoCard extends ConsumerWidget {
-  const _CourseInfoCard({required this.course});
+  const _CourseInfoCard({required this.course, this.editable = true});
   final CourseDetail course;
+  final bool editable;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -97,18 +110,19 @@ class _CourseInfoCard extends ConsumerWidget {
           Row(
             children: [
               Expanded(child: Text(l10n.courseInfo, style: theme.textTheme.titleMedium)),
-              UButton.quiet(
-                key: const ValueKey('edit-course'),
-                icon: AppIcons.pencil,
-                label: Text(l10n.courseEdit),
-                onPressed: () async {
-                  await showCourseFormDialog(context, existing: course);
-                  // Saved or conflicted: either way show the server's current version.
-                  ref
-                    ..invalidate(courseProvider(course.id))
-                    ..invalidate(coursesProvider);
-                },
-              ),
+              if (editable)
+                UButton.quiet(
+                  key: const ValueKey('edit-course'),
+                  icon: AppIcons.pencil,
+                  label: Text(l10n.courseEdit),
+                  onPressed: () async {
+                    await showCourseFormDialog(context, existing: course);
+                    // Saved or conflicted: either way show the server's current version.
+                    ref
+                      ..invalidate(courseProvider(course.id))
+                      ..invalidate(coursesProvider);
+                  },
+                ),
             ],
           ),
           Text(course.title, style: theme.textTheme.titleLarge),

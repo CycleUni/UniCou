@@ -199,6 +199,14 @@ export const POLICY = {
    */
   ATT_SCHEDULE_LAG_GRACE: 2 * MINUTE,
 
+  /**
+   * Scheduled activity play (cron, SDD §10.3): without a close time an open that keeps failing is given up this long
+   * after its scheduled time; and a claim (scheduled → ready) not followed by an open for this long is a crashed run's,
+   * so it goes back to `scheduled` for the next run to retry or give up on.
+   */
+  ACTIVITY_SCHEDULE_GRACE_MS: 10 * MINUTE,
+  ACTIVITY_SCHEDULE_CLAIM_STALE: 5 * MINUTE,
+
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
   /** An open activity ends after this long without an answer or a teacher action (SDD §10.3.2). */
@@ -211,6 +219,8 @@ export const POLICY = {
   LIVE_FLUSH_FAILED_AFTER: 5 * MINUTE,
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
   LIVE_PURGE_AFTER: 24 * HOUR,
+  /** Deleted / archived courses whose open units the sweeper tears down again, per run. */
+  LIVE_TEARDOWN_RETRY_LIMIT: 20,
   LIVE_STATS_THROTTLE_MS: 500,
   /** 課堂回饋（T-FBK-03、S-FBK-02，SDD §22.18）：一票的有效時間，過了就不算進比例。 */
   LIVE_FEEDBACK_TTL: 10 * MINUTE,
@@ -301,7 +311,21 @@ export const POLICY = {
    * they closed; pending ones are kept. The decision itself stays in the audit log (AUDIT_RETENTION_DAYS). SDD §22.33.
    */
   TEACHER_APPLICATION_RETENTION: 183 * DAY,
+  /**
+   * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
+   * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close
+   * is LIVE_IDLE_CLOSE), so 30 days is far beyond any realistic return visit. Guests that did answer are kept
+   * as long as their activity (their rows feed its statistics and the daily consistency check). Deleting the activity or
+   * its course has no undo, so its guests then go at the next cleanup run, with no grace period (jobs/deletedData.ts).
+   */
+  GUEST_RETENTION: 30 * DAY,
+  /** Failed / expired export_jobs rows are deleted this long after they failed or expired (the file is long gone). */
+  EXPORT_JOB_RETENTION: 30 * DAY,
+  /** A queued / running export older than this is stuck (lost message, crashed consumer) and is marked failed so it can be requested again. */
+  EXPORT_STUCK_AFTER: 1 * HOUR,
   CRON_BATCH_LIMIT: 200,
+  /** Hourly cron jobs (cleanup, roster sources) may run this long before their lock lease lapses (Workers cron limit: 15 min). */
+  HOURLY_JOB_LOCK_TTL: 15 * MINUTE,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 

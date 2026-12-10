@@ -11,6 +11,7 @@ import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/rule_divider.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/course_models.dart';
@@ -282,7 +283,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
                 UMenuItem(value: 'off', label: l10n.qaTurnOff, icon: AppIcons.x)
               else
                 UMenuItem(value: 'on', label: l10n.qaTitle, icon: AppIcons.messageCircleQuestion),
-              UMenuItem(value: 'clear', label: l10n.qaClear, icon: AppIcons.eraser),
+              UMenuItem(value: 'clear', label: l10n.qaClear, icon: AppIcons.eraser, destructive: true),
             ],
             onSelected: _staffAction,
           ),
@@ -527,6 +528,7 @@ class QaProjectorPage extends ConsumerStatefulWidget {
 
 class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
   LiveController? _live;
+  final _scroll = ScrollController();
 
   @override
   void initState() {
@@ -542,6 +544,7 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
   @override
   void dispose() {
     _live?.setView('console');
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -555,80 +558,64 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
         builder: (context) {
           final theme = Theme.of(context);
           final c = context.appColors;
-          return UPage(
-            backgroundColor: theme.scaffoldBackgroundColor,
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        UIconButton(
-                          key: const ValueKey('projector-close'),
-                          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                          icon: AppIcons.x,
-                          color: c.muted,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
-                        const Spacer(),
-                        Text(
-                          qa.open ? l10n.qaQuestions(list.length) : l10n.actStatusClosed,
-                          key: const ValueKey('projector-qa-count'),
-                          style: theme.textTheme.titleLarge?.copyWith(color: qa.open ? c.muted : c.brick),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(l10n.qaTitle, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 24),
-                    Expanded(
-                      child: list.isEmpty
-                          ? Text(l10n.qaEmpty, style: theme.textTheme.titleLarge?.copyWith(color: c.muted))
-                          : ListView.separated(
-                              itemCount: list.length,
-                              separatorBuilder: (_, _) => const RuleDivider(height: 32),
-                              itemBuilder: (context, i) {
-                                final q = list[i];
-                                return Row(
-                                  key: ValueKey('projector-qa-${q.id}'),
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SizedBox(
-                                      width: 96,
-                                      child: Row(
-                                        children: [
-                                          Icon(q.pinned ? AppIcons.pin : AppIcons.thumbsUp, size: 28, color: c.brick),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            '${q.votes}',
-                                            style: theme.textTheme.headlineSmall?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                              fontFeatures: const [FontFeature.tabularFigures()],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        q.text,
-                                        style: theme.textTheme.headlineSmall?.copyWith(
-                                          height: 1.35,
-                                          color: q.answered ? c.muted : null,
-                                          decoration: q.answered ? TextDecoration.lineThrough : null,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
+          return ProjectorShell(
+            courseId: widget.courseId,
+            pager: _scroll,
+            trailing: Text(
+              qa.open ? l10n.qaQuestions(list.length) : l10n.actStatusClosed,
+              key: const ValueKey('projector-qa-count'),
+              style: theme.textTheme.titleLarge?.copyWith(color: qa.open ? c.muted : c.brick),
+            ),
+            empty: list.isEmpty ? ProjectorEmpty(text: l10n.qaEmpty, icon: AppIcons.messageCircleQuestion) : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 16),
+                Text(l10n.qaTitle, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 24),
+                Expanded(
+                  child: ListView.separated(
+                    controller: _scroll,
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) => const RuleDivider(height: 32),
+                    itemBuilder: (context, i) {
+                      final q = list[i];
+                      return Row(
+                        key: ValueKey('projector-qa-${q.id}'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 96,
+                            child: Row(
+                              children: [
+                                Icon(q.pinned ? AppIcons.pin : AppIcons.thumbsUp, size: 28, color: c.brick),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${q.votes}',
+                                  style: theme.textTheme.headlineSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ],
                             ),
-                    ),
-                  ],
+                          ),
+                          Expanded(
+                            child: Text(
+                              q.text,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                height: 1.35,
+                                color: q.answered ? c.muted : null,
+                                decoration: q.answered ? TextDecoration.lineThrough : null,
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              ),
+              ],
             ),
           );
         },

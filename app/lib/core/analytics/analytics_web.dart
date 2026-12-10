@@ -39,9 +39,18 @@ class _WebAnalytics implements Analytics {
   }
 
   @override
-  void setUser(String? userId, {String? role}) {
+  void setUser({required bool signedIn, String? role}) {
     try {
-      _b.callMethod('user'.toJS, userId?.toJS, role?.toJS);
+      _b.callMethod('user'.toJS, signedIn.toJS, role?.toJS);
+    } on Object {
+      // Analytics never breaks the app.
+    }
+  }
+
+  @override
+  void setSensitive({required bool sensitive}) {
+    try {
+      _b.callMethod('sensitive'.toJS, sensitive.toJS);
     } on Object {
       // Analytics never breaks the app.
     }

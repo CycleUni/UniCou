@@ -468,6 +468,16 @@ export const EN = {
   '點擊前往審核': 'Click to review',
   '這筆教師申請已被其他管理員處理，或申請人已撤回，已重新整理列表。': 'Another admin has already decided this teacher application, or the applicant withdrew it. The list has been refreshed.',
   '這個帳號已經是教師。': 'This account is already a teacher.',
+  稽核紀錄清單: 'Audit log entries',
+  使用者清單: 'User list',
+  教師申請清單: 'Teacher application list',
+  學校清單: 'School list',
+  課程清單: 'Course list',
+  節次清單: 'Period list',
+  匯入問題清單: 'Import problem list',
+  同步紀錄清單: 'Sync history list',
+  系所預警統計表: 'Alerts by department',
+  課程預警統計表: 'Alerts by course',
 } as const satisfies Record<string, string>;
 
 export type Msg = keyof typeof EN;
