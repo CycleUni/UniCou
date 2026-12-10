@@ -28,6 +28,7 @@ import { requireIdempotencyKey } from '../middleware/idempotency';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { pickQuestions, questionSources } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
+import { createSampleCourse, deleteSampleCourse } from '../services/courses/sample';
 import {
   createCourse,
   createFolder,
@@ -63,6 +64,12 @@ export const courseRoutes = new Hono<AppEnv>()
     validate('json', createCourseBody),
     async (c) => c.json(await createCourse(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
+
+  // SDD §22.44: the teacher's sample course, made on first ask (201), afterwards the same one (200).
+  .post('/sample', requireAuth(), requireGlobalRole('teacher'), platformRateLimit('course-create', '30/min'), noBody(), async (c) => {
+    const r = await createSampleCourse(c.env, getAuth(c).userId, requestMeta(c));
+    return c.json(r.course, r.created ? 201 : 200);
+  })
 
   .post('/join', requireAuth(), platformRateLimit('join', '10/min'), validate('json', joinBody), async (c) => {
     const auth = getAuth(c);
@@ -166,6 +173,21 @@ export const courseRoutes = new Hono<AppEnv>()
       // SDD §22.14: co-teachers do everything else, but only the primary teacher deletes the course.
       if (!getCourse(c).primary) throw new AppError('courses.errPrimaryOnly');
       await deleteCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+
+  // SDD §22.44: one-tap removal of a sample course nobody else is in (no recent sign-in: nothing of value goes).
+  .delete(
+    '/:cid/sample',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    platformRateLimit('course-delete', '10/min'),
+    noBody(),
+    async (c) => {
+      if (!getCourse(c).primary) throw new AppError('courses.errPrimaryOnly');
+      await deleteSampleCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
   )

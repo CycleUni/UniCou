@@ -129,6 +129,8 @@ export const courses = sqliteTable('courses', {
   externalKey: text('external_key'),
   /** Students may write to the course's staff (migration 0002, SDD §22.24). */
   messagesOpen: integer('messages_open', { mode: 'boolean' }).notNull().default(false),
+  /** Sample course made with one tap (migration 0121, SDD §22.44). */
+  isSample: integer('is_sample', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
 });
 

@@ -188,6 +188,9 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
   { method: 'POST', path: '/api/v1/courses/join', expect: studentAccount, body: (f) => ({ code: f.joinCode }) },
+  // sample course (SDD §22.44); the fixture course is not a sample, so even its owner gets 409.
+  { method: 'POST', path: '/api/v1/courses/sample', expect: teacherOnly },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/sample', expect: { ...ownerOnly, owner: 409 } },
   { method: 'GET', path: '/api/v1/courses/:cid', expect: member },
   { method: 'PATCH', path: '/api/v1/courses/:cid', expect: staff, body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'POST', path: '/api/v1/courses/:cid/join-code', expect: staff },
