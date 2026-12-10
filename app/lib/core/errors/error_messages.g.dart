@@ -42,6 +42,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_auth_errIdentityTaken' => l.err_auth_errIdentityTaken,
   'err_auth_errInvalidCredentials' => l.err_auth_errInvalidCredentials,
   'err_auth_errLastSignInMethod' => l.err_auth_errLastSignInMethod,
+  'err_auth_errManagedByAccountCenter' => l.err_auth_errManagedByAccountCenter,
   'err_auth_errMergeBusy' => l.err_auth_errMergeBusy,
   'err_auth_errMergeProviderConflict' => l.err_auth_errMergeProviderConflict,
   'err_auth_errMergeSharedCourse' => l.err_auth_errMergeSharedCourse,

@@ -1,0 +1,108 @@
+import 'package:flutter_riverpod/misc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/shared/auth/account_pages.dart';
+
+import '../../helpers/fake_api.dart';
+
+/// What `GET /config` serves with AUTH_BACKEND=uniauth and an account center.
+const uniauth = AppConfig(
+  turnstileSiteKey: 'test-key',
+  webAuthMode: 'cookie',
+  accountCenterUrl: 'https://cycleuni.com/account/',
+  registerUrl: 'https://cycleuni.com/account/register',
+  passwordResetUrl: 'https://cycleuni.com/account/forgot-password',
+);
+
+Override recordInto(List<String> opened) => openAccountPageProvider.overrideWithValue((url) async {
+  opened.add(url);
+  return true;
+});
+
+void main() {
+  test('the URLs come from GET /config; missing ones are empty', () {
+    final c = AppConfig.fromJson({
+      'register_url': 'https://cycleuni.com/account/register',
+      'password_reset_url': 'https://cycleuni.com/account/forgot-password',
+    });
+    expect(c.registerUrl, 'https://cycleuni.com/account/register');
+    expect(c.passwordResetUrl, 'https://cycleuni.com/account/forgot-password');
+    expect(AppConfig.fromJson(const {}).registerUrl, '');
+    expect(AppConfig.fromJson(const {}).passwordResetUrl, '');
+  });
+
+  testWidgets('sign-in page: forgot password and sign up open UniAuth’s pages', (tester) async {
+    final opened = <String>[];
+    await bootApp(tester, FakeApi({}), location: '/login', config: uniauth, extra: [recordInto(opened)]);
+    Future<void> tap(String key) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('go-forgot-password');
+    await tap('go-register');
+    expect(opened, [uniauth.passwordResetUrl, uniauth.registerUrl]);
+  });
+
+  testWidgets('sign up is offered even while the e-mail form is folded', (tester) async {
+    await bootApp(
+      tester,
+      FakeApi({}),
+      location: '/login',
+      config: const AppConfig(
+        turnstileSiteKey: 'test-key',
+        webAuthMode: 'cookie',
+        googleClientId: 'cid.apps.googleusercontent.com',
+        registerUrl: 'https://cycleuni.com/account/register',
+        passwordResetUrl: 'https://cycleuni.com/account/forgot-password',
+      ),
+    );
+    expect(find.byKey(const ValueKey('login-password')), findsNothing);
+    expect(find.byKey(const ValueKey('go-register')), findsOneWidget);
+    expect(find.byKey(const ValueKey('go-forgot-password')), findsNothing);
+  });
+
+  testWidgets('local accounts: neither link', (tester) async {
+    await bootApp(tester, FakeApi({}), location: '/login');
+    expect(find.byKey(const ValueKey('login-password')), findsOneWidget);
+    expect(find.byKey(const ValueKey('go-forgot-password')), findsNothing);
+    expect(find.byKey(const ValueKey('go-register')), findsNothing);
+  });
+
+  testWidgets('a link that cannot be opened says so; anything but https is never opened', (tester) async {
+    await bootApp(
+      tester,
+      FakeApi({}),
+      location: '/login',
+      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', registerUrl: 'javascript:alert(1)'),
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('go-register')));
+    await tester.tap(find.byKey(const ValueKey('go-register')));
+    await tester.pumpAndSettle();
+    expect(find.text('無法開啟網頁'), findsOneWidget);
+  });
+
+  testWidgets('security settings: the account is managed in the account center, UniCou sessions stay here', (tester) async {
+    final opened = <String>[];
+    final api = await signedInApi({});
+    await bootApp(tester, api, location: '/me/security', config: uniauth, extra: [recordInto(opened)]);
+    expect(find.byKey(const ValueKey('sign-in-methods')), findsNothing);
+    expect(find.byKey(const ValueKey('delete-account')), findsNothing);
+    expect(find.byKey(const ValueKey('logout-all')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('account-center-manage')));
+    await tester.tap(find.byKey(const ValueKey('account-center-delete')));
+    await tester.pumpAndSettle();
+    expect(opened, [uniauth.accountCenterUrl, uniauth.accountCenterUrl]);
+  });
+
+  testWidgets('security settings with local accounts are unchanged', (tester) async {
+    final api = await signedInApi({
+      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
+    });
+    await bootApp(tester, api, location: '/me/security');
+    expect(find.byKey(const ValueKey('sign-in-methods')), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-center')), findsNothing);
+  });
+}

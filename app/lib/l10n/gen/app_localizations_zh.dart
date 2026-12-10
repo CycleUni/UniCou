@@ -4549,6 +4549,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errReauthWrongAccount => '此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式';
 
   @override
+  String get forgotPasswordLink => '忘記密碼？';
+
+  @override
+  String get registerLink => '建立 CycleUni 帳號';
+
+  @override
+  String get accountPagesHint => '在 CycleUni 網頁完成後，回到這裡用 Email 與密碼登入。';
+
+  @override
+  String get linkOpenFailed => '無法開啟網頁';
+
+  @override
+  String get accountSignInTitle => 'CycleUni 帳號登入';
+
+  @override
+  String get accountCenterTitle => 'CycleUni 帳號';
+
+  @override
+  String get accountCenterIntro => '密碼、Email、登入方式與登入裝置都在 CycleUni 帳號中心管理。';
+
+  @override
+  String get accountCenterManage => '開啟帳號中心';
+
+  @override
+  String get accountCenterDeleteHint => '在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除。';
+
+  @override
+  String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';
+
+  @override
   String get feedbackTitle => '課堂回饋';
 
   @override

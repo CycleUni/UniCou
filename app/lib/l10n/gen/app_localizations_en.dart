@@ -4642,6 +4642,36 @@ class AppLocalizationsEn extends AppLocalizations {
       'That is not the account you are signed in with; use a sign-in method linked to this account';
 
   @override
+  String get forgotPasswordLink => 'Forgot password?';
+
+  @override
+  String get registerLink => 'Create a CycleUni account';
+
+  @override
+  String get accountPagesHint => 'When you are done on the CycleUni page, come back here and sign in with your email and password.';
+
+  @override
+  String get linkOpenFailed => 'Couldn’t open the page';
+
+  @override
+  String get accountSignInTitle => 'Sign in with your CycleUni account';
+
+  @override
+  String get accountCenterTitle => 'CycleUni account';
+
+  @override
+  String get accountCenterIntro => 'Your password, email, sign-in methods and devices are managed in the CycleUni account center.';
+
+  @override
+  String get accountCenterManage => 'Open the account center';
+
+  @override
+  String get accountCenterDeleteHint => 'Delete it in the CycleUni account center; your personal data is removed from every service.';
+
+  @override
+  String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
+
+  @override
   String get feedbackTitle => 'Class feedback';
 
   @override

@@ -10,6 +10,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/apple/apple_sign_in.dart';
+import '../../shared/auth/account_pages.dart';
 import '../../shared/auth/id_credential.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -170,6 +171,11 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     final schools = ref.watch(ssoSchoolsProvider).value ?? const <SsoSchool>[];
     final thirdParty = google || apple || schools.isNotEmpty;
     final ssoOpen = _ssoOpen || !thirdParty;
+    // With UniAuth accounts the e-mail / password form signs in to the CycleUni account; sign-up and password reset
+    // are its web pages.
+    final shared = config.accountCenterUrl.isNotEmpty;
+    final canRegister = config.registerUrl.isNotEmpty;
+    final canReset = ssoOpen && config.passwordResetUrl.isNotEmpty;
     return FormCard(
       title: l10n.loginTitle,
       children: [
@@ -228,7 +234,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             key: const ValueKey('sso-open'),
             onPressed: () => setState(() => _ssoOpen = true),
             icon: AppIcons.landmark,
-            label: Text(l10n.ssoSignIn),
+            label: Text(shared ? l10n.accountSignInTitle : l10n.ssoSignIn),
             expand: true,
           ),
         ],
@@ -238,7 +244,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             children: [
               Icon(AppIcons.landmark, size: 20, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 8),
-              Flexible(child: Text(l10n.ssoFormTitle, style: Theme.of(context).textTheme.titleMedium)),
+              Flexible(child: Text(shared ? l10n.accountSignInTitle : l10n.ssoFormTitle, style: Theme.of(context).textTheme.titleMedium)),
             ],
           ),
           const SizedBox(height: 12),
@@ -270,10 +276,36 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
               ],
             ),
           ),
+          if (canReset)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: UButton.quiet(
+                key: const ValueKey('go-forgot-password'),
+                onPressed: () => openAccountPage(context, ref, config.passwordResetUrl),
+                label: Text(l10n.forgotPasswordLink),
+              ),
+            ),
           const SizedBox(height: 16),
           turnstileField(),
           const SizedBox(height: 12),
           SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
+        ],
+        if (canRegister) ...[
+          const SizedBox(height: 12),
+          UButton.quiet(
+            key: const ValueKey('go-register'),
+            onPressed: () => openAccountPage(context, ref, config.registerUrl),
+            label: Text(l10n.registerLink),
+            expand: true,
+          ),
+        ],
+        if (canRegister || canReset) ...[
+          const SizedBox(height: 4),
+          Text(
+            l10n.accountPagesHint,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
         ],
         const SizedBox(height: 20),
         const LegalNotice(),

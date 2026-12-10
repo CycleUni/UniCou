@@ -32,6 +32,8 @@ class AppConfig {
     this.termsUrl = '',
     this.termsVersion = '',
     this.accountCenterUrl = '',
+    this.registerUrl = '',
+    this.passwordResetUrl = '',
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -67,6 +69,8 @@ class AppConfig {
       termsUrl: j['terms_url'] is String ? j['terms_url'] as String : '',
       termsVersion: j['terms_version'] is String ? j['terms_version'] as String : '',
       accountCenterUrl: j['account_center_url'] is String ? j['account_center_url'] as String : '',
+      registerUrl: j['register_url'] is String ? j['register_url'] as String : '',
+      passwordResetUrl: j['password_reset_url'] is String ? j['password_reset_url'] as String : '',
     );
   }
 
@@ -125,6 +129,10 @@ class AppConfig {
 
   /// The shared account center, where a person manages their own accounts; empty = none (local accounts).
   final String accountCenterUrl;
+
+  /// The account center's sign-up and forgot-password pages; empty = not offered.
+  final String registerUrl;
+  final String passwordResetUrl;
 }
 
 /// Overridden in main() with the fetched config.

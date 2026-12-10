@@ -8450,6 +8450,66 @@ abstract class AppLocalizations {
   /// **'此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式'**
   String get err_auth_errReauthWrongAccount;
 
+  /// No description provided for @forgotPasswordLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'忘記密碼？'**
+  String get forgotPasswordLink;
+
+  /// No description provided for @registerLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立 CycleUni 帳號'**
+  String get registerLink;
+
+  /// No description provided for @accountPagesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 CycleUni 網頁完成後，回到這裡用 Email 與密碼登入。'**
+  String get accountPagesHint;
+
+  /// No description provided for @linkOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法開啟網頁'**
+  String get linkOpenFailed;
+
+  /// No description provided for @accountSignInTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'CycleUni 帳號登入'**
+  String get accountSignInTitle;
+
+  /// No description provided for @accountCenterTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'CycleUni 帳號'**
+  String get accountCenterTitle;
+
+  /// No description provided for @accountCenterIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'密碼、Email、登入方式與登入裝置都在 CycleUni 帳號中心管理。'**
+  String get accountCenterIntro;
+
+  /// No description provided for @accountCenterManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟帳號中心'**
+  String get accountCenterManage;
+
+  /// No description provided for @accountCenterDeleteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除。'**
+  String get accountCenterDeleteHint;
+
+  /// No description provided for @err_auth_errManagedByAccountCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'請到 CycleUni 帳號中心進行這項操作'**
+  String get err_auth_errManagedByAccountCenter;
+
   /// No description provided for @feedbackTitle.
   ///
   /// In zh, this message translates to:

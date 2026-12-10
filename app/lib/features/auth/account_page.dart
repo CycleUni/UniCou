@@ -11,6 +11,7 @@ import '../../core/layout/list_detail.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/auth/account_pages.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
@@ -216,16 +217,7 @@ class _SectionBody extends StatelessWidget {
           ],
         ],
       ),
-      AccountSection.security => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SignInMethodsSection(),
-          const RuleDivider(height: 16),
-          _LogoutAll(),
-          const RuleDivider(height: 16),
-          const _DeleteAccount(),
-        ],
-      ),
+      AccountSection.security => const _Security(),
       AccountSection.privacy => PrivacySettings(me: me, showTitle: showTitle),
       AccountSection.school => SchoolSettings(me: me, showTitle: showTitle),
       AccountSection.periods => PersonalPeriodsSection(me: me, showTitle: showTitle),
@@ -278,6 +270,77 @@ class _LanguageChoices extends ConsumerWidget {
             onTap: () => ref.read(languageProvider.notifier).set(p),
           ),
       ],
+    );
+  }
+}
+
+/// Sign-in methods, signing out everywhere and deleting the account. With UniAuth accounts everything but UniCou's own
+/// sessions belongs to the account center (the server refuses it here: `auth.errManagedByAccountCenter`).
+class _Security extends ConsumerWidget {
+  const _Security();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final center = ref.watch(appConfigProvider).accountCenterUrl;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (center.isEmpty) const SignInMethodsSection() else _AccountCenter(url: center),
+        const RuleDivider(height: 16),
+        _LogoutAll(),
+        const RuleDivider(height: 16),
+        if (center.isEmpty) const _DeleteAccount() else _DeleteInAccountCenter(url: center),
+      ],
+    );
+  }
+}
+
+class _AccountCenter extends ConsumerWidget {
+  const _AccountCenter({required this.url});
+  final String url;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      key: const ValueKey('account-center'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Text(l10n.accountCenterTitle, style: theme.textTheme.titleMedium),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Text(l10n.accountCenterIntro, style: theme.textTheme.bodySmall),
+        ),
+        URow(
+          key: const ValueKey('account-center-manage'),
+          leading: const Icon(AppIcons.circleUser),
+          title: Text(l10n.accountCenterManage),
+          onTap: () => openAccountPage(context, ref, url),
+        ),
+      ],
+    );
+  }
+}
+
+/// The account center asks for its own confirmation; UniCou then anonymises its side (`account.deleted`).
+class _DeleteInAccountCenter extends ConsumerWidget {
+  const _DeleteInAccountCenter({required this.url});
+  final String url;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final danger = Theme.of(context).colorScheme.error;
+    return URow(
+      key: const ValueKey('account-center-delete'),
+      leading: Icon(AppIcons.trash2, color: danger),
+      title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
+      subtitle: Text(l10n.accountCenterDeleteHint),
+      onTap: () => openAccountPage(context, ref, url),
     );
   }
 }
