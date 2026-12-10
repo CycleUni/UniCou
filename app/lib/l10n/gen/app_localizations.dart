@@ -15541,6 +15541,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'還沒有可以分群的文字答案'**
   String get clusterEmpty;
+
+  /// No description provided for @clusterGradeToggle.
+  ///
+  /// In zh, this message translates to:
+  /// **'依相似答案分群批改'**
+  String get clusterGradeToggle;
+
+  /// No description provided for @clusterGradeNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'群組分數只會填進每個人的分數欄當草稿，按「儲存」才會生效。已手動批改、標準答案已給分、或你剛自己改過的欄位不會被覆蓋。儲存前請展開逐則看過。'**
+  String get clusterGradeNote;
+
+  /// No description provided for @clusterGroupNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 群'**
+  String clusterGroupNo(int n);
+
+  /// No description provided for @clusterGradeScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'本群分數'**
+  String get clusterGradeScore;
+
+  /// No description provided for @clusterGradeFill.
+  ///
+  /// In zh, this message translates to:
+  /// **'填入本群（草稿）'**
+  String get clusterGradeFill;
+
+  /// No description provided for @clusterGradeFilled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已填入 {n} 則草稿，保留原分數 {kept} 則'**
+  String clusterGradeFilled(int n, int kept);
+
+  /// No description provided for @clusterGradeMixedConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一群裡有否定、數字或增減方向不同的答案。確定要給整群同樣的分數嗎？'**
+  String get clusterGradeMixedConfirm;
+
+  /// No description provided for @clusterGradeUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原上一次填入'**
+  String get clusterGradeUndo;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

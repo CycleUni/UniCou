@@ -8644,4 +8644,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clusterEmpty => 'No text answers to group yet';
+
+  @override
+  String get clusterGradeToggle => 'Grade similar answers together';
+
+  @override
+  String get clusterGradeNote =>
+      'A group score is only filled into each student\'s score field as a draft; nothing changes until you press Save. Fields graded by hand, scored by the answer key or edited by you just now are not overwritten. Expand and read the answers before saving.';
+
+  @override
+  String clusterGroupNo(int n) {
+    return 'Group $n';
+  }
+
+  @override
+  String get clusterGradeScore => 'Group score';
+
+  @override
+  String get clusterGradeFill => 'Fill this group (draft)';
+
+  @override
+  String clusterGradeFilled(int n, int kept) {
+    return 'Filled $n drafts, kept $kept existing scores';
+  }
+
+  @override
+  String get clusterGradeMixedConfirm =>
+      'This group mixes answers that differ in negation, numbers or direction. Give them all the same score?';
+
+  @override
+  String get clusterGradeUndo => 'Undo last fill';
 }

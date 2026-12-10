@@ -2604,5 +2604,15 @@
   "clusterAssign": "Assign all to the closest group",
   "clusterAssigned": "Assigned {n}; the rest share no wording with any group",
   "@clusterAssigned": {"placeholders": {"n": {"type": "int"}}},
-  "clusterEmpty": "No text answers to group yet"
+  "clusterEmpty": "No text answers to group yet",
+  "clusterGradeToggle": "Grade similar answers together",
+  "clusterGradeNote": "A group score is only filled into each student's score field as a draft; nothing changes until you press Save. Fields graded by hand, scored by the answer key or edited by you just now are not overwritten. Expand and read the answers before saving.",
+  "clusterGroupNo": "Group {n}",
+  "@clusterGroupNo": {"placeholders": {"n": {"type": "int"}}},
+  "clusterGradeScore": "Group score",
+  "clusterGradeFill": "Fill this group (draft)",
+  "clusterGradeFilled": "Filled {n} drafts, kept {kept} existing scores",
+  "@clusterGradeFilled": {"placeholders": {"n": {"type": "int"}, "kept": {"type": "int"}}},
+  "clusterGradeMixedConfirm": "This group mixes answers that differ in negation, numbers or direction. Give them all the same score?",
+  "clusterGradeUndo": "Undo last fill"
 }

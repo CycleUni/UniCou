@@ -8448,6 +8448,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clusterEmpty => '還沒有可以分群的文字答案';
+
+  @override
+  String get clusterGradeToggle => '依相似答案分群批改';
+
+  @override
+  String get clusterGradeNote => '群組分數只會填進每個人的分數欄當草稿，按「儲存」才會生效。已手動批改、標準答案已給分、或你剛自己改過的欄位不會被覆蓋。儲存前請展開逐則看過。';
+
+  @override
+  String clusterGroupNo(int n) {
+    return '第 $n 群';
+  }
+
+  @override
+  String get clusterGradeScore => '本群分數';
+
+  @override
+  String get clusterGradeFill => '填入本群（草稿）';
+
+  @override
+  String clusterGradeFilled(int n, int kept) {
+    return '已填入 $n 則草稿，保留原分數 $kept 則';
+  }
+
+  @override
+  String get clusterGradeMixedConfirm => '這一群裡有否定、數字或增減方向不同的答案。確定要給整群同樣的分數嗎？';
+
+  @override
+  String get clusterGradeUndo => '復原上一次填入';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

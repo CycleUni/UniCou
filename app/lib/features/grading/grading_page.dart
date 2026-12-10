@@ -16,6 +16,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import '../clustering/cluster_grading.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_repository.dart';
 
@@ -49,6 +50,12 @@ class _GradingPageState extends ConsumerState<GradingPage> {
   bool _loadingRows = false;
   Object? _rowsError;
   final Map<String, TextEditingController> _scores = {};
+
+  /// Open items graded by groups of similar answers (SDD §22.54.2).
+  bool _grouped = false;
+
+  /// Fields the teacher typed in; a group score never overwrites them.
+  final Set<String> _typed = {};
 
   /// Server validation per response id (`exam.validation.*`).
   final Map<String, String> _serverErrors = {};
@@ -135,6 +142,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       setState(() {
         _rows = rows;
         _serverErrors.clear();
+        _typed.clear();
         for (final c in _scores.values) {
           c.dispose();
         }
@@ -303,13 +311,21 @@ class _GradingPageState extends ConsumerState<GradingPage> {
             dense: true,
             suffixText: '/ ${formatScore(item.points)}',
             error: local != null ? ErrorCodeMapper.field(l10n, local) : (server == null ? null : ErrorCodeMapper.field(l10n, server)),
-            onChanged: (_) => setState(() => _serverErrors.remove(r.responseId)),
+            onChanged: (_) => setState(() {
+              _typed.add(r.responseId);
+              _serverErrors.remove(r.responseId);
+            }),
           ),
         ),
         UIconButton(
           key: ValueKey('grade-full-${r.responseId}'),
           tooltip: l10n.gradingFullMarks,
-          onPressed: _saving || item.points == null ? null : () => setState(() => _scores[r.responseId]!.text = formatScore(item.points)),
+          onPressed: _saving || item.points == null
+              ? null
+              : () => setState(() {
+                  _typed.add(r.responseId);
+                  _scores[r.responseId]!.text = formatScore(item.points);
+                }),
           icon: AppIcons.checkCheck,
         ),
       ],
@@ -451,9 +467,22 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         Text(l10n.gradingProgress(graded, _rows.length), key: const ValueKey('grading-progress')),
         const SizedBox(height: 4),
         UProgressBar(value: _rows.isEmpty ? 0 : graded / _rows.length, height: 6),
+        if (_canGroup(item) && _rows.length > 1)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: UChip(
+              key: const ValueKey('grading-grouped'),
+              label: l10n.clusterGradeToggle,
+              selected: _grouped,
+              onSelected: _saving ? null : (v) => setState(() => _grouped = v),
+            ),
+          ),
       ],
     );
   }
+
+  /// Only written answers can be grouped by their wording.
+  bool _canGroup(ActivityItem? item) => item != null && item.type == 'text' && !item.requireImage;
 
   Widget _byStudent(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -563,6 +592,18 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                       Padding(
                         padding: const EdgeInsets.all(24),
                         child: Center(child: Text(l10n.gradingNoAnswers, key: const ValueKey('grading-no-answers'))),
+                      )
+                    else if (byItem && _grouped && _itemId != null && _canGroup(_itemOf(_itemId!)))
+                      ClusterGrading(
+                        key: ValueKey('cluster-grading-$_itemId'),
+                        boardKey: '$_aid/$_itemId/grading',
+                        rows: rows,
+                        points: _itemOf(_itemId!)!.points,
+                        scores: _scores,
+                        typed: _typed,
+                        enabled: !_saving,
+                        row: (r) => _row(context, r, byItem: true),
+                        onDraft: () => setState(_serverErrors.clear),
                       )
                     else
                       for (final r in rows) _row(context, r, byItem: byItem),
