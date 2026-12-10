@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_icons.dart';
@@ -9,6 +10,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'course_archive.dart';
+import 'course_copy_card.dart';
 import 'course_form_dialog.dart';
 import 'course_models.dart';
 import 'course_periods_card.dart';
@@ -19,7 +21,7 @@ import 'join_code_card.dart';
 import 'meetings_editor.dart';
 
 /// Course settings tab (staff; a student sees the details and "leave the course"): details (T-CRS-02), period table and meeting times (timetable, SDD §22.10), join code (T-CRS-03), chapters (M1-F05), student
-/// access switches (T-CRS-06, T-CRS-08), copying questions in (T-CRS-07), archiving / restoring and deleting the course (T-CRS-05).
+/// access switches (T-CRS-06, T-CRS-08), copying questions in (T-CRS-07), copying the whole course to a new term (§22.34), archiving / restoring and deleting the course (T-CRS-05).
 class CourseSettingsPage extends ConsumerWidget {
   const CourseSettingsPage({super.key, required this.courseId});
   final String courseId;
@@ -27,6 +29,7 @@ class CourseSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final course = ref.watch(courseProvider(courseId));
+    final auth = ref.watch(authStateProvider);
     return AsyncView(
       value: course,
       loading: const SkeletonList(count: 2),
@@ -52,6 +55,7 @@ class CourseSettingsPage extends ConsumerWidget {
           FoldersPanel(courseId: courseId),
           StudentAccessCard(course: c),
           CopyActivitiesCard(courseId: courseId),
+          if (CopyCourseCard.visibleFor(c, auth)) CopyCourseCard(course: c),
           if (!c.isArchived) ArchiveCourseCard(course: c),
           DeleteCourseCard(course: c),
         ];

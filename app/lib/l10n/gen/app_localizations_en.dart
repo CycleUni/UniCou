@@ -6908,4 +6908,101 @@ class AppLocalizationsEn extends AppLocalizations {
   String projectorQrJoinLabel(String code) {
     return 'QR code for the join page, join code $code';
   }
+
+  @override
+  String get courseCopyTitle => 'Copy this course to a new term';
+
+  @override
+  String get courseCopyHint => 'Start a new course from this one\'s questions and assignments. This course stays as it is.';
+
+  @override
+  String get courseCopyOpen => 'Copy course';
+
+  @override
+  String get courseCopyView => 'View copy status';
+
+  @override
+  String get courseCopyNewTitle => 'New course name';
+
+  @override
+  String get courseCopyStart => 'Start copying';
+
+  @override
+  String get courseCopyIncludesTitle => 'Copied to the new course';
+
+  @override
+  String get courseCopyIncludesContent => 'Chapters, all questions and exams (with pictures and files)';
+
+  @override
+  String get courseCopyIncludesAssignments => 'Assignments: all become drafts with no due date';
+
+  @override
+  String get courseCopyIncludesSettings => 'Description and settings, period table, grade weights, learning alert rules';
+
+  @override
+  String get courseCopyExcludesTitle => 'Not copied';
+
+  @override
+  String get courseCopyExcludesPeople => 'Students, TAs, co-teachers and groups (the join code is new)';
+
+  @override
+  String get courseCopyExcludesRecords => 'Answers, grades, attendance, announcements and discussions';
+
+  @override
+  String get courseCopyExcludesSchedule => 'Weekly class times, attendance schedules, auto-dated chapters';
+
+  @override
+  String get courseCopyExcludesSeb => 'Exam security settings (Safe Exam Browser and so on): set them up again';
+
+  @override
+  String get courseCopyCrossSchool => 'This course belongs to another school, so it cannot be copied into yours.';
+
+  @override
+  String get courseCopyRunning => 'Copying the course…';
+
+  @override
+  String get courseCopyRunningHint => 'Copying continues if you close this window. Don\'t quit or reload UniCou until it finishes.';
+
+  @override
+  String courseCopyFiles(int done, int total) {
+    return 'Copying files: $done / $total';
+  }
+
+  @override
+  String get courseCopyInterrupted => 'The copy was interrupted before it finished.';
+
+  @override
+  String get courseCopyResumeHint => 'Continue picks up where it stopped. It will not create a second course.';
+
+  @override
+  String get courseCopyResume => 'Continue';
+
+  @override
+  String get courseCopyAbandon => 'Give up this copy';
+
+  @override
+  String courseCopyDone(String title) {
+    return 'Created the new course “$title”';
+  }
+
+  @override
+  String courseCopyCounts(int folders, int activities, int assignments, int files) {
+    return 'Chapters: $folders, activities: $activities, assignments: $assignments, files: $files';
+  }
+
+  @override
+  String get courseCopyNext => 'Next, invite students, set class times, and give assignments a due date before publishing them.';
+
+  @override
+  String courseCopySebWarning(int n) {
+    return 'Exam security settings were not copied for $n activities. Set them up again in the new course before the exam.';
+  }
+
+  @override
+  String courseCopyFilesMissing(int n) {
+    return '$n files could not be found and were not copied. Check question pictures and assignment files in the new course.';
+  }
+
+  @override
+  String get courseCopyGo => 'Open the new course';
 }

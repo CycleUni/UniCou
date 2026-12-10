@@ -1,10 +1,13 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart';
 import '../../core/network/providers.dart';
 import '../activities/activity_models.dart';
 import '../periods/period_models.dart';
+import 'course_copy.dart';
 import 'course_models.dart';
 
 class CoursesRepository {
@@ -116,6 +119,18 @@ class CoursesRepository {
   Future<CourseDetail> unarchive(String cid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/unarchive', data: const <String, Object?>{});
     return CourseDetail.fromJson(res.data!);
+  });
+
+  /// SDD §22.34: copy the course into a new one (primary teacher). Resend with the same [key], title and semester
+  /// until the step has a result: after a 202, and after a timeout.
+  Future<CourseCopyStep> copyCourse(String cid, {required String key, required String title, String semester = ''}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/copy',
+      data: {'title': title, if (semester.isNotEmpty) 'semester': semester},
+      // One request copies up to 100 files / 200 MB: longer than the usual 20 s.
+      options: Options(extra: {idempotencyKey: key}, receiveTimeout: const Duration(seconds: 90)),
+    );
+    return CourseCopyStep.fromJson(res.data!);
   });
 
   /// T-CRS-07: copies [activityIds] of [sourceCourseId] into [cid] as drafts; returns the new activity ids.

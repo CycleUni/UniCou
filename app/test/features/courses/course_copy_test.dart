@@ -1,0 +1,155 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
+
+import '../../helpers/course_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+Map<String, Object?> doneJson({int seb = 0, int missing = 0}) => {
+  'status': 'done',
+  'course': courseDetail(id: 'c2', title: '微積分（二）'),
+  'copied': {'folders': 2, 'activities': 5, 'assignments': 1, 'files': 3, 'files_missing': missing},
+  'seb_not_copied': seb,
+};
+
+const copying = {'status': 'copying', 'files_done': 100, 'files_total': 250};
+
+Future<FakeApi> teacher(Future<FakeResponse> Function(RequestOptions o) copy, {Map<String, dynamic>? detail}) => signedInApi({
+  ...courseRoutes(detail: detail),
+  'GET /courses/c2': (o) async => json(courseDetail(id: 'c2', title: '微積分（二）')),
+  'GET /courses/c2/folders': (o) async => json({'results': <Object>[]}),
+  'POST /courses/c1/copy': copy,
+});
+
+Future<void> tapKey(WidgetTester tester, String key, {bool settle = true}) async {
+  await tester.ensureVisible(find.byKey(ValueKey(key)));
+  await tester.pump();
+  await tester.tap(find.byKey(ValueKey(key)));
+  settle ? await tester.pumpAndSettle() : await pumpFrames(tester);
+}
+
+Future<void> openDialog(WidgetTester tester, FakeApi api) async {
+  await bootApp(tester, api, location: '/courses/c1/settings', size: const Size(390, 2400));
+  await tapKey(tester, 'copy-course');
+}
+
+Future<void> fill(WidgetTester tester) async {
+  await tester.enterText(find.descendant(of: find.byKey(const ValueKey('copy-title')), matching: find.byType(TextField)), '微積分（二）');
+  await tester.enterText(find.descendant(of: find.byKey(const ValueKey('copy-semester')), matching: find.byType(TextField)), '115-1');
+  await tester.pump();
+}
+
+List<Object?> keysOf(FakeApi api) => [for (final r in api.calls('POST', '/courses/c1/copy')) r.headers['Idempotency-Key']];
+
+void main() {
+  testWidgets('copy: 202 is resent with the same key and body until done, then opens the new course', (tester) async {
+    var calls = 0;
+    final api = await teacher((o) async => ++calls < 3 ? json({...copying, 'files_done': calls * 100}, 202) : json(doneJson(), 201));
+    await openDialog(tester, api);
+    expect(find.text('會帶到新課程'), findsOneWidget);
+    expect(find.text('不會帶過去'), findsOneWidget);
+    await fill(tester);
+    await tapKey(tester, 'copy-start');
+
+    final sent = api.calls('POST', '/courses/c1/copy');
+    expect(sent, hasLength(3));
+    expect(keysOf(api).toSet(), hasLength(1));
+    expect(keysOf(api).first, matches(RegExp(r'^[0-9a-f-]{36}$')));
+    for (final r in sent) {
+      expect(bodyOf(r), {'title': '微積分（二）', 'semester': '115-1'});
+    }
+    expect(find.byKey(const ValueKey('copy-done')), findsOneWidget);
+    expect(find.byKey(const ValueKey('copy-warn-seb')), findsNothing);
+    expect(find.byKey(const ValueKey('copy-warn-files')), findsNothing);
+
+    await tapKey(tester, 'copy-go', settle: false);
+    expect(api.calls('GET', '/courses/c2'), isNotEmpty);
+  });
+
+  testWidgets('copy: warns about exam security settings and missing files', (tester) async {
+    final api = await teacher((o) async => json(doneJson(seb: 2, missing: 1), 201));
+    await openDialog(tester, api);
+    await tapKey(tester, 'copy-start');
+    // An empty semester is left out of the body.
+    expect(bodyOf(api.calls('POST', '/courses/c1/copy').single), {'title': '微積分'});
+    expect(find.textContaining('2 個活動原本設有考試安全設定'), findsOneWidget);
+    expect(find.textContaining('1 個檔案'), findsOneWidget);
+  });
+
+  testWidgets('copy: progress shows; server errors are retried, then "continue" resends the same key', (tester) async {
+    var healthy = false;
+    var calls = 0;
+    final api = await teacher((o) async {
+      if (healthy) return json(doneJson(), 200);
+      return ++calls == 1 ? json(copying, 202) : FakeResponse.error(503, 'common.errUnavailable');
+    });
+    await openDialog(tester, api);
+    await fill(tester);
+    await tapKey(tester, 'copy-start', settle: false);
+    expect(find.text('正在複製檔案：100 / 250'), findsOneWidget);
+
+    // Closing the dialog neither stops the copy nor forgets it.
+    await tapKey(tester, 'copy-close', settle: false);
+    for (final s in [2, 5, 10]) {
+      await tester.pump(Duration(seconds: s));
+      await pumpFrames(tester);
+    }
+    expect(api.calls('POST', '/courses/c1/copy'), hasLength(5));
+    await tapKey(tester, 'copy-course');
+    expect(find.byKey(const ValueKey('copy-interrupted')), findsOneWidget);
+
+    healthy = true;
+    await tapKey(tester, 'copy-resume');
+    expect(find.byKey(const ValueKey('copy-done')), findsOneWidget);
+    expect(keysOf(api).toSet(), hasLength(1));
+    expect(api.calls('POST', '/courses/c1/copy').map(bodyOf).map((b) => '$b').toSet(), hasLength(1));
+  });
+
+  testWidgets('copy: a refusal returns to the form and the next try uses a new key', (tester) async {
+    var calls = 0;
+    final api = await teacher((o) async => ++calls == 1 ? FakeResponse.error(403, 'courses.errCrossSchool') : json(doneJson(), 201));
+    await openDialog(tester, api);
+    await tapKey(tester, 'copy-start');
+    expect(find.byKey(const ValueKey('copy-cross-school')), findsOneWidget);
+    await tapKey(tester, 'copy-start');
+    expect(find.byKey(const ValueKey('copy-done')), findsOneWidget);
+    expect(keysOf(api).toSet(), hasLength(2));
+  });
+
+  testWidgets('copy: offered on an archived course', (tester) async {
+    final api = await teacher((o) async => json(doneJson(), 201), detail: {...courseDetail(), 'archived_at': 5});
+    await bootApp(tester, api, location: '/courses/c1/settings', size: const Size(390, 2400));
+    expect(find.byKey(const ValueKey('copy-course')), findsOneWidget);
+  });
+
+  testWidgets('copy: hidden from a co-teacher, a TA and a non-teacher account', (tester) async {
+    for (final (detail, role) in [
+      ({...courseDetail(), 'is_primary': false}, 'teacher'),
+      (courseDetail(role: 'ta'), 'teacher'),
+      (courseDetail(), 'ta'),
+    ]) {
+      final api = await signedInApi(
+        courseRoutes(detail: detail),
+        me: meJson(role: role),
+      );
+      await bootApp(tester, api, location: '/courses/c1/settings', size: const Size(390, 2400));
+      expect(find.byKey(const ValueKey('archive-course-card')), findsOneWidget);
+      expect(find.byKey(const ValueKey('copy-course-card')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('copy dialog fits a narrow phone at 200% text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final api = await teacher((o) async => json(doneJson(seb: 2, missing: 1), 201));
+    await bootApp(tester, api, location: '/courses/c1/settings', size: const Size(320, 640));
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('copy-course')), 300, scrollable: find.byType(Scrollable).last);
+    await tapKey(tester, 'copy-course');
+    expect(find.byType(UDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tapKey(tester, 'copy-start');
+    expect(find.byKey(const ValueKey('copy-done')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

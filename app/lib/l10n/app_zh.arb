@@ -3571,5 +3571,81 @@
         "type": "String"
       }
     }
-  }
+  },
+  "courseCopyTitle": "複製整門課到新學期",
+  "courseCopyHint": "用這門課的題目和作業開一門新課，這門課不受影響。",
+  "courseCopyOpen": "複製課程",
+  "courseCopyView": "查看複製狀態",
+  "courseCopyNewTitle": "新課程名稱",
+  "courseCopyStart": "開始複製",
+  "courseCopyIncludesTitle": "會帶到新課程",
+  "courseCopyIncludesContent": "章節、所有題目與考卷（含圖片與附件）",
+  "courseCopyIncludesAssignments": "作業：一律變成草稿，截止時間清空",
+  "courseCopyIncludesSettings": "課程說明與設定、節次表、成績加權、學習預警規則",
+  "courseCopyExcludesTitle": "不會帶過去",
+  "courseCopyExcludesPeople": "學生、助教、共同教師與分組（加課碼會換新的）",
+  "courseCopyExcludesRecords": "作答、成績、出缺席、公告與討論",
+  "courseCopyExcludesSchedule": "每週上課時間、點名排程、依日期自動建立的章節",
+  "courseCopyExcludesSeb": "考試安全設定（Safe Exam Browser 等），需在新課程重新設定",
+  "courseCopyCrossSchool": "這門課屬於另一所學校，無法複製到你目前的學校。",
+  "courseCopyRunning": "正在複製課程…",
+  "courseCopyRunningHint": "關閉這個視窗也會繼續複製；完成前請不要關掉或重新整理 UniCou。",
+  "courseCopyFiles": "正在複製檔案：{done} / {total}",
+  "@courseCopyFiles": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "courseCopyInterrupted": "複製還沒完成就中斷了。",
+  "courseCopyResumeHint": "按「繼續複製」會接著上次的進度，不會多建一門課。",
+  "courseCopyResume": "繼續複製",
+  "courseCopyAbandon": "放棄這次複製",
+  "courseCopyDone": "已建立新課程「{title}」",
+  "@courseCopyDone": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "courseCopyCounts": "章節 {folders}、題目活動 {activities}、作業 {assignments}、檔案 {files}",
+  "@courseCopyCounts": {
+    "placeholders": {
+      "folders": {
+        "type": "int"
+      },
+      "activities": {
+        "type": "int"
+      },
+      "assignments": {
+        "type": "int"
+      },
+      "files": {
+        "type": "int"
+      }
+    }
+  },
+  "courseCopyNext": "接下來可以邀請學生、設定上課時間，並為作業設定截止時間後發布。",
+  "courseCopySebWarning": "有 {n} 個活動原本設有考試安全設定，沒有複製過去，開考前請在新課程重新設定。",
+  "@courseCopySebWarning": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "courseCopyFilesMissing": "有 {n} 個檔案的原始內容已經找不到，沒有複製。請檢查新課程的題目圖片與作業附件。",
+  "@courseCopyFilesMissing": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "courseCopyGo": "前往新課程"
 }

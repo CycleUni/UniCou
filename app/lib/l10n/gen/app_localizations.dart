@@ -12565,6 +12565,180 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'加入課程頁面的 QR code，加課碼 {code}'**
   String projectorQrJoinLabel(String code);
+
+  /// No description provided for @courseCopyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製整門課到新學期'**
+  String get courseCopyTitle;
+
+  /// No description provided for @courseCopyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用這門課的題目和作業開一門新課，這門課不受影響。'**
+  String get courseCopyHint;
+
+  /// No description provided for @courseCopyOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製課程'**
+  String get courseCopyOpen;
+
+  /// No description provided for @courseCopyView.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看複製狀態'**
+  String get courseCopyView;
+
+  /// No description provided for @courseCopyNewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'新課程名稱'**
+  String get courseCopyNewTitle;
+
+  /// No description provided for @courseCopyStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始複製'**
+  String get courseCopyStart;
+
+  /// No description provided for @courseCopyIncludesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'會帶到新課程'**
+  String get courseCopyIncludesTitle;
+
+  /// No description provided for @courseCopyIncludesContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節、所有題目與考卷（含圖片與附件）'**
+  String get courseCopyIncludesContent;
+
+  /// No description provided for @courseCopyIncludesAssignments.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業：一律變成草稿，截止時間清空'**
+  String get courseCopyIncludesAssignments;
+
+  /// No description provided for @courseCopyIncludesSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程說明與設定、節次表、成績加權、學習預警規則'**
+  String get courseCopyIncludesSettings;
+
+  /// No description provided for @courseCopyExcludesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'不會帶過去'**
+  String get courseCopyExcludesTitle;
+
+  /// No description provided for @courseCopyExcludesPeople.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生、助教、共同教師與分組（加課碼會換新的）'**
+  String get courseCopyExcludesPeople;
+
+  /// No description provided for @courseCopyExcludesRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答、成績、出缺席、公告與討論'**
+  String get courseCopyExcludesRecords;
+
+  /// No description provided for @courseCopyExcludesSchedule.
+  ///
+  /// In zh, this message translates to:
+  /// **'每週上課時間、點名排程、依日期自動建立的章節'**
+  String get courseCopyExcludesSchedule;
+
+  /// No description provided for @courseCopyExcludesSeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試安全設定（Safe Exam Browser 等），需在新課程重新設定'**
+  String get courseCopyExcludesSeb;
+
+  /// No description provided for @courseCopyCrossSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課屬於另一所學校，無法複製到你目前的學校。'**
+  String get courseCopyCrossSchool;
+
+  /// No description provided for @courseCopyRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在複製課程…'**
+  String get courseCopyRunning;
+
+  /// No description provided for @courseCopyRunningHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉這個視窗也會繼續複製；完成前請不要關掉或重新整理 UniCou。'**
+  String get courseCopyRunningHint;
+
+  /// No description provided for @courseCopyFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在複製檔案：{done} / {total}'**
+  String courseCopyFiles(int done, int total);
+
+  /// No description provided for @courseCopyInterrupted.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製還沒完成就中斷了。'**
+  String get courseCopyInterrupted;
+
+  /// No description provided for @courseCopyResumeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按「繼續複製」會接著上次的進度，不會多建一門課。'**
+  String get courseCopyResumeHint;
+
+  /// No description provided for @courseCopyResume.
+  ///
+  /// In zh, this message translates to:
+  /// **'繼續複製'**
+  String get courseCopyResume;
+
+  /// No description provided for @courseCopyAbandon.
+  ///
+  /// In zh, this message translates to:
+  /// **'放棄這次複製'**
+  String get courseCopyAbandon;
+
+  /// No description provided for @courseCopyDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已建立新課程「{title}」'**
+  String courseCopyDone(String title);
+
+  /// No description provided for @courseCopyCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節 {folders}、題目活動 {activities}、作業 {assignments}、檔案 {files}'**
+  String courseCopyCounts(int folders, int activities, int assignments, int files);
+
+  /// No description provided for @courseCopyNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'接下來可以邀請學生、設定上課時間，並為作業設定截止時間後發布。'**
+  String get courseCopyNext;
+
+  /// No description provided for @courseCopySebWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 個活動原本設有考試安全設定，沒有複製過去，開考前請在新課程重新設定。'**
+  String courseCopySebWarning(int n);
+
+  /// No description provided for @courseCopyFilesMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 個檔案的原始內容已經找不到，沒有複製。請檢查新課程的題目圖片與作業附件。'**
+  String courseCopyFilesMissing(int n);
+
+  /// No description provided for @courseCopyGo.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往新課程'**
+  String get courseCopyGo;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

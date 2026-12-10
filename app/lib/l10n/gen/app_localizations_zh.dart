@@ -6760,6 +6760,103 @@ class AppLocalizationsZh extends AppLocalizations {
   String projectorQrJoinLabel(String code) {
     return '加入課程頁面的 QR code，加課碼 $code';
   }
+
+  @override
+  String get courseCopyTitle => '複製整門課到新學期';
+
+  @override
+  String get courseCopyHint => '用這門課的題目和作業開一門新課，這門課不受影響。';
+
+  @override
+  String get courseCopyOpen => '複製課程';
+
+  @override
+  String get courseCopyView => '查看複製狀態';
+
+  @override
+  String get courseCopyNewTitle => '新課程名稱';
+
+  @override
+  String get courseCopyStart => '開始複製';
+
+  @override
+  String get courseCopyIncludesTitle => '會帶到新課程';
+
+  @override
+  String get courseCopyIncludesContent => '章節、所有題目與考卷（含圖片與附件）';
+
+  @override
+  String get courseCopyIncludesAssignments => '作業：一律變成草稿，截止時間清空';
+
+  @override
+  String get courseCopyIncludesSettings => '課程說明與設定、節次表、成績加權、學習預警規則';
+
+  @override
+  String get courseCopyExcludesTitle => '不會帶過去';
+
+  @override
+  String get courseCopyExcludesPeople => '學生、助教、共同教師與分組（加課碼會換新的）';
+
+  @override
+  String get courseCopyExcludesRecords => '作答、成績、出缺席、公告與討論';
+
+  @override
+  String get courseCopyExcludesSchedule => '每週上課時間、點名排程、依日期自動建立的章節';
+
+  @override
+  String get courseCopyExcludesSeb => '考試安全設定（Safe Exam Browser 等），需在新課程重新設定';
+
+  @override
+  String get courseCopyCrossSchool => '這門課屬於另一所學校，無法複製到你目前的學校。';
+
+  @override
+  String get courseCopyRunning => '正在複製課程…';
+
+  @override
+  String get courseCopyRunningHint => '關閉這個視窗也會繼續複製；完成前請不要關掉或重新整理 UniCou。';
+
+  @override
+  String courseCopyFiles(int done, int total) {
+    return '正在複製檔案：$done / $total';
+  }
+
+  @override
+  String get courseCopyInterrupted => '複製還沒完成就中斷了。';
+
+  @override
+  String get courseCopyResumeHint => '按「繼續複製」會接著上次的進度，不會多建一門課。';
+
+  @override
+  String get courseCopyResume => '繼續複製';
+
+  @override
+  String get courseCopyAbandon => '放棄這次複製';
+
+  @override
+  String courseCopyDone(String title) {
+    return '已建立新課程「$title」';
+  }
+
+  @override
+  String courseCopyCounts(int folders, int activities, int assignments, int files) {
+    return '章節 $folders、題目活動 $activities、作業 $assignments、檔案 $files';
+  }
+
+  @override
+  String get courseCopyNext => '接下來可以邀請學生、設定上課時間，並為作業設定截止時間後發布。';
+
+  @override
+  String courseCopySebWarning(int n) {
+    return '有 $n 個活動原本設有考試安全設定，沒有複製過去，開考前請在新課程重新設定。';
+  }
+
+  @override
+  String courseCopyFilesMissing(int n) {
+    return '有 $n 個檔案的原始內容已經找不到，沒有複製。請檢查新課程的題目圖片與作業附件。';
+  }
+
+  @override
+  String get courseCopyGo => '前往新課程';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
