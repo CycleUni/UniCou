@@ -208,6 +208,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
 
   /// [publish]: create as published / publish a draft. Otherwise create a draft or keep the status.
   Future<void> _save({required bool publish}) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
@@ -224,7 +225,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
             a.status == 'closed' && stored != 'draft' && (draft.dueAt == null || draft.dueAt! > DateTime.now().millisecondsSinceEpoch);
         await repo.update(a.id, rev: a.rev ?? 0, draft: draft, status: publish || reopens ? 'published' : null);
       }
-      ref.invalidate(assignmentsProvider(widget.courseId));
+      container.invalidate(assignmentsProvider(widget.courseId));
       if (mounted) context.pop();
     } on Object catch (e) {
       if (!mounted) return;

@@ -617,6 +617,7 @@ class _HomeAnnouncementsSectionState extends ConsumerState<HomeAnnouncementsSect
 
   /// Marks every course with an unread row here as read (one call per course), then reloads.
   Future<void> _markAllRead() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final courses = {
       for (final a in widget.summary.announcements)
         if (!a.isRead) a.courseId,
@@ -628,13 +629,13 @@ class _HomeAnnouncementsSectionState extends ConsumerState<HomeAnnouncementsSect
       final repo = ref.read(announcementsRepositoryProvider);
       for (final cid in courses) {
         await repo.markAllRead(cid);
-        ref.invalidate(announcementUnreadProvider(cid));
+        container.invalidate(announcementUnreadProvider(cid));
       }
     } on Object catch (e) {
       if (mounted) toast.show(describe(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
-      ref.invalidate(homeProvider);
+      container.invalidate(homeProvider);
     }
   }
 

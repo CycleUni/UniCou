@@ -35,8 +35,9 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
   String get _cid => widget.courseId;
 
   Future<void> _push(String path) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     await context.push(path);
-    ref.invalidate(assignmentsProvider(_cid));
+    container.invalidate(assignmentsProvider(_cid));
   }
 
   void _open(Assignment a) {

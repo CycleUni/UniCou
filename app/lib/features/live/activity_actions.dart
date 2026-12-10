@@ -144,13 +144,14 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
 
   Future<void> _download() async {
     final job = _job!;
+    final save = ref.read(fileSaverProvider);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final bytes = await ref.read(exportsRepositoryProvider).download(job.id);
-      await ref.read(fileSaverProvider)(job.saveName, bytes, job.mimeType);
+      await save(job.saveName, bytes, job.mimeType);
       if (mounted) Navigator.of(context).pop();
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);

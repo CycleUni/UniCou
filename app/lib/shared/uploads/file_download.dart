@@ -13,9 +13,10 @@ import 'upload_repository.dart';
 Future<bool> downloadFile(BuildContext context, WidgetRef ref, {required String fileId, required String name}) async {
   final l10n = AppLocalizations.of(context);
   final toast = UToaster.of(context);
+  final save = ref.read(fileSaverProvider);
   try {
     final bytes = await ref.read(uploadRepositoryProvider).download(fileId);
-    await ref.read(fileSaverProvider)(name, bytes, contentTypeFromName(name));
+    await save(name, bytes, contentTypeFromName(name));
     toast.show(l10n.uploadSaved(name));
     return true;
   } on Object catch (e) {

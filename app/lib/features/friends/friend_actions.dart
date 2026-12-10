@@ -13,9 +13,10 @@ import 'friends_repository.dart';
 Future<bool> sendFriendRequest(BuildContext context, WidgetRef ref, {String? username, String? pass}) async {
   final l10n = AppLocalizations.of(context);
   final toast = UToaster.of(context);
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
     final r = await ref.read(friendsRepositoryProvider).request(username: username, pass: pass);
-    ref.invalidate(friendsProvider);
+    container.invalidate(friendsProvider);
     toast.show(r.accepted ? l10n.friendsNowFriends(r.user.displayName) : l10n.friendsRequestSent(r.user.displayName));
     return true;
   } on Object catch (e) {

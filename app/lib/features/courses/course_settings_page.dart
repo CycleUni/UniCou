@@ -125,9 +125,10 @@ class _CourseInfoCard extends ConsumerWidget {
                   icon: AppIcons.pencil,
                   label: Text(l10n.courseEdit),
                   onPressed: () async {
+                    final container = ProviderScope.containerOf(context, listen: false);
                     await showCourseFormDialog(context, existing: course);
                     // Saved or conflicted: either way show the server's current version.
-                    ref
+                    container
                       ..invalidate(courseProvider(course.id))
                       ..invalidate(coursesProvider);
                   },

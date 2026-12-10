@@ -39,6 +39,7 @@ class _StudentAccessCardState extends ConsumerState<StudentAccessCard> {
   Object? _error;
 
   Future<void> _set({bool? visible, bool? history}) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
@@ -52,7 +53,7 @@ class _StudentAccessCardState extends ConsumerState<StudentAccessCard> {
       if (mounted) setState(() => _error = e);
     } finally {
       // Saved or conflicted (409): show the server's current state and rev either way.
-      ref
+      container
         ..invalidate(courseProvider(c.id))
         ..invalidate(coursesProvider);
       if (mounted) setState(() => _busy = false);

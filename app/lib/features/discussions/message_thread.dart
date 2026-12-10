@@ -47,10 +47,11 @@ class MessageThreadView extends ConsumerWidget {
     final archived = ref.watch(courseArchivedProvider(courseId));
 
     Future<bool> send(String text) async {
+      final container = ProviderScope.containerOf(context, listen: false);
       final toast = UToaster.of(context);
       try {
         await ref.read(discussionsRepositoryProvider).send(courseId, studentId, text);
-        ref.invalidate(messageThreadProvider(key));
+        container.invalidate(messageThreadProvider(key));
         return true;
       } on Object catch (e) {
         if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));

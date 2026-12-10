@@ -52,6 +52,7 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
   }
 
   Future<void> _join() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -59,7 +60,7 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
     });
     try {
       final cid = await ref.read(coursesRepositoryProvider).join(_code.text.trim().toUpperCase(), studentNo: _studentNo.text.trim());
-      ref.invalidate(coursesProvider);
+      container.invalidate(coursesProvider);
       if (mounted) context.go(Routes.course(cid));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);

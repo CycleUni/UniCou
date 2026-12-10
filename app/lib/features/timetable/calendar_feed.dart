@@ -99,14 +99,15 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
   CalendarFeedRepository get _repo => ref.read(calendarFeedRepositoryProvider);
 
   Future<void> _run(Future<CalendarFeed?> Function() action) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final next = await action();
-      ref.invalidate(calendarFeedProvider);
-      if (next != null) await ref.read(calendarFeedProvider.future);
+      container.invalidate(calendarFeedProvider);
+      if (next != null) await container.read(calendarFeedProvider.future);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {

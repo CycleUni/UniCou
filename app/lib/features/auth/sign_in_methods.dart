@@ -90,13 +90,14 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
   SignInMethodsRepository get _repo => ref.read(signInMethodsRepositoryProvider);
 
   Future<void> _run(Future<void> Function() action) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await action();
-      ref.invalidate(signInMethodsProvider);
+      container.invalidate(signInMethodsProvider);
     } on AppError catch (e) {
       if (e.code == 'auth.errIdentityTaken' && mounted) {
         await _offerMerge(e);
@@ -127,9 +128,10 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
       destructive: true,
     );
     if (!ok || !mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final moved = await _repo.merge(token);
-      ref
+      container
         ..invalidate(signInMethodsProvider)
         ..invalidate(coursesProvider);
       if (mounted) showToast(context, l10n.mergeDone(moved));

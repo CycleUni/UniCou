@@ -140,6 +140,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
   void _remove(int i) => _edit(() => _rows.removeAt(i).location.dispose());
 
   Future<void> _save() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final meetings = [for (final r in _rows) r.toMeeting()];
     final problems = validateMeetings(meetings, ref.read(appConfigProvider).courseMeetingsMax, _periods.length);
     if (problems.isNotEmpty) {
@@ -153,7 +154,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
     try {
       await ref.read(coursesRepositoryProvider).replaceMeetings(widget.course.id, meetings);
       _dirty = false;
-      ref
+      container
         ..invalidate(courseProvider(widget.course.id))
         ..invalidate(coursesProvider);
       if (mounted) showToast(context, AppLocalizations.of(context).meetingsSaved);

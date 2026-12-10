@@ -37,13 +37,14 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
   Object? _error;
 
   Future<void> _run(Future<void> Function() action) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await action();
-      ref.invalidate(courseProvider(widget.course.id));
+      container.invalidate(courseProvider(widget.course.id));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
