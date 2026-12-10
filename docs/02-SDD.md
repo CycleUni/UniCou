@@ -4030,3 +4030,66 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - `npm run deploy:check` 缺 `SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE` 任一即中止（`api/scripts/deploy-config.mjs`；測試 `test/lib/deployConfig.test.ts`）。原生正式建置缺後三項會失敗；Web 建置不擋（CI 用空值建置）。
 - 同意條款頁固定顯示「打不開文件？」與 `SUPPORT_EMAIL`。瀏覽器分頁與 iframe 裡的載入失敗偵測不到，所以不是出錯時才顯示。
 - passkey 的 RP ID 策略見 runbook §6。
+
+### 22.49 同儕教學兩輪投票、同構轉移題、信心校準（P1-2、P1-13、P1-14；migration 0128）
+
+全部是固定規則與計數，不接 LLM。適用範圍：`question`／`quick`、個人作答、單一的單選或多選題。題組、考卷、小組作答、文字與圖片題不支援（`learning.errNotSupported`）。
+
+#### 22.49.1 資料
+
+- `activity_learning(activity_id PK, confidence, transfer_activity_id, updated_at)`；沒有列＝都沒開。
+- 信心度與第一輪投票放在該筆作答的 `answer_json` 裡：`{options, confidence?, first?: {options, confidence?}, revoted?}`。不加 `responses` 欄位，因此寫回 D1、重新開放、帳號合併都跟著作答走。
+- `confidence`：`sure`（有把握）／`unsure`（不確定）／`guess`（用猜的）。
+
+#### 22.49.2 信心度（S-LIVE-11）
+
+`PUT /activities/{aid}/learning {confidence: true}` 開啟，題目進行中也可以切換。`POST /activities/{aid}/responses` 多一個選填 `confidence`，沒開啟時忽略；它算進冪等雜湊。伺服器不強制必填（舊版 App 照常作答），新版 App 在開啟時要求選。公開作答的訪客不收信心度。作答熱路徑沒有新增 D1 查詢：是否收集寫在 CourseLive 的設定裡，開放時讀一次。
+
+#### 22.49.3 兩輪投票
+
+`POST /activities/{aid}/rounds {action: 'discuss', discussion_sec: 10…900（預設 120）}`：
+
+1. 目前每筆作答記成 `first`，題目原本的倒數取消，`discussion_ends_at` 之前一律拒收（`live.errDiscussing`）。
+2. 倒數結束（或 `{action: 'revote'}` 提前結束）後，每人可以再投一次（即使沒開「允許修改」）。沒再投的人，第一輪答案就是最後答案。
+3. 老師照常結束題目。
+
+答案已公布就不能開始討論（`learning.errRevealed`）；討論開始後公布答案，看過答案的人不能再改。快照與 `activity.updated` 多 `confidence`、`two_round: {discussion_ends_at}`，學生快照的 `mine[].revoted`。這些欄位不含題目內容，不影響 §22.45。
+
+投影畫面在討論與第二輪期間不顯示長條圖；公布答案後在長條圖下方列出各選項「第一輪 → 第二輪」。**限制**：按下開始討論之前，第一輪的分布仍照原本行為出現在投影畫面上。
+
+#### 22.49.4 同構轉移題
+
+`PUT /activities/{aid}/learning {transfer_activity_id}`（`null` 解除）。目標必須是同一門課的另一題支援題型、兩題都有正解、匿名設定相同。`POST /activities/{aid}/transfer/push`：本題若進行中就結束（不公布答案），再用一般的開放流程開啟目標題（SEB 規則照舊）。目標必須是 `ready`（`learning.errTransferNotReady`）。刪除目標題＝解除連結。**題目複製與整門課複製不帶這兩個設定。**
+
+#### 22.49.5 教師端報表 `GET /activities/{aid}/learning`
+
+`{supported, settings: {confidence, transfer}, two_rounds, discussion_ends_at, answered, suppressed, result: {confidence: {levels, quadrants}, rounds: {first, second, revoted, changed, transitions}, verdict}, transfer_result}`
+
+| `verdict` | 條件（`POLICY.PEER_UNDERSTOOD_AT` = 0.7） |
+|---|---|
+| `understood` | 第一輪答對率 ≥ 70%（全班都懂） |
+| `needs_discussion` | 不到 70%，還沒有第二輪 |
+| `understood_after_discussion` | 第二輪 ≥ 70%（討論後懂） |
+| `not_understood` | 第二輪仍不到 70%（討論後仍不懂） |
+| `insufficient_data` | 不到 5 人 |
+
+沒有正解時 `verdict` 為 `null`。討論進行中 `second`、`transitions` 為 `null`。
+
+`transfer_result`：`{matched, first_correct, second_correct, transfer_correct, conformity: {base, wrong}, gained}`，只計兩題都答的同一批人。從眾風險＝重投答對的人裡，變式題答錯的比例（`wrong / base`）。
+
+#### 22.49.6 校準
+
+- 四象限：高信心＝`sure`，低信心＝`unsure`／`guess`，與對錯相乘。
+- `GET /courses/{cid}/calibration`（教職員）：各信心度的答對數（校準曲線）、四象限、過度自信清單（作答 ≥ 10 且「有把握但答錯」≥ 20%，最多 20 題；概念取那些錯答所選選項的迷思標籤，沒有就用題目標籤）。只計已結束、個人作答的當次結果。
+- `GET /courses/{cid}/my-calibration`（學生本人）：自己的四象限、逐題趨勢、複習清單。只計**已公布答案**的題目；課程關閉學生回顧時回 `available: false`。清單只給活動標題，不給題目內容。
+- 複習日期是讀取時推算的，不另存、不推播：有把握但答錯 → 作答後 1 天；沒把握但答對 → 3 天。P1-4 的間隔複習佇列做出來時應以同一組（題目、到期日）為來源，避免重複提醒。
+- 公布答案後，學生畫面依象限給固定的說明文字；迷思概念標籤仍只給教職員（§22.41.1）。
+
+#### 22.49.7 隱私
+
+- 任何逐筆回應（教師作答清單、匯出、檢討頁、WebSocket、統計推播）都不含 `confidence`、`first`；老師只看得到加總。本人在 `my-response` 讀得到自己的 `confidence`。
+- 匿名題作答不到 5 人（`POLICY.LEARNING_ANONYMOUS_MIN`）時報表 `suppressed: true`、不給任何細分；課程彙總整題排除；轉移對照需同一批 ≥ 5 人。
+- 兩題匿名設定不同時不做逐人對照（`comparable: false`），否則記名那題會指出匿名那題是誰答的。
+- 具名題的老師在題目進行中逐筆看加總變化，理論上推得出剛送出那個人的信心度；匿名題沒有身分可對。
+
+**測試**：`api/test/routes/learning.test.ts`、`api/test/services/learningAnalysis.test.ts`、授權矩陣；App `test/features/learning/peer_instruction_test.dart`。規格中的教師試用與抽查指標尚未量測。
