@@ -1,0 +1,82 @@
+/**
+ * Question types beyond the first four (SDD §22.53) — pure, shared by the DO and the D1 paths. Their definition (the
+ * "spec") holds the answer key, so it only ever leaves the server for staff or after reveal.
+ */
+
+/** Types added after the first release. An App that does not say it knows them cannot show them. */
+export const NEW_ITEM_TYPES = ['hotspot'] as const;
+export type NewItemType = (typeof NEW_ITEM_TYPES)[number];
+export type ItemType = 'single' | 'multi' | 'text' | 'image' | NewItemType;
+
+export const isNewItemType = (type: string): type is NewItemType => (NEW_ITEM_TYPES as readonly string[]).includes(type);
+
+// ── image hotspot (P1-5) ────────────────────────────────
+/** Coordinates are fractions of the image: x, w and r of its width; y and h of its height. */
+export type HotspotRegion =
+  { shape: 'rect'; x: number; y: number; w: number; h: number } | { shape: 'circle'; x: number; y: number; r: number };
+
+export interface HotspotSpec {
+  /** Image height ÷ width, so that distances are the same in both directions. */
+  aspect: number;
+  /** How far outside a region still counts, as a fraction of the image width. */
+  tolerance: number;
+  /** The correct regions; none = no key (a "where would you click" question). */
+  regions: HotspotRegion[];
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export function hitsRegion(region: HotspotRegion, p: Point, aspect: number, tolerance: number): boolean {
+  // Everything in units of the image width.
+  const py = p.y * aspect;
+  const slack = tolerance + 1e-9;
+  if (region.shape === 'circle') return Math.hypot(p.x - region.x, py - region.y * aspect) <= region.r + slack;
+  const dx = Math.max(region.x - p.x, 0, p.x - (region.x + region.w));
+  const dy = Math.max(region.y * aspect - py, 0, py - (region.y + region.h) * aspect);
+  return Math.hypot(dx, dy) <= slack;
+}
+
+// ── shared ──────────────────────────────────────────────
+export interface SpecItem {
+  type: string;
+  hotspot?: HotspotSpec | null | undefined;
+}
+
+/** The spec fields of a stored item, to spread into its in-memory form. */
+export function specFields(type: string, specJson: string | null | undefined): { hotspot?: HotspotSpec } {
+  if (specJson === null || specJson === undefined || type !== 'hotspot') return {};
+  return { hotspot: JSON.parse(specJson) as HotspotSpec };
+}
+
+/** What activity_items stores for an item: the legacy `type`, and the newer one beside it. */
+export function storedType(item: SpecItem): {
+  type: 'single' | 'multi' | 'text' | 'image';
+  extType: NewItemType | null;
+  specJson: string | null;
+} {
+  if (!isNewItemType(item.type)) return { type: item.type as 'single' | 'multi' | 'text' | 'image', extType: null, specJson: null };
+  return { type: 'text', extType: item.type, specJson: item.hotspot ? JSON.stringify(item.hotspot) : null };
+}
+
+/** Whether a newer-type item has an answer key (so answers are right or wrong, and scored). */
+export function hasSpecKey(item: SpecItem): boolean {
+  return item.type === 'hotspot' && (item.hotspot?.regions.length ?? 0) > 0;
+}
+
+/** Right (true) or wrong (false) for an accepted answer of a newer type; null without a key. */
+export function markSpecAnswer(item: SpecItem, answerJson: string): boolean | null {
+  if (!hasSpecKey(item)) return null;
+  const spec = item.hotspot as HotspotSpec;
+  const { point } = JSON.parse(answerJson) as { point?: Point };
+  return point !== undefined && spec.regions.some((r) => hitsRegion(r, point, spec.aspect, spec.tolerance));
+}
+
+/** Automatic score of a newer-type answer: full points or 0; null without a key or points. */
+export function scoreSpecAnswer(item: SpecItem & { points?: number | null | undefined }, answerJson: string): number | null {
+  const ok = markSpecAnswer(item, answerJson);
+  const points = item.points ?? null;
+  return ok === null || points === null ? null : ok ? points : 0;
+}

@@ -38,6 +38,9 @@ import '../learning/student_rounds.dart';
 import '../outbox/outbox.dart';
 import '../outbox/outbox_notices.dart';
 import '../peer/student_peer_view.dart';
+import '../question_types/hotspot.dart';
+import '../question_types/hotspot_view.dart';
+import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
 import 'qa_wall.dart';
@@ -125,6 +128,9 @@ class _ItemInput {
   final TextEditingController note = TextEditingController();
   String? fileId;
 
+  /// P1-5: where the picture was tapped.
+  TapPoint? point;
+
   /// T-QST-13: "Other" is chosen on a single-choice item; [otherText] holds the student's own answer.
   bool other = false;
   final TextEditingController otherText = TextEditingController();
@@ -134,6 +140,7 @@ class _ItemInput {
     text.clear();
     note.clear();
     fileId = null;
+    point = null;
     other = false;
     otherText.clear();
   }
@@ -145,11 +152,13 @@ class _ItemInput {
     if (a.text != null) text.text = a.text!;
     note.text = a.note ?? '';
     fileId = a.fileId;
+    point = a.point;
     other = a.isOther;
     otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
+    if (item.isHotspot) return Answer(point: point);
     if (item.isImage) {
       final n = note.text.trim();
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
@@ -160,11 +169,15 @@ class _ItemInput {
   }
 
   /// Something was entered (a set sends only these items).
-  bool touched(ActivityItem item) =>
-      item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty || other);
+  bool touched(ActivityItem item) {
+    if (item.isHotspot) return point != null;
+    return item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty || other);
+  }
 
   bool valid(ActivityItem item) {
     final max = item.maxChars ?? 1000;
+    if (item.isUnsupported) return false;
+    if (item.isHotspot) return point != null;
     if (item.isImage) return fileId != null && note.text.trim().runes.length <= max;
     if (item.type == 'text') return text.text.trim().isNotEmpty && text.text.trim().runes.length <= max;
     if (item.type == 'single' && item.allowOther && other) {
@@ -540,7 +553,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
           ),
         MathText(item.prompt, textKey: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
-        if (item.mediaFileId != null) ...[
+        // A hotspot's picture is where the answer goes (below).
+        if (item.mediaFileId != null && !item.isHotspot) ...[
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -548,7 +562,19 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           ),
         ],
         const SizedBox(height: 12),
-        if (revealed && item.isChoice && itemStats != null) ...[
+        if (item.isUnsupported)
+          const UpdateNeeded()
+        else if (item.isHotspot && item.mediaFileId != null) ...[
+          if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
+          HotspotImage(
+            key: ValueKey(_k(index, 'answer-hotspot')),
+            fileId: item.mediaFileId!,
+            mine: canEdit ? input.point : mine?.answer.point,
+            regions: revealed ? item.hotspot?.regions ?? const [] : const [],
+            points: revealed ? itemStats?.points ?? const [] : const [],
+            onTap: canEdit && !_busy ? (p, _) => _changed(() => input.point = p) : null,
+          ),
+        ] else if (revealed && item.isChoice && itemStats != null) ...[
           VoteBars(
             options: item.options,
             counts: itemStats.optionCounts,

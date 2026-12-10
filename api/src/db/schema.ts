@@ -768,6 +768,10 @@ export const activityItems = sqliteTable('activity_items', {
   allowOther: integer('allow_other', { mode: 'boolean' }).notNull().default(false),
   /** 0009 (T-EXAM-13): key of the exam draw group the item belongs to (NULL = fixed item). */
   drawGroup: text('draw_group'),
+  /** 0132 (SDD §22.53): a newer question type; `type` is then 'text'. Read with `itemType` (db/itemType.ts). */
+  extType: text('ext_type', { enum: ['hotspot', 'numeric'] }),
+  /** 0132: that type's definition, answer key included. */
+  specJson: text('spec_json'),
 });
 
 export const itemOptions = sqliteTable('item_options', {

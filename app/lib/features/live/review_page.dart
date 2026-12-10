@@ -13,6 +13,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import '../question_types/hotspot_view.dart';
 import 'activity_actions.dart';
 import 'other_texts.dart';
 import 'vote_bars.dart';
@@ -257,7 +258,7 @@ class _ReviewItem extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           MathText(item.prompt, style: theme.textTheme.titleMedium),
-          if (item.mediaFileId != null) ...[
+          if (item.mediaFileId != null && !item.isHotspot) ...[
             const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -265,7 +266,9 @@ class _ReviewItem extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          if (item.isChoice) ...[
+          if (item.isHotspot && item.mediaFileId != null)
+            HotspotImage(fileId: item.mediaFileId!, regions: item.hotspot?.regions ?? const [], points: s?.points ?? const [])
+          else if (item.isChoice) ...[
             VoteBars(
               options: item.options,
               counts: s?.optionCounts ?? const {},

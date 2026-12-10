@@ -8349,4 +8349,72 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_learning_validation_transferAnonymity => 'Both questions must have the same anonymity setting';
+
+  @override
+  String get v_activities_validation_hotspotRegion => 'A hotspot region is not valid';
+
+  @override
+  String get v_activities_validation_hotspotTolerance => 'The tolerance must be between 0% and 10%';
+
+  @override
+  String get v_activities_validation_hotspotTooManyRegions => 'At most 10 correct regions';
+
+  @override
+  String get v_activities_validation_hotspotType => 'Only hotspot questions have regions';
+
+  @override
+  String get v_activities_validation_hotspotImageRequired => 'A hotspot question needs a picture';
+
+  @override
+  String get v_exam_validation_hotspotKeyRequired => 'In an exam, a hotspot question needs at least one correct region';
+
+  @override
+  String get v_qimport_validation_typeNeedsEditor => 'This question type cannot be imported. Create it in the editor';
+
+  @override
+  String get actTypeHotspot => 'Hotspot';
+
+  @override
+  String get actTypeUnknown => 'New type';
+
+  @override
+  String get hotspotImageLabel => 'Hotspot question picture';
+
+  @override
+  String get hotspotNeedsImage => 'Upload the picture first, then mark the correct places on it';
+
+  @override
+  String get hotspotEditorHint => 'Tap the picture to add a correct region. A tap inside any of them is right; an exam needs at least one.';
+
+  @override
+  String get hotspotCircle => 'Circle';
+
+  @override
+  String get hotspotRect => 'Rectangle';
+
+  @override
+  String get hotspotSmall => 'Small';
+
+  @override
+  String get hotspotMedium => 'Medium';
+
+  @override
+  String get hotspotLarge => 'Large';
+
+  @override
+  String hotspotRegionCount(int count) {
+    return 'Correct regions: $count';
+  }
+
+  @override
+  String get hotspotRemoveLast => 'Remove the last one';
+
+  @override
+  String get hotspotTolerance => 'Tolerance (how far outside still counts, as a share of the width)';
+
+  @override
+  String get hotspotTapHint => 'Tap the place on the picture';
+
+  @override
+  String get itemTypeNeedsUpdate => 'This is a new kind of question. Update the app (or reload the web page) to answer it.';
 }

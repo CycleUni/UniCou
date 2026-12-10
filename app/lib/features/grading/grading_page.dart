@@ -661,6 +661,8 @@ class _TextKeyDialogState extends State<_TextKeyDialog> {
 /// Summary of a choice / text answer for the grading list.
 String answerSummaryOrEmpty(AppLocalizations l10n, Answer a, ActivityItem? item) {
   if (a.text != null) return a.text!;
+  // P1-5: where on the picture.
+  if (a.point case final p?) return '(${(p.x * 100).round()}%, ${(p.y * 100).round()}%)';
   // T-QST-13: "Other" with the student's own words (scores 0).
   if (a.other != null) return l10n.liveOtherWithText(a.other!);
   if (item == null) return a.options.join(', ');

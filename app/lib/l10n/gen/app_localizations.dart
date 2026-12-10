@@ -15019,6 +15019,138 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'兩題的匿名設定要一樣'**
   String get v_learning_validation_transferAnonymity;
+
+  /// No description provided for @v_activities_validation_hotspotRegion.
+  ///
+  /// In zh, this message translates to:
+  /// **'熱點區域的設定不正確'**
+  String get v_activities_validation_hotspotRegion;
+
+  /// No description provided for @v_activities_validation_hotspotTolerance.
+  ///
+  /// In zh, this message translates to:
+  /// **'容許誤差需介於 0% 到 10%'**
+  String get v_activities_validation_hotspotTolerance;
+
+  /// No description provided for @v_activities_validation_hotspotTooManyRegions.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確區域最多 10 個'**
+  String get v_activities_validation_hotspotTooManyRegions;
+
+  /// No description provided for @v_activities_validation_hotspotType.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有熱點題可以設定正確區域'**
+  String get v_activities_validation_hotspotType;
+
+  /// No description provided for @v_activities_validation_hotspotImageRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'熱點題需要一張題目圖片'**
+  String get v_activities_validation_hotspotImageRequired;
+
+  /// No description provided for @v_exam_validation_hotspotKeyRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷的熱點題需要至少一個正確區域'**
+  String get v_exam_validation_hotspotKeyRequired;
+
+  /// No description provided for @v_qimport_validation_typeNeedsEditor.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個題型不能用匯入，請在題目編輯器建立'**
+  String get v_qimport_validation_typeNeedsEditor;
+
+  /// No description provided for @actTypeHotspot.
+  ///
+  /// In zh, this message translates to:
+  /// **'熱點'**
+  String get actTypeHotspot;
+
+  /// No description provided for @actTypeUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'新題型'**
+  String get actTypeUnknown;
+
+  /// No description provided for @hotspotImageLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'熱點題圖片'**
+  String get hotspotImageLabel;
+
+  /// No description provided for @hotspotNeedsImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'先上傳題目圖片，再在圖上標出正確區域'**
+  String get hotspotNeedsImage;
+
+  /// No description provided for @hotspotEditorHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'點圖片加入正確區域。學生點在任一區域內就算答對；考卷至少要一個區域。'**
+  String get hotspotEditorHint;
+
+  /// No description provided for @hotspotCircle.
+  ///
+  /// In zh, this message translates to:
+  /// **'圓形'**
+  String get hotspotCircle;
+
+  /// No description provided for @hotspotRect.
+  ///
+  /// In zh, this message translates to:
+  /// **'矩形'**
+  String get hotspotRect;
+
+  /// No description provided for @hotspotSmall.
+  ///
+  /// In zh, this message translates to:
+  /// **'小'**
+  String get hotspotSmall;
+
+  /// No description provided for @hotspotMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'中'**
+  String get hotspotMedium;
+
+  /// No description provided for @hotspotLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'大'**
+  String get hotspotLarge;
+
+  /// No description provided for @hotspotRegionCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確區域 {count} 個'**
+  String hotspotRegionCount(int count);
+
+  /// No description provided for @hotspotRemoveLast.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除最後一個'**
+  String get hotspotRemoveLast;
+
+  /// No description provided for @hotspotTolerance.
+  ///
+  /// In zh, this message translates to:
+  /// **'容許誤差（區域外多遠仍算對，以圖寬計）'**
+  String get hotspotTolerance;
+
+  /// No description provided for @hotspotTapHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'點圖片上你認為正確的位置'**
+  String get hotspotTapHint;
+
+  /// No description provided for @itemTypeNeedsUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一題是新的題型，請更新 App（網頁版重新整理）後再作答。'**
+  String get itemTypeNeedsUpdate;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

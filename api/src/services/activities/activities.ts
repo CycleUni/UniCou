@@ -3,6 +3,9 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
+import { assertItemTypes } from '../exams/itemTypeSupport';
+import { hasSpecKey, specFields, storedType, type ItemType } from '../../durable-objects/live/policies/questionTypes';
+import { itemType } from '../../db/itemType';
 import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
@@ -123,7 +126,9 @@ export interface ItemRow {
   id: string;
   activity_id: string;
   sort: number;
-  type: 'single' | 'multi' | 'text' | 'image';
+  type: ItemType;
+  /** SDD §22.53: the definition of a newer type, answer key included. */
+  spec_json: string | null;
   prompt: string;
   max_chars: number;
   require_image: number;
@@ -204,7 +209,8 @@ const itemRowCols = {
   id: activityItems.id,
   activity_id: activityItems.activityId,
   sort: activityItems.sort,
-  type: activityItems.type,
+  type: itemType,
+  spec_json: activityItems.specJson,
   prompt: activityItems.prompt,
   max_chars: activityItems.maxChars,
   require_image: flag(activityItems.requireImage),
@@ -271,6 +277,7 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     explanation_file_id: i.explanation_file_id,
     correct_text: i.correct_text,
     draw_group: i.draw_group,
+    ...specFields(i.type, i.spec_json),
     options: i.options.map((o) => ({
       label: o.label,
       is_correct: o.is_correct === 1,
@@ -349,6 +356,8 @@ export function toActivityJson(
       require_image: i.type === 'image' || i.require_image === 1,
       allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
+      // P1-5: the regions are the answer key.
+      ...(showCorrect ? specFields(i.type, i.spec_json) : {}),
       ...(exam !== null
         ? // S-EXAM-02: the explanation file is visible to students only after reveal.
           // T-EXAM-07: a text item's key follows the same rule as choice keys.
@@ -491,7 +500,9 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
  * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
  */
 export function readinessErrors(
-  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other'> & { points?: number | null | undefined })[],
+  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other' | 'media_file_id' | 'hotspot'> & {
+    points?: number | null | undefined;
+  })[],
   opts: { promptOptional?: boolean; exam?: boolean } = {},
 ): Record<string, string> | null {
   const fields: Record<string, string> = {};
@@ -502,6 +513,11 @@ export function readinessErrors(
       fields[`items.${i}.points`] = 'exam.validation.pointsRequired';
     if (opts.exam === true && (it.type === 'single' || it.type === 'multi') && !it.options.some((o) => o.is_correct))
       fields[`items.${i}.options`] = 'exam.validation.keyRequired';
+    if (it.type === 'hotspot') {
+      if (!it.media_file_id) fields[`items.${i}.media_file_id`] = 'activities.validation.hotspotImageRequired';
+      if (opts.exam === true && !hasSpecKey(it)) fields[`items.${i}.hotspot`] = 'exam.validation.hotspotKeyRequired';
+      return;
+    }
     if (it.type === 'text' || it.type === 'image') {
       if (it.options.length > 0) fields[`items.${i}.options`] = 'activities.validation.textHasNoOptions';
       return;
@@ -523,7 +539,7 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
         id: itemId,
         activityId,
         sort: i,
-        type: it.type,
+        ...storedType(it),
         prompt: it.prompt,
         maxChars: it.max_chars ?? POLICY.TEXT_ANSWER_MAX_CHARS,
         requireImage: it.type === 'image' || it.require_image === true,
@@ -688,7 +704,9 @@ export async function listActivities(
   const results = await db
     .select({
       ...activityRowCols,
-      item_type: sql<string | null>`(SELECT ${i.type} FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
+      item_type: sql<
+        string | null
+      >`(SELECT coalesce(${i.extType}, ${i.type}) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
         'item_type',
       ),
       item_count: sql<number>`(SELECT COUNT(*) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)})`.as('item_count'),
@@ -800,7 +818,13 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
 export async function getActivityFor(
   env: Env,
   id: string,
-  view: { staff: boolean; studentHistory: boolean; userId?: string; app?: string | null | undefined },
+  view: {
+    staff: boolean;
+    studentHistory: boolean;
+    userId?: string;
+    app?: string | null | undefined;
+    itemTypes?: string | null | undefined;
+  },
 ) {
   let a = await loadActivity(env, id);
   if (!view.staff) {
@@ -818,6 +842,7 @@ export async function getActivityFor(
       if (isLive(a.row.status) || due) {
         const s = examSettingsOf(a.row.settings_json);
         assertExamApp(env, view.app, s.monitor || s.draw_groups.length > 0 || window !== null);
+        assertItemTypes(view.itemTypes, a.items);
       }
       // SDD §22.32.3: the student opening the paper inside their make-up period opens it at once (idempotent with the cron).
       if (due) {

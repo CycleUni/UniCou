@@ -3,6 +3,7 @@
  * sources produce identical shapes. Anonymous activities never carry respondent ids (D-05).
  */
 import type { ActivityConfig } from '../units/activity';
+import { hasSpecKey, type Point } from './questionTypes';
 
 export interface StatAnswer {
   item_id: string;
@@ -18,6 +19,8 @@ export interface ItemStats {
   type: string;
   answered_count: number;
   option_counts: Record<string, number>;
+  /** P1-5: where people tapped on a hotspot item, as [x, y] fractions of the image. Never who. */
+  points?: number[][];
   /** T-QST-13: answers that chose "Other" (only on items that allow it); the texts come with the answers. */
   other_count?: number;
   correct_count: number | null;
@@ -49,18 +52,23 @@ export function computeStats(
       const mine = answers.filter((a) => a.item_id === item.id);
       const counts: Record<string, number> = Object.fromEntries(item.options.map((o) => [o.id, 0]));
       let other = 0;
+      const points: [number, number][] = [];
       for (const a of mine) {
-        const parsed = JSON.parse(a.answer_json) as { options?: string[]; other?: string };
+        const parsed = JSON.parse(a.answer_json) as { options?: string[]; other?: string; point?: Point };
+        if (parsed.point !== undefined) points.push([parsed.point.x, parsed.point.y]);
         for (const id of parsed.options ?? []) if (id in counts) counts[id] = (counts[id] ?? 0) + 1;
         if (typeof parsed.other === 'string') other++;
       }
       // T-EXAM-07: an exam text item with a key is marked too.
-      const hasKey = item.options.some((o) => o.is_correct) || (item.type === 'text' && (item.correct_text ?? null) !== null);
+      const hasKey =
+        item.options.some((o) => o.is_correct) || (item.type === 'text' && (item.correct_text ?? null) !== null) || hasSpecKey(item);
       return {
         item_id: item.id,
         type: item.type,
         answered_count: mine.length,
         option_counts: counts,
+        // Sorted, so the order says nothing about who answered when.
+        ...(item.type === 'hotspot' ? { points: points.sort((p, q) => p[0] - q[0] || p[1] - q[1]) } : {}),
         ...(item.allow_other === true ? { other_count: other } : {}),
         correct_count: hasKey ? mine.filter((a) => a.is_correct === 1).length : null,
         ...(opts.includeUsers && !config.anonymous

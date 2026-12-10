@@ -1,4 +1,6 @@
 import '../peer/peer_models.dart';
+import '../question_types/hotspot.dart';
+import '../question_types/item_types.dart';
 
 int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
@@ -56,6 +58,7 @@ class ActivityItem {
     this.allowOther = false,
     this.correctText,
     this.drawGroup,
+    this.hotspot,
   });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
@@ -71,6 +74,7 @@ class ActivityItem {
     allowOther: j['allow_other'] == true,
     correctText: j['correct_text'] as String?,
     drawGroup: j['draw_group'] as String?,
+    hotspot: HotspotSpec.fromJson(j['hotspot']),
   );
 
   final String? id;
@@ -101,6 +105,14 @@ class ActivityItem {
   /// student gets it. Staff only.
   final String? drawGroup;
 
+  /// P1-5: the correct regions (the key: null for students before reveal).
+  final HotspotSpec? hotspot;
+
+  bool get isHotspot => type == 'hotspot';
+
+  /// A type added after this App was built.
+  bool get isUnsupported => !knownItemTypes.contains(type);
+
   /// Accepted answers of [correctText].
   List<String> get textKeyAnswers => textKeyLines(correctText);
 
@@ -129,6 +141,7 @@ class ActivityItem {
     if (type == 'single' && allowOther) 'allow_other': true,
     if (type == 'text' && !requireImage && textKeyAnswers.isNotEmpty) 'correct_text': textKeyAnswers.join('\n'),
     'draw_group': ?drawGroup,
+    if (isHotspot) 'hotspot': ?hotspot?.toJson(),
   };
 }
 
@@ -463,6 +476,7 @@ class ItemStats {
     this.correctCount,
     this.answeredUserIds,
     this.answeredGroupIds,
+    this.points = const [],
   });
 
   factory ItemStats.fromJson(Map<String, dynamic> j) => ItemStats(
@@ -474,6 +488,10 @@ class ItemStats {
     correctCount: _intOrNull(j['correct_count']),
     answeredUserIds: j['answered_user_ids'] is List ? (j['answered_user_ids'] as List<dynamic>).cast<String>() : null,
     answeredGroupIds: j['answered_group_ids'] is List ? (j['answered_group_ids'] as List<dynamic>).cast<String>() : null,
+    points: [
+      for (final p in (j['points'] is List ? j['points'] as List<dynamic> : const <dynamic>[]))
+        if (p is List && p.length == 2) (x: (p[0] as num).toDouble(), y: (p[1] as num).toDouble()),
+    ],
   );
 
   final String itemId;
@@ -490,6 +508,9 @@ class ItemStats {
 
   /// Group activities: the groups that answered (staff, named only).
   final List<String>? answeredGroupIds;
+
+  /// P1-5: where people tapped on a hotspot item (no names).
+  final List<TapPoint> points;
 }
 
 class ActivityStats {
@@ -517,7 +538,7 @@ class ActivityStats {
 /// `{options: [...]}`, `{text: "..."}`, an image `{file_id, note?}` (S-LIVE-07) or "Other" `{other}` (T-QST-13;
 /// read back as `{options: [], other}`).
 class Answer {
-  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl, this.other});
+  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl, this.other, this.point});
 
   factory Answer.fromJson(Object? v) {
     final j = _map(v);
@@ -528,6 +549,10 @@ class Answer {
       note: j['note'] as String?,
       fileUrl: j['file_url'] as String?,
       other: j['other'] as String?,
+      point: switch (j['point']) {
+        {'x': final num x, 'y': final num y} => (x: x.toDouble(), y: y.toDouble()),
+        _ => null,
+      },
     );
   }
 
@@ -545,7 +570,15 @@ class Answer {
   final String? other;
   bool get isOther => other != null;
 
+  /// P1-5: where on the picture.
+  final TapPoint? point;
+
   Map<String, Object> toJson() {
+    if (point != null) {
+      return {
+        'point': {'x': point!.x, 'y': point!.y},
+      };
+    }
     if (other != null) return {'other': other!};
     if (fileId != null) return {'file_id': fileId!, if (note != null && note!.isNotEmpty) 'note': note!};
     return text != null ? {'text': text!} : {'options': options};

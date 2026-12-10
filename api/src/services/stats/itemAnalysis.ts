@@ -8,6 +8,7 @@
  * score on the *other* questions (the question itself would inflate its own D). The same two groups give the per-option
  * shares. Respondents tied at a group's edge share its remaining places equally, so the result never depends on order.
  */
+import { hasSpecKey, specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, eq, ne, notExists, sql } from 'drizzle-orm';
 import { createDb, guests, responses, submissions } from '../../db';
 import type { Env } from '../../env';
@@ -20,7 +21,7 @@ import { countedResponse, notAuditor } from '../roster/counted';
 export interface AnalysisItem {
   id: string;
   type: string;
-  /** A text question with an answer key. */
+  /** A text question with an answer key, or a newer type with one: right or wrong without options. */
   keyed_text: boolean;
   options: readonly { id: string; is_correct: boolean; misconception?: string | null }[];
 }
@@ -351,7 +352,7 @@ export async function itemAnalysis(env: Env, id: string) {
   const items: AnalysisItem[] = a.items.map((i) => ({
     id: i.id,
     type: i.type,
-    keyed_text: isKeyedText(i),
+    keyed_text: isKeyedText(i) || hasSpecKey({ type: i.type, ...specFields(i.type, i.spec_json) }),
     options: i.options.map((o) => ({ id: o.id, is_correct: o.is_correct === 1, misconception: o.misconception })),
   }));
   const optionText = new Map(a.items.flatMap((i) => i.options.map((o) => [o.id, o] as const)));

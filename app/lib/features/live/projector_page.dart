@@ -20,6 +20,7 @@ import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../exam/exam_windows.dart';
 import '../learning/rounds_chart.dart';
+import '../question_types/hotspot_view.dart';
 import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
@@ -84,7 +85,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// The item whose answers the wall shows: sets and exams ask for one item, a question for all.
   String? get _wallItem => (_activity?.isMultiItem ?? false) ? _current?.id : null;
 
-  bool get _currentIsOpenText => !(_current?.isChoice ?? true);
+  bool get _currentIsOpenText => !(_current?.isChoice ?? true) && !(_current?.isHotspot ?? false);
 
   /// Answers are listed for open questions.
   bool get _currentNeedsWall => _currentIsOpenText;
@@ -259,6 +260,18 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
       );
     }
+    if (item.isHotspot && item.mediaFileId != null) {
+      // The picture without anyone's taps until the teacher reveals: dots would give the place away.
+      return LayoutBuilder(
+        builder: (context, box) => HotspotImage(
+          key: ValueKey('projector-hotspot-${item.id}'),
+          fileId: item.mediaFileId!,
+          maxHeight: box.maxHeight,
+          points: revealed ? itemStats?.points ?? const [] : const [],
+          regions: revealed ? item.hotspot?.regions ?? const [] : const [],
+        ),
+      );
+    }
     if (item.isChoice) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -419,7 +432,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                             // The question gets a share of the height (and shrinks its type to fit, scrolling only
                             // at the floor); the results take the rest and scale down, so nothing needs scrolling.
                             final height = box.maxHeight - 16;
-                            final hasMedia = item.mediaFileId != null;
+                            // A hotspot's picture is the result chart itself.
+                            final hasMedia = item.mediaFileId != null && !item.isHotspot;
                             return Padding(
                               padding: const EdgeInsets.only(top: 16),
                               child: Column(

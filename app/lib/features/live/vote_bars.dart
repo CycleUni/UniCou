@@ -197,6 +197,7 @@ class VoteBars extends StatelessWidget {
 /// "A, C" / the text of an answer / "Other: …" (T-QST-13), as shown in answer lists.
 String answerSummary(Answer a, ActivityItem? item, {String Function(String text)? otherText}) {
   if (a.text != null) return a.text!;
+  if (a.point case final p?) return '(${(p.x * 100).round()}%, ${(p.y * 100).round()}%)';
   if (a.other != null) return otherText?.call(a.other!) ?? 'Other: ${a.other}';
   final opts = item?.options ?? const <ActivityOption>[];
   final letters = <String>[];

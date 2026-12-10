@@ -60,6 +60,7 @@ import { activityCourseId } from '../services/courses/membership';
 import { commitQuestionImport, previewQuestionImport, questionTemplate } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
 import { APP_HEADER } from '../services/exams/appVersion';
+import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
 const aidParam = z.object({ aid: uuid });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
@@ -71,6 +72,7 @@ const viewOf = (c: Context<AppEnv>) => {
     studentHistory: course.studentHistory,
     userId: getAuth(c).userId,
     app: c.req.header(APP_HEADER) ?? null,
+    itemTypes: c.req.header(ITEM_TYPES_HEADER) ?? null,
   };
 };
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });

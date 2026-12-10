@@ -162,6 +162,10 @@ export const POLICY = {
   TEXT_ANSWER_MAX_CHARS: 1000,
   PROMPT_MAX_CHARS: 5000,
   OPTIONS_MAX: 20,
+  /** P1-5 (SDD §22.53.2): image hotspot items. Sizes are fractions of the image. */
+  HOTSPOT_REGIONS_MAX: 10,
+  HOTSPOT_MIN_SIZE: 0.005,
+  HOTSPOT_TOLERANCE_MAX: 0.1,
   QUICK_OPTIONS: ['A', 'B', 'C', 'D'],
   ITEMS_PER_ACTIVITY_MAX: 100,
   /** T-QST-13 (SDD §22.27): the free answer of a single-choice "Other", in characters. */

@@ -19,6 +19,7 @@ import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
 import type { ExamSettings } from '../policies/exam';
+import type { HotspotSpec, ItemType } from '../policies/questionTypes';
 import type { TwoRound } from './learning';
 import { examScores, examScoresForKeys } from './examScores';
 
@@ -65,7 +66,9 @@ export interface ActivityConfig {
   makeup?: { user_ids: string[] };
   items: {
     id: string;
-    type: 'single' | 'multi' | 'text' | 'image';
+    type: ItemType;
+    /** P1-5 (SDD §22.53.2): correct regions — the key, so students get it only with the key. */
+    hotspot?: HotspotSpec;
     prompt: string;
     max_chars: number;
     /** T-QST-08 (implied by type `image`). */

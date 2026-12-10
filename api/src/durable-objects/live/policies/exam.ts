@@ -2,6 +2,7 @@
  * Scored exams (T-EXAM-02～04; D-06) — pure. Per-student order comes from a deterministic seed, so a reload
  * (or a DO restart) shows the same order; answers reference option ids, so scoring never depends on order.
  */
+import { isNewItemType, scoreSpecAnswer, type HotspotSpec } from './questionTypes';
 import { POLICY } from '../../../lib/policy';
 
 export type MultiScoring = 'all_or_nothing' | 'per_option';
@@ -263,11 +264,14 @@ export function scoreAnswerJson(
     points?: number | null | undefined;
     require_image?: boolean | undefined;
     correct_text?: string | null | undefined;
+    hotspot?: HotspotSpec | null | undefined;
     options: readonly { id: string; is_correct: boolean }[];
   },
   answerJson: string,
   rule: MultiScoring,
 ): number | null {
+  // P1-5: scored from its own key.
+  if (isNewItemType(item.type)) return scoreSpecAnswer(item, answerJson);
   // T-EXAM-07: a keyed text item is scored now, like a choice item.
   if (isKeyedText(item)) return scoreTextAnswerJson(item, answerJson).score;
   const a = JSON.parse(answerJson) as { options?: string[]; other?: string };

@@ -20,6 +20,8 @@ import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
 import '../exam/question_picker.dart';
 import '../peer/peer_editor.dart';
+import '../question_types/hotspot.dart';
+import '../question_types/hotspot_editor.dart';
 import '../seb/seb_settings_button.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
@@ -61,6 +63,7 @@ class _ItemEdit {
       explanationFileId = item?.explanationFileId,
       correctText = TextEditingController(text: item?.textKeyAnswers.join('\n') ?? ''),
       drawGroup = item?.drawGroup,
+      hotspot = item?.hotspot ?? const HotspotSpec(),
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
           : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId, o.misconception)],
@@ -89,6 +92,9 @@ class _ItemEdit {
   /// T-EXAM-13: the draw group (a key of the exam's groups); null = every student gets it.
   String? drawGroup;
 
+  /// P1-5: the correct regions of a hotspot item.
+  HotspotSpec hotspot;
+
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
 
@@ -96,6 +102,7 @@ class _ItemEdit {
     points: exam ? parseScore(points.text).value : null,
     explanationFileId: exam ? explanationFileId : null,
     drawGroup: exam ? drawGroup : null,
+    hotspot: type == 'hotspot' ? hotspot : null,
     correctText: exam && type == 'text' && !requireImage ? correctText.text : null,
     type: type,
     prompt: prompt.text,
@@ -128,7 +135,10 @@ class _ItemEdit {
 }
 
 /// Item types the editor offers (T-QST-02～04, T-QST-08).
-const _itemTypes = ['single', 'multi', 'text', 'image'];
+const _itemTypeRows = [
+  ['single', 'multi', 'text', 'image'],
+  ['hotspot'],
+];
 
 /// Most items in a set (POLICY.ITEMS_PER_ACTIVITY_MAX).
 const maxSetItems = 100;
@@ -500,12 +510,21 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       key: item.key,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        USegmented<String>(
+        // Two rows: five or more types do not fit one on a phone.
+        Column(
           key: ValueKey(_k(index, 'act-type')),
-          expand: true,
-          segments: [for (final t in _itemTypes) USegment(value: t, icon: actTypeIcon(t), label: actTypeLabel(l10n, t))],
-          selected: item.type,
-          onChanged: editable ? (t) => _setType(item, t) : null,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (row, types) in _itemTypeRows.indexed) ...[
+              if (row > 0) const SizedBox(height: 8),
+              USegmented<String>(
+                expand: true,
+                segments: [for (final t in types) USegment(value: t, icon: actTypeIcon(t), label: actTypeLabel(l10n, t))],
+                selected: item.type,
+                onChanged: editable ? (t) => _setType(item, t) : null,
+              ),
+            ],
+          ],
         ),
         const SizedBox(height: 16),
         UTextField(
@@ -563,6 +582,18 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               label: l10n.examKeyLabel,
               helper: l10n.examKeyHint,
               error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.correct_text'),
+            ),
+          ),
+        if (item.type == 'hotspot')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: HotspotEditor(
+              key: ValueKey(_k(index, 'hotspot-editor')),
+              fileId: item.mediaFileId,
+              spec: item.hotspot,
+              enabled: editable,
+              error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.hotspot'),
+              onChanged: (s) => setState(() => item.hotspot = s),
             ),
           ),
         if (item.type == 'image')

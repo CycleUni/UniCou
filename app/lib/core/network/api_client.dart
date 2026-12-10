@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../features/question_types/item_types.dart';
 import '../config/app_version.dart';
 import '../errors/app_error.dart';
 import 'interceptors/auth.dart';
@@ -36,6 +37,7 @@ class ApiClient {
         : InterceptorsWrapper(
             onRequest: (o, handler) {
               o.headers[appHeaderName] = appHeader;
+              o.headers[itemTypesHeaderName] = newItemTypes;
               handler.next(o);
             },
           );

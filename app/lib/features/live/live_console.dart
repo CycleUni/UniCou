@@ -32,6 +32,7 @@ import '../exam/exam_actions.dart';
 import '../exam/exam_windows.dart';
 import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
+import '../question_types/hotspot_view.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
@@ -969,7 +970,7 @@ class _QuestionPanel extends StatelessWidget {
           textKey: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
           style: theme.textTheme.titleMedium,
         ),
-        if (it.mediaFileId != null) ...[
+        if (it.mediaFileId != null && !it.isHotspot) ...[
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -1019,6 +1020,24 @@ class _ChartPanel extends StatelessWidget {
     final it = item;
     if (it == null) return const SizedBox.shrink();
     final s = stats;
+    if (it.isHotspot && it.mediaFileId != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.liveTextAnswers(s?.answeredCount ?? 0),
+            key: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+          ),
+          const SizedBox(height: 8),
+          HotspotImage(
+            key: ValueKey('console-hotspot-${it.id}'),
+            fileId: it.mediaFileId!,
+            points: s?.points ?? const [],
+            regions: showCorrect ? it.hotspot?.regions ?? const [] : const [],
+          ),
+        ],
+      );
+    }
     if (!it.isChoice) {
       final count = Text(
         l10n.liveTextAnswers(s?.answeredCount ?? 0),

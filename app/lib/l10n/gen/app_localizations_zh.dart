@@ -8159,6 +8159,74 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_learning_validation_transferAnonymity => '兩題的匿名設定要一樣';
+
+  @override
+  String get v_activities_validation_hotspotRegion => '熱點區域的設定不正確';
+
+  @override
+  String get v_activities_validation_hotspotTolerance => '容許誤差需介於 0% 到 10%';
+
+  @override
+  String get v_activities_validation_hotspotTooManyRegions => '正確區域最多 10 個';
+
+  @override
+  String get v_activities_validation_hotspotType => '只有熱點題可以設定正確區域';
+
+  @override
+  String get v_activities_validation_hotspotImageRequired => '熱點題需要一張題目圖片';
+
+  @override
+  String get v_exam_validation_hotspotKeyRequired => '考卷的熱點題需要至少一個正確區域';
+
+  @override
+  String get v_qimport_validation_typeNeedsEditor => '這個題型不能用匯入，請在題目編輯器建立';
+
+  @override
+  String get actTypeHotspot => '熱點';
+
+  @override
+  String get actTypeUnknown => '新題型';
+
+  @override
+  String get hotspotImageLabel => '熱點題圖片';
+
+  @override
+  String get hotspotNeedsImage => '先上傳題目圖片，再在圖上標出正確區域';
+
+  @override
+  String get hotspotEditorHint => '點圖片加入正確區域。學生點在任一區域內就算答對；考卷至少要一個區域。';
+
+  @override
+  String get hotspotCircle => '圓形';
+
+  @override
+  String get hotspotRect => '矩形';
+
+  @override
+  String get hotspotSmall => '小';
+
+  @override
+  String get hotspotMedium => '中';
+
+  @override
+  String get hotspotLarge => '大';
+
+  @override
+  String hotspotRegionCount(int count) {
+    return '正確區域 $count 個';
+  }
+
+  @override
+  String get hotspotRemoveLast => '移除最後一個';
+
+  @override
+  String get hotspotTolerance => '容許誤差（區域外多遠仍算對，以圖寬計）';
+
+  @override
+  String get hotspotTapHint => '點圖片上你認為正確的位置';
+
+  @override
+  String get itemTypeNeedsUpdate => '這一題是新的題型，請更新 App（網頁版重新整理）後再作答。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
