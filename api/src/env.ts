@@ -62,7 +62,7 @@ export interface Env {
   MIN_APP_VERSION: string;
   /** SDD §22.37: from this App version on, joining by code requires a student number. Empty = never required. */
   JOIN_STUDENT_NO_MIN_APP_VERSION?: string;
-  /** UniAuth's account centre (where a person links sign-ins and merges accounts); used only with AUTH_BACKEND=uniauth. */
+  /** UniAuth's account centre (account settings, merging; sign-up and password reset live under it); only with AUTH_BACKEND=uniauth. */
   ACCOUNT_CENTER_URL?: string;
   /** SDD §22.32.5: proctored / drawing / windowed exams need at least this App (`X-UniCou-App`). Empty = no check. */
   EXAM_MIN_APP_VERSION?: string;

@@ -1971,7 +1971,7 @@ sequenceDiagram
 | 自行註冊 | 驗證信 | S-AUTH-01、T-AUTH-01 |
 | 匯入／單筆加入不存在的 email | 啟用連結 | D-13、T-ROS-01/02 |
 | 邀請 TA（不存在的 email） | 啟用連結 | T-AUTH-02 |
-| 忘記密碼 | 重設連結 | C-AUTH-04 |
+| 忘記密碼 | 重設連結（UniCou 不寄；`uniauth` 模式由 UniAuth 寄，22.38） | C-AUTH-04 |
 | 教師開通完成 | 通知信 | T-AUTH-01 |
 
 **供應商**：承襲 UniBooks 的模式，由 Queue consumer 以 `fetch` 呼叫外部交易信 HTTP API。供應商不綁定，`services/notify/emailProvider.ts` 定義轉接器介面 `send(rendered): Promise<void>`，預設實作 `mailjet.ts`（`POST https://api.mailjet.com/v3.1/send`，Basic auth＝`EMAIL_API_KEY:EMAIL_API_SECRET`；`EMAIL_SANDBOX=1` 時帶 `SandboxMode: true`）。換供應商只換轉接器與 `EMAIL_PROVIDER`，secret 名稱不變。
@@ -2599,7 +2599,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.15 社群登入、登入方式與帳號合併
 
-- **註冊**：沒有 Email／密碼自行註冊（目前不寄信，`POST /auth/register` 已移除）。帳號由 Google／Apple 登入（之後校園 SSO）建立，或由教師邀請後以 Google／Apple 認領（6.7）。`GET /config` 的 `signup_enabled` 固定為 `false`（App 缺此欄位時預設為 true，故保留），另回 `apple_enabled`。
+- **註冊**：沒有 Email／密碼自行註冊（目前不寄信，`POST /auth/register` 已移除）。帳號由 Google／Apple 登入（之後校園 SSO）建立，或由教師邀請後以 Google／Apple 認領（6.7）。`GET /config` 另回 `apple_enabled`。以上是 `local` 模式（`signup_enabled: false`；App 缺此欄位時預設為 true，故保留）。`AUTH_BACKEND=uniauth` 時**開放註冊**：任何人可在 UniAuth 建立 CycleUni 帳號後使用 UniCou（見 22.38）。
 - **帳密登入＝校園 SSO 的暫代**：App 把 Email／密碼登入標示為「使用校園 SSO 登入」（有 Google 時收合在按鈕後），後端行為不變；測試帳號、管理後台照常使用。
 - **登入方式**（migration 0001，`user_identities`，PK `(provider, subject)`、`UNIQUE(user_id, provider)`）：一個帳號最多一個 Google、一個 Apple、一個校園 SSO。
 - **Apple 登入**：`POST /auth/apple {credential, nonce, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS ∪ APPLE_SERVICES_ID`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端：iOS 用系統的 Sign in with Apple；Web 用 Apple JS（popup，Services ID 由 `/config` 的 `apple_services_id` 提供）；Android 不提供（需要伺服器轉址端點，Apple 帳號的使用者可改用 Web 版）。
@@ -3684,6 +3684,7 @@ App：
 寒假匯入的名單要能撐到開學。`INVITE_TTL` 90 天，`local` 與 `uniauth` 兩種模式都適用；任何續期都只延後、不提前。
 
 - **UniAuth 同步**（`AUTH_BACKEND=uniauth`）：`createInvite` 帶 `expiresAt`；續期一律先呼叫 `extendInvites`（每次最多 500 筆），UniCou 只寫入 UniAuth 回覆的日期，所以 UniAuth 不會比 UniCou 先刪。UniAuth 不認得的 id 不續期。部署順序：UniAuth 先。
+- **刪除前先問 UniAuth**：使用者可能已在 UniAuth 認領（重設密碼、確認 Email）但還沒打開過 UniCou。清理工作刪除前以 `extendInvites`（`expiresAt` 帶現在時間，不會延長任何人）查詢，列在 `activated` 的改為已啟用、清掉到期日；呼叫失敗則本次不刪任何邀請。
 - **自動續期**：每小時清理工作在刪除到期邀請**之前**執行。待啟用成員所屬課程（未刪除、未封存）在 `INVITE_ACTIVITY_WINDOW`（14 天）內開過活動或點名，且距上次續期已滿 `INVITE_RENEW_EVERY`（7 天），就續到現在＋90 天。每次最多 2000 筆。不掛在開活動／點名的請求上。
 - **手動續期**（教職員，封存課程不可）：`POST /courses/{cid}/invites/renew`（全部）、`POST /courses/{cid}/members/{uid}/invite/renew`（單一；已認領或沒有期限者 409 `roster.errInviteNotPending`）。回 `{renewed, activated, not_renewed, invite_expires_at}`。
 - **可見性**：`GET /courses/{cid}/members` 每列 `invite_expires_at`（已認領為 null），外層 `invites: {pending, expiring_soon, earliest_expires_at, warning_days: 14}`（全課程，不受分頁影響）。到期提醒：UniCou 沒有站內通知匣，`GET /courses/{cid}/badges` 對教職員回 `invites_expiring`（上限 100，學生為 null）。
@@ -3702,3 +3703,15 @@ App：
 - **合併被拒**：UniCou 回覆 `ackMerge(ok:false)` 的原因寫入 `merge_refusals`（保留 90 天，成功合併即清除），名單每列 `merge_refused: {reason, at} | null`。UniAuth 自己擋下的（跨產品、逾時）UniCou 收不到。
 
 **測試**：`api/test/routes/duplicates.test.ts`。
+
+### 22.38 UniAuth 帳號入口（`AUTH_BACKEND=uniauth`；不需 migration）
+
+帳號屬於 UniAuth，UniCou 的使用者列只是鏡像（沒有密碼、沒有登入方式）。`local` 模式完全不變。
+
+- **`GET /config`**：`account_center_url`（`ACCOUNT_CENTER_URL`，例 `https://cycleuni.com/account/`）、`register_url`（`…/account/register`）、`password_reset_url`（`…/account/forgot-password`）。後兩者由前者推導（結尾斜線不拘）。`local` 模式或未設定時三者皆為空字串。`signup_enabled` ＝ `register_url` 非空。
+- **註冊與忘記密碼**：一律在 UniAuth 的託管頁完成，UniCou 不提供對應 API。登入頁（App／Web）有 `register_url` 時顯示「建立 CycleUni 帳號」，Email／密碼表單內有 `password_reset_url` 時顯示「忘記密碼？」，以外部瀏覽器開啟（只允許 https）。管理後台登入頁只顯示「忘記密碼？」。託管頁目前沒有「返回 UniCou」：使用者完成後自行回到 UniCou 用 Email 與密碼登入（頁面上有說明）。
+- **本地帳號管理停用**：`POST /me/identities/google|apple|sso`、`DELETE /me/identities/{provider}`、`POST /me/merge`、`DELETE /me` 回 409 `auth.errManagedByAccountCenter`（在近期登入檢查之前）。App 的「登入與安全」改為帳號中心連結（管理、刪除帳號）。在 UniAuth 刪除帳號後由 `account.deleted` 事件匿名化 UniCou 資料。
+- **仍由 UniCou 處理**：`POST /auth/logout-all`（撤銷的是 UniCou 自己的工作階段；refresh 尚未呼叫 `checkSession`，拿掉就沒有辦法撤銷）、`/me/passkeys*`（管理後台第二道驗證，歸屬未定）、`GET /me/identities`。
+- **限制**：`POST /auth/reauth` 仍以本地密碼／登入方式驗證，鏡像列兩者皆無，App 的確認身分視窗只會提供「重新登入」。
+
+**測試**：`api/test/routes/uniauthAccount.test.ts`、`api/test/routes/uniauthInviteExpiry.test.ts`、`app/test/features/auth/uniauth_account_test.dart`。

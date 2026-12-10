@@ -54,7 +54,8 @@
     // field for it). Empty = never required; set it when the App that asks for it ships.
     "JOIN_STUDENT_NO_MIN_APP_VERSION": "",
     // UniAuth's account centre, e.g. "https://cycleuni.com/account/" once that domain is live. The App links to it for
-    // merging two accounts. Only served with AUTH_BACKEND "uniauth". Empty = no link.
+    // account settings and merging, and its register / forgot-password pages are derived from it (sign-up is off
+    // without it). Only served with AUTH_BACKEND "uniauth". Empty = no links.
     "ACCOUNT_CENTER_URL": "",
     // Google sign-in (like UniBooks): the OAuth 2.0 *Web* client id from Google Cloud Console (public, not a secret).
     // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
