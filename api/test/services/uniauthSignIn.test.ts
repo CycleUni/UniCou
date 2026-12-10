@@ -147,4 +147,45 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(row?.activated_at).toBeGreaterThan(0);
     expect(row).toMatchObject({ invite_expires_at: null, n: 1, m: 1 });
   });
+
+  it('Google mismatch: the rebind offer comes back in snake_case, and /auth/rebind goes through UniAuth', async () => {
+    const offer = fakeAuth({
+      ok: false,
+      code: 'auth.errGoogleAccountMismatch',
+      status: 409,
+      extra: { rebindToken: 'tok-123', email: 'x@example.com', methods: ['password'] },
+    });
+    const res = await call('POST', '/auth/google', { body: { credential: 'id-token-0123456789-abcdef', client: 'web' }, env: offer.env });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      error: { code: 'auth.errGoogleAccountMismatch', rebind_token: 'tok-123', methods: ['password'] },
+    });
+
+    const rebind = vi.fn().mockResolvedValue({ ok: true, data: { user: au({ id: 'ua-rebind', email: 'rb@example.com' }) } });
+    const rbEnv = testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: { rebind } as unknown as UniAuthRpc });
+    const done = await call('POST', '/auth/rebind', {
+      body: { rebind_token: 'r'.repeat(30), proof: { provider: 'sso', password: 'pw-1234567' }, client: 'web' },
+      env: rbEnv,
+    });
+    expect(done.status).toBe(200);
+    expect(rebind).toHaveBeenCalledWith({ rebindToken: 'r'.repeat(30), proof: { type: 'password', password: 'pw-1234567' } });
+  });
+
+  it('a person UniAuth already knows as active is not left as an expiring invitation', async () => {
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher, { joinCode: null });
+    const createInvite = vi.fn().mockResolvedValue({ ok: true, data: { userId: 'ua-known-1', created: false, activated: true } });
+    const add = await call('POST', `/courses/${cid}/members`, {
+      body: { email: 'known@example.edu' },
+      headers: await bearer(teacher),
+      env: testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: { createInvite } as unknown as UniAuthRpc }),
+    });
+    expect(add.status).toBeLessThan(300);
+    const row = await env.UNICOU_DB.prepare("SELECT activated_at, invite_expires_at FROM users WHERE id = 'ua-known-1'").first<{
+      activated_at: number | null;
+      invite_expires_at: number | null;
+    }>();
+    expect(row?.activated_at).toBeGreaterThan(0);
+    expect(row?.invite_expires_at).toBeNull();
+  });
 });

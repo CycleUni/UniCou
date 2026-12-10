@@ -7,7 +7,7 @@
  *     that sign-in is refused (common.errConflict) until invitations are created through UniAuth's createInvite.
  *   - Bans stay here (is_banned / is_active on the mirror); UniAuth's own lock arrives as errAccountDisabled.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
@@ -23,7 +23,10 @@ export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniau
 export function unwrapAuth<T>(r: UniAuthResult<T>): T {
   if (r.ok) return r.data;
   const code = r.code in ERROR_CODES ? (r.code as ErrorCode) : 'common.errUnavailable';
-  throw new AppError(code, r.extra === undefined ? {} : { extra: r.extra });
+  // UniAuth names the rebind offer in camelCase; UniCou's clients know snake_case.
+  const { rebindToken, ...rest } = r.extra ?? {};
+  const extra = rebindToken === undefined ? rest : { ...rest, rebind_token: rebindToken };
+  throw new AppError(code, Object.keys(extra).length === 0 ? {} : { extra });
 }
 
 /** The local row for a UniAuth user, created on first sight and refreshed (name, address, locale, username) after. */
@@ -76,9 +79,25 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
 /**
  * The id for a pending (invited) account of [email]: with UniAuth on, the id UniAuth gives (it creates the pending
  * account there, or answers the existing person's id), so the invitee's later sign-in finds this row; else a new id.
+ * A person UniAuth already knows as active is added to [activated]: after inserting the row, call activateInvited so the
+ * cleanup job never treats a real account as an unclaimed invitation.
  */
-export async function inviteId(env: Env, email: string, displayName?: string): Promise<string> {
+export async function inviteId(env: Env, email: string, displayName?: string, activated?: Set<string>): Promise<string> {
   if (!uniauthEnabled(env)) return uuidv7();
   const r = unwrapAuth(await env.UNICOU_AUTH.createInvite({ email, ...(displayName === undefined ? {} : { displayName }) }));
+  if (r.activated) activated?.add(r.userId);
   return r.userId;
+}
+
+/** Mark rows made for people UniAuth already knows as active: activated now, no invitation expiry. */
+export async function activateInvited(env: Env, ids: ReadonlySet<string>): Promise<void> {
+  if (ids.size === 0) return;
+  const t = now();
+  const db = createDb(env.UNICOU_DB);
+  for (const id of ids) {
+    await db
+      .update(users)
+      .set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: t, updatedAt: t })
+      .where(and(eq(users.id, id), isNull(users.activatedAt)));
+  }
 }

@@ -10,7 +10,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import { z } from 'zod';
 import { courseMembers, createDb, type Database, groupMembers, rosterImports, users } from '../../db';
 import type { Env } from '../../env';
-import { inviteId, uniauthEnabled } from '../accounts/uniauth';
+import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
 import { bumpVersion } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -92,7 +92,7 @@ export async function listMembers(
 
 // ── shared account creation ─────────────────────────────
 /** An id per import row: UniAuth's for a new account when it is on (a few at a time), else a new one. */
-async function inviteIds(env: Env, rows: readonly PreviewRow[]): Promise<string[]> {
+async function inviteIds(env: Env, rows: readonly PreviewRow[], activated: Set<string>): Promise<string[]> {
   const ids: string[] = rows.map(() => uuidv7());
   if (!uniauthEnabled(env)) return ids;
   const fresh = rows.flatMap((r, i) => (r.status === 'new_account' ? [i] : []));
@@ -100,7 +100,7 @@ async function inviteIds(env: Env, rows: readonly PreviewRow[]): Promise<string[
     await Promise.all(
       fresh.slice(k, k + 10).map(async (i) => {
         const r = rows[i];
-        if (r) ids[i] = await inviteId(env, r.email, r.name || placeholderName(r.email));
+        if (r) ids[i] = await inviteId(env, r.email, r.name || placeholderName(r.email), activated);
       }),
     );
   }
@@ -149,8 +149,10 @@ export async function addMember(
   let user = await findUserByEmail(env, email);
   let created = false;
   if (user === null) {
-    const id = await inviteId(env, email, input.display_name ?? placeholderName(email));
+    const activated = new Set<string>();
+    const id = await inviteId(env, email, input.display_name ?? placeholderName(email), activated);
     await createPendingUser(db, id, email, input.display_name ?? placeholderName(email), input.student_no ?? null);
+    await activateInvited(env, activated);
     user = await findUserByEmail(env, email);
     created = user?.id === id;
   }
@@ -361,7 +363,8 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     const newGroups = (await importGroups(env, cid, all)).filter((g) => !g.exists);
     if (newGroups.length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
 
-    const ids = await inviteIds(env, rows);
+    const activated = new Set<string>();
+    const ids = await inviteIds(env, rows, activated);
     const payload = JSON.stringify(
       rows.map((r, i) => ({ id: ids[i], email: r.email, name: r.name || placeholderName(r.email), student_no: r.student_no })),
     );
@@ -426,6 +429,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
       throw e;
     }
     if ((results[0]?.meta.changes ?? 0) === 0) throw new AppError('roster.errImportNotPending');
+    await activateInvited(env, activated);
 
     const affected = await db
       .select({ id: users.id, activated_at: users.activatedAt })

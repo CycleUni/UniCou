@@ -448,6 +448,16 @@ export async function rebindIdentity(
   input: { token: string; proof: ReauthInput; client: ClientKind; deviceLabel?: string | undefined },
   meta: RequestMeta,
 ): Promise<SessionResult> {
+  if (uniauthEnabled(env)) {
+    const p = input.proof;
+    const proof =
+      p.provider === 'sso'
+        ? { type: 'password' as const, password: p.password }
+        : { type: p.provider, credential: p.credential, ...(p.nonce === undefined ? {} : { nonce: p.nonce }) };
+    const au = unwrapAuth(await env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof }));
+    const { session, user } = await startUniauthSession(env, await mirrorUser(env, au.user), 'rebind', input, meta);
+    return { session, user };
+  }
   let claims: RebindClaims & { sub: string };
   try {
     claims = await verifyJwt<RebindClaims>(env.SECRET_KEY, 'rebind', input.token);
