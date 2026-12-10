@@ -163,8 +163,8 @@ export function retentionRows(): Retention[] {
     {
       category: '考試監控事件',
       items: '離開畫面時間、裝置與瀏覽器種類、裝置代號',
-      retention: `收到後 ${days(POLICY.EXAM_MONITOR_RETENTION)}刪除；考卷或課程被刪除時提前移除。`,
-      source: 'db/schema.ts（exam_monitor_events）、jobs/cleanup.ts、jobs/deletedData.ts；POLICY.EXAM_MONITOR_RETENTION',
+      retention: '保留到該考卷或課程被刪除。',
+      source: 'db/schema.ts（exam_monitor_events）、jobs/deletedData.ts',
     },
     {
       category: '稽核紀錄',

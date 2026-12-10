@@ -3,11 +3,9 @@ import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup } from '../../src/jobs/cleanup';
 import { consistencyCheck } from '../../src/jobs/consistency';
-import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import {
   answer,
-  clock,
   createQuestion,
   drainAlarms,
   liveCourse,
@@ -49,12 +47,12 @@ async function playedQuestion(lc: LiveCourse) {
   return { q, guest: guest?.id ?? '', student: student.id };
 }
 
-async function monitorEvent(q: Question, userId: string, receivedAt = clock()) {
+async function monitorEvent(q: Question, userId: string) {
   await db
     .prepare(
       `INSERT INTO exam_monitor_events (id, activity_id, run_no, user_id, kind, client_id, received_at) VALUES (?, ?, 1, ?, 'leave', ?, ?)`,
     )
-    .bind(crypto.randomUUID(), q.id, userId, crypto.randomUUID(), receivedAt)
+    .bind(crypto.randomUUID(), q.id, userId, crypto.randomUUID(), Date.now())
     .run();
 }
 
@@ -193,20 +191,5 @@ describe('cleanup: deleted courses', () => {
     expect(await cleanup(env)).toMatchObject(nothing);
     expect(await activityRows(p)).toEqual(UNTOUCHED);
     expect(await courseRows(lc.cid)).toEqual([1, 1]);
-  });
-});
-
-describe('cleanup: exam monitor retention', () => {
-  it('deletes events older than EXAM_MONITOR_RETENTION although the exam still exists', async () => {
-    const lc = await liveCourse(1);
-    const p = await playedQuestion(lc);
-    await monitorEvent(p.q, p.student, clock() - POLICY.EXAM_MONITOR_RETENTION - 1000);
-    await monitorEvent(p.q, p.student, clock() - POLICY.EXAM_MONITOR_RETENTION + 60_000);
-    expect((await cleanup(env)).monitorEventsExpired).toBeGreaterThanOrEqual(1);
-    const row = await db
-      .prepare(`SELECT COUNT(*) AS n, MIN(received_at) AS oldest FROM exam_monitor_events WHERE activity_id = ?`)
-      .bind(p.q.id)
-      .first<{ n: number; oldest: number }>();
-    expect(row).toEqual({ n: 1, oldest: clock() - POLICY.EXAM_MONITOR_RETENTION + 60_000 });
   });
 });

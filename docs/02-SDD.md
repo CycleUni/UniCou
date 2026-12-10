@@ -3908,11 +3908,10 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 | 敘述 | 實作 | 測試 |
 |---|---|---|
 | 每次點名結束滿 30 天清除該次的簽到座標與中心點；出席結果與場外標記保留 | `services/attendance/attendance.ts` `purgeAttendanceCoords`（`ATT_GPS_RETENTION_DAYS`） | `test/routes/attendanceSchedules.test.ts` |
-| 考試監控事件收到後 180 天刪除；考卷或課程刪除時提前移除 | `jobs/cleanup.ts`（`EXAM_MONITOR_RETENTION`，每小時最多 `EXAM_MONITOR_PURGE_BATCH` 筆） | `test/jobs/deletedData.test.ts` |
 | 刪除帳號時一併清除 passkey、WebAuthn 挑戰、第二因素紀錄、學校登入交接碼、個人匯出版面 | `services/accounts/deletion.ts`；migration 0125 清掉先前已刪除帳號的殘留 | `test/routes/deleteAccount.test.ts` |
 | 新帳號的課表預設只有自己看得到 | `db/schema.ts` 的預設值與 `services/roster/roster.ts` 的批次匯入 | `test/routes/rosterImport.test.ts` |
 
-- 監控事件的起算點是事件本身的 `received_at`：資料庫沒有「課程結束日」可用。
+- 考試監控事件仍照 §12.5「資料保存」：不依時間到期，考卷或課程刪除時移除。P0-11 建議的 180 天期限與該決定衝突，沒有實作。
 - 既有帳號的 `timetable_visibility` 不改（分不出是自己選的好友可見，還是沿用舊預設）。D1 欄位的 `DEFAULT` 仍是 `'friends'`（改它要重建 `users`），所以新增 `users` 的原生 SQL 必須自己寫出值。
 - 刪除帳號仍保留：同意紀錄 `user_consents`，以及課程紀錄。
 

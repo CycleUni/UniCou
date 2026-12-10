@@ -293,13 +293,6 @@ export const POLICY = {
   EXAM_MONITOR_FEED_LIMIT: 300,
   /** SDD §22.32.5: an event up to this long after the hand-in is still taken (the last leave before handing in). */
   EXAM_MONITOR_POST_SUBMIT_GRACE: 60 * SECOND,
-  /**
-   * 作答監控事件的保存期限（SDD §22.46）：從伺服器收到事件起算，到期由每小時清理刪除。考卷或課程被刪除時不等到期。
-   * 180 天涵蓋一學期加上成績複查；是建議值，改這裡即可（資料審查包讀同一個常數）。
-   */
-  EXAM_MONITOR_RETENTION: 180 * DAY,
-  /** 一次清理最多刪幾則到期事件（一場考試每人可有數百則，CRON_BATCH_LIMIT 追不上）。 */
-  EXAM_MONITOR_PURGE_BATCH: 5000,
   /** 每人抽題（T-EXAM-13，SDD §22.32）：一份考卷最多幾個抽題組。 */
   EXAM_DRAW_GROUPS_MAX: 20,
   /** 個別延時（T-EXAM-14）：延長秒數上限與倍率範圍（百分比，以 5 為級距）。 */
