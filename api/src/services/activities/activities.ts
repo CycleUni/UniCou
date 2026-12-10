@@ -139,6 +139,7 @@ export interface OptionRow {
   label: string;
   is_correct: number;
   media_file_id: string | null;
+  misconception: string | null;
 }
 
 export interface FullActivity {
@@ -215,6 +216,7 @@ const optionRowCols = {
   label: itemOptions.label,
   is_correct: flag(itemOptions.isCorrect),
   media_file_id: itemOptions.mediaFileId,
+  misconception: itemOptions.misconception,
 };
 
 const liveActivity = (id: string) => and(eq(activities.id, id), isNull(activities.deletedAt));
@@ -262,7 +264,12 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     explanation_file_id: i.explanation_file_id,
     correct_text: i.correct_text,
     draw_group: i.draw_group,
-    options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
+    options: i.options.map((o) => ({
+      label: o.label,
+      is_correct: o.is_correct === 1,
+      media_file_id: o.media_file_id,
+      misconception: o.misconception,
+    })),
   }));
 }
 
@@ -344,6 +351,8 @@ export function toActivityJson(
         label: o.label,
         media_file_id: o.media_file_id,
         ...(showCorrect ? { is_correct: o.is_correct === 1 } : {}),
+        // SDD §22.41.1: staff only, whatever has been revealed.
+        ...(view === 'staff' ? { misconception: o.misconception } : {}),
       })),
     })),
     // M5-B07 (T-PEER-01/02): criteria are public (students need them to rate); students also get their group.
@@ -514,15 +523,21 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
     );
     if (it.options.length > 0) {
       // One statement for all options (json_each), whatever their number. insert().select(sql) lists every
-      // column in table order: id, item_id, sort, label, media_file_id, is_correct.
+      // column in table order: id, item_id, sort, label, media_file_id, is_correct, misconception.
       const opts = JSON.stringify(
-        it.options.map((o) => ({ id: uuidv7(), label: o.label, ok: o.is_correct ? 1 : 0, m: o.media_file_id ?? null })),
+        it.options.map((o) => ({
+          id: uuidv7(),
+          label: o.label,
+          ok: o.is_correct ? 1 : 0,
+          m: o.media_file_id ?? null,
+          c: o.misconception ?? null,
+        })),
       );
       stmts.push(
         db
           .insert(itemOptions)
           .select(
-            sql`SELECT ${jsonCol('j', 'id')}, ${itemId}, CAST(${jsonIndex()} AS INTEGER), ${jsonCol('j', 'label')}, ${jsonCol('j', 'm')}, ${jsonCol('j', 'ok')} FROM ${jsonRows(opts)}`,
+            sql`SELECT ${jsonCol('j', 'id')}, ${itemId}, CAST(${jsonIndex()} AS INTEGER), ${jsonCol('j', 'label')}, ${jsonCol('j', 'm')}, ${jsonCol('j', 'ok')}, ${jsonCol('j', 'c')} FROM ${jsonRows(opts)}`,
           ),
       );
     }

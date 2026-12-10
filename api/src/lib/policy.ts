@@ -182,6 +182,8 @@ export const POLICY = {
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,
+  /** Misconception tag of an answer option (SDD §22.41.1), characters. */
+  MISCONCEPTION_MAX_CHARS: 60,
   /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,

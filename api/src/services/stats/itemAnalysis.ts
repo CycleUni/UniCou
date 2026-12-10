@@ -21,7 +21,7 @@ export interface AnalysisItem {
   type: string;
   /** A text question with an answer key. */
   keyed_text: boolean;
-  options: readonly { id: string; is_correct: boolean }[];
+  options: readonly { id: string; is_correct: boolean; misconception?: string | null }[];
 }
 
 export interface AnalysisAnswer {
@@ -60,13 +60,75 @@ export function topWeights(scores: readonly number[], k: number): number[] {
   return out;
 }
 
+const has = (p: Paper, id: string) => p.assigned === null || p.assigned.has(id);
+/** The respondents a question is judged on. */
+const membersOf = (item: AnalysisItem, papers: readonly Paper[], unanswered: 'wrong' | 'skipped') =>
+  papers.filter((p) => has(p, item.id) && (unanswered === 'wrong' || p.answers.has(item.id)));
+
+/** Spellings of one tag that differ only in width, case or spacing are one misconception. */
+const tagKey = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * 迷思概念分布 (SDD §22.41.1): per tag, how many respondents picked a wrong option carrying it, out of those who were
+ * asked a question that offers it. A respondent counts once per tag however many questions they fell for it on.
+ * Questions below the minimum sample are left out, like every other rate here.
+ */
+export function misconceptionSummary(items: readonly AnalysisItem[], papers: readonly Paper[], unanswered: 'wrong' | 'skipped') {
+  interface Tally {
+    label: string;
+    asked: Set<Paper>;
+    picked: Set<Paper>;
+    items: { item_id: string; count: number; option_ids: string[] }[];
+  }
+  const tags = new Map<string, Tally>();
+  let tagged = false;
+  let counted = false;
+  for (const item of items) {
+    if (!isScored(item)) continue;
+    const byTag = new Map<string, { label: string; ids: string[] }>();
+    for (const o of item.options) {
+      const label = o.is_correct ? '' : (o.misconception ?? '').trim();
+      if (label === '') continue;
+      const t = byTag.get(tagKey(label)) ?? { label, ids: [] };
+      t.ids.push(o.id);
+      byTag.set(tagKey(label), t);
+    }
+    if (byTag.size === 0) continue;
+    tagged = true;
+    const members = membersOf(item, papers, unanswered);
+    if (members.length < POLICY.ITEM_ANALYSIS_MIN_RESPONDENTS) continue;
+    counted = true;
+    for (const [key, { label, ids }] of byTag) {
+      const tally = tags.get(key) ?? { label, asked: new Set<Paper>(), picked: new Set<Paper>(), items: [] };
+      const fell = members.filter((m) => m.answers.get(item.id)?.options.some((o) => ids.includes(o)) === true);
+      for (const m of members) tally.asked.add(m);
+      for (const m of fell) tally.picked.add(m);
+      if (fell.length > 0) tally.items.push({ item_id: item.id, count: fell.length, option_ids: ids });
+      tags.set(key, tally);
+    }
+  }
+  const list = [...tags.values()]
+    .filter((t) => t.picked.size > 0)
+    .map((t) => ({
+      label: t.label,
+      count: t.picked.size,
+      respondent_count: t.asked.size,
+      share: round(t.picked.size / t.asked.size),
+      items: t.items.sort((a, b) => b.count - a.count),
+    }))
+    .sort((a, b) => b.count - a.count || b.share - a.share || a.label.localeCompare(b.label));
+  return {
+    misconception_status: !tagged ? ('none' as const) : counted ? ('ok' as const) : ('insufficient_data' as const),
+    misconceptions: list,
+  };
+}
+
 /**
  * `unanswered: 'wrong'` (exams): everyone whose paper has the question counts, a blank as wrong — the denominator of
  * exam statistics' correct_rate. `'skipped'` (live questions): only those who answered it.
  */
 export function analyzeItem(item: AnalysisItem, items: readonly AnalysisItem[], papers: readonly Paper[], unanswered: 'wrong' | 'skipped') {
-  const has = (p: Paper, id: string) => p.assigned === null || p.assigned.has(id);
-  const members = papers.filter((p) => has(p, item.id) && (unanswered === 'wrong' || p.answers.has(item.id)));
+  const members = membersOf(item, papers, unanswered);
   const n = members.length;
   const answers = members.map((p) => p.answers.get(item.id));
   const answered = answers.filter((a) => a !== undefined).length;
@@ -243,9 +305,10 @@ export async function itemAnalysis(env: Env, id: string) {
     id: i.id,
     type: i.type,
     keyed_text: isKeyedText(i),
-    options: i.options.map((o) => ({ id: o.id, is_correct: o.is_correct === 1 })),
+    options: i.options.map((o) => ({ id: o.id, is_correct: o.is_correct === 1, misconception: o.misconception })),
   }));
-  const labels = new Map(a.items.flatMap((i) => i.options.map((o) => [o.id, o.label] as const)));
+  const optionText = new Map(a.items.flatMap((i) => i.options.map((o) => [o.id, o] as const)));
+  const unanswered = exam ? 'wrong' : 'skipped';
 
   return {
     activity_id: id,
@@ -257,15 +320,21 @@ export async function itemAnalysis(env: Env, id: string) {
       min_respondents_discrimination: POLICY.ITEM_ANALYSIS_MIN_FOR_DISCRIMINATION,
       min_items_discrimination: POLICY.ITEM_ANALYSIS_MIN_ITEMS,
     },
+    ...misconceptionSummary(items, papers, unanswered),
     items: items.map((item, k) => {
-      const out = analyzeItem(item, items, papers, exam ? 'wrong' : 'skipped');
+      const out = analyzeItem(item, items, papers, unanswered);
       return {
         item_id: item.id,
         sort: a.items[k]?.sort ?? k,
         type: item.type,
         prompt: a.items[k]?.prompt ?? '',
         ...out,
-        options: out.options.map(({ option_id, ...o }) => ({ option_id, label: labels.get(option_id) ?? '', ...o })),
+        options: out.options.map(({ option_id, ...o }) => ({
+          option_id,
+          label: optionText.get(option_id)?.label ?? '',
+          misconception: optionText.get(option_id)?.misconception ?? null,
+          ...o,
+        })),
       };
     }),
   };

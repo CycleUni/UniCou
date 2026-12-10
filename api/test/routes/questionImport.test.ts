@@ -109,9 +109,9 @@ describe('question import (T-QST-14)', () => {
       const p = await pv(`題型,題目,${head},正解\nsingle,Q,x,y,z,C`);
       expect(p.rows[0]?.errors).toEqual([]);
       expect(p.rows[0]?.options).toEqual([
-        { label: 'x', is_correct: false },
-        { label: 'y', is_correct: false },
-        { label: 'z', is_correct: true },
+        { label: 'x', is_correct: false, misconception: null },
+        { label: 'y', is_correct: false, misconception: null },
+        { label: 'z', is_correct: true, misconception: null },
       ]);
     }
     const p = await pv(

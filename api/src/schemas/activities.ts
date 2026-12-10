@@ -50,6 +50,15 @@ export const optionInput = z.object({
   is_correct: z.boolean().default(false),
   /** T-QST-10: an `option_media` upload of this course. */
   media_file_id: uuid.nullable().optional(),
+  /** SDD §22.41.1: what picking this wrong option suggests the student misunderstood (staff only). Blank = none. */
+  misconception: z
+    .string('activities.validation.misconceptionInvalid')
+    .trim()
+    .max(POLICY.MISCONCEPTION_MAX_CHARS, 'activities.validation.misconceptionTooLong')
+    .refine((t) => !/\p{Cc}/u.test(t), 'activities.validation.misconceptionInvalid')
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
 });
 
 /** Item types that take an image answer `{file_id, note}` (T-QST-08, S-LIVE-07). */

@@ -76,7 +76,7 @@ export function activityCopyStatements(db: Database, c: ActivityCopyMaps): Batch
   for (const part of chunks(c.options, MAP_CHUNK))
     stmts.push(
       db.insert(itemOptions).select(
-        sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'i')}, o.sort, o.label, ${jsonLookup(fileJson, sql`o.media_file_id`)}, o.is_correct
+        sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'i')}, o.sort, o.label, ${jsonLookup(fileJson, sql`o.media_file_id`)}, o.is_correct, o.misconception
               FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${itemOptions} o ON o.id = ${jsonCol('m', 'o')}`,
       ),
     );
