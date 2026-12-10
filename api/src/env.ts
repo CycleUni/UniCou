@@ -93,6 +93,8 @@ export interface Env {
 
   // Secrets (absent until `wrangler secret put`)
   SECRET_KEY?: string;
+  /** Only during a SECRET_KEY rotation: the old key, to open secrets sealed under it until they are re-sealed (SDD §22.46). */
+  SECRET_KEY_PREVIOUS?: string;
   TURNSTILE_SECRET?: string;
   FCM_SERVICE_ACCOUNT?: string;
   SENTRY_DSN?: string;

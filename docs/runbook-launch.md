@@ -95,8 +95,13 @@ npx wrangler secret put SECRET_KEY
 `SECRET_KEY` 以 HKDF 導出的金鑰用於：access／refresh 等 JWT 簽章（info `unicou/v1/jwt/<type>`）、點名碼（`unicou/v1/attend-code`）、好友課表通行碼（`unicou/friend-pass`）、學校 SSO Client Secret 與選課 API 權杖的密封（`unicou/v1/school-sso-secret`、`unicou/v1/roster-source-token`）。
 
 - 遺失（沒有備份）：無法還原學校 SSO Client Secret 與選課 API 權杖，管理後台要重新填寫；所有登入狀態失效。請把 secret 放在團隊密碼管理員，不要只留在 Cloudflare
-- 輪替（疑似外洩）：`npx wrangler secret put SECRET_KEY` 換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效、**已密封的學校 SSO Secret 與選課 API 權杖無法解開**（程式內沒有雙金鑰過渡機制），每校須在管理後台「校務系統串接」重新填寫，同步在重填前會失敗
-- 因此輪替前先公告並備妥各校的 Client Secret／權杖原值；輪替時段建議避開上課與考試
+- 輪替：換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效（舊金鑰一律不再驗證任何權杖或代碼）。已密封的學校 SSO Secret 與選課 API 權杖用雙金鑰過渡，不必重填。步驟：
+  1. `npx wrangler secret put SECRET_KEY_PREVIOUS`，填**目前的**值
+  2. `npx wrangler secret put SECRET_KEY`，填新值
+  3. 等一次每小時清理（每小時 17 分）。日誌 `secretsResealed` 是改用新金鑰重新密封的筆數；出現 `secret.cannot_be_opened` 表示那間學校要在管理後台「校務系統串接」重新填寫
+  4. `npx wrangler secret delete SECRET_KEY_PREVIOUS`
+- 疑似外洩時照做同樣步驟，並考慮把各校的 Client Secret／權杖在對方系統換掉（舊金鑰外洩時，拿得到資料庫的人解得開舊的密文）
+- 輪替時段建議避開上課與考試
 - [ ] 輪替演練與各校原值保管方式（待填）
 
 ### 回滾後的 Durable Object 與 Queue

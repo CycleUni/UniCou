@@ -7,7 +7,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { createDb, schools, schoolSso } from '../../db';
 import type { Env } from '../../env';
-import { openSecret, requireSecret, sealSecret } from '../../lib/crypto';
+import { openSealed, requireSecret, sealSecret } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { fetchWithTimeout } from '../../lib/http';
 import { now } from '../../lib/time';
@@ -125,9 +125,9 @@ export async function loadEnabledSso(env: Env, schoolId: string): Promise<{ conf
   if (row === null || !row.enabled) throw new AppError('auth.errSchoolSsoUnavailable');
   let clientSecret: string | null = null;
   if (row.clientSecretSealed !== null) {
-    clientSecret = await openSecret(requireSecret(env.SECRET_KEY), SSO_SECRET_INFO, row.clientSecretSealed);
+    clientSecret = (await openSealed(env, SSO_SECRET_INFO, row.clientSecretSealed))?.plaintext ?? null;
     if (clientSecret === null) {
-      // Sealed under an earlier SECRET_KEY: the admin must enter the secret again.
+      // Sealed under an earlier SECRET_KEY that SECRET_KEY_PREVIOUS no longer holds: the admin must enter it again.
       console.error(JSON.stringify({ level: 'error', msg: 'school SSO client secret cannot be opened', school_id: schoolId }));
       throw new AppError('auth.errSchoolSsoUnavailable');
     }

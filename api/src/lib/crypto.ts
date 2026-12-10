@@ -91,8 +91,8 @@ const AES: DerivedAlgorithm = { name: 'AES-GCM', length: 256 };
 
 /**
  * Seal a third-party secret (a school's OAuth client secret, an enrolment API token) for storage in D1: AES-256-GCM
- * under a key derived from SECRET_KEY with [info], "v1.<iv>.<ciphertext>" in base64url. Rotating SECRET_KEY makes
- * sealed values unreadable: re-enter them.
+ * under a key derived from SECRET_KEY with [info], "v1.<iv>.<ciphertext>" in base64url. Rotating SECRET_KEY keeps
+ * them readable only while SECRET_KEY_PREVIOUS holds the old one ([openSealed]).
  */
 export async function sealSecret(secret: string, info: string, plaintext: string): Promise<string> {
   const iv = randomBytes(12);
@@ -118,6 +118,22 @@ export async function openSecret(secret: string, info: string, sealed: string): 
   } catch {
     return null;
   }
+}
+
+/**
+ * [openSecret] under SECRET_KEY, else under SECRET_KEY_PREVIOUS (rotation, SDD §22.46); `previous` says the value
+ * still needs re-sealing. The old key opens stored secrets only: tokens and codes never verify under it.
+ */
+export async function openSealed(
+  env: { SECRET_KEY?: string; SECRET_KEY_PREVIOUS?: string },
+  info: string,
+  sealed: string,
+): Promise<{ plaintext: string; previous: boolean } | null> {
+  const current = await openSecret(requireSecret(env.SECRET_KEY), info, sealed);
+  if (current !== null) return { plaintext: current, previous: false };
+  if (!env.SECRET_KEY_PREVIOUS) return null;
+  const old = await openSecret(env.SECRET_KEY_PREVIOUS, info, sealed);
+  return old === null ? null : { plaintext: old, previous: true };
 }
 
 /** base64url(SHA-256(input)): the PKCE S256 code challenge of a verifier. */
