@@ -476,7 +476,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 - `APP_ORIGINS` 為空 → middleware 完全不輸出任何 `Access-Control-*`，`OPTIONS` 一律 404。
 - 請求 `Origin` 與白名單逐字比對（scheme＋host＋port，大小寫正規化後比對；不做後綴或萬用字元比對）。不在白名單 → 不加 CORS 標頭（瀏覽器自然擋下讀取），預檢回 404。
 - 命中時：`Access-Control-Allow-Origin: <該 origin>`（絕不回 `*`）、`Vary: Origin`、cookie 模式另加 `Access-Control-Allow-Credentials: true`。
-- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers: Content-Type, Idempotency-Key, Authorization`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
+- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers` 為 `CORS_ALLOW_HEADERS`（`middleware/cors.ts`）：`Content-Type, Idempotency-Key, Authorization`，加上 `X-Guest-Token`、`X-UniCou-App`、SEB 的五個標頭與 `X-UniCou-Tat`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
 - `Access-Control-Expose-Headers: Retry-After, X-Cache-Version, Idempotent-Replayed`（前端需讀 429 等待時間）。
 - 錯誤回應（含 401、429、5xx）同樣加 CORS 標頭，否則前端只看到 network error。
 - CORS 只決定「瀏覽器能否讀回應」，不是 CSRF 防線；寫入仍由 sameOriginGuard 檢查 Origin（6.2 第 4 點）。

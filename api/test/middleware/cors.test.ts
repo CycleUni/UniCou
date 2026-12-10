@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
+import { CORS_ALLOW_HEADERS } from '../../src/middleware/cors';
+import { IDEMPOTENCY_HEADER } from '../../src/middleware/idempotency';
+import { GUEST_TOKEN_HEADER } from '../../src/routes/public';
+import { APP_HEADER } from '../../src/services/exams/appVersion';
+import { H_CONFIG, H_JS_BEK, H_JS_CONFIG, H_PAGE, H_REQUEST } from '../../src/services/seb/gate';
+import { H_TAT } from '../../src/services/seb/tat';
 import { testEnv } from '../helpers/app';
 
 const API = 'https://unicou-api.acct.workers.dev';
@@ -22,12 +28,18 @@ describe('CORS preflight (SDD §6.8.2)', () => {
     expect(h.get('Access-Control-Allow-Methods')).toBe('GET, POST, PUT, PATCH, DELETE');
     // Authorization too: the upload PUT carries `Authorization: Upload <token>` even in cookie mode.
     expect(h.get('Access-Control-Allow-Headers')).toBe(
-      'Content-Type, Idempotency-Key, Authorization, X-Guest-Token, X-UniCou-App, X-SafeExamBrowser-RequestHash, X-SafeExamBrowser-ConfigKeyHash, X-UniCou-Seb-Page, X-UniCou-Seb-Config-Key, X-UniCou-Seb-Browser-Key',
+      'Content-Type, Idempotency-Key, Authorization, X-Guest-Token, X-UniCou-App, X-SafeExamBrowser-RequestHash, X-SafeExamBrowser-ConfigKeyHash, X-UniCou-Seb-Page, X-UniCou-Seb-Config-Key, X-UniCou-Seb-Browser-Key, X-UniCou-Tat',
     );
     expect(h.get('Access-Control-Max-Age')).toBe('600');
     expect(h.get('Vary')).toContain('Origin');
     // No request-id header: error monitoring is external (Sentry), nothing is correlated per request.
     expect(h.get('X-Request-Id')).toBeNull();
+  });
+
+  it('allows every custom header the API reads from the App', () => {
+    const allowed = new Set(CORS_ALLOW_HEADERS.map((h) => h.toLowerCase()));
+    const read = [H_CONFIG, H_REQUEST, H_PAGE, H_JS_CONFIG, H_JS_BEK, H_TAT, APP_HEADER, GUEST_TOKEN_HEADER, IDEMPOTENCY_HEADER];
+    expect(read.filter((h) => !allowed.has(h.toLowerCase()))).toEqual([]);
   });
 
   it('bearer mode allows Authorization and omits credentials', async () => {
