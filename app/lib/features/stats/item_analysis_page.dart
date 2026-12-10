@@ -5,6 +5,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -264,7 +265,7 @@ class _ItemCard extends StatelessWidget {
         children: [
           Text('${l10n.actItemNo(i.number)} · ${actTypeLabel(l10n, i.type)}', style: theme.textTheme.labelLarge),
           const SizedBox(height: 4),
-          Text(i.prompt, style: theme.textTheme.titleMedium),
+          MathText(i.prompt, style: theme.textTheme.titleMedium),
           if (i.correctRate != null) ...[
             const SizedBox(height: 4),
             Text(l10n.itemCorrectRate(_pct(i.correctRate!), i.respondentCount, i.correctCount ?? 0)),
@@ -369,7 +370,7 @@ class _Option extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(o.label.isEmpty ? l10n.itemOptionNumber(number) : o.label, style: theme.textTheme.bodyLarge),
+          MathText(o.label.isEmpty ? l10n.itemOptionNumber(number) : o.label, style: theme.textTheme.bodyLarge),
           if (o.isCorrect)
             Align(
               alignment: AlignmentDirectional.centerStart,

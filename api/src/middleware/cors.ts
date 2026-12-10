@@ -25,6 +25,8 @@ export const CORS_ALLOW_HEADERS = [
   'X-Guest-Token',
   // `X-UniCou-App` (SDD §22.32.5): the App's platform and version on every request.
   'X-UniCou-App',
+  // The newer question types the App can show (SDD §22.53.4).
+  'X-UniCou-Item-Types',
   // Safe Exam Browser adds its two hashes to every request; the web app sends the other three from SEB's JavaScript API.
   'X-SafeExamBrowser-RequestHash',
   'X-SafeExamBrowser-ConfigKeyHash',

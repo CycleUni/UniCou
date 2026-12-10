@@ -21,6 +21,8 @@ import { isUniqueViolation } from '../roster/members';
 
 export type ImportType = 'single' | 'multi' | 'text';
 
+const EDITOR_ONLY = new Set(['hotspot', '熱點', '熱點題', '圖片熱點', '圖片熱點題', 'numeric', '數值', '數值題', '參數題']);
+
 export interface ImportedQuestion {
   /** Row number in the file (1 = the first line / spreadsheet row 1). */
   row: number;
@@ -187,7 +189,8 @@ function parseRow(
 
   const rawType = norm(cell('type'));
   const type = TYPES[rawType] ?? null;
-  if (type === null) err('type', 'qimport.validation.typeInvalid');
+  // A newer type needs the editor (an image, regions, a formula): say so rather than "unknown type".
+  if (type === null) err('type', EDITOR_ONLY.has(rawType) ? 'qimport.validation.typeNeedsEditor' : 'qimport.validation.typeInvalid');
 
   const prompt = cell('prompt');
   if (prompt === '') err('prompt', 'qimport.validation.promptRequired');
@@ -372,10 +375,10 @@ export async function commitQuestionImport(
                 FROM ${jsonRows(JSON.stringify(part))}`,
       ),
     ),
-    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group
+    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json
     ...chunks(items, CHUNK).map((part) =>
       db.insert(activityItems).select(
-        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, NULL, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL
+        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, NULL, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL
                 FROM ${jsonRows(JSON.stringify(part))}`,
       ),
     ),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
@@ -12,6 +13,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import '../question_types/hotspot_view.dart';
 import 'activity_actions.dart';
 import 'other_texts.dart';
 import 'vote_bars.dart';
@@ -255,8 +257,8 @@ class _ReviewItem extends StatelessWidget {
             style: theme.textTheme.labelLarge,
           ),
           const SizedBox(height: 4),
-          Text(item.prompt, style: theme.textTheme.titleMedium),
-          if (item.mediaFileId != null) ...[
+          MathText(item.prompt, style: theme.textTheme.titleMedium),
+          if (item.mediaFileId != null && !item.isHotspot) ...[
             const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -264,7 +266,9 @@ class _ReviewItem extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          if (item.isChoice) ...[
+          if (item.isHotspot && item.mediaFileId != null)
+            HotspotImage(fileId: item.mediaFileId!, regions: item.hotspot?.regions ?? const [], points: s?.points ?? const [])
+          else if (item.isChoice) ...[
             VoteBars(
               options: item.options,
               counts: s?.optionCounts ?? const {},

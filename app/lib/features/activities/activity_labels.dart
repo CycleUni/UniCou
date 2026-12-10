@@ -8,7 +8,10 @@ String actTypeLabel(AppLocalizations l, String? t) => switch (t) {
   'multi' => l.actTypeMulti,
   'text' => l.actTypeText,
   'image' => l.actTypeImage,
-  _ => l.actTypeSingle,
+  'hotspot' => l.actTypeHotspot,
+  'numeric' => l.actTypeNumeric,
+  'single' || null => l.actTypeSingle,
+  _ => l.actTypeUnknown,
 };
 
 /// Type line of a list row / console: the item type, or "set · N items"; quick and group marked.
@@ -29,6 +32,8 @@ IconData actTypeIcon(String? t) => switch (t) {
   'multi' => AppIcons.squareCheck,
   'text' => AppIcons.textAlignStart,
   'image' => AppIcons.image,
+  'hotspot' => AppIcons.mapPin,
+  'numeric' => AppIcons.hash,
   'set' => AppIcons.library,
   'peer' => AppIcons.messageSquareText,
   'exam' => AppIcons.clipboardList,

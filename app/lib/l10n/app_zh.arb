@@ -632,6 +632,8 @@
   "actAnonymousShort": "匿名",
   "actResponseCount": "{n} 人作答",
   "actPrompt": "題目",
+  "mathPreview": "公式預覽",
+  "mathSyntaxHint": "支援公式與化學式：{examples}",
   "actOption": "選項 {letter}",
   "actAddOption": "新增選項",
   "actMarkCorrect": "設為正解",
@@ -717,6 +719,13 @@
     "placeholders": {
       "n": {
         "type": "int"
+      }
+    }
+  },
+  "@mathSyntaxHint": {
+    "placeholders": {
+      "examples": {
+        "type": "String"
       }
     }
   },
@@ -4402,5 +4411,58 @@
   "@patternSamePositionWhy": {"placeholders": {"run": {"type": "int"}, "position": {"type": "int"}, "correct": {"type": "int"}}},
   "patternReversed": "容易的題目答錯、較難的題目答對",
   "patternReversedWhy": "全班答對率較高的 {easy} 題中答對 {easyCorrect} 題，答對率較低的 {hard} 題中卻答對 {hardCorrect} 題。",
-  "@patternReversedWhy": {"placeholders": {"easy": {"type": "int"}, "easyCorrect": {"type": "int"}, "hard": {"type": "int"}, "hardCorrect": {"type": "int"}}}
+  "@patternReversedWhy": {"placeholders": {"easy": {"type": "int"}, "easyCorrect": {"type": "int"}, "hard": {"type": "int"}, "hardCorrect": {"type": "int"}}},
+  "v_activities_validation_hotspotRegion": "熱點區域的設定不正確",
+  "v_activities_validation_hotspotTolerance": "容許誤差需介於 0% 到 10%",
+  "v_activities_validation_hotspotTooManyRegions": "正確區域最多 10 個",
+  "v_activities_validation_hotspotType": "只有熱點題可以設定正確區域",
+  "v_activities_validation_hotspotImageRequired": "熱點題需要一張題目圖片",
+  "v_exam_validation_hotspotKeyRequired": "考卷的熱點題需要至少一個正確區域",
+  "v_qimport_validation_typeNeedsEditor": "這個題型不能用匯入，請在題目編輯器建立",
+  "actTypeHotspot": "熱點",
+  "actTypeUnknown": "新題型",
+  "hotspotImageLabel": "熱點題圖片",
+  "hotspotNeedsImage": "先上傳題目圖片，再在圖上標出正確區域",
+  "hotspotEditorHint": "點圖片加入正確區域。學生點在任一區域內就算答對；考卷至少要一個區域。",
+  "hotspotCircle": "圓形",
+  "hotspotRect": "矩形",
+  "hotspotSmall": "小",
+  "hotspotMedium": "中",
+  "hotspotLarge": "大",
+  "hotspotRegionCount": "正確區域 {count} 個",
+  "@hotspotRegionCount": {"placeholders": {"count": {"type": "int"}}},
+  "hotspotRemoveLast": "移除最後一個",
+  "hotspotTolerance": "容許誤差（區域外多遠仍算對，以圖寬計）",
+  "hotspotTapHint": "點圖片上你認為正確的位置",
+  "itemTypeNeedsUpdate": "這一題是新的題型，請更新 App（網頁版重新整理）後再作答。",
+  "actTypeNumeric": "數值",
+  "numericYourAnswer": "你的答案（數字）",
+  "numericNotNumber": "請輸入數字",
+  "numericExpected": "正確答案：{value}",
+  "@numericExpected": {"placeholders": {"value": {"type": "String"}}},
+  "numericEditorHint": "在題目裡寫 {example} 代入變數，每位學生拿到不同的數值。",
+  "@numericEditorHint": {"placeholders": {"example": {"type": "String"}}},
+  "numericName": "變數",
+  "numericMin": "最小",
+  "numericMax": "最大",
+  "numericStep": "間隔",
+  "numericDecimals": "小數位",
+  "numericAddVariable": "新增變數",
+  "numericRemoveVariable": "移除變數",
+  "numericFormula": "答案公式",
+  "numericFormulaHint": "可用：{functions}",
+  "@numericFormulaHint": {"placeholders": {"functions": {"type": "String"}}},
+  "numericTolerance": "容許誤差",
+  "numericAbsolute": "絕對值",
+  "numericPercent": "百分比",
+  "numericPreview": "預覽三組數值",
+  "v_activities_validation_numericVariable": "變數設定不正確：名稱需以英文字母開頭且不重複，範圍與間隔要合理",
+  "v_activities_validation_numericTooManyVariables": "變數最多 8 個",
+  "v_activities_validation_numericFormula": "公式無法解讀，請檢查括號、函式與變數名稱",
+  "v_activities_validation_numericTolerance": "容許誤差需為 0 以上的數字",
+  "v_activities_validation_numericNotFinite": "有些數值組合會讓公式算不出結果（例如除以零或負數開根號）",
+  "v_activities_validation_numericType": "只有數值題可以設定公式",
+  "v_activities_validation_numericPlaceholder": "題目裡有沒定義的變數",
+  "v_activities_validation_numericRequired": "請設定答案公式",
+  "v_activities_validation_numericNotAnonymous": "數值題不能匿名（每個人的數值不同，會認出是誰）"
 }

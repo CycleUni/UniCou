@@ -5,6 +5,7 @@
  * the DO flush/verify. The submission's scores and status are recomputed and `stats_rev` bumped in the
  * same batch (SDD §12.2); every change is audited (§11.1 graded → graded: 改分（audit）).
  */
+import { itemType } from '../../db/itemType';
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { activities, activityItems, courses, createDb, responses, submissions, type Database } from '../../db';
@@ -62,7 +63,7 @@ function targets(db: Database, where: SQL | undefined): Promise<GradeTarget[]> {
       status: activities.status,
       makeup: activities.makeupBaseJson,
       current_run: activities.runNo,
-      item_type: activityItems.type,
+      item_type: itemType,
       points: activityItems.points,
       answer_json: responses.answerJson,
       correct_text: activityItems.correctText,
@@ -254,7 +255,7 @@ export async function bulkGrade(
       run_no: activities.runNo,
       // Same column twice: alias it, or the two result columns collapse into one (D1 raw()).
       current_run: sql<number>`${activities.runNo}`.as('current_run'),
-      item_type: activityItems.type,
+      item_type: itemType,
       points: activityItems.points,
     })
     .from(activities)

@@ -4347,3 +4347,44 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **App**：考試統計頁的「值得查看的作答」（`/courses/{cid}/activities/{aid}/answer-patterns`），頁首固定標明僅供複查、不代表作弊、不影響分數；每個理由用白話附數字，可直接打開該生考卷。
 
 **測試**：`api/test/services/answerPatterns.test.ts`、`api/test/routes/answerPatterns.test.ts`（含「呼叫前後作答與成績完全相同」、學生 403）、授權矩陣；App `test/features/stats/answer_patterns_test.dart`。
+
+### 22.53 新題型與公式（P1-7、P1-5、P1-6）
+
+#### 22.53.1 LaTeX 與化學式（P1-7；只改 App）
+
+- **儲存**：題目與選項仍是純文字，伺服器、匯入匯出、複製、考卷、補交佇列都不變；公式只在顯示時排版。舊版 App 看到的是原始碼。
+- **分隔符號**：行內 `\( … \)`，獨立 `\[ … \]` 或 `$$ … $$`，化學式可直接寫 `\ce{ … }`。**單一 `$` 不是分隔符號**，「NT$100」與既有題目的顯示不變。沒有公式的文字就是原本的 `Text`。
+- **排版**：`flutter_math_fork`（KaTeX 的 Dart 實作，Apache-2.0）在畫布上繪製，字型隨附（`font-src 'self'` 即可，不改 CSP）；沒有 HTML、不發任何網路請求，套件不支援 `\href`、`\includegraphics`。解析失敗時顯示原始碼。
+- **限制**（`math_syntax.dart`）：單一公式 600 字元、每段文字 40 個；含 `\def`／`\newcommand`／`\let`／`\rule` 等巨集定義或任意尺寸指令者不排版。
+- **mhchem**：套件沒有 `\ce`，`mhchem.dart` 把常用子集轉成一般 TeX：下標、電荷、同位素、係數、狀態符號、鍵（`-`、`=`、`#`）、水合物（`*`）、反應箭頭（`->`、`<-`、`<->`、`<=>`，可帶 `[上][下]` 標籤）、`v`／`^`。其餘 mhchem 語法不支援。
+- **Web 大小**：排版器以 `deferred as` 載入（約 750 KB 的獨立分段，第一次遇到公式才下載）；`main.dart.js` 增加約 30 KB。KaTeX 字型約 660 KB 列在 FontManifest，Web 啟動時會下載。
+- **版面**：套件的根號、箭頭、括號用 `LayoutBuilder`，不能回答 intrinsic size；`math_render.dart` 以估計值回答（只影響詢問 intrinsic 的父元件），`VoteBars` 改用 `Stack` 不再用 `IntrinsicHeight`。投影的題幹有公式時改為整塊等比縮小。
+- **範圍**：作答、考卷、投影、老師主控台、回顧、批改、題目健檢、考試統計、挑題、匯入預覽；題目編輯器有即時預覽。清單標題（由題幹推得）仍顯示原始碼。
+
+#### 22.53.2 圖片熱點題（P1-5；migration 0132）
+
+- **儲存**：`activity_items.type` 的 CHECK 只允許原本四種，重建資料表會連帶清掉 `item_options`，所以不重建：新題型存成 `type = 'text'`，真正題型在 `ext_type`，定義（含正解）在 `spec_json`。API 一律以 `coalesce(ext_type, type)`（`db/itemType.ts`）回傳 `hotspot`。migration 只加欄位，可先於新 Worker 套用。
+- **題目**：`items[].type = 'hotspot'`，圖片就是 `media_file_id`（沿用既有的授權下載與 SEB 保護，沒有新的讀檔路徑），`items[].hotspot = {aspect, tolerance, regions[]}`；區域是 `{shape:'circle', x, y, r}` 或 `{shape:'rect', x, y, w, h}`，座標為圖片比例（x、w、r 以寬、y、h 以高），`aspect` = 高 ÷ 寬，`tolerance` 0～0.1（以寬計）。最多 10 區。可播放需要圖片；考卷另需至少一區（無區域＝沒有正解的「你會點哪裡」）。
+- **正解保護**：`hotspot` 整個欄位只給老師，或與其他題型的正解同一條件下（公布後）給學生；即時推播、快照、考卷、下載我的資料都不含。
+- **作答**：`{point:{x, y}}`（0～1，伺服器取四位小數）。伺服器判定落點是否在任一區域或其容許範圍內；考卷得滿分或 0。離線補交佇列照舊（同一個 `Answer`）。
+- **統計**：`stats.items[].points = [[x, y], …]`，依座標排序、不含作答者；學生看到的時機與選項票數相同。投影在公布前不畫落點也不畫區域。
+- **其他路徑**：複製（單題、整門課、跨課挑題）帶 `ext_type`／`spec_json`；題目健檢視為有正解的題目；成績匯出寫成「[圖上位置] 左 x%、上 y%」；公開試玩不支援；CSV 匯入不支援，列錯誤 `qimport.validation.typeNeedsEditor`。
+
+#### 22.53.3 參數化數值題（P1-6；沿用 migration 0132）
+
+- **題目**：`items[].type = 'numeric'`，題幹用 `{{a}}` 代入變數；`items[].numeric = {variables:[{name, min, max, step, decimals}], formula, tolerance:{mode:'abs'|'rel', value}}`。變數最多 8 個，名稱英文字母開頭、不可與函式或常數同名；每個變數最多 100,000 種取值。儲存同熱點題（`ext_type` / `spec_json`）。
+- **公式**：伺服器自寫的解析器（不使用 eval）：`+ - * / ^`、括號、`pi`、`e`、`sqrt abs ln log exp sin cos tan asin acos atan round floor ceil min max`；最長 200 字、有巢狀深度上限。存檔時任一組數值算不出有限結果就拒絕（`activities.validation.numericNotFinite`）：組合數 5,000 以內全部檢查，超過則檢查兩端極值與 300 組抽樣；抽樣漏掉的情況在作答時一律判錯。
+- **誤差**：`abs` 為 |作答 − 正解| ≤ value；`rel` 為 ≤ value × |正解|（0.01 = 1%），正解為 0 時等同要求剛好 0。正解取 12 位有效數字。
+- **每人的數值**：由 `活動 id : run_no : 作答者（u:使用者 或 g:小組）: 題目 id : 變數名` 的雜湊決定，不需另存即可重現；重新開放（新 run）會換一組。題目開始後內容鎖定，所以不會中途改變。
+- **稽核與重算**：接受作答時把當時的數值寫進 `answer_json = {number, vars}`；判分只看這份紀錄與題目公式，任何時候重算結果相同。學生送出的 `vars` 會被拒絕。
+- **學生端看得到什麼**：只有代入自己數值的題幹（`GET /activities/{aid}`，沿用 SEB 與考卷的所有限制）；公布後多一個 `expected`（自己這組的正解）。變數範圍、公式、容許誤差永遠不送到學生端。即時推播與快照是全班共用的，只帶樣板與 `pending_values: true`，App 看到後改走 REST。活動標題裡的 `{{…}}` 對學生顯示為 `?`。
+- **限制**：不可匿名（數值會認出作答者，`activities.validation.numericNotAnonymous`）；公開試玩、CSV 匯入不支援；統計只有作答數與答對數（各人題目不同，答案分布沒有意義）。考試結束後不支援修改公式重算（既有的「改正解」只支援考卷文字題）。
+- **預覽**：`POST /courses/{cid}/numeric-preview`（課程教師／助教）`{prompt, numeric}` → `{samples:[{values, prompt, answer}]}` 三組，不寫入任何資料。
+
+#### 22.53.4 舊版 App
+
+- 新版 App 每個請求帶 `X-UniCou-Item-Types: hotspot,numeric`（CORS 已允許）。
+- 舊版 App 開啟含新題型的**考卷**：`GET /activities/{aid}` 回 426 `exam.errAppUpdateRequired`，舊版本來就會顯示更新提示。不依賴 `EXAM_MIN_APP_VERSION`。
+- 舊版 App 在**即時作答**看到的是文字框；送出文字時伺服器回同一個 426（不會存下任何答案）。
+- 新版 App 遇到不認識的題型顯示「請更新 App」，不顯示輸入框、不能送出。
+- 此 header 只用於相容性（可偽造），不影響計分。

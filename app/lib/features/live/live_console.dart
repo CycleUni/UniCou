@@ -12,6 +12,7 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -31,6 +32,9 @@ import '../exam/exam_actions.dart';
 import '../exam/exam_windows.dart';
 import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
+import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
@@ -965,12 +969,12 @@ class _QuestionPanel extends StatelessWidget {
           style: theme.textTheme.labelLarge,
         ),
         const SizedBox(height: 4),
-        Text(
-          it.prompt,
-          key: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
+        MathText(
+          it.isNumeric ? templateText(it.prompt) : it.prompt,
+          textKey: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
           style: theme.textTheme.titleMedium,
         ),
-        if (it.mediaFileId != null) ...[
+        if (it.mediaFileId != null && !it.isHotspot) ...[
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -987,10 +991,10 @@ class _QuestionPanel extends StatelessWidget {
               padding: EdgeInsets.zero,
               leading: SizedBox(width: 28, child: Text(optionLetter(i), style: Theme.of(context).textTheme.titleMedium)),
               title: it.options[i].mediaFileId == null
-                  ? Text(it.options[i].label)
+                  ? MathText(it.options[i].label)
                   : Row(
                       children: [
-                        Flexible(child: Text(it.options[i].label)),
+                        Flexible(child: MathText(it.options[i].label)),
                         const SizedBox(width: 8),
                         MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
                       ],
@@ -1020,6 +1024,31 @@ class _ChartPanel extends StatelessWidget {
     final it = item;
     if (it == null) return const SizedBox.shrink();
     final s = stats;
+    if (it.isHotspot && it.mediaFileId != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.liveTextAnswers(s?.answeredCount ?? 0),
+            key: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+          ),
+          const SizedBox(height: 8),
+          HotspotImage(
+            key: ValueKey('console-hotspot-${it.id}'),
+            fileId: it.mediaFileId!,
+            points: s?.points ?? const [],
+            regions: showCorrect ? it.hotspot?.regions ?? const [] : const [],
+          ),
+        ],
+      );
+    }
+    if (it.isNumeric) {
+      return NumericResult(
+        countKey: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+        stats: s,
+        showCorrect: showCorrect,
+      );
+    }
     if (!it.isChoice) {
       final count = Text(
         l10n.liveTextAnswers(s?.answeredCount ?? 0),

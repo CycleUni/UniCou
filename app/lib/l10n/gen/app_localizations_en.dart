@@ -1476,6 +1476,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actPrompt => 'Question';
 
   @override
+  String get mathPreview => 'Formula preview';
+
+  @override
+  String mathSyntaxHint(String examples) {
+    return 'Formulas and chemistry: $examples';
+  }
+
+  @override
   String actOption(String letter) {
     return 'Option $letter';
   }
@@ -8770,4 +8778,160 @@ class AppLocalizationsEn extends AppLocalizations {
   String patternReversedWhy(int easy, int easyCorrect, int hard, int hardCorrect) {
     return '$easyCorrect right out of the $easy questions the class found easier, but $hardCorrect right out of the $hard it found harder.';
   }
+
+  @override
+  String get v_activities_validation_hotspotRegion => 'A hotspot region is not valid';
+
+  @override
+  String get v_activities_validation_hotspotTolerance => 'The tolerance must be between 0% and 10%';
+
+  @override
+  String get v_activities_validation_hotspotTooManyRegions => 'At most 10 correct regions';
+
+  @override
+  String get v_activities_validation_hotspotType => 'Only hotspot questions have regions';
+
+  @override
+  String get v_activities_validation_hotspotImageRequired => 'A hotspot question needs a picture';
+
+  @override
+  String get v_exam_validation_hotspotKeyRequired => 'In an exam, a hotspot question needs at least one correct region';
+
+  @override
+  String get v_qimport_validation_typeNeedsEditor => 'This question type cannot be imported. Create it in the editor';
+
+  @override
+  String get actTypeHotspot => 'Hotspot';
+
+  @override
+  String get actTypeUnknown => 'New type';
+
+  @override
+  String get hotspotImageLabel => 'Hotspot question picture';
+
+  @override
+  String get hotspotNeedsImage => 'Upload the picture first, then mark the correct places on it';
+
+  @override
+  String get hotspotEditorHint => 'Tap the picture to add a correct region. A tap inside any of them is right; an exam needs at least one.';
+
+  @override
+  String get hotspotCircle => 'Circle';
+
+  @override
+  String get hotspotRect => 'Rectangle';
+
+  @override
+  String get hotspotSmall => 'Small';
+
+  @override
+  String get hotspotMedium => 'Medium';
+
+  @override
+  String get hotspotLarge => 'Large';
+
+  @override
+  String hotspotRegionCount(int count) {
+    return 'Correct regions: $count';
+  }
+
+  @override
+  String get hotspotRemoveLast => 'Remove the last one';
+
+  @override
+  String get hotspotTolerance => 'Tolerance (how far outside still counts, as a share of the width)';
+
+  @override
+  String get hotspotTapHint => 'Tap the place on the picture';
+
+  @override
+  String get itemTypeNeedsUpdate => 'This is a new kind of question. Update the app (or reload the web page) to answer it.';
+
+  @override
+  String get actTypeNumeric => 'Numeric';
+
+  @override
+  String get numericYourAnswer => 'Your answer (a number)';
+
+  @override
+  String get numericNotNumber => 'Enter a number';
+
+  @override
+  String numericExpected(String value) {
+    return 'Correct answer: $value';
+  }
+
+  @override
+  String numericEditorHint(String example) {
+    return 'Write $example in the question to insert a variable. Each student gets different values.';
+  }
+
+  @override
+  String get numericName => 'Name';
+
+  @override
+  String get numericMin => 'Min';
+
+  @override
+  String get numericMax => 'Max';
+
+  @override
+  String get numericStep => 'Step';
+
+  @override
+  String get numericDecimals => 'Decimals';
+
+  @override
+  String get numericAddVariable => 'Add variable';
+
+  @override
+  String get numericRemoveVariable => 'Remove variable';
+
+  @override
+  String get numericFormula => 'Answer formula';
+
+  @override
+  String numericFormulaHint(String functions) {
+    return 'You can use: $functions';
+  }
+
+  @override
+  String get numericTolerance => 'Tolerance';
+
+  @override
+  String get numericAbsolute => 'Absolute';
+
+  @override
+  String get numericPercent => 'Percent';
+
+  @override
+  String get numericPreview => 'Preview three versions';
+
+  @override
+  String get v_activities_validation_numericVariable =>
+      'Check the variables: unique names starting with a letter, and a sensible range and step';
+
+  @override
+  String get v_activities_validation_numericTooManyVariables => 'At most 8 variables';
+
+  @override
+  String get v_activities_validation_numericFormula => 'The formula cannot be read: check brackets, functions and variable names';
+
+  @override
+  String get v_activities_validation_numericTolerance => 'Tolerance must be a number, 0 or more';
+
+  @override
+  String get v_activities_validation_numericNotFinite => 'Some values give no result (such as dividing by zero)';
+
+  @override
+  String get v_activities_validation_numericType => 'Only numeric questions take a formula';
+
+  @override
+  String get v_activities_validation_numericPlaceholder => 'The question uses a variable that is not defined';
+
+  @override
+  String get v_activities_validation_numericRequired => 'Set the answer formula';
+
+  @override
+  String get v_activities_validation_numericNotAnonymous => 'Numeric questions cannot be anonymous: the values would identify the student';
 }

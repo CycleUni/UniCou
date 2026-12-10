@@ -3,6 +3,7 @@
  * reads route by D1 status: live → DO, `closed` → D1, draft/ready → empty. D1 is never consulted to
  * decide whether an answer is accepted.
  */
+import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import {
   activities,
@@ -152,6 +153,7 @@ export function configOf(
       require_image: i.type === 'image' || i.require_image === 1,
       allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
+      ...specFields(i.type, i.spec_json),
       ...(r.kind === 'exam' ? { points: i.points, correct_text: i.correct_text, draw_group: i.draw_group } : {}),
       options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
     })),
@@ -184,7 +186,11 @@ export async function openActivity(
       };
   }
   if (r.status !== 'ready' && r.status !== 'closed' && r.status !== 'open') throw new AppError('live.errNotOpenable');
-  const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
+  const errs = readinessErrors(itemsAsInput(a), {
+    promptOptional: r.kind === 'quick',
+    exam: r.kind === 'exam',
+    anonymous: r.anonymous === 1,
+  });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   const groups = r.answer_mode === 'group' || r.kind === 'peer' ? await groupsForPlay(env, a) : [];
   // A group activity without any (non-empty) group could never be answered.

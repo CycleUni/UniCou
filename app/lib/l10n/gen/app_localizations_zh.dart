@@ -1448,6 +1448,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actPrompt => '題目';
 
   @override
+  String get mathPreview => '公式預覽';
+
+  @override
+  String mathSyntaxHint(String examples) {
+    return '支援公式與化學式：$examples';
+  }
+
+  @override
   String actOption(String letter) {
     return '選項 $letter';
   }
@@ -8568,6 +8576,161 @@ class AppLocalizationsZh extends AppLocalizations {
   String patternReversedWhy(int easy, int easyCorrect, int hard, int hardCorrect) {
     return '全班答對率較高的 $easy 題中答對 $easyCorrect 題，答對率較低的 $hard 題中卻答對 $hardCorrect 題。';
   }
+
+  @override
+  String get v_activities_validation_hotspotRegion => '熱點區域的設定不正確';
+
+  @override
+  String get v_activities_validation_hotspotTolerance => '容許誤差需介於 0% 到 10%';
+
+  @override
+  String get v_activities_validation_hotspotTooManyRegions => '正確區域最多 10 個';
+
+  @override
+  String get v_activities_validation_hotspotType => '只有熱點題可以設定正確區域';
+
+  @override
+  String get v_activities_validation_hotspotImageRequired => '熱點題需要一張題目圖片';
+
+  @override
+  String get v_exam_validation_hotspotKeyRequired => '考卷的熱點題需要至少一個正確區域';
+
+  @override
+  String get v_qimport_validation_typeNeedsEditor => '這個題型不能用匯入，請在題目編輯器建立';
+
+  @override
+  String get actTypeHotspot => '熱點';
+
+  @override
+  String get actTypeUnknown => '新題型';
+
+  @override
+  String get hotspotImageLabel => '熱點題圖片';
+
+  @override
+  String get hotspotNeedsImage => '先上傳題目圖片，再在圖上標出正確區域';
+
+  @override
+  String get hotspotEditorHint => '點圖片加入正確區域。學生點在任一區域內就算答對；考卷至少要一個區域。';
+
+  @override
+  String get hotspotCircle => '圓形';
+
+  @override
+  String get hotspotRect => '矩形';
+
+  @override
+  String get hotspotSmall => '小';
+
+  @override
+  String get hotspotMedium => '中';
+
+  @override
+  String get hotspotLarge => '大';
+
+  @override
+  String hotspotRegionCount(int count) {
+    return '正確區域 $count 個';
+  }
+
+  @override
+  String get hotspotRemoveLast => '移除最後一個';
+
+  @override
+  String get hotspotTolerance => '容許誤差（區域外多遠仍算對，以圖寬計）';
+
+  @override
+  String get hotspotTapHint => '點圖片上你認為正確的位置';
+
+  @override
+  String get itemTypeNeedsUpdate => '這一題是新的題型，請更新 App（網頁版重新整理）後再作答。';
+
+  @override
+  String get actTypeNumeric => '數值';
+
+  @override
+  String get numericYourAnswer => '你的答案（數字）';
+
+  @override
+  String get numericNotNumber => '請輸入數字';
+
+  @override
+  String numericExpected(String value) {
+    return '正確答案：$value';
+  }
+
+  @override
+  String numericEditorHint(String example) {
+    return '在題目裡寫 $example 代入變數，每位學生拿到不同的數值。';
+  }
+
+  @override
+  String get numericName => '變數';
+
+  @override
+  String get numericMin => '最小';
+
+  @override
+  String get numericMax => '最大';
+
+  @override
+  String get numericStep => '間隔';
+
+  @override
+  String get numericDecimals => '小數位';
+
+  @override
+  String get numericAddVariable => '新增變數';
+
+  @override
+  String get numericRemoveVariable => '移除變數';
+
+  @override
+  String get numericFormula => '答案公式';
+
+  @override
+  String numericFormulaHint(String functions) {
+    return '可用：$functions';
+  }
+
+  @override
+  String get numericTolerance => '容許誤差';
+
+  @override
+  String get numericAbsolute => '絕對值';
+
+  @override
+  String get numericPercent => '百分比';
+
+  @override
+  String get numericPreview => '預覽三組數值';
+
+  @override
+  String get v_activities_validation_numericVariable => '變數設定不正確：名稱需以英文字母開頭且不重複，範圍與間隔要合理';
+
+  @override
+  String get v_activities_validation_numericTooManyVariables => '變數最多 8 個';
+
+  @override
+  String get v_activities_validation_numericFormula => '公式無法解讀，請檢查括號、函式與變數名稱';
+
+  @override
+  String get v_activities_validation_numericTolerance => '容許誤差需為 0 以上的數字';
+
+  @override
+  String get v_activities_validation_numericNotFinite => '有些數值組合會讓公式算不出結果（例如除以零或負數開根號）';
+
+  @override
+  String get v_activities_validation_numericType => '只有數值題可以設定公式';
+
+  @override
+  String get v_activities_validation_numericPlaceholder => '題目裡有沒定義的變數';
+
+  @override
+  String get v_activities_validation_numericRequired => '請設定答案公式';
+
+  @override
+  String get v_activities_validation_numericNotAnonymous => '數值題不能匿名（每個人的數值不同，會認出是誰）';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

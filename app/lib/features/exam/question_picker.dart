@@ -6,6 +6,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/ui/ui.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -119,7 +120,7 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
           style: theme.textTheme.bodySmall,
         ),
         for (var i = 0; i < item.options.length; i++)
-          Text(
+          MathText(
             '${optionLetter(i)}. ${item.options[i].label}${item.options[i].isCorrect == true ? ' ✓' : ''}',
             style: theme.textTheme.bodySmall,
           ),
@@ -153,7 +154,7 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
             UCheckRow(
               key: ValueKey('pick-item-${full.items[i].id}'),
               value: _picked.contains(full.items[i].id),
-              title: Text([l10n.actItemNo(i + 1), full.items[i].prompt].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
+              title: MathText([l10n.actItemNo(i + 1), full.items[i].prompt].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
               subtitle: _preview(context, full.items[i]),
               onChanged: _busy || (!_picked.contains(full.items[i].id) && full0) ? null : (v) => _toggle(full.items[i].id!, v),
             ),

@@ -16,6 +16,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
@@ -32,6 +33,11 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../outbox/outbox.dart';
 import '../outbox/outbox_notices.dart';
+import '../question_types/hotspot.dart';
+import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
+import '../question_types/update_needed.dart';
 import '../seb/exam_protection.dart';
 import 'exam_draft_store.dart';
 import 'exam_models.dart';
@@ -49,6 +55,9 @@ class _Input {
   final TextEditingController note = TextEditingController();
   String? fileId;
 
+  /// P1-5: where the picture was tapped.
+  TapPoint? point;
+
   /// T-QST-13: "Other" chosen on a single-choice item (never scores).
   bool other = false;
   final TextEditingController otherText = TextEditingController();
@@ -58,6 +67,7 @@ class _Input {
     text.clear();
     note.clear();
     fileId = null;
+    point = null;
     other = false;
     otherText.clear();
   }
@@ -68,11 +78,15 @@ class _Input {
     text.text = a.text ?? '';
     note.text = a.note ?? '';
     fileId = a.fileId;
+    point = a.point;
+    if (a.number case final n?) text.text = formatNumber(n);
     other = a.isOther;
     otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
+    if (item.isHotspot) return Answer(point: point);
+    if (item.isNumeric) return Answer(number: parseNumber(text.text));
     if (item.isImage) {
       final n = note.text.trim();
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
@@ -82,7 +96,12 @@ class _Input {
     return Answer(options: chosen.toList()..sort());
   }
 
-  bool touched(ActivityItem item) => item.isImage
+  bool touched(ActivityItem item) => item.isHotspot
+      ? point != null
+      : item.isNumeric
+      // Something that is not a number yet is not an answer.
+      ? parseNumber(text.text) != null
+      : item.isImage
       ? fileId != null
       : (item.type == 'text'
             ? text.text.trim().isNotEmpty
@@ -524,8 +543,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ],
           ),
           const SizedBox(height: 4),
-          Text(item.prompt, key: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
-          if (item.mediaFileId != null) ...[
+          MathText(item.prompt, textKey: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
+          if (item.mediaFileId != null && !item.isHotspot) ...[
             const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -533,7 +552,26 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ),
           ],
           const SizedBox(height: 12),
-          if (item.isChoice) ...[
+          if (item.isUnsupported)
+            const UpdateNeeded()
+          else if (item.isNumeric)
+            NumericAnswer(
+              fieldKey: ValueKey(_k(index, 'exam-number')),
+              controller: input.text,
+              enabled: canEdit && !_busy,
+              expected: showResult ? item.expected : null,
+              onChanged: () => _changed(() {}),
+            )
+          else if (item.isHotspot && item.mediaFileId != null) ...[
+            if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
+            HotspotImage(
+              key: ValueKey(_k(index, 'exam-hotspot')),
+              fileId: item.mediaFileId!,
+              mine: canEdit ? input.point : (mine?.answer.point ?? input.point),
+              regions: showResult ? item.hotspot?.regions ?? const [] : const [],
+              onTap: canEdit && !_busy ? (p, _) => _changed(() => input.point = p) : null,
+            ),
+          ] else if (item.isChoice) ...[
             for (var i = 0; i < item.options.length; i++)
               _ExamOptionTile(
                 key: ValueKey(_k(index, 'exam-option-$i')),
@@ -1053,10 +1091,10 @@ class _ExamOptionTile extends StatelessWidget {
           color: selected ? c.accent : null,
         ),
         title: option.mediaFileId == null
-            ? Text(caption)
+            ? MathText(caption)
             : Row(
                 children: [
-                  Flexible(child: Text(caption)),
+                  Flexible(child: MathText(caption)),
                   const SizedBox(width: 8),
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],

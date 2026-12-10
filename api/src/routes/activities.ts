@@ -34,6 +34,8 @@ import {
 } from '../schemas/activities';
 import { params, uuid } from '../schemas/common';
 import { setPublicBody } from '../schemas/public';
+import { numericPreviewBody } from '../schemas/questionTypes';
+import { previewNumeric } from '../services/activities/numericPreview';
 import { setPublic } from '../services/public/public';
 import {
   createActivity,
@@ -60,6 +62,7 @@ import { activityCourseId } from '../services/courses/membership';
 import { commitQuestionImport, previewQuestionImport, questionTemplate } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
 import { APP_HEADER } from '../services/exams/appVersion';
+import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
 const aidParam = z.object({ aid: uuid });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
@@ -71,6 +74,7 @@ const viewOf = (c: Context<AppEnv>) => {
     studentHistory: course.studentHistory,
     userId: getAuth(c).userId,
     app: c.req.header(APP_HEADER) ?? null,
+    itemTypes: c.req.header(ITEM_TYPES_HEADER) ?? null,
   };
 };
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
@@ -127,6 +131,16 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('activities', '60/min'),
     validate('json', createActivityBody),
     async (c) => c.json(await createActivity(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  // P1-6: what some students would see of a parametric question (SDD §22.53.3). Writes nothing.
+  .post(
+    '/:cid/numeric-preview',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('activities', '60/min'),
+    validate('json', numericPreviewBody),
+    (c) => c.json(previewNumeric(c.req.valid('json'))),
   )
   // T-QST-14: question import — template, preview (nothing written), commit (all rows or none).
   .get(

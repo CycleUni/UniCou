@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -18,6 +19,7 @@ import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_repository.dart';
+import '../question_types/numeric.dart';
 
 /// T-EXAM-05 批改 (`/courses/{cid}/activities/{aid}/grading`) of a settled exam: a whole class per item
 /// (一次批改全班某題, saved with `grades:bulk`) or one student at a time (逐生, one PATCH per answer).
@@ -353,7 +355,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           ),
           if (!byItem && item != null) ...[
             const SizedBox(height: 4),
-            Text(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+            MathText(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
           ],
           const SizedBox(height: 8),
           _answer(context, r, item),
@@ -439,7 +441,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ),
         if (item != null) ...[
           const SizedBox(height: 8),
-          Text(item.prompt, style: theme.textTheme.titleMedium),
+          MathText(item.prompt, style: theme.textTheme.titleMedium),
           if (item.mediaFileId != null)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -660,6 +662,9 @@ class _TextKeyDialogState extends State<_TextKeyDialog> {
 /// Summary of a choice / text answer for the grading list.
 String answerSummaryOrEmpty(AppLocalizations l10n, Answer a, ActivityItem? item) {
   if (a.text != null) return a.text!;
+  if (a.number case final n?) return numberSummary(n, a.vars);
+  // P1-5: where on the picture.
+  if (a.point case final p?) return '(${(p.x * 100).round()}%, ${(p.y * 100).round()}%)';
   // T-QST-13: "Other" with the student's own words (scores 0).
   if (a.other != null) return l10n.liveOtherWithText(a.other!);
   if (item == null) return a.options.join(', ');

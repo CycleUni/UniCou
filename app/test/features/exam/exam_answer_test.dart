@@ -74,6 +74,47 @@ Map<String, Object?> receipt() => {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('a numeric item shows my version from my paper, not the pushed template, and hands in a number (P1-6)', (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await studentApi(
+      {
+        'POST /activities/q1/submission': (o) async {
+          sent = bodyOf(o);
+          return json(receipt());
+        },
+      },
+      exam: examJson(
+        student: true,
+        items: [examItem('i1', type: 'numeric', prompt: 'Double 3.5', withKey: false)],
+        endsAt: _now + 600000,
+        mySubmission: submissionJson(),
+      ),
+    );
+    await openLive(tester, api, [
+      liveActivity(
+        kind: 'exam',
+        endsAt: _now + 600000,
+        items: [
+          {...examItem('i1', type: 'numeric', prompt: 'Double {{a}}', withKey: false), 'pending_values': true},
+        ],
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Double 3.5', findRichText: true), findsOneWidget);
+    expect(find.textContaining('{{a}}', findRichText: true), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('exam-number')), '7');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'exam-submit');
+    await tapKey(tester, 'confirm-ok');
+    expect(sent!['answers'], [
+      {
+        'item_id': 'i1',
+        'answer': {'number': 7.0},
+      },
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('answer in my order, draft saved per change, confirm, hand in; a 503 retries with the same key (S-EXAM-01)', (tester) async {
     final bodies = <Map<String, dynamic>>[];
     final api = await studentApi({

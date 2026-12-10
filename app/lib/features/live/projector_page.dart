@@ -9,6 +9,7 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/projector_scale.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projector_chrome.dart';
@@ -19,6 +20,9 @@ import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../exam/exam_windows.dart';
 import '../learning/rounds_chart.dart';
+import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
 import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
@@ -96,7 +100,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// The item whose answers the wall shows: sets and exams ask for one item, a question for all.
   String? get _wallItem => (_activity?.isMultiItem ?? false) ? _current?.id : null;
 
-  bool get _currentIsOpenText => !(_current?.isChoice ?? true);
+  bool get _currentIsOpenText => !(_current?.isChoice ?? true) && !(_current?.isHotspot ?? false) && !(_current?.isNumeric ?? false);
 
   /// Answers are listed for open questions.
   bool get _currentNeedsWall => _currentIsOpenText;
@@ -295,6 +299,21 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
       );
     }
+    if (item.isNumeric) {
+      return NumericResult(countKey: ValueKey('projector-numeric-${item.id}'), stats: itemStats, showCorrect: revealed, large: true);
+    }
+    if (item.isHotspot && item.mediaFileId != null) {
+      // The picture without anyone's taps until the teacher reveals: dots would give the place away.
+      return LayoutBuilder(
+        builder: (context, box) => HotspotImage(
+          key: ValueKey('projector-hotspot-${item.id}'),
+          fileId: item.mediaFileId!,
+          maxHeight: box.maxHeight,
+          points: revealed ? itemStats?.points ?? const [] : const [],
+          regions: revealed ? item.hotspot?.regions ?? const [] : const [],
+        ),
+      );
+    }
     if (item.isChoice) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -459,14 +478,15 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                             // The question gets a share of the height (and shrinks its type to fit, scrolling only
                             // at the floor); the results take the rest and scale down, so nothing needs scrolling.
                             final height = box.maxHeight - 16;
-                            final hasMedia = item.mediaFileId != null;
+                            // A hotspot's picture is the result chart itself.
+                            final hasMedia = item.mediaFileId != null && !item.isHotspot;
                             return Padding(
                               padding: const EdgeInsets.only(top: 16),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   AutoFitText(
-                                    item.prompt,
+                                    item.isNumeric ? templateText(item.prompt) : item.prompt,
                                     textKey: const ValueKey('projector-prompt'),
                                     style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w700, height: 1.35),
                                     minFontSize: 18,
@@ -723,7 +743,7 @@ class _ProjectorBars extends StatelessWidget {
                   children: [
                     if (hasLabel)
                       Flexible(
-                        child: Text(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
+                        child: MathText(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
                       ),
                     if (o.mediaFileId != null) ...[
                       if (hasLabel) const SizedBox(width: 12),

@@ -9,6 +9,8 @@
  *  - The only way D1 reaches `closed` is the verification statement (counts + rev sum must match the seal).
  *  - All state needed to resume lives in DO storage; the alarm is re-derived from it after every step.
  */
+import { specFields, type HotspotSpec } from './policies/questionTypes';
+import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
 import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
 import {
@@ -31,6 +33,7 @@ import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
+import { valueSeed } from './policies/numeric';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
@@ -443,6 +446,7 @@ export interface Snapshot {
 }
 
 interface PublicItem {
+  pending_values?: true;
   id: string;
   type: string;
   prompt: string;
@@ -453,6 +457,8 @@ interface PublicItem {
   media_file_id: string | null;
   /** Exams only (M5-B06). */
   points?: number | null;
+  /** P1-5: only with the key. */
+  hotspot?: HotspotSpec;
   options: { id: string; label: string; media_file_id: string | null; is_correct?: boolean }[];
 }
 
@@ -485,6 +491,9 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     allow_other: i.allow_other === true,
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
+    ...(withCorrect && i.hotspot !== undefined ? { hotspot: i.hotspot } : {}),
+    // P1-6: one message goes to everybody, so the prompt is the template; each student reads their own over REST.
+    ...(i.type === 'numeric' ? { pending_values: true as const } : {}),
     options: i.options.map((o) => ({
       id: o.id,
       label: o.label,
@@ -1285,6 +1294,7 @@ export class CourseLive extends DurableObject<Env> {
       effectiveEndAt: u.effective_end_at,
       closeReason: u.close_reason,
       config: c,
+      seed: valueSeed(u.unit_id, u.run_no, rk),
       itemId: input.itemId,
       answer: input.answer,
       alreadyAnswered: existing !== null && !revoting,
@@ -1465,6 +1475,7 @@ export class CourseLive extends DurableObject<Env> {
         effectiveEndAt: u.effective_end_at,
         closeReason: u.close_reason,
         config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
         itemId: a.itemId,
         answer: a.answer,
         alreadyAnswered: sub !== null,
@@ -1717,6 +1728,7 @@ export class CourseLive extends DurableObject<Env> {
         effectiveEndAt: null,
         closeReason: null,
         config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
         itemId: a.itemId,
         answer: a.answer,
         alreadyAnswered: false,
@@ -2297,7 +2309,8 @@ export class CourseLive extends DurableObject<Env> {
       db
         .select({
           id: activityItems.id,
-          type: activityItems.type,
+          type: itemType,
+          spec_json: activityItems.specJson,
           prompt: activityItems.prompt,
           max_chars: activityItems.maxChars,
           require_image: activityItems.requireImage,
@@ -2367,8 +2380,9 @@ export class CourseLive extends DurableObject<Env> {
         ? { general_ended_at: row.general_ended_at, general_end_reason: 'timer', general_end_synced: true }
         : {}),
       ...(row.makeup_base_json !== null ? { makeup: JSON.parse(row.makeup_base_json) as { user_ids: string[] } } : {}),
-      items: items.map((i) => ({
+      items: items.map(({ spec_json, ...i }) => ({
         ...i,
+        ...specFields(i.type, spec_json),
         options: options
           .filter((o) => o.item_id === i.id)
           .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct, media_file_id: o.media_file_id })),

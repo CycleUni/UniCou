@@ -9,6 +9,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import 'activity_labels.dart';
@@ -202,7 +203,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       key: ValueKey('qimp-row-${q.row}'),
       threeLine: q.isError || warnings.isNotEmpty,
       leading: Text(l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
-      title: Text(q.prompt.isEmpty ? '–' : q.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+      title: MathText(q.prompt.isEmpty ? '–' : q.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

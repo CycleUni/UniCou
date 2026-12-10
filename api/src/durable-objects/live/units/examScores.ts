@@ -9,6 +9,7 @@
  * `in_progress` submissions (opened, never handed in) are left alone. Used by the flush verify batch (only
  * if the verify applied) and by grading (only while the activity is `closed`).
  */
+import { itemType } from '../../../db/itemType';
 import { and, eq, exists, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { activities, activityItems, responses, submissions, type Database } from '../../../db';
 import { inList } from '../../../lib/sql';
@@ -24,7 +25,7 @@ function setScores() {
     manualScore: sql`ROUND(${manual}, 2)`,
     totalScore: sql`ROUND(COALESCE(${auto}, 0) + COALESCE(${manual}, 0), 2)`,
     status: sql`CASE WHEN EXISTS (SELECT 1 FROM ${responses} JOIN ${activityItems} ON ${activityItems.id} = ${responses.itemId}
-                                WHERE ${responses.submissionId} = ${submissions.id} AND ${activityItems.type} IN ('text', 'image') AND ${responses.score} IS NULL)
+                                WHERE ${responses.submissionId} = ${submissions.id} AND ${itemType} IN ('text', 'image') AND ${responses.score} IS NULL)
                      THEN 'submitted' ELSE 'graded' END`,
   };
 }

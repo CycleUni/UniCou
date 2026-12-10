@@ -205,6 +205,9 @@ class LiveActivity {
   /// over REST, which checks SEB (docs/05-seb-api.md §3).
   final bool sebLocked;
 
+  /// The push does not carry my questions: SEB keeps them back, or a numeric item's values are mine alone (P1-6).
+  bool get needsRest => sebLocked || items.any((i) => i['pending_values'] == true);
+
   /// SDD §22.49: answers carry a confidence level.
   final bool confidence;
 

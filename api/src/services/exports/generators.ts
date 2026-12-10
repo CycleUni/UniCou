@@ -2,6 +2,7 @@
  * Export row generators (SDD §15). Each yields batches of rows (header first) read from D1 only, ordered
  * by seat number, including only `closed` units. Anonymous activities never carry identities.
  */
+import { itemType } from '../../db/itemType';
 import { and, asc, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
@@ -233,7 +234,23 @@ export async function assertActivityExportable(
 
 /** The answer column of activity_result: option labels, the text, an image marker, or 其他：<text> (T-QST-13). */
 export function answerCell(answerJson: string, labels: ReadonlyMap<string, string>): string {
-  const a = JSON.parse(answerJson) as { options?: string[]; text?: string; file_id?: string; note?: string; other?: string };
+  const a = JSON.parse(answerJson) as {
+    options?: string[];
+    text?: string;
+    file_id?: string;
+    note?: string;
+    other?: string;
+    point?: { x: number; y: number };
+    number?: number;
+    vars?: Record<string, number>;
+  };
+  // P1-6: the answer with the values that student was given.
+  if (a.number !== undefined) {
+    const vars = Object.entries(a.vars ?? {}).map(([k, v]) => `${k}=${v}`);
+    return vars.length === 0 ? String(a.number) : `${a.number}（${vars.join('、')}）`;
+  }
+  // P1-5: where on the image, in percent from the left and the top.
+  if (a.point !== undefined) return `[圖上位置] 左 ${Math.round(a.point.x * 100)}%、上 ${Math.round(a.point.y * 100)}%`;
   if (a.file_id !== undefined) return `[圖片]${a.note ? ` ${a.note}` : ''}`; // image answer (T-QST-08): the file itself is viewed in the app
   if (a.other !== undefined) return `其他：${a.other}`;
   return a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、');
@@ -334,7 +351,7 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
     .limit(1);
   if (!act) throw new AppError('export.errNotReady');
   const items = await db
-    .select({ id: activityItems.id, type: activityItems.type, points: activityItems.points, draw_group: activityItems.drawGroup })
+    .select({ id: activityItems.id, type: itemType, points: activityItems.points, draw_group: activityItems.drawGroup })
     .from(activityItems)
     .where(eq(activityItems.activityId, activityId))
     .orderBy(activityItems.sort, activityItems.id);
