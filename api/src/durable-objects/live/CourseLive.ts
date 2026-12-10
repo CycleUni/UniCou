@@ -237,6 +237,8 @@ export interface ActivityLiveState {
   confidence?: true;
   /** SDD §22.54.3 (present only when on): answers may carry a one-line reason. */
   reason?: true;
+  /** SDD §22.57.2 (present only when on): answering stopped for the teacher's decision. */
+  held?: true;
   two_round?: TwoRound;
 }
 
@@ -379,6 +381,7 @@ export interface SnapshotActivity {
   /** SDD §22.49: answers may carry a confidence level / the discussion started (round 2 opens at its end). */
   confidence?: true;
   reason?: true;
+  held?: true;
   two_round?: TwoRound;
   /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
   group?: { group_id: string; group_name: string } | null;
@@ -522,7 +525,8 @@ function membersOf(c: ActivityConfig, who: Respondent, userId: string): string[]
 }
 
 /** SDD §22.49: the parts of the config every viewer needs; no question content, so nothing for SEB to withhold. */
-const learningState = (c: ActivityConfig): { confidence?: true; reason?: true; two_round?: TwoRound } => ({
+const learningState = (c: ActivityConfig): { confidence?: true; reason?: true; held?: true; two_round?: TwoRound } => ({
+  ...(c.held_at !== undefined ? { held: true as const } : {}),
   ...(c.confidence === true ? { confidence: true as const } : {}),
   ...(c.reason === true ? { reason: true as const } : {}),
   ...(c.two_round !== undefined ? { two_round: c.two_round } : {}),
@@ -891,6 +895,11 @@ export class CourseLive extends DurableObject<Env> {
     // A make-up reopen leaves the class period's close reason (and every other class column) alone (SDD §22.32.3).
     const makeup = this.makeupUsers(u);
     this.ctx.storage.transactionSync(() => {
+      // SDD §22.57.2: a held question already noted it when answering stopped.
+      if (this.env.DECISION_CARD_ENABLED === '1' && u.kind === 'activity') {
+        const c = actCfg(u);
+        if (supportsLearning(c) && c.held_at === undefined) this.noteJoined(u);
+      }
       this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], makeup === null ? { close_reason: reason } : {}, t);
     });
@@ -1297,6 +1306,8 @@ export class CourseLive extends DurableObject<Env> {
     const who = respondentOf(c, input.actor.userId);
     const rk = who?.key ?? `u:${input.actor.userId}`;
     const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
+    // SDD §22.57.2: held for the teacher's decision (answers already on the way still arrive, as at a close).
+    if (c.held_at !== undefined && u.phase === 'open' && t > c.held_at + POLICY.LIVE_SUBMIT_GRACE_MS) return fail('live.errHeld');
     // SDD §22.49: nobody votes during the discussion; after it, everyone may vote once more (not once they saw the key).
     if (c.two_round !== undefined && u.phase === 'open' && t < c.two_round.discussion_ends_at) return fail('live.errDiscussing');
     const revoting = c.two_round !== undefined && !c.revealed && existing !== null && awaitsRevote(existing.answer_json);
@@ -1427,7 +1438,8 @@ export class CourseLive extends DurableObject<Env> {
     if (c.revealed) return fail('learning.errRevealed');
     const t = clockNow();
     if (u.ends_at !== null && t > u.ends_at) return fail('live.errTimeUp');
-    const next: ActivityConfig = { ...c, two_round: { discussion_ends_at: t + input.discussionSec * 1000 } };
+    const { held_at: _held, ...rest } = c; // choosing to discuss ends the hold
+    const next: ActivityConfig = { ...rest, two_round: { discussion_ends_at: t + input.discussionSec * 1000 } };
     this.ctx.storage.transactionSync(() => {
       this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), ends_at: null });
       for (const a of this.store.answers(u.unit_id, u.run_no))
@@ -1456,6 +1468,51 @@ export class CourseLive extends DurableObject<Env> {
     this.push('activity.updated', state, 'all');
     this.touchActivity(u.unit_id);
     return ok(state);
+  }
+
+  /**
+   * SDD §22.57.2: stops taking answers without ending the question (so the class can still discuss and vote again),
+   * and notes how many had joined. Its countdown is dropped. Calling it again changes nothing.
+   */
+  async holdForDecision(input: { courseId: string; activityId: string }): Promise<RpcResult<ActivityLiveState>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (!supportsLearning(c)) return fail('learning.errNotSupported');
+    if (c.held_at !== undefined) return ok(this.activityState(u));
+    if (c.revealed) return fail('learning.errRevealed');
+    const t = clockNow();
+    if (c.two_round !== undefined && t < c.two_round.discussion_ends_at) return fail('live.errDiscussing');
+    const config_json = JSON.stringify({ ...c, held_at: t });
+    this.ctx.storage.transactionSync(() => {
+      this.noteJoined(u);
+      this.store.patchUnit(u.unit_id, { config_json, ends_at: null });
+    });
+    const state = this.activityState({ ...u, config_json, ends_at: null });
+    this.push('activity.updated', state, 'all');
+    this.touchActivity(u.unit_id);
+    await this.scheduleAlarm();
+    return ok(state);
+  }
+
+  /** How many students joined this run: connected now or answered. Read once when answering stops, never per answer. */
+  private noteJoined(u: UnitRow): void {
+    const keys = new Set(this.store.answers(u.unit_id, u.run_no).map((a) => a.respondent_key));
+    for (const { att } of this.sockets())
+      if (!att.staff && (att.guestOf === undefined || att.guestOf === u.unit_id)) keys.add(`u:${att.uid}`);
+    this.store.setMeta(`joined:${u.unit_id}`, `${u.run_no}:${keys.size}`);
+  }
+
+  private joinedAtStop(activityId: string, runNo: number): number | null {
+    const [run, n] = (this.store.meta(`joined:${activityId}`) ?? '').split(':');
+    return Number(run) === runNo && n !== undefined ? Number(n) : null;
+  }
+
+  /** SDD §22.57.2: the count noted when answering stopped, also after the run has been flushed. */
+  readJoined(input: { courseId: string; activityId: string; runNo: number }): number | null {
+    this.bindCourse(input.courseId);
+    return this.joinedAtStop(input.activityId, input.runNo);
   }
 
   /** The current run's answers for the staff report (class totals are computed by the Worker). */

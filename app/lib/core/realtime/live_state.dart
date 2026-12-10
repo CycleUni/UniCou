@@ -119,6 +119,7 @@ class LiveActivity {
     this.reason = false,
     this.discussionEndsAt,
     this.revoted = false,
+    this.held = false,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -150,6 +151,7 @@ class LiveActivity {
     confidence: j['confidence'] == true,
     reason: j['reason'] == true,
     discussionEndsAt: _discussionEnd(j),
+    held: j['held'] == true,
     revoted: (j['mine'] as List<dynamic>? ?? const []).any((m) => m is Map && m['revoted'] == true),
   );
 
@@ -222,6 +224,9 @@ class LiveActivity {
   /// Student: I already voted in the second round.
   final bool revoted;
 
+  /// SDD §22.57.2: the teacher stopped taking answers to decide what to do next; the question is still up.
+  final bool held;
+
   /// My deadline: `my_ends_at` once the server sent my window, else the class's.
   int? get studentEndsAt => myWindowState != null ? myEndsAt : endsAt;
 
@@ -255,6 +260,7 @@ class LiveActivity {
     bool? reason,
     int? discussionEndsAt,
     bool? revoted,
+    bool? held,
     bool clearEndsAt = false,
   }) => LiveActivity(
     id: id,
@@ -284,6 +290,7 @@ class LiveActivity {
     confidence: confidence ?? this.confidence,
     reason: reason ?? this.reason,
     discussionEndsAt: discussionEndsAt ?? this.discussionEndsAt,
+    held: held ?? this.held,
     revoted: revoted ?? this.revoted,
   );
 }
@@ -841,7 +848,8 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             confidence: d.containsKey('allow_revise') ? d['confidence'] == true : null,
             reason: d.containsKey('allow_revise') ? d['reason'] == true : null,
             discussionEndsAt: LiveActivity._discussionEnd(d),
-            clearEndsAt: d['two_round'] is Map && d['ends_at'] == null,
+            held: d.containsKey('allow_revise') ? d['held'] == true : null,
+            clearEndsAt: (d['two_round'] is Map || d['held'] == true) && d['ends_at'] == null,
           ),
         ),
       );

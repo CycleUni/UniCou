@@ -229,6 +229,8 @@ export const POLICY = {
   PEER_DISCUSSION_SEC_DEFAULT: 120,
   PEER_DISCUSSION_SEC_MIN: 10,
   PEER_DISCUSSION_SEC_MAX: 900,
+  /** SDD §22.57.2: how many ready questions are looked through for verification suggestions. */
+  DECISION_SUGGEST_SCAN: 80,
   /** A question is listed as overconfident with this many confidence answers, this share of them sure and wrong. */
   CALIBRATION_MIN_ANSWERS: 10,
   CALIBRATION_OVERCONFIDENT_SHARE: 0.2,

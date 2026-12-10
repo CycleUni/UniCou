@@ -4097,7 +4097,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 答案已公布就不能開始討論（`learning.errRevealed`）；討論開始後公布答案，看過答案的人不能再改。快照與 `activity.updated` 多 `confidence`、`two_round: {discussion_ends_at}`，學生快照的 `mine[].revoted`。這些欄位不含題目內容，不影響 §22.45。
 
-投影畫面在討論與第二輪期間不顯示長條圖；公布答案後在長條圖下方列出各選項「第一輪 → 第二輪」。**限制**：按下開始討論之前，第一輪的分布仍照原本行為出現在投影畫面上。
+投影畫面在討論與第二輪期間不顯示長條圖；公布答案後在長條圖下方列出各選項「第一輪 → 第二輪」。**限制**：按下開始討論之前，第一輪的分布仍照原本行為出現在投影畫面上（開啟決策卡時，有正解的題目作答中不顯示分布，見 §22.57.2）。
 
 #### 22.49.4 同構轉移題
 
@@ -4474,3 +4474,38 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **趨勢**：保留本堂最近 20 次結果；下課、封存、刪課時清除。
 - **App**：控制台「課堂回饋」列直接有「30 秒脈衝」按鈕，下方顯示倒數與人數，結束後是一句大字提醒、三軸百分比、各次「聽不懂」比例，可收起。學生端在底部出現三排按鈕，按完第三個就送出。
 - **測試**：`api/test/do/pulse.test.ts`、授權矩陣三列；App `test/features/live/pulse_test.dart`。「發起到可作答 < 3 秒」只有一次廣播、沒有查詢，未做真實網路量測；教師質性回饋未收集。
+
+#### 22.57.2 關題決策卡與重教驗證（P1-30，migration 0136）
+
+旗標 `DECISION_CARD_ENABLED`（預設 `"0"`；`GET /config` 的 `decision_card_enabled`）。關閉時下列路由一律 404、投影與控制台照舊、作答不受影響。適用範圍同 §22.49，且題目要有正解。
+
+**和規格「關題後」的差異**：P1-2 的第二輪只能在題目還是 `open` 時開始（重開是新的一次作答，兩輪配不起來），所以老師按「收答，看建議」時不結束題目，而是進入 **held**：停止收件（寬限同關題，之後 409 `live.errHeld`）、取消倒數、全班收到 `held: true`，題目仍開著。之後三個按鈕走既有路徑。倒數自己跑完、或老師直接按結束的題目，一樣可以看卡，只是「討論」不能按。held 之後不能恢復收件（要嘛選一個動作，要嘛結束）。
+
+**規則**（`services/learning/decision.ts`，純函數，閾值 `global_v1`，照 `docs/08-agent-task-specs-live.md` D1）：
+
+- 分母：已加入＝停止作答當下「連線中的學生 ∪ 已作答的學生」，由 CourseLive 在停止時數一次（不在作答路徑上）；沒有記到時（題目在旗標開啟前就結束）改用課程學生數。
+- 已答 < 12 或未答率 > 40% → 不給建議。否則答對率 > 70% 推進；35%～70% 同儕討論；< 35% 重講後驗證。
+- 未答率 > 20% 且 ≤ 40%：照給建議，加「參與率偏低」。信心：已答 ≥ 30 且未答 ≤ 20% 高；12～14 低；其餘中。
+- 最多人選的錯誤選項 ≥ 已答的 25%：卡片標出該選項（有 §22.41 迷思標籤就帶名稱，App 由教職員版題目資料對應，推播裡沒有標籤）。
+- 06 的 P1-30 寫「未答率 > 20% 優先顯示疑似網路／參與問題」，和 D1 不一致；照後定案的 D1 做。
+- 探索（30／65／30）與嚴謹（40／75／20）兩組影子建議只寫進紀錄。**沒有做**：任何閾值設定介面、D1 所述「覆寫達門檻後解鎖三預設」。
+
+**API**（教職員）：
+
+| 路由 | 說明 |
+|---|---|
+| `GET /activities/{aid}/decision` | `{card, repair}`，都可能是 `null` |
+| `POST /activities/{aid}/decision` | 進行中的題目先 held，再算卡並寫入紀錄；回同上 |
+| `POST /activities/{aid}/decision/action {action: discuss\|verify\|advance\|ignore}` | `discuss`＝開始 90 秒討論（§22.49.3）；`verify`＝`transfer/push`（§22.49.4）；`advance`＝公布答案並結束；`ignore`＝結束。回 `{action, verify_activity_id}`。一張卡只能處理一次（409 `learning.errNoCard`） |
+| `PUT /activities/{aid}/decision/reason {reason}` | 改選其他動作後的選填原因：`threshold\|no_time\|understood\|explain_first\|bad_question\|other` |
+| `GET /activities/{aid}/transfer/suggestions` | `{suggestions: [{activity_id, title, shared_misconceptions, shared_tags, same_folder}]}`，最多 5 題：同課、`ready`、可作驗證題者，依共同迷思標籤、共同題目標籤、同資料夾排序 |
+
+`card`：`{round, thresholds_version, recommendation, confidence, low_participation, joined, answered, suppressed, correct_rate, nonresponse_rate, distractor: {option_id, rate, clustered} | null, sure_wrong, teacher_action, chosen_action, override_reason, actions: {discuss: bool, verify: {activity_id, title} | null}}`。匿名題作答不到 5 人時 `suppressed`，不給答對率與選項。
+
+**修復判定**：`verify` 開出的題目結束後，它的 `repair` 是 `{source_activity_id, verdict, answered, correct_rate, cluster_rate}`。`repaired`＝答對率 ≥ 70% 且「原本最多人錯選的那個迷思」< 15%（以正規化後相同的迷思標籤找驗證題的錯誤選項）；找不到可比對的標籤時只看答對率（`cluster_rate: null`，畫面註明）。不到 12 人 `insufficient_data`。要不要再教由老師決定，系統不自動做任何事。
+
+**紀錄**（`decision_cards`，每題每次作答每輪一列）：D1 列的欄位、`teacher_action`（accepted／changed／ignored）、實際動作、原因、驗證題與修復結果、`closed_at`／`acted_at`／`verified_at`（閉環耗時）。只有加總，沒有任何使用者 id。P1-25 的證據累積尚未實作，目前紀錄就留在這張表；沒有匯出或報表介面。
+
+**畫面**：控制台題目上方一個「收答，看建議」按鈕；卡片是一句建議（大字）、一句理由、三個直排按鈕（建議的那個是主按鈕）、一個略過。投影：作答中只顯示「作答中」與已作答人數，held 時顯示「老師確認中」。學生端 held 時顯示「作答已結束，老師確認中」。
+
+**測試**：`api/test/services/decision.test.ts`（D1 全部邊界與影子計算）、`api/test/routes/decision.test.ts`（流程、驗證與修復、倒數結束、匿名、旗標關閉、300 筆作答出卡 < 1 秒）、授權矩陣；App `test/features/learning/decision_card_test.dart`。**沒有做**：真實部署環境的 300 人壓測與開／關 p95 對照、試點指標（接受率、綁定時間）。

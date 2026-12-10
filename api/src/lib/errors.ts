@@ -228,6 +228,10 @@ export const ERROR_CODES = {
   'feedback.errClosed': 409,
   /** SDD §22.57: the 30 seconds are over (or no pulse is running). */
   'feedback.errPulseOver': 409,
+  /** SDD §22.57.2: the teacher stopped taking answers to decide what to do next. */
+  'live.errHeld': 409,
+  /** SDD §22.57.2: this card was already acted on (or there is none to act on). */
+  'learning.errNoCard': 409,
   /** SDD §22.21: the Q&A wall is switched off (a question or a vote). */
   'qa.errClosed': 409,
   /** SDD §22.21: the wall holds LIVE_QA_MAX_QUESTIONS, or the student has LIVE_QA_MAX_PER_USER visible questions. */

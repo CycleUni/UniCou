@@ -8792,6 +8792,312 @@ abstract class AppLocalizations {
   /// **'這次脈衝已經結束'**
   String get err_feedback_errPulseOver;
 
+  /// No description provided for @decisionAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'收答，看建議'**
+  String get decisionAsk;
+
+  /// No description provided for @decisionAskClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'看建議'**
+  String get decisionAskClosed;
+
+  /// No description provided for @decisionRecAdvance.
+  ///
+  /// In zh, this message translates to:
+  /// **'建議：公布答案，往下講'**
+  String get decisionRecAdvance;
+
+  /// No description provided for @decisionRecDiscuss.
+  ///
+  /// In zh, this message translates to:
+  /// **'建議：讓大家討論後再投一次'**
+  String get decisionRecDiscuss;
+
+  /// No description provided for @decisionRecReteach.
+  ///
+  /// In zh, this message translates to:
+  /// **'建議：重講一次，再出驗證題'**
+  String get decisionRecReteach;
+
+  /// No description provided for @decisionRecNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答太少，不給建議'**
+  String get decisionRecNone;
+
+  /// No description provided for @decisionWhyAdvance.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {p}%，超過 70%。'**
+  String decisionWhyAdvance(int p);
+
+  /// No description provided for @decisionWhyDiscuss.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {p}%，在 35%–70% 之間，這時討論收穫最大。'**
+  String decisionWhyDiscuss(int p);
+
+  /// No description provided for @decisionWhyReteach.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對只有 {p}%，不到 35%，同學之間很難互相教會。'**
+  String decisionWhyReteach(int p);
+
+  /// No description provided for @decisionWhyFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'{joined} 人中只有 {answered} 人作答，先確認網路和參與情況。'**
+  String decisionWhyFew(int answered, int joined);
+
+  /// No description provided for @decisionClarify.
+  ///
+  /// In zh, this message translates to:
+  /// **'往下講之前，先澄清 {option}。'**
+  String decisionClarify(String option);
+
+  /// No description provided for @decisionNumbers.
+  ///
+  /// In zh, this message translates to:
+  /// **'已答 {answered}／{joined} 人 · 未答 {p}%'**
+  String decisionNumbers(int answered, int joined, int p);
+
+  /// No description provided for @decisionDistractor.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多人錯選 {option}（{p}%）'**
+  String decisionDistractor(String option, int p);
+
+  /// No description provided for @decisionLowParticipation.
+  ///
+  /// In zh, this message translates to:
+  /// **'參與率偏低，謹慎判讀'**
+  String get decisionLowParticipation;
+
+  /// No description provided for @decisionConfidenceHigh.
+  ///
+  /// In zh, this message translates to:
+  /// **'判讀信心：高'**
+  String get decisionConfidenceHigh;
+
+  /// No description provided for @decisionConfidenceMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'判讀信心：中'**
+  String get decisionConfidenceMedium;
+
+  /// No description provided for @decisionConfidenceLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'低樣本信心'**
+  String get decisionConfidenceLow;
+
+  /// No description provided for @decisionSureWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人很有把握卻答錯'**
+  String decisionSureWrong(int n);
+
+  /// No description provided for @decisionDiscuss.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論 90 秒再投'**
+  String get decisionDiscuss;
+
+  /// No description provided for @decisionVerify.
+  ///
+  /// In zh, this message translates to:
+  /// **'重講完，出驗證題'**
+  String get decisionVerify;
+
+  /// No description provided for @decisionAdvance.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布答案'**
+  String get decisionAdvance;
+
+  /// No description provided for @decisionIgnore.
+  ///
+  /// In zh, this message translates to:
+  /// **'不照建議，直接結束'**
+  String get decisionIgnore;
+
+  /// No description provided for @decisionNoVerify.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題還沒綁定驗證題（在下方「連結變式題」設定）'**
+  String get decisionNoVerify;
+
+  /// No description provided for @decisionNoDiscuss.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目已結束或已投過第二輪，不能再討論'**
+  String get decisionNoDiscuss;
+
+  /// No description provided for @decisionDoneAccepted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已照建議做：{action}'**
+  String decisionDoneAccepted(String action);
+
+  /// No description provided for @decisionDoneChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'你改選了：{action}'**
+  String decisionDoneChanged(String action);
+
+  /// No description provided for @decisionDoneIgnored.
+  ///
+  /// In zh, this message translates to:
+  /// **'已略過建議'**
+  String get decisionDoneIgnored;
+
+  /// No description provided for @decisionWhyNot.
+  ///
+  /// In zh, this message translates to:
+  /// **'為什麼沒照建議？（可以不填）'**
+  String get decisionWhyNot;
+
+  /// No description provided for @decisionReasonThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'標準不適合這題'**
+  String get decisionReasonThreshold;
+
+  /// No description provided for @decisionReasonNoTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間不夠'**
+  String get decisionReasonNoTime;
+
+  /// No description provided for @decisionReasonUnderstood.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生已經懂了'**
+  String get decisionReasonUnderstood;
+
+  /// No description provided for @decisionReasonExplain.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要先講解'**
+  String get decisionReasonExplain;
+
+  /// No description provided for @decisionReasonBadQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目有問題'**
+  String get decisionReasonBadQuestion;
+
+  /// No description provided for @decisionReasonOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get decisionReasonOther;
+
+  /// No description provided for @decisionRepairPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是驗證題，結束後顯示有沒有修好'**
+  String get decisionRepairPending;
+
+  /// No description provided for @decisionRepaired.
+  ///
+  /// In zh, this message translates to:
+  /// **'修好了'**
+  String get decisionRepaired;
+
+  /// No description provided for @decisionNotRepaired.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒修好，要不要再教由你決定'**
+  String get decisionNotRepaired;
+
+  /// No description provided for @decisionRepairFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答人數不足，無法判定'**
+  String get decisionRepairFew;
+
+  /// No description provided for @decisionRepairRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {p}%'**
+  String decisionRepairRate(int p);
+
+  /// No description provided for @decisionRepairCluster.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍有原本的迷思 {p}%'**
+  String decisionRepairCluster(int p);
+
+  /// No description provided for @decisionRepairNoCluster.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有可比對的迷思標籤，只看答對率'**
+  String get decisionRepairNoCluster;
+
+  /// No description provided for @decisionProjectorConfirming.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師確認中'**
+  String get decisionProjectorConfirming;
+
+  /// No description provided for @decisionProjectorAnswering.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答中'**
+  String get decisionProjectorAnswering;
+
+  /// No description provided for @decisionStudentHeld.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答已結束，老師確認中'**
+  String get decisionStudentHeld;
+
+  /// No description provided for @decisionSuggested.
+  ///
+  /// In zh, this message translates to:
+  /// **'建議的驗證題'**
+  String get decisionSuggested;
+
+  /// No description provided for @decisionSharedIdea.
+  ///
+  /// In zh, this message translates to:
+  /// **'有相同的迷思標籤'**
+  String get decisionSharedIdea;
+
+  /// No description provided for @decisionSharedTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'有相同的題目標籤'**
+  String get decisionSharedTag;
+
+  /// No description provided for @decisionSameFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'在同一個資料夾'**
+  String get decisionSameFolder;
+
+  /// No description provided for @err_live_errHeld.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師已收答'**
+  String get err_live_errHeld;
+
+  /// No description provided for @err_learning_errNoCard.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有可以處理的建議卡'**
+  String get err_learning_errNoCard;
+
+  /// No description provided for @v_learning_validation_overrideReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'原因不正確'**
+  String get v_learning_validation_overrideReason;
+
   /// No description provided for @feedbackTitle.
   ///
   /// In zh, this message translates to:

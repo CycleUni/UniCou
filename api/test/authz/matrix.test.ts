@@ -464,6 +464,22 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/activities/:aid/learning', expect: staff, body: () => ({ confidence: true }) },
   { method: 'POST', path: '/api/v1/activities/:aid/rounds', expect: staff, body: () => ({ action: 'discuss' }) },
   { method: 'POST', path: '/api/v1/activities/:aid/transfer/push', expect: { ...staff, ta: 409, owner: 409 } },
+  // Decision card (SDD §22.57.2). No card has been taken, so acting on one is refused after authz.
+  { method: 'GET', path: '/api/v1/activities/:aid/decision', expect: staff },
+  { method: 'POST', path: '/api/v1/activities/:aid/decision', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/decision/action',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ action: 'ignore' }),
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/decision/reason',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ reason: 'other' }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/transfer/suggestions', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/calibration', expect: staff },
   // One-line reasons next to choice answers (SDD §22.54.3).
   { method: 'GET', path: '/api/v1/activities/:aid/reasons', expect: staff },
