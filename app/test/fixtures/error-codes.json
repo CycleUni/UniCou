@@ -478,6 +478,10 @@
       "status": 409
     },
     {
+      "code": "feedback.errPulseOver",
+      "status": 409
+    },
+    {
       "code": "friends.errAlreadyFriends",
       "status": 409
     },
@@ -554,6 +558,10 @@
       "status": 403
     },
     {
+      "code": "learning.errNoCard",
+      "status": 409
+    },
+    {
       "code": "learning.errNoDiscussion",
       "status": 409
     },
@@ -592,6 +600,10 @@
     {
       "code": "live.errExtendBeyondCap",
       "status": 422
+    },
+    {
+      "code": "live.errHeld",
+      "status": 409
     },
     {
       "code": "live.errInvalidAnswer",

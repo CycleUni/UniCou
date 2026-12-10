@@ -70,6 +70,8 @@ export interface Env {
   EXAM_MIN_APP_VERSION?: string;
   /** SDD §22.51.3: "1" = slides with live questions. Anything else: every slides route is 404 and the App hides it. */
   SLIDES_ENABLED?: string;
+  /** SDD §22.57.2: "1" = the decision card after a choice question. */
+  DECISION_CARD_ENABLED?: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */
   GOOGLE_CLIENT_ID?: string;
   /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */

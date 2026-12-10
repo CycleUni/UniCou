@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -419,6 +420,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final revealedNow = liveAct?.revealed ?? a?.revealed ?? false;
     final betweenVotes = phase == 'open' && discussEnd != null && !revealedNow;
     final peerQuestion = a != null && !a.isMultiItem && !a.isExam && !a.isGroup && (item?.isChoice ?? false);
+    // SDD §22.57.2: with the decision card on, a question with a key shows no bars while it takes answers (nobody
+    // follows the crowd), and a neutral screen while the teacher reads the card.
+    final carded = ref.watch(appConfigProvider).decisionCardEnabled && peerQuestion && (item?.hasKey ?? false);
+    final confirming = phase == 'open' && (liveAct?.held ?? false) && !revealedNow;
+    final hideBars = carded && phase == 'open' && !revealedNow;
     // A quick question's title is its prompt: say it once.
     final title = a?.title.trim() ?? '';
     final held = widget.holdUntilOpen && a != null && const {'draft', 'ready', 'scheduled'}.contains(phase);
@@ -510,12 +516,23 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                     ),
                                   const SizedBox(height: 24),
                                   Expanded(
-                                    child: betweenVotes
+                                    child: confirming
+                                        ? ProjectorStage(
+                                            key: const ValueKey('projector-confirming'),
+                                            title: l10n.decisionProjectorConfirming,
+                                          )
+                                        : betweenVotes
                                         ? ProjectorRoundWait(
                                             discussionEndsAt: discussEnd,
                                             offsetMs: live.offsetMs,
                                             discussing: live.serverNow() < discussEnd,
                                             onDone: () => setState(() {}),
+                                          )
+                                        : hideBars
+                                        ? ProjectorStage(
+                                            key: const ValueKey('projector-answering'),
+                                            title: l10n.decisionProjectorAnswering,
+                                            big: answeredText,
                                           )
                                         : _results(
                                             context,
@@ -860,6 +877,31 @@ class _AnswerWall extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// A neutral screen where the bars would be: a few words, large, readable from the back of the room.
+class ProjectorStage extends StatelessWidget {
+  const ProjectorStage({super.key, required this.title, this.big});
+
+  final String title;
+  final String? big;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, style: theme.textTheme.displayMedium),
+            if (big != null) ...[const SizedBox(height: 16), Text(big!, style: theme.textTheme.headlineLarge)],
+          ],
+        ),
+      ),
     );
   }
 }

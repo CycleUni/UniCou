@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -105,23 +106,45 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
   Future<void> _pickTransfer() async {
     final l10n = AppLocalizations.of(context);
     final load = ref.read(activitiesRepositoryProvider).list(widget.courseId, status: 'ready');
+    // SDD §22.57.2: likely verification questions first; without the decision card there are none.
+    final suggested = ref.read(appConfigProvider).decisionCardEnabled
+        ? _repo.transferSuggestions(_aid).catchError((Object _) => <TransferSuggestion>[])
+        : Future.value(<TransferSuggestion>[]);
     final picked = await showUDialog<String>(
       context: context,
       builder: (context) => UDialog(
         title: Text(l10n.learnTransferPick),
         scrollable: true,
         content: FutureBuilder(
-          future: load,
+          future: (load, suggested).wait,
           builder: (context, s) {
             if (s.hasError) return Text(ErrorCodeMapper.describe(context, s.error!));
             if (!s.hasData) return const ULoading();
+            final (list, picks) = s.data!;
             final others = [
-              for (final a in s.data!.items)
-                if (a.id != _aid && (a.kind == 'question' || a.kind == 'quick')) a,
+              for (final a in list.items)
+                if (a.id != _aid && (a.kind == 'question' || a.kind == 'quick') && !picks.any((p) => p.activityId == a.id)) a,
             ];
-            if (others.isEmpty) return Text(l10n.learnTransferNone);
+            if (others.isEmpty && picks.isEmpty) return Text(l10n.learnTransferNone);
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (picks.isNotEmpty) Text(l10n.decisionSuggested, style: Theme.of(context).textTheme.titleSmall),
+                for (final p in picks)
+                  URow(
+                    key: ValueKey('suggested-${p.activityId}'),
+                    title: Text(p.title),
+                    subtitle: Text(
+                      p.sharedMisconceptions > 0
+                          ? l10n.decisionSharedIdea
+                          : p.sharedTags > 0
+                          ? l10n.decisionSharedTag
+                          : l10n.decisionSameFolder,
+                    ),
+                    ruled: true,
+                    onTap: () => Navigator.of(context).pop(p.activityId),
+                  ),
+                if (picks.isNotEmpty) const SizedBox(height: 16),
                 for (final a in others)
                   URow(key: ValueKey('transfer-${a.id}'), title: Text(a.title), ruled: true, onTap: () => Navigator.of(context).pop(a.id)),
               ],

@@ -4645,6 +4645,287 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';
 
   @override
+  String get pulseButton => '30 秒脈衝';
+
+  @override
+  String pulseCollecting(int n) {
+    return '$n 人已回答';
+  }
+
+  @override
+  String get pulseEndNow => '現在結束';
+
+  @override
+  String get pulseStudentTitle => '老師想知道現在的狀況（匿名）';
+
+  @override
+  String get pulseAxisUnderstanding => '理解';
+
+  @override
+  String get pulseAxisPace => '節奏';
+
+  @override
+  String get pulseAxisVolume => '音量';
+
+  @override
+  String get pulseClear => '聽懂';
+
+  @override
+  String get pulsePartly => '一半';
+
+  @override
+  String get pulseLost => '聽不懂';
+
+  @override
+  String get pulseSlow => '太慢';
+
+  @override
+  String get pulseOk => '剛好';
+
+  @override
+  String get pulseFast => '太快';
+
+  @override
+  String get pulseQuiet => '太小聲';
+
+  @override
+  String get pulseLoud => '太大聲';
+
+  @override
+  String get pulseSent => '已送出，謝謝';
+
+  @override
+  String pulseAlertReteach(int percent) {
+    return '$percent% 聽不懂：換個方式再講一次';
+  }
+
+  @override
+  String pulseAlertSlowDown(int percent) {
+    return '$percent% 覺得太快：放慢一點';
+  }
+
+  @override
+  String pulseAlertSpeedUp(int percent) {
+    return '$percent% 覺得太慢：可以加快';
+  }
+
+  @override
+  String pulseAlertLouder(int percent) {
+    return '$percent% 聽不清楚：大聲一點';
+  }
+
+  @override
+  String pulseAlertQuieter(int percent) {
+    return '$percent% 覺得太大聲：小聲一點';
+  }
+
+  @override
+  String get pulseAllFine => '大致跟得上，照原本的步調即可';
+
+  @override
+  String pulseTooFew(int n) {
+    return '只有 $n 人回答，人數太少不顯示比例';
+  }
+
+  @override
+  String pulseResultCount(int n) {
+    return '上一次脈衝 · $n 人回答';
+  }
+
+  @override
+  String pulseTrend(String values) {
+    return '聽不懂比例：$values';
+  }
+
+  @override
+  String get pulseHide => '收起';
+
+  @override
+  String get err_feedback_errPulseOver => '這次脈衝已經結束';
+
+  @override
+  String decisionThresholds(String version) {
+    return '閾值 $version';
+  }
+
+  @override
+  String get decisionAsk => '收答，看建議';
+
+  @override
+  String get decisionAskClosed => '看建議';
+
+  @override
+  String get decisionRecAdvance => '建議：公布答案，往下講';
+
+  @override
+  String get decisionRecDiscuss => '建議：讓大家討論後再投一次';
+
+  @override
+  String get decisionRecReteach => '建議：重講一次，再出驗證題';
+
+  @override
+  String get decisionRecNone => '作答太少，不給建議';
+
+  @override
+  String decisionWhyAdvance(int p) {
+    return '答對 $p%，超過 70%。';
+  }
+
+  @override
+  String decisionWhyDiscuss(int p) {
+    return '答對 $p%，在 35%–70% 之間，這時討論收穫最大。';
+  }
+
+  @override
+  String decisionWhyReteach(int p) {
+    return '答對只有 $p%，不到 35%，同學之間很難互相教會。';
+  }
+
+  @override
+  String decisionWhyFew(int answered, int joined) {
+    return '$joined 人中只有 $answered 人作答，先確認網路和參與情況。';
+  }
+
+  @override
+  String decisionClarify(String option) {
+    return '往下講之前，先澄清 $option。';
+  }
+
+  @override
+  String decisionNumbers(int answered, int joined, int p) {
+    return '已答 $answered／$joined 人 · 未答 $p%';
+  }
+
+  @override
+  String decisionDistractor(String option, int p) {
+    return '最多人錯選 $option（$p%）';
+  }
+
+  @override
+  String get decisionLowParticipation => '參與率偏低，謹慎判讀';
+
+  @override
+  String get decisionConfidenceHigh => '判讀信心：高';
+
+  @override
+  String get decisionConfidenceMedium => '判讀信心：中';
+
+  @override
+  String get decisionConfidenceLow => '低樣本信心';
+
+  @override
+  String decisionSureWrong(int n) {
+    return '$n 人很有把握卻答錯';
+  }
+
+  @override
+  String get decisionDiscuss => '討論 90 秒再投';
+
+  @override
+  String get decisionVerify => '重講完，出驗證題';
+
+  @override
+  String get decisionAdvance => '公布答案';
+
+  @override
+  String get decisionIgnore => '不照建議，直接結束';
+
+  @override
+  String get decisionNoVerify => '這題還沒綁定驗證題（在下方「連結變式題」設定）';
+
+  @override
+  String get decisionNoDiscuss => '題目已結束或已投過第二輪，不能再討論';
+
+  @override
+  String decisionDoneAccepted(String action) {
+    return '已照建議做：$action';
+  }
+
+  @override
+  String decisionDoneChanged(String action) {
+    return '你改選了：$action';
+  }
+
+  @override
+  String get decisionDoneIgnored => '已略過建議';
+
+  @override
+  String get decisionWhyNot => '為什麼沒照建議？（可以不填）';
+
+  @override
+  String get decisionReasonThreshold => '標準不適合這題';
+
+  @override
+  String get decisionReasonNoTime => '時間不夠';
+
+  @override
+  String get decisionReasonUnderstood => '學生已經懂了';
+
+  @override
+  String get decisionReasonExplain => '需要先講解';
+
+  @override
+  String get decisionReasonBadQuestion => '題目有問題';
+
+  @override
+  String get decisionReasonOther => '其他';
+
+  @override
+  String get decisionRepairPending => '這是驗證題，結束後顯示有沒有修好';
+
+  @override
+  String get decisionRepaired => '修好了';
+
+  @override
+  String get decisionNotRepaired => '還沒修好，要不要再教由你決定';
+
+  @override
+  String get decisionRepairFew => '作答人數不足，無法判定';
+
+  @override
+  String decisionRepairRate(int p) {
+    return '答對 $p%';
+  }
+
+  @override
+  String decisionRepairCluster(int p) {
+    return '仍有原本的迷思 $p%';
+  }
+
+  @override
+  String get decisionRepairNoCluster => '沒有可比對的迷思標籤，只看答對率';
+
+  @override
+  String get decisionProjectorConfirming => '老師確認中';
+
+  @override
+  String get decisionProjectorAnswering => '作答中';
+
+  @override
+  String get decisionStudentHeld => '作答已結束，老師確認中';
+
+  @override
+  String get decisionSuggested => '建議的驗證題';
+
+  @override
+  String get decisionSharedIdea => '有相同的迷思標籤';
+
+  @override
+  String get decisionSharedTag => '有相同的題目標籤';
+
+  @override
+  String get decisionSameFolder => '在同一個資料夾';
+
+  @override
+  String get err_live_errHeld => '老師已收答';
+
+  @override
+  String get err_learning_errNoCard => '沒有可以處理的建議卡';
+
+  @override
+  String get v_learning_validation_overrideReason => '原因不正確';
+
+  @override
   String get feedbackTitle => '課堂回饋';
 
   @override

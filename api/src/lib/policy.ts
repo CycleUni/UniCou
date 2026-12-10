@@ -229,6 +229,8 @@ export const POLICY = {
   PEER_DISCUSSION_SEC_DEFAULT: 120,
   PEER_DISCUSSION_SEC_MIN: 10,
   PEER_DISCUSSION_SEC_MAX: 900,
+  /** SDD §22.57.2: how many ready questions are looked through for verification suggestions. */
+  DECISION_SUGGEST_SCAN: 80,
   /** A question is listed as overconfident with this many confidence answers, this share of them sure and wrong. */
   CALIBRATION_MIN_ANSWERS: 10,
   CALIBRATION_OVERCONFIDENT_SHARE: 0.2,
@@ -350,6 +352,17 @@ export const POLICY = {
   /** 趨勢的時間粒度與保留的點數（2 小時）。 */
   LIVE_FEEDBACK_TREND_BUCKET_MS: 1 * MINUTE,
   LIVE_FEEDBACK_TREND_MAX: 120,
+  // Class pulse (SDD §22.57). The thresholds are starting values, not yet checked against real classes.
+  PULSE_DURATION_MS: 30_000,
+  PULSE_PUSH_THROTTLE_MS: 1_000,
+  /** Fewer answers than this: no breakdown, and none is kept. */
+  PULSE_MIN_RESPONDERS: 5,
+  PULSE_RESULTS_MAX: 20,
+  /** Share answering 聽不懂 from which the teacher is told to explain again. */
+  PULSE_LOST_AT: 0.3,
+  /** Share answering 太快 (or 太慢) from which the teacher is told to change pace. */
+  PULSE_PACE_AT: 0.4,
+  PULSE_VOLUME_AT: 0.3,
   /** 匿名提問牆（T-INT-05..03、S-INT-03..02，SDD §22.21）：每題字數上限、整面牆的題數上限、每位學生的題數上限、兩題之間的冷卻。 */
   LIVE_QA_MAX_CHARS: 200,
   LIVE_QA_MAX_QUESTIONS: 300,

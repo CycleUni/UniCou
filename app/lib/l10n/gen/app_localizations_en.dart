@@ -4744,6 +4744,287 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override
+  String get pulseButton => '30s pulse';
+
+  @override
+  String pulseCollecting(int n) {
+    return '$n answered';
+  }
+
+  @override
+  String get pulseEndNow => 'End now';
+
+  @override
+  String get pulseStudentTitle => 'Quick check from your teacher (anonymous)';
+
+  @override
+  String get pulseAxisUnderstanding => 'Following';
+
+  @override
+  String get pulseAxisPace => 'Pace';
+
+  @override
+  String get pulseAxisVolume => 'Volume';
+
+  @override
+  String get pulseClear => 'Got it';
+
+  @override
+  String get pulsePartly => 'Partly';
+
+  @override
+  String get pulseLost => 'Lost';
+
+  @override
+  String get pulseSlow => 'Too slow';
+
+  @override
+  String get pulseOk => 'Just right';
+
+  @override
+  String get pulseFast => 'Too fast';
+
+  @override
+  String get pulseQuiet => 'Too quiet';
+
+  @override
+  String get pulseLoud => 'Too loud';
+
+  @override
+  String get pulseSent => 'Sent, thank you';
+
+  @override
+  String pulseAlertReteach(int percent) {
+    return '$percent% are lost: explain it another way';
+  }
+
+  @override
+  String pulseAlertSlowDown(int percent) {
+    return '$percent% say too fast: slow down';
+  }
+
+  @override
+  String pulseAlertSpeedUp(int percent) {
+    return '$percent% say too slow: you can speed up';
+  }
+
+  @override
+  String pulseAlertLouder(int percent) {
+    return '$percent% can barely hear: speak up';
+  }
+
+  @override
+  String pulseAlertQuieter(int percent) {
+    return '$percent% say too loud: turn it down';
+  }
+
+  @override
+  String get pulseAllFine => 'The class is keeping up';
+
+  @override
+  String pulseTooFew(int n) {
+    return 'Only $n answered: too few to show shares';
+  }
+
+  @override
+  String pulseResultCount(int n) {
+    return 'Last pulse · $n answered';
+  }
+
+  @override
+  String pulseTrend(String values) {
+    return 'Lost: $values';
+  }
+
+  @override
+  String get pulseHide => 'Hide';
+
+  @override
+  String get err_feedback_errPulseOver => 'This pulse is over';
+
+  @override
+  String decisionThresholds(String version) {
+    return 'Thresholds $version';
+  }
+
+  @override
+  String get decisionAsk => 'Stop answers and advise';
+
+  @override
+  String get decisionAskClosed => 'Show advice';
+
+  @override
+  String get decisionRecAdvance => 'Show the answer and move on';
+
+  @override
+  String get decisionRecDiscuss => 'Let them discuss, then vote again';
+
+  @override
+  String get decisionRecReteach => 'Explain it again, then check';
+
+  @override
+  String get decisionRecNone => 'Too few answers to advise';
+
+  @override
+  String decisionWhyAdvance(int p) {
+    return '$p% got it, above 70%.';
+  }
+
+  @override
+  String decisionWhyDiscuss(int p) {
+    return '$p% got it: between 35% and 70%, discussion helps most.';
+  }
+
+  @override
+  String decisionWhyReteach(int p) {
+    return 'Only $p% got it, under 35%: they can hardly teach each other.';
+  }
+
+  @override
+  String decisionWhyFew(int answered, int joined) {
+    return 'Only $answered of $joined answered: check the network and who is taking part.';
+  }
+
+  @override
+  String decisionClarify(String option) {
+    return 'Before moving on, clear up $option.';
+  }
+
+  @override
+  String decisionNumbers(int answered, int joined, int p) {
+    return '$answered of $joined answered · $p% did not';
+  }
+
+  @override
+  String decisionDistractor(String option, int p) {
+    return 'Most picked wrong: $option ($p%)';
+  }
+
+  @override
+  String get decisionLowParticipation => 'Low participation: read with care';
+
+  @override
+  String get decisionConfidenceHigh => 'Confidence: high';
+
+  @override
+  String get decisionConfidenceMedium => 'Confidence: medium';
+
+  @override
+  String get decisionConfidenceLow => 'Low confidence: small sample';
+
+  @override
+  String decisionSureWrong(int n) {
+    return '$n were sure and wrong';
+  }
+
+  @override
+  String get decisionDiscuss => 'Discuss 90 s, vote again';
+
+  @override
+  String get decisionVerify => 'Explained: open the check question';
+
+  @override
+  String get decisionAdvance => 'Show the answer';
+
+  @override
+  String get decisionIgnore => 'Ignore and end the question';
+
+  @override
+  String get decisionNoVerify => 'No check question linked yet (link one below)';
+
+  @override
+  String get decisionNoDiscuss => 'The question has ended or already had its second vote';
+
+  @override
+  String decisionDoneAccepted(String action) {
+    return 'Followed the advice: $action';
+  }
+
+  @override
+  String decisionDoneChanged(String action) {
+    return 'You chose: $action';
+  }
+
+  @override
+  String get decisionDoneIgnored => 'Advice ignored';
+
+  @override
+  String get decisionWhyNot => 'Why not the advice? (optional)';
+
+  @override
+  String get decisionReasonThreshold => 'Wrong bar for this question';
+
+  @override
+  String get decisionReasonNoTime => 'No time';
+
+  @override
+  String get decisionReasonUnderstood => 'They already get it';
+
+  @override
+  String get decisionReasonExplain => 'Needs explaining first';
+
+  @override
+  String get decisionReasonBadQuestion => 'The question is flawed';
+
+  @override
+  String get decisionReasonOther => 'Other';
+
+  @override
+  String get decisionRepairPending => 'Check question: the result shows once it ends';
+
+  @override
+  String get decisionRepaired => 'Repaired';
+
+  @override
+  String get decisionNotRepaired => 'Not repaired yet: teach it again if you wish';
+
+  @override
+  String get decisionRepairFew => 'Too few answers to tell';
+
+  @override
+  String decisionRepairRate(int p) {
+    return '$p% right';
+  }
+
+  @override
+  String decisionRepairCluster(int p) {
+    return '$p% still hold the same idea';
+  }
+
+  @override
+  String get decisionRepairNoCluster => 'No matching misconception label: judged on the share right';
+
+  @override
+  String get decisionProjectorConfirming => 'Your teacher is checking';
+
+  @override
+  String get decisionProjectorAnswering => 'Answering';
+
+  @override
+  String get decisionStudentHeld => 'Answers are closed; your teacher is checking';
+
+  @override
+  String get decisionSuggested => 'Suggested check questions';
+
+  @override
+  String get decisionSharedIdea => 'Same misconception label';
+
+  @override
+  String get decisionSharedTag => 'Same question tag';
+
+  @override
+  String get decisionSameFolder => 'Same folder';
+
+  @override
+  String get err_live_errHeld => 'Answers are closed';
+
+  @override
+  String get err_learning_errNoCard => 'There is no card to act on';
+
+  @override
+  String get v_learning_validation_overrideReason => 'Unknown reason';
+
+  @override
   String get feedbackTitle => 'Class feedback';
 
   @override

@@ -51,6 +51,7 @@ import { collectsConfidence } from '../../services/learning/settings';
 import { withReason } from './units/explain';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { FeedbackStore, trendMinute, type FeedbackChoice, type FeedbackMine, type FeedbackStats } from './units/feedback';
+import { PulseStore, type PulseAnswer, type PulseMine, type PulseStats } from './units/pulse';
 import { publicQuestion, QaStore, type QaPatch, type QaQuestion, type QaView } from './units/qa';
 import { DRAW_EVENT, personalizeDraw, pickedOption, pickedOther, runDraw, type DrawInput, type DrawResult } from './units/draw';
 import {
@@ -236,6 +237,8 @@ export interface ActivityLiveState {
   confidence?: true;
   /** SDD §22.54.3 (present only when on): answers may carry a one-line reason. */
   reason?: true;
+  /** SDD §22.57.2 (present only when on): answering stopped for the teacher's decision. */
+  held?: true;
   two_round?: TwoRound;
 }
 
@@ -378,6 +381,7 @@ export interface SnapshotActivity {
   /** SDD §22.49: answers may carry a confidence level / the discussion started (round 2 opens at its end). */
   confidence?: true;
   reason?: true;
+  held?: true;
   two_round?: TwoRound;
   /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
   group?: { group_id: string; group_name: string } | null;
@@ -448,6 +452,8 @@ export interface Snapshot {
   activities: SnapshotActivity[];
   /** Class feedback (SDD §22.18): shares and trend for staff, the own choice for students. */
   feedback: FeedbackStats | FeedbackMine;
+  /** The 30-second pulse (SDD §22.57): totals of ended ones for staff; running / already answered for students. */
+  pulse: PulseStats | PulseMine;
   /** Anonymous Q&A wall (SDD §22.21): never the authors; students get their own `mine` / `voted` flags. */
   qa: QaView;
 }
@@ -519,7 +525,8 @@ function membersOf(c: ActivityConfig, who: Respondent, userId: string): string[]
 }
 
 /** SDD §22.49: the parts of the config every viewer needs; no question content, so nothing for SEB to withhold. */
-const learningState = (c: ActivityConfig): { confidence?: true; reason?: true; two_round?: TwoRound } => ({
+const learningState = (c: ActivityConfig): { confidence?: true; reason?: true; held?: true; two_round?: TwoRound } => ({
+  ...(c.held_at !== undefined ? { held: true as const } : {}),
   ...(c.confidence === true ? { confidence: true as const } : {}),
   ...(c.reason === true ? { reason: true as const } : {}),
   ...(c.two_round !== undefined ? { two_round: c.two_round } : {}),
@@ -533,6 +540,7 @@ export class CourseLive extends DurableObject<Env> {
   private readonly store: Store;
   private readonly peer: PeerStore;
   private readonly feedback: FeedbackStore;
+  private readonly pulse: PulseStore;
   private readonly qa: QaStore;
   private chain: Promise<unknown> = Promise.resolve();
 
@@ -545,6 +553,7 @@ export class CourseLive extends DurableObject<Env> {
     this.store.init();
     this.peer = new PeerStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage.sql); // SDD §22.18
+    this.pulse = new PulseStore(ctx.storage.sql); // SDD §22.57
     this.qa = new QaStore(ctx.storage.sql); // SDD §22.21
     ensureExamColumns(ctx.storage.sql); // M5-B06
     // Heartbeats never wake the object (SDD §10.8).
@@ -886,6 +895,11 @@ export class CourseLive extends DurableObject<Env> {
     // A make-up reopen leaves the class period's close reason (and every other class column) alone (SDD §22.32.3).
     const makeup = this.makeupUsers(u);
     this.ctx.storage.transactionSync(() => {
+      // SDD §22.57.2: a held question already noted it when answering stopped.
+      if (this.env.DECISION_CARD_ENABLED === '1' && u.kind === 'activity') {
+        const c = actCfg(u);
+        if (supportsLearning(c) && c.held_at === undefined) this.noteJoined(u);
+      }
       this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], makeup === null ? { close_reason: reason } : {}, t);
     });
@@ -1292,6 +1306,8 @@ export class CourseLive extends DurableObject<Env> {
     const who = respondentOf(c, input.actor.userId);
     const rk = who?.key ?? `u:${input.actor.userId}`;
     const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
+    // SDD §22.57.2: held for the teacher's decision (answers already on the way still arrive, as at a close).
+    if (c.held_at !== undefined && u.phase === 'open' && t > c.held_at + POLICY.LIVE_SUBMIT_GRACE_MS) return fail('live.errHeld');
     // SDD §22.49: nobody votes during the discussion; after it, everyone may vote once more (not once they saw the key).
     if (c.two_round !== undefined && u.phase === 'open' && t < c.two_round.discussion_ends_at) return fail('live.errDiscussing');
     const revoting = c.two_round !== undefined && !c.revealed && existing !== null && awaitsRevote(existing.answer_json);
@@ -1422,7 +1438,8 @@ export class CourseLive extends DurableObject<Env> {
     if (c.revealed) return fail('learning.errRevealed');
     const t = clockNow();
     if (u.ends_at !== null && t > u.ends_at) return fail('live.errTimeUp');
-    const next: ActivityConfig = { ...c, two_round: { discussion_ends_at: t + input.discussionSec * 1000 } };
+    const { held_at: _held, ...rest } = c; // choosing to discuss ends the hold
+    const next: ActivityConfig = { ...rest, two_round: { discussion_ends_at: t + input.discussionSec * 1000 } };
     this.ctx.storage.transactionSync(() => {
       this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), ends_at: null });
       for (const a of this.store.answers(u.unit_id, u.run_no))
@@ -1451,6 +1468,51 @@ export class CourseLive extends DurableObject<Env> {
     this.push('activity.updated', state, 'all');
     this.touchActivity(u.unit_id);
     return ok(state);
+  }
+
+  /**
+   * SDD §22.57.2: stops taking answers without ending the question (so the class can still discuss and vote again),
+   * and notes how many had joined. Its countdown is dropped. Calling it again changes nothing.
+   */
+  async holdForDecision(input: { courseId: string; activityId: string }): Promise<RpcResult<ActivityLiveState>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (!supportsLearning(c)) return fail('learning.errNotSupported');
+    if (c.held_at !== undefined) return ok(this.activityState(u));
+    if (c.revealed) return fail('learning.errRevealed');
+    const t = clockNow();
+    if (c.two_round !== undefined && t < c.two_round.discussion_ends_at) return fail('live.errDiscussing');
+    const config_json = JSON.stringify({ ...c, held_at: t });
+    this.ctx.storage.transactionSync(() => {
+      this.noteJoined(u);
+      this.store.patchUnit(u.unit_id, { config_json, ends_at: null });
+    });
+    const state = this.activityState({ ...u, config_json, ends_at: null });
+    this.push('activity.updated', state, 'all');
+    this.touchActivity(u.unit_id);
+    await this.scheduleAlarm();
+    return ok(state);
+  }
+
+  /** How many students joined this run: connected now or answered. Read once when answering stops, never per answer. */
+  private noteJoined(u: UnitRow): void {
+    const keys = new Set(this.store.answers(u.unit_id, u.run_no).map((a) => a.respondent_key));
+    for (const { att } of this.sockets())
+      if (!att.staff && (att.guestOf === undefined || att.guestOf === u.unit_id)) keys.add(`u:${att.uid}`);
+    this.store.setMeta(`joined:${u.unit_id}`, `${u.run_no}:${keys.size}`);
+  }
+
+  private joinedAtStop(activityId: string, runNo: number): number | null {
+    const [run, n] = (this.store.meta(`joined:${activityId}`) ?? '').split(':');
+    return Number(run) === runNo && n !== undefined ? Number(n) : null;
+  }
+
+  /** SDD §22.57.2: the count noted when answering stopped, also after the run has been flushed. */
+  readJoined(input: { courseId: string; activityId: string; runNo: number }): number | null {
+    this.bindCourse(input.courseId);
+    return this.joinedAtStop(input.activityId, input.runNo);
   }
 
   /** The current run's answers for the staff report (class totals are computed by the Worker). */
@@ -1916,6 +1978,7 @@ export class CourseLive extends DurableObject<Env> {
     }
     if (closed.length > 0) this.push('session.ended', { class_session_id: input.classSessionId }, 'all');
     this.closeFeedback(); // feedback belongs to the class (SDD §22.18)
+    this.clearPulse();
     this.clearQa(); // so does the Q&A wall (SDD §22.21)
     await this.evaluate();
     return ok({ closed });
@@ -2010,7 +2073,8 @@ export class CourseLive extends DurableObject<Env> {
       });
     const feedback = staff ? this.feedback.stats() : this.feedback.view(actor.userId, clockNow());
     const qa = this.qa.view(actor.userId, staff);
-    return ok({ server_now: clockNow(), attendance, activities, feedback, qa });
+    const pulse = staff ? this.pulse.stats() : this.pulse.view(actor.userId);
+    return ok({ server_now: clockNow(), attendance, activities, feedback, pulse, qa });
   }
 
   // ── state machine ────────────────────────────────────
@@ -2083,6 +2147,7 @@ export class CourseLive extends DurableObject<Env> {
       }
       this.pushDueStats(t);
       this.evaluateFeedback(t);
+      this.evaluatePulse(t);
       this.evaluateQa(t);
       await this.pushCodes(t);
       await this.processOutbox(t);
@@ -2472,6 +2537,11 @@ export class CourseLive extends DurableObject<Env> {
       if (fb.due_at !== null) candidates.push(fb.due_at);
       const expiry = this.feedback.nextExpiry();
       if (expiry !== null) candidates.push(expiry);
+    }
+    const pulse = this.pulse.running();
+    if (pulse !== null) {
+      candidates.push(pulse.ends_at + POLICY.LIVE_SUBMIT_GRACE_MS);
+      if (pulse.due_at !== null) candidates.push(pulse.due_at);
     }
     const qa = this.qa.state();
     if (qa !== null) {
@@ -3091,6 +3161,76 @@ export class CourseLive extends DurableObject<Env> {
     if (expired || (s.due_at !== null && s.due_at <= t)) this.pushFeedbackUpdate(t);
   }
 
+  // ── the 30-second pulse (SDD §22.57) ──
+  /** Starts one; while one runs, asking again returns it. Students get the question in one broadcast. */
+  async startPulse(input: { courseId: string }): Promise<RpcResult<PulseStats>> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    const t = clockNow();
+    this.evaluatePulse(t);
+    if (this.pulse.running() === null) {
+      const p = this.ctx.storage.transactionSync(() => this.pulse.start(t));
+      this.push('pulse.state', { round: p.round, ends_at: p.ends_at }, 'all');
+      await this.scheduleAlarm();
+    }
+    return ok(this.pulse.stats());
+  }
+
+  /** The class ended without a class session to close: the running pulse and the trend go. */
+  resetPulse(input: { courseId: string }): void {
+    this.bindCourse(input.courseId);
+    this.clearPulse();
+  }
+
+  async endPulse(input: { courseId: string }): Promise<RpcResult<PulseStats>> {
+    this.bindCourse(input.courseId);
+    this.finishPulse(clockNow());
+    await this.scheduleAlarm();
+    return ok(this.pulse.stats());
+  }
+
+  /**
+   * A student's one answer. Nothing that ties them to it is stored or sent (no event to their other devices either:
+   * the event buffer would record who answered, in order).
+   */
+  async sendPulse(input: { courseId: string; actor: Actor; answer: PulseAnswer }): Promise<RpcResult<PulseMine>> {
+    this.bindCourse(input.courseId);
+    if (isStaffRole(input.actor.courseRole)) return fail('common.errForbidden');
+    const t = clockNow();
+    const p = this.pulse.running();
+    if (p === null || t > p.ends_at + POLICY.LIVE_SUBMIT_GRACE_MS) return fail('feedback.errPulseOver');
+    const fresh = this.ctx.storage.transactionSync(() => this.pulse.answer(p, input.actor.userId, input.answer));
+    if (fresh && this.pulse.markDue(t + POLICY.PULSE_PUSH_THROTTLE_MS)) await this.scheduleAlarm();
+    return ok(this.pulse.view(input.actor.userId));
+  }
+
+  private finishPulse(t: number): void {
+    const p = this.pulse.running();
+    if (p === null) return;
+    this.ctx.storage.transactionSync(() => {
+      this.pulse.finish(t);
+    });
+    this.push('pulse.state', { round: p.round, ends_at: null }, 'all');
+    this.push('pulse.result', this.pulse.stats(), 'staff');
+  }
+
+  private clearPulse(): void {
+    const p = this.pulse.running();
+    this.pulse.clear();
+    if (p !== null) this.push('pulse.state', { round: p.round, ends_at: null }, 'all');
+  }
+
+  /** Alarm work: the end of the 30 seconds, and the throttled count of answers to staff. */
+  private evaluatePulse(t: number): void {
+    const p = this.pulse.running();
+    if (p === null) return;
+    if (t >= p.ends_at + POLICY.LIVE_SUBMIT_GRACE_MS) this.finishPulse(t);
+    else if (p.due_at !== null && p.due_at <= t) {
+      this.pulse.clearDue();
+      this.push('pulse.update', { round: p.round, responders: this.pulse.responders() }, 'staff');
+    }
+  }
+
   // ── anonymous Q&A wall (T-INT-05/06, S-INT-03/04; D-05, D-22; SDD §22.21) ──
   /** Teacher switch. Off stops new questions and votes but keeps the list; on carries an existing list on. */
   async setQa(input: { courseId: string; actor: Actor; open: boolean }): Promise<RpcResult<QaView>> {
@@ -3378,6 +3518,7 @@ export class CourseLive extends DurableObject<Env> {
       closed.push(u.unit_id);
     }
     this.closeFeedback();
+    this.clearPulse();
     this.clearQa();
     this.push(deleted ? 'course.deleted' : 'course.archived', { course_id: input.courseId }, 'all');
     await this.evaluate();

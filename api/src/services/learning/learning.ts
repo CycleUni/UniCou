@@ -15,22 +15,22 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { countedResponse } from '../roster/counted';
 import { confidenceSummary, currentVotes, roundSummary, transferSummary, verdictOf, type LearningItem, type LearningRow } from './analysis';
 
-const supported = (a: FullActivity) => supportsLearning({ kind: a.row.kind, answer_mode: a.row.answer_mode, items: itemsOf(a) });
+export const supported = (a: FullActivity) => supportsLearning({ kind: a.row.kind, answer_mode: a.row.answer_mode, items: itemsOf(a) });
 const itemsOf = (a: FullActivity) => a.items.map((i) => ({ type: i.type, require_image: i.require_image === 1 }));
 const learningItem = (a: FullActivity): LearningItem | null => {
   const i = a.items[0];
   return i === undefined ? null : { id: i.id, options: i.options.map((o) => ({ id: o.id, is_correct: o.is_correct === 1 })) };
 };
-const hasKey = (a: FullActivity) => a.items[0]?.options.some((o) => o.is_correct === 1) === true;
+export const hasKey = (a: FullActivity) => a.items[0]?.options.some((o) => o.is_correct === 1) === true;
 const notPlayed = (status: string) => status === 'draft' || status === 'ready' || status === 'scheduled';
 
-async function settingsRow(env: Env, id: string) {
+export async function settingsRow(env: Env, id: string) {
   const [row] = await createDb(env.UNICOU_DB).select().from(activityLearning).where(eq(activityLearning.activityId, id)).limit(1);
   return row ?? null;
 }
 
 /** The linked question, if it still exists in the same course. */
-async function transferOf(env: Env, a: FullActivity, id: string | null): Promise<FullActivity | null> {
+export async function transferOf(env: Env, a: FullActivity, id: string | null): Promise<FullActivity | null> {
   if (id === null) return null;
   const [found] = await createDb(env.UNICOU_DB)
     .select({ id: activities.id })
@@ -41,7 +41,7 @@ async function transferOf(env: Env, a: FullActivity, id: string | null): Promise
 }
 
 /** The current run's answers: from CourseLive while the question is up, from D1 once settled. */
-async function runAnswers(env: Env, a: FullActivity): Promise<{ rows: LearningRow[]; twoRound: TwoRound | null }> {
+export async function runAnswers(env: Env, a: FullActivity): Promise<{ rows: LearningRow[]; twoRound: TwoRound | null }> {
   const r = a.row;
   if (notPlayed(r.status)) return { rows: [], twoRound: null };
   if (readsLive(r)) {
