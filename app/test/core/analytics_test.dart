@@ -16,6 +16,8 @@ void main() {
     expect(redactPath('/courses/0190f0f0-0000-7000-8000-000000000001/live'), '/courses/:id/live');
     expect(redactPath('/join/AB12CD'), '/join/:code');
     expect(redactPath(''), '/');
+    expect(redactPath('/@wang.xiaoming'), '/@:username');
+    expect(redactPath('/%40wang?x=1'), '/@:username');
   });
 
   test('successful API calls map to GA4 events', () {

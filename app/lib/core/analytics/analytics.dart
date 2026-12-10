@@ -42,13 +42,16 @@ final analyticsProvider = Provider<Analytics>(
 final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 final _code = RegExp(r'^[A-Za-z0-9]{6}$');
 
-/// `/courses/0190…/live?x=1#token=abc` → `/courses/:id/live`. Join and public-play codes become `:code`.
+/// `/courses/0190…/live?x=1#token=abc` → `/courses/:id/live`. Join and public-play codes become `:code`,
+/// and a public profile (`/@name`) becomes `/@:username`.
 String redactPath(String location) {
   final path = Uri.tryParse(location)?.path ?? location.split(RegExp('[?#]')).first;
   final segments = path.split('/');
   for (var i = 0; i < segments.length; i++) {
     final s = segments[i];
-    if (_uuid.hasMatch(s)) {
+    if (s.startsWith('@') || s.startsWith('%40')) {
+      segments[i] = '@:username';
+    } else if (_uuid.hasMatch(s)) {
       segments[i] = ':id';
     } else if (i > 0 && (segments[i - 1] == 'join' || segments[i - 1] == 'play') && _code.hasMatch(s)) {
       segments[i] = ':code';
