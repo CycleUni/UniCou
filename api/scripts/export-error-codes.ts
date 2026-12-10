@@ -27,9 +27,12 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
+/** Codes UniAuth answers that UniCou renames before they reach a client (services/accounts/uniauth.ts). */
+const UNIAUTH_CODES = ['auth.errIdTokenInvalid', 'auth.errInvalidCode'];
+
 /** Every quoted `<domain>.err<Name>` literal in src/ must be registered. */
 function unregisteredCodes(): string[] {
-  const known = new Set(Object.keys(ERROR_CODES));
+  const known = new Set([...Object.keys(ERROR_CODES), ...UNIAUTH_CODES]);
   const found: string[] = [];
   for (const file of walk(join(root, 'src'))) {
     const text = readFileSync(file, 'utf8');
