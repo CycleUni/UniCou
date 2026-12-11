@@ -2558,7 +2558,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - 表（migration 0001）：`user_passkeys`（credential id、公鑰、counter、transports、名稱）；`webauthn_challenges`（單次使用，5 分鐘，讀取即刪除）；`session_second_factors`（family 通過的時間）。
 - `GET /me/passkeys`、`POST /me/passkeys/register/options|verify`（需最近登入，最多 10 把）、`DELETE /me/passkeys/{id}`（`ADMIN_PASSKEY_REQUIRED=1` 時管理員不能刪最後一把，`auth.errPasskeyLast`）。
 - `POST /me/second-factor/options|verify`：以自己的 passkey 回答挑戰，該工作階段 `SECOND_FACTOR_TTL`（12 小時）內視為通過。
-- `/admin/*` 掛 `requireSecondFactor()`：有 passkey 的管理員須在本工作階段通過（否則 403 `auth.errSecondFactorRequired`，後台會跳出 passkey 驗證並自動重試）；`ADMIN_PASSKEY_REQUIRED=1` 時，沒有 passkey 的管理員一律先註冊（403 `auth.errSecondFactorEnrolRequired`，後台導向帳號頁）。正式環境預設 `0`，管理員都註冊後再改為 `1`。
+- `/admin/*` 掛 `requireSecondFactor()`：有 passkey 的管理員須在本工作階段通過（否則 403 `auth.errSecondFactorRequired`，後台會跳出 passkey 驗證並自動重試）；`ADMIN_PASSKEY_REQUIRED=1` 時，沒有 passkey 的管理員一律先註冊（403 `auth.errSecondFactorEnrolRequired`，後台導向帳號頁）。正式環境預設 `0`，管理員都註冊後再改為 `1`。**`AUTH_BACKEND=uniauth` 且 `UA_STANDING=mirror` 時這一道不檢查**（管理員權力來自 UniAuth 的員工角色，UniAuth 在 production 強制員工使用 passkey），見 [06-standing-mirror.md](06-standing-mirror.md) §5。
 - Relying party 取頁面來源（允許的 Origin 標頭，否則請求本身的 origin）。
 
 ### 22.17 排程點名改為選用（自動開放預設關閉）

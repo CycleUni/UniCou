@@ -78,6 +78,8 @@
 
 ### 4.1 角色
 
+> `AUTH_BACKEND=uniauth` 且 `UA_STANDING=mirror` 時，管理員／校方管理員身分來自 UniAuth 的員工角色（`unicou_admin`、`unicou_school_admin`），本地 `role`／`admin_scope` 不再授權，後台改這兩者回 409 `admin.errStaffAtUniauth`；見 [06-standing-mirror.md](06-standing-mirror.md) §5。
+
 - `users.role` 維持四值；新增欄位 `users.admin_scope`（`platform`｜`school`，預設 `platform`，migration 0001），只在 `role='admin'` 時有意義。
 - 為什麼不是新的 `role` 值：改 CHECK 要重建 `users` 表，`DROP TABLE users` 的隱含 DELETE 會觸發子表的 `ON DELETE CASCADE`，有資料遺失風險。欄位新增則零風險，既有 admin 自動是 platform。
 - `/me` 回傳新增 `admin_scope`；前端以 `role==='admin'` 且 `admin_scope` 決定導覽。

@@ -86,7 +86,7 @@
 | 節次表 `periods_json`、學校的 roster 來源與同步紀錄、`courses.school_id`／`external_key`、`course_members.student_no`、`default_student_no`、學校後台權限 | UniCou | 留在 UniCou（00-concept §5.2「留在產品」）|
 | 學生證驗證是否開放 | UniCou（產品政策，UA-06 §1）| `schools.allows_student_id_verification INTEGER NOT NULL DEFAULT 0` |
 
-`users.school_id` 的寫入權移交：`AUTH_BACKEND=uniauth` 時，使用者的選擇一律先呼叫 `declareSchool`，成功後才寫鏡像（§6 的流程）；SSO 首次登入帶學校的路徑（`applySchoolProfile`）改為由 UniAuth 處理，UniCou 只讀鏡像。**校方管理員由 admin 指派的 `school_id` 仍是 UniCou 本地權限**（它代表授權，不是身分宣告），不寫回 UniAuth；兩者不一致時以 admin 指派為 school_admin 範圍、以 UniAuth 宣告為節次表（見待決 Q3 的一致性處理）。
+`users.school_id` 的寫入權移交：`AUTH_BACKEND=uniauth` 時，使用者的選擇一律先呼叫 `declareSchool`，成功後才寫鏡像（§6 的流程）；SSO 首次登入帶學校的路徑（`applySchoolProfile`）改為由 UniAuth 處理，UniCou 只讀鏡像。**校方管理員由 admin 指派的 `school_id` 仍是 UniCou 本地權限**（註：`UA_STANDING=mirror` 時校方管理員改由 UniAuth 的 `unicou_school_admin` 授權，見 [06-standing-mirror.md](06-standing-mirror.md) §5，這一句屆時要改）（它代表授權，不是身分宣告），不寫回 UniAuth；兩者不一致時以 admin 指派為 school_admin 範圍、以 UniAuth 宣告為節次表（見待決 Q3 的一致性處理）。
 
 ### 5.1 資料表變更（spec）
 
