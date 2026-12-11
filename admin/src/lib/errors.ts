@@ -23,6 +23,7 @@ const MESSAGES: Record<string, Msg> = {
   'auth.errAccountDisabled': '此帳號已停用或停權。',
   'auth.errAccountRestricted': '這個帳號目前受到限制，暫時無法使用。',
   'auth.errStaffPasskeyRequired': '管理員帳號必須保留至少一把通行密鑰，無法移除或關閉。',
+  'auth.errUniauthSignInFailed': 'CycleUni 帳號登入沒有完成，請再試一次。',
   'admin.errStaffAtUniauth': '管理員角色由 CycleUni 帳號管理，請到 CycleUni 帳號後台調整。',
   'auth.errTermsRequired': '請先在 App 中同意最新的服務條款與隱私權政策。',
   'auth.errTermsOutdated': '條款已更新，請在 App 中重新同意。',

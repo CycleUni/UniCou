@@ -79,6 +79,8 @@ export const EN = {
   密碼: 'Password',
   或: 'or',
   '此帳號沒有後台權限。': 'This account has no access to the admin console.',
+  'CycleUni 帳號登入沒有完成，請再試一次。': 'Signing in with your CycleUni account did not complete. Please try again.',
+  '用 CycleUni 帳號登入（通行密鑰）': 'Sign in with CycleUni account (passkey)',
   '為了安全，請重新輸入密碼以繼續。': 'For your security, enter your password again to continue.',
   '無法載入 Google 登入，請改用 Email 與密碼。': 'Google sign-in could not load. Use email and password instead.',
   'Google 登入失敗。': 'Google sign-in failed.',

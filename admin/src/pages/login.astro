@@ -23,11 +23,16 @@ import Layout from '../layouts/Layout.astro';
     <div class="or"><span>或</span></div>
     <div id="google-btn" class="google-btn" aria-busy="false"></div>
   </div>
+  <div id="hosted-box" class="google-box" hidden>
+    <div class="or"><span>或</span></div>
+    <a id="hosted" class="btn block" href="#">用 CycleUni 帳號登入（通行密鑰）</a>
+  </div>
   <div id="language" class="login-language"></div>
 </Layout>
 
 <script>
   import { api, ApiError, BASE, API_BASE, forgetAll, remember, type Me } from '../lib/api';
+  import { messageFor } from '../lib/errors';
   import { lang, t } from '../lib/i18n';
   import { languagePicker } from '../lib/shell';
   import { $, showErrorBanner } from '../lib/ui';
@@ -39,6 +44,25 @@ import Layout from '../layouts/Layout.astro';
   const show = (t: string, err?: unknown) => showErrorBanner(msg, t, err);
   if (params.get('denied')) show(t('此帳號沒有後台權限。'));
   if (params.get('reauth')) show(t('為了安全，請重新輸入密碼以繼續。'));
+  // A sign-in on UniAuth's hosted page that did not complete comes back as ?sso_error=<code>: only these codes are shown (a
+  // link cannot make this page say anything else); the details of a restriction are not in the URL.
+  const SSO_ERRORS = new Set([
+    'auth.errAccountRestricted',
+    'auth.errAccountDisabled',
+    'auth.errSecondFactorRequired',
+    'auth.errStaffPasskeyRequired',
+    'auth.errUniauthSignInFailed',
+  ]);
+  const ssoError = params.get('sso_error');
+  if (ssoError) show(messageFor(SSO_ERRORS.has(ssoError) ? ssoError : 'auth.errUniauthSignInFailed'));
+
+  /** The admin way in with UniAuth's passkey step (`require=passkey`); the API only lands back on a path of this site. */
+  function offerHosted() {
+    const next = params.get('next');
+    const land = next && next.startsWith(`${BASE}/`) ? next : `${BASE}/`;
+    $<HTMLAnchorElement>('#hosted').href = `${API_BASE}/auth/uniauth/start?require=passkey&next=${encodeURIComponent(land)}`;
+    $('#hosted-box').hidden = false;
+  }
 
   declare global {
     interface Window {
@@ -131,7 +155,8 @@ import Layout from '../layouts/Layout.astro';
   }
 
   async function loadTurnstile() {
-    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { turnstile_site_key: string; google_client_id?: string };
+    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { turnstile_site_key: string; google_client_id?: string; uniauth_hosted?: boolean };
+    if (cfg.uniauth_hosted) offerHosted();
     void loadGoogle(cfg.google_client_id ?? '');
     await new Promise<void>((ok, fail) => {
       const s = document.createElement('script');
