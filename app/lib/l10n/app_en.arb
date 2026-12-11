@@ -25,6 +25,7 @@
   "err_auth_errAccountDisabled": "This account is disabled. Please contact an administrator.",
   "err_auth_errAccountRestricted": "This account is currently restricted and can't be used for now",
   "err_auth_errStaffPasskeyRequired": "Staff accounts must keep at least one passkey, so it can't be removed or turned off",
+  "err_auth_errUniauthSignInFailed": "Signing in with your CycleUni account did not complete, please try again",
   "err_auth_errClientMismatch": "Sign-in method mismatch. Please reload the page and try again.",
   "err_auth_errDuplicateRefreshCookie": "Your sign-in state is invalid. Please sign in again.",
   "err_auth_errInvalidCredentials": "Incorrect email or password",

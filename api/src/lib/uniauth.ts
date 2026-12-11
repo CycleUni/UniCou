@@ -76,8 +76,13 @@ export interface UniAuthSessionCheck {
   user?: UniAuthUser;
 }
 
+/** UniAuth's hosted sign-in page (authorization code + PKCE); `env.UNIAUTH_AUTHORIZE_URL` overrides it (staging). */
+export const UNIAUTH_AUTHORIZE_URL = 'https://cycleuni.com/account/authorize';
+
 export interface UniAuthExchange {
   user: UniAuthUser;
+  /** What `exchangeCode` adds: the nonce sent to /authorize and how the person authenticated (`amr` includes 'passkey' for a passkey). */
+  ctx?: { nonce?: string; amr?: string[]; authTime?: number; [key: string]: unknown };
   /** Documents the person still has to accept for this product (empty: all accepted at their current versions). */
   consentsRequired?: string[];
   /** The person's standing right after the sign-in: mirrored, so the first request needs no UniAuth call. */

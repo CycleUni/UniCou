@@ -30,6 +30,8 @@ export const ERROR_CODES = {
   'auth.errAccountRestricted': 403,
   /** UniAuth: a staff account must keep a passkey (cannot remove the last one or switch passkey_required off). */
   'auth.errStaffPasskeyRequired': 409,
+  /** Sign-in on UniAuth's hosted page did not complete (expired or foreign state, refused code, cancelled); nothing more is said. Only ever seen as `?sso_error=`. */
+  'auth.errUniauthSignInFailed': 401,
   /** The current POLICY.TERMS_VERSION has not been accepted: only GET /me, POST /me/terms, DELETE /me and sign-out work. */
   'auth.errTermsRequired': 403,
   /** POST /me/terms named a version that is not the current one (the documents changed while they were open). */

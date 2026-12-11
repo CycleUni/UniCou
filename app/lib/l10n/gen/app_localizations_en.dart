@@ -85,6 +85,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errStaffPasskeyRequired => 'Staff accounts must keep at least one passkey, so it can\'t be removed or turned off';
 
   @override
+  String get err_auth_errUniauthSignInFailed => 'Signing in with your CycleUni account did not complete, please try again';
+
+  @override
   String get err_auth_errClientMismatch => 'Sign-in method mismatch. Please reload the page and try again.';
 
   @override

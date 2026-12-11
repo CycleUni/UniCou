@@ -120,6 +120,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/auth/sso/callback', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/sso/exchange', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/:schoolId/start', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/auth/uniauth/start', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/auth/uniauth/callback', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
   { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
   { method: 'POST', path: '/api/v1/auth/reauth', expect: authed, body: () => ({ provider: 'sso', password: PW }) },

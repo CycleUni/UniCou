@@ -28,6 +28,7 @@
   "err_auth_errAccountDisabled": "帳號已停用，請聯絡管理員",
   "err_auth_errAccountRestricted": "這個帳號目前受到限制，暫時無法使用",
   "err_auth_errStaffPasskeyRequired": "管理員帳號必須保留至少一把通行金鑰，無法移除或關閉",
+  "err_auth_errUniauthSignInFailed": "CycleUni 帳號登入沒有完成，請再試一次",
   "err_auth_errClientMismatch": "登入方式不符，請重新整理頁面後再試",
   "err_auth_errDuplicateRefreshCookie": "登入狀態異常，請重新登入",
   "err_auth_errInvalidCredentials": "帳號或密碼錯誤",

@@ -85,6 +85,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errStaffPasskeyRequired => '管理員帳號必須保留至少一把通行金鑰，無法移除或關閉';
 
   @override
+  String get err_auth_errUniauthSignInFailed => 'CycleUni 帳號登入沒有完成，請再試一次';
+
+  @override
   String get err_auth_errClientMismatch => '登入方式不符，請重新整理頁面後再試';
 
   @override

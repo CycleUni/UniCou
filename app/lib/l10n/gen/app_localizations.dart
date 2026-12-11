@@ -239,6 +239,12 @@ abstract class AppLocalizations {
   /// **'管理員帳號必須保留至少一把通行金鑰，無法移除或關閉'**
   String get err_auth_errStaffPasskeyRequired;
 
+  /// No description provided for @err_auth_errUniauthSignInFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'CycleUni 帳號登入沒有完成，請再試一次'**
+  String get err_auth_errUniauthSignInFailed;
+
   /// No description provided for @err_auth_errClientMismatch.
   ///
   /// In zh, this message translates to:

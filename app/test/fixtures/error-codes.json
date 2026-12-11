@@ -262,6 +262,10 @@
       "status": 400
     },
     {
+      "code": "auth.errUniauthSignInFailed",
+      "status": 401
+    },
+    {
       "code": "common.errConflict",
       "status": 409
     },

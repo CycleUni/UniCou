@@ -84,3 +84,16 @@ export const updateMeBody = z
       b.notify_prefs !== undefined,
     { message: 'common.validation.nothingToUpdate' },
   );
+
+/** GET /auth/uniauth/start. `next` is judged by safeNext (anything not a site path becomes "/"), so it is not narrowed here: a browser navigation gets a redirect, not a JSON error. */
+export const uniauthStartQuery = z.object({
+  next: z.string().max(4096).optional(),
+  require: z.string().max(32).optional(),
+});
+
+/** GET /auth/uniauth/callback: what UniAuth's redirect carries (length limits only; the values are checked against the cookie). */
+export const uniauthCallbackQuery = z.object({
+  state: z.string().max(4096).optional(),
+  code: z.string().max(4096).optional(),
+  error: z.string().max(4096).optional(),
+});

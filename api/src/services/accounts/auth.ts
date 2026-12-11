@@ -596,7 +596,7 @@ export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Pr
 }
 
 // ── through UniAuth (AUTH_BACKEND=uniauth, see uniauth.ts) ──
-async function startUniauthSession(
+export async function startUniauthSession(
   env: Env,
   user: UserRow,
   method: string,

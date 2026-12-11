@@ -62,6 +62,8 @@ export interface Env {
    * sampled for differences (UniAuth docs/11 §11). Without uniauth it does nothing.
    */
   UA_STANDING?: string;
+  /** UniAuth's hosted sign-in page (https, or http on localhost in development/test). Default: lib/uniauth.ts UNIAUTH_AUTHORIZE_URL. */
+  UNIAUTH_AUTHORIZE_URL?: string;
   TURNSTILE_SITE_KEY: string;
   FCM_PROJECT_ID: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */

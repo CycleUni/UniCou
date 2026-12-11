@@ -51,6 +51,8 @@ export function configDocument(env: Env) {
     /** Always false: e-mail is not sent, so there is no e-mail/password self-registration; accounts come from Google /
      *  Apple (and later school SSO). Kept because clients default a missing flag to true. */
     signup_enabled: false,
+    /** AUTH_BACKEND=uniauth: GET /auth/uniauth/start works (the admin console shows "sign in with CycleUni account (passkey)"). */
+    uniauth_hosted: env.AUTH_BACKEND === 'uniauth',
     min_app_version: env.MIN_APP_VERSION,
     web_auth_mode: env.WEB_AUTH_MODE,
     /** Privacy Policy / Terms of Service: public URLs ("" = not linked) and the version users must accept. */
