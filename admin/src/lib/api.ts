@@ -18,7 +18,18 @@ function describe(code: string, extra: Record<string, unknown>): string {
       return `${messageFor(first)}${n}`;
     }
   }
+  if (code === 'auth.errAccountRestricted') return [messageFor(code), ...restrictionLines(extra)].join(' ');
   return messageFor(code);
+}
+
+/** What UniAuth lets a restricted person know: its public note, when it ends, where to appeal (all optional). */
+function restrictionLines(extra: Record<string, unknown>): string[] {
+  const { public_note: note, expires_at: until, appeal_url: appeal } = extra;
+  return [
+    typeof note === 'string' && note !== '' ? t('說明：{note}', { note }) : '',
+    typeof until === 'number' ? t('限制期限：{date}', { date: new Date(until).toLocaleString() }) : '',
+    typeof appeal === 'string' && appeal !== '' ? t('如要申訴，請聯絡：{contact}', { contact: appeal }) : '',
+  ].filter((l) => l !== '');
 }
 
 export class ApiError extends Error {

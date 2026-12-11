@@ -14,6 +14,7 @@
   "err_admin_errSchoolInUse": "此學校仍有成員，無法刪除",
   "err_admin_errSchoolNameTaken": "已有同名的學校",
   "err_admin_errSelfModify": "無法修改自己的帳號權限",
+  "err_admin_errStaffAtUniauth": "管理員角色由 CycleUni 帳號管理，請到 CycleUni 帳號後台調整",
   "err_attendance_errAnotherOpen": "已有進行中的點名，請先結束再開新的",
   "err_attendance_errClosed": "點名已結束",
   "err_attendance_errCodeInvalid": "點名碼錯誤或已過期",
@@ -25,6 +26,8 @@
   "err_attendance_errRadiusRange": "範圍半徑需介於 50 到 500 公尺",
   "err_attendance_errSettling": "點名正在結算，請稍候再試",
   "err_auth_errAccountDisabled": "帳號已停用，請聯絡管理員",
+  "err_auth_errAccountRestricted": "這個帳號目前受到限制，暫時無法使用",
+  "err_auth_errStaffPasskeyRequired": "管理員帳號必須保留至少一把通行金鑰，無法移除或關閉",
   "err_auth_errClientMismatch": "登入方式不符，請重新整理頁面後再試",
   "err_auth_errDuplicateRefreshCookie": "登入狀態異常，請重新登入",
   "err_auth_errInvalidCredentials": "帳號或密碼錯誤",
@@ -2805,5 +2808,29 @@
   "v_discuss_validation_titleTooLong": "標題最多 100 個字",
   "v_discuss_validation_bodyTooLong": "說明最多 5000 個字",
   "v_discuss_validation_replyRequired": "請輸入內容",
-  "v_discuss_validation_replyTooLong": "最多 2000 個字"
+  "v_discuss_validation_replyTooLong": "最多 2000 個字",
+  "restrictedNoteLabel": "說明：{note}",
+  "restrictedUntil": "限制期限：{date}",
+  "restrictedAppeal": "如要申訴，請聯絡：{contact}",
+  "@restrictedNoteLabel": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "@restrictedUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@restrictedAppeal": {
+    "placeholders": {
+      "contact": {
+        "type": "String"
+      }
+    }
+  }
 }

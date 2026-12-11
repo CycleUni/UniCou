@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
@@ -9,6 +10,20 @@ import '../../l10n/gen/app_localizations.dart';
 /// Form-level error (SDD §16.10): the translated code, the request id, and a live countdown on 429.
 /// Field errors of `common.errValidation` are shown next to their fields instead; only `_` (whole-body)
 /// problems appear here.
+/// What UniAuth lets a restricted person know (`auth.errAccountRestricted`): its public note, when it ends, where to appeal.
+/// All three are optional in the error object; the note and the contact are the platform's own text, shown as they come.
+List<String> _restrictionLines(AppLocalizations l10n, Object? e) {
+  if (e is! AppError || e.code != 'auth.errAccountRestricted') return const [];
+  final note = e.extra['public_note'];
+  final until = e.extra['expires_at'];
+  final appeal = e.extra['appeal_url'];
+  return [
+    if (note is String && note.isNotEmpty) l10n.restrictedNoteLabel(note),
+    if (until is int) l10n.restrictedUntil(DateFormat.yMMMd(l10n.localeName).add_Hm().format(DateTime.fromMillisecondsSinceEpoch(until))),
+    if (appeal is String && appeal.isNotEmpty) l10n.restrictedAppeal(appeal),
+  ];
+}
+
 class ErrorBanner extends StatefulWidget {
   const ErrorBanner({super.key, required this.error});
 
@@ -78,6 +93,7 @@ class _ErrorBannerState extends State<ErrorBanner> {
           children: [
             Text(message, style: TextStyle(color: scheme.onErrorContainer)),
             if (_left > 0) Text(l10n.retryInSeconds(_left), style: TextStyle(color: scheme.onErrorContainer)),
+            for (final line in _restrictionLines(l10n, e)) Text(line, style: TextStyle(color: scheme.onErrorContainer)),
           ],
         ),
       ),

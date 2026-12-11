@@ -43,6 +43,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_admin_errSelfModify => '無法修改自己的帳號權限';
 
   @override
+  String get err_admin_errStaffAtUniauth => '管理員角色由 CycleUni 帳號管理，請到 CycleUni 帳號後台調整';
+
+  @override
   String get err_attendance_errAnotherOpen => '已有進行中的點名，請先結束再開新的';
 
   @override
@@ -74,6 +77,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errAccountDisabled => '帳號已停用，請聯絡管理員';
+
+  @override
+  String get err_auth_errAccountRestricted => '這個帳號目前受到限制，暫時無法使用';
+
+  @override
+  String get err_auth_errStaffPasskeyRequired => '管理員帳號必須保留至少一把通行金鑰，無法移除或關閉';
 
   @override
   String get err_auth_errClientMismatch => '登入方式不符，請重新整理頁面後再試';
@@ -4994,6 +5003,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => '最多 2000 個字';
+
+  @override
+  String restrictedNoteLabel(String note) {
+    return '說明：$note';
+  }
+
+  @override
+  String restrictedUntil(String date) {
+    return '限制期限：$date';
+  }
+
+  @override
+  String restrictedAppeal(String contact) {
+    return '如要申訴，請聯絡：$contact';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -76,17 +76,14 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -158,6 +155,12 @@ abstract class AppLocalizations {
   /// **'無法修改自己的帳號權限'**
   String get err_admin_errSelfModify;
 
+  /// No description provided for @err_admin_errStaffAtUniauth.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理員角色由 CycleUni 帳號管理，請到 CycleUni 帳號後台調整'**
+  String get err_admin_errStaffAtUniauth;
+
   /// No description provided for @err_attendance_errAnotherOpen.
   ///
   /// In zh, this message translates to:
@@ -223,6 +226,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'帳號已停用，請聯絡管理員'**
   String get err_auth_errAccountDisabled;
+
+  /// No description provided for @err_auth_errAccountRestricted.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個帳號目前受到限制，暫時無法使用'**
+  String get err_auth_errAccountRestricted;
+
+  /// No description provided for @err_auth_errStaffPasskeyRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理員帳號必須保留至少一把通行金鑰，無法移除或關閉'**
+  String get err_auth_errStaffPasskeyRequired;
 
   /// No description provided for @err_auth_errClientMismatch.
   ///
@@ -9319,6 +9334,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最多 2000 個字'**
   String get v_discuss_validation_replyTooLong;
+
+  /// No description provided for @restrictedNoteLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明：{note}'**
+  String restrictedNoteLabel(String note);
+
+  /// No description provided for @restrictedUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'限制期限：{date}'**
+  String restrictedUntil(String date);
+
+  /// No description provided for @restrictedAppeal.
+  ///
+  /// In zh, this message translates to:
+  /// **'如要申訴，請聯絡：{contact}'**
+  String restrictedAppeal(String contact);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

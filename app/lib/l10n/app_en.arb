@@ -11,6 +11,7 @@
   "err_admin_errSchoolInUse": "This school still has members and cannot be deleted",
   "err_admin_errSchoolNameTaken": "A school with this name already exists",
   "err_admin_errSelfModify": "You can't change your own account permissions",
+  "err_admin_errStaffAtUniauth": "Admin roles are managed in the CycleUni account admin. Change them there.",
   "err_attendance_errAnotherOpen": "Another attendance check is already open. Close it before starting a new one.",
   "err_attendance_errClosed": "Attendance is closed",
   "err_attendance_errCodeInvalid": "The attendance code is wrong or has expired",
@@ -22,6 +23,8 @@
   "err_attendance_errRadiusRange": "The radius must be between 50 and 500 meters",
   "err_attendance_errSettling": "Attendance is being finalized. Please try again shortly.",
   "err_auth_errAccountDisabled": "This account is disabled. Please contact an administrator.",
+  "err_auth_errAccountRestricted": "This account is currently restricted and can't be used for now",
+  "err_auth_errStaffPasskeyRequired": "Staff accounts must keep at least one passkey, so it can't be removed or turned off",
   "err_auth_errClientMismatch": "Sign-in method mismatch. Please reload the page and try again.",
   "err_auth_errDuplicateRefreshCookie": "Your sign-in state is invalid. Please sign in again.",
   "err_auth_errInvalidCredentials": "Incorrect email or password",
@@ -1556,5 +1559,8 @@
   "v_discuss_validation_titleTooLong": "Titles are at most 100 characters",
   "v_discuss_validation_bodyTooLong": "Descriptions are at most 5000 characters",
   "v_discuss_validation_replyRequired": "Enter some text",
-  "v_discuss_validation_replyTooLong": "At most 2000 characters"
+  "v_discuss_validation_replyTooLong": "At most 2000 characters",
+  "restrictedNoteLabel": "Note: {note}",
+  "restrictedUntil": "Restricted until: {date}",
+  "restrictedAppeal": "To appeal, contact: {contact}"
 }

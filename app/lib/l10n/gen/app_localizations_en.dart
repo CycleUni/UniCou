@@ -43,6 +43,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_admin_errSelfModify => 'You can\'t change your own account permissions';
 
   @override
+  String get err_admin_errStaffAtUniauth => 'Admin roles are managed in the CycleUni account admin. Change them there.';
+
+  @override
   String get err_attendance_errAnotherOpen => 'Another attendance check is already open. Close it before starting a new one.';
 
   @override
@@ -74,6 +77,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errAccountDisabled => 'This account is disabled. Please contact an administrator.';
+
+  @override
+  String get err_auth_errAccountRestricted => 'This account is currently restricted and can\'t be used for now';
+
+  @override
+  String get err_auth_errStaffPasskeyRequired => 'Staff accounts must keep at least one passkey, so it can\'t be removed or turned off';
 
   @override
   String get err_auth_errClientMismatch => 'Sign-in method mismatch. Please reload the page and try again.';
@@ -5029,4 +5038,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => 'At most 2000 characters';
+
+  @override
+  String restrictedNoteLabel(String note) {
+    return 'Note: $note';
+  }
+
+  @override
+  String restrictedUntil(String date) {
+    return 'Restricted until: $date';
+  }
+
+  @override
+  String restrictedAppeal(String contact) {
+    return 'To appeal, contact: $contact';
+  }
 }
