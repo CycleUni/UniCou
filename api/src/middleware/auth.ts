@@ -4,6 +4,8 @@
  *  - otherwise `__Host-uc_at` cookie; neither → anonymous.
  *  - Every authenticated request re-reads role / is_active / is_banned / token_version from D1, so bans,
  *    demotions and "log out everywhere" take effect immediately. D1 failure → 503 (never a spurious 401).
+ *  - AUTH_BACKEND=uniauth + UA_STANDING=mirror: also UniAuth's standing mirror (standing.ts): platform restrictions deny with the
+ *    local ones, admin power = UniAuth staff roles, and no UniAuth RPC on the request path in the steady state.
  *  - Until the current POLICY.TERMS_VERSION is accepted (migration 0001), 403 auth.errTermsRequired except on
  *    routes that pass `pendingTerms` (GET /me, POST /me/terms, DELETE /me, sign-out, re-auth).
  */
@@ -14,6 +16,7 @@ import { JwtError, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
 import { COOKIE_ACCESS, cookieValues } from '../lib/session';
 import { nowSeconds } from '../lib/time';
+import { standingGate } from '../services/accounts/standing';
 import { type AdminScope, loadAuthUser, type GlobalRole } from '../services/accounts/users';
 import { recordActivity } from '../services/admin/activity';
 
@@ -77,10 +80,13 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     if (e instanceof JwtError) throw new AppError('common.errUnauthorized');
     throw e;
   }
-  const user = await loadAuthUser(c.env, claims.sub);
-  if (user === null) throw new AppError('common.errUnauthorized');
-  if (user.tokenVersion !== claims.tv) throw new AppError('auth.errSessionRevoked');
-  if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
+  const loaded = await loadAuthUser(c.env, claims.sub);
+  if (loaded === null) throw new AppError('common.errUnauthorized');
+  if (loaded.tokenVersion !== claims.tv) throw new AppError('auth.errSessionRevoked');
+  if (loaded.isBanned || !loaded.isActive) throw new AppError('auth.errAccountDisabled');
+  // UniAuth's standing (AUTH_BACKEND=uniauth, UA_STANDING=mirror): a platform restriction holds with the local ones, and admin power
+  // comes from UniAuth's staff roles. Reads the mirror loadAuthUser fetched: no UniAuth call unless it is missing or 30 minutes old.
+  const user = await standingGate(c.env, loaded, opts);
   if (!user.termsAccepted && opts.pendingTerms !== true) throw new AppError('auth.errTermsRequired');
   const ctx: AuthContext = {
     userId: user.id,

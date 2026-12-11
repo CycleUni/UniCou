@@ -12,11 +12,13 @@ import { createDb, userConsents, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import type { UniAuthResult, UniAuthUser } from '../../lib/uniauth';
+import type { UniAuthResult, UniAuthStanding, UniAuthUser } from '../../lib/uniauth';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { isUniqueViolation } from '../roster/members';
 import { mergeData } from './linking';
+import { applyStanding } from './standing';
+import { revokeAllForUser } from './sessions';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
 
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
@@ -40,16 +42,41 @@ export function unwrapAuth<T>(r: UniAuthResult<T>): T {
   if (r.ok) return r.data;
   const code = r.code in ERROR_CODES ? (r.code as ErrorCode) : (RENAMED[r.code] ?? 'common.errUnavailable');
   // UniAuth names the rebind offer in camelCase; UniCou's clients know snake_case.
-  const { rebindToken, ...rest } = r.extra ?? {};
-  const extra = rebindToken === undefined ? rest : { ...rest, rebind_token: rebindToken };
+  const { rebindToken, reasonCode, publicNote, expiresAt, appealUrl, ...rest } = r.extra ?? {};
+  const extra: Record<string, unknown> = rebindToken === undefined ? rest : { ...rest, rebind_token: rebindToken };
+  // The restriction details (auth.errAccountRestricted) in the snake_case the app and the console read.
+  if (reasonCode !== undefined) {
+    Object.assign(extra, {
+      reason_code: reasonCode,
+      public_note: publicNote ?? null,
+      expires_at: expiresAt ?? null,
+      appeal_url: appealUrl ?? null,
+    });
+  }
   throw new AppError(code, Object.keys(extra).length === 0 ? {} : { extra });
 }
 
 /** UniCou's languages are zh-TW and en: UniAuth's zh-HK is kept as zh-TW here. */
 export const unicouLocale = (l: UniAuthUser['locale']): 'zh-TW' | 'en' => (l === 'en' ? 'en' : 'zh-TW');
 
-/** The local row for a UniAuth user, created on first sight and refreshed (name, address, locale, username) after. */
-export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
+/**
+ * The local row for a UniAuth user, created on first sight and refreshed (name, address, locale, username) after. The sign-in
+ * result's [standing] goes into the standing mirror before the row is read back, so the session that follows is made with the
+ * token counter the mirror ended up with and the first request needs no UniAuth call.
+ */
+export async function mirrorUser(env: Env, au: UniAuthUser, standing?: UniAuthStanding): Promise<UserRow> {
+  const row = await mirrorRow(env, au);
+  if (standing === undefined || standing.userId !== au.id) return row;
+  const res = await applyStanding(env, standing, 'rpc');
+  // UniAuth ended its sessions (password change, sign out everywhere): so do ours, before this sign-in's session is made.
+  if (res.tokenRaised) {
+    const db = createDb(env.UNICOU_DB);
+    await db.batch(revokeAllForUser(db, au.id));
+  }
+  return (await findUserById(env, au.id)) ?? row;
+}
+
+async function mirrorRow(env: Env, au: UniAuthUser): Promise<UserRow> {
   const db = createDb(env.UNICOU_DB);
   const t = now();
   const email = normaliseEmail(au.email);
@@ -175,5 +202,7 @@ export async function syncConsent(env: Env, userId: string, consentsRequired: re
 /** The person accepted UniCou's terms screen: record the current UniAuth versions of the documents it covers. */
 export async function acceptInUniauth(env: Env, userId: string): Promise<void> {
   const { documents } = unwrapAuth(await env.UNICOU_AUTH.getTerms());
-  unwrapAuth(await env.UNICOU_AUTH.acceptConsents({ userId, documents }));
+  const { standing } = unwrapAuth(await env.UNICOU_AUTH.acceptConsents({ userId, documents }));
+  // Write-through: the answer carries the new standing, so the next request is not held back until an event arrives.
+  if (standing !== undefined) await applyStanding(env, standing, 'rpc');
 }

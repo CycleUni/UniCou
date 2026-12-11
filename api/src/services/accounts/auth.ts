@@ -20,6 +20,7 @@ import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogl
 import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
 import { mirrorUser, syncConsent, uniauthEnabled, unwrapAuth } from './uniauth';
+import { assertMirrorUsable, rowToMirror } from './standing';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
@@ -57,7 +58,7 @@ export async function login(
         clientIp: input.ip,
       }),
     );
-    const mirrored = await mirrorUser(env, au.user);
+    const mirrored = await mirrorUser(env, au.user, au.standing);
     await syncConsent(env, mirrored.id, au.consentsRequired);
     return startUniauthSession(env, mirrored, 'password', input, meta);
   }
@@ -457,7 +458,7 @@ export async function rebindIdentity(
         ? { type: 'password' as const, password: p.password }
         : { type: p.provider, credential: p.credential, ...(p.nonce === undefined ? {} : { nonce: p.nonce }) };
     const au = unwrapAuth(await env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof }));
-    const mirrored = await mirrorUser(env, au.user);
+    const mirrored = await mirrorUser(env, au.user, au.standing);
     await syncConsent(env, mirrored.id, au.consentsRequired);
     const { session, user } = await startUniauthSession(env, mirrored, 'rebind', input, meta);
     return { session, user };
@@ -604,6 +605,7 @@ async function startUniauthSession(
   created = false,
 ): Promise<SessionResult & { created: boolean }> {
   assertUsable(user); // bans and local deactivation stay UniCou's
+  assertMirrorUsable(env, rowToMirror(user)); // and a platform restriction the mirror holds (UA_STANDING=mirror) is added to them
   const session = await issueSession(env, user.id, user.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
   await audit(env, {
     actorId: user.id,
@@ -632,7 +634,7 @@ async function uniauthIdToken(
     await env.UNICOU_AUTH.signInWithIdToken({ provider, credential: input.credential, nonce: input.nonce, name: input.name }),
   );
   const existed = (await findUserById(env, res.user.id)) !== null;
-  const user = await mirrorUser(env, res.user);
+  const user = await mirrorUser(env, res.user, res.standing);
   await syncConsent(env, user.id, res.consentsRequired);
   return startUniauthSession(env, user, provider, input, meta, !existed);
 }

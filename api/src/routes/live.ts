@@ -16,6 +16,7 @@ import { getCourse, MEMBER, requireCourseRole } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
+import { standingGate } from '../services/accounts/standing';
 import { loadAuthUser } from '../services/accounts/users';
 import { loadVisibleCourseAccess } from '../services/courses/membership';
 import { liveStub, unwrap } from '../services/live/liveClient';
@@ -75,8 +76,9 @@ export const liveRoutes = new Hono<AppEnv>()
       throw e;
     }
     if (claims.cid !== cid) throw new AppError('live.errTicketInvalid');
-    const user = await loadAuthUser(c.env, claims.sub);
-    if (user === null || user.isBanned || !user.isActive) throw new AppError('common.errForbidden');
+    const loaded = await loadAuthUser(c.env, claims.sub);
+    if (loaded === null || loaded.isBanned || !loaded.isActive) throw new AppError('common.errForbidden');
+    const user = await standingGate(c.env, loaded, { pendingTerms: true });
     const access = await loadVisibleCourseAccess(c.env, cid, user.id);
     if (access === null) throw new AppError('common.errForbidden');
     const profile = await findUserById(c.env, user.id);
@@ -120,8 +122,9 @@ export const userLiveRoutes = new Hono<AppEnv>()
       throw e;
     }
     if (claims.scope !== 'home' || claims.cid !== undefined) throw new AppError('live.errTicketInvalid');
-    const user = await loadAuthUser(c.env, claims.sub);
-    if (user === null || user.isBanned || !user.isActive) throw new AppError('common.errForbidden');
+    const loaded = await loadAuthUser(c.env, claims.sub);
+    if (loaded === null || loaded.isBanned || !loaded.isActive) throw new AppError('common.errForbidden');
+    const user = await standingGate(c.env, loaded, { pendingTerms: true });
     const internal = new Request('https://user-live.internal/ws', { headers: { Upgrade: 'websocket', 'X-UniCou-User': user.id } });
     const upgraded = await c.env.UNICOU_USER_LIVE.get(c.env.UNICOU_USER_LIVE.idFromName(userLiveName(user.id))).fetch(internal);
     return new Response(null, { status: upgraded.status, webSocket: upgraded.webSocket, headers: new Headers(upgraded.headers) });

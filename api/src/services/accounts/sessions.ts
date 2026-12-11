@@ -16,6 +16,7 @@ import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { assertMirrorUsable, standingAtRefresh, standingMode } from './standing';
 import { loadAuthUser } from './users';
 
 export type ClientKind = 'web' | 'native' | 'web_bearer';
@@ -224,6 +225,8 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   const user = await loadAuthUser(env, row.user_id);
   if (user === null) throw revoked();
   if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
+  // A platform restriction already known refuses here whatever UniAuth says (or fails to say) below.
+  assertMirrorUsable(env, user.mirror);
 
   const t = now();
   const extraBase = { fam: row.family_id, ck: row.client_kind, fst: claims.fst, at: claims.at };
@@ -264,6 +267,8 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   const iat = nowSeconds();
   const exp = Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(row.client_kind, claims.fst));
   if (exp <= iat) throw new AppError('auth.errSessionExpired');
+  // The one UniAuth call of a refresh (not repeated when a lost rotation race comes round again, and not on a grace replay above).
+  if (depth === 0 && standingMode(env) !== 'off') await standingAtRefresh(env, row.user_id, row.family_id);
   const next = { jti: uuidv7(), user_id: row.user_id, issued_at: iat * 1000, expires_at: exp * 1000 };
   const currentRow = and(eq(refreshTokens.jti, row.jti), isNull(refreshTokens.rotatedAt), isNull(refreshTokens.revokedAt));
 

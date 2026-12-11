@@ -9,6 +9,7 @@ import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
+import { holdsStaffRole, standingMode } from '../accounts/standing';
 import { findUserById, toUserRow, userRowCols, type AdminScope, type GlobalRole, type UserRow } from '../accounts/users';
 import { setUserSchool } from '../schools/schools';
 import { audit, type RequestMeta } from './audit';
@@ -112,6 +113,14 @@ export async function updateUser(
       throw new AppError('admin.errForbiddenTarget');
   }
 
+  const mirror = standingMode(env) === 'mirror';
+  // Under UA_STANDING=mirror admin power is UniAuth's staff roles (unicou_admin, unicou_school_admin): UniCou neither grants nor
+  // takes it, and the school admins' "never other admins" rule must see a UniAuth admin whose local role still says student.
+  if (mirror) {
+    if (input.role === 'admin' || input.admin_scope !== undefined || (before.role === 'admin' && input.role !== undefined))
+      throw new AppError('admin.errStaffAtUniauth');
+    if (actor.scope === 'school' && holdsStaffRole(before.ua_staff)) throw new AppError('admin.errForbiddenTarget');
+  }
   if (before.updated_at !== input.expected_updated_at)
     throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's table. Done before the
