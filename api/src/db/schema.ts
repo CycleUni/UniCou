@@ -54,6 +54,16 @@ export const users = sqliteTable(
     /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
+    // Standing mirror (migration 0003, UniAuth docs/11): epoch ms throughout; NULL = never synced. Last in the table on purpose:
+    // roster.ts inserts users with INSERT … SELECT in table order.
+    uaVersion: integer('ua_version'),
+    uaCheckedAt: integer('ua_checked_at'),
+    uaStatus: text('ua_status', { enum: ['ok', 'locked', 'deleted'] }),
+    uaRestrictedUntil: integer('ua_restricted_until'),
+    uaRestriction: text('ua_restriction'),
+    uaStaff: text('ua_staff'),
+    uaTerms: text('ua_terms'),
+    uaTokenVersion: integer('ua_token_version'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
@@ -983,7 +993,15 @@ export const deviceTokens = sqliteTable('device_tokens', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+/** Platform-wide values mirrored from UniAuth (migration 0003): key 'terms' = JSON of each document's current version and publishedAt. */
+export const uaState = sqliteTable('ua_state', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
 export const allTables = {
+  uaState,
   guests,
   exportJobs,
   gradeSchemes,

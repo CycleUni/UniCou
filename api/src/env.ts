@@ -56,6 +56,12 @@ export interface Env {
   SMOKE_ENABLED: string;
   /** "uniauth": password and Google / Apple sign-in go through UNICOU_AUTH (UniAuth); anything else: UniCou's own. */
   AUTH_BACKEND?: string;
+  /**
+   * With AUTH_BACKEND=uniauth: "mirror" = the standing mirror decides (platform restrictions, UniAuth staff powers, terms) and
+   * the request path asks UniAuth nothing; anything else = "legacy": decisions as before the mirror, which is still kept and
+   * sampled for differences (UniAuth docs/11 §11). Without uniauth it does nothing.
+   */
+  UA_STANDING?: string;
   TURNSTILE_SITE_KEY: string;
   FCM_PROJECT_ID: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */

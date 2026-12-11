@@ -26,6 +26,10 @@ export const ERROR_CODES = {
   'auth.errSessionExpired': 401,
   'auth.errRecentSignInRequired': 401,
   'auth.errAccountDisabled': 403,
+  /** A platform restriction from UniAuth (security lock, ban, suspension) is in force. Extra: kind, reason_code, public_note, expires_at, appeal_url. */
+  'auth.errAccountRestricted': 403,
+  /** UniAuth: a staff account must keep a passkey (cannot remove the last one or switch passkey_required off). */
+  'auth.errStaffPasskeyRequired': 409,
   /** The current POLICY.TERMS_VERSION has not been accepted: only GET /me, POST /me/terms, DELETE /me and sign-out work. */
   'auth.errTermsRequired': 403,
   /** POST /me/terms named a version that is not the current one (the documents changed while they were open). */
@@ -124,6 +128,8 @@ export const ERROR_CODES = {
   'group.errTooMany': 409,
 
   'admin.errSelfModify': 409,
+  /** UA_STANDING=mirror: admin roles live at UniAuth (unicou_admin, unicou_school_admin); change them there, not in UniCou. */
+  'admin.errStaffAtUniauth': 409,
   /** Docs/04-admin.md §2: school admins cannot modify admin accounts, grant roles above teacher, or set admin_scope. */
   'admin.errForbiddenTarget': 403,
   /** Docs/04-admin.md §4.3: a school admin that is not assigned to a school has nothing to manage. */

@@ -34,6 +34,10 @@
       "status": 422
     },
     {
+      "code": "admin.errStaffAtUniauth",
+      "status": 409
+    },
+    {
       "code": "alerts.errCareAlreadySent",
       "status": 409
     },
@@ -87,6 +91,10 @@
     },
     {
       "code": "auth.errAccountDisabled",
+      "status": 403
+    },
+    {
+      "code": "auth.errAccountRestricted",
       "status": 403
     },
     {
@@ -232,6 +240,10 @@
     {
       "code": "auth.errSessionRevoked",
       "status": 401
+    },
+    {
+      "code": "auth.errStaffPasskeyRequired",
+      "status": 409
     },
     {
       "code": "auth.errTermsOutdated",

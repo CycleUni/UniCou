@@ -5,6 +5,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
+import { effectiveAuthority, rowToMirror, type Mirror } from './standing';
 
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
@@ -23,7 +24,21 @@ export interface AuthUser {
   tokenVersion: number;
   /** Whether the current POLICY.TERMS_VERSION has been accepted (migration 0001). */
   termsAccepted: boolean;
+  /** What UniAuth said last (migration 0003). role / adminScope / schoolId above are UniCou's own; standingGate lays UniAuth's staff powers over them. */
+  mirror: Mirror;
 }
+
+/** The ua_* columns (migration 0003), snake_case as MirrorColumns names them. */
+const mirrorCols = {
+  ua_version: users.uaVersion,
+  ua_checked_at: users.uaCheckedAt,
+  ua_status: users.uaStatus,
+  ua_restricted_until: users.uaRestrictedUntil,
+  ua_restriction: users.uaRestriction,
+  ua_staff: users.uaStaff,
+  ua_terms: users.uaTerms,
+  ua_token_version: users.uaTokenVersion,
+};
 
 /** When the user accepted the current POLICY.TERMS_VERSION (epoch ms), NULL if not yet. */
 const termsAcceptedAt = sql<
@@ -44,6 +59,9 @@ export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | nul
         isBanned: users.isBanned,
         tokenVersion: users.tokenVersion,
         termsAcceptedAt,
+        ...mirrorCols,
+        // The platform's current terms: a scalar subquery in the same statement, so it costs no round trip.
+        terms_current: sql<string | null>`(SELECT value FROM ua_state WHERE key = 'terms')`,
       })
       .from(users)
       .where(and(eq(users.id, id), isNull(users.deletedAt)))
@@ -52,8 +70,31 @@ export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | nul
     throw new AppError('common.errUnavailable', { cause: e });
   }
   if (row === undefined) return null;
-  const { termsAcceptedAt: at, ...rest } = row;
-  return { ...rest, termsAccepted: at !== null };
+  const {
+    termsAcceptedAt: at,
+    ua_version,
+    ua_checked_at,
+    ua_status,
+    ua_restricted_until,
+    ua_restriction,
+    ua_staff,
+    ua_terms,
+    ua_token_version,
+    terms_current,
+    ...rest
+  } = row;
+  const mirror = rowToMirror({
+    ua_version,
+    ua_checked_at,
+    ua_status,
+    ua_restricted_until,
+    ua_restriction,
+    ua_staff,
+    ua_terms,
+    ua_token_version,
+    terms_current,
+  });
+  return { ...rest, termsAccepted: at !== null, mirror };
 }
 
 export interface UserRow {
@@ -84,6 +125,15 @@ export interface UserRow {
   friend_requests_open: boolean;
   /** When the current POLICY.TERMS_VERSION was accepted (migration 0001); NULL = not yet. */
   terms_accepted_at: number | null;
+  /** The standing mirror (migration 0003); see standing.ts. */
+  ua_version: number | null;
+  ua_checked_at: number | null;
+  ua_status: 'ok' | 'locked' | 'deleted' | null;
+  ua_restricted_until: number | null;
+  ua_restriction: string | null;
+  ua_staff: string | null;
+  ua_terms: string | null;
+  ua_token_version: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -119,6 +169,7 @@ export const userRowCols = {
   timetable_visibility: users.timetableVisibility,
   friend_requests_open: users.friendRequestsOpen,
   terms_accepted_at: termsAcceptedAt,
+  ...mirrorCols,
   created_at: users.createdAt,
   updated_at: users.updatedAt,
 };
@@ -200,6 +251,9 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
 }
 
 export async function loadMe(env: Env, u: UserRow) {
-  const school = await readSchoolTable(env, u.school_id);
-  return toMe(u, school.periods, school.name);
+  // UA_STANDING=mirror: the role and school admin scope shown are the ones UniAuth's staff roles give (otherwise the row as it is).
+  const eff = effectiveAuthority(env, { role: u.role, adminScope: u.admin_scope, schoolId: u.school_id }, u);
+  const shown: UserRow = { ...u, role: eff.role, admin_scope: eff.adminScope, school_id: eff.schoolId };
+  const school = await readSchoolTable(env, shown.school_id);
+  return toMe(shown, school.periods, school.name);
 }

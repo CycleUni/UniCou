@@ -21,6 +21,54 @@ export interface UniAuthUser {
   passkeyRequired: boolean;
 }
 
+// ── standing (UniAuth docs/11-standing-sync.md §4; copied, products cannot import UniAuth's types) ──
+
+export type ConsentDocument = 'cycleuni' | 'unibooks' | 'unicou';
+export interface UniAuthScope {
+  global: boolean;
+  regions: string[];
+  schools: string[];
+}
+
+export interface UniAuthRestriction {
+  kind: 'security_lock' | 'ban' | 'suspension';
+  reasonCode: string;
+  /** Always null for security_lock; never UniAuth's internal note. */
+  publicNote: string | null;
+  /** When all the sanctions in force are over (null: one of them has no end). Read against UniCou's own clock. */
+  expiresAt: number | null;
+  appealUrl: string | null;
+}
+
+/** A person as UniAuth sees them, already filtered for UniCou. Events and `getStanding` share this shape. */
+export interface UniAuthStanding {
+  userId: string;
+  /** Apply only when greater than the version held (events) or not lower (RPC answers). */
+  version: number;
+  readAt: number;
+  status: 'ok' | 'locked' | 'deleted' | 'not_found';
+  /** Only goes up; applied with MAX, independent of `version`. */
+  tokenVersion: number;
+  restriction: UniAuthRestriction | null;
+  /** UniCou's roles only (unicou_admin, unicou_school_admin). Empty when locked or deleted; `dormant`: roles held, no passkey yet. */
+  staff: {
+    roles: { role: string; scopeType: 'global' | 'region' | 'school'; scopeValue: string }[];
+    permissions: Record<string, UniAuthScope>;
+    dormant: boolean;
+  };
+  terms: {
+    accepted: Partial<Record<ConsentDocument, string | null>>;
+    current: Partial<Record<ConsentDocument, { version: string; publishedAt: number }>>;
+  };
+  /** School data: UniCou does not mirror it yet (docs/05-school-verification.md is a spec), so it is carried and ignored. */
+  school?: unknown;
+}
+
+/** `getStanding` and every successful sign-in also carry the profile. */
+export interface UniAuthStandingResult extends UniAuthStanding {
+  user?: UniAuthUser;
+}
+
 export interface UniAuthSessionCheck {
   status: 'ok' | 'locked' | 'deleted' | 'not_found';
   tokenVersion: number;
@@ -32,6 +80,8 @@ export interface UniAuthExchange {
   user: UniAuthUser;
   /** Documents the person still has to accept for this product (empty: all accepted at their current versions). */
   consentsRequired?: string[];
+  /** The person's standing right after the sign-in: mirrored, so the first request needs no UniAuth call. */
+  standing?: UniAuthStandingResult;
   [key: string]: unknown;
 }
 
@@ -60,12 +110,14 @@ export interface UniAuthRpc {
   requestPasswordReset(input: { locale?: string | undefined; [key: string]: unknown }): Promise<UniAuthResult<{ status: 'pending' }>>;
   exchangeCode(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
   checkSession(input: { userId: string; tokenVersion?: number }): Promise<UniAuthResult<UniAuthSessionCheck>>;
+  /** The one re-check UniCou makes: when a session is refreshed and when the mirror is missing or older than 30 minutes. */
+  getStanding(input: { userId: string }): Promise<UniAuthResult<UniAuthStandingResult>>;
   getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
   getTerms(): Promise<UniAuthResult<{ documents: { document: string; version: string }[] }>>;
   acceptConsents(input: {
     userId: string;
     documents: { document: string; version: string }[];
-  }): Promise<UniAuthResult<{ missing: string[] }>>;
+  }): Promise<UniAuthResult<{ missing: string[]; standing?: UniAuthStanding }>>;
   createInvite(input: {
     email: string;
     displayName?: string | undefined;
