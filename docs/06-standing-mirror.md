@@ -104,9 +104,72 @@ UniCou 把 UniAuth 對一個人的「現況」（帳號狀態與處分、UniCou 
 ## 12. 沒有驗證的
 
 - 正式 D1 與真實的 UniAuth service binding（測試用 fake；`getStanding` 的真實回應形狀以 UniAuth `rpc/types.ts` 為準，未在兩邊連跑）。
-- **production 員工登入缺口**：production 的員工帳號被強制 `passkey_required`，其 UniCou 密碼／Google／Apple 登入會得到 `auth.errSecondFactorRequired`，而 UniCou **沒有**託管頁登入或 UniAuth passkey 流程（UniAuth docs/08 A4／§D.1 只規劃了 UniBooks 的 fallback）。所以 **UniCou admin 在 production 切到 `mirror` 之前，必須先有這條登入路徑**，否則 admin 登入不了。這是 A5 待決的一部分，本批沒做。
+- **production 員工登入缺口（Web 後台已補，見 §13；App 未做）**：production 的員工帳號被強制 `passkey_required`，其 UniCou 密碼／Google／Apple 登入會得到 `auth.errSecondFactorRequired`。後台現在有託管頁登入（§13）。**Flutter App 沒有**這條路：員工若要在 App 以 admin 身分操作，需先做 §13.6 的設計；在那之前，admin 工作只在 Web 後台進行。
 - 本地 `POLICY.TERMS_VERSION` 與 UniAuth 條款版本是兩套；兩個閘都過才放行。要不要合併成一套沒有決定。
 - 本地 passkey（`routes/passkeys.ts`）仍在；`mirror` 模式下對 admin API 不再有作用。何時移除是 A6，待決。
 - 條款確認在 UniAuth 掛掉時：請求路徑的失敗記憶（60 秒）也適用，所以條款過期的使用者在停機期間不會每個請求打一次 RPC（他們被擋住，直到 UniAuth 回來）。
 - `ua_staff` 的 school id 與 UniCou `schools.id` 同一空間只是假設（§5）。
 - `getStanding` 的 `not_found`：請求路徑當成「問不到」（沿用鏡像）；refresh 當成撤銷。
+
+## 13. 託管頁登入（UniAuth 的 `/account/authorize`，`require=passkey`）：admin 在 production 的登入路徑
+
+> 狀態：**API 與 Web 後台已實作並有測試**（`api/test/routes/auth.uniauthHosted.test.ts`，30 個測試）。對應 UniAuth `docs/08-account-boundary.md` §D.1，實作照 UniBooks `server/src/services/accounts/uniauthHosted.ts`。只在 `AUTH_BACKEND=uniauth`（其餘 404）。**App（Flutter）沒做**，設計見 §13.6。
+
+### 13.1 流程
+
+1. 後台登入頁（`/admin/login/`）在 `GET /config` 的 `uniauth_hosted` 為真時多一個「用 CycleUni 帳號登入（通行密鑰）」連結，指到 `GET /api/v1/auth/uniauth/start?require=passkey&next=<後台路徑>`。
+2. **start**：產生 `state`、PKCE verifier、`nonce`，連同 `next`、`require` 旗標與 10 分鐘到期封成**一個簽章 cookie** `__Host-uc_ua`（HttpOnly、Secure、`SameSite=Lax`、`Path=/`、無 Domain；不寫 D1／KV；MAC 金鑰＝HKDF(`SECRET_KEY`, `unicou/uniauth-hosted`)）。302 到 `UNIAUTH_AUTHORIZE_URL?client_id=unicou&redirect_uri=<本站>/api/v1/auth/uniauth/callback&state&code_challenge&code_challenge_method=S256&nonce&require=passkey`。`Lax` 是必要的：從 cycleuni.com 回來是頂層導覽，`Strict` 不會帶 cookie。
+3. UniAuth 託管頁在 cycleuni.com 自己的 origin 做 passkey（不需要 Related Origin Requests，Firefox 可用），帶 `code`＋`state` 回到 callback。
+4. **callback**：先在回應中清掉 `__Host-uc_ua`（用不用得上都清）；驗 cookie（MAC、到期、`state` 常數時間比對）→ 有 `error` 參數就拒絕 → **一次** `exchangeCode({code, codeVerifier, redirectUri})` → 比對 `ctx.nonce` → `require=passkey` 時 `ctx.amr` 必須含 `passkey`（UniAuth 的 authorize 本來就會擋，這裡再驗一次）→ `mirrorUser`（standing write-through，`tokenVersion` 升高就撤銷舊 session）→ `syncConsent` → `startUniauthSession`（本地停權／`is_active`、`assertMirrorUsable` 的平台限制、session family、`auth.login` 稽核，`client='web'`）→ 設定 web session cookie → 302 到 cookie 裡的 `next`。
+5. 失敗一律 302 到 `<登入頁>?sso_error=<錯誤碼>`（學校 SSO 同一慣例）。登入頁：`next` 在 `/admin` 底下時是 `/admin/login/`，否則（含 cookie 無效時）是 App 的 `/login`。
+
+### 13.2 安全性質（各有一個測試，且拿掉守衛會變紅）
+
+- **開放重導向**：`next` 只收站內路徑（單一前導 `/`、非 `//`、非 `/\`、無反斜線與控制字元、≤512）；否則 `/`。`next` 只從**簽章 cookie** 讀，callback 網址上的 `next` 被忽略；改 cookie 內容會讓 MAC 失敗。
+- **state／login CSRF**：cookie 綁定發起的瀏覽器；`state` 不符、無 cookie、偽造、過期（10 分鐘）一律 `auth.errUniauthSignInFailed`，且**不呼叫 UniAuth**。
+- **重放**：cookie 是無狀態的，所以**重放由 UniAuth 的一次性 code 擋下**（再加 `nonce`），不是靠這個 cookie；重放時 UniAuth 回 `auth.errInvalidCode`，UniCou 不簽第二個 session（有測試，fake 的 code 同樣是單次）。
+- **不洩漏**：`sso_error` 只會是固定幾個碼——`auth.errAccountRestricted`、`auth.errAccountDisabled`、`auth.errSecondFactorRequired`、`auth.errStaffPasskeyRequired`（可行動的拒絕），其餘（state、nonce、code 被拒、鏡像衝突、UniAuth 掛掉、未知碼）都是 `auth.errUniauthSignInFailed`。限制的細節（`public_note`、`expires_at`、`appeal_url`）**不放在網址**；非預期錯誤只寫 log（`console.error`，不含 UniAuth 的文字）。登入頁只顯示白名單內的碼，網址不能讓它顯示別的字。
+- **平台限制／本地停權**：重用既有 `startUniauthSession`，所以 UniAuth 的鎖定（`exchangeCode` 回 `auth.errAccountRestricted`）、鏡像已知的鎖定（即使 UniAuth 回的快照版本較舊也不被洗掉，有測試）、本地 `is_banned`／`is_active=0` 都拒絕，不發 session。
+- **請求路徑成本**：start 0 次 RPC；callback 1 次（`exchangeCode`）；其後沒有額外 RPC（鏡像由 `exchangeCode` 的 `standing` 寫入，登入後第一個請求 0 RPC）。
+
+### 13.3 UniAuth 端需要的設定（營運）
+
+在 UniAuth 的 `unicou` client 登記 callback 為 `redirect_uri`（精確相等，UniAuth 只認登記過的）：
+
+```
+GET   /admin/clients                         # 先讀目前的 redirectUris
+PATCH /admin/clients/unicou
+{ "redirectUris": [ ...現有的全部..., "https://<UniCou 網站 origin>/api/v1/auth/uniauth/callback" ] }
+```
+
+**`redirectUris` 是整個陣列取代**（UniAuth `patchClient` 對沒送的欄位才保留原值），所以一定要先 GET、把現有項目一起送回去。需要 `clients.write` 權限。每個環境（production、staging、`wrangler dev`）的 origin 各登記一條；UniCou 的 App／後台／API 是同一個 Worker、同一個 origin，callback 的 origin 取自請求本身（`selfOrigin`），所以不用設定。
+UniAuth 的 `redirect` 規則：https（`http` 只允許 localhost／127.0.0.1）、不含 `#` 片段、不是 `javascript:` 等非 App scheme；一個 client 最多 20 條。
+
+### 13.4 環境變數與 secret
+
+| 名稱 | 種類 | 說明 |
+| --- | --- | --- |
+| `AUTH_BACKEND=uniauth` | var | 開關；`local` 時兩個端點 404、`/config.uniauth_hosted=false`（後台不顯示按鈕） |
+| `SECRET_KEY` | secret（既有） | ≥32 字元；cookie 的 MAC 金鑰由它導出（info `unicou/uniauth-hosted`）。**換 SECRET_KEY 會讓進行中（10 分鐘內）的託管登入失效**，無其他影響 |
+| `UNICOU_AUTH` | service binding（既有） | `exchangeCode` 走這個 |
+| `UNIAUTH_AUTHORIZE_URL` | var，**選用** | 預設 `https://cycleuni.com/account/authorize`；staging 指到 staging 的 UniAuth。必須 https（development／test 允許 localhost 的 http），否則 start 回 503 |
+
+沒有新增 secret、migration、binding。
+
+### 13.5 切換清單（admin 在 production 切 `UA_STANDING=mirror` 之前）
+
+1. UniAuth 端：每位 UniCou admin 已有 `unicou_admin`／`unicou_school_admin`（`migrate/staff-roles.ts`），並已註冊至少一把 passkey（沒有 passkey 的員工角色是休眠的）。
+2. UniAuth `PATCH /admin/clients/unicou` 登記 callback（§13.3），production 與 staging 各一。
+3. 部署 UniCou（`AUTH_BACKEND=uniauth`、`UA_STANDING=legacy`）。確認 `GET /api/v1/config` 的 `uniauth_hosted` 為 `true`。
+4. 在 **staging** 用一個真的 admin 帳號從 `/admin/login/` 走一遍：進 UniAuth 頁、做 passkey、回到後台且 `GET /me` 的 `role` 為 `admin`。同時用被鎖定／被本地停權的測試帳號各走一次，確認回到登入頁並顯示限制訊息。
+5. production 重複第 4 步（用 admin 自己的帳號），確認可登入。
+6. 觀察 `[standing] mismatch` log 安靜後才切 `UA_STANDING=mirror`；**未完成第 4～5 步就切 mirror，admin 會登不進來**。
+回滾：把 `AUTH_BACKEND` 或 `UA_STANDING` 改回舊值即可；cookie 與端點都沒有 D1 狀態。
+
+### 13.6 沒有做的與已知限制
+
+- **Flutter App**：沒改程式。App 的 admin 功能在 production 目前只能走 Web 後台。若要做，建議照學校 SSO 的原生流程（`/auth/sso/*`、`com.cycleuni.unicou:/sso`、`ssoHandoffs`）：App 開系統瀏覽器到 `GET /auth/uniauth/start?client=native&code_challenge=<App 的 PKCE>`，callback 驗過後不設 cookie，而是存一筆短效 hand-off 並 302 到 `com.cycleuni.unicou:/sso?code=…`，App 用 `POST /auth/sso/exchange` 的同型端點換 token。需要使用者決定的部分：(a) hand-off 要不要與學校 SSO 共用 `sso_handoffs` 表（要加一欄標示來源）；(b) 原生 App 的 redirect scheme 是否登記在 UniAuth（callback 仍是 https，所以不用登記 custom scheme）；(c) iOS／Android 系統瀏覽器能否完成 passkey（cycleuni.com 的 passkey 在系統瀏覽器上本來就可用）。
+- 失敗但 cookie 已失效／不存在時，無法知道是從後台發起的，所以回到 App 的 `/login`（Flutter 登入頁會用 `sso_error` 顯示同一組訊息）。
+- 非 admin 的人走完託管流程會得到一般學生 session；後台的 `bootstrap()` 看到 `role != admin` 會登出並回登入頁（既有行為）。
+- `astro dev`（4321）與 API（8787）不同 origin：連結指向相對路徑 `/api/v1/…`，callback 也落在 API 的 origin，所以開發時要用 `npm start`（同一個 origin）才走得通。
+- **沒有對真實 UniAuth 驗證**：測試的 UniAuth 是 fake（單次 code、回傳 nonce）；真實的 `/account/authorize` 頁、`require=passkey`、`ctx.amr` 內容未連線驗過。
