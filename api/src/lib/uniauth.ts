@@ -76,7 +76,7 @@ export interface UniAuthSessionCheck {
   user?: UniAuthUser;
 }
 
-/** UniAuth's hosted sign-in page (authorization code + PKCE); `env.UNIAUTH_AUTHORIZE_URL` overrides it (staging). */
+/** UniAuth's hosted sign-in page (authorization code + PKCE); `env.UNIAUTH_AUTHORIZE_URL` overrides it (local development). */
 export const UNIAUTH_AUTHORIZE_URL = 'https://cycleuni.com/account/authorize';
 
 export interface UniAuthExchange {

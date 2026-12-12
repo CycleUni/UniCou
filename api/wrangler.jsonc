@@ -46,7 +46,7 @@
     "AUTH_BACKEND": "local",
     // With AUTH_BACKEND=uniauth: "legacy" = decisions as before, the standing mirror kept and sampled (docs/06); "mirror" = the mirror decides.
     "UA_STANDING": "legacy",
-    // AUTH_BACKEND=uniauth: UniAuth's hosted sign-in page (admins with a passkey, docs/06 §13). Default is production; set it only for staging.
+    // AUTH_BACKEND=uniauth: UniAuth's hosted sign-in page (admins with a passkey, docs/06 §13). Default is production; override it only for local development.
     // "UNIAUTH_AUTHORIZE_URL": "https://cycleuni.com/account/authorize",
     "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
     "FCM_PROJECT_ID": "",

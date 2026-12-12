@@ -260,7 +260,7 @@ API（`api/test/`，沿用 `test/services/uniauthSignIn.test.ts` 的 fake `UNICO
 
 App：每個畫面一個 widget test（`test/features/schools/`）：S1 狀態卡四種狀態、S3 的兩種結果與重寄冷卻、S5 的轉檔與預覽、S6 的三種狀態、鎖定學校時的選單。`flutter analyze`、`flutter test`。
 
-整合：UniAuth staging 上手動腳本一輪（信箱、Google、學生證核准、撤銷、續期、解除），確認事件到達後鏡像更新；`localhost` 的 `wrangler dev` 以兩個 Worker 的 service binding 驗證（UA-06 §12 第 7 點：5 MiB `Uint8Array` 經 service binding 的實測上限尚未驗證，**學生證上線前要先量**）。
+整合：在 production 的 UniAuth 用測試帳號（UniAuth docs/04 §9.3）手動腳本一輪（信箱、Google、學生證核准、撤銷、續期、解除），確認事件到達後鏡像更新；`localhost` 的 `wrangler dev` 以兩個 Worker 的 service binding 驗證（UA-06 §12 第 7 點：5 MiB `Uint8Array` 經 service binding 的實測上限尚未驗證，**學生證上線前要先量**）。
 
 ### 13.3 上線順序
 

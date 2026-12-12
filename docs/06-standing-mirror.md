@@ -53,7 +53,7 @@ UniCou 把 UniAuth 對一個人的「現況」（帳號狀態與處分、UniCou 
 - 與 05 的衝突：05 §5 寫「校方管理員由 admin 指派的 `school_id` 仍是 UniCou 本地權限」。本批在 `mirror` 模式改為 UniAuth 授權（任務要求），05 該句需在實作學校驗證時一併更新。
 - `/me` 顯示的 `role`／`admin_scope`／`school` 也用同一套（`loadMe`），所以管理後台看到的與 API 判斷一致。
 - 後台 `PATCH /admin/users/:id`：`mirror` 模式下改 admin 角色／`admin_scope`（含降級）回 409 `admin.errStaffAtUniauth`；校方管理員「不能動其他管理員」的檢查另外看目標的 `ua_staff`（它的本地 role 可能還是 student）。
-- **admin 的第二因素（A5／A6 的決定，使用者可推翻）**：`mirror` 模式下 `requireSecondFactor` **直接放行**。理由：UniAuth 在 production 對每個持有員工角色的帳號強制 `passkey_required`、沒有 passkey 的員工角色休眠（沒有權力），且 UniCou 的 token 只能經 UniAuth 的登入簽發，所以「有權力」已蘊含「這個登入用過 passkey 或託管頁二步驟」（UniAuth docs/08 A2、D.2）。**不做 UniCou 端的 admin passkey**。`local` 與 `legacy` 模式照舊（`ADMIN_PASSKEY_REQUIRED`、本地 passkey 都不動）。非 production 的 UniAuth 不強制 passkey，所以 staging 的 admin API 沒有第二因素。
+- **admin 的第二因素（A5／A6 的決定，使用者可推翻）**：`mirror` 模式下 `requireSecondFactor` **直接放行**。理由：UniAuth 在 production 對每個持有員工角色的帳號強制 `passkey_required`、沒有 passkey 的員工角色休眠（沒有權力），且 UniCou 的 token 只能經 UniAuth 的登入簽發，所以「有權力」已蘊含「這個登入用過 passkey 或託管頁二步驟」（UniAuth docs/08 A2、D.2）。**不做 UniCou 端的 admin passkey**。`local` 與 `legacy` 模式照舊（`ADMIN_PASSKEY_REQUIRED`、本地 passkey 都不動）。非 production 的 UniAuth 不強制 passkey，所以本機開發的 admin API 沒有第二因素。
 
 ## 6. Refresh（`rotateRefresh`）
 
@@ -142,7 +142,7 @@ PATCH /admin/clients/unicou
 { "redirectUris": [ ...現有的全部..., "https://<UniCou 網站 origin>/api/v1/auth/uniauth/callback" ] }
 ```
 
-**`redirectUris` 是整個陣列取代**（UniAuth `patchClient` 對沒送的欄位才保留原值），所以一定要先 GET、把現有項目一起送回去。需要 `clients.write` 權限。每個環境（production、staging、`wrangler dev`）的 origin 各登記一條；UniCou 的 App／後台／API 是同一個 Worker、同一個 origin，callback 的 origin 取自請求本身（`selfOrigin`），所以不用設定。
+**`redirectUris` 是整個陣列取代**（UniAuth `patchClient` 對沒送的欄位才保留原值），所以一定要先 GET、把現有項目一起送回去。需要 `clients.write` 權限。每個環境（production、`wrangler dev`）的 origin 各登記一條；UniCou 的 App／後台／API 是同一個 Worker、同一個 origin，callback 的 origin 取自請求本身（`selfOrigin`），所以不用設定。
 UniAuth 的 `redirect` 規則：https（`http` 只允許 localhost／127.0.0.1）、不含 `#` 片段、不是 `javascript:` 等非 App scheme；一個 client 最多 20 條。
 
 ### 13.4 環境變數與 secret
@@ -152,16 +152,16 @@ UniAuth 的 `redirect` 規則：https（`http` 只允許 localhost／127.0.0.1�
 | `AUTH_BACKEND=uniauth` | var | 開關；`local` 時兩個端點 404、`/config.uniauth_hosted=false`（後台不顯示按鈕） |
 | `SECRET_KEY` | secret（既有） | ≥32 字元；cookie 的 MAC 金鑰由它導出（info `unicou/uniauth-hosted`）。**換 SECRET_KEY 會讓進行中（10 分鐘內）的託管登入失效**，無其他影響 |
 | `UNICOU_AUTH` | service binding（既有） | `exchangeCode` 走這個 |
-| `UNIAUTH_AUTHORIZE_URL` | var，**選用** | 預設 `https://cycleuni.com/account/authorize`；staging 指到 staging 的 UniAuth。必須 https（development／test 允許 localhost 的 http），否則 start 回 503 |
+| `UNIAUTH_AUTHORIZE_URL` | var，**選用** | 預設 `https://cycleuni.com/account/authorize`；本機開發可指到本機的 UniAuth。必須 https（development／test 允許 localhost 的 http），否則 start 回 503 |
 
 沒有新增 secret、migration、binding。
 
 ### 13.5 切換清單（admin 在 production 切 `UA_STANDING=mirror` 之前）
 
 1. UniAuth 端：每位 UniCou admin 已有 `unicou_admin`／`unicou_school_admin`（`migrate/staff-roles.ts`），並已註冊至少一把 passkey（沒有 passkey 的員工角色是休眠的）。
-2. UniAuth `PATCH /admin/clients/unicou` 登記 callback（§13.3），production 與 staging 各一。
+2. UniAuth `PATCH /admin/clients/unicou` 登記 callback（§13.3），只登記 production（本機開發的另記，公開前移除）。
 3. 部署 UniCou（`AUTH_BACKEND=uniauth`、`UA_STANDING=legacy`）。確認 `GET /api/v1/config` 的 `uniauth_hosted` 為 `true`。
-4. 在 **staging** 用一個真的 admin 帳號從 `/admin/login/` 走一遍：進 UniAuth 頁、做 passkey、回到後台且 `GET /me` 的 `role` 為 `admin`。同時用被鎖定／被本地停權的測試帳號各走一次，確認回到登入頁並顯示限制訊息。
+4. 在 **production** 用測試帳號（尚未公開時，UniAuth docs/04 §9）以一個真的 admin 角色從 `/admin/login/` 走一遍：進 UniAuth 頁、做 passkey、回到後台且 `GET /me` 的 `role` 為 `admin`。同時用被鎖定／被本地停權的測試帳號各走一次，確認回到登入頁並顯示限制訊息。
 5. production 重複第 4 步（用 admin 自己的帳號），確認可登入。
 6. 觀察 `[standing] mismatch` log 安靜後才切 `UA_STANDING=mirror`；**未完成第 4～5 步就切 mirror，admin 會登不進來**。
 回滾：把 `AUTH_BACKEND` 或 `UA_STANDING` 改回舊值即可；cookie 與端點都沒有 D1 狀態。
