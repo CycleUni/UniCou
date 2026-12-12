@@ -4636,3 +4636,42 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **畫面**：控制台題目上方一個「收答，看建議」按鈕；卡片是一句建議（大字）、一句理由、三個直排按鈕（建議的那個是主按鈕）、一個略過。投影：作答中只顯示「作答中」與已作答人數，held 時顯示「老師確認中」。學生端 held 時顯示「作答已結束，老師確認中」。
 
 **測試**：`api/test/services/decision.test.ts`（D1 全部邊界與影子計算）、`api/test/routes/decision.test.ts`（流程、驗證與修復、倒數結束、匿名、旗標關閉、300 筆作答出卡 < 1 秒）、授權矩陣；App `test/features/learning/decision_card_test.dart`。**沒有做**：真實部署環境的 300 人壓測與開／關 p95 對照、試點指標（接受率、綁定時間）。
+
+### 22.61 回饋先行揭曉門檻與一次修訂重繳（P1-26 試點版；migration 0140）
+
+**範圍**：只做作業（`assignments`），不含考卷。每份作業各自開關，預設關閉，沒有全域旗標：沒開啟的作業行為和 §22.26 完全一樣。
+
+#### 22.61.1 規則
+
+- **開啟條件**（`setReveal`）：作業有滿分；成績還沒公布（否則 `hw.errRevealReleased`）；已不收件（截止或關閉，否則 `hw.errRevealStillOpen`）；每份繳交都有分數**和**文字評語，且至少一份（否則 `hw.errRevealUngraded`，`extra.count`）。期限 `until` 要晚於現在、最多 60 天（`hw.validation.revealUntil`）。開啟後可以再改期限與是否收修訂版。
+- **誰看得到分數**：所有學生端讀作業分數的地方都經過 `services/assignments/reveal.ts` 的 `scoreVisible(released, gate, reply, at)`：已公布 → 看得到；沒開啟 → 看不到（同 §22.26）；開啟中 → 本人已回應，或已過期限，才看得到。不需要排程，讀取時判斷。用到的地方：作業列表（`my_submission.grade`）、`my-feedback/*`、個人資料下載（§22.50.1）。平時成績（`countsInGrade`）不變，仍只在公布後計入；教師端總表、匯出照舊。
+- **學生流程**：作業列表多 `feedback_first: {until, allow_revision}`，學生的 `my_submission` 多 `feedback_first: {graded, opened, responded}`。按「查看評語」→ `PUT …/my-feedback/open`（第一次記錄開啟時間，作為開啟率）→ 看到評語與逐行拆開的要點（`points`，評語的每一非空行）。選一點，寫 20～200 字（以字元計）說明；老師允許時可改成上傳一個修訂版（說明可不填）→ `PUT …/my-feedback/response`，回應立刻帶分數。每人每份作業一次；同樣內容重送回原結果，不同內容 409 `hw.errRevealResponded`；過期 `hw.errRevealClosed`。修訂檔要是本人、本課、`assignment_submission` 用途、已上傳完成，且不是原繳交檔（否則 `hw.errFileInvalid`）。
+- **原作業不被取代**：開啟中 `PUT my-submission` 回 409 `hw.errRevealLocked`；回應時記下原繳交檔 id，修訂檔另存。
+- **教師流程**：`GET …/feedback-first` 名單只列已評分或已開啟的學生，狀態 `not_opened`／`opened`／`responded`，加總 `counts`（含待確認數）。提醒（`POST …/remind`）推給已評分、還沒回應的學生，事件 `feedback`、依 `score_change` 偏好，每份作業六小時一次（`hw.errRevealRemindedRecently`），過期或已公布時 `hw.errRevealClosed`。採納／不採納（`PUT …/replies/{uid}`）只記錄決定與誰、何時，不改分數；要改分照一般評分（§22.26）。關閉（`DELETE`）回到一般公布方式，學生的回應保留。教師隨時可以照常「公布成績」，公布後所有人都看得到。
+
+#### 22.61.2 資料
+
+- `assignment_reveals`：一列＝已開啟。`assignment_id`、`until_at`、`allow_revision`、`reminded_at`、`enabled_by`、`created_at`。
+- `assignment_reveal_replies`：每位開過評語的學生一列。`opened_at`、`responded_at`（只寫一次）、`point`（當時選的那行字）、`note`、`original_file_id`、`revision_file_id`、`result`（accepted／rejected）、`resolved_by`、`resolved_at`。關閉時保留。
+- 稽核：`assignment.reveal_on`、`assignment.reveal_off`、`assignment.reveal_remind`、`assignment.reveal_respond`、`assignment.reveal_result`。
+- 帳號合併：回應跟著繳交走（同一作業兩個帳號都有繳交時，和繳交一起取捨）；`enabled_by`、`resolved_by` 改掛。帳號連結一併改掛學生的回應；過期未認領的邀請帳號刪除時一併刪除。個人資料下載含本人的回應（`feedback_response`）。
+
+#### 22.61.3 API
+
+| 端點 | 說明 |
+|---|---|
+| `GET /assignments/{hid}/feedback-first` | 教學人員。`{enabled, until, allow_revision, reminded_at, scores_released, ungraded, counts{students, not_opened, opened, responded, to_review}, results[{user_id, display_name, student_no, seat_no, state, opened_at, responded_at, point, note, revision_file_id, revision_file_name, result}]}` |
+| `PUT /assignments/{hid}/feedback-first` | 教學人員。`{until, allow_revision}` → 同上 |
+| `DELETE /assignments/{hid}/feedback-first` | 教學人員。204 |
+| `POST /assignments/{hid}/feedback-first/remind` | 教學人員。`{students, pushed}` |
+| `PUT /assignments/{hid}/feedback-first/replies/{uid}` | 教學人員。`{result: accepted\|rejected}`；還沒回應 409 `hw.errRevealNoResponse` |
+| `PUT /assignments/{hid}/my-feedback/open` | 學生。`{until, allow_revision, feedback, points[], graded_at, max_score, revealed, score?, response}`；`score` 只在 `revealed` 時出現。沒開啟 `hw.errRevealOff`、沒繳交 `hw.errNotSubmitted`、沒評分 `hw.errRevealNotGraded` |
+| `PUT /assignments/{hid}/my-feedback/response` | 學生。`{point, note, file_id?}` → 同上；不收修訂版時帶檔 `hw.errRevealNoRevision` |
+
+**App**：教師在作業頁（計分、非草稿、未公布或已開啟時）按「回饋先行」→ `/courses/{cid}/assignments/{hid}/feedback-first`：開啟（3／7／14 天、是否收修訂版）、調整期限、提醒、關閉，名單逐人顯示要點、說明、修訂檔下載與採納／不採納。學生在作業頁成績區看到回饋先行卡片（`feedback_first_card.dart`）。
+
+**和 06 P1-26 的差異**：沒有「系統標示差異段落」（繳交是檔案，不做文件比對），教師看修訂檔自行比較；「量規逐項評語與扣分點」以文字評語逐行代替（目前作業沒有量規）；回補分不做（列 P2-26）。
+
+**上線**：先套 migration 0140（兩張新表，只新增），再部署 Worker，最後 App。
+
+**測試**：`api/test/routes/feedbackFirst.test.ts`（開啟條件、揭曉、一次回應、修訂檔、鎖重繳、提醒、採納、資料下載）、授權矩陣；App `test/features/assignments/feedback_first_test.dart`。**沒有做**：試點量測（開啟率、閉環完成率、教師結案時間）。

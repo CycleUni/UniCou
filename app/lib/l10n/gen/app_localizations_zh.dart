@@ -202,6 +202,39 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_hw_errNotSubmitted => '學生還沒繳交，不能評分';
 
   @override
+  String get err_hw_errRevealClosed => '回應期限已過，分數已自動顯示，重新整理即可看到';
+
+  @override
+  String get err_hw_errRevealLocked => '這份作業已開啟回饋先行，不能再重新繳交';
+
+  @override
+  String get err_hw_errRevealNoResponse => '這位學生還沒回應，沒有可以確認的內容';
+
+  @override
+  String get err_hw_errRevealNoRevision => '這份作業不收修訂版';
+
+  @override
+  String get err_hw_errRevealNotGraded => '老師還沒評完你的作業';
+
+  @override
+  String get err_hw_errRevealOff => '這份作業沒有開啟回饋先行';
+
+  @override
+  String get err_hw_errRevealReleased => '成績已公布，不需要回饋先行';
+
+  @override
+  String get err_hw_errRevealRemindedRecently => '剛提醒過，六小時內只能提醒一次';
+
+  @override
+  String get err_hw_errRevealResponded => '你已經回應過了，每份作業只能回應一次';
+
+  @override
+  String get err_hw_errRevealStillOpen => '作業還在收件，截止或關閉後才能開啟回饋先行';
+
+  @override
+  String get err_hw_errRevealUngraded => '還有已繳交的作業沒有分數或文字評語，全部評完才能開啟回饋先行';
+
+  @override
   String get err_live_errAlreadyAnswered => '已作答，這題不開放修改';
 
   @override
@@ -425,6 +458,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_hw_validation_maxScoreRange => '滿分需大於 0、最多 1000，最多兩位小數';
+
+  @override
+  String get v_hw_validation_revealUntil => '回應期限要在現在之後、60 天以內';
+
+  @override
+  String get v_hw_validation_revealPoint => '請從評語中選一點';
+
+  @override
+  String get v_hw_validation_revealNote => '說明要 20 到 200 字；上傳修訂版時可以不填';
 
   @override
   String get v_hw_validation_scoreRange => '分數需介於 0 與滿分之間';
@@ -1970,6 +2012,136 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwGradeForPrevious => '此成績對應前一版繳交，老師尚未依新版本重新評分';
+
+  @override
+  String get hwFfTitle => '回饋先行';
+
+  @override
+  String get hwFfOnLabel => '回饋先行進行中';
+
+  @override
+  String get hwFfIntro => '開啟後，學生要先讀評語，選一點說明接下來怎麼改（或上傳一次修訂版），才看得到分數。期限一到，所有人的分數會自動顯示；你也隨時可以直接公布成績。平時成績仍在公布後才計入。';
+
+  @override
+  String get hwFfOff => '這份作業還沒開啟回饋先行';
+
+  @override
+  String hwFfUngraded(int n) {
+    return '還有 $n 份已繳交但沒有分數或文字評語，全部評完才能開啟';
+  }
+
+  @override
+  String get hwFfEnable => '開啟回饋先行';
+
+  @override
+  String get hwFfEdit => '調整期限';
+
+  @override
+  String get hwFfDays => '回應期限';
+
+  @override
+  String hwFfDaysN(int n) {
+    return '$n 天';
+  }
+
+  @override
+  String get hwFfAllowRevision => '允許上傳一次修訂版';
+
+  @override
+  String get hwFfAllowRevisionHint => '原本的繳交會保留，修訂版另外存';
+
+  @override
+  String hwFfUntil(String date) {
+    return '回應期限：$date';
+  }
+
+  @override
+  String get hwFfRevisionOn => '收修訂版';
+
+  @override
+  String get hwFfRevisionOff => '不收修訂版';
+
+  @override
+  String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview) {
+    return '共 $students 人：未開啟 $notOpened、看過未回應 $opened、已回應 $responded（待確認 $toReview）';
+  }
+
+  @override
+  String get hwFfRemind => '提醒未回應的學生';
+
+  @override
+  String hwFfReminded(int n) {
+    return '已提醒 $n 位學生';
+  }
+
+  @override
+  String get hwFfRemindNone => '大家都回應了，不需要提醒';
+
+  @override
+  String get hwFfTurnOff => '關閉回饋先行';
+
+  @override
+  String get hwFfTurnOffConfirm => '關閉後回到一般的公布成績方式，學生已寫的回應會保留。確定關閉嗎？';
+
+  @override
+  String get hwFfStateNotOpened => '還沒看評語';
+
+  @override
+  String get hwFfStateOpened => '看過評語，還沒回應';
+
+  @override
+  String get hwFfStateResponded => '已回應';
+
+  @override
+  String hwFfPoint(String text) {
+    return '要改的地方：$text';
+  }
+
+  @override
+  String get hwFfRevision => '修訂版';
+
+  @override
+  String get hwFfAccept => '採納';
+
+  @override
+  String get hwFfReject => '不採納';
+
+  @override
+  String get hwFfAccepted => '已採納';
+
+  @override
+  String get hwFfRejected => '未採納';
+
+  @override
+  String hwFfLocked(String date) {
+    return '老師開啟了回饋先行：先讀評語、說明你接下來要怎麼改，就能看到分數。$date 之後分數會自動顯示。';
+  }
+
+  @override
+  String get hwFfOpen => '查看評語';
+
+  @override
+  String get hwFfPick => '選一點你接下來要改的地方';
+
+  @override
+  String get hwFfNote => '你打算怎麼改（20 到 200 字）';
+
+  @override
+  String get hwFfNoteOptional => '你打算怎麼改（20 到 200 字；上傳修訂版時可不填）';
+
+  @override
+  String get hwFfRevise => '上傳修訂版';
+
+  @override
+  String get hwFfReviseHint => '只能上傳一次，原本的繳交會保留';
+
+  @override
+  String get hwFfSubmit => '送出回應';
+
+  @override
+  String hwFfOnce(String date) {
+    return '只能回應一次，期限是 $date';
+  }
 
   @override
   String hwFeedbackLine(String text) {

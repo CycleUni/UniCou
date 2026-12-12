@@ -11,6 +11,7 @@ import '../../features/announcements/announcement_editor_page.dart';
 import '../../features/announcements/announcements_tab.dart';
 import '../../features/assignments/assignment_editor_page.dart';
 import '../../features/assignments/assignments_tab.dart';
+import '../../features/assignments/feedback_first_page.dart';
 import '../../features/attendance/attendance_code_page.dart';
 import '../../features/attendance/attendance_records_page.dart';
 import '../../features/attendance/attendance_schedules_page.dart';
@@ -444,6 +445,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'edit',
                                             builder: (_, state) => AssignmentEditorPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              assignmentId: state.pathParameters['hid']!,
+                                            ),
+                                          ),
+                                          // 回饋先行 (SDD §22.61), staff only.
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'feedback-first',
+                                            builder: (_, state) => FeedbackFirstPage(
                                               courseId: state.pathParameters['cid']!,
                                               assignmentId: state.pathParameters['hid']!,
                                             ),

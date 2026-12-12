@@ -476,6 +476,72 @@ abstract class AppLocalizations {
   /// **'學生還沒繳交，不能評分'**
   String get err_hw_errNotSubmitted;
 
+  /// No description provided for @err_hw_errRevealClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'回應期限已過，分數已自動顯示，重新整理即可看到'**
+  String get err_hw_errRevealClosed;
+
+  /// No description provided for @err_hw_errRevealLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業已開啟回饋先行，不能再重新繳交'**
+  String get err_hw_errRevealLocked;
+
+  /// No description provided for @err_hw_errRevealNoResponse.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位學生還沒回應，沒有可以確認的內容'**
+  String get err_hw_errRevealNoResponse;
+
+  /// No description provided for @err_hw_errRevealNoRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業不收修訂版'**
+  String get err_hw_errRevealNoRevision;
+
+  /// No description provided for @err_hw_errRevealNotGraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師還沒評完你的作業'**
+  String get err_hw_errRevealNotGraded;
+
+  /// No description provided for @err_hw_errRevealOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業沒有開啟回饋先行'**
+  String get err_hw_errRevealOff;
+
+  /// No description provided for @err_hw_errRevealReleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績已公布，不需要回饋先行'**
+  String get err_hw_errRevealReleased;
+
+  /// No description provided for @err_hw_errRevealRemindedRecently.
+  ///
+  /// In zh, this message translates to:
+  /// **'剛提醒過，六小時內只能提醒一次'**
+  String get err_hw_errRevealRemindedRecently;
+
+  /// No description provided for @err_hw_errRevealResponded.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已經回應過了，每份作業只能回應一次'**
+  String get err_hw_errRevealResponded;
+
+  /// No description provided for @err_hw_errRevealStillOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業還在收件，截止或關閉後才能開啟回饋先行'**
+  String get err_hw_errRevealStillOpen;
+
+  /// No description provided for @err_hw_errRevealUngraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有已繳交的作業沒有分數或文字評語，全部評完才能開啟回饋先行'**
+  String get err_hw_errRevealUngraded;
+
   /// No description provided for @err_live_errAlreadyAnswered.
   ///
   /// In zh, this message translates to:
@@ -925,6 +991,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'滿分需大於 0、最多 1000，最多兩位小數'**
   String get v_hw_validation_maxScoreRange;
+
+  /// No description provided for @v_hw_validation_revealUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'回應期限要在現在之後、60 天以內'**
+  String get v_hw_validation_revealUntil;
+
+  /// No description provided for @v_hw_validation_revealPoint.
+  ///
+  /// In zh, this message translates to:
+  /// **'請從評語中選一點'**
+  String get v_hw_validation_revealPoint;
+
+  /// No description provided for @v_hw_validation_revealNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明要 20 到 200 字；上傳修訂版時可以不填'**
+  String get v_hw_validation_revealNote;
 
   /// No description provided for @v_hw_validation_scoreRange.
   ///
@@ -3799,6 +3883,234 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此成績對應前一版繳交，老師尚未依新版本重新評分'**
   String get hwGradeForPrevious;
+
+  /// No description provided for @hwFfTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'回饋先行'**
+  String get hwFfTitle;
+
+  /// No description provided for @hwFfOnLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'回饋先行進行中'**
+  String get hwFfOnLabel;
+
+  /// No description provided for @hwFfIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟後，學生要先讀評語，選一點說明接下來怎麼改（或上傳一次修訂版），才看得到分數。期限一到，所有人的分數會自動顯示；你也隨時可以直接公布成績。平時成績仍在公布後才計入。'**
+  String get hwFfIntro;
+
+  /// No description provided for @hwFfOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業還沒開啟回饋先行'**
+  String get hwFfOff;
+
+  /// No description provided for @hwFfUngraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {n} 份已繳交但沒有分數或文字評語，全部評完才能開啟'**
+  String hwFfUngraded(int n);
+
+  /// No description provided for @hwFfEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟回饋先行'**
+  String get hwFfEnable;
+
+  /// No description provided for @hwFfEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'調整期限'**
+  String get hwFfEdit;
+
+  /// No description provided for @hwFfDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'回應期限'**
+  String get hwFfDays;
+
+  /// No description provided for @hwFfDaysN.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 天'**
+  String hwFfDaysN(int n);
+
+  /// No description provided for @hwFfAllowRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許上傳一次修訂版'**
+  String get hwFfAllowRevision;
+
+  /// No description provided for @hwFfAllowRevisionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'原本的繳交會保留，修訂版另外存'**
+  String get hwFfAllowRevisionHint;
+
+  /// No description provided for @hwFfUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'回應期限：{date}'**
+  String hwFfUntil(String date);
+
+  /// No description provided for @hwFfRevisionOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'收修訂版'**
+  String get hwFfRevisionOn;
+
+  /// No description provided for @hwFfRevisionOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'不收修訂版'**
+  String get hwFfRevisionOff;
+
+  /// No description provided for @hwFfCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {students} 人：未開啟 {notOpened}、看過未回應 {opened}、已回應 {responded}（待確認 {toReview}）'**
+  String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview);
+
+  /// No description provided for @hwFfRemind.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒未回應的學生'**
+  String get hwFfRemind;
+
+  /// No description provided for @hwFfReminded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已提醒 {n} 位學生'**
+  String hwFfReminded(int n);
+
+  /// No description provided for @hwFfRemindNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'大家都回應了，不需要提醒'**
+  String get hwFfRemindNone;
+
+  /// No description provided for @hwFfTurnOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉回饋先行'**
+  String get hwFfTurnOff;
+
+  /// No description provided for @hwFfTurnOffConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉後回到一般的公布成績方式，學生已寫的回應會保留。確定關閉嗎？'**
+  String get hwFfTurnOffConfirm;
+
+  /// No description provided for @hwFfStateNotOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒看評語'**
+  String get hwFfStateNotOpened;
+
+  /// No description provided for @hwFfStateOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'看過評語，還沒回應'**
+  String get hwFfStateOpened;
+
+  /// No description provided for @hwFfStateResponded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已回應'**
+  String get hwFfStateResponded;
+
+  /// No description provided for @hwFfPoint.
+  ///
+  /// In zh, this message translates to:
+  /// **'要改的地方：{text}'**
+  String hwFfPoint(String text);
+
+  /// No description provided for @hwFfRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'修訂版'**
+  String get hwFfRevision;
+
+  /// No description provided for @hwFfAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'採納'**
+  String get hwFfAccept;
+
+  /// No description provided for @hwFfReject.
+  ///
+  /// In zh, this message translates to:
+  /// **'不採納'**
+  String get hwFfReject;
+
+  /// No description provided for @hwFfAccepted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已採納'**
+  String get hwFfAccepted;
+
+  /// No description provided for @hwFfRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'未採納'**
+  String get hwFfRejected;
+
+  /// No description provided for @hwFfLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師開啟了回饋先行：先讀評語、說明你接下來要怎麼改，就能看到分數。{date} 之後分數會自動顯示。'**
+  String hwFfLocked(String date);
+
+  /// No description provided for @hwFfOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看評語'**
+  String get hwFfOpen;
+
+  /// No description provided for @hwFfPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'選一點你接下來要改的地方'**
+  String get hwFfPick;
+
+  /// No description provided for @hwFfNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'你打算怎麼改（20 到 200 字）'**
+  String get hwFfNote;
+
+  /// No description provided for @hwFfNoteOptional.
+  ///
+  /// In zh, this message translates to:
+  /// **'你打算怎麼改（20 到 200 字；上傳修訂版時可不填）'**
+  String get hwFfNoteOptional;
+
+  /// No description provided for @hwFfRevise.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳修訂版'**
+  String get hwFfRevise;
+
+  /// No description provided for @hwFfReviseHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能上傳一次，原本的繳交會保留'**
+  String get hwFfReviseHint;
+
+  /// No description provided for @hwFfSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出回應'**
+  String get hwFfSubmit;
+
+  /// No description provided for @hwFfOnce.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能回應一次，期限是 {date}'**
+  String hwFfOnce(String date);
 
   /// No description provided for @hwFeedbackLine.
   ///
