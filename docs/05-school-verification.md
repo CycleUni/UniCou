@@ -370,6 +370,8 @@ UniCou v1 不讀：R2 以驗證學校判斷，不以身分別；教師仍是 A-0
 
 **觸發**：UniCou 日後接上真實校務系統（C-AUTH-07 由 UniAuth 託管，或名冊同步學校），或 UniAuth 的學生證／SSO 驗證對某校提供經驗證的學號，而 UniCou 要用它核對名冊（Q20）。**在此之前本節全部不啟用**，現在的行為只看 §15。
 
+**現況補充（2026-12-12，使用者指出）**：目前真正會呼叫 `getSchoolStatus` 的只有 UniBooks，因為它有學生證與學校信箱兩條驗證管道；UniCou 沒有這兩條，所以不呼叫。UniCou 這邊只是保留這條路徑，等到上面的觸發條件成立才用。
+
 ### 16.1 讀取方式
 
 唯一管道是 `getSchoolStatus`（`verifications[].studentNumber`，只有本人、`live`、方式為 `student_id`／將來的 `sso` 才有值），**不**走授權碼 `ctx`、事件、快照或 `getSchoolStatuses`（UniAuth 08 P1 與 docs/14）。規則：
