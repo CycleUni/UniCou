@@ -35,7 +35,9 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         seatNo: sql`excluded.seat_no`,
         joinedVia: sql`excluded.joined_via`,
         studentNo: sql`COALESCE(excluded.student_no, ${courseMembers.studentNo})`,
-        studentNoState: sql`CASE WHEN excluded.student_no IS NOT NULL THEN excluded.student_no_state ELSE ${courseMembers.studentNoState} END`,
+        // Re-joining with the number already on the row keeps its state (a confirmed number does not fall back to a claim).
+        studentNoState: sql`CASE WHEN excluded.student_no IS NULL OR (excluded.student_no_state = 'claimed' AND excluded.student_no IS ${courseMembers.studentNo})
+                                 THEN ${courseMembers.studentNoState} ELSE excluded.student_no_state END`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
     });

@@ -180,3 +180,14 @@ describe('account deletion clears the student number (G1)', () => {
     expect(left?.n).toBe(0);
   });
 });
+
+describe('re-joining keeps the state of an unchanged number', () => {
+  it('a confirmed number that is re-sent as a claim by the same member stays confirmed', async () => {
+    const { cid, code, h } = await setup();
+    const a = await joiner(code, 'S950');
+    await call('PATCH', `/courses/${cid}/members/${a.id}/student-no`, { body: {}, headers: h });
+    expect((await call('POST', `/courses/${cid}/leave`, { headers: await bearer(a) })).status).toBe(204);
+    expect((await call('POST', '/courses/join', { body: { code }, headers: await bearer(a) })).status).toBe(201);
+    expect(await row(cid, a.id)).toMatchObject({ student_no: 'S950', student_no_state: 'confirmed', status: 'active' });
+  });
+});

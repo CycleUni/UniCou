@@ -160,8 +160,8 @@ export const courseMembers = sqliteTable(
       .default('active'),
     createdAt: integer('created_at').notNull(),
     removedAt: integer('removed_at'),
-    /** Trust in `studentNo` (migration 0004): claimed (self-entered) / confirmed / conflict / verified (reserved). NULL = no number. */
-    studentNoState: text('student_no_state', { enum: ['claimed', 'confirmed', 'conflict', 'verified'] }),
+    /** Trust in `studentNo` (migration 0004): claimed (self-entered) / confirmed / conflict / verified, mismatch (reserved). NULL = no number. */
+    studentNoState: text('student_no_state', { enum: ['claimed', 'confirmed', 'conflict', 'verified', 'mismatch'] }),
   },
   (t) => [
     primaryKey({ columns: [t.courseId, t.userId] }),

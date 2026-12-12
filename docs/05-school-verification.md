@@ -314,8 +314,8 @@ v0.2 新增：
 | 來源 | ①教師匯入名冊（CSV／貼上，`services/roster/roster.ts`、`importParse.ts`）或單筆新增：未知 email 建「待啟用」帳號（邀請，14 天），學號寫入 `course_members.student_no` 與該待啟用帳號的 `users.default_student_no`；②學生自填 `users.default_student_no`（`PATCH /me`），用加課碼加入時（`courses.ts` 的 join）帶入 `course_members.student_no`。UniCou 不檢查學號是否真實，**UniAuth 也不知道這個學號**（00-concept §5.2、UniAuth docs/14：產品自有）|
 | 唯一性 | 同一課程內 active 成員的學號唯一（`ux_cm_course_student_no`）；加入時撞號 → 不帶學號加入（教師事後修）；匯入撞號：被確認／舊資料列持有 → 該列 `duplicateStudentNo`；被自填宣稱持有 → 匯入並標 `conflict`（見下）。唯一索引現為 `ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL AND student_no_state IS NOT 'conflict'` |
 | 誰看得到 | 教職員（名冊、點名統計與匯出、成績匯出、作業、學習預警、訊息與討論的作者資訊 `viewer.staff`）；學生之間不顯示。**未逐一驗證每條路由的授權**，以授權矩陣測試（`test/authz`）為依據 |
-| 帳號刪除（G1，**已修**）| `deleteAccount` 在同一個 `db.batch` 內：清 `users.default_student_no`，並把該使用者**所有** `course_members` 列（含已退出的）的 `student_no`、`student_no_state` 設為 NULL，且對這些課程 `stats_rev + 1`（統計與匯出快取的鍵，避免舊值再被讀到）。整批 set-based，無逐列迴圈。`account.deleted` 事件走同一函式。教職員之後的名冊、點名／成績／測驗匯出、學習預警都不再含該學號（`test/routes/studentNo.test.ts`）。**仍存在、但有上限的副本**：已產生的匯出檔（R2，`EXPORT_RETENTION_DAYS` 7 天內過期）與名冊匯入預覽暫存（`roster_imports.rows_json`，預覽 1 小時＋`ROSTER_IMPORT_RETENTION` 1 天）；文案與隱私說明要寫「最長約 7 天」 |
-| 退選／移出（G2，**已修**）| `removeMember`／`leaveCourse` 仍標 `removed`、保留學號（歷史，SDD T-ROS-04）；**之後 `STUDENT_NO_REMOVED_RETENTION_DAYS`＝30 天**，清理排程把該列的學號與狀態設為 NULL（列、座號、成績與點名紀錄保留）。30 天內重新加入（加課碼、匯入）仍沿用原學號。唯一索引只管 active，學號可被他人重用 |
+| 帳號刪除（G1，**已修**）| `deleteAccount` 在同一個 `db.batch` 內：清 `users.default_student_no`，並把該使用者**所有** `course_members` 列（含已退出的）的 `student_no`、`student_no_state` 設為 NULL，且對這些課程 `stats_rev + 1`（統計與匯出快取的鍵，避免舊值再被讀到）。整批 set-based，無逐列迴圈。`account.deleted` 事件走同一函式；**例外**：事件對仍擁有課程的人不刪帳號（只停用並登出，`uniauthEvents.ts`），該帳號連同其學號保留到課程處理完、帳號真正刪除為止（擁有課程者通常是教師，沒有學生學號，但曾以學生身分加入的課程裡的學號會留著）。教職員之後的名冊、點名／成績／測驗匯出、學習預警都不再含該學號（`test/routes/studentNo.test.ts`）。**仍存在、但有上限的副本**：已產生的匯出檔（R2，`EXPORT_RETENTION_DAYS` 7 天內過期）與名冊匯入預覽暫存（`roster_imports.rows_json`，預覽 1 小時＋`ROSTER_IMPORT_RETENTION` 1 天）；文案與隱私說明要寫「最長約 7 天」 |
+| 退選／移出（G2，**已修**）| `removeMember`／`leaveCourse` 仍標 `removed`、保留學號（歷史，SDD T-ROS-04）；**之後 `STUDENT_NO_REMOVED_RETENTION_DAYS`＝30 天**，清理排程把該列的學號與狀態設為 NULL（列、座號、成績與點名紀錄保留）。30 天內重新加入（加課碼、匯入）仍沿用原學號，且學號沒變時保留原狀態（確認過的不會退回宣稱）。唯一索引只管 active，學號可被他人重用 |
 | 課程刪除／封存（G3，**已修**）| 課程沒有「學期結束日」欄位，所以以教師的動作為界：**軟刪除後 `STUDENT_NO_DELETED_COURSE_RETENTION_DAYS`＝30 天**、**封存後 `STUDENT_NO_ARCHIVED_COURSE_RETENTION_DAYS`＝365 天**（與稽核保存同長；封存後教師還可能處理成績申訴，偏保守），該課程所有成員的學號與狀態設為 NULL。**從未封存也未刪除的課程不會自動清除**（教師仍在使用；是否要「閒置 N 天」自動結束見 Q16）。三條規則在每小時的 `cleanup`（`17 * * * *`，`jobs/cleanup.ts` 的 `purgeStudentNumbers`）執行，各自 `CRON_BATCH_LIMIT`（200）列為一批，`backlog` 旗標回報；先 `stats_rev + 1` 再清，同一個 `db.batch` |
 | 匯入預覽暫存 | `roster_imports.rows_json`（含 email、學號）過期後再保留 `ROSTER_IMPORT_RETENTION`（1 天），由清理刪除；可接受，文案要寫 |
 | 過期邀請 | 待啟用帳號過期（14 天）時連同其選課列一併刪除（`accounts/invitations.ts`），學號隨之刪除 |
@@ -328,7 +328,7 @@ v0.2 新增：
 | `claimed` | 學生自填、沒有被名冊列對上的**宣稱** | 加課碼加入時帶入 `default_student_no`（migration 把既有的 `joined_via='join_code'` 且有學號的列補成 `claimed`）|
 | `confirmed` | 教師的名冊或教職員確認 | 匯入、手動新增、教職員 `PATCH …/student-no`；既有的非 `join_code` 列補成 `confirmed`；匯入列的學號與該成員自己的宣稱相同（同一 email）時，宣稱升為 `confirmed` |
 | `conflict` | 教師匯入的列要用一個已被自填宣稱佔住的學號 | 匯入提交時：宣稱列與新列**都**標 `conflict`（兩列都保留該學號，唯一索引 `ux_cm_course_student_no` 跳過 `conflict` 列），不再 `duplicateStudentNo` |
-| `verified` | **保留**給將來的已驗證學號（§16）| 現在沒有任何程式寫入 |
+| `verified`、`mismatch` | **保留**給將來的已驗證學號（§16.2）| 現在沒有任何程式寫入（CHECK 已允許）|
 
 規則與處理：
 - **預覽**：學號被 `confirmed`／舊資料列持有 → 仍 `duplicateStudentNo`；被 `claimed`（或已 `conflict`）持有 → 該列可匯入，列上帶 `claim_conflict {user_id, display_name}`，摘要多 `claim_conflicts` 數量。`status` 的列舉不變（App 不受影響）。
@@ -380,7 +380,7 @@ UniCou v1 不讀：R2 以驗證學校判斷，不以身分別；教師仍是 A-0
 
 ### 16.2 從現況遷移與衝突規則（Q20：Claude 的提案，2026-12-12，使用者可推翻；現在不啟用）
 
-現況（已實作，§15.1）：`course_members.student_no_state` 為 `claimed`／`confirmed`／`conflict`，`verified` 已列在 CHECK 內但沒有程式寫入（之後要加值得重建資料表，所以先放進去）。既有的學號原樣保留，語意是「宣稱」（自填）或「名冊」（教師）。以下是將來取得已驗證學號後的規則。
+現況（已實作，§15.1）：`course_members.student_no_state` 為 `claimed`／`confirmed`／`conflict`；`verified` 與 `mismatch` 已列在 CHECK 內但沒有程式寫入（CHECK 之後要改就得重建資料表，所以 migration `0004` 先放進去）。既有的學號原樣保留，語意是「宣稱」（自填）或「名冊」（教師）。以下是將來取得已驗證學號後的規則。
 
 **1. 觸發（誰、何時、哪些課）**
 - **只由使用者主動發起**：App 的「核對我的學號」按鈕（或加入課程時使用者明確勾選），一次操作最多 1 次 `getSchoolStatus`（§16.1）；**不在**登入、middleware、名冊讀取、背景排程執行。
@@ -394,10 +394,10 @@ UniCou v1 不讀：R2 以驗證學校判斷，不以身分別；教師仍是 A-0
 | --- | --- | --- |
 | 與已驗證學號相同（任何狀態：`claimed`／`confirmed`／`conflict`）| — | 狀態改為 `verified`，值不變。若原為 `conflict`，**不自動剝奪**同號的其他持有者（兩者都留，教師處理），只是這一列是已驗證的 |
 | 沒有學號 | — | **不自動填入**（那會複製 UniAuth 的學號）。App 提示使用者自己填，下次核對即升為 `verified`。 |
-| 與已驗證學號不同，狀態 `claimed` | — | 狀態改為 `mismatch`，並**回報使用者「與已驗證學號不符」**（使用者自己的資料：App 同時顯示兩者），使用者可自行改 `default_student_no` 後重新加入，或請教師處理 |
+| 與已驗證學號不同，狀態 `claimed` | — | 狀態改為 `mismatch`，並**回報使用者「與已驗證學號不符」**（使用者自己的資料：App 同時顯示兩者）；已在班上的人重新加入不會改學號，所以**請教師處理**（教師 `PATCH`），使用者可同時修正自己的 `default_student_no` 供下一門課使用 |
 | 與已驗證學號不同，狀態 `confirmed`／`conflict`（教師的名冊）| — | **不覆蓋**，狀態改為 `mismatch`，教師在名冊看到（第 4 點）|
 
-`mismatch` 是將來要新增的第五個狀態（CHECK 要重建資料表，現在不加）：值保留，只表示「這個人的已驗證學號與名冊不同」；不存已驗證學號本身。
+`mismatch`（CHECK 已允許，現在沒有程式寫入）：值保留，只表示「這個人的已驗證學號與名冊不同」；不存已驗證學號本身。
 
 **3. 誰解決**
 - **教師（教職員）有最終決定權**：對 `mismatch` 或 `conflict` 的成員用現有 `PATCH …/student-no`（確認或改成別的值）處理；教職員確認後狀態為 `confirmed`，並把決定時間記入稽核。

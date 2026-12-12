@@ -1,9 +1,10 @@
 -- Student-number trust state (docs/05-school-verification.md Q15, §14/§16). A number a student typed themselves is only a CLAIM
 -- until the roster matches it or staff confirm it; a teacher import that wants a number a student already claimed marks both
 -- rows 'conflict' for staff to resolve. NULL = no number, or a row from before this migration whose number cannot be judged.
--- 'verified' is reserved for a future UniAuth-verified number (docs/05 §16); nothing writes it yet.
+-- 'verified' and 'mismatch' are reserved for a future UniAuth-verified number (docs/05 §16.2); nothing writes them yet. They are in the
+-- CHECK now because changing a CHECK later means rebuilding the table.
 ALTER TABLE course_members ADD COLUMN student_no_state TEXT
-  CHECK (student_no_state IS NULL OR student_no_state IN ('claimed', 'confirmed', 'conflict', 'verified'));
+  CHECK (student_no_state IS NULL OR student_no_state IN ('claimed', 'confirmed', 'conflict', 'verified', 'mismatch'));
 
 -- Existing numbers: typed at joining with the join code = claimed; roster import, manual add, school sync = confirmed.
 UPDATE course_members SET student_no_state = CASE WHEN joined_via = 'join_code' THEN 'claimed' ELSE 'confirmed' END
