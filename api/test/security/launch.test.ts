@@ -43,6 +43,18 @@ type Config = {
   version_metadata: Binding;
 };
 const cfg = parseJsonc(wranglerRaw) as Config;
+// The staging environment: it repeats the shapes above under env.staging.
+type Staging = {
+  name: string;
+  vars: Record<string, string>;
+  d1_databases: { database_name: string }[];
+  r2_buckets: { bucket_name: string }[];
+  queues: { producers: { queue: string }[]; consumers: { queue: string; dead_letter_queue: string }[] };
+  analytics_engine_datasets: { dataset: string }[];
+  services: unknown[];
+  ratelimits: { name: string; namespace_id: string }[];
+};
+const staging = (cfg as unknown as { env: { staging: Staging } }).env.staging;
 
 describe('tokens and cookies (SDD §6.3, §6.4)', () => {
   it('every HKDF info string carries the unicou/v1/ prefix (never UniBooks keys)', () => {
@@ -71,10 +83,30 @@ describe('tokens and cookies (SDD §6.3, §6.4)', () => {
 });
 
 describe('deployed configuration (SDD §4.2, §4.3)', () => {
-  it('is one configuration, the production one (local dev overrides it with .dev.vars)', () => {
-    expect(cfg.env).toBeUndefined();
+  it('is one configuration, the production one (local dev overrides it with .dev.vars), plus the staging environment and nothing else', () => {
+    expect(Object.keys((cfg as unknown as { env?: object }).env ?? {})).toEqual(['staging']);
     expect(cfg.vars.ENVIRONMENT).toBe('production');
     expect(cfg.vars.SMOKE_ENABLED).toBe('0');
+  });
+
+  it('env.staging never shares a resource with production and never enables the smoke routes', () => {
+    const st = staging;
+    expect(st.vars.ENVIRONMENT).toBe('staging');
+    expect(st.vars.SMOKE_ENABLED).toBe('0');
+    expect(st.name).toBe('unicou-staging');
+    const names: string[] = [
+      ...st.d1_databases.map((d: { database_name: string }) => d.database_name),
+      ...st.r2_buckets.map((b: { bucket_name: string }) => b.bucket_name),
+      ...st.queues.producers.map((q: { queue: string }) => q.queue),
+      ...st.queues.consumers.flatMap((q: { queue: string; dead_letter_queue: string }) => [q.queue, q.dead_letter_queue]),
+      ...st.analytics_engine_datasets.map((d: { dataset: string }) => d.dataset),
+    ];
+    for (const n of names) expect(n, n).toMatch(/-staging$|_staging$/);
+    expect(st.services).toEqual([{ binding: 'UNICOU_AUTH', service: 'uniauth-staging', entrypoint: 'UniCouClient' }]);
+    const prod = new Set((cfg.ratelimits as unknown as { namespace_id: string }[]).map((r) => r.namespace_id));
+    for (const r of st.ratelimits) expect(prod.has(r.namespace_id), r.name).toBe(false);
+    // Cloudflare's published always-passes Turnstile test key, never a real one.
+    expect(st.vars.TURNSTILE_SITE_KEY).toBe('1x00000000000000000000AA');
   });
 
   it('configures no URL for the Worker: one origin for App, Admin and API, taken from the request', () => {

@@ -133,4 +133,108 @@
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"] },
     { "tag": "v2", "new_sqlite_classes": ["UserLive"] },
   ],
+
+  // STAGING: `wrangler deploy --env staging` (npm run deploy:staging). wrangler does not inherit bindings or vars into an environment,
+  // so each is repeated with its own "-staging" name; nothing here touches a production resource. No Custom Domain: the site is on
+  // unicou-staging.<account>.workers.dev (replace the placeholder below once the account subdomain is known). Scheme and limits:
+  // UniAuth docs/04-deployment.md section 9. NOTE the Flutter Web build (tool/defines.dart) reads only the top-level production vars,
+  // so a staging site build carries production public values until that tool learns --staging (documented, not done here).
+  "env": {
+    "staging": {
+      "name": "unicou-staging",
+      "workers_dev": true,
+      "routes": [],
+      "assets": {
+        "directory": "../build/site",
+        "binding": "UNICOU_ASSETS",
+        "not_found_handling": "single-page-application",
+        "html_handling": "auto-trailing-slash",
+        "run_worker_first": ["/api/*"],
+      },
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "SITE_ORIGIN": "https://unicou-staging.REPLACE_WITH_WORKERS_SUBDOMAIN.workers.dev",
+        "APP_ORIGINS": "",
+        "WEB_AUTH_MODE": "cookie",
+        "SMOKE_ENABLED": "0",
+        "AUTH_BACKEND": "uniauth",
+        // Runbook 3.2: start on "legacy" (shadow comparison), then "mirror".
+        "UA_STANDING": "legacy",
+        // The STAGING UniAuth hosted sign-in page (placeholder host, see UniAuth docs/04 section 9).
+        "UNIAUTH_AUTHORIZE_URL": "https://staging.cycleuni.com/account/authorize",
+        // Cloudflare's published always-passes Turnstile TEST key (public); its secret is the test secret
+        // 1x0000000000000000000000000000000AA (wrangler secret put TURNSTILE_SECRET --env staging, if the Worker verifies itself).
+        "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+        "FCM_PROJECT_ID": "",
+        "MIN_APP_VERSION": "0.0.0",
+        // Empty = that sign-in method is off; fill in staging client ids whose authorized origins include the staging origin.
+        "GOOGLE_CLIENT_ID": "",
+        "APPLE_CLIENT_IDS": "",
+        "APPLE_SERVICES_ID": "",
+        "ADMIN_PASSKEY_REQUIRED": "0",
+        "GOOGLE_IOS_CLIENT_ID": "",
+        "GA_MEASUREMENT_ID": "",
+        "CLARITY_PROJECT_ID": "",
+        "CF_ACCOUNT_ID": "",
+        "PRIVACY_URL": "",
+        "TERMS_URL": "",
+      },
+      "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou-staging", "migrations_dir": "src/db/migrations" }],
+      "kv_namespaces": [{ "binding": "UNICOU_KV" }],
+      "r2_buckets": [
+        { "binding": "UNICOU_R2_FILES", "bucket_name": "unicou-files-staging" },
+        { "binding": "UNICOU_R2_EXPORTS", "bucket_name": "unicou-exports-staging" },
+      ],
+      "durable_objects": {
+        "bindings": [
+          { "name": "UNICOU_COURSE_LIVE", "class_name": "CourseLive" },
+          { "name": "UNICOU_USER_LIVE", "class_name": "UserLive" },
+          { "name": "UNICOU_RATE_LIMITER", "class_name": "RateLimiter" },
+          { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
+        ],
+      },
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"] },
+        { "tag": "v2", "new_sqlite_classes": ["UserLive"] },
+      ],
+      // The STAGING UniAuth Worker.
+      "services": [{ "binding": "UNICOU_AUTH", "service": "uniauth-staging", "entrypoint": "UniCouClient" }],
+      "queues": {
+        "producers": [
+          { "binding": "UNICOU_PUSH_QUEUE", "queue": "unicou-push-staging" },
+          { "binding": "UNICOU_EXPORT_QUEUE", "queue": "unicou-export-staging" },
+        ],
+        "consumers": [
+          { "queue": "unicou-export-staging", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-export-dlq-staging" },
+          { "queue": "unicou-push-staging", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq-staging" },
+          // UniAuth staging's events queue; create its DLQ first: wrangler queues create uniauth-events-unicou-dlq-staging
+          {
+            "queue": "uniauth-events-unicou-staging",
+            "max_batch_size": 10,
+            "max_retries": 5,
+            "dead_letter_queue": "uniauth-events-unicou-dlq-staging",
+          },
+        ],
+      },
+      "ratelimits": [
+        { "name": "UNICOU_API_READ_LIMIT", "namespace_id": "2101", "simple": { "limit": 15000, "period": 60 } },
+        { "name": "UNICOU_API_WRITE_LIMIT", "namespace_id": "2102", "simple": { "limit": 15000, "period": 60 } },
+        { "name": "UNICOU_API_USER_READ_LIMIT", "namespace_id": "2108", "simple": { "limit": 1200, "period": 60 } },
+        { "name": "UNICOU_API_USER_WRITE_LIMIT", "namespace_id": "2109", "simple": { "limit": 300, "period": 60 } },
+        { "name": "UNICOU_CACHE_BYPASS_LIMIT", "namespace_id": "2103", "simple": { "limit": 20, "period": 60 } },
+        { "name": "UNICOU_LIMIT_10_PER_MIN", "namespace_id": "2104", "simple": { "limit": 10, "period": 60 } },
+        { "name": "UNICOU_LIMIT_30_PER_MIN", "namespace_id": "2105", "simple": { "limit": 30, "period": 60 } },
+        { "name": "UNICOU_LIMIT_60_PER_MIN", "namespace_id": "2106", "simple": { "limit": 60, "period": 60 } },
+        { "name": "UNICOU_LIMIT_120_PER_MIN", "namespace_id": "2107", "simple": { "limit": 120, "period": 60 } },
+      ],
+      "version_metadata": { "binding": "UNICOU_VERSION_METADATA" },
+      "analytics_engine_datasets": [
+        { "binding": "UNICOU_API_METRICS", "dataset": "unicou_api_staging" },
+        { "binding": "UNICOU_LIVE_METRICS", "dataset": "unicou_live_staging" },
+        { "binding": "UNICOU_ACTIVITY_EVENTS", "dataset": "unicou_activity_staging" },
+      ],
+      "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *", "0 23 * * *"] },
+      "observability": { "enabled": true, "head_sampling_rate": 1 },
+    },
+  },
 }
