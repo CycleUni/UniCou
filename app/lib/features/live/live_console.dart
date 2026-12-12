@@ -36,6 +36,7 @@ import '../peer/peer_console.dart';
 import '../question_types/hotspot_view.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
+import '../question_types/ordering_results.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
@@ -513,6 +514,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     );
   }
 
+  /// P1-31 同題重排: one press starts a new run of the same question (this one stays in the review).
+  Future<void> _rerun() async {
+    await _act(() async {
+      await _repo.reset(_aid);
+      final r = await _repo.open(_aid);
+      return {...r, 'status': r['phase']};
+    });
+    // Whether or not it opened, show what the server has now.
+    if (mounted) await _refreshAll();
+  }
+
   Future<void> _reset() async {
     final reset = await confirmResetActivity(context, ref, _aid);
     if (reset == null || !mounted) return;
@@ -570,6 +582,13 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   }),
             icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
+          ),
+        if (phase == 'closed' && !a.isExam && a.items.any((i) => i.isOrdering))
+          UButton.secondary(
+            key: const ValueKey('live-rerun-order'),
+            onPressed: _busy ? null : _rerun,
+            icon: AppIcons.rotateCcw,
+            label: Text(l10n.orderingRerun),
           ),
         if (phase == 'closed') ...[
           UButton.secondary(
@@ -776,6 +795,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
                   showCorrect: true,
+                  activityId: a.id,
+                  closed: phase == 'closed',
                   onCluster: items[i].id == null
                       ? null
                       : () => context.push('/courses/${widget.courseId}/activities/${a.id}/clusters?item=${items[i].id}'),
@@ -1019,11 +1040,17 @@ class _ChartPanel extends StatelessWidget {
     required this.item,
     required this.stats,
     required this.showCorrect,
+    required this.activityId,
+    required this.closed,
     this.index,
     this.texts = const [],
     this.onCluster,
   });
   final ActivityItem? item;
+
+  /// An ordering item's diagnosis is read once answering has stopped (P1-31).
+  final String activityId;
+  final bool closed;
 
   /// Open the answers grouped by wording (SDD §22.54).
   final VoidCallback? onCluster;
@@ -1042,6 +1069,16 @@ class _ChartPanel extends StatelessWidget {
     final it = item;
     if (it == null) return const SizedBox.shrink();
     final s = stats;
+    if (it.isOrdering) {
+      return OrderingResults(
+        key: ValueKey('console-order-${it.id}'),
+        activityId: activityId,
+        item: it,
+        stats: s,
+        closed: closed,
+        countKey: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+      );
+    }
     if (it.isHotspot && it.mediaFileId != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

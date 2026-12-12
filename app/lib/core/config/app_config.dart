@@ -36,6 +36,7 @@ class AppConfig {
     this.passwordResetUrl = '',
     this.supportEmail = '',
     this.slidesEnabled = false,
+    this.orderingEnabled = false,
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -75,6 +76,7 @@ class AppConfig {
       passwordResetUrl: j['password_reset_url'] is String ? j['password_reset_url'] as String : '',
       supportEmail: j['support_email'] is String ? j['support_email'] as String : '',
       slidesEnabled: j['slides_enabled'] == true,
+      orderingEnabled: j['ordering_enabled'] == true,
     );
   }
 
@@ -143,6 +145,9 @@ class AppConfig {
 
   /// SDD §22.51.3: the backend has slides with live questions switched on.
   final bool slidesEnabled;
+
+  /// SDD §22.59.4: the backend takes new ordering questions.
+  final bool orderingEnabled;
 }
 
 /// Overridden in main() with the fetched config.
