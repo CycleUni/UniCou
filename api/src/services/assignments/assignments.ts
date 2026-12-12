@@ -20,6 +20,7 @@ import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { countedStudents } from '../roster/counted';
+import { gatesOf, notKeptByReply, repliesOf, scoreVisible } from './reveal';
 
 export interface AssignmentRow {
   id: string;
@@ -403,13 +404,15 @@ export async function listAssignments(
       ),
     )
     .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, desc(assignments.createdAt), assignments.id);
-  const att = await attachmentsOf(
-    env,
-    results.map((r) => r.id),
-  );
+  const ids = results.map((r) => r.id);
+  const att = await attachmentsOf(env, ids);
+  // 回饋先行 (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
+  const db = createDb(env.UNICOU_DB);
+  const [gates, replies] = await Promise.all([gatesOf(db, ids), viewer.staff ? undefined : repliesOf(db, viewer.userId, ids)]);
   return {
     results: results.map((r) => ({
       ...toJson(r, t, att.get(r.id) ?? [], viewer.staff),
+      ...(gates.has(r.id) ? { feedback_first: gates.get(r.id) } : {}),
       ...(viewer.staff
         ? {}
         : {
@@ -421,11 +424,20 @@ export async function listAssignments(
                     file_name: r.my_file_name,
                     submitted_at: r.my_submitted_at,
                     version: r.my_version,
-                    // S-HW-02: only once staff release the scores, and only if the submission was graded.
+                    // S-HW-02: only once staff release the scores (or §22.61 reveals this one), and only if graded.
                     grade:
-                      r.scores_released && r.my_graded_at !== null
+                      scoreVisible(r.scores_released, gates.get(r.id), replies?.get(r.id), t) && r.my_graded_at !== null
                         ? { score: r.max_score === null ? null : r.my_score, feedback: r.my_feedback, graded_at: r.my_graded_at }
                         : null,
+                    ...(gates.has(r.id)
+                      ? {
+                          feedback_first: {
+                            graded: r.my_graded_at !== null,
+                            opened: replies?.has(r.id) === true,
+                            responded: (replies?.get(r.id)?.responded_at ?? null) !== null,
+                          },
+                        }
+                      : {}),
                   },
           }),
     })),
@@ -440,6 +452,8 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
   if (effectiveStatus(a, t) === 'closed') throw new AppError('hw.errPastDue'); // D-15: no late uploads
   const db = createDb(env.UNICOU_DB);
+  // §22.61: while students are responding to the feedback, the graded work cannot be swapped out (re-opened or not).
+  if ((await gatesOf(db, [id])).has(id)) throw new AppError('hw.errRevealLocked');
   const [file] = await db
     .select({ owner_id: files.ownerId, course_id: files.courseId, purpose: files.purpose, status: files.status })
     .from(files)
@@ -474,7 +488,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
           db
             .update(files)
             .set({ status: 'orphaned' })
-            .where(and(eq(files.id, prev.file_id), eq(files.status, 'committed'))),
+            .where(and(eq(files.id, prev.file_id), eq(files.status, 'committed'), notKeptByReply(db, prev.file_id))),
         ]
       : []),
     auditInsert(db, {

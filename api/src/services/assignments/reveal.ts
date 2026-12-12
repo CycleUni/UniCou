@@ -1,0 +1,72 @@
+/**
+ * Who may see a score (SDD §22.61 回饋先行). Every student-facing read of an assignment grade goes through
+ * `scoreVisible`; without a row in `assignment_reveals` it is exactly `scores_released` (§22.26), as before.
+ * With one, a student also sees their own score once they have responded to the feedback, or once the response
+ * deadline has passed (computed on read, no cron). 平時成績 is not touched: it counts an assignment only once the
+ * teacher releases it.
+ */
+import { and, eq, notExists, or } from 'drizzle-orm';
+import type { Database } from '../../db';
+import { files } from '../../db';
+import { assignmentRevealReplies, assignmentReveals } from '../../db/reveal';
+import { inList } from '../../lib/sql';
+
+export interface Gate {
+  until: number;
+  allow_revision: boolean;
+}
+
+export interface Reply {
+  opened_at: number;
+  responded_at: number | null;
+  point: string | null;
+  note: string;
+  revision_file_id: string | null;
+  revision_file_name: string | null;
+  result: 'accepted' | 'rejected' | null;
+}
+
+export function scoreVisible(released: boolean, gate: Gate | undefined, reply: Reply | undefined, at: number): boolean {
+  if (released) return true;
+  if (gate === undefined) return false;
+  return (reply?.responded_at ?? null) !== null || at >= gate.until;
+}
+
+/** The switched-on assignments among `ids`. */
+export async function gatesOf(db: Database, ids: readonly string[]): Promise<Map<string, Gate>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.select().from(assignmentReveals).where(inList(assignmentReveals.assignmentId, ids));
+  return new Map(rows.map((r) => [r.assignmentId, { until: r.untilAt, allow_revision: r.allowRevision }]));
+}
+
+/** One student's own rows, by assignment id. */
+export async function repliesOf(db: Database, userId: string, ids: readonly string[]): Promise<Map<string, Reply>> {
+  if (ids.length === 0) return new Map();
+  const r = assignmentRevealReplies;
+  const rows = await db
+    .select({
+      assignment_id: r.assignmentId,
+      opened_at: r.openedAt,
+      responded_at: r.respondedAt,
+      point: r.point,
+      note: r.note,
+      revision_file_id: r.revisionFileId,
+      revision_file_name: files.originalName,
+      result: r.result,
+    })
+    .from(r)
+    .leftJoin(files, eq(files.id, r.revisionFileId))
+    .where(and(eq(r.userId, userId), inList(r.assignmentId, ids)));
+  return new Map(rows.map(({ assignment_id, ...x }) => [assignment_id, x]));
+}
+
+/** SQL condition: no response record points at this file, so a resubmission may orphan it (原版本保留). */
+export function notKeptByReply(db: Database, fileId: string) {
+  const r = assignmentRevealReplies;
+  return notExists(
+    db
+      .select({ id: r.assignmentId })
+      .from(r)
+      .where(or(eq(r.originalFileId, fileId), eq(r.revisionFileId, fileId))),
+  );
+}
