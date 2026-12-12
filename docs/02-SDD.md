@@ -144,7 +144,7 @@ flowchart LR
 | 環境 | W 階段（上線前，`*.workers.dev`） | D 階段（上線後，正式網域，A-08） | D1／R2／KV |
 |---|---|---|---|
 | local | `npm start`：整站 `http://localhost:8787`（`/`、`/admin/`、`/api/*`）。熱重載開發另有 App `http://localhost:8080`、Admin `http://localhost:4321`（跨 origin，以本機 `APP_ORIGINS` 開 CORS） | — | Miniflare 本機模擬 |
-| production | `https://unicou.<acct>.workers.dev`（整站，備援） | `https://unicou.app`（Custom Domain，整站；網站與 API 同一個 origin） | 正式 |
+| production | （無；`workers_dev` 已關閉，2026-12-12 決定） | `https://unicou.app`（Custom Domain，整站；網站與 API 同一個 origin） | 正式 |
 
 - **W 階段**：整站在 workers.dev 主機，同源；`APP_ORIGINS` 為空，CORS 完全關閉。
 - **D 階段**：Worker 以 Custom Domain（`api/wrangler.jsonc` 的 `routes`：`{ "pattern": "<domain>", "custom_domain": true }`）掛整個主機，Cloudflare 自動建立 DNS 與憑證。網域尚未購買，`routes` 目前為空；加上即進入 D 階段，不需改其他設定。同源，`APP_ORIGINS` 為空。若日後要讓其他 Worker 接手某個子路徑（如 UniBooks 的 `/about`），在同一主機加 Workers Route 即可：Custom Domain 上的 Worker 被視為 origin，route 上的 Worker 會先執行。

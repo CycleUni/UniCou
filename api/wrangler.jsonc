@@ -16,10 +16,11 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  "workers_dev": false,
   // Custom Domain: the site and the API are both on https://unicou.app (one Worker, one origin). The domain must be in this
-  // Cloudflare account; Cloudflare creates the DNS record and certificate on the next deploy. unicou.<account>.workers.dev stays
-  // as a fallback (workers_dev above) until the domain is verified.
+  // Cloudflare account; Cloudflare creates the DNS record and certificate on the next deploy. workers_dev is off: there is no
+  // *.workers.dev address (same-site with other Workers of the account, and it would bypass the zone's WAF and rate-limit rules).
+  // unicou.app must already be a zone in this account when this is deployed, or the deploy fails and the Worker has no address.
   "routes": [{ "pattern": "unicou.app", "custom_domain": true }],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks.
