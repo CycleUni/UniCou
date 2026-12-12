@@ -56,6 +56,8 @@ export interface ActivityConfig {
   reason?: boolean;
   /** SDD §22.49: peer instruction — set once the discussion started. */
   two_round?: TwoRound;
+  /** SDD §22.57.2: the teacher stopped taking answers to read the decision card; the question is still up. */
+  held_at?: number;
   /**
    * T-EXAM-14 (SDD §22.32.3): the class period ended at this time but students with a window go on (extension
    * phase); in a make-up reopen it is the run's class end. Absent / null = the class period is running.

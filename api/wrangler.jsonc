@@ -78,6 +78,9 @@
     // SDD §22.51.3: "1" = slides with live questions (teachers present a PDF's pages and ask on a page). Off by default;
     // switching it off again leaves answering untouched.
     "SLIDES_ENABLED": "0",
+    // SDD §22.57.2: "1" = after a choice question the teacher gets one suggestion (discuss / verify / move on) and the
+    // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
+    "DECISION_CARD_ENABLED": "0",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
     "GOOGLE_IOS_CLIENT_ID": "",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart

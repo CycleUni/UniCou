@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
@@ -31,6 +32,7 @@ import '../clustering/reasons_panel.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_windows.dart';
+import '../learning/decision_card.dart';
 import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
 import '../question_types/hotspot_view.dart';
@@ -756,6 +758,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           ),
           const SizedBox(height: 12),
         ],
+        // SDD §22.57.2: one suggestion when the teacher stops the question; above everything it is about.
+        if (ref.watch(appConfigProvider).decisionCardEnabled && supportsPeerInstruction(a) && (item?.hasKey ?? false))
+          DecisionCardPanel(
+            key: ValueKey('decision-$_aid-${a.runNo}'),
+            activity: a,
+            phase: phase,
+            held: liveAct?.held ?? false,
+            revealed: a.revealed,
+            discussionEndsAt: liveAct?.discussionEndsAt,
+            offsetMs: liveState.offsetMs,
+          ),
         for (final i in shown)
           Padding(
             padding: EdgeInsets.only(bottom: i == shown.last ? 0 : 32),

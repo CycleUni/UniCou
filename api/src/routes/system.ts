@@ -81,6 +81,8 @@ export function configDocument(env: Env) {
     support_email: env.SUPPORT_EMAIL?.trim() ?? '',
     /** SDD §22.51.3: the slides feature is switched on. */
     slides_enabled: env.SLIDES_ENABLED === '1',
+    /** SDD §22.57.2: the decision card is switched on. */
+    decision_card_enabled: env.DECISION_CARD_ENABLED === '1',
     policy: PUBLIC_POLICY,
   };
 }

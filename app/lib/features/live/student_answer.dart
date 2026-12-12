@@ -46,6 +46,7 @@ import '../question_types/numeric_answer.dart';
 import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
+import 'pulse.dart';
 import 'qa_wall.dart';
 import 'vote_bars.dart';
 
@@ -120,6 +121,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
                 )
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
         ),
+        StudentPulseCard(courseId: widget.courseId),
         StudentQaBar(courseId: widget.courseId),
         StudentFeedbackBar(courseId: widget.courseId),
       ],
@@ -808,7 +810,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final discussing = open && discussEnd != null && liveState.serverNow() < discussEnd;
     final revote = open && discussEnd != null && !discussing && !revealed && answered && !_revoted && !(live?.revoted ?? false);
     // The key shows once answered (revealed): from then on the answer is final, as the server enforces.
-    final canEdit = open && !timeUp && !noGroup && !discussing && (!answered || revote || (_editing && !revealed));
+    final held = open && (live?.held ?? false);
+    final canEdit = open && !timeUp && !noGroup && !discussing && !held && (!answered || revote || (_editing && !revealed));
     final askConfidence = (live?.confidence ?? false) && !isSet && !group && items.first.isChoice;
     final askReason = (live?.reason ?? false) && !isSet && !group && items.first.isChoice;
     final online = ref.watch(onlineProvider).value ?? true;
@@ -888,6 +891,13 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                     onHistory: () => showMyCalibration(context, ref, widget.courseId),
                   ),
               const SizedBox(height: 12),
+              if (held)
+                Text(
+                  l10n.decisionStudentHeld,
+                  key: const ValueKey('answer-held'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium,
+                ),
               if (discussing) DiscussionNotice(endsAt: discussEnd, offsetMs: liveState.offsetMs, onDone: () => setState(() {})),
               if (revote)
                 Text(
@@ -964,7 +974,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                           }),
                     label: Text(l10n.cancel),
                   ),
-              ] else if (answered && open && !timeUp && !discussing && allowRevise && !revealed && !noGroup)
+              ] else if (answered && open && !timeUp && !discussing && !held && allowRevise && !revealed && !noGroup)
                 UButton.secondary(
                   key: const ValueKey('revise-answer'),
                   onPressed: () => setState(() => _editing = true),
