@@ -43,7 +43,7 @@ flutter analyze && flutter test
 本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test（密碼預設 `unicou-local-dev`，僅限本機開發；登入頁的 Cloudflare 驗證元件在本機是測試金鑰，會自動通過），`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。
 
 **建置設定（同 UniBooks）**：沒有 App 自己的設定檔。`dart run tool/defines.dart` 從 `api/wrangler.jsonc` 的 vars 讀公開值（本機再疊上 `api/.dev.vars`），寫成 `build/dart-defines.json`：
-- `API_BASE`：Web 建置一律空字串（同源，Worker 自己提供 App）；原生 App 用 `SITE_ORIGIN`（手機沒有頁面 origin，必須知道伺服器網址）。正式的 `SITE_ORIGIN` 還沒填，原生正式建置會直接報錯提醒。
+- `API_BASE`：Web 建置一律空字串（同源，Worker 自己提供 App）；原生 App 用 `SITE_ORIGIN`（手機沒有頁面 origin，必須知道伺服器網址）。正式的 `SITE_ORIGIN` 是 `https://unicou.app`（`api/wrangler.jsonc`）；空著時原生正式建置會直接報錯提醒。
 - `TURNSTILE_SITE_KEY`：與 Worker 同一個值。
 
 原生正式版：`dart run tool/defines.dart --production && flutter build appbundle --dart-define-from-file=build/dart-defines.json`（iOS 用 `flutter build ipa`）。

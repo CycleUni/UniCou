@@ -57,9 +57,9 @@ App 沒有自己的設定檔。`app/tool/defines.dart` 從 `api/wrangler.jsonc` 
 
 | 建置 | `API_BASE`（App 呼叫的 API） | 來源 |
 | --- | --- | --- |
-| Web（本機或正式） | 空字串＝同源 | 固定；App 由同一個 Worker 提供，而且 Worker 會同時在 workers.dev 與正式網域服務，寫死網址會讓其中一邊壞掉 |
+| Web（本機或正式） | 空字串＝同源 | 固定；App 由同一個 Worker 提供，而且 Worker 會同時在 workers.dev 與正式網域服務，寫死網址會讓其中一邊壞掉（正式網域是 `unicou.app`，網站與 API 同一個 origin） |
 | 原生 App，本機 | `http://localhost:8787` | `api/.dev.vars` 的 `SITE_ORIGIN` |
-| 原生 App，正式 | `SITE_ORIGIN` | `api/wrangler.jsonc` 的 `SITE_ORIGIN`；空著時正式建置會直接報錯 |
+| 原生 App，正式 | `SITE_ORIGIN` | `api/wrangler.jsonc` 的 `SITE_ORIGIN`（`https://unicou.app`）；空著時正式建置會直接報錯 |
 
 `TURNSTILE_SITE_KEY` 也從同一處讀，與 Worker 用同一個值。
 
@@ -99,7 +99,7 @@ npm run deploy         # 之後：建置整站 → D1 migration → deploy
 - **一份設定**：就是正式環境（Worker `unicou`）。本機 `wrangler dev` 用同一份，再以 `api/.dev.vars` 覆寫 vars（從 `.dev.vars.example` 自動複製）。
 - **網址**：
   - Worker 不設定任何網址，origin 取自請求。
-  - 網域只由 `routes`（Custom Domain）決定。目前沒有網域，所以 `routes` 是空的，站在 `unicou.<帳號子網域>.workers.dev`；買了網域後在 `routes` 加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可。
+  - 網域只由 `routes`（Custom Domain）決定：`{ "pattern": "unicou.app", "custom_domain": true }`，網站與 API 都在 `https://unicou.app`（`unicou.app` 要先在同一個 Cloudflare 帳號，部署時自動建立 DNS 與憑證）。`workers.dev` 位址保留作備援。
   - `SITE_ORIGIN` 只給原生 App 建置用（見上方）。
 - **資源依名稱自動建立**：設定裡沒有 D1／KV ID，`npm run deploy:first` 時建立。
 
@@ -107,9 +107,9 @@ npm run deploy         # 之後：建置整站 → D1 migration → deploy
 
 | 值 | 位置 | 現況 |
 | --- | --- | --- |
-| `SITE_ORIGIN` | `api/wrangler.jsonc` vars | 空；填 `https://unicou.<帳號子網域>.workers.dev`，有網域後改成網域，再重新建置原生 App |
+| `SITE_ORIGIN` | `api/wrangler.jsonc` vars | `https://unicou.app`（已填） |
 | `TURNSTILE_SITE_KEY` | `api/wrangler.jsonc` vars | `TODO_` |
-| Custom Domain | `api/wrangler.jsonc` `routes` | 選填，目前空 |
+| Custom Domain | `api/wrangler.jsonc` `routes` | `unicou.app`（已填；部署前網域必須在此帳號） |
 | Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`TURNSTILE_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
 | Google 登入 | `api/wrangler.jsonc` vars | `GOOGLE_CLIENT_ID`（Web client id，公開值）、`GOOGLE_IOS_CLIENT_ID`（iOS）；空著＝不顯示 Google 按鈕 |
 | 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）；空著＝關閉 |

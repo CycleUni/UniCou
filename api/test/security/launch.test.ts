@@ -80,8 +80,9 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
   it('configures no URL for the Worker: one origin for App, Admin and API, taken from the request', () => {
     expect(cfg.vars).not.toHaveProperty('API_ORIGIN');
     expect(cfg.vars).not.toHaveProperty('APP_URL');
-    // SITE_ORIGIN is for native app builds only (app/tool/defines.dart): empty, or exactly an https origin.
-    expect(cfg.vars.SITE_ORIGIN).toMatch(/^(|https:\/\/[a-z0-9.-]+)$/);
+    // SITE_ORIGIN is for native app builds only (app/tool/defines.dart): exactly the https origin of the Custom Domain below.
+    expect(cfg.vars.SITE_ORIGIN).toBe('https://unicou.app');
+    expect(cfg.routes).toContainEqual({ pattern: 'unicou.app', custom_domain: true });
     expect(cfg.vars.APP_ORIGINS).toBe('');
     expect(cfg.vars.WEB_AUTH_MODE).toBe('cookie');
     for (const r of cfg.routes) expect(r.custom_domain && !r.pattern.includes('/'), r.pattern).toBe(true);

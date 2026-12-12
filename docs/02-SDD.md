@@ -144,7 +144,7 @@ flowchart LR
 | 環境 | W 階段（上線前，`*.workers.dev`） | D 階段（上線後，正式網域，A-08） | D1／R2／KV |
 |---|---|---|---|
 | local | `npm start`：整站 `http://localhost:8787`（`/`、`/admin/`、`/api/*`）。熱重載開發另有 App `http://localhost:8080`、Admin `http://localhost:4321`（跨 origin，以本機 `APP_ORIGINS` 開 CORS） | — | Miniflare 本機模擬 |
-| production | `https://unicou.<acct>.workers.dev`（整站） | `https://<domain>`（Custom Domain，整站） | 正式 |
+| production | `https://unicou.<acct>.workers.dev`（整站，備援） | `https://unicou.app`（Custom Domain，整站；網站與 API 同一個 origin） | 正式 |
 
 - **W 階段**：整站在 workers.dev 主機，同源；`APP_ORIGINS` 為空，CORS 完全關閉。
 - **D 階段**：Worker 以 Custom Domain（`api/wrangler.jsonc` 的 `routes`：`{ "pattern": "<domain>", "custom_domain": true }`）掛整個主機，Cloudflare 自動建立 DNS 與憑證。網域尚未購買，`routes` 目前為空；加上即進入 D 階段，不需改其他設定。同源，`APP_ORIGINS` 為空。若日後要讓其他 Worker 接手某個子路徑（如 UniBooks 的 `/about`），在同一主機加 Workers Route 即可：Custom Domain 上的 Worker 被視為 origin，route 上的 Worker 會先執行。
@@ -222,7 +222,7 @@ flowchart LR
 
 | 名稱 | 說明 |
 |---|---|
-| `API_BASE` | API 的 origin，**不含** `/api`。Web 建置一律為空字串＝同源（同一個 Worker 同時在 workers.dev 與正式網域服務）；原生 App 用 `wrangler.jsonc` 的 `SITE_ORIGIN`（空著時原生建置拒絕執行）。用戶端一律在後面加 `/api/v1` |
+| `API_BASE` | API 的 origin，**不含** `/api`。Web 建置一律為空字串＝同源（同一個 Worker 同時在 workers.dev 與正式網域服務）；原生 App 用 `wrangler.jsonc` 的 `SITE_ORIGIN`（空著時原生建置拒絕執行）。正式值為 `https://unicou.app`。用戶端一律在後面加 `/api/v1` |
 | `BASE_HREF` | `/`（根模式；route 模式的 `/<prefix>/` 保留但未使用） |
 | `TURNSTILE_SITE_KEY` | 也可由 `/api/v1/config` 取得，建置期注入只為首屏 |
 
@@ -242,7 +242,7 @@ flowchart TB
 
 | 設定 | Worker `name` | 網址 |
 |---|---|---|
-| 最上層（production） | `unicou` | `unicou.<acct>.workers.dev`；上線後加 Custom Domain `<domain>` |
+| 最上層（production） | `unicou` | `unicou.<acct>.workers.dev`；Custom Domain `unicou.app` |
 
 - W→D 不再換 env：`workers_dev` 與 Custom Domain 可同時開，同一個 Worker、同一份 Durable Object 資料；上線只是在 `routes` 加上 Custom Domain（目前為空）。
 - Web 與 API 同一個 Worker、一起部署與回滾；API 只做相容新增（破壞性變更走 `/api/v2`），以照顧已安裝的原生 App（R-12）。
@@ -1196,7 +1196,7 @@ Upgrade: websocket
 Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 ```
 
-所有階段都在 API 主機的 `/api/v1` 下（W 階段 `wss://unicou.<acct>.workers.dev/api/v1/...`；D 階段 `wss://<domain>/api/v1/...`）。Worker 驗證 ticket（`token_type=ws`、`cid` 相符、未過期）與 Origin（瀏覽器必須是允許 origin，與 CORS 同一份白名單；6.2 第 5 點）後，以 DO RPC 傳入已驗證的 `{user_id, course_role, display_name}` 並轉交 upgrade。伺服器回應選定子協定 `unicou.v1`。
+所有階段都在 API 主機的 `/api/v1` 下（W 階段 `wss://unicou.<acct>.workers.dev/api/v1/...`；D 階段 `wss://unicou.app/api/v1/...`）。Worker 驗證 ticket（`token_type=ws`、`cid` 相符、未過期）與 Origin（瀏覽器必須是允許 origin，與 CORS 同一份白名單；6.2 第 5 點）後，以 DO RPC 傳入已驗證的 `{user_id, course_role, display_name}` 並轉交 upgrade。伺服器回應選定子協定 `unicou.v1`。
 
 **封包格式**
 

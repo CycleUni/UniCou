@@ -4,8 +4,8 @@
 
 ## 1. 佔位值與資源（A-08）
 
-- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY`、`EMAIL_FROM` 換掉 `TODO_`；有網域時在 `routes` 加 Custom Domain
-- [ ] `api/wrangler.jsonc`：填 `SITE_ORIGIN`（原生 App 呼叫的網址：workers.dev 或 Custom Domain）
+- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY`、`EMAIL_FROM` 換掉 `TODO_`；`routes` 已有 Custom Domain `unicou.app`（部署前確認網域在此 Cloudflare 帳號）
+- [ ] `api/wrangler.jsonc`：`SITE_ORIGIN` 為 `https://unicou.app`（原生 App 呼叫的網址，已填；改動會需要重新建置原生 App）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
 

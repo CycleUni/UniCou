@@ -17,10 +17,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  // Custom Domain (optional): empty = the site is only on unicou.<account>.workers.dev. Once a domain is in this
-  // Cloudflare account, add it here; Cloudflare creates the DNS record and certificate on the next deploy:
-  //   "routes": [{ "pattern": "unicou.tw", "custom_domain": true }],
-  "routes": [],
+  // Custom Domain: the site and the API are both on https://unicou.app (one Worker, one origin). The domain must be in this
+  // Cloudflare account; Cloudflare creates the DNS record and certificate on the next deploy. unicou.<account>.workers.dev stays
+  // as a fallback (workers_dev above) until the domain is verified.
+  "routes": [{ "pattern": "unicou.app", "custom_domain": true }],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks.
   "dev": { "port": 8787, "host": "localhost:8787" },
@@ -35,10 +35,9 @@
   // public ones from here too (app/tool/defines.dart), like UniBooks' client/scripts/set-env.js.
   "vars": {
     "ENVIRONMENT": "production",
-    // The site's public origin. Only native app builds use it (their API base, since a phone app has no page
-    // origin); the Worker itself takes its origin from each request. Fill in once known:
-    // https://unicou.<account>.workers.dev now, the Custom Domain later. Empty: native builds refuse to start.
-    "SITE_ORIGIN": "",
+    // The site's public origin (the Custom Domain in `routes`). Only native app builds use it (their API base, since a phone app
+    // has no page origin); the Worker itself takes its origin from each request. Empty: native builds refuse to start.
+    "SITE_ORIGIN": "https://unicou.app",
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "0",

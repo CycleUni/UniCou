@@ -139,8 +139,10 @@ UniCou 把 UniAuth 對一個人的「現況」（帳號狀態與處分、UniCou 
 ```
 GET   /admin/clients                         # 先讀目前的 redirectUris
 PATCH /admin/clients/unicou
-{ "redirectUris": [ ...現有的全部..., "https://<UniCou 網站 origin>/api/v1/auth/uniauth/callback" ] }
+{ "redirectUris": [ ...現有的全部..., "https://unicou.app/api/v1/auth/uniauth/callback" ] }
 ```
+
+production 的 `redirect_uri` 精確為 `https://unicou.app/api/v1/auth/uniauth/callback`（UniCou 網站與 API 同在 `unicou.app`；路徑來自 `routes/uniauthHosted.ts` 掛在 `/auth/uniauth` 的 `GET /callback`）。UniAuth 的 `unicou` client 同時要有 `allowedOrigins` 含 `https://unicou.app`（passkey 的 RPC origin 與 `/.well-known/webauthn` 相關來源）；兩者都是 D1 資料列，不在程式碼裡，見 UniAuth `docs/04-deployment.md` §5.1。
 
 **`redirectUris` 是整個陣列取代**（UniAuth `patchClient` 對沒送的欄位才保留原值），所以一定要先 GET、把現有項目一起送回去。需要 `clients.write` 權限。每個環境（production、`wrangler dev`）的 origin 各登記一條；UniCou 的 App／後台／API 是同一個 Worker、同一個 origin，callback 的 origin 取自請求本身（`selfOrigin`），所以不用設定。
 UniAuth 的 `redirect` 規則：https（`http` 只允許 localhost／127.0.0.1）、不含 `#` 片段、不是 `javascript:` 等非 App scheme；一個 client 最多 20 條。
