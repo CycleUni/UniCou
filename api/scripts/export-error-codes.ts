@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { ERROR_CODES } from '../src/lib/errors.ts';
+import { unregisteredIn } from './error-code-scan.ts';
 
 const root = new URL('..', import.meta.url).pathname;
 const outFile = join(root, 'error-codes.json');
@@ -27,16 +28,12 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
-/** Every quoted `<domain>.err<Name>` literal in src/ must be registered. */
+/** Every quoted `<domain>.err<Name>` literal in src/ must be registered (except marked foreign blocks, see error-code-scan.ts). */
 function unregisteredCodes(): string[] {
   const known = new Set(Object.keys(ERROR_CODES));
   const found: string[] = [];
   for (const file of walk(join(root, 'src'))) {
-    const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/['"`]([a-z][a-zA-Z]*\.err[A-Z][A-Za-z0-9]*)['"`]/g)) {
-      const code = m[1] ?? '';
-      if (!known.has(code)) found.push(`${relative(root, file)}: ${code}`);
-    }
+    for (const code of unregisteredIn(readFileSync(file, 'utf8'), known)) found.push(`${relative(root, file)}: ${code}`);
   }
   return found;
 }

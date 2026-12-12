@@ -24,7 +24,9 @@ import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './u
 export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniauth';
 
 /** The data of a successful RPC, or the AppError for its error code (unknown codes: 503 unavailable). */
-// UniAuth codes UniCou words differently (or answers with a plain validation error).
+// UniAuth codes UniCou words differently (or answers with a plain validation error). The keys are UniAuth's codes, not UniCou's:
+// the error-codes check skips them (scripts/error-code-scan.ts); the values are typed, so they must be registered.
+// error-codes:foreign-begin
 const RENAMED: Record<string, ErrorCode> = {
   'auth.errIdTokenInvalid': 'auth.errGoogleTokenInvalid',
   'auth.errEmailUnverified': 'auth.errGoogleEmailUnverified',
@@ -37,6 +39,7 @@ const RENAMED: Record<string, ErrorCode> = {
   'auth.errPasskeyFailed': 'auth.errInvalidCredentials',
   'auth.errInvalidRedirect': 'common.errValidation',
 };
+// error-codes:foreign-end
 
 export function unwrapAuth<T>(r: UniAuthResult<T>): T {
   if (r.ok) return r.data;
