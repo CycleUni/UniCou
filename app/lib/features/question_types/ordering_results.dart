@@ -209,7 +209,9 @@ class _Bar extends StatelessWidget {
         Text(label),
         const SizedBox(height: 4),
         // The text above and below says it all: the bar is for the eyes only.
-        ExcludeSemantics(child: UProgressBar(value: fraction, color: color, height: 8)),
+        ExcludeSemantics(
+          child: UProgressBar(value: fraction, color: color, height: 8),
+        ),
         const SizedBox(height: 2),
         Text(value, style: Theme.of(context).textTheme.bodySmall),
       ],
