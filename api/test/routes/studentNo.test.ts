@@ -1,0 +1,182 @@
+/** Student-number trust (docs/05 Q15) and removal on account deletion (G1): claimed / confirmed / conflict, set-based. */
+import { env } from 'cloudflare:workers';
+import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import worker from '../../src/index';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { bearer, createCourse, createUser } from '../helpers/fixtures';
+
+type Preview = {
+  import_id: string;
+  summary: Record<string, number>;
+  rows: { email: string; status: string; error?: string; claim_conflict?: { user_id: string; display_name: string } }[];
+};
+type Member = { user_id: string; student_no: string | null; student_no_state: string | null };
+
+async function setup() {
+  const t = await createUser({ role: 'teacher' });
+  const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const cid = await createCourse(t, { joinCode: code });
+  return { t, cid, code, h: await bearer(t) };
+}
+/** A student with a default student number joins by code (the self-entered, unmatched path). */
+async function joiner(code: string, no: string | null) {
+  const u = await createUser();
+  if (no !== null) await env.UNICOU_DB.prepare('UPDATE users SET default_student_no = ? WHERE id = ?').bind(no, u.id).run();
+  expect((await call('POST', '/courses/join', { body: { code }, headers: await bearer(u) })).status).toBe(201);
+  return u;
+}
+const row = (cid: string, uid: string) =>
+  env.UNICOU_DB.prepare('SELECT student_no, student_no_state, status FROM course_members WHERE course_id = ? AND user_id = ?')
+    .bind(cid, uid)
+    .first<{ student_no: string | null; student_no_state: string | null; status: string }>();
+const members = async (cid: string, h: Record<string, string>, qs = '') =>
+  (await (await call('GET', `/courses/${cid}/members${qs}`, { headers: h })).json<{ results: Member[] }>()).results;
+const importCsv = async (cid: string, h: Record<string, string>, csv: string) => {
+  const p = await (await call('POST', `/courses/${cid}/roster-imports`, { body: { csv }, headers: h })).json<Preview>();
+  const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
+  return { p, commit };
+};
+const userId = async (email: string) =>
+  (await env.UNICOU_DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>())?.id ?? '';
+const fresh = () => `s-${crypto.randomUUID()}@school.edu`;
+
+describe('student number state (Q15)', () => {
+  it('a number typed by the student at joining is a claim; staff-entered numbers are confirmed', async () => {
+    const { cid, code, h } = await setup();
+    const a = await joiner(code, 'S100');
+    expect(await row(cid, a.id)).toMatchObject({ student_no: 'S100', student_no_state: 'claimed' });
+    const none = await joiner(code, null);
+    expect(await row(cid, none.id)).toMatchObject({ student_no: null, student_no_state: null });
+    const added = await call('POST', `/courses/${cid}/members`, { body: { email: fresh(), student_no: 'S200' }, headers: h });
+    const uid = (await added.json<{ user_id: string }>()).user_id;
+    expect(await row(cid, uid)).toMatchObject({ student_no: 'S200', student_no_state: 'confirmed' });
+    const list = await members(cid, h);
+    expect(list.find((m) => m.user_id === a.id)).toMatchObject({ student_no_state: 'claimed' });
+    expect((await members(cid, h, '?student_no_state=claimed')).map((m) => m.user_id)).toEqual([a.id]);
+  });
+
+  it('joining with a number someone already holds joins without it', async () => {
+    const { cid, code } = await setup();
+    const first = await joiner(code, 'S300');
+    const second = await joiner(code, 'S300');
+    expect(await row(cid, first.id)).toMatchObject({ student_no: 'S300' });
+    expect(await row(cid, second.id)).toMatchObject({ student_no: null, student_no_state: null });
+  });
+
+  it('import: a row matching the same person own claim confirms it', async () => {
+    const { cid, code, h } = await setup();
+    const a = await joiner(code, 'S400');
+    const { p, commit } = await importCsv(cid, h, `name,email,student_no\nA,${a.email},S400`);
+    expect(p.rows[0]?.status).toBe('already_member');
+    expect(commit.status).toBe(200);
+    expect(await row(cid, a.id)).toMatchObject({ student_no: 'S400', student_no_state: 'confirmed' });
+  });
+
+  it('import: a number a student claimed is a conflict for staff, not duplicateStudentNo; confirm keeps the claim', async () => {
+    const { cid, code, h } = await setup();
+    const squatter = await joiner(code, 'S500');
+    const email = fresh();
+    const { p, commit } = await importCsv(cid, h, `name,email,student_no\nReal,${email},S500\nOther,${fresh()},S501`);
+    expect(p.rows[0]).toMatchObject({ status: 'new_account', claim_conflict: { user_id: squatter.id } });
+    expect(p.rows[0]?.error).toBeUndefined();
+    expect(p.rows[1]?.claim_conflict).toBeUndefined();
+    expect(p.summary.claim_conflicts).toBe(1);
+    expect(commit.status).toBe(200);
+    expect(await commit.json()).toMatchObject({ added: 2 });
+    const realId = await userId(email);
+    expect(await row(cid, squatter.id)).toMatchObject({ student_no: 'S500', student_no_state: 'conflict' });
+    expect(await row(cid, realId)).toMatchObject({ student_no: 'S500', student_no_state: 'conflict' });
+    expect((await members(cid, h, '?student_no_state=conflict')).map((m) => m.user_id).sort()).toEqual([squatter.id, realId].sort());
+
+    // Staff keep the claim: the roster row loses the number, the claimant is confirmed.
+    const res = await call('PATCH', `/courses/${cid}/members/${squatter.id}/student-no`, { body: {}, headers: h });
+    expect(res.status).toBe(200);
+    expect(await row(cid, squatter.id)).toMatchObject({ student_no: 'S500', student_no_state: 'confirmed' });
+    expect(await row(cid, realId)).toMatchObject({ student_no: null, student_no_state: null });
+    const audit = await env.UNICOU_DB.prepare(`SELECT details_json FROM audit_events WHERE action = 'roster.student_no' AND course_id = ?`)
+      .bind(cid)
+      .first<{ details_json: string }>();
+    expect(audit?.details_json).toBe('{"state":"confirmed"}');
+  });
+
+  it('import conflict: confirming the roster row reassigns the number and the claimant loses it', async () => {
+    const { cid, code, h } = await setup();
+    const squatter = await joiner(code, 'S600');
+    const email = fresh();
+    await importCsv(cid, h, `name,email,student_no\nReal,${email},S600`);
+    const realId = await userId(email);
+    expect((await call('PATCH', `/courses/${cid}/members/${realId}/student-no`, { body: {}, headers: h })).status).toBe(200);
+    expect(await row(cid, realId)).toMatchObject({ student_no: 'S600', student_no_state: 'confirmed' });
+    expect(await row(cid, squatter.id)).toMatchObject({ student_no: null, student_no_state: null });
+  });
+
+  it('a confirmed number still fails the import row (duplicateStudentNo); the unique rule holds', async () => {
+    const { cid, h } = await setup();
+    await call('POST', `/courses/${cid}/members`, { body: { email: fresh(), student_no: 'S700' }, headers: h });
+    const res = await call('POST', `/courses/${cid}/roster-imports`, {
+      body: { csv: `name,email,student_no\nX,${fresh()},S700` },
+      headers: h,
+    });
+    const p = await res.json<Preview>();
+    expect(p.rows[0]).toMatchObject({ status: 'error', error: 'roster.validation.duplicateStudentNo' });
+  });
+
+  it('PATCH sets, rejects a taken number, clears; 404 for non-students; students cannot use it', async () => {
+    const { cid, code, h, t } = await setup();
+    const a = await joiner(code, 'S800');
+    const b = await joiner(code, null);
+    const url = (uid: string) => `/courses/${cid}/members/${uid}/student-no`;
+    expect(await errCode(await call('PATCH', url(b.id), { body: { student_no: 'S800' }, headers: h }))).toBe('common.errValidation');
+    expect((await call('PATCH', url(b.id), { body: { student_no: 'S801' }, headers: h })).status).toBe(200);
+    expect(await row(cid, b.id)).toMatchObject({ student_no: 'S801', student_no_state: 'confirmed' });
+    expect(await errCode(await call('PATCH', url(a.id), { body: { student_no: '' }, headers: h }))).toBe('common.errValidation');
+    expect((await call('PATCH', url(b.id), { body: { student_no: null }, headers: h })).status).toBe(200);
+    expect(await row(cid, b.id)).toMatchObject({ student_no: null, student_no_state: null });
+    expect(await errCode(await call('PATCH', url(b.id), { body: {}, headers: h }))).toBe('common.errValidation'); // nothing to confirm
+    expect(await errCode(await call('PATCH', url(t.id), { body: {}, headers: h }))).toBe('common.errNotFound');
+    expect((await call('PATCH', url(a.id), { body: {}, headers: await bearer(b) })).status).toBe(403);
+  });
+});
+
+describe('account deletion clears the student number (G1)', () => {
+  it('nulls it in every course (removed rows too), users.default_student_no, and it is gone from staff exports and lists', async () => {
+    const { cid, code, h } = await setup();
+    const other = await setup();
+    const s = await joiner(code, 'D900');
+    await call('POST', `/courses/join`, { body: { code: other.code }, headers: await bearer(s) });
+    await call('POST', `/courses/${other.cid}/leave`, { headers: await bearer(s) }); // removed, number still stored
+    expect(await row(other.cid, s.id)).toMatchObject({ student_no: 'D900', status: 'removed' });
+
+    const exportCsv = async () => {
+      const made = await call('POST', `/courses/${cid}/exports`, {
+        body: { kind: 'attendance' },
+        headers: h,
+        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
+      });
+      const created = await made.json<{ id: string }>();
+      const batch = createMessageBatch('unicou-export', [
+        { id: crypto.randomUUID(), timestamp: new Date(), attempts: 1, body: { type: 'export', job_id: created.id } },
+      ]);
+      await worker.queue(batch, env, createExecutionContext());
+      return (await call('GET', `/exports/${created.id}/download`, { headers: h })).text();
+    };
+    expect(await exportCsv()).toContain('D900');
+    const rev = async () =>
+      (await env.UNICOU_DB.prepare('SELECT stats_rev AS r FROM courses WHERE id = ?').bind(cid).first<{ r: number }>())?.r ?? 0;
+    const revBefore = await rev();
+
+    expect((await call('DELETE', '/me', { headers: await bearer(s) })).status).toBe(204);
+
+    for (const c of [cid, other.cid]) expect(await row(c, s.id)).toMatchObject({ student_no: null, student_no_state: null });
+    const dflt = await env.UNICOU_DB.prepare('SELECT default_student_no AS d FROM users WHERE id = ?')
+      .bind(s.id)
+      .first<{ d: string | null }>();
+    expect(dflt?.d).toBeNull();
+    expect(await rev()).toBeGreaterThan(revBefore);
+    expect(await exportCsv()).not.toContain('D900');
+    expect(JSON.stringify(await members(cid, h))).not.toContain('D900');
+    const left = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM course_members WHERE student_no = 'D900'`).first<{ n: number }>();
+    expect(left?.n).toBe(0);
+  });
+});

@@ -3,7 +3,14 @@ import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
 import { displayName, email, studentNo, uuid } from './common';
 
-export const listMembersQuery = pageQuery.extend({ role: z.enum(['student', 'staff']).default('student') });
+export const listMembersQuery = pageQuery.extend({
+  role: z.enum(['student', 'staff']).default('student'),
+  /** Only the numbers that need a look: self-entered and unmatched, or in conflict with a roster row (Q15). */
+  student_no_state: z.enum(['claimed', 'conflict']).optional(),
+});
+
+/** Staff settle a student number: omitted = confirm the one held, a string = set it, null = clear it. */
+export const settleStudentNoBody = z.object({ student_no: studentNo.nullable().optional() });
 
 export const addMemberBody = z.object({
   email,

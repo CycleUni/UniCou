@@ -89,3 +89,88 @@ describe('cleanup cron: expired rows', () => {
     expect(await left('audit_events', 'id', [auOld, auLive])).toEqual([auLive]);
   });
 });
+
+describe('cleanup cron: student-number retention (docs/05 G2/G3)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  async function member(cid: string, removedAt: number | null, no: string) {
+    const u = await createUser();
+    await env.UNICOU_DB.prepare(
+      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, student_no_state, joined_via, status, created_at, removed_at)
+       VALUES (?, ?, 'student', NULL, ?, 'confirmed', 'manual', ?, ?, ?)`,
+    )
+      .bind(cid, u.id, no, removedAt === null ? 'active' : 'removed', Date.now() - 400 * DAY, removedAt)
+      .run();
+    return u.id;
+  }
+  const no = async (cid: string, uid: string) =>
+    await env.UNICOU_DB.prepare('SELECT student_no AS n, student_no_state AS s FROM course_members WHERE course_id = ? AND user_id = ?')
+      .bind(cid, uid)
+      .first<{ n: string | null; s: string | null }>();
+  const rev = async (cid: string) =>
+    (await env.UNICOU_DB.prepare('SELECT stats_rev AS r FROM courses WHERE id = ?').bind(cid).first<{ r: number }>())?.r ?? 0;
+
+  it('clears the number of members removed more than 30 days ago; recent removals and active members keep it', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const cid = await createCourse(t);
+    const old = await member(cid, Date.now() - (POLICY.STUDENT_NO_REMOVED_RETENTION_DAYS * DAY + 60_000), 'R1');
+    const recent = await member(cid, Date.now() - (POLICY.STUDENT_NO_REMOVED_RETENTION_DAYS * DAY - 60_000), 'R2');
+    const active = await member(cid, null, 'R3');
+    const before = await rev(cid);
+    const report = await cleanup(env);
+    expect(report.studentNosCleared).toBeGreaterThanOrEqual(1);
+    expect(await no(cid, old)).toEqual({ n: null, s: null });
+    expect(await no(cid, recent)).toEqual({ n: 'R2', s: 'confirmed' });
+    expect(await no(cid, active)).toEqual({ n: 'R3', s: 'confirmed' });
+    expect(await rev(cid)).toBe(before + 1);
+    // Idempotent: a second run has nothing to do for this course.
+    await cleanup(env);
+    expect(await rev(cid)).toBe(before + 1);
+  });
+
+  it('clears every member of a course deleted > 30 days ago, and of one archived > 365 days ago; younger ones keep theirs', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const mk = async (col: 'deleted_at' | 'archived_at', days: number) => {
+      const cid = await createCourse(t);
+      await env.UNICOU_DB.prepare(`UPDATE courses SET ${col} = ? WHERE id = ?`)
+        .bind(Date.now() - days * DAY, cid)
+        .run();
+      return { cid, uid: await member(cid, null, `C-${cid.slice(-6)}`) };
+    };
+    const deletedOld = await mk('deleted_at', POLICY.STUDENT_NO_DELETED_COURSE_RETENTION_DAYS + 1);
+    const deletedNew = await mk('deleted_at', POLICY.STUDENT_NO_DELETED_COURSE_RETENTION_DAYS - 1);
+    const archivedOld = await mk('archived_at', POLICY.STUDENT_NO_ARCHIVED_COURSE_RETENTION_DAYS + 1);
+    const archivedNew = await mk('archived_at', POLICY.STUDENT_NO_ARCHIVED_COURSE_RETENTION_DAYS - 1);
+    const plain = await member(await createCourse(t), null, 'P1'); // never archived or deleted: keeps its numbers
+    await cleanup(env);
+    expect((await no(deletedOld.cid, deletedOld.uid))?.n).toBeNull();
+    expect((await no(archivedOld.cid, archivedOld.uid))?.n).toBeNull();
+    expect((await no(deletedNew.cid, deletedNew.uid))?.n).not.toBeNull();
+    expect((await no(archivedNew.cid, archivedNew.uid))?.n).not.toBeNull();
+    expect(plain).toBeTruthy();
+  });
+
+  it('works through a backlog in CRON_BATCH_LIMIT steps and reports it', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const cid = await createCourse(t);
+    const at = Date.now() - 60 * DAY;
+    const n = POLICY.CRON_BATCH_LIMIT + 5;
+    const users = await Promise.all(Array.from({ length: n }, () => createUser()));
+    await env.UNICOU_DB.batch(
+      users.map((u, i) =>
+        env.UNICOU_DB.prepare(
+          `INSERT INTO course_members (course_id, user_id, course_role, student_no, student_no_state, joined_via, status, created_at, removed_at)
+           VALUES (?, ?, 'student', ?, 'confirmed', 'manual', 'removed', ?, ?)`,
+        ).bind(cid, u.id, `B${i}`, at - DAY, at),
+      ),
+    );
+    const first = await cleanup(env);
+    expect(first.backlog).toBe(true);
+    const second = await cleanup(env);
+    expect(second.backlog).toBe(false);
+    const left = await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM course_members WHERE course_id = ? AND student_no IS NOT NULL')
+      .bind(cid)
+      .first<{ n: number }>();
+    expect(left?.n).toBe(0);
+  });
+});

@@ -5,7 +5,7 @@
  * Commit runs under JobLock `roster-import:<cid>` and as ONE db.batch, so a conflicting concurrent
  * write rolls the whole import back instead of leaving it half-applied.
  */
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { z } from 'zod';
 import { courseMembers, createDb, type Database, groupMembers, rosterImports, users } from '../../db';
@@ -26,7 +26,7 @@ import { type ImportSource, parseImportSource } from './importParse';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { notifyRosterChanged } from '../live/liveClient';
 import { inviteExpiry, renewInvites } from '../accounts/invitations';
-import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from './members';
+import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from './members';
 
 // ── list (T-ROS-03) ─────────────────────────────────────
 interface MemberRow {
@@ -35,6 +35,7 @@ interface MemberRow {
   display_name: string;
   email: string;
   student_no: string | null;
+  student_no_state: string | null;
   seat_no: number | null;
   course_role: string;
   joined_via: string;
@@ -47,6 +48,8 @@ const toMemberJson = (r: MemberRow) => ({
   display_name: r.display_name,
   email: r.email,
   student_no: r.student_no,
+  /** claimed (self-entered, unmatched) / confirmed / conflict (needs staff) / verified (reserved); null = no number or unjudged. */
+  student_no_state: r.student_no_state,
   seat_no: r.seat_no,
   course_role: r.course_role,
   joined_via: r.joined_via,
@@ -57,7 +60,7 @@ const toMemberJson = (r: MemberRow) => ({
 export async function listMembers(
   env: Env,
   cid: string,
-  q: { role: 'student' | 'staff'; cursor?: Cursor | undefined; limit: number },
+  q: { role: 'student' | 'staff'; cursor?: Cursor | undefined; limit: number; student_no_state?: 'claimed' | 'conflict' | undefined },
 ): Promise<Page<ReturnType<typeof toMemberJson>>> {
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   const isStudent = q.role === 'student';
@@ -69,6 +72,7 @@ export async function listMembers(
       display_name: users.displayName,
       email: users.email,
       student_no: courseMembers.studentNo,
+      student_no_state: courseMembers.studentNoState,
       seat_no: courseMembers.seatNo,
       course_role: courseMembers.courseRole,
       joined_via: courseMembers.joinedVia,
@@ -82,6 +86,7 @@ export async function listMembers(
         eq(courseMembers.courseId, cid),
         eq(courseMembers.status, 'active'),
         isStudent ? eq(courseMembers.courseRole, 'student') : inArray(courseMembers.courseRole, ['owner', 'ta']),
+        q.student_no_state !== undefined ? eq(courseMembers.studentNoState, q.student_no_state) : undefined,
         q.cursor ? sql`(${key} > ${q.cursor.k} OR (${key} = ${q.cursor.k} AND ${courseMembers.userId} > ${q.cursor.id}))` : undefined,
       ),
     )
@@ -229,6 +234,82 @@ async function markRemoved(
   await invalidateCourse(env, cid, [userId]);
 }
 
+// ── student-number trust (Q15) ──────────────────────────
+/**
+ * Staff settle a member's student number. `student_no` omitted: confirm the number the member holds (a self-entered claim, or one
+ * in conflict with a roster row); every OTHER active holder of that number in a claimed / conflict state loses it, so the choice is
+ * final. A string: set it as confirmed (reassign). null: clear it. The unique index (confirmed / claimed numbers) is the guard.
+ * The audit row records the new state, never the number.
+ */
+export async function setMemberStudentNo(
+  env: Env,
+  cid: string,
+  actorId: string,
+  userId: string,
+  input: { student_no?: string | null | undefined },
+  meta: RequestMeta,
+): Promise<{ user_id: string; student_no: string | null; student_no_state: 'confirmed' | null }> {
+  const db = createDb(env.UNICOU_DB);
+  const [m] = await db
+    .select({ role: courseMembers.courseRole, status: courseMembers.status, student_no: courseMembers.studentNo })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId)))
+    .limit(1);
+  if (!m || m.status !== 'active' || m.role !== 'student') throw new AppError('common.errNotFound');
+  const target = input.student_no === undefined ? m.student_no : input.student_no;
+  if (input.student_no === undefined && target === null)
+    throw new AppError('common.errValidation', { extra: { fields: { student_no: 'roster.validation.studentNoInvalid' } } });
+  const mine = and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId), eq(courseMembers.status, 'active'));
+  const audited = auditInsert(db, {
+    actorId,
+    courseId: cid,
+    action: 'roster.student_no',
+    targetType: 'user',
+    targetId: userId,
+    details: { state: target === null ? 'cleared' : 'confirmed' },
+    ...meta,
+  });
+  try {
+    if (target !== null && (input.student_no === undefined || input.student_no === m.student_no)) {
+      // Confirm what they hold: the others who claim the same number step aside first (they are claimed / conflict, never confirmed).
+      await db.batch([
+        db
+          .update(courseMembers)
+          .set({ studentNo: null, studentNoState: null })
+          .where(
+            and(
+              eq(courseMembers.courseId, cid),
+              eq(courseMembers.status, 'active'),
+              eq(courseMembers.studentNo, target),
+              ne(courseMembers.userId, userId),
+              inArray(courseMembers.studentNoState, ['claimed', 'conflict']),
+            ),
+          ),
+        db.update(courseMembers).set({ studentNoState: 'confirmed' }).where(mine),
+        bumpStatsRev(db, cid),
+        audited,
+      ]);
+    } else {
+      if (target !== null && (await studentNoHeld(env, cid, target)))
+        throw new AppError('common.errValidation', { extra: { fields: { student_no: 'roster.validation.studentNoTaken' } } });
+      await db.batch([
+        db
+          .update(courseMembers)
+          .set({ studentNo: target, studentNoState: target === null ? null : 'confirmed' })
+          .where(mine),
+        bumpStatsRev(db, cid),
+        audited,
+      ]);
+    }
+  } catch (e) {
+    if (isUniqueViolation(e, 'student_no'))
+      throw new AppError('common.errValidation', { extra: { fields: { student_no: 'roster.validation.studentNoTaken' } } });
+    throw e;
+  }
+  await invalidateCourse(env, cid, [userId]);
+  return { user_id: userId, student_no: target, student_no_state: target === null ? null : 'confirmed' };
+}
+
 // ── import (T-ROS-02, T-ROS-05, T-ROS-06, T-ROS-10) ─────
 export type RowStatus = 'new_account' | 'existing_account' | 'already_member' | 'error';
 
@@ -241,6 +322,11 @@ export interface PreviewRow {
   group: string | null;
   status: RowStatus;
   error?: string;
+  /**
+   * Set on a valid row whose number a self-joined member already claims (Q15): the row is imported, both become 'conflict',
+   * and staff resolve it (PATCH /members/{uid}/student-no). `user_id` / `display_name` = the claimant.
+   */
+  claim_conflict?: { user_id: string; display_name: string };
 }
 
 export interface ImportGroup {
@@ -256,9 +342,12 @@ export interface ImportSummary {
   existing_accounts: number;
   already_members: number;
   errors: number;
+  /** Rows whose number a self-joined member already claims (they import, and need staff to pick). */
+  claim_conflicts: number;
 }
 
 const emailCheck = z.email();
+const isClaim = (state: string | null) => state === 'claimed' || state === 'conflict';
 
 export async function previewImport(env: Env, cid: string, actorId: string, source: string | ImportSource) {
   const src: ImportSource = typeof source === 'string' ? { csv: source } : source;
@@ -272,13 +361,29 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
 
   // Current course state, fetched once.
   const db = createDb(env.UNICOU_DB);
-  const members: { email: string; student_no: string | null; course_role: string }[] = await db
-    .select({ email: users.email, student_no: courseMembers.studentNo, course_role: courseMembers.courseRole })
+  const members: {
+    email: string;
+    student_no: string | null;
+    student_no_state: string | null;
+    user_id: string;
+    display_name: string;
+    course_role: string;
+  }[] = await db
+    .select({
+      email: users.email,
+      student_no: courseMembers.studentNo,
+      student_no_state: courseMembers.studentNoState,
+      user_id: courseMembers.userId,
+      display_name: users.displayName,
+      course_role: courseMembers.courseRole,
+    })
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active')));
   const memberEmails = new Map(members.map((m) => [m.email, m.course_role]));
-  const takenNos = new Set(members.filter((m) => m.student_no !== null).map((m) => m.student_no));
+  // A number held as a self-entered claim (or already in conflict) does not fail the row; any other holder does (Q15).
+  const takenNos = new Set(members.filter((m) => m.student_no !== null && !isClaim(m.student_no_state)).map((m) => m.student_no));
+  const claims = new Map(members.filter((m) => m.student_no !== null && isClaim(m.student_no_state)).map((m) => [m.student_no, m]));
 
   const emails = [...new Set(parsed.map((p) => p.email).filter((e) => e !== ''))];
   const accounts: { email: string; role: string }[] = await db
@@ -306,7 +411,12 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     }
     const existing = accountRole.get(p.email);
     if (existing !== undefined && existing !== 'student') return fail('roster.validation.notStudentAccount');
-    return { ...row, status: existing === undefined ? 'new_account' : 'existing_account' };
+    const claimant = p.student_no === null ? undefined : claims.get(p.student_no);
+    return {
+      ...row,
+      status: existing === undefined ? 'new_account' : 'existing_account',
+      ...(claimant ? { claim_conflict: { user_id: claimant.user_id, display_name: claimant.display_name } } : {}),
+    };
   });
 
   const summary: ImportSummary = {
@@ -315,6 +425,7 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     existing_accounts: out.filter((r) => r.status === 'existing_account').length,
     already_members: out.filter((r) => r.status === 'already_member').length,
     errors: out.filter((r) => r.status === 'error').length,
+    claim_conflicts: out.filter((r) => r.claim_conflict !== undefined).length,
   };
   const groups = await importGroups(env, cid, out);
   if (groups.filter((g) => !g.exists).length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX)
@@ -368,6 +479,10 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     const payload = JSON.stringify(
       rows.map((r, i) => ({ id: ids[i], email: r.email, name: r.name || placeholderName(r.email), student_no: r.student_no })),
     );
+    // Rows already in the course whose file number equals the one they claimed: the roster matches the claim (Q15).
+    const matched = JSON.stringify(
+      all.filter((r) => r.status === 'already_member' && r.student_no !== null).map((r) => ({ email: r.email, student_no: r.student_no })),
+    );
     const committed = sql`(SELECT ${rosterImports.status} FROM ${rosterImports} WHERE ${rosterImports.id} = ${importId}) = 'committed'`;
     const queries: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
       // Only one commit can flip preview → committed; the rest of the batch is a no-op otherwise.
@@ -375,6 +490,33 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
         .update(rosterImports)
         .set({ status: 'committed' })
         .where(and(eq(rosterImports.id, importId), eq(rosterImports.status, 'preview'), sql`${rosterImports.expiresAt} > ${t}`)),
+      // The roster matches a self-entered number (same person, same number): no longer a claim.
+      db
+        .update(courseMembers)
+        .set({ studentNoState: 'confirmed' })
+        .where(
+          and(
+            eq(courseMembers.courseId, cid),
+            eq(courseMembers.status, 'active'),
+            eq(courseMembers.studentNoState, 'claimed'),
+            sql`${committed}`,
+            sql`EXISTS (SELECT 1 FROM ${jsonRows(matched, 'm')} JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL
+                         WHERE mu.id = ${courseMembers.userId} AND ${jsonCol('m', 'student_no')} = ${courseMembers.studentNo})`,
+          ),
+        ),
+      // A file number somebody else claimed by themselves: the claim and the roster row both become 'conflict' for staff to settle.
+      db
+        .update(courseMembers)
+        .set({ studentNoState: 'conflict' })
+        .where(
+          and(
+            eq(courseMembers.courseId, cid),
+            eq(courseMembers.status, 'active'),
+            eq(courseMembers.studentNoState, 'claimed'),
+            sql`${committed}`,
+            sql`${courseMembers.studentNo} IN (SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload)} WHERE ${jsonCol('j', 'student_no')} IS NOT NULL)`,
+          ),
+        ),
       // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
@@ -394,7 +536,11 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
         .insert(courseMembers)
         .select(
           sql`SELECT ${cid}, u.id, 'student', (SELECT COALESCE(MAX(seat_no), 0) FROM ${courseMembers} WHERE course_id = ${cid}) + j.key + 1,
-                     ${jsonCol('j', 'student_no')}, 'import', 'active', ${t}, NULL
+                     ${jsonCol('j', 'student_no')}, 'import', 'active', ${t}, NULL,
+                     CASE WHEN ${jsonCol('j', 'student_no')} IS NULL THEN NULL
+                          WHEN EXISTS (SELECT 1 FROM ${courseMembers} x WHERE x.course_id = ${cid} AND x.status = 'active'
+                                          AND x.student_no = ${jsonCol('j', 'student_no')} AND x.student_no_state = 'conflict')
+                          THEN 'conflict' ELSE 'confirmed' END
                 FROM ${jsonRows(payload)} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
                WHERE ${committed}`,
         )
@@ -406,6 +552,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
             seatNo: sql`excluded.seat_no`,
             joinedVia: 'import',
             studentNo: sql`COALESCE(excluded.student_no, ${courseMembers.studentNo})`,
+            studentNoState: sql`CASE WHEN excluded.student_no IS NOT NULL THEN excluded.student_no_state ELSE ${courseMembers.studentNoState} END`,
           },
           setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
         }),
@@ -437,8 +584,8 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
       .from(users)
       .where(and(isNull(users.deletedAt), sql`${users.email} IN (SELECT ${jsonCol('j', 'email')} FROM ${jsonRows(payload)})`));
     return {
-      created_accounts: results[1]?.meta.changes ?? 0,
-      added: results[2]?.meta.changes ?? 0,
+      created_accounts: results[3]?.meta.changes ?? 0,
+      added: results[4]?.meta.changes ?? 0,
       grouped: assign.length > 0 ? (results[results.length - 3]?.meta.changes ?? 0) : 0,
       userIds: affected.map((a) => a.id),
       pendingActivation: affected.filter((a) => a.activated_at === null).map((a) => a.id),

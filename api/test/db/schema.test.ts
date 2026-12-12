@@ -87,6 +87,7 @@ describe('indexes from SDD §8.3 exist', () => {
       ['ix_cm_course_seat', false, false],
       ['ux_cm_course_seat', true, true],
       ['ux_cm_course_student_no', true, true],
+      ['ix_cm_removed_no', false, true],
     ],
     folders: [
       ['ix_folders_course', false, false],

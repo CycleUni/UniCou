@@ -6,6 +6,8 @@ import { asc, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
   auditEvents,
+  courseMembers,
+  courses,
   createDb,
   oneTimeTokens,
   queueDedupe,
@@ -42,6 +44,8 @@ export interface CleanupReport {
   auditEvents: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
   invitesExpired: number;
+  /** Student numbers cleared by the retention rules (removed members, deleted / archived courses). */
+  studentNosCleared: number;
   /** True when the batch limit was hit and rows remain for the next run. */
   backlog: boolean;
 }
@@ -66,6 +70,53 @@ async function purgeBefore(db: Database, table: SQLiteTable, where: SQL | undefi
     .run();
   const n = res.meta.changes;
   return { n, more: n >= POLICY.CRON_BATCH_LIMIT };
+}
+
+/**
+ * G2/G3 (docs/05 §15.1): clear the student number of members past their retention, at most CRON_BATCH_LIMIT rows per rule.
+ * Three set-based rules, each bumping stats_rev of the courses it touches first (same batch; the cutoff rows are picked by rowid
+ * so both statements see the same rows): a member removed or left > STUDENT_NO_REMOVED_RETENTION_DAYS ago; any member of a course
+ * deleted > STUDENT_NO_DELETED_COURSE_RETENTION_DAYS ago; any member of a course archived > STUDENT_NO_ARCHIVED_COURSE_RETENTION_DAYS ago.
+ */
+export async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number; more: boolean }> {
+  const day = 24 * 60 * 60 * 1000;
+  const rules: SQL[] = [
+    sql`${courseMembers.status} = 'removed' AND ${courseMembers.removedAt} < ${t - POLICY.STUDENT_NO_REMOVED_RETENTION_DAYS * day}`,
+    sql`${courseMembers.courseId} IN (SELECT ${courses.id} FROM ${courses} WHERE ${courses.deletedAt} IS NOT NULL AND ${courses.deletedAt} < ${t - POLICY.STUDENT_NO_DELETED_COURSE_RETENTION_DAYS * day})`,
+    sql`${courseMembers.courseId} IN (SELECT ${courses.id} FROM ${courses} WHERE ${courses.archivedAt} IS NOT NULL AND ${courses.archivedAt} < ${t - POLICY.STUDENT_NO_ARCHIVED_COURSE_RETENTION_DAYS * day})`,
+  ];
+  let n = 0;
+  let more = false;
+  for (const rule of rules) {
+    const due = db
+      .select({ r: sql`rowid` })
+      .from(courseMembers)
+      .where(sql`${courseMembers.studentNo} IS NOT NULL AND ${rule}`)
+      .orderBy(sql`rowid`)
+      .limit(POLICY.CRON_BATCH_LIMIT);
+    const [, res] = await db.batch([
+      db
+        .update(courses)
+        .set({ statsRev: sql`${courses.statsRev} + 1` })
+        .where(
+          inArray(
+            courses.id,
+            db
+              .select({ c: courseMembers.courseId })
+              .from(courseMembers)
+              .where(inArray(sql`rowid`, due)),
+          ),
+        ),
+      db
+        .update(courseMembers)
+        .set({ studentNo: null, studentNoState: null })
+        .where(inArray(sql`rowid`, due)),
+    ]);
+    const changed = res.meta.changes;
+    n += changed;
+    more ||= changed >= POLICY.CRON_BATCH_LIMIT;
+  }
+  return { n, more };
 }
 
 export async function cleanup(env: Env): Promise<CleanupReport> {
@@ -93,6 +144,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const handoffs = await purgeBefore(db, ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
   const imports = await purgeBefore(db, rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
   const invites = await purgeExpiredInvitations(env);
+  const numbers = await purgeStudentNumbers(db, t);
   const audit = await purgeBefore(db, auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000));
   return {
     queueDedupe: keys.length,
@@ -105,6 +157,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     rosterImports: imports.n,
     auditEvents: audit.n,
     invitesExpired: invites.deleted,
+    studentNosCleared: numbers.n,
     backlog:
       results.length > POLICY.CRON_BATCH_LIMIT ||
       coords.backlog ||
@@ -114,6 +167,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       handoffs.more ||
       imports.more ||
       audit.more ||
-      invites.backlog,
+      invites.backlog ||
+      numbers.more,
   };
 }

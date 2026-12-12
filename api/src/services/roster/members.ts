@@ -20,6 +20,9 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
       courseRole: 'student',
       seatNo: sql`(SELECT COALESCE(MAX(${courseMembers.seatNo}), 0) + 1 FROM ${courseMembers} WHERE ${courseMembers.courseId} = ${courseId})`,
       studentNo,
+      // A number typed by the student at joining is a claim until the roster matches it or staff confirm it (Q15);
+      // staff-entered numbers (manual add, import) are the roster itself.
+      studentNoState: studentNo === null ? null : via === 'join_code' ? 'claimed' : 'confirmed',
       joinedVia: via,
       status: 'active',
       createdAt: now(),
@@ -32,6 +35,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         seatNo: sql`excluded.seat_no`,
         joinedVia: sql`excluded.joined_via`,
         studentNo: sql`COALESCE(excluded.student_no, ${courseMembers.studentNo})`,
+        studentNoState: sql`CASE WHEN excluded.student_no IS NOT NULL THEN excluded.student_no_state ELSE ${courseMembers.studentNoState} END`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
     });
@@ -51,6 +55,16 @@ export async function activeStudentCount(env: Env, courseId: string): Promise<nu
     .from(courseMembers)
     .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')));
   return row?.n ?? 0;
+}
+
+/** True when an active member of the course already holds [studentNo] in any state (claimed, confirmed, conflict). */
+export async function studentNoHeld(env: Env, courseId: string, studentNo: string): Promise<boolean> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ one: sql<number>`1` })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.studentNo, studentNo), eq(courseMembers.status, 'active')))
+    .limit(1);
+  return row !== undefined;
 }
 
 export async function membershipOf(env: Env, courseId: string, userId: string): Promise<{ course_role: string; status: string } | null> {

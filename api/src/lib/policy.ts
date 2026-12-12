@@ -247,6 +247,14 @@ export const POLICY = {
   QUEUE_DEDUPE_TTL: 7 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
+  /**
+   * Student-number retention (docs/05 §15.1 G2/G3; cleanup.ts). The number (course_members.student_no) is set to NULL:
+   * this long after a member was removed / left; this long after a course was deleted; this long after a course was archived.
+   * A course never archived or deleted keeps its numbers (teachers need them for grades); the roster owner decides when it ends.
+   */
+  STUDENT_NO_REMOVED_RETENTION_DAYS: 30,
+  STUDENT_NO_DELETED_COURSE_RETENTION_DAYS: 30,
+  STUDENT_NO_ARCHIVED_COURSE_RETENTION_DAYS: 365,
   CRON_BATCH_LIMIT: 200,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;

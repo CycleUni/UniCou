@@ -218,6 +218,13 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
   { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
+  {
+    method: 'PATCH',
+    path: '/api/v1/courses/:cid/members/:uid/student-no',
+    expect: staff,
+    uid: 'targetStudent',
+    body: () => ({ student_no: 'MX1' }),
+  },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
   // roster v1.1 (M5-B03): seat order and groups

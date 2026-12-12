@@ -1,6 +1,7 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
- * e-mail, name, password, sign-in methods, friends, own timetable, devices, links and sessions. Course records
+ * e-mail, name, password, sign-in methods, friends, own timetable, devices, links, sessions and the student number (in every course,
+ * docs/05 G1). Course records
  * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
  * first delete their courses or hand them over, so no course is left without its owner.
  */
@@ -39,6 +40,15 @@ export async function deleteAccount(env: Env, userId: string, meta: RequestMeta)
   ).map((r) => r.c);
   const t = now();
   await db.batch([
+    // G1: the student number goes in EVERY course the person was ever in (removed rows included), and those courses' stats / export
+    // caches (keyed by stats_rev) are invalidated so no staff view or export shows it again. Set-based, one statement each.
+    db
+      .update(courses)
+      .set({ statsRev: sql`${courses.statsRev} + 1` })
+      .where(
+        sql`${courses.id} IN (SELECT ${courseMembers.courseId} FROM ${courseMembers} WHERE ${courseMembers.userId} = ${userId} AND ${courseMembers.studentNo} IS NOT NULL)`,
+      ),
+    db.update(courseMembers).set({ studentNo: null, studentNoState: null }).where(eq(courseMembers.userId, userId)),
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })
