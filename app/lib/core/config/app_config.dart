@@ -37,6 +37,7 @@ class AppConfig {
     this.supportEmail = '',
     this.slidesEnabled = false,
     this.orderingEnabled = false,
+    this.decisionCardEnabled = false,
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -77,6 +78,7 @@ class AppConfig {
       supportEmail: j['support_email'] is String ? j['support_email'] as String : '',
       slidesEnabled: j['slides_enabled'] == true,
       orderingEnabled: j['ordering_enabled'] == true,
+      decisionCardEnabled: j['decision_card_enabled'] == true,
     );
   }
 
@@ -148,6 +150,9 @@ class AppConfig {
 
   /// SDD §22.59.4: the backend takes new ordering questions.
   final bool orderingEnabled;
+
+  /// SDD §22.57.2: the decision card after a choice question is switched on.
+  final bool decisionCardEnabled;
 }
 
 /// Overridden in main() with the fetched config.

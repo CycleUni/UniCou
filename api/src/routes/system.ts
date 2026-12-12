@@ -83,6 +83,8 @@ export function configDocument(env: Env) {
     slides_enabled: env.SLIDES_ENABLED === '1',
     /** SDD §22.59.4: ordering questions can be written. */
     ordering_enabled: env.ORDERING_ENABLED === '1',
+    /** SDD §22.57.2: the decision card is switched on. */
+    decision_card_enabled: env.DECISION_CARD_ENABLED === '1',
     policy: PUBLIC_POLICY,
   };
 }

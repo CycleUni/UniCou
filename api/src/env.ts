@@ -72,6 +72,8 @@ export interface Env {
   SLIDES_ENABLED?: string;
   /** SDD §22.59.4: "1" = ordering questions can be written and played. Anything else: refused, and the App hides them. */
   ORDERING_ENABLED?: string;
+  /** SDD §22.57.2: "1" = the decision card after a choice question. */
+  DECISION_CARD_ENABLED?: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */
   GOOGLE_CLIENT_ID?: string;
   /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */

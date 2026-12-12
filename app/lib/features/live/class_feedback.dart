@@ -16,6 +16,7 @@ import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
+import 'pulse.dart';
 
 /// Class feedback (T-FBK-03, S-FBK-02, D-17; SDD §22.18): `PUT /courses/{cid}/live-feedback[/mine]`, reset.
 class FeedbackRepository {
@@ -368,7 +369,8 @@ class LinearProgressTrack extends StatelessWidget {
 
 // ── staff console ────────────────────────────────────
 
-/// T-FBK-03 in the live console: the switch; when on, the shares, the trend, reset and the projector.
+/// T-FBK-03 in the live console: the switch; when on, the shares, the trend, reset and the projector. The 30-second
+/// pulse (SDD §22.57) has its button here and its result right below.
 class FeedbackStrip extends ConsumerStatefulWidget {
   const FeedbackStrip({super.key, required this.courseId});
   final String courseId;
@@ -393,6 +395,18 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
   void dispose() {
     _tick?.cancel();
     super.dispose();
+  }
+
+  Future<void> _startPulse() async {
+    setState(() => _busy = true);
+    try {
+      final p = await ref.read(pulseRepositoryProvider).start(widget.courseId);
+      ref.read(liveProvider(widget.courseId).notifier).recordPulse(p);
+    } on Object catch (e) {
+      if (mounted) _showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _run(Future<LiveFeedback> Function(FeedbackRepository r) call) async {
@@ -455,6 +469,8 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                   )
                 else
                   const Spacer(),
+                if (!archived && live.pulse.endsAt == null)
+                  UButton.quiet(key: const ValueKey('pulse-start'), onPressed: _busy ? null : _startPulse, label: Text(l10n.pulseButton)),
                 if (f.open) ...[
                   UIconButton(
                     key: const ValueKey('feedback-projector'),
@@ -493,6 +509,7 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                   ),
               ],
             ),
+            PulsePanel(courseId: cid),
             if (f.open && _expanded)
               Padding(
                 padding: const EdgeInsets.fromLTRB(0, 0, 12, 12),

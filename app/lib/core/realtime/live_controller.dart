@@ -124,6 +124,9 @@ class LiveController extends Notifier<LiveState> {
     );
   }
 
+  /// A pulse response (start, end or the student's own answer), folded in at once (SDD §22.57).
+  void recordPulse(LivePulse p) => state = state.copyWith(pulse: p);
+
   /// The Q&A wall from a switch / clear response (SDD §22.21), folded in at once.
   void recordQa(LiveQa qa) => state = state.copyWith(qa: qa);
 

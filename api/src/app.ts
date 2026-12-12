@@ -19,7 +19,7 @@ import { feedbackRoutes } from './routes/feedback';
 import { qaRoutes } from './routes/qa';
 import { reasonRoutes } from './routes/reasons';
 import { peerRoutes } from './routes/peer';
-import { activityLearningRoutes, courseLearningRoutes } from './routes/learning';
+import { activityLearningRoutes, courseLearningRoutes, decisionRoutes } from './routes/learning';
 import { courseReviewRoutes, meReviewRoutes } from './routes/review';
 import { classReportRoutes } from './routes/classReport';
 import { examActivityRoutes, responseRoutes } from './routes/exams';
@@ -121,6 +121,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/courses', qaRoutes);
   api.route('/activities', peerRoutes);
   api.route('/activities', activityLearningRoutes);
+  api.route('/activities', decisionRoutes);
   api.route('/activities', reasonRoutes);
   api.route('/courses', courseLearningRoutes);
   api.route('/me', meReviewRoutes);

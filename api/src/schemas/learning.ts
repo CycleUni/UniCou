@@ -23,3 +23,13 @@ export const roundsBody = z.strictObject({
     .default(POLICY.PEER_DISCUSSION_SEC_DEFAULT),
 });
 export type RoundsInput = z.output<typeof roundsBody>;
+
+/** SDD §22.57.2: what the teacher did with the decision card. */
+export const decisionActionBody = z.strictObject({
+  action: z.enum(['discuss', 'verify', 'advance', 'ignore'], 'learning.validation.action'),
+});
+export type DecisionAction = z.output<typeof decisionActionBody>['action'];
+
+export const OVERRIDE_REASONS = ['threshold', 'no_time', 'understood', 'explain_first', 'bad_question', 'other'] as const;
+/** Optional, after choosing something else than the suggestion. */
+export const decisionReasonBody = z.strictObject({ reason: z.enum(OVERRIDE_REASONS, 'learning.validation.overrideReason') });

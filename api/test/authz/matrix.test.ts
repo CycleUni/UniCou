@@ -387,6 +387,15 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/reset', expect: staff },
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback/mine', expect: courseStudentOnly, body: () => ({ choice: 'lost' }) },
+  // 30-second pulse (SDD §22.57)
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/pulse', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/pulse/end', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/live-feedback/pulse/mine',
+    expect: courseStudentOnly,
+    body: () => ({ understanding: 'lost', pace: 'ok', volume: 'ok' }),
+  },
   // anonymous Q&A wall (SDD §22.21)
   { method: 'PUT', path: '/api/v1/courses/:cid/live-qa', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-qa/clear', expect: staff },
@@ -457,6 +466,22 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/activities/:aid/learning', expect: staff, body: () => ({ confidence: true }) },
   { method: 'POST', path: '/api/v1/activities/:aid/rounds', expect: staff, body: () => ({ action: 'discuss' }) },
   { method: 'POST', path: '/api/v1/activities/:aid/transfer/push', expect: { ...staff, ta: 409, owner: 409 } },
+  // Decision card (SDD §22.57.2). No card has been taken, so acting on one is refused after authz.
+  { method: 'GET', path: '/api/v1/activities/:aid/decision', expect: staff },
+  { method: 'POST', path: '/api/v1/activities/:aid/decision', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/decision/action',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ action: 'ignore' }),
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/decision/reason',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ reason: 'other' }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/transfer/suggestions', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/calibration', expect: staff },
   // One-line reasons next to choice answers (SDD §22.54.3).
   { method: 'GET', path: '/api/v1/activities/:aid/reasons', expect: staff },
@@ -877,6 +902,7 @@ async function fixture(): Promise<Fixture> {
   await openActivity(env, live.id, {});
   // Class feedback is on, so a student's vote passes (SDD §22.18).
   await liveStub(env, cid).setFeedback({ courseId: cid, open: true });
+  await liveStub(env, cid).startPulse({ courseId: cid }); // SDD §22.57: /pulse/mine needs one running
   // The Q&A wall is on with another student's question (SDD §22.21): a vote on it passes.
   await liveStub(env, cid).setQa({ courseId: cid, actor: { userId: users.owner.id, courseRole: 'owner', displayName: '' }, open: true });
   const fileRow = (owner: string, purpose: string) => {

@@ -225,7 +225,115 @@ class Calibration {
   final List<ReviewDue> reviews;
 }
 
-/// Peer instruction, transfer checks and confidence calibration (SDD §22.49).
+/// SDD §22.57.2: the one suggestion for a stopped question. Class totals only.
+class DecisionCard {
+  const DecisionCard({
+    required this.recommendation,
+    required this.confidence,
+    required this.joined,
+    required this.answered,
+    this.lowParticipation = false,
+    this.correctRate,
+    this.nonresponseRate,
+    this.distractorId,
+    this.distractorRate,
+    this.clustered = false,
+    this.sureWrong,
+    this.thresholds = '',
+    this.teacherAction,
+    this.chosenAction,
+    this.overrideReason,
+    this.canDiscuss = false,
+    this.verifyTitle,
+  });
+
+  factory DecisionCard.fromJson(Map<String, dynamic> j) {
+    final distractor = _map(j['distractor']);
+    final actions = _map(j['actions']);
+    return DecisionCard(
+      recommendation: j['recommendation'] as String? ?? 'insufficient',
+      confidence: j['confidence'] as String? ?? 'insufficient',
+      joined: _int(j['joined']),
+      answered: _int(j['answered']),
+      lowParticipation: j['low_participation'] == true,
+      correctRate: (j['correct_rate'] as num?)?.toDouble(),
+      nonresponseRate: (j['nonresponse_rate'] as num?)?.toDouble(),
+      distractorId: distractor?['option_id'] as String?,
+      distractorRate: (distractor?['rate'] as num?)?.toDouble(),
+      clustered: distractor?['clustered'] == true,
+      sureWrong: (j['sure_wrong'] as num?)?.toInt(),
+      thresholds: j['thresholds_version'] as String? ?? '',
+      teacherAction: j['teacher_action'] as String?,
+      chosenAction: j['chosen_action'] as String?,
+      overrideReason: j['override_reason'] as String?,
+      canDiscuss: actions?['discuss'] == true,
+      verifyTitle: _map(actions?['verify'])?['title'] as String?,
+    );
+  }
+
+  /// `advance`, `discuss`, `reteach`, `insufficient`.
+  final String recommendation;
+  final String confidence;
+  final int joined;
+  final int answered;
+  final bool lowParticipation;
+  final double? correctRate;
+  final double? nonresponseRate;
+  final String? distractorId;
+  final double? distractorRate;
+  final bool clustered;
+  final int? sureWrong;
+  final String thresholds;
+
+  /// `accepted`, `changed`, `ignored`; null: not acted on yet.
+  final String? teacherAction;
+  final String? chosenAction;
+  final String? overrideReason;
+  final bool canDiscuss;
+
+  /// Null: no verification question is linked (or it has already been played).
+  final String? verifyTitle;
+}
+
+/// For a verification question: whether the wrong idea is gone. A null [verdict] means it is still running.
+class RepairResult {
+  const RepairResult({this.verdict, this.correctRate, this.clusterRate});
+
+  factory RepairResult.fromJson(Map<String, dynamic> j) => RepairResult(
+    verdict: j['verdict'] as String?,
+    correctRate: (j['correct_rate'] as num?)?.toDouble(),
+    clusterRate: (j['cluster_rate'] as num?)?.toDouble(),
+  );
+
+  final String? verdict;
+  final double? correctRate;
+  final double? clusterRate;
+}
+
+typedef DecisionView = ({DecisionCard? card, RepairResult? repair});
+
+DecisionView _decisionView(Map<String, dynamic> j) => (
+  card: _map(j['card']) == null ? null : DecisionCard.fromJson(_map(j['card'])!),
+  repair: _map(j['repair']) == null ? null : RepairResult.fromJson(_map(j['repair'])!),
+);
+
+class TransferSuggestion {
+  const TransferSuggestion({required this.activityId, required this.title, this.sharedMisconceptions = 0, this.sharedTags = 0});
+
+  factory TransferSuggestion.fromJson(Map<String, dynamic> j) => TransferSuggestion(
+    activityId: j['activity_id'] as String? ?? '',
+    title: j['title'] as String? ?? '',
+    sharedMisconceptions: _int(j['shared_misconceptions']),
+    sharedTags: _int(j['shared_tags']),
+  );
+
+  final String activityId;
+  final String title;
+  final int sharedMisconceptions;
+  final int sharedTags;
+}
+
+/// Peer instruction, transfer checks and confidence calibration (SDD §22.49), and the decision card (§22.57.2).
 class LearningRepository {
   LearningRepository(this._api);
   final ApiClient _api;
@@ -256,6 +364,31 @@ class LearningRepository {
   Future<String> pushTransfer(String aid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/transfer/push', data: const <String, Object?>{});
     return res.data!['activity_id'] as String;
+  });
+
+  Future<DecisionView> decision(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/decision');
+    return _decisionView(res.data!);
+  });
+
+  /// Stops taking answers (the question stays up) and computes the card.
+  Future<DecisionView> takeDecision(String aid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/decision', data: const <String, Object?>{});
+    return _decisionView(res.data!);
+  });
+
+  /// `discuss`, `verify`, `advance` or `ignore`.
+  Future<void> actOnDecision(String aid, String action) => apiCall(() async {
+    await _api.dio.post<Map<String, dynamic>>('/activities/$aid/decision/action', data: {'action': action});
+  });
+
+  Future<void> overrideReason(String aid, String reason) => apiCall(() async {
+    await _api.dio.put<Map<String, dynamic>>('/activities/$aid/decision/reason', data: {'reason': reason});
+  });
+
+  Future<List<TransferSuggestion>> transferSuggestions(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/transfer/suggestions');
+    return [for (final s in _list(res.data!['suggestions'])) TransferSuggestion.fromJson(s)];
   });
 
   Future<Calibration> course(String cid) => apiCall(() async {
