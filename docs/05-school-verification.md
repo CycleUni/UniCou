@@ -279,19 +279,19 @@ App：每個畫面一個 widget test（`test/features/schools/`）：S1 狀態�
 
 ## 14. 待決
 
-1. **【仍待使用者】** **UniCou 是否只用單一地區？**（§4 `SCHOOL_REGIONS`）目前以 `TW` 為預設。
-2. **【仍待使用者】** **R2 要不要連 school_admin 的使用者管理範圍一起改成驗證？** 本文件只改課程與統計的歸屬，使用者列表／停權仍用 `users.school_id`，因為名冊同步建立的待啟用帳號、剛邀請的校方人員在驗證前會從名單消失，school_admin 反而管不到。若認為冒用風險大於此困擾，可改為「列表兩者皆列、動作限驗證者」。
-3. **【仍待使用者】** **school_admin 指派是否強制對方已驗證該校（R3）？** 目前只顯示徽章；強制會擋掉未驗證的新校方人員。另外：admin 指派的 `school_id` 與 UniAuth 宣告可能不同（宣告改別校、admin 指派的是原校）——是否要在 admin 指派時一併 `declareSchool`（UniAuth 現在沒有「代使用者宣告」的 admin 動作，只有 `userId` 擔保的 RPC，UniCou 呼叫即可，但等於替人宣告）？
-4. **【建議關閉，待使用者確認】** **學生證審核權**：UniCou 的 school_admin 能不能審核自己學校的學生證？UniAuth 目前只有平台管理員（UA-06 §12 第 2 點），UniCou 沒有代理審核 RPC 的需求來源，所以不做；若校方要求，需 UniAuth 新增地區／學校範圍的審核角色。
-5. **【仍待使用者；§15.4 縮小範圍】** **教師身分的對應放哪**（U-2）：UniAuth 判斷後回固定值（本文件提議），還是 UniCou 繼續持有 IdP 欄位對應？前者要改 UniAuth 的 SSO 設定；後者與「SSO 設定搬到 UniAuth」不一致。另外：SSO 判定為教師是否仍自動把學生升為教師（現行 `applySchoolProfile` 行為，A-07 為自願轉換）？
-6. **【仍待使用者】** **學校被主檔停用時**：UniCou 的 `schools` 列、其使用者與課程怎麼處理？提議保留、顯示「已停用」，由平台管理員決定；`listSchools({since})` 會含停用資料。
-7. **【仍待使用者】** **`school.student_id_decided` 要不要推播？** UniAuth 已寄信；UniCou 已有 FCM（`alert` 類）。預設不推播（D-18 的推播範圍很窄）。
-8. **【建議關閉，待使用者確認】** **要不要首次登入提示選學校／驗證？** 本文件不做（非目標）；若需要，用 UniAuth 的 `promptedAt`（`declareSchool {skip:true}`）還是 UniCou 自己的旗標？
-9. **【仍待使用者】** **香港（HK）學校**：`SCHOOL_REGIONS` 加 `HK` 時，鏡像只存一個驗證，要不要改成每地區一列？UniCou 的課表與節次表是否也要分地區？
-10. **【仍待使用者】** **回到 App 的深連結**：UniAuth 託管頁的「回到產品」連到 UniCou 的哪個網址？原生 App 是否註冊 `com.cycleuni.unicou:/school`（目前只註冊 `/sso`）？
-11. **【建議關閉：維持不做，待使用者確認】** **名冊頁是否顯示成員徽章（`getSchoolStatuses`）？** 本文件為保護隱私不做；教師若希望知道誰是真的學生，需明確決策與告知使用者。
-12. **【實測，非決策；與本次修訂無關】** **UniAuth 的 5 MiB Workers RPC 單次訊息上限**（UA-06 §12 第 7 點）尚未實測；失敗時的備案是產品直接以 `ReadableStream` 傳。
-13. **【仍待使用者】** **驗證到期後的寬限期**：到期當下教師立刻從學校後台消失是否太突然？是否在 R2 判斷加 30 天寬限（只放寬 UniCou 查詢，不改 UniAuth）？
+1. **【已決定 2026-12-12：目前只有台灣（`TW`）】** 原問題：**UniCou 是否只用單一地區？**（§4 `SCHOOL_REGIONS`）目前以 `TW` 為預設。
+2. **【已決定 2026-12-12：同意改成以驗證為準；具體做法採下文的「列表兩者皆列、動作限驗證者」（Claude 的解讀，使用者可更正）；尚未實作】** 原問題：**R2 要不要連 school_admin 的使用者管理範圍一起改成驗證？** 本文件只改課程與統計的歸屬，使用者列表／停權仍用 `users.school_id`，因為名冊同步建立的待啟用帳號、剛邀請的校方人員在驗證前會從名單消失，school_admin 反而管不到。若認為冒用風險大於此困擾，可改為「列表兩者皆列、動作限驗證者」。
+3. **【已決定 2026-12-12：不強制，也不代宣告；維持只顯示徽章】** 原問題：**school_admin 指派是否強制對方已驗證該校（R3）？** 目前只顯示徽章；強制會擋掉未驗證的新校方人員。另外：admin 指派的 `school_id` 與 UniAuth 宣告可能不同（宣告改別校、admin 指派的是原校）——是否要在 admin 指派時一併 `declareSchool`（UniAuth 現在沒有「代使用者宣告」的 admin 動作，只有 `userId` 擔保的 RPC，UniCou 呼叫即可，但等於替人宣告）？
+4. **【已決定 2026-12-12：關閉，UniCou 不做】** **學生證審核權**：UniCou 的 school_admin 能不能審核自己學校的學生證？UniAuth 目前只有平台管理員（UA-06 §12 第 2 點），UniCou 沒有代理審核 RPC 的需求來源，所以不做；若校方要求，需 UniAuth 新增地區／學校範圍的審核角色。
+5. **【已決定 2026-12-12：放 UniAuth（UniAuth 判斷後回固定值）；SSO 只預留，見 Q18】** **教師身分的對應放哪**（U-2）：UniAuth 判斷後回固定值（本文件提議），還是 UniCou 繼續持有 IdP 欄位對應？前者要改 UniAuth 的 SSO 設定；後者與「SSO 設定搬到 UniAuth」不一致。另外：SSO 判定為教師是否仍自動把學生升為教師（現行 `applySchoolProfile` 行為，A-07 為自願轉換）？
+6. **【已決定 2026-12-12：保留並顯示「已停用」】** **學校被主檔停用時**：UniCou 的 `schools` 列、其使用者與課程怎麼處理？提議保留、顯示「已停用」，由平台管理員決定；`listSchools({since})` 會含停用資料。
+7. **【已決定 2026-12-12：UniCou 不做（UniCou 沒有學生證驗證）；UniBooks 可推播，屬 UniBooks 自己的決定】** **`school.student_id_decided` 要不要推播？** UniAuth 已寄信；UniCou 已有 FCM（`alert` 類）。預設不推播（D-18 的推播範圍很窄）。
+8. **【已決定 2026-12-12：關閉，不做】** **要不要首次登入提示選學校／驗證？** 本文件不做（非目標）；若需要，用 UniAuth 的 `promptedAt`（`declareSchool {skip:true}`）還是 UniCou 自己的旗標？
+9. **【已決定 2026-12-12：分地區的能力保留，但 UniCou 先不加入其他地區】** **香港（HK）學校**：`SCHOOL_REGIONS` 加 `HK` 時，鏡像只存一個驗證，要不要改成每地區一列？UniCou 的課表與節次表是否也要分地區？
+10. **【討論中 2026-12-12：使用者說明 App 封裝裡已寫入的網址不改，伺服器網址是 unicou.app；由代理提出做法】** **回到 App 的深連結**：UniAuth 託管頁的「回到產品」連到 UniCou 的哪個網址？原生 App 是否註冊 `com.cycleuni.unicou:/school`（目前只註冊 `/sso`）？
+11. **【已決定 2026-12-12：維持不做】** **名冊頁是否顯示成員徽章（`getSchoolStatuses`）？** 本文件為保護隱私不做；教師若希望知道誰是真的學生，需明確決策與告知使用者。
+12. **【2026-12-12：UniCou 不適用】** UniCou 沒有學生證影像，不會經 RPC 傳大檔；此限制只影響 UniBooks 與 UniAuth（學生證上傳）。**UniAuth 的 5 MiB Workers RPC 單次訊息上限**（UA-06 §12 第 7 點）的實測屬那兩邊。原文： **UniAuth 的 5 MiB Workers RPC 單次訊息上限**（UA-06 §12 第 7 點）尚未實測；失敗時的備案是產品直接以 `ReadableStream` 傳。
+13. **【已決定 2026-12-12：加 30 天寬限（只放寬 UniCou 查詢，不改 UniAuth）】** **驗證到期後的寬限期**：到期當下教師立刻從學校後台消失是否太突然？是否在 R2 判斷加 30 天寬限（只放寬 UniCou 查詢，不改 UniAuth）？
 14. **【仍待使用者】** **是否保留 `PATCH /me {school_id}` 在 uniauth 模式**作為相容入口（轉成 `declareSchool`），而不是回 400？舊版 App 還在使用時有影響。
 
 v0.2 新增：
