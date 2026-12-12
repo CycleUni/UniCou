@@ -4580,3 +4580,27 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **不做**：事實正確性、雙重正解、詞彙洩漏等語意檢查。
 
 **測試**：`api/test/routes/importChecks.test.ts`；App `test/features/activities/question_import_test.dart`。
+
+### 22.60 第 4 週早期預警草稿與導師交接單（P1-28 窗口內版本；migration 0139）
+
+學習預警（22.23）每天自動檢查、一條規則一列，適合持續追蹤；期初要的是另一件事：把訊號按**學生**彙整成一份名單，讓老師逐一判斷，再把判斷結果交給導師。這裡加在 22.23 旁邊，不改它的排程、資料與管理後台統計。
+
+- **草稿是即時計算的**：老師打開才算，沒有排程、不推播、不寫 `learning_alerts`。老師按下之前，沒有任何事發生在學生或導師身上。
+- **訊號**（`services/alerts/earlyWarning.ts`）：
+  - 沿用課程的預警設定與門檻：`consecutive_absence`、`absence_rate`、`answer_rate`、`overdue_homework`（各規則的開關照舊；整門課關閉預警時不列新名單，已做的決定保留）。
+  - 新增 `correct_rate`（只在草稿用，固定值 `CORRECT_RATE`）：最近 10 題自動批改（`responses.is_correct` 非 null）的作答，至少 5 題且答對率 < 40%。組別作答依快照算給組員。
+  - **不用** `grade`：加權總分無法追溯到特定紀錄，第 4 週時也只是出席與作答再算一次。
+  - 匿名活動與互評不讀；只列 `countedStudents`（試聽生、已退選者不列，確認後才退選的也會從名單與交接單消失）。
+- **可追溯**：每個原因帶 `records: [{type: 'attendance'|'activity'|'assignment', id, title, at}]`（新到舊，最多 20 筆，`record_count` 是總數）：缺席的點名單、沒作答的題目、答錯的題目、沒交的作業。
+- **週次**：系統沒有學期行事曆，`week` 從課程最早一筆紀錄（已結束的點名、非匿名活動，或已過期限的作業）起算。草稿任何時候都能開；少於 4 週時畫面提示紀錄還少。
+- **資料**：`early_warning_reviews`，每（課程、學生）一列，只有老師決定過才有：`decision`（`confirmed`｜`excluded`）、`reasons_json`（決定當下的原因與紀錄）、`note`（給導師的說明，最多 500 字）、`decided_by`、`decided_at`。刪除課程時由每小時清理移除；合併帳號時比照 `learning_alerts`（同課兩列保留校務帳號那列）。不在學生的個資下載裡（同 22.23）。
+- **API**（owner、TA；學生 403、非成員與管理員依 `requireCourseRole`）：
+  - `GET /courses/{cid}/early-warning`：`{enabled, since, week, counts: {pending, confirmed, excluded}, students: [{user_id, display_name, student_no, seat_no, decision, note, decided_at, decided_by_name, reasons: [{rule, value, threshold, total, record_count, records}], new_rules}]}`。待確認的在前、原因多的在前。已決定的學生顯示決定當下的 `reasons`；之後才成立的規則列在 `new_rules`。
+  - `PUT /courses/{cid}/early-warning/{uid}`：`{decision: 'confirmed'|'excluded'|null, note?}`；`null` 改回待確認；省略 `note` 保留原文、空字串清除。不是本課計分學生 → 404；沒有任何原因可確認 → 409 `earlyWarning.errNotListed`；封存課程不可改。audit `early_warning.decide`。
+  - `POST /courses/{cid}/early-warning/handoff`（無 body）：回傳 CSV（BOM、防公式注入），只含已確認的學生，欄位固定為 `課程,學期,學號,姓名,需要關心的原因,教師說明,確認日期,確認教師`；原因寫成文字，列最近 5 筆紀錄的日期與名稱。沒有已確認的學生 → 409 `earlyWarning.errNothingConfirmed`。audit `early_warning.export` 只記人數。
+- **App**：「學習預警」頁的「第 4 週預警草稿」按鈕（`/courses/{cid}/stats/early-warning`）：分「待確認／已確認／已排除」，一鍵確認或排除，可附說明，原因可展開看紀錄；「已確認」分頁下載交接單。
+- **沒做**：PDF（repo 沒有可嵌中文字型的 PDF 產生器；CSV 可用試算表列印）；導師帳號或寄送（系統沒有導師角色，由老師自行轉交）；老師手動加入規則沒列出的學生；跨班常模（P2-27）。
+
+**驗收量測**：`counts.confirmed ÷ (confirmed + excluded)` 就是草稿與老師判斷的一致率（只量得到誤報，量不到漏列）。
+
+**測試**：`api/test/routes/earlyWarning.test.ts`、權限矩陣、`mergeShared.test.ts`；App `test/features/alerts/early_warning_test.dart`。

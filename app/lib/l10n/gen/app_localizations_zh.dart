@@ -9256,6 +9256,128 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qchkOther => '請檢查這一題';
+
+  @override
+  String get err_earlyWarning_errNotListed => '這位學生目前沒有可確認的原因，請重新整理名單';
+
+  @override
+  String get err_earlyWarning_errNothingConfirmed => '還沒有已確認的學生可以交接';
+
+  @override
+  String get v_earlyWarning_validation_noteTooLong => '說明最多 500 字';
+
+  @override
+  String get ewTitle => '第 4 週預警草稿';
+
+  @override
+  String get ewIntro => '這是依出席、作答、答對與繳交紀錄列出的草稿。系統不會通知任何人，也不影響成績；只有你確認的學生會列入給導師的交接單。';
+
+  @override
+  String ewWeek(int week) {
+    return '從這門課最早的紀錄算起，目前是第 $week 週。';
+  }
+
+  @override
+  String ewWeekEarly(int week) {
+    return '目前是第 $week 週（從最早的紀錄算起），紀錄還少，建議第 4 週後再看。';
+  }
+
+  @override
+  String get ewNoData => '這門課還沒有可判斷的紀錄。';
+
+  @override
+  String ewTabPending(int n) {
+    return '待確認 $n';
+  }
+
+  @override
+  String ewTabConfirmed(int n) {
+    return '已確認 $n';
+  }
+
+  @override
+  String ewTabExcluded(int n) {
+    return '已排除 $n';
+  }
+
+  @override
+  String get ewEmptyPending => '沒有待確認的學生';
+
+  @override
+  String get ewEmptyConfirmed => '還沒有確認任何學生';
+
+  @override
+  String get ewEmptyExcluded => '沒有排除任何學生';
+
+  @override
+  String get ewConfirm => '確認';
+
+  @override
+  String get ewExclude => '排除';
+
+  @override
+  String get ewUndo => '改回待確認';
+
+  @override
+  String get ewConfirmWithNote => '確認並加上說明';
+
+  @override
+  String get ewEditNote => '編輯說明';
+
+  @override
+  String get ewNote => '給導師的說明';
+
+  @override
+  String get ewNoteHelper => '會原樣印在交接單上，只寫導師需要知道的事。';
+
+  @override
+  String get ewRuleCorrectRate => '答對率過低';
+
+  @override
+  String ewValueCorrectRate(String value, String threshold) {
+    return '最近答對率 $value%（門檻 $threshold%）';
+  }
+
+  @override
+  String ewRecords(int n) {
+    return '依據 $n 筆紀錄';
+  }
+
+  @override
+  String ewMoreRecords(int n) {
+    return '另有 $n 筆較早的紀錄';
+  }
+
+  @override
+  String get ewRecordAttendance => '點名';
+
+  @override
+  String get ewRecordActivity => '題目';
+
+  @override
+  String get ewRecordAssignment => '作業';
+
+  @override
+  String get ewListSeparator => '、';
+
+  @override
+  String ewDecidedBy(String name, String date) {
+    return '$name 於 $date 決定';
+  }
+
+  @override
+  String ewNewRules(String rules) {
+    return '決定之後又出現：$rules';
+  }
+
+  @override
+  String get ewExport => '下載導師交接單（CSV）';
+
+  @override
+  String get ewExportHint => '只含已確認的學生：學號、姓名、原因、你的說明、確認日期與確認教師。下載會留下紀錄，請只交給該生的導師。';
+
+  @override
+  String get ewExported => '已下載交接單';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

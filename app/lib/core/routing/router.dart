@@ -6,6 +6,7 @@ import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
 import '../../features/activities/question_import_page.dart';
 import '../../features/alerts/alerts_page.dart';
+import '../../features/alerts/early_warning_page.dart';
 import '../../features/announcements/announcement_detail.dart';
 import '../../features/announcements/announcement_editor_page.dart';
 import '../../features/announcements/announcements_tab.dart';
@@ -418,6 +419,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'alerts',
                                         builder: (_, state) => AlertsPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // Early-warning draft (SDD §22.60), staff only; opened from the alerts page.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'early-warning',
+                                        builder: (_, state) => EarlyWarningPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       // After-class report (SDD §22.52.4), staff only.
                                       GoRoute(
