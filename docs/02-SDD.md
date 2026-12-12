@@ -745,12 +745,13 @@ erDiagram
 | course_id, user_id | TEXT | 複合 PK |
 | course_role | TEXT | `CHECK IN ('owner','ta','student')` |
 | seat_no | INTEGER | 學生編號（T-ROS-07）；staff 為 NULL |
-| student_no | TEXT | 學號（D-12），≤ 20 |
+| student_no | TEXT | 學號（D-12），≤ 20。保存期限：帳號刪除、退出滿 30 天、課程刪除後 30 天、封存後 365 天清為 NULL（05 §15.1） |
+| student_no_state | TEXT | `claimed`（學生自填、未核對）／`confirmed`／`conflict`／`verified`（保留）；NULL＝無學號（migration 0004，05 §15.1） |
 | joined_via | TEXT | `import` / `manual` / `join_code` / `owner` / `invite` |
 | status | TEXT | `active` / `removed`（T-ROS-04 退選保留歷史） |
 | created_at, removed_at | INTEGER | |
 
-索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL`。
+索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL AND student_no_state IS NOT 'conflict'`；`ix_cm_removed_no (removed_at) WHERE status='removed' AND student_no IS NOT NULL`（保存期限清理）。
 約束：每課程恰一個 owner：`ux_cm_owner (course_id) WHERE course_role='owner'`。
 
 **course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`period_from`、`period_to`（`INTEGER CHECK BETWEEN 0 AND 19`，`CHECK (period_to >= period_from)`；課程「有效節次表」的 0 起算索引，含頭含尾）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, period_from)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天節次範圍不可重疊（相鄰可以），由 zod 檢查；索引不可超出課程有效節次表，由 service 檢查。**不存時間**：`start_time`／`end_time` 一律由節次表推導（migration 0001 移除舊欄位，舊資料換算見 22.10）。
@@ -1027,6 +1028,7 @@ erDiagram
 | POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
+| PATCH | `/courses/{cid}/members/{uid}/student-no` | S | 60/min | 冪等 | 確認、改派或清除學號（05 §15.1，Q15）；body `{}`＝確認、`{student_no}`＝設定、`{student_no:null}`＝清除 |
 | POST | `/courses/{cid}/leave` | 學生本人 | 60/min | 已退出後回 404 | 學生自行退出課程（22.12） |
 | POST | `/courses/{cid}/members/reorder` | S | 30/min | — | T-ROS-07 |
 | GET | `/courses/{cid}/groups` | S / M（M 只見自己組） | R | — | T-ROS-08、S-ROS-01 |

@@ -1,6 +1,6 @@
 # UniCou 學校驗證與學校身分（School verification via UniAuth）
 
-> 版本：v0.2（草案，僅規格，尚無程式）｜日期：2026-12-12。v0.2：UniAuth 已停送 SSO 學號（UniAuth `1cba440`，決定 08 P1），本文不再讀 `ctx.schoolClaims.studentNo`；並確認 **UniCou 目前沒有連接任何真實校務系統，學號是產品自有資料（教師匯入名冊＋學生自填），不是 UniAuth 驗證的學校資料**，所以現在不經 `getSchoolStatus` 取學號；`getSchoolStatus` 保留為驗證狀態來源，並為「將來取得已驗證學號」預留路徑（§16）。見 §15、§16
+> 版本：v0.3（學號的保存與核對已實作；學校驗證本身仍是規格）｜日期：2026-12-12。v0.3：使用者決定 Q15–Q20（§14）；**已實作**：學號狀態 `student_no_state`、冒用／撞號處理、帳號刪除清學號、學號保存期限（migration `0004`，§15.1）；學校驗證與鏡像改讀快照仍只是規格。v0.2：v0.2：UniAuth 已停送 SSO 學號（UniAuth `1cba440`，決定 08 P1），本文不再讀 `ctx.schoolClaims.studentNo`；並確認 **UniCou 目前沒有連接任何真實校務系統，學號是產品自有資料（教師匯入名冊＋學生自填），不是 UniAuth 驗證的學校資料**，所以現在不經 `getSchoolStatus` 取學號；`getSchoolStatus` 保留為驗證狀態來源，並為「將來取得已驗證學號」預留路徑（§16）。見 §15、§16
 > 範圍：UniCou 如何使用 UniAuth 的「宣告學校、學校信箱驗證、學生證驗證、校園 SSO 自動驗證」，以及 `api/`、`app/`、`admin/` 要做的事。
 > 依據：UniAuth `docs/06-school-verification.md`（以下稱 UA-06；`docs/02-rpc-api.md` 稱 UA-02）、`docs/00-concept.md` §5.2／§5.3、`docs/02-rpc-api.md` §3.6／§5；UniCou 本目錄 `02-SDD.md`（§9.2、§22.10、§22.20、A-07、D-12）、`01-feature-list.md`、`04-admin.md`、`database.md`，以及 `api/src`（`schools`、`users.school_id`、`roster`、`schoolSso`、`uniauthEvents`）、`app/lib`（`features/schools`、`features/auth/account_page.dart`）。
 > 與其他文件的關係：本文件**不改** SDD 的課程、名冊、點名等行為；只新增「學校身分從哪裡來」。`AUTH_BACKEND=local` 時一切維持現狀（本文件所有新行為只在 `AUTH_BACKEND=uniauth` 生效）。
@@ -129,6 +129,8 @@
 ### 6.1 鏡像刷新 `refreshSchoolMirror(userId)`
 
 讀 `getSchoolStatus({userId, regionCode})`（對每個 `SCHOOL_REGIONS`，v1 一個）→ 一次 UPDATE 寫 `school_id`（宣告，且該學校存在於本地 `schools`；不存在則維持 NULL 並記一次警告日誌）、`verified_school_id`／`verified_expires_at`（取 `live` 的那筆）。觸發點：事件（§8）、`GET /me/school`、`PUT/POST/DELETE /me/school*` 成功後。**不在每次登入呼叫**（避免每個登入多一次 RPC；UniAuth 的 `ExchangeResult` 也不帶驗證資料）。登入後鏡像最壞情況落後到下一次事件或使用者開啟學校頁；R2／R3 的判斷都用鏡像，這個落差可接受，且事件是主要路徑。
+
+**Q19（2026-12-12 已決定：改讀快照，規格；見 §14 第 19 題）**：實作時 `refreshSchoolMirror` 以 standing 快照的 `school` 為主（0 次額外 RPC，沿用 `applyStanding` 的版本閘門與同一條 UPDATE），UniCou 只存推導出的 `school_id`／`verified_school_id`／`verified_expires_at`，不存快照本體；`getSchoolStatus` 只留給本人的學校頁與學生證申請。上面的 `getSchoolStatus` 流程是這個變更前的寫法，實作時改成快照。
 
 ### 6.2 R2 的實作要求
 
@@ -294,12 +296,12 @@ App：每個畫面一個 widget test（`test/features/schools/`）：S1 狀態�
 
 v0.2 新增：
 
-15. **【待使用者】名冊學號被冒用／填錯怎麼辦？**（§15.1 的現況與缺口）現行沒有教師審核或認領確認：學生自填的 `default_student_no` 在 `join_code` 加入時直接寫入；教師匯入的學號先佔位（唯一索引），所以後到者撞號時會「不帶學號加入」。缺口是**先到先得**：冒用者在教師匯入前加入並填別人的學號會佔走該號，之後匯入出現 `duplicateStudentNo`；沒撞號的錯填也無人察覺。選項：(a) 維持現況，教師看得到名單自行處理；(b) 自填學號不在教師名冊內時標「未核對」並提示教師；(c) 加入後須教師核准學號。
-16. **【待使用者】學號的保存期限與刪除規則**（§15.1 的缺口 G1–G3）：帳號刪除後 `course_members.student_no` 是否清除？退選與課程封存／刪除後保存多久？
-17. **【待使用者】UniAuth 學校驗證現在要不要做？** 學號不再與驗證綁定後，驗證只剩「證明屬於某校」一個訊號，R1–R4、R6 不變。若 UniCou 目前沒有學校管理員的實際使用者，可延後實作，但 UniAuth 側的 `getSchoolStatus`、`school_verifications`、`student_id_requests` 照常保留（§16.4）。
+15. **【已決定 2026-12-12，已實作；使用者可推翻】名冊學號被冒用／填錯怎麼辦？** 採「自填學號＝宣稱，教職員確認」：`student_no_state`（`claimed`／`confirmed`／`conflict`／`verified`），匯入撞到宣稱時回報衝突而非 `duplicateStudentNo`，教職員用 `PATCH …/student-no` 確認或改派。詳見 §15.1。不做教師「核准每一個學號」的流程（選項 c），也不是維持現況（選項 a）。尚未做：Flutter 的衝突清單與狀態徽章。
+16. **【已決定 2026-12-12，已實作】學號的保存期限與刪除規則**（G1–G3）：帳號刪除清除所有課程的學號；退出滿 30 天清除；課程刪除後 30 天、封存後 365 天清除；從未封存也未刪除的課程不自動清除（見 §15.1 與 `POLICY.STUDENT_NO_*`）。**仍開放**：是否加「課程閒置 N 天（沒有點名、活動、作業）視同結束」的自動規則？目前不做，因為閒置判斷會誤傷學期間的暫停；教師封存是唯一的結束訊號。
+17. **【已決定 2026-12-12：現在不在 UniCou 做學校驗證本身；使用者可推翻】UniAuth 學校驗證現在要不要做？** UniAuth 已有學校信箱、學生證、宣告學校的驗證，UniBooks 已經以 RPC＋鏡像使用；UniCou 暫不新增（沒有學校管理員的實際使用者，§1 的非目標也不依賴它）。對照 UniBooks（唯讀檢視其 `feat/uniauth-integration`）**尚未移到 UniAuth、仍在 UniBooks 的部分**：①`AUTH_BACKEND=local` 模式的整套本地驗證仍在程式裡（`services/accounts/edu.ts` 的 `upsertVerification`／`upsertStudentIdVerification`、`POST /auth/verify`、兩段式學生證上傳、到期提醒信 `runVerificationExpiryReminder`、30 天清理 `purgeExpiredStudentIdVerifications`；後兩者與 `/auth/verify` 在 uniauth 模式已關閉或回 404）；②**舊資料表 `student_id_verifications` 還在**（UniBooks `docs/uniauth-school-data.md`：三張舊表不刪；uniauth 模式唯讀、不寫，本地模式仍是它的主表），`region_verifications`／`user_schools`／`users.school_prompted_at` 則是**刻意保留的鏡像**（SQL 不能呼叫 RPC，用於徽章、學校篩選與統計），不是待搬資料；③管理後台的學生證審核畫面（`routes/admin/studentIdVerifications.ts`）在 uniauth 模式只顯示提示與連到 UniAuth 後台的連結，其餘路由回 409 `admin.errManagedAtUniauth`，審核本身只在 UniAuth 的 admin API（`/admin/student-id-requests`；UniBooks 文件記載 UniAuth 的網頁版審核畫面尚未上線，且區域範圍的 UniBooks 管理員不能在 UniAuth 審核，UniAuth 只有平台管理員）；④學校**政策**欄位（`requires_verification`、`allows_student_id_verification`、`student_email_domain`、`school_requests`、`assertMayTrade`）本來就屬產品，不搬；⑤書籍捐贈的學號（`drive_claims.student_number`、`organization_members.student_number`）是 UniBooks 自有資料，不屬驗證遷移。UniAuth 側的 `getSchoolStatus`、`school_verifications`、`student_id_requests` 照常保留（§16.4）。UniCou 要做時照 §4–§12；UniBooks 的 Cutover 步驟與 `school.pii_cleared` 消費者可當範本。
 18. **【待使用者】U-1／U-2 現在要不要做？** 兩項為「校園 SSO 自動驗證」而設；目前沒有校務系統接入，建議標為「有學校接入時才做」。`affiliation` 是否繼續由 UniAuth 送出（08 P1 的「使用者可推翻」）與 Q5 一併決定；UniCou v1 不讀。
-19. **【待使用者】鏡像改讀 standing 快照？** UniAuth 的 `getStanding`／登入結果／`school.*` 事件已帶 `school.declared` 與 `verifications`（無信箱、無學號，docs/11 §3.3），UniCou 已收下但忽略（`school?: unknown`）。建議 §6.1 的 `refreshSchoolMirror` 以快照為主（版本閘門、0 次額外 RPC），`getSchoolStatus` 只留給本人的學校頁與學生證申請。取捨：`lib/uniauth.ts` 要把 `school` 改成有型別，`applyStanding` 多寫鏡像欄位。決定前以 §6.1 為準。
-20. **【待使用者】將來「已驗證學號」的觸發條件與衝突規則**（§16.2、§16.3）：何時啟動（接上校務系統／UniAuth 的學號驗證對該校開放）、已驗證學號與教師匯入學號不同時以哪個為準、是否通知教師。
+19. **【已決定 2026-12-12：採快照；本批只定規格與契約，不實作；使用者可推翻】鏡像改讀 standing 快照。** 快照（`UniAuthStanding.school`＝`{promptedAt, declared[], verifications[]}`，無信箱、無學號；UniAuth `api/src/rpc/types.ts` 已有 `VerificationSnapshot`）**由 UniAuth 在 `getStanding` 當下以同一個 `db.batch` 組出（不存快照 blob），並隨登入結果與 `school.*`／`standing.changed` 事件推給 UniCou**；UniCou **只把推導出的最小值寫進自己 D1 的 `users` 列**，不存原始快照：`school_id`（宣告，限 `SCHOOL_REGIONS` 的那個地區）、`verified_school_id`、`verified_expires_at`（取該地區 `live` 的那筆；沒有則兩者 NULL），寫入走既有 `applyStanding` 的版本閘門 UPDATE（與 `ua_*` 同一條語句，migration 照 `0003` 的寫法加欄位；`school` 欄位未出現〔舊版 UniAuth〕時不動這些欄位）。過期仍以查詢時比對 `verified_expires_at` 為準。**為何本批不實作**（判斷：不是 `applyStanding` 的小改動）：①`users` 目前**沒有** `verified_school_id`／`verified_expires_at`（§5.1 的欄位本身尚未建）；②`commitImport` 的 `INSERT INTO users … SELECT` 逐欄寫死（含八個 `ua_*` NULL），新增欄位要同步；③`users.school_id` 有 FK 到 `schools(id)`，而 `schools.id` 現在是 uuidv7、不是 UniAuth 的 `TW-NTU`（§5.1 的 id 遷移還沒做），宣告學校無法直接對應；④`UniAuthStanding.school` 要改成有型別，**UniAuth `scripts/check-contract.mjs` 要同批改**：移除 UniCou 的 `omitted`（`SCHOOL_KEYS`／`SCHOOL_LITERALS`，目前註明 school 以 `unknown` 帶過），`NOT_MIRRORED` 的 `VerificationSnapshot` 視 UniCou 是否同名宣告而調整；`PENDING_EVENTS.UniCou`（`school.pii_cleared`）不變。這些屬 UniAuth repo，本次未動。實作學校驗證（Q17）時一併做；`getSchoolStatus` 只留給本人的學校頁與學生證申請。
+20. **【已決定（Claude 提案，2026-12-12），使用者可推翻】將來「已驗證學號」的觸發條件與衝突規則**：見 §16.2（現在不啟用，這是屆時的規則）。
 
 ## 15. v0.2：學號是產品自有資料；UniAuth 學校驗證是另一個選用訊號
 
@@ -307,19 +309,34 @@ v0.2 新增：
 
 ### 15.1 學號在 UniCou：自有資料（不屬 UniAuth 驗證）
 
-| 項目 | 事實（讀自 `api/src`，2026-12-12）|
+| 項目 | 事實（讀自 `api/src`，2026-12-12；G1–G3 與 Q15 已於同日修正，見各列）|
 | --- | --- |
 | 來源 | ①教師匯入名冊（CSV／貼上，`services/roster/roster.ts`、`importParse.ts`）或單筆新增：未知 email 建「待啟用」帳號（邀請，14 天），學號寫入 `course_members.student_no` 與該待啟用帳號的 `users.default_student_no`；②學生自填 `users.default_student_no`（`PATCH /me`），用加課碼加入時（`courses.ts` 的 join）帶入 `course_members.student_no`。UniCou 不檢查學號是否真實，**UniAuth 也不知道這個學號**（00-concept §5.2、UniAuth docs/14：產品自有）|
-| 唯一性 | 同一課程內 active 成員的學號唯一（`ux_cm_course_student_no`）；加入時撞號 → 不帶學號加入（教師事後修）；匯入撞號 → 該列 `duplicateStudentNo` |
+| 唯一性 | 同一課程內 active 成員的學號唯一（`ux_cm_course_student_no`）；加入時撞號 → 不帶學號加入（教師事後修）；匯入撞號：被確認／舊資料列持有 → 該列 `duplicateStudentNo`；被自填宣稱持有 → 匯入並標 `conflict`（見下）。唯一索引現為 `ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL AND student_no_state IS NOT 'conflict'` |
 | 誰看得到 | 教職員（名冊、點名統計與匯出、成績匯出、作業、學習預警、訊息與討論的作者資訊 `viewer.staff`）；學生之間不顯示。**未逐一驗證每條路由的授權**，以授權矩陣測試（`test/authz`）為依據 |
-| 帳號刪除 | `deleteAccount` 清 `users.default_student_no`，但**不清** `course_members.student_no`：只把 active 成員標為 `removed`，列與學號保留（姓名變「已刪除的使用者」）。**缺口 G1**：已刪除者的學號仍出現在教職員的點名／成績匯出與歷史列表 |
-| 退選／移出 | `removeMember` 標 `removed`、保留學號（保留歷史，SDD T-ROS-04）。唯一索引只管 active，學號可被他人重用。**缺口 G2**：沒有保存期限 |
-| 課程刪除／結束 | 課程軟刪除（`deleted_at`），封存只擋新成員；`jobs/` 內沒有刪除 `course_members` 的排程。**缺口 G3**：學號隨課程永久保存 |
+| 帳號刪除（G1，**已修**）| `deleteAccount` 在同一個 `db.batch` 內：清 `users.default_student_no`，並把該使用者**所有** `course_members` 列（含已退出的）的 `student_no`、`student_no_state` 設為 NULL，且對這些課程 `stats_rev + 1`（統計與匯出快取的鍵，避免舊值再被讀到）。整批 set-based，無逐列迴圈。`account.deleted` 事件走同一函式。教職員之後的名冊、點名／成績／測驗匯出、學習預警都不再含該學號（`test/routes/studentNo.test.ts`）。**仍存在、但有上限的副本**：已產生的匯出檔（R2，`EXPORT_RETENTION_DAYS` 7 天內過期）與名冊匯入預覽暫存（`roster_imports.rows_json`，預覽 1 小時＋`ROSTER_IMPORT_RETENTION` 1 天）；文案與隱私說明要寫「最長約 7 天」 |
+| 退選／移出（G2，**已修**）| `removeMember`／`leaveCourse` 仍標 `removed`、保留學號（歷史，SDD T-ROS-04）；**之後 `STUDENT_NO_REMOVED_RETENTION_DAYS`＝30 天**，清理排程把該列的學號與狀態設為 NULL（列、座號、成績與點名紀錄保留）。30 天內重新加入（加課碼、匯入）仍沿用原學號。唯一索引只管 active，學號可被他人重用 |
+| 課程刪除／封存（G3，**已修**）| 課程沒有「學期結束日」欄位，所以以教師的動作為界：**軟刪除後 `STUDENT_NO_DELETED_COURSE_RETENTION_DAYS`＝30 天**、**封存後 `STUDENT_NO_ARCHIVED_COURSE_RETENTION_DAYS`＝365 天**（與稽核保存同長；封存後教師還可能處理成績申訴，偏保守），該課程所有成員的學號與狀態設為 NULL。**從未封存也未刪除的課程不會自動清除**（教師仍在使用；是否要「閒置 N 天」自動結束見 Q16）。三條規則在每小時的 `cleanup`（`17 * * * *`，`jobs/cleanup.ts` 的 `purgeStudentNumbers`）執行，各自 `CRON_BATCH_LIMIT`（200）列為一批，`backlog` 旗標回報；先 `stats_rev + 1` 再清，同一個 `db.batch` |
 | 匯入預覽暫存 | `roster_imports.rows_json`（含 email、學號）過期後再保留 `ROSTER_IMPORT_RETENTION`（1 天），由清理刪除；可接受，文案要寫 |
 | 過期邀請 | 待啟用帳號過期（14 天）時連同其選課列一併刪除（`accounts/invitations.ts`），學號隨之刪除 |
 | 與 UniAuth 學校驗證的關係 | 現在無：學號不用來驗證、也不從驗證取得；驗證只表示「這個帳號證明屬於某校」 |
 
-**冒用與填錯風險（現況）**：沒有教師審核或認領確認。教師匯入的學號預先佔位，學生不能搶走已匯入的學號（撞號即不帶學號加入）；但在匯入前，任何人可以自填別人的學號加入並先佔號，之後該課匯入對該列報 `duplicateStudentNo`；沒撞號的錯填也無人察覺。**未解決**，列為 Q15。邀請認領本身安全：待啟用帳號只能由持有同一已驗證 email 的 Google／Apple 登入認領。
+**冒用與填錯風險（Q15，2026-12-12 已決定並實作）**：以前是先到先得：匯入前任何人可自填別人的學號加入並佔號，之後該課匯入報 `duplicateStudentNo`。現在 `course_members.student_no_state`（migration `0004`，`NULL`＝沒有學號或舊資料無法判斷）有四個值：
+
+| 狀態 | 意義 | 何時寫入 |
+| --- | --- | --- |
+| `claimed` | 學生自填、沒有被名冊列對上的**宣稱** | 加課碼加入時帶入 `default_student_no`（migration 把既有的 `joined_via='join_code'` 且有學號的列補成 `claimed`）|
+| `confirmed` | 教師的名冊或教職員確認 | 匯入、手動新增、教職員 `PATCH …/student-no`；既有的非 `join_code` 列補成 `confirmed`；匯入列的學號與該成員自己的宣稱相同（同一 email）時，宣稱升為 `confirmed` |
+| `conflict` | 教師匯入的列要用一個已被自填宣稱佔住的學號 | 匯入提交時：宣稱列與新列**都**標 `conflict`（兩列都保留該學號，唯一索引 `ux_cm_course_student_no` 跳過 `conflict` 列），不再 `duplicateStudentNo` |
+| `verified` | **保留**給將來的已驗證學號（§16）| 現在沒有任何程式寫入 |
+
+規則與處理：
+- **預覽**：學號被 `confirmed`／舊資料列持有 → 仍 `duplicateStudentNo`；被 `claimed`（或已 `conflict`）持有 → 該列可匯入，列上帶 `claim_conflict {user_id, display_name}`，摘要多 `claim_conflicts` 數量。`status` 的列舉不變（App 不受影響）。
+- **加課碼**：學號已被任何 active 成員持有（含 `conflict`）→ 不帶學號加入（與以前撞號的行為相同）。
+- **教職員處理**：`PATCH /courses/{cid}/members/{uid}/student-no`（教職員），body `{}`＝確認該成員目前持有的學號（其他持同號的 `claimed`／`conflict` 成員被清掉學號，結果是最終的）；`{student_no: "X"}`＝改成 X 並確認（X 已被持有 → `roster.validation.studentNoTaken`）；`{student_no: null}`＝清除。要「改派」給名冊列：對該名冊列的成員送 `{}`。稽核 `roster.student_no`，details 只有狀態，不含學號。
+- **看得到**：`GET /courses/{cid}/members` 每列帶 `student_no_state`，可用 `?student_no_state=claimed|conflict` 只列需要處理的。**沒有新增 Flutter 介面**（本批只做 API；名冊頁顯示狀態、衝突清單是之後的 App 工作）。
+- 已知邊界：同一份檔案內，已在班上的人的列與另一列用同一個學號時，提交可能回 `roster.errImportConflict`（整批回滾，安全）。匯入列對已在班上的人只會把「相同學號的宣稱」升為確認；已在班上但學號為空或不同者不被名冊覆蓋（教師用 `PATCH` 處理）。
+- 邀請認領本身安全：待啟用帳號只能由持有同一已驗證 email 的 Google／Apple 登入認領。
 
 ### 15.2 現在何時用 `getSchoolStatus`（選用、最小、隨需）
 
@@ -345,7 +362,7 @@ UniCou v1 不讀：R2 以驗證學校判斷，不以身分別；教師仍是 A-0
 
 ### 15.5 `api/src/lib/uniauth.ts` 的型別（現在）
 
-現在不經 `getSchoolStatus` 取學號，**沒有因學號而新增的 RPC 型別**。只有實作學校驗證本身（§4）時才需要：`UniAuthSchoolMethod`、`UniAuthVerificationView`、`UniAuthStudentIdRequestView`、`UniAuthSchoolStatus`、`UniAuthSchoolBrief`，以及 `UniAuthRpc` 的 `getSchoolStatus`、`declareSchool`、`startSchoolEmailVerification`、`verifySchoolEmailWithGoogle`、`unbindSchoolVerification`、`submitStudentIdVerification`、`cancelStudentIdVerification`、`listSchools`、`getSchool`，事件加 `school.changed`（照 UniBooks `server/src/lib/uniauth.ts`）。`UniAuthVerificationView` 可宣告 `studentNumber`／`eduEmail` 但現在不讀。若採 Q19，`UniAuthStanding.school` 改為快照型別（無信箱、無學號）。
+現在不經 `getSchoolStatus` 取學號，**沒有因學號而新增的 RPC 型別**。只有實作學校驗證本身（§4）時才需要：`UniAuthSchoolMethod`、`UniAuthVerificationView`、`UniAuthStudentIdRequestView`、`UniAuthSchoolStatus`、`UniAuthSchoolBrief`，以及 `UniAuthRpc` 的 `getSchoolStatus`、`declareSchool`、`startSchoolEmailVerification`、`verifySchoolEmailWithGoogle`、`unbindSchoolVerification`、`submitStudentIdVerification`、`cancelStudentIdVerification`、`listSchools`、`getSchool`，事件加 `school.changed`（照 UniBooks `server/src/lib/uniauth.ts`）。`UniAuthVerificationView` 可宣告 `studentNumber`／`eduEmail` 但現在不讀。Q19 已決定採快照（§14 第 19 題）：`UniAuthStanding.school` 改為快照型別（無信箱、無學號），**UniAuth 的 `check-contract.mjs` 要同批移除 UniCou 的 `omitted`**。
 
 對 UniAuth `scripts/check-contract.mjs`：UniCou **仍不宣告學校型別時沒有任何改動**（「school left out on purpose」通知與 `PENDING_EVENTS` 維持正確）。實作學校驗證、宣告上述型別時，才要移除或收窄 UniCou 的 `omitted`（`SCHOOL_KEYS`／`SCHOOL_LITERALS`）；屬 UniAuth repo 的同批改動，本次未動。
 
@@ -359,18 +376,45 @@ UniCou v1 不讀：R2 以驗證學校判斷，不以身分別；教師仍是 A-0
 
 - **隨需、使用者發起**：例如「核對我的學號」按鈕或加入課程時的一次呼叫；一個使用者操作最多一次；**請求路徑 0 次 RPC**（不在登入、不在 middleware、不在名冊列表讀）。
 - **最小保存**：不新增存放 UniAuth 學號的欄位。優先做法：比對時在記憶體內與 `course_members.student_no` 比較，只寫入比對結果（見 16.2）；只有在產品確實需要「已驗證學號」本身時才存，且存放處只能是一個欄位，不進日誌、稽核、KV。
-- **加入 `school.pii_cleared` 收件者**：一旦存放任何 UniAuth 的學號或校園信箱，須同批①UniAuth 把 UniCou 加進 `PII_MIRROR_PRODUCTS`（08 P3，並調整 `check-contract.mjs` 的 `PENDING_EVENTS`）；②UniCou `UniAuthEvent`／`StandingEventType` 加 `school.pii_cleared`，`apply()` 以冪等方式清掉該 `userId` 的副本（只清失效或過期的驗證對應列，有效列保留，與 UniBooks `d7b6c8a` 相同）；③測試：重複投遞、使用者不存在、部署前的補清 SQL。
+- **加入 `school.pii_cleared` 收件者**（只有「複製」UniAuth 的學號或信箱時才需要；§16.2 的提案是只寫旗標、不複製，所以不需要）：一旦存放任何 UniAuth 的學號或校園信箱，須同批①UniAuth 把 UniCou 加進 `PII_MIRROR_PRODUCTS`（08 P3，並調整 `check-contract.mjs` 的 `PENDING_EVENTS`）；②UniCou `UniAuthEvent`／`StandingEventType` 加 `school.pii_cleared`，`apply()` 以冪等方式清掉該 `userId` 的副本（只清失效或過期的驗證對應列，有效列保留，與 UniBooks `d7b6c8a` 相同）；③測試：重複投遞、使用者不存在、部署前的補清 SQL。
 
-### 16.2 從現況遷移：名冊學號是「未驗證的宣稱」，已驗證值只能升級，不得靜默覆蓋
+### 16.2 從現況遷移與衝突規則（Q20：Claude 的提案，2026-12-12，使用者可推翻；現在不啟用）
 
-1. 現有 `course_members.student_no`（教師匯入或自填）原樣保留，語意為「宣稱」。
-2. 新增一個標記（建議 `course_members.student_no_state`：`claimed`／`verified`／`conflict`，預設 `claimed`；已有資料全為 `claimed`，無需回填）。
-3. 使用者取得已驗證學號後（16.1），逐門課比較：
-   - 沒有宣稱值：寫入學號，狀態 `verified`（仍受課程內唯一索引約束，撞號則 `conflict`）。
-   - 與宣稱值相同：狀態升為 `verified`，不改值。
-   - 與宣稱值不同：**不覆蓋**；狀態 `conflict`，通知教師（由教師決定是更正名冊或保留），並讓使用者看到差異。
-4. 教師看到的名冊與匯出顯示狀態（「已驗證／未核對／衝突」），匯入與自填的行為不變。這同時是 Q15（冒用）的解法之一：已驗證的學號可被信任，未核對的標示出來。
-5. 已驗證學號的有效性隨 UniAuth 驗證到期；到期不自動降級（沿用 §3 的「查詢時比對」做法，或降回 `claimed`，Q20）。
+現況（已實作，§15.1）：`course_members.student_no_state` 為 `claimed`／`confirmed`／`conflict`，`verified` 已列在 CHECK 內但沒有程式寫入（之後要加值得重建資料表，所以先放進去）。既有的學號原樣保留，語意是「宣稱」（自填）或「名冊」（教師）。以下是將來取得已驗證學號後的規則。
+
+**1. 觸發（誰、何時、哪些課）**
+- **只由使用者主動發起**：App 的「核對我的學號」按鈕（或加入課程時使用者明確勾選），一次操作最多 1 次 `getSchoolStatus`（§16.1）；**不在**登入、middleware、名冊讀取、背景排程執行。
+- **只在三個條件同時成立時**：①該學校已在 UniCou 的 `schools` 開啟「接受已驗證學號」（新旗標 `allows_verified_student_no`，預設 0，由平台管理員開，因為不是每所學校的驗證都帶學號）；②UniAuth 回傳該使用者在該校**有效（live）**、方式為 `student_id` 或將來的 `sso`、且 `studentNumber` 不為空；③課程的 `courses.school_id` 等於該驗證的學校。對符合的 active 課程**一次 `db.batch`** 比對（`json_each` 帶入單一值），沒有逐課迴圈。
+- 啟動前提：UniCou 已實作 §4–§12 的學校驗證（Q17）。在那之前本節整個不執行。
+
+**2. 比對只做「旗標」，UniCou 不複製已驗證學號（最小保存）**
+比對在記憶體內做，**只寫入結果狀態，不把 UniAuth 的學號寫進 UniCou**（§16.1「優先做法」）。因此**不需要**把 UniCou 加入 `school.pii_cleared` 收件者，也沒有 UniAuth 學號的副本要清除。
+
+| 該成員目前的學號 | 已驗證學號（記憶體內）| 結果 |
+| --- | --- | --- |
+| 與已驗證學號相同（任何狀態：`claimed`／`confirmed`／`conflict`）| — | 狀態改為 `verified`，值不變。若原為 `conflict`，**不自動剝奪**同號的其他持有者（兩者都留，教師處理），只是這一列是已驗證的 |
+| 沒有學號 | — | **不自動填入**（那會複製 UniAuth 的學號）。App 提示使用者自己填，下次核對即升為 `verified`。 |
+| 與已驗證學號不同，狀態 `claimed` | — | 狀態改為 `mismatch`，並**回報使用者「與已驗證學號不符」**（使用者自己的資料：App 同時顯示兩者），使用者可自行改 `default_student_no` 後重新加入，或請教師處理 |
+| 與已驗證學號不同，狀態 `confirmed`／`conflict`（教師的名冊）| — | **不覆蓋**，狀態改為 `mismatch`，教師在名冊看到（第 4 點）|
+
+`mismatch` 是將來要新增的第五個狀態（CHECK 要重建資料表，現在不加）：值保留，只表示「這個人的已驗證學號與名冊不同」；不存已驗證學號本身。
+
+**3. 誰解決**
+- **教師（教職員）有最終決定權**：對 `mismatch` 或 `conflict` 的成員用現有 `PATCH …/student-no`（確認或改成別的值）處理；教職員確認後狀態為 `confirmed`，並把決定時間記入稽核。
+- **使用者**只能核對自己、看到不符，不能直接改課程的名冊值（名冊是教師的）。
+- 已被教職員處理過的列，**不會被下一次「核對」再標成 `mismatch`**，除非 UniAuth 的驗證在該次決定**之後**才更新（比較快照的 `verifiedAt`／`lastReverifiedAt` 與稽核時間）；否則使用者每按一次都會把教師的決定翻掉。
+- 兩位成員互相衝突時（`conflict`），**已驗證的那位**勝出的意思只是「他是 `verified`、教師有證據」；系統不替教師刪任何人的學號。
+
+**4. 教師看到什麼、稽核**
+- 名冊與 `GET members`：每位學生的 `student_no_state`（已驗證／已確認／未核對／衝突／不符），可依狀態篩選與計數；**教師看不到 UniAuth 的學號本身**，只看到名冊值與狀態（`mismatch` 時看不到「驗證學號是多少」，要教師向學生確認）。
+- 不推播（D-18 的推播範圍很窄）；教師開名冊／衝突清單時看到。
+- 稽核（`audit_events`，details 只放課程 id 與狀態，**不放學號**）：`student_no.verified`、`student_no.mismatch`（actor＝該使用者），教職員處理沿用 `roster.student_no`。
+
+**5. 失效與降級**
+- UniAuth 驗證被撤銷或解除（`school.verification_revoked` 事件）時，該使用者所有 `verified` 的列降回 `confirmed`（一條 UPDATE；值本來就是名冊的，沒有副本）。**到期不自動降級**（沿用 §3 的「查詢時比對」：驗證仍屬於這個人，只是需要續期）；使用者再次核對時才重新判斷。
+- 帳號刪除與保存期限：與其他學號相同（§15.1 G1–G3），`verified` 沒有特別保存。
+
+**6. 暫不處理**：同一人有多個有效驗證（一個地區一個，沒有此情形）；學校改學號（畢業後的新學號）—使用者重新驗證、教師處理 `mismatch`。
 
 ### 16.3 屆時 `api/src/lib/uniauth.ts` 的型別增補（現在不做）
 

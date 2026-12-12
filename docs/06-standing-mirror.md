@@ -1,6 +1,6 @@
 # UniCou：UniAuth standing 鏡像（C1–C3）
 
-> 狀態：**已實作並有測試**（`api/`、`app/`、`admin/`，2026-12-11）。設計來源是 UniAuth 的 `docs/11-standing-sync.md`（§3.3、§7、§9、§13 的 C1–C3），帳號邊界決定見 UniAuth `docs/08-account-boundary.md`。本文只記 UniCou 端**做了什麼、為什麼這樣選、沒驗證什麼**。學校驗證（[05-school-verification.md](05-school-verification.md)）**不在這一批**：快照裡的 `school` 欄位收下但不存。（2026-12-12：UniAuth 已不經授權碼傳學號；UniCou 的學號是產品自有資料（教師匯入＋自填），不來自 UniAuth；學校驗證狀態之後經 `getSchoolStatus` 或這份快照的 `school`，將來若取得已驗證學號也只走 `getSchoolStatus`（預留路徑）。見 05 §15、§16，鏡像是否改讀快照見 Q19。）
+> 狀態：**已實作並有測試**（`api/`、`app/`、`admin/`，2026-12-11）。設計來源是 UniAuth 的 `docs/11-standing-sync.md`（§3.3、§7、§9、§13 的 C1–C3），帳號邊界決定見 UniAuth `docs/08-account-boundary.md`。本文只記 UniCou 端**做了什麼、為什麼這樣選、沒驗證什麼**。學校驗證（[05-school-verification.md](05-school-verification.md)）**不在這一批**：快照裡的 `school` 欄位收下但不存。（2026-12-12：UniAuth 已不經授權碼傳學號；UniCou 的學號是產品自有資料（教師匯入＋自填），不來自 UniAuth；學校驗證狀態之後經 `getSchoolStatus` 或這份快照的 `school`，將來若取得已驗證學號也只走 `getSchoolStatus`（預留路徑）。見 05 §15、§16。**Q19 已決定（2026-12-12）：之後改讀快照的 `school`**（UniAuth 在 `getStanding` 當下以一個 `db.batch` 組出、隨登入結果與事件推送；UniCou 只把推導出的 `school_id`／`verified_school_id`／`verified_expires_at` 寫進自己的 `users` 列，不存快照本體，走本文 §3 的 `applyStanding` 版本閘門）。**本批未實作**：欄位尚未建、`commitImport` 的 users 寫入列要同步、`schools.id` 還不是 UniAuth 的 id，且 UniAuth 的 `check-contract.mjs` 要移除 UniCou 的 `omitted`；詳見 05 §14 第 19 題。）
 > 全部只在 `AUTH_BACKEND=uniauth` 生效；`local` 模式一行行為都沒變（有測試）。
 
 ## 1. 一句話
