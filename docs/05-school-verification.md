@@ -1,6 +1,6 @@
 # UniCou 學校驗證與學校身分（School verification via UniAuth）
 
-> 版本：v0.1（草案，僅規格，尚無程式）｜日期：2026-12-10
+> 版本：v0.2（草案，僅規格，尚無程式）｜日期：2026-12-12。v0.2：UniAuth 已停送 SSO 學號（UniAuth `1cba440`，決定 08 P1），本文改為只經 `getSchoolStatus` 讀學校資料，不再讀 `ctx.schoolClaims.studentNo`；見 §15
 > 範圍：UniCou 如何使用 UniAuth 的「宣告學校、學校信箱驗證、學生證驗證、校園 SSO 自動驗證」，以及 `api/`、`app/`、`admin/` 要做的事。
 > 依據：UniAuth `docs/06-school-verification.md`（以下稱 UA-06；`docs/02-rpc-api.md` 稱 UA-02）、`docs/00-concept.md` §5.2／§5.3、`docs/02-rpc-api.md` §3.6／§5；UniCou 本目錄 `02-SDD.md`（§9.2、§22.10、§22.20、A-07、D-12）、`01-feature-list.md`、`04-admin.md`、`database.md`，以及 `api/src`（`schools`、`users.school_id`、`roster`、`schoolSso`、`uniauthEvents`）、`app/lib`（`features/schools`、`features/auth/account_page.dart`）。
 > 與其他文件的關係：本文件**不改** SDD 的課程、名冊、點名等行為；只新增「學校身分從哪裡來」。`AUTH_BACKEND=local` 時一切維持現狀（本文件所有新行為只在 `AUTH_BACKEND=uniauth` 生效）。
@@ -48,7 +48,7 @@
 | R2 | 學校後台（school_admin）看到的「課程、教師、統計」歸屬 | 開課教師有**有效驗證**才歸入該校；只有宣告者歸入「未歸屬」，平台管理員仍看得到 | 04-admin §2「學校隔離」：課程依開課教師的學校歸校。防冒用與灌水統計（SDD §22.23 學習預警統計、C-AUTH-07 的導入成果） |
 | R3 | school_admin 指派（`admin_scope='school'` ＋ `school_id`） | 平台管理員指派時，後台顯示對方是否已驗證該校；**不強制**（待決 Q3）| 04-admin §4.1；強制會擋掉剛被邀請、尚未驗證的校方人員 |
 | R4 | 名冊同步建立的課程（`courses.school_id`）| 不依賴驗證 | 由學校管理員上傳，授權來自管理員身分（SDD §22.20）|
-| R5 | 預填學號 | 驗證方式為學生證或 SSO 時，UniAuth 持有經驗證的學號；使用者可一鍵「使用已驗證學號」寫入 `default_student_no` | D-12：學號是獨立欄位、加入課程時綁定；預填省去手動輸入，不自動覆蓋 |
+| R5 | 預填學號（**選用**，待決 Q15）| 驗證方式為學生證時，UniAuth 持有經驗證的學號；使用者按「使用已驗證學號」時，API **當下**呼叫 `getSchoolStatus` 讀出並寫入 `default_student_no`，不經授權碼、不另存（§15.2） | D-12：學號是獨立欄位、加入課程時綁定；預填省去手動輸入，不自動覆蓋 |
 | R6 | 學校後台使用者列表上的徽章 | 顯示「已驗證／未驗證」 | 讓 school_admin 知道名單中誰經過證明 |
 
 **不需要驗證的**：加入課程（加課碼、名冊邀請）、點名、作答、討論、好友、課表可見度、推播。這些維持現狀。
@@ -68,9 +68,9 @@
 | 校園 Google 帳號驗證 | 同上，App 已有 Google 登入 | `verifySchoolEmailWithGoogle({userId, credential, nonce})` | 需 UniAuth `clients.google_audiences` 含 UniCou 各平台的 audience（上線前核對）|
 | 學生證驗證 | 該校開放時的第三種方式 | `submitStudentIdVerification`、`cancelStudentIdVerification`；結果由事件 `school.student_id_decided` 通知 | UniAuth **不知道**哪些學校開放：UniCou 先查自己的 `schools.allows_student_id_verification`（§6）|
 | 解除綁定 | 帳號頁 | `unbindSchoolVerification({userId, regionCode})` | 宣告學校保留 |
-| 查詢狀態 | 自己的畫面、鏡像刷新 | `getSchoolStatus({userId, regionCode?})` | 回完整資料（含 `eduEmail`、`studentNumber`），只給本人畫面與鏡像刷新用 |
+| 查詢狀態 | 自己的畫面、鏡像刷新、R5 | `getSchoolStatus({userId, regionCode?})` | 回完整資料（含 `eduEmail`、`studentNumber`、學生證申請），**只在使用者操作時呼叫**（呼叫點與儲存規則見 §15）|
 | 批次查詢 | **v1 不用**；日後名冊頁顯示成員徽章時才用 | `getSchoolStatuses`（≤200，只含有效驗證、不含信箱與學號）| 見 §9 隱私 |
-| 校園 SSO 自動驗證 | 校園 SSO 登入者 | UniAuth 在 SSO 回呼時自行建立驗證，UniCou 只收到 `school.verified` | **尚未實作**，需求見 §7 |
+| 校園 SSO 自動驗證 | 校園 SSO 登入者 | UniAuth 在 SSO 回呼時自行建立驗證，UniCou 只收到 `school.verified`（不從授權碼讀任何學號）| **尚未實作**，需求見 §7 |
 | 事件 | 保持鏡像最新 | `school.verified`、`school.verification_revoked`、`school.declared`、`school.student_id_decided`、`school.changed` | §8 |
 
 地區：UniAuth 的驗證以 `regionCode` 分開。UniCou 的學校 id 帶地區前綴（`TW-NTU`），v1 只支援部署設定 `SCHOOL_REGIONS`（預設 `TW`）列出的地區，鏡像只存其中符合 `schools` 表者（待決 Q9：香港）。
@@ -82,7 +82,7 @@
 | 學校主檔（名稱、翻譯、網域、啟停用）| UniAuth | `schools.name` 為快取；只有 UniCou 啟用的學校才有列 |
 | 宣告學校 | UniAuth `user_schools` | `users.school_id`（鏡像，仍是節次表與 school_admin 範圍的查詢欄位）|
 | 驗證（學校、方式、到期）| UniAuth `school_verifications` | `users.verified_school_id`、`users.verified_expires_at`（鏡像）|
-| 校園信箱、驗證用學號、學生證圖片、審核 | UniAuth | **不保存** |
+| 校園信箱、驗證用學號、學生證圖片、審核 | UniAuth | **不保存**（需要時當下以 `getSchoolStatus` 讀；唯一例外是使用者主動按 R5，寫進他自己的 `default_student_no`，見 §15.2）|
 | 節次表 `periods_json`、學校的 roster 來源與同步紀錄、`courses.school_id`／`external_key`、`course_members.student_no`、`default_student_no`、學校後台權限 | UniCou | 留在 UniCou（00-concept §5.2「留在產品」）|
 | 學生證驗證是否開放 | UniCou（產品政策，UA-06 §1）| `schools.allows_student_id_verification INTEGER NOT NULL DEFAULT 0` |
 
@@ -111,7 +111,7 @@
 | `DELETE /me/school/verification` | 解除 | `unbindSchoolVerification` |
 | `POST /me/school/student-id`（multipart：`school_id`、`student_number`、`image`）| 送學生證審核；先檢查 `schools.allows_student_id_verification`（否則 403 `school.errStudentIdNotAllowed`，UniCou 自己的碼）、檔案 ≤ 5 MiB、類型 JPEG／PNG／WebP／GIF | `submitStudentIdVerification` |
 | `DELETE /me/school/student-id` | 取消審核中的申請 | `cancelStudentIdVerification` |
-| `POST /me/school/use-student-number` | 把已驗證學號寫入 `default_student_no`（R5；沒有已驗證學號 409 `school.errNotVerified`）| 讀 `getSchoolStatus` |
+| `POST /me/school/use-student-number`（選用，Q15）| 把已驗證學號寫入 `default_student_no`（R5；沒有已驗證學號 409 `school.errNotVerified`）。學號只在這個請求內存在記憶體，不進日誌與稽核 | 讀 `getSchoolStatus` |
 | `GET /schools`（既有，公開）| 選單；回傳 `{id, name, allows_student_id_verification}` | 本地表 |
 | `POST /admin/schools {auth_school_id}`、`PATCH /admin/schools/{id} {allows_student_id_verification}`（平台管理員）| 從主檔加入學校、開關學生證驗證 | `getSchool` |
 
@@ -122,7 +122,7 @@
   verification: { school_id, name, method: 'email'|'google'|'student_id'|'sso'|'staff', expires_at: number|null, live: boolean } | null,
   student_id_request: { status, reject_reason, school_id, created_at } | null,   // 該地區最新一筆
   can_student_id: boolean,                                                        // 宣告或驗證的學校開放學生證
-  verified_student_number: string | null }                                        // 只在本人畫面，且 method 為 student_id／sso
+  verified_student_number: string | null }                                        // 只在本人畫面，且 method 為 student_id；RPC 穿透，不存（§15.2）
 ```
 
 `PUT /me/school` 的順序：(1) 本地檢查節次表相容（沿用 `setUserSchool` 的檢查，失敗回 400 `fields.school_id` 且**不呼叫** UniAuth）；(2) `declareSchool`；(3) 以 `getSchoolStatus` 的結果寫鏡像（不是用請求值，這樣競態或 UniAuth 拒絕都不會留下分歧）；(4) 作廢課程快取（既有的 `refreshOwnedCourseCaches` 與節次表版本）。
@@ -141,8 +141,8 @@ UniCou 需要而 UniAuth 目前沒有的項目。以下是需求，不是 UniAut
 
 | 編號 | 需求 | 為何需要 |
 | --- | --- | --- |
-| U-1 | **校園 SSO 登入視為驗證**：SSO 回呼成功且該校 `school_sso` 啟用「IdP 證明在學」（新布林 `asserts_membership`，預設 0）時，在同一個批次 upsert `school_verifications`（新 `method='sso'`，`edu_email` 為 NULL，`student_number` 取自 `schoolClaims.studentNo`，`expires_at` ＝ 現在＋2 年，每次 SSO 登入續期）、upsert `user_schools`，並發 `school.verified`＋`school.declared`。`method` 的 CHECK 與 `SchoolMethod` 型別加入 `'sso'`。`studentNo` 若與同校**另一帳號**已核准的學號相同，不寫學號（不失敗）。| 名冊同步學校（C-AUTH-07）的學生與教師才能自動成為已驗證，R2 不會把整所導入學校擋在外面。目前 `ExchangeResult.ctx.schoolId／schoolClaims` 只被 UniCou 的 `applySchoolProfile` 讀去填 `school_id`／`default_student_no`，UniAuth 沒有建立驗證 |
-| U-2 | **身分別一併回報**：`ctx.schoolClaims.affiliation` 規範為固定值（`student`／`staff`／`other`）；教師對應值（原 UniCou `teacher_values`）放在 UniAuth `school_sso` 設定，由 UniAuth 判斷後回 | 目前 UniCou 用 `isTeacher(claims, person)` 在本地的欄位對應設定判斷教師；SSO 搬到 UniAuth 後這份設定也跟著搬，UniCou 不該再解析 IdP 的原始 claims。見待決 Q5 |
+| U-1 | **校園 SSO 登入視為驗證**：SSO 回呼成功且該校 `school_sso` 啟用「IdP 證明在學」（新布林 `asserts_membership`，預設 0）時，在同一個批次 upsert `school_verifications`（新 `method='sso'`，`edu_email` 為 NULL，`student_number` 為 NULL（v0.2：UniCou 不需要；UniAuth 08 P1 已不經授權碼傳學號，IdP 的學號是否寫進驗證列由 UniAuth 決定，見 Q16），`expires_at` ＝ 現在＋2 年，每次 SSO 登入續期）、upsert `user_schools`，並發 `school.verified`＋`school.declared`。`method` 的 CHECK 與 `SchoolMethod` 型別加入 `'sso'`。| 名冊同步學校（C-AUTH-07）的學生與教師才能自動成為已驗證，R2 不會把整所導入學校擋在外面。UniCou 現行的 `applySchoolProfile` 是它**本地**校園 SSO 的路徑（讀本地 claims），與 UniAuth 的 `ExchangeResult.ctx` 無關；UniAuth 的託管登入只讀 `ctx.nonce`／`ctx.amr`，`ctx.schoolClaims` 目前只剩 `affiliation`（§15.4）|
+| U-2 | **身分別一併回報**：`ctx.schoolClaims.affiliation`（UniAuth 08 P1 後唯一仍在授權碼 `ctx` 的學校欄位）規範為固定值（`student`／`staff`／`other`）；教師對應值（原 UniCou `teacher_values`）放在 UniAuth `school_sso` 設定，由 UniAuth 判斷後回 | 目前 UniCou 用 `isTeacher(claims, person)` 在本地的欄位對應設定判斷教師；SSO 搬到 UniAuth 後這份設定也跟著搬，UniCou 不該再解析 IdP 的原始 claims。見待決 Q5 |
 | U-3 | **`getSchoolStatus` 對 UniCou entrypoint 開放並回 `method='sso'`**（UA-06 §3 已對兩個 entrypoint 開放，這裡只是確認型別）| 型別 |
 | U-4 | **事件 `school.verified` 帶 `studentNumber`？不要**。維持只是訊號，UniCou 重讀 `getSchoolStatus` | 隱私：事件在 Queue 中流動，不夾帶學號 |
 | U-5 | 上線前確認：UniCou 的 `clients` 列有 `google_audiences`（`verifySchoolEmailWithGoogle` 用）、R2 bucket `uniauth-student-ids` 與 migration `0009` 已套用、`uniauth-events-unicou` Queue 已建立並綁到 UniCou consumer | 部署前置（UA-06 §13、04-deployment）|
@@ -156,13 +156,14 @@ UniCou 需要而 UniAuth 目前沒有的項目。以下是需求，不是 UniAut
 | `school.verified`、`school.verification_revoked`、`school.declared`、`school.student_id_decided` | 若 `userId` 在 UniCou 有列且未刪除 → `refreshSchoolMirror(userId)`；沒有列就略過（ack）。**不把事件當差量套用**（至少一次、無序、可重複；UA-06 §8）。`school.student_id_decided` 另外：不推播、不寄信（UniAuth 已寄信），見待決 Q7 |
 | `school.changed {version}` | 與 `platform_settings['school.master_version']` 比；較新則 `listSchools({since})` 逐筆更新本地 `schools.name`（只更新已存在的列；停用的學校不刪除，只標記到下一次管理員處理，見待決 Q6）並寫回版本。KV 的學校清單快取以版本為鍵作廢 |
 | `account.merged` 之後 UniAuth 重發的 `school.verified`／`school.declared` | 同上；UniCou 的 `mergeFromEvent` 不搬學校欄位（兩邊的鏡像都由重讀重建）|
+| `school.pii_cleared {userId, clearedAt}` | **UniCou 不會收到**：UniAuth 只送給持有校園信箱／學號副本的產品（08 P3，目前只有 UniBooks），而本文件 UniCou 不保存這兩項（§15.3）。收到未知事件照現行規則 ack 略過。**若將來 UniCou 保存任何校園信箱或學號副本**（含 R5 以外的用途），必須先：①UniAuth 把 UniCou 加進該事件的收件者（`PII_MIRROR_PRODUCTS`）；②UniCou `UniAuthEvent` 型別、`apply()` 與測試加入消費者（清除副本，冪等）；③`check-contract.mjs` 的 UniCou `PENDING_EVENTS` 項目移除 |
 | `account.deleted` | 既有行為（刪帳號）；鏡像欄位隨 `users` 列 |
 
 已有的 `eventId` 去重（KV 2 天）沿用。處理失敗 `msg.retry()`（RPC 暫時不可用就重試）。
 
 ## 9. 隱私與安全
 
-- **保存最小化**：UniCou D1 只有 `verified_school_id` 與 `verified_expires_at`；不存信箱、學號（除非使用者按「使用已驗證學號」，寫入他自己的 `default_student_no`，等同手動輸入）、圖片、審核理由。`student_id_request.reject_reason` 只在 `GET /me/school` 即時轉送給本人，不存。
+- **保存最小化**：UniCou D1 只有宣告學校 `school_id`、`verified_school_id` 與 `verified_expires_at`（§15.2）；不存信箱、學號（除非使用者按「使用已驗證學號」，寫入他自己的 `default_student_no`，等同手動輸入；`GET /me/school` 回給本人的 `verified_student_number`／信箱只是 RPC 的穿透，不寫 D1、KV、日誌）、圖片、審核理由。`student_id_request.reject_reason` 只在 `GET /me/school` 即時轉送給本人，不存。
 - **學生證圖片**：只經過 `POST /me/school/student-id` 的 Worker 記憶體，直接轉給 UniAuth；不寫 R2、不寫 KV、不進日誌或稽核（日誌過濾 multipart 本體，錯誤訊息不含檔名）。上傳前檢查大小與副檔名／魔術位元組（UniAuth 會再驗），UniAuth 的 5 MiB 上限比 UniCou 其他圖片的 10 MB（D-15）小，App 端上傳前縮圖壓成 JPEG。HEIC 不被 UniAuth 接受，App 必須轉檔。
 - **誰看得到驗證資料**：本人完整看到自己的；school_admin／admin 在使用者列表只看到「已驗證」布林與學校；其他同學、教師、助教一律看不到。名冊頁**不**顯示成員的驗證徽章（v1 不使用 `getSchoolStatuses`）。
 - **日誌與稽核**：`audit_events` 的 `details` 不含信箱、學號。錯誤日誌不記 `edu_email`。
@@ -266,7 +267,7 @@ App：每個畫面一個 widget test（`test/features/schools/`）：S1 狀態�
 
 | 階段 | 內容 | 前置 |
 | --- | --- | --- |
-| 0 | UniAuth 部署前置（U-5）；UniCou 型別接縫補齊（`lib/uniauth.ts` 的學校 RPC 型別與事件型別，照 UniBooks `server/src/lib/uniauth.ts`）| UniAuth migration 0009 |
+| 0 | UniAuth 部署前置（U-5）；UniCou 型別接縫補齊（`lib/uniauth.ts` 的學校 RPC 型別，清單見 §15.5；事件型別已有）| UniAuth migration 0009 |
 | 1 | 學校主檔與 `schools.id` 對齊、鏡像欄位、`GET/PUT /me/school`、事件消費、S1 | 0 |
 | 2 | 學校信箱與 Google 驗證（S2–S4、S7、S8）；管理後台徽章（A1）| 1 |
 | 3 | 校園 SSO 自動驗證 | U-1、U-2，且 UniCou 的 SSO 已搬到 UniAuth |
@@ -277,17 +278,70 @@ App：每個畫面一個 widget test（`test/features/schools/`）：S1 狀態�
 
 ## 14. 待決
 
-1. **UniCou 是否只用單一地區？**（§4 `SCHOOL_REGIONS`）目前以 `TW` 為預設。
-2. **R2 要不要連 school_admin 的使用者管理範圍一起改成驗證？** 本文件只改課程與統計的歸屬，使用者列表／停權仍用 `users.school_id`，因為名冊同步建立的待啟用帳號、剛邀請的校方人員在驗證前會從名單消失，school_admin 反而管不到。若認為冒用風險大於此困擾，可改為「列表兩者皆列、動作限驗證者」。
-3. **school_admin 指派是否強制對方已驗證該校（R3）？** 目前只顯示徽章；強制會擋掉未驗證的新校方人員。另外：admin 指派的 `school_id` 與 UniAuth 宣告可能不同（宣告改別校、admin 指派的是原校）——是否要在 admin 指派時一併 `declareSchool`（UniAuth 現在沒有「代使用者宣告」的 admin 動作，只有 `userId` 擔保的 RPC，UniCou 呼叫即可，但等於替人宣告）？
-4. **學生證審核權**：UniCou 的 school_admin 能不能審核自己學校的學生證？UniAuth 目前只有平台管理員（UA-06 §12 第 2 點），UniCou 沒有代理審核 RPC 的需求來源，所以不做；若校方要求，需 UniAuth 新增地區／學校範圍的審核角色。
-5. **教師身分的對應放哪**（U-2）：UniAuth 判斷後回固定值（本文件提議），還是 UniCou 繼續持有 IdP 欄位對應？前者要改 UniAuth 的 SSO 設定；後者與「SSO 設定搬到 UniAuth」不一致。另外：SSO 判定為教師是否仍自動把學生升為教師（現行 `applySchoolProfile` 行為，A-07 為自願轉換）？
-6. **學校被主檔停用時**：UniCou 的 `schools` 列、其使用者與課程怎麼處理？提議保留、顯示「已停用」，由平台管理員決定；`listSchools({since})` 會含停用資料。
-7. **`school.student_id_decided` 要不要推播？** UniAuth 已寄信；UniCou 已有 FCM（`alert` 類）。預設不推播（D-18 的推播範圍很窄）。
-8. **要不要首次登入提示選學校／驗證？** 本文件不做（非目標）；若需要，用 UniAuth 的 `promptedAt`（`declareSchool {skip:true}`）還是 UniCou 自己的旗標？
-9. **香港（HK）學校**：`SCHOOL_REGIONS` 加 `HK` 時，鏡像只存一個驗證，要不要改成每地區一列？UniCou 的課表與節次表是否也要分地區？
-10. **回到 App 的深連結**：UniAuth 託管頁的「回到產品」連到 UniCou 的哪個網址？原生 App 是否註冊 `com.cycleuni.unicou:/school`（目前只註冊 `/sso`）？
-11. **名冊頁是否顯示成員徽章（`getSchoolStatuses`）？** 本文件為保護隱私不做；教師若希望知道誰是真的學生，需明確決策與告知使用者。
-12. **UniAuth 的 5 MiB Workers RPC 單次訊息上限**（UA-06 §12 第 7 點）尚未實測；失敗時的備案是產品直接以 `ReadableStream` 傳。
-13. **驗證到期後的寬限期**：到期當下教師立刻從學校後台消失是否太突然？是否在 R2 判斷加 30 天寬限（只放寬 UniCou 查詢，不改 UniAuth）？
-14. **是否保留 `PATCH /me {school_id}` 在 uniauth 模式**作為相容入口（轉成 `declareSchool`），而不是回 400？舊版 App 還在使用時有影響。
+1. **【仍待使用者】** **UniCou 是否只用單一地區？**（§4 `SCHOOL_REGIONS`）目前以 `TW` 為預設。
+2. **【仍待使用者】** **R2 要不要連 school_admin 的使用者管理範圍一起改成驗證？** 本文件只改課程與統計的歸屬，使用者列表／停權仍用 `users.school_id`，因為名冊同步建立的待啟用帳號、剛邀請的校方人員在驗證前會從名單消失，school_admin 反而管不到。若認為冒用風險大於此困擾，可改為「列表兩者皆列、動作限驗證者」。
+3. **【仍待使用者】** **school_admin 指派是否強制對方已驗證該校（R3）？** 目前只顯示徽章；強制會擋掉未驗證的新校方人員。另外：admin 指派的 `school_id` 與 UniAuth 宣告可能不同（宣告改別校、admin 指派的是原校）——是否要在 admin 指派時一併 `declareSchool`（UniAuth 現在沒有「代使用者宣告」的 admin 動作，只有 `userId` 擔保的 RPC，UniCou 呼叫即可，但等於替人宣告）？
+4. **【建議關閉，待使用者確認】** **學生證審核權**：UniCou 的 school_admin 能不能審核自己學校的學生證？UniAuth 目前只有平台管理員（UA-06 §12 第 2 點），UniCou 沒有代理審核 RPC 的需求來源，所以不做；若校方要求，需 UniAuth 新增地區／學校範圍的審核角色。
+5. **【仍待使用者；§15.4 縮小範圍】** **教師身分的對應放哪**（U-2）：UniAuth 判斷後回固定值（本文件提議），還是 UniCou 繼續持有 IdP 欄位對應？前者要改 UniAuth 的 SSO 設定；後者與「SSO 設定搬到 UniAuth」不一致。另外：SSO 判定為教師是否仍自動把學生升為教師（現行 `applySchoolProfile` 行為，A-07 為自願轉換）？
+6. **【仍待使用者】** **學校被主檔停用時**：UniCou 的 `schools` 列、其使用者與課程怎麼處理？提議保留、顯示「已停用」，由平台管理員決定；`listSchools({since})` 會含停用資料。
+7. **【仍待使用者】** **`school.student_id_decided` 要不要推播？** UniAuth 已寄信；UniCou 已有 FCM（`alert` 類）。預設不推播（D-18 的推播範圍很窄）。
+8. **【建議關閉，待使用者確認】** **要不要首次登入提示選學校／驗證？** 本文件不做（非目標）；若需要，用 UniAuth 的 `promptedAt`（`declareSchool {skip:true}`）還是 UniCou 自己的旗標？
+9. **【仍待使用者】** **香港（HK）學校**：`SCHOOL_REGIONS` 加 `HK` 時，鏡像只存一個驗證，要不要改成每地區一列？UniCou 的課表與節次表是否也要分地區？
+10. **【仍待使用者】** **回到 App 的深連結**：UniAuth 託管頁的「回到產品」連到 UniCou 的哪個網址？原生 App 是否註冊 `com.cycleuni.unicou:/school`（目前只註冊 `/sso`）？
+11. **【建議關閉：維持不做，待使用者確認】** **名冊頁是否顯示成員徽章（`getSchoolStatuses`）？** 本文件為保護隱私不做；教師若希望知道誰是真的學生，需明確決策與告知使用者。
+12. **【實測，非決策；與本次修訂無關】** **UniAuth 的 5 MiB Workers RPC 單次訊息上限**（UA-06 §12 第 7 點）尚未實測；失敗時的備案是產品直接以 `ReadableStream` 傳。
+13. **【仍待使用者】** **驗證到期後的寬限期**：到期當下教師立刻從學校後台消失是否太突然？是否在 R2 判斷加 30 天寬限（只放寬 UniCou 查詢，不改 UniAuth）？
+14. **【仍待使用者】** **是否保留 `PATCH /me {school_id}` 在 uniauth 模式**作為相容入口（轉成 `declareSchool`），而不是回 400？舊版 App 還在使用時有影響。
+
+v0.2 新增（學號改走 `getSchoolStatus` 後產生）：
+
+15. **【待使用者】R5「使用已驗證學號」要不要做？** 建議**不做 v1**：UniCou 的學號本來就是使用者在加入課程時自填（D-12），R5 只省一次輸入，卻是 UniCou 唯一需要讀 `studentNumber` 的理由。不做則 UniCou 完全不接觸學號與校園信箱，隱私文字可直接寫「UniCou 不保存」；做則 `default_student_no` 成為一份**不會被 `school.pii_cleared` 清除**的學號副本（使用者自己的資料，可自行改刪，但文案要如實寫）。
+16. **【待使用者／UniAuth】U-1 的 SSO 驗證列要不要帶學號？** UniCou 不需要（建議 NULL）。這是 UniAuth 一側的決定（08 P1 之後的學號只應在驗證列、只經 `getSchoolStatus` 出去）。
+17. **【待使用者】`affiliation` 是否繼續由 UniAuth 授權碼送出？**（08 P1 的「使用者可推翻」）UniCou v1 不讀它（§15.4）；若 Q5 決定「SSO 判定為教師就自動升教師」才需要，此時只在登入當下讀、不存。
+18. **【待使用者】鏡像改讀 standing 快照？** UniAuth 的 `getStanding`／登入結果／`school.*` 事件已帶 `school.declared` 與 `verifications`（無信箱、無學號，docs/11 §3.3）。UniCou 已收下但忽略（`school?: unknown`）。建議把 §6.1 的 `refreshSchoolMirror` 改為以快照為主（版本閘門、0 次額外 RPC），`getSchoolStatus` 只留給本人的學校頁與學生證申請，更貼近「請求路徑零 RPC、一次操作一次呼叫」。取捨：要在 `lib/uniauth.ts` 把 `school` 由 `unknown` 改成有型別，且 `applyStanding` 多寫鏡像欄位（見 06-standing-mirror）。本文 §6.1 仍以 `getSchoolStatus` 為準，直到使用者決定。
+
+## 15. v0.2：學校資料只經 `getSchoolStatus`（取代 `schoolClaims.studentNo`）
+
+背景：UniAuth `1cba440`（決定 08 P1）起，授權碼 `ctx.schoolClaims` 只剩 `affiliation`，`auth_sessions.student_no` 不再寫入也不再讀取。v0.1 提到 `schoolClaims.studentNo` 的地方（U-1、R5）都改成下列規則。
+
+### 15.1 何時呼叫 `getSchoolStatus`（低負載規則：請求路徑 0 次 RPC，一個使用者操作最多一次讀取）
+
+| 呼叫點 | 觸發 | 次數 |
+| --- | --- | --- |
+| `GET /me/school` | 使用者開學校頁、下拉重整、App 回前景（§10）| 1 |
+| `PUT/POST/DELETE /me/school*` 成功後（`PUT` 的步驟 3、驗證／解除／續期）| 該操作本身 | 1（另有該操作自己的寫入 RPC）|
+| `POST /me/school/use-student-number`（若做，Q15）| 使用者按鈕 | 1 |
+| `school.verified／verification_revoked／declared／student_id_decided` 事件 → `refreshSchoolMirror` | Queue 消費者（**非請求路徑**）| 每則 1，使用者在 UniCou 無列則 0 |
+
+**不呼叫**：登入、`loadAuthUser`／`standingGate`、任何管理後台列表與統計（R2、R6 只讀鏡像欄位）、名冊、`getSchoolStatuses`（v1 不用）、背景輪詢。**不快取**（§11 不變）。
+
+### 15.2 UniCou 需要什麼、保存什麼（目的限制）
+
+UniCou 本身**不需要學號，也不需要校園信箱**：R1–R4、R6 只用「宣告的學校」與「是否有效驗證某校」；課程成員的學號（D-12）由使用者自填或名冊匯入，與 UniAuth 的驗證學號是不同資料、不同用途。唯一可能讀到學號的是選用的 R5（Q15）。
+
+**建議保存的最小集合**（全部已在 §5.1）：
+
+- `users.school_id`（宣告）、`users.verified_school_id`、`users.verified_expires_at`。
+- 不存 `method`（顯示用，要時從 `GET /me/school` 即時讀）、不存 `eduEmail`、`studentNumber`、學生證申請（`reject_reason` 等）、`promptedAt`。
+- 「有效」一律以查詢時比對 `verified_expires_at`（§3）。過期後 UniAuth 於驗證失效滿 90 天清除信箱與學號，**驗證列本身保留**，所以不影響這三個欄位。
+- `GET /me/school` 回給本人的 `eduEmail`（顯示綁定信箱用，可只回遮罩版）與 `verified_student_number` 是 RPC 穿透：不寫 D1／KV、不進稽核與日誌。
+
+### 15.3 `school.pii_cleared`
+
+UniCou 按 15.2 保存時**沒有任何會被該事件清除的個資**（驗證列的學校與到期時間不是個資清除的對象），所以 UniAuth 不送、UniCou 不消費、`check-contract.mjs` 的 `PENDING_EVENTS.UniCou` 維持「never sent」。若將來要保存信箱或學號副本，須先把 UniCou 加進該事件的收件者（UniAuth `PII_MIRROR_PRODUCTS`，08 P3）並寫消費者；步驟見 §8 表。選用的 R5 寫進 `default_student_no` 的值是使用者自己的資料，不在此事件範圍內（Q15）。
+
+### 15.4 `affiliation`
+
+UniCou v1 **不讀**：R2 以驗證學校判斷，不以身分別；教師仍是 A-07 的自願轉換。若 Q5 決定由 SSO 自動升教師，只在 `exchangeCode` 結果當下讀 `ctx.schoolClaims.affiliation`（0 次 RPC）、當作提示、**不存**；它是 IdP 自述，不得作為授權依據。UniAuth 若停送它（Q17），U-2 改由 UniAuth 在 SSO 回呼時以 `method='staff'` 驗證表達，UniCou 無需改。
+
+### 15.5 `api/src/lib/uniauth.ts` 需要新增的型別（只列出，未實作）
+
+目前只有 `school?: unknown`，且 `UniAuthRpc` 沒有任何學校方法。照 UniBooks `server/src/lib/uniauth.ts` 的同名宣告，需要：
+
+- `UniAuthSchoolMethod = 'email' | 'google' | 'staff' | 'student_id'`（U-1 完成後加 `'sso'`）。
+- `UniAuthVerificationView`（含 `eduEmail`、`studentNumber`、`verifiedAt`、`lastReverifiedAt`、`expiresAt`、`active`、`live`）、`UniAuthStudentIdRequestView`、`UniAuthSchoolStatus`、`UniAuthSchoolBrief`。
+- `UniAuthRpc` 的方法：`getSchoolStatus`（本次修訂的核心），以及 §4 其餘：`declareSchool`、`startSchoolEmailVerification`、`verifySchoolEmailWithGoogle`、`unbindSchoolVerification`、`submitStudentIdVerification`、`cancelStudentIdVerification`、`listSchools`、`getSchool`；`getSchoolStatuses`／`confirmSchoolEmail` v1 不用，可不宣告。
+- 若採 Q18：`UniAuthStanding.school` 由 `unknown` 改為 `{ promptedAt: number | null; declared: {regionCode; schoolId; updatedAt}[]; verifications: VerificationSnapshot[] }`（`VerificationSnapshot` 無 `eduEmail`、`studentNumber`）。
+- 事件：`school.changed`（`UniAuthEventMessage` 的 `school.*` 型別目前只含四個 standing 事件）；`school.pii_cleared` **不加**（15.3）。
+
+對 UniAuth `scripts/check-contract.mjs` 的影響：UniCou 的 `omitted`（「school data is carried as unknown」，`SCHOOL_KEYS`／`SCHOOL_LITERALS`）是在**不宣告**學校型別時才成立。宣告 `UniAuthSchoolStatus`、`UniAuthVerificationView` 等之後，腳本會逐一比對屬性與字面值，這時要**移除** UniCou 的 `omitted` 項目（或只保留 UniCou 刻意不鏡像的鍵，例如 `promptedAt`，並更新理由），否則「刻意略過」的通知會與實際不符。若只做 `getSchoolStatus` 而不採 Q18，`VerificationSnapshot` 仍可繼續省略。`PENDING_EVENTS.UniCou['school.pii_cleared']` 照舊。這些是 UniAuth repo 的改動，與 UniCou 型別同一批做，本次未動。
