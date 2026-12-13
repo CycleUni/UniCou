@@ -29,6 +29,10 @@ export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniau
 const ALIASES: Record<string, ErrorCode> = {
   'auth.errIdTokenInvalid': 'auth.errInvalidCredentials',
   'auth.errInvalidCode': 'auth.errSignInCodeInvalid',
+  // A sanction in force at UniAuth (extra: kind, reasonCode, publicNote, expiresAt, appealUrl).
+  'auth.errAccountRestricted': 'auth.errAccountDisabled',
+  // A Google / Apple token whose address the provider has not confirmed.
+  'auth.errEmailUnverified': 'auth.errEmailNotVerified',
 };
 
 /** The data of a successful RPC, or the AppError for its error code (unknown codes: 503 unavailable). */

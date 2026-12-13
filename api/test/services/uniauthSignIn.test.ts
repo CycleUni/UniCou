@@ -90,6 +90,21 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(odd.status).toBe(503);
   });
 
+  it('an account UniAuth has restricted is told so, not that the service is down', async () => {
+    const extra = { kind: 'suspension', reasonCode: 'spam', publicNote: null, expiresAt: 1_900_000_000_000, appealUrl: null };
+    const res = await call('POST', '/auth/login', {
+      body,
+      env: fakeAuth({ ok: false, code: 'auth.errAccountRestricted', status: 403, extra }).env,
+    });
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('auth.errAccountDisabled');
+    const google = await call('POST', '/auth/login', {
+      body,
+      env: fakeAuth({ ok: false, code: 'auth.errEmailUnverified', status: 403 }).env,
+    });
+    expect(await errCode(google)).toBe('auth.errEmailNotVerified');
+  });
+
   it('a ban kept in UniCou still blocks a sign-in UniAuth accepted', async () => {
     const u = await createUser({ email: 'banned@example.com' });
     await env.UNICOU_DB.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(u.id).run();

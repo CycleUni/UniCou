@@ -3719,6 +3719,9 @@ App：
 
 除了刪除帳號後的課程處置與指派教師（依資料判斷），以下行為只在 `uniauth` 模式；`local` 不變。RPC 契約見 UniAuth `docs/02-rpc-api.md`。
 
+- **UniAuth 錯誤碼對應**（`unwrapAuth`）：UniCou 有的代碼照傳；`auth.errIdTokenInvalid` → `auth.errInvalidCredentials`、`auth.errInvalidCode` → `auth.errSignInCodeInvalid`、`auth.errAccountRestricted`（UniAuth 制裁中，`extra` 照帶）→ 403 `auth.errAccountDisabled`、`auth.errEmailUnverified` → `auth.errEmailNotVerified`；其餘不認得的代碼 → 503 `common.errUnavailable`。
+- **管理員 passkey**：UniAuth 的 `exchangeCode` 以 `ctx.amr` 含 `passkey` 表示用過 passkey，不帶 `passkeyAt`；UniCou 這時以 `ctx.authTime` 記第二因素時間（不會晚於實際時間，只可能提早失效）。
+
 - **Email 必須已確認**：UniAuth 允許未確認的帳號登入，任何人都能先用別人的信箱註冊。UniCou 在建立或認領鏡像列之前拒絕 `emailVerified=false`（403 `auth.errEmailNotVerified`）：登入、Google／Apple、換綁、重新驗證、授權碼交換。
 - **refresh 查核**：每次輪替呼叫 `checkSession`（逾時 5 秒）。`locked`、`deleted`、`not_found`、`emailVerified=false`、`tokenVersion` 與該 session 開始時不同（改密碼、重設密碼、信箱主人確認接管）→ 撤銷整個 refresh family（稽核 `auth.refresh_uniauth_revoked`）。版本記在 `refresh_tokens.auth_token_version`（每個 session 各自記，不是使用者列）。學校 SSO 帳號 UniAuth 不認得且從未記錄版本者照常。查核成功時順便更新鏡像的姓名、Email、語言（UniAuth 的語言多一個 `zh-HK`，UniCou 沒有港式中文，鏡像存成 `zh-TW`，見 `lib/uniauth.ts` 的 `localeHere`；登入、`PATCH /me` 同樣處理）；`consentsOutdated` 時刪掉本地同意紀錄。
 - **UniAuth 連不上**：fail-open，自 `auth_checked_at`（上次成功查核）起 `UNIAUTH_CHECK_GRACE_HOURS`（預設 6）內照常輪替；超過回 401 `auth.errSessionExpired`。
