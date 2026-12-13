@@ -15,7 +15,7 @@ import { createDb, mergeRefusals, userConsents, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import type { UniAuthResult, UniAuthUser } from '../../lib/uniauth';
+import { localeHere, type UniAuthResult, type UniAuthUser } from '../../lib/uniauth';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { currentTermsVersion } from './termsVersion';
@@ -48,11 +48,12 @@ export function assertEmailVerified(au: UniAuthUser): void {
 /** Copy UniAuth's name, address and language onto the mirror row, when they differ. */
 export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser): Promise<void> {
   const email = normaliseEmail(au.email);
-  if (existing.email === email && existing.display_name === au.displayName && existing.locale === au.locale) return;
+  const locale = localeHere(au.locale);
+  if (existing.email === email && existing.display_name === au.displayName && existing.locale === locale) return;
   try {
     await createDb(env.UNICOU_DB)
       .update(users)
-      .set({ email, displayName: au.displayName, locale: au.locale, updatedAt: now() })
+      .set({ email, displayName: au.displayName, locale, updatedAt: now() })
       .where(eq(users.id, au.id));
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
@@ -83,7 +84,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
       passwordHash: null,
       passwordParams: null,
       displayName: au.displayName,
-      locale: au.locale,
+      locale: localeHere(au.locale),
       role: 'student',
       emailVerifiedAt: t,
       activatedAt: t,
@@ -214,7 +215,7 @@ export async function pushProfile(
   const r = await env.UNICOU_AUTH.updateProfile({ userId, ...patch });
   if (!r.ok && r.code === 'common.errNotFound') return patch;
   const { user } = unwrapAuth(r);
-  return { displayName: user.displayName, locale: user.locale };
+  return { displayName: user.displayName, locale: localeHere(user.locale) };
 }
 
 /** GET /me/identities: how this person can confirm themselves, as UniAuth knows it (the mirror row has none). */

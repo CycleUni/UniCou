@@ -3720,7 +3720,7 @@ App：
 除了刪除帳號後的課程處置與指派教師（依資料判斷），以下行為只在 `uniauth` 模式；`local` 不變。RPC 契約見 UniAuth `docs/02-rpc-api.md`。
 
 - **Email 必須已確認**：UniAuth 允許未確認的帳號登入，任何人都能先用別人的信箱註冊。UniCou 在建立或認領鏡像列之前拒絕 `emailVerified=false`（403 `auth.errEmailNotVerified`）：登入、Google／Apple、換綁、重新驗證、授權碼交換。
-- **refresh 查核**：每次輪替呼叫 `checkSession`（逾時 5 秒）。`locked`、`deleted`、`not_found`、`emailVerified=false`、`tokenVersion` 與該 session 開始時不同（改密碼、重設密碼、信箱主人確認接管）→ 撤銷整個 refresh family（稽核 `auth.refresh_uniauth_revoked`）。版本記在 `refresh_tokens.auth_token_version`（每個 session 各自記，不是使用者列）。學校 SSO 帳號 UniAuth 不認得且從未記錄版本者照常。查核成功時順便更新鏡像的姓名、Email、語言；`consentsOutdated` 時刪掉本地同意紀錄。
+- **refresh 查核**：每次輪替呼叫 `checkSession`（逾時 5 秒）。`locked`、`deleted`、`not_found`、`emailVerified=false`、`tokenVersion` 與該 session 開始時不同（改密碼、重設密碼、信箱主人確認接管）→ 撤銷整個 refresh family（稽核 `auth.refresh_uniauth_revoked`）。版本記在 `refresh_tokens.auth_token_version`（每個 session 各自記，不是使用者列）。學校 SSO 帳號 UniAuth 不認得且從未記錄版本者照常。查核成功時順便更新鏡像的姓名、Email、語言（UniAuth 的語言多一個 `zh-HK`，UniCou 沒有港式中文，鏡像存成 `zh-TW`，見 `lib/uniauth.ts` 的 `localeHere`；登入、`PATCH /me` 同樣處理）；`consentsOutdated` 時刪掉本地同意紀錄。
 - **UniAuth 連不上**：fail-open，自 `auth_checked_at`（上次成功查核）起 `UNIAUTH_CHECK_GRACE_HOURS`（預設 6）內照常輪替；超過回 401 `auth.errSessionExpired`。
 - **重新驗證身分**：`POST /auth/reauth` 改由 UniAuth `reauthProof` 驗證（請求格式不變），成功後新 session 沿用原本的通行金鑰紀錄。`GET /me/identities` 回 UniAuth 的登入方式（`getAuthState`），格式不變。開啟「一定要通行金鑰」的帳號回 403 `auth.errSecondFactorRequired`。
 - **授權碼登入**：`POST /auth/uniauth/exchange {code, code_verifier, redirect_uri, client, device_label?}`，回應同登入（新帳號 201）；`local` 模式 404；授權碼無效 400 `auth.errSignInCodeInvalid`。管理後台登入頁的「用 CycleUni 帳號登入」走 `<account_center_url>authorize`（PKCE、`prompt=login`）再呼叫它。

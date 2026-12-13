@@ -57,6 +57,17 @@ describe('AUTH_BACKEND=uniauth', () => {
     }
   });
 
+  it('an account set to Hong Kong Chinese in UniAuth signs in with UniCou\'s Traditional Chinese', async () => {
+    const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK' }) } });
+    const res = await call('POST', '/auth/login', { body: { ...body, email: 'hk@example.com' }, env: f.env });
+    expect(res.status).toBe(200);
+    const row = await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind('ua-hk').first();
+    expect(row).toMatchObject({ locale: 'zh-TW' });
+    // and a later sign-in, after the language changed there, keeps it valid here too
+    const again = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK', displayName: 'HK' }) } });
+    expect((await call('POST', '/auth/login', { body: { ...body, email: 'hk@example.com' }, env: again.env })).status).toBe(200);
+  });
+
   it('a second sign-in refreshes the mirror instead of duplicating it', async () => {
     await call('POST', '/auth/login', { body, env: fakeAuth({ ok: true, data: { user: au() } }).env });
     const res = await call('POST', '/auth/login', {

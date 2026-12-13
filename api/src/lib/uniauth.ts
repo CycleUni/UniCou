@@ -14,7 +14,8 @@ export interface UniAuthUser {
   givenName: string | null;
   familyName: string | null;
   avatarUrl: string | null;
-  locale: 'zh-TW' | 'en';
+  /** UniAuth's own set; UniCou has no Hong Kong Chinese, so `localeHere` maps it before anything is stored. */
+  locale: 'zh-TW' | 'zh-HK' | 'en';
   tokenVersion: number;
   profileVersion: number;
   hasPassword: boolean;
@@ -57,6 +58,9 @@ export interface UniAuthExchange {
   };
   [key: string]: unknown;
 }
+
+/** UniCou's language for a UniAuth one: zh-HK is shown as UniCou's Traditional Chinese. */
+export const localeHere = (l: UniAuthUser['locale']): 'zh-TW' | 'en' => (l === 'en' ? 'en' : 'zh-TW');
 
 export interface UniAuthRpc {
   ping(): UniAuthResult<{ client: string; env: string }>;
