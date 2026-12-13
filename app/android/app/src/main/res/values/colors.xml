@@ -2,4 +2,6 @@
 <resources>
     <!-- Brand ink blue. Splash and launcher background; does not change with the theme. -->
     <color name="launch_background_color">#264A7A</color>
+    <!-- Tint of the notification small icon and its app name in the shade (brand ink blue). -->
+    <color name="notification_color">#264A7A</color>
 </resources>
