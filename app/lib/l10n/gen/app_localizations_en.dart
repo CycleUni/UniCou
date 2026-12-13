@@ -4741,6 +4741,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.';
 
   @override
+  String get profileNameInAccountCenter => 'Change your name in the CycleUni account center.';
+
+  @override
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override

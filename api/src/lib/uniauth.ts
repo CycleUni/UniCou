@@ -34,6 +34,12 @@ export interface UniAuthSchool {
   isActive: boolean;
 }
 
+/** UniAuth's SetLocaleResult (scripts/check-contract.mjs there compares this copy). */
+export interface UniAuthSetLocaleResult {
+  locale: 'zh-TW' | 'zh-HK' | 'en';
+  profileVersion: number;
+}
+
 export interface UniAuthSessionCheck {
   status: 'ok' | 'locked' | 'deleted' | 'not_found';
   tokenVersion: number;
@@ -92,11 +98,8 @@ export interface UniAuthRpc {
     userId: string;
     proof: { type: 'password'; password: string } | { type: 'google' | 'apple'; credential: string; nonce?: string | undefined };
   }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
-  updateProfile(input: {
-    userId: string;
-    displayName?: string | undefined;
-    locale?: 'zh-TW' | 'en' | undefined;
-  }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
+  /** The account's language; the name and the rest of the profile are changed in the account centre only. */
+  setLocale(input: { userId: string; locale: 'zh-TW' | 'zh-HK' | 'en' }): Promise<UniAuthResult<UniAuthSetLocaleResult>>;
   getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
   getTerms(): Promise<UniAuthResult<{ documents: { document: string; version: string }[] }>>;
   acceptConsents(input: {

@@ -208,18 +208,26 @@ export async function acceptInUniauth(env: Env, userId: string): Promise<void> {
 }
 
 /**
- * PATCH /me name and language: UniAuth owns them, so it is changed first and UniCou stores what it answers. An account
- * UniAuth does not have (a UniCou school sign-in) keeps the local edit.
+ * PATCH /me name and language with UniAuth accounts. The language is set there first (setLocale) and stored as it
+ * answers. A new name belongs to the account centre (409 auth.errManagedByAccountCenter); the name as it is passes, so a
+ * form that sends every field still saves the rest. An account UniAuth does not have (a UniCou school sign-in from
+ * before the switch) keeps both edits here.
  */
 export async function pushProfile(
   env: Env,
-  userId: string,
+  user: { id: string; display_name: string },
   patch: { displayName?: string | undefined; locale?: 'zh-TW' | 'en' | undefined },
 ): Promise<{ displayName?: string | undefined; locale?: 'zh-TW' | 'en' | undefined }> {
-  const r = await env.UNICOU_AUTH.updateProfile({ userId, ...patch });
-  if (!r.ok && r.code === 'common.errNotFound') return patch;
-  const { user } = unwrapAuth(r);
-  return { displayName: user.displayName, locale: localeHere(user.locale) };
+  const out = { ...patch };
+  if (patch.displayName !== undefined && patch.displayName !== user.display_name) {
+    const { status } = unwrapAuth(await env.UNICOU_AUTH.checkSession({ userId: user.id }));
+    if (status !== 'not_found') throw new AppError('auth.errManagedByAccountCenter');
+  }
+  if (patch.locale !== undefined) {
+    const r = await env.UNICOU_AUTH.setLocale({ userId: user.id, locale: patch.locale });
+    if (r.ok || r.code !== 'common.errNotFound') out.locale = localeHere(unwrapAuth(r).locale);
+  }
+  return out;
 }
 
 /** GET /me/identities: how this person can confirm themselves, as UniAuth knows it (the mirror row has none). */

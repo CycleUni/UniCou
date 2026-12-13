@@ -1441,6 +1441,7 @@
   "accountCenterIntro": "Your password, email, sign-in methods and devices are managed in the CycleUni account center.",
   "accountCenterManage": "Open the account center",
   "accountCenterDeleteHint": "Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.",
+  "profileNameInAccountCenter": "Change your name in the CycleUni account center.",
   "err_auth_errManagedByAccountCenter": "Do this in the CycleUni account center",
   "pulseButton": "30s pulse",
   "pulseCollecting": "{n} answered",

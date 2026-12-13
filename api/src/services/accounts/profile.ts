@@ -32,10 +32,11 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
     throw new AppError('users.errUsernameReserved');
   // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's period table.
   if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false });
-  // AUTH_BACKEND=uniauth: the name and language are changed there first, or the next sign-in would copy the old ones back.
+  // AUTH_BACKEND=uniauth: the language is changed there first and the name only in the account centre, or the next
+  // sign-in would copy the old ones back.
   let { display_name: displayName, locale } = patch;
   if (uniauthEnabled(env) && (displayName !== undefined || locale !== undefined)) {
-    ({ displayName, locale } = await pushProfile(env, userId, { displayName, locale }));
+    ({ displayName, locale } = await pushProfile(env, user, { displayName, locale }));
   }
   const prefs =
     patch.notify_prefs === undefined

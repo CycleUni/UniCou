@@ -8624,6 +8624,12 @@ abstract class AppLocalizations {
   /// **'在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。'**
   String get accountCenterDeleteHint;
 
+  /// No description provided for @profileNameInAccountCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字請到 CycleUni 帳號中心修改。'**
+  String get profileNameInAccountCenter;
+
   /// No description provided for @err_auth_errManagedByAccountCenter.
   ///
   /// In zh, this message translates to:
