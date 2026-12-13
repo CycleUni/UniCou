@@ -12,7 +12,7 @@ paths = [
 
 [[allowlists]]
 description = "a public NTOU bulletin link cited in the research notes: bbsNoToken is the post's id in the URL, not a credential"
+targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^docs/research/2026-12-innovation-forum\.md$''']
-regexTarget = "line"
-regexes = ['''https://ais\.ntou\.edu\.tw/BbsNews\.aspx\?bbsNoToken=a196dfc7-43af-4621-9794-5e03fd78755b''']
+regexes = ['''^a196dfc7-43af-4621-9794-5e03fd78755b$''']
