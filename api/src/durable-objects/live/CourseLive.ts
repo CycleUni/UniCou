@@ -136,13 +136,16 @@ const sebKey = (activityId: string) => `seb:${activityId}`;
 /** What a student who needs SEB gets instead of the questions: the client reads them over REST, which checks SEB. */
 const WITHHELD = { items: [], seb_locked: true as const };
 
-/** The event with every option's `is_correct` removed. */
+/**
+ * The event without any answer key: every option's `is_correct`, a hotspot's regions and the correct order of an
+ * ordering item (its shuffled `cards` stay). A new item type with a key field adds it here.
+ */
 function withoutKey(data: unknown): unknown {
-  const d = data as { items?: { options?: Record<string, unknown>[] }[] } | null;
+  const d = data as { items?: ({ options?: Record<string, unknown>[] } & Record<string, unknown>)[] } | null;
   if (!d?.items) return data;
   return {
     ...d,
-    items: d.items.map((i) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
+    items: d.items.map(({ hotspot: _h, ordering: _o, ...i }) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
   };
 }
 

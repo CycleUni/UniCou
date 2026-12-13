@@ -17,7 +17,7 @@ import { assertOrderingEnabled } from '../../src/services/activities/ordering';
 import { answerCell } from '../../src/services/exports/generators';
 import { call, errCode } from '../helpers/app';
 import { bearer, createCourse, type TestUser } from '../helpers/fixtures';
-import { answer, createQuestion, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { answer, connect, createQuestion, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
 const TEXTS = ['Boil water', 'Add pasta', 'Add salt', 'Drain', 'Serve'];
 const DRAFT = { steps: TEXTS.map((text) => ({ text })), interchangeable: [1, 2] };
@@ -159,6 +159,13 @@ describe('the editor', () => {
     expect(await fieldsOf(lc, { items: [{ type: 'ordering', prompt: 'x' }] })).toMatchObject({
       'items.0.ordering': 'activities.validation.orderingRequired',
     });
+    // A draft too: an older App's editor sends the type back without the steps, which would wipe them.
+    expect(await fieldsOf(lc, { status: 'draft', items: [{ type: 'ordering', prompt: 'x' }] })).toMatchObject({
+      'items.0.ordering': 'activities.validation.orderingRequired',
+    });
+    expect(await fieldsOf(lc, { status: 'draft', items: [{ type: 'ordering', prompt: 'x', ordering: null }] })).toMatchObject({
+      'items.0.ordering': 'activities.validation.orderingRequired',
+    });
     expect(await fieldsOf(lc, { items: [{ type: 'text', prompt: 'x', ordering: DRAFT }] })).toMatchObject({
       'items.0.ordering': 'activities.validation.orderingType',
     });
@@ -275,6 +282,30 @@ describe('live', () => {
     const again = await (await get(q.id, s1)).json<Activity>();
     expect(again.items[0]?.ordering).toBeUndefined();
     expect((await send(s1, q, { order: right })).status).toBe(200);
+  });
+});
+
+describe('live socket', () => {
+  it('a reveal while open sends the order only to students who have answered', async () => {
+    const lc = await liveCourse(2);
+    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+    const waiting = (await connect(lc, s2)).socket;
+    waiting?.send('hello', {});
+    await waiting?.next('snapshot');
+    const done = (await connect(lc, s1)).socket;
+    done?.send('hello', {});
+    await done?.next('snapshot');
+    const q = await question(lc);
+    await playQuestion(lc, q);
+    expect((await send(s1, q, { order: orderOf(q, TEXTS) })).status).toBe(200);
+
+    const reveal = await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
+    expect(reveal.status).toBe(200);
+    const notYet = JSON.stringify((await waiting?.next('activity.updated'))?.data);
+    expect(notYet).toContain('"cards"');
+    expect(notYet).not.toContain('"steps"');
+    expect(notYet).not.toContain('interchangeable');
+    expect(JSON.stringify((await done?.next('activity.updated'))?.data)).toContain('"steps"');
   });
 });
 

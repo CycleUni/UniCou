@@ -118,6 +118,9 @@ export const itemInput = z
       ctx.addIssue({ code: 'custom', path: ['numeric'], message: 'activities.validation.numericType' });
     if (it.numeric != null && unknownPlaceholder(it.prompt, it.numeric))
       ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'activities.validation.numericPlaceholder' });
+    // Drafts too: an older App's editor sends the type without the steps, and saving that would wipe them.
+    if (it.type === 'ordering' && it.ordering == null)
+      ctx.addIssue({ code: 'custom', path: ['ordering'], message: 'activities.validation.orderingRequired' });
     if (it.ordering != null && it.type !== 'ordering')
       ctx.addIssue({ code: 'custom', path: ['ordering'], message: 'activities.validation.orderingType' });
     if ((it.type === 'hotspot' || it.type === 'numeric' || it.type === 'ordering') && it.options.length > 0)
