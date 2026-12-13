@@ -7,7 +7,6 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
 import '../../core/l10n/locale.dart';
-import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
@@ -90,7 +89,7 @@ class AccountPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final me = ref.watch(authStateProvider);
     if (me is! SignedIn) return const SizedBox.shrink();
-    final twoPanes = WindowSize.of(context).showsTwoPanes;
+    final twoPanes = ListDetail.showsTwoPanes(context);
 
     if (!twoPanes && section != null) {
       return UPage(
