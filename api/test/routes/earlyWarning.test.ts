@@ -287,6 +287,26 @@ describe('deciding', () => {
     expect((await decide(lc, id(lc, 0), { decision: 'maybe' })).status).toBe(400);
   });
 
+  it('editing the note keeps what the teacher confirmed, and who and when', async () => {
+    const { lc } = await troubled();
+    expect((await decide(lc, id(lc, 0), { decision: 'confirmed', note: '開學後少來' })).status).toBe(200);
+    const stored = () =>
+      rows<{ reasons_json: string; decided_at: number; note: string | null }>(
+        `SELECT reasons_json, decided_at, note FROM early_warning_reviews WHERE course_id = ? AND user_id = ?`,
+        lc.cid,
+        id(lc, 0),
+      );
+    const [before] = await stored();
+    // The numbers move after the decision.
+    await overdue(lc, '作業二');
+    await new Promise((r) => setTimeout(r, 5));
+    const res = await decide(lc, id(lc, 0), { decision: 'confirmed', note: '開學後少來，已約談' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ note: '開學後少來，已約談' });
+    const [after] = await stored();
+    expect(after).toEqual({ ...before, note: '開學後少來，已約談' });
+  });
+
   it('decisions go with a deleted course', async () => {
     const { lc } = await troubled();
     await decide(lc, id(lc, 0), { decision: 'confirmed' });

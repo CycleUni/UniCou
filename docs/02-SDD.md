@@ -1910,7 +1910,7 @@ stateDiagram-v2
 | 刪除 | 清除 |
 |---|---|
 | 活動 | 該活動的 `exam_monitor_events`、公開作答訪客（`users`、`guests`，含其 `responses`、`submissions`；在其他現存活動有作答的訪客整個保留） |
-| 課程 | 底下所有活動的上列資料，加上 `learning_alerts` 與 `course_messages`（兩者只掛在課程，沒有附件） |
+| 課程 | 底下所有活動的上列資料，加上 `learning_alerts`、`early_warning_reviews` 與 `course_messages`（只掛在課程，沒有附件） |
 
 註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，從未作答的訪客仍照舊在加入 30 天後刪除（`GUEST_RETENTION`）。
 
@@ -3768,10 +3768,11 @@ App：
 | `activity_group_snapshots` | 活動＋run | 學校者勝 |
 | `peer_reviews` | 活動＋run＋評者＋對象＋項目 | 兩帳號互評的列合併後成為自評，刪除。重複時保留學校帳號寫的，其次是評學校帳號的 |
 | `learning_alerts` | 課程＋規則 | 學校者勝（每日排程會重算） |
+| `early_warning_reviews` | 課程 | 學校者勝（§22.60） |
 | `exam_monitor_events` | 活動＋run＋`client_id` | 兩邊紀錄都保留；只有 `client_id` 相同時學校者勝 |
 | `announcement_reads`、`course_seen` | 公告／課程分頁 | 聯集；已讀時間取較早，最後瀏覽取較晚 |
 | `course_messages`、`discussion_topics`／`replies`、`seb_events` | 無 | 全部改到保留的帳號（私訊串合為一串） |
-| 評分者、修改者欄位（`graded_by`、`updated_by`、`handled_by`、`set_by`） | 無 | 改到保留的帳號 |
+| 評分者、修改者欄位（`graded_by`、`updated_by`、`handled_by`、`set_by`、`decided_by`） | 無 | 改到保留的帳號 |
 | `seb_logins` | 無 | 被併入帳號的一次性登入碼刪除 |
 
 其他資料（好友、課表、檔案、建立者欄位、教師申請等）同 22.15。非共同課程的資料沒有衝突，整筆移轉。
@@ -4636,6 +4637,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **畫面**：控制台題目上方一個「收答，看建議」按鈕；卡片是一句建議（大字）、一句理由、三個直排按鈕（建議的那個是主按鈕）、一個略過。投影：作答中只顯示「作答中」與已作答人數，held 時顯示「老師確認中」。學生端 held 時顯示「作答已結束，老師確認中」。
 
 **測試**：`api/test/services/decision.test.ts`（D1 全部邊界與影子計算）、`api/test/routes/decision.test.ts`（流程、驗證與修復、倒數結束、匿名、旗標關閉、300 筆作答出卡 < 1 秒）、授權矩陣；App `test/features/learning/decision_card_test.dart`。**沒有做**：真實部署環境的 300 人壓測與開／關 p95 對照、試點指標（接受率、綁定時間）。
+
 ### 22.60 第 4 週早期預警草稿與導師交接單（P1-28 窗口內版本；migration 0139）
 
 學習預警（22.23）每天自動檢查、一條規則一列，適合持續追蹤；期初要的是另一件事：把訊號按**學生**彙整成一份名單，讓老師逐一判斷，再把判斷結果交給導師。這裡加在 22.23 旁邊，不改它的排程、資料與管理後台統計。
@@ -4651,7 +4653,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **資料**：`early_warning_reviews`，每（課程、學生）一列，只有老師決定過才有：`decision`（`confirmed`｜`excluded`）、`reasons_json`（決定當下的原因與紀錄）、`note`（給導師的說明，最多 500 字）、`decided_by`、`decided_at`。刪除課程時由每小時清理移除；合併帳號時比照 `learning_alerts`（同課兩列保留校務帳號那列）。不在學生的個資下載裡（同 22.23）。
 - **API**（owner、TA；學生 403、非成員與管理員依 `requireCourseRole`）：
   - `GET /courses/{cid}/early-warning`：`{enabled, since, week, counts: {pending, confirmed, excluded}, students: [{user_id, display_name, student_no, seat_no, decision, note, decided_at, decided_by_name, reasons: [{rule, value, threshold, total, record_count, records}], new_rules}]}`。待確認的在前、原因多的在前。已決定的學生顯示決定當下的 `reasons`；之後才成立的規則列在 `new_rules`。
-  - `PUT /courses/{cid}/early-warning/{uid}`：`{decision: 'confirmed'|'excluded'|null, note?}`；`null` 改回待確認；省略 `note` 保留原文、空字串清除。不是本課計分學生 → 404；沒有任何原因可確認 → 409 `earlyWarning.errNotListed`；封存課程不可改。audit `early_warning.decide`。
+  - `PUT /courses/{cid}/early-warning/{uid}`：`{decision: 'confirmed'|'excluded'|null, note?}`；`null` 改回待確認；省略 `note` 保留原文、空字串清除。決定和原本相同（例如只改說明）時只改 `note`，原因快照、`decided_by`、`decided_at` 不變。不是本課計分學生 → 404；沒有任何原因可確認 → 409 `earlyWarning.errNotListed`；封存課程不可改。audit `early_warning.decide`。
   - `POST /courses/{cid}/early-warning/handoff`（無 body）：回傳 CSV（BOM、防公式注入），只含已確認的學生，欄位固定為 `課程,學期,學號,姓名,需要關心的原因,教師說明,確認日期,確認教師`；原因寫成文字，列最近 5 筆紀錄的日期與名稱。沒有已確認的學生 → 409 `earlyWarning.errNothingConfirmed`。audit `early_warning.export` 只記人數。
 - **App**：「學習預警」頁的「第 4 週預警草稿」按鈕（`/courses/{cid}/stats/early-warning`）：分「待確認／已確認／已排除」，一鍵確認或排除，可附說明，原因可展開看紀錄；「已確認」分頁下載交接單。
 - **沒做**：PDF（repo 沒有可嵌中文字型的 PDF 產生器；CSV 可用試算表列印）；導師帳號或寄送（系統沒有導師角色，由老師自行轉交）；老師手動加入規則沒列出的學生；跨班常模（P2-27）。

@@ -315,7 +315,7 @@ export async function earlyWarningDraft(env: Env, courseId: string, t: number = 
 
 /**
  * Confirm, exclude, or take back (null). The reasons are kept as they stand now, so the sheet says what the teacher
- * saw even after the student's numbers move. 404 for anyone who is not a counted student of the course;
+ * saw even after the student's numbers move. The same decision again only changes the note. 404 for anyone who is not a counted student of the course;
  * 409 earlyWarning.errNotListed when no rule points at them and they were never decided.
  */
 export async function decideEarlyWarning(
@@ -344,6 +344,12 @@ export async function decideEarlyWarning(
   const mine = and(eq(earlyWarningReviews.courseId, courseId), eq(earlyWarningReviews.userId, userId));
   if (input.decision === null) {
     await db.batch([db.delete(earlyWarningReviews).where(mine), audit]);
+  } else if (row.decision === input.decision) {
+    // Same decision again (an edited note): what the teacher confirmed, and who and when, stay as they were.
+    if (input.note !== undefined) {
+      const note = input.note === '' ? null : input.note;
+      await db.batch([db.update(earlyWarningReviews).set({ note }).where(mine), audit]);
+    }
   } else {
     const reasons = current.length > 0 ? current : row.reasons_json === null ? [] : parseReasons(row.reasons_json);
     if (reasons.length === 0) throw new AppError('earlyWarning.errNotListed');
