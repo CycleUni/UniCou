@@ -1,6 +1,6 @@
 /** Lock-screen "question open" pilot: every close of a question run asks the push queue to end it on the devices. */
 import { runInDurableObject } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../src/env';
 import { call, fakeQueue } from '../helpers/app';
 import { createQuestion, liveCourse, playQuestion } from '../helpers/live';
@@ -17,7 +17,10 @@ describe('CourseLive close → live_end', () => {
     const question = await createQuestion(lc);
     const first = await playQuestion(lc, question);
     expect((await call('POST', `/activities/${question.id}/close`, { body: {}, headers: lc.staffHeaders })).status).toBe(200);
-    await new Promise((r) => setTimeout(r, 50));
+    // Enqueued from waitUntil: wait for it rather than for a fixed time.
+    await vi.waitFor(() => {
+      expect(q.sent).toHaveLength(1);
+    });
     expect(q.sent).toEqual([{ v: 1, kind: 'live_end', course_id: lc.cid, activity_id: question.id, run: first.run_no }]);
   });
 });

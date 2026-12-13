@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 
 /**
  * Lock-screen "question open" pilot (LOCK_SCREEN_QUESTION, lib/core/lock_screen): an ongoing notification that counts
@@ -18,9 +19,17 @@ object QuestionLiveUpdate {
     /** Same channel as course pushes (created at start-up by lib/core/notifications/android_channels.dart). */
     private const val CHANNEL_ID = "course_updates"
     private const val TAG = "question_live"
+    private const val EXTRA_ACTIVITY_ID = "com.cycleuni.unicou.question_live.activity_id"
+
+    /** Without a timer it still goes away by itself after this, should every end be lost. */
+    private const val UNTIMED_CAP_MS = 3 * 3_600_000L
+
+    /** Notification.Builder(context, channel) and setTimeoutAfter are API 26+. */
+    val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
     /** Shows (or refreshes) the notification for one question. Returns false when notifications are off. */
     fun show(context: Context, args: Map<*, *>): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (!manager.areNotificationsEnabled()) return false
         val activityId = args["activity_id"] as? String ?: return false
@@ -45,10 +54,16 @@ object QuestionLiveUpdate {
             .setOnlyAlertOnce(true)
             .setAutoCancel(false)
             .setContentIntent(open)
-        if (endsAt != null && endsAt > System.currentTimeMillis()) {
+            .addExtras(Bundle().apply { putString(EXTRA_ACTIVITY_ID, activityId) })
+        // Shown while the student is in the app (the "question open" push skips them then): no second sound.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setSilent(true)
+        val now = System.currentTimeMillis()
+        if (endsAt != null && endsAt > now) {
             builder.setWhen(endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
             // Let the system drop it if the end push never arrives (offline, app killed and push off).
-            builder.setTimeoutAfter(endsAt - System.currentTimeMillis() + 60_000)
+            builder.setTimeoutAfter(endsAt - now + 60_000)
+        } else {
+            builder.setShowWhen(false).setTimeoutAfter(UNTIMED_CAP_MS)
         }
         // The status-bar chip shows the countdown itself, so no setShortCriticalText (and no strings to translate).
         if (Build.VERSION.SDK_INT >= 36) builder.setRequestPromotedOngoing(true)
@@ -58,6 +73,17 @@ object QuestionLiveUpdate {
 
     fun end(context: Context, activityId: String) {
         context.getSystemService(NotificationManager::class.java)?.cancel(TAG, activityId.hashCode())
+    }
+
+    /** Ends every one of ours except [keep] (leftovers of an earlier run of the app; all on sign-out). */
+    fun endAllExcept(context: Context, keep: Collection<String>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        for (n in manager.activeNotifications) {
+            if (n.tag != TAG) continue
+            val id = n.notification.extras.getString(EXTRA_ACTIVITY_ID)
+            if (id == null || id !in keep) manager.cancel(TAG, n.id)
+        }
     }
 
     /** The monochrome push icon once it exists (res/drawable/ic_stat_notification), else the launcher icon. */

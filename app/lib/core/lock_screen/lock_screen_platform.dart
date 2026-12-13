@@ -37,6 +37,9 @@ abstract class LockScreenPlatform {
 
   Future<void> end(String activityId);
 
+  /// Ends every one of ours except [keep]: leftovers of an earlier run of the app, or all of them on sign-out.
+  Future<void> endAllExcept(Set<String> keep);
+
   /// iOS: the push token of a shown Live Activity, which the server ends it by when the question closes.
   Stream<({String activityId, String token})> get pushTokens;
 }
@@ -49,6 +52,8 @@ class NoLockScreen implements LockScreenPlatform {
   Future<bool> show(LockScreenQuestion q) async => false;
   @override
   Future<void> end(String activityId) async {}
+  @override
+  Future<void> endAllExcept(Set<String> keep) async {}
   @override
   Stream<({String activityId, String token})> get pushTokens => const Stream.empty();
 }
@@ -95,6 +100,15 @@ class MethodChannelLockScreen implements LockScreenPlatform {
       await _channel.invokeMethod<void>('end', {'activity_id': activityId});
     } on Object {
       // Best effort: it ends itself at its stale time.
+    }
+  }
+
+  @override
+  Future<void> endAllExcept(Set<String> keep) async {
+    try {
+      await _channel.invokeMethod<void>('endAllExcept', {'keep': keep.toList()});
+    } on Object {
+      // Best effort, as [end].
     }
   }
 

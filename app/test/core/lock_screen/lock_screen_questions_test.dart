@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/lock_screen/lock_screen_platform.dart';
 import 'package:unicou_app/core/lock_screen/lock_screen_questions.dart';
 import 'package:unicou_app/core/push/push_messaging.dart';
@@ -31,6 +32,9 @@ class FakeLockScreen implements LockScreenPlatform {
 
   @override
   Future<void> end(String activityId) async => ended.add(activityId);
+  final keptOnly = <Set<String>>[];
+  @override
+  Future<void> endAllExcept(Set<String> keep) async => keptOnly.add(keep);
   @override
   Stream<({String activityId, String token})> get pushTokens => tokens.stream;
 }
@@ -173,6 +177,60 @@ void main() {
       );
       expect(lock.shown, hasLength(1));
       expect(puts, isEmpty);
+    });
+
+    testWidgets('a changed timer updates it; times are in device time; leftovers go on the first sync', (tester) async {
+      final lock = FakeLockScreen();
+      final api = await signedInApi({...courseRoutes(), ...routes()});
+      final c = await bootApp(
+        tester,
+        api,
+        extra: [pushMessagingProvider.overrideWithValue(FakePushMessaging()), lockScreenPlatformProvider.overrideWithValue(lock)],
+      );
+      final s = c.read(lockScreenQuestionsProvider);
+      LiveState at(int? endsAt) => LiveState(
+        synced: true,
+        offsetMs: 500,
+        activities: {'a1': LiveActivity(id: 'a1', runNo: 1, phase: 'open', endsAt: endsAt)},
+      );
+      await settle(tester, s.sync('c1', at(10_000), courseTitle: ''));
+      // Whatever an earlier run of the app left on the lock screen goes, except what is wanted now.
+      expect(lock.keptOnly, [
+        {'a1'},
+      ]);
+      expect(lock.shown.single.endsAt, 9_500);
+      await settle(tester, s.sync('c1', at(10_000), courseTitle: ''));
+      expect(lock.shown, hasLength(1));
+      // The teacher extends the time, then stops the timer: shown again with the new end, registered only once.
+      await settle(tester, s.sync('c1', at(70_000), courseTitle: ''));
+      await settle(tester, s.sync('c1', at(null), courseTitle: ''));
+      expect(lock.shown.map((q) => q.endsAt), [9_500, 69_500, null]);
+      expect(puts, hasLength(1));
+      expect(lock.keptOnly, hasLength(1));
+      expect(lock.ended, isEmpty);
+    });
+
+    testWidgets('signing out takes everything off the lock screen', (tester) async {
+      final lock = FakeLockScreen();
+      final api = await signedInApi({...courseRoutes(), ...routes()});
+      final c = await bootApp(
+        tester,
+        api,
+        extra: [pushMessagingProvider.overrideWithValue(FakePushMessaging()), lockScreenPlatformProvider.overrideWithValue(lock)],
+      );
+      final s = c.read(lockScreenQuestionsProvider);
+      await settle(
+        tester,
+        s.sync(
+          'c1',
+          state([const LiveActivity(id: 'a1', runNo: 1, phase: 'open')]),
+          courseTitle: '',
+        ),
+      );
+      c.read(authStateProvider.notifier).set(const SignedOut());
+      await tester.pumpAndSettle();
+      expect(lock.keptOnly.last, isEmpty);
+      expect(s.shown, isEmpty);
     });
 
     testWidgets("closing ends it; another course's state leaves it alone; a new run shows again", (tester) async {

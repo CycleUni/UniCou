@@ -15,7 +15,7 @@ struct QuestionLiveActivityBundle: WidgetBundle {
 struct QuestionLiveActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: QuestionActivityAttributes.self) { context in
-      QuestionLockScreenView(attributes: context.attributes)
+      QuestionLockScreenView(attributes: context.attributes, endsAt: context.state.endsAt)
         .padding(16)
     } dynamicIsland: { context in
       DynamicIsland {
@@ -24,7 +24,7 @@ struct QuestionLiveActivityWidget: Widget {
             .font(.title2)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          QuestionCountdown(endsAt: context.attributes.endsAt)
+          QuestionCountdown(endsAt: context.state.endsAt)
             .font(.title3.monospacedDigit())
         }
         DynamicIslandExpandedRegion(.bottom) {
@@ -39,7 +39,7 @@ struct QuestionLiveActivityWidget: Widget {
       } compactLeading: {
         Image(systemName: "questionmark.bubble.fill")
       } compactTrailing: {
-        QuestionCountdown(endsAt: context.attributes.endsAt)
+        QuestionCountdown(endsAt: context.state.endsAt)
           .monospacedDigit()
           .frame(maxWidth: 48)
       } minimal: {
@@ -51,6 +51,7 @@ struct QuestionLiveActivityWidget: Widget {
 
 struct QuestionLockScreenView: View {
   let attributes: QuestionActivityAttributes
+  let endsAt: Date?
 
   var body: some View {
     HStack(alignment: .center, spacing: 12) {
@@ -64,7 +65,7 @@ struct QuestionLockScreenView: View {
         }
       }
       Spacer(minLength: 8)
-      QuestionCountdown(endsAt: attributes.endsAt)
+      QuestionCountdown(endsAt: endsAt)
         .font(.title2.monospacedDigit())
     }
   }

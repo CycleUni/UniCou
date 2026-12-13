@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/auth_state.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../push/push_service.dart';
@@ -32,6 +33,9 @@ final lockScreenQuestionsProvider = Provider<LockScreenQuestions>((ref) {
 class LockScreenQuestions {
   LockScreenQuestions(this._ref) {
     _sub = _platform.pushTokens.listen(_onToken);
+    _ref.listen<AuthState>(authStateProvider, (prev, next) {
+      if (next is SignedOut && prev is! SignedOut) _clear();
+    });
   }
 
   final Ref _ref;
@@ -40,7 +44,11 @@ class LockScreenQuestions {
   /// Shown on this device, by activity id, and the course each belongs to.
   final _shown = <String, LockScreenQuestion>{};
   final _courseOf = <String, String>{};
+
+  /// The server knows these (shown on the device and registered).
+  final _registered = <String>{};
   bool? _supported;
+  bool _pruned = false;
 
   /// Calls run one after another, never interleaved.
   Future<void> _queue = Future<void>.value();
@@ -63,25 +71,51 @@ class LockScreenQuestions {
     if (!state.synced) return;
     _supported ??= await _platform.supported();
     if (_supported != true) return;
-    final want = {for (final a in lockScreenWanted(state)) a.id: a};
+    final want = {
+      for (final a in lockScreenWanted(state))
+        a.id: LockScreenQuestion(
+          activityId: a.id,
+          runNo: a.runNo,
+          courseTitle: courseTitle,
+          title: a.title,
+          // Server time to device time: the lock screen counts down by the device's clock.
+          endsAt: switch (a.studentEndsAt) {
+            final e? => e - state.offsetMs,
+            null => null,
+          },
+        ),
+    };
+    if (!_pruned) {
+      _pruned = true;
+      await _platform.endAllExcept(want.keys.toSet());
+    }
     for (final id in [..._shown.keys]) {
       if (_courseOf[id] != courseId) continue;
-      final a = want[id];
-      if (a == null || a.runNo != _shown[id]!.runNo) await _end(id);
+      final q = want[id];
+      if (q == null || q.runNo != _shown[id]!.runNo) await _end(id);
     }
-    for (final a in want.values) {
-      if (_shown.containsKey(a.id)) continue;
-      final q = LockScreenQuestion(activityId: a.id, runNo: a.runNo, courseTitle: courseTitle, title: a.title, endsAt: a.endsAt);
-      _shown[a.id] = q;
-      _courseOf[a.id] = courseId;
+    for (final q in want.values) {
+      final old = _shown[q.activityId];
+      if (old != null && old.endsAt == q.endsAt) continue;
+      // New, or the teacher changed the timer: show (again) with the current end.
       // Kept in [_shown] even when the device did not show it, so it is not tried again on every state change.
-      if (await _platform.show(q)) await _register(q);
+      _shown[q.activityId] = q;
+      _courseOf[q.activityId] = courseId;
+      if (await _platform.show(q) && _registered.add(q.activityId)) await _register(q);
     }
+  }
+
+  void _clear() {
+    _shown.clear();
+    _courseOf.clear();
+    _registered.clear();
+    _queue = _queue.then((_) => _platform.endAllExcept(const {})).then<void>((_) {}, onError: (Object _) {});
   }
 
   Future<void> _end(String activityId) async {
     _shown.remove(activityId);
     _courseOf.remove(activityId);
+    _registered.remove(activityId);
     await _platform.end(activityId);
     final token = _deviceToken;
     if (token == null) return;
@@ -104,9 +138,13 @@ class LockScreenQuestions {
   }
 
   void _onToken(({String activityId, String token}) t) {
-    final q = _shown[t.activityId];
-    if (q == null) return;
-    _queue = _queue.then((_) => _register(q, apnsToken: t.token)).then<void>((_) {}, onError: (Object _) {});
+    _queue = _queue
+        .then((_) async {
+          // Looked up when its turn comes: it may have ended (and been removed on the server) in the meantime.
+          final q = _shown[t.activityId];
+          if (q != null && _registered.contains(t.activityId)) await _register(q, apnsToken: t.token);
+        })
+        .then<void>((_) {}, onError: (Object _) {});
   }
 
   void dispose() {

@@ -26,10 +26,14 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.cycleuni.unicou/question_live")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "supported" -> result.success(true)
+                    "supported" -> result.success(QuestionLiveUpdate.supported)
                     "show" -> result.success(QuestionLiveUpdate.show(this, call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()))
                     "end" -> {
                         (call.argument<String>("activity_id"))?.let { QuestionLiveUpdate.end(this, it) }
+                        result.success(null)
+                    }
+                    "endAllExcept" -> {
+                        QuestionLiveUpdate.endAllExcept(this, call.argument<List<String>>("keep") ?: emptyList())
                         result.success(null)
                     }
                     else -> result.notImplemented()

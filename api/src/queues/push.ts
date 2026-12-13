@@ -236,7 +236,10 @@ async function handleLiveEnd(env: Env, session: FcmSession, message: Message, m:
       else log('warn', { msg: 'push.live_end_rejected', http_status: r.status, ...base });
       await dropLiveActivityRow(env, target.deviceToken, m.activity_id);
     } else if (r.kind === 'invalid_token') {
-      await deleteInvalidToken(env, target.deviceToken); // cascades to its row
+      // On iOS the message goes to the Live Activity's own token, which dies with the Live Activity (ended,
+      // dismissed, stale): only its row goes, and regular pushes find out about the device token themselves.
+      if (target.platform === 'ios') await dropLiveActivityRow(env, target.deviceToken, m.activity_id);
+      else await deleteInvalidToken(env, target.deviceToken); // cascades to its row
     } else if (r.kind === 'auth') {
       await session.invalidate();
       retry = {};

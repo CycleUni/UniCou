@@ -20,11 +20,20 @@ import type { LiveEndMessage } from './push';
 /** A row left behind (a lost `live_end`) is dropped after this; iOS ends a Live Activity after 8 hours anyway. */
 export const LIVE_ACTIVITY_ROW_TTL = 12 * 3_600_000;
 
+/**
+ * D1's status trails CourseLive by a moment (the outbox writes it), so a device may still register right after the
+ * close. Ending a little later ends that device too.
+ */
+export const LIVE_END_DELAY_SEC = 10;
+
 /** Best-effort: a failed enqueue never fails the close (the device ends it itself after `stale-date`). */
 export async function enqueueLiveEnd(env: Env, m: Omit<LiveEndMessage, 'v' | 'kind'>): Promise<void> {
   if (!env.FCM_SERVICE_ACCOUNT) return;
   try {
-    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'live_end', ...m } satisfies LiveEndMessage, { contentType: 'json' });
+    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'live_end', ...m } satisfies LiveEndMessage, {
+      contentType: 'json',
+      delaySeconds: LIVE_END_DELAY_SEC,
+    });
   } catch (e) {
     log('warn', { msg: 'push.live_end_enqueue_failed', activity_id: m.activity_id, err: String(e) });
   }
@@ -40,7 +49,9 @@ export async function registerLiveActivity(
 ): Promise<{ activity_id: string; run_no: number }> {
   const a = await loadActivity(env, activityId);
   // Only while answering is open: once closing has begun the end message is already on its way.
-  if (a.row.status !== 'open' || a.row.run_no !== input.run_no) throw new AppError('live.errClosed');
+  // Exams and peer reviews never go on the lock screen (the App leaves them out, and nothing would end them).
+  if (a.row.status !== 'open' || a.row.run_no !== input.run_no || a.row.kind === 'exam' || a.row.kind === 'peer')
+    throw new AppError('live.errClosed');
   const db = createDb(env.UNICOU_DB);
   const [device] = await db
     .select({ platform: deviceTokens.platform })
@@ -105,8 +116,8 @@ export async function dropLiveActivityRow(env: Env, deviceToken: string, activit
 }
 
 /**
- * The FCM v1 message that ends it on one device. iOS: sent to the Live Activity's push token, `content-state` empty
- * (the App's attributes keep their data in the App Group, see app/ios/QuestionLiveActivity), dismissed at once.
+ * The FCM v1 message that ends it on one device. iOS: sent to the Live Activity's push token, with the final
+ * `content-state` (no timer), dismissed at once (app/ios/Runner/QuestionActivityAttributes.swift).
  * Android: data only, high priority, so the App's messaging service runs even in the background and cancels it.
  */
 export function liveEndFcmMessage(target: LiveEndTarget, activityId: string, nowMs: number) {

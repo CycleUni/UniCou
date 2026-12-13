@@ -120,6 +120,17 @@ describe('PUT/DELETE /activities/{aid}/live-activity/{device_token}', () => {
     expect(await rows(aid)).toEqual([]);
   });
 
+  it('exams and peer reviews are not shown on the lock screen, so they cannot be added', async () => {
+    const { lc, aid, run } = await openQuestion();
+    const s = lc.students[0] as TestUser;
+    const mine = await addToken(s.id, 'android');
+    for (const kind of ['exam', 'peer']) {
+      await env.UNICOU_DB.prepare(`UPDATE activities SET kind = ? WHERE id = ?`).bind(kind, aid).run();
+      expect(await errCode(await register(s, aid, mine, { run_no: run }))).toBe('live.errClosed');
+    }
+    expect(await rows(aid)).toEqual([]);
+  });
+
   it('a closed question cannot be added', async () => {
     const { lc, aid, run } = await openQuestion();
     const s = lc.students[0] as TestUser;
@@ -205,13 +216,28 @@ describe('live_end → FCM', () => {
     expect(await rows(aid)).toEqual([]);
     expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE token = ?`).bind(android).first()).toBeNull();
   });
+
+  it("a dead Live Activity token only drops the row: the device's push token stays", async () => {
+    const { lc, aid, run: runNo } = await openQuestion();
+    const s = lc.students[0] as TestUser;
+    const ios = await addToken(s.id, 'ios');
+    await register(s, aid, ios, { run_no: runNo, apns_token: APNS });
+    google(() => Response.json({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }, { status: 404 }));
+    await run(configured(), { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo });
+    expect(await rows(aid)).toEqual([]);
+    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE token = ?`).bind(ios).first()).not.toBeNull();
+  });
 });
 
 describe('enqueueLiveEnd', () => {
   it('one message per closed run; nothing when push is not configured', async () => {
-    const q = fakeQueue();
-    await enqueueLiveEnd(configured({ UNICOU_PUSH_QUEUE: q.queue }), { course_id: 'c', activity_id: 'a', run: 2 });
-    expect(q.sent).toEqual([{ v: 1, kind: 'live_end', course_id: 'c', activity_id: 'a', run: 2 }]);
+    const sent: { body: unknown; options: unknown }[] = [];
+    const queue = { send: (body: unknown, options: unknown) => Promise.resolve(void sent.push({ body, options })) } as unknown as Queue;
+    await enqueueLiveEnd(configured({ UNICOU_PUSH_QUEUE: queue }), { course_id: 'c', activity_id: 'a', run: 2 });
+    // Delayed, so a device that registered just before the close (D1 still said open) is ended too.
+    expect(sent).toEqual([
+      { body: { v: 1, kind: 'live_end', course_id: 'c', activity_id: 'a', run: 2 }, options: { contentType: 'json', delaySeconds: 10 } },
+    ]);
     const none = fakeQueue();
     await enqueueLiveEnd(testEnv({ UNICOU_PUSH_QUEUE: none.queue, FCM_SERVICE_ACCOUNT: '' }), { course_id: 'c', activity_id: 'a', run: 2 });
     expect(none.sent).toEqual([]);
