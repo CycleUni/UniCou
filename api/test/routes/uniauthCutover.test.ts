@@ -222,6 +222,14 @@ describe('admin second factor with CycleUni passkeys', () => {
     expect((await overview(await exchange(admin, Date.now()))).status).toBe(200);
   });
 
+  it('as UniAuth reports it (amr "passkey" at authTime, no passkeyAt) it opens the admin API too', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const exchangeCode = vi.fn(() => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: ['passkey'] } }));
+    const res = await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode }) });
+    expect(res.status).toBe(200);
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+  });
+
   it('one without a passkey, or with an old one, does not', async () => {
     const admin = await createUser({ role: 'admin' });
     for (const at of [undefined, Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000]) {

@@ -46,8 +46,9 @@ export interface UniAuthExchange {
   /** Documents the person still has to accept for this product (empty: all accepted at their current versions). */
   consentsRequired?: string[];
   /**
-   * Evidence of this sign-in. `passkeyAt` (ms) is there only when a passkey was used, `schoolId` / `schoolClaims` only
-   * after a school sign-in (both `exchangeCode` only). `affiliation` is the school's own wording, ";"-joined if several.
+   * Evidence of this sign-in. A passkey shows as "passkey" in `amr` (UniAuth sends no `passkeyAt` today; UniCou then
+   * takes `authTime`). `schoolId` / `schoolClaims` only after a school sign-in (`exchangeCode` only). `affiliation` is the
+   * school's own wording, ";"-joined if several; UniAuth never sends `studentNo` (it keeps student numbers to itself).
    */
   ctx?: {
     authTime: number;
