@@ -57,7 +57,7 @@ describe('AUTH_BACKEND=uniauth', () => {
     }
   });
 
-  it('an account set to Hong Kong Chinese in UniAuth signs in with UniCou\'s Traditional Chinese', async () => {
+  it("an account set to Hong Kong Chinese in UniAuth signs in with UniCou's Traditional Chinese", async () => {
     const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK' }) } });
     const res = await call('POST', '/auth/login', { body: { ...body, email: 'hk@example.com' }, env: f.env });
     expect(res.status).toBe(200);
