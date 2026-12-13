@@ -51,7 +51,7 @@ const respond = async (lc: LiveCourse, hid: string, i: number, body: Record<stri
   call('PUT', `/assignments/${hid}/my-feedback/response`, { body, headers: await as(lc, i) });
 
 /** A closed, fully graded assignment worth 10 with `n` submissions; the switch still off. */
-async function graded(n = 2) {
+async function graded(n = 2, submitters = n) {
   const lc = await liveCourse(n);
   await call('PUT', `/courses/${lc.cid}/grade-scheme`, {
     body: {
@@ -68,9 +68,9 @@ async function graded(n = 2) {
   });
   const hw = await created.json<{ id: string; rev: number }>();
   const originals: string[] = [];
-  for (let i = 0; i < n; i++) originals.push((await submit(lc, hw.id, i)).file);
+  for (let i = 0; i < submitters; i++) originals.push((await submit(lc, hw.id, i)).file);
   advance(120_000);
-  for (let i = 0; i < n; i++) expect((await grade(lc, hw.id, i, { score: SCORE, feedback: FEEDBACK })).status).toBe(200);
+  for (let i = 0; i < submitters; i++) expect((await grade(lc, hw.id, i, { score: SCORE, feedback: FEEDBACK })).status).toBe(200);
   return { lc, hid: hw.id, rev: hw.rev, originals };
 }
 
@@ -100,9 +100,11 @@ const SCORE_TEXT = /7\.37|0\.737|73\.7/;
 describe('scoreVisible', () => {
   const reply = { opened_at: 1, responded_at: null, point: null, note: '', revision_file_id: null, revision_file_name: null, result: null };
   const gate = { until: 100, allow_revision: false };
-  it('is the release switch when 回饋先行 is off', () => {
-    expect(scoreVisible(false, undefined, { ...reply, responded_at: 5 }, 1_000)).toBe(false);
+  it('is the release switch when 回饋先行 is off, apart from a response already made', () => {
+    expect(scoreVisible(false, undefined, reply, 1_000)).toBe(false);
     expect(scoreVisible(true, undefined, undefined, 0)).toBe(true);
+    // except that a score already shown through a response stays shown
+    expect(scoreVisible(false, undefined, { ...reply, responded_at: 5 }, 1_000)).toBe(true);
   });
   it('with it on: release, a response, or the deadline', () => {
     expect(scoreVisible(false, gate, undefined, 99)).toBe(false);
@@ -180,17 +182,52 @@ describe('回饋先行', () => {
     for (const i of [0, 1]) expect((await list(lc, i)).my_submission?.grade).toMatchObject({ score: SCORE });
   });
 
-  it('switching off hides unreleased scores again and keeps the responses', async () => {
-    const { lc, hid } = await graded(1);
+  it('switching off hides the scores nobody has seen yet, keeps the ones already shown, and keeps the responses', async () => {
+    const { lc, hid } = await graded(2);
     await enable(lc, hid);
     await respond(lc, hid, 0, { point: 'Thesis is clear', note: NOTE });
     expect((await call('DELETE', `/assignments/${hid}/feedback-first`, { headers: lc.staffHeaders })).status).toBe(204);
     const a = await list(lc, 0);
     expect(a).not.toHaveProperty('feedback_first');
-    expect(a.my_submission?.grade).toBeNull();
+    // a score that was shown is not taken back
+    expect(a.my_submission?.grade).toMatchObject({ score: SCORE });
+    expect((await list(lc, 1)).my_submission?.grade).toBeNull();
+    expect(await everythingTheStudentSees(lc, 1)).not.toMatch(SCORE_TEXT);
     expect(await errCode(await open(lc, hid, 0))).toBe('hw.errRevealOff');
     const o = await (await call('GET', `/assignments/${hid}/feedback-first`, { headers: lc.staffHeaders })).json();
     expect(o).toMatchObject({ enabled: false, counts: { responded: 1 } });
+  });
+
+  it('a deadline that has passed cannot be moved, so scores shown by it stay shown', async () => {
+    const { lc, hid } = await graded(1);
+    await enable(lc, hid, { until: clock() + DAY });
+    expect((await enable(lc, hid, { until: clock() + 2 * DAY })).status).toBe(200); // still running: may change
+    advance(2 * DAY);
+    expect((await list(lc, 0)).my_submission?.grade).toMatchObject({ score: SCORE });
+    const staff = await bearer(lc.teacher);
+    const moved = await call('PUT', `/assignments/${hid}/feedback-first`, { body: { until: clock() + DAY }, headers: staff });
+    expect(await errCode(moved)).toBe('hw.errRevealClosed');
+    expect(await errCode(await call('DELETE', `/assignments/${hid}/feedback-first`, { headers: staff }))).toBe('hw.errRevealClosed');
+    expect((await list(lc, 0)).my_submission?.grade).toMatchObject({ score: SCORE });
+  });
+
+  it('a score taken off the assignment is not sent with the feedback', async () => {
+    const { lc, hid, rev } = await graded(1);
+    await enable(lc, hid);
+    await respond(lc, hid, 0, { point: 'Thesis is clear', note: NOTE });
+    const patched = await call('PATCH', `/assignments/${hid}`, { body: { rev, max_score: null }, headers: lc.staffHeaders });
+    expect(patched.status).toBe(200);
+    const body = await (await open(lc, hid, 0)).json<{ revealed: boolean; score?: number | null }>();
+    expect(body.revealed).toBe(true);
+    expect(body.score ?? null).toBeNull();
+  });
+
+  it('someone who never handed in can still hand in when the work is re-opened', async () => {
+    const { lc, hid, rev } = await graded(2, 1);
+    expect((await enable(lc, hid)).status).toBe(200);
+    await call('PATCH', `/assignments/${hid}`, { body: { rev, due_at: clock() + DAY }, headers: lc.staffHeaders });
+    expect((await submit(lc, hid, 1)).res.status).toBe(200);
+    expect(await errCode((await submit(lc, hid, 0)).res)).toBe('hw.errRevealLocked');
   });
 
   it('one revised file, within the deadline; the original is kept; the teacher accepts or rejects', async () => {

@@ -2081,7 +2081,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwFfTurnOff => '關閉回饋先行';
 
   @override
-  String get hwFfTurnOffConfirm => '關閉後回到一般的公布成績方式，學生已寫的回應會保留。確定關閉嗎？';
+  String get hwFfTurnOffConfirm => '關閉後回到一般的公布成績方式：還沒回應的學生會看不到分數，已回應的學生照樣看得到，回應會保留。確定關閉嗎？';
 
   @override
   String get hwFfStateNotOpened => '還沒看評語';

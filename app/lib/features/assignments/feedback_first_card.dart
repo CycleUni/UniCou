@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -22,7 +23,7 @@ class FeedbackFirstCard extends ConsumerStatefulWidget {
   final String courseId;
   final Assignment assignment;
 
-  /// The response note, in characters (the server counts the same way).
+  /// The response note, in Unicode code points, as the server counts it.
   static const noteMin = 20;
   static const noteMax = 200;
 
@@ -44,6 +45,8 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
   bool _busy = false;
   Object? _error;
 
+  static const _stale = {'hw.errRevealClosed', 'hw.errRevealResponded', 'hw.errRevealOff'};
+
   @override
   void dispose() {
     _upload.dispose();
@@ -62,6 +65,24 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
       setState(() => _view = v);
       // The list's grade follows once the score may be seen.
       if (v.revealed) ref.invalidate(assignmentsProvider(widget.courseId));
+    } on AppError catch (e) {
+      if (!mounted) return;
+      if (_stale.contains(e.code)) {
+        // What the card shows is out of date (the deadline passed, an answer was sent from elsewhere, or the teacher
+        // switched it off): refresh rather than leave a form that can only be refused again.
+        ref.invalidate(assignmentsProvider(widget.courseId));
+        if (e.code != 'hw.errRevealOff') {
+          try {
+            final v = await ref.read(assignmentsRepositoryProvider).openFeedback(widget.assignment.id);
+            if (mounted) setState(() => _view = v);
+            return;
+          } on Object catch (e2) {
+            if (mounted) setState(() => _error = e2);
+            return;
+          }
+        }
+      }
+      setState(() => _error = e);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -79,7 +100,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
 
   bool get _ready {
     if (_point == null || _busy || _upload.busy) return false;
-    final n = _note.text.trim().characters.length;
+    final n = _note.text.trim().runes.length;
     if (n > FeedbackFirstCard.noteMax) return false;
     return _revisionId != null || n >= FeedbackFirstCard.noteMin;
   }

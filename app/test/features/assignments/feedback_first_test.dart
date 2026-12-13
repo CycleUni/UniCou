@@ -150,7 +150,7 @@ void main() {
       final api = await studentApi(
         {
           'PUT /assignments/h1/my-feedback/open': (o) async => json(_view()),
-          'PUT /assignments/h1/my-feedback/response': (o) async => FakeResponse.error(403, 'hw.errRevealClosed'),
+          'PUT /assignments/h1/my-feedback/response': (o) async => FakeResponse.error(422, 'common.errValidation'),
         },
         list: [_gated(opened: true)],
       );
@@ -164,9 +164,36 @@ void main() {
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
-      expect(find.text('回應期限已過，分數已自動顯示，重新整理即可看到'), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-ff-score')), findsNothing);
+      expect(find.byKey(const ValueKey('hw-ff-submit')), findsOneWidget); // still there to try again
+      expect(api.calls('PUT', '/assignments/h1/my-feedback/open'), hasLength(1));
     });
+
+    for (final code in ['hw.errRevealClosed', 'hw.errRevealResponded']) {
+      testWidgets('after $code the card catches up instead of getting stuck', (tester) async {
+        var opens = 0;
+        final api = await studentApi(
+          {
+            'PUT /assignments/h1/my-feedback/open': (o) async => json(_view(revealed: ++opens > 1)),
+            'PUT /assignments/h1/my-feedback/response': (o) async => FakeResponse.error(409, code),
+          },
+          list: [_gated(opened: true)],
+        );
+        await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+        await tester.tap(find.byKey(const ValueKey('hw-ff-open')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hw-ff-point-0')));
+        await tester.enterText(find.byKey(const ValueKey('hw-ff-note')), _note);
+        await tester.pump();
+        final submit = find.byKey(const ValueKey('hw-ff-submit'));
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(api.calls('PUT', '/assignments/h1/my-feedback/open'), hasLength(2));
+        expect(find.byKey(const ValueKey('hw-ff-submit')), findsNothing);
+        expect(find.text('8 / 10 分'), findsOneWidget);
+      });
+    }
 
     testWidgets('once answered, the ordinary grade shows', (tester) async {
       final api = await studentApi(

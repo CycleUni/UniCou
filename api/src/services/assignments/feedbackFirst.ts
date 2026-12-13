@@ -137,7 +137,7 @@ export async function revealOverview(env: Env, id: string) {
 }
 
 /**
- * Switch on, or change the deadline. Switching on needs a scored assignment that no longer takes submissions, whose
+ * Switch on, or change the deadline while it is still running. Switching on needs a scored assignment that no longer takes submissions, whose
  * scores are not released and whose every submission has a score and written feedback.
  */
 export async function setReveal(
@@ -151,6 +151,8 @@ export async function setReveal(
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const existing = (await gatesOf(db, [id])).get(id);
+  // Past the deadline every score has been shown: moving it would hide them again.
+  if (existing !== undefined && t >= existing.until) throw new AppError('hw.errRevealClosed');
   if (existing === undefined) {
     if (a.max_score === null) throw new AppError('hw.errNoMaxScore');
     if (a.released) throw new AppError('hw.errRevealReleased');
@@ -185,7 +187,10 @@ export async function setReveal(
 export async function removeReveal(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
   const a = await assignmentOf(env, id);
   const db = createDb(env.UNICOU_DB);
-  if (!(await gatesOf(db, [id])).has(id)) return;
+  const gate = (await gatesOf(db, [id])).get(id);
+  if (gate === undefined) return;
+  // Past the deadline every score has been shown; switching off would hide them again (release them instead).
+  if (now() >= gate.until) throw new AppError('hw.errRevealClosed');
   await db.batch([
     db.delete(assignmentReveals).where(eq(assignmentReveals.assignmentId, id)),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'assignment.reveal_off', targetType: 'assignment', targetId: id, ...meta }),
@@ -309,7 +314,7 @@ async function view(env: Env, id: string, userId: string) {
     max_score: a.max_score,
     revealed,
     // Absent, not null, until it may be seen.
-    ...(revealed ? { score: sub.score } : {}),
+    ...(revealed ? { score: a.max_score === null ? null : sub.score } : {}),
     response:
       reply?.responded_at == null
         ? null

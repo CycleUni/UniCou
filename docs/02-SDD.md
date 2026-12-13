@@ -4643,11 +4643,11 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 #### 22.61.1 規則
 
-- **開啟條件**（`setReveal`）：作業有滿分；成績還沒公布（否則 `hw.errRevealReleased`）；已不收件（截止或關閉，否則 `hw.errRevealStillOpen`）；每份繳交都有分數**和**文字評語，且至少一份（否則 `hw.errRevealUngraded`，`extra.count`）。期限 `until` 要晚於現在、最多 60 天（`hw.validation.revealUntil`）。開啟後可以再改期限與是否收修訂版。
-- **誰看得到分數**：所有學生端讀作業分數的地方都經過 `services/assignments/reveal.ts` 的 `scoreVisible(released, gate, reply, at)`：已公布 → 看得到；沒開啟 → 看不到（同 §22.26）；開啟中 → 本人已回應，或已過期限，才看得到。不需要排程，讀取時判斷。用到的地方：作業列表（`my_submission.grade`）、`my-feedback/*`、個人資料下載（§22.50.1）。平時成績（`countsInGrade`）不變，仍只在公布後計入；教師端總表、匯出照舊。
-- **學生流程**：作業列表多 `feedback_first: {until, allow_revision}`，學生的 `my_submission` 多 `feedback_first: {graded, opened, responded}`。按「查看評語」→ `PUT …/my-feedback/open`（第一次記錄開啟時間，作為開啟率）→ 看到評語與逐行拆開的要點（`points`，評語的每一非空行）。選一點，寫 20～200 字（以字元計）說明；老師允許時可改成上傳一個修訂版（說明可不填）→ `PUT …/my-feedback/response`，回應立刻帶分數。每人每份作業一次；同樣內容重送回原結果，不同內容 409 `hw.errRevealResponded`；過期 `hw.errRevealClosed`。修訂檔要是本人、本課、`assignment_submission` 用途、已上傳完成，且不是原繳交檔（否則 `hw.errFileInvalid`）。
-- **原作業不被取代**：開啟中 `PUT my-submission` 回 409 `hw.errRevealLocked`；回應時記下原繳交檔 id，修訂檔另存。
-- **教師流程**：`GET …/feedback-first` 名單只列已評分或已開啟的學生，狀態 `not_opened`／`opened`／`responded`，加總 `counts`（含待確認數）。提醒（`POST …/remind`）推給已評分、還沒回應的學生，事件 `feedback`、依 `score_change` 偏好，每份作業六小時一次（`hw.errRevealRemindedRecently`），過期或已公布時 `hw.errRevealClosed`。採納／不採納（`PUT …/replies/{uid}`）只記錄決定與誰、何時，不改分數；要改分照一般評分（§22.26）。關閉（`DELETE`）回到一般公布方式，學生的回應保留。教師隨時可以照常「公布成績」，公布後所有人都看得到。
+- **開啟條件**（`setReveal`）：作業有滿分；成績還沒公布（否則 `hw.errRevealReleased`）；已不收件（截止或關閉，否則 `hw.errRevealStillOpen`）；每份繳交都有分數**和**文字評語，且至少一份（否則 `hw.errRevealUngraded`，`extra.count`）。期限 `until` 要晚於現在、最多 60 天（`hw.validation.revealUntil`）。開啟後、期限到之前可以再改期限與是否收修訂版；期限過了就不能再改或關閉（`hw.errRevealClosed`），因為這時分數已經顯示給所有人，改了會再藏起來；要結束請直接公布成績。
+- **誰看得到分數**：所有學生端讀作業分數的地方都經過 `services/assignments/reveal.ts` 的 `scoreVisible(released, gate, reply, at)`：已公布 → 看得到；沒開啟 → 看不到（同 §22.26）；開啟中 → 本人已回應，或已過期限，才看得到。本人回應過的，之後就算教師關閉也照樣看得到（看過的分數不會收回）。不需要排程，讀取時判斷。用到的地方：作業列表（`my_submission.grade`）、`my-feedback/*`、個人資料下載（§22.50.1）。平時成績（`countsInGrade`）不變，仍只在公布後計入；教師端總表、匯出照舊。
+- **學生流程**：作業列表多 `feedback_first: {until, allow_revision}`，學生的 `my_submission` 多 `feedback_first: {graded, opened, responded}`。按「查看評語」→ `PUT …/my-feedback/open`（第一次記錄開啟時間，作為開啟率）→ 看到評語與逐行拆開的要點（`points`，評語的每一非空行）。選一點，寫 20～200 字（以 Unicode 字元計，App 與伺服器同樣數法）說明；老師允許時可改成上傳一個修訂版（說明可不填）→ `PUT …/my-feedback/response`，回應立刻帶分數。每人每份作業一次；同樣內容重送回原結果，不同內容 409 `hw.errRevealResponded`；過期 `hw.errRevealClosed`。修訂檔要是本人、本課、`assignment_submission` 用途、已上傳完成，且不是原繳交檔（否則 `hw.errFileInvalid`）。
+- **原作業不被取代**：開啟中已繳過的學生 `PUT my-submission` 回 409 `hw.errRevealLocked`（作業重新開放也一樣；從沒繳過的學生仍可補繳）；回應時記下原繳交檔 id，修訂檔另存。卡片遇到 `hw.errRevealClosed`／`hw.errRevealResponded`／`hw.errRevealOff` 會重新讀取，不會停在只能再被拒的表單。
+- **教師流程**：`GET …/feedback-first` 名單只列已評分或已開啟的學生，狀態 `not_opened`／`opened`／`responded`，加總 `counts`（含待確認數）。提醒（`POST …/remind`）推給已評分、還沒回應的學生，事件 `feedback`、依 `score_change` 偏好，每份作業六小時一次（`hw.errRevealRemindedRecently`），過期或已公布時 `hw.errRevealClosed`。採納／不採納（`PUT …/replies/{uid}`）只記錄決定與誰、何時，不改分數；要改分照一般評分（§22.26）。關閉（`DELETE`，期限前）回到一般公布方式：還沒回應的學生看不到分數，已回應的照樣看得到，回應保留。教師隨時可以照常「公布成績」，公布後所有人都看得到。
 
 #### 22.61.2 資料
 
@@ -4672,6 +4672,6 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **和 06 P1-26 的差異**：沒有「系統標示差異段落」（繳交是檔案，不做文件比對），教師看修訂檔自行比較；「量規逐項評語與扣分點」以文字評語逐行代替（目前作業沒有量規）；回補分不做（列 P2-26）。
 
-**上線**：先套 migration 0140（兩張新表，只新增），再部署 Worker，最後 App。
+**上線**：先套 migration 0140（兩張新表，只新增），再部署 Worker，最後 App。舊版 App 不認得 `feedback_first`：學生端只會看到「尚未公布成績」（分數本來就不會送出，不會外洩），要更新 App 才能回應；教師端看不到回饋先行入口，但照常可以公布成績。
 
 **測試**：`api/test/routes/feedbackFirst.test.ts`（開啟條件、揭曉、一次回應、修訂檔、鎖重繳、提醒、採納、資料下載）、授權矩陣；App `test/features/assignments/feedback_first_test.dart`。**沒有做**：試點量測（開啟率、閉環完成率、教師結案時間）。

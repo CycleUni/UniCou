@@ -4001,7 +4001,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwFfTurnOffConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'關閉後回到一般的公布成績方式，學生已寫的回應會保留。確定關閉嗎？'**
+  /// **'關閉後回到一般的公布成績方式：還沒回應的學生會看不到分數，已回應的學生照樣看得到，回應會保留。確定關閉嗎？'**
   String get hwFfTurnOffConfirm;
 
   /// No description provided for @hwFfStateNotOpened.

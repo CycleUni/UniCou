@@ -452,8 +452,6 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
   if (effectiveStatus(a, t) === 'closed') throw new AppError('hw.errPastDue'); // D-15: no late uploads
   const db = createDb(env.UNICOU_DB);
-  // §22.61: while students are responding to the feedback, the graded work cannot be swapped out (re-opened or not).
-  if ((await gatesOf(db, [id])).has(id)) throw new AppError('hw.errRevealLocked');
   const [file] = await db
     .select({ owner_id: files.ownerId, course_id: files.courseId, purpose: files.purpose, status: files.status })
     .from(files)
@@ -474,6 +472,9 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
     .from(s)
     .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
     .limit(1);
+  // §22.61: while students are responding to the feedback, graded work cannot be swapped out (re-opened or not);
+  // someone who never handed in may still hand in.
+  if (prev && (await gatesOf(db, [id])).has(id)) throw new AppError('hw.errRevealLocked');
   if (prev?.file_id === fileId) return { file_id: fileId, version: prev.version, replaced: false };
   await db.batch([
     db
@@ -488,7 +489,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
           db
             .update(files)
             .set({ status: 'orphaned' })
-            .where(and(eq(files.id, prev.file_id), eq(files.status, 'committed'), notKeptByReply(db, prev.file_id))),
+            .where(and(eq(files.id, prev.file_id), eq(files.status, 'committed'), notKeptByReply(db, userId, prev.file_id))),
         ]
       : []),
     auditInsert(db, {

@@ -663,7 +663,7 @@
   "hwFfReminded": "Reminded {n} students",
   "hwFfRemindNone": "Everyone has responded",
   "hwFfTurnOff": "Turn off feedback first",
-  "hwFfTurnOffConfirm": "Scores go back to the ordinary release switch; responses already written are kept. Turn it off?",
+  "hwFfTurnOffConfirm": "Scores go back to the ordinary release switch: students who have not responded will not see theirs, those who have still will, and their responses are kept. Turn it off?",
   "hwFfStateNotOpened": "Not opened",
   "hwFfStateOpened": "Opened, no response yet",
   "hwFfStateResponded": "Responded",

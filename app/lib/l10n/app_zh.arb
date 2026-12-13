@@ -926,7 +926,7 @@
   "@hwFfReminded": {"placeholders": {"n": {"type": "int"}}},
   "hwFfRemindNone": "大家都回應了，不需要提醒",
   "hwFfTurnOff": "關閉回饋先行",
-  "hwFfTurnOffConfirm": "關閉後回到一般的公布成績方式，學生已寫的回應會保留。確定關閉嗎？",
+  "hwFfTurnOffConfirm": "關閉後回到一般的公布成績方式：還沒回應的學生會看不到分數，已回應的學生照樣看得到，回應會保留。確定關閉嗎？",
   "hwFfStateNotOpened": "還沒看評語",
   "hwFfStateOpened": "看過評語，還沒回應",
   "hwFfStateResponded": "已回應",

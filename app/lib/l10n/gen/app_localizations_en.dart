@@ -2123,7 +2123,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwFfTurnOff => 'Turn off feedback first';
 
   @override
-  String get hwFfTurnOffConfirm => 'Scores go back to the ordinary release switch; responses already written are kept. Turn it off?';
+  String get hwFfTurnOffConfirm =>
+      'Scores go back to the ordinary release switch: students who have not responded will not see theirs, those who have still will, and their responses are kept. Turn it off?';
 
   @override
   String get hwFfStateNotOpened => 'Not opened';
