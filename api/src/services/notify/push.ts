@@ -71,7 +71,20 @@ export const deliverMessage = z.object({
 });
 export type DeliverMessage = z.infer<typeof deliverMessage>;
 
-export const pushMessage = z.discriminatedUnion('kind', [fanoutMessage, deliverMessage]);
+/**
+ * `live_end` (one per close of a question run): end the lock-screen "question open" on every device showing it
+ * (services/notify/liveActivities.ts). Not deduped: ending twice is harmless, and the rows go after the first.
+ */
+export const liveEndMessage = z.object({
+  v: z.literal(1),
+  kind: z.literal('live_end'),
+  course_id: z.string().min(1),
+  activity_id: z.string().min(1),
+  run: z.number().int().min(1),
+});
+export type LiveEndMessage = z.infer<typeof liveEndMessage>;
+
+export const pushMessage = z.discriminatedUnion('kind', [fanoutMessage, deliverMessage, liveEndMessage]);
 
 export function eventKey(m: Pick<FanoutMessage, 'event' | 'ref_id' | 'run'>): string {
   return `push:${m.event}:${m.ref_id}${m.run !== undefined ? `:${m.run}` : ''}`;

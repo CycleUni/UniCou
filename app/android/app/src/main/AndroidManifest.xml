@@ -6,6 +6,8 @@
     <!-- Class reminders (C-FBK-02): scheduled local notifications survive a reboot. Inexact alarms only, so no
          SCHEDULE_EXACT_ALARM. POST_NOTIFICATIONS comes from the firebase_messaging / flutter_local_notifications manifests. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lock-screen "question open" pilot: lets Android 16+ promote the countdown notification to a Live Update. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <application
         android:label="UniCou"
         android:name="${applicationName}"
@@ -57,6 +59,16 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+        <!-- Lock-screen "question open" pilot: ends the countdown notification on the server's end push, also while
+             the app isn't running. FCM hands each message to every c2dm receiver of the package. -->
+        <receiver
+            android:name=".QuestionLiveEndReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
             </intent-filter>
         </receiver>
         <!-- Don't delete the meta-data below.

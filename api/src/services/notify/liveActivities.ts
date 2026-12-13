@@ -1,0 +1,132 @@
+/**
+ * Lock-screen "question open" pilot: an iOS Live Activity / Android Live Update for an open question.
+ *
+ * The App starts it on the device itself, when a student sees an open question they have not answered, and tells the
+ * server which device shows it (PUT /activities/{aid}/live-activity/{device_token}; on iOS with the Live Activity's own
+ * ActivityKit push token). When the question closes — by the teacher, the timer or the end of class — CourseLive enqueues
+ * one `live_end` message; the push consumer ends it on every such device through FCM (iOS: `apns.live_activity_token`
+ * with `event: end`; Android: a data-only `activity_end` message the App's messaging service turns into a cancel) and
+ * drops the rows. Answering ends it on the device, which removes its row. Rows are for ids only: never answers.
+ */
+import { and, eq, lt, sql } from 'drizzle-orm';
+import { createDb, deviceTokens, liveActivityDevices } from '../../db';
+import type { Env } from '../../env';
+import { AppError } from '../../lib/errors';
+import { log } from '../../lib/log';
+import { now } from '../../lib/time';
+import { loadActivity } from '../activities/activities';
+import type { LiveEndMessage } from './push';
+
+/** A row left behind (a lost `live_end`) is dropped after this; iOS ends a Live Activity after 8 hours anyway. */
+export const LIVE_ACTIVITY_ROW_TTL = 12 * 3_600_000;
+
+/** Best-effort: a failed enqueue never fails the close (the device ends it itself after `stale-date`). */
+export async function enqueueLiveEnd(env: Env, m: Omit<LiveEndMessage, 'v' | 'kind'>): Promise<void> {
+  if (!env.FCM_SERVICE_ACCOUNT) return;
+  try {
+    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'live_end', ...m } satisfies LiveEndMessage, { contentType: 'json' });
+  } catch (e) {
+    log('warn', { msg: 'push.live_end_enqueue_failed', activity_id: m.activity_id, err: String(e) });
+  }
+}
+
+/** The device shows this run of the question. Only the user's own device, only while the question is open. */
+export async function registerLiveActivity(
+  env: Env,
+  userId: string,
+  activityId: string,
+  deviceToken: string,
+  input: { run_no: number; apns_token?: string | undefined },
+): Promise<{ activity_id: string; run_no: number }> {
+  const a = await loadActivity(env, activityId);
+  // Only while answering is open: once closing has begun the end message is already on its way.
+  if (a.row.status !== 'open' || a.row.run_no !== input.run_no) throw new AppError('live.errClosed');
+  const db = createDb(env.UNICOU_DB);
+  const [device] = await db
+    .select({ platform: deviceTokens.platform })
+    .from(deviceTokens)
+    .where(and(eq(deviceTokens.token, deviceToken), eq(deviceTokens.userId, userId)))
+    .limit(1);
+  if (!device) throw new AppError('common.errNotFound');
+  const t = now();
+  const apnsToken = device.platform === 'ios' ? (input.apns_token ?? null) : null;
+  await db.batch([
+    db
+      .insert(liveActivityDevices)
+      .values({ deviceToken, activityId, runNo: input.run_no, userId, apnsToken, createdAt: t })
+      .onConflictDoUpdate({
+        target: [liveActivityDevices.deviceToken, liveActivityDevices.activityId],
+        // A repeat without a token (the App restarted and asks iOS for it again) keeps the token of the same run;
+        // a new run is a new Live Activity, so an older run's token goes.
+        set: {
+          runNo: input.run_no,
+          userId,
+          apnsToken: sql`CASE WHEN excluded.run_no = ${liveActivityDevices.runNo} THEN coalesce(excluded.apns_token, ${liveActivityDevices.apnsToken}) ELSE excluded.apns_token END`,
+          createdAt: t,
+        },
+      }),
+    db.delete(liveActivityDevices).where(lt(liveActivityDevices.createdAt, t - LIVE_ACTIVITY_ROW_TTL)),
+  ]);
+  return { activity_id: activityId, run_no: input.run_no };
+}
+
+/** Idempotent: the device no longer shows it (answered, or dismissed by the student). */
+export async function unregisterLiveActivity(env: Env, userId: string, activityId: string, deviceToken: string): Promise<void> {
+  await createDb(env.UNICOU_DB)
+    .delete(liveActivityDevices)
+    .where(
+      and(
+        eq(liveActivityDevices.deviceToken, deviceToken),
+        eq(liveActivityDevices.activityId, activityId),
+        eq(liveActivityDevices.userId, userId),
+      ),
+    );
+}
+
+export interface LiveEndTarget {
+  deviceToken: string;
+  platform: 'ios' | 'android';
+  apnsToken: string | null;
+}
+
+/** Devices that show this run of the question. */
+export async function liveEndTargets(env: Env, m: LiveEndMessage): Promise<LiveEndTarget[]> {
+  return createDb(env.UNICOU_DB)
+    .select({ deviceToken: liveActivityDevices.deviceToken, platform: deviceTokens.platform, apnsToken: liveActivityDevices.apnsToken })
+    .from(liveActivityDevices)
+    .innerJoin(deviceTokens, eq(deviceTokens.token, liveActivityDevices.deviceToken))
+    .where(and(eq(liveActivityDevices.activityId, m.activity_id), eq(liveActivityDevices.runNo, m.run)));
+}
+
+export async function dropLiveActivityRow(env: Env, deviceToken: string, activityId: string): Promise<void> {
+  await createDb(env.UNICOU_DB)
+    .delete(liveActivityDevices)
+    .where(and(eq(liveActivityDevices.deviceToken, deviceToken), eq(liveActivityDevices.activityId, activityId)));
+}
+
+/**
+ * The FCM v1 message that ends it on one device. iOS: sent to the Live Activity's push token, `content-state` empty
+ * (the App's attributes keep their data in the App Group, see app/ios/QuestionLiveActivity), dismissed at once.
+ * Android: data only, high priority, so the App's messaging service runs even in the background and cancels it.
+ */
+export function liveEndFcmMessage(target: LiveEndTarget, activityId: string, nowMs: number) {
+  const seconds = Math.floor(nowMs / 1000);
+  if (target.platform === 'ios' && target.apnsToken !== null)
+    return {
+      message: {
+        token: target.deviceToken,
+        apns: {
+          live_activity_token: target.apnsToken,
+          headers: { 'apns-priority': '10', 'apns-push-type': 'liveactivity' },
+          payload: { aps: { timestamp: seconds, event: 'end', 'content-state': {}, 'dismissal-date': seconds } },
+        },
+      },
+    };
+  return {
+    message: {
+      token: target.deviceToken,
+      data: { v: '1', type: 'activity_end', activity_id: activityId },
+      android: { priority: 'HIGH' },
+    },
+  };
+}

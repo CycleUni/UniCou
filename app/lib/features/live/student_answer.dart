@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/lock_screen/lock_screen_questions.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -31,6 +32,7 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
+import '../courses/courses_repository.dart' show courseProvider;
 import '../exam/exam_answer_view.dart';
 import '../exam/exam_draft_store.dart';
 import '../exam/exam_list.dart';
@@ -68,6 +70,19 @@ class StudentLivePage extends ConsumerStatefulWidget {
 
 class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   String? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pilot: an open question the student has not answered also shows on the lock screen, so leaving the app (or
+    // locking the phone) does not lose it; it goes when they answer or it closes.
+    if (lockScreenQuestionEnabled) {
+      ref.listenManual<LiveState>(liveProvider(widget.courseId), (_, next) {
+        final title = ref.read(courseProvider(widget.courseId)).value?.title ?? '';
+        unawaited(ref.read(lockScreenQuestionsProvider).sync(widget.courseId, next, courseTitle: title));
+      }, fireImmediately: true);
+    }
+  }
 
   /// Peer reviews seen live (M5-F05), so the view stays a peer view after the DO lets go.
   final Set<String> _peer = {};

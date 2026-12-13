@@ -89,6 +89,7 @@ import { ensureExamColumns } from './units/examStore';
 import { studentTitle } from '../../services/activities/titles';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
+import { enqueueLiveEnd } from '../../services/notify/liveActivities';
 
 /** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
 const ALARM_FAILURES = 'alarm_failures';
@@ -903,6 +904,11 @@ export class CourseLive extends DurableObject<Env> {
       this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], makeup === null ? { close_reason: reason } : {}, t);
     });
+    // Lock-screen "question open" (iOS Live Activity / Android Live Update): end it on the devices showing it.
+    if (u.kind === 'activity') {
+      const courseId = this.courseId();
+      if (courseId !== '') this.ctx.waitUntil(enqueueLiveEnd(this.env, { course_id: courseId, activity_id: u.unit_id, run: u.run_no }));
+    }
     const ev = adapterOf(u).events;
     this.pushTo(
       `${ev}.closed`,
