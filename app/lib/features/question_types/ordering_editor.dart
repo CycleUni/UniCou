@@ -110,7 +110,7 @@ class OrderingEditor extends StatelessWidget {
                       tooltip: l10n.orderingRemoveStep(i + 1),
                       onPressed: enabled && steps.length > orderingMinSteps
                           ? () {
-                              steps.removeAt(i);
+                              steps.removeAt(i).text.dispose();
                               onChanged();
                             }
                           : null,

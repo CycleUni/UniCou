@@ -4,10 +4,12 @@ import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
 import 'package:unicou_app/features/outbox/pending_send.dart';
 import 'package:unicou_app/features/question_types/ordering.dart';
+import 'package:unicou_app/features/question_types/ordering_results.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 const _cards = [
   {'id': 'c', 'text': '加鹽'},
@@ -134,7 +136,9 @@ void main() {
     await _student(tester, sent);
     expect(_shownTexts(tester), ['加鹽', '燒水', '起鍋', '下麵']);
     expect(find.byKey(const ValueKey('order-key')), findsNothing);
-    // Nothing moved yet: nothing to send.
+    // Nothing moved yet, a doubt marked or not: nothing to send (SDD §22.59.2).
+    await _tap(tester, 'submit-answer');
+    await _tap(tester, 'order-unsure-0');
     await _tap(tester, 'submit-answer');
     expect(sent, isEmpty);
 
@@ -192,7 +196,18 @@ void main() {
         return json({'activity_id': 'q1', 'run_no': 2, 'phase': 'open', 'revealed': false, 'allow_revise': false});
       },
     });
+    // Without ORDERING_ENABLED the server would refuse the new run: no button for it.
     await bootApp(tester, api, location: '/courses/c1/live/q1', size: const Size(390, 2400));
+    expect(find.byKey(const ValueKey('order-chart-reversed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-rerun-order')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/live/q1',
+      size: const Size(390, 2400),
+      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', orderingEnabled: true),
+    );
     for (final chart in ['reversed', 'steps', 'distance']) {
       expect(find.byKey(ValueKey('order-chart-$chart')), findsOneWidget);
     }
@@ -205,6 +220,50 @@ void main() {
     expect(find.byKey(const ValueKey('order-after-close')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a read without a diagnosis is not repeated on every rebuild, only when the phase changes', (tester) async {
+    for (final failing in [false, true]) {
+      final api = await signedInApi({
+        'GET /activities/q1/stats': (o) async => failing
+            ? FakeResponse.error(500, 'common.errInternal')
+            : json({'source': 'live', 'phase': 'closing', 'stats': _stats(diagnosed: false)}),
+      });
+      final state = ValueNotifier((closed: true, tick: 0));
+      addTearDown(state.dispose);
+      final item = ActivityItem.fromJson(_item(withKey: true));
+      await pumpApp(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: state,
+          builder: (context, s, _) => OrderingResults(
+            activityId: 'q1',
+            item: item,
+            stats: const ItemStats(itemId: 'i1', type: 'ordering', answeredCount: 4),
+            closed: s.closed,
+            countKey: const ValueKey('count'),
+          ),
+        ),
+        overrides: api.overrides(),
+      );
+      expect(api.calls('GET', '/activities/q1/stats'), hasLength(1));
+      // The console rebuilds on every live message: no new read.
+      for (var i = 1; i <= 3; i++) {
+        state.value = (closed: true, tick: i);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(api.calls('GET', '/activities/q1/stats'), hasLength(1));
+      // Opened again and stopped: a new run, read once more.
+      state.value = (closed: false, tick: 4);
+      await tester.pumpAndSettle();
+      state.value = (closed: true, tick: 5);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      expect(api.calls('GET', '/activities/q1/stats'), hasLength(2));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('the projector keeps the order to itself until the reveal', (tester) async {
@@ -256,6 +315,11 @@ void main() {
     }
     await _tap(tester, 'order-swap-1');
     await _tap(tester, 'order-swap-2');
+    // A step added and removed again (its text field let go with it) leaves the four.
+    await _tap(tester, 'order-step-add');
+    await tester.enterText(find.byKey(const ValueKey('order-step-4')), '多的');
+    await _tap(tester, 'order-step-remove-4');
+    expect(find.byKey(const ValueKey('order-step-4')), findsNothing);
     await _tap(tester, 'act-save');
     final item = (sent!['items'] as List).single as Map;
     expect(item['type'], 'ordering');

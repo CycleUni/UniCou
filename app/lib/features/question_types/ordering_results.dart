@@ -36,7 +36,11 @@ class OrderingResults extends ConsumerStatefulWidget {
 class _OrderingResultsState extends ConsumerState<OrderingResults> {
   /// The live channel's last counts carry no diagnosis: it is read once answering has stopped.
   OrderingDiagnosis? _read;
-  bool _reading = false;
+
+  /// Bumped when the activity, item or phase changes. A read goes out once per value, so a failed one, or one without a
+  /// diagnosis, is not repeated on every rebuild of the console; only the latest read's answer is kept.
+  int _phase = 0;
+  int? _readPhase;
 
   bool get _wanted => widget.closed && (!widget.projector || widget.revealed);
 
@@ -49,21 +53,21 @@ class _OrderingResultsState extends ConsumerState<OrderingResults> {
   @override
   void didUpdateWidget(OrderingResults old) {
     super.didUpdateWidget(old);
+    final other = old.activityId != widget.activityId || old.item.id != widget.item.id;
     // Open again (a new run, or the same one reopened): the old diagnosis is not this one.
-    if (!widget.closed || old.activityId != widget.activityId || old.item.id != widget.item.id) _read = null;
-    if (!old.closed || !widget.projector || old.revealed != widget.revealed) _maybeRead();
+    if (!widget.closed || other) _read = null;
+    if (other || old.closed != widget.closed || old.revealed != widget.revealed) _phase++;
+    _maybeRead();
   }
 
   Future<void> _maybeRead() async {
-    if (!_wanted || _reading || _read != null || widget.stats?.ordering != null) return;
-    _reading = true;
+    if (!_wanted || _readPhase == _phase || _read != null || widget.stats?.ordering != null) return;
+    final phase = _readPhase = _phase;
     try {
       final s = await ref.read(activitiesRepositoryProvider).stats(widget.activityId);
-      if (mounted && widget.closed) setState(() => _read = s?.item(widget.item.id)?.ordering);
+      if (mounted && phase == _phase) setState(() => _read = s?.item(widget.item.id)?.ordering);
     } on Object {
-      // The count stays on screen; the next change of the activity tries again.
-    } finally {
-      _reading = false;
+      // The count stays on screen; the next change of phase, activity or item tries again.
     }
   }
 

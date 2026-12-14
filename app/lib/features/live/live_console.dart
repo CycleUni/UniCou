@@ -585,7 +585,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
-        if (phase == 'closed' && !a.isExam && a.items.any((i) => i.isOrdering))
+        if (phase == 'closed' && !a.isExam && ref.watch(appConfigProvider).orderingEnabled && a.items.any((i) => i.isOrdering))
           UButton.secondary(
             key: const ValueKey('live-rerun-order'),
             onPressed: _busy ? null : _rerun,

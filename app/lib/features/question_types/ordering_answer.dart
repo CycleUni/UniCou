@@ -18,7 +18,9 @@ class OrderingAnswer extends StatelessWidget {
   final List<String>? order;
   final String? unsure;
   final OrderingSpec? correct;
-  final void Function(List<String> order, String? unsure)? onChanged;
+
+  /// Called with [order] unchanged (null until a card is moved) when only the doubt changes.
+  final void Function(List<String>? order, String? unsure)? onChanged;
   final String? error;
 
   /// [order] when it names exactly these cards, else the order they came in.
@@ -72,7 +74,7 @@ class OrderingAnswer extends StatelessWidget {
                           label: l10n.orderingUnsure,
                           icon: AppIcons.circleQuestionMark,
                           selected: unsure == id,
-                          onSelected: edit == null ? null : (on) => edit(ids, on ? id : null),
+                          onSelected: edit == null ? null : (on) => edit(order, on ? id : null),
                         ),
                       ),
                   ],
