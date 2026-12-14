@@ -13,6 +13,7 @@ UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定�
 | `sebs://` 啟動連結（一次性、10 分鐘內有效的下載權杖） | 完成 |
 | Windows「Take a Test」：啟動連結、由網頁回報的環境檢查（見 §8，**無法在伺服器端驗證**） | 完成 |
 | 學生豁免（補考、無法安裝 SEB） | 完成 |
+| 免重新登入的一次性代碼換成**考試專用 session**（只能用於該場考試、考完即失效）；`both` 模式改用短碼登入（§4.1–§4.3） | 完成 |
 | 題目的其他讀取途徑（即時頁、題目圖片、公開作答）同樣要求 SEB（§3） | 完成 |
 | 被擋下的嘗試記錄、老師查看 | 完成 |
 | Flutter 介面：老師的設定頁（`app/lib/features/seb/seb_settings_page.dart`）、學生的「用 SEB 開啟」畫面（`seb_gate.dart`）、網頁版從 SEB 的 JavaScript API 送出金鑰（`core/network/seb_headers_web.dart`） | 完成 |
@@ -163,6 +164,7 @@ SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」時，�
 - **考卷頁只放一行**：作答時只顯示「考試防護：標準／完整」與問號按鈕，按下才用對話框列出會記錄的項目（`seb/exam_protection.dart`，狀態由 `SebGate` 經 `ExamProtectionScope` 傳下）。手機等無法使用 SEB／Take a Test 的裝置不提產品名稱，只說要改用哪種電腦。
 - **考試獨立一頁**：學生的考試在 `/courses/{cid}/exam/{aid}`（`ExamPage`），全螢幕、不帶課程側欄，包在 `SebGate` 裡；SEB 的 `startURL` 與 Take a Test 連結也指向這裡。「即時」頁不再嵌入考卷，改列「今天的考試」：今天開啟過的考試各一張卡片（開放中的顯示剩餘時間與「進入考試」，已結束的可「查看」），同時開多份考試或考試中再出小題都不會互相蓋掉；其餘考試在學生的「測驗」課程分頁（`/courses/{cid}/exams`，寬螢幕在左側、手機在頂端分頁列，位於「作業」之後；教職員沒有這個分頁，考試在「題目」建立與開放），「題目」列表不再列考試。只有進入某份考試才是全螢幕頁，返回回到原本的分頁（即時或測驗）。首頁與補考推播直接開到該份考試的頁面；一般「活動已開放」推播仍開「即時」頁，因為可能同時有多份考試，由學生在列表中選擇。改網址後考試共用的 Config Key 會跟著變（自動重算，教師不必動作）。
 - **即時頁的 SEB 活動**：即時資料帶 `seb_locked` 時沒有題目，作答畫面改用 `GET /activities/{aid}` 讀取；不在 SEB 內時顯示「用 SEB 開啟」。
+- **考試專用 session（§4.2、§4.3）**：`GET /me`／登入回應帶 `exam_session` 時，App 只開 `/exam-session`（該份考試，沒有返回鍵、不建立課程與首頁框架），其他網址一律導回這裡；到了 `ends_at` 會重讀一次帳號，已結束時 refresh 失敗，App 改顯示 `/exam-ended`「考試已結束，請離開 SEB」與「離開 SEB」按鈕（開啟 `quitURL`），不顯示一般登入或首頁。在 SEB／Take a Test 內（使用者代理含 `SEB/`，或有 `SafeExamBrowser`／`SecureBrowser` 物件）未登入地打開考試頁時，顯示 `/exam-code` 輸入短碼，也可改用帳號登入。學生的「需要 SEB」畫面在任何裝置（含手機）都有「取得考試登入碼」。
 - **網頁版在 SEB 內**：對 `/activities/*` 與 `/uploads/{fid}/download-url` 的每個請求，先呼叫 `SafeExamBrowser.security.updateKeys`（若有），再把 `configKey`、`browserExamKey` 與目前頁面網址放進 `X-UniCou-Seb-*` 標頭。
 
 ## 8. Windows Take a Test

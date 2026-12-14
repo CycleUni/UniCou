@@ -236,6 +236,18 @@ abstract class AppLocalizations {
   /// **'登入方式不符，請重新整理頁面後再試'**
   String get err_auth_errClientMismatch;
 
+  /// No description provided for @err_auth_errExamSessionScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是考試專用的登入，只能用來作答這份考試'**
+  String get err_auth_errExamSessionScope;
+
+  /// No description provided for @err_auth_errExamSessionEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試已結束，考試專用的登入已失效'**
+  String get err_auth_errExamSessionEnded;
+
   /// No description provided for @err_auth_errDuplicateRefreshCookie.
   ///
   /// In zh, this message translates to:
@@ -12461,8 +12473,14 @@ abstract class AppLocalizations {
   /// No description provided for @sebVerifyBoth.
   ///
   /// In zh, this message translates to:
-  /// **'兩個都要符合'**
+  /// **'兩個都要符合（高風險考試）'**
   String get sebVerifyBoth;
+
+  /// No description provided for @sebVerifyBothHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'供高風險考試使用。設定檔無法替學生登入，學生要在 SEB 裡輸入考試登入碼（用另一台已登入的裝置，或在開啟 SEB 前從考試頁取得）。一般考試建議用 Config Key。'**
+  String get sebVerifyBothHelp;
 
   /// No description provided for @sebConfigKeyLabel.
   ///
@@ -12835,6 +12853,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。'**
   String get sebLaunchFailed;
+
+  /// No description provided for @examSessionEndedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試已結束'**
+  String get examSessionEndedTitle;
+
+  /// No description provided for @examSessionEndedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試的專用登入已經失效，請離開 SEB（Safe Exam Browser）。使用 Take a Test 的話，請依畫面指示結束。'**
+  String get examSessionEndedBody;
+
+  /// No description provided for @examSessionQuit.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開 SEB'**
+  String get examSessionQuit;
+
+  /// No description provided for @examSessionToLogin.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到登入畫面'**
+  String get examSessionToLogin;
+
+  /// No description provided for @examCodeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入考試登入碼'**
+  String get examCodeTitle;
+
+  /// No description provided for @examCodeBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'請在已登入 UniCou 的手機或其他裝置上打開這份考試，按「取得考試登入碼」，再在 5 分鐘內把 8 碼輸入這裡。'**
+  String get examCodeBody;
+
+  /// No description provided for @examCodeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試登入碼'**
+  String get examCodeLabel;
+
+  /// No description provided for @examCodeWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入碼不對或已過期，請重新取得'**
+  String get examCodeWrong;
+
+  /// No description provided for @examCodeSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入考試'**
+  String get examCodeSubmit;
+
+  /// No description provided for @examCodeUseAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'改用帳號登入'**
+  String get examCodeUseAccount;
+
+  /// No description provided for @examShortCodeGet.
+  ///
+  /// In zh, this message translates to:
+  /// **'取得考試登入碼'**
+  String get examShortCodeGet;
+
+  /// No description provided for @examShortCodeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試登入碼'**
+  String get examShortCodeTitle;
+
+  /// No description provided for @examShortCodeHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 SEB 或 Take a Test 的考試畫面輸入這組碼就能登入；{minutes} 分鐘內有效，只能用一次。用它登入後只能作答這份考試。'**
+  String examShortCodeHelp(int minutes);
+
+  /// No description provided for @examShortCodeDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成'**
+  String get examShortCodeDone;
 
   /// No description provided for @tatTitle.
   ///

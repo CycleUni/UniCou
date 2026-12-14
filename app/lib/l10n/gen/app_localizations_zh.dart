@@ -82,6 +82,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errClientMismatch => '登入方式不符，請重新整理頁面後再試';
 
   @override
+  String get err_auth_errExamSessionScope => '這是考試專用的登入，只能用來作答這份考試';
+
+  @override
+  String get err_auth_errExamSessionEnded => '考試已結束，考試專用的登入已失效';
+
+  @override
   String get err_auth_errDuplicateRefreshCookie => '登入狀態異常，請重新登入';
 
   @override
@@ -6750,7 +6756,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebVerifyEither => '任一個符合';
 
   @override
-  String get sebVerifyBoth => '兩個都要符合';
+  String get sebVerifyBoth => '兩個都要符合（高風險考試）';
+
+  @override
+  String get sebVerifyBothHelp => '供高風險考試使用。設定檔無法替學生登入，學生要在 SEB 裡輸入考試登入碼（用另一台已登入的裝置，或在開啟 SEB 前從考試頁取得）。一般考試建議用 Config Key。';
 
   @override
   String get sebConfigKeyLabel => '設定金鑰（依下方設定自動產生）';
@@ -6937,6 +6946,50 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sebLaunchFailed => '無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。';
+
+  @override
+  String get examSessionEndedTitle => '考試已結束';
+
+  @override
+  String get examSessionEndedBody => '這份考試的專用登入已經失效，請離開 SEB（Safe Exam Browser）。使用 Take a Test 的話，請依畫面指示結束。';
+
+  @override
+  String get examSessionQuit => '離開 SEB';
+
+  @override
+  String get examSessionToLogin => '回到登入畫面';
+
+  @override
+  String get examCodeTitle => '輸入考試登入碼';
+
+  @override
+  String get examCodeBody => '請在已登入 UniCou 的手機或其他裝置上打開這份考試，按「取得考試登入碼」，再在 5 分鐘內把 8 碼輸入這裡。';
+
+  @override
+  String get examCodeLabel => '考試登入碼';
+
+  @override
+  String get examCodeWrong => '登入碼不對或已過期，請重新取得';
+
+  @override
+  String get examCodeSubmit => '登入考試';
+
+  @override
+  String get examCodeUseAccount => '改用帳號登入';
+
+  @override
+  String get examShortCodeGet => '取得考試登入碼';
+
+  @override
+  String get examShortCodeTitle => '考試登入碼';
+
+  @override
+  String examShortCodeHelp(int minutes) {
+    return '在 SEB 或 Take a Test 的考試畫面輸入這組碼就能登入；$minutes 分鐘內有效，只能用一次。用它登入後只能作答這份考試。';
+  }
+
+  @override
+  String get examShortCodeDone => '完成';
 
   @override
   String get tatTitle => 'Take a Test 選項';

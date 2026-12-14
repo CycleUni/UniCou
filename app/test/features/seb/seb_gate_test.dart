@@ -22,6 +22,9 @@ class _Repo implements SebRepository {
   Future<void> browserEvent(String aid, String kind) async {}
 
   @override
+  Future<({String code, int expiresIn})> shortCode(String aid) async => (code: 'ABCD-EFGH', expiresIn: 300);
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -78,6 +81,22 @@ void main() {
       expect(find.text('這份考試需要使用 Windows 電腦'), findsOneWidget);
       expect(find.textContaining('請改用 Windows 電腦'), findsOneWidget);
       expect(find.textContaining('Take a Test'), findsNothing); // a device that cannot run it is not told its name
+    });
+
+    testWidgets('any device can get a short code to type in the exam browser (§4.3)', (tester) async {
+      await pumpApp(
+        tester,
+        SebRequiredView(activityId: 'a1', onRecheck: () {}, device: _androidApp),
+        overrides: [
+          sebRepositoryProvider.overrideWithValue(
+            _Repo(const SebStatus(mode: SebMode.required, required: true, exempt: false, satisfied: false)),
+          ),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('seb-short-code-get')));
+      await tester.pumpAndSettle();
+      expect(find.text('ABCD-EFGH'), findsOneWidget);
+      expect(find.textContaining('5 分鐘內有效'), findsOneWidget);
     });
 
     testWidgets('Android App, SEB or Take a Test: told to use a computer, no product names', (tester) async {

@@ -82,6 +82,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errClientMismatch => 'Sign-in method mismatch. Please reload the page and try again.';
 
   @override
+  String get err_auth_errExamSessionScope => 'This sign-in is for the exam only and can only be used to take this exam';
+
+  @override
+  String get err_auth_errExamSessionEnded => 'The exam is over and its sign-in has ended';
+
+  @override
   String get err_auth_errDuplicateRefreshCookie => 'Your sign-in state is invalid. Please sign in again.';
 
   @override
@@ -6902,7 +6908,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebVerifyEither => 'Either matches';
 
   @override
-  String get sebVerifyBoth => 'Both must match';
+  String get sebVerifyBoth => 'Both must match (high-stakes exams)';
+
+  @override
+  String get sebVerifyBothHelp =>
+      'For high-stakes exams. The settings file cannot sign students in, so they type an exam sign-in code in SEB (from another signed-in device, or taken from the exam page before opening SEB). For most exams, use Config Key.';
 
   @override
   String get sebConfigKeyLabel => 'Config Key (generated from the settings below)';
@@ -7093,6 +7103,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebLaunchFailed => 'Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB.';
+
+  @override
+  String get examSessionEndedTitle => 'The exam is over';
+
+  @override
+  String get examSessionEndedBody =>
+      'This exam\'s sign-in has ended. Please quit SEB (Safe Exam Browser). In Take a Test, follow the on-screen steps to leave.';
+
+  @override
+  String get examSessionQuit => 'Quit SEB';
+
+  @override
+  String get examSessionToLogin => 'Back to sign-in';
+
+  @override
+  String get examCodeTitle => 'Enter the exam sign-in code';
+
+  @override
+  String get examCodeBody =>
+      'On your phone or another device where you are signed in to UniCou, open this exam and tap \"Get an exam sign-in code\". Then enter the 8 characters here within 5 minutes.';
+
+  @override
+  String get examCodeLabel => 'Exam sign-in code';
+
+  @override
+  String get examCodeWrong => 'The code is wrong or has expired. Please get a new one.';
+
+  @override
+  String get examCodeSubmit => 'Sign in to the exam';
+
+  @override
+  String get examCodeUseAccount => 'Sign in with my account instead';
+
+  @override
+  String get examShortCodeGet => 'Get an exam sign-in code';
+
+  @override
+  String get examShortCodeTitle => 'Exam sign-in code';
+
+  @override
+  String examShortCodeHelp(int minutes) {
+    return 'Enter this code on the exam screen in SEB or Take a Test to sign in. It works once, for $minutes minutes, and only for this exam.';
+  }
+
+  @override
+  String get examShortCodeDone => 'Done';
 
   @override
   String get tatTitle => 'Take a Test options';

@@ -4636,3 +4636,15 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **畫面**：控制台題目上方一個「收答，看建議」按鈕；卡片是一句建議（大字）、一句理由、三個直排按鈕（建議的那個是主按鈕）、一個略過。投影：作答中只顯示「作答中」與已作答人數，held 時顯示「老師確認中」。學生端 held 時顯示「作答已結束，老師確認中」。
 
 **測試**：`api/test/services/decision.test.ts`（D1 全部邊界與影子計算）、`api/test/routes/decision.test.ts`（流程、驗證與修復、倒數結束、匿名、旗標關閉、300 筆作答出卡 < 1 秒）、授權矩陣；App `test/features/learning/decision_card_test.dart`。**沒有做**：真實部署環境的 300 人壓測與開／關 p95 對照、試點指標（接受率、綁定時間）。
+
+### 22.59 SEB 登入碼加固與考試專用 session（migration 0144）
+
+設定檔或 Take a Test 連結裡的一次性登入碼原本是 15 分鐘、換到一般的 14 天 session（略過密碼與第二道驗證），拿到檔案的人等於拿到這個學生的帳號。完整規格見 `docs/05-seb-api.md` §4.1–§4.3、§7。
+
+- **登入碼**：5 分鐘（`POLICY.SEB_LOGIN_TTL`）、只能用一次（單一條件式 UPDATE）；同一學生同一份考試產生新碼時舊的未用碼作廢。不記錄、不比對 IP。
+- **考試專用 session**：refresh 家族記下活動（`refresh_tokens.exam_activity_id`），access token 帶活動、課程與結束時間。只放行考試頁需要的呼叫（`services/seb/examScope.ts` 的清單：`/me`、登出、該課程的標頭與即時頻道、該考試的題目／作答／交卷／監控／SEB 狀態、上傳與圖片網址），其餘 403 `auth.errExamSessionScope`。學生作答時間結束（含延時、補考、教師提早結束）加 2 分鐘失效，最長 6 小時（`EXAM_SESSION_GRACE`、`EXAM_SESSION_MAX`）；refresh 仍是同一場考試的專用 session，結束後 401 `auth.errExamSessionEnded` 並撤銷家族。
+- **短碼**：`both`／`browser_exam_key` 的設定檔不能帶代碼（BEK 由整份設定算出，每人不同的起始頁會讓教師貼的 BEK 對不上），學校 SSO 又被 SEB 的網址過濾擋住，所以這兩種模式的學生原本在 SEB 裡登不進去。學生在已登入的裝置按「取得考試登入碼」（`POST /activities/{aid}/seb/short-code`，8 碼、5 分鐘、一次），在 SEB 的考試頁輸入（`POST /seb/short-login`），換到同樣的考試專用 session。只存 HMAC（`seb_logins.short_hash`）。
+- **App**：考試專用 session 只顯示 `/exam-session`；結束後顯示「考試已結束，請離開 SEB」；在 SEB／Take a Test 內未登入時顯示短碼輸入畫面。
+- **預設不變**：`config_key` 仍是預設；`both` 在設定頁標為「高風險考試」選項。
+- **待實機確認**：SEB 的使用者代理是否帶 `SEB/`（Windows、macOS、iOS 各版）、`quitURL` 從頁面導向是否確實關閉 SEB、Take a Test 內的短碼輸入。
+
