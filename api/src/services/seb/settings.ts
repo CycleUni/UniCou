@@ -22,8 +22,13 @@ export interface SebSettings {
   /** Windows Take a Test for the same activity. */
   tat: TatOptions;
   browser: BrowserChecks;
+  /** The sealed proctor password (staff.ts proctorPassword), or null: the files are not encrypted. */
+  proctorSealed: string | null;
   updatedAt: number;
 }
+
+/** Where the proctor password is sealed (lib/crypto sealSecret; re-sealed on a SECRET_KEY rotation, schools/reseal.ts). */
+export const PROCTOR_PASSWORD_INFO = 'seb-proctor-password-v1';
 
 export async function loadSettings(env: Env, activityId: string): Promise<SebSettings | null> {
   const [row] = await sebDb(env.UNICOU_DB).select().from(sebSettings).where(eq(sebSettings.activityId, activityId));
@@ -38,6 +43,7 @@ export async function loadSettings(env: Env, activityId: string): Promise<SebSet
     quitHash: row.quitHash,
     tat: tatOptions.parse({ ...(JSON.parse(row.tatOptionsJson) as object), mode: row.tatMode }),
     browser: browserChecks.parse(JSON.parse(row.browserJson) as object),
+    proctorSealed: row.proctorPasswordSealed,
     updatedAt: row.updatedAt,
   };
 }

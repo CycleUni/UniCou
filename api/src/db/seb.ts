@@ -15,6 +15,8 @@ export const sebSettings = sqliteTable('seb_settings', {
     .default('off'),
   tatOptionsJson: text('tat_options_json').notNull().default('{}'),
   browserJson: text('browser_json').notNull().default('{}'),
+  /** sealSecret of the proctor password (migration 0145); null = files are not encrypted. */
+  proctorPasswordSealed: text('proctor_password_sealed'),
   updatedBy: text('updated_by').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });

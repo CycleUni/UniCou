@@ -3,7 +3,8 @@
  *   plnd + gzip(plist XML)                 not encrypted
  *   pswd + RNCryptor-style blob            encrypted with a password; the plaintext is gzip(plist XML)
  * Reading also accepts a bare plist and a gzip-less payload. Certificate encryption (pkhs, phsk) and the
- * configure-client password (pwcc) are not supported. Writing produces only `plnd`.
+ * configure-client password (pwcc) are not supported. Writing produces `plnd`, or `pswd` when the exam has a proctor
+ * password (the students' SEB then asks for it on site).
  */
 import { AppError } from '../../lib/errors';
 import { PlistError, buildPlist, parsePlist, type PDict } from './plist';
@@ -34,32 +35,44 @@ async function safeGunzip(b: Uint8Array): Promise<Uint8Array> {
   return out;
 }
 
-async function pbkdf2(password: string, salt: Uint8Array): Promise<CryptoKeyPair | CryptoKey | ArrayBuffer> {
+async function pbkdf2(password: string, salt: Uint8Array): Promise<ArrayBuffer> {
   const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
   return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-1', salt: salt as BufferSource, iterations: 10000 }, base, 256);
 }
 
-/** Layout (SEB docs): version, options, 8-byte encryption salt, 8-byte HMAC salt, 16-byte IV, ciphertext, 32-byte HMAC. */
+/**
+ * The RNCryptor data format SEB uses for `pswd` (SEB's file-format page; SEB for Windows' PasswordEncryption.cs):
+ * version, options, 8-byte encryption salt, 8-byte HMAC salt, 16-byte IV, AES-256-CBC ciphertext, 32-byte
+ * HMAC-SHA256. Both keys are PBKDF2-HMAC-SHA1 of the password, 10 000 rounds, one per salt.
+ */
+const HEADER = 34;
+const TAG = 32;
+
+const hmacAlg = { name: 'HMAC', hash: 'SHA-256' } as const;
+async function key(
+  password: string,
+  salt: Uint8Array,
+  alg: 'AES-CBC' | typeof hmacAlg,
+  use: 'encrypt' | 'decrypt' | 'sign' | 'verify',
+): Promise<CryptoKey> {
+  return crypto.subtle.importKey('raw', await pbkdf2(password, salt), alg, false, [use]);
+}
+
 export async function decryptPassword(blob: Uint8Array, password: string): Promise<Uint8Array> {
-  if (blob.length < 34 + 16 + 32) throw bad('seb.template');
+  if (blob.length < HEADER + 16 + TAG) throw bad('seb.template');
   const encSalt = blob.slice(2, 10);
   const hmacSalt = blob.slice(10, 18);
-  const iv = blob.slice(18, 34);
-  const cipher = blob.slice(34, blob.length - 32);
-  const tag = blob.slice(blob.length - 32);
-  const hmacKey = await crypto.subtle.importKey(
-    'raw',
-    (await pbkdf2(password, hmacSalt)) as ArrayBuffer,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['verify'],
-  );
-  // The SEB page says the HMAC covers the encrypted data; RNCryptor's later versions also cover the header. Accept either.
+  const iv = blob.slice(18, HEADER);
+  const cipher = blob.slice(HEADER, blob.length - TAG);
+  const tag = blob.slice(blob.length - TAG);
+  const hmacKey = await key(password, hmacSalt, hmacAlg, 'verify');
+  // Version 2 and 3 (what SEB writes) cover the header too; version 1, which the SEB page still describes, only the
+  // ciphertext. Accept either.
   const ok =
-    (await crypto.subtle.verify('HMAC', hmacKey, tag, cipher)) ||
-    (await crypto.subtle.verify('HMAC', hmacKey, tag, blob.slice(0, blob.length - 32)));
+    (await crypto.subtle.verify('HMAC', hmacKey, tag, blob.slice(0, blob.length - TAG))) ||
+    (await crypto.subtle.verify('HMAC', hmacKey, tag, cipher));
   if (!ok) throw bad('seb.password');
-  const aesKey = await crypto.subtle.importKey('raw', (await pbkdf2(password, encSalt)) as ArrayBuffer, 'AES-CBC', false, ['decrypt']);
+  const aesKey = await key(password, encSalt, 'AES-CBC', 'decrypt');
   try {
     return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aesKey, cipher));
   } catch {
@@ -67,28 +80,25 @@ export async function decryptPassword(blob: Uint8Array, password: string): Promi
   }
 }
 
-/** Test support and nothing else uses this: the same layout, so a round trip can be checked. */
+/**
+ * Version 2, options 1 (password-based), the HMAC over everything before it: what SEB for Windows writes and
+ * RNCryptor (SEB for macOS and iOS) reads. Version 2 had a bug with passwords that are not plain ASCII, so the
+ * proctor password is limited to printable ASCII (schemas/seb.ts).
+ */
 export async function encryptPassword(plain: Uint8Array, password: string): Promise<Uint8Array> {
   const encSalt = crypto.getRandomValues(new Uint8Array(8));
   const hmacSalt = crypto.getRandomValues(new Uint8Array(8));
   const iv = crypto.getRandomValues(new Uint8Array(16));
-  const aesKey = await crypto.subtle.importKey('raw', (await pbkdf2(password, encSalt)) as ArrayBuffer, 'AES-CBC', false, ['encrypt']);
+  const aesKey = await key(password, encSalt, 'AES-CBC', 'encrypt');
   const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, aesKey, plain));
-  const hmacKey = await crypto.subtle.importKey(
-    'raw',
-    (await pbkdf2(password, hmacSalt)) as ArrayBuffer,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const tag = new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, cipher));
-  const out = new Uint8Array(2 + 8 + 8 + 16 + cipher.length + 32);
-  out.set([1, 0], 0);
+  const out = new Uint8Array(HEADER + cipher.length + TAG);
+  out.set([0x02, 0x01], 0);
   out.set(encSalt, 2);
   out.set(hmacSalt, 10);
   out.set(iv, 18);
-  out.set(cipher, 34);
-  out.set(tag, 34 + cipher.length);
+  out.set(cipher, HEADER);
+  const hmacKey = await key(password, hmacSalt, hmacAlg, 'sign');
+  out.set(new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, out.slice(0, HEADER + cipher.length))), HEADER + cipher.length);
   return out;
 }
 
@@ -118,11 +128,12 @@ export async function readSebFile(bytes: Uint8Array, password?: string): Promise
   }
 }
 
-/** A downloadable, unencrypted `.seb`. */
-export async function writeSebFile(settings: PDict): Promise<Uint8Array> {
-  const inner = await gzip(enc.encode(buildPlist(settings)));
+/** A downloadable `.seb`: `plnd`, or `pswd` encrypted with [password] when there is one. */
+export async function writeSebFile(settings: PDict, password: string | null = null): Promise<Uint8Array> {
+  const plist = await gzip(enc.encode(buildPlist(settings)));
+  const inner = password === null ? plist : await encryptPassword(plist, password);
   const payload = new Uint8Array(4 + inner.length);
-  payload.set(enc.encode('plnd'), 0);
+  payload.set(enc.encode(password === null ? 'plnd' : 'pswd'), 0);
   payload.set(inner, 4);
   return gzip(payload);
 }

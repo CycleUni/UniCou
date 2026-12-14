@@ -5,7 +5,8 @@ import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
 import { AppError } from '../../lib/errors';
 import { encodeCursor, type Cursor, type Page } from '../../lib/cursor';
-import { fromBase64Url } from '../../lib/crypto';
+import { fromBase64Url, openSealed, requireSecret, sealSecret } from '../../lib/crypto';
+import { log } from '../../lib/log';
 import { now } from '../../lib/time';
 import { isAutoTitle } from '../activities/titles';
 import { activityCourseId } from '../courses/membership';
@@ -16,7 +17,15 @@ import { readSebFile, writeSebFile } from './file';
 import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
 import { evaluateAccess, isExempt, recordBlock, type SebRequest } from './gate';
 import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
-import { configKeyFor, generatedConfig, loadSettings, type SebMode, type SebSettings, type SebVerify } from './settings';
+import {
+  configKeyFor,
+  generatedConfig,
+  loadSettings,
+  PROCTOR_PASSWORD_INFO,
+  type SebMode,
+  type SebSettings,
+  type SebVerify,
+} from './settings';
 import { issueToken, readToken, TOKEN_TTL_MS } from './token';
 import { parsePlist } from './plist';
 import { configKeyOf } from './keys';
@@ -50,6 +59,8 @@ export interface SettingsJson {
   bek: string[];
   options: SebOptions;
   has_quit_password: boolean;
+  /** Whether the generated files are encrypted with a proctor password; the password itself never leaves the server. */
+  has_proctor_password: boolean;
   template: { present: boolean; start_url: string | null };
   /** Set only when the activity has settings; derived from the generated file for this site. */
   config_key: string;
@@ -67,8 +78,22 @@ const DEFAULTS: SebSettings = {
   quitHash: null,
   tat: TAT_DEFAULTS,
   browser: BROWSER_DEFAULTS,
+  proctorSealed: null,
   updatedAt: 0,
 };
+
+/**
+ * The password the files are encrypted with, or null when there is none. A sealed value that no longer opens (a
+ * SECRET_KEY rotation without the old key) stops the download: handing out an unencrypted file instead would undo
+ * what the teacher asked for.
+ */
+async function proctorPassword(env: Env, s: SebSettings): Promise<string | null> {
+  if (s.proctorSealed === null) return null;
+  const opened = await openSealed(env, PROCTOR_PASSWORD_INFO, s.proctorSealed);
+  if (opened !== null) return opened.plaintext;
+  log('error', { msg: 'seb.proctor_password_unreadable', activity_id: s.activityId });
+  throw conflict('seb.proctorPassword');
+}
 
 async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
   let templateStart: string | null = null;
@@ -94,6 +119,7 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
     bek: s.bek,
     options: s.options,
     has_quit_password: s.quitHash !== null,
+    has_proctor_password: s.proctorSealed !== null,
     template: { present: s.templateXml !== null, start_url: templateStart },
     config_key: await configKeyFor(s, origin, courseId),
     start_url: startUrlOf(origin, courseId, s.activityId),
@@ -119,6 +145,7 @@ export interface SettingsInput {
   take_a_test: TatOptions;
   browser_checks: BrowserChecks;
   quit_password?: string | null | undefined;
+  proctor_password?: string | null | undefined;
 }
 
 async function assertOwnTitle(env: Env, activityId: string): Promise<void> {
@@ -157,6 +184,12 @@ export async function putSettings(
       : input.quit_password === null
         ? null
         : await hashQuitPassword(input.quit_password);
+  const proctorPasswordSealed =
+    input.proctor_password === undefined
+      ? (current?.proctorSealed ?? null)
+      : input.proctor_password === null
+        ? null
+        : await sealSecret(requireSecret(env.SECRET_KEY), PROCTOR_PASSWORD_INFO, input.proctor_password);
   const at = stampAfter(current?.updatedAt);
   const values = {
     mode: input.mode,
@@ -167,6 +200,7 @@ export async function putSettings(
     tatOptionsJson: JSON.stringify(input.take_a_test),
     browserJson: JSON.stringify(input.browser_checks),
     quitHash,
+    proctorPasswordSealed,
     updatedBy: actorId,
     updatedAt: at,
   };
@@ -186,6 +220,7 @@ export async function putSettings(
       bek: input.bek.length,
       take_a_test: input.take_a_test.mode,
       browser: input.browser_checks.enabled,
+      proctor_password: proctorPasswordSealed !== null,
     },
     ...meta,
   });
@@ -193,7 +228,10 @@ export async function putSettings(
   return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
 }
 
-/** Replaces the template with the contents of an uploaded `.seb` (decrypted; the file's own password is not kept). */
+/**
+ * Replaces the template with the contents of an uploaded `.seb`, decrypted: the file's own password is not kept. The
+ * students' files are encrypted only with the exam's proctor password, when it has one.
+ */
 export async function putTemplate(
   env: Env,
   activityId: string,
@@ -252,7 +290,7 @@ export async function configFile(env: Env, activityId: string, origin: string): 
   const courseId = await courseOf(env, activityId);
   const s = await loadSettings(env, activityId);
   if (s === null || s.mode === 'off') throw conflict('seb.off');
-  return writeSebFile(generatedConfig(s, origin, courseId));
+  return writeSebFile(generatedConfig(s, origin, courseId), await proctorPassword(env, s));
 }
 
 /** A student asks for the link that opens SEB with this exam's settings, signed in as them when the file allows it. */
@@ -289,7 +327,7 @@ export async function configFileByToken(env: Env, token: string, origin: string)
   const code = embedsLogin(s) ? await loginCode(env, row.id) : null;
   const settings = generatedConfig(s, origin, courseId, code);
   if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), s.updatedAt);
-  return writeSebFile(settings);
+  return writeSebFile(settings, await proctorPassword(env, s));
 }
 
 export interface StatusJson {

@@ -19,6 +19,18 @@ export const sebSettingsBody = z.object({
   browser_checks: browserChecks.default(browserChecks.parse({})),
   /** Absent keeps the stored one, null removes it. */
   quit_password: z.string(V).min(1, V).max(100, V).nullable().optional(),
+  /**
+   * The password every generated `.seb` is encrypted with (`pswd`); absent keeps the stored one, null removes it.
+   * Printable ASCII only: RNCryptor's version 2, which SEB for macOS reads, counted a password's characters, not its
+   * bytes, so other characters would not open the file everywhere.
+   */
+  proctor_password: z
+    .string(V)
+    .min(4, V)
+    .max(100, V)
+    .regex(/^[\x20-\x7e]+$/, V)
+    .nullable()
+    .optional(),
 });
 
 /** The base64 of a `.seb` (an encrypted one needs its password). ≈ 1 MB of file is far more than any settings file. */
