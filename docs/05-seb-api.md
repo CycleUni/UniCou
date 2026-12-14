@@ -1,6 +1,8 @@
 # Safe Exam Browser（SEB）支援 — 後端規格
 
-UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定瀏覽器，取代原本自建的 Proctor。本文件是後端行為的規格；實作在 `api/src/services/seb/`、`api/src/routes/seb.ts`，migration 為 `0110_seb.sql`。
+UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定瀏覽器，取代原本自建的 Proctor。本文件是後端行為的規格；實作在 `api/src/services/seb/`、`api/src/routes/seb.ts`，migration 為 `0110_seb.sql`（另有 `0111_seb_logins.sql`、`0145_seb_proctor_password.sql`）。
+
+**定位**：SEB 與 Take a Test 是「提高作弊成本、留下紀錄」，不是保證。金鑰是用戶端自己算的固定值，有能力的學生可以偽造（§2.4）；真正的保證只能靠現場監考、教室網路與監考密碼（§5.2）。給老師的說明文字照這個口徑寫。
 
 ## 1. 範圍
 
@@ -16,7 +18,10 @@ UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定�
 | 題目的其他讀取途徑（即時頁、題目圖片、公開作答）同樣要求 SEB（§3） | 完成 |
 | 被擋下的嘗試記錄、老師查看 | 完成 |
 | Flutter 介面：老師的設定頁（`app/lib/features/seb/seb_settings_page.dart`）、學生的「用 SEB 開啟」畫面（`seb_gate.dart`）、網頁版從 SEB 的 JavaScript API 送出金鑰（`core/network/seb_headers_web.dart`） | 完成 |
-| 輸出加密的 `.seb`、憑證加密（pkhs/phsk） | 不做 |
+| 輸出密碼加密的 `.seb`（每場考試選用的監考密碼，§5.2） | 完成 |
+| App 在 SEB 內只停在考試頁（開書考可另看課程公告，§7.1） | 完成 |
+| 收窄設定檔的網址白名單（每場考試選用，§5.3） | 完成，**未在實機 SEB 驗證** |
+| 憑證加密（pkhs/phsk） | 不做 |
 | SEB Server（監考伺服器）整合 | 不做 |
 
 ## 2. 驗證模型
@@ -88,7 +93,7 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 | 方法與路徑 | 對象 | 說明 |
 | --- | --- | --- |
 | `GET /activities/{aid}/seb/settings` | 教師 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名） |
-| `PUT /activities/{aid}/seb/settings` | 教師 | `mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8） |
+| `PUT /activities/{aid}/seb/settings` | 教師 | `mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8）、`quit_password`、`proctor_password`（§5.2；兩者皆為不帶＝不變、`null`＝移除） |
 | `PUT /activities/{aid}/seb/template` | 教師 | `{ file: <base64 的 .seb>, password? }` |
 | `DELETE /activities/{aid}/seb/template` | 教師 | 移除範本 |
 | `GET /activities/{aid}/seb/config` | 課程成員 | 下載 `.seb`（`application/seb`） |
@@ -97,7 +102,7 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 | `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同的回應（web 設 Cookie，native／web_bearer 回權杖）；見 §4.1 |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |
 | `POST /activities/{aid}/seb/browser-events` | 學生 | 考試頁回報瀏覽器行為（`{ kind }`），回 `{ recorded }`；只在教師開啟該項時記錄 |
-| `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定，以及有哪些方式（`methods.seb`、`methods.take_a_test`） |
+| `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定，以及有哪些方式（`methods.seb`、`methods.take_a_test`）；`open_book`（§7.1） |
 | `GET /activities/{aid}/seb/events` | 教師 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
 | `PUT /activities/{aid}/seb/exempt/{uid}` | 教師 | `{ exempt: boolean }` |
 
@@ -120,27 +125,68 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 
 產生的設定檔固定包含：`startURL`（考試頁）、`quitURL`、`sendBrowserExamKey=true`、網址過濾（允許本站網域與 `options.allowed_hosts`）。選項（全為選填，未設定就不寫入，沿用範本或 SEB 預設）：
 
-`quit_password`（只寫入、以 SHA256 存成 `hashedQuitPassword`）、`allow_quit`、`allowed_hosts[]`（例如單一登入的 `accounts.google.com`）、`allow_spellcheck`、`allow_back_forward`、`allow_reload`、`show_taskbar`、`audio_control`、`view_mode`（`window`｜`fullscreen`）、`clear_cookies`、`use_template_as_is`。
+`quit_password`（只寫入、以 SHA256 存成 `hashedQuitPassword`）、`allow_quit`、`allowed_hosts[]`（例如單一登入的 `accounts.google.com`）、`allow_spellcheck`、`allow_back_forward`、`allow_reload`、`show_taskbar`、`audio_control`、`view_mode`（`window`｜`fullscreen`）、`clear_cookies`、`use_template_as_is`、`open_book`（§7.1）、`narrow_url_filter`（§5.3）。後兩項不是 SEB 的設定鍵，預設關閉；`open_book` 不改變設定檔內容（只在開了 `narrow_url_filter` 時多放行課程公告）。
+
+**結束密碼不是秘密**：`hashedQuitPassword`（以及老師範本裡的 `hashedAdminPassword`）是 SEB 規定的未加鹽 SHA-256，拿到設定檔的人可以離線猜。設定頁提醒老師不要用真正在用的密碼。
 
 SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」時，設定檔的 `startURL` 帶一次性登入代碼（§4.1），不必在 SEB 內再登入。用「下載設定檔」取得的是全班共用的檔案，沒有代碼，仍要登入。
 
+### 5.1 範本的加密
+
+老師上傳密碼加密的範本時，伺服器用老師給的密碼解開、只存明文設定，**範本的密碼不保留**。沒有設定監考密碼時，發給學生的檔案是未加密的 `plnd`；設定頁在範本區塊註明這一點。
+
+### 5.2 監考密碼（設定檔加密，每場考試選用，預設關閉）
+
+`proctor_password`：設定後，這場考試發出的每份 `.seb`（全班共用的 `GET …/seb/config`、學生個人的 `GET /seb/config/{token}`，包括用了範本或 `use_template_as_is` 的）都改用 `pswd` 格式加密，學生的 SEB 開檔時要求輸入，由監考人員在現場輸入。只有現場有人把關時才有意義：密碼外流就等於沒加密。
+
+- **格式**（SEB 官方檔案格式頁與 SEB for Windows `PasswordEncryption.cs`）：`gzip( "pswd" + RNCryptor 資料 )`，RNCryptor 資料為版本 `0x02`、選項 `0x01`（密碼）、8 位元組加密 salt、8 位元組 HMAC salt、16 位元組 IV、AES-256-CBC（PKCS#7）密文、32 位元組 HMAC-SHA256；兩把金鑰皆為 PBKDF2-HMAC-SHA1、10 000 次、32 位元組；HMAC 涵蓋前面所有位元組；明文是 `gzip(plist)`。讀取時也接受只對密文算 HMAC 的版本 1。實作：`services/seb/file.ts` 的 `encryptPassword`、`writeSebFile(settings, password)`。
+- **只收可列印 ASCII、4～100 字元**：RNCryptor 版本 2 以字元數而非位元組數處理密碼，非 ASCII 在 macOS 版可能打不開。
+- **儲存**：`seb_settings.proctor_password_sealed`（migration 0145），以 `sealSecret`（AES-256-GCM，金鑰由 `SECRET_KEY` 衍生，info `seb-proctor-password-v1`）封存；不記錄、不回傳，設定回應只有 `has_proctor_password`。`SECRET_KEY` 輪替時由每日清理工作重新封存（`schools/reseal.ts`）。封存值打不開（輪替時沒有保留舊金鑰）時，下載回 409 `seb.proctorPassword`，**不會**改發未加密的檔案。
+- **Config Key 不變**：CK 由設定內容計算，與檔案是否加密無關。
+
+### 5.3 收窄網址白名單（每場考試選用，預設關閉）
+
+預設寫入 `${origin}/*`（整個網站）。`narrow_url_filter` 打開時改為只放行（SEB 非正規表示式規則：路徑整段比對、`*` 可配任何字元、沒寫查詢字串＝任何查詢字串；只寫網域或 `/` 會放行全部路徑，所以不寫）：
+
+- 考試頁 `${origin}/courses/{cid}/exam/{aid}`、`/login`、`/consent`、結束網址 `/seb/quit`；
+- `/api/v1/*`（登入、學校 SSO 回呼、考試的 API、檔案下載）；
+- App 本身的檔案：`/main.dart*`、`/flutter*`、`/assets/*`、`/canvaskit/*`、`/icons/*`、`/manifest.json`、`/favicon.png`、`/version.json`、`/splash.js`；
+- `open_book` 時加上 `/courses/{cid}/announcements` 與其下所有頁面；
+- 以及 `allowed_hosts`。
+
+產生的設定檔 `URLFilterEnableContentFilter = false`，SEB 只過濾「頁面載入」（起始頁、重新整理、輸入或點擊的連結、登入轉址、開啟的檔案），不過濾頁面內的 fetch／XHR；App 內換頁不會載入頁面，所以白名單本身擋不住 App 內的瀏覽，靠的是 §7.1 的路由鎖定。白名單只補上「重新整理或輸入網址到別頁」這條路。
+
+**上線前要在實機 SEB（Windows 與 macOS 各一次）確認**：用「用 SEB 開啟」進考試並自動登入；學校 SSO 登入（含回呼）；重新整理考試頁；作答與交卷；題目圖片與附件下載；開書考打開公告與附件 PDF；按返回或結束按鈕時 SEB 依結束網址結束；在網址列（若有）輸入 `/home` 被擋。任何一項被擋，關閉這個選項即可回到全站放行。
+
 ## 6. 錯誤
 
-不新增錯誤碼：使用 `common.*` 加 `extra.reason`（`seb.required`、`seb.invalid`、`seb.off`、`seb.exempt`、`seb.template`、`seb.password`、`seb.unsupported`、`seb.needKey`、`seb.needTitle`）。`seb.needTitle`：設成必須使用（SEB 或 Take a Test）時，活動標題仍是從題目自動截取的（SDD §22.48）。
+不新增錯誤碼：使用 `common.*` 加 `extra.reason`（`seb.required`、`seb.invalid`、`seb.off`、`seb.exempt`、`seb.template`、`seb.password`、`seb.unsupported`、`seb.needKey`、`seb.needTitle`、`seb.proctorPassword`）。`seb.proctorPassword`：409，監考密碼的封存值打不開，不發檔案（§5.2）。`seb.needTitle`：設成必須使用（SEB 或 Take a Test）時，活動標題仍是從題目自動截取的（SDD §22.48）。
 
 ## 7. 前端
 
 - **老師**：考試編輯頁與考試主控台各有「SEB 設定」按鈕，進入 `/courses/{cid}/activities/{aid}/seb`：使用與否（不使用／只記錄／必須）、驗證方式與瀏覽器考試金鑰、各項 SEB 功能（每項三態：預設／開／關，「預設」表示不寫入、沿用範本或 SEB 預設）、允許的其他網站、結束密碼、範本上傳（含密碼加密的檔案）、下載 `.seb`、豁免名單、被擋下的紀錄。
 - **學生**：考試頁在需要 SEB 且本次請求不是來自 SEB 時，改顯示「用 SEB 開啟」（`seb://` 連結）、下載設定檔、下載 SEB、重新檢查。檢查失敗不會擋住頁面，因為伺服器自己會拒絕內容。
 - **依裝置顯示方式**：學生的「需要考場安全環境」畫面只列出這台裝置能用的方式：SEB 限 Windows、macOS、iOS（含 iOS App 轉開 SEB），Take a Test 限 Windows 瀏覽器；Android、ChromeOS、Linux 兩者皆不能用，改提示「請改用 Windows 或 Mac 電腦」。
-- **老師可選「SEB 或 Take a Test」**：同時把兩者設為 `required`，學生任選其一通過即可；嚴格等級的額外限制只寫入 SEB 設定檔。
+- **老師可選「SEB 或 Take a Test」**：同時把兩者設為 `required`，學生任選其一通過即可；嚴格等級的額外限制只寫入 SEB 設定檔。**強度等同 Take a Test**：一般瀏覽器加上 `X-UniCou-Tat: secure` 一個標頭就能通過（§8），設定頁照實說明。
 - **按需載入**：老師的設定頁、學生的「需要 SEB」畫面與瀏覽器行為監看（`BrowserWatch`）都以 Dart `deferred as` 載入（`shared/widgets/deferred_part.dart`），等待中顯示「正在載入考試防護…」動畫；原生 App 立即完成。`seb_headers_web.dart`（每個 `/activities/*` 請求都會用到，而且很小）維持一般載入。
   - **JS 版**（不支援 WasmGC 的瀏覽器）：真的切成 `main.dart.js_N.part.js`，進入 App 不下載，考試需要時才抓（已實測）。
   - **Wasm 版**（目前多數 Chromium、Firefox、新版 Safari）：程式仍在 `main.dart.wasm` 裡（約占壓縮後 1.7 MB 中的 40 KB），只是用到才初始化，不會另外下載。`flutter build web --enable-wasm-deferred-loading` 可以切成多個 `.wasm` 模組，但實測主檔壓縮後反而多約 86 KB，換來延後約 39 KB，得不償失，所以 `tool/build_web.sh` 沒有開。
 - **考卷頁只放一行**：作答時只顯示「考試防護：標準／完整」與問號按鈕，按下才用對話框列出會記錄的項目（`seb/exam_protection.dart`，狀態由 `SebGate` 經 `ExamProtectionScope` 傳下）。手機等無法使用 SEB／Take a Test 的裝置不提產品名稱，只說要改用哪種電腦。
 - **考試獨立一頁**：學生的考試在 `/courses/{cid}/exam/{aid}`（`ExamPage`），全螢幕、不帶課程側欄，包在 `SebGate` 裡；SEB 的 `startURL` 與 Take a Test 連結也指向這裡。「即時」頁不再嵌入考卷，改列「今天的考試」：今天開啟過的考試各一張卡片（開放中的顯示剩餘時間與「進入考試」，已結束的可「查看」），同時開多份考試或考試中再出小題都不會互相蓋掉；其餘考試在學生的「測驗」課程分頁（`/courses/{cid}/exams`，寬螢幕在左側、手機在頂端分頁列，位於「作業」之後；教職員沒有這個分頁，考試在「題目」建立與開放），「題目」列表不再列考試。只有進入某份考試才是全螢幕頁，返回回到原本的分頁（即時或測驗）。首頁與補考推播直接開到該份考試的頁面；一般「活動已開放」推播仍開「即時」頁，因為可能同時有多份考試，由學生在列表中選擇。改網址後考試共用的 Config Key 會跟著變（自動重算，教師不必動作）。
 - **即時頁的 SEB 活動**：即時資料帶 `seb_locked` 時沒有題目，作答畫面改用 `GET /activities/{aid}` 讀取；不在 SEB 內時顯示「用 SEB 開啟」。
+- **設定頁的「考場與設定檔」區塊**：開書考、只允許考試需要的網址、監考密碼（只寫入；已設定時可勾選移除）。結束密碼欄位下註明未加鹽 SHA-256 可離線猜；範本區塊在沒有監考密碼時註明範本的加密不會保留。「SEB 或 Take a Test」的說明寫明整體強度等同 Take a Test。
 - **網頁版在 SEB 內**：對 `/activities/*` 與 `/uploads/{fid}/download-url` 的每個請求，先呼叫 `SafeExamBrowser.security.updateKeys`（若有），再把 `configKey`、`browserExamKey` 與目前頁面網址放進 `X-UniCou-Seb-*` 標頭。
+
+### 7.1 App 在 SEB 內只停在考試頁
+
+Flutter 換頁不載入頁面，SEB 的網址過濾看不到，所以由 App 的路由守衛處理（`app/lib/features/seb/seb_lock.dart`，掛在 `router.dart` 的 `redirect`，先於登入規則）：
+
+- **判斷在 SEB 內**（只有網頁版）：有 SEB 的 JavaScript API（`SafeExamBrowser`）或 User-Agent 含 `SEB/<版本>`。頁面可以偽造，所以這只決定 App 顯示什麼，伺服器照常檢查。
+- **鎖定哪份考試**：App 啟動時的網址是考試頁（SEB 的 `startURL`）就鎖那一份，並記在分頁的 `sessionStorage`；在其他允許的頁面重新整理時讀回。都沒有時允許任何考試頁，其餘導向離開頁。
+- **允許的路徑**：該考試頁（含查詢字串）、`/`（啟動）、`/login`、`/consent`、`/seb/quit`；開書考（`GET …/seb/status` 的 `open_book`）另加 `/courses/{cid}/announcements` 與其下頁面。其他一律回到考試頁。
+- **返回鍵**：考試頁的返回鍵改為確認「離開 Safe Exam Browser？」，確認後整頁載入 `/seb/quit`（產生的設定檔的 `quitURL`），SEB 依此結束。若 SEB 沒有攔下（例如直接使用老師範本、結束網址不同），App 顯示「請直接關閉 SEB，如需結束密碼請問監考人員」與「回到考試」。
+- **開書考**：考試頁上方多一個「課程教材」按鈕，開啟課程公告；公告頁的其他分頁與返回都會回到考試頁。
+- Take a Test 不在此範圍（只處理 SEB）。
 
 ## 8. Windows Take a Test
 
