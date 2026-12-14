@@ -6797,7 +6797,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebIntro =>
-      'Choose the security mechanism used for this exam to restrict the environment in which students answer. The setting applies to this exam only.';
+      'Choose the security mechanism used for this exam. These mechanisms make cheating harder and leave a record to check afterwards, but they cannot guarantee that nobody cheated; important exams still need proctoring on site. The setting applies to this exam only.';
 
   @override
   String get secLevelLabel => 'Security level';
@@ -6823,7 +6823,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelFullHelp =>
-      'Students must use Safe Exam Browser or Windows Take a Test; students who do not cannot view the questions or answer. Browser activity is still recorded, and aids such as spell check and text suggestions are disabled.';
+      'Students must use Safe Exam Browser or Windows Take a Test. Requests without a matching key are blocked and recorded, but a technically able student may still forge one, so this makes cheating harder rather than impossible. Browser activity is still recorded, and aids such as spell check and text suggestions are disabled.';
 
   @override
   String get secLevelStrictHelp =>
@@ -6874,7 +6874,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secSebHelp =>
-      'Students must open the exam in Safe Exam Browser (SEB). The system verifies the configuration key sent with each request, which confirms that SEB is running with the specified settings. Students install SEB beforehand; opening the exam with \"Open in SEB\" in UniCou signs them in, so they do not sign in again inside SEB.';
+      'Students must open the exam in Safe Exam Browser (SEB). The system checks the configuration key sent with each request; requests without it, or with a key that does not match, are blocked and recorded. The key is a fixed value the student\'s computer computes, so a capable student can forge it in an ordinary browser: SEB makes cheating harder, it does not guarantee that the student is in SEB. Students install SEB beforehand; opening the exam with \"Open in SEB\" in UniCou signs them in, so they do not sign in again inside SEB.';
 
   @override
   String get secTatHelp =>
@@ -7144,7 +7144,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secEitherHelp =>
-      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only.';
+      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. This is only as strong as Take a Test, which relies on a single header the page reports: an ordinary browser that adds that header can open the exam. The extra restrictions of the strict level apply to SEB only.';
 
   @override
   String get tatGateNeedWindows => 'This exam cannot be opened on this device. Use a Windows computer instead.';
@@ -7180,6 +7180,69 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examProtectionOk => 'Got it';
+
+  @override
+  String get sebQuitPasswordWarn =>
+      'The settings file stores only an unsalted SHA-256 of this password (SEB\'s format), which anyone with the file can try to guess offline. Do not use a password you use anywhere else.';
+
+  @override
+  String get sebTemplateEncryptionNotKept =>
+      'If the uploaded template is password-encrypted, the files students get do not keep that encryption. To encrypt them, set a proctor password under \"Exam room and settings file\".';
+
+  @override
+  String get sebHardeningTitle => 'Exam room and settings file';
+
+  @override
+  String get sebOptOpenBook => 'Open book: course announcements can be opened inside SEB';
+
+  @override
+  String get sebOptOpenBookHelp =>
+      'By default students stay on the exam page inside SEB. With this on, they can also open this course\'s announcements and their attachments (the course materials) inside SEB.';
+
+  @override
+  String get sebOptNarrowFilter => 'Allow only the addresses the exam needs';
+
+  @override
+  String get sebOptNarrowFilterHelp =>
+      'By default every address on this site is allowed. With this on, only the exam page, sign-in, this site\'s API and the app\'s own files (plus the course announcements for an open-book exam) are allowed, along with the other sites listed above. This option has not been verified on a real SEB yet; take the exam yourself in SEB on Windows and macOS before relying on it.';
+
+  @override
+  String get sebProctorPasswordLabel => 'Proctor password (encrypts the settings file)';
+
+  @override
+  String get sebProctorPasswordHelp =>
+      'When set, every .seb settings file handed out is encrypted with this password, and a proctor types it in when students open the file in the exam room; without it the file does not open. Use English letters, digits and common symbols only, at least 4 characters.';
+
+  @override
+  String get sebProctorPasswordSet => 'Set. Leave empty to keep it.';
+
+  @override
+  String get sebProctorPasswordClear => 'Remove the proctor password';
+
+  @override
+  String get sebProctorPasswordInvalid => 'Use at least 4 English letters, digits or common symbols';
+
+  @override
+  String get sebLeaveTitle => 'Leave Safe Exam Browser?';
+
+  @override
+  String get sebLeaveBody =>
+      'Inside SEB only this exam can be used. Leaving closes SEB; to answer again, open the exam in SEB from the exam page.';
+
+  @override
+  String get sebLeaveConfirm => 'Leave SEB';
+
+  @override
+  String get sebLeavePageTitle => 'Quit Safe Exam Browser';
+
+  @override
+  String get sebLeavePageBody => 'Close Safe Exam Browser now. If SEB asks for a quit password, ask your proctor.';
+
+  @override
+  String get sebLeaveBackToExam => 'Back to the exam';
+
+  @override
+  String get sebOpenBookMaterials => 'Course materials';
 
   @override
   String get examPageTitle => 'Exam';

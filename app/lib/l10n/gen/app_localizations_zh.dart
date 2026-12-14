@@ -6649,7 +6649,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebManage => '考場安全設定';
 
   @override
-  String get sebIntro => '設定本考試所採用的考場安全機制，用以限制考生作答時使用的環境。設定僅適用於本份考試。';
+  String get sebIntro => '設定本考試採用的考場安全機制。這些機制能提高作弊的成本，並留下紀錄供事後查核，但不能保證考生沒有作弊；重要考試仍需現場監考。設定僅適用於本份考試。';
 
   @override
   String get secLevelLabel => '安全等級';
@@ -6673,7 +6673,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secLevelStandardHelp => '僅透過一般瀏覽器判斷，不需安裝任何程式。系統記錄考生切換分頁或視窗、離開全螢幕、複製與貼上等行為，供教師事後查閱，不會阻擋作答。';
 
   @override
-  String get secLevelFullHelp => '要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答，未使用者無法檢視題目與作答。同時保留一般瀏覽器的行為記錄，並停用拼字檢查與文字建議等輔助功能。';
+  String get secLevelFullHelp =>
+      '要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。沒有附上相符金鑰的請求會被擋下並留下紀錄，但熟悉技術的考生仍可能偽造，所以這是提高作弊成本，不是保證。同時保留一般瀏覽器的行為記錄，並停用拼字檢查與文字建議等輔助功能。';
 
   @override
   String get secLevelStrictHelp => '在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並要求全螢幕。僅適用於 Safe Exam Browser。';
@@ -6722,7 +6723,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get secSebHelp =>
-      '考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB；從 UniCou 按「用 SEB 開啟」會自動登入，不必在 SEB 內重新登入。';
+      '考生須以 Safe Exam Browser（SEB）開啟考試。系統會檢查每個請求附帶的設定金鑰，沒有附上或不符的請求會被擋下並留下紀錄。金鑰是考生電腦自己算出的固定值，有能力的考生可以在一般瀏覽器偽造，所以 SEB 能提高作弊的成本，不能保證考生確實在 SEB 內作答。考生需先安裝 SEB；從 UniCou 按「用 SEB 開啟」會自動登入，不必在 SEB 內重新登入。';
 
   @override
   String get secTatHelp =>
@@ -6987,7 +6988,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secMethodEither => 'SEB 或 Take a Test（學生任選）';
 
   @override
-  String get secEitherHelp => '學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。嚴格等級的額外限制只套用在 SEB。';
+  String get secEitherHelp =>
+      '學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。整體強度等同 Take a Test：Take a Test 只靠頁面自行回報的一個標頭，一般瀏覽器加上這個標頭就能開啟考試。嚴格等級的額外限制只套用在 SEB。';
 
   @override
   String get tatGateNeedWindows => '這台裝置無法開啟這份考試，請改用 Windows 電腦。';
@@ -7023,6 +7025,64 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examProtectionOk => '知道了';
+
+  @override
+  String get sebQuitPasswordWarn => '設定檔裡只存這組密碼未加鹽的 SHA-256（SEB 的格式），拿到檔案的人可以離線猜測。請不要用你在其他地方使用的密碼。';
+
+  @override
+  String get sebTemplateEncryptionNotKept => '上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。';
+
+  @override
+  String get sebHardeningTitle => '考場與設定檔';
+
+  @override
+  String get sebOptOpenBook => '開書考：在 SEB 內可以看課程公告';
+
+  @override
+  String get sebOptOpenBookHelp => '預設在 SEB 內只能停在考試頁。開啟後，學生在 SEB 內也能打開這門課的公告與附件（課程教材）。';
+
+  @override
+  String get sebOptNarrowFilter => '只允許考試需要的網址';
+
+  @override
+  String get sebOptNarrowFilterHelp =>
+      '預設允許本站所有網址。開啟後只允許考試頁、登入、本站 API 與 App 本身的檔案（開書考另加課程公告），以及上方允許的其他網站。這個選項還沒在實機 SEB 上驗證過，使用前請先用 Windows 與 macOS 的 SEB 自己試考一次。';
+
+  @override
+  String get sebProctorPasswordLabel => '監考密碼（加密設定檔）';
+
+  @override
+  String get sebProctorPasswordHelp => '設定後，發出的每份 .seb 設定檔都以這組密碼加密，學生在考場開啟時要由監考人員輸入，沒有密碼就打不開設定檔。只能用英文字母、數字與一般符號，至少 4 個字元。';
+
+  @override
+  String get sebProctorPasswordSet => '已設定。留空表示不變。';
+
+  @override
+  String get sebProctorPasswordClear => '移除監考密碼';
+
+  @override
+  String get sebProctorPasswordInvalid => '請用至少 4 個英文字母、數字或一般符號';
+
+  @override
+  String get sebLeaveTitle => '離開 Safe Exam Browser？';
+
+  @override
+  String get sebLeaveBody => '在 SEB 內只能使用這份考試。離開會結束 SEB；要再作答，須從考試頁重新用 SEB 開啟。';
+
+  @override
+  String get sebLeaveConfirm => '離開 SEB';
+
+  @override
+  String get sebLeavePageTitle => '結束 Safe Exam Browser';
+
+  @override
+  String get sebLeavePageBody => '請直接關閉 Safe Exam Browser。如果 SEB 要求結束密碼，請向監考人員詢問。';
+
+  @override
+  String get sebLeaveBackToExam => '回到考試';
+
+  @override
+  String get sebOpenBookMaterials => '課程教材';
 
   @override
   String get examPageTitle => '考試';

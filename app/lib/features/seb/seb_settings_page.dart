@@ -30,6 +30,9 @@ enum _Level { off, standard, full, strict }
 
 final _bekPattern = RegExp(r'^[0-9a-f]{64}$');
 
+/// What the API accepts as a proctor password: printable ASCII, so SEB opens the file on every platform.
+final _proctorPattern = RegExp(r'^[\x20-\x7e]{4,100}$');
+
 /// Safe Exam Browser settings of one activity (`/courses/{cid}/activities/{aid}/seb`, staff): whether and how strictly
 /// students must use SEB, how a request proves it, the generated settings file and its options, a template exported
 /// from SEB, the students who are exempt and the attempts that were blocked (docs/05-seb-api.md).
@@ -72,6 +75,12 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   final _prohibited = TextEditingController();
   final _permitted = TextEditingController();
   final _quit = TextEditingController();
+  // The exam-room block: open book, the narrow URL filter and the proctor password.
+  bool _openBook = false;
+  bool _narrowFilter = false;
+  bool _clearProctor = false;
+  String? _proctorError;
+  final _proctor = TextEditingController();
 
   List<SebEvent> _events = const [];
   String? _eventsCursor;
@@ -91,6 +100,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _prohibited.dispose();
     _permitted.dispose();
     _quit.dispose();
+    _proctor.dispose();
     super.dispose();
   }
 
@@ -130,6 +140,11 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _tat = s.tat;
     _clearQuit = false;
     _quit.clear();
+    _openBook = s.options.openBook;
+    _narrowFilter = s.options.narrowUrlFilter;
+    _clearProctor = false;
+    _proctorError = null;
+    _proctor.clear();
   }
 
   /// Applies a level's preset to the options of the chosen mechanism.
@@ -227,6 +242,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     fullscreen: _fullscreen,
     clearCookies: _clearCookies,
     useTemplateAsIs: _asIs,
+    openBook: _openBook,
+    narrowUrlFilter: _narrowFilter,
   );
 
   Future<void> _save() async {
@@ -239,8 +256,12 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     } else if (_verify.needsBek && bek.isEmpty) {
       problem = l10n.sebBekNeeded;
     }
-    setState(() => _bekError = problem);
-    if (problem != null) return;
+    final proctorProblem = _proctor.text.isNotEmpty && !_proctorPattern.hasMatch(_proctor.text) ? l10n.sebProctorPasswordInvalid : null;
+    setState(() {
+      _bekError = problem;
+      _proctorError = proctorProblem;
+    });
+    if (problem != null || proctorProblem != null) return;
     setState(() => _busy = true);
     try {
       final quit = _clearQuit ? '' : (_quit.text.isEmpty ? null : _quit.text);
@@ -256,6 +277,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
               tat: _tat.copyWith(mode: _method.usesTat ? _enforce : SebMode.off),
               browser: _browser.copyWith(enabled: _level != _Level.off),
               quitPassword: quit,
+              proctorPassword: _clearProctor ? '' : (_proctor.text.isEmpty ? null : _proctor.text),
             ),
           );
       if (!mounted) return;
@@ -612,12 +634,52 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           autocorrect: false,
           enableSuggestions: false,
         ),
+        const SizedBox(height: 4),
+        Text(l10n.sebQuitPasswordWarn, key: const ValueKey('seb-quit-warn'), style: theme.textTheme.bodySmall),
         if (s.hasQuitPassword)
           UCheckRow(
             key: const ValueKey('seb-quit-clear'),
             title: Text(l10n.sebQuitPasswordClear),
             value: _clearQuit,
             onChanged: (v) => setState(() => _clearQuit = v),
+          ),
+      ]),
+      _section(context, l10n.sebHardeningTitle, [
+        USwitchRow(
+          key: const ValueKey('seb-open-book'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.sebOptOpenBook),
+          subtitle: Text(l10n.sebOptOpenBookHelp),
+          value: _openBook,
+          onChanged: (v) => setState(() => _openBook = v),
+        ),
+        USwitchRow(
+          key: const ValueKey('seb-narrow-filter'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.sebOptNarrowFilter),
+          subtitle: Text(l10n.sebOptNarrowFilterHelp),
+          value: _narrowFilter,
+          onChanged: (v) => setState(() => _narrowFilter = v),
+        ),
+        const SizedBox(height: 12),
+        UTextField(
+          key: const ValueKey('seb-proctor-password'),
+          controller: _proctor,
+          label: l10n.sebProctorPasswordLabel,
+          helper: s.hasProctorPassword ? l10n.sebProctorPasswordSet : null,
+          error: _proctorError,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
+        const SizedBox(height: 4),
+        Text(l10n.sebProctorPasswordHelp, style: theme.textTheme.bodySmall),
+        if (s.hasProctorPassword)
+          UCheckRow(
+            key: const ValueKey('seb-proctor-clear'),
+            title: Text(l10n.sebProctorPasswordClear),
+            value: _clearProctor,
+            onChanged: (v) => setState(() => _clearProctor = v),
           ),
       ]),
       _section(context, l10n.sebProgramsTitle, [
@@ -647,6 +709,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       ]),
       _section(context, l10n.sebTemplateTitle, [
         Text(l10n.sebTemplateHelp, style: theme.textTheme.bodySmall),
+        if (!s.hasProctorPassword) ...[
+          const SizedBox(height: 4),
+          Text(l10n.sebTemplateEncryptionNotKept, key: const ValueKey('seb-template-encryption'), style: theme.textTheme.bodySmall),
+        ],
         const SizedBox(height: 8),
         if (s.templatePresent) Text(l10n.sebTemplatePresent, key: const ValueKey('seb-template-present')),
         const SizedBox(height: 8),

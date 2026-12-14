@@ -46,6 +46,8 @@ class SebOptions {
     this.fullscreen,
     this.clearCookies,
     this.useTemplateAsIs = false,
+    this.openBook = false,
+    this.narrowUrlFilter = false,
   });
 
   factory SebOptions.fromJson(Map<String, dynamic> j) => SebOptions(
@@ -61,6 +63,8 @@ class SebOptions {
     fullscreen: j['view_mode'] == null ? null : j['view_mode'] == 'fullscreen',
     clearCookies: j['clear_cookies'] as bool?,
     useTemplateAsIs: j['use_template_as_is'] as bool? ?? false,
+    openBook: j['open_book'] as bool? ?? false,
+    narrowUrlFilter: j['narrow_url_filter'] as bool? ?? false,
   );
 
   final bool? allowQuit;
@@ -78,6 +82,12 @@ class SebOptions {
   final bool? clearCookies;
   final bool useTemplateAsIs;
 
+  /// Open-book exam: inside SEB the course announcements (its materials) can be opened too.
+  final bool openBook;
+
+  /// The settings file allows only the addresses the exam needs, not the whole site (not yet tried on a real SEB).
+  final bool narrowUrlFilter;
+
   Map<String, dynamic> toJson() => {
     'allow_quit': ?allowQuit,
     if (allowedHosts.isNotEmpty) 'allowed_hosts': allowedHosts,
@@ -91,6 +101,8 @@ class SebOptions {
     if (fullscreen != null) 'view_mode': fullscreen! ? 'fullscreen' : 'window',
     'clear_cookies': ?clearCookies,
     if (useTemplateAsIs) 'use_template_as_is': true,
+    if (openBook) 'open_book': true,
+    if (narrowUrlFilter) 'narrow_url_filter': true,
   };
 }
 
@@ -198,6 +210,7 @@ class SebSettings {
     this.tat = const TatSettings(),
     this.browser = const BrowserChecks(),
     this.tatUrl = '',
+    this.hasProctorPassword = false,
   });
 
   factory SebSettings.fromJson(Map<String, dynamic> j) => SebSettings(
@@ -212,6 +225,7 @@ class SebSettings {
     tat: TatSettings.fromJson(Map<String, dynamic>.from(j['take_a_test'] as Map? ?? const {})),
     browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
     tatUrl: j['take_a_test_url'] as String? ?? '',
+    hasProctorPassword: j['has_proctor_password'] as bool? ?? false,
     exempt: [
       for (final e in (j['exempt'] as List<dynamic>? ?? const []))
         SebExempt(userId: (e as Map)['user_id'] as String, displayName: e['display_name'] as String? ?? ''),
@@ -234,6 +248,9 @@ class SebSettings {
 
   /// The link that opens this exam in Take a Test (shown so staff can try it).
   final String tatUrl;
+
+  /// The handed-out `.seb` files are encrypted with a proctor password (the password itself is never sent back).
+  final bool hasProctorPassword;
 }
 
 /// What the page sends when saving. [quitPassword]: null keeps it, '' removes it, other text sets it.
@@ -246,6 +263,7 @@ class SebSettingsInput {
     this.tat = const TatSettings(),
     this.browser = const BrowserChecks(),
     this.quitPassword,
+    this.proctorPassword,
   });
   final SebMode mode;
   final SebVerify verify;
@@ -255,6 +273,9 @@ class SebSettingsInput {
   final BrowserChecks browser;
   final String? quitPassword;
 
+  /// Like [quitPassword]: null keeps it, '' removes it, other text sets it.
+  final String? proctorPassword;
+
   Map<String, dynamic> toJson() => {
     'mode': mode.name,
     'verify': verify.wire,
@@ -263,6 +284,7 @@ class SebSettingsInput {
     'take_a_test': tat.toJson(),
     'browser_checks': browser.toJson(),
     if (quitPassword != null) 'quit_password': quitPassword!.isEmpty ? null : quitPassword,
+    if (proctorPassword != null) 'proctor_password': proctorPassword!.isEmpty ? null : proctorPassword,
   };
 }
 
@@ -276,6 +298,7 @@ class SebStatus {
     this.sebAvailable = true,
     this.tatAvailable = false,
     this.browser = const BrowserChecks(),
+    this.openBook = false,
   });
   factory SebStatus.fromJson(Map<String, dynamic> j) {
     final methods = Map<String, dynamic>.from(j['methods'] as Map? ?? const {});
@@ -287,6 +310,7 @@ class SebStatus {
       sebAvailable: methods['seb'] as bool? ?? true,
       tatAvailable: methods['take_a_test'] as bool? ?? false,
       browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
+      openBook: j['open_book'] as bool? ?? false,
     );
   }
   final SebMode mode;
@@ -300,6 +324,9 @@ class SebStatus {
 
   /// What the exam page watches for in an ordinary browser.
   final BrowserChecks browser;
+
+  /// Open-book exam: inside SEB the App also lets the student open the course materials (seb_lock.dart).
+  final bool openBook;
 }
 
 class SebLaunch {
