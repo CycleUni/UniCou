@@ -104,15 +104,9 @@ export const updateMeBody = z
 
 /**
  * POST /me/teacher-application (SDD §22.33). `school_id` must be present: a school's id sends the application to that
- * school's admins; null (the school is not listed) to the platform admins.
+ * school's admins; null (the school is not listed) to the platform admins. Nothing else is collected (the reviewer sees
+ * the account's own name and email): an older app's `unit_title` / `note` are accepted and ignored (not strict).
  */
 export const teacherApplicationBody = z.object({
   school_id: schoolIdOrNull,
-  unit_title: z.string().trim().min(1).max(100),
-  note: z
-    .string()
-    .trim()
-    .max(500)
-    .optional()
-    .transform((v) => (v === undefined || v === '' ? null : v)),
 });

@@ -21,7 +21,6 @@ import {
   rosterDiffs,
   sessionSecondFactors,
   ssoHandoffs,
-  teacherApplications,
   userSchoolIdentities,
   userIdentities,
   userPasskeys,
@@ -104,8 +103,6 @@ export async function deleteAccount(
     db.delete(ssoHandoffs).where(eq(ssoHandoffs.userId, userId)),
     // Only their own layouts; the course's shared one has user_id ''.
     db.delete(exportLayouts).where(eq(exportLayouts.userId, userId)),
-    // Teacher applications (SDD §22.33): the free-text note is personal; the pending one is closed below.
-    db.update(teacherApplications).set({ note: null }).where(eq(teacherApplications.userId, userId)),
     ...forgetDiffs,
     // Student number and affiliation from a school sign-in (SDD §22.42).
     db.delete(userSchoolIdentities).where(eq(userSchoolIdentities.userId, userId)),

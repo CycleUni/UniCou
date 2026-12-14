@@ -142,7 +142,7 @@ export const ROUTES: Row[] = [
     method: 'POST',
     path: '/api/v1/me/teacher-application',
     expect: teacherApply,
-    body: () => ({ school_id: null, unit_title: 'Lecturer' }),
+    body: () => ({ school_id: null }),
   },
   { method: 'DELETE', path: '/api/v1/me/teacher-application', expect: teacherWithdraw },
   // terms consent (migration 0001)
@@ -982,7 +982,7 @@ async function fixture(): Promise<Fixture> {
   // `user` has a pending teacher application naming no school (schoolAdminFixture moves it to the home school).
   const appId = uuidv7();
   await env.UNICOU_DB.prepare(
-    `INSERT INTO teacher_applications (id, user_id, unit_title, status, created_at, updated_at) VALUES (?, ?, 'Lecturer', 'pending', ?, ?)`,
+    `INSERT INTO teacher_applications (id, user_id, status, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?)`,
   )
     .bind(appId, users.user.id, t, t)
     .run();

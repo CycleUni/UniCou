@@ -98,8 +98,6 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .where(eq(calendarFeeds.userId, userId)),
     db
       .select({
-        unit_title: teacherApplications.unitTitle,
-        note: teacherApplications.note,
         status: teacherApplications.status,
         reject_reason: teacherApplications.rejectReason,
         school_email: teacherApplications.schoolEmail,

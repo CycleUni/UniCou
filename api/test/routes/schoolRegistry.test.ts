@@ -260,7 +260,7 @@ describe('a school sign-in that says staff', () => {
     await syncSchoolRegistry(uniauth([r]).env, { full: true });
     const user = await createUser();
     const h = await bearer(user);
-    const applied = await call('POST', '/me/teacher-application', { headers: h, body: { school_id: null, unit_title: '講師' } });
+    const applied = await call('POST', '/me/teacher-application', { headers: h, body: { school_id: null } });
     expect(applied.status).toBe(201);
 
     const { body, push } = await exchange(user, [r], { school: r.id, affiliation: 'faculty;member' });
@@ -310,7 +310,7 @@ describe('a school sign-in that says staff', () => {
     const rejected = await createUser();
     const res = await call('POST', '/me/teacher-application', {
       headers: await bearer(rejected),
-      body: { school_id: null, unit_title: 'x' },
+      body: { school_id: null },
       env: u.env,
     });
     const appId = (await res.json<{ application: { id: string } }>()).application.id;
@@ -350,7 +350,7 @@ describe('applications: the school address', () => {
     const user = await createUser({ email });
     const res = await call('POST', '/me/teacher-application', {
       headers: await bearer(user),
-      body: { school_id: await localId(target.id), unit_title: '講師' },
+      body: { school_id: await localId(target.id) },
       env: u.env,
     });
     expect(res.status, await res.clone().text()).toBe(201);

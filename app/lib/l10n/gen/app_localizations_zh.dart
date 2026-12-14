@@ -6556,21 +6556,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teacherApplySchoolRequired => '請選擇學校，或選「不在清單中」';
 
   @override
-  String get teacherApplyUnitTitle => '單位／職稱';
-
-  @override
-  String get teacherApplyUnitTitleHint => '例如：資訊工程系 助理教授';
-
-  @override
-  String get teacherApplyUnitTitleRequired => '請填寫單位／職稱';
-
-  @override
-  String get teacherApplyNote => '備註（選填）';
-
-  @override
-  String get teacherApplyNoteHint => '例如想開設的課程';
-
-  @override
   String get teacherApplySubmit => '送出申請';
 
   @override

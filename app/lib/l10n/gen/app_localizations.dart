@@ -12086,36 +12086,6 @@ abstract class AppLocalizations {
   /// **'請選擇學校，或選「不在清單中」'**
   String get teacherApplySchoolRequired;
 
-  /// No description provided for @teacherApplyUnitTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'單位／職稱'**
-  String get teacherApplyUnitTitle;
-
-  /// No description provided for @teacherApplyUnitTitleHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'例如：資訊工程系 助理教授'**
-  String get teacherApplyUnitTitleHint;
-
-  /// No description provided for @teacherApplyUnitTitleRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'請填寫單位／職稱'**
-  String get teacherApplyUnitTitleRequired;
-
-  /// No description provided for @teacherApplyNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'備註（選填）'**
-  String get teacherApplyNote;
-
-  /// No description provided for @teacherApplyNoteHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'例如想開設的課程'**
-  String get teacherApplyNoteHint;
-
   /// No description provided for @teacherApplySubmit.
   ///
   /// In zh, this message translates to:

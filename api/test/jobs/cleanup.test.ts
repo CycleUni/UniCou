@@ -99,8 +99,8 @@ describe('cleanup cron: teacher applications (SDD §22.33)', () => {
     return {
       id,
       stmt: env.UNICOU_DB.prepare(
-        `INSERT INTO teacher_applications (id, user_id, school_id, unit_title, note, status, reject_reason, reviewed_at, closed_via, created_at, updated_at)
-         VALUES (?, ?, NULL, '資工系 講師', '備註', ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO teacher_applications (id, user_id, school_id, status, reject_reason, reviewed_at, closed_via, created_at, updated_at)
+         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
       ).bind(id, userId, status, status === 'rejected' ? '資料不足' : null, closedAt, via, at - 1000, at),
     };
   };

@@ -6702,21 +6702,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherApplySchoolRequired => 'Pick a school, or “Not in the list”';
 
   @override
-  String get teacherApplyUnitTitle => 'Department / title';
-
-  @override
-  String get teacherApplyUnitTitleHint => 'e.g. Computer Science, Assistant Professor';
-
-  @override
-  String get teacherApplyUnitTitleRequired => 'Enter your department and title';
-
-  @override
-  String get teacherApplyNote => 'Note (optional)';
-
-  @override
-  String get teacherApplyNoteHint => 'e.g. the courses you plan to teach';
-
-  @override
   String get teacherApplySubmit => 'Submit application';
 
   @override
