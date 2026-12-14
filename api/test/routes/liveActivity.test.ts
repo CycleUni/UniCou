@@ -151,7 +151,7 @@ describe('PUT/DELETE /activities/{aid}/live-activity/{device_token}', () => {
 
 describe('live_end → FCM', () => {
   const SEND_URL = `${FCM_SEND_BASE}/${PROJECT}/messages:send`;
-  function google(fcm: (token: string) => Response = () => Response.json({ name: 'projects/x/messages/1' })) {
+  function google(fcm: (token: string) => Response | Promise<Response> = () => Response.json({ name: 'projects/x/messages/1' })) {
     const sends: Record<string, unknown>[] = [];
     const m = mockOutbound({
       [GOOGLE_TOKEN_URI]: () => Response.json({ access_token: 'ya29.x', expires_in: 3599 }),
@@ -204,6 +204,22 @@ describe('live_end → FCM', () => {
     const r = await run(configured(), { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo });
     expect(r.retryMessages).toHaveLength(1);
     expect(await rows(aid)).toHaveLength(1);
+  });
+
+  it("a device that registers for the next run meanwhile keeps that run's row", async () => {
+    const { lc, aid, run: runNo } = await openQuestion();
+    const s = lc.students[0] as TestUser;
+    const android = await addToken(s.id, 'android');
+    await register(s, aid, android, { run_no: runNo });
+    // While the end goes out, the question runs again and the device shows (and registers) the new run.
+    google(async () => {
+      await env.UNICOU_DB.prepare(`UPDATE live_activity_devices SET run_no = ? WHERE device_token = ?`)
+        .bind(runNo + 1, android)
+        .run();
+      return Response.json({ name: 'projects/x/messages/1' });
+    });
+    await run(configured(), { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo });
+    expect(await rows(aid)).toEqual([{ device_token: android, run_no: runNo + 1, apns_token: null }]);
   });
 
   it('a dead device token goes, with its row', async () => {

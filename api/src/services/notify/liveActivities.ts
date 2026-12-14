@@ -109,15 +109,23 @@ export async function liveEndTargets(env: Env, m: LiveEndMessage): Promise<LiveE
     .where(and(eq(liveActivityDevices.activityId, m.activity_id), eq(liveActivityDevices.runNo, m.run)));
 }
 
-export async function dropLiveActivityRow(env: Env, deviceToken: string, activityId: string): Promise<void> {
+/** This run's row only: the device may have registered the next run of the question meanwhile. */
+export async function dropLiveActivityRow(env: Env, deviceToken: string, m: LiveEndMessage): Promise<void> {
   await createDb(env.UNICOU_DB)
     .delete(liveActivityDevices)
-    .where(and(eq(liveActivityDevices.deviceToken, deviceToken), eq(liveActivityDevices.activityId, activityId)));
+    .where(
+      and(
+        eq(liveActivityDevices.deviceToken, deviceToken),
+        eq(liveActivityDevices.activityId, m.activity_id),
+        eq(liveActivityDevices.runNo, m.run),
+      ),
+    );
 }
 
 /**
  * The FCM v1 message that ends it on one device. iOS: sent to the Live Activity's push token, with the final
- * `content-state` (no timer), dismissed at once (app/ios/Runner/QuestionActivityAttributes.swift).
+ * `content-state` (no timer), dismissed at once (app/ios/Runner/QuestionActivityAttributes.swift); an iOS row without
+ * that token is dropped before (queues/push.ts), as nothing could end it.
  * Android: data only, high priority, so the App's messaging service runs even in the background and cancels it.
  */
 export function liveEndFcmMessage(target: LiveEndTarget, activityId: string, nowMs: number) {

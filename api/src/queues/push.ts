@@ -227,18 +227,18 @@ async function handleLiveEnd(env: Env, session: FcmSession, message: Message, m:
   for (const target of targets) {
     // An iOS device that never sent its Live Activity's push token: nothing to send to; iOS ends it at its stale date.
     if (target.platform === 'ios' && target.apnsToken === null) {
-      await dropLiveActivityRow(env, target.deviceToken, m.activity_id);
+      await dropLiveActivityRow(env, target.deviceToken, m);
       continue;
     }
     const r = await sendFcmMessage(session.deps, access, liveEndFcmMessage(target, m.activity_id, now()));
     if (r.kind === 'sent' || r.kind === 'drop') {
       if (r.kind === 'sent') ended++;
       else log('warn', { msg: 'push.live_end_rejected', http_status: r.status, ...base });
-      await dropLiveActivityRow(env, target.deviceToken, m.activity_id);
+      await dropLiveActivityRow(env, target.deviceToken, m);
     } else if (r.kind === 'invalid_token') {
       // On iOS the message goes to the Live Activity's own token, which dies with the Live Activity (ended,
       // dismissed, stale): only its row goes, and regular pushes find out about the device token themselves.
-      if (target.platform === 'ios') await dropLiveActivityRow(env, target.deviceToken, m.activity_id);
+      if (target.platform === 'ios' && target.apnsToken !== null) await dropLiveActivityRow(env, target.deviceToken, m);
       else await deleteInvalidToken(env, target.deviceToken); // cascades to its row
     } else if (r.kind === 'auth') {
       await session.invalidate();
