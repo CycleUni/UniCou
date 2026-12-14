@@ -577,7 +577,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     // Wide windows show the menu beside the section: switching sections swaps the page in place.
                     pageBuilder: (context, state) {
                       final page = AccountPage(section: AccountSection.byPath(state.pathParameters['section']));
-                      return ListDetail.showsTwoPanes(context)
+                      return ListDetail.isSideBySide(context)
                           ? NoTransitionPage(key: state.pageKey, child: page)
                           : MaterialPage(key: state.pageKey, child: page);
                     },

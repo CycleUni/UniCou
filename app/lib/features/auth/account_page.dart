@@ -89,7 +89,7 @@ class AccountPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final me = ref.watch(authStateProvider);
     if (me is! SignedIn) return const SizedBox.shrink();
-    final twoPanes = ListDetail.showsTwoPanes(context);
+    final twoPanes = ListDetail.isSideBySide(context);
 
     if (!twoPanes && section != null) {
       return UPage(

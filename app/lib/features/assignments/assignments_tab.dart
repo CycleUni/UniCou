@@ -40,7 +40,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
   }
 
   void _open(Assignment a) {
-    if (ListDetail.showsTwoPanes(context)) {
+    if (ListDetail.isSideBySide(context)) {
       setState(() => _selectedId = a.id);
     } else {
       _push('/courses/$_cid/assignments/${a.id}');
@@ -54,7 +54,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     final list = ref.watch(assignmentsProvider(_cid));
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(_cid));
-    final twoPanes = ListDetail.showsTwoPanes(context);
+    final twoPanes = ListDetail.isSideBySide(context);
     final now = DateTime.now();
 
     final listPane = Column(

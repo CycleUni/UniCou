@@ -93,7 +93,7 @@ void main() {
       tester,
       Builder(
         builder: (context) {
-          two = ListDetail.showsTwoPanes(context);
+          two = ListDetail.isSideBySide(context);
           return const SizedBox();
         },
       ),

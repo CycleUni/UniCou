@@ -63,7 +63,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   }
 
   Future<void> _open(String id) async {
-    if (ListDetail.showsTwoPanes(context)) {
+    if (ListDetail.isSideBySide(context)) {
       if (id == _selected) return;
       // Picking another question (or a new one) would drop the edits: ask first.
       if (_editorDirty) {

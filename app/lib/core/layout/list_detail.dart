@@ -7,7 +7,7 @@ import '../../shared/paper/rule_divider.dart';
 import 'breakpoints.dart';
 
 /// List + detail (SDD §16.5). From `medium` up both panes show side by side; below that the detail replaces the list
-/// when something is selected (callers push a route on compact, see [showsTwoPanes]).
+/// when something is selected (callers push a route on compact, see [isSideBySide]).
 ///
 /// On a foldable held half open, or a dual-screen device with a hinge, the split follows the fold: the list on one
 /// side, the detail on the other, nothing under the hinge.
@@ -25,7 +25,7 @@ class ListDetail extends StatefulWidget {
 
   /// Whether callers show the selection beside the list (true) or push a page for it (false). Decided by the window
   /// size class (SDD §16.5), not by the space left after the navigation rail.
-  static bool showsTwoPanes(BuildContext context) => WindowSize.of(context).showsListDetail;
+  static bool isSideBySide(BuildContext context) => WindowSize.of(context).showsListDetail;
 
   /// A fold or hinge running top to bottom that the panes should split at: any hinge, or a fold held half open
   /// (Material's guidance: a flat fold can be ignored). In window coordinates.
@@ -63,8 +63,8 @@ class _ListDetailState extends State<ListDetail> {
   Widget build(BuildContext context) {
     final size = WindowSize.of(context);
     if (!size.showsListDetail) return widget.detail ?? widget.list;
-    final mq = MediaQuery.of(context);
-    final fold = ListDetail.splitFeature(mq.displayFeatures, mq.size);
+    // Assumes LTR (list left of the fold); on a half-open device the first frame uses the normal split until _measure runs.
+    final fold = ListDetail.splitFeature(MediaQuery.displayFeaturesOf(context), MediaQuery.sizeOf(context));
     if (fold != null) SchedulerBinding.instance.addPostFrameCallback((_) => _measure());
     return LayoutBuilder(
       builder: (context, c) {

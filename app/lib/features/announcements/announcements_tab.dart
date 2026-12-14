@@ -50,7 +50,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
   }
 
   Future<void> _open(Announcement a) async {
-    if (ListDetail.showsTwoPanes(context)) {
+    if (ListDetail.isSideBySide(context)) {
       setState(() => _selectedId = a.id);
       return;
     }
@@ -87,7 +87,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final unread = ref.watch(announcementUnreadProvider(widget.courseId)) ?? 0;
-    final twoPanes = ListDetail.showsTwoPanes(context);
+    final twoPanes = ListDetail.isSideBySide(context);
 
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
