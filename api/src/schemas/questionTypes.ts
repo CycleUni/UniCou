@@ -106,7 +106,7 @@ export const orderingInput = z
         .array(
           z.strictObject(
             {
-              // Sent back by an editor that read the item; the server gives new ones.
+              // Sent back by an editor that read the item (as is `shown`); the server gives new ones.
               id: z.string(BAD_STEP).max(16, BAD_STEP).optional(),
               text: z.string(BAD_STEP).trim().min(1, BAD_STEP).max(POLICY.ORDERING_STEP_MAX_CHARS, BAD_STEP),
             },

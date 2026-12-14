@@ -18,11 +18,10 @@ export interface OrderingSpec {
   shown: string[];
 }
 
-/** What an editor sends (and gets back): ids and `shown` are the server's, so any sent are ignored. */
+/** What an editor sends: the texts in their correct order and the group (ids and `shown` are the server's). */
 export interface OrderingDraft {
-  steps: { id?: string | undefined; text: string }[];
+  steps: { text: string }[];
   interchangeable: number[];
-  shown?: string[] | undefined;
 }
 
 export interface OrderingAnswer {
@@ -96,10 +95,15 @@ export interface OrderingDiagnosis {
   partial_credit_avg: number | null;
 }
 
-/** How many pairs of steps `order` has the wrong way round. */
-export function kendallDistance(spec: OrderingSpec, order: readonly string[]): number {
-  const rank = ranks(spec);
-  const rankOf = new Map(spec.steps.map((s, i) => [s.id, rank[i] as number]));
+/** Each step's rank in the key, by id. */
+const rankById = (spec: OrderingSpec, rank = ranks(spec)) => new Map(spec.steps.map((s, i) => [s.id, rank[i] as number]));
+
+/** How many pairs of steps `order` has the wrong way round. `rankOf`: the key's ranks, when already worked out. */
+export function kendallDistance(
+  spec: OrderingSpec,
+  order: readonly string[],
+  rankOf: ReadonlyMap<string, number> = rankById(spec),
+): number {
   let n = 0;
   for (let i = 0; i < order.length; i++)
     for (let j = i + 1; j < order.length; j++) if ((rankOf.get(order[i] as string) ?? 0) > (rankOf.get(order[j] as string) ?? 0)) n++;
@@ -108,6 +112,7 @@ export function kendallDistance(spec: OrderingSpec, order: readonly string[]): n
 
 export function diagnoseOrdering(spec: OrderingSpec, answerJsons: readonly string[]): OrderingDiagnosis {
   const rank = ranks(spec);
+  const rankOf = rankById(spec, rank);
   const size = new Map<number, number>();
   for (const r of rank) size.set(r, (size.get(r) ?? 0) + 1);
   const groupSize = Math.max(spec.interchangeable.length, 1);
@@ -136,7 +141,7 @@ export function diagnoseOrdering(spec: OrderingSpec, answerJsons: readonly strin
       if (unsure === s.id) step.unsure_count++;
     });
     for (const pair of pairs) if ((position.get(pair.second_id) ?? 0) < (position.get(pair.first_id) ?? 0)) pair.count++;
-    const d = kendallDistance(spec, order);
+    const d = kendallDistance(spec, order, rankOf);
     if (d === 0) distance.zero++;
     else if (d <= 2) distance.one_two++;
     else distance.three_plus++;
