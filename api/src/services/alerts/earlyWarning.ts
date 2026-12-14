@@ -20,9 +20,9 @@ import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import type { AlertConfig, AlertRule } from '../../schemas/alerts';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { countedStudents } from '../roster/counted';
+import { attributedResponses, countedStudents } from '../roster/counted';
 import { applicableItems } from '../stats/applicable';
-import { courseCandidates, getAlertSettings, recentAnswerSet } from './alerts';
+import { attendanceRows, byUser, courseCandidates, getAlertSettings, overdueRows, recentAnswerSet, type RecentAnswerSet } from './alerts';
 
 /** Correct rate over the student's latest `recent` auto-marked answers, judged once there are `min` of them. */
 export const CORRECT_RATE = { recent: 10, min: 5, below: 40 } as const;
@@ -61,27 +61,8 @@ const reason = (
 
 // ── the records behind each rule ────────────────────────
 
-function byUser<T extends { user_id: string }>(rows: readonly T[]): Map<string, T[]> {
-  const out = new Map<string, T[]>();
-  for (const r of rows) out.set(r.user_id, [...(out.get(r.user_id) ?? []), r]);
-  return out;
-}
-
-async function attendanceHistory(db: Database, courseId: string, userIds: string[]) {
-  const rows = await db.all<{ user_id: string; status: string; id: string; title: string; at: number }>(sql`
-    SELECT ar.user_id AS user_id, ar.status AS status, s.id AS id, s.title AS title,
-           COALESCE(s.opened_at, s.scheduled_open_at, s.created_at) AS at
-    FROM attendance_records ar
-    JOIN attendance_sessions s ON s.id = ar.attendance_id
-    WHERE s.course_id = ${courseId} AND s.status = 'closed' AND s.deleted_at IS NULL
-      AND ${inList(sql.raw('ar.user_id'), userIds)}
-    ORDER BY at DESC`);
-  return byUser(rows);
-}
-
-/** The activities among the answer-rate rule's recent questions that each student left (partly) unanswered. */
-async function missedActivities(db: Database, courseId: string, recent: number, userIds: string[]) {
-  const set = await recentAnswerSet(db, courseId, recent);
+/** The activities among the answer-rate rule's recent questions (`set`) that each student left (partly) unanswered. */
+async function missedActivities(db: Database, courseId: string, set: RecentAnswerSet, userIds: string[]) {
   const where = sql`(${inList(sql.raw('i.id'), set.itemIds)} OR ${inList(sql.raw('a.id'), set.drawnUnitIds)})`;
   const items = await db.all<{ item_id: string; id: string; title: string; at: number; per_student: number }>(sql`
     SELECT i.id AS item_id, a.id AS id, a.title AS title, COALESCE(a.closed_at, a.status_changed_at) AS at,
@@ -97,14 +78,10 @@ async function missedActivities(db: Database, courseId: string, recent: number, 
     units.set(i.id, u);
   }
   const answered = await db.all<{ user_id: string; id: string; n: number }>(sql`
-    SELECT u AS user_id, activity_id AS id, COUNT(DISTINCT item_id) AS n FROM (
-      SELECT COALESCE(g.user_id, r.user_id) AS u, r.item_id AS item_id, r.activity_id AS activity_id
-      FROM responses r
-      JOIN activities a ON a.id = r.activity_id AND a.run_no = r.run_no
-      LEFT JOIN activity_group_snapshots g ON r.group_id IS NOT NULL AND g.activity_id = r.activity_id
-        AND g.run_no = r.run_no AND g.group_id = r.group_id
-      WHERE ${inList(sql.raw('r.item_id'), set.itemIds)} OR ${inList(sql.raw('r.activity_id'), set.drawnUnitIds)}
-    ) WHERE ${inList(sql.raw('u'), userIds)} GROUP BY u, activity_id`);
+    SELECT u AS user_id, activity_id AS id, COUNT(DISTINCT item_id) AS n FROM (${attributedResponses(
+      sql`r.item_id AS item_id, r.activity_id AS activity_id`,
+      sql`${inList(sql.raw('r.item_id'), set.itemIds)} OR ${inList(sql.raw('r.activity_id'), set.drawnUnitIds)}`,
+    )}) WHERE ${inList(sql.raw('u'), userIds)} GROUP BY u, activity_id`);
   const done = new Map(answered.map((r) => [`${r.user_id}:${r.id}`, r.n]));
   return {
     total: set.total,
@@ -115,22 +92,17 @@ async function missedActivities(db: Database, courseId: string, recent: number, 
 /** Students whose latest auto-marked answers are mostly wrong, with the activities they got wrong. */
 async function correctRateReasons(db: Database, courseId: string): Promise<Map<string, Reason>> {
   const rows = await db.all<{ user_id: string; ok: number; id: string; title: string; at: number }>(sql`
-    WITH marked AS (
-      SELECT COALESCE(g.user_id, r.user_id) AS u, r.item_id AS item_id, r.is_correct AS ok, a.id AS id, a.title AS title,
-             COALESCE(a.closed_at, a.status_changed_at) AS at
-      FROM responses r
-      JOIN activities a ON a.id = r.activity_id AND a.run_no = r.run_no
-      LEFT JOIN activity_group_snapshots g ON r.group_id IS NOT NULL AND g.activity_id = r.activity_id
-        AND g.run_no = r.run_no AND g.group_id = r.group_id
-      WHERE a.course_id = ${courseId} AND a.status = 'closed' AND a.deleted_at IS NULL AND a.anonymous = 0 AND a.kind <> 'peer'
-        AND r.is_correct IS NOT NULL
-    ), latest AS (
+    WITH marked AS (${attributedResponses(
+      sql`r.item_id AS item_id, r.is_correct AS ok, a.id AS id, a.title AS title, COALESCE(a.closed_at, a.status_changed_at) AS at`,
+      sql`a.course_id = ${courseId} AND a.status = 'closed' AND a.deleted_at IS NULL AND a.anonymous = 0 AND a.kind <> 'peer'
+        AND r.is_correct IS NOT NULL`,
+    )}), latest AS (
       SELECT marked.*, ROW_NUMBER() OVER (PARTITION BY u ORDER BY at DESC, item_id DESC) AS n FROM marked
     )
     SELECT l.u AS user_id, l.ok AS ok, l.id AS id, l.title AS title, l.at AS at
     FROM latest l
-    JOIN course_members cm ON cm.course_id = ${courseId} AND cm.user_id = l.u
-    WHERE l.n <= ${CORRECT_RATE.recent} AND cm.course_role = 'student' AND cm.status = 'active' AND cm.auditing = 0
+    JOIN course_members ON course_members.user_id = l.u
+    WHERE l.n <= ${CORRECT_RATE.recent} AND ${countedStudents(courseId)}
     ORDER BY l.at DESC, l.id DESC`);
   const out = new Map<string, Reason>();
   for (const [userId, list] of byUser(rows)) {
@@ -145,33 +117,21 @@ async function correctRateReasons(db: Database, courseId: string): Promise<Map<s
   return out;
 }
 
-/** Past-due assignments set after each student joined, with nothing handed in (the overdue rule's condition). */
-async function overdueAssignments(db: Database, courseId: string, t: number, userIds: string[]) {
-  const rows = await db.all<{ user_id: string; id: string; title: string; at: number }>(sql`
-    SELECT cm.user_id AS user_id, a.id AS id, a.title AS title, a.due_at AS at
-    FROM course_members cm
-    JOIN assignments a ON a.course_id = cm.course_id AND a.status IN ('published', 'closed') AND a.deleted_at IS NULL
-      AND a.due_at IS NOT NULL AND a.due_at < ${t} AND a.due_at > cm.created_at
-    LEFT JOIN assignment_submissions sub ON sub.assignment_id = a.id AND sub.user_id = cm.user_id
-    WHERE cm.course_id = ${courseId} AND sub.user_id IS NULL AND ${inList(sql.raw('cm.user_id'), userIds)}
-    ORDER BY a.due_at DESC`);
-  return byUser(rows);
-}
-
 /** What the rules say right now, per student. */
 async function currentReasons(env: Env, courseId: string, config: AlertConfig, t: number): Promise<Map<string, Reason[]>> {
   const out = new Map<string, Reason[]>();
   if (!config.enabled) return out;
   const db = createDb(env.UNICOU_DB);
-  const candidates = await courseCandidates(env, courseId, { ...config, grade: { ...config.grade, enabled: false } }, t);
+  const answers = config.answer_rate.enabled ? await recentAnswerSet(db, courseId, config.answer_rate.recent) : undefined;
+  const candidates = await courseCandidates(env, courseId, { ...config, grade: { ...config.grade, enabled: false } }, t, answers);
   const ids = (...rules: AlertRule[]) => [...new Set(candidates.filter((c) => rules.includes(c.rule)).map((c) => c.user_id))];
   const absent = ids('consecutive_absence', 'absence_rate');
   const unanswered = ids('answer_rate');
   const overdue = ids('overdue_homework');
   const [sheets, missed, late, wrong] = await Promise.all([
-    absent.length > 0 ? attendanceHistory(db, courseId, absent) : null,
-    unanswered.length > 0 ? missedActivities(db, courseId, config.answer_rate.recent, unanswered) : null,
-    overdue.length > 0 ? overdueAssignments(db, courseId, t, overdue) : null,
+    absent.length > 0 ? attendanceRows(db, courseId, absent).then(byUser) : null,
+    answers && unanswered.length > 0 ? missedActivities(db, courseId, answers, unanswered) : null,
+    overdue.length > 0 ? overdueRows(db, courseId, t, overdue).then(byUser) : null,
     correctRateReasons(db, courseId),
   ]);
   const add = (userId: string, r: Reason) => out.set(userId, [...(out.get(userId) ?? []), r]);
@@ -237,8 +197,8 @@ function parseReasons(raw: string): Reason[] {
   }
 }
 
-/** The course's counted students with any decision made about them. */
-function studentsWithReviews(db: Database, courseId: string) {
+/** The course's counted students (or the one of them, `userId`) with any decision made about them. */
+function studentsWithReviews(db: Database, courseId: string, userId?: string) {
   return db
     .select({
       user_id: courseMembers.userId,
@@ -257,7 +217,7 @@ function studentsWithReviews(db: Database, courseId: string) {
       earlyWarningReviews,
       and(eq(earlyWarningReviews.courseId, courseMembers.courseId), eq(earlyWarningReviews.userId, courseMembers.userId)),
     )
-    .where(countedStudents(courseId))
+    .where(and(countedStudents(courseId), userId === undefined ? undefined : eq(courseMembers.userId, userId)))
     .orderBy(sql`${courseMembers.studentNo} IS NULL`, courseMembers.studentNo, courseMembers.seatNo, courseMembers.userId);
 }
 
@@ -315,7 +275,9 @@ export async function earlyWarningDraft(env: Env, courseId: string, t: number = 
 
 /**
  * Confirm, exclude, or take back (null). The reasons are kept as they stand now, so the sheet says what the teacher
- * saw even after the student's numbers move. The same decision again only changes the note. 404 for anyone who is not a counted student of the course;
+ * saw even after the student's numbers move. The same decision again only changes the note; excluding drops it.
+ * Only a new decision works the course out again: the reply to a take-back or a note edit carries the reasons last
+ * decided on. 404 for anyone who is not a counted student of the course;
  * 409 earlyWarning.errNotListed when no rule points at them and they were never decided.
  */
 export async function decideEarlyWarning(
@@ -328,10 +290,12 @@ export async function decideEarlyWarning(
 ): Promise<EarlyWarningStudent> {
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  const rowOf = async () => (await studentsWithReviews(db, courseId)).find((r) => r.user_id === userId);
+  const rowOf = async () => (await studentsWithReviews(db, courseId, userId))[0];
   const row = await rowOf();
   if (!row) throw new AppError('common.errNotFound');
-  const current = (await currentReasons(env, courseId, await getAlertSettings(env, courseId), t)).get(userId) ?? [];
+  const stored = row.reasons_json === null ? [] : parseReasons(row.reasons_json);
+  const note = input.decision === 'excluded' ? null : input.note === undefined ? row.note : input.note === '' ? null : input.note;
+  let reasons = stored;
   const audit = auditInsert(db, {
     actorId,
     courseId,
@@ -346,14 +310,11 @@ export async function decideEarlyWarning(
     await db.batch([db.delete(earlyWarningReviews).where(mine), audit]);
   } else if (row.decision === input.decision) {
     // Same decision again (an edited note): what the teacher confirmed, and who and when, stay as they were.
-    if (input.note !== undefined) {
-      const note = input.note === '' ? null : input.note;
-      await db.batch([db.update(earlyWarningReviews).set({ note }).where(mine), audit]);
-    }
+    if (note !== row.note) await db.batch([db.update(earlyWarningReviews).set({ note }).where(mine), audit]);
   } else {
-    const reasons = current.length > 0 ? current : row.reasons_json === null ? [] : parseReasons(row.reasons_json);
+    const current = (await currentReasons(env, courseId, await getAlertSettings(env, courseId), t)).get(userId) ?? [];
+    if (current.length > 0) reasons = current;
     if (reasons.length === 0) throw new AppError('earlyWarning.errNotListed');
-    const note = input.note === undefined ? row.note : input.note === '' ? null : input.note;
     const values = { decision: input.decision, reasonsJson: JSON.stringify(reasons), note, decidedBy: actorId, decidedAt: t };
     await db.batch([
       db
@@ -365,7 +326,7 @@ export async function decideEarlyWarning(
   }
   const after = await rowOf();
   if (!after) throw new AppError('common.errNotFound');
-  return toStudent(after, current);
+  return toStudent(after, reasons);
 }
 
 // ── the tutor hand-off sheet ────────────────────────────

@@ -81,6 +81,18 @@ class WarningStudent {
   final List<String> newRules;
 
   String get label => [?studentNo, displayName].join(' ');
+
+  WarningStudent withNewRules(List<String> rules) => WarningStudent(
+    userId: userId,
+    displayName: displayName,
+    studentNo: studentNo,
+    decision: decision,
+    note: note,
+    decidedAt: decidedAt,
+    decidedByName: decidedByName,
+    reasons: reasons,
+    newRules: rules,
+  );
 }
 
 class WarningDraft {
@@ -97,6 +109,10 @@ class WarningDraft {
   /// Weeks since the course's first record; null before there is any.
   final int? week;
   final List<WarningStudent> students;
+
+  /// The draft with [s] in place of the student of the same id.
+  WarningDraft withStudent(WarningStudent s) =>
+      WarningDraft(enabled: enabled, week: week, students: [for (final o in students) o.userId == s.userId ? s : o]);
 }
 
 class EarlyWarningRepository {
@@ -108,9 +124,13 @@ class EarlyWarningRepository {
     return WarningDraft.fromJson(res.data!);
   });
 
-  /// [decision] null takes it back; [note] null leaves the note as it is, empty clears it.
-  Future<void> decide(String cid, String userId, String? decision, {String? note}) => apiCall(() async {
-    await _api.dio.put<Map<String, dynamic>>('/courses/$cid/early-warning/$userId', data: {'decision': decision, 'note': ?note});
+  /// [decision] null takes it back; [note] null leaves the note as it is, empty clears it. Returns the student as stored.
+  Future<WarningStudent> decide(String cid, String userId, String? decision, {String? note}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/courses/$cid/early-warning/$userId',
+      data: {'decision': decision, 'note': ?note},
+    );
+    return WarningStudent.fromJson(res.data!);
   });
 
   /// The tutor hand-off sheet (CSV) of the confirmed students.
@@ -122,7 +142,25 @@ class EarlyWarningRepository {
 
 final earlyWarningRepositoryProvider = Provider<EarlyWarningRepository>((ref) => EarlyWarningRepository(ref.watch(apiClientProvider)));
 
-final earlyWarningProvider = FutureProvider.autoDispose.family<WarningDraft, String>(
-  (ref, cid) => ref.watch(earlyWarningRepositoryProvider).draft(cid),
+final earlyWarningProvider = AsyncNotifierProvider.autoDispose.family<EarlyWarningController, WarningDraft, String>(
+  EarlyWarningController.new,
   retry: noRetry,
 );
+
+/// The draft of one course. A decision updates its student in place from the reply, without reading the draft again.
+class EarlyWarningController extends AsyncNotifier<WarningDraft> {
+  EarlyWarningController(this.courseId);
+  final String courseId;
+
+  @override
+  Future<WarningDraft> build() => ref.watch(earlyWarningRepositoryProvider).draft(courseId);
+
+  Future<void> decide(WarningStudent s, String? decision, {String? note}) async {
+    final stored = await ref.read(earlyWarningRepositoryProvider).decide(courseId, s.userId, decision, note: note);
+    final draft = state.value;
+    if (draft == null) return;
+    // A note edit keeps the decision, and its reply does not work the rules out again: keep what the draft knew of new ones.
+    final noteOnly = stored.decision != null && stored.decision == s.decision;
+    state = AsyncData(draft.withStudent(noteOnly ? stored.withNewRules(s.newRules) : stored));
+  }
+}

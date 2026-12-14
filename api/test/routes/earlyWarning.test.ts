@@ -281,7 +281,12 @@ describe('deciding', () => {
     const excluded = (await draft(lc)).students.find((s) => s.user_id === id(lc, 1));
     expect(excluded).toMatchObject({ decision: 'excluded', new_rules: ['overdue_homework'] });
 
-    expect((await decide(lc, id(lc, 1), { decision: null })).status).toBe(200);
+    const back = await decide(lc, id(lc, 1), { decision: null });
+    expect(back.status).toBe(200);
+    // The reply is the student as stored: the course is not worked out again for it, so it shows the reasons last decided on.
+    const undone = await back.json<Student>();
+    expect(undone).toMatchObject({ decision: null, note: null, new_rules: [] });
+    expect(undone.reasons.map((r) => r.rule)).toEqual(['correct_rate']);
     // Student 1 is waiting again; the new assignment also brought student 2 in.
     expect((await draft(lc)).counts).toEqual({ pending: 2, confirmed: 1, excluded: 0 });
     expect((await decide(lc, id(lc, 0), { decision: 'maybe' })).status).toBe(400);
@@ -305,6 +310,26 @@ describe('deciding', () => {
     expect(await res.json()).toMatchObject({ note: '開學後少來，已約談' });
     const [after] = await stored();
     expect(after).toEqual({ ...before, note: '開學後少來，已約談' });
+  });
+
+  it('excluding clears the note', async () => {
+    const { lc } = await troubled();
+    expect((await decide(lc, id(lc, 0), { decision: 'confirmed', note: '開學後少來' })).status).toBe(200);
+    const res = await decide(lc, id(lc, 0), { decision: 'excluded' });
+    expect(await res.json()).toMatchObject({ decision: 'excluded', note: null });
+    expect((await decide(lc, id(lc, 1), { decision: 'excluded', note: '另有安排' })).status).toBe(200);
+    expect(await rows(`SELECT note FROM early_warning_reviews WHERE course_id = ? ORDER BY user_id`, lc.cid)).toEqual([
+      { note: null },
+      { note: null },
+    ]);
+  });
+
+  it("a student's decision, note included, goes with their deleted account", async () => {
+    const { lc } = await troubled();
+    await decide(lc, id(lc, 0), { decision: 'confirmed', note: '開學後少來' });
+    await decide(lc, id(lc, 1), { decision: 'excluded' });
+    expect((await call('DELETE', '/me', { headers: await bearer({ id: id(lc, 0) }) })).status).toBe(204);
+    expect(await rows(`SELECT user_id FROM early_warning_reviews WHERE course_id = ?`, lc.cid)).toEqual([{ user_id: id(lc, 1) }]);
   });
 
   it('decisions go with a deleted course', async () => {

@@ -64,11 +64,8 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
     }
   }
 
-  Future<void> _decide(WarningStudent s, String? decision, {String? note}) => _run(s.userId, () async {
-    await ref.read(earlyWarningRepositoryProvider).decide(widget.courseId, s.userId, decision, note: note);
-    ref.invalidate(earlyWarningProvider(widget.courseId));
-    await ref.read(earlyWarningProvider(widget.courseId).future);
-  });
+  Future<void> _decide(WarningStudent s, String? decision, {String? note}) =>
+      _run(s.userId, () => ref.read(earlyWarningProvider(widget.courseId).notifier).decide(s, decision, note: note));
 
   /// Writing a note confirms the student with it.
   Future<void> _note(WarningStudent s) async {

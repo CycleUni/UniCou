@@ -76,6 +76,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ew-confirm-u2')));
     await tester.pumpAndSettle();
     expect(sent, {'decision': 'confirmed'});
+    // The list takes the student from the reply; the draft is not read again.
+    expect(api.calls('GET', '/courses/c1/early-warning'), hasLength(1));
     expect(find.byKey(const ValueKey('ew-empty')), findsOneWidget);
     expect(api.calls('POST', '/courses/c1/early-warning/handoff'), isEmpty);
 
@@ -86,6 +88,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.saved.single.name, 'tutor-handoff.csv');
     expect(api.saved.single.mime, 'text/csv');
+  });
+
+  testWidgets('staff: editing the note keeps the rules that started after the decision', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses/c1/early-warning': (o) async => json(
+        draftJson([
+          studentJson(decision: 'confirmed', newRules: ['overdue_homework']),
+        ]),
+      ),
+      'PUT /courses/c1/early-warning/u2': (o) async => json(studentJson(decision: 'confirmed', note: bodyOf(o)['note'] as String?)),
+    });
+    await bootApp(tester, api, location: _path, size: _large);
+    await tester.tap(find.byKey(const ValueKey('ew-tab-confirmed')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ew-note-u2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byKey(const ValueKey('ew-note-field')), matching: find.byType(EditableText)), '已約談');
+    await tester.tap(find.byKey(const ValueKey('ew-note-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('已約談'), findsOneWidget);
+    expect(find.text('決定之後又出現：作業逾期未繳'), findsOneWidget);
+    expect(api.calls('GET', '/courses/c1/early-warning'), hasLength(1));
   });
 
   testWidgets('staff: exclude, confirm with a note, take back', (tester) async {
