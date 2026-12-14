@@ -6900,6 +6900,51 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebEventRecorded => '只記錄';
 
   @override
+  String get sebEventNetwork => '不在教室網路內';
+
+  @override
+  String get sebEventNonce => '缺少一次性驗證值或重複使用（可能是複製或重送的請求）';
+
+  @override
+  String get sebEventUserAgent => '金鑰正確，但瀏覽器沒有自稱 SEB（金鑰可能被複製到一般瀏覽器）';
+
+  @override
+  String get sebPassConfigKey => '首次通過：用 Config Key 進入';
+
+  @override
+  String get sebPassBek => '首次通過：用 Browser Exam Key 進入';
+
+  @override
+  String get sebPassBoth => '首次通過：用 Config Key 與 Browser Exam Key 進入';
+
+  @override
+  String get sebPassTat => '首次通過：用 Take a Test 進入（網頁自行回報）';
+
+  @override
+  String get sebLiveSyncFailed => '設定已儲存，但進行中的考試頻道沒有收到。在它重新讀到之前，學生的即時頁不會顯示題目。請再按一次儲存。';
+
+  @override
+  String get secExtraTitle => '額外限制（選用）';
+
+  @override
+  String get secIpAllowLabel => '只允許這些網路（CIDR）';
+
+  @override
+  String get secIpAllowHelp => '一行一個，例如 10.0.0.0/8 或 2001:db8::/32。留空表示不限制。只檢查需要考場安全環境的學生請求，不記錄 IP 位址。';
+
+  @override
+  String get secIpAllowInvalid => '有一行不是有效的網路範圍（例如 10.0.0.0/8）';
+
+  @override
+  String get sebStrictNonce => '每個請求都要一次性驗證值';
+
+  @override
+  String get sebStrictNonceHelp => '擋下固定或重送的 SEB 標頭（例如用瀏覽器擴充套件假冒）。尚未用真的 SEB 全面測試，正式考試前請先自己用 SEB 試考。';
+
+  @override
+  String get sebGateOutsideNetwork => '你目前不在考場的網路內。請連上教室的網路，再按「重新檢查」。';
+
+  @override
   String get sebExemptTitle => '豁免名單';
 
   @override

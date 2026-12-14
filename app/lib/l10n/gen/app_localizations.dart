@@ -12758,6 +12758,96 @@ abstract class AppLocalizations {
   /// **'只記錄'**
   String get sebEventRecorded;
 
+  /// No description provided for @sebEventNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在教室網路內'**
+  String get sebEventNetwork;
+
+  /// No description provided for @sebEventNonce.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺少一次性驗證值或重複使用（可能是複製或重送的請求）'**
+  String get sebEventNonce;
+
+  /// No description provided for @sebEventUserAgent.
+  ///
+  /// In zh, this message translates to:
+  /// **'金鑰正確，但瀏覽器沒有自稱 SEB（金鑰可能被複製到一般瀏覽器）'**
+  String get sebEventUserAgent;
+
+  /// No description provided for @sebPassConfigKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次通過：用 Config Key 進入'**
+  String get sebPassConfigKey;
+
+  /// No description provided for @sebPassBek.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次通過：用 Browser Exam Key 進入'**
+  String get sebPassBek;
+
+  /// No description provided for @sebPassBoth.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次通過：用 Config Key 與 Browser Exam Key 進入'**
+  String get sebPassBoth;
+
+  /// No description provided for @sebPassTat.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次通過：用 Take a Test 進入（網頁自行回報）'**
+  String get sebPassTat;
+
+  /// No description provided for @sebLiveSyncFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定已儲存，但進行中的考試頻道沒有收到。在它重新讀到之前，學生的即時頁不會顯示題目。請再按一次儲存。'**
+  String get sebLiveSyncFailed;
+
+  /// No description provided for @secExtraTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'額外限制（選用）'**
+  String get secExtraTitle;
+
+  /// No description provided for @secIpAllowLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'只允許這些網路（CIDR）'**
+  String get secIpAllowLabel;
+
+  /// No description provided for @secIpAllowHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一個，例如 10.0.0.0/8 或 2001:db8::/32。留空表示不限制。只檢查需要考場安全環境的學生請求，不記錄 IP 位址。'**
+  String get secIpAllowHelp;
+
+  /// No description provided for @secIpAllowInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'有一行不是有效的網路範圍（例如 10.0.0.0/8）'**
+  String get secIpAllowInvalid;
+
+  /// No description provided for @sebStrictNonce.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個請求都要一次性驗證值'**
+  String get sebStrictNonce;
+
+  /// No description provided for @sebStrictNonceHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'擋下固定或重送的 SEB 標頭（例如用瀏覽器擴充套件假冒）。尚未用真的 SEB 全面測試，正式考試前請先自己用 SEB 試考。'**
+  String get sebStrictNonceHelp;
+
+  /// No description provided for @sebGateOutsideNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'你目前不在考場的網路內。請連上教室的網路，再按「重新檢查」。'**
+  String get sebGateOutsideNetwork;
+
   /// No description provided for @sebExemptTitle.
   ///
   /// In zh, this message translates to:

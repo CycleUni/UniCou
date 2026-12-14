@@ -17,6 +17,43 @@ void main() {
     expect(sebChecked('/me'), isFalse);
   });
 
+  group('one-time nonce (strict_nonce, docs/05-seb-api.md §2.7)', () {
+    setUp(SebNonces.reset);
+
+    test('a 403 seb.nonce marks the exam and the request is replayed once with a fresh nonce in its query', () async {
+      var issued = 0;
+      final a = FakeAdapter((o) async {
+        if (o.path == '/activities/a1/seb/nonce') return FakeResponse(200, {'nonce': 'n1.${++issued}', 'expires_in': 180});
+        if (o.queryParameters['seb_nonce'] == null) return FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.nonce'});
+        return const FakeResponse(200, {'ok': true});
+      });
+      final c = ApiClient(baseUrl: 'https://x/api/v1', store: MemoryTokenStore(), adapter: a);
+      await c.dio.get<dynamic>('/activities/a1');
+      expect(a.requests.map((r) => r.path), ['/activities/a1', '/activities/a1/seb/nonce', '/activities/a1']);
+      expect(a.requests.last.queryParameters['seb_nonce'], 'n1.1');
+      expect(SebNonces.isStrict('a1'), isTrue);
+
+      // From now on each protected request of that exam, and a picture of it, fetches its own nonce first.
+      await c.dio.post<dynamic>('/activities/a1/submission');
+      await c.dio.post<dynamic>('/uploads/f1/download-url');
+      final protected = a.requests.where((r) => !r.path.endsWith('/seb/nonce')).toList();
+      expect(protected.skip(2).map((r) => r.queryParameters['seb_nonce']), ['n1.2', 'n1.3']);
+    });
+
+    test('an exam without it fetches no nonce, and a second seb.nonce refusal is not replayed again', () async {
+      final a = FakeAdapter((o) async {
+        if (o.path.endsWith('/seb/nonce')) return const FakeResponse(200, {'nonce': 'n1.x', 'expires_in': 180});
+        if (o.path == '/activities/a2') return FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.nonce'});
+        return const FakeResponse(200, {});
+      });
+      final c = ApiClient(baseUrl: 'https://x/api/v1', store: MemoryTokenStore(), adapter: a);
+      await c.dio.get<dynamic>('/activities/a1');
+      expect(a.requests.map((r) => r.path), ['/activities/a1']);
+      await expectLater(c.dio.get<dynamic>('/activities/a2'), throwsA(isA<DioException>()));
+      expect(a.requests.where((r) => r.path == '/activities/a2'), hasLength(2));
+    });
+  });
+
   test('requests use the /api/v1 base, credentials, and carry no request id', () async {
     final a = FakeAdapter((_) async => const FakeResponse(200, {'ok': true}));
     final c = ApiClient(baseUrl: 'https://api.example/api/v1', store: MemoryTokenStore(), adapter: a);

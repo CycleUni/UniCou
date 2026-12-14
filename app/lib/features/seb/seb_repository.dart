@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/seb.dart';
 import '../../core/network/providers.dart';
 import '../../shared/paging/paged.dart';
 
@@ -198,6 +199,8 @@ class SebSettings {
     this.tat = const TatSettings(),
     this.browser = const BrowserChecks(),
     this.tatUrl = '',
+    this.strictNonce = false,
+    this.ipAllow = const [],
   });
 
   factory SebSettings.fromJson(Map<String, dynamic> j) => SebSettings(
@@ -212,6 +215,8 @@ class SebSettings {
     tat: TatSettings.fromJson(Map<String, dynamic>.from(j['take_a_test'] as Map? ?? const {})),
     browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
     tatUrl: j['take_a_test_url'] as String? ?? '',
+    strictNonce: j['strict_nonce'] as bool? ?? false,
+    ipAllow: [for (final r in (j['ip_allow'] as List<dynamic>? ?? const [])) r as String],
     exempt: [
       for (final e in (j['exempt'] as List<dynamic>? ?? const []))
         SebExempt(userId: (e as Map)['user_id'] as String, displayName: e['display_name'] as String? ?? ''),
@@ -234,6 +239,12 @@ class SebSettings {
 
   /// The link that opens this exam in Take a Test (shown so staff can try it).
   final String tatUrl;
+
+  /// Every protected request needs a fresh one-time nonce (docs/05-seb-api.md §2.7).
+  final bool strictNonce;
+
+  /// Classroom network ranges (CIDR); empty = anywhere (§2.8).
+  final List<String> ipAllow;
 }
 
 /// What the page sends when saving. [quitPassword]: null keeps it, '' removes it, other text sets it.
@@ -246,6 +257,8 @@ class SebSettingsInput {
     this.tat = const TatSettings(),
     this.browser = const BrowserChecks(),
     this.quitPassword,
+    this.strictNonce = false,
+    this.ipAllow = const [],
   });
   final SebMode mode;
   final SebVerify verify;
@@ -254,6 +267,8 @@ class SebSettingsInput {
   final TatSettings tat;
   final BrowserChecks browser;
   final String? quitPassword;
+  final bool strictNonce;
+  final List<String> ipAllow;
 
   Map<String, dynamic> toJson() => {
     'mode': mode.name,
@@ -262,6 +277,8 @@ class SebSettingsInput {
     'options': options.toJson(),
     'take_a_test': tat.toJson(),
     'browser_checks': browser.toJson(),
+    'strict_nonce': strictNonce,
+    'ip_allow': ipAllow,
     if (quitPassword != null) 'quit_password': quitPassword!.isEmpty ? null : quitPassword,
   };
 }
@@ -276,6 +293,8 @@ class SebStatus {
     this.sebAvailable = true,
     this.tatAvailable = false,
     this.browser = const BrowserChecks(),
+    this.reason,
+    this.strictNonce = false,
   });
   factory SebStatus.fromJson(Map<String, dynamic> j) {
     final methods = Map<String, dynamic>.from(j['methods'] as Map? ?? const {});
@@ -287,6 +306,8 @@ class SebStatus {
       sebAvailable: methods['seb'] as bool? ?? true,
       tatAvailable: methods['take_a_test'] as bool? ?? false,
       browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
+      reason: j['reason'] as String?,
+      strictNonce: j['strict_nonce'] as bool? ?? false,
     );
   }
   final SebMode mode;
@@ -300,6 +321,12 @@ class SebStatus {
 
   /// What the exam page watches for in an ordinary browser.
   final BrowserChecks browser;
+
+  /// Why the request is not good enough, e.g. `seb.network` (outside the classroom network).
+  final String? reason;
+
+  /// Protected requests need a one-time nonce; the interceptor fetches one for each (`SebNonces`).
+  final bool strictNonce;
 }
 
 class SebLaunch {
@@ -367,8 +394,17 @@ class SebRepository {
     return SebSettings.fromJson(res.data!);
   });
 
+  /// The class-wide settings file (staff only: preview and testing).
   Future<Uint8List> configFile(String aid) => apiCall(() async {
     final res = await _api.dio.get<List<int>>('/activities/$aid/seb/config', options: Options(responseType: ResponseType.bytes));
+    return Uint8List.fromList(res.data!);
+  });
+
+  /// The student's own settings file, behind a fresh launch link: only its Config Key gets them in
+  /// (docs/05-seb-api.md §2.5). The link is a short-lived token, so no sign-in goes with the download.
+  Future<Uint8List> personalConfigFile(String aid) => apiCall(() async {
+    final link = await launch(aid);
+    final res = await _api.dio.get<List<int>>(link.downloadUrl, options: Options(responseType: ResponseType.bytes));
     return Uint8List.fromList(res.data!);
   });
 
@@ -395,7 +431,9 @@ class SebRepository {
 
   Future<SebStatus> status(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/seb/status');
-    return SebStatus.fromJson(res.data!);
+    final s = SebStatus.fromJson(res.data!);
+    if (s.strictNonce) SebNonces.markStrict(aid);
+    return s;
   });
 
   Future<Page<SebEvent>> events(String aid, {String? cursor, int limit = 50}) => apiCall(() async {

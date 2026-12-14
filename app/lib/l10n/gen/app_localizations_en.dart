@@ -7055,6 +7055,55 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebEventRecorded => 'Recorded only';
 
   @override
+  String get sebEventNetwork => 'Outside the classroom network';
+
+  @override
+  String get sebEventNonce => 'One-time value missing or reused (possibly a copied or replayed request)';
+
+  @override
+  String get sebEventUserAgent =>
+      'Right key, but the browser does not say it is SEB (the key may have been copied into an ordinary browser)';
+
+  @override
+  String get sebPassConfigKey => 'First got in with the Config Key';
+
+  @override
+  String get sebPassBek => 'First got in with the Browser Exam Key';
+
+  @override
+  String get sebPassBoth => 'First got in with the Config Key and the Browser Exam Key';
+
+  @override
+  String get sebPassTat => 'First got in with Take a Test (reported by the page)';
+
+  @override
+  String get sebLiveSyncFailed =>
+      'Saved, but the running exam\'s live channel did not get it. Until it does, students\' live page shows no questions. Please save again.';
+
+  @override
+  String get secExtraTitle => 'Extra restrictions (optional)';
+
+  @override
+  String get secIpAllowLabel => 'Only these networks (CIDR)';
+
+  @override
+  String get secIpAllowHelp =>
+      'One per line, for example 10.0.0.0/8 or 2001:db8::/32. Leave empty for no restriction. Only students\' requests that need the secure environment are checked; IP addresses are not recorded.';
+
+  @override
+  String get secIpAllowInvalid => 'A line is not a valid network range (for example 10.0.0.0/8)';
+
+  @override
+  String get sebStrictNonce => 'A one-time value on every request';
+
+  @override
+  String get sebStrictNonceHelp =>
+      'Stops fixed or replayed SEB headers (for example faked by a browser extension). Not yet fully tested with a real SEB: try the exam in SEB yourself first.';
+
+  @override
+  String get sebGateOutsideNetwork => 'You are not on the exam room\'s network. Connect to the classroom network, then tap Check again.';
+
+  @override
   String get sebExemptTitle => 'Exempt students';
 
   @override

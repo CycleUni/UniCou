@@ -61,10 +61,45 @@ void main() {
       'seb-exempt-u1',
       'seb-exempt-add',
       'seb-event-e1',
+      'sec-ip-allow',
+      'seb-strict-nonce',
     ]) {
       expect(find.byKey(ValueKey(k)), findsOneWidget, reason: k);
     }
     expect(find.byKey(const ValueKey('seb-events-empty')), findsNothing);
+  });
+
+  testWidgets('the classroom network and the one-time nonce are saved; how each student got in is listed', (tester) async {
+    Map<String, dynamic>? sent;
+    final settings = {
+      ..._settings(),
+      'verify': 'config_key',
+      'ip_allow': ['10.0.0.0/8'],
+    };
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /activities/a1/seb/settings': (o) async => json(settings),
+      'PUT /activities/a1/seb/settings': (o) async {
+        sent = Map<String, dynamic>.from(o.data as Map);
+        return json(settings);
+      },
+      'GET /activities/a1/seb/events': (o) async => json({
+        'results': [
+          {'id': 'e1', 'user_id': 'u1', 'display_name': '小明', 'reason': 'pass.config_key', 'enforced': false, 'at': 1767225600000},
+          {'id': 'e2', 'user_id': 'u2', 'display_name': '小華', 'reason': 'seb.network', 'enforced': true, 'at': 1767225600000},
+        ],
+        'next_cursor': null,
+      }),
+    });
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.textContaining('用 Config Key 進入'), findsOneWidget);
+    expect(find.textContaining('不在教室網路'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('sec-ip-allow')), '10.0.0.0/8\n192.168.1.0/24');
+    await tester.tap(find.byKey(const ValueKey('seb-strict-nonce')));
+    await tester.tap(find.byKey(const ValueKey('seb-save')));
+    await tester.pumpAndSettle();
+    expect(sent?['ip_allow'], ['10.0.0.0/8', '192.168.1.0/24']);
+    expect(sent?['strict_nonce'], isTrue);
   });
 
   testWidgets('Off: only the level, the save button and the exemption / event lists', (tester) async {

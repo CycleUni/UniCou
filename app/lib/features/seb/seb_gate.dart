@@ -74,6 +74,7 @@ class _SebGateState extends ConsumerState<SebGate> {
         activityId: widget.activityId,
         seb: s.sebAvailable,
         takeATest: s.tatAvailable,
+        reason: s.reason,
         onRecheck: () {
           setState(() => _checked = false);
           _check();

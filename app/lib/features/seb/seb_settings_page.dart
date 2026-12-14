@@ -30,6 +30,9 @@ enum _Level { off, standard, full, strict }
 
 final _bekPattern = RegExp(r'^[0-9a-f]{64}$');
 
+/// The shape of an IPv4 or IPv6 CIDR range; the API checks it properly (docs/05-seb-api.md §2.8).
+final _cidrPattern = RegExp(r'^(\d{1,3}(\.\d{1,3}){3}/\d{1,2}|[0-9a-fA-F:.]*:[0-9a-fA-F:.]*/\d{1,3})$');
+
 /// Safe Exam Browser settings of one activity (`/courses/{cid}/activities/{aid}/seb`, staff): whether and how strictly
 /// students must use SEB, how a request proves it, the generated settings file and its options, a template exported
 /// from SEB, the students who are exempt and the attempts that were blocked (docs/05-seb-api.md).
@@ -66,12 +69,15 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   bool _asIs = false;
   TatSettings _tat = const TatSettings();
   bool _clearQuit = false;
+  bool _strictNonce = false;
   String? _bekError;
+  String? _ipError;
   final _bek = TextEditingController();
   final _hosts = TextEditingController();
   final _prohibited = TextEditingController();
   final _permitted = TextEditingController();
   final _quit = TextEditingController();
+  final _ipAllow = TextEditingController();
 
   List<SebEvent> _events = const [];
   String? _eventsCursor;
@@ -91,6 +97,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _prohibited.dispose();
     _permitted.dispose();
     _quit.dispose();
+    _ipAllow.dispose();
     super.dispose();
   }
 
@@ -130,6 +137,9 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _tat = s.tat;
     _clearQuit = false;
     _quit.clear();
+    _strictNonce = s.strictNonce;
+    _ipAllow.text = s.ipAllow.join('\n');
+    _ipError = null;
   }
 
   /// Applies a level's preset to the options of the chosen mechanism.
@@ -239,8 +249,13 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     } else if (_verify.needsBek && bek.isEmpty) {
       problem = l10n.sebBekNeeded;
     }
-    setState(() => _bekError = problem);
-    if (problem != null) return;
+    final ranges = _lines(_ipAllow);
+    final badRange = ranges.any((r) => !_cidrPattern.hasMatch(r));
+    setState(() {
+      _bekError = problem;
+      _ipError = badRange ? l10n.secIpAllowInvalid : null;
+    });
+    if (problem != null || badRange) return;
     setState(() => _busy = true);
     try {
       final quit = _clearQuit ? '' : (_quit.text.isEmpty ? null : _quit.text);
@@ -256,13 +271,21 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
               tat: _tat.copyWith(mode: _method.usesTat ? _enforce : SebMode.off),
               browser: _browser.copyWith(enabled: _level != _Level.off),
               quitPassword: quit,
+              strictNonce: _method.usesSeb && _strictNonce,
+              ipAllow: _method == _Method.none ? const [] : ranges,
             ),
           );
       if (!mounted) return;
       setState(() => _apply(s));
       toast.show(l10n.sebSaved);
     } on Object catch (e) {
-      if (mounted) toast.show(_reasonOf(e) == 'seb.needTitle' ? l10n.sebNeedTitle : ErrorCodeMapper.describe(context, e));
+      if (mounted) {
+        toast.show(switch (_reasonOf(e)) {
+          'seb.needTitle' => l10n.sebNeedTitle,
+          'seb.liveSync' => l10n.sebLiveSyncFailed,
+          _ => ErrorCodeMapper.describe(context, e),
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -455,8 +478,20 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   }
 
   String _eventText(AppLocalizations l10n, SebEvent e) {
+    // How a student first got in: a record, not a block.
+    final pass = switch (e.reason) {
+      'pass.config_key' => l10n.sebPassConfigKey,
+      'pass.browser_exam_key' => l10n.sebPassBek,
+      'pass.both' => l10n.sebPassBoth,
+      'pass.take_a_test' => l10n.sebPassTat,
+      _ => null,
+    };
+    if (pass != null) return pass;
     final why = switch (e.reason) {
       'seb.invalid' => l10n.sebEventInvalid,
+      'seb.network' => l10n.sebEventNetwork,
+      'seb.nonce' => l10n.sebEventNonce,
+      'seb.userAgent' => l10n.sebEventUserAgent,
       'tat.required' => l10n.tatEventRequired,
       'tat.insecure' => l10n.tatEventInsecure,
       'browser.tab_switch' => l10n.browserEventTabSwitch,
@@ -510,6 +545,35 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         }, style: theme.textTheme.bodySmall),
         const SizedBox(height: 8),
         Text(l10n.secPresetNote, style: theme.textTheme.bodySmall),
+      ],
+    ]);
+  }
+
+  /// Restrictions on top of the chosen mechanism, both off by default: the classroom network, and (SEB only) a
+  /// one-time nonce on every request.
+  Widget _extraSection(BuildContext context, AppLocalizations l10n, ThemeData theme) {
+    return _section(context, l10n.secExtraTitle, [
+      UTextField(
+        key: const ValueKey('sec-ip-allow'),
+        controller: _ipAllow,
+        label: l10n.secIpAllowLabel,
+        helper: l10n.secIpAllowHelp,
+        error: _ipError,
+        minLines: 2,
+        maxLines: 6,
+        autocorrect: false,
+        enableSuggestions: false,
+      ),
+      if (_method.usesSeb) ...[
+        const SizedBox(height: 8),
+        USwitchRow(
+          key: const ValueKey('seb-strict-nonce'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.sebStrictNonce),
+          subtitle: Text(l10n.sebStrictNonceHelp),
+          value: _strictNonce,
+          onChanged: (v) => setState(() => _strictNonce = v),
+        ),
       ],
     ]);
   }
@@ -807,6 +871,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                     if (_level != _Level.off) _browserSection(context, l10n, theme, s),
                     if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
                     if (_method.usesTat) _tatSection(context, l10n, theme, s),
+                    if (_method != _Method.none) _extraSection(context, l10n, theme),
                     _actionButtons(context, l10n, theme, s),
                     if (s.mode != SebMode.off)
                       Padding(
