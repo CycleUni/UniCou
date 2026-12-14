@@ -339,6 +339,8 @@ export interface StatusJson {
   methods: { seb: boolean; take_a_test: boolean };
   /** What the exam page should watch for in an ordinary browser. */
   browser_checks: BrowserChecks;
+  /** Open-book exam: inside SEB the App also lets the student open the course's materials. */
+  open_book: boolean;
 }
 
 export async function status(env: Env, activityId: string, userId: string, req: SebRequest, courseId: string): Promise<StatusJson> {
@@ -346,7 +348,7 @@ export async function status(env: Env, activityId: string, userId: string, req: 
   const none = { seb: false, take_a_test: false };
   const browser = s?.browser ?? BROWSER_DEFAULTS;
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
-    return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none, browser_checks: browser };
+    return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none, browser_checks: browser, open_book: false };
   const exempt = await isExempt(env, activityId, userId);
   const access = await evaluateAccess(s, req, courseId, (fresh) => launchKeys(env, s, userId, fresh));
   return {
@@ -356,6 +358,7 @@ export async function status(env: Env, activityId: string, userId: string, req: 
     satisfied: access.satisfied,
     methods: access.methods,
     browser_checks: browser,
+    open_book: s.options.open_book === true,
   };
 }
 
