@@ -225,7 +225,9 @@ export async function pushProfile(
   }
   if (patch.locale !== undefined) {
     const r = await env.UNICOU_AUTH.setLocale({ userId: user.id, locale: patch.locale });
-    if (r.ok || r.code !== 'common.errNotFound') out.locale = localeHere(unwrapAuth(r).locale);
+    // An account UniAuth does not have keeps the language here only.
+    if (!r.ok && r.code === 'common.errNotFound') return out;
+    out.locale = localeHere(unwrapAuth(r).locale);
   }
   return out;
 }

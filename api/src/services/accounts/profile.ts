@@ -30,14 +30,14 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
   // Keeping one's own (even a now-reserved) name is not a change; a new name must not be reserved.
   if (patch.username != null && patch.username !== user.username && isReservedUsername(patch.username))
     throw new AppError('users.errUsernameReserved');
-  // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's period table.
-  if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false });
   // AUTH_BACKEND=uniauth: the language is changed there first and the name only in the account centre, or the next
-  // sign-in would copy the old ones back.
+  // sign-in would copy the old ones back. A refused name (409) comes before anything is written.
   let { display_name: displayName, locale } = patch;
   if (uniauthEnabled(env) && (displayName !== undefined || locale !== undefined)) {
     ({ displayName, locale } = await pushProfile(env, user, { displayName, locale }));
   }
+  // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's period table.
+  if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false });
   const prefs =
     patch.notify_prefs === undefined
       ? null

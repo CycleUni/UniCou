@@ -37,6 +37,9 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
   bool _busy = false;
   Object? _error;
 
+  /// The account centre (`GET /config`), as last built; empty when the name is changed here.
+  String _center = '';
+
   bool get _showStudentNo => widget.me.canJoinCourses;
 
   @override
@@ -50,7 +53,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
     final me = widget.me;
     final name = _name.text.trim();
     final no = _studentNo.text.trim();
-    final nameChanged = ref.read(appConfigProvider).accountCenterUrl.isEmpty && name != me.displayName;
+    final nameChanged = _center.isEmpty && name != me.displayName;
     final noChanged = _showStudentNo && no != (me.defaultStudentNo ?? '');
     if (!nameChanged && !noChanged) {
       showToast(context, AppLocalizations.of(context).profileSaved);
@@ -78,7 +81,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final center = ref.watch(appConfigProvider).accountCenterUrl;
+    final center = _center = ref.watch(appConfigProvider).accountCenterUrl;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(

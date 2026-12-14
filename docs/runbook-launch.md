@@ -142,7 +142,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 前置條件
 
 - [ ] **既有帳號**：UniCou 本地帳號的 id 不在 UniAuth 裡，同一個 Email 從 UniAuth 登入會得到 409 `common.errConflict`，且目前**沒有** UniCou → UniAuth 的帳號搬移工具。所以切換只適用於還沒有真實使用者（含管理員列）的資料庫；已有使用者時要先完成搬移（待開發）
-- [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`、`exchangeCode` 的 `ctx.passkeyAt` 的版本）
+- [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`，且 `exchangeCode` 回傳 `ctx.amr`、`ctx.authTime` 的版本；用過通行金鑰時 `amr` 含 `passkey`）
 - [ ] UniAuth 管理 API 為 client `unicou` 登記 `redirect_uris`（`PATCH /admin/clients/unicou`）：`https://<UniCou 站台>/admin/login/`（精確比對，含結尾斜線）
 - [ ] UniCou migration `0119`、`0122` 已套用（`npm run deploy` 會做）；queue `uniauth-events-unicou` 與 DLQ 已建立
 - [ ] 學校主檔已匯入 UniAuth（`POST /account/api/admin/schools/import`）。學生有專用信箱網域的學校要填 `student_email_domain`
