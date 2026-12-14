@@ -10,6 +10,7 @@ import { assignments, assignmentSubmissions, courseMembers, courses, createDb, f
 import { assignmentRevealReplies, assignmentReveals } from '../../db/reveal';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
+import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { parseNotifyPrefs } from '../accounts/users';
@@ -25,6 +26,8 @@ export const REVEAL_MAX_MS = 60 * DAY;
 export const REMIND_EVERY_MS = DAY / 4;
 export const NOTE_MIN = 20;
 export const NOTE_MAX = 200;
+/** A note's length in characters (code points), not UTF-16 units: the same count as the App's. */
+export const noteLength = (note: string) => Array.from(note).length;
 
 /** The lines of a written feedback; the student picks one to work on. */
 export const feedbackPoints = (feedback: string): string[] =>
@@ -62,8 +65,6 @@ function roster(env: Env, id: string, courseId: string) {
       display_name: users.displayName,
       student_no: cm.studentNo,
       seat_no: cm.seatNo,
-      locale: users.locale,
-      prefs: users.notifyPrefsJson,
       score: s.score,
       feedback: s.feedback,
       graded_at: s.gradedAt,
@@ -205,8 +206,18 @@ export async function remindReveal(env: Env, id: string, actorId: string, meta: 
   const gate = (await gatesOf(db, [id])).get(id);
   if (gate === undefined || a.status === 'draft') throw new AppError('hw.errRevealOff');
   if (t >= gate.until || a.released) throw new AppError('hw.errRevealClosed');
-  const waiting = (await roster(env, id, a.course_id)).filter((r) => r.graded_at !== null && r.responded_at === null);
+  const [rows, [course]] = await Promise.all([
+    roster(env, id, a.course_id),
+    db
+      .select({ title: courses.title })
+      .from(courses)
+      .where(and(eq(courses.id, a.course_id), eq(courses.visibleToStudents, true)))
+      .limit(1),
+  ]);
+  const waiting = rows.filter((r) => r.graded_at !== null && r.responded_at === null);
   if (waiting.length === 0) return { students: 0, pushed: false };
+  // Students cannot see the course, so nobody is told: the reminder is not spent.
+  if (course === undefined) return { students: waiting.length, pushed: false };
   const claimed = await db
     .update(assignmentReveals)
     .set({ remindedAt: t })
@@ -226,28 +237,30 @@ export async function remindReveal(env: Env, id: string, actorId: string, meta: 
     details: { students: waiting.length },
     ...meta,
   });
-  const [course] = await db
-    .select({ title: courses.title })
-    .from(courses)
-    .where(and(eq(courses.id, a.course_id), eq(courses.visibleToStudents, true)))
-    .limit(1);
-  const pushed =
-    course !== undefined &&
-    (await enqueueDeliveries(
-      env,
-      waiting
-        .filter((r) => parseNotifyPrefs(r.prefs).score_change)
-        .map((r) => ({
-          dedupe_key: `push:feedback:${id}:${t}:${r.user_id}`,
-          event: 'feedback' as const,
-          user_id: r.user_id,
-          course_id: a.course_id,
-          ref_id: id,
-          locale: r.locale === 'en' ? ('en' as const) : ('zh-TW' as const),
-          course_title: course.title,
-          ref_title: a.title,
-        })),
-    ));
+  const people = await db
+    .select({ user_id: users.id, locale: users.locale, prefs: users.notifyPrefsJson })
+    .from(users)
+    .where(
+      inList(
+        users.id,
+        waiting.map((r) => r.user_id),
+      ),
+    );
+  const pushed = await enqueueDeliveries(
+    env,
+    people
+      .filter((r) => parseNotifyPrefs(r.prefs).score_change)
+      .map((r) => ({
+        dedupe_key: `push:feedback:${id}:${t}:${r.user_id}`,
+        event: 'feedback' as const,
+        user_id: r.user_id,
+        course_id: a.course_id,
+        ref_id: id,
+        locale: r.locale === 'en' ? ('en' as const) : ('zh-TW' as const),
+        course_title: course.title,
+        ref_title: a.title,
+      })),
+  );
   return { students: waiting.length, pushed };
 }
 
@@ -357,8 +370,7 @@ export async function respondToFeedback(
   const t = now();
   if (t >= gate.until) throw new AppError('hw.errRevealClosed');
   if (!feedbackPoints(sub.feedback).includes(input.point)) throw validationError({ point: 'hw.validation.revealPoint' });
-  // Characters, not UTF-16 units.
-  const length = Array.from(input.note).length;
+  const length = noteLength(input.note);
   if (length > NOTE_MAX || (fileId === null && length < NOTE_MIN)) throw validationError({ note: 'hw.validation.revealNote' });
   if (fileId !== null) {
     if (!gate.allow_revision) throw new AppError('hw.errRevealNoRevision');
@@ -379,34 +391,20 @@ export async function respondToFeedback(
   }
   const r = assignmentRevealReplies;
   const values = { respondedAt: t, point: input.point, note: input.note, originalFileId: sub.file_id, revisionFileId: fileId };
-  const [written] = await db.batch([
-    db
-      .insert(r)
-      .values({ assignmentId: id, userId, openedAt: t, ...values })
-      .onConflictDoUpdate({ target: [r.assignmentId, r.userId], set: values, setWhere: isNull(r.respondedAt) }),
-    auditInsert(db, {
-      actorId: userId,
-      courseId: a.course_id,
-      action: 'assignment.reveal_respond',
-      targetType: 'assignment',
-      targetId: id,
-      details: { revised: fileId !== null },
-      ...meta,
-    }),
-  ]);
+  const written = await db
+    .insert(r)
+    .values({ assignmentId: id, userId, openedAt: t, ...values })
+    .onConflictDoUpdate({ target: [r.assignmentId, r.userId], set: values, setWhere: isNull(r.respondedAt) });
   // Another request of the same student got there first.
   if (written.meta.changes === 0) throw new AppError('hw.errRevealResponded');
+  await auditInsert(db, {
+    actorId: userId,
+    courseId: a.course_id,
+    action: 'assignment.reveal_respond',
+    targetType: 'assignment',
+    targetId: id,
+    details: { revised: fileId !== null },
+    ...meta,
+  });
   return view(env, id, userId);
-}
-
-/** For the data download (§22.50.1): which of `ids` the user may see the score of, and what they wrote. */
-export async function myRevealData(env: Env, userId: string, ids: readonly string[]) {
-  const db = createDb(env.UNICOU_DB);
-  const unique = [...new Set(ids)];
-  const [gates, replies] = await Promise.all([gatesOf(db, unique), repliesOf(db, userId, unique)]);
-  const at = now();
-  return {
-    visible: (assignmentId: string, released: boolean) => scoreVisible(released, gates.get(assignmentId), replies.get(assignmentId), at),
-    reply: (assignmentId: string) => replies.get(assignmentId),
-  };
 }

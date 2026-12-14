@@ -223,11 +223,27 @@ describe('回饋先行', () => {
   });
 
   it('someone who never handed in can still hand in when the work is re-opened', async () => {
-    const { lc, hid, rev } = await graded(2, 1);
+    const { lc, hid, rev, originals } = await graded(2, 1);
     expect((await enable(lc, hid)).status).toBe(200);
     await call('PATCH', `/assignments/${hid}`, { body: { rev, due_at: clock() + DAY }, headers: lc.staffHeaders });
     expect((await submit(lc, hid, 1)).res.status).toBe(200);
     expect(await errCode((await submit(lc, hid, 0)).res)).toBe('hw.errRevealLocked');
+    // The same file again (a retry) changes nothing, so it is not refused.
+    const again = await call('PUT', `/assignments/${hid}/my-submission`, { body: { file_id: originals[0] }, headers: await as(lc, 0) });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ file_id: originals[0], version: 1, replaced: false });
+  });
+
+  it('re-opened after the deadline, handing in again works as on any assignment', async () => {
+    const { lc, hid, rev } = await graded(1);
+    expect((await enable(lc, hid, { until: clock() + DAY })).status).toBe(200);
+    advance(DAY);
+    const staff = await bearer(lc.teacher);
+    // The deadline has passed: the switch cannot be turned off any more, and the work is no longer held for the responses.
+    expect(await errCode(await call('DELETE', `/assignments/${hid}/feedback-first`, { headers: staff }))).toBe('hw.errRevealClosed');
+    await call('PATCH', `/assignments/${hid}`, { body: { rev, due_at: clock() + DAY }, headers: staff });
+    expect((await submit(lc, hid, 0)).res.status).toBe(200);
+    expect((await list(lc, 0)).my_submission).toMatchObject({ version: 2 });
   });
 
   it('one revised file, within the deadline; the original is kept; the teacher accepts or rejects', async () => {
@@ -312,5 +328,31 @@ describe('回饋先行', () => {
     // The teacher's token of seven hours ago has expired.
     const again = await call('POST', `/assignments/${hid}/feedback-first/remind`, { headers: await bearer(lc.teacher) });
     expect(again.status).toBe(200);
+  });
+
+  it('a course hidden from students sends no reminder and keeps the slot', async () => {
+    const { lc, hid } = await graded(1);
+    await enable(lc, hid);
+    const remind = () => call('POST', `/assignments/${hid}/feedback-first/remind`, { headers: lc.staffHeaders });
+    await env.UNICOU_DB.prepare('UPDATE courses SET visible_to_students = 0 WHERE id = ?').bind(lc.cid).run();
+    expect(await (await remind()).json()).toEqual({ students: 1, pushed: false });
+    await env.UNICOU_DB.prepare('UPDATE courses SET visible_to_students = 1 WHERE id = ?').bind(lc.cid).run();
+    expect((await remind()).status).toBe(200);
+  });
+
+  it('two responses at once: one is kept, and only it is audited', async () => {
+    const { lc, hid } = await graded(1);
+    await enable(lc, hid);
+    const both = await Promise.all([
+      respond(lc, hid, 0, { point: 'Thesis is clear', note: NOTE }),
+      respond(lc, hid, 0, { point: 'Second paragraph needs an example', note: NOTE }),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const audits = await env.UNICOU_DB.prepare(
+      `SELECT COUNT(*) AS n FROM audit_events WHERE action = 'assignment.reveal_respond' AND target_id = ?`,
+    )
+      .bind(hid)
+      .first<{ n: number }>();
+    expect(audits?.n).toBe(1);
   });
 });

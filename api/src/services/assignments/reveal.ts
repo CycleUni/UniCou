@@ -11,6 +11,7 @@ import type { Database } from '../../db';
 import { files } from '../../db';
 import { assignmentRevealReplies, assignmentReveals } from '../../db/reveal';
 import { inList } from '../../lib/sql';
+import { now } from '../../lib/time';
 
 export interface Gate {
   until: number;
@@ -61,6 +62,24 @@ export async function repliesOf(db: Database, userId: string, ids: readonly stri
     .leftJoin(files, eq(files.id, r.revisionFileId))
     .where(and(eq(r.userId, userId), inList(r.assignmentId, ids)));
   return new Map(rows.map(({ assignment_id, ...x }) => [assignment_id, x]));
+}
+
+/**
+ * One student's 回饋先行 state over the assignments `ids`, as their assignment list and data download read it. Their
+ * replies are read for the switched-on ones and for `withReplies` (where a reply still matters with the switch off:
+ * an unreleased score it revealed, or the reply itself in the download); elsewhere a reply changes nothing.
+ */
+export async function myReveals(db: Database, userId: string, ids: readonly string[], withReplies: readonly string[] = []) {
+  const wanted = new Set(withReplies);
+  const [gates, some] = await Promise.all([gatesOf(db, ids), repliesOf(db, userId, [...wanted])]);
+  const rest = [...gates.keys()].filter((id) => !wanted.has(id));
+  const replies = rest.length === 0 ? some : new Map([...some, ...(await repliesOf(db, userId, rest))]);
+  const at = now();
+  return {
+    gates,
+    replies,
+    visible: (id: string, released: boolean) => scoreVisible(released, gates.get(id), replies.get(id), at),
+  };
 }
 
 /** SQL condition: no response record points at this file, so a resubmission may orphan it (原版本保留). */

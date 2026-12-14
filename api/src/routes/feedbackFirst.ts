@@ -3,12 +3,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { requireCourseRole, STAFF } from '../middleware/courseRole';
+import { STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
-import { assignmentCourseId } from '../services/assignments/assignments';
 import {
+  NOTE_MAX,
+  noteLength,
   openFeedback,
   remindReveal,
   removeReveal,
@@ -17,22 +18,23 @@ import {
   revealOverview,
   setReveal,
 } from '../services/assignments/feedbackFirst';
+import { byAssignment, hidParam, submissionParam } from './assignments';
 import { requestMeta } from './helpers';
 
-const hidParam = z.object({ hid: uuid });
-const replyParam = z.object({ hid: uuid, uid: uuid });
 const setBody = z.strictObject({
   until: z.number({ error: 'hw.validation.revealUntil' }).int('hw.validation.revealUntil'),
   allow_revision: z.boolean().default(false),
 });
 const responseBody = z.strictObject({
   point: z.string({ error: 'hw.validation.revealPoint' }).trim().min(1, 'hw.validation.revealPoint').max(2000, 'hw.validation.revealPoint'),
-  note: z.string({ error: 'hw.validation.revealNote' }).trim().max(1000, 'hw.validation.revealNote').default(''),
+  note: z
+    .string({ error: 'hw.validation.revealNote' })
+    .trim()
+    .refine((s) => noteLength(s) <= NOTE_MAX, 'hw.validation.revealNote')
+    .default(''),
   file_id: uuid.optional(),
 });
 const resultBody = z.strictObject({ result: z.enum(['accepted', 'rejected']) });
-const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => assignmentCourseId(c.env, c.req.param('hid') ?? ''));
 
 export const feedbackFirstRoutes = new Hono<AppEnv>()
   .get('/:hid/feedback-first', requireAuth(), validate('param', hidParam), byAssignment(STAFF), async (c) => {
@@ -72,7 +74,7 @@ export const feedbackFirstRoutes = new Hono<AppEnv>()
   .put(
     '/:hid/feedback-first/replies/:uid',
     requireAuth(),
-    validate('param', replyParam),
+    validate('param', submissionParam),
     byAssignment(STAFF),
     platformRateLimit('hw-grade', '120/min'),
     validate('json', resultBody),

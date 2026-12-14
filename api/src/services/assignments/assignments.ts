@@ -20,7 +20,7 @@ import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { countedStudents } from '../roster/counted';
-import { gatesOf, notKeptByReply, repliesOf, scoreVisible } from './reveal';
+import { gatesOf, myReveals, notKeptByReply } from './reveal';
 
 export interface AssignmentRow {
   id: string;
@@ -407,8 +407,11 @@ export async function listAssignments(
   const ids = results.map((r) => r.id);
   const att = await attachmentsOf(env, ids);
   // 回饋先行 (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
+  // Staff need only the switches; a student's replies matter beyond them only for a graded score not released.
   const db = createDb(env.UNICOU_DB);
-  const [gates, replies] = await Promise.all([gatesOf(db, ids), viewer.staff ? undefined : repliesOf(db, viewer.userId, ids)]);
+  const hidden = results.filter((r) => !r.scores_released && r.my_graded_at !== null).map((r) => r.id);
+  const mine = viewer.staff ? undefined : await myReveals(db, viewer.userId, ids, hidden);
+  const gates = mine?.gates ?? (await gatesOf(db, ids));
   return {
     results: results.map((r) => ({
       ...toJson(r, t, att.get(r.id) ?? [], viewer.staff),
@@ -426,15 +429,15 @@ export async function listAssignments(
                     version: r.my_version,
                     // S-HW-02: only once staff release the scores (or §22.61 reveals this one), and only if graded.
                     grade:
-                      scoreVisible(r.scores_released, gates.get(r.id), replies?.get(r.id), t) && r.my_graded_at !== null
+                      mine?.visible(r.id, r.scores_released) === true && r.my_graded_at !== null
                         ? { score: r.max_score === null ? null : r.my_score, feedback: r.my_feedback, graded_at: r.my_graded_at }
                         : null,
                     ...(gates.has(r.id)
                       ? {
                           feedback_first: {
                             graded: r.my_graded_at !== null,
-                            opened: replies?.has(r.id) === true,
-                            responded: (replies?.get(r.id)?.responded_at ?? null) !== null,
+                            opened: mine?.replies.has(r.id) === true,
+                            responded: (mine?.replies.get(r.id)?.responded_at ?? null) !== null,
                           },
                         }
                       : {}),
@@ -472,10 +475,11 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
     .from(s)
     .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
     .limit(1);
-  // §22.61: while students are responding to the feedback, graded work cannot be swapped out (re-opened or not);
-  // someone who never handed in may still hand in.
-  if (prev && (await gatesOf(db, [id])).has(id)) throw new AppError('hw.errRevealLocked');
   if (prev?.file_id === fileId) return { file_id: fileId, version: prev.version, replaced: false };
+  // §22.61: while students are responding to the feedback, graded work cannot be swapped out (re-opened or not);
+  // someone who never handed in may still hand in. After the response deadline it is an ordinary assignment again.
+  const gate = prev && (await gatesOf(db, [id])).get(id);
+  if (gate && t < gate.until) throw new AppError('hw.errRevealLocked');
   await db.batch([
     db
       .insert(s)

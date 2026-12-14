@@ -41,7 +41,7 @@ import {
   users,
 } from '../../db';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
-import { myRevealData } from '../assignments/feedbackFirst';
+import { myReveals } from '../assignments/reveal';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -405,11 +405,8 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     ...(revealed ? { is_correct, score } : {}),
   }));
 
-  const reveal = await myRevealData(
-    env,
-    userId,
-    homework.map((h) => h.assignment_id),
-  );
+  const homeworkIds = homework.map((h) => h.assignment_id);
+  const reveal = await myReveals(db, userId, homeworkIds, homeworkIds);
 
   const data = {
     format: 'unicou.my-data',
@@ -454,7 +451,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     answers,
     score_corrections: corrections,
     assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, ...h }) => {
-      const reply = reveal.reply(h.assignment_id);
+      const reply = reveal.replies.get(h.assignment_id);
       return {
         ...h,
         max_score,
