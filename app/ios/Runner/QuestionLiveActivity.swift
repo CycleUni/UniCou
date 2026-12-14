@@ -68,12 +68,15 @@ final class QuestionLiveActivity {
       let content = ActivityContent(state: QuestionActivityAttributes.ContentState(endsAt: endsAt), staleDate: endsAt)
       let activity: Activity<QuestionActivityAttributes>
       if let shown = Activity<QuestionActivityAttributes>.activities.first(where: {
-        $0.attributes.activityId == id && $0.attributes.runNo == runNo && $0.activityState == .active
+        $0.attributes.activityId == id && $0.attributes.runNo == runNo
+          && $0.activityState != .ended && $0.activityState != .dismissed
       }) {
-        // Shown already: the timer changed, or the app restarted while it was up.
+        // Shown already (or stale, past its old end): the timer changed, or the app restarted while it was up.
         await shown.update(content)
         activity = shown
       } else {
+        // A listener left from an earlier activity of this question listens to one that is gone.
+        tokenTasks.removeValue(forKey: id)?.cancel()
         let attributes = QuestionActivityAttributes(
           activityId: id,
           runNo: runNo,
@@ -87,13 +90,15 @@ final class QuestionLiveActivity {
           return false
         }
       }
-      // (Re)listen to its push token so the server always has the current one.
-      tokenTasks[id]?.cancel()
-      tokenTasks[id] = Task { [weak self] in
-        for await data in activity.pushTokenUpdates {
-          let token = data.map { String(format: "%02x", $0) }.joined()
-          await MainActor.run {
-            self?.channel.invokeMethod("pushToken", arguments: ["activity_id": id, "token": token])
+      // Listen to its push token so the server always has the current one: once per activity, not on every update
+      // (each new listener hands the token over again, and Dart sends it to the server again).
+      if tokenTasks[id] == nil {
+        tokenTasks[id] = Task { [weak self] in
+          for await data in activity.pushTokenUpdates {
+            let token = data.map { String(format: "%02x", $0) }.joined()
+            await MainActor.run {
+              self?.channel.invokeMethod("pushToken", arguments: ["activity_id": id, "token": token])
+            }
           }
         }
       }
