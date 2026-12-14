@@ -8,6 +8,7 @@ import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from 'fflate';
 import { activities, activityItems, createDb, files, itemOptions } from '../../../db';
 import { itemType } from '../../../db/itemType';
 import { textKeyAnswers } from '../../../durable-objects/live/policies/exam';
+import { isNewItemType } from '../../../durable-objects/live/policies/questionTypes';
 import type { Env } from '../../../env';
 import { AppError } from '../../../lib/errors';
 import { POLICY } from '../../../lib/policy';
@@ -163,14 +164,13 @@ export async function exportQti(
 
   const skipped: string[] = [];
   const kept = rows.filter((r) => {
-    const reason =
-      r.type === 'hotspot' || r.type === 'numeric' || r.type === 'ordering'
-        ? r.type
-        : r.type === 'image' || r.require_image
-          ? 'image'
-          : r.prompt.trim() === ''
-            ? 'empty'
-            : null;
+    const reason = isNewItemType(r.type)
+      ? r.type
+      : r.type === 'image' || r.require_image
+        ? 'image'
+        : r.prompt.trim() === ''
+          ? 'empty'
+          : null;
     if (reason !== null)
       skipped.push(`- ${Array.from(r.prompt.replace(/\s+/g, ' ')).slice(0, 60).join('') || r.id}: ${SKIP_REASONS[reason]}`);
     return reason === null;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { hasScorePrecision, normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
+import { isNewItemType } from '../durable-objects/live/policies/questionTypes';
 import { POLICY } from '../lib/policy';
 import { REASON_MAX_CHARS } from '../durable-objects/live/units/explain';
 import { CONFIDENCE_LEVELS } from '../durable-objects/live/units/learning';
@@ -123,7 +124,7 @@ export const itemInput = z
       ctx.addIssue({ code: 'custom', path: ['ordering'], message: 'activities.validation.orderingRequired' });
     if (it.ordering != null && it.type !== 'ordering')
       ctx.addIssue({ code: 'custom', path: ['ordering'], message: 'activities.validation.orderingType' });
-    if ((it.type === 'hotspot' || it.type === 'numeric' || it.type === 'ordering') && it.options.length > 0)
+    if (isNewItemType(it.type) && it.options.length > 0)
       ctx.addIssue({ code: 'custom', path: ['options'], message: 'activities.validation.textHasNoOptions' });
     if (it.allow_other && it.type !== 'single')
       ctx.addIssue({ code: 'custom', path: ['allow_other'], message: 'activities.validation.allowOtherType' });
