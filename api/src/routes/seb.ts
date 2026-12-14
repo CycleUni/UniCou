@@ -25,6 +25,7 @@ import {
   recordBrowserEvent,
   setExempt,
   startLaunch,
+  startNonce,
   startTatLaunch,
   status,
 } from '../services/seb/staff';
@@ -90,7 +91,8 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     '/:aid/seb/config',
     requireAuth(),
     validate('param', aidParam),
-    byActivity(MEMBER),
+    // The class-wide file is for staff to preview and test; students get their own through the launch link.
+    byActivity(STAFF),
     platformRateLimit('seb-config', '30/min'),
     async (c) => sebFile(c, await configFile(c.env, c.req.valid('param').aid, originOf(c)), 'exam'),
   )
@@ -133,9 +135,22 @@ export const sebActivityRoutes = new Hono<AppEnv>()
         getAuth(c).userId,
         { url: c.req.url, header: (n) => c.req.header(n) },
         getCourse(c).courseId,
+        getCourse(c).role !== 'student',
       ),
     );
   })
+  .post(
+    '/:aid/seb/nonce',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(['student']),
+    platformRateLimit('seb-nonce', '120/min'),
+    noBody(),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await startNonce(c.env, c.req.valid('param').aid, getAuth(c).userId));
+    },
+  )
   .get('/:aid/seb/events', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', eventsQuery), async (c) => {
     const q = c.req.valid('query');
     c.header('Cache-Control', 'private, no-store');

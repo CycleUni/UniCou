@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { API, call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
+import { launchKey } from '../helpers/seb';
 import { liveCourse, playQuestion, type Question } from '../helpers/live';
 import { requestHash } from '../../src/services/seb/keys';
 import { TAT_DEFAULTS, tatLaunchUrl, verifyTat } from '../../src/services/seb/tat';
@@ -81,19 +82,21 @@ describe('the gate with Take a Test', () => {
     const url = `${API}/api/v1/activities/${x.aid}`;
     expect((await call('GET', `/activities/${x.aid}`, { headers: x.student })).status).toBe(403);
     expect((await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, 'X-UniCou-Tat': 'secure' } })).status).toBe(200);
+    const { key } = await launchKey(x.aid, x.student);
     const viaSeb = await call('GET', `/activities/${x.aid}`, {
-      headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(url, x.put.config_key) },
+      headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(url, key) },
     });
     expect(viaSeb.status).toBe(200);
   });
 
-  it('status lists the ways in, and the launch link is the student’s', async () => {
+  it('status lists the ways in that count, and the launch link is the student’s', async () => {
+    // Take a Test only recorded next to a required SEB is no way in (docs/05-seb-api.md §8).
     const x = await setup({ mode: 'required', take_a_test: { mode: 'record' } });
     expect(await (await call('GET', `/activities/${x.aid}/seb/status`, { headers: x.student })).json()).toMatchObject({
       mode: 'required',
       required: true,
       satisfied: false,
-      methods: { seb: true, take_a_test: true },
+      methods: { seb: true, take_a_test: false },
     });
     const launch = await call('POST', `/activities/${x.aid}/take-a-test/launch`, { headers: x.student });
     // Signed in inside Take a Test with a one-time code (it starts with no cookies).

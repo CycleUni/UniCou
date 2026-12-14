@@ -120,6 +120,13 @@ export const POLICY = {
   /** /auth/reauth: DO fail:5/15分 (per user). */
   REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
+  /**
+   * Wrong SEB keys or nonces per student and exam (docs/05-seb-api.md §2.6): the protected routes and
+   * `GET …/seb/status` share it, so neither is a free oracle for forged headers. Requests with no SEB keys at all (an
+   * ordinary browser) do not count; a student whose launch went stale after a settings change re-opens SEB well
+   * within it.
+   */
+  SEB_CHECK_FAIL_LIMIT: { limit: 30, windowMs: 10 * MINUTE },
   ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
   EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
   CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },

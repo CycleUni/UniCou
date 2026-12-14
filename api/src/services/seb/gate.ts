@@ -8,7 +8,8 @@ import { timingSafeEqual } from '../../lib/crypto';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { requestHash } from './keys';
-import { configKeyFor, type SebSettings } from './settings';
+import { nonceIn } from './nonce';
+import type { SebSettings } from './settings';
 import { H_TAT, verifyTat, type TatVerdict } from './tat';
 
 export const H_CONFIG = 'x-safeexambrowser-configkeyhash';
@@ -17,7 +18,10 @@ export const H_PAGE = 'x-unicou-seb-page';
 export const H_JS_CONFIG = 'x-unicou-seb-config-key';
 export const H_JS_BEK = 'x-unicou-seb-browser-key';
 
-export type SebVerdict = { ok: true } | { ok: false; reason: 'seb.required' | 'seb.invalid' };
+/** Which key proved SEB: the Config Key, the Browser Exam Key, or both of them. */
+export type SebMethod = 'config_key' | 'browser_exam_key' | 'both';
+/** `nonce`: the one-time nonce inside the URL that the matching hash covers (nonce.ts), if any. */
+export type SebVerdict = { ok: true; method: SebMethod; nonce: string | null } | { ok: false; reason: 'seb.required' | 'seb.invalid' };
 
 const enc = new TextEncoder();
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(enc.encode(a), enc.encode(b));
@@ -48,65 +52,96 @@ export interface SebRequest {
   header(name: string): string | undefined;
 }
 
-/** This student's own Config Keys (login.ts), read again when `fresh`; asked for only when the exam's key failed. */
-export type LaunchKeys = (fresh: boolean) => Promise<string[]>;
+/**
+ * The Config Keys a request may prove (access.ts): the class-wide one for staff, the student's own launch file's
+ * otherwise. Read again with `fresh` only when none of them matched (a launch made since the last read).
+ */
+export type KeySource = (fresh: boolean) => Promise<string[]>;
 
-export async function verifyRequest(s: SebSettings, req: SebRequest, courseId: string, launchKeys?: LaunchKeys): Promise<SebVerdict> {
-  const origin = new URL(req.url).origin;
+/** Did the request supply any SEB key at all (an ordinary browser supplies none)? */
+export function suppliesSebKeys(req: SebRequest): boolean {
+  const page = pageUrlOf(req.header(H_PAGE), new URL(req.url).origin);
+  return (
+    req.header(H_CONFIG) !== undefined ||
+    req.header(H_REQUEST) !== undefined ||
+    (page !== null && (req.header(H_JS_CONFIG) !== undefined || req.header(H_JS_BEK) !== undefined))
+  );
+}
+
+export async function verifyRequest(s: SebSettings, req: SebRequest, ckKeys: KeySource): Promise<SebVerdict> {
+  if (!suppliesSebKeys(req)) return { ok: false, reason: 'seb.required' };
+  const page = pageUrlOf(req.header(H_PAGE), new URL(req.url).origin);
   const ckGiven = [req.header(H_CONFIG)].filter((v): v is string => v !== undefined);
   const bekGiven = [req.header(H_REQUEST)].filter((v): v is string => v !== undefined);
-  const page = pageUrlOf(req.header(H_PAGE), origin);
   const jsCk = req.header(H_JS_CONFIG);
   const jsBek = req.header(H_JS_BEK);
-  const supplied = ckGiven.length + bekGiven.length > 0 || (page !== null && (jsCk !== undefined || jsBek !== undefined));
-  if (!supplied) return { ok: false, reason: 'seb.required' };
 
-  const needCk = s.verify !== 'browser_exam_key';
-  const needBek = s.verify !== 'config_key';
-  const ckMatches = async (keys: string[]) =>
-    keys.length > 0 &&
-    ((await anyMatches(req.url, keys, ckGiven)) || (page !== null && jsCk !== undefined && (await anyMatches(page, keys, [jsCk]))));
+  /** The URL whose hash matched one of the keys: the request's (SEB's own header) or the page's (JavaScript API). */
+  const matched = async (keys: string[], given: string[], js: string | undefined): Promise<string | null> => {
+    if (keys.length === 0) return null;
+    if (await anyMatches(req.url, keys, given)) return req.url;
+    if (page !== null && js !== undefined && (await anyMatches(page, keys, [js]))) return page;
+    return null;
+  };
   const ckSupplied = ckGiven.length > 0 || (page !== null && jsCk !== undefined);
-  const ckOk =
-    needCk &&
-    ((await ckMatches([await configKeyFor(s, origin, courseId)])) ||
-      (ckSupplied &&
-        launchKeys !== undefined &&
-        ((await ckMatches(await launchKeys(false))) || (await ckMatches(await launchKeys(true))))));
-  const bekOk =
-    needBek &&
-    ((await anyMatches(req.url, s.bek, bekGiven)) || (page !== null && jsBek !== undefined && (await anyMatches(page, s.bek, [jsBek]))));
-  const ok =
-    s.verify === 'both' ? ckOk && bekOk : s.verify === 'config_key' ? ckOk : s.verify === 'browser_exam_key' ? bekOk : ckOk || bekOk;
-  return ok ? { ok: true } : { ok: false, reason: 'seb.invalid' };
+  let ckUrl: string | null = null;
+  if (s.verify !== 'browser_exam_key' && ckSupplied) {
+    ckUrl = (await matched(await ckKeys(false), ckGiven, jsCk)) ?? (await matched(await ckKeys(true), ckGiven, jsCk));
+  }
+  const bekUrl = s.verify === 'config_key' ? null : await matched(s.bek, bekGiven, jsBek);
+
+  const n = (url: string | null) => (url === null ? null : nonceIn(url));
+  if (s.verify === 'both') {
+    if (ckUrl === null || bekUrl === null) return { ok: false, reason: 'seb.invalid' };
+    return { ok: true, method: 'both', nonce: n(ckUrl) !== null && n(ckUrl) === n(bekUrl) ? n(ckUrl) : null };
+  }
+  if (ckUrl !== null && bekUrl !== null) return { ok: true, method: 'both', nonce: n(ckUrl) ?? n(bekUrl) };
+  if (ckUrl !== null) return { ok: true, method: 'config_key', nonce: n(ckUrl) };
+  if (bekUrl !== null) return { ok: true, method: 'browser_exam_key', nonce: n(bekUrl) };
+  return { ok: false, reason: 'seb.invalid' };
 }
 
 export type Reason = 'seb.required' | 'seb.invalid' | 'tat.required' | 'tat.insecure'; // browser.* reasons are reports, not gate failures (browser.ts)
 
 const failure = (v: SebVerdict | TatVerdict | null): Reason | null => (v === null || v.ok ? null : v.reason);
 
+/** How a request got in: a SEB key (and the nonce its hash covers) or Take a Test's report. */
+export type Pass = { method: SebMethod; nonce: string | null } | { method: 'take_a_test'; nonce: null };
+
 export interface Access {
-  /** Which ways in are on for this activity. */
+  /** The ways in that can satisfy this activity now (Safe Exam Browser and / or Take a Test). */
   methods: { seb: boolean; take_a_test: boolean };
   /** The strictest of the modes that are on: off, record or required. */
   mode: 'off' | 'record' | 'required';
   satisfied: boolean;
   /** Why not, when `satisfied` is false: the Safe Exam Browser reason first, else Take a Test's. */
   reason: Reason | null;
+  /** How, when `satisfied` came from a check (not when nothing is on). */
+  pass: Pass | null;
 }
 
-/** A request is good when it satisfies any way in that is on (Safe Exam Browser or Take a Test). */
-export async function evaluateAccess(s: SebSettings, req: SebRequest, courseId: string, launchKeys?: LaunchKeys): Promise<Access> {
-  const seb = s.mode !== 'off';
-  const tat = s.tat.mode !== 'off';
-  const mode = s.mode === 'required' || s.tat.mode === 'required' ? 'required' : seb || tat ? 'record' : 'off';
-  if (!seb && !tat) return { methods: { seb, take_a_test: tat }, mode, satisfied: true, reason: null };
-  const sebVerdict = seb ? await verifyRequest(s, req, courseId, launchKeys) : null;
+/**
+ * A request is good when it satisfies a way in that counts. When either way is `required`, only the ways that are
+ * `required` count: a way that is only recorded (say Take a Test next to a required SEB) never lets a student in.
+ */
+export function waysIn(s: SebSettings): Pick<Access, 'methods' | 'mode'> {
+  const mode =
+    s.mode === 'required' || s.tat.mode === 'required' ? 'required' : s.mode !== 'off' || s.tat.mode !== 'off' ? 'record' : 'off';
+  const counts = (m: SebSettings['mode']) => m !== 'off' && (mode !== 'required' || m === 'required');
+  return { mode, methods: { seb: counts(s.mode), take_a_test: counts(s.tat.mode) } };
+}
+
+export async function evaluateAccess(s: SebSettings, req: SebRequest, ckKeys: KeySource): Promise<Access> {
+  const { mode, methods } = waysIn(s);
+  const { seb, take_a_test: tat } = methods;
+  if (mode === 'off') return { methods, mode, satisfied: true, reason: null, pass: null };
+  const sebVerdict = seb ? await verifyRequest(s, req, ckKeys) : null;
+  if (sebVerdict?.ok === true)
+    return { methods, mode, satisfied: true, reason: null, pass: { method: sebVerdict.method, nonce: sebVerdict.nonce } };
   const tatVerdict = tat ? verifyTat(req.header(H_TAT)) : null;
-  if (sebVerdict?.ok === true || tatVerdict?.ok === true)
-    return { methods: { seb, take_a_test: tat }, mode, satisfied: true, reason: null };
+  if (tatVerdict?.ok === true) return { methods, mode, satisfied: true, reason: null, pass: { method: 'take_a_test', nonce: null } };
   const reason: Reason = failure(sebVerdict) ?? failure(tatVerdict) ?? 'seb.required';
-  return { methods: { seb, take_a_test: tat }, mode, satisfied: false, reason };
+  return { methods, mode, satisfied: false, reason, pass: null };
 }
 
 export async function isExempt(env: Env, activityId: string, userId: string): Promise<boolean> {
@@ -143,3 +178,35 @@ export async function recordBlock(
     )
     .run();
 }
+
+/**
+ * The first way in that worked for this student in this exam (`pass.<method>`), once: staff see how each student got
+ * in next to the blocked attempts. A write per request is avoided by remembering who is recorded, per isolate.
+ */
+const passRecorded = new Set<string>();
+
+export async function recordPass(
+  env: Env,
+  e: { activityId: string; userId: string; method: string; userAgent: string | undefined },
+): Promise<void> {
+  const id = `${e.activityId}|${e.userId}`;
+  if (passRecorded.has(id)) return;
+  const at = now();
+  await env.UNICOU_DB.prepare(
+    `INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at)
+     SELECT ?, ?, ?, ?, 0, ?, ?
+     WHERE NOT EXISTS (SELECT 1 FROM seb_events WHERE activity_id = ? AND user_id = ? AND reason LIKE 'pass.%')`,
+  )
+    .bind(uuidv7(at), e.activityId, e.userId, `pass.${e.method}`, e.userAgent?.slice(0, 300) ?? null, at, e.activityId, e.userId)
+    .run();
+  if (passRecorded.size > 5000) passRecorded.clear();
+  passRecorded.add(id);
+}
+
+/**
+ * SEB adds its name and version to the browser's User-Agent (`… SEB/3.7.1`). A request whose key is good but whose
+ * User-Agent does not say SEB is worth a look: the key may have been copied into an ordinary browser. The marker is
+ * only a hint (a custom User-Agent setting or a forged header changes it), so it is recorded, never refused.
+ */
+export const looksLikeSeb = (userAgent: string | undefined): boolean =>
+  userAgent !== undefined && /\bSEB\b|SafeExamBrowser/i.test(userAgent);

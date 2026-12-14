@@ -7,7 +7,7 @@
  * The start URL is part of SEB's settings, so the Config Key of a file that carries a code is that file's own: the
  * row keeps it, and the gate accepts it for that student while the exam's settings stay as they were.
  */
-import { and, desc, eq, gt, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Env } from '../../env';
 import { sebDb, sebLogins } from '../../db/seb';
 import { derivedHmacKey, fromBase64Url, hmacSign, requireSecret, timingSafeEqual, toBase64Url } from '../../lib/crypto';
@@ -26,7 +26,8 @@ const INFO = 'seb-login-v1';
 export const LOGIN_TTL_MS = 15 * 60_000;
 /** The query parameter the code travels in. */
 export const LOGIN_PARAM = 'exam_login';
-const KEYS_PER_STUDENT = 20;
+/** How long an isolate trusts its copy of a student's latest key before reading it again. */
+const KEY_CACHE_MS = 30_000;
 
 const mac = async (env: Env, id: string) => toBase64Url(await hmacSign(await derivedHmacKey(requireSecret(env.SECRET_KEY), INFO), id));
 
@@ -72,14 +73,17 @@ export async function loginRow(env: Env, id: string) {
   return row ?? null;
 }
 
-// The keys of one student's recent launches, per isolate; read again only when none of them matched.
-const keyCache = new Map<string, string[]>();
+// The key of one student's latest launch, per isolate; read again when it did not match or after KEY_CACHE_MS.
+const keyCache = new Map<string, { keys: string[]; at: number }>();
 
-/** The Config Keys of this student's own settings files, for the exam's current settings. */
+/**
+ * The Config Key of this student's latest settings file for the exam's current settings (docs/05-seb-api.md §2.5):
+ * fetching a newer launch's file retires the older one. Only the key is kept, never the file.
+ */
 export async function launchKeys(env: Env, s: SebSettings, userId: string, fresh: boolean): Promise<string[]> {
   const id = `${s.activityId}|${userId}|${s.updatedAt}`;
   const hit = keyCache.get(id);
-  if (hit !== undefined && !fresh) return hit;
+  if (hit !== undefined && !fresh && now() - hit.at < KEY_CACHE_MS) return hit.keys;
   const rows = await sebDb(env.UNICOU_DB)
     .select({ k: sebLogins.configKey })
     .from(sebLogins)
@@ -91,11 +95,11 @@ export async function launchKeys(env: Env, s: SebSettings, userId: string, fresh
         isNotNull(sebLogins.configKey),
       ),
     )
-    .orderBy(desc(sebLogins.createdAt))
-    .limit(KEYS_PER_STUDENT);
+    .orderBy(desc(sebLogins.createdAt), sql`rowid DESC`) // rowid: two launches in the same millisecond
+    .limit(1);
   const keys = rows.map((r) => r.k).filter((k): k is string => k !== null);
   if (keyCache.size > 500) keyCache.clear();
-  keyCache.set(id, keys);
+  keyCache.set(id, { keys, at: now() });
   return keys;
 }
 

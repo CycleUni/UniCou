@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { sebOptions } from '../services/seb/config';
 import { browserChecks } from '../services/seb/browser';
 import { tatOptions } from '../services/seb/tat';
+import { isCidr } from '../services/seb/network';
 
 const V = 'seb.validation';
 const bek = z
@@ -10,6 +11,9 @@ const bek = z
   .toLowerCase()
   .regex(/^[0-9a-f]{64}$/, V);
 
+/** A classroom network range: IPv4 or IPv6 CIDR (`10.0.0.0/8`, `2001:db8::/32`). */
+const cidr = z.string(V).trim().toLowerCase().max(60, V).refine(isCidr, V);
+
 export const sebSettingsBody = z.object({
   mode: z.enum(['off', 'record', 'required'], V),
   verify: z.enum(['config_key', 'browser_exam_key', 'either', 'both'], V).default('config_key'),
@@ -17,6 +21,10 @@ export const sebSettingsBody = z.object({
   options: sebOptions.default({}),
   take_a_test: tatOptions.default(tatOptions.parse({})),
   browser_checks: browserChecks.default(browserChecks.parse({})),
+  /** A fresh server-issued nonce under the SEB hash on every protected request (docs/05-seb-api.md §2.7). */
+  strict_nonce: z.boolean(V).default(false),
+  /** Students' protected requests must come from these ranges; empty = anywhere (§2.8). */
+  ip_allow: z.array(cidr, V).max(50, V).default([]),
   /** Absent keeps the stored one, null removes it. */
   quit_password: z.string(V).min(1, V).max(100, V).nullable().optional(),
 });

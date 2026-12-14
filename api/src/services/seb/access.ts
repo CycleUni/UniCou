@@ -9,34 +9,114 @@ import { activities, activityItems, createDb, itemOptions } from '../../db';
 import { sebDb, sebExemptions, sebSettings } from '../../db/seb';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import { evaluateAccess, isExempt, recordBlock, type Reason, type SebRequest } from './gate';
-import { launchKeys } from './login';
-import { loadSettings, type SebSettings } from './settings';
+import { outcomeGuard } from '../../middleware/rateLimit';
+import { POLICY } from '../../lib/policy';
+import {
+  evaluateAccess,
+  isExempt,
+  looksLikeSeb,
+  recordBlock,
+  recordPass,
+  suppliesSebKeys,
+  type KeySource,
+  type Pass,
+  type Reason,
+  type SebRequest,
+} from './gate';
+import { embedsLogin, launchKeys } from './login';
+import { inAllowlist } from './network';
+import { useNonce } from './nonce';
+import { configKeyFor, loadSettings, type SebSettings } from './settings';
 
 /** Either way in (SEB or Take a Test) set to `required` keeps students out; `record` and `off` never do. */
 const isEnforced = (s: SebSettings) => s.mode === 'required' || s.tat.mode === 'required';
 const isOn = (s: SebSettings) => s.mode !== 'off' || s.tat.mode !== 'off';
 
-type Verdict = { pass: true } | { pass: false; reason: Reason; enforced: boolean };
+/** Why a student's request did not get in: a key reason, outside the classroom network, or no fresh nonce. */
+export type GateReason = Reason | 'seb.network' | 'seb.nonce';
 
-async function judge(env: Env, s: SebSettings, userId: string, courseId: string, req: SebRequest): Promise<Verdict> {
-  if (!isOn(s) || (await isExempt(env, s.activityId, userId))) return { pass: true };
-  const access = await evaluateAccess(s, req, courseId, (fresh) => launchKeys(env, s, userId, fresh));
-  if (access.satisfied || access.reason === null) return { pass: true };
-  return { pass: false, reason: access.reason, enforced: access.mode === 'required' };
+type Verdict = { pass: true; how: Pass | null } | { pass: false; reason: GateReason; enforced: boolean };
+
+/** Failures that mean wrong keys were tried: they use up the student's budget (POLICY.SEB_CHECK_FAIL_LIMIT). */
+const TRIED: ReadonlySet<GateReason> = new Set(['seb.invalid', 'seb.nonce']);
+
+/**
+ * The Config Keys a student may prove (docs/05-seb-api.md §2.5). When the student's file is their own (it carries a
+ * one-time sign-in in its start URL, login.ts), only the key of their latest launch file. When it cannot be (the
+ * teacher's template used as it is, or a Browser Exam Key mode whose BEK list is made from one fixed file), the file
+ * is class-wide and so is its key.
+ */
+function studentKeys(env: Env, s: SebSettings, userId: string, courseId: string, origin: string): KeySource {
+  if (!embedsLogin(s)) return async () => [await configKeyFor(s, origin, courseId)];
+  return (fresh) => launchKeys(env, s, userId, fresh);
+}
+
+/** Staff preview and test with the class-wide file. */
+export const staffKeys =
+  (s: SebSettings, origin: string, courseId: string): KeySource =>
+  async () => [await configKeyFor(s, origin, courseId)];
+
+/**
+ * One student's request against one activity's settings. `nonce: false` checks the keys without asking for (or using
+ * up) a one-time nonce: the status endpoint, which only tells the page whether SEB is set up.
+ */
+async function judge(env: Env, s: SebSettings, userId: string, courseId: string, req: SebRequest, nonce = true): Promise<Verdict> {
+  if (!isOn(s) || (await isExempt(env, s.activityId, userId))) return { pass: true, how: null };
+  const enforced = isEnforced(s);
+  if (s.ipAllow.length > 0 && !inAllowlist(req.header('CF-Connecting-IP'), s.ipAllow))
+    return { pass: false, reason: 'seb.network', enforced };
+  const guard = suppliesSebKeys(req) ? outcomeGuard(env, 'seb-check', POLICY.SEB_CHECK_FAIL_LIMIT, `${s.activityId}:${userId}`) : null;
+  await guard?.check();
+  const access = await evaluateAccess(s, req, studentKeys(env, s, userId, courseId, new URL(req.url).origin));
+  let v: Verdict;
+  if (!access.satisfied) v = { pass: false, reason: access.reason ?? 'seb.required', enforced };
+  else if (
+    nonce &&
+    s.strictNonce &&
+    access.pass !== null &&
+    access.pass.method !== 'take_a_test' &&
+    (access.pass.nonce === null || !(await useNonce(env, access.pass.nonce, s.activityId, userId)))
+  )
+    v = { pass: false, reason: 'seb.nonce', enforced };
+  else v = { pass: true, how: access.pass };
+  if (!v.pass && TRIED.has(v.reason)) await guard?.fail();
+  return v;
 }
 
 const note = (env: Env, activityId: string, userId: string, v: Verdict & { pass: false }, req: SebRequest) =>
   recordBlock(env, { activityId, userId, reason: v.reason, enforced: v.enforced, userAgent: req.header('User-Agent') });
 
-const refuse = (reason: Reason) => new AppError('common.errForbidden', { extra: { reason } });
+/** A student got in: the first way in is recorded, and a good key from a browser that does not say SEB is noted. */
+async function passed(env: Env, activityId: string, userId: string, how: Pass | null, req: SebRequest): Promise<void> {
+  if (how === null) return;
+  const userAgent = req.header('User-Agent');
+  await recordPass(env, { activityId, userId, method: how.method, userAgent });
+  if (how.method !== 'take_a_test' && !looksLikeSeb(userAgent))
+    await recordBlock(env, { activityId, userId, reason: 'seb.userAgent', enforced: false, userAgent });
+}
+
+const refuse = (reason: GateReason) => new AppError('common.errForbidden', { extra: { reason } });
 
 /** A student's request for one activity: throws 403 when it must come from SEB and does not; `record` only notes it. */
 export async function assertSebAccess(env: Env, s: SebSettings, userId: string, courseId: string, req: SebRequest): Promise<void> {
   const v = await judge(env, s, userId, courseId, req);
-  if (v.pass) return;
+  if (v.pass) return passed(env, s.activityId, userId, v.how, req);
   await note(env, s.activityId, userId, v, req);
   if (v.enforced) throw refuse(v.reason);
+}
+
+/** What `GET …/seb/status` tells a student's page. Failures are logged and counted like a protected request's. */
+export async function studentStatus(
+  env: Env,
+  s: SebSettings,
+  userId: string,
+  courseId: string,
+  req: SebRequest,
+): Promise<{ satisfied: boolean; reason: GateReason | null }> {
+  const v = await judge(env, s, userId, courseId, req, false);
+  if (v.pass) return { satisfied: true, reason: null };
+  await note(env, s.activityId, userId, v, req);
+  return { satisfied: false, reason: v.reason };
 }
 
 /** Statuses in which a paper is being played. */
@@ -78,7 +158,7 @@ export async function assertSebFileAccess(env: Env, fileId: string, userId: stri
     const s = await loadSettings(env, id);
     if (s === null) continue;
     const v = await judge(env, s, userId, courseId, req);
-    if (v.pass) return;
+    if (v.pass) return passed(env, id, userId, v.how, req);
     failed.push({ id, v });
   }
   for (const f of failed) await note(env, f.id, userId, f.v, req);
