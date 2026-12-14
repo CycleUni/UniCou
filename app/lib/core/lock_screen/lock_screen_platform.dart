@@ -17,6 +17,18 @@ class LockScreenQuestion {
   /// When answering closes (epoch ms; null = no timer): the lock screen counts down to it.
   final int? endsAt;
 
+  /// The same with [endsAt] moved from server time to the device's clock, which the lock screen counts down by.
+  LockScreenQuestion onDevice(int offsetMs) => LockScreenQuestion(
+    activityId: activityId,
+    runNo: runNo,
+    courseTitle: courseTitle,
+    title: title,
+    endsAt: switch (endsAt) {
+      final e? => e - offsetMs,
+      null => null,
+    },
+  );
+
   Map<String, Object?> toMap() => {
     'activity_id': activityId,
     'run_no': runNo,

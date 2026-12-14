@@ -17,13 +17,20 @@ class FakeLockScreen implements LockScreenPlatform {
   FakeLockScreen({this.isSupported = true, this.canShow = true});
   final bool isSupported;
   final bool canShow;
+
+  /// While set, [supported] waits for it: a sync still running.
+  Completer<void>? gate;
   final shown = <LockScreenQuestion>[];
   final ended = <String>[];
   // ignore: close_sinks, test fake lives as long as the test.
   final tokens = StreamController<({String activityId, String token})>.broadcast();
 
   @override
-  Future<bool> supported() async => isSupported;
+  Future<bool> supported() async {
+    await gate?.future;
+    return isSupported;
+  }
+
   @override
   Future<bool> show(LockScreenQuestion q) async {
     shown.add(q);
@@ -188,9 +195,9 @@ void main() {
         extra: [pushMessagingProvider.overrideWithValue(FakePushMessaging()), lockScreenPlatformProvider.overrideWithValue(lock)],
       );
       final s = c.read(lockScreenQuestionsProvider);
-      LiveState at(int? endsAt) => LiveState(
+      LiveState at(int? endsAt, {int offsetMs = 500}) => LiveState(
         synced: true,
-        offsetMs: 500,
+        offsetMs: offsetMs,
         activities: {'a1': LiveActivity(id: 'a1', runNo: 1, phase: 'open', endsAt: endsAt)},
       );
       await settle(tester, s.sync('c1', at(10_000), courseTitle: ''));
@@ -200,6 +207,8 @@ void main() {
       ]);
       expect(lock.shown.single.endsAt, 9_500);
       await settle(tester, s.sync('c1', at(10_000), courseTitle: ''));
+      // The clock offset, a median, moves a few ms with every live message: the end has not changed.
+      await settle(tester, s.sync('c1', at(10_000, offsetMs: 503), courseTitle: ''));
       expect(lock.shown, hasLength(1));
       // The teacher extends the time, then stops the timer: shown again with the new end, registered only once.
       await settle(tester, s.sync('c1', at(70_000), courseTitle: ''));
@@ -231,6 +240,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(lock.keptOnly.last, isEmpty);
       expect(s.shown, isEmpty);
+    });
+
+    testWidgets('signing out while a sync is still running leaves nothing behind', (tester) async {
+      final lock = FakeLockScreen()..gate = Completer<void>();
+      final api = await signedInApi({...courseRoutes(), ...routes()});
+      final c = await bootApp(
+        tester,
+        api,
+        extra: [pushMessagingProvider.overrideWithValue(FakePushMessaging()), lockScreenPlatformProvider.overrideWithValue(lock)],
+      );
+      final s = c.read(lockScreenQuestionsProvider);
+      final running = s.sync(
+        'c1',
+        state([const LiveActivity(id: 'a1', runNo: 1, phase: 'open')]),
+        courseTitle: '',
+      );
+      await tester.pump();
+      c.read(authStateProvider.notifier).set(const SignedOut());
+      await tester.pump();
+      lock.gate!.complete();
+      await settle(tester, running);
+      await tester.pumpAndSettle();
+      expect(lock.keptOnly.last, isEmpty);
+      expect(s.shown, isEmpty);
+    });
+
+    testWidgets('a registration the server did not take is sent again the next time it is shown', (tester) async {
+      final lock = FakeLockScreen();
+      var fail = true;
+      final api = await signedInApi({
+        ...courseRoutes(),
+        ...routes(),
+        'PUT /activities/a1/live-activity/$deviceToken': (o) async {
+          puts.add(bodyOf(o));
+          return fail ? FakeResponse.error(503, 'common.errUnavailable') : json({'activity_id': 'a1', 'run_no': 1});
+        },
+      });
+      final c = await bootApp(
+        tester,
+        api,
+        extra: [pushMessagingProvider.overrideWithValue(FakePushMessaging()), lockScreenPlatformProvider.overrideWithValue(lock)],
+      );
+      final s = c.read(lockScreenQuestionsProvider);
+      LiveState at(int endsAt) => state([LiveActivity(id: 'a1', runNo: 1, phase: 'open', endsAt: endsAt)]);
+      await settle(tester, s.sync('c1', at(10_000), courseTitle: ''));
+      expect(puts, hasLength(1));
+      fail = false;
+      await settle(tester, s.sync('c1', at(70_000), courseTitle: ''));
+      expect(puts, hasLength(2));
+      // Taken now: a later change does not register it again.
+      await settle(tester, s.sync('c1', at(90_000), courseTitle: ''));
+      expect(lock.shown, hasLength(3));
+      expect(puts, hasLength(2));
     });
 
     testWidgets("closing ends it; another course's state leaves it alone; a new run shows again", (tester) async {

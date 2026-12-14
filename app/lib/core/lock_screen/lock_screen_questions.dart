@@ -41,11 +41,11 @@ class LockScreenQuestions {
   final Ref _ref;
   late final StreamSubscription<({String activityId, String token})> _sub;
 
-  /// Shown on this device, by activity id, and the course each belongs to.
+  /// Shown on this device, by activity id (ends in server time), and the course each belongs to.
   final _shown = <String, LockScreenQuestion>{};
   final _courseOf = <String, String>{};
 
-  /// The server knows these (shown on the device and registered).
+  /// The server took these (shown on the device and registered).
   final _registered = <String>{};
   bool? _supported;
   bool _pruned = false;
@@ -78,13 +78,12 @@ class LockScreenQuestions {
           runNo: a.runNo,
           courseTitle: courseTitle,
           title: a.title,
-          // Server time to device time: the lock screen counts down by the device's clock.
-          endsAt: switch (a.studentEndsAt) {
-            final e? => e - state.offsetMs,
-            null => null,
-          },
+          // Compared in server time: the clock offset moves a few ms with every live message.
+          endsAt: a.studentEndsAt,
         ),
     };
+    // Leftovers of an earlier run of the app go once. Known pilot limitation: only the first course synced counts, so
+    // another course's open question is ended here too (and shown again on that course's next sync).
     if (!_pruned) {
       _pruned = true;
       await _platform.endAllExcept(want.keys.toSet());
@@ -101,15 +100,22 @@ class LockScreenQuestions {
       // Kept in [_shown] even when the device did not show it, so it is not tried again on every state change.
       _shown[q.activityId] = q;
       _courseOf[q.activityId] = courseId;
-      if (await _platform.show(q) && _registered.add(q.activityId)) await _register(q);
+      if (await _platform.show(q.onDevice(state.offsetMs)) && !_registered.contains(q.activityId) && await _register(q)) {
+        _registered.add(q.activityId);
+      }
     }
   }
 
+  /// Queued: a sync still running must not add back what it found before the sign-out.
   void _clear() {
-    _shown.clear();
-    _courseOf.clear();
-    _registered.clear();
-    _queue = _queue.then((_) => _platform.endAllExcept(const {})).then<void>((_) {}, onError: (Object _) {});
+    _queue = _queue
+        .then((_) {
+          _shown.clear();
+          _courseOf.clear();
+          _registered.clear();
+          return _platform.endAllExcept(const {});
+        })
+        .then<void>((_) {}, onError: (Object _) {});
   }
 
   Future<void> _end(String activityId) async {
@@ -126,23 +132,27 @@ class LockScreenQuestions {
     }
   }
 
-  Future<void> _register(LockScreenQuestion q, {String? apnsToken}) async {
+  /// Whether the server took it (if not, it is tried again the next time it is shown, or when its iOS token comes).
+  Future<bool> _register(LockScreenQuestion q, {String? apnsToken}) async {
     // Without a push token the server cannot end it: it still ends here when the app sees the close, or at its stale time.
     final token = _deviceToken;
-    if (token == null) return;
+    if (token == null) return false;
     try {
       await _api.dio.put<void>('/activities/${q.activityId}/live-activity/$token', data: {'run_no': q.runNo, 'apns_token': ?apnsToken});
+      return true;
     } on Object catch (e) {
       debugPrint('lock screen question not registered (${ApiClient.errorOf(e).code})');
+      return false;
     }
   }
 
   void _onToken(({String activityId, String token}) t) {
     _queue = _queue
         .then((_) async {
-          // Looked up when its turn comes: it may have ended (and been removed on the server) in the meantime.
+          // Looked up when its turn comes: it may have ended (and been removed on the server) in the meantime. A token
+          // means it is shown, so this also registers one whose first registration the server did not take.
           final q = _shown[t.activityId];
-          if (q != null && _registered.contains(t.activityId)) await _register(q, apnsToken: t.token);
+          if (q != null && await _register(q, apnsToken: t.token)) _registered.add(t.activityId);
         })
         .then<void>((_) {}, onError: (Object _) {});
   }
