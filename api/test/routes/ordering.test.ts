@@ -250,7 +250,12 @@ describe('live', () => {
     expect(live.answered_count).toBe(3);
     expect(live.items[0]?.ordering).toBeUndefined();
 
-    await settle(lc, q);
+    // Closing: answers sent within the grace still arrive, so there is no diagnosis yet.
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    const closing = await (await call('GET', `/activities/${q.id}/stats`, { headers: lc.staffHeaders })).json<{ phase: string }>();
+    expect(closing.phase).toBe('closing');
+    expect((await statsOf(q.id, lc.staffHeaders)).items[0]?.ordering).toBeUndefined();
+    await drainAlarms(lc.stub);
     // Not revealed: no key and no class results for a student.
     expect(JSON.stringify(await (await get(q.id, s1)).json())).not.toContain('"steps"');
     expect(await errCode(await call('GET', `/activities/${q.id}/stats`, { headers: await bearer(s1) }))).toBe('live.errNotRevealed');

@@ -1949,7 +1949,7 @@ export class CourseLive extends DurableObject<Env> {
         view: 'stats',
         stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), {
           includeUsers: input.includeUsers ?? false,
-          diagnose: u.phase !== 'open',
+          diagnose: u.phase === 'closed',
         }),
       });
     if (input.view === 'mine') {
