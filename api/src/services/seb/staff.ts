@@ -20,7 +20,8 @@ import { configKeyFor, generatedConfig, loadSettings, type SebMode, type SebSett
 import { issueToken, readToken, TOKEN_TTL_MS } from './token';
 import { parsePlist } from './plist';
 import { configKeyOf } from './keys';
-import { createLogin, embedsLogin, launchKeys, loginCode, loginRow, setLoginKey } from './login';
+import { createLogin, createShortLogin, embedsLogin, launchKeys, loginCode, loginRow, setLoginKey } from './login';
+import { POLICY } from '../../lib/policy';
 
 /** Each change gets a later stamp than the last, so a Config Key remembered for the old settings can never be reused. */
 const stampAfter = (prev: number | undefined) => Math.max(now(), (prev ?? 0) + 1);
@@ -290,6 +291,17 @@ export async function configFileByToken(env: Env, token: string, origin: string)
   const settings = generatedConfig(s, origin, courseId, code);
   if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), s.updatedAt);
   return writeSebFile(settings);
+}
+
+/**
+ * A short code the student types in the exam browser to sign in there (docs/05-seb-api.md §4.3): for a settings file that
+ * carries no code, or one whose code ran out. Shown by the app on the student's own signed-in device.
+ */
+export async function startShortLogin(env: Env, activityId: string, userId: string): Promise<{ code: string; expires_in: number }> {
+  const s = await loadSettings(env, activityId);
+  if (s === null || (s.mode === 'off' && s.tat.mode === 'off')) throw conflict('seb.off');
+  if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
+  return { code: await createShortLogin(env, s, userId), expires_in: POLICY.SEB_LOGIN_TTL / 1000 };
 }
 
 export interface StatusJson {

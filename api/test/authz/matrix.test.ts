@@ -591,6 +591,7 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/activities/:aid/seb/template', expect: staff },
   { method: 'GET', path: '/api/v1/activities/:aid/seb/config', expect: { ...member, cstudent: 409, ta: 409, owner: 409 } },
   { method: 'POST', path: '/api/v1/activities/:aid/seb/launch', expect: { ...courseStudentOnly, cstudent: 409 } },
+  { method: 'POST', path: '/api/v1/activities/:aid/seb/short-code', expect: { ...courseStudentOnly, cstudent: 409 } },
   { method: 'POST', path: '/api/v1/activities/:aid/take-a-test/launch', expect: { ...courseStudentOnly, cstudent: 409 } },
   { method: 'POST', path: '/api/v1/activities/:aid/seb/browser-events', expect: courseStudentOnly, body: () => ({ kind: 'tab_switch' }) },
   { method: 'GET', path: '/api/v1/activities/:aid/seb/status', expect: member },
@@ -598,6 +599,7 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/activities/:aid/seb/exempt/:uid', expect: staff, uid: 'targetStudent', body: () => ({ exempt: true }) },
   { method: 'GET', path: '/api/v1/seb/config/:token', expect: 'pub' },
   { method: 'POST', path: '/api/v1/seb/login', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/seb/short-login', expect: 'pub' },
   // statistics and exports (M4)
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },

@@ -122,6 +122,14 @@
       "status": 403
     },
     {
+      "code": "auth.errExamSessionEnded",
+      "status": 401
+    },
+    {
+      "code": "auth.errExamSessionScope",
+      "status": 403
+    },
+    {
       "code": "auth.errGoogleAccountMismatch",
       "status": 409
     },
