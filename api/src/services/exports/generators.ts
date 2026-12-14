@@ -275,20 +275,19 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
   const anonymous = act.anonymous;
   // Group activities (T-QST-09) name the answering group; never for anonymous ones (D-05).
   const group = act.answer_mode === 'group' && !anonymous;
-  const labels = new Map(
-    (
-      await db
-        .select({ id: itemOptions.id, label: itemOptions.label })
-        .from(itemOptions)
-        .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
-        .where(eq(activityItems.activityId, activityId))
-    ).map((o) => [o.id, o.label]),
-  );
-  // P1-31: an ordering answer names steps, which live in the item's definition.
-  const specs = await db
-    .select({ spec_json: activityItems.specJson })
-    .from(activityItems)
-    .where(and(eq(activityItems.activityId, activityId), eq(activityItems.extKind, 'ordering')));
+  const [options, specs] = await db.batch([
+    db
+      .select({ id: itemOptions.id, label: itemOptions.label })
+      .from(itemOptions)
+      .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+      .where(eq(activityItems.activityId, activityId)),
+    // P1-31: an ordering answer names steps, which live in the item's definition.
+    db
+      .select({ spec_json: activityItems.specJson })
+      .from(activityItems)
+      .where(and(eq(activityItems.activityId, activityId), eq(activityItems.extKind, 'ordering'))),
+  ]);
+  const labels = new Map(options.map((o) => [o.id, o.label]));
   for (const s of specs) for (const step of specFields('ordering', s.spec_json).ordering?.steps ?? []) labels.set(step.id, step.text);
   yield [
     anonymous
