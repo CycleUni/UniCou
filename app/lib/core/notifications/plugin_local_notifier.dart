@@ -1,15 +1,12 @@
 import 'dart:async';
-import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../theme/app_theme.dart';
 import 'local_notifier.dart';
-
-/// Tint of the small icon, as `notification_color` in res/values/colors.xml.
-const _brandBlue = Color(0xFF264A7A);
 
 /// Asia/Taipei: course meeting times are wall-clock times there (SDD §22.10), whatever zone the phone is in.
 const reminderTimeZone = 'Asia/Taipei';
@@ -155,7 +152,7 @@ class PluginLocalNotifier implements LocalNotifier {
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.reminder,
-          color: _brandBlue,
+          color: AppTheme.seed, // as `notification_color` in res/values/colors.xml
         ),
         iOS: const DarwinNotificationDetails(),
       ),

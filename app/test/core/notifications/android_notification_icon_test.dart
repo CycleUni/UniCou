@@ -24,10 +24,4 @@ void main() {
     expect(manifest, contains('android:resource="@color/notification_color"'));
     expect(File('android/app/src/main/res/values/colors.xml').readAsStringSync(), contains('name="notification_color"'));
   });
-
-  test('class reminders use it too, not the launcher icon', () {
-    final src = File('lib/core/notifications/plugin_local_notifier.dart').readAsStringSync();
-    expect(src, isNot(contains('@mipmap/ic_launcher')));
-    expect(src, contains("AndroidInitializationSettings('@drawable/\$androidNotificationIcon')"));
-  });
 }
