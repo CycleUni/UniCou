@@ -176,7 +176,7 @@ async function syncLive(env: Env, courseId: string, activityId: string): Promise
       return;
     } catch (e) {
       if (attempt >= 1) {
-        console.warn(JSON.stringify({ level: 'warn', msg: 'seb.live_sync_failed', unit: activityId, err: String(e) }));
+        log('warn', { msg: 'seb.live_sync_failed', activity_id: activityId, err: String(e) });
         throw new AppError('common.errUnavailable', { extra: { reason: 'seb.liveSync' } });
       }
     }
