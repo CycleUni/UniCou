@@ -24,6 +24,19 @@ String shownCode(WidgetTester tester) => tester
     .map((t) => t.data)
     .join();
 
+/// `GET /attendance/:id/code` with one slot that has [leftMs] to go.
+Map<String, dynamic> codeBatchJson(String code, {int leftMs = 8000}) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  return {
+    'server_now': now,
+    'step_ms': 10000,
+    'grace_ms': 5000,
+    'codes': [
+      {'code': code, 'starts_at': now + leftMs - 10000, 'ends_at': now + leftMs},
+    ],
+  };
+}
+
 void main() {
   testWidgets('no open sheet: history and summary entry; start quick → live panel with counts and roster', (tester) async {
     Map<String, dynamic>? created;
@@ -252,8 +265,6 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final api = await staffApi({
       'GET /attendance/a1/code': (o) async => json({
-        'code': '120034',
-        'expires_in_ms': 300,
         'server_now': now,
         'step_ms': 10000,
         'grace_ms': 5000,
@@ -335,9 +346,7 @@ void main() {
 
   testWidgets('projector page fits 16:9, 4:3 and portrait with a QR to the check-in screen carrying the current code', (tester) async {
     for (final e in projectorSizes.entries) {
-      final api = await staffApi({
-        'GET /attendance/a1/code': (o) async => json({'code': '120034', 'expires_in_ms': 20000}),
-      });
+      final api = await staffApi({'GET /attendance/a1/code': (o) async => json(codeBatchJson('120034'))});
       await bootApp(tester, api, location: '/courses/c1/attendance', size: e.value);
       await connectLive(tester, api, attendance: [liveSheet(code: true)]);
       await tester.tap(find.byKey(const ValueKey('show-code')));

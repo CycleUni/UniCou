@@ -40,8 +40,8 @@ class SchoolRef {
 }
 
 /// What a new attendance sheet or schedule starts from (`attendance_defaults` of `GET /me`, SDD §11.2): the
-/// teacher's last choices in any course, the server's defaults for what they never chose. Null fields = an older
-/// server; the dialogs fall back to the app config.
+/// teacher's last choices in any course, the server's defaults for what they never chose. Null minutes only when
+/// `/me` carries no defaults at all; the dialogs then start from the policy in the app config.
 class AttendanceDefaults {
   const AttendanceDefaults({this.onTimeMin, this.lateMin, this.recordLate = true, this.codeRequired = false});
 

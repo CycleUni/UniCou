@@ -75,11 +75,9 @@ describe('dynamic code (A-04)', () => {
     const lc = await liveCourse(2);
     const [a, b] = lc.students;
     const s = await openSheet(lc, { code_required: true });
-    const code = await (
-      await call('GET', `/attendance/${s.id}/code`, { headers: lc.staffHeaders })
-    ).json<{ code: string; expires_in_ms: number; codes: { code: string }[] }>();
+    const batch = await (await call('GET', `/attendance/${s.id}/code`, { headers: lc.staffHeaders })).json<{ codes: { code: string }[] }>();
+    const code = { code: batch.codes[0]?.code ?? '' };
     expect(code.code).toBe(await attendCode(env.SECRET_KEY, s.id, codeStep(clock())));
-    expect(code.codes[0]?.code).toBe(code.code);
     expect(await errCode(await checkIn(lc, a ?? lc.teacher, s.id, {}))).toBe('attendance.errCodeInvalid');
     expect((await checkIn(lc, a ?? lc.teacher, s.id, { code: code.code })).status).toBe(200);
 

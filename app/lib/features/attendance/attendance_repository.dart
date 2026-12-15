@@ -160,30 +160,20 @@ class AttendanceCodeBatch {
   const AttendanceCodeBatch({required this.slots, required this.offsetMs, required this.graceMs, required this.stepMs});
 
   factory AttendanceCodeBatch.fromJson(Map<String, dynamic> j, {required int sentAt, required int receivedAt}) {
-    final serverNow = (j['server_now'] as num?)?.toInt();
-    final stepMs = (j['step_ms'] as num?)?.toInt() ?? 10000;
-    final graceMs = (j['grace_ms'] as num?)?.toInt() ?? 5000;
     final mid = sentAt + (receivedAt - sentAt) ~/ 2;
-    final offset = serverNow == null ? 0 : serverNow - mid;
-    final raw = j['codes'] as List<dynamic>?;
-    final slots = raw == null || raw.isEmpty
-        // An older server: only the current code and how long it has left.
-        ? [
-            AttendanceCodeSlot(
-              code: j['code'] as String,
-              startsAt: mid + offset,
-              endsAt: mid + offset + (j['expires_in_ms'] as num).toInt(),
-            ),
-          ]
-        : [
-            for (final r in raw)
-              AttendanceCodeSlot(
-                code: (r as Map)['code'] as String,
-                startsAt: (r['starts_at'] as num).toInt(),
-                endsAt: (r['ends_at'] as num).toInt(),
-              ),
-          ];
-    return AttendanceCodeBatch(slots: slots, offsetMs: offset, graceMs: graceMs, stepMs: stepMs);
+    return AttendanceCodeBatch(
+      slots: [
+        for (final r in j['codes'] as List<dynamic>)
+          AttendanceCodeSlot(
+            code: (r as Map)['code'] as String,
+            startsAt: (r['starts_at'] as num).toInt(),
+            endsAt: (r['ends_at'] as num).toInt(),
+          ),
+      ],
+      offsetMs: (j['server_now'] as num).toInt() - mid,
+      graceMs: (j['grace_ms'] as num).toInt(),
+      stepMs: (j['step_ms'] as num).toInt(),
+    );
   }
 
   final List<AttendanceCodeSlot> slots;
@@ -200,7 +190,7 @@ class AttendanceCodeBatch {
   }
 
   /// When the screen should ask for the next batch (server ms): 15 s before the last slot ends, or halfway through a
-  /// short batch (the sheet closes soon, or an older server sent one code).
+  /// short batch (the sheet closes soon).
   int get refreshAt {
     final span = slots.last.endsAt - slots.first.startsAt;
     return slots.last.endsAt - (span ~/ 2 < 15000 ? span ~/ 2 : 15000);

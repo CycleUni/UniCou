@@ -38,7 +38,7 @@ describe('attendance events', () => {
     expect(student?.messages.some((m) => m.type === 'attendance.updated' || m.type === 'attendance.settled')).toBe(false);
   });
 
-  it('projector view gets no code pushes and arms no rotation alarm (codes come from REST, SDD §10.11)', async () => {
+  it('a code sheet on the projector arms no rotation alarm (codes come from REST, SDD §10.11)', async () => {
     const lc = await liveCourse(1);
     await openSheet(lc, { code_required: true });
     const proj = (await connect(lc, lc.teacher)).socket;
@@ -48,14 +48,9 @@ describe('attendance events', () => {
     // A second round trip: the view change has been handled by the time this snapshot arrives.
     proj?.send('hello', {});
     await proj?.next('snapshot');
-    expect(proj?.messages.some((m) => m.type === 'attendance.code')).toBe(false);
     // The next alarm is the sheet's own deadline (or a socket expiry), not the next code step.
     const at = await runInDurableObject(lc.stub, (_o, state) => state.storage.getAlarm());
     expect(at === null || at > clock() + 2 * POLICY.ATT_CODE_STEP).toBe(true);
-    const steps = await runInDurableObject(lc.stub, (_o, state) =>
-      state.storage.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM meta WHERE k LIKE 'code_step:%'`).one(),
-    );
-    expect(steps.n).toBe(0);
   });
 
   it('roster changes notify staff (roster.changed)', async () => {

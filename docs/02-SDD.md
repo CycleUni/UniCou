@@ -387,7 +387,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `ws` | `unicou/v1/jwt/ws` | 60 秒（只用於握手） | WebSocket 連線 |
 | `upload` | `unicou/v1/jwt/upload` | 15 分 | 兩段式上傳第二段 |
 | `download` | `unicou/v1/jwt/download` | 5 分 | 私有檔案短效下載連結 |
-| （非 JWT）點名碼 | `unicou/v1/attend-code` | 15 秒時間窗 | 動態點名碼（A-04） |
+| （非 JWT）點名碼 | `unicou/v1/attend-code` | 10 秒時間窗（換碼後 5 秒寬限、提前 1 秒） | 動態點名碼（A-04） |
 | （非 JWT）啟用／重設連結 | 存 SHA-256 | —（已停用：不寄信，14.1） | 原 D-13 啟用連結、C-AUTH-04 |
 
 - 所有 info 字串帶 `unicou/v1/` 前綴，與 UniBooks 的 `unibooks/jwt/*`、`unibooks/member-token` 不同，即使誤用同一把 `SECRET_KEY` 也不能互通。
@@ -1281,7 +1281,6 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `attendance.updated` | staff | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
 | `attendance.settled` | staff | attendance_id、record_count（轉存驗證完成，可在 D1 覆寫與請假） | T-ATT-05 |
-| `attendance.code` | projector 模式的 staff | code、expires_in_ms（每 15 秒） | 技術需求（A-04） |
 | `monitor.event` | staff | activity_id、run_no、event（一筆已存的離開或多裝置事件，含學生姓名、座號、`duration_ms`、`suspicious`） | T-EXAM-09（22.28） |
 | `monitor.away` | staff | activity_id、user_id、display_name、away（學生剛離開作答畫面／已回來；只推播不存） | T-EXAM-09（22.28） |
 | `exam.window` | staff、當事學生 | activity_id、run_no、user_id、state、my_ends_at（個別時段異動或補考開始） | T-EXAM-14（22.32.12） |
@@ -1602,7 +1601,7 @@ connect → 送 hello{last_seq}
 > `01-feature-list.md` 記載原系統「無驗證碼、無 QR」（T-ATT 規則；D-03、D-05 相關）。此機制是依技術決策提供的防代簽選項，點名單 `code_required` 預設 0（老師的選擇會被記住，見 11.2）。
 
 ```
-STEP   = ATT_CODE_STEP（10 秒；2026-12-15 由 15 秒縮短）
+STEP   = ATT_CODE_STEP（10 秒）
 step   = floor(server_now_ms / STEP)
 key    = HKDF(SECRET_KEY, info="unicou/v1/attend-code")         // 與 JWT 金鑰分離
 mac    = HMAC-SHA256(key, "<attendance_id>:<step>")
@@ -1612,8 +1611,8 @@ code   = (uint32(mac[0..4]) mod 1_000_000) 補零成 6 位
          → 一組碼最多約 16 秒有效（10 秒顯示 + 5 秒寬限 + 1 秒提前）
 ```
 
-- **不儲存、不經 DO**：碼是無狀態 HMAC。CourseLive DO 不再推送 `attendance.code`、也不為換碼排鬧鐘或寫 `meta`（2026-12-15 起；舊版每次換碼喚醒 DO 一次並寫 3～4 列）。
-- **投影端一次拿一批**：`GET /attendance/{id}/code`（staff，30/min，`Cache-Control: private, no-store`）回 `{code, expires_in_ms, server_now, step_ms, grace_ms, codes: [{code, starts_at, ends_at}]}`。`codes` 是目前這組加接下來共 `ATT_CODE_BATCH`（6）組（點名截止 `closes_at` 之後開始的時段不給）；`code`、`expires_in_ms` 是目前這組，給只讀這兩欄的舊用戶端。投影頁以 `server_now` 與往返時間中點估算時鐘差，到 `starts_at` 自己換碼，剩不到 15 秒（或最後一組）才再拿下一批。網路延遲因此不會讓畫面慢一拍。
+- **不儲存、不經 DO**：碼是無狀態 HMAC。CourseLive DO 不推送點名碼、不為換碼排鬧鐘，也不寫任何列。
+- **投影端一次拿一批**：`GET /attendance/{id}/code`（staff，30/min，`Cache-Control: private, no-store`）回 `{server_now, step_ms, grace_ms, codes: [{code, starts_at, ends_at}]}`。`codes` 是目前這組加接下來共 `ATT_CODE_BATCH`（6）組（點名截止 `closes_at` 之後開始的時段不給）。投影頁以 `server_now` 與往返時間中點估算時鐘差，到 `starts_at` 自己換碼，剩不到 15 秒（或最後一組）才再拿下一批。網路延遲因此不會讓畫面慢一拍。
 - **成本**：換碼 0 次 DO 請求、0 列寫入；一張開 10 分鐘的點名單，投影端約 10～12 次 Worker 請求、各 1～2 列 D1 讀取。學生簽到成本不變。
 - 錯誤嘗試以 outcomeLimit 計（每人 10 次／10 分鐘），防暴力猜碼（同時最多 2 組有效 × 10 次 ÷ 10⁶ ≈ 2×10⁻⁵）。
 - **能擋的**：截圖或數字轉傳要在約 10 秒內被用掉；批次裡後面的碼在時段開始前（扣 1 秒提前）無效，所以批次外洩也無法預先發出；每位學生只能簽一次。**擋不住的**：視訊或螢幕分享即時轉播，要靠 GPS 模式或之後的上課中抽點。
@@ -1860,7 +1859,7 @@ stateDiagram-v2
 | `ATT_GPS_RADIUS_MIN_M` / `MAX_M` | 50 / 500 公尺 | 建議值 |
 | `ATT_GPS_MAX_ACCURACY_M` | 200 公尺（超過標 low_accuracy） | 建議（待確認） |
 | `ATT_GPS_RETENTION_DAYS` | 每次點名結束滿 30 天清除該次的座標（§22.46） | 建議 |
-| `ATT_CODE_STEP` | 15 秒，接受目前與前一窗 | UniBooks（member-token） |
+| `ATT_CODE_STEP` / `ATT_CODE_GRACE_MS` / `ATT_CODE_LEAD_MS` / `ATT_CODE_BATCH` | 10 秒一組；換碼後 5 秒內仍收前一組，提前 1 秒收下一組；投影一次拿 6 組（§10.11） | 2026-12-15 使用者確認 10 秒 |
 | `ATT_CODE_DIGITS` | 6 | 建議 |
 | `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
 | `ATT_SCHEDULE_BATCH_LIMIT` | 排程點名 cron 每分鐘最多開 500 張 | 建議 |
@@ -4049,7 +4048,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **補送前先問伺服器**（`GET …/my-response`）：已收到 → 視為送達、不再送；`run_no` 變了（重設）→ 丟棄；之後在別台裝置送過更新的 → 丟棄。考卷另讀一次活動：按下之後開了補考 → 不送；被加時且原本是倒數結束自動交的 → 不送，讓學生用新的時間（自己按的交卷照送）。
 - **被拒**：再查一次伺服器有沒有（結算後 Idempotency 紀錄會刪除，重放會回 `live.errClosed`），沒有才顯示「沒有交卷成功」；查不到就只說無法確認。考卷草稿保留在本機直到學生按「知道了」之後的下一次讀取。超過 24 小時（`IDEMPOTENCY_TTL`）不再送。結束的項目不再保留 GPS 座標與點名碼。
 - **改答案**：可作答期間任何修改都丟掉等待中的那份，要再按一次交卷。
-- **點名碼**：碼 15 秒輪換，且錯碼會計入學生的失敗次數，所以帶碼的簽到只在按下後 15 秒內重送。
+- **點名碼**：碼 10 秒輪換、換碼後 5 秒內仍收，且錯碼會計入學生的失敗次數，所以帶碼的簽到只在按下後 15 秒內重送。
 - **SEB**：補送走原本的端點，標頭在送出當下由 `SebInterceptor` 加上，本機不存任何 SEB 金鑰或題目內容；在 SEB 外被拒就結束，不重試。
 - **畫面**：待送出／送出中／已送達／被拒的提示出現在考卷、即時頁、簽到頁與首頁。待送出的文字明說逾時不保證計分。
 - **即時題目草稿**：沿用 `ExamDraftStore`。

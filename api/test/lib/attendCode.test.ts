@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  acceptedSteps,
-  attendCode,
-  ATTEND_CODE_INFO,
-  codeBatch,
-  codeExpiresInMs,
-  codeStep,
-  stepStart,
-  verifyAttendCode,
-} from '../../src/lib/attendCode';
+import { acceptedSteps, attendCode, ATTEND_CODE_INFO, codeBatch, codeStep, stepStart, verifyAttendCode } from '../../src/lib/attendCode';
 import { signJwt } from '../../src/lib/jwt';
 import { POLICY } from '../../src/lib/policy';
 
@@ -60,10 +51,6 @@ describe('dynamic attendance code (SDD §10.11)', () => {
     expect(acceptedSteps(T)).toEqual([s]);
     expect(acceptedSteps(stepStart(s))).toEqual([s, s - 1]);
     expect(acceptedSteps(stepStart(s + 1) - 1)).toEqual([s, s + 1]);
-  });
-
-  it('reports time to rotation', () => {
-    expect(codeExpiresInMs(STEP * 10 + 3_000)).toBe(7_000);
   });
 
   it('hands the projector the current code and the next five, contiguous and aligned', async () => {

@@ -59,12 +59,23 @@ void main() {
       expect(b.refreshAt, 70000 - 15000);
     });
 
-    test('an older server with one code still works', () {
-      final b = AttendanceCodeBatch.fromJson({'code': '120034', 'expires_in_ms': 8000}, sentAt: 0, receivedAt: 200);
+    test('a short batch (the sheet closes soon) refetches halfway', () {
+      final b = AttendanceCodeBatch.fromJson(
+        {
+          'server_now': 100,
+          'step_ms': 10000,
+          'grace_ms': 5000,
+          'codes': [
+            {'code': '120034', 'starts_at': 0, 'ends_at': 8000},
+          ],
+        },
+        sentAt: 0,
+        receivedAt: 200,
+      );
       expect(b.offsetMs, 0);
       expect(b.at(100)!.code, '120034');
-      expect(b.at(8100), isNull);
-      expect(b.refreshAt, 8100 - 4000);
+      expect(b.at(8000), isNull);
+      expect(b.refreshAt, 8000 - 4000);
     });
   });
 }

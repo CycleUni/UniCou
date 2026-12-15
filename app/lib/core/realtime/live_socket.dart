@@ -20,7 +20,7 @@ class LiveEnvelope {
 
   final String type;
 
-  /// Course-wide sequence; 0 for connection-local messages (`error`, `attendance.code`).
+  /// Course-wide sequence; 0 for connection-local messages (`error`).
   final int seq;
 
   /// Server time (ms) — used for the clock offset (C-SYS-03).

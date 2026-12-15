@@ -34,8 +34,6 @@ class LiveAttendance {
     this.codeRequired = false,
     this.counts,
     this.mine,
-    this.code,
-    this.codeExpiresAt,
   });
 
   factory LiveAttendance.fromJson(Map<String, dynamic> j, {String? phase}) => LiveAttendance(
@@ -66,13 +64,9 @@ class LiveAttendance {
   /// Student only.
   final MyCheckIn? mine;
 
-  /// Projector only (`attendance.code`, A-04).
-  final String? code;
-  final int? codeExpiresAt;
-
   bool get isOpen => phase == 'open';
 
-  LiveAttendance copyWith({String? phase, Map<String, int>? counts, MyCheckIn? mine, String? code, int? codeExpiresAt}) => LiveAttendance(
+  LiveAttendance copyWith({String? phase, Map<String, int>? counts, MyCheckIn? mine}) => LiveAttendance(
     id: id,
     phase: phase ?? this.phase,
     mode: mode,
@@ -83,8 +77,6 @@ class LiveAttendance {
     codeRequired: codeRequired,
     counts: counts ?? this.counts,
     mine: mine ?? this.mine,
-    code: code ?? this.code,
-    codeExpiresAt: codeExpiresAt ?? this.codeExpiresAt,
   );
 }
 
@@ -810,13 +802,6 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return cur == null ? s : s.copyWith(attendance: att((m) => m[attId] = cur.copyWith(phase: 'closing')));
     case 'attendance.settled' when attId != null:
       return s.copyWith(attendance: att((m) => m.remove(attId)), settledRevision: s.settledRevision + 1);
-    case 'attendance.code' when attId != null:
-      final cur = s.attendance[attId];
-      return cur == null
-          ? s
-          : s.copyWith(
-              attendance: att((m) => m[attId] = cur.copyWith(code: d['code'] as String?, codeExpiresAt: e.ts + _int(d['expires_in_ms']))),
-            );
     case 'activity.opened' when actId != null:
       return s.copyWith(
         activities: act((m) => m[actId] = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open')),

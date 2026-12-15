@@ -56,11 +56,6 @@ export async function verifyAttendCode(secret: string | undefined, attendanceId:
   return ok;
 }
 
-/** Milliseconds until the current code rotates. */
-export function codeExpiresInMs(nowMs: number): number {
-  return stepStart(codeStep(nowMs) + 1) - nowMs;
-}
-
 export interface CodeSlot {
   code: string;
   /** Server ms when the projector should start showing it. */
