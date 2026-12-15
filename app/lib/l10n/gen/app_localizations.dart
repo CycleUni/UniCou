@@ -12785,7 +12785,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebEventNonce.
   ///
   /// In zh, this message translates to:
-  /// **'缺少一次性驗證值或重複使用（可能是複製或重送的請求）'**
+  /// **'缺少或過期的短效驗證值（可能是複製或重送的請求）'**
   String get sebEventNonce;
 
   /// No description provided for @sebEventUserAgent.

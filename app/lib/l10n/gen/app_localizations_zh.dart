@@ -6913,7 +6913,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebEventNetwork => '不在教室網路內';
 
   @override
-  String get sebEventNonce => '缺少一次性驗證值或重複使用（可能是複製或重送的請求）';
+  String get sebEventNonce => '缺少或過期的短效驗證值（可能是複製或重送的請求）';
 
   @override
   String get sebEventUserAgent => '金鑰正確，但瀏覽器沒有自稱 SEB（金鑰可能被複製到一般瀏覽器）';

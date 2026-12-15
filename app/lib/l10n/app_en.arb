@@ -2135,7 +2135,7 @@
   "sebEventEnforced": "Blocked",
   "sebEventRecorded": "Recorded only",
   "sebEventNetwork": "Outside the classroom network",
-  "sebEventNonce": "One-time value missing or reused (possibly a copied or replayed request)",
+  "sebEventNonce": "Short-lived value missing or expired (possibly a copied or replayed request)",
   "sebEventUserAgent": "Right key, but the browser does not say it is SEB (the key may have been copied into an ordinary browser)",
   "sebPassConfigKey": "First got in with the Config Key",
   "sebPassBek": "First got in with the Browser Exam Key",

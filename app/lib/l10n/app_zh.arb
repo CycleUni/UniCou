@@ -3617,7 +3617,7 @@
   "sebEventEnforced": "已擋下",
   "sebEventRecorded": "只記錄",
   "sebEventNetwork": "不在教室網路內",
-  "sebEventNonce": "缺少一次性驗證值或重複使用（可能是複製或重送的請求）",
+  "sebEventNonce": "缺少或過期的短效驗證值（可能是複製或重送的請求）",
   "sebEventUserAgent": "金鑰正確，但瀏覽器沒有自稱 SEB（金鑰可能被複製到一般瀏覽器）",
   "sebPassConfigKey": "首次通過：用 Config Key 進入",
   "sebPassBek": "首次通過：用 Browser Exam Key 進入",

@@ -7069,7 +7069,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebEventNetwork => 'Outside the classroom network';
 
   @override
-  String get sebEventNonce => 'One-time value missing or reused (possibly a copied or replayed request)';
+  String get sebEventNonce => 'Short-lived value missing or expired (possibly a copied or replayed request)';
 
   @override
   String get sebEventUserAgent =>
