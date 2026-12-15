@@ -22,12 +22,12 @@ export const NONCE_PARAM = 'seb_nonce';
 /** The response header that carries the current token (exposed to the App by CORS). */
 export const H_NONCE = 'X-UniCou-Seb-Nonce';
 export const NONCE_BUCKET_MS = 30_000;
-const INFO = 'seb-nonce-v2';
+const INFO = 'seb-nonce-v1';
 const enc = new TextEncoder();
 
 async function tokenAt(env: Env, activityId: string, userId: string, bucket: number): Promise<string> {
   const mac = await hmacSign(await derivedHmacKey(requireSecret(env.SECRET_KEY), INFO), `${activityId}|${userId}|${bucket}`);
-  return `n2.${toBase64Url(mac.slice(0, 18))}`;
+  return `n1.${toBase64Url(mac.slice(0, 18))}`;
 }
 
 const bucketOf = (t: number) => Math.floor(t / NONCE_BUCKET_MS);

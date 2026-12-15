@@ -23,7 +23,7 @@ void main() {
 
     test('the token from each answer goes into the next request of that exam and its pictures, with no extra request', () async {
       var issued = 0;
-      final a = FakeAdapter((o) async => FakeResponse(200, {'ok': true}, {h: 'n2.${++issued}'}));
+      final a = FakeAdapter((o) async => FakeResponse(200, {'ok': true}, {h: 'n1.${++issued}'}));
       final c = ApiClient(baseUrl: 'https://x/api/v1', store: MemoryTokenStore(), adapter: a);
       await c.dio.get<dynamic>('/activities/a1/seb/status');
       await c.dio.get<dynamic>('/activities/a1');
@@ -35,7 +35,7 @@ void main() {
         '/uploads/f1/download-url',
         '/activities/a1/submission',
       ]);
-      expect(a.requests.map((r) => r.queryParameters['seb_nonce']), [null, 'n2.1', 'n2.2', 'n2.3']);
+      expect(a.requests.map((r) => r.queryParameters['seb_nonce']), [null, 'n1.1', 'n1.2', 'n1.3']);
       expect(SebNonces.isStrict('a1'), isTrue);
     });
 
@@ -43,20 +43,20 @@ void main() {
       final sent = <Object?>[];
       final a = FakeAdapter((o) async {
         sent.add(o.queryParameters['seb_nonce']);
-        if (o.queryParameters['seb_nonce'] != 'n2.fresh') {
-          return FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.nonce'}, headers: {h: 'n2.fresh'});
+        if (o.queryParameters['seb_nonce'] != 'n1.fresh') {
+          return FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.nonce'}, headers: {h: 'n1.fresh'});
         }
         return const FakeResponse(200, {'ok': true});
       });
       final c = ApiClient(baseUrl: 'https://x/api/v1', store: MemoryTokenStore(), adapter: a);
       await c.dio.get<dynamic>('/activities/a1');
-      expect(sent, [null, 'n2.fresh']);
+      expect(sent, [null, 'n1.fresh']);
     });
 
     test('an exam without it gets no token, and a second seb.nonce refusal is not replayed again', () async {
       final a = FakeAdapter((o) async {
         if (o.path == '/activities/a2') {
-          return FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.nonce'}, headers: {h: 'n2.x'});
+          return FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.nonce'}, headers: {h: 'n1.x'});
         }
         return const FakeResponse(200, {});
       });
