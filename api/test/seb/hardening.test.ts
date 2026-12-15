@@ -186,6 +186,51 @@ describe('gate details (item 5)', () => {
     // A request with no keys at all (an ordinary browser) does not count and is not throttled.
     expect((await call('GET', `/activities/${x.aid}/seb/status`, { headers: x.student, env })).status).toBe(200);
   });
+
+  /** An env in which the SEB budget's RateLimiter DO calls are counted. */
+  function countingEnv() {
+    const pass = { limit: () => Promise.resolve({ success: true }) };
+    const bindings = Object.fromEntries(BINDINGS.map((b) => [b, pass]));
+    const real = testEnv().UNICOU_RATE_LIMITER;
+    const names: string[] = [];
+    const limiter = {
+      idFromName: (n: string) => {
+        names.push(n);
+        return real.idFromName(n);
+      },
+      get: (id: DurableObjectId) => real.get(id),
+    } as unknown as typeof real;
+    const env = testEnv({ ...bindings, RATE_LIMIT_IN_TEST: '1', UNICOU_RATE_LIMITER: limiter });
+    return { env, sebCalls: () => names.filter((n) => n.startsWith('seb-check:')).length };
+  }
+
+  it('a good key never touches the budget', async () => {
+    const x = await setup();
+    const { key } = await launchKey(x);
+    const { env, sebCalls } = countingEnv();
+    expect((await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...(await ckHeader(x.url, key)) }, env })).status).toBe(200);
+    expect(sebCalls()).toBe(0);
+  });
+
+  it('record mode never throttles, however many wrong keys', async () => {
+    const x = await setup({ mode: 'record' });
+    const { env } = countingEnv();
+    const bad = await ckHeader(x.url, 'c'.repeat(64));
+    for (let i = 0; i <= POLICY.SEB_CHECK_FAIL_LIMIT.limit + 1; i++)
+      expect((await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...bad }, env })).status).toBe(200);
+  });
+
+  it('a student who relaunches with a good key gets in after earlier wrong keys', async () => {
+    const x = await setup();
+    const { env } = countingEnv();
+    const bad = await ckHeader(x.url, 'c'.repeat(64));
+    let last = 0;
+    for (let i = 0; i <= POLICY.SEB_CHECK_FAIL_LIMIT.limit; i++)
+      last = (await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...bad }, env })).status;
+    expect(last).toBe(429);
+    const { key } = await launchKey(x);
+    expect((await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...(await ckHeader(x.url, key)) }, env })).status).toBe(200);
+  });
 });
 
 describe('one-time nonce (item 8, strict_nonce)', () => {

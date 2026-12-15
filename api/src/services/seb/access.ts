@@ -9,7 +9,7 @@ import { activities, activityItems, createDb, itemOptions } from '../../db';
 import { sebDb, sebExemptions, sebSettings } from '../../db/seb';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import { outcomeGuard } from '../../middleware/rateLimit';
+import { outcomeGuard, throttled, waitFor } from '../../middleware/rateLimit';
 import { POLICY } from '../../lib/policy';
 import {
   evaluateAccess,
@@ -57,6 +57,16 @@ export const staffKeys =
   async () => [await configKeyFor(s, origin, courseId)];
 
 /**
+ * Wrong keys on an enforced exam use up the student's budget for it (POLICY.SEB_CHECK_FAIL_LIMIT), and once it is spent
+ * the answer is 429. The limiter is touched on such a failure only: a good key, a request without keys and a record-only
+ * exam never reach it, and a good key passes whatever the budget says (it is judged first).
+ */
+async function spendBudget(env: Env, s: SebSettings, userId: string): Promise<void> {
+  const state = await outcomeGuard(env, 'seb-check', POLICY.SEB_CHECK_FAIL_LIMIT, `${s.activityId}:${userId}`).fail();
+  if (state !== null && !state.allowed) throw throttled(waitFor(state, Date.now()));
+}
+
+/**
  * One student's request against one activity's settings. `nonce: false` checks the keys without asking for (or using
  * up) a one-time nonce: the status endpoint, which only tells the page whether SEB is set up.
  */
@@ -65,8 +75,6 @@ async function judge(env: Env, s: SebSettings, userId: string, courseId: string,
   const enforced = isEnforced(s);
   if (s.ipAllow.length > 0 && !inAllowlist(req.header('CF-Connecting-IP'), s.ipAllow))
     return { pass: false, reason: 'seb.network', enforced };
-  const guard = suppliesSebKeys(req) ? outcomeGuard(env, 'seb-check', POLICY.SEB_CHECK_FAIL_LIMIT, `${s.activityId}:${userId}`) : null;
-  await guard?.check();
   const access = await evaluateAccess(s, req, studentKeys(env, s, userId, courseId, new URL(req.url).origin));
   let v: Verdict;
   if (!access.satisfied) v = { pass: false, reason: access.reason ?? 'seb.required', enforced };
@@ -79,7 +87,7 @@ async function judge(env: Env, s: SebSettings, userId: string, courseId: string,
   )
     v = { pass: false, reason: 'seb.nonce', enforced };
   else v = { pass: true, how: access.pass };
-  if (!v.pass && TRIED.has(v.reason)) await guard?.fail();
+  if (!v.pass && v.enforced && TRIED.has(v.reason) && suppliesSebKeys(req)) await spendBudget(env, s, userId);
   return v;
 }
 

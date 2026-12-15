@@ -116,7 +116,7 @@ export function limiterStub(env: Env, key: string): DurableObjectStub<RateLimite
   return env.UNICOU_RATE_LIMITER.get(env.UNICOU_RATE_LIMITER.idFromName(key));
 }
 
-function waitFor(state: WindowState, now: number): number {
+export function waitFor(state: WindowState, now: number): number {
   return (state.resetAt - now) / 1000;
 }
 
@@ -146,9 +146,10 @@ export function outcomeGuard(env: Env, name: string, policy: WindowLimit, key: s
       const state = await stub().peek(policy.limit, policy.windowMs, now);
       if (!state.allowed) throw throttled(waitFor(state, now));
     },
-    async fail(): Promise<void> {
-      if (limitsDisabled(env)) return;
-      await stub().fail(policy.limit, policy.windowMs);
+    /** Counts a failure; the window after it (null when limits are off). */
+    async fail(): Promise<WindowState | null> {
+      if (limitsDisabled(env)) return null;
+      return stub().fail(policy.limit, policy.windowMs);
     },
   };
 }
