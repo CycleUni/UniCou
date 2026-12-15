@@ -1,7 +1,7 @@
 /** T-LIVE-14: scheduled play — ready ⇄ scheduled, and the per-minute cron opens due activities (SDD §10.3). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { CRON_JOBS } from '../../src/jobs';
+import { DUE_JOBS } from '../../src/jobs';
 import { POLICY } from '../../src/lib/policy';
 import { scheduledActivityPlay } from '../../src/jobs/scheduledActivities';
 import { call, errCode } from '../helpers/app';
@@ -11,8 +11,8 @@ const put = (lc: LiveCourse, id: string, body: Record<string, unknown>) =>
   call('PUT', `/activities/${id}/schedule`, { body, headers: lc.staffHeaders });
 
 describe('scheduled activity play', () => {
-  it('is registered on the per-minute cron', () => {
-    expect(CRON_JOBS['* * * * *']?.map((j) => j.name)).toContain('scheduled-activities');
+  it('is one of the jobs the JobAlarm runs', () => {
+    expect(DUE_JOBS.map((j) => j.name)).toContain('scheduled-activities');
   });
 
   it('schedules a ready activity, cancels it, and rejects bad times', async () => {

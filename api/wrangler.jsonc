@@ -118,6 +118,7 @@
       { "name": "UNICOU_USER_LIVE", "class_name": "UserLive" },
       { "name": "UNICOU_RATE_LIMITER", "class_name": "RateLimiter" },
       { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
+      { "name": "UNICOU_JOB_ALARM", "class_name": "JobAlarm" },
     ],
   },
   // UniAuth (the CycleUni account, ../UniAuth): Service Binding RPC to its UniCouClient entrypoint, typed in
@@ -154,10 +155,11 @@
     // Active users (DAU / MAU) for the admin statistics, like UniBooks' unibooks_activity.
     { "binding": "UNICOU_ACTIVITY_EVENTS", "dataset": "unicou_activity" },
   ],
-  "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *", "0 23 * * *"] },
+  "triggers": { "crons": ["17 * * * *", "0 19 * * *", "0 23 * * *"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"] },
     { "tag": "v2", "new_sqlite_classes": ["UserLive"] },
+    { "tag": "v3", "new_sqlite_classes": ["JobAlarm"] },
   ],
 }

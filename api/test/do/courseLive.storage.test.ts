@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
-import { liveStub } from '../../src/services/live/liveClient';
+import { rawLiveStub } from '../../src/services/live/liveClient';
 import { advance, checkIn, drainAlarms, evictDurableObject, liveCourse, openSheet } from '../helpers/live';
 
 describe('CourseLive storage', () => {
@@ -29,7 +29,7 @@ describe('CourseLive storage', () => {
     } catch {
       /* not running */
     }
-    const rows = await runInDurableObject(liveStub(env, lc.cid), (_i, state) =>
+    const rows = await runInDurableObject(rawLiveStub(env, lc.cid), (_i, state) =>
       state.storage.sql
         .exec<{ lseq: number; rev: number }>(`SELECT lseq, rev FROM live_checkins WHERE attendance_id = ? ORDER BY lseq`, s.id)
         .toArray(),

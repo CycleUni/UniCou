@@ -6,7 +6,7 @@ import { afterEach, beforeEach } from 'vitest';
 import type { CourseLive } from '../../src/durable-objects/live/CourseLive';
 import { setD1FaultHook } from '../../src/lib/faults';
 import { setClock } from '../../src/lib/time';
-import { liveStub } from '../../src/services/live/liveClient';
+import { rawLiveStub } from '../../src/services/live/liveClient';
 import { call } from './app';
 import { addMember, bearer, createCourse, createUser, type TestUser } from './fixtures';
 
@@ -67,7 +67,7 @@ export async function liveCourse(n = 3): Promise<LiveCourse> {
     await addMember(cid, s, 'student', i + 1);
     students.push(s);
   }
-  return { cid, teacher, students, staffHeaders: await bearer(teacher), stub: liveStub(env, cid) };
+  return { cid, teacher, students, staffHeaders: await bearer(teacher), stub: rawLiveStub(env, cid) };
 }
 
 export async function openSheet(lc: LiveCourse, body: Record<string, unknown> = {}): Promise<{ id: string; [k: string]: unknown }> {
