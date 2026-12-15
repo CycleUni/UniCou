@@ -3999,6 +3999,19 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 
 **測試**：`api/test/seb/leaks.test.ts`、`app/test/features/live/student_answer_test.dart`、`app/test/core/network/interceptors_test.dart`。
 
+#### 22.45.1 SEB 閘門加固（migration 0143）
+
+完整規格見 `docs/05-seb-api.md` §2.5–§2.9。SEB 是提高作弊成本、留下紀錄，不是保證。
+
+- **每位學生自己的金鑰**：學生只接受自己最新一次啟動的設定檔 CK（`seb_logins.config_key`，只存 CK）；全班 CK 與全班檔案（`GET …/seb/config`）只給教職員。`browser_exam_key`／`both` 與「直接使用範本」的檔案只能全班共用，強度在 BEK。
+- **閘門細節**：HEAD 等同 GET；任一方式 `required` 時只有 `required` 的方式算數（Take a Test 只記錄不能代替 SEB）；首次通過方式寫 `seb_events.reason = pass.<方式>`；金鑰對但 User-Agent 沒有 SEB 標記寫 `seb.userAgent`；`GET …/seb/status` 與受保護請求共用判斷、失敗紀錄與錯誤金鑰額度（`POLICY.SEB_CHECK_FAIL_LIMIT`，30 次／10 分，只計帶了金鑰的失敗）。
+- **`strict_nonce`（選用，預設關）**：`POST …/seb/nonce` 發 3 分鐘、單次、綁學生與活動的 nonce（`seb_nonces`）；必須在 SEB 雜湊涵蓋的網址查詢參數 `seb_nonce` 內（請求網址或 JavaScript API 的頁面網址）。`SebInterceptor` 自動取 nonce，被 `seb.nonce` 擋下時重送一次。
+- **`ip_allow`（選用，預設關）**：CIDR（IPv4／IPv6）；依 `CF-Connecting-IP` 判斷，範圍外 `seb.network`，IP 不儲存。
+- **即時頻道副本**：`syncSeb` 讀不到新設定時刪掉舊副本（不送題目直到重讀），API 重試一次後回 503 `seb.liveSync`。
+- **需要真的 SEB 確認**：Windows 標頭是否涵蓋查詢字串；macOS／iOS 的 `replaceState` 後 `updateKeys` 是否照新網址重算；各平台 User-Agent。
+
+**測試**：`api/test/seb/hardening.test.ts`、`leaks.test.ts`（即時頻道同步失敗、圖片 nonce）、`app/test/core/network/interceptors_test.dart`、`app/test/features/seb/*`。
+
 ### 22.46 個資語意對齊與上線設定防呆（migration 0125）
 
 #### 22.46.1 保存與刪除

@@ -1,4 +1,4 @@
-/** Drizzle tables of the SEB module (migration 0110_seb.sql), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of the SEB module (migrations 0110_seb.sql, 0111, 0143), kept out of schema.ts like the other independent modules. */
 import { drizzle } from 'drizzle-orm/d1';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
@@ -15,6 +15,9 @@ export const sebSettings = sqliteTable('seb_settings', {
     .default('off'),
   tatOptionsJson: text('tat_options_json').notNull().default('{}'),
   browserJson: text('browser_json').notNull().default('{}'),
+  /** Migration 0143: one-time nonce per protected request, and the classroom network allowlist (CIDR JSON array). */
+  strictNonce: integer('strict_nonce', { mode: 'boolean' }).notNull().default(false),
+  ipAllowJson: text('ip_allow_json').notNull().default('[]'),
   updatedBy: text('updated_by').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
@@ -58,7 +61,19 @@ export const sebLogins = sqliteTable(
   (t) => [index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt)],
 );
 
+export const sebNonces = sqliteTable(
+  'seb_nonces',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    userId: text('user_id').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    usedAt: integer('used_at'),
+  },
+  (t) => [index('ix_seb_nonces_user').on(t.activityId, t.userId, t.expiresAt)],
+);
+
 export function sebDb(d1: D1Database) {
-  return drizzle(d1, { schema: { sebSettings, sebExemptions, sebEvents, sebLogins } });
+  return drizzle(d1, { schema: { sebSettings, sebExemptions, sebEvents, sebLogins, sebNonces } });
 }
 export type SebDb = ReturnType<typeof sebDb>;

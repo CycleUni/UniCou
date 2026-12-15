@@ -1,6 +1,6 @@
 # Safe Exam Browser（SEB）支援 — 後端規格
 
-UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定瀏覽器，取代原本自建的 Proctor。本文件是後端行為的規格；實作在 `api/src/services/seb/`、`api/src/routes/seb.ts`，migration 為 `0110_seb.sql`。
+UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定瀏覽器，取代原本自建的 Proctor。本文件是後端行為的規格；實作在 `api/src/services/seb/`、`api/src/routes/seb.ts`，migration 為 `0110_seb.sql`、`0111_seb_logins.sql`、`0143_seb_gate.sql`。
 
 ## 1. 範圍
 
@@ -15,6 +15,8 @@ UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定�
 | 學生豁免（補考、無法安裝 SEB） | 完成 |
 | 題目的其他讀取途徑（即時頁、題目圖片、公開作答）同樣要求 SEB（§3） | 完成 |
 | 被擋下的嘗試記錄、老師查看 | 完成 |
+| 每位學生自己的金鑰（§2.5）、HEAD 與 Take a Test 只記錄的修正、首次通過方式與可疑 User-Agent 紀錄、status 的失敗額度（§2.6） | 完成 |
+| 一次性 nonce（`strict_nonce`，§2.7）、教室網路 IP 限制（`ip_allow`，§2.8）：每場考試選用，預設關閉 | 完成，**需用真的 SEB 確認**（§2.9） |
 | Flutter 介面：老師的設定頁（`app/lib/features/seb/seb_settings_page.dart`）、學生的「用 SEB 開啟」畫面（`seb_gate.dart`）、網頁版從 SEB 的 JavaScript API 送出金鑰（`core/network/seb_headers_web.dart`） | 完成 |
 | 輸出加密的 `.seb`、憑證加密（pkhs/phsk） | 不做 |
 | SEB Server（監考伺服器）整合 | 不做 |
@@ -52,7 +54,60 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 
 ### 2.4 限制（要老實說）
 
-雜湊對同一網址是固定值：從 SEB 取得過一次的人可以在一般瀏覽器重放。這是 SEB 的模型（Moodle 等亦同）。它能擋的是「學生在普通瀏覽器開考試」，擋不了惡意改造 SEB 或截取流量的人。要更高保證，需搭配場地（機房網路限制、監考）。
+SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Browser Exam Key 都是用戶端自己算的固定值，沒有挑戰或認證；SEB 也是開源的。雜湊對同一網址是固定值：從 SEB 取得過一次的人可以在一般瀏覽器重放（`strict_nonce` 擋重放，§2.7）。學生拿得到自己的設定檔，就算得出自己的 Config Key。它能擋的是「學生在普通瀏覽器開考試」，擋不了惡意改造 SEB、自己算雜湊或截取流量的人，也管不到第二台裝置。要更高保證，需搭配場地（教室網路限制 §2.8、監考）。
+
+### 2.5 每位學生自己的金鑰
+
+學生的請求**只接受他自己最近一次啟動所拿到的設定檔的 Config Key**；全班共用的 Config Key 對學生不再有效。
+
+- 每次「用 SEB 開啟」（`POST …/seb/launch`）新增一列 `seb_logins`，設定檔的 `startURL` 帶這一列的一次性登入代碼（§4.1），所以每個檔案、每次啟動的 Config Key 都不同。SEB 下載檔案時伺服器把該檔的 CK 記在那一列（只存 CK，不存設定檔）。
+- 閘門只比對這位學生、這份考試、目前設定版本（`settings_at = updated_at`）**最新一列**的 CK。重新啟動並下載新檔後，舊檔的 CK 失效；別的學生的 CK 不被接受。每個 isolate 快取最新的 CK 最多 30 秒，不符時立即重讀。
+- 全班共用的檔案（`GET …/seb/config`）只給教職員預覽、試考；教職員本來就不受閘門限制，`GET …/seb/status` 對教職員以全班 CK 判斷。學生「需要 SEB」畫面的「下載設定檔」改成自己的啟動連結（`download_url`）。
+- **各驗證模式的意義**：
+
+| `verify` | 學生的設定檔 | 學生要證明 |
+| --- | --- | --- |
+| `config_key`（預設） | 自己的（帶登入代碼） | 自己最新一次啟動的 CK |
+| `either` | 自己的 | 自己最新的 CK，**或**老師貼上的任一 BEK |
+| `browser_exam_key` | 全班共用（BEK 是用固定檔案算的） | 老師貼上的任一 BEK；CK 不檢查 |
+| `both` | 全班共用 | 全班 CK **且** BEK |
+
+  BEK 隨設定檔內容而變，老師只能從一個固定檔案取得，所以 BEK 模式的檔案沒辦法每人不同；這兩種模式的強度在 BEK（它也是全班共用、可被重現的值）。`use_template_as_is` 且有範本時，起始頁由範本決定、無法帶代碼，檔案與 CK 也是全班共用。`either` 的 BEK 一樣是全班共用，強度等同 BEK。
+- **部署**：上線後，學生在部署前用全班檔案（例如手動下載）開著的 SEB 會被擋，需要重新按「用 SEB 開啟」；請避開考試時段部署。
+
+### 2.6 閘門的其他規則
+
+- **HEAD 與 GET 相同**：`HEAD /activities/{aid}` 等由 GET 處理器回應，所以一樣經過閘門。
+- **只算 `required` 的方式**：SEB 與 Take a Test 任一設為 `required` 時，只有設為 `required` 的方式能讓學生通過；只記錄（`record`）的方式不算。例如 SEB 必須、Take a Test 只記錄時，`X-UniCou-Tat: secure` 不能代替 SEB。`status` 的 `methods` 也只列算數的方式。
+- **首次通過方式**：學生第一次通過時在 `seb_events` 寫一筆 `reason = pass.<方式>`（`config_key`、`browser_exam_key`、`both`、`take_a_test`），`enforced = 0`，之後不再寫；教師在設定頁的紀錄列表看得到每位學生用什麼方式進來。
+- **可疑 User-Agent**：金鑰通過、但 `User-Agent` 沒有 SEB 標記（`SEB` 或 `SafeExamBrowser`）時，記一筆 `seb.userAgent`（`enforced = 0`，一分鐘一筆），不擋。SEB 預設在 User-Agent 後加上 `SEB/<版本>`；教師改過 User-Agent 設定或學生偽造標頭時這個提示不準。
+- **status 不是免費的驗證器**：`GET …/seb/status` 對學生和受保護請求走同一個判斷（同樣的金鑰、IP 範圍），失敗一樣寫進 `seb_events`，並共用失敗額度：每位學生每份考試 10 分鐘內 30 次「帶了金鑰但不對」（`seb.invalid`、`seb.nonce`，`POLICY.SEB_CHECK_FAIL_LIMIT`），超過後兩者都回 429。完全沒帶金鑰的請求（一般瀏覽器）不計。status 不要求、也不消耗 nonce，並回 `reason`（失敗原因）與 `strict_nonce`。
+
+### 2.7 一次性 nonce（`strict_nonce`，選用，預設關）
+
+固定的雜湊標頭可以整場考試重放（例如用改標頭的瀏覽器擴充套件）。開啟後，學生每個受保護請求（§3 的活動路由與圖片 download-url）都要帶一個**伺服器剛發的 nonce**：
+
+1. App 呼叫 `POST /activities/{aid}/seb/nonce`（學生；120 次／分）→ `{ nonce, expires_in }`。nonce 綁學生與活動，3 分鐘內有效，只能用一次（`seb_nonces` 表，用過記 `used_at`；發新的時清掉該學生過期的）。
+2. nonce 必須放在 **SEB 雜湊涵蓋的網址**裡，查詢參數 `seb_nonce`：
+   - SEB 自己的標頭（`X-SafeExamBrowser-*`）：雜湊的是「請求網址（去掉 # 之後）」，所以 App 把 `?seb_nonce=…` 加在 API 請求網址上。
+   - JavaScript API（macOS／iOS）：`SafeExamBrowser.security.configKey`／`browserExamKey` 是用「頁面網址」雜湊的，所以 App 在讀金鑰前用 `history.replaceState` 暫時把 `?seb_nonce=…` 加到頁面網址、呼叫 `updateKeys`、讀出金鑰與 `location.href`（放進 `X-UniCou-Seb-Page`），再把網址改回來；同時間只做一個。
+3. 伺服器在驗證通過後，從**比對成功的那個網址**取出 `seb_nonce` 並用掉它（`both` 模式兩個網址的 nonce 要相同）。沒有、過期、別人的或用過的 → `seb.nonce`（`required` 擋 403，`record` 只記錄）。只出現在網址、卻不在雜湊涵蓋範圍的 nonce 不算。
+4. App 從 `status.strict_nonce` 或第一次 403 `seb.nonce` 得知這份考試要 nonce，之後每個受保護請求先取 nonce；被 `seb.nonce` 擋下的請求自動重送一次。圖片的 download-url 用「目前正在讀的考試」的 nonce。
+
+Take a Test 沒有雜湊可以綁，通過 Take a Test 的請求不要求 nonce。nonce 擋的是固定與重送的標頭；知道自己 Config Key 的學生仍可以替每個新網址自己算雜湊，伺服器擋不了。
+
+### 2.8 教室網路限制（`ip_allow`，選用，預設關）
+
+教師填入 CIDR 範圍（IPv4、IPv6，最多 50 個；schema 驗證格式，存成小寫）。學生的受保護請求（含圖片 download-url，以及 status 的判斷）來源 IP（Cloudflare 的 `CF-Connecting-IP`）不在範圍內 → `seb.network`（`required` 擋 403，`record` 只記錄）。沒有這個標頭視為範圍外。IPv4 對映的 IPv6（`::ffff:a.b.c.d`）視為該 IPv4。**IP 只在請求當下比對，不儲存、不記錄**；事件只寫「不在範圍內」。教職員與豁免學生不受限。學生的「需要 SEB」畫面在 `status.reason = seb.network` 時說明要連上教室網路。
+
+### 2.9 需要用真的 SEB 確認
+
+伺服器與 App 的單元測試只模擬 SEB 的雜湊。正式使用前要用真的 SEB（Windows、macOS、iOS 各一）確認：
+
+- Windows SEB 的 `X-SafeExamBrowser-*` 標頭是否也加在 App 的 XHR 請求上，且雜湊的網址包含查詢字串（`?seb_nonce=…`）。
+- macOS／iOS：`history.replaceState` 改了頁面網址後，`updateKeys` 與 `configKey`／`browserExamKey` 是否照新網址重算；改網址是否觸發 SEB 的網址過濾或重新載入。
+- 各平台 SEB 的 User-Agent 是否含 `SEB`（§2.6 的可疑紀錄）。
+- 每位學生不同的 `startURL` 在各平台算出的 Config Key 與伺服器一致（原本 §4.1 已採用，仍建議一併確認）。
 
 伺服器擋不到的另外幾件事：
 
@@ -75,9 +130,9 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 | `POST /uploads/{fid}/download-url`（題目、選項、詳解圖片） | 403 | 使用該檔案的活動進行中 |
 | `GET /public/activities/{aid}`（公開作答的訪客） | 403（訪客沒有豁免，也不驗證金鑰） | 任何狀態 |
 
-403 的 `error.code` 為 `common.errForbidden`，`extra.reason` 為 `seb.required`（完全沒帶 SEB 金鑰）或 `seb.invalid`（金鑰不符；Take a Test 為 `tat.required`／`tat.insecure`）。`record` 模式一律放行，REST 途徑（含 download-url）留下記錄；即時頻道不記錄。
+403 的 `error.code` 為 `common.errForbidden`，`extra.reason` 為 `seb.required`（完全沒帶 SEB 金鑰）、`seb.invalid`（金鑰不符；Take a Test 為 `tat.required`／`tat.insecure`）、`seb.network`（不在教室網路，§2.8）或 `seb.nonce`（缺少或重複使用 nonce，§2.7）。`record` 模式一律放行，REST 途徑（含 download-url）留下記錄；即時頻道不記錄。
 
-**即時頻道不分是否在 SEB 內，一律不送題目給需要 SEB 的學生。** WebSocket 無法帶 SEB 的標頭，伺服器在連線上分不出來。App 看到 `seb_locked` 就改用 `GET /activities/{aid}` 讀題目（那裡驗證 SEB）；考試頁本來就是這樣讀。豁免學生照常從即時頻道收到題目。CourseLive 在 DO 儲存裡保存「是否要求、誰豁免」的副本，開放活動時載入，教師改設定或豁免名單時更新（`syncSeb`），送訊息時不查 D1；副本不存在或載入失敗時視為要求 SEB。
+**即時頻道不分是否在 SEB 內，一律不送題目給需要 SEB 的學生。** WebSocket 無法帶 SEB 的標頭，伺服器在連線上分不出來。App 看到 `seb_locked` 就改用 `GET /activities/{aid}` 讀題目（那裡驗證 SEB）；考試頁本來就是這樣讀。豁免學生照常從即時頻道收到題目。CourseLive 在 DO 儲存裡保存「是否要求、誰豁免」的副本，開放活動時載入，教師改設定或豁免名單時更新（`syncSeb`），送訊息時不查 D1；副本不存在或載入失敗時視為要求 SEB。`syncSeb` 讀取失敗時**刪掉舊副本**（不保留可能過時的「不需要」），回錯誤；API 重試一次後回 503 `seb.liveSync`，下一次快照前再重新讀取。
 
 **圖片**：一個檔案被多個進行中的 SEB 活動使用時，請求通過其中任何一個即可（SEB 只有啟動它的那份考試的金鑰）；同一檔案也被不需要 SEB 的活動使用，不會因此放行。沒有任何進行中的 SEB 活動使用的檔案照原本的課程權限。
 
@@ -88,16 +143,17 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 | 方法與路徑 | 對象 | 說明 |
 | --- | --- | --- |
 | `GET /activities/{aid}/seb/settings` | 教師 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名） |
-| `PUT /activities/{aid}/seb/settings` | 教師 | `mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8） |
+| `PUT /activities/{aid}/seb/settings` | 教師 | `mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8）、`strict_nonce`（§2.7）、`ip_allow[]`（§2.8）。即時頻道沒收到新設定時回 503 `seb.liveSync`（§3） |
 | `PUT /activities/{aid}/seb/template` | 教師 | `{ file: <base64 的 .seb>, password? }` |
 | `DELETE /activities/{aid}/seb/template` | 教師 | 移除範本 |
-| `GET /activities/{aid}/seb/config` | 課程成員 | 下載 `.seb`（`application/seb`） |
+| `GET /activities/{aid}/seb/config` | 教師 | 下載全班共用的 `.seb`（`application/seb`），供預覽、試考；學生用自己的啟動連結（§2.5） |
 | `POST /activities/{aid}/seb/launch` | 學生 | `{ launch_url: sebs://…, download_url, expires_in }` |
 | `GET /seb/config/{token}` | 公開（權杖） | 用權杖下載 `.seb`，供 SEB 開啟 `sebs://` 時使用 |
 | `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同的回應（web 設 Cookie，native／web_bearer 回權杖）；見 §4.1 |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |
 | `POST /activities/{aid}/seb/browser-events` | 學生 | 考試頁回報瀏覽器行為（`{ kind }`），回 `{ recorded }`；只在教師開啟該項時記錄 |
-| `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定，以及有哪些方式（`methods.seb`、`methods.take_a_test`） |
+| `POST /activities/{aid}/seb/nonce` | 學生 | `strict_nonce` 考試的一次性 nonce `{ nonce, expires_in }`（§2.7）；未開啟時 409 `seb.nonceOff` |
+| `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定（`satisfied`、失敗時的 `reason`）、有哪些方式（`methods.seb`、`methods.take_a_test`）、`strict_nonce`；對學生計入失敗紀錄與額度（§2.6） |
 | `GET /activities/{aid}/seb/events` | 教師 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
 | `PUT /activities/{aid}/seb/exempt/{uid}` | 教師 | `{ exempt: boolean }` |
 
@@ -110,7 +166,7 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 3. App 在啟動時（路由改寫網址之前）讀出代碼，呼叫 `POST /seb/login` 換成一般 session，並且不把代碼留在網址與路由紀錄裡。
 4. 代碼只能用一次，15 分鐘內有效；學生需仍是該課程學生、帳號可用、考試仍開著 SEB 或 Take a Test。換到的 session 視為「很久以前登入」：改密碼等需要近期登入的操作仍會要求重新驗證。每次換取寫一筆稽核 `auth.exam_login`。代碼用過或過期（例如 SEB 重新載入起始頁）時，App 照一般流程啟動，不顯示錯誤。
 
-**Config Key 隨代碼而不同。** `startURL` 是 SEB 設定的一部分，所以每位學生的設定檔有自己的 Config Key。伺服器在提供檔案時把該檔的 CK 記在那一列，閘門先比對考試共用的 CK，不符時再比對**這位學生**近期的 CK（只限目前的設定版本 `settings_at = updated_at`；教師改設定後舊的作廢）。別的學生的 CK 不被接受。
+**Config Key 隨代碼而不同。** `startURL` 是 SEB 設定的一部分，所以每位學生的設定檔有自己的 Config Key。伺服器在提供檔案時把該檔的 CK 記在那一列，閘門只比對**這位學生最新一次啟動**的 CK（只限目前的設定版本 `settings_at = updated_at`；教師改設定後舊的作廢），不接受全班共用的 CK（§2.5）。別的學生的 CK 不被接受。
 
 **不帶代碼的情況**（維持全班共用的檔案與 CK，學生要自己登入）：`use_template_as_is` 且有範本（起始頁由範本決定），或 `verify` 為 `browser_exam_key`／`both`（教師的 BEK 清單是用固定檔案算出來的）。
 
@@ -122,16 +178,17 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 
 `quit_password`（只寫入、以 SHA256 存成 `hashedQuitPassword`）、`allow_quit`、`allowed_hosts[]`（例如單一登入的 `accounts.google.com`）、`allow_spellcheck`、`allow_back_forward`、`allow_reload`、`show_taskbar`、`audio_control`、`view_mode`（`window`｜`fullscreen`）、`clear_cookies`、`use_template_as_is`。
 
-SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」時，設定檔的 `startURL` 帶一次性登入代碼（§4.1），不必在 SEB 內再登入。用「下載設定檔」取得的是全班共用的檔案，沒有代碼，仍要登入。
+SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」或「下載設定檔」時，拿到的都是自己的檔案，`startURL` 帶一次性登入代碼（§4.1），不必在 SEB 內再登入。全班共用的檔案只有教職員能下載（§2.5）。
 
 ## 6. 錯誤
 
-不新增錯誤碼：使用 `common.*` 加 `extra.reason`（`seb.required`、`seb.invalid`、`seb.off`、`seb.exempt`、`seb.template`、`seb.password`、`seb.unsupported`、`seb.needKey`、`seb.needTitle`）。`seb.needTitle`：設成必須使用（SEB 或 Take a Test）時，活動標題仍是從題目自動截取的（SDD §22.48）。
+不新增錯誤碼：使用 `common.*` 加 `extra.reason`（`seb.required`、`seb.invalid`、`seb.network`、`seb.nonce`、`seb.nonceOff`、`seb.liveSync`、`seb.off`、`seb.exempt`、`seb.template`、`seb.password`、`seb.unsupported`、`seb.needKey`、`seb.needTitle`）。`seb.liveSync`：`common.errUnavailable`（503），設定已存但即時頻道沒讀到（重試一次後），頻道在重新讀到前不送題目，請教師再儲存一次。`seb_events` 另有只記錄的原因：`seb.userAgent`、`pass.*`（§2.6）、`browser.*`（§9）。`seb.needTitle`：設成必須使用（SEB 或 Take a Test）時，活動標題仍是從題目自動截取的（SDD §22.48）。
 
 ## 7. 前端
 
 - **老師**：考試編輯頁與考試主控台各有「SEB 設定」按鈕，進入 `/courses/{cid}/activities/{aid}/seb`：使用與否（不使用／只記錄／必須）、驗證方式與瀏覽器考試金鑰、各項 SEB 功能（每項三態：預設／開／關，「預設」表示不寫入、沿用範本或 SEB 預設）、允許的其他網站、結束密碼、範本上傳（含密碼加密的檔案）、下載 `.seb`、豁免名單、被擋下的紀錄。
-- **學生**：考試頁在需要 SEB 且本次請求不是來自 SEB 時，改顯示「用 SEB 開啟」（`seb://` 連結）、下載設定檔、下載 SEB、重新檢查。檢查失敗不會擋住頁面，因為伺服器自己會拒絕內容。
+- **學生**：考試頁在需要 SEB 且本次請求不是來自 SEB 時，改顯示「用 SEB 開啟」（`seb://` 連結）、下載設定檔（自己的啟動連結，§2.5）、下載 SEB、重新檢查；不在教室網路時多一行說明（§2.8）。檢查失敗不會擋住頁面，因為伺服器自己會拒絕內容。
+- **老師的額外限制**：設定頁的「額外限制（選用）」：教室網路範圍（一行一個 CIDR）與「每個請求都要一次性驗證值」（只在使用 SEB 時出現）。紀錄列表同時列出首次通過方式（`pass.*`）。
 - **依裝置顯示方式**：學生的「需要考場安全環境」畫面只列出這台裝置能用的方式：SEB 限 Windows、macOS、iOS（含 iOS App 轉開 SEB），Take a Test 限 Windows 瀏覽器；Android、ChromeOS、Linux 兩者皆不能用，改提示「請改用 Windows 或 Mac 電腦」。
 - **老師可選「SEB 或 Take a Test」**：同時把兩者設為 `required`，學生任選其一通過即可；嚴格等級的額外限制只寫入 SEB 設定檔。
 - **按需載入**：老師的設定頁、學生的「需要 SEB」畫面與瀏覽器行為監看（`BrowserWatch`）都以 Dart `deferred as` 載入（`shared/widgets/deferred_part.dart`），等待中顯示「正在載入考試防護…」動畫；原生 App 立即完成。`seb_headers_web.dart`（每個 `/activities/*` 請求都會用到，而且很小）維持一般載入。
@@ -148,7 +205,7 @@ Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessme
 
 - 網頁版在偵測到全域 `SecureBrowser` 物件時，對 `/activities/*` 與圖片下載網址的每個請求先呼叫 `isEnvironmentSecure`，把結果放進標頭 `X-UniCou-Tat: secure`（鎖定）或 `insecure`（未鎖定）。
 - 伺服器把它當作**用戶端自行回報**：`required` 模式會擋下沒有回報 `secure` 的學生，`record` 模式只記錄。知道這個標頭的學生可以在一般瀏覽器自己送出，所以它是嚇阻與紀錄，**不是鎖**。要真正的伺服器端驗證請用 SEB。
-- 同一份考試可同時開 SEB 與 Take a Test：任何一種通過就放行；嚴格度取兩者中較嚴的。豁免名單兩者通用。
+- 同一份考試可同時開 SEB 與 Take a Test：任何一種通過就放行；嚴格度取兩者中較嚴的。其中一種只記錄、另一種必須時，只記錄的那種**不能**讓學生通過（§2.6）。豁免名單兩者通用。
 - 設定（`take_a_test`）：`mode`（`off`｜`record`｜`required`）、`enforce_lockdown`（預設 true；關閉時是寬鬆模式，下列選項不寫入連結）、`text_suggestions`、`printing`、`screen_capture`（對應連結的 `&enableTextSuggestions`、`&requirePrinting`、`&enableScreenCapture`）。
 - 連結：`ms-edu-secureassessment:` + 考試頁網址（含一次性登入代碼，見 §4.1）+ `#enforceLockdown` 與所選選項（以 `&` 相接）。學生在 Take a Test 內不必再登入。
 - 記錄的原因：`tat.required`（沒有回報）、`tat.insecure`（回報未鎖定）。

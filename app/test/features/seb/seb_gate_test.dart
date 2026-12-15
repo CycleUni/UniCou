@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/platform/file_saver.dart';
 import 'package:unicou_app/features/exam/monitor_device.dart';
 import 'package:unicou_app/features/seb/seb_gate.dart';
 import 'package:unicou_app/features/seb/seb_repository.dart';
@@ -10,6 +12,25 @@ import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/deferred_part.dart';
 
 import '../../helpers/pump.dart';
+
+class _Files implements SebRepository {
+  final asked = <String>[];
+
+  @override
+  Future<Uint8List> personalConfigFile(String aid) async {
+    asked.add('personal:$aid');
+    return Uint8List.fromList([1, 2, 3]);
+  }
+
+  @override
+  Future<Uint8List> configFile(String aid) async {
+    asked.add('class:$aid');
+    return Uint8List(0);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _Repo implements SebRepository {
   _Repo(this.answer);
@@ -60,6 +81,28 @@ void main() {
       expect(find.byKey(const ValueKey('seb-open')), findsOneWidget);
       expect(find.byKey(const ValueKey('tat-open')), findsOneWidget);
       expect(find.byKey(const ValueKey('sec-gate-need-computer')), findsNothing);
+    });
+
+    testWidgets('the settings file is the student’s own, from their launch link, not the class-wide one', (tester) async {
+      final files = _Files();
+      final saved = <String>[];
+      await pumpApp(
+        tester,
+        SebRequiredView(activityId: 'a1', onRecheck: () {}, device: _windowsWeb),
+        overrides: [
+          sebRepositoryProvider.overrideWithValue(files),
+          fileSaverProvider.overrideWithValue((name, bytes, mime) async => saved.add('$name:${bytes.length}')),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('seb-download')));
+      await tester.pumpAndSettle();
+      expect(files.asked, ['personal:a1']);
+      expect(saved, ['exam.seb:3']);
+    });
+
+    testWidgets('outside the classroom network: says so', (tester) async {
+      await pumpApp(tester, SebRequiredView(activityId: 'a1', onRecheck: () {}, device: _windowsWeb, reason: 'seb.network'));
+      expect(find.byKey(const ValueKey('seb-gate-network')), findsOneWidget);
     });
 
     testWidgets('Android App: no buttons that cannot work, the student is told to use a computer', (tester) async {

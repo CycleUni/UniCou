@@ -715,11 +715,19 @@ export class CourseLive extends DurableObject<Env> {
     return { ...d, ...WITHHELD };
   }
 
-  private async loadSeb(activityId: string): Promise<void> {
+  /**
+   * Reads the lock again. On failure the old copy is dropped rather than kept: a stale copy could still say "not
+   * required" after staff turned SEB on. Without a copy the activity withholds, and ensureSeb reads it again before
+   * the next snapshot. Returns whether the read worked.
+   */
+  private async loadSeb(activityId: string): Promise<boolean> {
     try {
-      this.store.setMeta(sebKey(activityId), JSON.stringify(await liveLock(this.env, activityId)));
+      this.store.setMeta(sebKey(activityId), JSON.stringify(await liveLock({ ...this.env, UNICOU_DB: this.d1 }, activityId)));
+      return true;
     } catch (e) {
+      this.store.deleteMeta(sebKey(activityId));
       log('warn', { msg: 'live.seb_load_failed', unit: activityId, err: String(e) });
+      return false;
     }
   }
 
@@ -738,7 +746,7 @@ export class CourseLive extends DurableObject<Env> {
   /** The Worker calls this after the SEB settings or exemptions of an activity changed. */
   async syncSeb(input: { courseId: string; activityId: string }): Promise<RpcResult<null>> {
     this.bindCourse(input.courseId);
-    if (!this.tornDown()) await this.loadSeb(input.activityId);
+    if (!this.tornDown() && !(await this.loadSeb(input.activityId))) return fail('common.errUnavailable', { reason: 'seb.liveSync' });
     return ok(null);
   }
 

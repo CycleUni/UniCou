@@ -14,13 +14,15 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } from './config';
 import { readSebFile, writeSebFile } from './file';
 import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
-import { evaluateAccess, isExempt, recordBlock, type SebRequest } from './gate';
+import { evaluateAccess, isExempt, recordBlock, waysIn, type SebRequest } from './gate';
+import { staffKeys, studentStatus, type GateReason } from './access';
+import { issueNonce } from './nonce';
 import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
 import { configKeyFor, generatedConfig, loadSettings, type SebMode, type SebSettings, type SebVerify } from './settings';
 import { issueToken, readToken, TOKEN_TTL_MS } from './token';
 import { parsePlist } from './plist';
 import { configKeyOf } from './keys';
-import { createLogin, embedsLogin, launchKeys, loginCode, loginRow, setLoginKey } from './login';
+import { createLogin, embedsLogin, loginCode, loginRow, setLoginKey } from './login';
 
 /** Each change gets a later stamp than the last, so a Config Key remembered for the old settings can never be reused. */
 const stampAfter = (prev: number | undefined) => Math.max(now(), (prev ?? 0) + 1);
@@ -50,6 +52,10 @@ export interface SettingsJson {
   bek: string[];
   options: SebOptions;
   has_quit_password: boolean;
+  /** One-time nonce on every protected request (docs/05-seb-api.md §2.7). */
+  strict_nonce: boolean;
+  /** Classroom network ranges; empty = anywhere (§2.8). */
+  ip_allow: string[];
   template: { present: boolean; start_url: string | null };
   /** Set only when the activity has settings; derived from the generated file for this site. */
   config_key: string;
@@ -67,6 +73,8 @@ const DEFAULTS: SebSettings = {
   quitHash: null,
   tat: TAT_DEFAULTS,
   browser: BROWSER_DEFAULTS,
+  strictNonce: false,
+  ipAllow: [],
   updatedAt: 0,
 };
 
@@ -94,6 +102,8 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
     bek: s.bek,
     options: s.options,
     has_quit_password: s.quitHash !== null,
+    strict_nonce: s.strictNonce,
+    ip_allow: s.ipAllow,
     template: { present: s.templateXml !== null, start_url: templateStart },
     config_key: await configKeyFor(s, origin, courseId),
     start_url: startUrlOf(origin, courseId, s.activityId),
@@ -101,9 +111,24 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   };
 }
 
-/** A change to who needs SEB reaches the live channel of an exam that is already running (SDD §22.45). */
+/**
+ * A change to who needs SEB reaches the live channel of an exam that is already running (SDD §22.45). It is tried
+ * twice; if the channel still has not read the new lock, the save answers 503 `seb.liveSync` so staff see it and
+ * save again. The settings themselves are already stored, and a channel that failed to read them drops its copy and
+ * withholds questions until it reads them again (CourseLive.loadSeb).
+ */
 async function syncLive(env: Env, courseId: string, activityId: string): Promise<void> {
-  unwrap(await liveStub(env, courseId).syncSeb({ courseId, activityId }));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      unwrap(await liveStub(env, courseId).syncSeb({ courseId, activityId }));
+      return;
+    } catch (e) {
+      if (attempt >= 1) {
+        console.warn(JSON.stringify({ level: 'warn', msg: 'seb.live_sync_failed', unit: activityId, err: String(e) }));
+        throw new AppError('common.errUnavailable', { extra: { reason: 'seb.liveSync' } });
+      }
+    }
+  }
 }
 
 export async function getSettings(env: Env, activityId: string, origin: string): Promise<SettingsJson> {
@@ -118,6 +143,8 @@ export interface SettingsInput {
   options: SebOptions;
   take_a_test: TatOptions;
   browser_checks: BrowserChecks;
+  strict_nonce: boolean;
+  ip_allow: string[];
   quit_password?: string | null | undefined;
 }
 
@@ -166,6 +193,8 @@ export async function putSettings(
     tatMode: input.take_a_test.mode,
     tatOptionsJson: JSON.stringify(input.take_a_test),
     browserJson: JSON.stringify(input.browser_checks),
+    strictNonce: input.strict_nonce,
+    ipAllowJson: JSON.stringify(input.ip_allow),
     quitHash,
     updatedBy: actorId,
     updatedAt: at,
@@ -186,6 +215,8 @@ export async function putSettings(
       bek: input.bek.length,
       take_a_test: input.take_a_test.mode,
       browser: input.browser_checks.enabled,
+      strict_nonce: input.strict_nonce,
+      ip_allow: input.ip_allow.length,
     },
     ...meta,
   });
@@ -297,28 +328,64 @@ export interface StatusJson {
   required: boolean;
   exempt: boolean;
   satisfied: boolean;
+  /** Why not, when `satisfied` is false (`seb.required`, `seb.invalid`, `seb.network`, `tat.*`). */
+  reason: GateReason | null;
   /** Which ways in the student has: Safe Exam Browser and/or Windows Take a Test. */
   methods: { seb: boolean; take_a_test: boolean };
+  /** Protected requests need a one-time nonce (`POST …/seb/nonce`); status itself checks the keys without one. */
+  strict_nonce: boolean;
   /** What the exam page should watch for in an ordinary browser. */
   browser_checks: BrowserChecks;
 }
 
-export async function status(env: Env, activityId: string, userId: string, req: SebRequest, courseId: string): Promise<StatusJson> {
+/**
+ * Does this request satisfy the activity's settings? For a student it is checked, logged and counted exactly like a
+ * protected request (access.ts), except that no nonce is asked for; staff are checked against the class-wide key.
+ */
+export async function status(
+  env: Env,
+  activityId: string,
+  userId: string,
+  req: SebRequest,
+  courseId: string,
+  staff: boolean,
+): Promise<StatusJson> {
   const s = await loadSettings(env, activityId);
   const none = { seb: false, take_a_test: false };
   const browser = s?.browser ?? BROWSER_DEFAULTS;
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
-    return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none, browser_checks: browser };
-  const exempt = await isExempt(env, activityId, userId);
-  const access = await evaluateAccess(s, req, courseId, (fresh) => launchKeys(env, s, userId, fresh));
+    return {
+      mode: 'off',
+      required: false,
+      exempt: false,
+      satisfied: true,
+      reason: null,
+      methods: none,
+      strict_nonce: false,
+      browser_checks: browser,
+    };
+  const { mode, methods } = waysIn(s);
+  const exempt = !staff && (await isExempt(env, activityId, userId));
+  const check = staff
+    ? await evaluateAccess(s, req, staffKeys(s, new URL(req.url).origin, courseId))
+    : await studentStatus(env, s, userId, courseId, req);
   return {
-    mode: access.mode,
-    required: access.mode === 'required' && !exempt,
+    mode,
+    required: mode === 'required' && !exempt && !staff,
     exempt,
-    satisfied: access.satisfied,
-    methods: access.methods,
+    satisfied: check.satisfied,
+    reason: check.reason,
+    methods,
+    strict_nonce: s.strictNonce,
     browser_checks: browser,
   };
+}
+
+/** A one-time nonce for a student's next protected request (docs/05-seb-api.md §2.7); only for strict_nonce exams. */
+export async function startNonce(env: Env, activityId: string, userId: string): Promise<{ nonce: string; expires_in: number }> {
+  const s = await loadSettings(env, activityId);
+  if (s === null || s.mode === 'off' || !s.strictNonce) throw conflict('seb.nonceOff');
+  return issueNonce(env, activityId, userId);
 }
 
 /** The link that opens this exam in Windows Take a Test, signed in as the student (it starts with no cookies either). */

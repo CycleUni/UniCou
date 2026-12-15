@@ -22,6 +22,10 @@ export interface SebSettings {
   /** Windows Take a Test for the same activity. */
   tat: TatOptions;
   browser: BrowserChecks;
+  /** One-time nonce on every protected request (nonce.ts). */
+  strictNonce: boolean;
+  /** Classroom network ranges (network.ts); empty = no restriction. */
+  ipAllow: string[];
   updatedAt: number;
 }
 
@@ -38,6 +42,8 @@ export async function loadSettings(env: Env, activityId: string): Promise<SebSet
     quitHash: row.quitHash,
     tat: tatOptions.parse({ ...(JSON.parse(row.tatOptionsJson) as object), mode: row.tatMode }),
     browser: browserChecks.parse(JSON.parse(row.browserJson) as object),
+    strictNonce: row.strictNonce,
+    ipAllow: JSON.parse(row.ipAllowJson) as string[],
     updatedAt: row.updatedAt,
   };
 }
