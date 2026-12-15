@@ -118,6 +118,27 @@ describe('proctor password (encrypted settings files)', () => {
     expect((await readSebFile(ownBytes, 'Room-204!')).settings.startURL).toMatch(/exam_login=el1\./);
   });
 
+  it('uses fixed salts per exam and file content (keys derived once per isolate), a fresh IV per file', async () => {
+    const x = await exam({ mode: 'required', proctor_password: 'Room-204!' });
+    const blob = async (r: Response) => (await pipe(new Uint8Array(await r.arrayBuffer()), new DecompressionStream('gzip'))).slice(4);
+    const a = await blob(await launchFile(x.aid, x.student));
+    const b = await blob(await launchFile(x.aid, x.student));
+    const cls = await blob(await call('GET', `/activities/${x.aid}/seb/config`, { headers: x.lc.staffHeaders }));
+    expect([...a.slice(2, 18)]).toEqual([...b.slice(2, 18)]);
+    expect([...a.slice(2, 18)]).toEqual([...cls.slice(2, 18)]);
+    expect([...a.slice(18, 34)]).not.toEqual([...b.slice(18, 34)]);
+    // Another exam, or other file content, gets other salts.
+    const y = await exam({ mode: 'required', proctor_password: 'Room-204!' });
+    const c = await blob(await launchFile(y.aid, y.student));
+    expect([...c.slice(2, 18)]).not.toEqual([...a.slice(2, 18)]);
+    await call('PUT', `/activities/${x.aid}/seb/settings`, {
+      body: { mode: 'required', options: { allow_quit: false } },
+      headers: x.lc.staffHeaders,
+    });
+    const d = await blob(await launchFile(x.aid, x.student));
+    expect([...d.slice(2, 18)]).not.toEqual([...a.slice(2, 18)]);
+  });
+
   it('is stored sealed, never as given, and only staff learn that one is set', async () => {
     const x = await exam({ mode: 'required', proctor_password: 'Room-204!' });
     const row = await env.UNICOU_DB.prepare('SELECT * FROM seb_settings WHERE activity_id = ?')

@@ -5,7 +5,7 @@ import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
 import { AppError } from '../../lib/errors';
 import { encodeCursor, type Cursor, type Page } from '../../lib/cursor';
-import { fromBase64Url, openSealed, requireSecret, sealSecret } from '../../lib/crypto';
+import { derivedHmacKey, fromBase64Url, hmacSign, openSealed, requireSecret, sealSecret } from '../../lib/crypto';
 import { log } from '../../lib/log';
 import { now } from '../../lib/time';
 import { isAutoTitle } from '../activities/titles';
@@ -13,7 +13,7 @@ import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
 import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } from './config';
-import { readSebFile, writeSebFile } from './file';
+import { passwordKeys, readSebFile, writeSebFile, type PasswordKeys } from './file';
 import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
 import { evaluateAccess, isExempt, recordBlock, waysIn, type SebRequest } from './gate';
 import { nonceHeader, staffKeys, studentStatus, type GateReason } from './access';
@@ -101,6 +101,32 @@ async function proctorPassword(env: Env, s: SebSettings): Promise<string | null>
   if (opened !== null) return opened.plaintext;
   log('error', { msg: 'seb.proctor_password_unreadable', activity_id: s.activityId });
   throw conflict('seb.proctorPassword');
+}
+
+const PROCTOR_SALT_INFO = 'seb-proctor-salt-v1';
+// Derived keys per exam, file content and password, per isolate: PBKDF2 twice is most of a download's CPU.
+const proctorKeyCache = new Map<string, Promise<PasswordKeys>>();
+
+/**
+ * The proctor password's keys for this exam's files. The salts are fixed per exam and file content (an HMAC of the
+ * activity and the class-wide Config Key under SECRET_KEY), so the two PBKDF2 derivations run once per isolate, not per
+ * download; each file still gets its own random IV. A change of the content or the password gives new keys.
+ */
+async function proctorKeys(env: Env, s: SebSettings, origin: string, courseId: string): Promise<PasswordKeys | null> {
+  if (s.proctorSealed === null) return null;
+  const fingerprint = await configKeyFor(s, origin, courseId);
+  const id = `${s.activityId}|${fingerprint}|${s.proctorSealed}`;
+  let keys = proctorKeyCache.get(id);
+  if (keys === undefined) {
+    const password = await proctorPassword(env, s);
+    if (password === null) return null;
+    const mac = await hmacSign(await derivedHmacKey(requireSecret(env.SECRET_KEY), PROCTOR_SALT_INFO), `${s.activityId}|${fingerprint}`);
+    keys = passwordKeys(password, mac.slice(0, 8), mac.slice(8, 16));
+    if (proctorKeyCache.size > 100) proctorKeyCache.clear();
+    proctorKeyCache.set(id, keys);
+    keys.catch(() => proctorKeyCache.delete(id));
+  }
+  return keys;
 }
 
 async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
@@ -343,7 +369,7 @@ export async function configFile(env: Env, activityId: string, origin: string): 
   const courseId = await courseOf(env, activityId);
   const s = await loadSettings(env, activityId);
   if (s === null || s.mode === 'off') throw conflict('seb.off');
-  return writeSebFile(generatedConfig(s, origin, courseId), await proctorPassword(env, s));
+  return writeSebFile(generatedConfig(s, origin, courseId), await proctorKeys(env, s, origin, courseId));
 }
 
 /** A student asks for the link that opens SEB with this exam's settings, signed in as them when the file allows it. */
@@ -380,7 +406,7 @@ export async function configFileByToken(env: Env, token: string, origin: string)
   const code = embedsLogin(s) ? await loginCode(env, row.id) : null;
   const settings = generatedConfig(s, origin, courseId, code);
   if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), await configKeyFor(s, origin, courseId), s.updatedAt);
-  return writeSebFile(settings, await proctorPassword(env, s));
+  return writeSebFile(settings, await proctorKeys(env, s, origin, courseId));
 }
 
 /**

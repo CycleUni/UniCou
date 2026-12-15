@@ -80,25 +80,40 @@ export async function decryptPassword(blob: Uint8Array, password: string): Promi
   }
 }
 
+/** The two keys of a `pswd` blob and the salts they were derived from (PBKDF2, 10 000 rounds each). */
+export interface PasswordKeys {
+  encSalt: Uint8Array;
+  hmacSalt: Uint8Array;
+  aesKey: CryptoKey;
+  hmacKey: CryptoKey;
+}
+
+export async function passwordKeys(password: string, encSalt: Uint8Array, hmacSalt: Uint8Array): Promise<PasswordKeys> {
+  const [aesKey, hmacKey] = await Promise.all([key(password, encSalt, 'AES-CBC', 'encrypt'), key(password, hmacSalt, hmacAlg, 'sign')]);
+  return { encSalt, hmacSalt, aesKey, hmacKey };
+}
+
 /**
  * Version 2, options 1 (password-based), the HMAC over everything before it: what SEB for Windows writes and
  * RNCryptor (SEB for macOS and iOS) reads. Version 2 had a bug with passwords that are not plain ASCII, so the
- * proctor password is limited to printable ASCII (schemas/seb.ts).
+ * proctor password is limited to printable ASCII (schemas/seb.ts). [keys] are derived keys with their salts (the
+ * proctor password's, fixed per exam and cached, staff.ts); a bare password gets fresh random salts. The IV is always
+ * fresh.
  */
-export async function encryptPassword(plain: Uint8Array, password: string): Promise<Uint8Array> {
-  const encSalt = crypto.getRandomValues(new Uint8Array(8));
-  const hmacSalt = crypto.getRandomValues(new Uint8Array(8));
+export async function encryptPassword(plain: Uint8Array, keys: string | PasswordKeys): Promise<Uint8Array> {
+  const k =
+    typeof keys === 'string'
+      ? await passwordKeys(keys, crypto.getRandomValues(new Uint8Array(8)), crypto.getRandomValues(new Uint8Array(8)))
+      : keys;
   const iv = crypto.getRandomValues(new Uint8Array(16));
-  const aesKey = await key(password, encSalt, 'AES-CBC', 'encrypt');
-  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, aesKey, plain));
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, k.aesKey, plain));
   const out = new Uint8Array(HEADER + cipher.length + TAG);
   out.set([0x02, 0x01], 0);
-  out.set(encSalt, 2);
-  out.set(hmacSalt, 10);
+  out.set(k.encSalt, 2);
+  out.set(k.hmacSalt, 10);
   out.set(iv, 18);
   out.set(cipher, HEADER);
-  const hmacKey = await key(password, hmacSalt, hmacAlg, 'sign');
-  out.set(new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, out.slice(0, HEADER + cipher.length))), HEADER + cipher.length);
+  out.set(new Uint8Array(await crypto.subtle.sign('HMAC', k.hmacKey, out.slice(0, HEADER + cipher.length))), HEADER + cipher.length);
   return out;
 }
 
@@ -128,8 +143,8 @@ export async function readSebFile(bytes: Uint8Array, password?: string): Promise
   }
 }
 
-/** A downloadable `.seb`: `plnd`, or `pswd` encrypted with [password] when there is one. */
-export async function writeSebFile(settings: PDict, password: string | null = null): Promise<Uint8Array> {
+/** A downloadable `.seb`: `plnd`, or `pswd` encrypted with [password] (or its derived keys) when there is one. */
+export async function writeSebFile(settings: PDict, password: string | PasswordKeys | null = null): Promise<Uint8Array> {
   const plist = await gzip(enc.encode(buildPlist(settings)));
   const inner = password === null ? plist : await encryptPassword(plist, password);
   const payload = new Uint8Array(4 + inner.length);
