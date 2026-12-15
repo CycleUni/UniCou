@@ -63,10 +63,14 @@ void main() {
       expect(go(open, '/courses/c1/discussions'), '/courses/c1/exam/q1');
     });
 
-    test('in SEB without knowing the exam: any exam page, else the leave page', () {
+    test('in SEB without knowing the exam (a start URL that is not an exam page): the pages to pick it, else the course list', () {
       const unknown = SebLock();
-      expect(go(unknown, '/courses/c9/exam/q9'), isNull);
-      expect(go(unknown, '/home'), sebQuitPath);
+      for (final to in ['/courses/c9/exam/q9', '/courses', '/courses/c9', '/courses/c9/live', '/courses/c9/exams', '/login', '/seb/quit']) {
+        expect(go(unknown, to), isNull, reason: to);
+      }
+      for (final to in ['/home', '/me', '/courses/c9/discussions', '/courses/c9/announcements', '/study']) {
+        expect(go(unknown, to), '/courses', reason: to);
+      }
     });
   });
 

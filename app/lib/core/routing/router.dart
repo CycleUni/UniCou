@@ -93,21 +93,26 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(authStateProvider, (_, _) => refresh.value++);
   ref.listen(sebLockProvider, (_, _) => refresh.value++);
+  ref.listen(openBookExamsProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
     refreshListenable: refresh,
     // Inside Safe Exam Browser the App stays on its exam first (seb_lock.dart), then the usual sign-in rules apply.
-    redirect: (context, state) =>
-        sebLockRedirect(ref.read(sebLockProvider), state.uri) ??
-        redirectFor(
-          ref.read(authStateProvider),
-          state.uri,
-          forgetTarget: ref.read(sessionNoticeProvider) == SessionNotice.signedOut,
-          examEnded: ref.read(sessionNoticeProvider) == SessionNotice.examEnded,
-          examBrowser: ref.read(examBrowserProvider),
-        ),
+    redirect: (context, state) {
+      final auth = ref.read(authStateProvider);
+      final exam = auth is SignedIn ? auth.examSession : null;
+      return sebLockRedirect(ref.read(sebLockProvider), state.uri) ??
+          redirectFor(
+            auth,
+            state.uri,
+            forgetTarget: ref.read(sessionNoticeProvider) == SessionNotice.signedOut,
+            examEnded: ref.read(sessionNoticeProvider) == SessionNotice.examEnded,
+            examBrowser: ref.read(examBrowserProvider),
+            examOpenBook: exam != null && ref.read(openBookExamsProvider).contains(exam.activityId),
+          );
+    },
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),

@@ -207,6 +207,7 @@ class SebSettings {
     required this.configKey,
     required this.startUrl,
     required this.exempt,
+    this.templateStartUrl,
     this.tat = const TatSettings(),
     this.browser = const BrowserChecks(),
     this.tatUrl = '',
@@ -224,6 +225,7 @@ class SebSettings {
     templatePresent: (j['template'] as Map?)?['present'] as bool? ?? false,
     configKey: j['config_key'] as String? ?? '',
     startUrl: j['start_url'] as String? ?? '',
+    templateStartUrl: (j['template'] as Map?)?['start_url'] as String?,
     tat: TatSettings.fromJson(Map<String, dynamic>.from(j['take_a_test'] as Map? ?? const {})),
     browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
     tatUrl: j['take_a_test_url'] as String? ?? '',
@@ -246,6 +248,9 @@ class SebSettings {
   /// Derived by the server from the generated file; shown so a teacher can compare it with SEB's own.
   final String configKey;
   final String startUrl;
+
+  /// The uploaded template's own start URL (null without one): what SEB opens when it is used as it is.
+  final String? templateStartUrl;
   final List<SebExempt> exempt;
   final TatSettings tat;
   final BrowserChecks browser;

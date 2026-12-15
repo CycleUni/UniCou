@@ -12737,7 +12737,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebDownloadHint.
   ///
   /// In zh, this message translates to:
-  /// **'教師可用它自己試考；學生從考試頁的按鈕開啟即可。'**
+  /// **'全班共用的設定檔只給教師與助教試考，學生開它會被拒絕。學生請從考試頁的按鈕開啟自己的設定檔。'**
   String get sebDownloadHint;
 
   /// No description provided for @sebEventsTitle.
@@ -12851,14 +12851,26 @@ abstract class AppLocalizations {
   /// No description provided for @sebStrictNonce.
   ///
   /// In zh, this message translates to:
-  /// **'每個請求都要一次性驗證值'**
+  /// **'每個請求都要帶近期的驗證值'**
   String get sebStrictNonce;
 
   /// No description provided for @sebStrictNonceHelp.
   ///
   /// In zh, this message translates to:
-  /// **'擋下固定或重送的 SEB 標頭（例如用瀏覽器擴充套件假冒）。尚未用真的 SEB 全面測試，正式考試前請先自己用 SEB 試考。'**
+  /// **'擋下固定或長時間重送的 SEB 標頭（例如用瀏覽器擴充套件假冒）。驗證值約一分鐘內有效，這一分鐘內仍可能被重送。尚未用真的 SEB 全面測試，正式考試前請先自己用 SEB 試考。'**
   String get sebStrictNonceHelp;
+
+  /// No description provided for @sebStrictNonceTatOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'Take a Test 也算數時無法使用：Take a Test 只回報頁面自己的說法，沒有雜湊可以帶驗證值。'**
+  String get sebStrictNonceTatOff;
+
+  /// No description provided for @sebTemplateStartWarn.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份範本的開始網址不是這份考試的頁面（{url}）。學生開啟後要自己從課程找到這份考試；建議把範本的開始網址改成考試頁，或取消「直接使用範本」。'**
+  String sebTemplateStartWarn(String url);
 
   /// No description provided for @sebGateOutsideNetwork.
   ///
@@ -13207,12 +13219,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。'**
   String get sebTemplateEncryptionNotKept;
-
-  /// No description provided for @sebHardeningTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'考場與設定檔'**
-  String get sebHardeningTitle;
 
   /// No description provided for @sebOptOpenBook.
   ///

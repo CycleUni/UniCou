@@ -99,6 +99,16 @@ void main() {
       expect(go(exam, '/exam-session'), isNull);
     });
 
+    test('an open-book exam session also reaches its course’s announcements, and nothing past them', () {
+      String? open(String loc) => redirectFor(exam, Uri.parse(loc), examOpenBook: true);
+      expect(open('/courses/c1/announcements'), isNull);
+      expect(open('/courses/c1/announcements/n1'), isNull);
+      expect(open('/courses/c1/announcements/n1/edit'), '/exam-session');
+      expect(open('/courses/c2/announcements'), '/exam-session');
+      expect(open('/courses/c1/live'), '/exam-session');
+      expect(go(exam, '/courses/c1/announcements'), '/exam-session');
+    });
+
     test('an ordinary session never stays on the exam-only pages', () {
       expect(go(student, '/exam-session'), '/home');
       expect(go(student, '/exam-ended'), '/home');

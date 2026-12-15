@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
@@ -16,6 +15,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../live/student_answer.dart' show StudentActivityView;
 import 'seb_gate.dart';
+import 'seb_lock.dart';
 
 /// The one page of an exam-only session (signed in inside Safe Exam Browser / Take a Test with a sign-in code,
 /// docs/05-seb-api.md §4.2): the exam, behind the usual gate, and no way to the rest of the app. When the session's
@@ -52,10 +52,20 @@ class _ExamSessionPageState extends ConsumerState<ExamSessionPage> {
     final exam = me is SignedIn ? me.examSession : null;
     if (exam == null) return const UPage(body: Center(child: USpinner()));
     _watch(exam.endsAt);
+    final l10n = AppLocalizations.of(context);
     return UPage(
       key: const ValueKey('exam-session-page'),
       automaticallyImplyLeading: false,
-      title: Text(AppLocalizations.of(context).examPageTitle),
+      title: Text(l10n.examPageTitle),
+      actions: [
+        // An open-book exam (its status, SebGate): the course's announcements, the only other pages of this session.
+        if (ref.watch(openBookExamsProvider).contains(exam.activityId))
+          UButton.quiet(
+            key: const ValueKey('seb-materials'),
+            onPressed: () => context.go(Routes.courseTab(exam.courseId, 'announcements')),
+            label: Text(l10n.sebOpenBookMaterials),
+          ),
+      ],
       body: SebGate(
         activityId: exam.activityId,
         child: StudentActivityView(courseId: exam.courseId, activityId: exam.activityId),
@@ -63,9 +73,6 @@ class _ExamSessionPageState extends ConsumerState<ExamSessionPage> {
     );
   }
 }
-
-/// Opens SEB's quit page (its `quitURL`, docs/05-seb-api.md §5), which makes Safe Exam Browser close.
-Future<void> quitExamBrowser() => launchUrl(Uri.base.resolve('/seb/quit'), webOnlyWindowName: '_self');
 
 /// After an exam-only session is over: nothing more to do in the exam browser but leave it.
 class ExamEndedPage extends ConsumerWidget {
@@ -86,7 +93,8 @@ class ExamEndedPage extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(l10n.examSessionEndedBody, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 20),
-          UButton(key: const ValueKey('exam-ended-quit'), onPressed: quitExamBrowser, label: Text(l10n.examSessionQuit)),
+          // SEB's quit page (its `quitURL`, docs/05-seb-api.md §5), which makes Safe Exam Browser close.
+          UButton(key: const ValueKey('exam-ended-quit'), onPressed: () => ref.read(sebLeaveProvider)(), label: Text(l10n.examSessionQuit)),
           const SizedBox(height: 8),
           UButton.quiet(
             key: const ValueKey('exam-ended-login'),

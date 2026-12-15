@@ -290,7 +290,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
               tat: _tat.copyWith(mode: _method.usesTat ? _enforce : SebMode.off),
               browser: _browser.copyWith(enabled: _level != _Level.off),
               quitPassword: quit,
-              strictNonce: _method.usesSeb && _strictNonce,
+              strictNonce: _nonceAllowed && _strictNonce,
               ipAllow: _method == _Method.none ? const [] : ranges,
               proctorPassword: _clearProctor ? '' : (_proctor.text.isEmpty ? null : _proctor.text),
             ),
@@ -456,9 +456,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     if (picked != null) await _setExempt(picked.userId, exempt: true);
   }
 
-  Widget _section(BuildContext context, String title, List<Widget> children) {
+  Widget _section(BuildContext context, String title, List<Widget> children, {Key? key}) {
     final theme = Theme.of(context);
     return Padding(
+      key: key,
       padding: const EdgeInsets.only(bottom: 16),
       child: UCard(
         padding: const EdgeInsets.all(16),
@@ -569,10 +570,14 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     ]);
   }
 
-  /// Restrictions on top of the chosen mechanism, both off by default: the classroom network, and (SEB only) a
-  /// one-time nonce on every request.
-  Widget _extraSection(BuildContext context, AppLocalizations l10n, ThemeData theme) {
-    return _section(context, l10n.secExtraTitle, [
+  /// Strict nonce counts only while Safe Exam Browser is the one way in: Take a Test's report is the page's own word,
+  /// with no hash to carry the nonce, so a forged report would walk past it (docs/05-seb-api.md §2.7).
+  bool get _nonceAllowed => _method == _Method.seb;
+
+  /// Everything optional on top of the chosen mechanism, off by default, in one place: the classroom network, and for
+  /// Safe Exam Browser the short-lived nonce and the exam room (open book, the narrow URL filter, the proctor password).
+  Widget _extraSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.secExtraTitle, key: const ValueKey('sec-extra'), [
       UTextField(
         key: const ValueKey('sec-ip-allow'),
         controller: _ipAllow,
@@ -591,9 +596,47 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           padding: EdgeInsets.zero,
           title: Text(l10n.sebStrictNonce),
           subtitle: Text(l10n.sebStrictNonceHelp),
-          value: _strictNonce,
-          onChanged: (v) => setState(() => _strictNonce = v),
+          value: _nonceAllowed && _strictNonce,
+          onChanged: _nonceAllowed ? (v) => setState(() => _strictNonce = v) : null,
         ),
+        if (!_nonceAllowed) Text(l10n.sebStrictNonceTatOff, key: const ValueKey('seb-strict-nonce-tat'), style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+        USwitchRow(
+          key: const ValueKey('seb-open-book'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.sebOptOpenBook),
+          subtitle: Text(l10n.sebOptOpenBookHelp),
+          value: _openBook,
+          onChanged: (v) => setState(() => _openBook = v),
+        ),
+        USwitchRow(
+          key: const ValueKey('seb-narrow-filter'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.sebOptNarrowFilter),
+          subtitle: Text(l10n.sebOptNarrowFilterHelp),
+          value: _narrowFilter,
+          onChanged: (v) => setState(() => _narrowFilter = v),
+        ),
+        const SizedBox(height: 12),
+        UTextField(
+          key: const ValueKey('seb-proctor-password'),
+          controller: _proctor,
+          label: l10n.sebProctorPasswordLabel,
+          helper: s.hasProctorPassword ? l10n.sebProctorPasswordSet : null,
+          error: _proctorError,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
+        const SizedBox(height: 4),
+        Text(l10n.sebProctorPasswordHelp, style: theme.textTheme.bodySmall),
+        if (s.hasProctorPassword)
+          UCheckRow(
+            key: const ValueKey('seb-proctor-clear'),
+            title: Text(l10n.sebProctorPasswordClear),
+            value: _clearProctor,
+            onChanged: (v) => setState(() => _clearProctor = v),
+          ),
       ],
     ]);
   }
@@ -710,44 +753,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             onChanged: (v) => setState(() => _clearQuit = v),
           ),
       ]),
-      _section(context, l10n.sebHardeningTitle, [
-        USwitchRow(
-          key: const ValueKey('seb-open-book'),
-          padding: EdgeInsets.zero,
-          title: Text(l10n.sebOptOpenBook),
-          subtitle: Text(l10n.sebOptOpenBookHelp),
-          value: _openBook,
-          onChanged: (v) => setState(() => _openBook = v),
-        ),
-        USwitchRow(
-          key: const ValueKey('seb-narrow-filter'),
-          padding: EdgeInsets.zero,
-          title: Text(l10n.sebOptNarrowFilter),
-          subtitle: Text(l10n.sebOptNarrowFilterHelp),
-          value: _narrowFilter,
-          onChanged: (v) => setState(() => _narrowFilter = v),
-        ),
-        const SizedBox(height: 12),
-        UTextField(
-          key: const ValueKey('seb-proctor-password'),
-          controller: _proctor,
-          label: l10n.sebProctorPasswordLabel,
-          helper: s.hasProctorPassword ? l10n.sebProctorPasswordSet : null,
-          error: _proctorError,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-        ),
-        const SizedBox(height: 4),
-        Text(l10n.sebProctorPasswordHelp, style: theme.textTheme.bodySmall),
-        if (s.hasProctorPassword)
-          UCheckRow(
-            key: const ValueKey('seb-proctor-clear'),
-            title: Text(l10n.sebProctorPasswordClear),
-            value: _clearProctor,
-            onChanged: (v) => setState(() => _clearProctor = v),
-          ),
-      ]),
       _section(context, l10n.sebProgramsTitle, [
         Text(l10n.sebProgramsHelp, style: theme.textTheme.bodySmall),
         const SizedBox(height: 12),
@@ -806,6 +811,13 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             title: Text(l10n.sebTemplateAsIs),
             value: _asIs,
             onChanged: (v) => setState(() => _asIs = v),
+          ),
+        // Used as it is, the template's own start URL opens: a student sent elsewhere has to find the exam themselves.
+        if (s.templatePresent && _asIs && s.templateStartUrl != s.startUrl)
+          Text(
+            l10n.sebTemplateStartWarn(s.startUrl),
+            key: const ValueKey('seb-template-start-warn'),
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
           ),
       ]),
     ];
@@ -939,7 +951,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                     if (_level != _Level.off) _browserSection(context, l10n, theme, s),
                     if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
                     if (_method.usesTat) _tatSection(context, l10n, theme, s),
-                    if (_method != _Method.none) _extraSection(context, l10n, theme),
+                    if (_method != _Method.none) _extraSection(context, l10n, theme, s),
                     _actionButtons(context, l10n, theme, s),
                     if (s.mode != SebMode.off)
                       Padding(

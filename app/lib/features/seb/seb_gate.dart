@@ -42,8 +42,9 @@ class _SebGateState extends ConsumerState<SebGate> {
     try {
       final s = await ref.read(sebRepositoryProvider).status(widget.activityId);
       if (!mounted) return;
-      // Inside SEB, an open-book exam also lets the student open the course materials.
+      // Inside SEB or an exam-only session, an open-book exam also lets the student open the course materials.
       ref.read(sebLockProvider.notifier).examStatus(widget.activityId, openBook: s.openBook);
+      ref.read(openBookExamsProvider.notifier).set(widget.activityId, openBook: s.openBook);
       setState(() => _status = s);
     } on Object {
       if (mounted) setState(() => _status = null);

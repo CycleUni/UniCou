@@ -1,4 +1,5 @@
 import '../auth/auth_state.dart';
+import 'exam_lock.dart';
 import 'routes.dart';
 
 /// Pure redirect rule (SDD §16.4) — the backend still enforces everything; this is only UX.
@@ -11,9 +12,17 @@ import 'routes.dart';
 ///  - `/@username` profile links are open to both: no redirect either way, and a cold start lands there;
 ///  - global `ta` / admin accounts never see student-only pages (students and teachers do) (back to /courses, where the join page lives);
 ///  - an exam-only session (signed in inside Safe Exam Browser / Take a Test) only ever sees its exam
-///    ([Routes.examSession]); once it is over ([examEnded]), or reopened after it ran out, the "exam over" page;
+///    ([Routes.examSession]) and, for an open-book exam ([examOpenBook]), its course's announcements (examLockRedirect);
+///    once it is over ([examEnded]), or reopened after it ran out, the "exam over" page;
 ///  - signed out inside an exam browser ([examBrowser]) on an exam's page → the short code screen.
-String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false, bool examEnded = false, bool examBrowser = false}) {
+String? redirectFor(
+  AuthState auth,
+  Uri location, {
+  bool forgetTarget = false,
+  bool examEnded = false,
+  bool examBrowser = false,
+  bool examOpenBook = false,
+}) {
   final path = location.path;
   // A link whose `@` came percent-encoded: the same profile.
   if (path.startsWith('/%40')) return location.replace(path: '/@${path.substring(4)}').toString();
@@ -49,7 +58,9 @@ String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false, bo
             ? Routes.consent
             : '${Routes.consent}?from=${Uri.encodeComponent(from)}';
       }
-      if (examSession != null) return path == Routes.examSession ? null : Routes.examSession;
+      if (examSession != null) {
+        return examLockRedirect(path, home: Routes.examSession, courseId: examSession.courseId, openBook: examOpenBook);
+      }
       if (path == Routes.examSession || path == Routes.examEnded || path == Routes.examCode) return Routes.home;
       if (isOpen) return null;
       if (isPublic || path == Routes.splash || path == Routes.consent) {

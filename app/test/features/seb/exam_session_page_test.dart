@@ -3,10 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/auth/session.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/seb/exam_session_page.dart';
 
 import '../../helpers/fake_api.dart';
 import '../../helpers/pump.dart';
+import '../exam/exam_answer_test.dart' show liveExam, studentApi;
 
 void main() {
   group('the short code screen in the exam browser (docs/05-seb-api.md §4.3)', () {
@@ -57,6 +59,50 @@ void main() {
     await pumpApp(tester, const ExamEndedPage());
     expect(find.text('考試已結束'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-ended-quit')), findsOneWidget);
+  });
+
+  group('an exam-only session (docs/05-seb-api.md §4.2)', () {
+    Future<ProviderContainer> boot(WidgetTester tester, {required bool openBook}) async {
+      final endsAt = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch;
+      final api = await studentApi({
+        'GET /me': (o) async => json({
+          ...meJson(id: 's1', role: 'student'),
+          'exam_session': {'activity_id': 'q1', 'course_id': 'c1', 'ends_at': endsAt},
+        }),
+        'GET /activities/q1/seb/status': (o) async => json({
+          'mode': 'required',
+          'required': true,
+          'exempt': false,
+          'satisfied': true,
+          'methods': {'seb': true, 'take_a_test': false},
+          'browser_checks': {'enabled': false},
+          'open_book': openBook,
+        }),
+      });
+      final c = await bootApp(tester, api, location: '/exam-session', settle: false, size: const Size(600, 1600));
+      await connectLive(tester, api, activities: [liveExam()]);
+      await tester.pumpAndSettle();
+      return c;
+    }
+
+    testWidgets('closed book: no materials button, and nothing else to go to', (tester) async {
+      final c = await boot(tester, openBook: false);
+      expect(find.byKey(const ValueKey('exam-session-page')), findsOneWidget);
+      expect(find.byKey(const ValueKey('seb-materials')), findsNothing);
+      c.read(routerProvider).go('/courses/c1/announcements');
+      await pumpFrames(tester);
+      expect(currentPath(c), '/exam-session');
+    });
+
+    testWidgets('open book: the materials button opens the course announcements, and nothing past them', (tester) async {
+      final c = await boot(tester, openBook: true);
+      await tester.tap(find.byKey(const ValueKey('seb-materials')));
+      await pumpFrames(tester);
+      expect(currentPath(c), '/courses/c1/announcements');
+      c.read(routerProvider).go('/courses/c1/live');
+      await pumpFrames(tester);
+      expect(currentPath(c), '/exam-session');
+    });
   });
 
   test('the notice that leads there', () {

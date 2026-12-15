@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/routing/exam_lock.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -14,7 +15,7 @@ final _examPath = RegExp(r'^/courses/([^/]+)/exam/([^/]+)/?$');
 
 /// Inside Safe Exam Browser the App stays on the exam SEB was opened for (docs/05-seb-api.md §7): moving between
 /// pages does not load a page, so SEB's URL filter never sees it. Null outside SEB. Without a known exam (opened
-/// elsewhere, nothing kept), any exam page is allowed and everything else leads to the leave page.
+/// elsewhere, nothing kept), the student may pick an exam from their courses (examLockRedirect `pickExam`).
 @immutable
 class SebLock {
   const SebLock({this.courseId, this.activityId, this.openBook = false});
@@ -81,23 +82,29 @@ class SebLockNotifier extends Notifier<SebLock?> {
 
 final sebLockProvider = NotifierProvider<SebLockNotifier, SebLock?>(SebLockNotifier.new);
 
-/// The router's guard while locked: where [location] may not be shown, the page to show instead. The server keeps
-/// enforcing everything; this keeps a student in SEB from wandering into the rest of the App.
+/// The router's guard while locked (examLockRedirect): where [location] may not be shown, the page to show instead.
 String? sebLockRedirect(SebLock? lock, Uri location) {
   if (lock == null) return null;
-  final path = location.path;
   // The exam-only session's own pages (guards.dart) are the exam too: its page, the "exam over" page, the short code.
   const open = {Routes.splash, Routes.login, Routes.consent, Routes.examSession, Routes.examEnded, Routes.examCode, sebQuitPath};
-  if (open.contains(path)) return null;
   final exam = lock.examPath;
-  if (exam == null) return _examPath.hasMatch(path) ? null : sebQuitPath;
-  if (path == exam) return null;
-  if (lock.openBook) {
-    final materials = Routes.courseTab(lock.courseId!, 'announcements');
-    if (path == materials || path.startsWith('$materials/')) return null;
-  }
-  return exam;
+  if (exam == null) return examLockRedirect(location.path, home: Routes.courses, pickExam: true, open: open);
+  return examLockRedirect(location.path, home: exam, courseId: lock.courseId, openBook: lock.openBook, open: open);
 }
+
+/// The exams this App learned are open book (`GET …/seb/status`): an exam-only session's lock (guards.dart) reads it,
+/// as the SEB lock reads [SebLock.openBook].
+class OpenBookExams extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void set(String activityId, {required bool openBook}) {
+    if (state.contains(activityId) == openBook) return;
+    state = openBook ? {...state, activityId} : ({...state}..remove(activityId));
+  }
+}
+
+final openBookExamsProvider = NotifierProvider<OpenBookExams, Set<String>>(OpenBookExams.new);
 
 /// Back on the exam page inside SEB: asks, then leaves SEB.
 Future<void> confirmLeaveSeb(BuildContext context, WidgetRef ref) async {

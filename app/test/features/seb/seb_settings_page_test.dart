@@ -102,6 +102,62 @@ void main() {
     expect(sent?['strict_nonce'], isTrue);
   });
 
+  testWidgets('one optional section holds the network, the nonce and the exam-room options', (tester) async {
+    final api = await _api({..._settings(), 'verify': 'config_key'});
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.text('考場與設定檔'), findsNothing);
+    final section = find.ancestor(of: find.byKey(const ValueKey('sec-ip-allow')), matching: find.byKey(const ValueKey('sec-extra')));
+    for (final k in ['sec-ip-allow', 'seb-strict-nonce', 'seb-open-book', 'seb-narrow-filter', 'seb-proctor-password']) {
+      expect(
+        find.descendant(of: section, matching: find.byKey(ValueKey(k))),
+        findsOneWidget,
+        reason: k,
+      );
+    }
+  });
+
+  testWidgets('while Take a Test also counts, the nonce cannot be switched on and says why', (tester) async {
+    Map<String, dynamic>? sent;
+    final settings = {..._settings(tat: true), 'verify': 'config_key', 'strict_nonce': true};
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /activities/a1/seb/settings': (o) async => json(settings),
+      'PUT /activities/a1/seb/settings': (o) async {
+        sent = Map<String, dynamic>.from(o.data as Map);
+        return json(settings);
+      },
+      'GET /activities/a1/seb/events': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+    });
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.byKey(const ValueKey('seb-strict-nonce-tat')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('seb-save')));
+    await tester.pumpAndSettle();
+    expect(sent?['strict_nonce'], isFalse);
+  });
+
+  testWidgets('a template used as it is whose start URL is not the exam page gets a warning', (tester) async {
+    Map<String, Object?> withStart(String start) => {
+      ..._settings(),
+      'verify': 'config_key',
+      'options': {'use_template_as_is': true},
+      'template': {'present': true, 'start_url': start},
+    };
+    final api = await _api(withStart('https://x.test/'));
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.byKey(const ValueKey('seb-template-start-warn')), findsOneWidget);
+  });
+
+  testWidgets('no warning when the template starts at the exam page', (tester) async {
+    final api = await _api({
+      ..._settings(),
+      'verify': 'config_key',
+      'options': {'use_template_as_is': true},
+      'template': {'present': true, 'start_url': 'https://x.test/a'},
+    });
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.byKey(const ValueKey('seb-template-start-warn')), findsNothing);
+  });
+
   testWidgets('Off: only the level, the save button and the exemption / event lists', (tester) async {
     final api = await _api(_settings(mode: 'off'));
     await bootApp(tester, api, location: route, size: const Size(900, 7000));

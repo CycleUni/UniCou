@@ -12,6 +12,13 @@ bool inSafeExamBrowser() {
   return RegExp(r'\bSEB/\d').hasMatch(web.window.navigator.userAgent);
 }
 
+/// Whether this page runs inside Windows Take a Test (its `SecureBrowser` API). Like [inSafeExamBrowser], only decides
+/// what the App shows (a signed-out student gets the short code screen there); the server never trusts it.
+bool inTakeATest() {
+  final api = globalContext.getProperty<JSAny?>('SecureBrowser'.toJS);
+  return api != null && !api.isUndefinedOrNull;
+}
+
 const _key = 'unicou.seb_lock';
 
 /// The exam this SEB session was opened for, kept in the tab's session storage so a reload on another allowed page

@@ -6889,7 +6889,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebDownload => '下載 .seb 設定檔';
 
   @override
-  String get sebDownloadHint => '教師可用它自己試考；學生從考試頁的按鈕開啟即可。';
+  String get sebDownloadHint => '全班共用的設定檔只給教師與助教試考，學生開它會被拒絕。學生請從考試頁的按鈕開啟自己的設定檔。';
 
   @override
   String get sebEventsTitle => '被擋下的紀錄';
@@ -6946,10 +6946,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secIpAllowInvalid => '有一行不是有效的網路範圍（例如 10.0.0.0/8）';
 
   @override
-  String get sebStrictNonce => '每個請求都要一次性驗證值';
+  String get sebStrictNonce => '每個請求都要帶近期的驗證值';
 
   @override
-  String get sebStrictNonceHelp => '擋下固定或重送的 SEB 標頭（例如用瀏覽器擴充套件假冒）。尚未用真的 SEB 全面測試，正式考試前請先自己用 SEB 試考。';
+  String get sebStrictNonceHelp => '擋下固定或長時間重送的 SEB 標頭（例如用瀏覽器擴充套件假冒）。驗證值約一分鐘內有效，這一分鐘內仍可能被重送。尚未用真的 SEB 全面測試，正式考試前請先自己用 SEB 試考。';
+
+  @override
+  String get sebStrictNonceTatOff => 'Take a Test 也算數時無法使用：Take a Test 只回報頁面自己的說法，沒有雜湊可以帶驗證值。';
+
+  @override
+  String sebTemplateStartWarn(String url) {
+    return '這份範本的開始網址不是這份考試的頁面（$url）。學生開啟後要自己從課程找到這份考試；建議把範本的開始網址改成考試頁，或取消「直接使用範本」。';
+  }
 
   @override
   String get sebGateOutsideNetwork => '你目前不在考場的網路內。請連上教室的網路，再按「重新檢查」。';
@@ -7129,9 +7137,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sebTemplateEncryptionNotKept => '上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。';
-
-  @override
-  String get sebHardeningTitle => '考場與設定檔';
 
   @override
   String get sebOptOpenBook => '開書考：在 SEB 內可以看課程公告';

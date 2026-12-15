@@ -7044,7 +7044,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebDownload => 'Download the .seb file';
 
   @override
-  String get sebDownloadHint => 'Use it to try the exam yourself. Students open it from the button on the exam page.';
+  String get sebDownloadHint =>
+      'The class-wide file is for staff to try the exam only; students who open it are refused. Students open their own file from the button on the exam page.';
 
   @override
   String get sebEventsTitle => 'Blocked attempts';
@@ -7104,11 +7105,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get secIpAllowInvalid => 'A line is not a valid network range (for example 10.0.0.0/8)';
 
   @override
-  String get sebStrictNonce => 'A one-time value on every request';
+  String get sebStrictNonce => 'A short-lived value on every request';
 
   @override
   String get sebStrictNonceHelp =>
-      'Stops fixed or replayed SEB headers (for example faked by a browser extension). Not yet fully tested with a real SEB: try the exam in SEB yourself first.';
+      'Stops fixed or long-replayed SEB headers (for example faked by a browser extension). The value is good for about a minute and can still be replayed within it. Not yet fully tested with a real SEB: try the exam in SEB yourself first.';
+
+  @override
+  String get sebStrictNonceTatOff =>
+      'Not available while Take a Test also counts: Take a Test only reports what the page says, with no hash to carry the value.';
+
+  @override
+  String sebTemplateStartWarn(String url) {
+    return 'This template\'s start URL is not this exam\'s page ($url). Students will have to find the exam in their course themselves; set the template\'s start URL to the exam page, or untick \"use the template as it is\".';
+  }
 
   @override
   String get sebGateOutsideNetwork => 'You are not on the exam room\'s network. Connect to the classroom network, then tap Check again.';
@@ -7293,9 +7303,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sebTemplateEncryptionNotKept =>
       'If the uploaded template is password-encrypted, the files students get do not keep that encryption. To encrypt them, set a proctor password under \"Exam room and settings file\".';
-
-  @override
-  String get sebHardeningTitle => 'Exam room and settings file';
 
   @override
   String get sebOptOpenBook => 'Open book: course announcements can be opened inside SEB';
