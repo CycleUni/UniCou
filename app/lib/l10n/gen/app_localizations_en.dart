@@ -5945,7 +5945,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device and the device type (platform and browser family only) are recorded for reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device, the device type (platform and browser family only), clipboard use on the Web and split screen, screenshots and recording in the App are recorded for reference only; nothing happens automatically.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -5972,6 +5972,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorGateAccept => 'I understand, start';
+
+  @override
+  String get examMonitorGateClipboard => 'Web: how often you paste, copy or cut on the paper (never what)';
+
+  @override
+  String get examMonitorGateBlur => 'Web: how often the browser window loses focus (recorded only, not suspicious)';
+
+  @override
+  String get examMonitorGateFullscreen => 'Web: leaving the full screen this exam asks for';
+
+  @override
+  String get examMonitorGateApp =>
+      'App: split screen or side by side with another app, screenshots, screen recording or mirroring (where the system tells the App)';
+
+  @override
+  String get examMonitorGatePicker =>
+      'Using UniCou’s own camera, photo or file picker for an answer is not leaving; over 2 minutes it is still recorded';
+
+  @override
+  String get examMonitorFullscreenSetting => 'Full screen on the Web';
+
+  @override
+  String get examMonitorFullscreenSettingHint =>
+      'Off by default. The paper goes full screen when the student starts and leaving full screen is recorded; Safari on iPhone has no full screen.';
+
+  @override
+  String get sebMonitorTitle => 'Proctoring';
+
+  @override
+  String get sebMonitorHelp =>
+      'The standard level is UniCou’s own proctoring on the Web, Android and iOS, the same switch as the exam’s Proctoring setting. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded only: nothing is blocked or done automatically.';
+
+  @override
+  String get sebMonitorLocked =>
+      'The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.';
+
+  @override
+  String get examFullscreenNeeded => 'This exam is answered in full screen';
+
+  @override
+  String get examFullscreenEnter => 'Enter full screen';
+
+  @override
+  String get examMonitorSignalPaste => 'Paste';
+
+  @override
+  String get examMonitorSignalCopy => 'Copy';
+
+  @override
+  String get examMonitorSignalCut => 'Cut';
+
+  @override
+  String get examMonitorSignalFullscreenExit => 'Left full screen';
+
+  @override
+  String get examMonitorSignalBlur => 'Window lost focus';
+
+  @override
+  String get examMonitorSignalMultiWindow => 'Split screen';
+
+  @override
+  String get examMonitorSignalScreenshot => 'Screenshot';
+
+  @override
+  String get examMonitorSignalRecording => 'Screen recording or mirroring';
+
+  @override
+  String examMonitorSignalCount(String label, int count) {
+    return '$label ×$count';
+  }
+
+  @override
+  String get examMonitorPickerLeave => 'began in the camera or file picker';
 
   @override
   String get examMonitorNotEnabled => 'Proctoring is not on for this exam';
@@ -6825,11 +6898,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'Decisions rely on an ordinary browser alone; no program needs to be installed. Tab or window switches, leaving full screen, copying and pasting are recorded for the teacher to review. Answering is not blocked.';
+      'UniCou’s own proctoring on the Web, Android and iOS; nothing to install. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded for the teacher to review. Answering is not blocked and nothing happens automatically.';
 
   @override
   String get secLevelFullHelp =>
-      'Students must use Safe Exam Browser or Windows Take a Test. Requests without a matching key are blocked and recorded, but a technically able student may still forge one, so this makes cheating harder rather than impossible. Browser activity is still recorded, and aids such as spell check and text suggestions are disabled.';
+      'Students must use Safe Exam Browser or Windows Take a Test. Requests without a matching key are blocked and recorded, but a technically able student may still forge one, so this makes cheating harder rather than impossible. Proctoring stays on, and aids such as spell check and text suggestions are disabled.';
 
   @override
   String get secLevelStrictHelp =>
@@ -6837,37 +6910,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secPresetNote => 'The selected level applies a matching preset. Individual options can still be adjusted below.';
-
-  @override
-  String get browserTitle => 'Browser activity log';
-
-  @override
-  String get browserHelp =>
-      'Reported by the exam page and kept as a record only; answering is never blocked. A student who controls their own browser can cause reports to be missed, so treat them as supporting evidence.';
-
-  @override
-  String get browserTabSwitch => 'Switching tabs or windows';
-
-  @override
-  String get browserFullscreen => 'Leaving full screen';
-
-  @override
-  String get browserClipboard => 'Copy, cut and paste';
-
-  @override
-  String get browserContextMenu => 'Using the context menu';
-
-  @override
-  String get browserEventTabSwitch => 'Switched tab or window';
-
-  @override
-  String get browserEventFullscreen => 'Left full screen';
-
-  @override
-  String get browserEventClipboard => 'Copied, cut or pasted';
-
-  @override
-  String get browserEventContextMenu => 'Used the context menu';
 
   @override
   String get secTitle => 'Security mechanism';
@@ -7280,18 +7322,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examProtectionRecords => 'While you answer, your teacher sees a record of:';
-
-  @override
-  String get examProtectionTabSwitch => 'Switching tabs or windows';
-
-  @override
-  String get examProtectionFullscreen => 'Leaving full screen';
-
-  @override
-  String get examProtectionClipboard => 'Copying, cutting and pasting';
-
-  @override
-  String get examProtectionContextMenu => 'Opening the right-click menu';
 
   @override
   String get examProtectionOk => 'Got it';

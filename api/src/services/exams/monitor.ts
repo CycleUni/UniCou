@@ -18,9 +18,8 @@
  *   the same moment cannot both miss it.
  * - Signals that are not a leave (migration 0146: clipboard, fullscreen_exit, blur and the native App's multi_window /
  *   screenshot / recording) go to exam_monitor_signals, folded by the App (`count`). A paste, leaving full screen and
- *   the native kinds are suspicious; copy, cut and a blurred window are recorded only. Only a suspicious one is pushed,
- *   and only when the request pushes nothing else (staff re-read the whole log on any push), so the quiet kinds cost no
- *   Durable Object write.
+ *   the native kinds are suspicious; copy, cut and a blurred window are recorded only. None is pushed: a push is a Durable
+ *   Object write, and staff re-read the whole log on the next push of any student (or their refresh), which shows them.
  */
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
@@ -317,16 +316,12 @@ export async function recordMonitorEvents(
     }
   }
   const shown = stored.filter((s) => s.kind !== 'device');
-  // One suspicious signal is enough to have staff re-read the log; none when an event of this request already does.
-  const loud = shown.length > 0 ? undefined : storedSignals.findLast((s) => s.suspicious === 1);
-  if (shown.length > 0 || loud !== undefined || away !== null || back) {
+  if (shown.length > 0 || away !== null || back) {
     const who = await studentRef(env, r.course_id, userId);
     const pushes: { type: string; data: unknown }[] = [];
     const awayNow = away !== null ? { away: true, at: away.at } : back ? { away: false, at: t } : null;
     if (awayNow !== null) pushes.push({ type: 'monitor.away', data: { activity_id: r.id, run_no: r.run_no, ...who, ...awayNow } });
     for (const s of shown) pushes.push({ type: 'monitor.event', data: { activity_id: r.id, run_no: r.run_no, event: toJson(s, who) } });
-    if (loud !== undefined)
-      pushes.push({ type: 'monitor.event', data: { activity_id: r.id, run_no: r.run_no, event: signalJson(loud, who) } });
     try {
       unwrap(
         await liveStub(env, r.course_id).monitorPush({

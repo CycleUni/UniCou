@@ -188,7 +188,7 @@ void main() {
   });
 
   group('proctoring on phones (SDD §22.32.5)', () {
-    test('a phone going inactive (notification shade, call banner) is not leaving; the Web blur is', () async {
+    test('a phone going inactive (notification shade, call banner) is nothing; on the Web it is a blur, not a leave', () async {
       final sent = <Object?>[];
       var now = 1000;
       ExamMonitorReporter make({required bool web}) => ExamMonitorReporter(
@@ -219,8 +219,11 @@ void main() {
       await web.start();
       web.onLifecycle(AppLifecycleState.inactive);
       await Future<void>.delayed(Duration.zero);
-      expect([for (final e in sent) (e! as Map)['kind']], ['open', 'away']);
+      expect([for (final e in sent) (e! as Map)['kind']], ['open']);
+      web.onLifecycle(AppLifecycleState.resumed);
       web.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect([for (final e in sent) (e! as Map)['kind']], ['open', 'blur']);
     });
   });
 

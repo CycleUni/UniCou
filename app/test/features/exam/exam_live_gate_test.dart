@@ -20,7 +20,6 @@ void main() {
     'exempt': false,
     'satisfied': satisfied,
     'methods': {'seb': required, 'take_a_test': false},
-    'browser_checks': {'enabled': false},
   };
 
   testWidgets('live page: an open exam is a card; its button opens the exam page, behind the gate', (tester) async {

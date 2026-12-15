@@ -140,23 +140,14 @@ void main() {
     expect(const SebOptions().toJson().containsKey('prohibited_processes'), isFalse);
   });
 
-  test('BrowserChecks reads the API and goes back to it', () {
-    final b = BrowserChecks.fromJson({'enabled': true, 'tab_switch': true, 'fullscreen': true, 'clipboard': false, 'context_menu': true});
-    expect(b.enabled, isTrue);
-    expect(b.clipboard, isFalse);
-    expect(b.copyWith(clipboard: true).toJson(), {
-      'enabled': true,
-      'tab_switch': true,
-      'fullscreen': true,
-      'clipboard': true,
-      'context_menu': true,
-    });
-    expect(BrowserChecks.fromJson(const {}).enabled, isFalse);
+  test('SebMonitor reads the API; it is sent only on, its full screen only with it', () {
+    final m = SebMonitor.fromJson({'enabled': true, 'fullscreen': true, 'locked': true});
+    expect([m.enabled, m.fullscreen, m.locked], [isTrue, isTrue, isTrue]);
+    expect(m.copyWith(enabled: false).toJson(), {'enabled': false, 'fullscreen': false});
+    expect(SebMonitor.fromJson(const {}).enabled, isFalse);
     expect(
-      SebStatus.fromJson({
-        'browser_checks': {'enabled': true},
-      }).browser.enabled,
-      isTrue,
+      const SebSettingsInput(mode: SebMode.off, verify: SebVerify.configKey, bek: [], options: SebOptions()).toJson(),
+      isNot(contains('monitor')),
     );
   });
 

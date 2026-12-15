@@ -1,12 +1,11 @@
 /**
  * Proctoring signals other than a leave (migration 0146; SDD §22.28 / §22.30): clipboard use, leaving the full screen,
  * a blurred window and the native App's split screen / screenshot / recording. They go through the monitor's one
- * endpoint (batched, idempotent, only while the paper is open), only suspicious ones are pushed live, and the browser
- * checks of the SEB page are the monitor's switch.
+ * endpoint (batched and folded by the App, idempotent, only while the paper is open), are never pushed live (no Durable
+ * Object write: staff see them on their next reload), and the SEB page's 標準 level is the monitor's switch.
  */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import migration0146 from '../../src/db/migrations/0146_exam_monitor_signals.sql?raw';
 import { processExport } from '../../src/services/exports/exports';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
@@ -42,14 +41,13 @@ const view = async (lc: LiveCourse, aid: string) =>
   (await call('GET', `/activities/${aid}/monitor`, { headers: lc.staffHeaders })).json<Feed>();
 
 describe('proctoring signals (0146)', () => {
-  it('stores each kind once per client id, marks only paste / full screen / native kinds suspicious, pushes only those', async () => {
+  it('stores each kind once per client id, marks only paste / full screen / native kinds suspicious, pushes none', async () => {
     const lc = await liveCourse(1);
     const [s1 = lc.teacher] = lc.students;
     const q = await openExam(lc);
     const { socket } = await connect(lc, lc.teacher);
     if (socket === null) throw new Error('no socket');
 
-    // Not suspicious: never pushed.
     const quiet = {
       device_id: 'd',
       client: 'web',
@@ -76,13 +74,14 @@ describe('proctoring signals (0146)', () => {
       ],
     });
     expect(await res.json()).toMatchObject({ stored: 5 });
-    // One push for the whole request (staff re-read the log on it); the quiet batch pushed nothing before it.
+    // Suspicious or not, a signal costs no Durable Object write: a leave right after is the first push.
+    await report(s1, q.id, { device_id: 'd', events: [{ id: 'l1', kind: 'leave', left_at: 10, returned_at: 20 }] });
     const pushed = await socket.next('monitor.event');
-    expect(pushed.data).toMatchObject({ activity_id: q.id, event: { suspicious: true } });
+    expect(pushed.data).toMatchObject({ activity_id: q.id, event: { kind: 'leave' } });
     expect(socket.messages.filter((m) => m.type === 'monitor.event')).toHaveLength(1);
 
     const v = await view(lc, q.id);
-    expect(v.events).toHaveLength(8);
+    expect(v.events).toHaveLength(9);
     const byKind = Object.fromEntries(v.events.map((e) => [`${e.kind}${e.action ? `:${e.action}` : ''}`, e]));
     expect(byKind['clipboard:paste']).toMatchObject({ suspicious: true, count: 2 });
     expect(byKind['clipboard:copy']).toMatchObject({ suspicious: false, count: 3 });
@@ -90,7 +89,7 @@ describe('proctoring signals (0146)', () => {
     expect(byKind.blur).toMatchObject({ suspicious: false });
     for (const k of ['fullscreen_exit', 'multi_window', 'screenshot', 'recording']) expect(byKind[k]).toMatchObject({ suspicious: true });
     // A suspicious signal is a suspicious event; none is a leave.
-    expect(v.students[0]).toMatchObject({ user_id: s1.id, suspicious_count: 5, leave_count: 0, signal_count: 8 });
+    expect(v.students[0]).toMatchObject({ user_id: s1.id, suspicious_count: 5, leave_count: 1, signal_count: 8 });
     expect(v.summary.suspicious).toBe(5);
     socket.ws.close();
   });
@@ -173,16 +172,18 @@ describe('a student’s data export (0146)', () => {
   });
 });
 
-describe('SEB browser checks are the monitor (0146)', () => {
-  const seb = (aid: string, lc: LiveCourse, browser: Record<string, unknown>) =>
-    call('PUT', `/activities/${aid}/seb/settings`, { body: { mode: 'off', browser_checks: browser }, headers: lc.staffHeaders });
+describe('the SEB page’s 標準 level is the monitor (0146)', () => {
+  const seb = (aid: string, lc: LiveCourse, monitor?: Record<string, unknown>) =>
+    call('PUT', `/activities/${aid}/seb/settings`, { body: { mode: 'off', ...(monitor ? { monitor } : {}) }, headers: lc.staffHeaders });
 
-  it('turning them on turns the exam’s monitor on (full screen as its option); off turns it off; reads follow the monitor', async () => {
+  it('turning it on turns the exam’s monitor on (full screen as its option); off turns it off; reads follow the monitor', async () => {
     const lc = await liveCourse(1);
     const q = await createExam(lc);
     const put = await seb(q.id, lc, { enabled: true, fullscreen: true });
     expect(put.status).toBe(200);
-    expect(await put.json()).toMatchObject({ browser_checks: { enabled: true, fullscreen: true }, monitor: { locked: false } });
+    const body = await put.json<Record<string, unknown>>();
+    expect(body).toMatchObject({ monitor: { enabled: true, fullscreen: true, locked: false } });
+    expect(body).not.toHaveProperty('browser_checks');
     let a = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<{ exam: Record<string, boolean> }>();
     expect(a.exam).toMatchObject({ monitor: true, monitor_fullscreen: true });
 
@@ -192,11 +193,15 @@ describe('SEB browser checks are the monitor (0146)', () => {
       (await call('PUT', `/activities/${q.id}`, { body: { rev: cur.rev, exam: { monitor: false } }, headers: lc.staffHeaders })).status,
     ).toBe(200);
     const got = await (await call('GET', `/activities/${q.id}/seb/settings`, { headers: lc.staffHeaders })).json();
-    expect(got).toMatchObject({ browser_checks: { enabled: false, fullscreen: false } });
+    expect(got).toMatchObject({ monitor: { enabled: false, fullscreen: false } });
 
     await seb(q.id, lc, { enabled: true });
     a = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json();
     expect(a.exam).toMatchObject({ monitor: true, monitor_fullscreen: false });
+    // Saving the SEB settings without it leaves the monitor alone.
+    await seb(q.id, lc);
+    a = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json();
+    expect(a.exam.monitor).toBe(true);
     await seb(q.id, lc, { enabled: false });
     a = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json();
     expect(a.exam.monitor).toBe(false);
@@ -208,67 +213,25 @@ describe('SEB browser checks are the monitor (0146)', () => {
     await playQuestion(lc, q as unknown as Question);
     const put = await seb(q.id, lc, { enabled: true });
     expect(put.status).toBe(200);
-    expect(await put.json()).toMatchObject({ browser_checks: { enabled: false }, monitor: { locked: true } });
+    expect(await put.json()).toMatchObject({ monitor: { enabled: false, locked: true } });
     const a = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<{ exam: { monitor: boolean } }>();
     expect(a.exam.monitor).toBe(false);
   });
 
-  it('the old per-event route still answers, keeps no User-Agent and leaves tab switches to the monitor', async () => {
+  it('the SEB page keeps no browser checks of its own: no per-event route, nothing in its status, no stored column', async () => {
     const lc = await liveCourse(1);
     const [s1 = lc.teacher] = lc.students;
-    const q = await createExam(lc);
-    await seb(q.id, lc, { enabled: true });
+    const q = await createExam(lc, { monitor: true });
+    await seb(q.id, lc);
     await playQuestion(lc, q as unknown as Question);
-    // Only students report.
-    expect(
-      (await call('POST', `/activities/${q.id}/seb/browser-events`, { body: { kind: 'clipboard' }, headers: lc.staffHeaders })).status,
-    ).toBe(403);
-    const student = { ...(await bearer(s1)), 'User-Agent': 'Mozilla/5.0 (Secret Device) Chrome/1' };
-    const as = (kind: string) => call('POST', `/activities/${q.id}/seb/browser-events`, { body: { kind }, headers: student });
-    expect(await (await as('tab_switch')).json()).toEqual({ recorded: false });
-    expect(await (await as('clipboard')).json()).toEqual({ recorded: true });
-    const rows = await env.UNICOU_DB.prepare(`SELECT reason, user_agent FROM seb_events WHERE activity_id = ?`)
-      .bind(q.id)
-      .all<{ reason: string; user_agent: string | null }>();
-    expect(rows.results).toEqual([{ reason: 'browser.clipboard', user_agent: null }]);
-  });
-
-  it('migration 0146 turns the monitor on where the browser checks were on and drops the stored User-Agents', async () => {
-    const lc = await liveCourse(1);
-    const [s1 = lc.teacher] = lc.students;
-    const on = await createExam(lc);
-    const off = await createExam(lc);
-    const db = env.UNICOU_DB;
-    for (const [aid, json] of [
-      [on.id, '{"enabled":true,"fullscreen":true}'],
-      [off.id, '{"enabled":false}'],
-    ] as const) {
-      await db
-        .prepare(
-          `INSERT INTO seb_settings (activity_id, mode, verify, browser_json, updated_by, updated_at) VALUES (?, 'off', 'config_key', ?, ?, 1)`,
-        )
-        .bind(aid, json, lc.teacher.id)
-        .run();
-    }
-    await db
-      .prepare(
-        `INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at) VALUES ('e1', ?, ?, 'browser.clipboard', 0, 'UA', 1), ('e2', ?, ?, 'seb.required', 1, 'UA', 1)`,
-      )
-      .bind(on.id, s1.id, on.id, s1.id)
-      .run();
-    for (const stmt of migration0146.split(';').map((x) => x.trim())) {
-      const body = stmt.replace(/^(--.*\n)+/, '').trim();
-      if (body.startsWith('UPDATE')) await db.prepare(body).run();
-    }
-    const exam = async (aid: string) =>
-      (await (await call('GET', `/activities/${aid}`, { headers: lc.staffHeaders })).json<{ exam: Record<string, boolean> }>()).exam;
-    expect(await exam(on.id)).toMatchObject({ monitor: true, monitor_fullscreen: true });
-    expect(await exam(off.id)).toMatchObject({ monitor: false, monitor_fullscreen: false });
-    const ua = await db.prepare(`SELECT id, user_agent FROM seb_events WHERE activity_id = ? ORDER BY id`).bind(on.id).all();
-    expect(ua.results).toEqual([
-      { id: 'e1', user_agent: null },
-      { id: 'e2', user_agent: 'UA' },
-    ]);
+    const student = await bearer(s1);
+    expect((await call('POST', `/activities/${q.id}/seb/browser-events`, { body: { kind: 'clipboard' }, headers: student })).status).toBe(
+      404,
+    );
+    const st = await (await call('GET', `/activities/${q.id}/seb/status`, { headers: student })).json<Record<string, unknown>>();
+    expect(st).not.toHaveProperty('browser_checks');
+    const cols = await env.UNICOU_DB.prepare(`SELECT name FROM pragma_table_info('seb_settings')`).all<{ name: string }>();
+    expect(cols.results.map((c) => c.name)).not.toContain('browser_json');
   });
 
   it('a monitor_fullscreen without the monitor is refused nowhere but means nothing; it is frozen like the rest', async () => {

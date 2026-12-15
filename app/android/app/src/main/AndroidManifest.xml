@@ -6,6 +6,10 @@
     <!-- Class reminders (C-FBK-02): scheduled local notifications survive a reboot. Inexact alarms only, so no
          SCHEDULE_EXACT_ALARM. POST_NOTIFICATIONS comes from the firebase_messaging / flutter_local_notifications manifests. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Exam papers (SDD §22.60): told that a screenshot was taken (Android 14+) or that a recording shows the App
+         (Android 15+), reported only, record only. Normal install-time permissions: no prompt. -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
     <application
         android:label="UniCou"
         android:name="${applicationName}"

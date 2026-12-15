@@ -100,7 +100,11 @@ void main() {
     await tapKey(tester, 'exam-shuffle-items');
     // T-EXAM-11: proctoring is off until turned on.
     expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-setting'))).value, isFalse);
+    // The Web full-screen option shows only with the monitor on, and is off until turned on (SDD §22.28).
+    expect(find.byKey(const ValueKey('exam-monitor-fullscreen-setting')), findsNothing);
     await tapKey(tester, 'exam-monitor-setting');
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-fullscreen-setting'))).value, isFalse);
+    await tapKey(tester, 'exam-monitor-fullscreen-setting');
     await tester.ensureVisible(find.byKey(const ValueKey('exam-multi-scoring')));
     await tester.tap(find.text('各選項獨立計分'));
     await tester.pumpAndSettle();
@@ -115,6 +119,7 @@ void main() {
       'shuffle_options': false,
       'multi_scoring': 'per_option',
       'monitor': true,
+      'monitor_fullscreen': true,
       'draw_groups': <Object>[],
     });
     expect(sent!['items'], [
@@ -215,6 +220,7 @@ void main() {
       'shuffle_options': false,
       'multi_scoring': 'all_or_nothing',
       'monitor': false,
+      'monitor_fullscreen': false,
       'draw_groups': <Object>[],
     });
     expect((sent!['items'] as List<dynamic>).first, containsPair('explanation_file_id', 'e1'));

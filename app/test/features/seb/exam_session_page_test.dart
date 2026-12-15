@@ -75,7 +75,6 @@ void main() {
           'exempt': false,
           'satisfied': true,
           'methods': {'seb': true, 'take_a_test': false},
-          'browser_checks': {'enabled': false},
           'open_book': openBook,
         }),
       });

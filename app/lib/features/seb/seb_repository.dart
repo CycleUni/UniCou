@@ -147,46 +147,22 @@ class TatSettings {
   };
 }
 
-/// Checks made in an ordinary browser, with no app: the exam page reports tab switches, leaving full screen and
-/// copy / paste / context-menu use. They are recorded for the teacher and never block a student.
-class BrowserChecks {
-  const BrowserChecks({
-    this.enabled = false,
-    this.tabSwitch = true,
-    this.fullscreen = false,
-    this.clipboard = true,
-    this.contextMenu = true,
-  });
+/// The 標準 level: the exam monitor (SDD §22.28) on the Web, Android and iOS, and its Web full-screen option. Kept in the
+/// exam's own settings (the exam editor's 防作弊設定 is the same switch) and fixed once the exam is played ([locked]).
+class SebMonitor {
+  const SebMonitor({this.enabled = false, this.fullscreen = false, this.locked = false});
 
-  factory BrowserChecks.fromJson(Map<String, dynamic> j) => BrowserChecks(
-    enabled: j['enabled'] as bool? ?? false,
-    tabSwitch: j['tab_switch'] as bool? ?? true,
-    fullscreen: j['fullscreen'] as bool? ?? false,
-    clipboard: j['clipboard'] as bool? ?? true,
-    contextMenu: j['context_menu'] as bool? ?? true,
-  );
+  factory SebMonitor.fromJson(Map<String, dynamic> j) =>
+      SebMonitor(enabled: j['enabled'] == true, fullscreen: j['fullscreen'] == true, locked: j['locked'] == true);
 
   final bool enabled;
-  final bool tabSwitch;
   final bool fullscreen;
-  final bool clipboard;
-  final bool contextMenu;
+  final bool locked;
 
-  BrowserChecks copyWith({bool? enabled, bool? tabSwitch, bool? fullscreen, bool? clipboard, bool? contextMenu}) => BrowserChecks(
-    enabled: enabled ?? this.enabled,
-    tabSwitch: tabSwitch ?? this.tabSwitch,
-    fullscreen: fullscreen ?? this.fullscreen,
-    clipboard: clipboard ?? this.clipboard,
-    contextMenu: contextMenu ?? this.contextMenu,
-  );
+  SebMonitor copyWith({bool? enabled, bool? fullscreen}) =>
+      SebMonitor(enabled: enabled ?? this.enabled, fullscreen: fullscreen ?? this.fullscreen, locked: locked);
 
-  Map<String, dynamic> toJson() => {
-    'enabled': enabled,
-    'tab_switch': tabSwitch,
-    'fullscreen': fullscreen,
-    'clipboard': clipboard,
-    'context_menu': contextMenu,
-  };
+  Map<String, dynamic> toJson() => {'enabled': enabled, 'fullscreen': enabled && fullscreen};
 }
 
 class SebExempt {
@@ -209,7 +185,7 @@ class SebSettings {
     required this.exempt,
     this.templateStartUrl,
     this.tat = const TatSettings(),
-    this.browser = const BrowserChecks(),
+    this.monitor = const SebMonitor(),
     this.tatUrl = '',
     this.strictNonce = false,
     this.ipAllow = const [],
@@ -227,7 +203,7 @@ class SebSettings {
     startUrl: j['start_url'] as String? ?? '',
     templateStartUrl: (j['template'] as Map?)?['start_url'] as String?,
     tat: TatSettings.fromJson(Map<String, dynamic>.from(j['take_a_test'] as Map? ?? const {})),
-    browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
+    monitor: SebMonitor.fromJson(Map<String, dynamic>.from(j['monitor'] as Map? ?? const {})),
     tatUrl: j['take_a_test_url'] as String? ?? '',
     strictNonce: j['strict_nonce'] as bool? ?? false,
     ipAllow: [for (final r in (j['ip_allow'] as List<dynamic>? ?? const [])) r as String],
@@ -253,7 +229,7 @@ class SebSettings {
   final String? templateStartUrl;
   final List<SebExempt> exempt;
   final TatSettings tat;
-  final BrowserChecks browser;
+  final SebMonitor monitor;
 
   /// The link that opens this exam in Take a Test (shown so staff can try it).
   final String tatUrl;
@@ -276,7 +252,7 @@ class SebSettingsInput {
     required this.bek,
     required this.options,
     this.tat = const TatSettings(),
-    this.browser = const BrowserChecks(),
+    this.monitor,
     this.quitPassword,
     this.strictNonce = false,
     this.ipAllow = const [],
@@ -287,7 +263,9 @@ class SebSettingsInput {
   final List<String> bek;
   final SebOptions options;
   final TatSettings tat;
-  final BrowserChecks browser;
+
+  /// Null leaves the exam's monitor as it is (it is fixed once the exam is played).
+  final SebMonitor? monitor;
   final String? quitPassword;
   final bool strictNonce;
   final List<String> ipAllow;
@@ -301,7 +279,7 @@ class SebSettingsInput {
     'bek': bek,
     'options': options.toJson(),
     'take_a_test': tat.toJson(),
-    'browser_checks': browser.toJson(),
+    if (monitor != null) 'monitor': monitor!.toJson(),
     'strict_nonce': strictNonce,
     'ip_allow': ipAllow,
     if (quitPassword != null) 'quit_password': quitPassword!.isEmpty ? null : quitPassword,
@@ -318,7 +296,6 @@ class SebStatus {
     required this.satisfied,
     this.sebAvailable = true,
     this.tatAvailable = false,
-    this.browser = const BrowserChecks(),
     this.reason,
     this.strictNonce = false,
     this.openBook = false,
@@ -332,7 +309,6 @@ class SebStatus {
       satisfied: j['satisfied'] as bool? ?? true,
       sebAvailable: methods['seb'] as bool? ?? true,
       tatAvailable: methods['take_a_test'] as bool? ?? false,
-      browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
       reason: j['reason'] as String?,
       strictNonce: j['strict_nonce'] as bool? ?? false,
       openBook: j['open_book'] as bool? ?? false,
@@ -346,9 +322,6 @@ class SebStatus {
   /// The ways a student can satisfy the setting: Safe Exam Browser and / or Windows Take a Test.
   final bool sebAvailable;
   final bool tatAvailable;
-
-  /// What the exam page watches for in an ordinary browser.
-  final BrowserChecks browser;
 
   /// Why the request is not good enough, e.g. `seb.network` (outside the classroom network).
   final String? reason;
@@ -456,16 +429,6 @@ class SebRepository {
     final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/seb/short-code');
     return (code: res.data!['code'] as String, expiresIn: (res.data!['expires_in'] as num).toInt());
   });
-
-  /// Reports that something changed in the browser (`tab_switch`, `fullscreen_exit`, `clipboard`, `context_menu`).
-  /// Best effort: a failed report never disturbs the student.
-  Future<void> browserEvent(String aid, String kind) async {
-    try {
-      await _api.dio.post<void>('/activities/$aid/seb/browser-events', data: {'kind': kind});
-    } on Object {
-      // Not worth interrupting an exam for.
-    }
-  }
 
   /// For a `strict_nonce` exam the answer also carries the first nonce, which the interceptor keeps (`SebNonces`).
   Future<SebStatus> status(String aid) => apiCall(() async {

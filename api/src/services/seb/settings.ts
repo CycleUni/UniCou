@@ -5,7 +5,6 @@ import { sebDb, sebSettings } from '../../db/seb';
 import { buildConfig, sebOptions, type SebOptions } from './config';
 import { configKeyOf } from './keys';
 import type { PDict } from './plist';
-import { browserChecks, type BrowserChecks } from './browser';
 import { tatOptions, type TatOptions } from './tat';
 
 export type SebMode = 'off' | 'record' | 'required';
@@ -21,7 +20,6 @@ export interface SebSettings {
   quitHash: string | null;
   /** Windows Take a Test for the same activity. */
   tat: TatOptions;
-  browser: BrowserChecks;
   /** One-time nonce on every protected request (nonce.ts). */
   strictNonce: boolean;
   /** Classroom network ranges (network.ts); empty = no restriction. */
@@ -46,7 +44,6 @@ export async function loadSettings(env: Env, activityId: string): Promise<SebSet
     options: sebOptions.parse(JSON.parse(row.optionsJson)),
     quitHash: row.quitHash,
     tat: tatOptions.parse({ ...(JSON.parse(row.tatOptionsJson) as object), mode: row.tatMode }),
-    browser: browserChecks.parse(JSON.parse(row.browserJson) as object),
     strictNonce: row.strictNonce,
     ipAllow: JSON.parse(row.ipAllowJson) as string[],
     proctorSealed: row.proctorPasswordSealed,

@@ -101,7 +101,7 @@ export async function verifyRequest(s: SebSettings, req: SebRequest, ckKeys: Key
   return { ok: false, reason: 'seb.invalid' };
 }
 
-export type Reason = 'seb.required' | 'seb.invalid' | 'tat.required' | 'tat.insecure'; // browser.* reasons are reports, not gate failures (browser.ts)
+export type Reason = 'seb.required' | 'seb.invalid' | 'tat.required' | 'tat.insecure';
 
 const failure = (v: SebVerdict | TatVerdict | null): Reason | null => (v === null || v.ok ? null : v.reason);
 

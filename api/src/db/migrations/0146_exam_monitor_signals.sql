@@ -1,17 +1,17 @@
--- Exam proctoring signals (SDD §22.28 / §22.30): the browser checks of the SEB page's "standard" level are now part of
--- the exam monitor (T-EXAM-09), behind its one switch and its one notice. Additive only: safe to apply before the new
--- Worker is deployed.
+-- Exam proctoring signals (SDD §22.28 / §22.30): the SEB page's "standard" level is the exam monitor (T-EXAM-09), behind
+-- its one switch and its one notice, on the Web and in the Android / iOS App; the SEB page's own browser checks are gone.
 --
 -- 1) Signals that are not a leave. exam_monitor_events.kind has a CHECK constraint (0005) that SQLite cannot change
 --    without rebuilding the table, so they get a table of their own; the monitor reads both.
---      clipboard        paste / copy / cut in an answer field (action); a paste is suspicious, copy and cut are not;
+--      clipboard        paste / copy / cut on the paper's page (action); a paste is suspicious, copy and cut are not;
 --      fullscreen_exit  left the full screen the exam asked for (only after it had been entered): suspicious;
 --      blur             the window lost focus while the page stayed visible: never suspicious;
 --      multi_window     split screen / another window over the App (native App): suspicious;
 --      screenshot       a screenshot was taken (native App): suspicious;
 --      recording        the screen is being recorded or mirrored (native App): suspicious.
---    count: the App folds repeats of one kind (and action) within a few seconds into one row, so a burst of copies is
---    one write. at is the device's clock of the first one (reference only); received_at the server's.
+--    count: the App folds every repeat of one kind (and action) within five minutes into one row (exam_monitor.dart),
+--    so a student writes at most one row per kind per five minutes. at is the device's clock of the first one
+--    (reference only); received_at the server's.
 --    INTEGER PRIMARY KEY (the rowid) and one unique index: two rows written per signal (the index also serves the
 --    per-run reads, whose prefix it is). The client's event id makes a resent batch count once.
 CREATE TABLE exam_monitor_signals (
@@ -35,19 +35,7 @@ CREATE UNIQUE INDEX ux_ems_client ON exam_monitor_signals (activity_id, run_no, 
 --    still a leave, marked so staff know how it began.
 ALTER TABLE exam_monitor_events ADD COLUMN picker INTEGER CHECK (picker IS NULL OR picker = 1);
 
--- 3) Exams whose SEB page had the browser checks on now have the monitor on (they recorded leaving the page before),
---    and keep "leaving full screen" as the monitor's full-screen option. seb_settings.browser_json stays as it was for
---    clients that still read it.
-UPDATE activities
-SET settings_json = json_set(
-  COALESCE(settings_json, '{}'),
-  '$.monitor', json('true'),
-  '$.monitor_fullscreen', json(CASE WHEN (
-    SELECT json_extract(s.browser_json, '$.fullscreen') FROM seb_settings s WHERE s.activity_id = activities.id
-  ) = 1 THEN 'true' ELSE 'false' END)
-)
-WHERE kind = 'exam'
-  AND id IN (SELECT activity_id FROM seb_settings WHERE json_extract(browser_json, '$.enabled') = 1);
-
--- 4) The old per-event browser reports kept the full User-Agent, which the monitor promises never leaves the device.
-UPDATE seb_events SET user_agent = NULL WHERE reason LIKE 'browser.%';
+-- 3) The SEB page's browser checks (tab switch, clipboard, context menu, full screen, reported one request each to
+--    /seb/browser-events with the User-Agent) are replaced by the monitor: the switch is the exam's `monitor`, the
+--    full-screen option its `monitor_fullscreen` (activities.settings_json).
+ALTER TABLE seb_settings DROP COLUMN browser_json;

@@ -56,7 +56,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   _Method _method = _Method.none;
 
   _Level _level = _Level.off;
-  BrowserChecks _browser = const BrowserChecks();
+  SebMonitor _monitor = const SebMonitor();
 
   /// Standard uses no mechanism. Full and strict require the chosen one.
   SebMode get _enforce => SebMode.required;
@@ -113,7 +113,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   void _apply(SebSettings s) {
     _settings = s;
-    _browser = s.browser;
+    _monitor = s.monitor;
     if (s.mode == SebMode.required) {
       _method = s.tat.mode == SebMode.required ? _Method.either : _Method.seb;
       _level =
@@ -128,7 +128,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       _level = _Level.full;
     } else {
       _method = _Method.none;
-      _level = s.browser.enabled ? _Level.standard : _Level.off;
+      _level = s.monitor.enabled ? _Level.standard : _Level.off;
     }
     _verify = s.verify;
     _bek.text = s.bek.join('\n');
@@ -159,7 +159,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   /// Applies a level's preset to the options of the chosen mechanism.
   void _applyPreset() {
-    _browser = _browser.copyWith(enabled: _level != _Level.off, fullscreen: _level == _Level.strict ? true : _browser.fullscreen);
+    _monitor = _monitor.copyWith(enabled: _level != _Level.off, fullscreen: _level == _Level.strict ? true : _monitor.fullscreen);
     if (_level == _Level.off) return;
     if (_method.usesSeb) {
       final strict = _level == _Level.strict;
@@ -288,7 +288,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
               bek: bek,
               options: _options(),
               tat: _tat.copyWith(mode: _method.usesTat ? _enforce : SebMode.off),
-              browser: _browser.copyWith(enabled: _level != _Level.off),
+              // Fixed once the exam is played: the rest still saves.
+              monitor: _monitor.locked ? null : _monitor.copyWith(enabled: _level != _Level.off),
               quitPassword: quit,
               strictNonce: _nonceAllowed && _strictNonce,
               ipAllow: _method == _Method.none ? const [] : ranges,
@@ -515,10 +516,6 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       'seb.userAgent' => l10n.sebEventUserAgent,
       'tat.required' => l10n.tatEventRequired,
       'tat.insecure' => l10n.tatEventInsecure,
-      'browser.tab_switch' => l10n.browserEventTabSwitch,
-      'browser.fullscreen_exit' => l10n.browserEventFullscreen,
-      'browser.clipboard' => l10n.browserEventClipboard,
-      'browser.context_menu' => l10n.browserEventContextMenu,
       _ => l10n.sebEventRequired,
     };
     final what = e.enforced ? l10n.sebEventEnforced : l10n.sebEventRecorded;
@@ -641,38 +638,20 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     ]);
   }
 
-  Widget _browserSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
-    return _section(context, l10n.browserTitle, [
-      Text(l10n.browserHelp, style: theme.textTheme.bodySmall),
+  /// The 標準 level is the exam monitor (SDD §22.28): the same switch as the exam editor's, fixed once the exam is played.
+  Widget _monitorSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.sebMonitorTitle, [
+      Text(l10n.sebMonitorHelp, style: theme.textTheme.bodySmall),
       const SizedBox(height: 8),
       USwitchRow(
-        key: const ValueKey('browser-tab'),
+        key: const ValueKey('seb-monitor-fullscreen'),
         padding: EdgeInsets.zero,
-        title: Text(l10n.browserTabSwitch),
-        value: _browser.tabSwitch,
-        onChanged: (v) => setState(() => _browser = _browser.copyWith(tabSwitch: v)),
+        title: Text(l10n.examMonitorFullscreenSetting),
+        subtitle: Text(l10n.examMonitorFullscreenSettingHint),
+        value: _monitor.fullscreen,
+        onChanged: s.monitor.locked ? null : (v) => setState(() => _monitor = _monitor.copyWith(fullscreen: v)),
       ),
-      USwitchRow(
-        key: const ValueKey('browser-fullscreen'),
-        padding: EdgeInsets.zero,
-        title: Text(l10n.browserFullscreen),
-        value: _browser.fullscreen,
-        onChanged: (v) => setState(() => _browser = _browser.copyWith(fullscreen: v)),
-      ),
-      USwitchRow(
-        key: const ValueKey('browser-clipboard'),
-        padding: EdgeInsets.zero,
-        title: Text(l10n.browserClipboard),
-        value: _browser.clipboard,
-        onChanged: (v) => setState(() => _browser = _browser.copyWith(clipboard: v)),
-      ),
-      USwitchRow(
-        key: const ValueKey('browser-context-menu'),
-        padding: EdgeInsets.zero,
-        title: Text(l10n.browserContextMenu),
-        value: _browser.contextMenu,
-        onChanged: (v) => setState(() => _browser = _browser.copyWith(contextMenu: v)),
-      ),
+      if (s.monitor.locked) Text(l10n.sebMonitorLocked, key: const ValueKey('seb-monitor-locked'), style: theme.textTheme.bodySmall),
     ]);
   }
 
@@ -948,7 +927,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                       child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
                     ),
                     _levelSection(context, l10n, theme, s),
-                    if (_level != _Level.off) _browserSection(context, l10n, theme, s),
+                    if (_level != _Level.off) _monitorSection(context, l10n, theme, s),
                     if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
                     if (_method.usesTat) _tatSection(context, l10n, theme, s),
                     if (_method != _Method.none) _extraSection(context, l10n, theme, s),
