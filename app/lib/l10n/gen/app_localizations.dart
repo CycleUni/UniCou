@@ -2228,6 +2228,12 @@ abstract class AppLocalizations {
   /// **'這不是 UniCou 的點名 QR'**
   String get attScanNotCheckIn;
 
+  /// No description provided for @attProjectorClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名已截止'**
+  String get attProjectorClosed;
+
   /// No description provided for @attRadius.
   ///
   /// In zh, this message translates to:

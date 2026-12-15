@@ -437,6 +437,7 @@
   "attScanHint": "將投影上的 QR 對準方框",
   "attScanOtherSheet": "這不是這張點名單的 QR，請掃描投影上現在的 QR",
   "attScanNotCheckIn": "這不是 UniCou 的點名 QR",
+  "attProjectorClosed": "點名已截止",
   "attRadius": "範圍半徑 {n} 公尺",
   "attCreateManual": "建立點名單",
   "attOpenNow": "開始",

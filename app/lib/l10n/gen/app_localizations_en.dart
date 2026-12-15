@@ -1126,6 +1126,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attScanNotCheckIn => 'This is not a UniCou roll-call QR';
 
   @override
+  String get attProjectorClosed => 'Roll call closed';
+
+  @override
   String attRadius(int n) {
     return 'Radius $n m';
   }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/typography.dart';
@@ -19,6 +20,9 @@ import 'attendance_repository.dart';
 /// the next five with the server clock; the page switches to each at its start by itself and fetches again only
 /// when the batch runs low, so network delay never leaves an old code on the wall and the server's Durable Object
 /// is not woken for any rotation. The socket still switches to `projector` view for the shell's own pushes.
+///
+/// When the sheet closes (the teacher stops it early, its deadline passes, or the server says it no longer takes
+/// codes) the page stops and goes back to the console; opened on its own (a reload), it says the roll call ended.
 class AttendanceCodePage extends ConsumerStatefulWidget {
   const AttendanceCodePage({super.key, required this.courseId, required this.attendanceId});
   final String courseId;
@@ -43,6 +47,8 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   int _nextTryAt = 0; // device ms
   String? _shownCode;
   int _shownSecond = -1;
+  bool _seenOpen = false;
+  bool _closed = false;
 
   @override
   void initState() {
@@ -68,9 +74,23 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   int get _deviceNow => DateTime.now().millisecondsSinceEpoch;
   int get _serverNow => _deviceNow + (_batch?.offsetMs ?? 0);
 
+  /// Stops the codes for good and leaves the page (or, with nothing to go back to, shows that it ended).
+  void _close() {
+    if (_closed || !mounted) return;
+    _tick?.cancel();
+    setState(() => _closed = true);
+    unawaited(Navigator.of(context).maybePop());
+  }
+
   void _onTick() {
-    if (!mounted) return;
+    if (!mounted || _closed) return;
     final b = _batch;
+    // The deadline passed (by the server clock the batch brought): closed even before `attendance.closed` arrives.
+    final closesAt = ref.read(liveProvider(widget.courseId)).attendance[widget.attendanceId]?.closesAt ?? 0;
+    if (b != null && closesAt > 0 && _serverNow >= closesAt) {
+      _close();
+      return;
+    }
     if (b != null && _serverNow >= b.refreshAt) _fetch();
     // Rebuild only when what is on screen changes: the code, or the countdown's second.
     final slot = b?.at(_serverNow);
@@ -79,7 +99,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   }
 
   Future<void> _fetch() async {
-    if (_fetching || _deviceNow < _nextTryAt) return;
+    if (_closed || _fetching || _deviceNow < _nextTryAt) return;
     _fetching = true;
     try {
       final b = await ref.read(attendanceRepositoryProvider).code(widget.attendanceId);
@@ -88,7 +108,12 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
         _batch = b;
         _sync = _sync.ok();
       });
-    } on Object {
+    } on Object catch (e) {
+      // The sheet closed (or stopped taking codes): nothing more to show.
+      if (e is AppError && (e.code == 'attendance.errCodeNotEnabled' || e.code == 'attendance.errClosed')) {
+        _close();
+        return;
+      }
       // Keep the batch still on screen (it may have codes left) but say it may be stale; retry shortly.
       _nextTryAt = _deviceNow + _retryAfterMs;
       if (mounted) setState(() => _sync = _sync.fail());
@@ -100,6 +125,32 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // Seen open, then closing or gone (settled): the teacher stopped it.
+    ref.listen(liveProvider(widget.courseId).select((s) => s.attendance[widget.attendanceId]?.phase), (_, phase) {
+      if (phase == 'open') {
+        _seenOpen = true;
+      } else if (_seenOpen) {
+        _close();
+      }
+    });
+    if (ref.read(liveProvider(widget.courseId)).attendance[widget.attendanceId]?.phase == 'open') _seenOpen = true;
+    if (_closed) {
+      return ProjectorMode(
+        child: ProjectorShell(
+          courseId: widget.courseId,
+          title: l10n.attCode,
+          child: Center(
+            child: Builder(
+              builder: (context) => Text(
+                l10n.attProjectorClosed,
+                key: const ValueKey('projector-attendance-closed'),
+                style: AppTypography.serifStyle(40, context.appColors.ink),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final now = _serverNow;
     final slot = _batch?.at(now);
     _shownCode = slot?.code;

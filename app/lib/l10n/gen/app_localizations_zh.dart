@@ -1108,6 +1108,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attScanNotCheckIn => '這不是 UniCou 的點名 QR';
 
   @override
+  String get attProjectorClosed => '點名已截止';
+
+  @override
   String attRadius(int n) {
     return '範圍半徑 $n 公尺';
   }

@@ -360,6 +360,7 @@
   "attScanHint": "Point the camera at the QR on the projector",
   "attScanOtherSheet": "This QR is for another roll call. Scan the one on the projector now.",
   "attScanNotCheckIn": "This is not a UniCou roll-call QR",
+  "attProjectorClosed": "Roll call closed",
   "attRadius": "Radius {n} m",
   "attCreateManual": "Create sheet",
   "attOpenNow": "Start",

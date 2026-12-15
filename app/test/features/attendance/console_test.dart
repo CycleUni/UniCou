@@ -318,6 +318,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('projector page closes by itself when the teacher stops the sheet early', (tester) async {
+    final api = await staffApi({'GET /attendance/a1/code': (o) async => json(codeBatchJson('120034'))});
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    await tester.tap(find.byKey(const ValueKey('show-code')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('projected-code')), findsOneWidget);
+    api.live.last.push('attendance.closed', seq: 2, data: {'attendance_id': 'a1', 'closed_at': 1});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('projected-code')), findsNothing);
+    expect(find.byKey(const ValueKey('live-sheet')), findsOneWidget);
+    expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'console'});
+    // No more code fetches after it closed.
+    final fetches = api.calls('GET', '/attendance/a1/code').length;
+    await tester.pump(const Duration(seconds: 20));
+    expect(api.calls('GET', '/attendance/a1/code'), hasLength(fetches));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('projector page closes when the server says the sheet no longer takes codes', (tester) async {
+    final api = await staffApi({'GET /attendance/a1/code': (o) async => FakeResponse.error(409, 'attendance.errCodeNotEnabled')});
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    await tester.tap(find.byKey(const ValueKey('show-code')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('projected-code')), findsNothing);
+    expect(find.byKey(const ValueKey('live-sheet')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('projector page opened on its own (a reload) says the roll call ended when it closes', (tester) async {
+    final api = await staffApi({'GET /attendance/a1/code': (o) async => json(codeBatchJson('120034'))});
+    await bootApp(tester, api, location: '/courses/c1/attendance/a1/code', size: const Size(1280, 900));
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    await tester.pumpAndSettle();
+    api.live.last.push('attendance.closed', seq: 2, data: {'attendance_id': 'a1', 'closed_at': 1});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('projected-code')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('projector page: a failed code fetch shows the badge instead of staying silent', (tester) async {
     final api = await staffApi({'GET /attendance/a1/code': (o) async => FakeResponse.error(500, 'server.error')});
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
