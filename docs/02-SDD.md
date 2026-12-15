@@ -4005,20 +4005,20 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 
 - **每位學生自己的金鑰**：學生只接受自己最新一次啟動、設定內容沒變的設定檔 CK（`seb_logins.config_key` 與內容指紋 `settings_key`，只存 CK）；老師儲存但內容沒變時不寫資料庫、舊檔仍有效；全班 CK 與全班檔案（`GET …/seb/config`）只給教職員。`browser_exam_key`／`both` 與「直接使用範本」的檔案只能全班共用，強度在 BEK。
 - **閘門細節**：HEAD 等同 GET；任一方式 `required` 時只有 `required` 的方式算數（Take a Test 只記錄不能代替 SEB）；首次通過方式寫 `seb_events.reason = pass.<方式>`、金鑰對但 User-Agent 沒有 SEB 標記寫 `seb.userAgent`，兩者都是固定 id 的 `INSERT OR IGNORE`，每位學生每份考試最多一列，isolate 記得已寫過；`GET …/seb/status` 與受保護請求共用判斷、失敗紀錄與錯誤金鑰額度（`POLICY.SEB_CHECK_FAIL_LIMIT`，30 次／10 分）。先判斷金鑰：正確的一律放行、不碰額度（沒有 DO 呼叫）；只有 `required` 考試、帶了 SEB 金鑰卻不對（`seb.invalid`、`seb.nonce`）才扣；`record` 模式永不 429。
-- **`strict_nonce`（選用，預設關）**：無狀態的短效 nonce，`HMAC(活動 | 學生 | 30 秒時段)`，接受目前與前一個時段（約 60 秒）；不建表、不寫資料庫、沒有取 nonce 的端點。伺服器在受保護請求的回應（含 403）與 status 帶 `X-UniCou-Seb-Nonce`，`SebInterceptor` 記下最新的值放進下一個請求網址的 `seb_nonce`（必須在 SEB 雜湊涵蓋的網址內：請求網址或 JavaScript API 的頁面網址），被 `seb.nonce` 擋下時用拒絕回應帶的新值重送一次。取捨：約 60 秒內同一組標頭可重用。Take a Test 也算數時設定頁關閉這個選項。
-- **`ip_allow`（選用，預設關）**：CIDR（IPv4／IPv6）；依 `CF-Connecting-IP` 判斷，範圍外 `seb.network`，IP 不儲存。
+- **`strict_nonce`（選用，預設關）**：無狀態的短效 nonce，`HMAC(活動 | 學生 | 30 秒時段)`，接受目前與前一個時段（約 60 秒）；不建表、不寫資料庫、沒有取 nonce 的端點。伺服器在受保護請求的回應（含 403）與 status 帶 `X-UniCou-Seb-Nonce`，`SebInterceptor` 記下最新的值放進下一個請求網址的 `seb_nonce`（必須在 SEB 雜湊涵蓋的網址內：請求網址或 JavaScript API 的頁面網址），被 `seb.nonce` 擋下時用拒絕回應帶的新值重送一次。nonce 帶著自己的時段，過期但確實是本人的不寫 `seb_events`、不扣額度（閒置的學生就是這樣），偽造或缺少的照常記錄。取捨：約 60 秒內同一組標頭可重用。預設關：閒置後第一個請求多一次重送（一個付費請求）、Take a Test 帶不了、macOS／iOS 的做法未經實機確認；Take a Test 也算數時設定頁關閉這個選項。
+- **`ip_allow`（選用，預設不限）**：CIDR（IPv4／IPv6）；依 `CF-Connecting-IP` 判斷，範圍外 `seb.network`，IP 不儲存。範圍只有老師知道。
 - **即時頻道副本**：`syncSeb` 讀不到新設定時刪掉舊副本（不送題目直到重讀），API 重試一次後回 503 `seb.liveSync`。
 - **需要真的 SEB 確認**：Windows 標頭是否涵蓋查詢字串；macOS／iOS 的 `replaceState` 後 `updateKeys` 是否照新網址重算；各平台 User-Agent。
 
 **測試**：`api/test/seb/hardening.test.ts`（含寫入次數：正確金鑰不碰額度、通過紀錄只寫一列）、`leaks.test.ts`（即時頻道同步失敗、圖片 nonce）、`examSession.test.ts`、`login.test.ts`、`app/test/core/network/interceptors_test.dart`、`app/test/features/seb/*`。
 
-#### 22.45.2 設定檔加密、App 鎖定與網址白名單（migration 0145）
+#### 22.45.2 設定檔加密、App 鎖定與網址白名單（migration 0143）
 
-SEB 是「提高作弊成本、留下紀錄」，不是保證（`docs/05-seb-api.md` 開頭）；給老師的說明照這個口徑，「SEB 或 Take a Test」寫明強度等同 Take a Test，結束密碼欄位註明設定檔只存未加鹽的 SHA-256。新功能皆為每場考試選用、預設關閉：
+SEB 是「提高作弊成本、留下紀錄」，不是保證（`docs/05-seb-api.md` 開頭）；給老師的說明照這個口徑，「SEB 或 Take a Test」寫明強度等同 Take a Test，結束密碼欄位註明設定檔只存未加鹽的 SHA-256。以下都是每場考試的選項，預設關閉（各項保護的預設、理由與成本見 `docs/05-seb-api.md` §2.10）：
 
 - **監考密碼**（`proctor_password`）：發出的每份 `.seb`（全班與個人）以 `pswd`（RNCryptor v2：AES-256-CBC、PBKDF2-SHA1 10 000 次、HMAC-SHA256 涵蓋標頭與密文）加密；salt 由 `SECRET_KEY` 依考試與設定內容衍生、金鑰每個 isolate 快取，IV 每份隨機，PBKDF2 不必每次下載都算；學生在考場由監考人員輸入。以 `sealSecret` 封存在 `seb_settings.proctor_password_sealed`，不回傳、不記錄，`SECRET_KEY` 輪替時重新封存；封存值打不開時回 409 `seb.proctorPassword`，不改發明文檔。上傳的加密範本以監考密碼重新加密；沒有監考密碼時，設定頁註明範本的加密不保留。規格：`docs/05-seb-api.md` §5.1、§5.2。
 - **App 鎖在考試頁**：網頁版在 SEB 內（JavaScript API 或 User-Agent 的 `SEB/`），路由守衛只允許該考試、登入、同意條款與 `/seb/quit`；考試頁返回鍵改為確認離開 SEB（載入結束網址）。開書考（`options.open_book`，經 `GET …/seb/status` 的 `open_book` 傳給 App）另可開課程公告；考試專用 session 的 `/exam-session` 也一樣（「課程教材」按鈕）。不知道鎖哪份考試時（例如直接使用範本）允許從課程列表選考試。規格：§7.1。
-- **收窄網址白名單**（`options.narrow_url_filter`）：設定檔只放行考試頁、登入、`/seb/quit`、`/api/v1/*`、App 本身的檔案（開書考加課程公告）與 `allowed_hosts`。SEB 在內容過濾關閉時只過濾頁面載入，所以 App 內換頁仍靠上一項。**未在實機 SEB 驗證**，上線前的檢查清單見 §5.3。
+- **收窄網址白名單**（`options.narrow_url_filter`）：設定檔只放行考試頁、登入、考試專用 session 的頁面、`/seb/quit`、`/api/v1/*`、App 本身的檔案（開書考加課程公告）與 `allowed_hosts`。不多讀寫也不多請求，但**未在實機 SEB 驗證**，所以預設關；走過 §5.3 的檢查清單後可改為預設開。SEB 在內容過濾關閉時只過濾頁面載入，所以 App 內換頁仍靠上一項。
 
 **測試**：`api/test/seb/file.test.ts`、`api/test/seb/filter.test.ts`、`api/test/jobs/reseal.test.ts`、`app/test/features/seb/seb_lock_test.dart`、`app/test/features/seb/seb_hardening_settings_test.dart`。
 
@@ -4660,7 +4660,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：`api/test/services/decision.test.ts`（D1 全部邊界與影子計算）、`api/test/routes/decision.test.ts`（流程、驗證與修復、倒數結束、匿名、旗標關閉、300 筆作答出卡 < 1 秒）、授權矩陣；App `test/features/learning/decision_card_test.dart`。**沒有做**：真實部署環境的 300 人壓測與開／關 p95 對照、試點指標（接受率、綁定時間）。
 
-### 22.59 SEB 登入碼加固與考試專用 session（migration 0144）
+### 22.59 SEB 登入碼加固與考試專用 session（migration 0143）
 
 設定檔或 Take a Test 連結裡的一次性登入碼原本是 15 分鐘、換到一般的 14 天 session（略過密碼與第二道驗證），拿到檔案的人等於拿到這個學生的帳號。完整規格見 `docs/05-seb-api.md` §4.1–§4.3、§7。
 
@@ -4668,6 +4668,6 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **考試專用 session**：refresh 家族記下活動（`refresh_tokens.exam_activity_id`），access token 帶活動、課程與結束時間。只放行考試頁需要的呼叫（`services/seb/examScope.ts` 的清單：`/me`、登出、該課程的標頭與即時頻道、該考試的題目／作答／交卷／監控／SEB 狀態、上傳與該課程檔案的圖片網址、開書考時該課程的公告），其餘 403 `auth.errExamSessionScope`。學生作答時間結束（含延時、補考、教師提早結束）加 2 分鐘時 access token 失效，最長 6 小時（`EXAM_SESSION_GRACE`、`EXAM_SESSION_MAX`）；refresh token 只以 6 小時上限為期，所以老師之後延長考試，學生仍能 refresh；refresh 仍是同一場考試的專用 session，結束後 401 `auth.errExamSessionEnded` 並撤銷家族。
 - **短碼**：`both`／`browser_exam_key` 的設定檔不能帶代碼（BEK 由整份設定算出，每人不同的起始頁會讓教師貼的 BEK 對不上），學校 SSO 又被 SEB 的網址過濾擋住，所以這兩種模式的學生原本在 SEB 裡登不進去。學生在已登入的裝置按「取得考試登入碼」（`POST /activities/{aid}/seb/short-code`，8 碼、5 分鐘、一次），在 SEB 的考試頁輸入（`POST /seb/short-login`），換到同樣的考試專用 session。只存 HMAC（`seb_logins.short_hash`，部分索引只含有短碼的列）；短碼以拒絕取樣產生；每份考試 10 分鐘最多 300 次錯誤（`POLICY.SEB_SHORT_LOGIN_FAIL_LIMIT`）。一次性登入碼的 5 分鐘從 SEB 下載設定檔時起算（`seb_logins.fetched_at`）。
 - **App**：考試專用 session 只顯示 `/exam-session`；結束後顯示「考試已結束，請離開 SEB」；在 SEB／Take a Test 內未登入時顯示短碼輸入畫面。
-- **預設不變**：`config_key` 仍是預設；`both` 在設定頁標為「高風險考試」選項。
+- **預設**：`config_key`（BEK 要老師從固定檔案貼上，且隨 SEB 版本與平台不同；BEK 模式的檔案也帶不了登入碼）；`both` 在設定頁標為「高風險考試」選項。
 - **待實機確認**：SEB 的使用者代理是否帶 `SEB/`（Windows、macOS、iOS 各版）、`quitURL` 從頁面導向是否確實關閉 SEB、Take a Test 內的短碼輸入。
 

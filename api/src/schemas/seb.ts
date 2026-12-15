@@ -21,9 +21,13 @@ export const sebSettingsBody = z.object({
   options: sebOptions.default({}),
   take_a_test: tatOptions.default(tatOptions.parse({})),
   browser_checks: browserChecks.default(browserChecks.parse({})),
-  /** A fresh server-issued nonce under the SEB hash on every protected request (docs/05-seb-api.md §2.7). */
+  /**
+   * A fresh server-issued nonce under the SEB hash on every protected request (docs/05-seb-api.md §2.7). Off unless
+   * asked for: after a minute's pause the next request is refused once and resent (one more paid request), Take a Test
+   * cannot carry it, and the JavaScript API path (macOS, iOS) is unconfirmed on a real SEB.
+   */
   strict_nonce: z.boolean(V).default(false),
-  /** Students' protected requests must come from these ranges; empty = anywhere (§2.8). */
+  /** Students' protected requests must come from these ranges (§2.8); empty = anywhere, since only the teacher knows the room's network. */
   ip_allow: z.array(cidr, V).max(50, V).default([]),
   /** Absent keeps the stored one, null removes it. */
   quit_password: z.string(V).min(1, V).max(100, V).nullable().optional(),

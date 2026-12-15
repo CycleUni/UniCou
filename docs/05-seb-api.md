@@ -1,6 +1,6 @@
 # Safe Exam Browser（SEB）支援 — 後端規格
 
-UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定瀏覽器，取代原本自建的 Proctor。本文件是後端行為的規格；實作在 `api/src/services/seb/`、`api/src/routes/seb.ts`，migration 為 `0110_seb.sql`、`0111_seb_logins.sql`、`0143_seb_gate.sql`、`0144_exam_sessions.sql`、`0145_seb_proctor_password.sql`。
+UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定瀏覽器，取代原本自建的 Proctor。本文件是後端行為的規格；實作在 `api/src/services/seb/`、`api/src/routes/seb.ts`，migration 為 `0110_seb.sql`、`0111_seb_logins.sql`、`0143_seb_hardening.sql`。
 
 **定位**：SEB 與 Take a Test 是「提高作弊成本、留下紀錄」，不是保證。金鑰是用戶端自己算的固定值，有能力的學生可以偽造（§2.4）；真正的保證只能靠現場監考、教室網路與監考密碼（§5.2）。給老師的說明文字照這個口徑寫。
 
@@ -19,7 +19,7 @@ UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定�
 | 題目的其他讀取途徑（即時頁、題目圖片、公開作答）同樣要求 SEB（§3） | 完成 |
 | 被擋下的嘗試記錄、老師查看 | 完成 |
 | 每位學生自己的金鑰（§2.5）、HEAD 與 Take a Test 只記錄的修正、首次通過方式與可疑 User-Agent 紀錄、status 的失敗額度（§2.6） | 完成 |
-| 短效 nonce（`strict_nonce`，§2.7，無狀態、不寫資料庫）、教室網路 IP 限制（`ip_allow`，§2.8）：每場考試選用，預設關閉 | 完成，**需用真的 SEB 確認**（§2.9） |
+| 短效 nonce（`strict_nonce`，§2.7，無狀態、不寫資料庫）、教室網路 IP 限制（`ip_allow`，§2.8）：每場考試選用，預設關閉（理由見 §2.10） | 完成，**需用真的 SEB 確認**（§2.9） |
 | Flutter 介面：老師的設定頁（`app/lib/features/seb/seb_settings_page.dart`）、學生的「用 SEB 開啟」畫面（`seb_gate.dart`）、網頁版從 SEB 的 JavaScript API 送出金鑰（`core/network/seb_headers_web.dart`） | 完成 |
 | 輸出密碼加密的 `.seb`（每場考試選用的監考密碼，§5.2） | 完成 |
 | App 在 SEB 內只停在考試頁（開書考可另看課程公告，§7.1） | 完成 |
@@ -79,7 +79,6 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `both` | 全班共用 | 全班 CK **且** BEK |
 
   BEK 隨設定檔內容而變，老師只能從一個固定檔案取得，所以 BEK 模式的檔案沒辦法每人不同；這兩種模式的強度在 BEK（它也是全班共用、可被重現的值）。`use_template_as_is` 且有範本時，起始頁由範本決定、無法帶代碼，檔案與 CK 也是全班共用。`either` 的 BEK 一樣是全班共用，強度等同 BEK。
-- **部署**：上線後，學生在部署前用全班檔案（例如手動下載）開著的 SEB 會被擋，需要重新按「用 SEB 開啟」；請避開考試時段部署。`settings_key`／`fetched_at`（migration 0144）上線前下載的列沒有指紋，同樣要重新啟動，**這次更新也請在考試時段以外部署**。
 
 ### 2.6 閘門的其他規則
 
@@ -96,15 +95,15 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 
 固定的雜湊標頭可以整場考試重放（例如用改標頭的瀏覽器擴充套件）。開啟後，學生每個受保護請求（§3 的活動路由與圖片 download-url）都要在 SEB 雜湊涵蓋的網址裡帶一個**最近的 nonce**：
 
-1. **無狀態**：nonce 是 `n2.` 加上 `HMAC(SECRET_KEY 衍生金鑰, 活動 | 學生 | 30 秒時段)` 的前 18 個位元組（base64url，`services/seb/nonce.ts`）。伺服器接受目前與前一個時段，所以一個 nonce 約 30～60 秒內有效。**不建表、不寫資料庫、沒有取 nonce 的端點。**
+1. **無狀態**：nonce 是 `n1.<時段（36 進位）>.<HMAC>`，HMAC 為 `HMAC(SECRET_KEY 衍生金鑰, 活動 | 學生 | 30 秒時段)` 的前 18 個位元組（base64url，`services/seb/nonce.ts`）。伺服器接受目前與前一個時段，所以一個 nonce 約 30～60 秒內有效。**不建表、不寫資料庫、沒有取 nonce 的端點。**
 2. **怎麼拿到**：學生的受保護請求的回應（包括 403 拒絕）與 `GET …/seb/status` 都帶回應標頭 `X-UniCou-Seb-Nonce: <目前的 nonce>`（CORS 已公開這個標頭）。App 記下每份考試最新的值，下一個請求直接帶上，不必另外呼叫。
 3. nonce 必須放在 **SEB 雜湊涵蓋的網址**裡，查詢參數 `seb_nonce`：
    - SEB 自己的標頭（`X-SafeExamBrowser-*`）：雜湊的是「請求網址（去掉 # 之後）」，所以 App 把 `?seb_nonce=…` 加在 API 請求網址上。
    - JavaScript API（macOS／iOS）：`SafeExamBrowser.security.configKey`／`browserExamKey` 是用「頁面網址」雜湊的，所以 App 在讀金鑰前用 `history.replaceState` 暫時把 `?seb_nonce=…` 加到頁面網址、呼叫 `updateKeys`、讀出金鑰與 `location.href`（放進 `X-UniCou-Seb-Page`），再把網址改回來；同時間只做一個。
 4. 伺服器在金鑰驗證通過後，從**比對成功的那個網址**取出 `seb_nonce` 檢查（`both` 模式兩個網址的 nonce 要相同）。沒有、過期或別人的 → `seb.nonce`（`required` 擋 403，`record` 只記錄）。只出現在網址、卻不在雜湊涵蓋範圍的 nonce 不算。
-5. 學生閒置超過約 60 秒後，手上的 nonce 已過期：第一個請求被 `seb.nonce` 擋下，但拒絕的回應帶著新的 nonce，App 用它自動重送一次。
+5. 學生閒置超過約 60 秒後，手上的 nonce 已過期：第一個請求被 `seb.nonce` 擋下，但拒絕的回應帶著新的 nonce，App 用它自動重送一次。過期但確實是這位學生這份考試的 nonce（時段在 nonce 裡，HMAC 對得上）**不寫 `seb_events`、不扣失敗額度**：閒置的學生看起來就是這樣，記下來只是雜訊。沒有、偽造或別人的 nonce 照常記錄並扣額度（§2.6）。
 
-**成本**：每個請求多一次 HMAC（同一 isolate 內金鑰已衍生），沒有資料庫讀寫、沒有額外請求；只有閒置後的第一個請求多一次重送。
+**成本**：每個請求多一次 HMAC（同一 isolate 內金鑰已衍生），沒有資料庫或 Durable Object 讀寫；閒置約 60 秒後的第一個請求多一次重送（一個付費請求）。
 
 **取捨**：nonce 不是一次性的。約 60 秒內，同一個 nonce（以及抄下來的整組標頭）可以重用；超過就失效。nonce 綁學生與考試，別人的不能用。Take a Test 沒有雜湊可以綁，通過 Take a Test 的請求不要求 nonce（設定頁在 Take a Test 算數時把這個選項關掉並說明）。nonce 擋的是固定與長時間重送的標頭；知道自己 Config Key 的學生仍可以替每個新網址自己算雜湊，伺服器擋不了。
 
@@ -127,6 +126,21 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 - **已經送出的內容收不回來**：考試開放後才打開 SEB 要求時，學生裝置上已經收到的題目還在。請在開放考試前設定好。
 - **考試結束後的圖片**：圖片檢查只在考試進行中（含補考開放中）。結束後，知道檔案 id 的課程學生可以下載；題目頁（`GET /activities/{aid}`）仍然要求 SEB。
 - **標題**：活動標題在清單、首頁與即時頁一律看得到。建立時沒有填標題的活動，標題是第一題題目的前 50 個字，所以考試請自己命名。
+
+### 2.10 各項保護的預設與成本
+
+預設開或關只看三件事：會不會多寫資料庫或 Durable Object、會不會多付費請求、會不會讓某個支援的平台用不了。
+
+| 保護 | 預設 | 理由與成本 |
+| --- | --- | --- |
+| 每位學生自己的金鑰（§2.5）、考試專用 session（§4.2）、失敗額度（§2.6）、首次通過與可疑 User-Agent 紀錄（§2.6） | 一律開，不是選項 | 每位學生每份考試最多兩筆固定 id 的紀錄；正確的請求不碰額度 |
+| `verify`（§2.5） | `config_key` | BEK 要老師從固定檔案貼上，且隨 SEB 版本與平台不同；`both`／`browser_exam_key` 的檔案不能帶登入代碼，學生要改輸入短碼 |
+| `strict_nonce`（§2.7） | 關 | 閒置約 60 秒後的第一個請求要多一次重送（每位學生每次閒置一個付費請求）；Take a Test 帶不了；macOS／iOS 的 JavaScript API 做法還沒在實機確認（§2.9） |
+| `ip_allow`（§2.8） | 空（不限） | 只有老師知道考場的網路範圍；比對不讀寫資料庫 |
+| `proctor_password`（§5.2） | 無 | 要老師訂、由監考人員在現場輸入；有密碼時每個 isolate 多兩次 PBKDF2，不多寫 |
+| `narrow_url_filter`（§5.3） | 關 | 不多讀寫、不多請求，但還沒在實機 SEB 走過 §5.3 的檢查清單；走過、都沒被擋之後可改成預設開 |
+| `open_book`（§7.1） | 關 | 這是放寬（多開放課程公告），不是保護 |
+| 瀏覽器行為紀錄（`browser_checks`，§9） | API 預設關；設定頁選了安全等級就開 | 每個事件一個請求加一筆寫入（同一原因 10 秒一筆），所以只在老師選了等級時開 |
 
 ## 3. 保護範圍
 
@@ -189,7 +203,7 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 
 用一次性代碼或短碼換到的 session 不是一般登入（原本是 14 天、略過密碼與第二道驗證的一般 session）：
 
-- **範圍**：refresh token 家族記下活動（`refresh_tokens.exam_activity_id`，migration `0144_exam_sessions.sql`），access token 帶 `exam: { a: 活動, c: 課程, u: 結束時間 }`。驗證時（`middleware/auth.ts`）只放行下列呼叫，其餘一律 403 `auth.errExamSessionScope`：`GET /me`、`POST /me/terms`、`POST /auth/logout`、`GET /courses/{該課程}`、`GET /courses/{該課程}/live`、`POST /courses/{該課程}/live/ticket`、`GET /activities/{該考試}`、`GET …/my-response`、`POST …/responses`、`POST …/submission`、`POST …/monitor-events`、`GET …/seb/status`、`POST …/seb/browser-events`、`GET /courses/{該課程}/announcements` 與開書考的 `GET /announcements/{id}`（只限該課程的公告；開書考的教材，閉書考由 App 鎖定擋住）、`POST /uploads`、`POST /uploads/{fid}/download-url`（只限該課程的檔案；清單在 `services/seb/examScope.ts`，課程比對在各路由用它們本來就讀的資料做，不多查）。`HEAD` 視同 `GET`。不能再產生 SEB 啟動連結或短碼、不能重新驗證、不能登出所有裝置、不能看其他課程或活動。`GET /me` 與登入回應的 `user` 多一個 `exam_session: { activity_id, course_id, ends_at }`。
+- **範圍**：refresh token 家族記下活動（`refresh_tokens.exam_activity_id`，migration `0143_seb_hardening.sql`），access token 帶 `exam: { a: 活動, c: 課程, u: 結束時間 }`。驗證時（`middleware/auth.ts`）只放行下列呼叫，其餘一律 403 `auth.errExamSessionScope`：`GET /me`、`POST /me/terms`、`POST /auth/logout`、`GET /courses/{該課程}`、`GET /courses/{該課程}/live`、`POST /courses/{該課程}/live/ticket`、`GET /activities/{該考試}`、`GET …/my-response`、`POST …/responses`、`POST …/submission`、`POST …/monitor-events`、`GET …/seb/status`、`POST …/seb/browser-events`、`GET /courses/{該課程}/announcements` 與開書考的 `GET /announcements/{id}`（只限該課程的公告；開書考的教材，閉書考由 App 鎖定擋住）、`POST /uploads`、`POST /uploads/{fid}/download-url`（只限該課程的檔案；清單在 `services/seb/examScope.ts`，課程比對在各路由用它們本來就讀的資料做，不多查）。`HEAD` 視同 `GET`。不能再產生 SEB 啟動連結或短碼、不能重新驗證、不能登出所有裝置、不能看其他課程或活動。`GET /me` 與登入回應的 `user` 多一個 `exam_session: { activity_id, course_id, ends_at }`。
 - **期限**：學生在這份考試的作答時間結束（含個別延時與補考，用 `windowStateOf` 判斷；教師提早結束則以結束時間為準）再加 `POLICY.EXAM_SESSION_GRACE`（2 分鐘）交卷緩衝；考試尚未開始或沒有倒數時只受上限限制；上限是代碼換取後 `POLICY.EXAM_SESSION_MAX`（6 小時）。access token 的到期時間不超過考試結束時間；refresh token 只以上限（第一次換取後 6 小時）為期，所以老師在學生最後一次 refresh 之後才延長考試，學生仍能 refresh、拿到依新結束時間計算的 access token。
 - **refresh**：`POST /auth/refresh` 換到的仍是同一場考試的專用 session（複製 `exam_activity_id`，重新判斷結束時間）。考試已結束時撤銷整個家族並回 401 `auth.errExamSessionEnded`；refresh token 本身過期時也回這個代碼（refresh token 帶 `ex: 1`）。沒有任何途徑能把它換成一般 session。
 - **仍視為很久以前登入**：`auth_time = 1`。
@@ -202,7 +216,7 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 2. 學生在 SEB 的考試頁輸入短碼，App 呼叫 `POST /seb/short-login { activity_id, code }`（大小寫、空白與連字號不計），換到考試專用 session（§4.2）。
 3. 短碼與一次性代碼共用規則：5 分鐘、只能用一次、新碼作廢舊碼、只給該考試的學生（不含豁免學生）、考試要開著 SEB 或 Take a Test。換取端點與一般登入共用每 IP 的速率限制，另外每份考試 10 分鐘內最多 300 次錯誤短碼（`POLICY.SEB_SHORT_LOGIN_FAIL_LIMIT`，全考場共用，擋分散在多個 IP 的猜測；只有錯誤時寫額度，每次換取先讀一次）。短碼以拒絕取樣從亂數產生，每個字元機率相同。
 
-`config_key` 仍是預設模式；`both` 在設定頁標示為「高風險考試」選項（學生需要另一台已登入的裝置或事先取得短碼）。
+`config_key` 是預設模式（§2.10）；`both` 在設定頁標示為「高風險考試」選項（學生需要另一台已登入的裝置或事先取得短碼）。
 
 ## 5. 設定檔選項
 
@@ -222,9 +236,9 @@ SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」或「�
 
 `proctor_password`：設定後，這場考試發出的每份 `.seb`（全班共用的 `GET …/seb/config`、學生個人的 `GET /seb/config/{token}`，包括用了範本或 `use_template_as_is` 的）都改用 `pswd` 格式加密，學生的 SEB 開檔時要求輸入，由監考人員在現場輸入。只有現場有人把關時才有意義：密碼外流就等於沒加密。
 
-- **格式**（SEB 官方檔案格式頁與 SEB for Windows `PasswordEncryption.cs`）：`gzip( "pswd" + RNCryptor 資料 )`，RNCryptor 資料為版本 `0x02`、選項 `0x01`（密碼）、8 位元組加密 salt、8 位元組 HMAC salt、16 位元組 IV、AES-256-CBC（PKCS#7）密文、32 位元組 HMAC-SHA256；兩把金鑰皆為 PBKDF2-HMAC-SHA1、10 000 次、32 位元組；HMAC 涵蓋前面所有位元組；明文是 `gzip(plist)`。讀取時也接受只對密文算 HMAC 的版本 1。實作：`services/seb/file.ts` 的 `encryptPassword`、`writeSebFile(settings, password)`。
+- **格式**（SEB 官方檔案格式頁與 SEB for Windows `PasswordEncryption.cs`）：`gzip( "pswd" + RNCryptor 資料 )`，RNCryptor 資料為版本 `0x02`、選項 `0x01`（密碼）、8 位元組加密 salt、8 位元組 HMAC salt、16 位元組 IV、AES-256-CBC（PKCS#7）密文、32 位元組 HMAC-SHA256；兩把金鑰皆為 PBKDF2-HMAC-SHA1、10 000 次、32 位元組；HMAC 涵蓋前面所有位元組；明文是 `gzip(plist)`。讀取（老師上傳的範本）時同樣要求 HMAC 涵蓋標頭（版本 2、3，現行 SEB 寫出的格式）；SEB 官方頁面描述、只對密文算 HMAC 的版本 1 現行 SEB 不寫也打不開，所以不接受。實作：`services/seb/file.ts` 的 `encryptPassword`、`writeSebFile(settings, password)`。
 - **只收可列印 ASCII、4～100 字元**：RNCryptor 版本 2 以字元數而非位元組數處理密碼，非 ASCII 在 macOS 版可能打不開。
-- **儲存**：`seb_settings.proctor_password_sealed`（migration 0145），以 `sealSecret`（AES-256-GCM，金鑰由 `SECRET_KEY` 衍生，info `seb-proctor-password-v1`）封存；不記錄、不回傳，設定回應只有 `has_proctor_password`。`SECRET_KEY` 輪替時由每日清理工作重新封存（`schools/reseal.ts`）。封存值打不開（輪替時沒有保留舊金鑰）時，下載回 409 `seb.proctorPassword`，**不會**改發未加密的檔案。
+- **儲存**：`seb_settings.proctor_password_sealed`（migration 0143），以 `sealSecret`（AES-256-GCM，金鑰由 `SECRET_KEY` 衍生，info `seb-proctor-password-v1`）封存；不記錄、不回傳，設定回應只有 `has_proctor_password`。`SECRET_KEY` 輪替時由每日清理工作重新封存（`schools/reseal.ts`）。封存值打不開（輪替時沒有保留舊金鑰）時，下載回 409 `seb.proctorPassword`，**不會**改發未加密的檔案。
 - **固定 salt、快取金鑰**：PBKDF2 一萬次很花 CPU，所以兩個 salt 由 `SECRET_KEY` 衍生（`HMAC(活動 | 設定內容指紋)`，info `seb-proctor-salt-v1`），同一份考試、同一份設定與密碼得到相同的金鑰，每個 isolate 只算一次；每份檔案的 IV 仍是隨機的。設定內容改了 salt 就跟著變；換密碼則金鑰不同（快取以密碼的封存值區分）。
 - **Config Key 不變**：CK 由設定內容計算，與檔案是否加密無關。
 
@@ -232,7 +246,7 @@ SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」或「�
 
 預設寫入 `${origin}/*`（整個網站）。`narrow_url_filter` 打開時改為只放行（SEB 非正規表示式規則：路徑整段比對、`*` 可配任何字元、沒寫查詢字串＝任何查詢字串；只寫網域或 `/` 會放行全部路徑，所以不寫）：
 
-- 考試頁 `${origin}/courses/{cid}/exam/{aid}`、`/login`、`/consent`、結束網址 `/seb/quit`；
+- 考試頁 `${origin}/courses/{cid}/exam/{aid}`、`/login`、`/consent`、考試專用 session 的頁面 `/exam-session`、`/exam-ended`、`/exam-code`（§4.2、§4.3；SEB 重新整理時會載入它們）、結束網址 `/seb/quit`；
 - `/api/v1/*`（登入、學校 SSO 回呼、考試的 API、檔案下載）；
 - App 本身的檔案：`/main.dart*`、`/flutter*`、`/assets/*`、`/canvaskit/*`、`/icons/*`、`/manifest.json`、`/favicon.png`、`/version.json`、`/splash.js`；
 - `open_book` 時加上 `/courses/{cid}/announcements` 與其下所有頁面；
