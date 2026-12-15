@@ -26,7 +26,7 @@ import {
 } from './gate';
 import { embedsLogin, launchKeys } from './login';
 import { inAllowlist } from './network';
-import { currentNonce, H_NONCE, nonceValid } from './nonce';
+import { checkNonce, currentNonce, H_NONCE } from './nonce';
 import { configKeyFor, loadSettings, type SebSettings } from './settings';
 
 /** Either way in (SEB or Take a Test) set to `required` keeps students out; `record` and `off` never do. */
@@ -36,7 +36,8 @@ const isOn = (s: SebSettings) => s.mode !== 'off' || s.tat.mode !== 'off';
 /** Why a student's request did not get in: a key reason, outside the classroom network, or no fresh nonce. */
 export type GateReason = Reason | 'seb.network' | 'seb.nonce';
 
-type Verdict = { pass: true; how: Pass | null } | { pass: false; reason: GateReason; enforced: boolean };
+/** `quiet`: an expired nonce of the student's own (they were idle), refused but neither recorded nor counted. */
+type Verdict = { pass: true; how: Pass | null } | { pass: false; reason: GateReason; enforced: boolean; quiet?: true };
 
 /** Failures that mean wrong keys were tried: they use up the student's budget (POLICY.SEB_CHECK_FAIL_LIMIT). */
 const TRIED: ReadonlySet<GateReason> = new Set(['seb.invalid', 'seb.nonce']);
@@ -77,23 +78,24 @@ async function judge(env: Env, s: SebSettings, userId: string, courseId: string,
   if (s.ipAllow.length > 0 && !inAllowlist(req.header('CF-Connecting-IP'), s.ipAllow))
     return { pass: false, reason: 'seb.network', enforced };
   const access = await evaluateAccess(s, req, studentKeys(env, s, userId, courseId, new URL(req.url).origin));
-  let v: Verdict;
-  if (!access.satisfied) v = { pass: false, reason: access.reason ?? 'seb.required', enforced };
-  else if (
-    nonce &&
-    s.strictNonce &&
-    access.pass !== null &&
-    access.pass.method !== 'take_a_test' &&
-    (access.pass.nonce === null || !(await nonceValid(env, access.pass.nonce, s.activityId, userId)))
-  )
-    v = { pass: false, reason: 'seb.nonce', enforced };
-  else v = { pass: true, how: access.pass };
-  if (!v.pass && v.enforced && TRIED.has(v.reason) && suppliesSebKeys(req)) await spendBudget(env, s, userId);
+  if (!access.satisfied) return failed(env, s, userId, req, { pass: false, reason: access.reason ?? 'seb.required', enforced });
+  if (nonce && s.strictNonce && access.pass !== null && access.pass.method !== 'take_a_test') {
+    const n = access.pass.nonce === null ? 'bad' : await checkNonce(env, access.pass.nonce, s.activityId, userId);
+    if (n === 'stale') return { pass: false, reason: 'seb.nonce', enforced, quiet: true };
+    if (n === 'bad') return failed(env, s, userId, req, { pass: false, reason: 'seb.nonce', enforced });
+  }
+  return { pass: true, how: access.pass };
+}
+
+async function failed(env: Env, s: SebSettings, userId: string, req: SebRequest, v: Verdict & { pass: false }): Promise<Verdict> {
+  if (v.enforced && TRIED.has(v.reason) && suppliesSebKeys(req)) await spendBudget(env, s, userId);
   return v;
 }
 
-const note = (env: Env, activityId: string, userId: string, v: Verdict & { pass: false }, req: SebRequest) =>
-  recordBlock(env, { activityId, userId, reason: v.reason, enforced: v.enforced, userAgent: req.header('User-Agent') });
+const note = async (env: Env, activityId: string, userId: string, v: Verdict & { pass: false }, req: SebRequest) => {
+  if (v.quiet !== true)
+    await recordBlock(env, { activityId, userId, reason: v.reason, enforced: v.enforced, userAgent: req.header('User-Agent') });
+};
 
 /** A student got in: the first way in is recorded, and a good key from a browser that does not say SEB is noted. */
 async function passed(env: Env, activityId: string, userId: string, how: Pass | null, req: SebRequest): Promise<void> {

@@ -70,6 +70,23 @@ const events = async (x: Ctx) =>
   ).results;
 const get = (x: Ctx, headers: Record<string, string>, path = '') => call('GET', `/activities/${x.aid}${path}`, { headers });
 
+/** An env in which the SEB budget's RateLimiter DO calls are counted. */
+function countingEnv() {
+  const pass = { limit: () => Promise.resolve({ success: true }) };
+  const bindings = Object.fromEntries(BINDINGS.map((b) => [b, pass]));
+  const real = testEnv().UNICOU_RATE_LIMITER;
+  const names: string[] = [];
+  const limiter = {
+    idFromName: (n: string) => {
+      names.push(n);
+      return real.idFromName(n);
+    },
+    get: (id: DurableObjectId) => real.get(id),
+  } as unknown as typeof real;
+  const env = testEnv({ ...bindings, RATE_LIMIT_IN_TEST: '1', UNICOU_RATE_LIMITER: limiter });
+  return { env, sebCalls: () => names.filter((n) => n.startsWith('seb-check:')).length };
+}
+
 describe('per-student keys (item 3)', () => {
   it('a student passes only with the key of the file from their own latest launch, not the class-wide one', async () => {
     const x = await setup();
@@ -206,23 +223,6 @@ describe('gate details (item 5)', () => {
     expect((await call('GET', `/activities/${x.aid}/seb/status`, { headers: x.student, env })).status).toBe(200);
   });
 
-  /** An env in which the SEB budget's RateLimiter DO calls are counted. */
-  function countingEnv() {
-    const pass = { limit: () => Promise.resolve({ success: true }) };
-    const bindings = Object.fromEntries(BINDINGS.map((b) => [b, pass]));
-    const real = testEnv().UNICOU_RATE_LIMITER;
-    const names: string[] = [];
-    const limiter = {
-      idFromName: (n: string) => {
-        names.push(n);
-        return real.idFromName(n);
-      },
-      get: (id: DurableObjectId) => real.get(id),
-    } as unknown as typeof real;
-    const env = testEnv({ ...bindings, RATE_LIMIT_IN_TEST: '1', UNICOU_RATE_LIMITER: limiter });
-    return { env, sebCalls: () => names.filter((n) => n.startsWith('seb-check:')).length };
-  }
-
   it('a good key never touches the budget', async () => {
     const x = await setup();
     const { key } = await launchKey(x);
@@ -300,6 +300,33 @@ describe('short-lived nonce (item 8, strict_nonce)', () => {
     const late = await withNonce(x, n, key);
     expect(late.status).toBe(403);
     expect(await reasonOf(late)).toBe('seb.nonce');
+  });
+
+  it('an expired token of this student is refused quietly: the fresh one comes back, nothing is written', async () => {
+    const x = await setup({ mode: 'required', strict_nonce: true });
+    const { key } = await launchKey(x);
+    const n = await nonce(x);
+    const { env, sebCalls } = countingEnv();
+    advance(61_000);
+    const late = await call('GET', `/activities/${x.aid}?seb_nonce=${n}`, {
+      headers: { ...x.student, ...(await ckHeader(`${x.url}?seb_nonce=${n}`, key)) },
+      env,
+    });
+    expect(late.status).toBe(403);
+    expect(await reasonOf(late)).toBe('seb.nonce');
+    expect(late.headers.get(H)).toBeTruthy();
+    // An idle student looks exactly like this, so it is neither recorded nor counted against the budget.
+    expect((await events(x)).filter((e) => e.reason === 'seb.nonce')).toEqual([]);
+    expect(sebCalls()).toBe(0);
+    // A forged token (or none) still is.
+    const forged = 'n1.zz.AAAAAAAAAAAAAAAAAAAAAAAA';
+    const bad = await call('GET', `/activities/${x.aid}?seb_nonce=${forged}`, {
+      headers: { ...x.student, ...(await ckHeader(`${x.url}?seb_nonce=${forged}`, key)) },
+      env,
+    });
+    expect(await reasonOf(bad)).toBe('seb.nonce');
+    expect((await events(x)).filter((e) => e.reason === 'seb.nonce')).toHaveLength(1);
+    expect(sebCalls()).toBe(1);
   });
 
   it('a token in the URL but not under the hash does not count', async () => {

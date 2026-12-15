@@ -15,6 +15,7 @@
  */
 import type { Env } from '../../env';
 import { derivedHmacKey, hmacSign, requireSecret, timingSafeEqual, toBase64Url } from '../../lib/crypto';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 
 /** The query parameter the token travels in. */
@@ -25,9 +26,10 @@ export const NONCE_BUCKET_MS = 30_000;
 const INFO = 'seb-nonce-v1';
 const enc = new TextEncoder();
 
+/** `n1.<bucket, base 36>.<MAC>`: the bucket is readable, so an expired token can be told apart from a forged one. */
 async function tokenAt(env: Env, activityId: string, userId: string, bucket: number): Promise<string> {
   const mac = await hmacSign(await derivedHmacKey(requireSecret(env.SECRET_KEY), INFO), `${activityId}|${userId}|${bucket}`);
-  return `n1.${toBase64Url(mac.slice(0, 18))}`;
+  return `n1.${bucket.toString(36)}.${toBase64Url(mac.slice(0, 18))}`;
 }
 
 const bucketOf = (t: number) => Math.floor(t / NONCE_BUCKET_MS);
@@ -45,13 +47,22 @@ export function nonceIn(url: string): string | null {
   }
 }
 
-/** True for this student's token of this exam from the current or the previous 30-second bucket. */
-export async function nonceValid(env: Env, nonce: string, activityId: string, userId: string): Promise<boolean> {
+/** Expired tokens older than this are not worth telling apart: no exam-only session lives longer. */
+const STALE_BUCKETS = Math.ceil(POLICY.EXAM_SESSION_MAX / NONCE_BUCKET_MS);
+
+/**
+ * `ok`: this student's token of this exam from the current or the previous 30-second bucket. `stale`: theirs, but older
+ * (a student who was idle for a minute): refused without a record or a budget charge, since it shows nothing. `bad`:
+ * anything else (missing, forged, another student's or exam's).
+ */
+export async function checkNonce(env: Env, nonce: string, activityId: string, userId: string): Promise<'ok' | 'stale' | 'bad'> {
+  const m = /^n1\.([0-9a-z]{1,10})\.[A-Za-z0-9_-]+$/.exec(nonce);
+  if (m === null) return 'bad';
+  const bucket = parseInt(m[1] as string, 36);
   const b = bucketOf(now());
+  if (bucket > b || bucket < b - STALE_BUCKETS) return 'bad';
   const given = enc.encode(nonce);
-  for (const bucket of [b, b - 1]) {
-    const want = enc.encode(await tokenAt(env, activityId, userId, bucket));
-    if (given.length === want.length && timingSafeEqual(given, want)) return true;
-  }
-  return false;
+  const want = enc.encode(await tokenAt(env, activityId, userId, bucket));
+  if (given.length !== want.length || !timingSafeEqual(given, want)) return 'bad';
+  return bucket >= b - 1 ? 'ok' : 'stale';
 }
