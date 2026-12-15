@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
-import { encryptPassword, readSebFile, writeSebFile } from '../../src/services/seb/file';
+import { decryptPassword, encryptPassword, readSebFile, writeSebFile } from '../../src/services/seb/file';
 import { configKeyOf } from '../../src/services/seb/keys';
 import { parsePlist } from '../../src/services/seb/plist';
 
@@ -56,6 +56,22 @@ describe('password-encrypted .seb (RNCryptor data format v2/v3, as SEB writes it
     expect((await readSebFile(file, 'proctor-pw')).settings).toEqual(SAMPLE);
     await expect(readSebFile(file, 'wrong')).rejects.toMatchObject({ extra: { reason: 'seb.password' } });
     await expect(readSebFile(file)).rejects.toMatchObject({ extra: { reason: 'seb.password' } });
+  });
+
+  it('refuses a blob whose HMAC covers the ciphertext only (RNCryptor v1, which no SEB writes or opens)', async () => {
+    const blob = await encryptPassword(enc.encode('hello SEB'), 'proctor-pw');
+    const hmacKey = await crypto.subtle.importKey(
+      'raw',
+      await derive('proctor-pw', blob.slice(10, 18)),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const v1 = blob.slice();
+    v1[0] = 0x01;
+    v1.set(new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, blob.slice(34, blob.length - 32))), blob.length - 32);
+    await expect(decryptPassword(v1, 'proctor-pw')).rejects.toMatchObject({ extra: { reason: 'seb.password' } });
+    expect(new TextDecoder().decode(await decryptPassword(blob, 'proctor-pw'))).toBe('hello SEB');
   });
 
   it('without a password the file stays plnd', async () => {

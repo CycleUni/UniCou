@@ -66,12 +66,9 @@ export async function decryptPassword(blob: Uint8Array, password: string): Promi
   const cipher = blob.slice(HEADER, blob.length - TAG);
   const tag = blob.slice(blob.length - TAG);
   const hmacKey = await key(password, hmacSalt, hmacAlg, 'verify');
-  // Version 2 and 3 (what SEB writes) cover the header too; version 1, which the SEB page still describes, only the
-  // ciphertext. Accept either.
-  const ok =
-    (await crypto.subtle.verify('HMAC', hmacKey, tag, blob.slice(0, blob.length - TAG))) ||
-    (await crypto.subtle.verify('HMAC', hmacKey, tag, cipher));
-  if (!ok) throw bad('seb.password');
+  // The HMAC covers everything before it, as in versions 2 and 3 (what SEB writes, and all SEB opens). Version 1,
+  // which the SEB page still describes, covered the ciphertext only; SEB for Windows refuses it too.
+  if (!(await crypto.subtle.verify('HMAC', hmacKey, tag, blob.slice(0, blob.length - TAG)))) throw bad('seb.password');
   const aesKey = await key(password, encSalt, 'AES-CBC', 'decrypt');
   try {
     return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aesKey, cipher));
