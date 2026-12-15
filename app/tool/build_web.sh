@@ -29,6 +29,16 @@ BASE="/"
 dart run tool/defines.dart --web $([[ "$ENV" == production ]] && echo --production)
 flutter build web --release --wasm --no-web-resources-cdn --base-href "$BASE" --dart-define-from-file=build/dart-defines.json
 
+# Never fetched by browsers (~17 MB of the deploy): the engine's debug symbols (*.js.symbols, every renderer); the
+# experimental renderers wimp and webparagraph (loaded only with the enableWimp / preferWebParagraph loader options,
+# which the default flutter_bootstrap.js does not set); flutter.js and its source map (index.html loads
+# flutter_bootstrap.js, which inlines the loader) with the sourceMappingURL comment the bootstrap copied (DevTools
+# would request the map and get the SPA fallback); and the tool's .last_build_id.
+find build/web/canvaskit \( -name '*.js.symbols' -o -name 'wimp.*' \) -delete
+rm -rf build/web/canvaskit/webparagraph build/web/flutter.js build/web/flutter.js.map build/web/.last_build_id
+sed -i.bak '/^\/\/# sourceMappingURL=flutter\.js\.map$/d' build/web/flutter_bootstrap.js
+rm -f build/web/flutter_bootstrap.js.bak
+
 rm -rf build/site
 if [[ "$MODE" == root ]]; then
   mkdir -p build/site
@@ -43,4 +53,4 @@ else
 fi
 
 dart run tool/gen_headers.dart --out build/site/_headers --defines build/dart-defines.json
-echo "built $MODE mode (base $BASE) for $ENV into build/site"
+echo "built $MODE mode (base $BASE) for $ENV into build/site ($(du -sh build/site | cut -f1))"
