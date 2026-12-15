@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -27,15 +28,27 @@ void main() {
         return json(courseDetail(), 201);
       },
     });
-    final c = await bootApp(tester, api, location: '/courses');
+    // 2026-12-15 in Taipei: this term is 115-1, the next 115-2 (SDD §22.62).
+    final c = await bootApp(
+      tester,
+      api,
+      location: '/courses',
+      extra: [clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 15, 4))],
+    );
     expect(find.text('尚無課程，請建立第一門課程'), findsOneWidget);
     await tester.tap(find.text('建立第一門課'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('course-title')), '微積分');
-    await tester.enterText(find.byKey(const ValueKey('course-semester')), '114-1');
+    expect(find.text('115-1（本學期）'), findsOneWidget);
+    expect(find.text('下學期的課程要到該學期開始才會出現在課表上'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('course-semester')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('115-2（下學期）').last);
+    await tester.pumpAndSettle();
+    expect(find.text('下學期的課程要到該學期開始才會出現在課表上'), findsOneWidget);
     await tester.tap(find.text('儲存'));
     await pumpFrames(tester);
-    expect(sent, {'title': '微積分', 'semester': '114-1'});
+    expect(sent, {'title': '微積分', 'semester': '115-2'});
     expect(currentPath(c), '/courses/c1/setup');
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('course-setup')), findsOneWidget);

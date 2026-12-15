@@ -17,6 +17,7 @@ import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, re
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import type { CourseRole } from './membership';
 import { jsonCol, jsonRows } from '../../lib/sql';
+import { selectableTerms, termStartsAt } from './terms';
 
 export const courseNs = (cid: string) => `course:${cid}`;
 export const userCoursesNs = (uid: string) => `user-courses:${uid}`;
@@ -71,6 +72,8 @@ export function toCourseJson(row: CourseViewRow, role: CourseRole, { periods, me
     id: row.id,
     title: row.title,
     semester: row.semester,
+    /** SDD §22.62: when the course's term begins; until then it is on no timetable. Null: the semester names no term. */
+    starts_at: termStartsAt(row.semester),
     description: row.description,
     role,
     visible_to_students: row.visible_to_students === 1,
@@ -177,6 +180,8 @@ export interface MyCourse {
   id: string;
   title: string;
   semester: string | null;
+  /** SDD §22.62: when the course's term begins (null: no term); timetables leave it out until then (terms.onTimetable). */
+  starts_at: number | null;
   created_at: number;
   role: CourseRole;
   visible_to_students: boolean;
@@ -239,9 +244,42 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
     // T-CRS-06: staff see hidden courses marked as such.
     return rows.map(({ periods_json, school_periods_json, ...r }) => ({
       ...r,
+      starts_at: termStartsAt(r.semester),
       ...timetableOf(periods_json, school_periods_json, byCourse.get(r.id) ?? []),
     }));
   });
+}
+
+// ── terms and the per-term course quota (SDD §22.62) ────
+/** A teacher puts a course in the current term or the next one: 400 fields.semester = semesterNotSelectable. */
+export function checkSelectableTerm(semester: string, at: number): void {
+  const { current, next } = selectableTerms(at);
+  if (semester !== current && semester !== next)
+    throw new AppError('common.errValidation', {
+      extra: { fields: { semester: 'courses.validation.semesterNotSelectable' }, current, next },
+    });
+}
+
+/**
+ * 409 courses.errTermCourseLimit once [ownerId] has created COURSES_PER_TERM_MAX courses in [semester] (deleted ones
+ * included; school-managed ones not). One indexed read; racing creates may pass it together, which only overshoots by
+ * the few requests in flight.
+ */
+export async function checkTermQuota(env: Env, ownerId: string, semester: string): Promise<void> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(courses)
+    .where(and(eq(courses.ownerId, ownerId), eq(courses.semester, semester), isNull(courses.schoolId)));
+  if ((row?.n ?? 0) >= POLICY.COURSES_PER_TERM_MAX)
+    throw new AppError('courses.errTermCourseLimit', { extra: { max: POLICY.COURSES_PER_TERM_MAX } });
+}
+
+/** A teacher's new course (create, copy, sample): its term, the current one unless another is picked, checked. */
+export async function newCourseTerm(env: Env, ownerId: string, semester: string | undefined, at: number): Promise<string> {
+  const term = semester ?? selectableTerms(at).current;
+  checkSelectableTerm(term, at);
+  await checkTermQuota(env, ownerId, term);
+  return term;
 }
 
 // ── create (T-CRS-01) ───────────────────────────────────
@@ -256,6 +294,8 @@ export async function createCourse(
   const db = createDb(env.UNICOU_DB);
   const id = uuidv7();
   const t = now();
+  // School-managed courses keep the school's term string and are not counted against the teacher.
+  const semester = managed === undefined ? await newCourseTerm(env, ownerId, input.semester, t) : (input.semester ?? null);
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
@@ -264,7 +304,7 @@ export async function createCourse(
           id,
           ownerId,
           title: input.title,
-          semester: input.semester ?? null,
+          semester,
           description: input.description ?? null,
           joinCode: code,
           schoolId: managed?.schoolId ?? null,
@@ -313,7 +353,7 @@ export async function updateCourse(
   input: {
     rev: number;
     title?: string | undefined;
-    semester?: string | null | undefined;
+    semester?: string | undefined;
     description?: string | null | undefined;
     visible_to_students?: boolean | undefined;
     student_history_enabled?: boolean | undefined;
@@ -329,6 +369,12 @@ export async function updateCourse(
   if (input.student_history_enabled !== undefined) set.studentHistoryEnabled = input.student_history_enabled;
   const db = createDb(env.UNICOU_DB);
   const before = await readCourse(env, cid);
+  // Moving the course to another term (SDD §22.62): only to the current or the next one, within that term's quota.
+  // Saving the term it already has is no move (a course of an earlier term can keep it).
+  if (input.semester !== undefined && before !== null && input.semester !== before.semester) {
+    checkSelectableTerm(input.semester, now());
+    await checkTermQuota(env, before.owner_id, input.semester);
+  }
   const [updated] = await db
     .update(courses)
     .set({ ...set, rev: sql`${courses.rev} + 1`, updatedAt: now() })

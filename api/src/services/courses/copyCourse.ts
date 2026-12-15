@@ -44,7 +44,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { copyPeerCriteria } from '../peer/peer';
 import { isUniqueViolation } from '../roster/members';
 import { activityCopyStatements } from './copy';
-import { generateJoinCode, loadCourseView, toCourseJson, userCoursesNs } from './courses';
+import { generateJoinCode, loadCourseView, newCourseTerm, toCourseJson, userCoursesNs } from './courses';
 import { copyFileObjects, QUESTION_FILE_PURPOSES, usableFiles, type SourceFile } from './mediaCopy';
 
 export interface CopyCourseInput {
@@ -164,6 +164,8 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
   // The new course belongs to the actor's school; content stays inside one school (as for copy-activities).
   const [actor] = await db.select({ school: users.schoolId }).from(users).where(eq(users.id, actorId)).limit(1);
   if (src.course.schoolId !== null && src.course.schoolId !== (actor?.school ?? null)) throw new AppError('courses.errCrossSchool');
+  // SDD §22.62: the new course's term (current unless the next is picked) and quota, before any file is copied.
+  const semester = await newCourseTerm(env, actorId, input.semester, now());
 
   // ── files first ──
   const sources = src.fileIds.length === 0 ? [] : await usableFiles(db, cid, src.fileIds, COPY_PURPOSES);
@@ -255,7 +257,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
       id: newCid,
       ownerId: actorId,
       title: input.title,
-      semester: input.semester ?? null,
+      semester,
       description: input.description ?? c.description,
       joinCode,
       visibleToStudents: c.visibleToStudents,

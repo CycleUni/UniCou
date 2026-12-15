@@ -66,7 +66,8 @@ class CoursesRepository {
           data: {
             'rev': rev,
             'title': title,
-            'semester': (semester == null || semester.isEmpty) ? null : semester,
+            // SDD §22.62: only a move to another term is sent; the course's own term stays as it is.
+            if (semester != null && semester.isNotEmpty) 'semester': semester,
             'description': (description == null || description.isEmpty) ? null : description,
           },
         );

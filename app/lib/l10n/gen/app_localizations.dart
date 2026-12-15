@@ -434,6 +434,12 @@ abstract class AppLocalizations {
   /// **'課程人數已達上限'**
   String get err_courses_errRosterFull;
 
+  /// No description provided for @err_courses_errTermCourseLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'這學期可建立的課程數已達上限'**
+  String get err_courses_errTermCourseLimit;
+
   /// No description provided for @err_export_errExpired.
   ///
   /// In zh, this message translates to:
@@ -878,12 +884,6 @@ abstract class AppLocalizations {
   /// **'請輸入學號'**
   String get v_courses_validation_studentNoRequired;
 
-  /// No description provided for @v_courses_validation_semesterTooLong.
-  ///
-  /// In zh, this message translates to:
-  /// **'學期最多 20 字'**
-  String get v_courses_validation_semesterTooLong;
-
   /// No description provided for @v_courses_validation_titleRequired.
   ///
   /// In zh, this message translates to:
@@ -914,11 +914,29 @@ abstract class AppLocalizations {
   /// **'章節名稱最多 50 字'**
   String get v_folders_validation_nameTooLong;
 
+  /// No description provided for @v_courses_validation_semesterInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期格式不正確'**
+  String get v_courses_validation_semesterInvalid;
+
+  /// No description provided for @v_courses_validation_semesterNotSelectable.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能選這學期或下學期'**
+  String get v_courses_validation_semesterNotSelectable;
+
   /// No description provided for @v_hw_validation_titleRequired.
   ///
   /// In zh, this message translates to:
   /// **'請輸入作業名稱'**
   String get v_hw_validation_titleRequired;
+
+  /// No description provided for @v_hw_validation_tooManyAttachments.
+  ///
+  /// In zh, this message translates to:
+  /// **'附件數量超過上限'**
+  String get v_hw_validation_tooManyAttachments;
 
   /// No description provided for @v_hw_validation_maxScoreRange.
   ///
@@ -1466,11 +1484,23 @@ abstract class AppLocalizations {
   /// **'學期'**
   String get courseFieldSemester;
 
-  /// No description provided for @courseSemesterHint.
+  /// No description provided for @courseTermCurrent.
   ///
   /// In zh, this message translates to:
-  /// **'例如 114-1'**
-  String get courseSemesterHint;
+  /// **'{term}（本學期）'**
+  String courseTermCurrent(String term);
+
+  /// No description provided for @courseTermNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'{term}（下學期）'**
+  String courseTermNext(String term);
+
+  /// No description provided for @courseTermNextHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下學期的課程要到該學期開始才會出現在課表上'**
+  String get courseTermNextHint;
 
   /// No description provided for @courseFieldDescription.
   ///

@@ -37,6 +37,21 @@ Future<ProviderContainer> openTimetable(
 }
 
 void main() {
+  testWidgets('a course of a term that has not begun stays off the week (SDD §22.62)', (tester) async {
+    final later = {
+      ...withMeetings(courseSummary('c9', '下學期的課'), [meetingJson('m9', 1, 0, 1)]),
+      'starts_at': DateTime.utc(2027, 1, 31, 16).millisecondsSinceEpoch,
+    };
+    final begun = {...calculus, 'starts_at': DateTime.utc(2026, 7, 31, 16).millisecondsSinceEpoch};
+    await openTimetable(tester, [begun, later]);
+    expect(find.text('微積分'), findsWidgets);
+    expect(find.text('下學期的課'), findsNothing);
+    final now = mondayMorning.millisecondsSinceEpoch;
+    expect(CourseSummary.fromJson(later).onTimetable(now), isFalse);
+    expect(CourseSummary.fromJson(later).onTimetable(DateTime.utc(2027, 1, 31, 16).millisecondsSinceEpoch), isTrue);
+    expect(CourseSummary.fromJson(algebra).onTimetable(now), isTrue); // no term: always
+  });
+
   test('entries are sorted by day and start; the weekend appears only when something meets then', () {
     final courses = [CourseSummary.fromJson(calculus), CourseSummary.fromJson(algebra)];
     final entries = timetableEntries(courses);

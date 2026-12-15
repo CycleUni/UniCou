@@ -9,11 +9,13 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import 'course_copy.dart';
 import 'course_models.dart';
+import 'course_terms.dart';
 
 /// Settings card: copy the whole course into a new term (SDD §22.34). Only for the course's primary teacher
 /// with a teacher account; anyone else sees nothing. Works on archived courses too.
@@ -74,12 +76,13 @@ class _CopyCourseDialog extends ConsumerStatefulWidget {
 
 class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   late final _title = TextEditingController(text: widget.course.title);
-  final _semester = TextEditingController();
+
+  /// null = the current term.
+  String? _semester;
 
   @override
   void dispose() {
     _title.dispose();
-    _semester.dispose();
     super.dispose();
   }
 
@@ -88,7 +91,9 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   void _start() {
     final title = _title.text.trim();
     if (title.isEmpty) return;
-    unawaited(_controller.start(title: title, semester: _semester.text.trim()));
+    unawaited(
+      _controller.start(title: title, semester: _semester ?? CourseTerms.at(ref.read(clockProvider)().millisecondsSinceEpoch).current),
+    );
   }
 
   void _close() => Navigator.of(context).pop();
@@ -171,12 +176,10 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
           label: l10n.courseCopyNewTitle,
           error: err('title'),
         ),
-        UTextField(
+        CourseTermSelect(
           key: const ValueKey('copy-semester'),
-          controller: _semester,
-          maxLength: 20,
-          label: l10n.courseFieldSemester,
-          hint: l10n.courseSemesterHint,
+          value: _semester,
+          onChanged: (t) => setState(() => _semester = t),
           error: err('semester'),
         ),
         _List(

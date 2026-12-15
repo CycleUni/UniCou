@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/courses/course_copy.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -31,14 +32,23 @@ Future<void> tapKey(WidgetTester tester, String key, {bool settle = true}) async
 }
 
 Future<void> openDialog(WidgetTester tester, FakeApi api) async {
-  await bootApp(tester, api, location: '/courses/c1/settings', size: const Size(390, 2400));
+  // 2026-12-15 in Taipei: the terms on offer are 115-1 (this term) and 115-2.
+  await bootApp(
+    tester,
+    api,
+    location: '/courses/c1/settings',
+    size: const Size(390, 2400),
+    extra: [clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 15, 4))],
+  );
   await tapKey(tester, 'copy-course');
 }
 
 Future<void> fill(WidgetTester tester) async {
   await tester.enterText(find.descendant(of: find.byKey(const ValueKey('copy-title')), matching: find.byType(TextField)), '微積分（二）');
-  await tester.enterText(find.descendant(of: find.byKey(const ValueKey('copy-semester')), matching: find.byType(TextField)), '115-1');
-  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('copy-semester')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('115-2（下學期）').last);
+  await tester.pumpAndSettle();
 }
 
 List<Object?> keysOf(FakeApi api) => [for (final r in api.calls('POST', '/courses/c1/copy')) r.headers['Idempotency-Key']];
@@ -58,7 +68,7 @@ void main() {
     expect(keysOf(api).toSet(), hasLength(1));
     expect(keysOf(api).first, matches(RegExp(r'^[0-9a-f-]{36}$')));
     for (final r in sent) {
-      expect(bodyOf(r), {'title': '微積分（二）', 'semester': '115-1'});
+      expect(bodyOf(r), {'title': '微積分（二）', 'semester': '115-2'});
     }
     expect(find.byKey(const ValueKey('copy-done')), findsOneWidget);
     expect(find.byKey(const ValueKey('copy-warn-seb')), findsNothing);
@@ -82,8 +92,8 @@ void main() {
     final api = await teacher((o) async => json(doneJson(seb: 2, missing: 1), 201));
     await openDialog(tester, api);
     await tapKey(tester, 'copy-start');
-    // An empty semester is left out of the body.
-    expect(bodyOf(api.calls('POST', '/courses/c1/copy').single), {'title': '微積分'});
+    // Untouched, the term is the current one (SDD §22.62).
+    expect(bodyOf(api.calls('POST', '/courses/c1/copy').single), {'title': '微積分', 'semester': '115-1'});
     expect(find.textContaining('2 個活動原本設有考試安全設定'), findsOneWidget);
     expect(find.textContaining('1 個檔案'), findsOneWidget);
   });

@@ -60,6 +60,7 @@
   "err_roster_errInviteNotPending": "此成員沒有待認領的邀請，不需要續期",
   "err_courses_errNotStudentAccount": "這個帳號無法以學生身分加入課程",
   "err_courses_errRosterFull": "課程人數已達上限",
+  "err_courses_errTermCourseLimit": "這學期可建立的課程數已達上限",
   "err_export_errExpired": "匯出檔已過期，請重新匯出",
   "err_export_errNotReady": "匯出檔尚未完成",
   "err_hw_errFileInvalid": "檔案無效，請重新上傳",
@@ -134,13 +135,15 @@
   "v_courses_validation_descriptionTooLong": "課程說明最多 2000 字",
   "v_courses_validation_joinCodeFormat": "加課碼為 6 碼英數字",
   "v_courses_validation_studentNoRequired": "請輸入學號",
-  "v_courses_validation_semesterTooLong": "學期最多 20 字",
   "v_courses_validation_titleRequired": "請輸入課程名稱",
   "v_courses_validation_titleTooLong": "課程名稱最多 100 字",
   "v_exports_validation_activityRequired": "請選擇活動",
   "v_folders_validation_nameRequired": "請輸入章節名稱",
   "v_folders_validation_nameTooLong": "章節名稱最多 50 字",
+  "v_courses_validation_semesterInvalid": "學期格式不正確",
+  "v_courses_validation_semesterNotSelectable": "只能選這學期或下學期",
   "v_hw_validation_titleRequired": "請輸入作業名稱",
+  "v_hw_validation_tooManyAttachments": "附件數量超過上限",
   "v_hw_validation_maxScoreRange": "滿分需大於 0、最多 1000，最多兩位小數",
   "v_hw_validation_scoreRange": "分數需介於 0 與滿分之間",
   "v_hw_validation_maxBelowScores": "已有分數高於這個滿分，請先調低那些分數",
@@ -242,7 +245,23 @@
   "courseInfo": "課程資訊",
   "courseFieldTitle": "課程名稱",
   "courseFieldSemester": "學期",
-  "courseSemesterHint": "例如 114-1",
+  "courseTermCurrent": "{term}（本學期）",
+  "@courseTermCurrent": {
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "courseTermNext": "{term}（下學期）",
+  "@courseTermNext": {
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "courseTermNextHint": "下學期的課程要到該學期開始才會出現在課表上",
   "courseFieldDescription": "課程說明",
   "courseFieldRole": "身分",
   "courseRoleOwner": "教師",

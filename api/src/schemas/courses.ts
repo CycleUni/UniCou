@@ -4,7 +4,13 @@ import { studentNo, uuid } from './common';
 import { periodTable } from './periods';
 
 const title = z.string().trim().min(1, 'courses.validation.titleRequired').max(100, 'courses.validation.titleTooLong');
-const semester = z.string().trim().max(20, 'courses.validation.semesterTooLong');
+/** SDD §22.62: "115-1" (ROC academic year, semester 1 or 2); the service takes only the current or the next term. */
+const semester = z
+  .string()
+  .trim()
+  .regex(/^\d{2,3}-[12]$/, 'courses.validation.semesterInvalid');
+/** On edit the course's own term may come back unchanged, also a school's term string ("1151"); a change is checked as above. */
+const semesterOnEdit = z.string().trim().max(20, 'courses.validation.semesterInvalid');
 const description = z.string().max(2000, 'courses.validation.descriptionTooLong');
 
 export const createCourseBody = z.object({ title, semester: semester.optional(), description: description.optional() });
@@ -13,7 +19,7 @@ export const updateCourseBody = z
   .object({
     rev: z.number().int().min(0),
     title: title.optional(),
-    semester: semester.nullable().optional(),
+    semester: semesterOnEdit.optional(),
     description: description.nullable().optional(),
     /** T-CRS-06 */
     visible_to_students: z.boolean().optional(),

@@ -99,7 +99,7 @@ void main() {
       expect(p.typesFor(UploadPurpose.itemMedia), ['image/jpeg', 'image/png']);
       expect(p.maxBytesFor(UploadPurpose.answerImage, 'image/png'), 5);
       expect(p.maxBytesFor(UploadPurpose.assignmentSubmission, 'a/b'), 50);
-      expect(UploadPolicy.of(AppConfig.fromJson(const {})).homeworkMaxBytes, 100 * 1024 * 1024);
+      expect(UploadPolicy.of(AppConfig.fromJson(const {})).homeworkMaxBytes, 95 * 1024 * 1024);
     });
 
     test('content type from the name; unknown is octet-stream', () {
@@ -114,7 +114,7 @@ void main() {
       expect(p.typesFor(UploadPurpose.assignmentSubmission), isNull);
       expect(p.typesFor(UploadPurpose.answerImage), isNot(contains('application/pdf')));
       expect(p.typesFor(UploadPurpose.announcement), contains('application/pdf'));
-      expect(p.maxBytesFor(UploadPurpose.assignmentBrief, 'x/y'), 100 * 1024 * 1024);
+      expect(p.maxBytesFor(UploadPurpose.assignmentBrief, 'x/y'), 95 * 1024 * 1024);
       expect(p.maxBytesFor(UploadPurpose.explanation, 'application/pdf'), 20 * 1024 * 1024);
       expect(p.maxBytesFor(UploadPurpose.itemMedia, 'image/png'), 10 * 1024 * 1024);
       expect(formatBytes(100 * 1024 * 1024), '100 MB');
