@@ -167,6 +167,33 @@ describe('the exam-only session', () => {
     expect(await errCode(late)).toBe('auth.errExamSessionEnded');
   });
 
+  it('a time extension granted after the last refresh still counts: only the access token stops at the old end', async () => {
+    const x = await setup({ mode: 'required' }, { duration_sec: 600 });
+    const { s } = await signIn(x);
+    advance(9 * 60_000);
+    const mid = await refresh(s.refresh_token);
+    expect(mid.status).toBe(200);
+    const m = await mid.json<Session>();
+    const uid = (x.lc.students[0] as { id: string }).id;
+    const ext = await call('PUT', `/activities/${x.aid}/windows/${uid}`, {
+      body: { extra_sec: 600, reason: 'accommodation' },
+      headers: x.lc.staffHeaders,
+    });
+    expect(ext.status).toBe(200);
+    // Past the old end (and its grace), inside the new one.
+    advance(60_000 + POLICY.EXAM_SESSION_GRACE + POLICY.LIVE_SUBMIT_GRACE_MS + 60_000);
+    const after = await refresh(m.refresh_token);
+    expect(after.status).toBe(200);
+    const a = await after.json<Session>();
+    expect(a.user.exam_session?.ends_at).toBeGreaterThan(m.user.exam_session?.ends_at as number);
+    expect(a.access_expires_at).toBeLessThanOrEqual(a.user.exam_session?.ends_at as number);
+    // Past the new end: over.
+    advance(10 * 60_000);
+    const late = await refresh(a.refresh_token);
+    expect(late.status).toBe(401);
+    expect(await errCode(late)).toBe('auth.errExamSessionEnded');
+  });
+
   it('ends when the teacher closes the exam', async () => {
     const x = await setup();
     const { s } = await signIn(x);

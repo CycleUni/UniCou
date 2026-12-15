@@ -8,7 +8,7 @@
  *  - D1 failure → 503, never 401 (do not log users out because of our outage).
  *  - AUTH_BACKEND=uniauth: each rotation asks UniAuth whether the session still stands (uniauthSession.ts).
  *  - An exam-only family (exam_activity_id, docs/05-seb-api.md §4.2) stays one: each rotation copies the exam, judges
- *    again when it ends (seb/examSession.ts) and caps both tokens there.
+ *    again when it ends (seb/examSession.ts) and caps the access token there (the refresh token at EXAM_SESSION_MAX).
  */
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { createDb, refreshTokens, users, type Database } from '../../db';
@@ -98,8 +98,13 @@ async function signAccess(
   return { token: await signJwt(env.SECRET_KEY, 'access', userId, extra, { iat, exp }), exp };
 }
 
-/** The refresh expiry of a family, capped at the end of an exam-only session. */
-const examCap = (exp: number, exam: ExamScope | null) => (exam === null ? exp : Math.min(exp, Math.floor(exam.until / 1000)));
+/**
+ * The refresh expiry of a family. An exam-only one is capped at its longest possible life (EXAM_SESSION_MAX after the
+ * sign-in, [fst]), not at the current end: a time extension granted after the last rotation must still let it refresh.
+ * Each rotation judges the end again (examSessionScope), and only the access token stops at it.
+ */
+const examCap = (exp: number, exam: ExamScope | null, fst: number) =>
+  exam === null ? exp : Math.min(exp, fst + Math.floor(POLICY.EXAM_SESSION_MAX / 1000));
 
 function signRefreshForRow(
   env: Env,
@@ -133,7 +138,7 @@ export async function issueSession(
   const familyId = uuidv7();
   const authTime = opts.authTime ?? iat;
   const exam = opts.exam ?? null;
-  const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(clientKind, iat)), exam);
+  const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(clientKind, iat)), exam, iat);
   const row = { jti: uuidv7(), user_id: userId, issued_at: iat * 1000, expires_at: exp * 1000 };
   await d1(() =>
     createDb(env.UNICOU_DB)
@@ -346,7 +351,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   }
 
   const iat = nowSeconds();
-  const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(row.client_kind, claims.fst)), exam);
+  const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(row.client_kind, claims.fst)), exam, claims.fst);
   if (exp <= iat) throw exam === null ? new AppError('auth.errSessionExpired') : examSessionEnded();
   const next = { jti: uuidv7(), user_id: row.user_id, issued_at: iat * 1000, expires_at: exp * 1000 };
   const currentRow = and(eq(refreshTokens.jti, row.jti), isNull(refreshTokens.rotatedAt), isNull(refreshTokens.revokedAt));
