@@ -32,6 +32,7 @@ final _bekPattern = RegExp(r'^[0-9a-f]{64}$');
 
 /// The shape of an IPv4 or IPv6 CIDR range; the API checks it properly (docs/05-seb-api.md §2.8).
 final _cidrPattern = RegExp(r'^(\d{1,3}(\.\d{1,3}){3}/\d{1,2}|[0-9a-fA-F:.]*:[0-9a-fA-F:.]*/\d{1,3})$');
+
 /// What the API accepts as a proctor password: printable ASCII, so SEB opens the file on every platform.
 final _proctorPattern = RegExp(r'^[\x20-\x7e]{4,100}$');
 

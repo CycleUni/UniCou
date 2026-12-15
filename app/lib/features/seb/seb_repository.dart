@@ -259,6 +259,7 @@ class SebSettings {
 
   /// Classroom network ranges (CIDR); empty = anywhere (§2.8).
   final List<String> ipAllow;
+
   /// The handed-out `.seb` files are encrypted with a proctor password (the password itself is never sent back).
   final bool hasProctorPassword;
 }
@@ -350,6 +351,7 @@ class SebStatus {
 
   /// Protected requests need a one-time nonce; the interceptor fetches one for each (`SebNonces`).
   final bool strictNonce;
+
   /// Open-book exam: inside SEB the App also lets the student open the course materials (seb_lock.dart).
   final bool openBook;
 }
