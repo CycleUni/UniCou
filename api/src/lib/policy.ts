@@ -34,6 +34,15 @@ export const POLICY = {
   WS_TICKET_TTL: 60 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
+  /**
+   * Safe Exam Browser / Take a Test sign-in (docs/05-seb-api.md §4.1): how long the one-time code in a launch, or a short
+   * code typed in the exam browser, may wait to be used. A newer code of the same student and exam retires older ones.
+   */
+  SEB_LOGIN_TTL: 5 * MINUTE,
+  /** The session such a code starts is for that exam only; it ends this long after the student's time is up. */
+  EXAM_SESSION_GRACE: 2 * MINUTE,
+  /** …and never lasts longer than this from the code (a 3-hour extension of a long exam still fits). */
+  EXAM_SESSION_MAX: 6 * HOUR,
   // Slides (SDD §22.51.3), deliberately small: page images per deck, and per course.
   SLIDES_PAGES_MAX: 50,
   SLIDES_PAGE_MAX_BYTES: 1024 * 1024,

@@ -13,6 +13,7 @@ UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定�
 | `sebs://` 啟動連結（一次性、10 分鐘內有效的下載權杖） | 完成 |
 | Windows「Take a Test」：啟動連結、由網頁回報的環境檢查（見 §8，**無法在伺服器端驗證**） | 完成 |
 | 學生豁免（補考、無法安裝 SEB） | 完成 |
+| 免重新登入的一次性代碼換成**考試專用 session**（只能用於該場考試、考完即失效）；`both` 模式改用短碼登入（§4.1–§4.3） | 完成 |
 | 題目的其他讀取途徑（即時頁、題目圖片、公開作答）同樣要求 SEB（§3） | 完成 |
 | 被擋下的嘗試記錄、老師查看 | 完成 |
 | 每位學生自己的金鑰（§2.5）、HEAD 與 Take a Test 只記錄的修正、首次通過方式與可疑 User-Agent 紀錄、status 的失敗額度（§2.6） | 完成 |
@@ -149,7 +150,9 @@ Take a Test 沒有雜湊可以綁，通過 Take a Test 的請求不要求 nonce�
 | `GET /activities/{aid}/seb/config` | 教師 | 下載全班共用的 `.seb`（`application/seb`），供預覽、試考；學生用自己的啟動連結（§2.5） |
 | `POST /activities/{aid}/seb/launch` | 學生 | `{ launch_url: sebs://…, download_url, expires_in }` |
 | `GET /seb/config/{token}` | 公開（權杖） | 用權杖下載 `.seb`，供 SEB 開啟 `sebs://` 時使用 |
-| `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同的回應（web 設 Cookie，native／web_bearer 回權杖）；見 §4.1 |
+| `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同格式的回應（web 設 Cookie，native／web_bearer 回權杖），但換到的是**考試專用 session**（§4.2）；見 §4.1 |
+| `POST /activities/{aid}/seb/short-code` | 學生（一般 session） | `{ code: "ABCD-EFGH", expires_in }`：在考試瀏覽器裡輸入的短碼（§4.3） |
+| `POST /seb/short-login` | 公開（短碼） | `{ activity_id, code, client }` → 同 `/seb/login`，換到考試專用 session |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |
 | `POST /activities/{aid}/seb/browser-events` | 學生 | 考試頁回報瀏覽器行為（`{ kind }`），回 `{ recorded }`；只在教師開啟該項時記錄 |
 | `POST /activities/{aid}/seb/nonce` | 學生 | `strict_nonce` 考試的一次性 nonce `{ nonce, expires_in }`（§2.7）；未開啟時 409 `seb.nonceOff` |
@@ -163,14 +166,33 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 
 1. 學生按「用 SEB 開啟」（`POST …/seb/launch`）或「用 Take a Test 開啟」時，伺服器新增一列 `seb_logins`（migration `0111_seb_logins.sql`），代碼為 `el1.<列 id>.<HMAC>`，由列 id 推導、不儲存。
 2. 考試頁網址加上 `?exam_login=<代碼>`：SEB 寫在下載權杖（`sc2.<活動>.<學生>.<登入列>.<到期>.<mac>`）取得的設定檔 `startURL` 裡；Take a Test 直接寫在連結裡。同一權杖重複下載得到相同檔案。
-3. App 在啟動時（路由改寫網址之前）讀出代碼，呼叫 `POST /seb/login` 換成一般 session，並且不把代碼留在網址與路由紀錄裡。
-4. 代碼只能用一次，15 分鐘內有效；學生需仍是該課程學生、帳號可用、考試仍開著 SEB 或 Take a Test。換到的 session 視為「很久以前登入」：改密碼等需要近期登入的操作仍會要求重新驗證。每次換取寫一筆稽核 `auth.exam_login`。代碼用過或過期（例如 SEB 重新載入起始頁）時，App 照一般流程啟動，不顯示錯誤。
+3. App 在啟動時（路由改寫網址之前）讀出代碼，呼叫 `POST /seb/login` 換成**考試專用 session**（§4.2），並且不把代碼留在網址與路由紀錄裡。
+4. 代碼只能用一次（單一條件式 UPDATE，同時送兩次只有一次成功），**5 分鐘**內有效（`POLICY.SEB_LOGIN_TTL`）；同一學生同一份考試再產生新代碼（再按一次「用 SEB 開啟」、Take a Test 或短碼）時，舊的未用代碼一律作廢。學生需仍是該課程學生、帳號可用、考試仍開著 SEB 或 Take a Test、而且還沒結束。每次換取寫一筆稽核 `auth.exam_login`。代碼用過或過期（例如 SEB 重新載入起始頁）時，App 不顯示錯誤，改顯示輸入短碼的畫面（§4.3）。不記錄、也不比對 IP。
 
 **Config Key 隨代碼而不同。** `startURL` 是 SEB 設定的一部分，所以每位學生的設定檔有自己的 Config Key。伺服器在提供檔案時把該檔的 CK 記在那一列，閘門只比對**這位學生最新一次啟動**的 CK（只限目前的設定版本 `settings_at = updated_at`；教師改設定後舊的作廢），不接受全班共用的 CK（§2.5）。別的學生的 CK 不被接受。
 
-**不帶代碼的情況**（維持全班共用的檔案與 CK，學生要自己登入）：`use_template_as_is` 且有範本（起始頁由範本決定），或 `verify` 為 `browser_exam_key`／`both`（教師的 BEK 清單是用固定檔案算出來的）。
+**不帶代碼的情況**（維持全班共用的檔案與 CK）：`use_template_as_is` 且有範本（起始頁由範本決定），或 `verify` 為 `browser_exam_key`／`both`。BEK 是 SEB 用整份設定（含 `startURL`）和自己的程式算出來的，每人不同的起始頁會讓每人的 BEK 都不同，教師貼上的那一組就對不上；所以這兩種模式的檔案不能帶代碼。學生在 SEB 裡改用短碼登入（§4.3）。
 
-**風險**：`sebs://` 連結在有效期間內等同該學生的登入憑證，所以連結只回給本人、代碼只能用一次且很快過期、不給近期登入權限。SEB 的 `startURLAppendQueryParameter`（把連結的查詢字串接到起始頁）目前只有 iOS 版支援，因此沒有採用。
+**風險**：`sebs://` 連結與設定檔在有效期間內可以換到該學生的考試專用 session，所以連結只回給本人、代碼只能用一次且 5 分鐘就過期、新代碼會作廢舊的，而且換到的 session 只能做這場考試的事、考試結束就失效（§4.2）。SEB 的 `startURLAppendQueryParameter`（把連結的查詢字串接到起始頁）目前只有 iOS 版支援，因此沒有採用。
+
+### 4.2 考試專用 session
+
+用一次性代碼或短碼換到的 session 不是一般登入（原本是 14 天、略過密碼與第二道驗證的一般 session）：
+
+- **範圍**：refresh token 家族記下活動（`refresh_tokens.exam_activity_id`，migration `0144_exam_sessions.sql`），access token 帶 `exam: { a: 活動, c: 課程, u: 結束時間 }`。驗證時（`middleware/auth.ts`）只放行下列呼叫，其餘一律 403 `auth.errExamSessionScope`：`GET /me`、`POST /me/terms`、`POST /auth/logout`、`GET /courses/{該課程}`、`GET /courses/{該課程}/live`、`POST /courses/{該課程}/live/ticket`、`GET /activities/{該考試}`、`GET …/my-response`、`POST …/responses`、`POST …/submission`、`POST …/monitor-events`、`GET …/seb/status`、`POST …/seb/browser-events`、`POST /uploads`、`POST /uploads/{fid}/download-url`（清單在 `services/seb/examScope.ts`）。`HEAD` 視同 `GET`。不能再產生 SEB 啟動連結或短碼、不能重新驗證、不能登出所有裝置、不能看其他課程或活動。`GET /me` 與登入回應的 `user` 多一個 `exam_session: { activity_id, course_id, ends_at }`。
+- **期限**：學生在這份考試的作答時間結束（含個別延時與補考，用 `windowStateOf` 判斷；教師提早結束則以結束時間為準）再加 `POLICY.EXAM_SESSION_GRACE`（2 分鐘）交卷緩衝；考試尚未開始或沒有倒數時只受上限限制；上限是代碼換取後 `POLICY.EXAM_SESSION_MAX`（6 小時）。access token 與 refresh token 的到期時間都不超過這個時間。
+- **refresh**：`POST /auth/refresh` 換到的仍是同一場考試的專用 session（複製 `exam_activity_id`，重新判斷結束時間）。考試已結束時撤銷整個家族並回 401 `auth.errExamSessionEnded`；refresh token 本身過期時也回這個代碼（refresh token 帶 `ex: 1`）。沒有任何途徑能把它換成一般 session。
+- **仍視為很久以前登入**：`auth_time = 1`。
+
+### 4.3 短碼登入（`both` 模式與代碼過期時）
+
+`both`／`browser_exam_key` 模式的設定檔不能帶代碼，學校單一登入（SSO）又會轉到學校或 CycleUni 的網域，被 SEB 的網址過濾擋下（只允許本站與 `allowed_hosts`），所以以前在這兩種模式下用學校帳號的學生在 SEB 裡登不進去。現在改成：
+
+1. 學生在自己已登入的裝置上（另一台裝置，或開 SEB 之前的「需要 SEB」畫面）按「取得考試登入碼」：`POST /activities/{aid}/seb/short-code` 回 8 碼短碼（`ABCD-EFGH`，字母數字去掉容易混淆的 0／O、1／I／L）。伺服器只存它的 HMAC（`seb_logins.short_hash`，以活動 id 為範圍）。
+2. 學生在 SEB 的考試頁輸入短碼，App 呼叫 `POST /seb/short-login { activity_id, code }`（大小寫、空白與連字號不計），換到考試專用 session（§4.2）。
+3. 短碼與一次性代碼共用規則：5 分鐘、只能用一次、新碼作廢舊碼、只給該考試的學生（不含豁免學生）、考試要開著 SEB 或 Take a Test。換取端點與一般登入共用每 IP 的速率限制。
+
+`config_key` 仍是預設模式；`both` 在設定頁標示為「高風險考試」選項（學生需要另一台已登入的裝置或事先取得短碼）。
 
 ## 5. 設定檔選項
 
@@ -178,9 +200,11 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 
 `quit_password`（只寫入、以 SHA256 存成 `hashedQuitPassword`）、`allow_quit`、`allowed_hosts[]`（例如單一登入的 `accounts.google.com`）、`allow_spellcheck`、`allow_back_forward`、`allow_reload`、`show_taskbar`、`audio_control`、`view_mode`（`window`｜`fullscreen`）、`clear_cookies`、`use_template_as_is`。
 
-SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」或「下載設定檔」時，拿到的都是自己的檔案，`startURL` 帶一次性登入代碼（§4.1），不必在 SEB 內再登入。全班共用的檔案只有教職員能下載（§2.5）。
+SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」或「下載設定檔」時，拿到的都是自己的檔案，`startURL` 帶一次性登入代碼（§4.1），不必在 SEB 內再登入。全班共用的檔案只有教職員能下載（§2.5）。代碼過期（§4.1）或沒有代碼時，在 SEB 裡輸入短碼登入（§4.3）。
 
 ## 6. 錯誤
+
+考試專用 session（§4.2）用兩個 `auth.*` 錯誤碼：`auth.errExamSessionScope`（403，呼叫不在考試範圍內）與 `auth.errExamSessionEnded`（401，考試已結束或達上限，不能再 refresh）。其餘維持下段：
 
 不新增錯誤碼：使用 `common.*` 加 `extra.reason`（`seb.required`、`seb.invalid`、`seb.network`、`seb.nonce`、`seb.nonceOff`、`seb.liveSync`、`seb.off`、`seb.exempt`、`seb.template`、`seb.password`、`seb.unsupported`、`seb.needKey`、`seb.needTitle`）。`seb.liveSync`：`common.errUnavailable`（503），設定已存但即時頻道沒讀到（重試一次後），頻道在重新讀到前不送題目，請教師再儲存一次。`seb_events` 另有只記錄的原因：`seb.userAgent`、`pass.*`（§2.6）、`browser.*`（§9）。`seb.needTitle`：設成必須使用（SEB 或 Take a Test）時，活動標題仍是從題目自動截取的（SDD §22.48）。
 
@@ -197,6 +221,7 @@ SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」或「�
 - **考卷頁只放一行**：作答時只顯示「考試防護：標準／完整」與問號按鈕，按下才用對話框列出會記錄的項目（`seb/exam_protection.dart`，狀態由 `SebGate` 經 `ExamProtectionScope` 傳下）。手機等無法使用 SEB／Take a Test 的裝置不提產品名稱，只說要改用哪種電腦。
 - **考試獨立一頁**：學生的考試在 `/courses/{cid}/exam/{aid}`（`ExamPage`），全螢幕、不帶課程側欄，包在 `SebGate` 裡；SEB 的 `startURL` 與 Take a Test 連結也指向這裡。「即時」頁不再嵌入考卷，改列「今天的考試」：今天開啟過的考試各一張卡片（開放中的顯示剩餘時間與「進入考試」，已結束的可「查看」），同時開多份考試或考試中再出小題都不會互相蓋掉；其餘考試在學生的「測驗」課程分頁（`/courses/{cid}/exams`，寬螢幕在左側、手機在頂端分頁列，位於「作業」之後；教職員沒有這個分頁，考試在「題目」建立與開放），「題目」列表不再列考試。只有進入某份考試才是全螢幕頁，返回回到原本的分頁（即時或測驗）。首頁與補考推播直接開到該份考試的頁面；一般「活動已開放」推播仍開「即時」頁，因為可能同時有多份考試，由學生在列表中選擇。改網址後考試共用的 Config Key 會跟著變（自動重算，教師不必動作）。
 - **即時頁的 SEB 活動**：即時資料帶 `seb_locked` 時沒有題目，作答畫面改用 `GET /activities/{aid}` 讀取；不在 SEB 內時顯示「用 SEB 開啟」。
+- **考試專用 session（§4.2、§4.3）**：`GET /me`／登入回應帶 `exam_session` 時，App 只開 `/exam-session`（該份考試，沒有返回鍵、不建立課程與首頁框架），其他網址一律導回這裡；到了 `ends_at` 會重讀一次帳號，已結束時 refresh 失敗，App 改顯示 `/exam-ended`「考試已結束，請離開 SEB」與「離開 SEB」按鈕（開啟 `quitURL`），不顯示一般登入或首頁。在 SEB／Take a Test 內（使用者代理含 `SEB/`，或有 `SafeExamBrowser`／`SecureBrowser` 物件）未登入地打開考試頁時，顯示 `/exam-code` 輸入短碼，也可改用帳號登入。學生的「需要 SEB」畫面在任何裝置（含手機）都有「取得考試登入碼」。
 - **網頁版在 SEB 內**：對 `/activities/*` 與 `/uploads/{fid}/download-url` 的每個請求，先呼叫 `SafeExamBrowser.security.updateKeys`（若有），再把 `configKey`、`browserExamKey` 與目前頁面網址放進 `X-UniCou-Seb-*` 標頭。
 
 ## 8. Windows Take a Test

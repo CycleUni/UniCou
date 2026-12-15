@@ -627,6 +627,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             USelectOption(SebVerify.both, l10n.sebVerifyBoth),
           ],
         ),
+        if (_verify == SebVerify.both) ...[
+          const SizedBox(height: 8),
+          Text(l10n.sebVerifyBothHelp, key: const ValueKey('seb-verify-both-help'), style: theme.textTheme.bodySmall),
+        ],
         const SizedBox(height: 12),
         Text(l10n.sebConfigKeyLabel, style: theme.textTheme.labelMedium),
         const SizedBox(height: 4),

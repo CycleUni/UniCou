@@ -1,0 +1,247 @@
+/**
+ * The session a Safe Exam Browser / Take a Test sign-in code starts (docs/05-seb-api.md §4.1–§4.3): it is for that one
+ * exam, its course and the student only, ends with the student's time on the exam, and never becomes an ordinary
+ * session. The codes behind it are short-lived, single-use, and a newer one retires older ones.
+ */
+import { describe, expect, it } from 'vitest';
+import { API, call, errCode } from '../helpers/app';
+import { bearer } from '../helpers/fixtures';
+import { advance, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { readSebFile } from '../../src/services/seb/file';
+import { configKeyOf, requestHash } from '../../src/services/seb/keys';
+import { POLICY } from '../../src/lib/policy';
+
+const ITEMS = [{ type: 'single', prompt: 'Capital?', points: 1, options: [{ label: 'Taipei', is_correct: true }, { label: 'Tainan' }] }];
+
+interface Ctx {
+  lc: LiveCourse;
+  aid: string;
+  student: Record<string, string>;
+}
+
+async function exam(lc: LiveCourse, extra: Record<string, unknown> = {}): Promise<string> {
+  const res = await call('POST', `/courses/${lc.cid}/activities`, {
+    body: { kind: 'exam', title: 'Midterm', items: ITEMS, ...extra },
+    headers: lc.staffHeaders,
+  });
+  return (await res.json<{ id: string }>()).id;
+}
+
+async function setup(settings: Record<string, unknown> = { mode: 'required' }, extra: Record<string, unknown> = {}): Promise<Ctx> {
+  const lc = await liveCourse(2);
+  const aid = await exam(lc, extra);
+  await playQuestion(lc, { id: aid } as Question);
+  expect((await call('PUT', `/activities/${aid}/seb/settings`, { body: settings, headers: lc.staffHeaders })).status).toBe(200);
+  return { lc, aid, student: await bearer(lc.students[0] as { id: string }) };
+}
+
+async function launch(x: Ctx) {
+  const l = await (await call('POST', `/activities/${x.aid}/seb/launch`, { headers: x.student })).json<{ download_url: string }>();
+  const file = await call('GET', `/seb/config/${l.download_url.split('/').pop() as string}`, { browser: false });
+  const { settings } = await readSebFile(new Uint8Array(await file.arrayBuffer()));
+  return { code: new URL(settings.startURL as string).searchParams.get('exam_login') as string, key: await configKeyOf(settings) };
+}
+
+const exchange = (code: string, client = 'native') => call('POST', '/seb/login', { body: { code, client } });
+
+interface Session {
+  access_token: string;
+  refresh_token: string;
+  access_expires_at: number;
+  user: { id: string; exam_session?: { activity_id: string; course_id: string; ends_at: number } };
+}
+
+async function signIn(x: Ctx): Promise<{ s: Session; h: Record<string, string>; key: string }> {
+  const { code, key } = await launch(x);
+  const res = await exchange(code);
+  expect(res.status).toBe(200);
+  const s = await res.json<Session>();
+  return { s, h: { Authorization: `Bearer ${s.access_token}` }, key };
+}
+
+const withKey = async (x: Ctx, headers: Record<string, string>, key: string, path = '') => ({
+  ...headers,
+  'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${API}/api/v1/activities/${x.aid}${path}`, key),
+});
+
+const refresh = (token: string) => call('POST', '/auth/refresh', { body: { refresh_token: token } });
+
+describe('the sign-in code', () => {
+  it(`lives ${POLICY.SEB_LOGIN_TTL / 60_000} minutes`, async () => {
+    const x = await setup();
+    const { code } = await launch(x);
+    advance(POLICY.SEB_LOGIN_TTL + 1_000);
+    expect((await exchange(code)).status).toBe(401);
+
+    const fresh = await launch(x);
+    advance(POLICY.SEB_LOGIN_TTL - 10_000);
+    expect((await exchange(fresh.code)).status).toBe(200);
+  });
+
+  it('a newer launch retires the older unused code', async () => {
+    const x = await setup();
+    const first = await launch(x);
+    const second = await launch(x);
+    expect((await exchange(first.code)).status).toBe(401);
+    expect((await exchange(second.code)).status).toBe(200);
+  });
+
+  it('works once even when it is sent twice at the same time', async () => {
+    const x = await setup();
+    const { code } = await launch(x);
+    const statuses = (await Promise.all([exchange(code), exchange(code), exchange(code)])).map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 401, 401]);
+  });
+});
+
+describe('the exam-only session', () => {
+  it('says which exam it is for and opens the exam and its bootstrap', async () => {
+    const x = await setup();
+    const { s, h, key } = await signIn(x);
+    expect(s.user.exam_session).toMatchObject({ activity_id: x.aid, course_id: x.lc.cid });
+    const me = await (await call('GET', '/me', { headers: h })).json<Session['user']>();
+    expect(me.exam_session).toMatchObject({ activity_id: x.aid, course_id: x.lc.cid });
+    expect((await call('GET', `/activities/${x.aid}`, { headers: await withKey(x, h, key) })).status).toBe(200);
+    expect((await call('GET', `/activities/${x.aid}/seb/status`, { headers: await withKey(x, h, key, '/seb/status') })).status).toBe(200);
+    expect((await call('GET', `/courses/${x.lc.cid}`, { headers: h })).status).toBe(200);
+    expect((await call('GET', `/courses/${x.lc.cid}/live`, { headers: h })).status).toBe(200);
+    expect((await call('POST', `/courses/${x.lc.cid}/live/ticket`, { headers: h })).status).toBe(200);
+    expect((await call('POST', `/activities/${x.aid}/seb/browser-events`, { headers: h, body: { kind: 'tab_switch' } })).status).toBe(200);
+  });
+
+  it('refuses everything else with auth.errExamSessionScope', async () => {
+    const x = await setup();
+    const other = await exam(x.lc);
+    const { h } = await signIn(x);
+    for (const [method, path, body] of [
+      ['GET', '/courses'],
+      ['GET', '/me/home'],
+      ['PATCH', '/me', { display_name: 'x' }],
+      ['GET', `/activities/${other}`],
+      ['GET', `/courses/${x.lc.cid}/announcements`],
+      ['POST', `/activities/${x.aid}/seb/launch`],
+      ['POST', `/activities/${x.aid}/seb/short-code`],
+      ['POST', '/auth/reauth', { provider: 'password', password: 'x' }],
+      ['POST', '/me/live/ticket'],
+    ] as const) {
+      const res = await call(method, path, { headers: h, ...(body === undefined ? {} : { body }) });
+      expect([method, path, res.status]).toEqual([method, path, 403]);
+      expect(await errCode(res)).toBe('auth.errExamSessionScope');
+    }
+  });
+
+  it('signs out', async () => {
+    const x = await setup();
+    const { s, h } = await signIn(x);
+    expect((await call('POST', '/auth/logout', { headers: h, body: { refresh_token: s.refresh_token } })).status).toBe(204);
+    expect((await refresh(s.refresh_token)).status).toBe(401);
+  });
+
+  it('stays an exam-only session when it is refreshed', async () => {
+    const x = await setup();
+    const { s } = await signIn(x);
+    advance(POLICY.ACCESS_TTL + 1_000);
+    const res = await refresh(s.refresh_token);
+    expect(res.status).toBe(200);
+    const next = await res.json<Session>();
+    expect(next.user.exam_session).toMatchObject({ activity_id: x.aid });
+    const res2 = await call('GET', '/courses', { headers: { Authorization: `Bearer ${next.access_token}` } });
+    expect(await errCode(res2)).toBe('auth.errExamSessionScope');
+  });
+
+  it('ends with the student’s time on the exam, plus a short grace', async () => {
+    const x = await setup({ mode: 'required' }, { duration_sec: 600 });
+    const { s } = await signIn(x);
+    const ends = s.user.exam_session?.ends_at as number;
+    expect(s.access_expires_at).toBeLessThanOrEqual(ends);
+    // The exam's ten minutes plus the grace, not fourteen days.
+    advance(9 * 60_000);
+    const mid = await refresh(s.refresh_token);
+    expect(mid.status).toBe(200);
+    const m = await mid.json<Session>();
+    expect(m.access_expires_at).toBeLessThanOrEqual(ends);
+    advance(60_000 + POLICY.EXAM_SESSION_GRACE + POLICY.LIVE_SUBMIT_GRACE_MS + 1_000);
+    const late = await refresh(m.refresh_token);
+    expect(late.status).toBe(401);
+    expect(await errCode(late)).toBe('auth.errExamSessionEnded');
+  });
+
+  it('ends when the teacher closes the exam', async () => {
+    const x = await setup();
+    const { s } = await signIn(x);
+    expect((await call('POST', `/activities/${x.aid}/close`, { headers: x.lc.staffHeaders, body: {} })).status).toBe(200);
+    advance(POLICY.EXAM_SESSION_GRACE + 1_000);
+    expect(await errCode(await refresh(s.refresh_token))).toBe('auth.errExamSessionEnded');
+  });
+
+  it(`never lasts longer than ${POLICY.EXAM_SESSION_MAX / 3_600_000} hours`, async () => {
+    const x = await setup();
+    let { s } = await signIn(x);
+    expect(s.user.exam_session?.ends_at).toBeLessThanOrEqual(Date.now() + 366 * 24 * 3_600_000 + POLICY.EXAM_SESSION_MAX);
+    for (let t = 0; t < POLICY.EXAM_SESSION_MAX - POLICY.ACCESS_TTL; t += POLICY.ACCESS_TTL) {
+      advance(POLICY.ACCESS_TTL);
+      const res = await refresh(s.refresh_token);
+      expect(res.status).toBe(200);
+      s = await res.json<Session>();
+    }
+    advance(POLICY.ACCESS_TTL + 1_000);
+    expect(await errCode(await refresh(s.refresh_token))).toBe('auth.errExamSessionEnded');
+  });
+});
+
+describe('the short code typed inside the exam browser', () => {
+  const issue = async (x: Ctx) => {
+    const res = await call('POST', `/activities/${x.aid}/seb/short-code`, { headers: x.student });
+    expect(res.status).toBe(200);
+    return res.json<{ code: string; expires_in: number }>();
+  };
+  const redeem = (aid: string, code: string, client = 'native') =>
+    call('POST', '/seb/short-login', { body: { activity_id: aid, code, client } });
+
+  it('signs the student into the exam-only session, once', async () => {
+    const x = await setup();
+    const { code, expires_in } = await issue(x);
+    expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(expires_in).toBe(POLICY.SEB_LOGIN_TTL / 1000);
+    const res = await redeem(x.aid, code.toLowerCase().replace('-', ' '));
+    expect(res.status).toBe(200);
+    const s = await res.json<Session>();
+    expect(s.user.id).toBe(x.lc.students[0]?.id);
+    expect(s.user.exam_session).toMatchObject({ activity_id: x.aid });
+    expect(await errCode(await call('GET', '/courses', { headers: { Authorization: `Bearer ${s.access_token}` } }))).toBe(
+      'auth.errExamSessionScope',
+    );
+    expect((await redeem(x.aid, code)).status).toBe(401);
+  });
+
+  it('is for that exam only and short-lived', async () => {
+    const x = await setup();
+    const other = await exam(x.lc);
+    const a = await issue(x);
+    expect((await redeem(other, a.code)).status).toBe(401);
+    advance(POLICY.SEB_LOGIN_TTL + 1_000);
+    expect((await redeem(x.aid, a.code)).status).toBe(401);
+  });
+
+  it('retires the student’s older codes, and a later launch retires it', async () => {
+    const x = await setup();
+    const { code } = await launch(x);
+    const short = await issue(x);
+    expect((await exchange(code)).status).toBe(401);
+    await launch(x);
+    expect((await redeem(x.aid, short.code)).status).toBe(401);
+  });
+
+  it('works when both keys must match, where the settings file can carry no code', async () => {
+    const x = await setup({ mode: 'required', verify: 'both', bek: ['b'.repeat(64)] });
+    expect((await launch(x)).code).toBeNull();
+    const { code } = await issue(x);
+    expect((await redeem(x.aid, code)).status).toBe(200);
+  });
+
+  it('only for a student of an exam that uses SEB or Take a Test', async () => {
+    const x = await setup({ mode: 'off' });
+    expect((await call('POST', `/activities/${x.aid}/seb/short-code`, { headers: x.student })).status).toBe(409);
+    expect((await call('POST', `/activities/${x.aid}/seb/short-code`, { headers: x.lc.staffHeaders })).status).toBe(403);
+  });
+});

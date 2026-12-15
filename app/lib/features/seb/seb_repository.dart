@@ -419,6 +419,13 @@ class SebRepository {
     return res.data!['launch_url'] as String;
   });
 
+  /// A short code (`ABCD-EFGH`) to type in the exam browser to sign in there (docs/05-seb-api.md §4.3), and how many
+  /// seconds it lasts.
+  Future<({String code, int expiresIn})> shortCode(String aid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/seb/short-code');
+    return (code: res.data!['code'] as String, expiresIn: (res.data!['expires_in'] as num).toInt());
+  });
+
   /// Reports that something changed in the browser (`tab_switch`, `fullscreen_exit`, `clipboard`, `context_menu`).
   /// Best effort: a failed report never disturbs the student.
   Future<void> browserEvent(String aid, String kind) async {

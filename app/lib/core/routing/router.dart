@@ -58,6 +58,8 @@ import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
+import '../../features/seb/exam_browser.dart';
+import '../../features/seb/exam_session_page.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
 import '../../features/slides/slide_presenter_page.dart';
 import '../../features/slides/slides_page.dart';
@@ -93,12 +95,26 @@ final routerProvider = Provider<GoRouter>((ref) {
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
     refreshListenable: refresh,
-    redirect: (context, state) =>
-        redirectFor(ref.read(authStateProvider), state.uri, forgetTarget: ref.read(sessionNoticeProvider) == SessionNotice.signedOut),
+    redirect: (context, state) => redirectFor(
+      ref.read(authStateProvider),
+      state.uri,
+      forgetTarget: ref.read(sessionNoticeProvider) == SessionNotice.signedOut,
+      examEnded: ref.read(sessionNoticeProvider) == SessionNotice.examEnded,
+      examBrowser: ref.read(examBrowserProvider),
+    ),
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
       GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
+      // Safe Exam Browser / Take a Test (docs/05-seb-api.md §4.2, §4.3): an exam-only session's one page, the page once
+      // it is over, and the short code a signed-out student types there.
+      GoRoute(path: Routes.examSession, builder: (_, _) => const ExamSessionPage()),
+      GoRoute(path: Routes.examEnded, builder: (_, _) => const ExamEndedPage()),
+      GoRoute(
+        path: Routes.examCode,
+        builder: (_, state) =>
+            ExamCodePage(courseId: state.uri.queryParameters['cid'] ?? '', activityId: state.uri.queryParameters['aid'] ?? ''),
+      ),
       GoRoute(path: Routes.teacherFaq, builder: (_, _) => const TeacherFaqPage()),
       GoRoute(path: Routes.study, builder: (_, _) => const StudyPage()),
       // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.

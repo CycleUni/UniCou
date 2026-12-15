@@ -26,11 +26,12 @@ import {
   setExempt,
   startLaunch,
   startNonce,
+  startShortLogin,
   startTatLaunch,
   status,
 } from '../services/seb/staff';
 import { assertClientAllowed, requestMeta, sessionResponse } from './helpers';
-import { exchangeLogin } from '../services/seb/login';
+import { exchangeLogin, exchangeShortLogin } from '../services/seb/login';
 import { POLICY } from '../lib/policy';
 
 const aidParam = z.object({ aid: uuid });
@@ -106,6 +107,18 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     async (c) => c.json(await startLaunch(c.env, c.req.valid('param').aid, getAuth(c).userId, new URL(c.req.url))),
   )
   .post(
+    '/:aid/seb/short-code',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(['student']),
+    platformRateLimit('seb-launch', '10/min'),
+    noBody(),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await startShortLogin(c.env, c.req.valid('param').aid, getAuth(c).userId));
+    },
+  )
+  .post(
     '/:aid/take-a-test/launch',
     requireAuth(),
     validate('param', aidParam),
@@ -174,10 +187,17 @@ const loginBody = z.object({
   client: clientKind,
   device_label: deviceLabel,
 });
+/** A short code as the student typed it (`ABCD-EFGH`; case, spaces and dashes are ignored). */
+const shortLoginBody = z.object({
+  activity_id: uuid,
+  code: z.string().regex(/^[A-Za-z0-9 -]{8,20}$/, 'seb.validation'),
+  client: clientKind,
+  device_label: deviceLabel,
+});
 
 /**
  * What SEB calls when the student opens the `sebs://` link (no cookies, the token is the credential), and the
- * one-time sign-in the exam page inside SEB or Take a Test makes with the code in its start URL.
+ * one-time sign-in the exam page inside SEB or Take a Test makes with the code in its start URL or a short code.
  */
 export const sebConfigRoutes = new Hono<AppEnv>()
   .get('/config/:token', platformRateLimit('seb-config-token', '120/min'), validate('param', tokenParam), async (c) =>
@@ -189,6 +209,16 @@ export const sebConfigRoutes = new Hono<AppEnv>()
     const { session, user } = await exchangeLogin(
       c.env,
       { code: body.code, client: body.client, deviceLabel: body.device_label },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user);
+  })
+  .post('/short-login', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', shortLoginBody), async (c) => {
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    const { session, user } = await exchangeShortLogin(
+      c.env,
+      { activityId: body.activity_id, code: body.code, client: body.client, deviceLabel: body.device_label },
       requestMeta(c),
     );
     return sessionResponse(c, session, user);

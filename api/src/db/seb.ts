@@ -57,8 +57,10 @@ export const sebLogins = sqliteTable(
     configKey: text('config_key'),
     createdAt: integer('created_at').notNull(),
     usedAt: integer('used_at'),
+    /** Migration 0144: a short code typed in the exam browser, stored only as its keyed hash. */
+    shortHash: text('short_hash'),
   },
-  (t) => [index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt)],
+  (t) => [index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt), index('ix_seb_logins_short').on(t.activityId, t.shortHash)],
 );
 
 export const sebNonces = sqliteTable(

@@ -90,6 +90,8 @@ export const refreshTokens = sqliteTable(
     authTokenVersion: integer('auth_token_version'),
     /** When UniAuth last answered for this session (ms): the fail-open window counts from here. */
     authCheckedAt: integer('auth_checked_at'),
+    /** Migration 0144: an exam-only family (Safe Exam Browser sign-in, docs/05-seb-api.md §4.2) for this activity. */
+    examActivityId: text('exam_activity_id'),
   },
   (t) => [index('ix_rt_family').on(t.familyId), index('ix_rt_user').on(t.userId, t.revokedAt), index('ix_rt_expiry').on(t.expiresAt)],
 );

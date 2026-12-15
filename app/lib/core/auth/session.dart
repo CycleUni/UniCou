@@ -10,8 +10,9 @@ import '../network/token_store.dart';
 import '../push/push_service.dart';
 import 'auth_state.dart';
 
-/// Why the user was sent back to the login screen; shown there once (SDD §16.6).
-enum SessionNotice { ended, signedOut }
+/// Why the user was sent back to the login screen; shown there once (SDD §16.6). [examEnded]: an exam-only session
+/// (Safe Exam Browser sign-in) is over, and the "exam over, leave SEB" page shows instead of the login.
+enum SessionNotice { ended, signedOut, examEnded }
 
 final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
 
@@ -354,9 +355,15 @@ class SessionService {
   }
 
   Future<void> _sessionEnded() async {
-    if (_ref.read(authStateProvider) is! SignedIn) return;
+    final me = _ref.read(authStateProvider);
+    if (me is! SignedIn) return;
     await _store.clear();
-    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
+    _ref.read(sessionNoticeProvider.notifier).show(me.examSession == null ? SessionNotice.ended : SessionNotice.examEnded);
     _auth.set(const SignedOut());
   }
+
+  /// `POST /seb/short-login` (docs/05-seb-api.md §4.3): the short code a student types inside the exam browser, from
+  /// their own signed-in device; starts the exam-only session. Errors are AppErrors for the form.
+  Future<void> examShortLogin({required String activityId, required String code}) =>
+      _startSession('/seb/short-login', {'activity_id': activityId, 'code': code});
 }
