@@ -60,6 +60,8 @@ import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
 import '../../features/seb/exam_browser.dart';
 import '../../features/seb/exam_session_page.dart';
+import '../../features/seb/seb_leave_page.dart';
+import '../../features/seb/seb_lock.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
 import '../../features/slides/slide_presenter_page.dart';
 import '../../features/slides/slides_page.dart';
@@ -90,18 +92,22 @@ final routerProvider = Provider<GoRouter>((ref) {
   final rootNavigatorKey = GlobalKey<NavigatorState>();
   final refresh = ValueNotifier<int>(0);
   ref.listen(authStateProvider, (_, _) => refresh.value++);
+  ref.listen(sebLockProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
     refreshListenable: refresh,
-    redirect: (context, state) => redirectFor(
-      ref.read(authStateProvider),
-      state.uri,
-      forgetTarget: ref.read(sessionNoticeProvider) == SessionNotice.signedOut,
-      examEnded: ref.read(sessionNoticeProvider) == SessionNotice.examEnded,
-      examBrowser: ref.read(examBrowserProvider),
-    ),
+    // Inside Safe Exam Browser the App stays on its exam first (seb_lock.dart), then the usual sign-in rules apply.
+    redirect: (context, state) =>
+        sebLockRedirect(ref.read(sebLockProvider), state.uri) ??
+        redirectFor(
+          ref.read(authStateProvider),
+          state.uri,
+          forgetTarget: ref.read(sessionNoticeProvider) == SessionNotice.signedOut,
+          examEnded: ref.read(sessionNoticeProvider) == SessionNotice.examEnded,
+          examBrowser: ref.read(examBrowserProvider),
+        ),
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
@@ -116,6 +122,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             ExamCodePage(courseId: state.uri.queryParameters['cid'] ?? '', activityId: state.uri.queryParameters['aid'] ?? ''),
       ),
       GoRoute(path: Routes.teacherFaq, builder: (_, _) => const TeacherFaqPage()),
+      // SEB's quit URL, shown only when SEB did not quit on it (docs/05-seb-api.md §7).
+      GoRoute(path: sebQuitPath, builder: (_, _) => const SebLeavePage()),
       GoRoute(path: Routes.study, builder: (_, _) => const StudyPage()),
       // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
       GoRoute(

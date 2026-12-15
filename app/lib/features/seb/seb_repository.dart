@@ -47,6 +47,8 @@ class SebOptions {
     this.fullscreen,
     this.clearCookies,
     this.useTemplateAsIs = false,
+    this.openBook = false,
+    this.narrowUrlFilter = false,
   });
 
   factory SebOptions.fromJson(Map<String, dynamic> j) => SebOptions(
@@ -62,6 +64,8 @@ class SebOptions {
     fullscreen: j['view_mode'] == null ? null : j['view_mode'] == 'fullscreen',
     clearCookies: j['clear_cookies'] as bool?,
     useTemplateAsIs: j['use_template_as_is'] as bool? ?? false,
+    openBook: j['open_book'] as bool? ?? false,
+    narrowUrlFilter: j['narrow_url_filter'] as bool? ?? false,
   );
 
   final bool? allowQuit;
@@ -79,6 +83,12 @@ class SebOptions {
   final bool? clearCookies;
   final bool useTemplateAsIs;
 
+  /// Open-book exam: inside SEB the course announcements (its materials) can be opened too.
+  final bool openBook;
+
+  /// The settings file allows only the addresses the exam needs, not the whole site (not yet tried on a real SEB).
+  final bool narrowUrlFilter;
+
   Map<String, dynamic> toJson() => {
     'allow_quit': ?allowQuit,
     if (allowedHosts.isNotEmpty) 'allowed_hosts': allowedHosts,
@@ -92,6 +102,8 @@ class SebOptions {
     if (fullscreen != null) 'view_mode': fullscreen! ? 'fullscreen' : 'window',
     'clear_cookies': ?clearCookies,
     if (useTemplateAsIs) 'use_template_as_is': true,
+    if (openBook) 'open_book': true,
+    if (narrowUrlFilter) 'narrow_url_filter': true,
   };
 }
 
@@ -201,6 +213,7 @@ class SebSettings {
     this.tatUrl = '',
     this.strictNonce = false,
     this.ipAllow = const [],
+    this.hasProctorPassword = false,
   });
 
   factory SebSettings.fromJson(Map<String, dynamic> j) => SebSettings(
@@ -217,6 +230,7 @@ class SebSettings {
     tatUrl: j['take_a_test_url'] as String? ?? '',
     strictNonce: j['strict_nonce'] as bool? ?? false,
     ipAllow: [for (final r in (j['ip_allow'] as List<dynamic>? ?? const [])) r as String],
+    hasProctorPassword: j['has_proctor_password'] as bool? ?? false,
     exempt: [
       for (final e in (j['exempt'] as List<dynamic>? ?? const []))
         SebExempt(userId: (e as Map)['user_id'] as String, displayName: e['display_name'] as String? ?? ''),
@@ -245,6 +259,8 @@ class SebSettings {
 
   /// Classroom network ranges (CIDR); empty = anywhere (§2.8).
   final List<String> ipAllow;
+  /// The handed-out `.seb` files are encrypted with a proctor password (the password itself is never sent back).
+  final bool hasProctorPassword;
 }
 
 /// What the page sends when saving. [quitPassword]: null keeps it, '' removes it, other text sets it.
@@ -259,6 +275,7 @@ class SebSettingsInput {
     this.quitPassword,
     this.strictNonce = false,
     this.ipAllow = const [],
+    this.proctorPassword,
   });
   final SebMode mode;
   final SebVerify verify;
@@ -270,6 +287,9 @@ class SebSettingsInput {
   final bool strictNonce;
   final List<String> ipAllow;
 
+  /// Like [quitPassword]: null keeps it, '' removes it, other text sets it.
+  final String? proctorPassword;
+
   Map<String, dynamic> toJson() => {
     'mode': mode.name,
     'verify': verify.wire,
@@ -280,6 +300,7 @@ class SebSettingsInput {
     'strict_nonce': strictNonce,
     'ip_allow': ipAllow,
     if (quitPassword != null) 'quit_password': quitPassword!.isEmpty ? null : quitPassword,
+    if (proctorPassword != null) 'proctor_password': proctorPassword!.isEmpty ? null : proctorPassword,
   };
 }
 
@@ -295,6 +316,7 @@ class SebStatus {
     this.browser = const BrowserChecks(),
     this.reason,
     this.strictNonce = false,
+    this.openBook = false,
   });
   factory SebStatus.fromJson(Map<String, dynamic> j) {
     final methods = Map<String, dynamic>.from(j['methods'] as Map? ?? const {});
@@ -308,6 +330,7 @@ class SebStatus {
       browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
       reason: j['reason'] as String?,
       strictNonce: j['strict_nonce'] as bool? ?? false,
+      openBook: j['open_book'] as bool? ?? false,
     );
   }
   final SebMode mode;
@@ -327,6 +350,8 @@ class SebStatus {
 
   /// Protected requests need a one-time nonce; the interceptor fetches one for each (`SebNonces`).
   final bool strictNonce;
+  /// Open-book exam: inside SEB the App also lets the student open the course materials (seb_lock.dart).
+  final bool openBook;
 }
 
 class SebLaunch {

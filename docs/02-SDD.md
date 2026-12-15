@@ -4012,6 +4012,16 @@ UniAuth 的學校 id 是 `<REGION>-<CODE>`（`TW-NTU`）；UniCou 的是 uuid，
 
 **測試**：`api/test/seb/hardening.test.ts`、`leaks.test.ts`（即時頻道同步失敗、圖片 nonce）、`app/test/core/network/interceptors_test.dart`、`app/test/features/seb/*`。
 
+#### 22.45.2 設定檔加密、App 鎖定與網址白名單（migration 0145）
+
+SEB 是「提高作弊成本、留下紀錄」，不是保證（`docs/05-seb-api.md` 開頭）；給老師的說明照這個口徑，「SEB 或 Take a Test」寫明強度等同 Take a Test，結束密碼欄位註明設定檔只存未加鹽的 SHA-256。新功能皆為每場考試選用、預設關閉：
+
+- **監考密碼**（`proctor_password`）：發出的每份 `.seb`（全班與個人）以 `pswd`（RNCryptor v2：AES-256-CBC、PBKDF2-SHA1 10 000 次、HMAC-SHA256 涵蓋標頭與密文）加密，學生在考場由監考人員輸入。以 `sealSecret` 封存在 `seb_settings.proctor_password_sealed`，不回傳、不記錄，`SECRET_KEY` 輪替時重新封存；封存值打不開時回 409 `seb.proctorPassword`，不改發明文檔。上傳的加密範本以監考密碼重新加密；沒有監考密碼時，設定頁註明範本的加密不保留。規格：`docs/05-seb-api.md` §5.1、§5.2。
+- **App 鎖在考試頁**：網頁版在 SEB 內（JavaScript API 或 User-Agent 的 `SEB/`），路由守衛只允許該考試、登入、同意條款與 `/seb/quit`；考試頁返回鍵改為確認離開 SEB（載入結束網址）。開書考（`options.open_book`，經 `GET …/seb/status` 的 `open_book` 傳給 App）另可開課程公告。規格：§7.1。
+- **收窄網址白名單**（`options.narrow_url_filter`）：設定檔只放行考試頁、登入、`/seb/quit`、`/api/v1/*`、App 本身的檔案（開書考加課程公告）與 `allowed_hosts`。SEB 在內容過濾關閉時只過濾頁面載入，所以 App 內換頁仍靠上一項。**未在實機 SEB 驗證**，上線前的檢查清單見 §5.3。
+
+**測試**：`api/test/seb/file.test.ts`、`api/test/seb/filter.test.ts`、`api/test/jobs/reseal.test.ts`、`app/test/features/seb/seb_lock_test.dart`、`app/test/features/seb/seb_hardening_settings_test.dart`。
+
 ### 22.46 個資語意對齊與上線設定防呆（migration 0125）
 
 #### 22.46.1 保存與刪除

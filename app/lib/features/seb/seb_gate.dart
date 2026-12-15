@@ -6,6 +6,7 @@ import '../../shared/widgets/deferred_part.dart';
 // Behind the status check, fetched only when the exam asks for them (Web: their own files, docs/05-seb-api.md §7).
 import 'browser_watch.dart' deferred as browser_watch;
 import 'exam_protection.dart';
+import 'seb_lock.dart';
 import 'seb_repository.dart';
 import 'seb_required_view.dart' deferred as seb_required;
 
@@ -40,7 +41,10 @@ class _SebGateState extends ConsumerState<SebGate> {
   Future<void> _check() async {
     try {
       final s = await ref.read(sebRepositoryProvider).status(widget.activityId);
-      if (mounted) setState(() => _status = s);
+      if (!mounted) return;
+      // Inside SEB, an open-book exam also lets the student open the course materials.
+      ref.read(sebLockProvider.notifier).examStatus(widget.activityId, openBook: s.openBook);
+      setState(() => _status = s);
     } on Object {
       if (mounted) setState(() => _status = null);
     } finally {

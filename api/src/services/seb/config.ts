@@ -38,6 +38,10 @@ export const sebOptions = z.object({
   view_mode: z.enum(['window', 'fullscreen'], V).optional(),
   clear_cookies: z.boolean(V).optional(),
   use_template_as_is: z.boolean(V).optional(),
+  /** Open-book exam: inside SEB the course's materials (its announcements) can be opened too (App and URL filter). */
+  open_book: z.boolean(V).optional(),
+  /** Allow only the pages the exam needs instead of the whole site (narrowRules). Untested on a real SEB, so opt-in. */
+  narrow_url_filter: z.boolean(V).optional(),
 });
 export type SebOptions = z.output<typeof sebOptions>;
 
@@ -106,11 +110,43 @@ export const startUrlOf = (origin: string, courseId: string, activityId: string)
 export const withLogin = (url: string, code: string | null) => (code === null ? url : `${url}?exam_login=${encodeURIComponent(code)}`);
 export const quitUrlOf = (origin: string) => `${origin}/seb/quit`;
 
+/**
+ * The narrowed URL filter (SEB's non-regex rules: a path is matched whole, `*` matches anything, a rule without a query
+ * takes any query, and an empty path or `/` matches every path, so none is written). With the content filter off, as
+ * the generated file has it, SEB filters page loads only (the start page, a reload, a typed or followed link, the
+ * sign-in redirects and opened files), not what a page fetches; the App's own routing keeps it on the exam between
+ * page loads (docs/05-seb-api.md §5).
+ */
+function narrowRules(i: ConfigInput): string[] {
+  const o = i.origin;
+  const course = `${o}/courses/${i.courseId}`;
+  return [
+    startUrlOf(o, i.courseId, i.activityId),
+    `${o}/login`,
+    `${o}/consent`,
+    quitUrlOf(o),
+    // Sign-in (password, school SSO callbacks), the exam's own calls and file downloads all live under the API.
+    `${o}/api/v1/*`,
+    // The App's shell, in case a SEB version filters what a page loads as well.
+    `${o}/main.dart*`,
+    `${o}/flutter*`,
+    `${o}/assets/*`,
+    `${o}/canvaskit/*`,
+    `${o}/icons/*`,
+    `${o}/manifest.json`,
+    `${o}/favicon.png`,
+    `${o}/version.json`,
+    `${o}/splash.js`,
+    ...(i.options.open_book === true ? [`${course}/announcements`, `${course}/announcements/*`] : []),
+  ];
+}
+
 export function buildConfig(i: ConfigInput): PDict {
   const base: PDict = i.templateXml === null ? { originatorVersion: 'UniCou' } : parsePlist(i.templateXml);
   if (i.options.use_template_as_is === true && i.templateXml !== null) return base;
   // The site itself is written with its scheme; extra hosts are plain host expressions (any scheme, any path).
-  const rules: PValue[] = [`${i.origin}/*`, ...(i.options.allowed_hosts ?? [])].map((expression) => ({
+  const site = i.options.narrow_url_filter === true ? narrowRules(i) : [`${i.origin}/*`];
+  const rules: PValue[] = [...site, ...(i.options.allowed_hosts ?? [])].map((expression) => ({
     action: 1,
     active: true,
     expression,

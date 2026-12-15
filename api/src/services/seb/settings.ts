@@ -26,8 +26,13 @@ export interface SebSettings {
   strictNonce: boolean;
   /** Classroom network ranges (network.ts); empty = no restriction. */
   ipAllow: string[];
+  /** The sealed proctor password (staff.ts proctorPassword), or null: the files are not encrypted. */
+  proctorSealed: string | null;
   updatedAt: number;
 }
+
+/** Where the proctor password is sealed (lib/crypto sealSecret; re-sealed on a SECRET_KEY rotation, schools/reseal.ts). */
+export const PROCTOR_PASSWORD_INFO = 'seb-proctor-password-v1';
 
 export async function loadSettings(env: Env, activityId: string): Promise<SebSettings | null> {
   const [row] = await sebDb(env.UNICOU_DB).select().from(sebSettings).where(eq(sebSettings.activityId, activityId));
@@ -44,6 +49,7 @@ export async function loadSettings(env: Env, activityId: string): Promise<SebSet
     browser: browserChecks.parse(JSON.parse(row.browserJson) as object),
     strictNonce: row.strictNonce,
     ipAllow: JSON.parse(row.ipAllowJson) as string[],
+    proctorSealed: row.proctorPasswordSealed,
     updatedAt: row.updatedAt,
   };
 }

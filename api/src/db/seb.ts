@@ -18,6 +18,8 @@ export const sebSettings = sqliteTable('seb_settings', {
   /** Migration 0143: one-time nonce per protected request, and the classroom network allowlist (CIDR JSON array). */
   strictNonce: integer('strict_nonce', { mode: 'boolean' }).notNull().default(false),
   ipAllowJson: text('ip_allow_json').notNull().default('[]'),
+  /** sealSecret of the proctor password (migration 0145); null = files are not encrypted. */
+  proctorPasswordSealed: text('proctor_password_sealed'),
   updatedBy: text('updated_by').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });

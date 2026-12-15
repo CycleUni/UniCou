@@ -5,6 +5,7 @@ import { cleanup } from '../../src/jobs/cleanup';
 import { openSealed, openSecret, sealSecret } from '../../src/lib/crypto';
 import { ROSTER_TOKEN_INFO } from '../../src/services/schools/rosterSource';
 import { SSO_SECRET_INFO } from '../../src/services/schools/sso';
+import { PROCTOR_PASSWORD_INFO } from '../../src/services/seb/settings';
 
 const OLD = 'old-secret-key-0123456789abcdef-0123456789abcdef';
 const db = env.UNICOU_DB;
@@ -49,5 +50,23 @@ describe('SECRET_KEY rotation', () => {
     expect(await openSecret(env.SECRET_KEY ?? '', SSO_SECRET_INFO, after.sso)).toBe('sso-secret');
     expect(await openSecret(env.SECRET_KEY ?? '', ROSTER_TOKEN_INFO, after.token)).toBe('api-token');
     expect((await cleanup(rotating)).secretsResealed).toBe(0);
+  });
+});
+
+describe('SECRET_KEY rotation: SEB proctor passwords', () => {
+  it('re-seals an exam’s proctor password under the new key', async () => {
+    const aid = crypto.randomUUID();
+    await db
+      .prepare(
+        `INSERT INTO seb_settings (activity_id, mode, verify, proctor_password_sealed, updated_by, updated_at) VALUES (?, 'required', 'config_key', ?, 'u', 1)`,
+      )
+      .bind(aid, await sealSecret(OLD, PROCTOR_PASSWORD_INFO, 'Room-204!'))
+      .run();
+    expect((await cleanup({ ...env, SECRET_KEY_PREVIOUS: OLD })).secretsResealed).toBe(1);
+    const row = await db
+      .prepare(`SELECT proctor_password_sealed AS s FROM seb_settings WHERE activity_id = ?`)
+      .bind(aid)
+      .first<{ s: string }>();
+    expect(await openSecret(env.SECRET_KEY ?? '', PROCTOR_PASSWORD_INFO, row?.s ?? '')).toBe('Room-204!');
   });
 });
