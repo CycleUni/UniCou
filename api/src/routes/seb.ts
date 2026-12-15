@@ -133,10 +133,8 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     byActivity(['student']),
     platformRateLimit('seb-browser-event', '120/min'),
     validate('json', browserEventBody),
-    async (c) =>
-      c.json(
-        await recordBrowserEvent(c.env, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json').kind, c.req.header('user-agent')),
-      ),
+    // Retired (migration 0146): older pages only; the exam monitor takes these now. The User-Agent is not read.
+    async (c) => c.json(await recordBrowserEvent(c.env, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json').kind)),
   )
   .get('/:aid/seb/status', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');

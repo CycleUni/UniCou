@@ -298,6 +298,14 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
         client_id: `own-${extra}`,
         received_at: extra,
       });
+      await insert('exam_monitor_signals', {
+        activity_id: exam.aid,
+        run_no: 1,
+        user_id: u.id,
+        kind: 'blur',
+        client_id: 'same',
+        received_at: extra,
+      });
     }
     await insert('seb_exemptions', { activity_id: otherExam.aid, user_id: t.personal.id, set_by: t.teacher.id, set_at: 1 });
     const alert = (u: TestUser, rule: string, value: number) =>
@@ -344,6 +352,9 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
       { client_id: 'own-60', received_at: 60, user_id: keep.id },
       { client_id: 'same', received_at: 60, user_id: keep.id },
     ]);
+    expect(await rows('SELECT client_id, received_at, user_id FROM exam_monitor_signals WHERE activity_id = ?', exam.aid)).toEqual([
+      { client_id: 'same', received_at: 60, user_id: keep.id },
+    ]);
     expect(await rows('SELECT rule, value, user_id FROM learning_alerts WHERE course_id = ? ORDER BY rule', t.cid)).toEqual([
       { rule: 'answer_rate', value: 30, user_id: keep.id },
       { rule: 'grade', value: 10, user_id: keep.id },
@@ -357,6 +368,7 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
         'exam_windows',
         'seb_exemptions',
         'exam_monitor_events',
+        'exam_monitor_signals',
         'learning_alerts',
       ]),
     );

@@ -1,5 +1,5 @@
 /** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
-import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
@@ -9,6 +9,7 @@ import { derivedHmacKey, fromBase64Url, hmacSign, openSealed, requireSecret, sea
 import { log } from '../../lib/log';
 import { now } from '../../lib/time';
 import { isAutoTitle } from '../activities/titles';
+import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
@@ -50,9 +51,21 @@ async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
+/**
+ * The exam monitor (SDD §22.28) that the browser checks now are (migration 0146): one switch, kept in the exam's own
+ * settings and frozen like them once the exam is played (`locked`). Null for an activity that is not an exam.
+ */
+export interface MonitorJson {
+  enabled: boolean;
+  fullscreen: boolean;
+  locked: boolean;
+}
+
 export interface SettingsJson {
   take_a_test: TatOptions;
+  /** For staff: `enabled` and `fullscreen` are the exam monitor's (older pages read them here). */
   browser_checks: BrowserChecks;
+  monitor: MonitorJson | null;
   /** What the Take a Test link looks like for this activity (shown so staff can test it). */
   take_a_test_url: string;
   exempt: { user_id: string; display_name: string }[];
@@ -129,7 +142,47 @@ async function proctorKeys(env: Env, s: SebSettings, origin: string, courseId: s
   return keys;
 }
 
+interface ExamRef {
+  rev: number;
+  monitor: MonitorJson;
+}
+
+async function examOf(env: Env, activityId: string): Promise<ExamRef | null> {
+  const [a] = await createDb(env.UNICOU_DB)
+    .select({ kind: activities.kind, status: activities.status, settings: activities.settingsJson, rev: activities.rev })
+    .from(activities)
+    .where(eq(activities.id, activityId));
+  if (a === undefined || a.kind !== 'exam') return null;
+  const e = examSettingsOf(a.settings);
+  return {
+    rev: a.rev,
+    monitor: { enabled: e.monitor, fullscreen: e.monitor && e.monitor_fullscreen, locked: a.status !== 'draft' && a.status !== 'ready' },
+  };
+}
+
+/**
+ * Browser checks on or off are the exam monitor on or off, and their "leaving full screen" its full-screen option
+ * (migration 0146). Written only while the exam's settings may change (draft / ready, the same guard as the exam
+ * editor, whose next save then sees a new rev); once played the monitor stays as it is and the rest of the SEB settings
+ * still save. Nothing is written when nothing changes.
+ */
+async function applyMonitor(env: Env, activityId: string, b: BrowserChecks): Promise<void> {
+  const exam = await examOf(env, activityId);
+  if (exam === null || exam.monitor.locked) return;
+  const fullscreen = b.enabled && b.fullscreen;
+  if (exam.monitor.enabled === b.enabled && exam.monitor.fullscreen === fullscreen) return;
+  await createDb(env.UNICOU_DB)
+    .update(activities)
+    .set({
+      settingsJson: sql`json_set(COALESCE(${activities.settingsJson}, '{}'), '$.monitor', json(${b.enabled ? 'true' : 'false'}), '$.monitor_fullscreen', json(${fullscreen ? 'true' : 'false'}))`,
+      rev: sql`${activities.rev} + 1`,
+      updatedAt: now(),
+    })
+    .where(and(eq(activities.id, activityId), eq(activities.rev, exam.rev), inArray(activities.status, ['draft', 'ready'])));
+}
+
 async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
+  const exam = await examOf(env, s.activityId);
   let templateStart: string | null = null;
   if (s.templateXml !== null) {
     const v = parsePlist(s.templateXml).startURL;
@@ -146,7 +199,8 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   return {
     exempt: rows.map((r) => ({ user_id: r.u, display_name: names.get(r.u) ?? '' })),
     take_a_test: s.tat,
-    browser_checks: s.browser,
+    browser_checks: exam === null ? s.browser : { ...s.browser, enabled: exam.monitor.enabled, fullscreen: exam.monitor.fullscreen },
+    monitor: exam?.monitor ?? null,
     take_a_test_url: tatLaunchUrl(startUrlOf(origin, courseId, s.activityId), s.tat),
     mode: s.mode,
     verify: s.verify,
@@ -260,6 +314,7 @@ export async function putSettings(
       : input.proctor_password === null
         ? null
         : await sealSecret(requireSecret(env.SECRET_KEY), PROCTOR_PASSWORD_INFO, input.proctor_password);
+  await applyMonitor(env, activityId, input.browser_checks);
   if (current !== null && sameSettings(current, input, quitHash, proctorPasswordSealed)) {
     // Saving the same settings again (the retry after a seb.liveSync 503): nothing to write, only the sync to redo.
     await syncLive(env, courseId, activityId);
@@ -297,6 +352,7 @@ export async function putSettings(
       bek: input.bek.length,
       take_a_test: input.take_a_test.mode,
       browser: input.browser_checks.enabled,
+      monitor_fullscreen: input.browser_checks.enabled && input.browser_checks.fullscreen,
       strict_nonce: input.strict_nonce,
       ip_allow: input.ip_allow.length,
       proctor_password: proctorPasswordSealed !== null,
@@ -574,17 +630,16 @@ export async function listEvents(
   };
 }
 
-/** A report from the exam page that something in the browser changed. Recorded only when the teacher asked for it. */
-export async function recordBrowserEvent(
-  env: Env,
-  activityId: string,
-  userId: string,
-  kind: BrowserKind,
-  userAgent: string | undefined,
-): Promise<{ recorded: boolean }> {
+/**
+ * Retired (migration 0146): the exam monitor records these now, batched, behind its notice. Older pages still post one
+ * report per event here during the change-over: a tab switch is left to their monitor (it was counted twice), the
+ * rest is kept as before but without the User-Agent, which the monitor promises never leaves the device.
+ */
+export async function recordBrowserEvent(env: Env, activityId: string, userId: string, kind: BrowserKind): Promise<{ recorded: boolean }> {
+  if (kind === 'tab_switch') return { recorded: false };
   const s = await loadSettings(env, activityId);
   if (s === null || !wants(s.browser, kind)) return { recorded: false };
   if (await isExempt(env, activityId, userId)) return { recorded: false };
-  await recordBlock(env, { activityId, userId, reason: browserReason(kind), enforced: false, userAgent, windowMs: 10_000 });
+  await recordBlock(env, { activityId, userId, reason: browserReason(kind), enforced: false, userAgent: undefined, windowMs: 10_000 });
   return { recorded: true };
 }

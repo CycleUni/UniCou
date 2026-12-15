@@ -22,12 +22,13 @@ describe('browser checks', () => {
       headers: lc.staffHeaders,
     });
     const aid = (await res.json<{ id: string }>()).id;
-    await playQuestion(lc, { id: aid } as Question);
+    // Before the exam is played: the browser checks are its monitor switch (migration 0146), frozen once it opens.
     const put = await call('PUT', `/activities/${aid}/seb/settings`, {
       body: { mode: 'off', browser_checks: browser },
       headers: lc.staffHeaders,
     });
     expect(put.status).toBe(200);
+    await playQuestion(lc, { id: aid } as Question);
     return {
       lc,
       aid,
@@ -53,12 +54,13 @@ describe('browser checks', () => {
     expect((await call('GET', `/activities/${x.aid}`, { headers: x.student })).status).toBe(200);
   });
 
-  it('records a report the teacher asked for, once per ten seconds, as not enforced', async () => {
+  it('records a report the teacher asked for, once per ten seconds, as not enforced; a tab switch is the monitor’s', async () => {
     const x = await setup({ enabled: true });
     const post = (kind: string) => call('POST', `/activities/${x.aid}/seb/browser-events`, { body: { kind }, headers: x.student });
-    expect(await (await post('tab_switch')).json()).toEqual({ recorded: true });
-    await post('tab_switch');
-    expect(await events(x)).toEqual([expect.objectContaining({ reason: 'browser.tab_switch', enforced: false })]);
+    expect(await (await post('clipboard')).json()).toEqual({ recorded: true });
+    await post('clipboard');
+    expect(await (await post('tab_switch')).json()).toEqual({ recorded: false });
+    expect(await events(x)).toEqual([expect.objectContaining({ reason: 'browser.clipboard', enforced: false })]);
   });
 
   it('ignores a report that was not asked for, and any report when the checks are off', async () => {
@@ -66,7 +68,7 @@ describe('browser checks', () => {
     const res = await call('POST', `/activities/${x.aid}/seb/browser-events`, { body: { kind: 'fullscreen_exit' }, headers: x.student });
     expect(await res.json()).toEqual({ recorded: false });
     const off = await setup({ enabled: false });
-    const r2 = await call('POST', `/activities/${off.aid}/seb/browser-events`, { body: { kind: 'tab_switch' }, headers: off.student });
+    const r2 = await call('POST', `/activities/${off.aid}/seb/browser-events`, { body: { kind: 'clipboard' }, headers: off.student });
     expect(await r2.json()).toEqual({ recorded: false });
     expect(await events(off)).toEqual([]);
   });

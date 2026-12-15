@@ -54,6 +54,17 @@ async function monitorEvent(q: Question, userId: string) {
     )
     .bind(crypto.randomUUID(), q.id, userId, crypto.randomUUID(), Date.now())
     .run();
+  // A signal (0146) and an SEB page event of the same exam go with it.
+  await db
+    .prepare(
+      `INSERT INTO exam_monitor_signals (activity_id, run_no, user_id, kind, action, client_id, received_at) VALUES (?, 1, ?, 'clipboard', 'paste', ?, ?)`,
+    )
+    .bind(q.id, userId, crypto.randomUUID(), Date.now())
+    .run();
+  await db
+    .prepare(`INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, created_at) VALUES (?, ?, ?, 'browser.clipboard', 0, ?)`)
+    .bind(crypto.randomUUID(), q.id, userId, Date.now())
+    .run();
 }
 
 async function alertAndMessage(lc: LiveCourse) {
@@ -80,7 +91,7 @@ const count = async (sql: string, ...args: string[]) =>
       .first<{ n: number }>()
   )?.n;
 
-/** Row counts of one activity: [guest users, guests, guest answers, guest submissions, student answers, student submissions, events]. */
+/** Row counts of one activity: [guest users, guests, guest answers, guest submissions, student answers, student submissions, events, signals, SEB events]. */
 async function activityRows(p: { q: Question; guest: string; student: string }) {
   return [
     await count(`users WHERE id = ?`, p.guest),
@@ -90,17 +101,27 @@ async function activityRows(p: { q: Question; guest: string; student: string }) 
     await count(`responses WHERE activity_id = ? AND user_id = ?`, p.q.id, p.student),
     await count(`submissions WHERE activity_id = ? AND user_id = ?`, p.q.id, p.student),
     await count(`exam_monitor_events WHERE activity_id = ?`, p.q.id),
+    await count(`exam_monitor_signals WHERE activity_id = ?`, p.q.id),
+    await count(`seb_events WHERE activity_id = ?`, p.q.id),
   ];
 }
-const UNTOUCHED = [1, 1, 1, 1, 1, 1, 1];
-const PURGED = [0, 0, 0, 0, 1, 1, 0];
+const UNTOUCHED = [1, 1, 1, 1, 1, 1, 1, 1, 1];
+const PURGED = [0, 0, 0, 0, 1, 1, 0, 0, 0];
 
 const courseRows = async (cid: string) => [
   await count(`learning_alerts WHERE course_id = ?`, cid),
   await count(`course_messages WHERE course_id = ?`, cid),
 ];
 
-const nothing = { monitorEventsDeleted: 0, deletedActivityGuests: 0, courseAlertsDeleted: 0, courseMessagesDeleted: 0, failedSteps: [] };
+const nothing = {
+  monitorEventsDeleted: 0,
+  monitorSignalsDeleted: 0,
+  sebEventsDeleted: 0,
+  deletedActivityGuests: 0,
+  courseAlertsDeleted: 0,
+  courseMessagesDeleted: 0,
+  failedSteps: [],
+};
 
 describe('cleanup: deleted activities', () => {
   it('removes only that activity’s guests and monitor events; student records, other activities and course data stay', async () => {
@@ -116,7 +137,13 @@ describe('cleanup: deleted activities', () => {
     expect(await activityRows(gone)).toEqual(UNTOUCHED);
 
     expect((await call('DELETE', `/activities/${gone.q.id}`, { headers: lc.staffHeaders })).status).toBe(204);
-    expect(await cleanup(env)).toMatchObject({ ...nothing, monitorEventsDeleted: 1, deletedActivityGuests: 1 });
+    expect(await cleanup(env)).toMatchObject({
+      ...nothing,
+      monitorEventsDeleted: 1,
+      monitorSignalsDeleted: 1,
+      sebEventsDeleted: 1,
+      deletedActivityGuests: 1,
+    });
     expect(await activityRows(gone)).toEqual(PURGED);
     expect(await activityRows(kept)).toEqual(UNTOUCHED);
     expect(await courseRows(lc.cid)).toEqual([1, 1]);
@@ -146,7 +173,7 @@ describe('cleanup: deleted activities', () => {
       .run();
     expect((await call('DELETE', `/activities/${gone.q.id}`, { headers: lc.staffHeaders })).status).toBe(204);
     expect(await cleanup(env)).toMatchObject(nothing);
-    expect(await activityRows(gone)).toEqual([1, 1, 1, 1, 1, 1, 0]);
+    expect(await activityRows(gone)).toEqual([1, 1, 1, 1, 1, 1, 0, 0, 0]);
   });
 });
 
@@ -170,7 +197,13 @@ describe('cleanup: deleted courses', () => {
     expect(await count(`guests WHERE id = ?`, p.guest)).toBe(1);
 
     await drainAlarms(lc.stub);
-    expect(await cleanup(env)).toMatchObject({ ...nothing, monitorEventsDeleted: 1, deletedActivityGuests: 1 });
+    expect(await cleanup(env)).toMatchObject({
+      ...nothing,
+      monitorEventsDeleted: 1,
+      monitorSignalsDeleted: 1,
+      sebEventsDeleted: 1,
+      deletedActivityGuests: 1,
+    });
     expect(await activityRows(p)).toEqual(PURGED);
     expect(await courseRows(lc.cid)).toEqual([0, 0]);
     expect(await count(`attendance_records WHERE attendance_id = ?`, sheet.id)).toBe(1);
