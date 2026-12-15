@@ -1,4 +1,5 @@
 /** Drizzle tables of the SEB module (migrations 0110_seb.sql, 0111, 0143), kept out of schema.ts like the other independent modules. */
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
@@ -61,8 +62,17 @@ export const sebLogins = sqliteTable(
     usedAt: integer('used_at'),
     /** Migration 0144: a short code typed in the exam browser, stored only as its keyed hash. */
     shortHash: text('short_hash'),
+    /** Migration 0144: the class-wide Config Key of the settings the file was made from (login.ts launchKeys). */
+    settingsKey: text('settings_key'),
+    /** Migration 0144: when the file carrying the code was fetched; the code's TTL counts from here. */
+    fetchedAt: integer('fetched_at'),
   },
-  (t) => [index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt), index('ix_seb_logins_short').on(t.activityId, t.shortHash)],
+  (t) => [
+    index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt),
+    index('ix_seb_logins_short')
+      .on(t.activityId, t.shortHash)
+      .where(sql`short_hash IS NOT NULL`),
+  ],
 );
 
 export function sebDb(d1: D1Database) {

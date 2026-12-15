@@ -79,6 +79,18 @@ describe('the sign-in code', () => {
     expect((await exchange(fresh.code)).status).toBe(200);
   });
 
+  it('counts its minutes from the file download, so waiting for the proctor password does not run it out', async () => {
+    const x = await setup();
+    const l = await (await call('POST', `/activities/${x.aid}/seb/launch`, { headers: x.student })).json<{ download_url: string }>();
+    // The student opens the link, then waits a while before SEB downloads the file.
+    advance(POLICY.SEB_LOGIN_TTL - 60_000);
+    const file = await call('GET', `/seb/config/${l.download_url.split('/').pop() as string}`, { browser: false });
+    const { settings } = await readSebFile(new Uint8Array(await file.arrayBuffer()));
+    const code = new URL(settings.startURL as string).searchParams.get('exam_login') as string;
+    advance(POLICY.SEB_LOGIN_TTL - 60_000);
+    expect((await exchange(code)).status).toBe(200);
+  });
+
   it('a newer launch retires the older unused code', async () => {
     const x = await setup();
     const first = await launch(x);

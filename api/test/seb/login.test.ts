@@ -128,6 +128,22 @@ describe('signing in inside SEB with the launch link', () => {
     expect((await call('GET', `/activities/${x.aid}`, { headers: await withKey(x, x.student, key) })).status).toBe(403);
   });
 
+  it('a save that does not change the file (mode, proctor password, saving again) keeps running students’ keys', async () => {
+    const x = await setup();
+    const { key } = await launch(x);
+    const put = (body: Record<string, unknown>) => call('PUT', `/activities/${x.aid}/seb/settings`, { body, headers: x.lc.staffHeaders });
+    const stamp = async () =>
+      (await env.UNICOU_DB.prepare('SELECT updated_at AS t FROM seb_settings WHERE activity_id = ?').bind(x.aid).first<{ t: number }>())?.t;
+    const before = await stamp();
+    // Saving the same settings again (the retry after a seb.liveSync 503) only syncs: nothing is rewritten.
+    expect((await put({ mode: 'required' })).status).toBe(200);
+    expect(await stamp()).toBe(before);
+    expect((await put({ mode: 'required', proctor_password: 'room-42' })).status).toBe(200);
+    expect((await put({ mode: 'record', proctor_password: 'room-42' })).status).toBe(200);
+    expect((await put({ mode: 'required' })).status).toBe(200);
+    expect((await call('GET', `/activities/${x.aid}`, { headers: await withKey(x, x.student, key) })).status).toBe(200);
+  });
+
   it('the key the page reports through SEB’s JavaScript works too', async () => {
     const x = await setup();
     const { key } = await launch(x);

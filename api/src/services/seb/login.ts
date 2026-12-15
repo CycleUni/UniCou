@@ -99,9 +99,12 @@ export async function createShortLogin(env: Env, s: SebSettings, userId: string)
   return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
-/** The key of the file actually handed out, for the settings it was made from. */
-export async function setLoginKey(env: Env, id: string, configKey: string, settingsAt: number): Promise<void> {
-  await sebDb(env.UNICOU_DB).update(sebLogins).set({ configKey, settingsAt }).where(eq(sebLogins.id, id));
+/**
+ * The key of the file actually handed out, and the fingerprint of the settings it was made from: the class-wide Config
+ * Key (settings.ts configKeyFor), which changes only when the file's content does.
+ */
+export async function setLoginKey(env: Env, id: string, configKey: string, settingsKey: string, settingsAt: number): Promise<void> {
+  await sebDb(env.UNICOU_DB).update(sebLogins).set({ configKey, settingsKey, settingsAt, fetchedAt: now() }).where(eq(sebLogins.id, id));
 }
 
 export async function loginRow(env: Env, id: string) {
@@ -113,11 +116,13 @@ export async function loginRow(env: Env, id: string) {
 const keyCache = new Map<string, { keys: string[]; at: number }>();
 
 /**
- * The Config Key of this student's latest settings file for the exam's current settings (docs/05-seb-api.md §2.5):
- * fetching a newer launch's file retires the older one. Only the key is kept, never the file.
+ * The Config Key of this student's latest settings file for the exam's current file content (docs/05-seb-api.md §2.5),
+ * [settingsKey] being the class-wide Config Key of the current settings: a save that changes the file retires every
+ * student's file, one that does not (a network range, a proctor password) keeps them. Fetching a newer launch's file
+ * retires the older one. Only the key is kept, never the file.
  */
-export async function launchKeys(env: Env, s: SebSettings, userId: string, fresh: boolean): Promise<string[]> {
-  const id = `${s.activityId}|${userId}|${s.updatedAt}`;
+export async function launchKeys(env: Env, s: SebSettings, userId: string, fresh: boolean, settingsKey: string): Promise<string[]> {
+  const id = `${s.activityId}|${userId}|${settingsKey}`;
   const hit = keyCache.get(id);
   if (hit !== undefined && !fresh && now() - hit.at < KEY_CACHE_MS) return hit.keys;
   const rows = await sebDb(env.UNICOU_DB)
@@ -127,7 +132,7 @@ export async function launchKeys(env: Env, s: SebSettings, userId: string, fresh
       and(
         eq(sebLogins.activityId, s.activityId),
         eq(sebLogins.userId, userId),
-        eq(sebLogins.settingsAt, s.updatedAt),
+        eq(sebLogins.settingsKey, settingsKey),
         isNotNull(sebLogins.configKey),
       ),
     )
@@ -141,14 +146,17 @@ export async function launchKeys(env: Env, s: SebSettings, userId: string, fresh
 
 /**
  * Marks a code used, once and in time; the row when this call is the one that used it. One conditional UPDATE, so of
- * two requests with the same code at the same moment only one gets the row.
+ * two requests with the same code at the same moment only one gets the row. In time: SEB_LOGIN_TTL from the download of
+ * the file that carries it (a wait at SEB's start does not use it up), else from when it was made.
  */
 async function useLoginWhere(env: Env, which: SQL | undefined) {
   const at = now();
   const [row] = await sebDb(env.UNICOU_DB)
     .update(sebLogins)
     .set({ usedAt: at })
-    .where(and(which, isNull(sebLogins.usedAt), gt(sebLogins.createdAt, at - POLICY.SEB_LOGIN_TTL)))
+    .where(
+      and(which, isNull(sebLogins.usedAt), gt(sql`coalesce(${sebLogins.fetchedAt}, ${sebLogins.createdAt})`, at - POLICY.SEB_LOGIN_TTL)),
+    )
     .returning();
   return row ?? null;
 }

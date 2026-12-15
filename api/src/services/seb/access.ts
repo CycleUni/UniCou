@@ -49,7 +49,7 @@ const TRIED: ReadonlySet<GateReason> = new Set(['seb.invalid', 'seb.nonce']);
  */
 function studentKeys(env: Env, s: SebSettings, userId: string, courseId: string, origin: string): KeySource {
   if (!embedsLogin(s)) return async () => [await configKeyFor(s, origin, courseId)];
-  return (fresh) => launchKeys(env, s, userId, fresh);
+  return async (fresh) => launchKeys(env, s, userId, fresh, await configKeyFor(s, origin, courseId));
 }
 
 /** Staff preview and test with the class-wide file. */

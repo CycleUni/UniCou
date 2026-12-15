@@ -191,6 +191,23 @@ async function assertOwnTitle(env: Env, activityId: string): Promise<void> {
     throw new AppError('common.errValidation', { extra: { reason: 'seb.needTitle' } });
 }
 
+/** Whether [input] would store exactly what is stored now. */
+function sameSettings(cur: SebSettings, input: SettingsInput, quitHash: string | null, proctorSealed: string | null): boolean {
+  const j = JSON.stringify;
+  return (
+    cur.mode === input.mode &&
+    cur.verify === input.verify &&
+    j(cur.bek) === j(input.bek) &&
+    j(cur.options) === j(input.options) &&
+    j(cur.tat) === j(input.take_a_test) &&
+    j(cur.browser) === j(input.browser_checks) &&
+    cur.strictNonce === input.strict_nonce &&
+    j(cur.ipAllow) === j(input.ip_allow) &&
+    cur.quitHash === quitHash &&
+    cur.proctorSealed === proctorSealed
+  );
+}
+
 export async function putSettings(
   env: Env,
   activityId: string,
@@ -217,6 +234,11 @@ export async function putSettings(
       : input.proctor_password === null
         ? null
         : await sealSecret(requireSecret(env.SECRET_KEY), PROCTOR_PASSWORD_INFO, input.proctor_password);
+  if (current !== null && sameSettings(current, input, quitHash, proctorPasswordSealed)) {
+    // Saving the same settings again (the retry after a seb.liveSync 503): nothing to write, only the sync to redo.
+    await syncLive(env, courseId, activityId);
+    return render(env, current, origin, courseId);
+  }
   const at = stampAfter(current?.updatedAt);
   const values = {
     mode: input.mode,
@@ -357,7 +379,7 @@ export async function configFileByToken(env: Env, token: string, origin: string)
   if (s === null || s.mode === 'off') throw conflict('seb.off');
   const code = embedsLogin(s) ? await loginCode(env, row.id) : null;
   const settings = generatedConfig(s, origin, courseId, code);
-  if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), s.updatedAt);
+  if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), await configKeyFor(s, origin, courseId), s.updatedAt);
   return writeSebFile(settings, await proctorPassword(env, s));
 }
 
