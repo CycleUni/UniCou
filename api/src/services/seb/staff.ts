@@ -405,7 +405,7 @@ export async function configFileByToken(env: Env, token: string, origin: string)
   if (s === null || s.mode === 'off') throw conflict('seb.off');
   const code = embedsLogin(s) ? await loginCode(env, row.id) : null;
   const settings = generatedConfig(s, origin, courseId, code);
-  if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), await configKeyFor(s, origin, courseId), s.updatedAt);
+  if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), await configKeyFor(s, origin, courseId));
   return writeSebFile(settings, await proctorKeys(env, s, origin, courseId));
 }
 

@@ -72,9 +72,7 @@ export async function createLogin(env: Env, s: SebSettings, userId: string, shor
       .update(sebLogins)
       .set({ usedAt: at })
       .where(and(eq(sebLogins.activityId, s.activityId), eq(sebLogins.userId, userId), isNull(sebLogins.usedAt))),
-    db
-      .insert(sebLogins)
-      .values({ id, activityId: s.activityId, userId, settingsAt: s.updatedAt, configKey: null, createdAt: at, shortHash }),
+    db.insert(sebLogins).values({ id, activityId: s.activityId, userId, configKey: null, createdAt: at, shortHash }),
   ]);
   return id;
 }
@@ -118,8 +116,8 @@ export async function createShortLogin(env: Env, s: SebSettings, userId: string)
  * The key of the file actually handed out, and the fingerprint of the settings it was made from: the class-wide Config
  * Key (settings.ts configKeyFor), which changes only when the file's content does.
  */
-export async function setLoginKey(env: Env, id: string, configKey: string, settingsKey: string, settingsAt: number): Promise<void> {
-  await sebDb(env.UNICOU_DB).update(sebLogins).set({ configKey, settingsKey, settingsAt, fetchedAt: now() }).where(eq(sebLogins.id, id));
+export async function setLoginKey(env: Env, id: string, configKey: string, settingsKey: string): Promise<void> {
+  await sebDb(env.UNICOU_DB).update(sebLogins).set({ configKey, settingsKey, fetchedAt: now() }).where(eq(sebLogins.id, id));
 }
 
 export async function loginRow(env: Env, id: string) {
