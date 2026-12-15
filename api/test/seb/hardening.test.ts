@@ -141,6 +141,23 @@ describe('gate details (item 5)', () => {
     expect(ev.map((e) => e.reason).sort()).toEqual(['pass.config_key', 'seb.userAgent']);
   });
 
+  it('the pass and the User-Agent note are one row each per student and exam, under a fixed id', async () => {
+    const x = await setup();
+    const { key } = await launchKey(x);
+    const h = { ...x.student, ...(await ckHeader(x.url, key)), 'User-Agent': 'Mozilla/5.0 Chrome/120.0' };
+    expect((await get(x, h)).status).toBe(200);
+    advance(5 * 60_000);
+    expect((await get(x, h)).status).toBe(200);
+    const uid = (x.lc.students[0] as { id: string }).id;
+    const ev = (
+      await (await call('GET', `/activities/${x.aid}/seb/events`, { headers: x.staff })).json<{ results: { id: string; reason: string }[] }>()
+    ).results;
+    expect(ev.map((e) => [e.id, e.reason]).sort()).toEqual([
+      [`pass:${x.aid}:${uid}`, 'pass.config_key'],
+      [`ua:${x.aid}:${uid}`, 'seb.userAgent'],
+    ]);
+  });
+
   it('records the way in: Browser Exam Key and Take a Test', async () => {
     const x = await setup({ mode: 'required', verify: 'browser_exam_key', bek: [BEK], take_a_test: { mode: 'required' } });
     expect(

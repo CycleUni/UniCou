@@ -180,28 +180,34 @@ export async function recordBlock(
 }
 
 /**
- * The first way in that worked for this student in this exam (`pass.<method>`), once: staff see how each student got
- * in next to the blocked attempts. A write per request is avoided by remembering who is recorded, per isolate.
+ * A note kept once per student and exam (`pass.<method>`, the first way in that worked; `seb.userAgent`): staff see how
+ * each student got in next to the blocked attempts. The row's id is fixed (`<kind>:<activity>:<user>`), so the write is a
+ * primary-key INSERT OR IGNORE, and each isolate remembers what it has written so a later request writes nothing.
  */
-const passRecorded = new Set<string>();
+const noted = new Set<string>();
 
-export async function recordPass(
+async function noteOnce(
   env: Env,
-  e: { activityId: string; userId: string; method: string; userAgent: string | undefined },
+  kind: 'pass' | 'ua',
+  e: { activityId: string; userId: string; reason: string; userAgent: string | undefined },
 ): Promise<void> {
-  const id = `${e.activityId}|${e.userId}`;
-  if (passRecorded.has(id)) return;
-  const at = now();
+  const id = `${kind}:${e.activityId}:${e.userId}`;
+  if (noted.has(id)) return;
   await env.UNICOU_DB.prepare(
-    `INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at)
-     SELECT ?, ?, ?, ?, 0, ?, ?
-     WHERE NOT EXISTS (SELECT 1 FROM seb_events WHERE activity_id = ? AND user_id = ? AND reason LIKE 'pass.%')`,
+    `INSERT OR IGNORE INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)`,
   )
-    .bind(uuidv7(at), e.activityId, e.userId, `pass.${e.method}`, e.userAgent?.slice(0, 300) ?? null, at, e.activityId, e.userId)
+    .bind(id, e.activityId, e.userId, e.reason, e.userAgent?.slice(0, 300) ?? null, now())
     .run();
-  if (passRecorded.size > 5000) passRecorded.clear();
-  passRecorded.add(id);
+  if (noted.size > 5000) noted.clear();
+  noted.add(id);
 }
+
+export const recordPass = (env: Env, e: { activityId: string; userId: string; method: string; userAgent: string | undefined }) =>
+  noteOnce(env, 'pass', { ...e, reason: `pass.${e.method}` });
+
+/** A good key from a browser that does not say SEB (looksLikeSeb), once per student and exam. */
+export const recordUserAgent = (env: Env, e: { activityId: string; userId: string; userAgent: string | undefined }) =>
+  noteOnce(env, 'ua', { ...e, reason: 'seb.userAgent' });
 
 /**
  * SEB adds its name and version to the browser's User-Agent (`… SEB/3.7.1`). A request whose key is good but whose

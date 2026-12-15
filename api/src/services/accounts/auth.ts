@@ -536,7 +536,7 @@ export type ReauthInput =
  * [proof] is one of [user]'s own sign-in methods: its password (`sso`), or a fresh Google / Apple token of an
  * identity linked to it. A failure counts against [guard].
  */
-async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, guard: { fail: () => Promise<void> }): Promise<void> {
+async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, guard: { fail: () => Promise<unknown> }): Promise<void> {
   if (proof.provider === 'sso') {
     if (user.password_hash === null) throw new AppError('auth.errNoPassword');
     if (!(await verifyPassword(proof.password, user.password_hash, user.password_params))) {
@@ -559,7 +559,7 @@ async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, gu
  * The same proof, checked by UniAuth (AUTH_BACKEND=uniauth: the mirror row has no password and no identities). Answers
  * the account's token version, which the new session records.
  */
-async function proveWithUniauth(env: Env, user: UserRow, input: ReauthInput, guard: { fail: () => Promise<void> }): Promise<number> {
+async function proveWithUniauth(env: Env, user: UserRow, input: ReauthInput, guard: { fail: () => Promise<unknown> }): Promise<number> {
   const r = await env.UNICOU_AUTH.reauthProof({ userId: user.id, proof: uniauthProof(input) });
   if (!r.ok && r.code === 'auth.errIdTokenInvalid') {
     throw new AppError(input.provider === 'apple' ? 'auth.errAppleTokenInvalid' : 'auth.errGoogleTokenInvalid');

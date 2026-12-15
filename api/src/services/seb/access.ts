@@ -17,6 +17,7 @@ import {
   looksLikeSeb,
   recordBlock,
   recordPass,
+  recordUserAgent,
   suppliesSebKeys,
   type KeySource,
   type Pass,
@@ -100,7 +101,7 @@ async function passed(env: Env, activityId: string, userId: string, how: Pass | 
   const userAgent = req.header('User-Agent');
   await recordPass(env, { activityId, userId, method: how.method, userAgent });
   if (how.method !== 'take_a_test' && !looksLikeSeb(userAgent))
-    await recordBlock(env, { activityId, userId, reason: 'seb.userAgent', enforced: false, userAgent });
+    await recordUserAgent(env, { activityId, userId, userAgent });
 }
 
 const refuse = (reason: GateReason) => new AppError('common.errForbidden', { extra: { reason } });
