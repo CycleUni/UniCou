@@ -38,6 +38,11 @@ describe('URL filter of the generated file', () => {
     expect(r.some((e) => e === 'https://x.edu' || e === 'https://x.edu/')).toBe(false);
   });
 
+  it('narrowed: the exam-only session’s own pages survive a reload in SEB (session, exam over, short code)', () => {
+    const r = rules(buildConfig({ ...base, options: { narrow_url_filter: true } }));
+    expect(r).toEqual(expect.arrayContaining(['https://x.edu/exam-session', 'https://x.edu/exam-ended', 'https://x.edu/exam-code']));
+  });
+
   it('narrowed and open-book: the course announcements (where the course materials are) too', () => {
     const r = rules(buildConfig({ ...base, options: { narrow_url_filter: true, open_book: true } }));
     expect(r).toEqual(expect.arrayContaining(['https://x.edu/courses/c1/announcements', 'https://x.edu/courses/c1/announcements/*']));

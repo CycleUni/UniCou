@@ -124,6 +124,10 @@ function narrowRules(i: ConfigInput): string[] {
     startUrlOf(o, i.courseId, i.activityId),
     `${o}/login`,
     `${o}/consent`,
+    // The App's exam-only session pages (signed in, exam over, short code): SEB may reload any of them.
+    `${o}/exam-session`,
+    `${o}/exam-ended`,
+    `${o}/exam-code`,
     quitUrlOf(o),
     // Sign-in (password, school SSO callbacks), the exam's own calls and file downloads all live under the API.
     `${o}/api/v1/*`,
