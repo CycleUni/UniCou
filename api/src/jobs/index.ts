@@ -115,19 +115,11 @@ function needsAnotherMinute(report: unknown): boolean {
   return r.backlog === true || ['failed', 'retry', 'waiting'].some((k) => typeof r[k] === 'number' && r[k] > 0);
 }
 
-/**
- * The hourly reconcile: recompute the next due time from D1 and move the JobAlarm to it (a wake that was lost, an alarm
- * the platform gave up retrying). When the JobAlarm cannot be reached, run the due jobs here, each under its JobLock.
- */
-async function reconcileJobAlarm(env: Env): Promise<{ next_due_at: number; fallback?: CronOutcome }> {
+/** The hourly reconcile: recompute the next due time from D1 and move the JobAlarm to it (a lost wake, a given-up alarm). */
+async function reconcileJobAlarm(env: Env): Promise<{ next_due_at: number }> {
   const t = now();
   const due = await nextDueAt(env, t);
-  try {
-    await jobAlarmStub(env).wake(due, t);
-  } catch (e) {
-    console.error(JSON.stringify({ level: 'error', msg: 'jobs.alarm_unreachable', err: String(e) }));
-    return { next_due_at: due, fallback: await runJobs('reconcile', env, DUE_JOBS, 'locked') };
-  }
+  await jobAlarmStub(env).wake(due, t);
   return { next_due_at: due };
 }
 

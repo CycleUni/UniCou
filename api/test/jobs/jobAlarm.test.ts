@@ -144,22 +144,6 @@ describe('the time-driven jobs on the alarm', () => {
     expect(await runCron('17 * * * *', env)).toContainEqual({ name: 'job-alarm-reconcile', ran: true });
     expect(await alarmAt()).toBe(at);
   });
-
-  it('the hourly reconcile runs the jobs itself (each under its JobLock) when the JobAlarm cannot be reached', async () => {
-    const lc = await liveCourse(1);
-    const sheet = await schedule(lc);
-    advance(sheet.scheduled_open_at - clock() + 5_000);
-    const broken = {
-      ...env,
-      UNICOU_JOB_ALARM: {
-        idFromName: () => {
-          throw new Error('timer down');
-        },
-      },
-    } as unknown as typeof env;
-    expect(await runCron('17 * * * *', broken)).toContainEqual({ name: 'job-alarm-reconcile', ran: true });
-    expect((await d1Sheet(sheet.id))?.status).toBe('open');
-  });
 });
 
 describe('next due time', () => {
