@@ -29,12 +29,21 @@ export const examSessionJson = (s: ExamScope) => ({ activity_id: s.activityId, c
 
 export const examSessionEnded = () => new AppError('auth.errExamSessionEnded');
 
+/**
+ * For a call the exam scope allows with any `{id}` (a picture's download URL, an open-book announcement): an exam-only
+ * session may only reach what belongs to its exam's course. [courseId] is the course the route has already read.
+ */
+export function examCourseOnly(exam: ExamScope | null, courseId: string | null): void {
+  if (exam !== null && courseId !== exam.courseId) throw new AppError('auth.errExamSessionScope');
+}
+
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
 /**
  * The calls the exam page makes, and nothing else: the app's bootstrap (`/me`, accepting new terms), sign-out, the
  * course header and live channel of the exam's course, the exam's own paper, answers, hand-in, proctoring and SEB
- * status, and pictures (question images, image answers). `{a}` / `{c}` stand for the exam and its course, `{id}` for any
+ * status, and pictures (question images, image answers) of the exam's course: the download URL's route checks the file's
+ * course (examCourseOnly), with the read it makes anyway. `{a}` / `{c}` stand for the exam and its course, `{id}` for any
  * id.
  */
 const ALLOWED: readonly (readonly [string, string])[] = [
@@ -57,8 +66,14 @@ const ALLOWED: readonly (readonly [string, string])[] = [
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Only for an open-book exam (`options.open_book`, §7.1): the course's announcements, its materials. */
-const OPEN_BOOK: readonly (readonly [string, string])[] = [['GET', '/courses/{c}/announcements']];
+/**
+ * Only for an open-book exam (`options.open_book`, §7.1): the course's announcements, its materials, and each of them
+ * (its route checks that it is the exam's course's, examCourseOnly). Marking one read is not among them: no write.
+ */
+const OPEN_BOOK: readonly (readonly [string, string])[] = [
+  ['GET', '/courses/{c}/announcements'],
+  ['GET', '/announcements/{id}'],
+];
 
 /** Whether an exam-only session may make this call ([path] without the API prefix; HEAD counts as GET). */
 export const examScopeAllows = (scope: Pick<ExamScope, 'activityId' | 'courseId'>, method: string, path: string): boolean =>

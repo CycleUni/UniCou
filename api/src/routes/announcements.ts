@@ -19,6 +19,7 @@ import {
   markRead,
   updateAnnouncement,
 } from '../services/announcements/announcements';
+import { examCourseOnly } from '../services/seb/examScope';
 import { requestMeta } from './helpers';
 
 const title = z
@@ -75,6 +76,8 @@ export const courseAnnouncementRoutes = new Hono<AppEnv>()
 
 export const announcementRoutes = new Hono<AppEnv>()
   .get('/:nid', requireAuth(), validate('param', nidParam), byAnnouncement(MEMBER), async (c) => {
+    // An open-book exam session (docs/05-seb-api.md §7.1) reads its exam's course's announcements only.
+    examCourseOnly(getAuth(c).exam, getCourse(c).courseId);
     c.header('Cache-Control', 'private, no-store');
     return c.json(await getAnnouncement(c.env, c.req.valid('param').nid, viewer(c)));
   })

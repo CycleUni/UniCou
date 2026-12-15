@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { API, call, errCode } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
-import { advance, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { advance, liveCourse, playQuestion, uploadFile, type LiveCourse, type Question } from '../helpers/live';
 import { readSebFile } from '../../src/services/seb/file';
 import { configKeyOf, requestHash } from '../../src/services/seb/keys';
 import { POLICY } from '../../src/lib/policy';
@@ -287,5 +287,38 @@ describe('exam-only session scope: calls added when the SEB branches met', () =>
     const o = await signIn(open);
     expect((await call('GET', `/courses/${open.lc.cid}/announcements`, { headers: o.h })).status).toBe(200);
     expect((await call('GET', `/courses/${closed.lc.cid}/announcements`, { headers: o.h })).status).toBe(403);
+  });
+
+  it('asks for download URLs of its exam’s course’s files only', async () => {
+    const x = await setup();
+    const y = await setup();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 1, 2, 3, 4]);
+    const pdf = (lc: LiveCourse) => uploadFile(lc, lc.teacher, 'announcement', png, 'image/png', 'a.png');
+    const mine = await pdf(x.lc);
+    const theirs = await pdf(y.lc);
+    const { h } = await signIn(x);
+    expect((await call('POST', `/uploads/${mine}/download-url`, { headers: h })).status).toBe(200);
+    expect(await errCode(await call('POST', `/uploads/${theirs}/download-url`, { headers: h }))).toBe('auth.errExamSessionScope');
+  });
+
+  it('reads one announcement of the exam’s own course only, and only when the exam is open book', async () => {
+    const post = async (lc: LiveCourse) =>
+      (
+        await (await call('POST', `/courses/${lc.cid}/announcements`, { headers: lc.staffHeaders, body: { title: 'Notes', body: 'x' } })).json<{
+          id: string;
+        }>()
+      ).id;
+    const open = await setup({ mode: 'required', options: { open_book: true } });
+    const mine = await post(open.lc);
+    const closed = await setup();
+    const theirs = await post(closed.lc);
+    const o = await signIn(open);
+    expect((await call('GET', `/announcements/${mine}`, { headers: o.h })).status).toBe(200);
+    // Another course's: refused (not a member there, or not the exam's course).
+    expect([403, 404]).toContain((await call('GET', `/announcements/${theirs}`, { headers: o.h })).status);
+    // Marking it read is a write the exam session does not make.
+    expect((await call('PUT', `/announcements/${mine}/read`, { headers: o.h })).status).toBe(403);
+    const c = await signIn(closed);
+    expect(await errCode(await call('GET', `/announcements/${theirs}`, { headers: c.h }))).toBe('auth.errExamSessionScope');
   });
 });
