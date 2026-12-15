@@ -141,9 +141,7 @@ describe('proctor password (encrypted settings files)', () => {
 
   it('is stored sealed, never as given, and only staff learn that one is set', async () => {
     const x = await exam({ mode: 'required', proctor_password: 'Room-204!' });
-    const row = await env.UNICOU_DB.prepare('SELECT * FROM seb_settings WHERE activity_id = ?')
-      .bind(x.aid)
-      .first();
+    const row = await env.UNICOU_DB.prepare('SELECT * FROM seb_settings WHERE activity_id = ?').bind(x.aid).first();
     expect(JSON.stringify(row)).not.toContain('Room-204!');
     expect(row?.proctor_password_sealed).toMatch(/^v1\./);
     const status = await (await call('GET', `/activities/${x.aid}/seb/status`, { headers: x.student })).text();

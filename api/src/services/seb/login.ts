@@ -100,7 +100,7 @@ export function shortCodeFrom(bytes: Uint8Array): string | null {
   let code = '';
   for (const b of bytes) {
     if (b >= SHORT_LIMIT) continue;
-    code += SHORT_ALPHABET[b % SHORT_ALPHABET.length];
+    code += SHORT_ALPHABET.charAt(b % SHORT_ALPHABET.length);
     if (code.length === SHORT_LEN) return code;
   }
   return null;

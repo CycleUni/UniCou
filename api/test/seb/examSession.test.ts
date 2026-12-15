@@ -336,7 +336,9 @@ describe('exam-only session scope: calls added when the SEB branches met', () =>
   it('reads one announcement of the exam’s own course only, and only when the exam is open book', async () => {
     const post = async (lc: LiveCourse) =>
       (
-        await (await call('POST', `/courses/${lc.cid}/announcements`, { headers: lc.staffHeaders, body: { title: 'Notes', body: 'x' } })).json<{
+        await (
+          await call('POST', `/courses/${lc.cid}/announcements`, { headers: lc.staffHeaders, body: { title: 'Notes', body: 'x' } })
+        ).json<{
           id: string;
         }>()
       ).id;

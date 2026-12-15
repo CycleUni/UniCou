@@ -150,7 +150,9 @@ describe('gate details (item 5)', () => {
     expect((await get(x, h)).status).toBe(200);
     const uid = (x.lc.students[0] as { id: string }).id;
     const ev = (
-      await (await call('GET', `/activities/${x.aid}/seb/events`, { headers: x.staff })).json<{ results: { id: string; reason: string }[] }>()
+      await (
+        await call('GET', `/activities/${x.aid}/seb/events`, { headers: x.staff })
+      ).json<{ results: { id: string; reason: string }[] }>()
     ).results;
     expect(ev.map((e) => [e.id, e.reason]).sort()).toEqual([
       [`pass:${x.aid}:${uid}`, 'pass.config_key'],
@@ -225,7 +227,9 @@ describe('gate details (item 5)', () => {
     const x = await setup();
     const { key } = await launchKey(x);
     const { env, sebCalls } = countingEnv();
-    expect((await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...(await ckHeader(x.url, key)) }, env })).status).toBe(200);
+    expect((await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...(await ckHeader(x.url, key)) }, env })).status).toBe(
+      200,
+    );
     expect(sebCalls()).toBe(0);
   });
 
@@ -246,7 +250,9 @@ describe('gate details (item 5)', () => {
       last = (await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...bad }, env })).status;
     expect(last).toBe(429);
     const { key } = await launchKey(x);
-    expect((await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...(await ckHeader(x.url, key)) }, env })).status).toBe(200);
+    expect((await call('GET', `/activities/${x.aid}`, { headers: { ...x.student, ...(await ckHeader(x.url, key)) }, env })).status).toBe(
+      200,
+    );
   });
 });
 

@@ -100,8 +100,7 @@ async function passed(env: Env, activityId: string, userId: string, how: Pass | 
   if (how === null) return;
   const userAgent = req.header('User-Agent');
   await recordPass(env, { activityId, userId, method: how.method, userAgent });
-  if (how.method !== 'take_a_test' && !looksLikeSeb(userAgent))
-    await recordUserAgent(env, { activityId, userId, userAgent });
+  if (how.method !== 'take_a_test' && !looksLikeSeb(userAgent)) await recordUserAgent(env, { activityId, userId, userAgent });
 }
 
 /**
