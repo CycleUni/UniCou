@@ -10,7 +10,7 @@ import 'package:web/web.dart' as web;
 /// SEB has already hashed with the page's address, and sends them with that address. Outside SEB there is no
 /// `SafeExamBrowser` object and nothing is added.
 ///
-/// With a one-time [nonce] (`strict_nonce`, docs/05-seb-api.md §2.7) the keys must be computed for a page URL that
+/// With a recent [nonce] (`strict_nonce`, docs/05-seb-api.md §2.7) the keys must be computed for a page URL that
 /// carries it: the page's address gets `?seb_nonce=…` for as long as it takes to read them, then goes back. Only one
 /// request at a time may do that.
 Future<Map<String, String>> sebHeaders({String? nonce}) async {

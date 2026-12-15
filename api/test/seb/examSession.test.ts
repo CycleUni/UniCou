@@ -249,9 +249,8 @@ describe('the short code typed inside the exam browser', () => {
 
 describe('exam-only session scope: calls added when the SEB branches met', () => {
   const scope = { activityId: '11111111-1111-4111-8111-111111111111', courseId: '22222222-2222-4222-8222-222222222222' };
-  it('lets a strict_nonce exam fetch its nonce', () => {
-    expect(examScopeAllows(scope, 'POST', `/activities/${scope.activityId}/seb/nonce`)).toBe(true);
-    expect(examScopeAllows(scope, 'POST', '/activities/33333333-3333-4333-8333-333333333333/seb/nonce')).toBe(false);
+  it('has no nonce route to fetch: a strict_nonce exam gets its token with each answer', () => {
+    expect(examScopeAllows(scope, 'POST', `/activities/${scope.activityId}/seb/nonce`)).toBe(false);
   });
   it('reaches the course announcements only when the exam is open book', async () => {
     const closed = await setup();

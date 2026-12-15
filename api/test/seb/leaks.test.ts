@@ -242,12 +242,12 @@ describe('pictures (POST /uploads/{fid}/download-url)', () => {
     expect((await call('GET', url.replace('/api/v1', ''))).status).toBe(200);
   });
 
-  it('with strict_nonce, asks for a fresh nonce of the exam under the hash', async () => {
+  it('with strict_nonce, asks for the exam’s current token under the hash', async () => {
     const x = await openExam({ mode: 'required', strict_nonce: true });
     const student = await bearer(x.student);
     const { key } = await launchKey(x.aid, student);
     expect((await downloadUrl(x.student, x.files.item, await sebHeader(x.files.item, key))).status).toBe(403);
-    const { nonce } = await (await call('POST', `/activities/${x.aid}/seb/nonce`, { headers: student })).json<{ nonce: string }>();
+    const nonce = (await call('GET', `/activities/${x.aid}/seb/status`, { headers: student })).headers.get('X-UniCou-Seb-Nonce') as string;
     const url = `${API}/api/v1/uploads/${x.files.item}/download-url?seb_nonce=${nonce}`;
     const res = await call('POST', `/uploads/${x.files.item}/download-url?seb_nonce=${nonce}`, {
       headers: { ...student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(url, key) },

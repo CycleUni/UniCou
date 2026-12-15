@@ -25,7 +25,6 @@ import {
   recordBrowserEvent,
   setExempt,
   startLaunch,
-  startNonce,
   startShortLogin,
   startTatLaunch,
   status,
@@ -141,29 +140,17 @@ export const sebActivityRoutes = new Hono<AppEnv>()
   )
   .get('/:aid/seb/status', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(
-      await status(
-        c.env,
-        c.req.valid('param').aid,
-        getAuth(c).userId,
-        { url: c.req.url, header: (n) => c.req.header(n) },
-        getCourse(c).courseId,
-        getCourse(c).role !== 'student',
-      ),
+    const { body, headers } = await status(
+      c.env,
+      c.req.valid('param').aid,
+      getAuth(c).userId,
+      { url: c.req.url, header: (n) => c.req.header(n) },
+      getCourse(c).courseId,
+      getCourse(c).role !== 'student',
     );
+    for (const [k, v] of Object.entries(headers)) c.header(k, v);
+    return c.json(body);
   })
-  .post(
-    '/:aid/seb/nonce',
-    requireAuth(),
-    validate('param', aidParam),
-    byActivity(['student']),
-    platformRateLimit('seb-nonce', '120/min'),
-    noBody(),
-    async (c) => {
-      c.header('Cache-Control', 'private, no-store');
-      return c.json(await startNonce(c.env, c.req.valid('param').aid, getAuth(c).userId));
-    },
-  )
   .get('/:aid/seb/events', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', eventsQuery), async (c) => {
     const q = c.req.valid('query');
     c.header('Cache-Control', 'private, no-store');

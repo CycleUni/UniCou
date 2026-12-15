@@ -45,10 +45,7 @@ class ApiClient {
     dio.interceptors.addAll([
       ?header,
       IdempotencyInterceptor(),
-      SebInterceptor(
-        fetchNonce: (aid) async => (await dio.post<Map<String, dynamic>>('/activities/$aid/seb/nonce')).data?['nonce'] as String?,
-        retry: dio.fetch,
-      ),
+      SebInterceptor(retry: dio.fetch),
       AuthInterceptor(store),
       RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded),
       ReauthInterceptor(prompt: onReauthRequired ?? () async => false, retry: dio.fetch),

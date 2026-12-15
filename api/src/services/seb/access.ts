@@ -26,7 +26,7 @@ import {
 } from './gate';
 import { embedsLogin, launchKeys } from './login';
 import { inAllowlist } from './network';
-import { useNonce } from './nonce';
+import { currentNonce, H_NONCE, nonceValid } from './nonce';
 import { configKeyFor, loadSettings, type SebSettings } from './settings';
 
 /** Either way in (SEB or Take a Test) set to `required` keeps students out; `record` and `off` never do. */
@@ -68,8 +68,8 @@ async function spendBudget(env: Env, s: SebSettings, userId: string): Promise<vo
 }
 
 /**
- * One student's request against one activity's settings. `nonce: false` checks the keys without asking for (or using
- * up) a one-time nonce: the status endpoint, which only tells the page whether SEB is set up.
+ * One student's request against one activity's settings. `nonce: false` checks the keys without asking for a recent
+ * nonce: the status endpoint, which only tells the page whether SEB is set up (and hands out the first nonce).
  */
 async function judge(env: Env, s: SebSettings, userId: string, courseId: string, req: SebRequest, nonce = true): Promise<Verdict> {
   if (!isOn(s) || (await isExempt(env, s.activityId, userId))) return { pass: true, how: null };
@@ -84,7 +84,7 @@ async function judge(env: Env, s: SebSettings, userId: string, courseId: string,
     s.strictNonce &&
     access.pass !== null &&
     access.pass.method !== 'take_a_test' &&
-    (access.pass.nonce === null || !(await useNonce(env, access.pass.nonce, s.activityId, userId)))
+    (access.pass.nonce === null || !(await nonceValid(env, access.pass.nonce, s.activityId, userId)))
   )
     v = { pass: false, reason: 'seb.nonce', enforced };
   else v = { pass: true, how: access.pass };
@@ -104,14 +104,37 @@ async function passed(env: Env, activityId: string, userId: string, how: Pass | 
     await recordUserAgent(env, { activityId, userId, userAgent });
 }
 
-const refuse = (reason: GateReason) => new AppError('common.errForbidden', { extra: { reason } });
+/**
+ * The header with the student's current nonce for a strict_nonce exam (nonce.ts), empty otherwise: sent on every
+ * protected answer and on status, so the App always holds a recent one without asking for it.
+ */
+export async function nonceHeader(env: Env, s: SebSettings, userId: string): Promise<Record<string, string>> {
+  return s.strictNonce && s.mode !== 'off' ? { [H_NONCE]: await currentNonce(env, s.activityId, userId) } : {};
+}
 
-/** A student's request for one activity: throws 403 when it must come from SEB and does not; `record` only notes it. */
-export async function assertSebAccess(env: Env, s: SebSettings, userId: string, courseId: string, req: SebRequest): Promise<void> {
+const refuse = (reason: GateReason, headers: Record<string, string> = {}) =>
+  new AppError('common.errForbidden', { extra: { reason }, headers });
+
+/**
+ * A student's request for one activity: throws 403 when it must come from SEB and does not; `record` only notes it.
+ * Returns the headers to send with the answer (the next nonce of a strict_nonce exam); a refusal carries them too.
+ */
+export async function assertSebAccess(
+  env: Env,
+  s: SebSettings,
+  userId: string,
+  courseId: string,
+  req: SebRequest,
+): Promise<Record<string, string>> {
   const v = await judge(env, s, userId, courseId, req);
-  if (v.pass) return passed(env, s.activityId, userId, v.how, req);
+  const headers = await nonceHeader(env, s, userId);
+  if (v.pass) {
+    await passed(env, s.activityId, userId, v.how, req);
+    return headers;
+  }
   await note(env, s.activityId, userId, v, req);
-  if (v.enforced) throw refuse(v.reason);
+  if (v.enforced) throw refuse(v.reason, headers);
+  return headers;
 }
 
 /** What `GET …/seb/status` tells a student's page. Failures are logged and counted like a protected request's. */
@@ -162,17 +185,17 @@ export async function assertSebFileAccess(env: Env, fileId: string, userId: stri
         ),
       ),
     );
-  const failed: { id: string; v: Verdict & { pass: false } }[] = [];
+  const failed: { s: SebSettings; v: Verdict & { pass: false } }[] = [];
   for (const { id } of rows) {
     const s = await loadSettings(env, id);
     if (s === null) continue;
     const v = await judge(env, s, userId, courseId, req);
     if (v.pass) return passed(env, id, userId, v.how, req);
-    failed.push({ id, v });
+    failed.push({ s, v });
   }
-  for (const f of failed) await note(env, f.id, userId, f.v, req);
+  for (const f of failed) await note(env, f.s.activityId, userId, f.v, req);
   const blocked = failed.find((f) => f.v.enforced);
-  if (blocked !== undefined) throw refuse(blocked.v.reason);
+  if (blocked !== undefined) throw refuse(blocked.v.reason, await nonceHeader(env, blocked.s, userId));
 }
 
 /** Public play has no course student to verify or exempt: an activity that requires SEB is not shown to guests. */

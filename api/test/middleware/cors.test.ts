@@ -73,7 +73,7 @@ describe('CORS on actual responses', () => {
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(APP);
     expect(res.headers.get('Access-Control-Allow-Credentials')).toBe('true');
     expect(res.headers.get('Access-Control-Expose-Headers')).toBe(
-      'Retry-After, X-Cache-Version, Idempotent-Replayed, X-UniCou-Exported, X-UniCou-Skipped',
+      'Retry-After, X-Cache-Version, Idempotent-Replayed, X-UniCou-Exported, X-UniCou-Skipped, X-UniCou-Seb-Nonce',
     );
     expect(res.headers.get('Vary')).toContain('Origin');
   });

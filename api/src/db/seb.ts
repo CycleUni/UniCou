@@ -15,7 +15,7 @@ export const sebSettings = sqliteTable('seb_settings', {
     .default('off'),
   tatOptionsJson: text('tat_options_json').notNull().default('{}'),
   browserJson: text('browser_json').notNull().default('{}'),
-  /** Migration 0143: one-time nonce per protected request, and the classroom network allowlist (CIDR JSON array). */
+  /** Migration 0143: a recent nonce under the hash on each protected request, and the classroom network allowlist (CIDR JSON array). */
   strictNonce: integer('strict_nonce', { mode: 'boolean' }).notNull().default(false),
   ipAllowJson: text('ip_allow_json').notNull().default('[]'),
   /** sealSecret of the proctor password (migration 0145); null = files are not encrypted. */
@@ -65,19 +65,7 @@ export const sebLogins = sqliteTable(
   (t) => [index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt), index('ix_seb_logins_short').on(t.activityId, t.shortHash)],
 );
 
-export const sebNonces = sqliteTable(
-  'seb_nonces',
-  {
-    id: text('id').primaryKey(),
-    activityId: text('activity_id').notNull(),
-    userId: text('user_id').notNull(),
-    expiresAt: integer('expires_at').notNull(),
-    usedAt: integer('used_at'),
-  },
-  (t) => [index('ix_seb_nonces_user').on(t.activityId, t.userId, t.expiresAt)],
-);
-
 export function sebDb(d1: D1Database) {
-  return drizzle(d1, { schema: { sebSettings, sebExemptions, sebEvents, sebLogins, sebNonces } });
+  return drizzle(d1, { schema: { sebSettings, sebExemptions, sebEvents, sebLogins } });
 }
 export type SebDb = ReturnType<typeof sebDb>;

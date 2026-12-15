@@ -250,35 +250,53 @@ describe('gate details (item 5)', () => {
   });
 });
 
-describe('one-time nonce (item 8, strict_nonce)', () => {
+describe('short-lived nonce (item 8, strict_nonce)', () => {
+  const H = 'X-UniCou-Seb-Nonce';
+  const statusOf = (x: Ctx, headers = x.student) => call('GET', `/activities/${x.aid}/seb/status`, { headers });
+  /** The token the status endpoint hands a student of a strict_nonce exam. */
   const nonce = async (x: Ctx, headers = x.student) => {
-    const res = await call('POST', `/activities/${x.aid}/seb/nonce`, { headers });
-    expect(res.status).toBe(200);
-    return (await res.json<{ nonce: string; expires_in: number }>()).nonce;
+    const n = (await statusOf(x, headers)).headers.get(H);
+    expect(n).toBeTruthy();
+    return n as string;
   };
+  const withNonce = async (x: Ctx, n: string, key: string, headers = x.student) =>
+    call('GET', `/activities/${x.aid}?seb_nonce=${n}`, { headers: { ...headers, ...(await ckHeader(`${x.url}?seb_nonce=${n}`, key)) } });
 
-  it('is off by default and refused when off', async () => {
+  it('is off by default: no token is handed out and there is no route to fetch one', async () => {
     const x = await setup();
-    expect((await call('POST', `/activities/${x.aid}/seb/nonce`, { headers: x.student })).status).toBe(409);
+    expect((await statusOf(x)).headers.get(H)).toBeNull();
+    expect((await call('POST', `/activities/${x.aid}/seb/nonce`, { headers: x.student })).status).toBe(404);
   });
 
-  it('needs a fresh nonce inside the hashed URL, once', async () => {
+  it('needs the current token inside the hashed URL, and each protected answer carries the next one', async () => {
     const x = await setup({ mode: 'required', strict_nonce: true });
     const { key } = await launchKey(x);
     const fixed = await get(x, { ...x.student, ...(await ckHeader(x.url, key)) });
     expect(fixed.status).toBe(403);
     expect(await reasonOf(fixed)).toBe('seb.nonce');
-
-    const n = await nonce(x);
-    const url = `${x.url}?seb_nonce=${n}`;
-    const ok = await call('GET', `/activities/${x.aid}?seb_nonce=${n}`, { headers: { ...x.student, ...(await ckHeader(url, key)) } });
+    // The refusal itself carries a token, so the App retries once with no extra request.
+    const n = fixed.headers.get(H) as string;
+    expect(n).toBeTruthy();
+    const ok = await withNonce(x, n, key);
     expect(ok.status).toBe(200);
-    const replay = await call('GET', `/activities/${x.aid}?seb_nonce=${n}`, { headers: { ...x.student, ...(await ckHeader(url, key)) } });
-    expect(replay.status).toBe(403);
-    expect(await reasonOf(replay)).toBe('seb.nonce');
+    expect(ok.headers.get(H)).toBeTruthy();
+    // Within the same minute the token still works (the documented trade-off: no stored state, no one-time use).
+    expect((await withNonce(x, n, key)).status).toBe(200);
   });
 
-  it('a nonce in the URL but not under the hash does not count', async () => {
+  it('runs out after about a minute: the current and the previous 30-second token only', async () => {
+    const x = await setup({ mode: 'required', strict_nonce: true });
+    const { key } = await launchKey(x);
+    const n = await nonce(x);
+    advance(30_000);
+    expect((await withNonce(x, n, key)).status).toBe(200);
+    advance(31_000);
+    const late = await withNonce(x, n, key);
+    expect(late.status).toBe(403);
+    expect(await reasonOf(late)).toBe('seb.nonce');
+  });
+
+  it('a token in the URL but not under the hash does not count', async () => {
     const x = await setup({ mode: 'required', strict_nonce: true });
     const { key } = await launchKey(x);
     const n = await nonce(x);
@@ -286,33 +304,27 @@ describe('one-time nonce (item 8, strict_nonce)', () => {
     expect(res.status).toBe(403);
   });
 
-  it('works with the JavaScript API: the nonce in the page URL', async () => {
+  it('works with the JavaScript API: the token in the page URL', async () => {
     const x = await setup({ mode: 'required', strict_nonce: true });
     const { key } = await launchKey(x);
     const n = await nonce(x);
     const page = `${API}/courses/${x.lc.cid}/exam/${x.aid}?seb_nonce=${n}`;
     const headers = { ...x.student, 'X-UniCou-Seb-Page': page, 'X-UniCou-Seb-Config-Key': await requestHash(page, key) };
     expect((await get(x, headers)).status).toBe(200);
-    expect((await get(x, headers)).status).toBe(403);
   });
 
-  it('is bound to the student and expires', async () => {
+  it('is bound to the student and the exam', async () => {
     const x = await setup({ mode: 'required', strict_nonce: true });
     const { key } = await launchKey(x, x.other);
     const theirs = await nonce(x);
-    const url = `${x.url}?seb_nonce=${theirs}`;
-    expect(
-      (await call('GET', `/activities/${x.aid}?seb_nonce=${theirs}`, { headers: { ...x.other, ...(await ckHeader(url, key)) } })).status,
-    ).toBe(403);
-    const late = await nonce(x, x.other);
-    advance(6 * 60_000);
-    const lateUrl = `${x.url}?seb_nonce=${late}`;
-    expect(
-      (await call('GET', `/activities/${x.aid}?seb_nonce=${late}`, { headers: { ...x.other, ...(await ckHeader(lateUrl, key)) } })).status,
-    ).toBe(403);
+    expect((await withNonce(x, theirs, key, x.other)).status).toBe(403);
+    const y = await setup({ mode: 'required', strict_nonce: true });
+    const elsewhere = await nonce(y);
+    expect((await withNonce(x, elsewhere, key, x.other)).status).toBe(403);
+    expect((await withNonce(x, await nonce(x, x.other), key, x.other)).status).toBe(200);
   });
 
-  it('status checks the keys without a nonce and says the exam wants one', async () => {
+  it('costs no write: status checks the keys without a token and says the exam wants one', async () => {
     const x = await setup({ mode: 'required', strict_nonce: true });
     const { key } = await launchKey(x);
     const status = `${API}/api/v1/activities/${x.aid}/seb/status`;

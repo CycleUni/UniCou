@@ -16,8 +16,7 @@ import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } f
 import { readSebFile, writeSebFile } from './file';
 import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
 import { evaluateAccess, isExempt, recordBlock, waysIn, type SebRequest } from './gate';
-import { staffKeys, studentStatus, type GateReason } from './access';
-import { issueNonce } from './nonce';
+import { nonceHeader, staffKeys, studentStatus, type GateReason } from './access';
 import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
 import {
   configKeyFor,
@@ -62,7 +61,7 @@ export interface SettingsJson {
   bek: string[];
   options: SebOptions;
   has_quit_password: boolean;
-  /** One-time nonce on every protected request (docs/05-seb-api.md §2.7). */
+  /** A recent nonce under the hash on every protected request (docs/05-seb-api.md §2.7). */
   strict_nonce: boolean;
   /** Classroom network ranges; empty = anywhere (§2.8). */
   ip_allow: string[];
@@ -382,7 +381,7 @@ export interface StatusJson {
   reason: GateReason | null;
   /** Which ways in the student has: Safe Exam Browser and/or Windows Take a Test. */
   methods: { seb: boolean; take_a_test: boolean };
-  /** Protected requests need a one-time nonce (`POST …/seb/nonce`); status itself checks the keys without one. */
+  /** Protected requests need a recent nonce (the `X-UniCou-Seb-Nonce` answer header); status checks the keys without one. */
   strict_nonce: boolean;
   /** What the exam page should watch for in an ordinary browser. */
   browser_checks: BrowserChecks;
@@ -401,21 +400,24 @@ export async function status(
   req: SebRequest,
   courseId: string,
   staff: boolean,
-): Promise<StatusJson> {
+): Promise<{ body: StatusJson; headers: Record<string, string> }> {
   const s = await loadSettings(env, activityId);
   const none = { seb: false, take_a_test: false };
   const browser = s?.browser ?? BROWSER_DEFAULTS;
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
     return {
-      mode: 'off',
-      required: false,
-      exempt: false,
-      satisfied: true,
-      reason: null,
-      methods: none,
-      strict_nonce: false,
-      browser_checks: browser,
-      open_book: false,
+      headers: {},
+      body: {
+        mode: 'off',
+        required: false,
+        exempt: false,
+        satisfied: true,
+        reason: null,
+        methods: none,
+        strict_nonce: false,
+        browser_checks: browser,
+        open_book: false,
+      },
     };
   const { mode, methods } = waysIn(s);
   const exempt = !staff && (await isExempt(env, activityId, userId));
@@ -423,23 +425,19 @@ export async function status(
     ? await evaluateAccess(s, req, staffKeys(s, new URL(req.url).origin, courseId))
     : await studentStatus(env, s, userId, courseId, req);
   return {
-    mode,
-    required: mode === 'required' && !exempt && !staff,
-    exempt,
-    satisfied: check.satisfied,
-    reason: check.reason,
-    methods,
-    strict_nonce: s.strictNonce,
-    browser_checks: browser,
-    open_book: s.options.open_book === true,
+    headers: staff ? {} : await nonceHeader(env, s, userId),
+    body: {
+      mode,
+      required: mode === 'required' && !exempt && !staff,
+      exempt,
+      satisfied: check.satisfied,
+      reason: check.reason,
+      methods,
+      strict_nonce: s.strictNonce,
+      browser_checks: browser,
+      open_book: s.options.open_book === true,
+    },
   };
-}
-
-/** A one-time nonce for a student's next protected request (docs/05-seb-api.md §2.7); only for strict_nonce exams. */
-export async function startNonce(env: Env, activityId: string, userId: string): Promise<{ nonce: string; expires_in: number }> {
-  const s = await loadSettings(env, activityId);
-  if (s === null || s.mode === 'off' || !s.strictNonce) throw conflict('seb.nonceOff');
-  return issueNonce(env, activityId, userId);
 }
 
 /** The link that opens this exam in Windows Take a Test, signed in as the student (it starts with no cookies either). */

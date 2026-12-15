@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
-import '../../core/network/interceptors/seb.dart';
 import '../../core/network/providers.dart';
 import '../../shared/paging/paged.dart';
 
@@ -254,7 +253,7 @@ class SebSettings {
   /// The link that opens this exam in Take a Test (shown so staff can try it).
   final String tatUrl;
 
-  /// Every protected request needs a fresh one-time nonce (docs/05-seb-api.md §2.7).
+  /// Every protected request needs a recent nonce under the hash (docs/05-seb-api.md §2.7).
   final bool strictNonce;
 
   /// Classroom network ranges (CIDR); empty = anywhere (§2.8).
@@ -349,7 +348,7 @@ class SebStatus {
   /// Why the request is not good enough, e.g. `seb.network` (outside the classroom network).
   final String? reason;
 
-  /// Protected requests need a one-time nonce; the interceptor fetches one for each (`SebNonces`).
+  /// Protected requests need a recent nonce; each answer carries the next one (`SebNonces`).
   final bool strictNonce;
 
   /// Open-book exam: inside SEB the App also lets the student open the course materials (seb_lock.dart).
@@ -463,11 +462,10 @@ class SebRepository {
     }
   }
 
+  /// For a `strict_nonce` exam the answer also carries the first nonce, which the interceptor keeps (`SebNonces`).
   Future<SebStatus> status(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/seb/status');
-    final s = SebStatus.fromJson(res.data!);
-    if (s.strictNonce) SebNonces.markStrict(aid);
-    return s;
+    return SebStatus.fromJson(res.data!);
   });
 
   Future<Page<SebEvent>> events(String aid, {String? cursor, int limit = 50}) => apiCall(() async {

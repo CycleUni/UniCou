@@ -50,8 +50,6 @@ const ALLOWED: readonly (readonly [string, string])[] = [
   ['POST', '/activities/{a}/submission'],
   ['POST', '/activities/{a}/monitor-events'],
   ['GET', '/activities/{a}/seb/status'],
-  // strict_nonce exams fetch a one-time nonce before each protected call (§2.7).
-  ['POST', '/activities/{a}/seb/nonce'],
   ['POST', '/activities/{a}/seb/browser-events'],
   ['POST', '/uploads'],
   ['POST', '/uploads/{id}/download-url'],

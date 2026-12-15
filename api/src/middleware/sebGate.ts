@@ -33,6 +33,10 @@ export const sebGate = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   await requireCourseRole(MEMBER, (ctx) => activityCourseId(ctx.env, activityId))(c, done);
   const course = getCourse(c);
   if (course.role !== 'student') return next();
-  await assertSebAccess(c.env, settings, getAuth(c).userId, course.courseId, { url: c.req.url, header: (n) => c.req.header(n) });
-  return next();
+  const headers = await assertSebAccess(c.env, settings, getAuth(c).userId, course.courseId, {
+    url: c.req.url,
+    header: (n) => c.req.header(n),
+  });
+  await next();
+  for (const [k, v] of Object.entries(headers)) c.res.headers.set(k, v);
 };
