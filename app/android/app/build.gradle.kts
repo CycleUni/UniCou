@@ -11,7 +11,7 @@ plugins {
 // Firebase; a plain local `flutter build` keeps the debug-key / no-push fallbacks.
 val storeBuild = System.getenv("UNICOU_STORE_BUILD") == "1"
 
-// Upload key (app/README.md): android/key.properties, gitignored, names the keystore and its passwords.
+// Upload key (app/README.md, 上架打包): android/key.properties, gitignored, names the keystore and its passwords.
 val keystoreProperties = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) FileInputStream(f).use { load(it) }
@@ -19,7 +19,7 @@ val keystoreProperties = Properties().apply {
 
 fun keystoreProperty(name: String): String =
     keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
-        ?: throw GradleException("android/key.properties has no $name (see app/README.md, release signing)")
+        ?: throw GradleException("android/key.properties has no $name (see app/README.md, 上架打包)")
 
 android {
     namespace = "com.cycleuni.unicou"
@@ -66,7 +66,7 @@ android {
                 !keystoreProperties.isEmpty() -> signingConfigs.getByName("release")
                 storeBuild -> throw GradleException(
                     "UNICOU_STORE_BUILD=1 but android/key.properties is missing: a store build must be signed with " +
-                        "the upload key (see app/README.md, release signing).",
+                        "the upload key (see app/README.md, 上架打包).",
                 )
                 // Local release builds only (`flutter run --release`): Play rejects debug-signed bundles.
                 else -> signingConfigs.getByName("debug")

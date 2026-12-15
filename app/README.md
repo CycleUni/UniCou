@@ -16,11 +16,11 @@ M4 完成 F01～F04：統計分頁（成績總表、個人與章節作答、可�
 
 M5 完成 F01～F07：忘記／重設密碼、帳號語系同步、個人資料與推播偏好、助教管理；課程顯示與歷史開關、刪除課程、跨課程複製題目、貼上匯入、座號排序、分組與「我的組別」；快問快答、題組、分組作答、圖片作答與題目附圖、檢討頁、清除紀錄、單題匯出、抽點翻牌；計分考卷（出卷、作答與本機草稿、批改、測驗統計、成績與詳解）；同儕互評（評分項目、切換報告組別、學生評分、排名結果與投影）；排程點名、GPS 核對圖、學生出缺席與統計；公告（未讀、附件）與 FCM 推播。實作與 SDD 的差異見 [`docs/02-SDD.md`](../docs/02-SDD.md) §22。
 
-推播需要 Firebase 設定才會啟用（沒有設定檔時 App 照常運作、不推播）：Android 放 `android/app/google-services.json` 並在 `android/settings.gradle.kts`、`android/app/build.gradle.kts` 加 Google Services plugin（minSdk ≥ 24）；iOS 把 `GoogleService-Info.plist` 加進 Runner target，開啟 Push Notifications 與 Background Modes › Remote notifications，並把 APNs 金鑰上傳到 Firebase；後端 `FCM_SERVICE_ACCOUNT` 要用同一個 Firebase 專案。
+推播需要 Firebase 設定才會啟用（沒有設定檔時本機建置照常運作、不推播；上架建置會直接停止，見下方「上架打包」）：Android 放 `android/app/google-services.json`（有這個檔案才套用 Google Services plugin）；iOS 放 `ios/Runner/GoogleService-Info.plist`（建置步驟「Copy Firebase Config」會複製進 App），開啟 Push Notifications 與 Background Modes › Remote notifications，並把 APNs 金鑰上傳到 Firebase；後端 `FCM_SERVICE_ACCOUNT` 要用同一個 Firebase 專案。步驟見 [`docs/runbook-push.md`](../docs/runbook-push.md)。
 
 語言：繁體中文（預設）與英文，可在登入畫面右上角或「個人設定」切換，預設跟隨裝置語言。新增文字一律寫進 `lib/l10n/app_zh.arb` 與 `app_en.arb`；`tool/check_error_codes.dart` 會在英文缺翻譯時失敗。
 
-中文字型：依 SDD §7.1（字型自帶、不連 gstatic），`assets/fonts/NotoSansTC-Regular.otf`（Noto CJK 的 TC subset，SIL OFL，授權見同目錄）作為所有平台的 CJK fallback；只帶 Regular（約 5.7 MB），粗體由引擎合成。
+中文字型：依 SDD §7.1（Web 字型自帶、不連 gstatic），Web 版帶 `assets/fonts/NotoSansTC-Regular.otf`（Noto CJK 的 TC subset）與 `NotoSansTC-Bold.otf`（常用字子集），約 7 MB，SIL OFL，授權見同目錄。這兩個檔案在 `pubspec.yaml` 以 `platforms: [web]` 的 assets 宣告，Android 與 iOS 不打包，改用系統中文字型；Web 由 `lib/core/theme/web_fonts.dart` 在第一個畫面前載入，`web/index.html` 先 preload。標題字型 `NotoSerifTC-Bold.otf`（約 1.4 MB 子集）是品牌字型，所有平台都帶。
 
 ## 開發
 
@@ -46,7 +46,7 @@ flutter analyze && flutter test
 - `API_BASE`：Web 建置一律空字串（同源，Worker 自己提供 App）；原生 App 用 `SITE_ORIGIN`（手機沒有頁面 origin，必須知道伺服器網址）。正式的 `SITE_ORIGIN` 還沒填，原生正式建置會直接報錯提醒。
 - `TURNSTILE_SITE_KEY`：與 Worker 同一個值。
 
-原生正式版：`dart run tool/defines.dart --production && flutter build appbundle --dart-define-from-file=build/dart-defines.json`（iOS 用 `flutter build ipa`）。
+原生正式版一律用 `tool/build_native.sh android|ios`，見下方「上架打包」。
 
 用瀏覽器直接跑開發版（`flutter run -d web-server --web-port 8080 --dart-define-from-file=build/dart-defines.json`，先跑 `dart run tool/defines.dart`）時請固定使用 8080：本機 API 的 `APP_ORIGINS` 只允許 `http://localhost:8080`，其他 port 會因 CORS 顯示「離線」。
 
@@ -55,3 +55,35 @@ flutter analyze && flutter test
 - Web 開發伺服器一定要固定在 `http://localhost:8080`（IDE 用「Flutter (Web 8080)」執行設定）。隨機 port 不在 `APP_ORIGINS` 裡，登入請求會被擋成 CORS／`common.errForbiddenOrigin`。
 - `api/.dev.vars` 設 `GOOGLE_CLIENT_ID`（Web 用戶端 ID），並在 Google Cloud Console 該用戶端的「已授權的 JavaScript 來源」加入 `http://localhost`、`http://localhost:8080`、`http://localhost:8787`。少了這一步，Google 按鈕會顯示「The given origin is not allowed」並出現跨域錯誤。
 - 改完 `.dev.vars` 要重新 `npm start`（整站建置會把 client ID 寫進 CSP 與前端設定）。
+
+## 上架打包（原生正式版）
+
+```bash
+tool/build_native.sh android   # build/app/outputs/bundle/release/app-release.aab，上傳 Play Console
+tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect（要在 Mac 上、有 Xcode 與簽章團隊）
+```
+
+腳本做的事：
+
+- 讀 `api/wrangler.jsonc` 的正式 vars（`dart run tool/defines.dart --production`），原生 App 的 `API_BASE` 是 `SITE_ORIGIN`。`SITE_ORIGIN`、`ABOUT_BASE`、`PRIVACY_URL`、`TERMS_URL` 沒填會直接失敗。
+- `--release --obfuscate --split-debug-info --tree-shake-icons`：Dart 程式混淆，除錯符號不放進安裝檔，改存到 `symbols/<平台>/<版本>/`（已在 `.gitignore`，`flutter clean` 不會刪）。**每個上傳過的版本都要保留這個資料夾**，日後要看那個版本的當機堆疊只能用 `flutter symbolize -d <檔案>.symbols -i <堆疊>`。圖示字型只留程式用到的字。
+- 設 `UNICOU_STORE_BUILD=1`：Android 少了上傳金鑰或 `google-services.json` 會停止；iOS 的 Release 建置少了 `GoogleService-Info.plist` 也會停止（不會默默做出沒有推播的版本）。
+- iOS 加上 `BYPASS_PERMISSION_LOCATION_ALWAYS=1`：geolocator 不帶「永遠允許定位」的程式，否則 Apple 會因缺少對應說明退件（ITMS-90683）。這個變數只在命令列建置時生效，**不要直接在 Xcode 按 Archive**；腳本打包後會檢查 archive 裡沒有 `requestAlwaysAuthorization`，有的話請 `flutter clean` 後重跑。
+- Android 另外產生 R8 的 `build/app/outputs/mapping/release/mapping.txt`，請和 aab 一起上傳到 Play Console（App bundle explorer › Downloads），外掛的 Java／Kotlin 堆疊才看得懂。
+
+### 你要準備的東西（都不進版控）
+
+| 項目 | 放在哪裡 | 說明 |
+|---|---|---|
+| Android 上傳金鑰（keystore） | 自己選位置，例如 `android/app/upload-keystore.jks`（`*.jks` 已在 `.gitignore`） | 第一次自己產生：`keytool -genkey -v -keystore android/app/upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`。Play Console 開啟「Play 應用程式簽署」，這把只是上傳金鑰；遺失時可向 Google 申請重設，但要另外備份好（不要放雲端共享資料夾或 git） |
+| `android/key.properties` | `app/android/key.properties`（已在 `.gitignore`） | 四行：`storeFile=upload-keystore.jks`（相對於 `android/app/`，也可寫絕對路徑）、`storePassword=…`、`keyAlias=upload`、`keyPassword=…`。缺任何一行建置會報錯並指出缺哪一個 |
+| `google-services.json` | `app/android/app/google-services.json` | Firebase 專案的 Android App（套件名稱 `com.cycleuni.unicou`），見 `docs/runbook-push.md` |
+| `GoogleService-Info.plist` | `app/ios/Runner/GoogleService-Info.plist` | Firebase 專案的 iOS App（Bundle ID 同 Xcode Runner target），見 `docs/runbook-push.md` |
+| `GOOGLE_IOS_CLIENT_ID` | `api/wrangler.jsonc` 的 vars（公開值，可以提交） | Google Cloud 的 OAuth *iOS* client id。建置步驟「Google Sign-In URL Scheme」會自動把反轉後的網址格式加進 App 的 Info.plist，不用手動改；空著＝iOS 不顯示 Google 登入 |
+| Android 的 Google 登入 | Google Cloud Console | 在同一個專案建立 *Android* OAuth client：套件名稱 `com.cycleuni.unicou`，SHA-1 要填 **Play 應用程式簽署金鑰**的（Play Console › 應用程式完整性），本機測試另加上傳金鑰的（`keytool -list -v -keystore <keystore>`） |
+| iOS 簽章 | Xcode › Runner › Signing & Capabilities | 選你的 Team；App ID 要開 Push Notifications 與 Sign in with Apple |
+
+### 上傳後要在實機確認
+
+- Android：安裝 Play 內測版，確認推播、Google 登入、掃描好友條碼（第一次使用會從 Play 服務下載掃描模型，沒有 Play 服務的手機不能掃）、中文字顯示（系統字型）。
+- iOS：TestFlight 版確認定位授權只問「使用 App 期間」、推播、Google／Apple 登入、中文字顯示（系統字型）、App Store Connect 沒有 ITMS-90683 警告。

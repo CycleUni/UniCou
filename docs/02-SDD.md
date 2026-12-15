@@ -547,7 +547,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 ### 7.1 Flutter Web 的 CSP
 
-Flutter Web 以 `flutter build web --wasm --no-web-resources-cdn` 建置，CanvasKit／skwasm 與字型全部自帶，不連 gstatic。CSP 與文件層安全標頭由 Static Assets 的 `_headers` 提供（靜態檔不經 Worker）；App 的規則由 `tool/gen_headers.dart` 產生，與環境無關：
+Flutter Web 以 `flutter build web --wasm --no-web-resources-cdn` 建置，CanvasKit／skwasm 與字型全部自帶，不連 gstatic（中文字型 NotoSansTC 只隨 Web 版打包，原生 App 用系統字型，見 22.59）。CSP 與文件層安全標頭由 Static Assets 的 `_headers` 提供（靜態檔不經 Worker）；App 的規則由 `tool/gen_headers.dart` 產生，與環境無關：
 
 ```
 Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com;
@@ -2277,7 +2277,7 @@ npm run deploy         # 之後：build:site → migrate:remote（先 migrate，
 
 build:site     = scripts/build-site.sh production（Flutter Web 讀 wrangler.jsonc vars，API_BASE 為空；Astro 以 /api/v1）
 migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
-原生 App：dart run tool/defines.dart --production → flutter build appbundle / ipa → 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
+原生 App：tool/build_native.sh android|ios（defines.dart --production → 混淆、分離除錯符號的 appbundle / ipa）→ 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
 ```
 
 - Worker secrets（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）以 `wrangler secret put` 預先設定。
@@ -4636,3 +4636,16 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **畫面**：控制台題目上方一個「收答，看建議」按鈕；卡片是一句建議（大字）、一句理由、三個直排按鈕（建議的那個是主按鈕）、一個略過。投影：作答中只顯示「作答中」與已作答人數，held 時顯示「老師確認中」。學生端 held 時顯示「作答已結束，老師確認中」。
 
 **測試**：`api/test/services/decision.test.ts`（D1 全部邊界與影子計算）、`api/test/routes/decision.test.ts`（流程、驗證與修復、倒數結束、匿名、旗標關閉、300 筆作答出卡 < 1 秒）、授權矩陣；App `test/features/learning/decision_card_test.dart`。**沒有做**：真實部署環境的 300 人壓測與開／關 p95 對照、試點指標（接受率、綁定時間）。
+
+### 22.59 上架打包與安裝大小（不需 migration）
+
+依 2026-12-14 的上架與打包檢查修正；尚未部署，不考慮舊設定。
+
+- **Android 簽章**：release 一律用 `android/key.properties` 指定的上傳金鑰（金鑰與密碼由擁有者自備、不進版控）；設 `UNICOU_STORE_BUILD=1`（`tool/build_native.sh`）時，缺金鑰或 `google-services.json` 直接停止。沒有 `key.properties` 的本機 release 才退回 debug 金鑰。
+- **Android 備份**：`allowBackup="false"` 加 `dataExtractionRules`，雲端備份與換機轉移都不帶 App 資料；否則 `uc_device_id`（點名的裝置 id）會被複製到新手機，安全儲存的權杖在新機也解不開。另開 `enableOnBackInvokedCallback`（預測返回），投影頁離開全螢幕改回 edge-to-edge。
+- **ML Kit**：`mobile_scanner` 改用不內建模型（`useUnbundled`），安裝檔小 3～10 MB；第一次掃描由 Play 服務下載模型，沒有 Play 服務的手機不能在 App 內掃好友條碼（仍可用使用者名稱加好友）。
+- **iOS**：權限說明改為 `en`／`zh-Hant` 的 `InfoPlist.strings`、`CFBundleLocalizations`；`ITSAppUsesNonExemptEncryption=false`；Google 登入的反轉 client id 由建置步驟從 `GOOGLE_IOS_CLIENT_ID` 加入 `CFBundleURLTypes`（沒設就不加、按鈕也不顯示）；Release 缺 `GoogleService-Info.plist` 直接停止。geolocator 的 `BYPASS_PERMISSION_LOCATION_ALWAYS=1` 由 `tool/build_native.sh ios` 設定（Swift Package Manager 只在命令列建置時讀這個變數），打包後檢查 archive 裡沒有 `requestAlwaysAuthorization`（ITMS-90683）。
+- **中文字型只給 Web**：NotoSansTC（Regular 5.68 MB＋Bold 子集 1.37 MB）改為 `platforms: [web]` 的 assets，由 `lib/core/theme/web_fonts.dart` 在 `runApp` 前以 `FontLoader` 註冊（與設定檔同時下載，失敗時照常啟動），`web/index.html` 先 preload。Android／iOS 每次安裝少約 7 MB，中文改用系統字型（PingFang TC／Noto Sans CJK，依 App 語系挑字形）；`fontFamilyFallback` 仍寫 `NotoSansTC`，原生找不到這個 family 就交給系統。標題的 NotoSerifTC 子集仍在所有平台。Golden 圖不受影響（差異與改動前逐一相同）。
+- **原生打包腳本** `tool/build_native.sh`：`--obfuscate --split-debug-info=symbols/<平台>/<版本> --tree-shake-icons`，符號不進安裝檔、留在本機供 `flutter symbolize`；Android 的 R8 `mapping.txt` 要上傳 Play Console。
+- **Web 輸出瘦身**（`tool/build_web.sh`）：刪掉瀏覽器從不下載的檔案——所有 renderer 的 `*.js.symbols`、實驗性 renderer `wimp.*` 與 `canvaskit/webparagraph/`（只在 loader 選項 `enableWimp`／`preferWebParagraph` 時載入，預設 bootstrap 沒有設）、`flutter.js` 與 `flutter.js.map`（`index.html` 只載 `flutter_bootstrap.js`，它已內含 loader）及 bootstrap 裡的 `sourceMappingURL` 註解、`.last_build_id`。實測 `build/web` 61.7 MB → 45.5 MB；瀏覽器實際下載的內容不變。`NOTICES`（授權聲明）保留。
+- **其他檢查**：pubspec 的 assets 只剩字型（品牌 SVG、測試圖檔不打包）；KaTeX 字型（約 640 KB）公式需要；`flutter_local_notifications_web` 的 3.4 KB service worker 與 `sign_in_with_apple` 的 Android 模組（Android 不提供 Apple 登入）會進原生安裝檔，但都很小，而且是套件自己宣告的，不值得為此 fork。
