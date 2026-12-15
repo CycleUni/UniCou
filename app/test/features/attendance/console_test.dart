@@ -248,9 +248,21 @@ void main() {
     expect(find.text('點名正在結算，請稍候再試'), findsOneWidget);
   });
 
-  testWidgets('projector page shows the code and follows attendance.code pushes', (tester) async {
+  testWidgets('projector page shows the code and rolls to the next prefetched one without another request', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
     final api = await staffApi({
-      'GET /attendance/a1/code': (o) async => json({'code': '120034', 'expires_in_ms': 20000}),
+      'GET /attendance/a1/code': (o) async => json({
+        'code': '120034',
+        'expires_in_ms': 300,
+        'server_now': now,
+        'step_ms': 10000,
+        'grace_ms': 5000,
+        'codes': [
+          {'code': '120034', 'starts_at': now - 9700, 'ends_at': now + 300},
+          {'code': '998877', 'starts_at': now + 300, 'ends_at': now + 10300},
+          {'code': '554433', 'starts_at': now + 10300, 'ends_at': now + 20300},
+        ],
+      }),
     });
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
     await connectLive(tester, api, attendance: [liveSheet(code: true)]);
@@ -258,17 +270,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(shownCode(tester), '120034');
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'projector'});
-    api.live.last.push(
-      'attendance.code',
-      ts: DateTime.now().millisecondsSinceEpoch,
-      data: {'attendance_id': 'a1', 'code': '998877', 'expires_in_ms': 30000},
-    );
-    await tester.pump();
+    // Real time passes the slot boundary; the page's own tick switches to the next code.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     expect(shownCode(tester), '998877');
+    expect(api.calls('GET', '/attendance/a1/code'), hasLength(1));
     await tester.tap(find.byKey(const ValueKey('projector-close')));
     await tester.pumpAndSettle();
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'console'});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('start dialog starts from the teacher\'s remembered times and switches', (tester) async {
+    Map<String, dynamic>? created;
+    final api = await signedInApi(
+      {
+        ...attendanceRoutes(history: const []),
+        'POST /courses/c1/attendance': (o) async {
+          created = bodyOf(o);
+          return json(sheetJson(status: 'open'), 201);
+        },
+      },
+      me: {
+        ...meJson(),
+        'attendance_defaults': {'on_time_min': 7, 'late_min': 9, 'record_late': false, 'code_required': true},
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('start-attendance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('create-attendance')));
+    await tester.pumpAndSettle();
+    expect(created, {'mode': 'quick', 'on_time_min': 7, 'late_min': 9, 'record_late': false, 'code_required': true, 'show_on_home': true});
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -311,7 +346,7 @@ void main() {
       expect(shownCode(tester), '120034', reason: e.key);
       final data = tester.widget<ProjectorQr>(find.byKey(const ValueKey('projector-qr'))).data;
       expect(data, contains('/courses/c1/attendance/check-in?sheet=a1&code=120034&exp='), reason: e.key);
-      // Worth no longer than the digits: gone 30 s after the code rotates.
+      // Worth no longer than the digits: gone 5 s (the grace) after the code rotates.
       final exp = int.parse(Uri.parse(data).queryParameters['exp']!);
       expect(exp - DateTime.now().millisecondsSinceEpoch, lessThanOrEqualTo(51000), reason: e.key);
       expect(tester.widget<QrImageView>(find.byType(QrImageView)).backgroundColor, const Color(0xFFFFFFFF));

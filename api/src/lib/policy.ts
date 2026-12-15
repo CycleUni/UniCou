@@ -308,7 +308,14 @@ export const POLICY = {
   ATT_GPS_RADIUS_MAX_M: 500,
   ATT_GPS_MAX_ACCURACY_M: 200,
   ATT_GPS_RETENTION_DAYS: 30,
-  ATT_CODE_STEP: 15 * SECOND,
+  /** Rotating attendance code (SDD §10.11): a new code every step; the projector fetches ATT_CODE_BATCH at a time. */
+  ATT_CODE_STEP: 10 * SECOND,
+  /** The previous code still counts this long after the switch (scan and upload in flight). */
+  ATT_CODE_GRACE_MS: 5 * SECOND,
+  /** The next code counts this long before its step (a projector clock slightly ahead of the server). */
+  ATT_CODE_LEAD_MS: 1 * SECOND,
+  /** Codes per projector fetch: the current one and the next five, one request per minute instead of per step. */
+  ATT_CODE_BATCH: 6,
   ATT_CODE_DIGITS: 6,
   ATT_SCHEDULE_MAX_SESSIONS: 120,
   /**
@@ -515,6 +522,8 @@ export const PUBLIC_POLICY = {
   ATT_GPS_RADIUS_MIN_M: POLICY.ATT_GPS_RADIUS_MIN_M,
   ATT_GPS_RADIUS_MAX_M: POLICY.ATT_GPS_RADIUS_MAX_M,
   ATT_CODE_DIGITS: POLICY.ATT_CODE_DIGITS,
+  ATT_CODE_STEP: POLICY.ATT_CODE_STEP,
+  ATT_CODE_GRACE_MS: POLICY.ATT_CODE_GRACE_MS,
   LIVE_DURATION_MAX: POLICY.LIVE_DURATION_MAX,
   WS_RECONNECT_BACKOFF: POLICY.WS_RECONNECT_BACKOFF,
   LIVE_POLL_FALLBACK: POLICY.LIVE_POLL_FALLBACK,

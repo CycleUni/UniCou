@@ -1108,7 +1108,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attCodeRequired => 'Require a code';
 
   @override
-  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 15 s)';
+  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 10 s)';
+
+  @override
+  String get attScanButton => 'Scan the projector QR';
+
+  @override
+  String get attScanTitle => 'Scan the roll-call QR';
+
+  @override
+  String get attScanHint => 'Point the camera at the QR on the projector';
+
+  @override
+  String get attScanOtherSheet => 'This QR is for another roll call. Scan the one on the projector now.';
+
+  @override
+  String get attScanNotCheckIn => 'This is not a UniCou roll-call QR';
 
   @override
   String attRadius(int n) {
@@ -8266,7 +8281,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqProxyA =>
-      'A quick roll call can require a code that changes every 15 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
+      'A quick roll call can require a code that changes every 10 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
 
   @override
   String get faqGpsQ => 'How long are students\' locations kept?';

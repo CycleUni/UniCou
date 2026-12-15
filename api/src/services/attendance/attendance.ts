@@ -7,7 +7,7 @@ import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, 
 import { attendanceRecords, attendanceSessions, classSessions, courseMembers, createDb, type Database, users } from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
-import { verifyAttendCode, codeExpiresInMs, attendCode, codeStep } from '../../lib/attendCode';
+import { verifyAttendCode, codeExpiresInMs, codeBatch, type CodeSlot } from '../../lib/attendCode';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -736,11 +736,27 @@ export async function checkIn(
   );
 }
 
-export async function currentCode(env: Env, id: string): Promise<{ code: string; expires_in_ms: number }> {
+/**
+ * The projector's codes (SDD §10.11): the current one and the next few, with the server clock, so the screen
+ * switches on time by itself and fetches again only when the batch runs low. Stateless: one D1 read, no write
+ * and no DO call. `code` and `expires_in_ms` are the current slot, for clients that only read those.
+ */
+export async function currentCode(
+  env: Env,
+  id: string,
+): Promise<{ code: string; expires_in_ms: number; server_now: number; step_ms: number; grace_ms: number; codes: CodeSlot[] }> {
   const row = await mustGet(env, id);
   if (row.code_required !== 1 || row.status !== 'open') throw new AppError('attendance.errCodeNotEnabled');
   const t = now();
-  return { code: await attendCode(env.SECRET_KEY, id, codeStep(t)), expires_in_ms: codeExpiresInMs(t) };
+  const codes = await codeBatch(env.SECRET_KEY, id, t, row.closes_at);
+  return {
+    code: codes[0]?.code ?? '',
+    expires_in_ms: codeExpiresInMs(t),
+    server_now: t,
+    step_ms: POLICY.ATT_CODE_STEP,
+    grace_ms: POLICY.ATT_CODE_GRACE_MS,
+    codes,
+  };
 }
 
 // ── GPS map review (T-ATT-08) ───────────────────────────

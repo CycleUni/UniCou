@@ -26,6 +26,7 @@ export interface ScheduleInput {
   on_time_min: number;
   late_min: number;
   record_late: boolean;
+  code_required: boolean;
   radius_m?: number | undefined;
   center?: { lat: number; lng: number; accuracy_m: number } | undefined;
   show_on_home: boolean;
@@ -44,6 +45,7 @@ interface ScheduleRow {
   on_time_min: number;
   late_min: number;
   record_late: number;
+  code_required: number;
   radius_m: number;
   center_lat: number | null;
   center_lng: number | null;
@@ -77,6 +79,7 @@ function toScheduleRow(r: typeof attendanceSchedules.$inferSelect): ScheduleRow 
     on_time_min: r.onTimeMin,
     late_min: r.lateMin,
     record_late: r.recordLate ? 1 : 0,
+    code_required: r.codeRequired ? 1 : 0,
     radius_m: r.radiusM,
     center_lat: r.centerLat,
     center_lng: r.centerLng,
@@ -101,6 +104,7 @@ function toScheduleJson(r: ScheduleRow, counts: ScheduleCounts) {
     on_time_min: r.on_time_min,
     late_min: r.late_min,
     record_late: r.record_late === 1,
+    code_required: r.code_required === 1,
     radius_m: r.radius_m,
     center:
       r.center_lat !== null && r.center_lng !== null ? { lat: r.center_lat, lng: r.center_lng, accuracy_m: r.center_accuracy_m } : null,
@@ -220,6 +224,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       onTimeMin: input.on_time_min,
       lateMin: input.late_min,
       recordLate: input.record_late,
+      codeRequired: input.code_required,
       radiusM: radius,
       centerLat: center?.lat ?? null,
       centerLng: center?.lng ?? null,
@@ -235,7 +240,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
     // (columns the original left to their DEFAULT get the same default here: record_count 0, rev 0, the rest NULL).
     db.insert(ss).select(
       sql`SELECT ${jsonCol('j', 'id')}, ${courseId}, NULL, ${jsonCol('j', 'title')}, ${input.mode}, 'scheduled',
-                 ${input.on_time_min}, ${input.late_min}, ${Number(input.record_late)}, 0, ${center?.lat ?? null}, ${center?.lng ?? null},
+                 ${input.on_time_min}, ${input.late_min}, ${Number(input.record_late)}, ${Number(input.code_required)}, ${center?.lat ?? null}, ${center?.lng ?? null},
                  ${center?.accuracy_m ?? null}, ${radius}, ${jsonCol('j', 'at')}, NULL, NULL, NULL, NULL, ${t}, NULL, 0, ${id}, 0,
                  ${actorId}, ${t}, NULL, NULL, ${Number(input.show_on_home)}
             FROM ${jsonRows(JSON.stringify(sessions))}`,
@@ -246,7 +251,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       action: 'attendance.schedule.create',
       targetType: 'attendance_schedule',
       targetId: id,
-      details: { sessions: sessions.length, mode: input.mode, auto_open: input.auto_open },
+      details: { sessions: sessions.length, mode: input.mode, auto_open: input.auto_open, code_required: input.code_required },
       ...meta,
     }),
   ]);

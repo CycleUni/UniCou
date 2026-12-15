@@ -39,6 +39,39 @@ class SchoolRef {
   int get hashCode => Object.hash(id, name);
 }
 
+/// What a new attendance sheet or schedule starts from (`attendance_defaults` of `GET /me`, SDD §11.2): the
+/// teacher's last choices in any course, the server's defaults for what they never chose. Null fields = an older
+/// server; the dialogs fall back to the app config.
+class AttendanceDefaults {
+  const AttendanceDefaults({this.onTimeMin, this.lateMin, this.recordLate = true, this.codeRequired = false});
+
+  factory AttendanceDefaults.fromJson(Object? j) {
+    if (j is! Map) return const AttendanceDefaults();
+    return AttendanceDefaults(
+      onTimeMin: (j['on_time_min'] as num?)?.toInt(),
+      lateMin: (j['late_min'] as num?)?.toInt(),
+      recordLate: j['record_late'] as bool? ?? true,
+      codeRequired: j['code_required'] as bool? ?? false,
+    );
+  }
+
+  final int? onTimeMin;
+  final int? lateMin;
+  final bool recordLate;
+  final bool codeRequired;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AttendanceDefaults &&
+      other.onTimeMin == onTimeMin &&
+      other.lateMin == lateMin &&
+      other.recordLate == recordLate &&
+      other.codeRequired == codeRequired;
+
+  @override
+  int get hashCode => Object.hash(onTimeMin, lateMin, recordLate, codeRequired);
+}
+
 class SignedIn extends AuthState {
   const SignedIn({
     required this.userId,
@@ -54,6 +87,7 @@ class SignedIn extends AuthState {
     this.hasPassword = true,
     this.googleLinked = false,
     this.attendanceShowOnHome = true,
+    this.attendanceDefaults = const AttendanceDefaults(),
     this.username,
     this.timetableVisibility = TimetableVisibility.private,
     this.friendRequestsOpen = true,
@@ -78,6 +112,7 @@ class SignedIn extends AuthState {
     hasPassword: j['has_password'] as bool? ?? true,
     googleLinked: j['google_linked'] as bool? ?? false,
     attendanceShowOnHome: j['attendance_show_on_home'] as bool? ?? true,
+    attendanceDefaults: AttendanceDefaults.fromJson(j['attendance_defaults']),
     username: j['username'] as String?,
     timetableVisibility: TimetableVisibility.fromWire(j['timetable_visibility'] as String?),
     friendRequestsOpen: j['friend_requests_open'] as bool? ?? true,
@@ -115,6 +150,9 @@ class SignedIn extends AuthState {
   /// across courses and devices (it updates whenever the switch is used).
   final bool attendanceShowOnHome;
 
+  /// Starting values of a new sheet's minutes, record-late and code switch: the teacher's last choice (server-kept).
+  final AttendanceDefaults attendanceDefaults;
+
   /// `@username` for the share link `<site>/@username` (SDD §22.13); null until the user picks one.
   final String? username;
 
@@ -140,6 +178,7 @@ class SignedIn extends AuthState {
   SignedIn copyWith({
     PeriodTable? periods,
     bool? attendanceShowOnHome,
+    AttendanceDefaults? attendanceDefaults,
     bool? termsAccepted,
     TeacherApplicationState? teacherApplication,
     bool? welcome,
@@ -157,6 +196,7 @@ class SignedIn extends AuthState {
     hasPassword: hasPassword,
     googleLinked: googleLinked,
     attendanceShowOnHome: attendanceShowOnHome ?? this.attendanceShowOnHome,
+    attendanceDefaults: attendanceDefaults ?? this.attendanceDefaults,
     username: username,
     timetableVisibility: timetableVisibility,
     friendRequestsOpen: friendRequestsOpen,

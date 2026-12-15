@@ -889,7 +889,7 @@ erDiagram
 
 索引：`ix_ar_user (user_id, attendance_id)`（S-ATT-03）；`ix_ar_flag (attendance_id, gps_flag) WHERE gps_flag='out_of_range'`。
 
-**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`radius_m`、`show_on_home`（預設 1，展開的點名單繼承）、`auto_open`（預設 0，見 22.17）、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
+**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`code_required`（預設 0，migration 0146；展開的點名單繼承，開放時要有人投影點名碼）、`radius_m`、`show_on_home`（預設 1，展開的點名單繼承）、`auto_open`（預設 0，見 22.17）、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
 
 #### 檔案、公告、作業
 
@@ -1130,7 +1130,7 @@ erDiagram
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
 | GET | `/courses/{cid}/attendance?cursor=` | S | R | — | T-ATT-06 |
-| POST | `/courses/{cid}/attendance` | S（mode, on_time_min, late_min, record_late, code_required, radius_m?（GPS，50～500，預設 100）, center?, show_on_home?（預設 true）） | 30/min | `Idempotency-Key` 選填 | T-ATT-01～04 |
+| POST | `/courses/{cid}/attendance` | S（mode, on_time_min?, late_min?, record_late?, code_required?（沒帶＝老師上次的選擇，11.2）, radius_m?（GPS，50～500，預設 100）, center?, show_on_home?（預設 true）） | 30/min | `Idempotency-Key` 選填 | T-ATT-01～04 |
 | GET | `/attendance/{atid}` | S；單張點名單（含 `show_on_home`、`rev`） | R | — | T-ATT-03（點名中面板讀取首頁開關） |
 | PATCH | `/attendance/{atid}` | S（title, on_time_min, late_min, record_late, code_required, radius_m；只在 `scheduled` 或尚未開放時；需 `rev`）；`show_on_home` 任何狀態皆可改（含開放中），只帶 `show_on_home` 時 `rev` 可省略 | 30/min | 樂觀鎖 | T-ATT-01、T-ATT-04、22.10 |
 | POST | `/attendance/{atid}/open` | S（GPS 模式需帶教師座標；可帶 radius_m 覆寫本張的半徑） | 30/min | 已 open 回 200 | T-ATT-03、T-ATT-04 |
@@ -1141,7 +1141,7 @@ erDiagram
 | POST | `/attendance/{atid}/check-in` | M（body: lat?, lng?, accuracy_m?, code?, device_id） | 10/min per user；動態碼 DO fail:10/10分 | **必填** | S-ATT-01、S-ATT-02 |
 | GET | `/attendance/{atid}/code` | S | 30/min | — | 技術需求（A-04，動態點名碼投影） |
 | GET | `/courses/{cid}/attendance-schedules` | S | R | — | T-ATT-09 |
-| POST | `/courses/{cid}/attendance-schedules` | S（…, show_on_home?（預設 true，展開的點名單繼承）） | 10/min | — | T-ATT-09 |
+| POST | `/courses/{cid}/attendance-schedules` | S（…, on_time_min?、late_min?、record_late?、code_required?（沒帶＝老師上次的選擇，11.2）, show_on_home?（預設 true，展開的點名單繼承）） | 10/min | — | T-ATT-09 |
 | PATCH | `/attendance-schedules/{sid}` | S（auto_open） | 10/min | — | T-ATT-09、22.17 |
 | DELETE | `/attendance-schedules/{sid}` | S | 10/min | — | T-ATT-09 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
@@ -1599,18 +1599,24 @@ connect → 送 hello{last_seq}
 
 ### 10.11 動態點名碼（A-04，技術需求，預設關閉）
 
-> `01-feature-list.md` 記載原系統「無驗證碼、無 QR」（T-ATT 規則；D-03、D-05 相關）。此機制是依技術決策提供的防代簽選項，點名單 `code_required` 預設 0，是否在 UI 開放待 A-04 確認。
+> `01-feature-list.md` 記載原系統「無驗證碼、無 QR」（T-ATT 規則；D-03、D-05 相關）。此機制是依技術決策提供的防代簽選項，點名單 `code_required` 預設 0（老師的選擇會被記住，見 11.2）。
 
 ```
-step   = floor(server_now_ms / 30_000)
+STEP   = ATT_CODE_STEP（10 秒；2026-12-15 由 15 秒縮短）
+step   = floor(server_now_ms / STEP)
 key    = HKDF(SECRET_KEY, info="unicou/v1/attend-code")         // 與 JWT 金鑰分離
 mac    = HMAC-SHA256(key, "<attendance_id>:<step>")
 code   = (uint32(mac[0..4]) mod 1_000_000) 補零成 6 位
-驗證   = 常數時間比對 step 與 step-1 兩組（code 存活約 15～30 秒；2026-12-10 使用者決定由 30 秒時間窗縮短，保留掃碼直接簽到）
+驗證   = 常數時間比對 step-1、step、step+1 三組，但只收：
+         step；step-1 只在換碼後 ATT_CODE_GRACE_MS（5 秒）內；step+1 只在換碼前 ATT_CODE_LEAD_MS（1 秒）內
+         → 一組碼最多約 16 秒有效（10 秒顯示 + 5 秒寬限 + 1 秒提前）
 ```
 
-- 不儲存（承襲 member-token），staff 以 `GET /attendance/{id}/code` 或 WS `attendance.code` 取得投影。
-- 錯誤嘗試以 outcomeLimit 計（每人 10 次／10 分鐘），防暴力猜碼（6 位數 + 30 秒存活 + 10 次上限，猜中機率 ≈ 2×10⁻⁵）。
+- **不儲存、不經 DO**：碼是無狀態 HMAC。CourseLive DO 不再推送 `attendance.code`、也不為換碼排鬧鐘或寫 `meta`（2026-12-15 起；舊版每次換碼喚醒 DO 一次並寫 3～4 列）。
+- **投影端一次拿一批**：`GET /attendance/{id}/code`（staff，30/min，`Cache-Control: private, no-store`）回 `{code, expires_in_ms, server_now, step_ms, grace_ms, codes: [{code, starts_at, ends_at}]}`。`codes` 是目前這組加接下來共 `ATT_CODE_BATCH`（6）組（點名截止 `closes_at` 之後開始的時段不給）；`code`、`expires_in_ms` 是目前這組，給只讀這兩欄的舊用戶端。投影頁以 `server_now` 與往返時間中點估算時鐘差，到 `starts_at` 自己換碼，剩不到 15 秒（或最後一組）才再拿下一批。網路延遲因此不會讓畫面慢一拍。
+- **成本**：換碼 0 次 DO 請求、0 列寫入；一張開 10 分鐘的點名單，投影端約 10～12 次 Worker 請求、各 1～2 列 D1 讀取。學生簽到成本不變。
+- 錯誤嘗試以 outcomeLimit 計（每人 10 次／10 分鐘），防暴力猜碼（同時最多 2 組有效 × 10 次 ÷ 10⁶ ≈ 2×10⁻⁵）。
+- **能擋的**：截圖或數字轉傳要在約 10 秒內被用掉；批次裡後面的碼在時段開始前（扣 1 秒提前）無效，所以批次外洩也無法預先發出；每位學生只能簽一次。**擋不住的**：視訊或螢幕分享即時轉播，要靠 GPS 模式或之後的上課中抽點。
 
 ### 10.12 GPS 判定（D-03）
 
@@ -1697,6 +1703,7 @@ stateDiagram-v2
 - 已有紀錄的點名單不受「刪除排程」影響（T-ATT-09 規則）。
 - `open`～`flush_failed` 由 DO 擁有，結束判定與轉存同 10.3（10.3.8）；`closed` 之後不可再次開放。
 - 人工點名直接建立為 `closed`（不經 DO）。
+- **記住老師的設定**（migration 0146，`users.attendance_defaults_json`）：建立點名單或排程時沒帶的 `on_time_min`、`late_min`、`record_late`、`code_required`，取老師上次明確選過的值，沒選過才用 D-09 預設（3／5／true／false）；有帶的就成為新的選擇，所有課程共用，與 `show_on_home` 同一列、同一次讀取，只有值改變時才寫一列。人工點名用請求帶的值但不記住（沒有計時）。合併後的時窗超出範圍回 400 `common.errValidation`，`fields.late_min = attendance.validation.windowRange`。`GET /me` 的 `attendance_defaults` 回目前會帶入的四個值，App 的建立點名與排程對話框以此預填。修改既有點名單（PATCH）不改記住的值，只有 `show_on_home` 例外（22.10）。
 
 ### 11.3 作業（v1.1）
 
@@ -4196,9 +4203,10 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - **加課**：投影的 QR 是 `<site>/courses/join?code=<加課碼>`，加入頁填好代碼，學生仍要自己按「加入」（學生還要填學號）。未登入時走 `login?from=`，代碼保留。
 - **簽到**：需要點名碼的簽到單，QR 是 `…/attendance/check-in?sheet=<id>&code=<目前點名碼>&exp=<伺服器毫秒>`，碼一換 QR 就換。掃描後自動簽到。
-- **防代簽規則不變**：伺服器沒有任何改動，同一個 6 位碼、同樣只收目前與前一個 15 秒時段（§10.11）、同樣的錯碼次數限制、裝置與 GPS 標記。所以一張 QR 截圖和一張數字的照片價值相同，最多約 30 秒後失效。`exp` 只讓 App 知道不要送出過期的碼（否則白白算一次錯誤），過期時請學生重掃或手動輸入；改 `exp` 沒有用。
-- **限制**：在那 60 秒內把畫面即時傳給遠方同學，仍然簽得到，和現在把數字傳出去一樣。要擋這種情況得用 GPS 模式。
-- 原生 app link 不做（需要正式網域）；掃描開的是網頁版。
+- **防代簽規則**：QR 和數字是同一個 6 位碼、同樣的時段與寬限（§10.11：10 秒一換，換碼後 5 秒內舊碼仍收）、同樣的錯碼次數限制、裝置與 GPS 標記。所以一張 QR 截圖和一張數字的照片價值相同，最多約 15 秒後失效。`exp` 是該組碼的 `ends_at + grace_ms`，只讓 App 知道不要送出過期的碼（否則白白算一次錯誤），過期時請學生重掃或手動輸入；改 `exp` 沒有用。
+- **限制**：在那十幾秒內把畫面即時傳給遠方同學，仍然簽得到，和把數字傳出去一樣。要擋這種情況得用 GPS 模式。
+- **App 內掃碼**（2026-12-15）：Android、iOS 的簽到頁在需要點名碼時有「掃描 QR」，用加好友同一個掃描器（`mobile_scanner`，只認 QR）。掃到的網址必須是這個站台的簽到連結、而且 `sheet` 是同一張點名單，才帶入代碼並送出；其他 QR 顯示「這不是這張點名單的 QR」。網頁版學生用手機相機掃，會直接打開網頁簽到頁。
+- 原生 app link 不做（需要正式網域）；用手機相機掃開的是網頁版。
 
 **測試**：App `test/features/attendance/check_in_test.dart`、`console_test.dart`、`test/features/courses/join_course_test.dart`、`test/shared/projector/projector_qr_test.dart`。
 

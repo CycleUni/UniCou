@@ -2195,8 +2195,38 @@ abstract class AppLocalizations {
   /// No description provided for @attCodeRequiredHint.
   ///
   /// In zh, this message translates to:
-  /// **'學生須輸入投影上每 15 秒更新的 6 位數碼'**
+  /// **'學生須輸入投影上每 10 秒更新的 6 位數碼'**
   String get attCodeRequiredHint;
+
+  /// No description provided for @attScanButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描投影 QR'**
+  String get attScanButton;
+
+  /// No description provided for @attScanTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描點名 QR'**
+  String get attScanTitle;
+
+  /// No description provided for @attScanHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'將投影上的 QR 對準方框'**
+  String get attScanHint;
+
+  /// No description provided for @attScanOtherSheet.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是這張點名單的 QR，請掃描投影上現在的 QR'**
+  String get attScanOtherSheet;
+
+  /// No description provided for @attScanNotCheckIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是 UniCou 的點名 QR'**
+  String get attScanNotCheckIn;
 
   /// No description provided for @attRadius.
   ///
@@ -14861,7 +14891,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqProxyA.
   ///
   /// In zh, this message translates to:
-  /// **'快速點名可以要求輸入每 15 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。'**
+  /// **'快速點名可以要求輸入每 10 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。'**
   String get faqProxyA;
 
   /// No description provided for @faqGpsQ.
