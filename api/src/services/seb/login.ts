@@ -20,6 +20,7 @@ import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { AppError } from '../../lib/errors';
+import { outcomeGuard } from '../../middleware/rateLimit';
 import { audit, type RequestMeta } from '../admin/audit';
 import { assertUsable, type SessionResult } from '../accounts/auth';
 import { issueSession, type ClientKind } from '../accounts/sessions';
@@ -91,10 +92,24 @@ export function normalizeShortCode(code: string): string | null {
 const shortHashOf = async (env: Env, activityId: string, code: string) =>
   toBase64Url(await hmacSign(await derivedHmacKey(requireSecret(env.SECRET_KEY), SHORT_INFO), `${activityId}:${code}`));
 
+/** Bytes at or past this are skipped: 256 is not a multiple of the alphabet's 31 letters, 248 is (8 × 31). */
+const SHORT_LIMIT = 256 - (256 % SHORT_ALPHABET.length);
+
+/** A short code from random bytes, each letter equally likely (rejection sampling); null when they run out first. */
+export function shortCodeFrom(bytes: Uint8Array): string | null {
+  let code = '';
+  for (const b of bytes) {
+    if (b >= SHORT_LIMIT) continue;
+    code += SHORT_ALPHABET[b % SHORT_ALPHABET.length];
+    if (code.length === SHORT_LEN) return code;
+  }
+  return null;
+}
+
 /** A short code for the student to type in the exam browser: `ABCD-EFGH`. Only its hash is kept. */
 export async function createShortLogin(env: Env, s: SebSettings, userId: string): Promise<string> {
-  const bytes = randomBytes(SHORT_LEN);
-  const code = [...bytes].map((b) => SHORT_ALPHABET[b % SHORT_ALPHABET.length]).join('');
+  let code: string | null = null;
+  while (code === null) code = shortCodeFrom(randomBytes(2 * SHORT_LEN));
   await createLogin(env, s, userId, await shortHashOf(env, s.activityId, code));
   return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
@@ -184,10 +199,21 @@ export async function exchangeShortLogin(
   input: { activityId: string; code: string; client: ClientKind; deviceLabel?: string | undefined },
   meta: RequestMeta,
 ): Promise<SessionResult> {
+  // Wrong codes for one exam share a budget (a guesser cannot try codes until one fits); only failures are written.
+  const guard = outcomeGuard(env, 'seb-short-fail', POLICY.SEB_SHORT_LOGIN_FAIL_LIMIT, input.activityId);
+  await guard.check();
   const code = normalizeShortCode(input.code);
-  if (code === null) throw refused();
-  const hash = await shortHashOf(env, input.activityId, code);
-  const row = await useLoginWhere(env, and(eq(sebLogins.activityId, input.activityId), eq(sebLogins.shortHash, hash)));
+  const row =
+    code === null
+      ? null
+      : await useLoginWhere(
+          env,
+          and(eq(sebLogins.activityId, input.activityId), eq(sebLogins.shortHash, await shortHashOf(env, input.activityId, code))),
+        );
+  if (row === null) {
+    await guard.fail();
+    throw refused();
+  }
   return startExamSession(env, row, input, meta);
 }
 

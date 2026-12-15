@@ -136,6 +136,11 @@ export const POLICY = {
    * within it.
    */
   SEB_CHECK_FAIL_LIMIT: { limit: 30, windowMs: 10 * MINUTE },
+  /**
+   * Wrong short codes typed for one exam (docs/05-seb-api.md §4.3), whoever types them: a class's typos stay well
+   * inside it, a guesser does not. Only failures are written; a right code costs a read of the counter.
+   */
+  SEB_SHORT_LOGIN_FAIL_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
   EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
   CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },

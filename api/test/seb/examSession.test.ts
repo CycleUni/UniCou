@@ -4,13 +4,14 @@
  * session. The codes behind it are short-lived, single-use, and a newer one retires older ones.
  */
 import { describe, expect, it } from 'vitest';
-import { API, call, errCode } from '../helpers/app';
+import { API, call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { advance, liveCourse, playQuestion, uploadFile, type LiveCourse, type Question } from '../helpers/live';
 import { readSebFile } from '../../src/services/seb/file';
 import { configKeyOf, requestHash } from '../../src/services/seb/keys';
 import { POLICY } from '../../src/lib/policy';
 import { examScopeAllows } from '../../src/services/seb/examScope';
+import { shortCodeFrom } from '../../src/services/seb/login';
 
 const ITEMS = [{ type: 'single', prompt: 'Capital?', points: 1, options: [{ label: 'Taipei', is_correct: true }, { label: 'Tainan' }] }];
 
@@ -277,6 +278,25 @@ describe('the short code typed inside the exam browser', () => {
     expect((await launch(x)).code).toBeNull();
     const { code } = await issue(x);
     expect((await redeem(x.aid, code)).status).toBe(200);
+  });
+
+  it('draws each letter evenly: bytes past the last whole round of the alphabet are skipped', () => {
+    // 31 letters: 248 = 8 × 31, so 248–255 would favour the first eight letters.
+    expect(shortCodeFrom(new Uint8Array([255, 0, 248, 1, 2, 3, 4, 5, 6, 30]))).toBe('ABCDEFG9');
+    expect(shortCodeFrom(new Uint8Array([0, 1, 2, 250]))).toBeNull();
+  });
+
+  it('wrong codes for one exam use up a budget; then even a right one waits', async () => {
+    const pass = { limit: () => Promise.resolve({ success: true }) };
+    const names = ['UNICOU_API_READ_LIMIT', 'UNICOU_API_WRITE_LIMIT', 'UNICOU_API_USER_READ_LIMIT', 'UNICOU_API_USER_WRITE_LIMIT'];
+    const env = testEnv({ ...Object.fromEntries(names.map((n) => [n, pass])), RATE_LIMIT_IN_TEST: '1' });
+    const x = await setup();
+    const { code } = await issue(x);
+    const wrong = () => call('POST', '/seb/short-login', { body: { activity_id: x.aid, code: 'AAAA-AAAA', client: 'native' }, env });
+    for (let i = 0; i < POLICY.SEB_SHORT_LOGIN_FAIL_LIMIT.limit - 1; i++) expect((await wrong()).status).toBe(401);
+    expect([401, 429]).toContain((await wrong()).status);
+    const right = await call('POST', '/seb/short-login', { body: { activity_id: x.aid, code, client: 'native' }, env });
+    expect(right.status).toBe(429);
   });
 
   it('only for a student of an exam that uses SEB or Take a Test', async () => {
