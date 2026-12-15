@@ -10,6 +10,7 @@ import { advance, liveCourse, playQuestion, type LiveCourse, type Question } fro
 import { readSebFile } from '../../src/services/seb/file';
 import { configKeyOf, requestHash } from '../../src/services/seb/keys';
 import { POLICY } from '../../src/lib/policy';
+import { examScopeAllows } from '../../src/services/seb/examScope';
 
 const ITEMS = [{ type: 'single', prompt: 'Capital?', points: 1, options: [{ label: 'Taipei', is_correct: true }, { label: 'Tainan' }] }];
 
@@ -243,5 +244,22 @@ describe('the short code typed inside the exam browser', () => {
     const x = await setup({ mode: 'off' });
     expect((await call('POST', `/activities/${x.aid}/seb/short-code`, { headers: x.student })).status).toBe(409);
     expect((await call('POST', `/activities/${x.aid}/seb/short-code`, { headers: x.lc.staffHeaders })).status).toBe(403);
+  });
+});
+
+describe('exam-only session scope: calls added when the SEB branches met', () => {
+  const scope = { activityId: '11111111-1111-4111-8111-111111111111', courseId: '22222222-2222-4222-8222-222222222222' };
+  it('lets a strict_nonce exam fetch its nonce', () => {
+    expect(examScopeAllows(scope, 'POST', `/activities/${scope.activityId}/seb/nonce`)).toBe(true);
+    expect(examScopeAllows(scope, 'POST', '/activities/33333333-3333-4333-8333-333333333333/seb/nonce')).toBe(false);
+  });
+  it('reaches the course announcements only when the exam is open book', async () => {
+    const closed = await setup();
+    const c = await signIn(closed);
+    expect((await call('GET', `/courses/${closed.lc.cid}/announcements`, { headers: c.h })).status).toBe(403);
+    const open = await setup({ mode: 'required', options: { open_book: true } });
+    const o = await signIn(open);
+    expect((await call('GET', `/courses/${open.lc.cid}/announcements`, { headers: o.h })).status).toBe(200);
+    expect((await call('GET', `/courses/${closed.lc.cid}/announcements`, { headers: o.h })).status).toBe(403);
   });
 });

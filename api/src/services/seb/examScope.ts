@@ -50,6 +50,8 @@ const ALLOWED: readonly (readonly [string, string])[] = [
   ['POST', '/activities/{a}/submission'],
   ['POST', '/activities/{a}/monitor-events'],
   ['GET', '/activities/{a}/seb/status'],
+  // strict_nonce exams fetch a one-time nonce before each protected call (§2.7).
+  ['POST', '/activities/{a}/seb/nonce'],
   ['POST', '/activities/{a}/seb/browser-events'],
   ['POST', '/uploads'],
   ['POST', '/uploads/{id}/download-url'],
@@ -57,11 +59,26 @@ const ALLOWED: readonly (readonly [string, string])[] = [
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Only for an open-book exam (`options.open_book`, §7.1): the course's announcements, its materials. */
+const OPEN_BOOK: readonly (readonly [string, string])[] = [['GET', '/courses/{c}/announcements']];
+
 /** Whether an exam-only session may make this call ([path] without the API prefix; HEAD counts as GET). */
-export function examScopeAllows(scope: Pick<ExamScope, 'activityId' | 'courseId'>, method: string, path: string): boolean {
+export const examScopeAllows = (scope: Pick<ExamScope, 'activityId' | 'courseId'>, method: string, path: string): boolean =>
+  matches(ALLOWED, scope, method, path);
+
+/** Whether the call is allowed only if the exam is open book (the caller checks the exam's settings). */
+export const examScopeOpenBook = (scope: Pick<ExamScope, 'activityId' | 'courseId'>, method: string, path: string): boolean =>
+  matches(OPEN_BOOK, scope, method, path);
+
+function matches(
+  rules: readonly (readonly [string, string])[],
+  scope: Pick<ExamScope, 'activityId' | 'courseId'>,
+  method: string,
+  path: string,
+): boolean {
   const m = method === 'HEAD' ? 'GET' : method;
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
-  return ALLOWED.some(([am, ap]) => {
+  return rules.some(([am, ap]) => {
     if (am !== m) return false;
     const re = escapeRe(ap)
       .replace('\\{a\\}', escapeRe(scope.activityId))

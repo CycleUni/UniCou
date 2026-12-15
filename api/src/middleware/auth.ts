@@ -18,7 +18,8 @@ import { nowSeconds } from '../lib/time';
 import { type AdminScope, loadAuthUser, type GlobalRole } from '../services/accounts/users';
 import { isFamilyRevoked } from '../services/accounts/sessions';
 import { recordActivity } from '../services/admin/activity';
-import { examOfClaim, examScopeAllows, type ExamClaim, type ExamScope } from '../services/seb/examScope';
+import { examOfClaim, examScopeAllows, examScopeOpenBook, type ExamClaim, type ExamScope } from '../services/seb/examScope';
+import { loadSettings } from '../services/seb/settings';
 
 export interface AccessExtra {
   /** Epoch seconds of the interactive sign-in that started this session (requireRecentSignIn). */
@@ -93,8 +94,13 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
   if (await isFamilyRevoked(c.env, claims.fam)) throw new AppError('auth.errSessionRevoked');
   if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
   const exam = claims.exam === undefined ? null : examOfClaim(claims.exam);
-  if (exam !== null && !examScopeAllows(exam, c.req.method, c.req.path.replace(/^\/api\/v1(?=\/)/, '')))
-    throw new AppError('auth.errExamSessionScope');
+  if (exam !== null) {
+    const path = c.req.path.replace(/^\/api\/v1(?=\/)/, '');
+    const allowed =
+      examScopeAllows(exam, c.req.method, path) ||
+      (examScopeOpenBook(exam, c.req.method, path) && (await loadSettings(c.env, exam.activityId))?.options.open_book === true);
+    if (!allowed) throw new AppError('auth.errExamSessionScope');
+  }
   if (!user.termsAccepted && opts.pendingTerms !== true) throw new AppError('auth.errTermsRequired');
   const ctx: AuthContext = {
     userId: user.id,
