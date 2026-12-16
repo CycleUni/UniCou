@@ -26,6 +26,7 @@ import {
   discussionReplies,
   discussionTopics,
   examMonitorEvents,
+  examMonitorSignals,
   activityItems,
   exportLayouts,
   files,
@@ -41,6 +42,8 @@ import {
   users,
 } from '../../db';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
+import { myReveals } from '../assignments/reveal';
+import { sebEvents } from '../../db/seb';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -98,8 +101,6 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .where(eq(calendarFeeds.userId, userId)),
     db
       .select({
-        unit_title: teacherApplications.unitTitle,
-        note: teacherApplications.note,
         status: teacherApplications.status,
         reject_reason: teacherApplications.rejectReason,
         school_email: teacherApplications.schoolEmail,
@@ -340,6 +341,42 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       )
       .where(and(inList(activities.courseId, courseIds), exportable)),
   ]);
+  // 0154: the monitor's other signals, and what the SEB page kept (blocked attempts, ways in, the old browser reports).
+  const [signals, seb] = await db.batch([
+    db
+      .select({
+        activity_id: examMonitorSignals.activityId,
+        kind: examMonitorSignals.kind,
+        action: examMonitorSignals.action,
+        count: examMonitorSignals.count,
+        suspicious: sql<boolean>`${examMonitorSignals.suspicious} = 1`.mapWith(Boolean),
+        client: examMonitorSignals.client,
+        at: examMonitorSignals.at,
+        received_at: examMonitorSignals.receivedAt,
+      })
+      .from(activities)
+      .innerJoin(
+        examMonitorSignals,
+        and(
+          eq(examMonitorSignals.activityId, activities.id),
+          eq(examMonitorSignals.runNo, activities.runNo),
+          eq(examMonitorSignals.userId, userId),
+        ),
+      )
+      .where(and(inList(activities.courseId, courseIds), exportable)),
+    db
+      .select({
+        activity_id: sebEvents.activityId,
+        reason: sebEvents.reason,
+        enforced: sebEvents.enforced,
+        user_agent: sebEvents.userAgent,
+        created_at: sebEvents.createdAt,
+      })
+      .from(activities)
+      .innerJoin(sebEvents, and(eq(sebEvents.activityId, activities.id), eq(sebEvents.userId, userId)))
+      .where(and(inList(activities.courseId, courseIds), exportable))
+      .orderBy(asc(sebEvents.createdAt)),
+  ]);
 
   // Review progress (§22.52). Never for an anonymous activity, and not before the answer is revealed.
   const review = await db
@@ -404,6 +441,9 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     ...(revealed ? { is_correct, score } : {}),
   }));
 
+  const homeworkIds = homework.map((h) => h.assignment_id);
+  const reveal = await myReveals(db, userId, homeworkIds, homeworkIds);
+
   const data = {
     format: 'unicou.my-data',
     version: 1,
@@ -446,16 +486,25 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     submissions: papers.map(({ revealed, total_score, ...p }) => ({ ...p, ...(revealed ? { total_score } : {}) })),
     answers,
     score_corrections: corrections,
-    assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, ...h }) => ({
-      ...h,
-      max_score,
-      ...(released && graded_at !== null ? { score: max_score === null ? null : score, feedback, graded_at } : {}),
-    })),
+    assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, ...h }) => {
+      const reply = reveal.replies.get(h.assignment_id);
+      return {
+        ...h,
+        max_score,
+        ...(reveal.visible(h.assignment_id, released) && graded_at !== null
+          ? { score: max_score === null ? null : score, feedback, graded_at }
+          : {}),
+        // 回饋先行 (§22.61): what the student did with the feedback.
+        ...(reply ? { feedback_response: reply } : {}),
+      };
+    }),
     peer_reviews_written: reviews,
     discussion_topics: topics,
     discussion_replies: replies,
     messages_sent: messages,
     exam_monitor_events: monitor,
+    exam_monitor_signals: signals,
+    seb_events: seb,
   };
 
   await audit(env, {

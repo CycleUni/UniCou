@@ -374,6 +374,10 @@
       "status": 409
     },
     {
+      "code": "courses.errTermCourseLimit",
+      "status": 409
+    },
+    {
       "code": "discuss.errClosed",
       "status": 409
     },
@@ -387,6 +391,14 @@
     },
     {
       "code": "draw.errEmptyPool",
+      "status": 409
+    },
+    {
+      "code": "earlyWarning.errNothingConfirmed",
+      "status": 409
+    },
+    {
+      "code": "earlyWarning.errNotListed",
       "status": 409
     },
     {

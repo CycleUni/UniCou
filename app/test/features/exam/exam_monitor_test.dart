@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
@@ -10,6 +11,7 @@ import 'package:unicou_app/core/realtime/live_socket.dart';
 import 'package:unicou_app/core/realtime/live_state.dart';
 import 'package:unicou_app/features/exam/exam_monitor.dart';
 import 'package:unicou_app/features/exam/monitor_device.dart';
+import 'package:unicou_app/features/exam/monitor_signals.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -207,7 +209,7 @@ void main() {
       final m = reporter();
       await m.start();
       now = 2000;
-      m.onLifecycle(AppLifecycleState.inactive); // a blurred browser window counts as leaving
+      m.onLifecycle(AppLifecycleState.hidden);
       now = 4000;
       m.onLifecycle(AppLifecycleState.resumed);
       await Future<void>.delayed(Duration.zero);
@@ -270,6 +272,215 @@ void main() {
         expect(calls, before);
         expect(m.pending, isNotEmpty); // kept on the device for the next start
       });
+    });
+
+    List<Map<dynamic, dynamic>> signalEvents() => [
+      for (final b in sent)
+        for (final e in (b['events']! as List<Object?>).cast<Map<dynamic, dynamic>>())
+          if (e['kind'] != 'open' && e['kind'] != 'leave' && e['kind'] != 'away') e,
+    ];
+
+    test('signals are folded: one event per kind (and clipboard action) per five minutes, at the first one', () {
+      fakeAsync((async) {
+        final m = reporter();
+        m.start();
+        async.flushMicrotasks();
+        now = 2000;
+        m.onSignal(MonitorSignal.paste);
+        now = 3000;
+        m.onSignal(MonitorSignal.paste);
+        m.onSignal(MonitorSignal.copy);
+        m.onSignal(MonitorSignal.screenshot);
+        for (var i = 0; i < 1200; i++) {
+          m.onSignal(MonitorSignal.paste);
+        }
+        async.elapse(const Duration(minutes: 4));
+        expect(kinds(), ['open']); // nothing sent for signals yet
+        async.elapse(const Duration(minutes: 1));
+        expect(signalEvents(), [
+          allOf(containsPair('kind', 'clipboard'), containsPair('action', 'paste'), containsPair('at', 2000), containsPair('count', 1000)),
+          allOf(containsPair('kind', 'clipboard'), containsPair('action', 'copy'), containsPair('count', 1)),
+          allOf(containsPair('kind', 'screenshot'), containsPair('count', 1)),
+        ]);
+        expect(sent, hasLength(2)); // one request for all of them
+        expect(signalEvents()[2].keys, isNot(contains('action')));
+        // The next one opens a new five minutes; a hand-in sends it at once.
+        now = 400000;
+        m.onSignal(MonitorSignal.paste);
+        m.dispose();
+        async.flushMicrotasks();
+        expect(signalEvents(), hasLength(4));
+        expect(signalEvents().last, allOf(containsPair('action', 'paste'), containsPair('at', 400000), containsPair('count', 1)));
+        async.elapse(const Duration(minutes: 10));
+        expect(sent, hasLength(3));
+      });
+    });
+
+    test('a leave in the meantime goes at once; the folded signals still wait for their five minutes', () {
+      fakeAsync((async) {
+        final m = reporter();
+        m.start();
+        async.flushMicrotasks();
+        m.onSignal(MonitorSignal.copy);
+        m.onLifecycle(AppLifecycleState.hidden);
+        m.onLifecycle(AppLifecycleState.resumed);
+        async.flushMicrotasks();
+        expect(kinds(), ['open', 'away', 'leave']);
+        async.elapse(const Duration(minutes: 5));
+        expect(kinds(), ['open', 'away', 'leave', 'clipboard']);
+        m.cancel();
+      });
+    });
+
+    test('folded signals survive a reload and go with the next start', () async {
+      fail = const AppError.network();
+      final m = reporter();
+      await m.start();
+      m.onSignal(MonitorSignal.multiWindow);
+      m.onSignal(MonitorSignal.multiWindow);
+      await Future<void>.delayed(Duration.zero);
+      m.cancel();
+      fail = null;
+      final again = reporter();
+      await again.start();
+      expect(signalEvents().single, allOf(containsPair('kind', 'multi_window'), containsPair('count', 2)));
+      again.cancel();
+    });
+
+    test('Web: a blurred window that stays visible is a blur signal, not a leave; hidden after it, a leave from the blur', () {
+      fakeAsync((async) {
+        final m = reporter();
+        m.start();
+        async.flushMicrotasks();
+        now = 2000;
+        m.onLifecycle(AppLifecycleState.inactive);
+        now = 3000;
+        m.onLifecycle(AppLifecycleState.resumed);
+        async.flushMicrotasks();
+        expect(kinds(), ['open']); // no away, no leave
+        now = 5000;
+        m.onLifecycle(AppLifecycleState.inactive);
+        now = 6000;
+        m.onLifecycle(AppLifecycleState.hidden);
+        async.flushMicrotasks();
+        now = 9000;
+        m.onLifecycle(AppLifecycleState.inactive);
+        m.onLifecycle(AppLifecycleState.resumed);
+        async.flushMicrotasks();
+        final leave = sent
+            .expand((b) => b['events']! as List<Object?>)
+            .cast<Map<dynamic, dynamic>>()
+            .firstWhere((e) => e['kind'] == 'leave');
+        expect(leave['left_at'], 5000);
+        expect(leave['returned_at'], 9000);
+        m.dispose();
+        async.flushMicrotasks();
+        expect(signalEvents().single, allOf(containsPair('kind', 'blur'), containsPair('count', 1), containsPair('at', 2000)));
+      });
+    });
+
+    test('the App: inactive (a notification shade, a system sheet) is nothing', () {
+      fakeAsync((async) {
+        final m = ExamMonitorReporter(
+          activityId: 'q1',
+          userId: 's1',
+          runNo: 1,
+          deviceId: 'dev-a',
+          device: (client: 'android', os: 'android', browser: null),
+          clock: () => now,
+          listen: false,
+          send: (body) async => sent.add(body),
+        );
+        m.start();
+        async.flushMicrotasks();
+        m.onLifecycle(AppLifecycleState.inactive);
+        m.onLifecycle(AppLifecycleState.resumed);
+        m.dispose();
+        async.flushMicrotasks();
+        expect(kinds(), ['open']);
+      });
+    });
+
+    test('UniCou’s own picker: up to two minutes away (or blurred) is not reported, a longer one is a leave marked so (or a blur)', () {
+      fakeAsync((async) {
+        final m = reporter();
+        m.start();
+        async.flushMicrotasks();
+        late Completer<void> picking;
+        void openPicker() {
+          picking = Completer<void>();
+          unawaited(whileOwnPicker(() => picking.future));
+        }
+
+        // The file dialog blurs the window.
+        openPicker();
+        m.onLifecycle(AppLifecycleState.inactive);
+        picking.complete();
+        m.onLifecycle(AppLifecycleState.resumed);
+        async.flushMicrotasks();
+        // The camera hides the page: no away, and back within two minutes nothing at all.
+        openPicker();
+        now = 10000;
+        m.onLifecycle(AppLifecycleState.hidden);
+        async.flushMicrotasks();
+        now = 10000 + ownPickerAllowance.inMilliseconds;
+        m.onLifecycle(AppLifecycleState.resumed);
+        picking.complete();
+        async.flushMicrotasks();
+        expect(kinds(), ['open']);
+        // Longer: still a leave, from when it began, marked as begun in the picker.
+        openPicker();
+        now = 200000;
+        m.onLifecycle(AppLifecycleState.hidden);
+        now = 200000 + ownPickerAllowance.inMilliseconds + 1;
+        m.onLifecycle(AppLifecycleState.resumed);
+        picking.complete();
+        async.flushMicrotasks();
+        expect(kinds(), ['open', 'leave']);
+        final leave = (sent.last['events']! as List<Object?>).single! as Map;
+        expect(leave, allOf(containsPair('left_at', 200000), containsPair('picker', true)));
+        // Without the picker the same leave is an ordinary one, with its away.
+        now = 400000;
+        m.onLifecycle(AppLifecycleState.hidden);
+        m.onLifecycle(AppLifecycleState.resumed);
+        async.flushMicrotasks();
+        expect(kinds(), ['open', 'leave', 'away', 'leave']);
+        expect((sent.last['events']! as List<Object?>).single! as Map, isNot(contains('picker')));
+        expect(signalEvents(), isEmpty);
+        // A file dialog left open longer than the allowance is a blur after all, from when it began.
+        openPicker();
+        now = 600000;
+        m.onLifecycle(AppLifecycleState.inactive);
+        now = 600000 + ownPickerAllowance.inMilliseconds + 1;
+        m.onLifecycle(AppLifecycleState.resumed);
+        picking.complete();
+        m.dispose();
+        async.flushMicrotasks();
+        expect(signalEvents(), [allOf(containsPair('kind', 'blur'), containsPair('at', 600000))]);
+      });
+    });
+
+    test('listens to the device’s signals while reporting, and no longer once stopped', () async {
+      final signals = StreamController<MonitorSignal>.broadcast();
+      final m = ExamMonitorReporter(
+        activityId: 'q1',
+        userId: 's1',
+        runNo: 1,
+        deviceId: 'dev-a',
+        device: (client: 'ios', os: 'ios', browser: null),
+        clock: () => now,
+        listen: false,
+        signals: signals.stream,
+        send: (body) async => sent.add(body),
+      );
+      await m.start();
+      signals.add(MonitorSignal.recording);
+      await Future<void>.delayed(Duration.zero);
+      m.dispose();
+      signals.add(MonitorSignal.screenshot);
+      await Future<void>.delayed(Duration.zero);
+      expect(signalEvents().map((e) => e['kind']), ['recording']);
+      await signals.close();
     });
 
     test('a killed App that left the paper finishes the leave on the next start', () async {

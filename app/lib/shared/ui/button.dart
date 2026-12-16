@@ -103,6 +103,7 @@ class UButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     final ui = context.ui;
+    final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 15, height: 1.2);
     final quiet = variant == UButtonVariant.quiet || variant == UButtonVariant.dangerQuiet;
     return UTappable(
@@ -117,7 +118,13 @@ class UButton extends StatelessWidget {
           _ when disabled && !quiet => (c.line, c.muted, BorderSide.none),
           _ when disabled => (Colors.transparent, c.muted, BorderSide.none),
           UButtonVariant.primary => (active ? c.accentInk : c.accent, c.onAccent, BorderSide.none),
-          UButtonVariant.danger => (active ? Color.alphaBlend(Colors.black26, c.danger) : c.danger, Colors.white, BorderSide.none),
+          // onError is white on the light danger and paper on the lifted dark one; pressing moves the ground
+          // towards the ink (darker in light, lighter in dark), so the label only gains contrast.
+          UButtonVariant.danger => (
+            active ? Color.alphaBlend(c.ink.withValues(alpha: 0.26), c.danger) : c.danger,
+            scheme.onError,
+            BorderSide.none,
+          ),
           UButtonVariant.secondary => (
             active ? c.accentSoft : c.card,
             c.ink,

@@ -248,6 +248,10 @@ export class Store {
     this.sql.exec(`INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, k, v);
   }
 
+  deleteMeta(k: string): void {
+    this.sql.exec(`DELETE FROM meta WHERE k = ?`, k);
+  }
+
   /** Monotonic counter in meta (lseq, seq). */
   next(k: 'lseq' | 'seq'): number {
     const n = Number(this.meta(k) ?? '0') + 1;
@@ -286,7 +290,7 @@ export class Store {
     this.deleteUnitData(id);
     this.sql.exec(`DELETE FROM idem WHERE unit_id = ?`, id);
     this.sql.exec(`DELETE FROM status_outbox WHERE unit_id = ?`, id);
-    this.sql.exec(`DELETE FROM meta WHERE k IN (?, ?)`, `stats_due:${id}`, `code_step:${id}`);
+    this.sql.exec(`DELETE FROM meta WHERE k = ?`, `stats_due:${id}`);
     this.sql.exec(`DELETE FROM live_units WHERE unit_id = ?`, id);
   }
 

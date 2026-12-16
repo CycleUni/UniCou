@@ -34,8 +34,6 @@ class LiveAttendance {
     this.codeRequired = false,
     this.counts,
     this.mine,
-    this.code,
-    this.codeExpiresAt,
   });
 
   factory LiveAttendance.fromJson(Map<String, dynamic> j, {String? phase}) => LiveAttendance(
@@ -66,13 +64,9 @@ class LiveAttendance {
   /// Student only.
   final MyCheckIn? mine;
 
-  /// Projector only (`attendance.code`, A-04).
-  final String? code;
-  final int? codeExpiresAt;
-
   bool get isOpen => phase == 'open';
 
-  LiveAttendance copyWith({String? phase, Map<String, int>? counts, MyCheckIn? mine, String? code, int? codeExpiresAt}) => LiveAttendance(
+  LiveAttendance copyWith({String? phase, Map<String, int>? counts, MyCheckIn? mine}) => LiveAttendance(
     id: id,
     phase: phase ?? this.phase,
     mode: mode,
@@ -83,8 +77,6 @@ class LiveAttendance {
     codeRequired: codeRequired,
     counts: counts ?? this.counts,
     mine: mine ?? this.mine,
-    code: code ?? this.code,
-    codeExpiresAt: codeExpiresAt ?? this.codeExpiresAt,
   );
 }
 
@@ -593,6 +585,9 @@ class MonitorEvent {
     this.durationMs,
     this.suspicious = false,
     this.deviceCount,
+    this.action,
+    this.count,
+    this.picker = false,
   });
 
   factory MonitorEvent.fromJson(Map<String, dynamic> j) => MonitorEvent(
@@ -608,11 +603,15 @@ class MonitorEvent {
     durationMs: _intOrNull(j['duration_ms']),
     suspicious: j['suspicious'] == true,
     deviceCount: _intOrNull(j['device_count']),
+    action: j['action'] as String?,
+    count: _intOrNull(j['count']),
+    picker: j['picker'] == true,
   );
 
   final String id;
 
-  /// `leave` or `multi_device`.
+  /// `leave`, `multi_device`, or a signal (migration 0154): `clipboard`, `fullscreen_exit`, `blur`, `multi_window`,
+  /// `screenshot`, `recording`.
   final String kind;
   final String userId;
   final String displayName;
@@ -625,7 +624,19 @@ class MonitorEvent {
   final bool suspicious;
   final int? deviceCount;
 
+  /// clipboard: `paste` / `copy` / `cut`.
+  final String? action;
+
+  /// A signal: how many the device folded into it.
+  final int? count;
+
+  /// A leave that began in UniCou's own camera / file picker and outlasted its allowance.
+  final bool picker;
+
   bool get isMultiDevice => kind == 'multi_device';
+
+  /// Neither a leave nor a second device: one of the folded signals.
+  bool get isSignal => kind != 'leave' && kind != 'multi_device';
 }
 
 /// Live proctoring of one exam for staff (SDD §22.28): [rev] bumps with every stored event (panels re-read
@@ -810,13 +821,6 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return cur == null ? s : s.copyWith(attendance: att((m) => m[attId] = cur.copyWith(phase: 'closing')));
     case 'attendance.settled' when attId != null:
       return s.copyWith(attendance: att((m) => m.remove(attId)), settledRevision: s.settledRevision + 1);
-    case 'attendance.code' when attId != null:
-      final cur = s.attendance[attId];
-      return cur == null
-          ? s
-          : s.copyWith(
-              attendance: att((m) => m[attId] = cur.copyWith(code: d['code'] as String?, codeExpiresAt: e.ts + _int(d['expires_in_ms']))),
-            );
     case 'activity.opened' when actId != null:
       return s.copyWith(
         activities: act((m) => m[actId] = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open')),

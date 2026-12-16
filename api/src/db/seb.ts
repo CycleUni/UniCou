@@ -1,4 +1,5 @@
-/** Drizzle tables of the SEB module (migration 0110_seb.sql), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of the SEB module (migrations 0110_seb.sql, 0111_seb_logins.sql, 0143_seb_hardening.sql), kept out of schema.ts like the other independent modules. */
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
@@ -14,7 +15,11 @@ export const sebSettings = sqliteTable('seb_settings', {
     .notNull()
     .default('off'),
   tatOptionsJson: text('tat_options_json').notNull().default('{}'),
-  browserJson: text('browser_json').notNull().default('{}'),
+  /** A recent nonce under the hash on each protected request, and the classroom network allowlist (CIDR JSON array). */
+  strictNonce: integer('strict_nonce', { mode: 'boolean' }).notNull().default(false),
+  ipAllowJson: text('ip_allow_json').notNull().default('[]'),
+  /** sealSecret of the proctor password; null = files are not encrypted. */
+  proctorPasswordSealed: text('proctor_password_sealed'),
   updatedBy: text('updated_by').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
@@ -50,12 +55,22 @@ export const sebLogins = sqliteTable(
     id: text('id').primaryKey(),
     activityId: text('activity_id').notNull(),
     userId: text('user_id').notNull(),
-    settingsAt: integer('settings_at').notNull(),
     configKey: text('config_key'),
     createdAt: integer('created_at').notNull(),
     usedAt: integer('used_at'),
+    /** A short code typed in the exam browser, stored only as its keyed hash; null = a code a launch carries. */
+    shortHash: text('short_hash'),
+    /** The class-wide Config Key of the settings the file was made from (login.ts launchKeys); set with configKey. */
+    settingsKey: text('settings_key'),
+    /** When the file carrying the code was fetched; the code's TTL counts from here (from createdAt for a code no file carries). */
+    fetchedAt: integer('fetched_at'),
   },
-  (t) => [index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt)],
+  (t) => [
+    index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt),
+    index('ix_seb_logins_short')
+      .on(t.activityId, t.shortHash)
+      .where(sql`short_hash IS NOT NULL`),
+  ],
 );
 
 export function sebDb(d1: D1Database) {

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/location.dart';
@@ -10,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
+import 'attendance_defaults.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -48,10 +50,12 @@ class _CreateScheduleDialog extends ConsumerStatefulWidget {
 class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   String _mode = 'quick';
   late final AppConfig _cfg = ref.read(appConfigProvider);
-  late final _onTime = TextEditingController(text: '${_cfg.attOnTimeMinDefault}');
-  late final _late = TextEditingController(text: '${_cfg.attLateMinDefault}');
+  late final AttendanceDefaults _defaults = initialAttendanceDefaults(ref);
+  late final _onTime = TextEditingController(text: '${_defaults.onTimeMin ?? _cfg.attOnTimeMinDefault}');
+  late final _late = TextEditingController(text: '${_defaults.lateMin ?? _cfg.attLateMinDefault}');
   late double _radius = _cfg.gpsRadiusDefault.toDouble();
-  bool _recordLate = true;
+  late bool _recordLate = _defaults.recordLate;
+  late bool _codeRequired = _defaults.codeRequired;
   late bool _showOnHome = initialShowOnHome(ref);
   bool _autoOpen = false;
   late DateTime _start = _today();
@@ -121,6 +125,8 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
     });
     try {
       final center = _mode == 'gps' ? await ref.read(locationServiceProvider).current() : null;
+      final onTimeMin = int.tryParse(_onTime.text) ?? _cfg.attOnTimeMinDefault;
+      final lateMin = int.tryParse(_late.text) ?? _cfg.attLateMinDefault;
       final created = await ref
           .read(attendanceRepositoryProvider)
           .createSchedule(
@@ -131,9 +137,10 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               endDate: isoDate(_end),
               weekdays: _weekdays.toList()..sort(),
               timeOfDay: _timeText,
-              onTimeMin: int.tryParse(_onTime.text) ?? _cfg.attOnTimeMinDefault,
-              lateMin: int.tryParse(_late.text) ?? _cfg.attLateMinDefault,
+              onTimeMin: onTimeMin,
+              lateMin: lateMin,
               recordLate: _recordLate,
+              codeRequired: _codeRequired,
               radiusM: _mode == 'gps' ? _radius.round() : null,
               center: center,
               showOnHome: _showOnHome,
@@ -141,6 +148,10 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
             ),
           );
       rememberShowOnHome(ref, _showOnHome);
+      rememberAttendanceDefaults(
+        ref,
+        AttendanceDefaults(onTimeMin: onTimeMin, lateMin: lateMin, recordLate: _recordLate, codeRequired: _codeRequired),
+      );
       if (mounted) Navigator.of(context).pop(created);
     } on LocationException catch (e) {
       if (mounted) setState(() => _locationProblem = e.problem);
@@ -268,6 +279,14 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                 value: _recordLate,
                 onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
                 title: Text(l10n.attRecordLate),
+              ),
+              USwitchRow(
+                key: const ValueKey('schedule-code-required'),
+                padding: EdgeInsets.zero,
+                value: _codeRequired,
+                onChanged: _busy ? null : (v) => setState(() => _codeRequired = v),
+                title: Text(l10n.attCodeRequired),
+                subtitle: Text(l10n.attCodeRequiredHint),
               ),
               ShowOnHomeSwitch(value: _showOnHome, onChanged: _busy ? null : (v) => setState(() => _showOnHome = v)),
               if (_mode == 'gps') ...[

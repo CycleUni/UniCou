@@ -7,7 +7,7 @@ import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { scheduledActivityPlay } from '../../src/jobs/scheduledActivities';
-import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import { advance, clock, drainAlarms, liveCourse, playQuestion, unitPhase, type LiveCourse, type Question } from '../helpers/live';
 
@@ -140,9 +140,12 @@ describe('restricted make-up reopen (SDD §22.32.10 #1, #4)', () => {
     expect(during).toMatchObject({ status: 'open', run_no: before?.run_no, opened_at: before?.opened_at, ends_at: before?.ends_at });
     expect(during?.closed_at).toBe(before?.closed_at);
     expect(during?.makeup_base_json).not.toBeNull();
-    expect(q2.sent.filter((m) => (m as { event?: string }).event === 'activity')).toEqual([]);
+    expect(pushItems(q2.sent).filter((m) => (m as { event?: string }).event === 'activity')).toEqual([]);
     // Q9: one push, to B only.
-    const makeupPushes = q2.sent.filter((m) => (m as { event?: string }).event === 'makeup') as { kind: string; user_id: string }[];
+    const makeupPushes = pushItems(q2.sent).filter((m) => (m as { event?: string }).event === 'makeup') as {
+      kind: string;
+      user_id: string;
+    }[];
     expect(makeupPushes.map((m) => [m.kind, m.user_id])).toEqual([['deliver', b.id]]);
     // The class does not see it on home or as open in the list; their own papers still read from D1.
     const home = await (await call('GET', '/me/home', { headers: await bearer(c) })).json<{ live: { id: string }[] }>();
@@ -235,7 +238,7 @@ describe('the existing reopen (SDD §22.32.10 #2, control case)', () => {
       env: testEnv({ UNICOU_PUSH_QUEUE: qq.queue, FCM_SERVICE_ACCOUNT: FCM }),
     });
     expect(res.status).toBe(200);
-    expect(qq.sent.filter((m) => (m as { event?: string }).event === 'activity').length).toBe(1);
+    expect(pushItems(qq.sent).filter((m) => (m as { event?: string }).event === 'activity').length).toBe(1);
     const during = await d1Activity(q.id);
     expect(during?.run_no).toBe(before?.run_no);
     expect(during?.opened_at).not.toBe(before?.opened_at);

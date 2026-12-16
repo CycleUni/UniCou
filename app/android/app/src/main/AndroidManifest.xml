@@ -6,10 +6,23 @@
     <!-- Class reminders (C-FBK-02): scheduled local notifications survive a reboot. Inexact alarms only, so no
          SCHEDULE_EXACT_ALARM. POST_NOTIFICATIONS comes from the firebase_messaging / flutter_local_notifications manifests. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lock-screen "question open" pilot: lets Android 16+ promote the countdown notification to a Live Update. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Exam papers (SDD §22.68): told that a screenshot was taken (Android 14+) or that a recording shows the App
+         (Android 15+), reported only, record only. Normal install-time permissions: no prompt. -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
     <application
         android:label="UniCou"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true">
+        <!-- No backup or device transfer (res/xml/data_extraction_rules.xml): uc_device_id must stay per phone, and the
+             secure-storage tokens are encrypted with a Keystore key that never leaves the phone, so a restored copy
+             could not be read. allowBackup="false" covers Android 11 and lower and the cloud backup; the rules file
+             covers the device-to-device transfer, which some Android 12+ phones still do despite allowBackup. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -49,6 +62,14 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="course_updates" />
+        <!-- Small icon and tint of pushes the system shows while the app is in the background. Without these Android
+             falls back to the launcher icon, which shows as a blank white square in the status bar. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_color" />
         <!-- flutter_local_notifications: shows scheduled class reminders and restores them after a reboot / update. -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
@@ -57,6 +78,16 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+        <!-- Lock-screen "question open" pilot: ends the countdown notification on the server's end push, also while
+             the app isn't running. FCM hands each message to every c2dm receiver of the package. -->
+        <receiver
+            android:name=".QuestionLiveEndReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
             </intent-filter>
         </receiver>
         <!-- Don't delete the meta-data below.

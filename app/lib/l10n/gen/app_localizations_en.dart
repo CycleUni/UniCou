@@ -82,6 +82,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errClientMismatch => 'Sign-in method mismatch. Please reload the page and try again.';
 
   @override
+  String get err_auth_errExamSessionScope => 'This sign-in is for the exam only and can only be used to take this exam';
+
+  @override
+  String get err_auth_errExamSessionEnded => 'The exam is over and its sign-in has ended';
+
+  @override
   String get err_auth_errDuplicateRefreshCookie => 'Your sign-in state is invalid. Please sign in again.';
 
   @override
@@ -182,6 +188,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errRosterFull => 'The course is full';
 
   @override
+  String get err_courses_errTermCourseLimit => 'You have created as many courses as a term allows';
+
+  @override
   String get err_export_errExpired => 'The export has expired. Please export again.';
 
   @override
@@ -201,6 +210,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_hw_errNotSubmitted => 'The student has not handed it in yet';
+
+  @override
+  String get err_hw_errRevealClosed => 'The response deadline has passed; your score now shows. Refresh to see it';
+
+  @override
+  String get err_hw_errRevealLocked => 'Feedback first is on for this assignment, so it can no longer be resubmitted';
+
+  @override
+  String get err_hw_errRevealNoResponse => 'This student has not responded yet';
+
+  @override
+  String get err_hw_errRevealNoRevision => 'This assignment does not take a revised file';
+
+  @override
+  String get err_hw_errRevealNotGraded => 'Your teacher has not graded your work yet';
+
+  @override
+  String get err_hw_errRevealOff => 'Feedback first is not on for this assignment';
+
+  @override
+  String get err_hw_errRevealReleased => 'Scores are already released, so feedback first is not needed';
+
+  @override
+  String get err_hw_errRevealRemindedRecently => 'You reminded the class recently; one reminder per six hours';
+
+  @override
+  String get err_hw_errRevealResponded => 'You have already responded; there is one response per assignment';
+
+  @override
+  String get err_hw_errRevealStillOpen => 'The assignment still takes submissions; close it first';
+
+  @override
+  String get err_hw_errRevealUngraded => 'Some submissions have no score or written feedback yet; grade them all first';
 
   @override
   String get err_live_errAlreadyAnswered => 'You\'ve already answered; this question doesn\'t allow changes';
@@ -404,9 +446,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_courses_validation_studentNoRequired => 'Enter your student number';
 
   @override
-  String get v_courses_validation_semesterTooLong => 'Semesters can be at most 20 characters';
-
-  @override
   String get v_courses_validation_titleRequired => 'Enter a course name';
 
   @override
@@ -422,10 +461,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_folders_validation_nameTooLong => 'Chapter names can be at most 50 characters';
 
   @override
+  String get v_courses_validation_semesterInvalid => 'Not a valid term';
+
+  @override
+  String get v_courses_validation_semesterNotSelectable => 'Pick this term or the next one';
+
+  @override
+  String get v_courses_validation_regionInvalid => 'Not a valid term calendar';
+
+  @override
   String get v_hw_validation_titleRequired => 'Enter an assignment title';
 
   @override
+  String get v_hw_validation_tooManyAttachments => 'Too many attachments';
+
+  @override
   String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000, with at most two decimals';
+
+  @override
+  String get v_hw_validation_revealUntil => 'The response deadline must be in the future and within 60 days';
+
+  @override
+  String get v_hw_validation_revealPoint => 'Pick one point of the feedback';
+
+  @override
+  String get v_hw_validation_revealNote => 'Write 20 to 200 characters, or upload a revised file instead';
 
   @override
   String get v_hw_validation_scoreRange => 'The score must be between 0 and the full marks';
@@ -715,7 +775,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseFieldSemester => 'Semester';
 
   @override
-  String get courseSemesterHint => 'e.g. 114-1';
+  String courseTermCurrent(String term) {
+    return '$term (this term)';
+  }
+
+  @override
+  String courseTermNext(String term) {
+    return '$term (next term)';
+  }
+
+  @override
+  String get courseTermNextHint => 'Courses of the next term show on the timetable once that term begins';
+
+  @override
+  String get courseTermNone => 'No term';
+
+  @override
+  String get courseFieldRegion => 'Term calendar';
+
+  @override
+  String courseRegionOption(String name, String code) {
+    return '$name ($code)';
+  }
+
+  @override
+  String get courseRegionTw => 'Taiwan';
+
+  @override
+  String get courseRegionHk => 'Hong Kong';
+
+  @override
+  String get courseRegionCn => 'Mainland China';
+
+  @override
+  String get courseRegionJp => 'Japan';
+
+  @override
+  String get courseRegionKr => 'South Korea';
+
+  @override
+  String get courseRegionUs => 'United States';
+
+  @override
+  String get courseRegionAu => 'Australia';
+
+  @override
+  String get courseRegionUk => 'United Kingdom';
 
   @override
   String get courseFieldDescription => 'Description';
@@ -876,7 +981,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubMyAttendance => 'My attendance';
 
   @override
-  String get hubQuestionBank => 'Question bank';
+  String get hubQuestionBank => 'Questions';
 
   @override
   String get hubRoster => 'Roster';
@@ -1108,7 +1213,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attCodeRequired => 'Require a code';
 
   @override
-  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 15 s)';
+  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 10 s)';
+
+  @override
+  String get attScanButton => 'Scan the projector QR';
+
+  @override
+  String get attScanTitle => 'Scan the roll-call QR';
+
+  @override
+  String get attScanHint => 'Point the camera at the QR on the projector';
+
+  @override
+  String get attScanOtherSheet => 'This QR is for another roll call. Scan the one on the projector now.';
+
+  @override
+  String get attScanNotCheckIn => 'This is not a UniCou roll-call QR';
+
+  @override
+  String get attProjectorClosed => 'Roll call closed';
 
   @override
   String attRadius(int n) {
@@ -2011,6 +2134,138 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwGradeForPrevious => 'This grade is for an earlier submission; your teacher has not regraded the new one yet';
+
+  @override
+  String get hwFfTitle => 'Feedback first';
+
+  @override
+  String get hwFfOnLabel => 'Feedback first is on';
+
+  @override
+  String get hwFfIntro =>
+      'Once on, students read the feedback first and say what they will change (or upload one revised file) before they see the score. At the deadline every score shows by itself, and you can release scores at any time. Coursework grades still count only after release.';
+
+  @override
+  String get hwFfOff => 'Feedback first is off for this assignment';
+
+  @override
+  String hwFfUngraded(int n) {
+    return '$n submissions have no score or written feedback yet; grade them all first';
+  }
+
+  @override
+  String get hwFfEnable => 'Turn on feedback first';
+
+  @override
+  String get hwFfEdit => 'Change deadline';
+
+  @override
+  String get hwFfDays => 'Response deadline';
+
+  @override
+  String hwFfDaysN(int n) {
+    return '$n days';
+  }
+
+  @override
+  String get hwFfAllowRevision => 'Allow one revised file';
+
+  @override
+  String get hwFfAllowRevisionHint => 'The original submission is kept; the revision is stored beside it';
+
+  @override
+  String hwFfUntil(String date) {
+    return 'Respond by $date';
+  }
+
+  @override
+  String get hwFfRevisionOn => 'Revised files allowed';
+
+  @override
+  String get hwFfRevisionOff => 'No revised files';
+
+  @override
+  String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview) {
+    return '$students students: $notOpened not opened, $opened opened, $responded responded ($toReview to review)';
+  }
+
+  @override
+  String get hwFfRemind => 'Remind those who have not responded';
+
+  @override
+  String hwFfReminded(int n) {
+    return 'Reminded $n students';
+  }
+
+  @override
+  String get hwFfRemindNone => 'Everyone has responded';
+
+  @override
+  String get hwFfTurnOff => 'Turn off feedback first';
+
+  @override
+  String get hwFfTurnOffConfirm =>
+      'Scores go back to the ordinary release switch: students who have not responded will not see theirs, those who have still will, and their responses are kept. Turn it off?';
+
+  @override
+  String get hwFfStateNotOpened => 'Not opened';
+
+  @override
+  String get hwFfStateOpened => 'Opened, no response yet';
+
+  @override
+  String get hwFfStateResponded => 'Responded';
+
+  @override
+  String hwFfPoint(String text) {
+    return 'To work on: $text';
+  }
+
+  @override
+  String get hwFfRevision => 'Revised file';
+
+  @override
+  String get hwFfAccept => 'Accept';
+
+  @override
+  String get hwFfReject => 'Reject';
+
+  @override
+  String get hwFfAccepted => 'Accepted';
+
+  @override
+  String get hwFfRejected => 'Rejected';
+
+  @override
+  String hwFfLocked(String date) {
+    return 'Your teacher turned on feedback first: read the feedback and say what you will change to see your score. It shows by itself after $date.';
+  }
+
+  @override
+  String get hwFfOpen => 'Read the feedback';
+
+  @override
+  String get hwFfPick => 'Pick one point you will work on';
+
+  @override
+  String get hwFfNote => 'How you will change it (20 to 200 characters)';
+
+  @override
+  String get hwFfNoteOptional => 'How you will change it (20 to 200 characters, or upload a revised file)';
+
+  @override
+  String get hwFfRevise => 'Upload a revised file';
+
+  @override
+  String get hwFfReviseHint => 'One upload only; your original submission is kept';
+
+  @override
+  String get hwFfSubmit => 'Send response';
+
+  @override
+  String hwFfOnce(String date) {
+    return 'One response only, by $date';
+  }
 
   @override
   String hwFeedbackLine(String text) {
@@ -3457,7 +3712,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examDraftRestored => 'Restored your unsubmitted answers';
 
   @override
-  String get examAwaitReveal => 'Handed in. Your score and explanations appear once the teacher publishes them';
+  String get examAwaitReveal => 'Handed in. Your score and explanations appear once the teacher reveals them';
 
   @override
   String get examNotHandedIn => 'The exam has ended; not handed in';
@@ -3483,6 +3738,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examStatusSubmitted => 'Handed in';
+
+  @override
+  String get examHandedInNote => 'Your answers were sent. This is what you handed in.';
+
+  @override
+  String get examTimeLeft => 'Time left';
+
+  @override
+  String examAnswerProgress(int answered, int total) {
+    return 'Progress $answered / $total';
+  }
+
+  @override
+  String get liveAnsweredNote => 'Your answer was sent.';
+
+  @override
+  String get answerNotAnswered => '(Not answered)';
 
   @override
   String get examStatusGraded => 'Graded';
@@ -4741,6 +5013,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.';
 
   @override
+  String get profileNameInAccountCenter => 'Change your name in the CycleUni account center.';
+
+  @override
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override
@@ -5939,7 +6214,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device and the device type (platform and browser family only) are recorded for reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device, the device type (platform and browser family only), clipboard use on the Web and split screen, screenshots and recording in the App are recorded for reference only; nothing happens automatically.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -5966,6 +6241,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorGateAccept => 'I understand, start';
+
+  @override
+  String get examMonitorGateClipboard => 'Web: how often you paste, copy or cut on the paper (never what)';
+
+  @override
+  String get examMonitorGateBlur => 'Web: how often the browser window loses focus (recorded only, not suspicious)';
+
+  @override
+  String get examMonitorGateFullscreen => 'Web: leaving the full screen this exam asks for';
+
+  @override
+  String get examMonitorGateApp =>
+      'App: split screen or side by side with another app, screenshots, screen recording or mirroring (where the system tells the App)';
+
+  @override
+  String get examMonitorGatePicker =>
+      'Using UniCou’s own camera, photo or file picker for an answer is not leaving; over 2 minutes it is still recorded';
+
+  @override
+  String get examMonitorFullscreenSetting => 'Full screen on the Web';
+
+  @override
+  String get examMonitorFullscreenSettingHint =>
+      'Off by default. The paper goes full screen when the student starts and leaving full screen is recorded; Safari on iPhone has no full screen.';
+
+  @override
+  String get sebMonitorTitle => 'Proctoring';
+
+  @override
+  String get sebMonitorHelp =>
+      'The standard level is UniCou’s own proctoring on the Web, Android and iOS, the same switch as the exam’s Proctoring setting. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded only: nothing is blocked or done automatically.';
+
+  @override
+  String get sebMonitorLocked =>
+      'The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.';
+
+  @override
+  String get examFullscreenNeeded => 'This exam is answered in full screen';
+
+  @override
+  String get examFullscreenEnter => 'Enter full screen';
+
+  @override
+  String get examMonitorSignalPaste => 'Paste';
+
+  @override
+  String get examMonitorSignalCopy => 'Copy';
+
+  @override
+  String get examMonitorSignalCut => 'Cut';
+
+  @override
+  String get examMonitorSignalFullscreenExit => 'Left full screen';
+
+  @override
+  String get examMonitorSignalBlur => 'Window lost focus';
+
+  @override
+  String get examMonitorSignalMultiWindow => 'Split screen';
+
+  @override
+  String get examMonitorSignalScreenshot => 'Screenshot';
+
+  @override
+  String get examMonitorSignalRecording => 'Screen recording or mirroring';
+
+  @override
+  String examMonitorSignalCount(String label, int count) {
+    return '$label ×$count';
+  }
+
+  @override
+  String get examMonitorPickerLeave => 'began in the camera or file picker';
 
   @override
   String get examMonitorNotEnabled => 'Proctoring is not on for this exam';
@@ -6389,7 +6737,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examTimeUpTitle => 'Your time is up';
 
   @override
-  String get examTimeUpNotHandedIn => 'You did not hand in within the time. Results will show here once published.';
+  String get examTimeUpNotHandedIn => 'You did not hand in within the time. Results will show here once revealed.';
 
   @override
   String get examWindowsTitle => 'Individual time';
@@ -6642,10 +6990,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examResetWindows => 'These students still have extra time or a make-up to come. Reset anyway?';
 
   @override
-  String get examRevealPendingTitle => 'Cannot publish yet';
+  String get examRevealPendingTitle => 'Cannot reveal yet';
 
   @override
-  String get examRevealPending => 'These students still have extra time or a make-up to come; publish once they finish:';
+  String get examRevealPending => 'These students still have extra time or a make-up to come; reveal once they finish:';
 
   @override
   String examConsoleExtended(int count) {
@@ -6700,21 +7048,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get teacherApplySchoolRequired => 'Pick a school, or “Not in the list”';
-
-  @override
-  String get teacherApplyUnitTitle => 'Department / title';
-
-  @override
-  String get teacherApplyUnitTitleHint => 'e.g. Computer Science, Assistant Professor';
-
-  @override
-  String get teacherApplyUnitTitleRequired => 'Enter your department and title';
-
-  @override
-  String get teacherApplyNote => 'Note (optional)';
-
-  @override
-  String get teacherApplyNoteHint => 'e.g. the courses you plan to teach';
 
   @override
   String get teacherApplySubmit => 'Submit application';
@@ -6797,7 +7130,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebIntro =>
-      'Choose the security mechanism used for this exam to restrict the environment in which students answer. The setting applies to this exam only.';
+      'Choose the security mechanism used for this exam. These mechanisms make cheating harder and leave a record to check afterwards, but they cannot guarantee that nobody cheated; important exams still need proctoring on site. The setting applies to this exam only.';
 
   @override
   String get secLevelLabel => 'Security level';
@@ -6819,11 +7152,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'Decisions rely on an ordinary browser alone; no program needs to be installed. Tab or window switches, leaving full screen, copying and pasting are recorded for the teacher to review. Answering is not blocked.';
+      'UniCou’s own proctoring on the Web, Android and iOS; nothing to install. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded for the teacher to review. Answering is not blocked and nothing happens automatically.';
 
   @override
   String get secLevelFullHelp =>
-      'Students must use Safe Exam Browser or Windows Take a Test; students who do not cannot view the questions or answer. Browser activity is still recorded, and aids such as spell check and text suggestions are disabled.';
+      'Students must use Safe Exam Browser or Windows Take a Test. Requests without a matching key are blocked and recorded, but a technically able student may still forge one, so this makes cheating harder rather than impossible. Proctoring stays on, and aids such as spell check and text suggestions are disabled.';
 
   @override
   String get secLevelStrictHelp =>
@@ -6831,37 +7164,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secPresetNote => 'The selected level applies a matching preset. Individual options can still be adjusted below.';
-
-  @override
-  String get browserTitle => 'Browser activity log';
-
-  @override
-  String get browserHelp =>
-      'Reported by the exam page and kept as a record only; answering is never blocked. A student who controls their own browser can cause reports to be missed, so treat them as supporting evidence.';
-
-  @override
-  String get browserTabSwitch => 'Switching tabs or windows';
-
-  @override
-  String get browserFullscreen => 'Leaving full screen';
-
-  @override
-  String get browserClipboard => 'Copy, cut and paste';
-
-  @override
-  String get browserContextMenu => 'Using the context menu';
-
-  @override
-  String get browserEventTabSwitch => 'Switched tab or window';
-
-  @override
-  String get browserEventFullscreen => 'Left full screen';
-
-  @override
-  String get browserEventClipboard => 'Copied, cut or pasted';
-
-  @override
-  String get browserEventContextMenu => 'Used the context menu';
 
   @override
   String get secTitle => 'Security mechanism';
@@ -6874,7 +7176,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secSebHelp =>
-      'Students must open the exam in Safe Exam Browser (SEB). The system verifies the configuration key sent with each request, which confirms that SEB is running with the specified settings. Students install SEB beforehand; opening the exam with \"Open in SEB\" in UniCou signs them in, so they do not sign in again inside SEB.';
+      'Students must open the exam in Safe Exam Browser (SEB). The system checks the configuration key sent with each request; requests without it, or with a key that does not match, are blocked and recorded. The key is a fixed value the student\'s computer computes, so a capable student can forge it in an ordinary browser: SEB makes cheating harder, it does not guarantee that the student is in SEB. Students install SEB beforehand; opening the exam with \"Open in SEB\" in UniCou signs them in, so they do not sign in again inside SEB.';
 
   @override
   String get secTatHelp =>
@@ -6902,7 +7204,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebVerifyEither => 'Either matches';
 
   @override
-  String get sebVerifyBoth => 'Both must match';
+  String get sebVerifyBoth => 'Both must match (high-stakes exams)';
+
+  @override
+  String get sebVerifyBothHelp =>
+      'For high-stakes exams. The settings file cannot sign students in, so they type an exam sign-in code in SEB (from another signed-in device, or taken from the exam page before opening SEB). For most exams, use Config Key.';
 
   @override
   String get sebConfigKeyLabel => 'Config Key (generated from the settings below)';
@@ -7034,7 +7340,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebDownload => 'Download the .seb file';
 
   @override
-  String get sebDownloadHint => 'Use it to try the exam yourself. Students open it from the button on the exam page.';
+  String get sebDownloadHint =>
+      'The class-wide file is for staff to try the exam only; students who open it are refused. Students open their own file from the button on the exam page.';
 
   @override
   String get sebEventsTitle => 'Blocked attempts';
@@ -7053,6 +7360,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebEventRecorded => 'Recorded only';
+
+  @override
+  String get sebEventNetwork => 'Outside the classroom network';
+
+  @override
+  String get sebEventNonce => 'Short-lived value missing or expired (possibly a copied or replayed request)';
+
+  @override
+  String get sebEventUserAgent =>
+      'Right key, but the browser does not say it is SEB (the key may have been copied into an ordinary browser)';
+
+  @override
+  String get sebPassConfigKey => 'First got in with the Config Key';
+
+  @override
+  String get sebPassBek => 'First got in with the Browser Exam Key';
+
+  @override
+  String get sebPassBoth => 'First got in with the Config Key and the Browser Exam Key';
+
+  @override
+  String get sebPassTat => 'First got in with Take a Test (reported by the page)';
+
+  @override
+  String get sebLiveSyncFailed =>
+      'Saved, but the running exam\'s live channel did not get it. Until it does, students\' live page shows no questions. Please save again.';
+
+  @override
+  String get secExtraTitle => 'Extra restrictions (optional)';
+
+  @override
+  String get secIpAllowLabel => 'Only these networks (CIDR)';
+
+  @override
+  String get secIpAllowHelp =>
+      'One per line, for example 10.0.0.0/8 or 2001:db8::/32. Leave empty for no restriction. Only students\' requests that need the secure environment are checked; IP addresses are not recorded.';
+
+  @override
+  String get secIpAllowInvalid => 'A line is not a valid network range (for example 10.0.0.0/8)';
+
+  @override
+  String get sebStrictNonce => 'A short-lived value on every request';
+
+  @override
+  String get sebStrictNonceHelp =>
+      'Stops fixed or long-replayed SEB headers (for example faked by a browser extension). The value is good for about a minute and can still be replayed within it. Not yet fully tested with a real SEB: try the exam in SEB yourself first.';
+
+  @override
+  String get sebStrictNonceTatOff =>
+      'Not available while Take a Test also counts: Take a Test only reports what the page says, with no hash to carry the value.';
+
+  @override
+  String sebTemplateStartWarn(String url) {
+    return 'This template\'s start URL is not this exam\'s page ($url). Students will have to find the exam in their course themselves; set the template\'s start URL to the exam page, or untick \"use the template as it is\".';
+  }
+
+  @override
+  String get sebGateOutsideNetwork => 'You are not on the exam room\'s network. Connect to the classroom network, then tap Check again.';
 
   @override
   String get sebExemptTitle => 'Exempt students';
@@ -7093,6 +7458,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebLaunchFailed => 'Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB.';
+
+  @override
+  String get examSessionEndedTitle => 'The exam is over';
+
+  @override
+  String get examSessionEndedBody =>
+      'This exam\'s sign-in has ended. Please quit SEB (Safe Exam Browser). In Take a Test, follow the on-screen steps to leave.';
+
+  @override
+  String get examSessionQuit => 'Quit SEB';
+
+  @override
+  String get examSessionToLogin => 'Back to sign-in';
+
+  @override
+  String get examCodeTitle => 'Enter the exam sign-in code';
+
+  @override
+  String get examCodeBody =>
+      'On your phone or another device where you are signed in to UniCou, open this exam and tap \"Get an exam sign-in code\". Then enter the 8 characters here within 5 minutes.';
+
+  @override
+  String get examCodeLabel => 'Exam sign-in code';
+
+  @override
+  String get examCodeWrong => 'The code is wrong or has expired. Please get a new one.';
+
+  @override
+  String get examCodeSubmit => 'Sign in to the exam';
+
+  @override
+  String get examCodeUseAccount => 'Sign in with my account instead';
+
+  @override
+  String get examShortCodeGet => 'Get an exam sign-in code';
+
+  @override
+  String get examShortCodeTitle => 'Exam sign-in code';
+
+  @override
+  String examShortCodeHelp(int minutes) {
+    return 'Enter this code on the exam screen in SEB or Take a Test to sign in. It works once, for $minutes minutes, and only for this exam.';
+  }
+
+  @override
+  String get examShortCodeDone => 'Done';
 
   @override
   String get tatTitle => 'Take a Test options';
@@ -7144,7 +7555,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secEitherHelp =>
-      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only.';
+      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. This is only as strong as Take a Test, which relies on a single header the page reports: an ordinary browser that adds that header can open the exam. The extra restrictions of the strict level apply to SEB only.';
 
   @override
   String get tatGateNeedWindows => 'This exam cannot be opened on this device. Use a Windows computer instead.';
@@ -7167,19 +7578,67 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examProtectionRecords => 'While you answer, your teacher sees a record of:';
 
   @override
-  String get examProtectionTabSwitch => 'Switching tabs or windows';
-
-  @override
-  String get examProtectionFullscreen => 'Leaving full screen';
-
-  @override
-  String get examProtectionClipboard => 'Copying, cutting and pasting';
-
-  @override
-  String get examProtectionContextMenu => 'Opening the right-click menu';
-
-  @override
   String get examProtectionOk => 'Got it';
+
+  @override
+  String get sebQuitPasswordWarn =>
+      'The settings file stores only an unsalted SHA-256 of this password (SEB\'s format), which anyone with the file can try to guess offline. Do not use a password you use anywhere else.';
+
+  @override
+  String get sebTemplateEncryptionNotKept =>
+      'If the uploaded template is password-encrypted, the files students get do not keep that encryption. To encrypt them, set a proctor password under \"Exam room and settings file\".';
+
+  @override
+  String get sebOptOpenBook => 'Open book: course announcements can be opened inside SEB';
+
+  @override
+  String get sebOptOpenBookHelp =>
+      'By default students stay on the exam page inside SEB. With this on, they can also open this course\'s announcements and their attachments (the course materials) inside SEB.';
+
+  @override
+  String get sebOptNarrowFilter => 'Allow only the addresses the exam needs';
+
+  @override
+  String get sebOptNarrowFilterHelp =>
+      'By default every address on this site is allowed. With this on, only the exam page, sign-in, this site\'s API and the app\'s own files (plus the course announcements for an open-book exam) are allowed, along with the other sites listed above. This option has not been verified on a real SEB yet; take the exam yourself in SEB on Windows and macOS before relying on it.';
+
+  @override
+  String get sebProctorPasswordLabel => 'Proctor password (encrypts the settings file)';
+
+  @override
+  String get sebProctorPasswordHelp =>
+      'When set, every .seb settings file handed out is encrypted with this password, and a proctor types it in when students open the file in the exam room; without it the file does not open. Use English letters, digits and common symbols only, at least 4 characters.';
+
+  @override
+  String get sebProctorPasswordSet => 'Set. Leave empty to keep it.';
+
+  @override
+  String get sebProctorPasswordClear => 'Remove the proctor password';
+
+  @override
+  String get sebProctorPasswordInvalid => 'Use at least 4 English letters, digits or common symbols';
+
+  @override
+  String get sebLeaveTitle => 'Leave Safe Exam Browser?';
+
+  @override
+  String get sebLeaveBody =>
+      'Inside SEB only this exam can be used. Leaving closes SEB; to answer again, open the exam in SEB from the exam page.';
+
+  @override
+  String get sebLeaveConfirm => 'Leave SEB';
+
+  @override
+  String get sebLeavePageTitle => 'Quit Safe Exam Browser';
+
+  @override
+  String get sebLeavePageBody => 'Close Safe Exam Browser now. If SEB asks for a quit password, ask your proctor.';
+
+  @override
+  String get sebLeaveBackToExam => 'Back to the exam';
+
+  @override
+  String get sebOpenBookMaterials => 'Course materials';
 
   @override
   String get examPageTitle => 'Exam';
@@ -8266,7 +8725,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqProxyA =>
-      'A quick roll call can require a code that changes every 15 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
+      'A quick roll call can require a code that changes every 10 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
 
   @override
   String get faqGpsQ => 'How long are students\' locations kept?';
@@ -9753,4 +10212,364 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qchkOther => 'Check this question';
+
+  @override
+  String get err_earlyWarning_errNotListed => 'This student has nothing to confirm right now; refresh the list';
+
+  @override
+  String get err_earlyWarning_errNothingConfirmed => 'There is no confirmed student to hand over yet';
+
+  @override
+  String get v_earlyWarning_validation_noteTooLong => 'The note can be at most 500 characters';
+
+  @override
+  String get ewTitle => 'Week-4 warning draft';
+
+  @override
+  String get ewIntro =>
+      'A draft from attendance, answers, correct answers and hand-ins. Nobody is notified and no grade changes; only the students you confirm go on the sheet for their tutor.';
+
+  @override
+  String ewWeek(int week) {
+    return 'Week $week, counted from the first record of this course.';
+  }
+
+  @override
+  String ewWeekEarly(int week) {
+    return 'Week $week since the first record. There is little to go on yet; look again from week 4.';
+  }
+
+  @override
+  String get ewNoData => 'This course has no records to judge yet.';
+
+  @override
+  String ewTabPending(int n) {
+    return 'To review $n';
+  }
+
+  @override
+  String ewTabConfirmed(int n) {
+    return 'Confirmed $n';
+  }
+
+  @override
+  String ewTabExcluded(int n) {
+    return 'Excluded $n';
+  }
+
+  @override
+  String get ewEmptyPending => 'Nobody is waiting for review';
+
+  @override
+  String get ewEmptyConfirmed => 'Nobody is confirmed yet';
+
+  @override
+  String get ewEmptyExcluded => 'Nobody is excluded';
+
+  @override
+  String get ewConfirm => 'Confirm';
+
+  @override
+  String get ewExclude => 'Exclude';
+
+  @override
+  String get ewUndo => 'Back to review';
+
+  @override
+  String get ewConfirmWithNote => 'Confirm with a note';
+
+  @override
+  String get ewEditNote => 'Edit note';
+
+  @override
+  String get ewNote => 'Note for the tutor';
+
+  @override
+  String get ewNoteHelper => 'Printed on the sheet as written. Put only what the tutor needs to know.';
+
+  @override
+  String get ewRuleCorrectRate => 'Low correct rate';
+
+  @override
+  String ewValueCorrectRate(String value, String threshold) {
+    return 'Recent correct rate $value% (threshold $threshold%)';
+  }
+
+  @override
+  String ewRecords(int n) {
+    return 'Based on $n records';
+  }
+
+  @override
+  String ewMoreRecords(int n) {
+    return '$n earlier records not shown';
+  }
+
+  @override
+  String get ewRecordAttendance => 'Attendance';
+
+  @override
+  String get ewRecordActivity => 'Question';
+
+  @override
+  String get ewRecordAssignment => 'Assignment';
+
+  @override
+  String get ewListSeparator => ', ';
+
+  @override
+  String ewDecidedBy(String name, String date) {
+    return 'Decided by $name on $date';
+  }
+
+  @override
+  String ewNewRules(String rules) {
+    return 'New since you decided: $rules';
+  }
+
+  @override
+  String get ewExport => 'Download the tutor sheet (CSV)';
+
+  @override
+  String get ewExportHint =>
+      'Confirmed students only: student number, name, reasons, your note, and who confirmed it when. Downloads are logged; give it only to the students’ tutor.';
+
+  @override
+  String get ewExported => 'Sheet downloaded';
+
+  @override
+  String get actTypeOrdering => 'Ordering';
+
+  @override
+  String get orderingEditorHint =>
+      'Type 4–6 steps in the correct order; students get them shuffled. For finding misunderstandings only: it is never scored.';
+
+  @override
+  String orderingStep(int n) {
+    return 'Step $n';
+  }
+
+  @override
+  String orderingStepUp(int n) {
+    return 'Move step $n up';
+  }
+
+  @override
+  String orderingStepDown(int n) {
+    return 'Move step $n down';
+  }
+
+  @override
+  String orderingRemoveStep(int n) {
+    return 'Remove step $n';
+  }
+
+  @override
+  String get orderingAddStep => 'Add a step';
+
+  @override
+  String get orderingInterchangeable => 'Interchangeable';
+
+  @override
+  String get orderingInterchangeableHint =>
+      'Mark steps that may come in either order as interchangeable: one group, of neighbouring steps.';
+
+  @override
+  String get orderingAnswerHint =>
+      'Drag the cards or use the arrows. You can send once you have moved one, and mark the step you are least sure about.';
+
+  @override
+  String orderingDrag(String step) {
+    return 'Drag “$step”';
+  }
+
+  @override
+  String orderingMoveUp(String step) {
+    return 'Move “$step” up';
+  }
+
+  @override
+  String orderingMoveDown(String step) {
+    return 'Move “$step” down';
+  }
+
+  @override
+  String get orderingUnsure => 'Least sure';
+
+  @override
+  String get orderingCorrectOrder => 'Correct order';
+
+  @override
+  String get orderingAfterClose => 'The diagnosis appears once answering stops.';
+
+  @override
+  String get orderingAfterReveal => 'The diagnosis appears after the reveal.';
+
+  @override
+  String get orderingReversedTitle => 'Neighbouring steps most often swapped';
+
+  @override
+  String orderingReversedPair(String first, String second) {
+    return '“$first” belongs before “$second”';
+  }
+
+  @override
+  String get orderingNoReversed => 'Nobody swapped neighbouring steps.';
+
+  @override
+  String get orderingStepRateTitle => 'Each step in its right place';
+
+  @override
+  String get orderingDistanceTitle => 'How far from the correct order';
+
+  @override
+  String get orderingDistanceZero => 'Exactly right';
+
+  @override
+  String get orderingDistanceNear => '1–2 pairs the wrong way round';
+
+  @override
+  String get orderingDistanceFar => '3 or more pairs the wrong way round';
+
+  @override
+  String orderingPeople(int n, int percent) {
+    return '$n ($percent%)';
+  }
+
+  @override
+  String orderingUnsureCount(int n) {
+    return '$n least sure';
+  }
+
+  @override
+  String orderingPartialPreview(int percent) {
+    return 'Partial-credit preview: class average $percent% (for reference only, not a score)';
+  }
+
+  @override
+  String get orderingRerun => 'Sort again';
+
+  @override
+  String get v_activities_validation_orderingDisabled => 'Ordering questions are not available at the moment';
+
+  @override
+  String get v_activities_validation_orderingDuplicate => 'Two steps cannot be the same';
+
+  @override
+  String get v_activities_validation_orderingInterchangeable =>
+      'Interchangeable steps must be one run of neighbouring steps (at least two, not all of them)';
+
+  @override
+  String get v_activities_validation_orderingRequired => 'Add the steps to sort';
+
+  @override
+  String get v_activities_validation_orderingStep => 'Fill in every step, up to 200 characters';
+
+  @override
+  String get v_activities_validation_orderingStepCount => 'An ordering question needs 4 to 6 steps';
+
+  @override
+  String get v_activities_validation_orderingType => 'Only ordering questions have steps';
+
+  @override
+  String get v_exam_validation_orderingNotInExam => 'Ordering questions are never scored, so an exam cannot include one';
+
+  @override
+  String get safetyReport => 'Report';
+
+  @override
+  String get safetyReportReply => 'Report this reply';
+
+  @override
+  String get safetyReportQuestion => 'Report this question';
+
+  @override
+  String get safetyReportUser => 'Report this person';
+
+  @override
+  String get safetyReportHint => 'The teacher and the UniCou team will see this report. The other person won\'t know who reported it.';
+
+  @override
+  String get safetyReportUserHint => 'The UniCou team will see this report. The other person won\'t know who reported it.';
+
+  @override
+  String get safetyReasonSpam => 'Spam or ads';
+
+  @override
+  String get safetyReasonHarassment => 'Harassment or bullying';
+
+  @override
+  String get safetyReasonInappropriate => 'Inappropriate content';
+
+  @override
+  String get safetyReasonOther => 'Other';
+
+  @override
+  String get safetyReportNote => 'Details (optional)';
+
+  @override
+  String get safetyReportSend => 'Send report';
+
+  @override
+  String get safetyReportSent => 'Report sent. Thanks for letting us know.';
+
+  @override
+  String get safetyBlock => 'Block';
+
+  @override
+  String safetyBlockConfirm(String name) {
+    return 'After you block $name, they can\'t add you as a friend or see your profile, and you won\'t see their replies in course discussions. They won\'t be told.';
+  }
+
+  @override
+  String safetyBlocked(String name) {
+    return 'Blocked $name';
+  }
+
+  @override
+  String get safetyUnblock => 'Unblock';
+
+  @override
+  String safetyUnblocked(String name) {
+    return 'Unblocked $name';
+  }
+
+  @override
+  String get safetyYouBlocked => 'You blocked this person';
+
+  @override
+  String get safetyBlockedListTitle => 'Blocked people';
+
+  @override
+  String get safetyBlockedListHint => 'People you blocked can\'t add you as a friend or see your profile';
+
+  @override
+  String get safetyBlockedEmpty => 'You haven\'t blocked anyone';
+
+  @override
+  String get safetyCourseReports => 'Reports';
+
+  @override
+  String get safetyCourseReportsTitle => 'Reports from students';
+
+  @override
+  String get safetyCourseReportsEmpty => 'No reports to handle';
+
+  @override
+  String get safetyResolve => 'Mark handled';
+
+  @override
+  String get safetyReportOfReply => 'Discussion reply';
+
+  @override
+  String get safetyReportOfQuestion => 'A class Q&A question. Open the Q&A wall to see and hide it.';
+
+  @override
+  String get safetyReportOfUser => 'A person';
+
+  @override
+  String get safetyReplyRemoved => 'This reply was deleted';
+
+  @override
+  String get safetyOpenTopic => 'Open discussion';
 }

@@ -10,8 +10,9 @@ import '../network/token_store.dart';
 import '../push/push_service.dart';
 import 'auth_state.dart';
 
-/// Why the user was sent back to the login screen; shown there once (SDD §16.6).
-enum SessionNotice { ended, signedOut }
+/// Why the user was sent back to the login screen; shown there once (SDD §16.6). [examEnded]: an exam-only session
+/// (Safe Exam Browser sign-in) is over, and the "exam over, leave SEB" page shows instead of the login.
+enum SessionNotice { ended, signedOut, examEnded }
 
 final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
 
@@ -183,16 +184,12 @@ class SessionService {
     }
   }
 
-  /// `POST /me/teacher-application` (SDD §22.33): [schoolId] null = the school is not in the list. Throws AppErrors.
+  /// `POST /me/teacher-application` (SDD §22.33): [schoolId] null = the school is not in the list; nothing else is sent
+  /// (the reviewer sees the account's own name and email). Throws AppErrors.
   /// True when it was approved on the spot (a school's staff mail domain, SDD §22.42): the account, now a teacher, is
   /// read again before this returns.
-  Future<bool> applyForTeacher({required String? schoolId, required String unitTitle, String? note}) async {
-    final res = await apiCall(
-      () => _api.dio.post<Map<String, dynamic>>(
-        '/me/teacher-application',
-        data: {'school_id': schoolId, 'unit_title': unitTitle, if (note != null && note.isNotEmpty) 'note': note},
-      ),
-    );
+  Future<bool> applyForTeacher({required String? schoolId}) async {
+    final res = await apiCall(() => _api.dio.post<Map<String, dynamic>>('/me/teacher-application', data: {'school_id': schoolId}));
     _setApplication(res.data);
     final approved = TeacherApplicationState.fromJson(res.data).status == TeacherApplicationStatus.approved;
     if (approved) await refreshMe();
@@ -354,9 +351,15 @@ class SessionService {
   }
 
   Future<void> _sessionEnded() async {
-    if (_ref.read(authStateProvider) is! SignedIn) return;
+    final me = _ref.read(authStateProvider);
+    if (me is! SignedIn) return;
     await _store.clear();
-    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
+    _ref.read(sessionNoticeProvider.notifier).show(me.examSession == null ? SessionNotice.ended : SessionNotice.examEnded);
     _auth.set(const SignedOut());
   }
+
+  /// `POST /seb/short-login` (docs/05-seb-api.md §4.3): the short code a student types inside the exam browser, from
+  /// their own signed-in device; starts the exam-only session. Errors are AppErrors for the form.
+  Future<void> examShortLogin({required String activityId, required String code}) =>
+      _startSession('/seb/short-login', {'activity_id': activityId, 'code': code});
 }

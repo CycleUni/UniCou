@@ -36,7 +36,7 @@ class UploadPolicy {
     this.imageTypes = const ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
     this.imageMaxBytes = 10 * _mb,
     this.docMaxBytes = 20 * _mb,
-    this.homeworkMaxBytes = 100 * _mb,
+    this.homeworkMaxBytes = 95 * _mb,
   });
 
   factory UploadPolicy.of(AppConfig c) =>

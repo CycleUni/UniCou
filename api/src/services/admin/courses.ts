@@ -8,7 +8,7 @@ import { activities, assignments, attendanceSessions, courseMembers, courses, cr
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { now } from '../../lib/time';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { bumpMemberCourseLists, courseNs, userCoursesNs } from '../courses/courses';
@@ -162,7 +162,7 @@ export async function assignCourseTeacher(env: Env, cid: string, actorId: string
       }),
     auditInsert(db, { actorId, courseId: cid, action: 'admin.course_teacher_assign', targetType: 'user', targetId: user.id, ...meta }),
   ]);
-  await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(cid))]);
+  await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);
   await bumpMemberCourseLists(env, cid);
   // A promoted TA's open sockets still carry the TA role.
   if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);

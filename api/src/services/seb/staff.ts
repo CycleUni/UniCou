@@ -1,26 +1,37 @@
 /** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
-import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
 import { AppError } from '../../lib/errors';
 import { encodeCursor, type Cursor, type Page } from '../../lib/cursor';
-import { fromBase64Url } from '../../lib/crypto';
+import { derivedHmacKey, fromBase64Url, hmacSign, openSealed, requireSecret, sealSecret } from '../../lib/crypto';
+import { log } from '../../lib/log';
 import { now } from '../../lib/time';
 import { isAutoTitle } from '../activities/titles';
+import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
 import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } from './config';
-import { readSebFile, writeSebFile } from './file';
-import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
-import { evaluateAccess, isExempt, recordBlock, type SebRequest } from './gate';
+import { passwordKeys, readSebFile, writeSebFile, type PasswordKeys } from './file';
+import { evaluateAccess, isExempt, waysIn, type SebRequest } from './gate';
+import { nonceHeader, staffKeys, studentStatus, type GateReason } from './access';
 import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
-import { configKeyFor, generatedConfig, loadSettings, type SebMode, type SebSettings, type SebVerify } from './settings';
+import {
+  configKeyFor,
+  generatedConfig,
+  loadSettings,
+  PROCTOR_PASSWORD_INFO,
+  type SebMode,
+  type SebSettings,
+  type SebVerify,
+} from './settings';
 import { issueToken, readToken, TOKEN_TTL_MS } from './token';
 import { parsePlist } from './plist';
 import { configKeyOf } from './keys';
-import { createLogin, embedsLogin, launchKeys, loginCode, loginRow, setLoginKey } from './login';
+import { createLogin, createShortLogin, embedsLogin, loginCode, loginRow, setLoginKey } from './login';
+import { POLICY } from '../../lib/policy';
 
 /** Each change gets a later stamp than the last, so a Config Key remembered for the old settings can never be reused. */
 const stampAfter = (prev: number | undefined) => Math.max(now(), (prev ?? 0) + 1);
@@ -39,9 +50,20 @@ async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
+/**
+ * The exam monitor (SDD §22.28) is the SEB page's 標準 level (migration 0154): one switch and its full-screen option, kept
+ * in the exam's own settings and frozen like them once the exam is played (`locked`). Null for an activity that is not
+ * an exam.
+ */
+export interface MonitorJson {
+  enabled: boolean;
+  fullscreen: boolean;
+  locked: boolean;
+}
+
 export interface SettingsJson {
   take_a_test: TatOptions;
-  browser_checks: BrowserChecks;
+  monitor: MonitorJson | null;
   /** What the Take a Test link looks like for this activity (shown so staff can test it). */
   take_a_test_url: string;
   exempt: { user_id: string; display_name: string }[];
@@ -50,6 +72,12 @@ export interface SettingsJson {
   bek: string[];
   options: SebOptions;
   has_quit_password: boolean;
+  /** A recent nonce under the hash on every protected request (docs/05-seb-api.md §2.7). */
+  strict_nonce: boolean;
+  /** Classroom network ranges; empty = anywhere (§2.8). */
+  ip_allow: string[];
+  /** Whether the generated files are encrypted with a proctor password; the password itself never leaves the server. */
+  has_proctor_password: boolean;
   template: { present: boolean; start_url: string | null };
   /** Set only when the activity has settings; derived from the generated file for this site. */
   config_key: string;
@@ -66,11 +94,92 @@ const DEFAULTS: SebSettings = {
   options: {},
   quitHash: null,
   tat: TAT_DEFAULTS,
-  browser: BROWSER_DEFAULTS,
+  strictNonce: false,
+  ipAllow: [],
+  proctorSealed: null,
   updatedAt: 0,
 };
 
+/**
+ * The password the files are encrypted with, or null when there is none. A sealed value that no longer opens (a
+ * SECRET_KEY rotation without the old key) stops the download: handing out an unencrypted file instead would undo
+ * what the teacher asked for.
+ */
+async function proctorPassword(env: Env, s: SebSettings): Promise<string | null> {
+  if (s.proctorSealed === null) return null;
+  const opened = await openSealed(env, PROCTOR_PASSWORD_INFO, s.proctorSealed);
+  if (opened !== null) return opened.plaintext;
+  log('error', { msg: 'seb.proctor_password_unreadable', activity_id: s.activityId });
+  throw conflict('seb.proctorPassword');
+}
+
+const PROCTOR_SALT_INFO = 'seb-proctor-salt-v1';
+// Derived keys per exam, file content and password, per isolate: PBKDF2 twice is most of a download's CPU.
+const proctorKeyCache = new Map<string, Promise<PasswordKeys>>();
+
+/**
+ * The proctor password's keys for this exam's files. The salts are fixed per exam and file content (an HMAC of the
+ * activity and the class-wide Config Key under SECRET_KEY), so the two PBKDF2 derivations run once per isolate, not per
+ * download; each file still gets its own random IV. A change of the content or the password gives new keys.
+ */
+async function proctorKeys(env: Env, s: SebSettings, origin: string, courseId: string): Promise<PasswordKeys | null> {
+  if (s.proctorSealed === null) return null;
+  const fingerprint = await configKeyFor(s, origin, courseId);
+  const id = `${s.activityId}|${fingerprint}|${s.proctorSealed}`;
+  let keys = proctorKeyCache.get(id);
+  if (keys === undefined) {
+    const password = await proctorPassword(env, s);
+    if (password === null) return null;
+    const mac = await hmacSign(await derivedHmacKey(requireSecret(env.SECRET_KEY), PROCTOR_SALT_INFO), `${s.activityId}|${fingerprint}`);
+    keys = passwordKeys(password, mac.slice(0, 8), mac.slice(8, 16));
+    if (proctorKeyCache.size > 100) proctorKeyCache.clear();
+    proctorKeyCache.set(id, keys);
+    keys.catch(() => proctorKeyCache.delete(id));
+  }
+  return keys;
+}
+
+interface ExamRef {
+  rev: number;
+  monitor: MonitorJson;
+}
+
+async function examOf(env: Env, activityId: string): Promise<ExamRef | null> {
+  const [a] = await createDb(env.UNICOU_DB)
+    .select({ kind: activities.kind, status: activities.status, settings: activities.settingsJson, rev: activities.rev })
+    .from(activities)
+    .where(eq(activities.id, activityId));
+  if (a === undefined || a.kind !== 'exam') return null;
+  const e = examSettingsOf(a.settings);
+  return {
+    rev: a.rev,
+    monitor: { enabled: e.monitor, fullscreen: e.monitor && e.monitor_fullscreen, locked: a.status !== 'draft' && a.status !== 'ready' },
+  };
+}
+
+/**
+ * The 標準 level's switch is the exam monitor's, and its full-screen option the monitor's (migration 0154). Written only
+ * while the exam's settings may change (draft / ready, the same guard as the exam editor, whose next save then sees a
+ * new rev); once played the monitor stays as it is and the rest of the SEB settings still save. Nothing is written when
+ * nothing changes.
+ */
+async function applyMonitor(env: Env, activityId: string, m: { enabled: boolean; fullscreen: boolean }): Promise<void> {
+  const exam = await examOf(env, activityId);
+  if (exam === null || exam.monitor.locked) return;
+  const fullscreen = m.enabled && m.fullscreen;
+  if (exam.monitor.enabled === m.enabled && exam.monitor.fullscreen === fullscreen) return;
+  await createDb(env.UNICOU_DB)
+    .update(activities)
+    .set({
+      settingsJson: sql`json_set(COALESCE(${activities.settingsJson}, '{}'), '$.monitor', json(${m.enabled ? 'true' : 'false'}), '$.monitor_fullscreen', json(${fullscreen ? 'true' : 'false'}))`,
+      rev: sql`${activities.rev} + 1`,
+      updatedAt: now(),
+    })
+    .where(and(eq(activities.id, activityId), eq(activities.rev, exam.rev), inArray(activities.status, ['draft', 'ready'])));
+}
+
 async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
+  const exam = await examOf(env, s.activityId);
   let templateStart: string | null = null;
   if (s.templateXml !== null) {
     const v = parsePlist(s.templateXml).startURL;
@@ -87,13 +196,16 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   return {
     exempt: rows.map((r) => ({ user_id: r.u, display_name: names.get(r.u) ?? '' })),
     take_a_test: s.tat,
-    browser_checks: s.browser,
+    monitor: exam?.monitor ?? null,
     take_a_test_url: tatLaunchUrl(startUrlOf(origin, courseId, s.activityId), s.tat),
     mode: s.mode,
     verify: s.verify,
     bek: s.bek,
     options: s.options,
     has_quit_password: s.quitHash !== null,
+    strict_nonce: s.strictNonce,
+    ip_allow: s.ipAllow,
+    has_proctor_password: s.proctorSealed !== null,
     template: { present: s.templateXml !== null, start_url: templateStart },
     config_key: await configKeyFor(s, origin, courseId),
     start_url: startUrlOf(origin, courseId, s.activityId),
@@ -101,9 +213,24 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   };
 }
 
-/** A change to who needs SEB reaches the live channel of an exam that is already running (SDD §22.45). */
+/**
+ * A change to who needs SEB reaches the live channel of an exam that is already running (SDD §22.45). It is tried
+ * twice; if the channel still has not read the new lock, the save answers 503 `seb.liveSync` so staff see it and
+ * save again. The settings themselves are already stored, and a channel that failed to read them drops its copy and
+ * withholds questions until it reads them again (CourseLive.loadSeb).
+ */
 async function syncLive(env: Env, courseId: string, activityId: string): Promise<void> {
-  unwrap(await liveStub(env, courseId).syncSeb({ courseId, activityId }));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      unwrap(await liveStub(env, courseId).syncSeb({ courseId, activityId }));
+      return;
+    } catch (e) {
+      if (attempt >= 1) {
+        log('warn', { msg: 'seb.live_sync_failed', activity_id: activityId, err: String(e) });
+        throw new AppError('common.errUnavailable', { extra: { reason: 'seb.liveSync' } });
+      }
+    }
+  }
 }
 
 export async function getSettings(env: Env, activityId: string, origin: string): Promise<SettingsJson> {
@@ -117,8 +244,11 @@ export interface SettingsInput {
   bek: string[];
   options: SebOptions;
   take_a_test: TatOptions;
-  browser_checks: BrowserChecks;
+  monitor?: { enabled: boolean; fullscreen: boolean } | undefined;
+  strict_nonce: boolean;
+  ip_allow: string[];
   quit_password?: string | null | undefined;
+  proctor_password?: string | null | undefined;
 }
 
 async function assertOwnTitle(env: Env, activityId: string): Promise<void> {
@@ -135,6 +265,22 @@ async function assertOwnTitle(env: Env, activityId: string): Promise<void> {
     )
   )
     throw new AppError('common.errValidation', { extra: { reason: 'seb.needTitle' } });
+}
+
+/** Whether [input] would store exactly what is stored now. */
+function sameSettings(cur: SebSettings, input: SettingsInput, quitHash: string | null, proctorSealed: string | null): boolean {
+  const j = JSON.stringify;
+  return (
+    cur.mode === input.mode &&
+    cur.verify === input.verify &&
+    j(cur.bek) === j(input.bek) &&
+    j(cur.options) === j(input.options) &&
+    j(cur.tat) === j(input.take_a_test) &&
+    cur.strictNonce === input.strict_nonce &&
+    j(cur.ipAllow) === j(input.ip_allow) &&
+    cur.quitHash === quitHash &&
+    cur.proctorSealed === proctorSealed
+  );
 }
 
 export async function putSettings(
@@ -157,6 +303,18 @@ export async function putSettings(
       : input.quit_password === null
         ? null
         : await hashQuitPassword(input.quit_password);
+  const proctorPasswordSealed =
+    input.proctor_password === undefined
+      ? (current?.proctorSealed ?? null)
+      : input.proctor_password === null
+        ? null
+        : await sealSecret(requireSecret(env.SECRET_KEY), PROCTOR_PASSWORD_INFO, input.proctor_password);
+  if (input.monitor !== undefined) await applyMonitor(env, activityId, input.monitor);
+  if (current !== null && sameSettings(current, input, quitHash, proctorPasswordSealed)) {
+    // Saving the same settings again (the retry after a seb.liveSync 503): nothing to write, only the sync to redo.
+    await syncLive(env, courseId, activityId);
+    return render(env, current, origin, courseId);
+  }
   const at = stampAfter(current?.updatedAt);
   const values = {
     mode: input.mode,
@@ -165,8 +323,10 @@ export async function putSettings(
     optionsJson: JSON.stringify(input.options),
     tatMode: input.take_a_test.mode,
     tatOptionsJson: JSON.stringify(input.take_a_test),
-    browserJson: JSON.stringify(input.browser_checks),
+    strictNonce: input.strict_nonce,
+    ipAllowJson: JSON.stringify(input.ip_allow),
     quitHash,
+    proctorPasswordSealed,
     updatedBy: actorId,
     updatedAt: at,
   };
@@ -185,7 +345,9 @@ export async function putSettings(
       verify: input.verify,
       bek: input.bek.length,
       take_a_test: input.take_a_test.mode,
-      browser: input.browser_checks.enabled,
+      strict_nonce: input.strict_nonce,
+      ip_allow: input.ip_allow.length,
+      proctor_password: proctorPasswordSealed !== null,
     },
     ...meta,
   });
@@ -193,7 +355,10 @@ export async function putSettings(
   return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
 }
 
-/** Replaces the template with the contents of an uploaded `.seb` (decrypted; the file's own password is not kept). */
+/**
+ * Replaces the template with the contents of an uploaded `.seb`, decrypted: the file's own password is not kept. The
+ * students' files are encrypted only with the exam's proctor password, when it has one.
+ */
 export async function putTemplate(
   env: Env,
   activityId: string,
@@ -252,7 +417,7 @@ export async function configFile(env: Env, activityId: string, origin: string): 
   const courseId = await courseOf(env, activityId);
   const s = await loadSettings(env, activityId);
   if (s === null || s.mode === 'off') throw conflict('seb.off');
-  return writeSebFile(generatedConfig(s, origin, courseId));
+  return writeSebFile(generatedConfig(s, origin, courseId), await proctorKeys(env, s, origin, courseId));
 }
 
 /** A student asks for the link that opens SEB with this exam's settings, signed in as them when the file allows it. */
@@ -288,8 +453,19 @@ export async function configFileByToken(env: Env, token: string, origin: string)
   if (s === null || s.mode === 'off') throw conflict('seb.off');
   const code = embedsLogin(s) ? await loginCode(env, row.id) : null;
   const settings = generatedConfig(s, origin, courseId, code);
-  if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), s.updatedAt);
-  return writeSebFile(settings);
+  if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), await configKeyFor(s, origin, courseId));
+  return writeSebFile(settings, await proctorKeys(env, s, origin, courseId));
+}
+
+/**
+ * A short code the student types in the exam browser to sign in there (docs/05-seb-api.md §4.3): for a settings file that
+ * carries no code, or one whose code ran out. Shown by the app on the student's own signed-in device.
+ */
+export async function startShortLogin(env: Env, activityId: string, userId: string): Promise<{ code: string; expires_in: number }> {
+  const s = await loadSettings(env, activityId);
+  if (s === null || (s.mode === 'off' && s.tat.mode === 'off')) throw conflict('seb.off');
+  if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
+  return { code: await createShortLogin(env, s, userId), expires_in: POLICY.SEB_LOGIN_TTL / 1000 };
 }
 
 export interface StatusJson {
@@ -297,27 +473,61 @@ export interface StatusJson {
   required: boolean;
   exempt: boolean;
   satisfied: boolean;
+  /** Why not, when `satisfied` is false (`seb.required`, `seb.invalid`, `seb.network`, `tat.*`). */
+  reason: GateReason | null;
   /** Which ways in the student has: Safe Exam Browser and/or Windows Take a Test. */
   methods: { seb: boolean; take_a_test: boolean };
-  /** What the exam page should watch for in an ordinary browser. */
-  browser_checks: BrowserChecks;
+  /** Protected requests need a recent nonce (the `X-UniCou-Seb-Nonce` answer header); status checks the keys without one. */
+  strict_nonce: boolean;
+  /** Open-book exam: inside SEB the App also lets the student open the course's materials. */
+  open_book: boolean;
 }
 
-export async function status(env: Env, activityId: string, userId: string, req: SebRequest, courseId: string): Promise<StatusJson> {
+/**
+ * Does this request satisfy the activity's settings? For a student it is checked, logged and counted exactly like a
+ * protected request (access.ts), except that no nonce is asked for; staff are checked against the class-wide key.
+ */
+export async function status(
+  env: Env,
+  activityId: string,
+  userId: string,
+  req: SebRequest,
+  courseId: string,
+  staff: boolean,
+): Promise<{ body: StatusJson; headers: Record<string, string> }> {
   const s = await loadSettings(env, activityId);
   const none = { seb: false, take_a_test: false };
-  const browser = s?.browser ?? BROWSER_DEFAULTS;
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
-    return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none, browser_checks: browser };
-  const exempt = await isExempt(env, activityId, userId);
-  const access = await evaluateAccess(s, req, courseId, (fresh) => launchKeys(env, s, userId, fresh));
+    return {
+      headers: {},
+      body: {
+        mode: 'off',
+        required: false,
+        exempt: false,
+        satisfied: true,
+        reason: null,
+        methods: none,
+        strict_nonce: false,
+        open_book: false,
+      },
+    };
+  const { mode, methods } = waysIn(s);
+  const exempt = !staff && (await isExempt(env, activityId, userId));
+  const check = staff
+    ? await evaluateAccess(s, req, staffKeys(s, new URL(req.url).origin, courseId))
+    : await studentStatus(env, s, userId, courseId, req);
   return {
-    mode: access.mode,
-    required: access.mode === 'required' && !exempt,
-    exempt,
-    satisfied: access.satisfied,
-    methods: access.methods,
-    browser_checks: browser,
+    headers: staff ? {} : await nonceHeader(env, s, userId),
+    body: {
+      mode,
+      required: mode === 'required' && !exempt && !staff,
+      exempt,
+      satisfied: check.satisfied,
+      reason: check.reason,
+      methods,
+      strict_nonce: s.strictNonce,
+      open_book: s.options.open_book === true,
+    },
   };
 }
 
@@ -405,19 +615,4 @@ export async function listEvents(
     })),
     next_cursor: rows.length > opts.limit && last !== undefined ? encodeCursor({ k: last.createdAt, id: last.id }) : null,
   };
-}
-
-/** A report from the exam page that something in the browser changed. Recorded only when the teacher asked for it. */
-export async function recordBrowserEvent(
-  env: Env,
-  activityId: string,
-  userId: string,
-  kind: BrowserKind,
-  userAgent: string | undefined,
-): Promise<{ recorded: boolean }> {
-  const s = await loadSettings(env, activityId);
-  if (s === null || !wants(s.browser, kind)) return { recorded: false };
-  if (await isExempt(env, activityId, userId)) return { recorded: false };
-  await recordBlock(env, { activityId, userId, reason: browserReason(kind), enforced: false, userAgent, windowMs: 10_000 });
-  return { recorded: true };
 }

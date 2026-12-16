@@ -15,8 +15,8 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@simplewebauthn/browser": "^14.0.0",
-    "astro": "7.4.14"
+    "@simplewebauthn/browser": "^14.2.0",
+    "astro": "7.5.0"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",

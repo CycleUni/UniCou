@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
+import { POLICY } from '../lib/policy';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
@@ -23,7 +24,7 @@ import { requestMeta } from './helpers';
 const title = z.string().trim().min(1, 'hw.validation.titleRequired').max(200);
 const body = z.string().max(10_000).default('');
 const dueAt = z.number().int().min(0).nullable().optional();
-const attachmentIds = z.array(uuid).max(5).optional();
+const attachmentIds = z.array(uuid).max(POLICY.ASSIGNMENT_ATTACH_MAX, 'hw.validation.tooManyAttachments').optional();
 /** At most two decimals (scores are kept to 2 decimals, so full marks never need more). */
 const twoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
 /** Full marks: optional, > 0 and ≤ 1000, at most 2 decimals; null = submission only (T-HW-03). */
@@ -54,15 +55,16 @@ const updateBody = z
     scores_released: z.boolean().optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { error: 'common.validation.nothingToUpdate' });
-const hidParam = z.object({ hid: uuid });
-const gradeParam = z.object({ hid: uuid, uid: uuid });
+export const hidParam = z.object({ hid: uuid });
+/** One student's submission of the assignment. */
+export const submissionParam = z.object({ hid: uuid, uid: uuid });
 const gradeBody = z
   .object({
     score: z.number('hw.validation.scoreRange').min(0, 'hw.validation.scoreRange').max(1000, 'hw.validation.scoreRange').nullable(),
     feedback: z.string().trim().max(2000).default(''),
   })
   .strict();
-const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
+export const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => assignmentCourseId(c.env, c.req.param('hid') ?? ''));
 
 export const courseAssignmentRoutes = new Hono<AppEnv>()
@@ -120,7 +122,7 @@ export const assignmentRoutes = new Hono<AppEnv>()
   .put(
     '/:hid/submissions/:uid/grade',
     requireAuth(),
-    validate('param', gradeParam),
+    validate('param', submissionParam),
     byAssignment(STAFF),
     // Grading stays allowed in an archived course (SDD §22.11, like exam grading).
     platformRateLimit('hw-grade', '120/min'),

@@ -12,6 +12,9 @@ class FakePushMessaging implements PushMessaging {
   int permissionRequests = 0;
   int deletedTokens = 0;
 
+  /// What the system settings say about notifications for the app.
+  bool permitted = true;
+
   // ignore: close_sinks — lives as long as the test.
   final refresh = StreamController<String>.broadcast();
   // ignore: close_sinks
@@ -24,8 +27,11 @@ class FakePushMessaging implements PushMessaging {
   @override
   Future<bool> requestPermission() async {
     permissionRequests++;
-    return true;
+    return permitted;
   }
+
+  @override
+  Future<bool> permissionGranted() async => permitted;
 
   @override
   Future<String?> getToken() async => token;

@@ -65,6 +65,33 @@ describe('events, replay and close codes', () => {
     expect((await a?.closed)?.code).toBe(4009);
   });
 
+  it('one person holds at most LIVE_CONN_PER_USER sockets on a course: a new one past the cap replaces the oldest (4009)', async () => {
+    const lc = await liveCourse(1);
+    const sockets = [];
+    for (let i = 0; i < POLICY.LIVE_CONN_PER_USER; i++) {
+      const s = (await connect(lc, lc.teacher)).socket;
+      s?.send('hello', {});
+      await s?.next('snapshot');
+      if (!s) throw new Error('socket');
+      sockets.push(s);
+    }
+    const extra = (await connect(lc, lc.teacher)).socket;
+    // Exactly one of the earlier sockets is replaced (the test clock is frozen, so all share one connectedAt).
+    const replaced = await Promise.race(sockets.map((s, i) => s.closed.then((c) => ({ i, code: c.code }))));
+    expect(replaced.code).toBe(4009);
+    extra?.send('hello', {});
+    expect((await extra?.next('snapshot'))?.type).toBe('snapshot');
+    for (const [i, s] of sockets.entries()) {
+      if (i === replaced.i) continue;
+      s.send('hello', {});
+      expect((await s.next('snapshot')).type).toBe('snapshot'); // the rest stay open
+    }
+    // Someone else's sockets on the same course are not counted against the teacher's.
+    const other = (await connect(lc, lc.students[0] ?? lc.teacher)).socket;
+    other?.send('hello', {});
+    expect((await other?.next('snapshot'))?.type).toBe('snapshot');
+  });
+
   it('closes with 4008 when a connection sends more than 20 messages in 10 s', async () => {
     const lc = await liveCourse(1);
     const s = (await connect(lc, lc.teacher)).socket;

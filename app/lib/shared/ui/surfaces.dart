@@ -245,14 +245,15 @@ class UBadge extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10,
+              // onTertiary is the card face: >= 4.7:1 on brick in every palette (white on the dark brick was 3.3).
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onTertiary,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
                 height: 1,
                 letterSpacing: 0,
                 leadingDistribution: TextLeadingDistribution.even,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           )

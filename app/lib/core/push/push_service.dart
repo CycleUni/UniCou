@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -10,6 +12,7 @@ import '../auth/session.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../routing/router.dart';
+import '../time/clock.dart';
 import 'push_messaging.dart';
 
 /// Messenger of the root MaterialApp: foreground pushes show as a snack bar on whatever page is open.
@@ -18,6 +21,11 @@ final rootMessengerKeyProvider = Provider<GlobalKey<ScaffoldMessengerState>>((re
 /// Push notifications (C-FBK-01, SDD §14.2): registers the device token after sign-in (and again when
 /// FCM rotates it), unregisters it on sign-out, and opens a tapped notification's deep link. Watched by
 /// the root widget so it lives as long as the app.
+///
+/// The last registration is remembered on the device, so a cold start registers again only when the token or the
+/// account changed, or once a week ([pushReregisterAfter]): that refresh is what keeps the backend's daily cleanup
+/// from dropping a device still in use (docs/runbook-push.md §7). With notifications turned off in the system
+/// settings the token leaves the account until they are turned on again.
 final pushServiceProvider = Provider<PushService>((ref) {
   final s = PushService(ref);
   ref.onDispose(s.dispose);
@@ -43,11 +51,19 @@ bool pushAllowedByPrefs(NotifyPrefs prefs, String? type) => switch (type) {
   'announcement' => prefs.announcement,
   'activity' => prefs.activityOpen,
   'teacher_application' => prefs.teacherApplication,
-  'regrade' => prefs.scoreChange,
+  'regrade' || 'feedback' => prefs.scoreChange,
   _ => true,
 };
 
 final _tokenShape = RegExp(r'^[A-Za-z0-9_:.-]{20,4096}$');
+
+/// A device registered within this is not registered again on start (FCM: refreshing weekly is enough).
+const pushReregisterAfter = Duration(days: 7);
+
+/// SharedPreferences key of the last registration: `{"user": …, "token": …, "at": <epoch ms>}`.
+const pushRegistrationKey = 'push.registration';
+
+typedef _Registration = ({String user, String token, int at});
 
 class PushService {
   PushService(this._ref);
@@ -127,17 +143,40 @@ class PushService {
     if (!_ready || _disposed) return;
     if (_dropToken && auth is SignedOut) {
       _dropToken = false;
+      await _forget();
       await _push.deleteToken();
       return;
     }
     if (auth is! SignedIn) return;
-    if (_tokenUser == auth.userId && _token != null) return;
+    // Asked once per launch (the OS prompts only the first time); later syncs (a resume) read the setting again.
+    final bool permitted;
     if (!_permissionAsked) {
       _permissionAsked = true;
-      await _push.requestPermission();
+      permitted = await _push.requestPermission();
+    } else {
+      permitted = await _push.permissionGranted();
     }
+    if (_disposed) return;
+    if (!permitted) {
+      // Turned off in the system settings: nothing would show, so the account stops sending to this device.
+      final last = await _remembered();
+      final stale = _token ?? (last?.user == auth.userId ? last?.token : null);
+      _token = null;
+      _tokenUser = null;
+      await _forget();
+      if (stale != null) await _delete(stale);
+      return;
+    }
+    if (_tokenUser == auth.userId && _token != null) return;
     final token = await _push.getToken();
     if (token == null || _disposed) return;
+    final last = await _remembered();
+    final now = _ref.read(clockProvider)().millisecondsSinceEpoch;
+    if (last != null && last.user == auth.userId && last.token == token && now - last.at < pushReregisterAfter.inMilliseconds) {
+      _token = token;
+      _tokenUser = auth.userId;
+      return;
+    }
     await _register(token, auth.userId);
   }
 
@@ -148,8 +187,41 @@ class PushService {
       await _api.dio.put<void>('/me/push-tokens/$token', data: {'platform': _push.platform});
       _token = token;
       _tokenUser = userId;
+      await _remember((user: userId, token: token, at: _ref.read(clockProvider)().millisecondsSinceEpoch));
     } on Object catch (e) {
       debugPrint('push token registration failed (${ApiClient.errorOf(e).code})');
+    }
+  }
+
+  Future<_Registration?> _remembered() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(pushRegistrationKey);
+      if (raw == null) return null;
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      final (user, token, at) = (m['user'], m['token'], m['at']);
+      if (user is! String || token is! String || at is! int) return null;
+      return (user: user, token: token, at: at);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _remember(_Registration r) async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(
+        pushRegistrationKey,
+        jsonEncode({'user': r.user, 'token': r.token, 'at': r.at}),
+      );
+    } on Object {
+      // Best effort: without it the next start registers again.
+    }
+  }
+
+  Future<void> _forget() async {
+    try {
+      await (await SharedPreferences.getInstance()).remove(pushRegistrationKey);
+    } on Object {
+      // Best effort.
     }
   }
 
@@ -177,6 +249,7 @@ class PushService {
     _tokenUser = null;
     _unregistered = true;
     if (!_ready) return;
+    await _forget();
     if (token != null) await _delete(token);
     await _push.deleteToken();
   }

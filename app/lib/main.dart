@@ -10,6 +10,8 @@ import 'core/config/app_config.dart';
 import 'core/config/app_version.dart';
 import 'core/config/env.dart';
 import 'core/l10n/locale.dart';
+import 'core/lock_screen/lock_screen_platform.dart';
+import 'core/lock_screen/lock_screen_questions.dart';
 import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
 import 'core/notifications/local_notifier.dart';
@@ -17,6 +19,8 @@ import 'core/notifications/plugin_local_notifier.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
+import 'core/theme/web_fonts.dart';
+import 'features/seb/seb_lock.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,6 +28,9 @@ Future<void> main() async {
   LucideIcons.forceCompileTimeTreeShaking();
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.
   usePathUrlStrategy();
+  // Web only: the CJK font is an asset there (SDD §7.1), fetched alongside the config and registered before the
+  // first frame.
+  final cjkFont = kIsWeb ? loadWebCjkFont() : null;
   final languageStore = SharedPrefsLanguageStore();
   final (config, language, deviceId, appHeader) = (
     await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
@@ -31,6 +38,7 @@ Future<void> main() async {
     await loadDeviceId(),
     await loadAppHeader(),
   );
+  await cjkFont;
   runApp(
     ProviderScope(
       overrides: [
@@ -42,10 +50,15 @@ Future<void> main() async {
         appHeaderProvider.overrideWithValue(appHeader),
         // Safe Exam Browser / Take a Test open the exam with a one-time sign-in code (web only; Uri.base on a phone has none).
         if (kIsWeb) examLoginCodeProvider.overrideWithValue(examLoginCodeIn(Uri.base)),
+        // Inside Safe Exam Browser the App stays on the exam it was opened for (docs/05-seb-api.md §7).
+        if (kIsWeb)
+          sebLockAtStartProvider.overrideWithValue(sebLockAtStart(inSeb: inSafeExamBrowser(), opened: Uri.base, stored: storedSebLock())),
         // C-FBK-01: FCM on iOS / Android; it disables itself when Firebase is not configured. No push on Web.
         if (!kIsWeb) pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
         // C-FBK-02: class reminders as local notifications (iOS / Android). The web has none.
         if (!kIsWeb) localNotifierProvider.overrideWithValue(PluginLocalNotifier()),
+        // Pilot: an open question on the lock screen (iOS Live Activity / Android Live Update), off unless built with it.
+        if (!kIsWeb && lockScreenQuestionEnabled) lockScreenPlatformProvider.overrideWithValue(MethodChannelLockScreen()),
       ],
       child: const UniCouApp(),
     ),

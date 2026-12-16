@@ -173,6 +173,69 @@ void main() {
       expect(tries, 1);
     });
 
+    test('the session is exam-only: the account says which exam (§4.2)', () async {
+      final api = FakeApi({
+        'POST /seb/login': (o) async => json({
+          'access_token': 'at',
+          'refresh_token': 'rt',
+          'access_expires_at': 1,
+          'user': {
+            ...meJson(role: 'student'),
+            'exam_session': {'activity_id': 'a1', 'course_id': 'c1', 'ends_at': 1000},
+          },
+        }),
+      });
+      final c = withCode(api, 'el1.x.y');
+      await c.read(sessionProvider).bootstrap();
+      final exam = (c.read(authStateProvider) as SignedIn).examSession!;
+      expect((exam.activityId, exam.courseId, exam.endsAt.millisecondsSinceEpoch), ('a1', 'c1', 1000));
+    });
+
+    test('a short code typed in the exam browser starts the session (§4.3)', () async {
+      final api = FakeApi({
+        'POST /seb/short-login': (o) async {
+          expect(bodyOf(o), containsPair('activity_id', 'a1'));
+          expect(bodyOf(o), containsPair('code', 'ABCD-EFGH'));
+          return json({
+            'access_token': 'at',
+            'refresh_token': 'rt',
+            'access_expires_at': 1,
+            'user': {
+              ...meJson(role: 'student'),
+              'exam_session': {'activity_id': 'a1', 'course_id': 'c1', 'ends_at': 1000},
+            },
+          });
+        },
+      });
+      final c = containerFor(api);
+      await c.read(sessionProvider).examShortLogin(activityId: 'a1', code: 'ABCD-EFGH');
+      expect((c.read(authStateProvider) as SignedIn).examSession?.activityId, 'a1');
+    });
+
+    test('when the exam-only session ends, the "exam over" notice, not the sign-in one', () async {
+      final api = FakeApi({
+        'GET /activities/a1': (o) async => FakeResponse.error(401, 'auth.errTokenExpired'),
+        'POST /auth/refresh': (o) async => FakeResponse.error(401, 'auth.errExamSessionEnded'),
+      });
+      await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+      final c = containerFor(api);
+      c.read(sessionProvider);
+      c
+          .read(authStateProvider.notifier)
+          .set(
+            SignedIn(
+              userId: 'u1',
+              role: GlobalRole.student,
+              displayName: 'S',
+              examSession: ExamSession(activityId: 'a1', courseId: 'c1', endsAt: DateTime(2030)),
+            ),
+          );
+      await failureOf(c.read(apiClientProvider).dio.get<void>('/activities/a1'));
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      expect(c.read(sessionNoticeProvider), SessionNotice.examEnded);
+    });
+
     test('the code is read from the address the app was opened at', () {
       expect(examLoginCodeIn(Uri.parse('https://u.test/courses/c/activities/a?exam_login=el1.a.b')), 'el1.a.b');
       expect(examLoginCodeIn(Uri.parse('https://u.test/courses/c/activities/a')), isNull);

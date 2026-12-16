@@ -107,6 +107,34 @@ describe('attendance schedules (T-ATT-09)', () => {
     expect(list.results[0]?.show_on_home).toBe(false);
   });
 
+  it('code_required is stored on the schedule, inherited by every sheet, and the remembered timing fills the rest', async () => {
+    const lc = await liveCourse(1);
+    await openSheet(lc, { open: false, on_time_min: 9, late_min: 11 });
+    const start = taipeiDate(1);
+    const res = await call('POST', `/courses/${lc.cid}/attendance-schedules`, {
+      body: {
+        mode: 'quick',
+        start_date: start,
+        end_date: taipeiDate(8),
+        weekdays: [weekday(start)],
+        time_of_day: '08:10',
+        code_required: true,
+      },
+      headers: lc.staffHeaders,
+    });
+    expect(res.status).toBe(201);
+    const s = await res.json<Schedule & { code_required: boolean; on_time_min: number; late_min: number }>();
+    expect(s).toMatchObject({ code_required: true, on_time_min: 9, late_min: 11 });
+    const rows = await env.UNICOU_DB.prepare(`SELECT code_required, on_time_min, late_min FROM attendance_sessions WHERE schedule_id = ?`)
+      .bind(s.id)
+      .all<{ code_required: number; on_time_min: number; late_min: number }>();
+    expect(rows.results.length).toBeGreaterThan(0);
+    expect(rows.results.every((r) => r.code_required === 1 && r.on_time_min === 9 && r.late_min === 11)).toBe(true);
+    // The schedule's choice is remembered too.
+    const me = await (await call('GET', '/me', { headers: lc.staffHeaders })).json<{ attendance_defaults: { code_required: boolean } }>();
+    expect(me.attendance_defaults.code_required).toBe(true);
+  });
+
   it('validates the request', async () => {
     const lc = await liveCourse(0);
     const post = (body: Record<string, unknown>) =>

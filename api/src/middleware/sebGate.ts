@@ -23,7 +23,9 @@ const done = () => Promise.resolve();
 export const sebGate = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const m = PROTECTED.exec(c.req.path);
   const activityId = m?.[1];
-  if (m === null || activityId === undefined || METHOD_OF[m[2] ?? ''] !== c.req.method) return next();
+  // HEAD is answered by the GET handlers, so it is checked like GET.
+  const method = c.req.method === 'HEAD' ? 'GET' : c.req.method;
+  if (m === null || activityId === undefined || METHOD_OF[m[2] ?? ''] !== method) return next();
   const settings = await loadSettings(c.env, activityId);
   if (settings === null || (settings.mode === 'off' && settings.tat.mode === 'off')) return next();
 
@@ -31,6 +33,10 @@ export const sebGate = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   await requireCourseRole(MEMBER, (ctx) => activityCourseId(ctx.env, activityId))(c, done);
   const course = getCourse(c);
   if (course.role !== 'student') return next();
-  await assertSebAccess(c.env, settings, getAuth(c).userId, course.courseId, { url: c.req.url, header: (n) => c.req.header(n) });
-  return next();
+  const headers = await assertSebAccess(c.env, settings, getAuth(c).userId, course.courseId, {
+    url: c.req.url,
+    header: (n) => c.req.header(n),
+  });
+  await next();
+  for (const [k, v] of Object.entries(headers)) c.res.headers.set(k, v);
 };

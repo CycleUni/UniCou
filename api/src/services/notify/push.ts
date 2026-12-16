@@ -5,8 +5,9 @@
  *  - `fanout` (one per event): the consumer resolves recipients — active students of a course visible to
  *    students, with a device token, whose push preference allows the event, minus users currently
  *    connected to the CourseLive DO for live events (activity open) — and enqueues …
- *  - `deliver` (one per recipient, dedupe key `push:<event>:<ref>[:<run>]:<uid>`): sends to each of
- *    the user's device tokens, deleting tokens FCM reports as invalid.
+ *  - `deliver` (up to PUSH_CHUNK recipients each, docs/runbook-push.md §7): sends to each recipient's device tokens,
+ *    deleting tokens FCM reports as invalid. Chunks keep a big course inside the Queues free plan (10,000 operations a
+ *    day, about 3 per message): 1,000 students are ~50 messages, not 1,000.
  * Messages carry ids and display titles only: never answers, scores or device tokens (SDD §14.2).
  * Producers are best-effort: a failed enqueue never fails the write that triggered it.
  * Attendance never sends push (D-18): students see an open sheet on Home (show_on_home) or inside the course.
@@ -14,8 +15,10 @@
 import { z } from 'zod';
 import type { Env } from '../../env';
 import { log } from '../../lib/log';
-import { parseNotifyPrefs } from '../accounts/users';
-import type { PushContent } from './fcm';
+import { POLICY } from '../../lib/policy';
+import { DAY, HOUR, MINUTE, now } from '../../lib/time';
+import { parseNotifyPrefs, type NotifyPrefs } from '../accounts/users';
+import type { PushContent, PushDelivery } from './fcm';
 
 export const PUSH_EVENTS = ['announcement', 'activity'] as const;
 export type PushEvent = (typeof PUSH_EVENTS)[number];
@@ -29,9 +32,10 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
  *    course: `course_id` is absent and `status` says approved / rejected. The reason is never in the push.
  *  - `regrade`: a teacher's correction changed a student's score of a published exam (SDD §22.58); only those students,
  *    per `score_change`. Never the score.
+ *  - `feedback`: a teacher reminds a student to read an assignment's feedback (SDD §22.61), per `score_change`.
  *  - `study`: the daily study reminder (SDD §22.52) — account-level; `count` is the questions due, never a question.
  */
-export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application', 'study', 'regrade'] as const;
+export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application', 'study', 'regrade', 'feedback'] as const;
 export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
 
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
@@ -47,13 +51,33 @@ export const fanoutMessage = z.object({
   run: z.number().int().min(1).optional(),
   /** The actor (author) is never notified about their own event. */
   actor_id: z.string().min(1).optional(),
+  /** When the event happened (epoch ms): the deliveries' TTL counts from here. */
+  at: z.number().int().min(0),
 });
 export type FanoutMessage = z.infer<typeof fanoutMessage>;
 
-export const deliverMessage = z.object({
-  v: z.literal(1),
-  kind: z.literal('deliver'),
-  dedupe_key: z.string().min(1).max(300),
+/**
+ * Delivery limits (docs/runbook-push.md §7). Kept here, not in POLICY, because they describe the queue contract:
+ *  - PUSH_CHUNK recipients per `deliver` message;
+ *  - PUSH_SENDS_PER_INVOCATION FCM requests per consumer run: the Workers free plan allows 50 outbound requests per
+ *    invocation, and the OAuth refresh needs one. What does not fit goes on in a continuation message.
+ *  - a retryable FCM answer is retried PUSH_MAX_ATTEMPTS times in all, after PUSH_BACKOFF_SECONDS, never past the event's TTL.
+ */
+export const PUSH_CHUNK = 20;
+export const PUSH_SENDS_PER_INVOCATION = 40;
+export const PUSH_MAX_ATTEMPTS = 5;
+export const PUSH_BACKOFF_SECONDS = [30, 120, 600, 1800] as const;
+/** Device tokens not registered again for this long are stale (FCM's guide: about a month; the app refreshes weekly). */
+export const PUSH_TOKEN_STALE = 60 * DAY;
+
+export function backoffSeconds(attempt: number): number {
+  return PUSH_BACKOFF_SECONDS[Math.min(Math.max(attempt, 1), PUSH_BACKOFF_SECONDS.length) - 1] ?? 1800;
+}
+
+/** One recipient of a `deliver` message. */
+export const deliverItem = z.object({
+  /** Direct events: guards a producer that runs twice. Fanout chunks dedupe as a whole (`key`). */
+  dedupe_key: z.string().min(1).max(300).optional(),
   event: z.enum(DELIVER_EVENTS),
   user_id: z.string().min(1),
   /** Absent only for account-level events (`teacher_application`, `study`). */
@@ -68,23 +92,97 @@ export const deliverMessage = z.object({
   days_left: z.number().int().min(0).optional(),
   /** `teacher_application` only: the review result. */
   status: z.enum(['approved', 'rejected']).optional(),
+  /** A retry or continuation: only these devices (first 16 hex of the token's SHA-256; never the token itself). */
+  only: z
+    .array(z.string().regex(/^[0-9a-f]{16}$/))
+    .min(1)
+    .max(POLICY.PUSH_TOKENS_PER_USER_MAX)
+    .optional(),
+});
+export type DeliverItem = z.infer<typeof deliverItem>;
+
+export const deliverMessage = z.object({
+  v: z.literal(1),
+  kind: z.literal('deliver'),
+  /** Dedupe of the whole message (fanout chunks, retries, continuations). */
+  key: z.string().min(1).max(300).optional(),
+  /** When the event happened (epoch ms): the TTL counts from here, across retries. */
+  at: z.number().int().min(0),
+  /** 1 = first try; a retry message carries the next number. */
+  attempt: z.number().int().min(1).max(PUSH_MAX_ATTEMPTS),
+  items: z.array(deliverItem).min(1).max(PUSH_CHUNK),
 });
 export type DeliverMessage = z.infer<typeof deliverMessage>;
 
-export const pushMessage = z.discriminatedUnion('kind', [fanoutMessage, deliverMessage]);
+/**
+ * `live_end` (one per close of a question run): end the lock-screen "question open" on every device showing it
+ * (services/notify/liveActivities.ts). Not deduped: ending twice is harmless, and the rows go after the first.
+ */
+export const liveEndMessage = z.object({
+  v: z.literal(1),
+  kind: z.literal('live_end'),
+  course_id: z.string().min(1),
+  activity_id: z.string().min(1),
+  run: z.number().int().min(1),
+  /** Set on a follow-up after a busy FCM (1 when absent). */
+  attempt: z.number().int().min(1).max(PUSH_MAX_ATTEMPTS).optional(),
+});
+export type LiveEndMessage = z.infer<typeof liveEndMessage>;
+
+export const pushMessage = z.discriminatedUnion('kind', [fanoutMessage, deliverMessage, liveEndMessage]);
 
 export function eventKey(m: Pick<FanoutMessage, 'event' | 'ref_id' | 'run'>): string {
   return `push:${m.event}:${m.ref_id}${m.run !== undefined ? `:${m.run}` : ''}`;
 }
 
 /**
- * Push preference (S-AUTH-02): the user's `notify_prefs_json` as M5-B01 stores it — one switch per trigger
- * (`announcement`, `activity_open`); anything missing or unparsable means "enabled".
+ * Push preference (S-AUTH-02): the user's `notify_prefs_json` as M5-B01 stores it — one switch per kind; anything
+ * missing or unparsable means the default (parseNotifyPrefs). `alert` (staff) and `care` (one teacher, one student)
+ * have no switch. The consumer checks again at send time, so a switch turned off after the event still counts.
  */
-const PREF_OF_EVENT = { announcement: 'announcement', activity: 'activity_open' } as const;
+const PREF_OF_EVENT: Record<DeliverEvent, keyof NotifyPrefs | null> = {
+  announcement: 'announcement',
+  activity: 'activity_open',
+  makeup: 'exam_makeup',
+  teacher_application: 'teacher_application',
+  study: 'study_reminder',
+  regrade: 'score_change',
+  feedback: 'score_change',
+  alert: null,
+  care: null,
+};
 
-export function pushAllowed(prefsJson: string | null | undefined, event: PushEvent): boolean {
-  return parseNotifyPrefs(prefsJson ?? null)[PREF_OF_EVENT[event]];
+export function pushAllowed(prefsJson: string | null | undefined, event: DeliverEvent): boolean {
+  const key = PREF_OF_EVENT[event];
+  return key === null || parseNotifyPrefs(prefsJson ?? null)[key];
+}
+
+/**
+ * Per kind: how long a push stays worth showing, whether it should wake the phone, and its iOS interruption level
+ * (docs/runbook-push.md §7). A question is answered in class, so it lives minutes and breaks through Focus; a review
+ * reminder or the staff's morning summary can wait for the next time the phone is looked at.
+ */
+export const EVENT_DELIVERY: Record<DeliverEvent, { ttl: number; urgent: boolean; level: PushDelivery['level'] }> = {
+  activity: { ttl: 15 * MINUTE, urgent: true, level: 'time-sensitive' },
+  makeup: { ttl: 6 * HOUR, urgent: true, level: 'active' },
+  announcement: { ttl: 3 * DAY, urgent: true, level: 'active' },
+  care: { ttl: 3 * DAY, urgent: true, level: 'active' },
+  regrade: { ttl: 3 * DAY, urgent: false, level: 'active' },
+  feedback: { ttl: 3 * DAY, urgent: false, level: 'active' },
+  teacher_application: { ttl: 7 * DAY, urgent: false, level: 'active' },
+  alert: { ttl: 1 * DAY, urgent: false, level: 'passive' },
+  study: { ttl: 12 * HOUR, urgent: false, level: 'passive' },
+};
+
+export function pushDelivery(item: DeliverItem, at: number): PushDelivery {
+  const p = EVENT_DELIVERY[item.event];
+  return {
+    expiresAt: at + p.ttl,
+    urgent: p.urgent,
+    level: p.level,
+    threadId: item.course_id ?? item.event,
+    label: `unicou-${item.event}`,
+  };
 }
 
 /** Deep-link route inside the App (go_router paths, SDD §16.4). */
@@ -102,6 +200,8 @@ export function pushRoute(event: DeliverEvent, courseId: string, refId = ''): st
       return `/courses/${courseId}/stats/alerts`;
     case 'care':
       return `/courses/${courseId}`;
+    case 'feedback':
+      return `/courses/${courseId}/assignments/${refId}`;
     case 'makeup':
     case 'regrade':
       // A make-up or a correction is always an exam: straight to its own page.
@@ -118,6 +218,7 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   teacher_application: { 'zh-TW': '', en: '' },
   study: { 'zh-TW': '今日複習：', en: 'Today’s review: ' },
   regrade: { 'zh-TW': '成績更正：', en: 'Score corrected: ' },
+  feedback: { 'zh-TW': '作業回饋等你看：', en: 'Feedback to read: ' },
 };
 
 const TEACHER_APPLICATION_TEXT = {
@@ -131,7 +232,7 @@ const TEACHER_APPLICATION_TEXT = {
   },
 } as const;
 
-function studyText(m: DeliverMessage): string {
+function studyText(m: DeliverItem): string {
   const n = m.count ?? 0;
   const en = m.locale === 'en';
   const parts: string[] = [];
@@ -141,7 +242,7 @@ function studyText(m: DeliverMessage): string {
   return `${PREFIX.study[m.locale]}${parts.join(en ? '; ' : '，')}`;
 }
 
-function bodyText(m: DeliverMessage): string {
+function bodyText(m: DeliverItem): string {
   if (m.event === 'teacher_application') return TEACHER_APPLICATION_TEXT[m.status ?? 'approved'][m.locale];
   if (m.event === 'study') return studyText(m);
   if (m.event !== 'alert') return `${PREFIX[m.event][m.locale]}${m.ref_title}`;
@@ -154,7 +255,7 @@ function bodyText(m: DeliverMessage): string {
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Notification text + data payload. Course name and title only (SDD §14.2). */
-export function pushContent(m: DeliverMessage): PushContent {
+export function pushContent(m: DeliverItem): PushContent {
   if (m.event === 'study')
     return {
       title: 'UniCou',
@@ -177,6 +278,7 @@ export function pushContent(m: DeliverMessage): PushContent {
     care: 'care_id',
     makeup: 'activity_id',
     regrade: 'activity_id',
+    feedback: 'assignment_id',
     teacher_application: 'application_id',
   }[m.event];
   return {
@@ -187,28 +289,67 @@ export function pushContent(m: DeliverMessage): PushContent {
   };
 }
 
-/** Best-effort direct deliveries (`alert`, `care`); skipped when push is not configured. Returns whether it enqueued. */
-export async function enqueueDeliveries(env: Env, messages: readonly Omit<DeliverMessage, 'v' | 'kind'>[]): Promise<boolean> {
-  if (!env.FCM_SERVICE_ACCOUNT || messages.length === 0) return false;
+/** Queue messages per sendBatch: at most 100, and well under its 256 KB total. */
+const SEND_BATCH_MAX = 100;
+const SEND_BATCH_BYTES = 200_000;
+
+/** Sends `bodies` in as few sendBatch calls as the limits allow. Throws on a failed call (the caller decides). */
+export async function sendPushMessages(queue: Queue, bodies: readonly (DeliverMessage | FanoutMessage)[], delaySeconds = 0): Promise<void> {
+  let batch: { body: DeliverMessage | FanoutMessage; contentType: 'json'; delaySeconds?: number }[] = [];
+  let bytes = 0;
+  for (const body of bodies) {
+    const size = JSON.stringify(body).length + 100;
+    if (batch.length > 0 && (batch.length >= SEND_BATCH_MAX || bytes + size > SEND_BATCH_BYTES)) {
+      await queue.sendBatch(batch);
+      batch = [];
+      bytes = 0;
+    }
+    batch.push({ body, contentType: 'json', ...(delaySeconds > 0 ? { delaySeconds } : {}) });
+    bytes += size;
+  }
+  if (batch.length > 0) await queue.sendBatch(batch);
+}
+
+/** `items` as `deliver` messages of PUSH_CHUNK recipients; `keyOf(i)` names chunk i when the chunks dedupe as a whole. */
+export function deliverChunks(
+  items: readonly DeliverItem[],
+  opts: { at: number; attempt?: number; keyOf?: (i: number) => string },
+): DeliverMessage[] {
+  const out: DeliverMessage[] = [];
+  for (let i = 0; i < items.length; i += PUSH_CHUNK) {
+    const key = opts.keyOf?.(out.length);
+    out.push({
+      v: 1,
+      kind: 'deliver',
+      ...(key === undefined ? {} : { key }),
+      at: opts.at,
+      attempt: opts.attempt ?? 1,
+      items: items.slice(i, i + PUSH_CHUNK),
+    });
+  }
+  return out;
+}
+
+/**
+ * Best-effort direct deliveries (`alert`, `care`, `makeup`, `regrade`, `study`, `teacher_application`); skipped when
+ * push is not configured. Every item needs its own `dedupe_key`. Returns whether it enqueued.
+ */
+export async function enqueueDeliveries(env: Env, items: readonly (DeliverItem & { dedupe_key: string })[]): Promise<boolean> {
+  if (!env.FCM_SERVICE_ACCOUNT || items.length === 0) return false;
   try {
-    for (let i = 0; i < messages.length; i += 100)
-      await env.UNICOU_PUSH_QUEUE.sendBatch(
-        messages
-          .slice(i, i + 100)
-          .map((m) => ({ body: { v: 1, kind: 'deliver', ...m } satisfies DeliverMessage, contentType: 'json' as const })),
-      );
+    await sendPushMessages(env.UNICOU_PUSH_QUEUE, deliverChunks(items, { at: now() }));
     return true;
   } catch (e) {
-    log('warn', { msg: 'push.enqueue_failed', event: messages[0]?.event, err: e instanceof Error ? e.name : 'unknown' });
+    log('warn', { msg: 'push.enqueue_failed', event: items[0]?.event, err: e instanceof Error ? e.name : 'unknown' });
     return false;
   }
 }
 
 /** Best-effort trigger (D-18). Skipped entirely when push is not configured (no service account). */
-export async function enqueuePush(env: Env, m: Omit<FanoutMessage, 'v' | 'kind'>): Promise<void> {
+export async function enqueuePush(env: Env, m: Omit<FanoutMessage, 'v' | 'kind' | 'at'>): Promise<void> {
   if (!env.FCM_SERVICE_ACCOUNT) return;
   try {
-    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'fanout', ...m } satisfies FanoutMessage, { contentType: 'json' });
+    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'fanout', at: now(), ...m } satisfies FanoutMessage, { contentType: 'json' });
   } catch (e) {
     log('warn', { msg: 'push.enqueue_failed', event: m.event, course_id: m.course_id, err: e instanceof Error ? e.name : 'unknown' });
   }

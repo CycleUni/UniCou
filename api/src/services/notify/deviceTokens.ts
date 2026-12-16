@@ -3,9 +3,12 @@
  * A token belongs to one user at a time: registering a token another account used moves it (the device
  * switched accounts). Each user keeps at most PUSH_TOKENS_PER_USER_MAX tokens (oldest dropped).
  * Tokens are bearer-like for push: never logged, never returned to other users.
+ * Cleanup (docs/runbook-push.md §7): FCM's "dead token" answers delete at send time; signing out everywhere, an
+ * account lock, a ban or deactivation, unbinding the password and account deletion delete a user's devices at once;
+ * the daily cleanup drops devices whose app has not registered again for PUSH_TOKEN_STALE.
  */
-import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
-import { createDb, deviceTokens } from '../../db';
+import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import { createDb, deviceTokens, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -61,15 +64,37 @@ export async function unregisterDeviceToken(env: Env, userId: string, token: str
     .where(and(eq(deviceTokens.token, token), eq(deviceTokens.userId, userId)));
 }
 
-export async function tokensOf(env: Env, userId: string): Promise<{ token: string; platform: PushPlatform }[]> {
-  return createDb(env.UNICOU_DB)
-    .select({ token: deviceTokens.token, platform: deviceTokens.platform })
+/**
+ * The devices of `userIds` that may still be sent to: the account is active, not banned and not deleted. One query for a
+ * whole `deliver` message; `prefs` lets the consumer re-check the user's switches at send time.
+ */
+export async function sendableTokens(
+  db: Database,
+  userIds: readonly string[],
+): Promise<{ token: string; user_id: string; prefs: string | null }[]> {
+  if (userIds.length === 0) return [];
+  return db
+    .select({ token: deviceTokens.token, user_id: deviceTokens.userId, prefs: users.notifyPrefsJson })
     .from(deviceTokens)
-    .where(eq(deviceTokens.userId, userId))
+    .innerJoin(users, eq(users.id, deviceTokens.userId))
+    .where(
+      and(
+        inArray(deviceTokens.userId, [...new Set(userIds)]),
+        isNull(users.deletedAt),
+        eq(users.isActive, true),
+        eq(users.isBanned, false),
+      ),
+    )
     .orderBy(desc(deviceTokens.updatedAt));
 }
 
-/** FCM said the token is dead (UNREGISTERED / INVALID_ARGUMENT, SDD §14.2). */
-export async function deleteInvalidToken(env: Env, token: string): Promise<void> {
-  await createDb(env.UNICOU_DB).delete(deviceTokens).where(eq(deviceTokens.token, token));
+/** FCM said these tokens are dead (UNREGISTERED / INVALID_ARGUMENT / SENDER_ID_MISMATCH, SDD §14.2): one statement. */
+export async function deleteInvalidTokens(db: Database, tokens: readonly string[]): Promise<void> {
+  if (tokens.length === 0) return;
+  await db.delete(deviceTokens).where(inArray(deviceTokens.token, [...new Set(tokens)]));
+}
+
+/** Every device of a user (for db.batch): sign-out everywhere, a lock, a ban, a deactivation. */
+export function deleteUserTokens(db: Database, userId: string) {
+  return db.delete(deviceTokens).where(eq(deviceTokens.userId, userId));
 }

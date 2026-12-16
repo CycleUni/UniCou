@@ -1,6 +1,7 @@
 /** Home live channel (UserLive): one socket per user, nudged when a course opens or closes something. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
 import { closeAndSettle, liveCourse, openSheet, openSocket } from '../helpers/live';
@@ -29,6 +30,29 @@ describe('GET /me/live/ws', () => {
     expect((await s.next('home.changed')).data).toMatchObject({ kind: 'attendance' });
   });
 
+  it('a person holds at most LIVE_CONN_PER_USER Home sockets: a new one past the cap replaces the oldest (4009)', async () => {
+    const user = await createUser();
+    const sockets = [];
+    for (let i = 0; i < POLICY.LIVE_CONN_PER_USER; i++) {
+      const s = (await homeSocket(user)).socket;
+      s?.send('hello', {});
+      await s?.next('snapshot');
+      if (!s) throw new Error('socket');
+      sockets.push(s);
+    }
+    const extra = (await homeSocket(user)).socket;
+    // Exactly one of the earlier sockets is replaced (the test clock is frozen, so all share one connectedAt).
+    const replaced = await Promise.race(sockets.map((s, i) => s.closed.then((c) => ({ i, code: c.code }))));
+    expect(replaced.code).toBe(4009);
+    extra?.send('hello', {});
+    expect((await extra?.next('snapshot'))?.type).toBe('snapshot');
+    for (const [i, s] of sockets.entries()) {
+      if (i === replaced.i) continue;
+      s.send('hello', {});
+      expect((await s.next('snapshot')).type).toBe('snapshot'); // the rest stay open
+    }
+  });
+
   it('does not nudge people outside the course', async () => {
     const lc = await liveCourse(1);
     const outsider = await createUser();
@@ -36,6 +60,29 @@ describe('GET /me/live/ws', () => {
     if (!o) throw new Error('socket');
     await openSheet(lc);
     await expect(o.next('home.changed', 800)).rejects.toThrow(/timeout/);
+  });
+
+  it('nudges only members whose Home socket may be open (home_live_until), and renews that mark at most once per half lifetime', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0];
+    if (!student) throw new Error('student');
+    const until = () =>
+      env.UNICOU_DB.prepare('SELECT home_live_until AS u FROM users WHERE id = ?')
+        .bind(student.id)
+        .first<{ u: number | null }>()
+        .then((r) => r?.u ?? null);
+    expect(await until()).toBeNull();
+    const s = (await homeSocket(student)).socket;
+    if (!s) throw new Error('socket');
+    const first = await until();
+    expect(first).toBeGreaterThan(Date.now());
+    await homeSocket(student); // a reconnect soon after writes nothing
+    expect(await until()).toBe(first);
+
+    // The mark ran out (say the App went away without closing): no Durable Object call for this member any more.
+    await env.UNICOU_DB.prepare('UPDATE users SET home_live_until = 1 WHERE id = ?').bind(student.id).run();
+    await openSheet(lc);
+    await expect(s.next('home.changed', 800)).rejects.toThrow(/timeout/);
   });
 
   it('home and course tickets are not interchangeable', async () => {

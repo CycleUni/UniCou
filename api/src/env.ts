@@ -42,6 +42,8 @@ export interface Env {
   UNICOU_LIMIT_30_PER_MIN: RateLimit;
   UNICOU_LIMIT_60_PER_MIN: RateLimit;
   UNICOU_LIMIT_120_PER_MIN: RateLimit;
+  UNICOU_LIMIT_300_PER_MIN: RateLimit;
+  UNICOU_LIMIT_6000_PER_MIN: RateLimit;
 
   // Analytics Engine
   UNICOU_API_METRICS: AnalyticsEngineDataset;
@@ -73,6 +75,8 @@ export interface Env {
   EXAM_MIN_APP_VERSION?: string;
   /** SDD §22.51.3: "1" = slides with live questions. Anything else: every slides route is 404 and the App hides it. */
   SLIDES_ENABLED?: string;
+  /** SDD §22.59.4: "1" = ordering questions can be written and played. Anything else: refused, and the App hides them. */
+  ORDERING_ENABLED?: string;
   /** SDD §22.57.2: "1" = the decision card after a choice question. */
   DECISION_CARD_ENABLED?: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */

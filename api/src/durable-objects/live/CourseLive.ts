@@ -12,7 +12,7 @@
 import { specFields, type HotspotSpec } from './policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
-import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, isNull, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -23,10 +23,10 @@ import {
   createDb,
   examWindows as examWindowsT,
   itemOptions,
+  users,
   type Database,
 } from '../../db';
 import type { Env } from '../../env';
-import { attendCode, codeExpiresInMs, codeStep } from '../../lib/attendCode';
 import { dbOf } from '../../lib/faults';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
@@ -34,6 +34,7 @@ import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
 import { valueSeed } from './policies/numeric';
+import { shownCards, type OrderingSpec, type OrderingStep } from './policies/ordering';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
@@ -41,7 +42,18 @@ import { chunkRows } from './policies/chunk';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
-import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
+import {
+  CLOSE,
+  fail,
+  isStaffRole,
+  makeRoomForSocket,
+  ok,
+  SUBPROTOCOL,
+  type Actor,
+  type Audience,
+  type CloseReason,
+  type RpcResult,
+} from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
 import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
@@ -89,6 +101,7 @@ import { ensureExamColumns } from './units/examStore';
 import { studentTitle } from '../../services/activities/titles';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
+import { enqueueLiveEnd } from '../../services/notify/liveActivities';
 
 /** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
 const ALARM_FAILURES = 'alarm_failures';
@@ -135,13 +148,16 @@ const sebKey = (activityId: string) => `seb:${activityId}`;
 /** What a student who needs SEB gets instead of the questions: the client reads them over REST, which checks SEB. */
 const WITHHELD = { items: [], seb_locked: true as const };
 
-/** The event with every option's `is_correct` removed. */
+/**
+ * The event without any answer key: every option's `is_correct`, a hotspot's regions and the correct order of an
+ * ordering item (its shuffled `cards` stay). A new item type with a key field adds it here.
+ */
 function withoutKey(data: unknown): unknown {
-  const d = data as { items?: { options?: Record<string, unknown>[] }[] } | null;
+  const d = data as { items?: ({ options?: Record<string, unknown>[] } & Record<string, unknown>)[] } | null;
   if (!d?.items) return data;
   return {
     ...d,
-    items: d.items.map((i) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
+    items: d.items.map(({ hotspot: _h, ordering: _o, ...i }) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
   };
 }
 
@@ -472,6 +488,9 @@ interface PublicItem {
   points?: number | null;
   /** P1-5: only with the key. */
   hotspot?: HotspotSpec;
+  /** P1-31: an ordering item's cards, shuffled; `ordering` (the correct order) only with the key. */
+  cards?: OrderingStep[];
+  ordering?: OrderingSpec;
   options: { id: string; label: string; media_file_id: string | null; is_correct?: boolean }[];
 }
 
@@ -505,6 +524,8 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
     ...(withCorrect && i.hotspot !== undefined ? { hotspot: i.hotspot } : {}),
+    ...(i.ordering !== undefined ? { cards: shownCards(i.ordering) } : {}),
+    ...(withCorrect && i.ordering !== undefined ? { ordering: i.ordering } : {}),
     // P1-6: one message goes to everybody, so the prompt is the template; each student reads their own over REST.
     ...(i.type === 'numeric' ? { pending_values: true as const } : {}),
     options: i.options.map((o) => ({
@@ -608,8 +629,10 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
-   * Home (SDD §22.10) lists what is open in every course: tell each member's UserLive. Nudges of one turn are
-   * coalesced (closing several units at once is one nudge per kind) and sent after the event, off the hot path.
+   * Home (SDD §22.10) lists what is open in every course: tell the UserLive of each member who may have Home open
+   * (users.home_live_until, set when a Home socket connects), not every member: a Durable Object call costs a request
+   * whether or not a socket is there. Nudges of one turn are coalesced (closing several units at once is one nudge per
+   * kind) and sent after the event, off the hot path.
    */
   private nudgeHome(kind: string): void {
     const first = this.homeKinds.size === 0;
@@ -626,7 +649,8 @@ export class CourseLive extends DurableObject<Env> {
           const rows = await createDb(this.d1)
             .select({ uid: courseMembers.userId })
             .from(courseMembers)
-            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active')));
+            .innerJoin(users, eq(users.id, courseMembers.userId))
+            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow())));
           const nudges = kinds.map((kind) => ({ course_id: courseId, kind }));
           const ns = this.env.UNICOU_USER_LIVE;
           for (let i = 0; i < rows.length; i += HOME_NUDGE_BATCH) {
@@ -715,11 +739,19 @@ export class CourseLive extends DurableObject<Env> {
     return { ...d, ...WITHHELD };
   }
 
-  private async loadSeb(activityId: string): Promise<void> {
+  /**
+   * Reads the lock again. On failure the old copy is dropped rather than kept: a stale copy could still say "not
+   * required" after staff turned SEB on. Without a copy the activity withholds, and ensureSeb reads it again before
+   * the next snapshot. Returns whether the read worked.
+   */
+  private async loadSeb(activityId: string): Promise<boolean> {
     try {
-      this.store.setMeta(sebKey(activityId), JSON.stringify(await liveLock(this.env, activityId)));
+      this.store.setMeta(sebKey(activityId), JSON.stringify(await liveLock({ ...this.env, UNICOU_DB: this.d1 }, activityId)));
+      return true;
     } catch (e) {
+      this.store.deleteMeta(sebKey(activityId));
       log('warn', { msg: 'live.seb_load_failed', unit: activityId, err: String(e) });
+      return false;
     }
   }
 
@@ -738,7 +770,7 @@ export class CourseLive extends DurableObject<Env> {
   /** The Worker calls this after the SEB settings or exemptions of an activity changed. */
   async syncSeb(input: { courseId: string; activityId: string }): Promise<RpcResult<null>> {
     this.bindCourse(input.courseId);
-    if (!this.tornDown()) await this.loadSeb(input.activityId);
+    if (!this.tornDown() && !(await this.loadSeb(input.activityId))) return fail('common.errUnavailable', { reason: 'seb.liveSync' });
     return ok(null);
   }
 
@@ -903,6 +935,11 @@ export class CourseLive extends DurableObject<Env> {
       this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], makeup === null ? { close_reason: reason } : {}, t);
     });
+    // Lock-screen "question open" (iOS Live Activity / Android Live Update): end it on the devices showing it.
+    if (u.kind === 'activity') {
+      const courseId = this.courseId();
+      if (courseId !== '') this.ctx.waitUntil(enqueueLiveEnd(this.env, { course_id: courseId, activity_id: u.unit_id, run: u.run_no }));
+    }
     const ev = adapterOf(u).events;
     this.pushTo(
       `${ev}.closed`,
@@ -1938,7 +1975,10 @@ export class CourseLive extends DurableObject<Env> {
       return ok({
         ...base,
         view: 'stats',
-        stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), { includeUsers: input.includeUsers ?? false }),
+        stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), {
+          includeUsers: input.includeUsers ?? false,
+          diagnose: u.phase === 'closed',
+        }),
       });
     if (input.view === 'mine') {
       // Group activities: the group's answers, whoever of its members sent them (S-LIVE-08).
@@ -2149,7 +2189,6 @@ export class CourseLive extends DurableObject<Env> {
       this.evaluateFeedback(t);
       this.evaluatePulse(t);
       this.evaluateQa(t);
-      await this.pushCodes(t);
       await this.processOutbox(t);
       this.expireSockets(t);
       await this.scheduleAlarm();
@@ -2494,36 +2533,14 @@ export class CourseLive extends DurableObject<Env> {
     };
   }
 
-  private async pushCodes(t: number): Promise<void> {
-    const projectors = this.sockets().some(({ att }) => att.staff && att.view === 'projector');
-    if (!projectors) return;
-    for (const u of this.store.units()) {
-      if (u.kind !== 'attendance' || u.phase !== 'open' || !attCfg(u).code_required) continue;
-      const step = String(codeStep(t));
-      if (this.store.meta(`code_step:${u.unit_id}`) === step) continue;
-      this.store.setMeta(`code_step:${u.unit_id}`, step);
-      this.push(
-        'attendance.code',
-        {
-          attendance_id: u.unit_id,
-          code: await attendCode(this.env.SECRET_KEY, u.unit_id, codeStep(t)),
-          expires_in_ms: codeExpiresInMs(t),
-        },
-        'projector',
-      );
-    }
-  }
-
   /** Arms the alarm for the earliest due work; `notBefore` delays it (backoff after a failed alarm). */
   private async scheduleAlarm(notBefore = 0): Promise<void> {
     const t = clockNow();
     const candidates: number[] = [];
-    let codeUnits = false;
     for (const u of this.store.units()) {
       if (u.phase === 'open' && isExamUnit(u)) candidates.push(this.examDeadline(u, actCfg(u), t).at);
       else if (u.phase === 'open') {
         candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
-        if (u.kind === 'attendance' && attCfg(u).code_required) codeUnits = true;
       } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS);
       else if ((u.phase === 'flushing' || u.phase === 'flush_failed') && u.next_retry_at !== null) candidates.push(u.next_retry_at);
       else if (u.phase === 'closed' && u.purge_after !== null) candidates.push(u.purge_after);
@@ -2550,7 +2567,6 @@ export class CourseLive extends DurableObject<Env> {
     }
     const socks = this.sockets();
     for (const { att } of socks) candidates.push(att.expiresAt);
-    if (codeUnits && socks.some(({ att }) => att.view === 'projector')) candidates.push((codeStep(t) + 1) * POLICY.ATT_CODE_STEP);
     const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t, notBefore));
     else await this.ctx.storage.deleteAlarm();
@@ -3551,6 +3567,11 @@ export class CourseLive extends DurableObject<Env> {
     const [client, server] = [pair[0], pair[1]];
     const staff = guestOf === undefined && isStaffRole(actor.courseRole);
     const t = clockNow();
+    makeRoomForSocket(
+      this.ctx.getWebSockets(`user:${actor.userId}`),
+      (ws) => (ws.deserializeAttachment() as Attachment).connectedAt,
+      POLICY.LIVE_CONN_PER_USER,
+    );
     this.ctx.acceptWebSocket(server, [
       guestOf !== undefined ? 'role:guest' : staff ? 'role:staff' : 'role:student',
       `user:${actor.userId}`,
@@ -3610,7 +3631,6 @@ export class CourseLive extends DurableObject<Env> {
         if (att.staff && (data.mode === 'console' || data.mode === 'projector')) {
           att.view = data.mode;
           ws.serializeAttachment(att);
-          if (att.view === 'projector') await this.sendCurrentCodes(ws, t);
           await this.scheduleAlarm();
         } else ws.serializeAttachment(att);
         return;
@@ -3640,18 +3660,6 @@ export class CourseLive extends DurableObject<Env> {
     }
     const snap = this.buildSnapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });
     this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: snap.ok ? snap.value : {} }));
-  }
-
-  private async sendCurrentCodes(ws: WebSocket, t: number): Promise<void> {
-    for (const u of this.store.units()) {
-      if (u.kind !== 'attendance' || u.phase !== 'open' || !attCfg(u).code_required) continue;
-      const data = {
-        attendance_id: u.unit_id,
-        code: await attendCode(this.env.SECRET_KEY, u.unit_id, codeStep(t)),
-        expires_in_ms: codeExpiresInMs(t),
-      };
-      this.send(ws, JSON.stringify({ v: 1, type: 'attendance.code', seq: 0, ts: t, data }));
-    }
   }
 
   private expireSockets(t: number): void {

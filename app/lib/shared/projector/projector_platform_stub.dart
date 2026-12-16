@@ -45,10 +45,9 @@ class NativeProjectorPlatform implements ProjectorPlatform {
   Future<void> _setImmersive(bool on) async {
     _immersive = on;
     try {
-      await SystemChrome.setEnabledSystemUIMode(
-        on ? SystemUiMode.immersiveSticky : SystemUiMode.manual,
-        overlays: on ? null : SystemUiOverlay.values,
-      );
+      // Leaving: edge-to-edge, the mode Android 15+ enforces for this targetSdk, so the bars come back transparent over
+      // the app as before; manual mode is the legacy non-edge-to-edge layout.
+      await SystemChrome.setEnabledSystemUIMode(on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
     } on Object {
       // Best effort.
     }

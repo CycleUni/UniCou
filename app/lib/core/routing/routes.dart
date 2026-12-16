@@ -23,6 +23,19 @@ class Routes {
   /// [from] `exams`: back returns to the 測驗 tab instead of the live tab.
   static String exam(String cid, String aid, {String? from}) => '/courses/$cid/exam/$aid${from == null ? '' : '?from=$from'}';
 
+  /// An exam-only session (signed in inside Safe Exam Browser / Take a Test, docs/05-seb-api.md §4.2): its exam, and
+  /// nothing else; [examEnded] once it is over; [examCode] to type a short code there when signed out (§4.3).
+  static const examSession = '/exam-session';
+  static const examEnded = '/exam-ended';
+  static const examCode = '/exam-code';
+  static String examCodeFor(String cid, String aid) => Uri(path: examCode, queryParameters: {'cid': cid, 'aid': aid}).toString();
+
+  /// The course and exam of an exam page's path (`/courses/{cid}/exam/{aid}`), or null.
+  static ({String cid, String aid})? examOf(String path) {
+    final m = RegExp(r'^/courses/([^/]+)/exam/([^/]+)$').firstMatch(path);
+    return m == null ? null : (cid: m.group(1)!, aid: m.group(2)!);
+  }
+
   /// A student's 測驗 tab: every exam of the course (today's are also on the live tab).
   static String exams(String cid) => '/courses/$cid/exams';
 

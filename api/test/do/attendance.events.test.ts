@@ -1,8 +1,10 @@
 /** SDD §9.4: attendance push events and roster notifications. */
+import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
-import { checkIn, connect, drainAlarms, liveCourse, openSheet } from '../helpers/live';
+import { checkIn, clock, connect, drainAlarms, liveCourse, openSheet } from '../helpers/live';
 
 describe('attendance events', () => {
   it('opened → updated (staff only) → closed → settled', async () => {
@@ -36,14 +38,19 @@ describe('attendance events', () => {
     expect(student?.messages.some((m) => m.type === 'attendance.updated' || m.type === 'attendance.settled')).toBe(false);
   });
 
-  it('projector-mode staff receive attendance.code', async () => {
+  it('a code sheet on the projector arms no rotation alarm (codes come from REST, SDD §10.11)', async () => {
     const lc = await liveCourse(1);
-    const s = await openSheet(lc, { code_required: true });
+    await openSheet(lc, { code_required: true });
     const proj = (await connect(lc, lc.teacher)).socket;
+    proj?.send('hello', {});
+    await proj?.next('snapshot');
     proj?.send('view', { mode: 'projector' });
-    const ev = await proj?.next('attendance.code');
-    expect(ev?.data).toMatchObject({ attendance_id: s.id });
-    expect(String(ev?.data.code)).toMatch(/^\d{6}$/);
+    // A second round trip: the view change has been handled by the time this snapshot arrives.
+    proj?.send('hello', {});
+    await proj?.next('snapshot');
+    // The next alarm is the sheet's own deadline (or a socket expiry), not the next code step.
+    const at = await runInDurableObject(lc.stub, (_o, state) => state.storage.getAlarm());
+    expect(at === null || at > clock() + 2 * POLICY.ATT_CODE_STEP).toBe(true);
   });
 
   it('roster changes notify staff (roster.changed)', async () => {

@@ -40,7 +40,13 @@ export const uploadRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) =>
       c.json(
-        await createDownloadUrl(c.env, getAuth(c).userId, c.req.valid('param').fid, { url: c.req.url, header: (n) => c.req.header(n) }),
+        await createDownloadUrl(
+          c.env,
+          getAuth(c).userId,
+          c.req.valid('param').fid,
+          { url: c.req.url, header: (n) => c.req.header(n) },
+          getAuth(c).exam,
+        ),
       ),
   );
 

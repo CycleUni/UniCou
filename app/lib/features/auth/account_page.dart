@@ -7,7 +7,6 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
 import '../../core/l10n/locale.dart';
-import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
@@ -39,7 +38,7 @@ enum AccountSection {
   profile('profile', AppIcons.user),
   privacy('privacy', AppIcons.shieldCheck),
   security('security', AppIcons.lock),
-  school('school', AppIcons.graduationCap),
+  school('school', AppIcons.landmark),
   periods('periods', AppIcons.clock),
   notifications('notifications', AppIcons.bell),
   calendar('calendar', AppIcons.calendarSync),
@@ -90,7 +89,7 @@ class AccountPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final me = ref.watch(authStateProvider);
     if (me is! SignedIn) return const SizedBox.shrink();
-    final twoPanes = WindowSize.of(context).showsTwoPanes;
+    final twoPanes = ListDetail.isSideBySide(context);
 
     if (!twoPanes && section != null) {
       return UPage(

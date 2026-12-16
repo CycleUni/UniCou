@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { cleanup, cleanupUntilDone } from '../../src/jobs/cleanup';
+import { PUSH_TOKEN_STALE } from '../../src/services/notify/push';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
@@ -41,7 +42,7 @@ describe('cleanup cron: files', () => {
 });
 
 describe('cleanup cron: expired rows', () => {
-  it('deletes expired refresh / one-time tokens, stale roster previews and audit past retention; keeps live ones', async () => {
+  it('deletes expired refresh / one-time tokens, stale roster previews, audit past retention and stale devices; keeps live ones', async () => {
     const u = await createUser({ role: 'teacher' });
     const cid = await createCourse(u);
     const t = Date.now();
@@ -65,6 +66,15 @@ describe('cleanup cron: expired rows', () => {
         u.id,
         at,
       );
+    // A device whose app has not registered again for PUSH_TOKEN_STALE (the app refreshes its row weekly while used).
+    const [devOld, devLive] = [`dev-${id()}`, `dev-${id()}`];
+    const dev = (token: string, at: number) =>
+      env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', ?, ?)`).bind(
+        token,
+        u.id,
+        at,
+        at,
+      );
     const retention = POLICY.AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
     await env.UNICOU_DB.batch([
       rt(rtOld, t - 1),
@@ -75,6 +85,8 @@ describe('cleanup cron: expired rows', () => {
       ri(riRecent, t - 1),
       au(auOld, t - retention - 1),
       au(auLive, t - retention + 60_000),
+      dev(devOld, t - PUSH_TOKEN_STALE - 1),
+      dev(devLive, t - 1),
     ]);
     const report = await cleanup(env);
     expect(report).toMatchObject({ backlog: false });
@@ -88,6 +100,8 @@ describe('cleanup cron: expired rows', () => {
     expect(await left('one_time_tokens', 'id', [ottOld, ottLive])).toEqual([ottLive]);
     expect(await left('roster_imports', 'id', [riOld, riRecent])).toEqual([riRecent]);
     expect(await left('audit_events', 'id', [auOld, auLive])).toEqual([auLive]);
+    expect(await left('device_tokens', 'token', [devOld, devLive])).toEqual([devLive]);
+    expect(report.staleDeviceTokens).toBe(1);
   });
 });
 
@@ -99,8 +113,8 @@ describe('cleanup cron: teacher applications (SDD §22.33)', () => {
     return {
       id,
       stmt: env.UNICOU_DB.prepare(
-        `INSERT INTO teacher_applications (id, user_id, school_id, unit_title, note, status, reject_reason, reviewed_at, closed_via, created_at, updated_at)
-         VALUES (?, ?, NULL, '資工系 講師', '備註', ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO teacher_applications (id, user_id, school_id, status, reject_reason, reviewed_at, closed_via, created_at, updated_at)
+         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
       ).bind(id, userId, status, status === 'rejected' ? '資料不足' : null, closedAt, via, at - 1000, at),
     };
   };

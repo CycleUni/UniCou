@@ -2,6 +2,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/features/attendance/attendance_scan.dart';
+import 'package:unicou_app/features/friends/friend_scanner.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
@@ -113,6 +115,59 @@ void main() {
     await connectLive(tester, api, attendance: [liveSheet(code: true)]);
     expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
     expect(find.byKey(const ValueKey('qr-code-expired')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<void> openWithScanner(WidgetTester tester, FakeApi api, String scanned) async {
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/attendance',
+      settle: false,
+      extra: [scanAvailableProvider.overrideWithValue(true), attendanceScannerProvider.overrideWithValue((context) async => scanned)],
+    );
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    await tester.tap(find.byKey(const ValueKey('att-scan')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('in-app scan of this sheet\'s projector QR: fills the code and checks in', (tester) async {
+    final api = await studentApi({'POST /attendance/a1/check-in': (o) async => json(result('on_time'))});
+    final exp = DateTime.now().millisecondsSinceEpoch + 15000;
+    await openWithScanner(tester, api, 'https://unicou.app/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=$exp');
+    expect(bodyOf(api.calls('POST', '/attendance/a1/check-in').single)['code'], '120034');
+    expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('in-app scan of another sheet\'s QR: nothing is sent, the student is told', (tester) async {
+    final api = await studentApi();
+    final exp = DateTime.now().millisecondsSinceEpoch + 15000;
+    await openWithScanner(tester, api, 'https://unicou.app/courses/c1/attendance/check-in?sheet=old&code=120034&exp=$exp');
+    expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
+    expect(find.text('這不是這張點名單的 QR，請掃描投影上現在的 QR'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('in-app scan of an expired code or a stray QR: nothing is sent', (tester) async {
+    final api = await studentApi();
+    final exp = DateTime.now().millisecondsSinceEpoch - 1;
+    await openWithScanner(tester, api, 'https://unicou.app/courses/c1/attendance/check-in?sheet=a1&code=120034&exp=$exp');
+    expect(find.byKey(const ValueKey('att-scan-problem')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    final api2 = await studentApi();
+    await openWithScanner(tester, api2, 'https://example.com/hello');
+    expect(api2.calls('POST', '/attendance/a1/check-in'), isEmpty);
+    expect(find.text('這不是 UniCou 的點名 QR'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no scan button where the camera scanner is not offered', (tester) async {
+    final api = await studentApi();
+    await bootApp(tester, api, location: '/courses/c1/attendance', settle: false, extra: [scanAvailableProvider.overrideWithValue(false)]);
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    expect(find.byKey(const ValueKey('att-scan')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

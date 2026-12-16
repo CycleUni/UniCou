@@ -4,6 +4,7 @@
  *  - otherwise `__Host-uc_at` cookie; neither → anonymous.
  *  - Every authenticated request re-reads role / is_active / is_banned / token_version from D1, so bans,
  *    demotions and "log out everywhere" take effect immediately. D1 failure → 503 (never a spurious 401).
+ *  - An exam-only session (docs/05-seb-api.md §4.2) gets 403 auth.errExamSessionScope outside its exam's calls.
  *  - Until the current POLICY.TERMS_VERSION is accepted (migration 0001), 403 auth.errTermsRequired except on
  *    routes that pass `pendingTerms` (GET /me, POST /me/terms, DELETE /me, sign-out, re-auth).
  */
@@ -17,6 +18,8 @@ import { nowSeconds } from '../lib/time';
 import { type AdminScope, loadAuthUser, type GlobalRole } from '../services/accounts/users';
 import { isFamilyRevoked } from '../services/accounts/sessions';
 import { recordActivity } from '../services/admin/activity';
+import { examOfClaim, examScopeAllows, examScopeOpenBook, type ExamClaim, type ExamScope } from '../services/seb/examScope';
+import { loadSettings } from '../services/seb/settings';
 
 export interface AccessExtra {
   /** Epoch seconds of the interactive sign-in that started this session (requireRecentSignIn). */
@@ -25,6 +28,8 @@ export interface AccessExtra {
   fam: string;
   /** users.token_version at issue time. */
   tv: number;
+  /** An exam-only session (Safe Exam Browser sign-in): the exam, its course and the end. */
+  exam?: ExamClaim;
 }
 
 export interface AuthContext {
@@ -37,6 +42,8 @@ export interface AuthContext {
   /** users.token_version this request was authenticated against (WS tickets carry it). */
   tokenVersion: number;
   via: 'bearer' | 'cookie';
+  /** Set for an exam-only session: everything but that exam's calls answers 403 auth.errExamSessionScope. */
+  exam: ExamScope | null;
 }
 
 function extractToken(c: Context<AppEnv>): { token: string; via: AuthContext['via'] } | null {
@@ -86,6 +93,14 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
   // Sign-out of this device (revoked refresh family) must end its access token too, not just after ACCESS_TTL.
   if (await isFamilyRevoked(c.env, claims.fam)) throw new AppError('auth.errSessionRevoked');
   if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
+  const exam = claims.exam === undefined ? null : examOfClaim(claims.exam);
+  if (exam !== null) {
+    const path = c.req.path.replace(/^\/api\/v1(?=\/)/, '');
+    const allowed =
+      examScopeAllows(exam, c.req.method, path) ||
+      (examScopeOpenBook(exam, c.req.method, path) && (await loadSettings(c.env, exam.activityId))?.options.open_book === true);
+    if (!allowed) throw new AppError('auth.errExamSessionScope');
+  }
   if (!user.termsAccepted && opts.pendingTerms !== true) throw new AppError('auth.errTermsRequired');
   const ctx: AuthContext = {
     userId: user.id,
@@ -96,6 +111,7 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     family: claims.fam,
     tokenVersion: user.tokenVersion,
     via: found.via,
+    exam,
   };
   c.set('userId', ctx.userId);
   c.set('auth', ctx);

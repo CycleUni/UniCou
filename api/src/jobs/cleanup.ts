@@ -12,11 +12,14 @@ import {
   courseCopies,
   courseMessages,
   createDb,
+  deviceTokens,
   examMonitorEvents,
+  examMonitorSignals,
   exportJobs,
   guests,
   learningAlerts,
   mergeRefusals,
+  contentReports,
   oneTimeTokens,
   queueDedupe,
   questionImportKeys,
@@ -32,18 +35,21 @@ import {
   webauthnChallenges,
   type Database,
 } from '../db';
+import { earlyWarningReviews } from '../db/earlyWarning';
 import type { Env } from '../env';
 import { log } from '../lib/log';
 import { POLICY } from '../lib/policy';
 import { captureError } from '../lib/sentry';
 import { inList } from '../lib/sql';
 import { DAY, now } from '../lib/time';
+import { PUSH_TOKEN_STALE } from '../services/notify/push';
 import { purgeExpiredInvitations, renewActiveCourseInvitations } from '../services/accounts/invitations';
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
 import { purgeSlides } from '../services/slides/slides';
 import { resealSecrets } from '../services/schools/reseal';
+import { sebEvents } from '../db/seb';
 import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
 
 export interface CleanupReport {
@@ -54,6 +60,8 @@ export interface CleanupReport {
   coordsPurged: number;
   /** Expired refresh tokens (each refresh rotates, so a live session leaves ~one row per access TTL). */
   refreshTokens: number;
+  /** Push device tokens the app has not registered again for PUSH_TOKEN_STALE (docs/runbook-push.md §7). */
+  staleDeviceTokens: number;
   /** Expired one-time tokens (legacy activation / verify-email / reset links; no new ones are issued). */
   oneTimeTokens: number;
   /** Expired school sign-in flows and native hand-off codes (SDD §22.20). */
@@ -70,6 +78,8 @@ export interface CleanupReport {
   teacherApplications: number;
   /** Refused account merges past MERGE_REFUSAL_RETENTION. */
   mergeRefusals: number;
+  /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
+  reports: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
@@ -84,6 +94,10 @@ export interface CleanupReport {
   guestsDeleted: number;
   /** Exam monitor events of deleted activities / courses. */
   monitorEventsDeleted: number;
+  /** Exam monitor signals (0154: clipboard, full screen, blur, native) of deleted activities / courses. */
+  monitorSignalsDeleted: number;
+  /** SEB page events (blocked attempts, ways in, the retired browser reports) of deleted activities / courses. */
+  sebEventsDeleted: number;
   /** Public-play guests of deleted activities / courses, answered or not. */
   deletedActivityGuests: number;
   /** Learning alerts of deleted courses. */
@@ -246,6 +260,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const t = now();
   // A rotated or revoked row is still needed for replay detection until the token itself expires.
   const refresh = await purge('refreshTokens', refreshTokens, lt(refreshTokens.expiresAt, t));
+  // iOS never expires an unused push token and Android only after 270 days; the app re-registers weekly while used.
+  const staleDevices = await purge('deviceTokens', deviceTokens, lt(deviceTokens.updatedAt, t - PUSH_TOKEN_STALE));
   const ott = await purge('oneTimeTokens', oneTimeTokens, lt(oneTimeTokens.expiresAt, t));
   // School sign-ins in flight live ≤ 10 minutes, used or not (services/accounts/schoolSso.ts).
   const flows = await purge('ssoFlows', ssoFlows, lt(ssoFlows.expiresAt, t));
@@ -265,6 +281,11 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     ),
   );
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
+  const reports = await purge(
+    'reports',
+    contentReports,
+    and(eq(contentReports.status, 'resolved'), lt(contentReports.resolvedAt, t - POLICY.REPORT_RETENTION)),
+  );
   // Before the purge, so a course that just started teaching again keeps its invitations.
   const renewals = await safe('inviteRenewal', () => renewActiveCourseInvitations(env), { renewed: 0, backlog: false });
   if (renewals.backlog) backlog = true;
@@ -290,9 +311,13 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   if (guestRes.more) backlog = true;
   // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
+  const monitorSignals = await purge('monitorSignals', examMonitorSignals, inArray(examMonitorSignals.activityId, deletedActivityIds(db)));
+  const sebEventsN = await purge('sebEvents', sebEvents, inArray(sebEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) backlog = true;
-  const courseAlerts = await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)));
+  const courseAlerts =
+    (await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)))) +
+    (await purge('earlyWarningReviews', earlyWarningReviews, inArray(earlyWarningReviews.courseId, deletedCourseIds(db))));
   const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
   const resealed = await safe('reseal', () => resealSecrets(env), 0);
   return {
@@ -301,6 +326,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     filesDeleted: files.pending + files.orphaned,
     coordsPurged: coords.sheets,
     refreshTokens: refresh,
+    staleDeviceTokens: staleDevices,
     oneTimeTokens: ott,
     ssoFlows: flows + handoffs,
     rosterImports: imports,
@@ -309,6 +335,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     courseCopies: copies,
     teacherApplications: teacherApps,
     mergeRefusals: refusals,
+    reports,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,
@@ -316,6 +343,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     exportsStuck: stuck.n,
     guestsDeleted: guestRes.n,
     monitorEventsDeleted: monitorEvents,
+    monitorSignalsDeleted: monitorSignals,
+    sebEventsDeleted: sebEventsN,
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,
     courseMessagesDeleted: messages,

@@ -536,7 +536,7 @@ export type ReauthInput =
  * [proof] is one of [user]'s own sign-in methods: its password (`sso`), or a fresh Google / Apple token of an
  * identity linked to it. A failure counts against [guard].
  */
-async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, guard: { fail: () => Promise<void> }): Promise<void> {
+async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, guard: { fail: () => Promise<unknown> }): Promise<void> {
   if (proof.provider === 'sso') {
     if (user.password_hash === null) throw new AppError('auth.errNoPassword');
     if (!(await verifyPassword(proof.password, user.password_hash, user.password_params))) {
@@ -559,7 +559,7 @@ async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, gu
  * The same proof, checked by UniAuth (AUTH_BACKEND=uniauth: the mirror row has no password and no identities). Answers
  * the account's token version, which the new session records.
  */
-async function proveWithUniauth(env: Env, user: UserRow, input: ReauthInput, guard: { fail: () => Promise<void> }): Promise<number> {
+async function proveWithUniauth(env: Env, user: UserRow, input: ReauthInput, guard: { fail: () => Promise<unknown> }): Promise<number> {
   const r = await env.UNICOU_AUTH.reauthProof({ userId: user.id, proof: uniauthProof(input) });
   if (!r.ok && r.code === 'auth.errIdTokenInvalid') {
     throw new AppError(input.provider === 'apple' ? 'auth.errAppleTokenInvalid' : 'auth.errGoogleTokenInvalid');
@@ -700,7 +700,9 @@ export async function uniauthCodeSignIn(
 ): Promise<SessionResult & { created: boolean }> {
   const { res, user, created } = await redeemUniauthCode(env, input);
   const result = await startUniauthSession(env, user, res.user, 'account_center', input, meta, created);
-  const passkeyAt = res.ctx?.passkeyAt;
+  // UniAuth names a passkey in `amr` and gives the session's sign-in time (it sends no `passkeyAt`); that time is never later
+  // than the passkey, so the second factor can only lapse early, never late.
+  const passkeyAt = res.ctx?.passkeyAt ?? (res.ctx?.amr.includes('passkey') ? res.ctx.authTime : undefined);
   if (passkeyAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: result.session.familyId }, passkeyAt);
   return result;
 }

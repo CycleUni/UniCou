@@ -164,6 +164,15 @@ class ExamSettingsFields extends StatelessWidget {
           value: settings.monitor,
           onChanged: enabled ? (v) => onChanged(settings.copyWith(monitor: v)) : null,
         ),
+        if (settings.monitor)
+          USwitchRow(
+            key: const ValueKey('exam-monitor-fullscreen-setting'),
+            padding: EdgeInsets.zero,
+            title: Text(l10n.examMonitorFullscreenSetting),
+            subtitle: Text(l10n.examMonitorFullscreenSettingHint),
+            value: settings.monitorFullscreen,
+            onChanged: enabled ? (v) => onChanged(settings.copyWith(monitorFullscreen: v)) : null,
+          ),
       ],
     );
   }

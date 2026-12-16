@@ -172,8 +172,11 @@ describe('logout / logout-all / password change', () => {
     expect(setCookies(out).get('__Host-uc_at')).toMatch(/Max-Age=0/);
   });
 
-  it('logout-all needs a recent sign-in and invalidates every existing access token', async () => {
+  it('logout-all needs a recent sign-in, invalidates every existing access token and forgets the devices', async () => {
     const s = await nativeSession();
+    await env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
+      .bind(`dev-${s.u.id}`, s.u.id)
+      .run();
     const stale = await call('POST', '/auth/logout-all', { headers: await bearer(s.u, { authTime: nowSeconds() - 3600 }), browser: false });
     expect(await errCode(stale)).toBe('auth.errRecentSignInRequired');
     expect(
@@ -183,6 +186,7 @@ describe('logout / logout-all / password change', () => {
       'auth.errSessionRevoked',
     );
     expect((await call('POST', '/auth/refresh', { body: { refresh_token: s.refresh_token }, browser: false })).status).toBe(401);
+    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(s.u.id).first()).toBeNull();
   });
 
   it('reauth with the school password replaces the session with a recent one; a wrong password changes nothing', async () => {

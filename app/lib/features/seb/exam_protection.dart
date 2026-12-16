@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
@@ -16,20 +17,37 @@ class ExamProtectionScope extends InheritedWidget {
   bool updateShouldNotify(ExamProtectionScope old) => old.status != status;
 }
 
+/// What the exam monitor records on this device (SDD §22.28 / §22.68), as the notice before the paper and the protection
+/// dialog list it: the Web's clipboard, blurred window and (when the exam asks for it) full screen, the App's split screen,
+/// screenshots and recording.
+List<String> examMonitorLines(AppLocalizations l10n, {required bool fullscreen, bool? web}) {
+  final onWeb = web ?? kIsWeb;
+  return [
+    l10n.examMonitorGateLeave,
+    l10n.examMonitorGateDevices,
+    l10n.examMonitorGateDeviceType,
+    if (onWeb) ...[l10n.examMonitorGateClipboard, l10n.examMonitorGateBlur, if (fullscreen) l10n.examMonitorGateFullscreen],
+    if (!onWeb) l10n.examMonitorGateApp,
+    l10n.examMonitorGatePicker,
+  ];
+}
+
 /// One quiet line on the exam page, 「考試防護：標準」, and a help button that explains what is recorded. Nothing when
 /// the exam has no protection on.
 class ExamProtectionRow extends StatelessWidget {
-  const ExamProtectionRow({super.key, required this.monitorOn});
+  const ExamProtectionRow({super.key, required this.monitorOn, this.fullscreen = false});
 
-  /// The exam's own monitor (leaving the page, more than one device, device type).
+  /// The exam's own monitor (the 標準 level, SDD §22.28).
   final bool monitorOn;
+
+  /// The monitor asks for full screen on the Web.
+  final bool fullscreen;
 
   @override
   Widget build(BuildContext context) {
     final s = ExamProtectionScope.of(context);
     final full = s != null && s.required && s.satisfied;
-    final browser = s?.browser.enabled == true ? s!.browser : null;
-    if (!full && !monitorOn && browser == null) return const SizedBox.shrink();
+    if (!full && !monitorOn) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
@@ -52,7 +70,7 @@ class ExamProtectionRow extends StatelessWidget {
           tooltip: l10n.examProtectionHelp,
           onPressed: () => showUDialog<void>(
             context: context,
-            builder: (ctx) => _ProtectionDialog(full: full, monitorOn: monitorOn, browser: browser),
+            builder: (ctx) => _ProtectionDialog(full: full, monitorOn: monitorOn, fullscreen: fullscreen),
           ),
         ),
       ],
@@ -61,22 +79,15 @@ class ExamProtectionRow extends StatelessWidget {
 }
 
 class _ProtectionDialog extends StatelessWidget {
-  const _ProtectionDialog({required this.full, required this.monitorOn, required this.browser});
+  const _ProtectionDialog({required this.full, required this.monitorOn, required this.fullscreen});
   final bool full;
   final bool monitorOn;
-  final BrowserChecks? browser;
+  final bool fullscreen;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final b = browser;
-    final records = [
-      if (monitorOn) ...[l10n.examMonitorGateLeave, l10n.examMonitorGateDevices, l10n.examMonitorGateDeviceType],
-      if (b != null && b.tabSwitch && !monitorOn) l10n.examProtectionTabSwitch,
-      if (b != null && b.fullscreen) l10n.examProtectionFullscreen,
-      if (b != null && b.clipboard) l10n.examProtectionClipboard,
-      if (b != null && b.contextMenu) l10n.examProtectionContextMenu,
-    ];
+    final records = monitorOn ? examMonitorLines(l10n, fullscreen: fullscreen) : const <String>[];
     return UDialog(
       key: const ValueKey('exam-protection-dialog'),
       title: Text(l10n.examProtectionLabel(full ? l10n.secLevelFull : l10n.secLevelStandard)),

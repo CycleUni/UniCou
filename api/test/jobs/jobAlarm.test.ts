@@ -120,6 +120,39 @@ describe('the time-driven jobs on the alarm', () => {
     expect(await alarmAt()).toBe(closesAt + POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_SWEEP_STUCK_AFTER);
   });
 
+  it('a course whose term ended is archived before the jobs run, and its scheduled sheet is given up, not opened (SDD §22.62)', async () => {
+    const lc = await liveCourse(1);
+    const sheet = await schedule(lc);
+    // The term ended before the sheet's time; nobody opened the course since.
+    await env.UNICOU_DB.prepare('UPDATE courses SET term_ends_at = ?, auto_archive = 1 WHERE id = ?')
+      .bind(sheet.scheduled_open_at - MIN, lc.cid)
+      .run();
+    advance(sheet.scheduled_open_at - clock() + 5_000);
+    await timer().runNow();
+    const course = await env.UNICOU_DB.prepare('SELECT archived_at FROM courses WHERE id = ?')
+      .bind(lc.cid)
+      .first<{ archived_at: number | null }>();
+    expect(course?.archived_at).not.toBeNull();
+    expect((await d1Sheet(sheet.id))?.status).toBe('cancelled');
+    const audit = await env.UNICOU_DB.prepare(
+      `SELECT actor_id, details_json FROM audit_events WHERE target_id = ? AND action = 'course.archive'`,
+    )
+      .bind(lc.cid)
+      .first<{ actor_id: string | null; details_json: string }>();
+    expect(audit).toEqual({ actor_id: null, details_json: '{"reason":"term_ended"}' });
+  });
+
+  it('a course its teacher kept open after its term still opens its scheduled sheet', async () => {
+    const lc = await liveCourse(1);
+    const sheet = await schedule(lc);
+    await env.UNICOU_DB.prepare('UPDATE courses SET term_ends_at = ?, auto_archive = 0 WHERE id = ?')
+      .bind(sheet.scheduled_open_at - MIN, lc.cid)
+      .run();
+    advance(sheet.scheduled_open_at - clock() + 5_000);
+    await timer().runNow();
+    expect((await d1Sheet(sheet.id))?.status).toBe('open');
+  });
+
   it('a teacher opening a unit by hand wakes it through the CourseLive client', async () => {
     const lc = await liveCourse(1);
     await openSheet(lc, { on_time_min: 1, late_min: 0 });

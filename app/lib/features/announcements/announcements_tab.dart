@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -51,7 +50,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
   }
 
   Future<void> _open(Announcement a) async {
-    if (WindowSize.of(context).showsTwoPanes) {
+    if (ListDetail.isSideBySide(context)) {
       setState(() => _selectedId = a.id);
       return;
     }
@@ -88,7 +87,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final unread = ref.watch(announcementUnreadProvider(widget.courseId)) ?? 0;
-    final twoPanes = WindowSize.of(context).showsTwoPanes;
+    final twoPanes = ListDetail.isSideBySide(context);
 
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

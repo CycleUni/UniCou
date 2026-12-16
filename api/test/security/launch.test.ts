@@ -31,13 +31,18 @@ type Binding = { binding?: string; name?: string };
 type Config = {
   vars: Record<string, string>;
   env?: unknown;
+  workers_dev: boolean;
+  preview_urls: boolean;
   routes: { pattern: string; custom_domain?: boolean }[];
   ratelimits: { name: string; simple: { limit: number; period: number } }[];
   d1_databases: (Binding & { database_name: string })[];
   kv_namespaces: Binding[];
   r2_buckets: (Binding & { bucket_name: string })[];
   durable_objects: { bindings: Binding[] };
-  queues: { producers: (Binding & { queue: string })[]; consumers: { queue: string; dead_letter_queue: string }[] };
+  queues: {
+    producers: (Binding & { queue: string })[];
+    consumers: { queue: string; dead_letter_queue?: string; max_batch_size: number }[];
+  };
   analytics_engine_datasets: (Binding & { dataset: string })[];
   assets: { binding: string; run_worker_first: string[] };
   version_metadata: Binding;
@@ -105,12 +110,19 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
       ...cfg.d1_databases.map((d) => d.database_name),
       ...cfg.r2_buckets.map((r) => r.bucket_name),
       ...cfg.queues.producers.map((q) => q.queue),
-      ...cfg.queues.consumers.flatMap((q) => [q.queue, q.dead_letter_queue]),
+      ...cfg.queues.consumers.flatMap((q) => (q.dead_letter_queue === undefined ? [q.queue] : [q.queue, q.dead_letter_queue])),
     ];
     // The queue UniAuth owns (and its DLQ), which this Worker only consumes, keeps UniAuth's naming.
     for (const r of resources.filter((n) => !n.startsWith('uniauth-'))) expect(r).toMatch(/^unicou(-[a-z0-9-]+)?$/);
     for (const d of cfg.analytics_engine_datasets) expect(d.dataset).toMatch(/^unicou_/);
     expect(JSON.stringify([cfg.d1_databases, cfg.kv_namespaces])).not.toMatch(/"(database_)?id"/);
+  });
+
+  it('push runs one message per invocation and its dead letters are consumed', () => {
+    const byQueue = Object.fromEntries(cfg.queues.consumers.map((q) => [q.queue, q]));
+    expect(byQueue['unicou-push']?.max_batch_size).toBe(1);
+    expect(byQueue['unicou-push']?.dead_letter_queue).toBe('unicou-push-dlq');
+    expect(byQueue['unicou-push-dlq']).toBeDefined();
   });
 
   it('no secret is configured as a plain var', () => {
@@ -125,6 +137,19 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(byName.UNICOU_API_USER_READ_LIMIT).toEqual({ limit: POLICY.API_USER_READ_LIMIT.limit, period: 60 });
     expect(byName.UNICOU_API_USER_WRITE_LIMIT).toEqual({ limit: POLICY.API_USER_WRITE_LIMIT.limit, period: 60 });
     expect(byName.UNICOU_CACHE_BYPASS_LIMIT).toEqual({ limit: POLICY.CACHE_BYPASS_LIMIT.limit, period: 60 });
+    // Signed-out limits live on bindings so they write no Durable Object rows.
+    expect(byName.UNICOU_LIMIT_6000_PER_MIN).toEqual({ limit: POLICY.LOGIN_IP_LIMIT.limit, period: 60 });
+    expect(POLICY.AUTH_IP_LIMIT).toEqual(POLICY.LOGIN_IP_LIMIT);
+    expect(byName.UNICOU_LIMIT_10_PER_MIN).toEqual({ limit: POLICY.LOGIN_ACCOUNT_LIMIT.limit, period: 60 });
+    expect(byName.UNICOU_LIMIT_300_PER_MIN).toEqual({ limit: POLICY.PUBLIC_JOIN_LIMIT.limit, period: 60 });
+    expect(byName.UNICOU_LIMIT_120_PER_MIN).toEqual({ limit: POLICY.CALENDAR_ICS_MISS_LIMIT.limit, period: 60 });
+    for (const w of [POLICY.LOGIN_IP_LIMIT, POLICY.LOGIN_ACCOUNT_LIMIT, POLICY.PUBLIC_JOIN_LIMIT, POLICY.CALENDAR_ICS_MISS_LIMIT])
+      expect(w.windowMs).toBe(60_000);
+  });
+
+  it('only unicou.app serves the Worker: no workers.dev host, no preview URLs (they skip the zone WAF)', () => {
+    expect(cfg.workers_dev).toBe(false);
+    expect(cfg.preview_urls).toBe(false);
   });
 });
 

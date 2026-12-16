@@ -2,16 +2,26 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Usage descriptions: English here (the development region); each language's text is in <lang>.lproj/InfoPlist.strings. -->
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>GPS 點名時用來確認你在教室附近（只在簽到當下讀取一次）。Used once at GPS check-in to confirm you are near the classroom.</string>
+	<string>Used once at GPS check-in to confirm you are near the classroom.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>選擇照片上傳到課程（例如作答圖片或作業）。Used to pick photos to upload to a course (answer images, assignments).</string>
+	<string>Used to pick photos to upload to a course (answer images, assignments).</string>
 	<key>NSCameraUsageDescription</key>
-	<string>拍照上傳到課程（例如作答圖片或作業），以及掃描好友條碼。Used to take photos to upload to a course (answer images, assignments) and to scan friend passes.</string>
+	<string>Used to take photos to upload to a course (answer images, assignments) and to scan friend passes.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<!-- The languages of lib/l10n (app_zh_TW / app_en), so iOS lists them for the app and picks the matching lproj. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>zh-Hant</string>
+	</array>
+	<!-- Only HTTPS through the system (exempt): no export-compliance questions on each upload. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CFBundleDisplayName</key>
 	<string>UniCou</string>
 	<key>CFBundleExecutable</key>
@@ -53,6 +63,9 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- Lock-screen "question open" pilot (Runner/QuestionLiveActivity.swift): lets the app start Live Activities. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<!-- Push (C-FBK-01): lets FCM wake the app for notification taps and token refreshes. -->
 	<key>UIBackgroundModes</key>
 	<array>

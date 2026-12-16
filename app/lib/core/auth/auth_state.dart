@@ -39,6 +39,39 @@ class SchoolRef {
   int get hashCode => Object.hash(id, name);
 }
 
+/// What a new attendance sheet or schedule starts from (`attendance_defaults` of `GET /me`, SDD §11.2): the
+/// teacher's last choices in any course, the server's defaults for what they never chose. Null minutes only when
+/// `/me` carries no defaults at all; the dialogs then start from the policy in the app config.
+class AttendanceDefaults {
+  const AttendanceDefaults({this.onTimeMin, this.lateMin, this.recordLate = true, this.codeRequired = false});
+
+  factory AttendanceDefaults.fromJson(Object? j) {
+    if (j is! Map) return const AttendanceDefaults();
+    return AttendanceDefaults(
+      onTimeMin: (j['on_time_min'] as num?)?.toInt(),
+      lateMin: (j['late_min'] as num?)?.toInt(),
+      recordLate: j['record_late'] as bool? ?? true,
+      codeRequired: j['code_required'] as bool? ?? false,
+    );
+  }
+
+  final int? onTimeMin;
+  final int? lateMin;
+  final bool recordLate;
+  final bool codeRequired;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AttendanceDefaults &&
+      other.onTimeMin == onTimeMin &&
+      other.lateMin == lateMin &&
+      other.recordLate == recordLate &&
+      other.codeRequired == codeRequired;
+
+  @override
+  int get hashCode => Object.hash(onTimeMin, lateMin, recordLate, codeRequired);
+}
+
 class SignedIn extends AuthState {
   const SignedIn({
     required this.userId,
@@ -54,6 +87,7 @@ class SignedIn extends AuthState {
     this.hasPassword = true,
     this.googleLinked = false,
     this.attendanceShowOnHome = true,
+    this.attendanceDefaults = const AttendanceDefaults(),
     this.username,
     this.timetableVisibility = TimetableVisibility.private,
     this.friendRequestsOpen = true,
@@ -61,6 +95,7 @@ class SignedIn extends AuthState {
     this.termsAccepted = true,
     this.teacherApplication = const TeacherApplicationState(),
     this.welcome = false,
+    this.examSession,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -78,6 +113,7 @@ class SignedIn extends AuthState {
     hasPassword: j['has_password'] as bool? ?? true,
     googleLinked: j['google_linked'] as bool? ?? false,
     attendanceShowOnHome: j['attendance_show_on_home'] as bool? ?? true,
+    attendanceDefaults: AttendanceDefaults.fromJson(j['attendance_defaults']),
     username: j['username'] as String?,
     timetableVisibility: TimetableVisibility.fromWire(j['timetable_visibility'] as String?),
     friendRequestsOpen: j['friend_requests_open'] as bool? ?? true,
@@ -85,6 +121,7 @@ class SignedIn extends AuthState {
     // A server without `terms` asks for nothing.
     termsAccepted: j['terms'] is! Map || (j['terms'] as Map)['accepted_at'] != null,
     teacherApplication: TeacherApplicationState.fromJson(j['teacher_application']),
+    examSession: j['exam_session'] is Map ? ExamSession.fromJson(Map<String, dynamic>.from(j['exam_session'] as Map)) : null,
   );
 
   final String userId;
@@ -115,6 +152,9 @@ class SignedIn extends AuthState {
   /// across courses and devices (it updates whenever the switch is used).
   final bool attendanceShowOnHome;
 
+  /// Starting values of a new sheet's minutes, record-late and code switch: the teacher's last choice (server-kept).
+  final AttendanceDefaults attendanceDefaults;
+
   /// `@username` for the share link `<site>/@username` (SDD §22.13); null until the user picks one.
   final String? username;
 
@@ -137,9 +177,14 @@ class SignedIn extends AuthState {
   /// once whether they are a teacher (SDD §22.33). App-only, never from the server.
   final bool welcome;
 
+  /// Signed in inside Safe Exam Browser / Take a Test with a sign-in code: the session reaches that exam alone
+  /// (docs/05-seb-api.md §4.2), so the app shows that exam and nothing else. Null for an ordinary session.
+  final ExamSession? examSession;
+
   SignedIn copyWith({
     PeriodTable? periods,
     bool? attendanceShowOnHome,
+    AttendanceDefaults? attendanceDefaults,
     bool? termsAccepted,
     TeacherApplicationState? teacherApplication,
     bool? welcome,
@@ -157,6 +202,7 @@ class SignedIn extends AuthState {
     hasPassword: hasPassword,
     googleLinked: googleLinked,
     attendanceShowOnHome: attendanceShowOnHome ?? this.attendanceShowOnHome,
+    attendanceDefaults: attendanceDefaults ?? this.attendanceDefaults,
     username: username,
     timetableVisibility: timetableVisibility,
     friendRequestsOpen: friendRequestsOpen,
@@ -164,6 +210,7 @@ class SignedIn extends AuthState {
     termsAccepted: termsAccepted ?? this.termsAccepted,
     teacherApplication: teacherApplication ?? this.teacherApplication,
     welcome: welcome ?? this.welcome,
+    examSession: examSession,
   );
 
   /// After `PUT|DELETE /me/periods`.
@@ -180,6 +227,21 @@ class SignedIn extends AuthState {
 
   /// The teacher application section shows for students (apply / pending / turned down), never for teachers.
   bool get showsTeacherApplication => role == GlobalRole.student;
+}
+
+/// `exam_session` of `GET /me` and a sign-in answer: what an exam-only session is for and when it ends.
+class ExamSession {
+  const ExamSession({required this.activityId, required this.courseId, required this.endsAt});
+
+  factory ExamSession.fromJson(Map<String, dynamic> j) => ExamSession(
+    activityId: j['activity_id'] as String,
+    courseId: j['course_id'] as String,
+    endsAt: DateTime.fromMillisecondsSinceEpoch((j['ends_at'] as num).toInt()),
+  );
+
+  final String activityId;
+  final String courseId;
+  final DateTime endsAt;
 }
 
 /// `timetable_visibility` of `GET /me`: only me (default for new accounts), me and my friends, or anyone with the link.

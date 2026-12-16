@@ -157,6 +157,18 @@ export const EN = {
   學校名稱: 'School name',
   還沒有學校: 'No schools yet',
   改名: 'Rename',
+  學期制: 'Term calendar',
+  '台灣（115-1）': 'Taiwan (115-1)',
+  '香港（2026-27 S1）': 'Hong Kong (2026-27 S1)',
+  '中國大陸（2026-2027-1）': 'Mainland China (2026-2027-1)',
+  '日本（2026-1）': 'Japan (2026-1)',
+  '韓國（2026-1）': 'South Korea (2026-1)',
+  '美國（Fall 2026）': 'United States (Fall 2026)',
+  '澳洲（2026 S1）': 'Australia (2026 S1)',
+  '英國（Autumn 2026）': 'United Kingdom (Autumn 2026)',
+  '{name} 的學期制': 'Term calendar of {name}',
+  '沿用平台預設（台灣）': 'Platform default (Taiwan)',
+  '已儲存，之後新開的課程使用這個學期制': 'Saved. New courses use this term calendar',
   '刪除「{name}」？此學校自訂的節次表也會一併刪除，無法復原。':
     'Delete “{name}”? Its custom period table is deleted too. This cannot be undone.',
 
@@ -466,8 +478,6 @@ export const EN = {
   '申請學校': 'School applied for',
   '未選學校（不在清單中）': 'No school (not in the list)',
   '申請人姓名或 Email': 'Applicant name or email',
-  '單位／職稱': 'Department / title',
-  '備註': 'Note',
   '申請時間': 'Applied',
   '沒有符合的申請': 'No matching applications',
   '申請人撤回': 'Withdrawn by the applicant',
@@ -484,7 +494,7 @@ export const EN = {
   '核准': 'Approve',
   '已核准，對方已成為教師': 'Approved; the account is now a teacher',
   '已核准（對方原本就是教師）': 'Approved (the account was already a teacher)',
-  '例如：請附上任教單位的證明或完整職稱': 'e.g. Please give your full title and department',
+  '例如：無法確認任教身分': 'e.g. We could not confirm that you teach there',
   '退回理由（申請人會在 App 看到）': 'Reason (the applicant sees it in the App)',
   '退回': 'Reject',
   '請填寫退回理由': 'Enter a reason',
@@ -511,8 +521,8 @@ export const EN = {
   '學校教職員信箱網域（自動）': 'School staff mail domain (automatic)',
   '超過 48 小時': 'Over 48 hours',
   '學校信箱': 'School address',
-  '「學校信箱」表示申請人的 Email 是所選學校的網域，可作為快速核准的參考；學生也可能使用同一個網域，核准前請看單位／職稱。':
-    '“School address” means the applicant’s e-mail is on the chosen school’s domain, which helps you approve quickly. Students may use the same domain, so check the department and title first.',
+  '「學校信箱」表示申請人的 Email 是所選學校的網域，可作為快速核准的參考；學生也可能使用同一個網域，核准前請確認對方的任教身分。':
+    '“School address” means the applicant’s e-mail is on the chosen school’s domain, which helps you approve quickly. Students may use the same domain, so confirm that they teach there first.',
   '學校清單由 CycleUni 的學校主檔自動同步；節次表、名單串接與下面的教師規則是 UniCou 自己的設定，同步不會覆蓋。主檔沒有的學校仍可手動新增。':
     'Schools are synced from the CycleUni school registry. Class periods, roster integration and the teacher rules are UniCou’s own settings and a sync never overwrites them. You can still add a school the registry does not have.',
   '立即從 CycleUni 同步': 'Sync from CycleUni now',

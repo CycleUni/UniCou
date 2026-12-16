@@ -60,7 +60,7 @@ async function seedCheckins(lc: Awaited<ReturnType<typeof liveCourse>>, atid: st
 describe('flush', () => {
   it('flushes 500 records across multiple turns (≤ 4 chunks of ≤ 200 per D1 batch) and verifies', async () => {
     const lc = await liveCourse(0);
-    const students = await bulkStudents(lc.cid, POLICY.ROSTER_MAX);
+    const students = await bulkStudents(lc.cid, 500);
     const s = await openSheet(lc);
     // 500 rows → 3 chunks in one turn; force multiple turns by seeding twice the per-turn budget is impossible
     // with 500 students, so also check a second sheet's cursor resume below.

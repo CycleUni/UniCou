@@ -5,6 +5,7 @@ import { bearer } from '../helpers/fixtures';
 import { advance, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 import { readSebFile } from '../../src/services/seb/file';
 import { configKeyOf, requestHash } from '../../src/services/seb/keys';
+import { POLICY } from '../../src/lib/policy';
 
 const ITEMS = [{ type: 'single', prompt: 'Capital?', points: 1, options: [{ label: 'Taipei', is_correct: true }, { label: 'Tainan' }] }];
 
@@ -75,12 +76,12 @@ describe('signing in inside SEB with the launch link', () => {
     expect(await res.json()).not.toHaveProperty('access_token');
   });
 
-  it('the session counts as an old sign-in: actions that ask for a recent one still ask', async () => {
+  it('the session is for the exam only: signing out everywhere is not one of its calls', async () => {
     const x = await setup();
     const { code } = await launch(x);
     const j = await (await exchange(code as string)).json<{ access_token: string }>();
     const res = await call('POST', '/auth/logout-all', { headers: { Authorization: `Bearer ${j.access_token}` } });
-    expect(await errCode(res)).toBe('auth.errRecentSignInRequired');
+    expect(await errCode(res)).toBe('auth.errExamSessionScope');
   });
 
   it('refuses a forged or changed code', async () => {
@@ -93,7 +94,7 @@ describe('signing in inside SEB with the launch link', () => {
   it('refuses a code used too late', async () => {
     const x = await setup();
     const { code } = await launch(x);
-    advance(16 * 60_000);
+    advance(POLICY.SEB_LOGIN_TTL + 1_000);
     expect((await exchange(code as string)).status).toBe(401);
   });
 
@@ -125,6 +126,22 @@ describe('signing in inside SEB with the launch link', () => {
       ).status,
     ).toBe(200);
     expect((await call('GET', `/activities/${x.aid}`, { headers: await withKey(x, x.student, key) })).status).toBe(403);
+  });
+
+  it('a save that does not change the file (mode, proctor password, saving again) keeps running students’ keys', async () => {
+    const x = await setup();
+    const { key } = await launch(x);
+    const put = (body: Record<string, unknown>) => call('PUT', `/activities/${x.aid}/seb/settings`, { body, headers: x.lc.staffHeaders });
+    const stamp = async () =>
+      (await env.UNICOU_DB.prepare('SELECT updated_at AS t FROM seb_settings WHERE activity_id = ?').bind(x.aid).first<{ t: number }>())?.t;
+    const before = await stamp();
+    // Saving the same settings again (the retry after a seb.liveSync 503) only syncs: nothing is rewritten.
+    expect((await put({ mode: 'required' })).status).toBe(200);
+    expect(await stamp()).toBe(before);
+    expect((await put({ mode: 'required', proctor_password: 'room-42' })).status).toBe(200);
+    expect((await put({ mode: 'record', proctor_password: 'room-42' })).status).toBe(200);
+    expect((await put({ mode: 'required' })).status).toBe(200);
+    expect((await call('GET', `/activities/${x.aid}`, { headers: await withKey(x, x.student, key) })).status).toBe(200);
   });
 
   it('the key the page reports through SEB’s JavaScript works too', async () => {

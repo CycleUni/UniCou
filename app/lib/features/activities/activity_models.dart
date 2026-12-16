@@ -1,6 +1,7 @@
 import '../peer/peer_models.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/item_types.dart';
+import '../question_types/ordering.dart';
 
 int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
@@ -62,6 +63,8 @@ class ActivityItem {
     this.numeric,
     this.expected,
     this.pendingValues = false,
+    this.cards = const [],
+    this.ordering,
   });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
@@ -81,6 +84,8 @@ class ActivityItem {
     numeric: j['numeric'] as Map<String, dynamic>?,
     expected: _doubleOrNull(j['expected']),
     pendingValues: j['pending_values'] == true,
+    cards: OrderingStep.listFromJson(j['cards']),
+    ordering: OrderingSpec.fromJson(j['ordering']),
   );
 
   final String? id;
@@ -126,6 +131,11 @@ class ActivityItem {
   final bool pendingValues;
   bool get isNumeric => type == 'numeric';
 
+  /// P1-31: the shuffled cards everyone sees, and the correct order (null for students before reveal).
+  final List<OrderingStep> cards;
+  final OrderingSpec? ordering;
+  bool get isOrdering => type == 'ordering';
+
   /// A type added after this App was built.
   bool get isUnsupported => !knownItemTypes.contains(type);
 
@@ -159,6 +169,7 @@ class ActivityItem {
     'draw_group': ?drawGroup,
     if (isHotspot) 'hotspot': ?hotspot?.toJson(),
     if (isNumeric) 'numeric': ?numeric,
+    if (isOrdering) 'ordering': ?ordering?.toJson(),
   };
 }
 
@@ -494,6 +505,7 @@ class ItemStats {
     this.answeredUserIds,
     this.answeredGroupIds,
     this.points = const [],
+    this.ordering,
   });
 
   factory ItemStats.fromJson(Map<String, dynamic> j) => ItemStats(
@@ -509,6 +521,7 @@ class ItemStats {
       for (final p in (j['points'] is List ? j['points'] as List<dynamic> : const <dynamic>[]))
         if (p is List && p.length == 2) (x: (p[0] as num).toDouble(), y: (p[1] as num).toDouble()),
     ],
+    ordering: OrderingDiagnosis.fromJson(j['ordering']),
   );
 
   final String itemId;
@@ -528,6 +541,9 @@ class ItemStats {
 
   /// P1-5: where people tapped on a hotspot item (no names).
   final List<TapPoint> points;
+
+  /// P1-31: the class's diagnosis, once answering has stopped.
+  final OrderingDiagnosis? ordering;
 }
 
 class ActivityStats {
@@ -565,6 +581,8 @@ class Answer {
     this.point,
     this.number,
     this.vars = const {},
+    this.order,
+    this.unsure,
   });
 
   factory Answer.fromJson(Object? v) {
@@ -578,6 +596,8 @@ class Answer {
       other: j['other'] as String?,
       number: _doubleOrNull(j['number']),
       vars: j['vars'] is Map ? Map<String, num>.from(j['vars'] as Map) : const {},
+      order: j['order'] is List ? (j['order'] as List<dynamic>).cast<String>() : null,
+      unsure: j['unsure'] as String?,
       point: switch (j['point']) {
         {'x': final num x, 'y': final num y} => (x: x.toDouble(), y: y.toDouble()),
         _ => null,
@@ -606,7 +626,12 @@ class Answer {
   final double? number;
   final Map<String, num> vars;
 
+  /// P1-31: the step ids in the student's order, and the one they are least sure about.
+  final List<String>? order;
+  final String? unsure;
+
   Map<String, Object> toJson() {
+    if (order != null) return {'order': order!, 'unsure': ?unsure};
     if (number != null) return {'number': number!};
     if (point != null) {
       return {
@@ -920,6 +945,7 @@ class ExamSettings {
     this.shuffleOptions = false,
     this.multiScoring = 'all_or_nothing',
     this.monitor = false,
+    this.monitorFullscreen = false,
     this.drawGroups = const [],
   });
 
@@ -928,6 +954,7 @@ class ExamSettings {
     shuffleOptions: j['shuffle_options'] == true,
     multiScoring: j['multi_scoring'] == 'per_option' ? 'per_option' : 'all_or_nothing',
     monitor: j['monitor'] == true,
+    monitorFullscreen: j['monitor_fullscreen'] == true,
     drawGroups: [for (final g in _list(j['draw_groups'])) DrawGroup.fromJson(g)],
   );
 
@@ -940,17 +967,28 @@ class ExamSettings {
   /// T-EXAM-11 防作弊設定 (SDD §22.30): proctoring (作答監控) on. Off by default; fixed once the exam is played.
   final bool monitor;
 
+  /// SDD §22.28: with [monitor] on, the Web asks for full screen when the paper starts and records leaving it. Off by
+  /// default; fixed like [monitor].
+  final bool monitorFullscreen;
+
   /// T-EXAM-13 每人抽題 (SDD §22.32.2): staff only; [] = everyone gets every item. Fixed once played.
   final List<DrawGroup> drawGroups;
 
-  ExamSettings copyWith({bool? shuffleItems, bool? shuffleOptions, String? multiScoring, bool? monitor, List<DrawGroup>? drawGroups}) =>
-      ExamSettings(
-        shuffleItems: shuffleItems ?? this.shuffleItems,
-        shuffleOptions: shuffleOptions ?? this.shuffleOptions,
-        multiScoring: multiScoring ?? this.multiScoring,
-        monitor: monitor ?? this.monitor,
-        drawGroups: drawGroups ?? this.drawGroups,
-      );
+  ExamSettings copyWith({
+    bool? shuffleItems,
+    bool? shuffleOptions,
+    String? multiScoring,
+    bool? monitor,
+    bool? monitorFullscreen,
+    List<DrawGroup>? drawGroups,
+  }) => ExamSettings(
+    shuffleItems: shuffleItems ?? this.shuffleItems,
+    shuffleOptions: shuffleOptions ?? this.shuffleOptions,
+    multiScoring: multiScoring ?? this.multiScoring,
+    monitor: monitor ?? this.monitor,
+    monitorFullscreen: monitorFullscreen ?? this.monitorFullscreen,
+    drawGroups: drawGroups ?? this.drawGroups,
+  );
 
   /// The whole object: the API replaces the stored settings, so a missing key would turn it off (or drop the groups).
   Map<String, Object> toJson() => {
@@ -958,6 +996,7 @@ class ExamSettings {
     'shuffle_options': shuffleOptions,
     'multi_scoring': multiScoring,
     'monitor': monitor,
+    'monitor_fullscreen': monitor && monitorFullscreen,
     'draw_groups': [for (final g in drawGroups) g.toJson()],
   };
 }

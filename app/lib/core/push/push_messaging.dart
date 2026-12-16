@@ -27,6 +27,9 @@ abstract class PushMessaging {
   /// Asks the OS for permission to show notifications (iOS, Android 13+). true when granted.
   Future<bool> requestPermission();
 
+  /// Whether notifications may be shown now, without asking (the user may have changed it in the system settings).
+  Future<bool> permissionGranted();
+
   /// The FCM registration token, or null when there is none (yet).
   Future<String?> getToken();
 
@@ -57,6 +60,8 @@ class NoPushMessaging implements PushMessaging {
   Future<bool> init() async => false;
   @override
   Future<bool> requestPermission() async => false;
+  @override
+  Future<bool> permissionGranted() async => false;
   @override
   Future<String?> getToken() async => null;
   @override

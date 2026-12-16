@@ -16,11 +16,13 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
-  // Custom Domain (optional): empty = the site is only on unicou.<account>.workers.dev. Once a domain is in this
-  // Cloudflare account, add it here; Cloudflare creates the DNS record and certificate on the next deploy:
-  //   "routes": [{ "pattern": "unicou.tw", "custom_domain": true }],
-  "routes": [],
+  // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Custom Domain: Cloudflare creates the DNS record and certificate on the next deploy. The help centre
+  // (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and unicou.app/about/*; a
+  // route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
+  "routes": [{ "pattern": "unicou.app", "custom_domain": true }],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks.
   "dev": { "port": 8787, "host": "localhost:8787" },
@@ -36,9 +38,8 @@
   "vars": {
     "ENVIRONMENT": "production",
     // The site's public origin. Only native app builds use it (their API base, since a phone app has no page
-    // origin); the Worker itself takes its origin from each request. Fill in once known:
-    // https://unicou.<account>.workers.dev now, the Custom Domain later. Empty: native builds refuse to start.
-    "SITE_ORIGIN": "",
+    // origin); the Worker itself takes its origin from each request. Empty: native builds refuse to start.
+    "SITE_ORIGIN": "https://unicou.app",
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "0",
@@ -78,6 +79,9 @@
     // SDD §22.51.3: "1" = slides with live questions (teachers present a PDF's pages and ask on a page). Off by default;
     // switching it off again leaves answering untouched.
     "SLIDES_ENABLED": "0",
+    // SDD §22.59.4: "1" = ordering questions (formative, never scored). Anything else: none can be written or opened;
+    // activities already open keep taking answers.
+    "ORDERING_ENABLED": "1",
     // SDD §22.57.2: "1" = after a choice question the teacher gets one suggestion (discuss / verify / move on) and the
     // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
     "DECISION_CARD_ENABLED": "0",
@@ -93,18 +97,18 @@
     "CF_ACCOUNT_ID": "",
     // SDD §22.44: shown on the public page /welcome/ (written in at build time, scripts/build-welcome.mjs), in the App's
     // teacher FAQ (GET /config) and in the school review pack. Empty = these places say it is not filled in yet.
-    "SUPPORT_EMAIL": "",
+    "SUPPORT_EMAIL": "support@unicou.app",
     // Price / trial wording on /welcome/. Empty = "尚未公告".
     "PRICING_NOTE": "",
     // Public URLs of the Privacy Policy and the Terms of Service (published separately; store review needs them).
     // Served by GET /config: the App links them on the sign-in, consent and account pages. Empty = no link. Bump
     // TERMS_VERSION in src/lib/policy.ts when either document changes materially (everyone accepts again).
-    "PRIVACY_URL": "",
-    "TERMS_URL": "",
-    // The help centre (UniCou-About) as the App links it, e.g. "https://cycleuni.com/about" (no trailing slash): its
+    "PRIVACY_URL": "https://unicou.app/about/privacy",
+    "TERMS_URL": "https://unicou.app/about/terms",
+    // The help centre (UniCou-About) as the App links it, no trailing slash: its
     // About page, and the documents when the two URLs above are empty. Only the Flutter build reads it.
     // A real deploy needs SITE_ORIGIN, TURNSTILE_SITE_KEY and these three (npm run deploy:check).
-    "ABOUT_BASE": "",
+    "ABOUT_BASE": "https://unicou.app/about",
   },
   "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou", "migrations_dir": "src/db/migrations" }],
   "kv_namespaces": [{ "binding": "UNICOU_KV" }],
@@ -131,7 +135,10 @@
     ],
     "consumers": [
       { "queue": "unicou-export", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-export-dlq" },
-      { "queue": "unicou-push", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq" },
+      // One message per run: a deliver message may use the run's whole budget of outbound requests (runbook-push §7).
+      { "queue": "unicou-push", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq" },
+      // Logs and reports push messages whose consumer kept throwing.
+      { "queue": "unicou-push-dlq", "max_batch_size": 100, "max_retries": 1 },
       // Events from UniAuth (the uniauth Worker produces into this queue).
       { "queue": "uniauth-events-unicou", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uniauth-events-unicou-dlq" },
     ],
@@ -147,6 +154,11 @@
     { "name": "UNICOU_LIMIT_30_PER_MIN", "namespace_id": "2005", "simple": { "limit": 30, "period": 60 } },
     { "name": "UNICOU_LIMIT_60_PER_MIN", "namespace_id": "2006", "simple": { "limit": 60, "period": 60 } },
     { "name": "UNICOU_LIMIT_120_PER_MIN", "namespace_id": "2007", "simple": { "limit": 120, "period": 60 } },
+    // Public play joins per IP (POLICY.PUBLIC_JOIN_LIMIT): a lecture hall shares one NAT.
+    { "name": "UNICOU_LIMIT_300_PER_MIN", "namespace_id": "2011", "simple": { "limit": 300, "period": 60 } },
+    // Signed-out sign-in and refresh ceilings per IP (POLICY.LOGIN_IP_LIMIT / AUTH_IP_LIMIT): counted here, before
+    // any Durable Object, so a flood of sign-ins writes no DO rows.
+    { "name": "UNICOU_LIMIT_6000_PER_MIN", "namespace_id": "2010", "simple": { "limit": 6000, "period": 60 } },
   ],
   "version_metadata": { "binding": "UNICOU_VERSION_METADATA" },
   "analytics_engine_datasets": [

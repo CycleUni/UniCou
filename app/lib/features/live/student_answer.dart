@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/lock_screen/lock_screen_questions.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -23,6 +24,7 @@ import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/submitted_receipt.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -31,6 +33,7 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
+import '../courses/courses_repository.dart' show courseProvider;
 import '../exam/exam_answer_view.dart';
 import '../exam/exam_draft_store.dart';
 import '../exam/exam_list.dart';
@@ -43,6 +46,7 @@ import '../question_types/hotspot.dart';
 import '../question_types/hotspot_view.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
+import '../question_types/ordering_answer.dart';
 import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
@@ -68,6 +72,19 @@ class StudentLivePage extends ConsumerStatefulWidget {
 
 class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   String? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pilot: an open question the student has not answered also shows on the lock screen, so leaving the app (or
+    // locking the phone) does not lose it; it goes when they answer or it closes.
+    if (lockScreenQuestionEnabled) {
+      ref.listenManual<LiveState>(liveProvider(widget.courseId), (_, next) {
+        final title = ref.read(courseProvider(widget.courseId)).value?.title ?? '';
+        unawaited(ref.read(lockScreenQuestionsProvider).sync(widget.courseId, next, courseTitle: title));
+      }, fireImmediately: true);
+    }
+  }
 
   /// Peer reviews seen live (M5-F05), so the view stays a peer view after the DO lets go.
   final Set<String> _peer = {};
@@ -139,6 +156,10 @@ class _ItemInput {
   /// P1-5: where the picture was tapped.
   TapPoint? point;
 
+  /// P1-31: the cards as sorted (null until one is moved) and the step least sure about.
+  List<String>? order;
+  String? unsure;
+
   /// T-QST-13: "Other" is chosen on a single-choice item; [otherText] holds the student's own answer.
   bool other = false;
   final TextEditingController otherText = TextEditingController();
@@ -149,6 +170,8 @@ class _ItemInput {
     note.clear();
     fileId = null;
     point = null;
+    order = null;
+    unsure = null;
     other = false;
     otherText.clear();
   }
@@ -161,6 +184,8 @@ class _ItemInput {
     note.text = a.note ?? '';
     fileId = a.fileId;
     point = a.point;
+    order = a.order;
+    unsure = a.unsure;
     if (a.number case final n?) text.text = formatNumber(n);
     other = a.isOther;
     otherText.text = a.other ?? '';
@@ -169,6 +194,7 @@ class _ItemInput {
   Answer answerFor(ActivityItem item) {
     if (item.isHotspot) return Answer(point: point);
     if (item.isNumeric) return Answer(number: parseNumber(text.text));
+    if (item.isOrdering) return Answer(order: order, unsure: unsure);
     if (item.isImage) {
       final n = note.text.trim();
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
@@ -182,6 +208,7 @@ class _ItemInput {
   bool touched(ActivityItem item) {
     if (item.isHotspot) return point != null;
     if (item.isNumeric) return text.text.trim().isNotEmpty;
+    if (item.isOrdering) return order != null;
     return item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty || other);
   }
 
@@ -190,6 +217,7 @@ class _ItemInput {
     if (item.isUnsupported) return false;
     if (item.isHotspot) return point != null;
     if (item.isNumeric) return parseNumber(text.text) != null;
+    if (item.isOrdering) return order != null;
     if (item.isImage) return fileId != null && note.text.trim().runes.length <= max;
     if (item.type == 'text') return text.text.trim().isNotEmpty && text.text.trim().runes.length <= max;
     if (item.type == 'single' && item.allowOther && other) {
@@ -604,6 +632,21 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             error: fieldError,
             onChanged: () => _changed(() {}),
           )
+        else if (item.isOrdering)
+          OrderingAnswer(
+            key: ValueKey(_k(index, 'answer-order')),
+            cards: item.cards,
+            order: canEdit ? input.order : mine?.answer.order,
+            unsure: canEdit ? input.unsure : mine?.answer.unsure,
+            correct: revealed ? item.ordering : null,
+            error: fieldError,
+            onChanged: canEdit && !_busy
+                ? (order, unsure) => _changed(() {
+                    input.order = order;
+                    input.unsure = unsure;
+                  })
+                : null,
+          )
         else if (item.isHotspot && item.mediaFileId != null) ...[
           if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
           HotspotImage(
@@ -715,18 +758,20 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             )
           else if (mine?.answer.note != null)
             Text(mine!.answer.note!, key: ValueKey(_k(index, 'my-note'))),
-        ] else
+        ] else if (canEdit)
           UTextField(
             key: ValueKey(_k(index, 'answer-text')),
             controller: input.text,
-            enabled: canEdit && !_busy,
+            enabled: !_busy,
             minLines: 3,
             maxLines: 8,
             maxLength: item.maxChars ?? 1000,
             hint: l10n.liveTextHint,
             boxed: true,
             onChanged: (_) => _changed(() {}),
-          ),
+          )
+        else
+          ReadOnlyAnswer(input.text.text, key: ValueKey(_k(index, 'my-text'))),
         if (fieldError != null)
           Text(
             fieldError,
@@ -826,7 +871,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
     final byMate = group && latest != null && !latest.submittedByMe;
 
-    return Center(
+    // Top-aligned: a one-question page starts where the eye does instead of floating mid-screen.
+    return Align(
+      alignment: Alignment.topCenter,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
@@ -870,6 +917,19 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(l10n.err_live_errNoGroup, key: const ValueKey('no-group'), textAlign: TextAlign.center),
                 ),
+              if (answered && !_editing && !revote)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SubmittedReceipt(
+                    title: byMate
+                        ? l10n.liveAnsweredByGroup
+                        : latest != null && latest.submittedAt > 0
+                        ? l10n.liveAnsweredAt(clockTime(latest.submittedAt))
+                        : l10n.liveAnswered,
+                    titleKey: const ValueKey('answered'),
+                    note: l10n.liveAnsweredNote,
+                  ),
+                ),
               const SizedBox(height: 16),
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const RuleDivider(height: 32),
@@ -905,20 +965,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   key: const ValueKey('revote-hint'),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium,
-                ),
-              if (answered && !_editing && !revote)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    byMate
-                        ? l10n.liveAnsweredByGroup
-                        : latest != null && latest.submittedAt > 0
-                        ? l10n.liveAnsweredAt(clockTime(latest.submittedAt))
-                        : l10n.liveAnswered,
-                    key: const ValueKey('answered'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
-                  ),
                 ),
               if (!open)
                 Text(

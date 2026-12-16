@@ -3,8 +3,8 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { signJwt } from '../../src/lib/jwt';
 import { resolveProviderAccount } from '../../src/services/accounts/auth';
-import { pushContent, type DeliverMessage } from '../../src/services/notify/push';
-import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { pushContent } from '../../src/services/notify/push';
+import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
 
 interface State {
@@ -12,15 +12,13 @@ interface State {
   application: {
     id: string;
     school: { id: string; name: string } | null;
-    unit_title: string;
-    note: string | null;
     status: string;
     reject_reason: string | null;
     closed_via: string | null;
   } | null;
 }
 
-const body = (school_id: string | null, extra: Record<string, unknown> = {}) => ({ school_id, unit_title: '資工系 講師', ...extra });
+const body = (school_id: string | null, extra: Record<string, unknown> = {}) => ({ school_id, ...extra });
 
 async function apply(h: Record<string, string>, school_id: string | null = null, extra: Record<string, unknown> = {}) {
   return call('POST', '/me/teacher-application', { headers: h, body: body(school_id, extra) });
@@ -35,9 +33,9 @@ async function role(id: string): Promise<string | undefined> {
 }
 
 async function appRow(id: string) {
-  return env.UNICOU_DB.prepare(`SELECT status, closed_via, note, user_id FROM teacher_applications WHERE id = ?`)
+  return env.UNICOU_DB.prepare(`SELECT status, closed_via, user_id FROM teacher_applications WHERE id = ?`)
     .bind(id)
-    .first<{ status: string; closed_via: string | null; note: string | null; user_id: string }>();
+    .first<{ status: string; closed_via: string | null; user_id: string }>();
 }
 
 async function auditCount(action: string, targetId: string): Promise<number> {
@@ -54,7 +52,7 @@ async function auditCount(action: string, targetId: string): Promise<number> {
 async function applicant(schoolId: string | null = null) {
   const u = await createUser();
   const h = await bearer(u);
-  const res = await apply(h, schoolId, { note: '想開設程式設計' });
+  const res = await apply(h, schoolId);
   expect(res.status, await res.clone().text()).toBe(201);
   const s = await res.json<State>();
   return { u, h, appId: s.application?.id ?? '' };
@@ -68,8 +66,11 @@ describe('applicant', () => {
     expect(me.role).toBe('student');
     expect(me.teacher_application).toMatchObject({
       status: 'pending',
-      application: { id: appId, school: { id: school, name: '申請大學' }, unit_title: '資工系 講師', note: '想開設程式設計' },
+      application: { id: appId, school: { id: school, name: '申請大學' } },
     });
+    // Nothing the applicant types in is collected (migration 0142).
+    expect(me.teacher_application.application).not.toHaveProperty('unit_title');
+    expect(me.teacher_application.application).not.toHaveProperty('note');
     // A full student meanwhile: no course creation.
     expect((await call('POST', '/courses', { body: { title: 'x' }, headers: h })).status).toBe(403);
     const again = await apply(h, school);
@@ -87,19 +88,29 @@ describe('applicant', () => {
     );
   });
 
-  it('validates the body: school_id present (null allowed), unit / title 1–100, note ≤ 500, known school', async () => {
+  it('validates the body: school_id present (null allowed), known school', async () => {
     const h = await bearer(await createUser());
-    expect((await call('POST', '/me/teacher-application', { headers: h, body: { unit_title: 'x' } })).status).toBe(400);
-    expect((await apply(h, null, { unit_title: ' ' })).status).toBe(400);
-    expect((await apply(h, null, { unit_title: 'x'.repeat(101) })).status).toBe(400);
-    expect((await apply(h, null, { note: 'x'.repeat(501) })).status).toBe(400);
+    expect((await call('POST', '/me/teacher-application', { headers: h, body: {} })).status).toBe(400);
     const unknown = await apply(h, crypto.randomUUID());
     expect(unknown.status).toBe(400);
     expect(await unknown.json()).toMatchObject({ error: { fields: { school_id: 'schools.validation.unknown' } } });
-    // An empty note is stored as none.
-    const ok = await apply(h, null, { note: '' });
+    const ok = await apply(h, null);
     expect(ok.status).toBe(201);
-    expect((await ok.json<State>()).application).toMatchObject({ school: null, note: null });
+    expect((await ok.json<State>()).application).toMatchObject({ school: null, status: 'pending' });
+  });
+
+  it("an older app's unit / title and note are accepted and dropped, never stored or returned", async () => {
+    const h = await bearer(await createUser());
+    const res = await apply(h, null, { unit_title: '資工系 講師', note: 'x'.repeat(600) });
+    expect(res.status, await res.clone().text()).toBe(201);
+    const s = await res.json<State>();
+    expect(s.status).toBe('pending');
+    expect(s.application).not.toHaveProperty('unit_title');
+    expect(s.application).not.toHaveProperty('note');
+    const cols = await env.UNICOU_DB.prepare(`SELECT name FROM pragma_table_info('teacher_applications')`).all<{ name: string }>();
+    const names = cols.results.map((c) => c.name);
+    expect(names).not.toContain('unit_title');
+    expect(names).not.toContain('note');
   });
 
   it('teachers get 409, global ta / admin 403', async () => {
@@ -154,7 +165,7 @@ describe('review', () => {
     expect((await call('POST', '/courses', { body: { title: 'New course' }, headers: h })).status).toBe(201);
     expect((await state(h)).status).toBe('approved');
     expect(await auditCount('teacher_application.approve', appId)).toBe(1);
-    const sent = q.sent as DeliverMessage[];
+    const sent = pushItems(q.sent);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ kind: 'deliver', event: 'teacher_application', user_id: u.id, ref_id: appId, status: 'approved' });
     expect(sent[0]?.course_id).toBeUndefined();
@@ -179,8 +190,8 @@ describe('review', () => {
     expect(await role(u.id)).toBe('student');
     expect(await state(h)).toMatchObject({ status: 'rejected', application: { reject_reason: '請填寫完整單位名稱' } });
     expect(await auditCount('teacher_application.reject', appId)).toBe(1);
-    expect((q.sent as DeliverMessage[])[0]).toMatchObject({ event: 'teacher_application', status: 'rejected' });
-    expect((await apply(h, null, { unit_title: '資訊工程學系 兼任講師' })).status).toBe(201);
+    expect(pushItems(q.sent)[0]).toMatchObject({ event: 'teacher_application', status: 'rejected' });
+    expect((await apply(h, null)).status).toBe(201);
     expect((await state(h)).status).toBe('pending');
   });
 
@@ -258,8 +269,13 @@ describe('review', () => {
 
     const queue = await (
       await call('GET', '/admin/teacher-applications?no_school=true&limit=100', { headers: platform })
-    ).json<{ results: { id: string; school: unknown; user: { email: string } }[] }>();
+    ).json<{ results: { id: string; school: unknown; user: { email: string; display_name: string } }[] }>();
     expect(queue.results.map((r) => r.id)).toContain(noSchool.appId);
+    // The reviewer sees the account's own name and email, and nothing the applicant typed in.
+    const row = queue.results.find((r) => r.id === noSchool.appId);
+    expect(row?.user).toMatchObject({ email: noSchool.u.email, display_name: `User ${noSchool.u.id.slice(-4)}` });
+    expect(row).not.toHaveProperty('unit_title');
+    expect(row).not.toHaveProperty('note');
     expect(queue.results.every((r) => r.school === null)).toBe(true);
     const away1 = await (
       await call('GET', `/admin/teacher-applications?school_id=${away}`, { headers: platform })
@@ -366,10 +382,10 @@ describe('trusted sources and account changes close the pending application', ()
     expect(await role(p2.u.id)).toBe('student');
   });
 
-  it('deleting the account (delete); the note goes', async () => {
+  it('deleting the account (delete)', async () => {
     const { u, h, appId } = await applicant();
     expect((await call('DELETE', '/me', { headers: h })).status).toBe(204);
-    expect(await appRow(appId)).toMatchObject({ status: 'withdrawn', closed_via: 'delete', note: null, user_id: u.id });
+    expect(await appRow(appId)).toMatchObject({ status: 'withdrawn', closed_via: 'delete', user_id: u.id });
   });
 });
 
@@ -416,8 +432,6 @@ describe('push content', () => {
   it('account-level: no course, string values only, opens /me, never the reason', () => {
     for (const status of ['approved', 'rejected'] as const) {
       const c = pushContent({
-        v: 1,
-        kind: 'deliver',
         dedupe_key: `push:teacher_application:a1:${status}:u1`,
         event: 'teacher_application',
         user_id: 'u1',

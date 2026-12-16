@@ -29,7 +29,7 @@ Future<FakeApi> _api(Map<String, Object?> settings, {List<Map<String, Object?>> 
 void main() {
   const route = '/courses/c1/activities/a1/seb';
 
-  testWidgets('SEB required: level, method, browser checks, SEB sections, actions, exemptions and events all show', (tester) async {
+  testWidgets('SEB required: level, method, the monitor, SEB sections, actions, exemptions and events all show', (tester) async {
     final api = await _api(
       _settings(tat: true, quitPassword: true),
       events: [
@@ -40,7 +40,7 @@ void main() {
     for (final k in [
       'sec-level',
       'sec-method',
-      'browser-tab',
+      'seb-monitor-fullscreen',
       'seb-verify',
       'seb-config-key',
       'seb-bek',
@@ -61,10 +61,101 @@ void main() {
       'seb-exempt-u1',
       'seb-exempt-add',
       'seb-event-e1',
+      'sec-ip-allow',
+      'seb-strict-nonce',
     ]) {
       expect(find.byKey(ValueKey(k)), findsOneWidget, reason: k);
     }
     expect(find.byKey(const ValueKey('seb-events-empty')), findsNothing);
+  });
+
+  testWidgets('the classroom network and the one-time nonce are saved; how each student got in is listed', (tester) async {
+    Map<String, dynamic>? sent;
+    final settings = {
+      ..._settings(),
+      'verify': 'config_key',
+      'ip_allow': ['10.0.0.0/8'],
+    };
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /activities/a1/seb/settings': (o) async => json(settings),
+      'PUT /activities/a1/seb/settings': (o) async {
+        sent = Map<String, dynamic>.from(o.data as Map);
+        return json(settings);
+      },
+      'GET /activities/a1/seb/events': (o) async => json({
+        'results': [
+          {'id': 'e1', 'user_id': 'u1', 'display_name': '小明', 'reason': 'pass.config_key', 'enforced': false, 'at': 1767225600000},
+          {'id': 'e2', 'user_id': 'u2', 'display_name': '小華', 'reason': 'seb.network', 'enforced': true, 'at': 1767225600000},
+        ],
+        'next_cursor': null,
+      }),
+    });
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.textContaining('用 Config Key 進入'), findsOneWidget);
+    expect(find.textContaining('不在教室網路'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('sec-ip-allow')), '10.0.0.0/8\n192.168.1.0/24');
+    await tester.tap(find.byKey(const ValueKey('seb-strict-nonce')));
+    await tester.tap(find.byKey(const ValueKey('seb-save')));
+    await tester.pumpAndSettle();
+    expect(sent?['ip_allow'], ['10.0.0.0/8', '192.168.1.0/24']);
+    expect(sent?['strict_nonce'], isTrue);
+  });
+
+  testWidgets('one optional section holds the network, the nonce and the exam-room options', (tester) async {
+    final api = await _api({..._settings(), 'verify': 'config_key'});
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.text('考場與設定檔'), findsNothing);
+    final section = find.ancestor(of: find.byKey(const ValueKey('sec-ip-allow')), matching: find.byKey(const ValueKey('sec-extra')));
+    for (final k in ['sec-ip-allow', 'seb-strict-nonce', 'seb-open-book', 'seb-narrow-filter', 'seb-proctor-password']) {
+      expect(
+        find.descendant(of: section, matching: find.byKey(ValueKey(k))),
+        findsOneWidget,
+        reason: k,
+      );
+    }
+  });
+
+  testWidgets('while Take a Test also counts, the nonce cannot be switched on and says why', (tester) async {
+    Map<String, dynamic>? sent;
+    final settings = {..._settings(tat: true), 'verify': 'config_key', 'strict_nonce': true};
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /activities/a1/seb/settings': (o) async => json(settings),
+      'PUT /activities/a1/seb/settings': (o) async {
+        sent = Map<String, dynamic>.from(o.data as Map);
+        return json(settings);
+      },
+      'GET /activities/a1/seb/events': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+    });
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.byKey(const ValueKey('seb-strict-nonce-tat')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('seb-save')));
+    await tester.pumpAndSettle();
+    expect(sent?['strict_nonce'], isFalse);
+  });
+
+  testWidgets('a template used as it is whose start URL is not the exam page gets a warning', (tester) async {
+    Map<String, Object?> withStart(String start) => {
+      ..._settings(),
+      'verify': 'config_key',
+      'options': {'use_template_as_is': true},
+      'template': {'present': true, 'start_url': start},
+    };
+    final api = await _api(withStart('https://x.test/'));
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.byKey(const ValueKey('seb-template-start-warn')), findsOneWidget);
+  });
+
+  testWidgets('no warning when the template starts at the exam page', (tester) async {
+    final api = await _api({
+      ..._settings(),
+      'verify': 'config_key',
+      'options': {'use_template_as_is': true},
+      'template': {'present': true, 'start_url': 'https://x.test/a'},
+    });
+    await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    expect(find.byKey(const ValueKey('seb-template-start-warn')), findsNothing);
   });
 
   testWidgets('Off: only the level, the save button and the exemption / event lists', (tester) async {
@@ -72,11 +163,48 @@ void main() {
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
     expect(find.byKey(const ValueKey('sec-level')), findsOneWidget);
     expect(find.byKey(const ValueKey('sec-method')), findsNothing);
-    expect(find.byKey(const ValueKey('browser-tab')), findsNothing);
+    expect(find.byKey(const ValueKey('seb-monitor-fullscreen')), findsNothing);
     expect(find.byKey(const ValueKey('seb-verify')), findsNothing);
     expect(find.byKey(const ValueKey('tat-enforce')), findsNothing);
     expect(find.byKey(const ValueKey('seb-save')), findsOneWidget);
     expect(find.byKey(const ValueKey('seb-config-download')), findsNothing);
     expect(find.byKey(const ValueKey('seb-events-empty')), findsOneWidget);
   });
+
+  for (final locked in [false, true]) {
+    testWidgets(
+      locked
+          ? 'standard, once the exam is played: the monitor is shown fixed and not sent'
+          : 'standard is the exam monitor: saved with its full screen',
+      (tester) async {
+        Map<String, dynamic>? sent;
+        final settings = {
+          ..._settings(mode: 'off'),
+          // The server's default for an exam that never used SEB.
+          'verify': 'config_key',
+          'monitor': {'enabled': true, 'fullscreen': false, 'locked': locked},
+        };
+        final api = await signedInApi({
+          ...courseRoutes(),
+          'GET /activities/a1/seb/settings': (o) async => json(settings),
+          'PUT /activities/a1/seb/settings': (o) async {
+            sent = Map<String, dynamic>.from(o.data as Map);
+            return json(settings);
+          },
+          'GET /activities/a1/seb/events': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+        });
+        await bootApp(tester, api, location: route, size: const Size(900, 7000));
+        expect(find.byKey(const ValueKey('seb-monitor-locked')), locked ? findsOneWidget : findsNothing);
+        await tester.tap(find.byKey(const ValueKey('seb-monitor-fullscreen')));
+        await tester.tap(find.byKey(const ValueKey('seb-save')));
+        await tester.pumpAndSettle();
+        expect(sent?['mode'], 'off');
+        if (locked) {
+          expect(sent, isNot(contains('monitor')));
+        } else {
+          expect(sent?['monitor'], {'enabled': true, 'fullscreen': true});
+        }
+      },
+    );
+  }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/location.dart';
@@ -9,6 +10,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
+import 'attendance_defaults.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -33,11 +35,12 @@ class _CreateAttendanceDialog extends ConsumerStatefulWidget {
 class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog> {
   String _mode = 'quick';
   late final AppConfig _cfg = ref.read(appConfigProvider);
-  late final _onTime = TextEditingController(text: '${_cfg.attOnTimeMinDefault}');
-  late final _late = TextEditingController(text: '${_cfg.attLateMinDefault}');
+  late final AttendanceDefaults _defaults = initialAttendanceDefaults(ref);
+  late final _onTime = TextEditingController(text: '${_defaults.onTimeMin ?? _cfg.attOnTimeMinDefault}');
+  late final _late = TextEditingController(text: '${_defaults.lateMin ?? _cfg.attLateMinDefault}');
   late double _radius = _cfg.gpsRadiusDefault.toDouble();
-  bool _recordLate = true;
-  bool _codeRequired = false;
+  late bool _recordLate = _defaults.recordLate;
+  late bool _codeRequired = _defaults.codeRequired;
   late bool _showOnHome = initialShowOnHome(ref);
   bool _busy = false;
   Object? _error;
@@ -59,20 +62,29 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
     try {
       GeoPoint? center;
       if (_mode == 'gps') center = await ref.read(locationServiceProvider).current();
+      final onTimeMin = int.tryParse(_onTime.text) ?? _cfg.attOnTimeMinDefault;
+      final lateMin = int.tryParse(_late.text) ?? _cfg.attLateMinDefault;
+      final codeRequired = _mode != 'manual' && _codeRequired;
       final sheet = await ref
           .read(attendanceRepositoryProvider)
           .create(
             widget.courseId,
             mode: _mode,
-            onTimeMin: int.tryParse(_onTime.text) ?? _cfg.attOnTimeMinDefault,
-            lateMin: int.tryParse(_late.text) ?? _cfg.attLateMinDefault,
+            onTimeMin: onTimeMin,
+            lateMin: lateMin,
             recordLate: _recordLate,
-            codeRequired: _mode != 'manual' && _codeRequired,
+            codeRequired: codeRequired,
             radiusM: _mode == 'gps' ? _radius.round() : null,
             center: center,
             showOnHome: _showOnHome,
           );
       rememberShowOnHome(ref, _showOnHome);
+      if (_mode != 'manual') {
+        rememberAttendanceDefaults(
+          ref,
+          AttendanceDefaults(onTimeMin: onTimeMin, lateMin: lateMin, recordLate: _recordLate, codeRequired: codeRequired),
+        );
+      }
       if (mounted) Navigator.of(context).pop(sheet);
     } on LocationException catch (e) {
       if (mounted) setState(() => _locationProblem = e.problem);

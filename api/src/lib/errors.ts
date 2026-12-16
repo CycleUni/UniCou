@@ -31,6 +31,10 @@ export const ERROR_CODES = {
   /** POST /me/terms named a version that is not the current one (the documents changed while they were open). */
   'auth.errTermsOutdated': 409,
   'auth.errClientMismatch': 400,
+  /** An exam-only session (Safe Exam Browser / Take a Test sign-in, docs/05-seb-api.md §4.2) asked for anything but its exam. */
+  'auth.errExamSessionScope': 403,
+  /** The exam-only session is over: the student's time on the exam is up, or its cap is reached. Not refreshed. */
+  'auth.errExamSessionEnded': 401,
   'auth.errTurnstileFailed': 400,
   'auth.errDuplicateRefreshCookie': 400,
   /** Google sign-in: GOOGLE_CLIENT_ID unset (503), or Google's keys unreachable (thrown with status 503 too). */
@@ -119,6 +123,8 @@ export const ERROR_CODES = {
   'public.errNotAllowed': 409,
   'public.errGuestInvalid': 401,
   'courses.errRosterFull': 409,
+  /** SDD §22.62: COURSES_PER_TERM_MAX courses created in this term already. */
+  'courses.errTermCourseLimit': 409,
   /** SDD §22.51.3: the course's slide storage or deck count is full. */
   'slides.errQuota': 409,
   'courses.errNotStudentAccount': 403,
@@ -259,6 +265,9 @@ export const ERROR_CODES = {
   'alerts.errCareAlreadySent': 409,
   /** The student left the course or has no device to receive the care message: reach out another way. */
   'alerts.errNoDevice': 409,
+  /** Early-warning draft (SDD §22.60): the student has nothing to confirm, or no confirmed student to hand over. */
+  'earlyWarning.errNotListed': 409,
+  'earlyWarning.errNothingConfirmed': 409,
 
   'upload.errTypeNotAllowed': 415,
   'upload.errContentMismatch': 415,
@@ -274,6 +283,22 @@ export const ERROR_CODES = {
   'hw.errNoMaxScore': 409,
   /** Only a submission can be graded (T-HW-03). */
   'hw.errNotSubmitted': 409,
+  /** 回饋先行 (SDD §22.61): not switched on for this assignment. */
+  'hw.errRevealOff': 409,
+  /** Switching it on: scores already released / the assignment still takes submissions / `count` submissions lack a score or feedback. */
+  'hw.errRevealReleased': 409,
+  'hw.errRevealStillOpen': 409,
+  'hw.errRevealUngraded': 409,
+  /** The response deadline has passed (or, for a reminder, the scores are already out). */
+  'hw.errRevealClosed': 409,
+  /** While it is on the graded submission cannot be replaced. */
+  'hw.errRevealLocked': 409,
+  'hw.errRevealNotGraded': 409,
+  /** One response only. */
+  'hw.errRevealResponded': 409,
+  'hw.errRevealNoRevision': 409,
+  'hw.errRevealNoResponse': 409,
+  'hw.errRevealRemindedRecently': 409,
 
   'announce.errFileInvalid': 400,
   /** The topic is closed to replies (staff may still reply). */

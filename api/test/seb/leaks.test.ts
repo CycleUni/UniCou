@@ -6,9 +6,12 @@ import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { API, call } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
+import { launchKey } from '../helpers/seb';
 import {
   connect,
   drainAlarms,
+  failD1,
+  healD1,
   liveCourse,
   playQuestion,
   uploadFile,
@@ -111,8 +114,8 @@ async function helloSnapshot(x: Exam, user: TestUser): Promise<string> {
 const downloadUrl = async (user: TestUser, fid: string, headers: Record<string, string> = {}) =>
   call('POST', `/uploads/${fid}/download-url`, { headers: { ...(await bearer(user)), ...headers } });
 
-const sebHeader = async (x: Exam, fid: string) => ({
-  'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${API}/api/v1/uploads/${fid}/download-url`, x.ck),
+const sebHeader = async (fid: string, key: string) => ({
+  'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${API}/api/v1/uploads/${fid}/download-url`, key),
 });
 
 describe('live snapshot (GET /courses/{cid}/live)', () => {
@@ -148,6 +151,20 @@ describe('live snapshot (GET /courses/{cid}/live)', () => {
 
     const record = await openExam({ mode: 'record' });
     expect(await snapshotText(record, record.student)).toContain(PROMPT);
+  });
+
+  it('a save that cannot reach the live channel fails visibly, and the channel withholds until it reads the lock again', async () => {
+    const x = await openExam(null);
+    expect(await snapshotText(x, x.student)).toContain(PROMPT);
+    failD1((_op, sql) => /seb_exemptions/i.test(sql)); // the live channel's read of the new lock
+    const res = await call('PUT', `/activities/${x.aid}/seb/settings`, { body: { mode: 'required' }, headers: x.lc.staffHeaders });
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain('seb.liveSync');
+    expectNoContent(x, await snapshotText(x, x.student));
+    healD1();
+    expectNoContent(x, await snapshotText(x, x.student));
+    await putSeb(x.lc, x.aid, { mode: 'off' });
+    expect(await snapshotText(x, x.student)).toContain(PROMPT);
   });
 
   it('stays withheld for a unit opened before the object knew about SEB (deploy during an exam)', async () => {
@@ -212,16 +229,30 @@ describe('pictures (POST /uploads/{fid}/download-url)', () => {
 
   it('gives them inside SEB, by SEB’s header or by the JavaScript API, and the signed URL then loads', async () => {
     const x = await openExam();
-    for (const fid of Object.values(x.files)) expect((await downloadUrl(x.student, fid, await sebHeader(x, fid))).status).toBe(200);
+    const { key } = await launchKey(x.aid, await bearer(x.student));
+    for (const fid of Object.values(x.files)) expect((await downloadUrl(x.student, fid, await sebHeader(fid, key))).status).toBe(200);
     const page = `${API}/courses/${x.lc.cid}/exam/${x.aid}`;
     const res = await downloadUrl(x.student, x.files.item, {
       'X-UniCou-Seb-Page': page,
-      'X-UniCou-Seb-Config-Key': await requestHash(page, x.ck),
+      'X-UniCou-Seb-Config-Key': await requestHash(page, key),
     });
     expect(res.status).toBe(200);
     // The image loader sends no SEB keys: the signed URL alone is enough (a documented limit, 5 minutes).
     const { url } = await res.json<{ url: string }>();
     expect((await call('GET', url.replace('/api/v1', ''))).status).toBe(200);
+  });
+
+  it('with strict_nonce, asks for the exam’s current token under the hash', async () => {
+    const x = await openExam({ mode: 'required', strict_nonce: true });
+    const student = await bearer(x.student);
+    const { key } = await launchKey(x.aid, student);
+    expect((await downloadUrl(x.student, x.files.item, await sebHeader(x.files.item, key))).status).toBe(403);
+    const nonce = (await call('GET', `/activities/${x.aid}/seb/status`, { headers: student })).headers.get('X-UniCou-Seb-Nonce') as string;
+    const url = `${API}/api/v1/uploads/${x.files.item}/download-url?seb_nonce=${nonce}`;
+    const res = await call('POST', `/uploads/${x.files.item}/download-url?seb_nonce=${nonce}`, {
+      headers: { ...student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(url, key) },
+    });
+    expect(res.status).toBe(200);
   });
 
   it('keeps working for staff, an exempt student, record mode, SEB off and a closed exam', async () => {

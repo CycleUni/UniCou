@@ -34,6 +34,18 @@ export const frozenFlag = (cid: string) =>
 export const countedResponse = (courseId: string, groupId: SQLWrapper, userId: SQLWrapper): SQL =>
   or(isNotNull(groupId), notAuditor(courseId, userId)) as SQL;
 
+/**
+ * `SELECT u, <columns>` over the answers of each activity's current run (`responses r` JOIN `activities a`), a group's
+ * answer attributed to every member the group had then (activity_group_snapshots), so `u` is whose answer it counts as.
+ */
+export const attributedResponses = (columns: SQL, where: SQL): SQL => sql`
+  SELECT COALESCE(g.user_id, r.user_id) AS u, ${columns}
+  FROM responses r
+  JOIN activities a ON a.id = r.activity_id AND a.run_no = r.run_no
+  LEFT JOIN activity_group_snapshots g ON r.group_id IS NOT NULL AND g.activity_id = r.activity_id
+    AND g.run_no = r.run_no AND g.group_id = r.group_id
+  WHERE ${where}`;
+
 /** The course's 試聽生, for filtering rows that are already in memory. */
 export async function auditorIds(env: Env, courseId: string): Promise<Set<string>> {
   const rows = await createDb(env.UNICOU_DB)

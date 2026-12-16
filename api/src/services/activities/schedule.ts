@@ -4,6 +4,7 @@
  * through openActivity() exactly like a manual play. Cancelling returns it to `ready`. Both transitions are
  * conditional UPDATEs, so a cron open racing a cancel resolves to whichever statement wins.
  */
+import { assertOrderingEnabled } from './ordering';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { activities, createDb } from '../../db';
 import type { Env } from '../../env';
@@ -39,6 +40,7 @@ export async function scheduleActivity(
     stored: true,
   });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
+  assertOrderingEnabled(env, a.items);
   const res = await createDb(env.UNICOU_DB)
     .update(activities)
     .set({ status: 'scheduled', scheduledOpenAt: input.open_at, scheduledCloseAt: closeAt, statusChangedAt: t, updatedAt: t })

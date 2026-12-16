@@ -67,6 +67,36 @@ void main() {
     });
   });
 
+  test('the classroom network allowlist and the one-time nonce go both ways, off by default', () {
+    final s = SebSettings.fromJson({
+      'strict_nonce': true,
+      'ip_allow': ['10.0.0.0/8', '2001:db8::/32'],
+    });
+    expect(s.strictNonce, isTrue);
+    expect(s.ipAllow, ['10.0.0.0/8', '2001:db8::/32']);
+    expect(SebSettings.fromJson(const {}).strictNonce, isFalse);
+    const base = SebSettingsInput(mode: SebMode.required, verify: SebVerify.configKey, bek: [], options: SebOptions());
+    expect(base.toJson(), containsPair('strict_nonce', false));
+    expect(base.toJson(), containsPair('ip_allow', <String>[]));
+    final on = const SebSettingsInput(
+      mode: SebMode.required,
+      verify: SebVerify.configKey,
+      bek: [],
+      options: SebOptions(),
+      strictNonce: true,
+      ipAllow: ['10.0.0.0/8'],
+    ).toJson();
+    expect(on['strict_nonce'], isTrue);
+    expect(on['ip_allow'], ['10.0.0.0/8']);
+  });
+
+  test('SebStatus says why not and whether the exam wants a nonce', () {
+    final s = SebStatus.fromJson({'mode': 'required', 'required': true, 'satisfied': false, 'reason': 'seb.network', 'strict_nonce': true});
+    expect(s.reason, 'seb.network');
+    expect(s.strictNonce, isTrue);
+    expect(SebStatus.fromJson(const {}).reason, isNull);
+  });
+
   test('SebStatus tells whether the request satisfies the setting', () {
     final s = SebStatus.fromJson({'mode': 'required', 'required': true, 'exempt': false, 'satisfied': false});
     expect(s.required, isTrue);
@@ -110,23 +140,14 @@ void main() {
     expect(const SebOptions().toJson().containsKey('prohibited_processes'), isFalse);
   });
 
-  test('BrowserChecks reads the API and goes back to it', () {
-    final b = BrowserChecks.fromJson({'enabled': true, 'tab_switch': true, 'fullscreen': true, 'clipboard': false, 'context_menu': true});
-    expect(b.enabled, isTrue);
-    expect(b.clipboard, isFalse);
-    expect(b.copyWith(clipboard: true).toJson(), {
-      'enabled': true,
-      'tab_switch': true,
-      'fullscreen': true,
-      'clipboard': true,
-      'context_menu': true,
-    });
-    expect(BrowserChecks.fromJson(const {}).enabled, isFalse);
+  test('SebMonitor reads the API; it is sent only on, its full screen only with it', () {
+    final m = SebMonitor.fromJson({'enabled': true, 'fullscreen': true, 'locked': true});
+    expect([m.enabled, m.fullscreen, m.locked], [isTrue, isTrue, isTrue]);
+    expect(m.copyWith(enabled: false).toJson(), {'enabled': false, 'fullscreen': false});
+    expect(SebMonitor.fromJson(const {}).enabled, isFalse);
     expect(
-      SebStatus.fromJson({
-        'browser_checks': {'enabled': true},
-      }).browser.enabled,
-      isTrue,
+      const SebSettingsInput(mode: SebMode.off, verify: SebVerify.configKey, bek: [], options: SebOptions()).toJson(),
+      isNot(contains('monitor')),
     );
   });
 

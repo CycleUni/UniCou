@@ -15,6 +15,7 @@ import { POLICY } from '../lib/policy';
 import { MINUTE, now } from '../lib/time';
 import { cleanupUntilDone } from './cleanup';
 import { consistencyCheck } from './consistency';
+import { archiveEndedTerms, archiveEndedTermsWithDueWork } from '../services/courses/lifecycle';
 import { learningAlerts } from './learningAlerts';
 import { liveSweeper } from './liveSweeper';
 import { nextDueAt } from './nextDue';
@@ -51,6 +52,8 @@ export const CRON_JOBS: Record<string, Job[]> = {
   // Daily at 03:00 Taipei: housekeeping.
   '0 19 * * *': [
     { name: 'consistency', run: consistencyCheck, ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
+    // The archive of courses whose term has ended (SDD §22.62).
+    { name: 'term-archive', run: (env) => archiveEndedTerms(env, now()), ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // Retention windows are days long, so once a day is enough; it keeps going while a step reports a backlog.
     { name: 'cleanup', run: cleanupUntilDone, ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // AUTH_BACKEND=uniauth (SDD §22.42): the shared school registry; `school.changed` does it at once, this catches up.
@@ -105,6 +108,13 @@ export async function runDueJobs(env: Env): Promise<DueRun> {
     console.error(JSON.stringify({ level: 'error', msg: 'jobs.next_due_failed', err: String(e) }));
   }
   if (due > t) return { outcome: DUE_JOBS.map((j) => ({ name: j.name, ran: false })), next: due, queriedAt: t };
+  // A course whose term is over is archived first (SDD §22.62), so the jobs give up its scheduled work.
+  try {
+    const archived = await archiveEndedTermsWithDueWork(quietEnv(env), t);
+    if (archived > 0) console.log(JSON.stringify({ level: 'info', msg: 'jobs.term_ended_archived', courses: archived }));
+  } catch (e) {
+    console.error(JSON.stringify({ level: 'error', msg: 'jobs.term_end_archive_failed', err: String(e) }));
+  }
   // Their own opens and closes need no wake: the next due time is computed below, after all of them.
   const { outcome, reports } = await runJobsWithReports('alarm', quietEnv(env), DUE_JOBS);
   const queriedAt = now();

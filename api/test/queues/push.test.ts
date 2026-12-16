@@ -1,17 +1,29 @@
-/** UNICOU_PUSH_QUEUE consumer (SDD §14.2, §14.3; C-FBK-01, D-18). FCM and Google OAuth are always mocked. */
+/** UNICOU_PUSH_QUEUE consumer (SDD §14.2, §14.3; C-FBK-01, D-18; runbook-push §7). FCM and Google OAuth are always mocked. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch, getQueueResult } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import worker from '../../src/index';
 import type { Env } from '../../src/env';
-import { fromBase64Url, toBase64Url } from '../../src/lib/crypto';
+import { fromBase64Url, sha256Hex, toBase64Url } from '../../src/lib/crypto';
+import { createDb } from '../../src/db';
 import { alreadyProcessed } from '../../src/queues/dedupe';
 import { fanoutRecipients } from '../../src/queues/push';
-import { classifyFcmError, FCM_SEND_BASE, FCM_TOKEN_KV_KEY, GOOGLE_TOKEN_URI } from '../../src/services/notify/fcm';
-import { pushAllowed, type DeliverMessage } from '../../src/services/notify/push';
+import { revokeAllForUser } from '../../src/services/accounts/sessions';
+import { classifyFcmError, FCM_SEND_BASE, FCM_TOKEN_KV_KEY, forgetMemoryToken, GOOGLE_TOKEN_URI } from '../../src/services/notify/fcm';
+import {
+  backoffSeconds,
+  deliverChunks,
+  PUSH_CHUNK,
+  PUSH_SENDS_PER_INVOCATION,
+  pushAllowed,
+  sendPushMessages,
+  type DeliverItem,
+  type DeliverMessage,
+  type FanoutMessage,
+} from '../../src/services/notify/push';
 import { testEnv } from '../helpers/app';
 import { addMember, createUser } from '../helpers/fixtures';
-import { connect, liveCourse } from '../helpers/live';
+import { clock, connect, liveCourse } from '../helpers/live';
 import { mockOutbound, type Recorded } from '../helpers/outbound';
 
 const PROJECT = 'unicou-test';
@@ -35,31 +47,38 @@ beforeEach(async () => {
     private_key_id: 'kid1',
   });
   await env.UNICOU_KV.delete(FCM_TOKEN_KV_KEY);
+  forgetMemoryToken();
 });
 afterEach(() => {
   restore();
   restore = () => undefined;
 });
 
+/** Records what the consumer queues next, with each message's delay. */
 function fakeQueue() {
   const sent: unknown[] = [];
+  const delays: (number | undefined)[] = [];
   const queue = {
-    send: (b: unknown) => {
+    send: (b: unknown, o?: { delaySeconds?: number }) => {
       sent.push(b);
+      delays.push(o?.delaySeconds);
       return Promise.resolve();
     },
-    sendBatch: (msgs: Iterable<{ body: unknown }>) => {
-      for (const m of msgs) sent.push(m.body);
+    sendBatch: (msgs: Iterable<{ body: unknown; delaySeconds?: number }>) => {
+      for (const m of msgs) {
+        sent.push(m.body);
+        delays.push(m.delaySeconds);
+      }
       return Promise.resolve();
     },
   } as unknown as Queue;
-  return { sent, queue };
+  return { sent: sent as DeliverMessage[], delays, queue };
 }
 
 const configured = (over: Partial<Env> = {}): Env => testEnv({ FCM_SERVICE_ACCOUNT: saJson, FCM_PROJECT_ID: PROJECT, ...over });
 
-async function deliver(e: Env, body: unknown, attempts = 1, id = crypto.randomUUID()) {
-  const batch = createMessageBatch('unicou-push', [{ id, timestamp: new Date(), attempts, body }]);
+async function deliver(e: Env, body: unknown, attempts = 1, id = crypto.randomUUID(), queueName = 'unicou-push') {
+  const batch = createMessageBatch(queueName, [{ id, timestamp: new Date(), attempts, body }]);
   const ctx = createExecutionContext();
   await worker.queue(batch, e, ctx);
   return getQueueResult(batch, ctx);
@@ -95,11 +114,9 @@ async function addToken(userId: string, token = `tok-${crypto.randomUUID()}`, pl
 const tokenExists = async (t: string) =>
   (await env.UNICOU_DB.prepare(`SELECT 1 AS x FROM device_tokens WHERE token = ?`).bind(t).first()) !== null;
 
-function deliverMsg(userId: string, over: Partial<DeliverMessage> = {}): DeliverMessage {
+function item(userId: string, over: Partial<DeliverItem> = {}): DeliverItem {
   const ref = crypto.randomUUID();
   return {
-    v: 1,
-    kind: 'deliver',
     dedupe_key: `push:announcement:${ref}:${userId}`,
     event: 'announcement',
     user_id: userId,
@@ -111,14 +128,20 @@ function deliverMsg(userId: string, over: Partial<DeliverMessage> = {}): Deliver
     ...over,
   };
 }
+function deliverMsg(items: DeliverItem[], over: Partial<DeliverMessage> = {}): DeliverMessage {
+  return { v: 1, kind: 'deliver', at: clock(), attempt: 1, items, ...over };
+}
+const hash = async (t: string) => (await sha256Hex(t)).slice(0, 16);
+const unavailable = (retryAfter?: string) =>
+  new Response('unavailable', { status: 503, headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter } });
 
 describe('deliver → FCM HTTP v1', () => {
-  it('signs an RS256 service-account JWT, caches the OAuth token in KV, sends one request per device', async () => {
+  it('signs an RS256 service-account JWT, caches the access token, sends one request per device', async () => {
     const g = google();
     const u = await createUser();
     const [t1, t2] = [await addToken(u.id), await addToken(u.id, undefined, 'ios')];
-    const m = deliverMsg(u.id);
-    const r = await deliver(configured(), m);
+    const it1 = item(u.id);
+    const r = await deliver(configured(), deliverMsg([it1], { key: 'push:test:1' }));
     expect(r.explicitAcks).toHaveLength(1);
     expect(g.oauth).toHaveLength(1);
 
@@ -148,20 +171,56 @@ describe('deliver → FCM HTTP v1', () => {
     expect(g.sends[0]?.auth).toBe('Bearer ya29.1');
     expect(g.sends[0]?.body).toMatchObject({
       notification: { title: 'Physics', body: '新公告：Midterm' },
-      data: { v: '1', type: 'announcement', course_id: 'c1', announcement_id: m.ref_id, route: '/courses/c1/announcements' },
+      data: { v: '1', type: 'announcement', course_id: 'c1', announcement_id: it1.ref_id, route: '/courses/c1/announcements' },
+      fcm_options: { analytics_label: 'unicou-announcement' },
       android: { priority: 'HIGH', notification: { channel_id: 'course_updates' } },
+      apns: {
+        headers: { 'apns-push-type': 'alert', 'apns-priority': '10' },
+        payload: { aps: { 'thread-id': 'c1', 'interruption-level': 'active', sound: 'default' } },
+      },
     });
-    expect(await alreadyProcessed(env, m.dedupe_key)).toBe(true);
+    expect(await alreadyProcessed(env, it1.dedupe_key ?? '')).toBe(true);
+    expect(await alreadyProcessed(env, 'push:test:1')).toBe(true);
 
-    // redelivery is a no-op; a new message reuses the KV-cached access token
-    await deliver(configured(), m);
+    // redelivery is a no-op; a new message reuses the cached access token (memory first, then KV)
+    await deliver(configured(), deliverMsg([it1], { key: 'push:test:1' }));
     expect(g.sends).toHaveLength(2);
-    await deliver(configured(), deliverMsg(u.id, { locale: 'en', event: 'activity' }));
+    await deliver(configured(), deliverMsg([item(u.id, { locale: 'en', event: 'activity' })]));
+    forgetMemoryToken();
+    await deliver(configured(), deliverMsg([item(u.id)]));
     expect(g.oauth).toHaveLength(1);
-    expect(g.sends.at(-1)?.body).toMatchObject({ notification: { body: 'Question open: Midterm' }, data: { type: 'activity' } });
+    expect(g.sends[2]?.body).toMatchObject({
+      notification: { body: 'Question open: Midterm' },
+      data: { type: 'activity' },
+      apns: { payload: { aps: { 'interruption-level': 'time-sensitive' } } },
+    });
   });
 
-  it('UNREGISTERED and token-specific INVALID_ARGUMENT delete the token; other INVALID_ARGUMENT keeps it', async () => {
+  it('each kind carries its TTL, priority and interruption level', async () => {
+    const g = google();
+    const u = await createUser();
+    await addToken(u.id);
+    await env.UNICOU_DB.prepare(`UPDATE users SET notify_prefs_json = ? WHERE id = ?`)
+      .bind(JSON.stringify({ study_reminder: true }), u.id)
+      .run();
+    const at = clock();
+    await deliver(configured(), deliverMsg([item(u.id, { event: 'activity' })], { at }));
+    await deliver(configured(), deliverMsg([item(u.id, { event: 'study', course_id: undefined, count: 3 })], { at }));
+    const [question, study] = g.sends.map((s) => s.body) as [
+      { android: { ttl: string; priority: string }; apns: { headers: Record<string, string>; payload: { aps: Record<string, unknown> } } },
+      { android: { ttl: string; priority: string }; apns: { headers: Record<string, string>; payload: { aps: Record<string, unknown> } } },
+    ];
+    // a question lives 15 minutes and wakes the phone; a study reminder waits quietly for half a day
+    expect(Number(question.android.ttl.replace('s', ''))).toBeGreaterThan(880);
+    expect(Number(question.android.ttl.replace('s', ''))).toBeLessThanOrEqual(900);
+    expect(question.android.priority).toBe('HIGH');
+    expect(question.apns.headers['apns-expiration']).toBe(String(Math.floor((at + 15 * 60_000) / 1000)));
+    expect(study.android.priority).toBe('NORMAL');
+    expect(study.apns.headers['apns-priority']).toBe('5');
+    expect(study.apns.payload.aps).toEqual({ 'thread-id': 'study', 'interruption-level': 'passive' });
+  });
+
+  it('dead tokens go in one statement; token-specific INVALID_ARGUMENT counts, other INVALID_ARGUMENT keeps it', async () => {
     const u = await createUser();
     const [dead, bad, ok, payload] = [
       await addToken(u.id, 'dead-token-xxxxxxxxxxxxxxxxx'),
@@ -202,66 +261,177 @@ describe('deliver → FCM HTTP v1', () => {
         );
       return Response.json({ name: 'ok' });
     });
-    const r = await deliver(configured(), deliverMsg(u.id));
+    const it1 = item(u.id);
+    const r = await deliver(configured(), deliverMsg([it1]));
     expect(r.explicitAcks).toHaveLength(1);
     expect(await tokenExists(dead)).toBe(false);
     expect(await tokenExists(bad)).toBe(false);
     expect(await tokenExists(ok)).toBe(true);
     expect(await tokenExists(payload)).toBe(true);
+    expect(await alreadyProcessed(env, it1.dedupe_key ?? '')).toBe(true);
   });
 
-  it('5xx retries; the retry does not resend to devices that already got it', async () => {
+  it('a busy FCM: the message is acked and a retry for just those devices waits (backoff, or Retry-After when longer)', async () => {
     const u = await createUser();
     const [a, b] = [await addToken(u.id, 'aaaa-token-xxxxxxxxxxxxxxxx'), await addToken(u.id, 'bbbb-token-xxxxxxxxxxxxxxxx')];
     let failB = true;
-    const g = google((t) =>
-      t === b && failB ? new Response('unavailable', { status: 503, headers: { 'Retry-After': '30' } }) : Response.json({}),
-    );
-    const m = deliverMsg(u.id);
-    const r1 = await deliver(configured(), m, 1);
-    expect(r1.retryMessages).toHaveLength(1); // honours Retry-After (delaySeconds) — not observable via getQueueResult
-    expect(r1.explicitAcks).toHaveLength(0);
-    expect(await alreadyProcessed(env, m.dedupe_key)).toBe(false);
+    const g = google((t) => (t === b && failB ? unavailable('90') : Response.json({})));
+    const q = fakeQueue();
+    const e = configured({ UNICOU_PUSH_QUEUE: q.queue });
+    const it1 = item(u.id);
+    const r1 = await deliver(e, deliverMsg([it1]));
+    expect(r1.explicitAcks).toHaveLength(1);
+    expect(r1.retryMessages).toHaveLength(0);
+    expect(await alreadyProcessed(env, it1.dedupe_key ?? '')).toBe(false);
+    expect(q.sent).toHaveLength(1);
+    const retry = q.sent[0] as DeliverMessage;
+    expect(retry).toMatchObject({ kind: 'deliver', attempt: 2, items: [{ ...it1, only: [await hash(b)] }] });
+    expect(JSON.stringify(retry)).not.toContain(b); // never the token itself
+    expect(q.delays).toEqual([90]);
+
     failB = false;
-    const r2 = await deliver(configured(), m, 2);
-    expect(r2.explicitAcks).toHaveLength(1);
+    expect((await deliver(e, retry)).explicitAcks).toHaveLength(1);
     expect(g.sends.filter((s) => s.token === a)).toHaveLength(1);
     expect(g.sends.filter((s) => s.token === b)).toHaveLength(2);
+    expect(await alreadyProcessed(env, it1.dedupe_key ?? '')).toBe(true);
+    expect(q.sent).toHaveLength(1);
   });
 
-  it('401 drops the cached access token and retries', async () => {
+  it('backoff grows per attempt; the last attempt, or a TTL that would pass, gives up', async () => {
+    expect([1, 2, 3, 4, 5].map(backoffSeconds)).toEqual([30, 120, 600, 1800, 1800]);
     const u = await createUser();
     await addToken(u.id);
-    const g = google(() => new Response('{}', { status: 401 }));
-    const r = await deliver(configured(), deliverMsg(u.id));
-    expect(r.retryMessages).toHaveLength(1);
-    expect(await env.UNICOU_KV.get(FCM_TOKEN_KV_KEY)).toBeNull();
-    expect(g.oauth).toHaveLength(1);
+    google(() => unavailable());
+    const q = fakeQueue();
+    const e = configured({ UNICOU_PUSH_QUEUE: q.queue });
+    await deliver(e, deliverMsg([item(u.id)], { attempt: 3 }));
+    expect(q.delays).toEqual([600]);
+    expect((q.sent[0] as DeliverMessage).attempt).toBe(4);
+    const last = item(u.id);
+    await deliver(e, deliverMsg([last], { attempt: 5 }));
+    expect(q.sent).toHaveLength(1);
+    expect(await alreadyProcessed(env, last.dedupe_key ?? '')).toBe(true);
+    // a question opened 14 minutes ago: waiting 2 more would outlive its 15 minutes
+    await deliver(e, deliverMsg([item(u.id, { event: 'activity' })], { attempt: 2, at: clock() - 14 * 60_000 }));
+    expect(q.sent).toHaveLength(1);
   });
 
-  it('OAuth failure retries; not configured acks everything without any outbound call', async () => {
+  it('an expired push is not sent at all', async () => {
+    const g = google();
+    const u = await createUser();
+    await addToken(u.id);
+    const r = await deliver(configured(), deliverMsg([item(u.id, { event: 'activity' })], { at: clock() - 20 * 60_000 }));
+    expect(r.explicitAcks).toHaveLength(1);
+    expect(g.sends).toHaveLength(0);
+  });
+
+  it('401 mints the access token again once and resends in the same run', async () => {
+    const u = await createUser();
+    await addToken(u.id);
+    const g = google();
+    restore();
+    let first = true;
+    const oauth: Recorded[] = [];
+    const m = mockOutbound({
+      [GOOGLE_TOKEN_URI]: (r) => {
+        oauth.push(r);
+        return Response.json({ access_token: `ya29.${oauth.length}`, expires_in: 3599 });
+      },
+      [SEND_URL]: () => {
+        if (first) {
+          first = false;
+          return new Response('{}', { status: 401 });
+        }
+        return Response.json({});
+      },
+    });
+    restore = m.restore;
+    const it1 = item(u.id);
+    const r = await deliver(configured(), deliverMsg([it1]));
+    expect(r.explicitAcks).toHaveLength(1);
+    expect(oauth).toHaveLength(2);
+    expect(await alreadyProcessed(env, it1.dedupe_key ?? '')).toBe(true);
+    expect(g.sends).toHaveLength(0);
+
+    // still 401 after the fresh token: waits like a retry, without minting a third time
+    restore();
+    const g2 = google(() => new Response('{}', { status: 401 }));
+    const q = fakeQueue();
+    forgetMemoryToken();
+    await env.UNICOU_KV.delete(FCM_TOKEN_KV_KEY);
+    await deliver(configured({ UNICOU_PUSH_QUEUE: q.queue }), deliverMsg([item(u.id)]));
+    expect(g2.oauth).toHaveLength(2);
+    expect(q.sent).toHaveLength(1);
+  });
+
+  it('OAuth failure waits like a retry; not configured acks everything without any outbound call', async () => {
     const u = await createUser();
     await addToken(u.id);
     const m = mockOutbound({ [GOOGLE_TOKEN_URI]: () => new Response('{"error":"invalid_grant"}', { status: 400 }) });
     restore = m.restore;
-    expect((await deliver(configured(), deliverMsg(u.id))).retryMessages).toHaveLength(1);
-    const r = await deliver(testEnv({ FCM_SERVICE_ACCOUNT: undefined }), deliverMsg(u.id));
+    const q = fakeQueue();
+    expect((await deliver(configured({ UNICOU_PUSH_QUEUE: q.queue }), deliverMsg([item(u.id)]))).explicitAcks).toHaveLength(1);
+    expect(q.sent).toHaveLength(1);
+    expect(q.delays).toEqual([30]);
+    const r = await deliver(testEnv({ FCM_SERVICE_ACCOUNT: undefined }), deliverMsg([item(u.id)]));
     expect(r.explicitAcks).toHaveLength(0);
     expect(r.ackAll).toBe(true);
     expect(m.calls).toHaveLength(1);
   });
 
+  it(`at most ${PUSH_SENDS_PER_INVOCATION} FCM requests per run; the rest go on at once`, async () => {
+    const g = google();
+    const q = fakeQueue();
+    const users = await Promise.all(Array.from({ length: 5 }, () => createUser()));
+    for (const u of users) for (let i = 0; i < 9; i++) await addToken(u.id);
+    const items = users.map((u) => item(u.id));
+    await deliver(configured({ UNICOU_PUSH_QUEUE: q.queue }), deliverMsg(items));
+    expect(g.sends).toHaveLength(PUSH_SENDS_PER_INVOCATION);
+    expect(q.sent).toHaveLength(1);
+    expect(q.delays).toEqual([undefined]);
+    const rest = q.sent[0] as DeliverMessage;
+    expect(rest.attempt).toBe(1);
+    expect(rest.items.flatMap((i) => i.only ?? [])).toHaveLength(45 - PUSH_SENDS_PER_INVOCATION);
+    await deliver(configured({ UNICOU_PUSH_QUEUE: q.queue }), rest);
+    expect(new Set(g.sends.map((s) => s.token)).size).toBe(45);
+    for (const i of items) expect(await alreadyProcessed(env, i.dedupe_key ?? '')).toBe(true);
+  });
+
+  it('account state and switches are checked again at send time', async () => {
+    const g = google();
+    const [banned, off, ok] = [await createUser(), await createUser(), await createUser()];
+    for (const u of [banned, off, ok]) await addToken(u.id);
+    await env.UNICOU_DB.prepare(`UPDATE users SET is_banned = 1 WHERE id = ?`).bind(banned.id).run();
+    await env.UNICOU_DB.prepare(`UPDATE users SET notify_prefs_json = ? WHERE id = ?`)
+      .bind(JSON.stringify({ announcement: false }), off.id)
+      .run();
+    await deliver(configured(), deliverMsg([item(banned.id), item(off.id), item(ok.id), item(ok.id, { event: 'care' })]));
+    expect(g.sends).toHaveLength(2); // ok's announcement and care (which has no switch)
+  });
+
   it('a user without devices or a malformed message is acked', async () => {
     const g = google();
     const u = await createUser();
-    expect((await deliver(configured(), deliverMsg(u.id))).explicitAcks).toHaveLength(1);
+    expect((await deliver(configured(), deliverMsg([item(u.id)]))).explicitAcks).toHaveLength(1);
     expect((await deliver(configured(), { kind: 'nope' })).explicitAcks).toHaveLength(1);
     expect(g.sends).toHaveLength(0);
+  });
+
+  it('a consumer that throws retries with backoff; the dead-letter queue logs and acks', async () => {
+    const u = await createUser();
+    await addToken(u.id);
+    google();
+    const broken = configured({
+      UNICOU_DB: { prepare: () => ({ bind: () => ({ all: () => Promise.reject(new Error('D1 down')) }) }) } as unknown as D1Database,
+    });
+    expect((await deliver(broken, deliverMsg([item(u.id)]), 2)).retryMessages).toHaveLength(1);
+    const dead = await deliver(configured(), deliverMsg([item(u.id)]), 1, crypto.randomUUID(), 'unicou-push-dlq');
+    expect(dead.ackAll).toBe(true);
   });
 });
 
 describe('fanout', () => {
-  it('announcement: students with a device and push enabled, excluding the author; dedupes the event', async () => {
+  it('announcement: students with a device and push enabled, excluding the author, in chunks; dedupes the event', async () => {
     google();
     const lc = await liveCourse(4);
     const [s1, s2, s3, s4] = lc.students as unknown as [{ id: string }, { id: string }, { id: string }, { id: string }];
@@ -284,21 +454,36 @@ describe('fanout', () => {
       .run();
     const q = fakeQueue();
     const e = configured({ UNICOU_PUSH_QUEUE: q.queue });
-    const msg = { v: 1, kind: 'fanout', event: 'announcement', course_id: lc.cid, ref_id: nid, actor_id: lc.teacher.id };
+    const at = clock() - 1000;
+    const msg = { v: 1, kind: 'fanout', event: 'announcement', course_id: lc.cid, ref_id: nid, actor_id: lc.teacher.id, at };
     const r = await deliver(e, msg);
     expect(r.explicitAcks).toHaveLength(1);
-    const out = q.sent as DeliverMessage[];
-    expect(out.map((d) => d.user_id).sort()).toEqual([s1.id, s4.id].sort());
-    expect(out.find((d) => d.user_id === s4.id)).toMatchObject({
-      kind: 'deliver',
-      dedupe_key: `push:announcement:${nid}:${s4.id}`,
+    expect(q.sent).toHaveLength(1);
+    const out = q.sent[0] as DeliverMessage;
+    expect(out).toMatchObject({ kind: 'deliver', key: `push:announcement:${nid}#0`, at, attempt: 1 });
+    expect(out.items.map((d) => d.user_id).sort()).toEqual([s1.id, s4.id].sort());
+    expect(out.items.find((d) => d.user_id === s4.id)).toEqual({
+      event: 'announcement',
+      user_id: s4.id,
+      course_id: lc.cid,
+      ref_id: nid,
       locale: 'en',
       course_title: 'Course',
       ref_title: 'Midterm',
     });
     expect(s3).toBeDefined();
     await deliver(e, msg); // same event again → no second fanout
-    expect(q.sent).toHaveLength(2);
+    expect(q.sent).toHaveLength(1);
+  });
+
+  it(`${PUSH_CHUNK} recipients per deliver message`, () => {
+    const items = Array.from({ length: 2 * PUSH_CHUNK + 1 }, (_, i) => item(`u${i}`));
+    const chunks = deliverChunks(items, { at: 1, keyOf: (i) => `k#${i}` });
+    expect(chunks.map((c) => [c.key, c.items.length])).toEqual([
+      ['k#0', PUSH_CHUNK],
+      ['k#1', PUSH_CHUNK],
+      ['k#2', 1],
+    ]);
   });
 
   it('live events skip students connected to the course WebSocket', async () => {
@@ -316,9 +501,9 @@ describe('fanout', () => {
     )
       .bind(aid, lc.cid, lc.teacher.id)
       .run();
-    const live = await fanoutRecipients(env, { v: 1, kind: 'fanout', event: 'activity', course_id: lc.cid, ref_id: aid, run: 1 });
+    const fanout: FanoutMessage = { v: 1, kind: 'fanout', event: 'activity', course_id: lc.cid, ref_id: aid, run: 1, at: 1 };
+    const live = await fanoutRecipients(env, fanout);
     expect(live.map((d) => d.user_id)).toEqual([offline.id]);
-    expect(live[0]?.dedupe_key).toBe(`push:activity:${aid}:1:${offline.id}`);
     socket?.ws.close(1000);
   });
 
@@ -331,6 +516,7 @@ describe('fanout', () => {
       event: 'announcement',
       course_id: lc.cid,
       ref_id: crypto.randomUUID(),
+      at: 1,
     });
     expect(missing).toEqual([]);
     await env.UNICOU_DB.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
@@ -340,12 +526,23 @@ describe('fanout', () => {
     )
       .bind(nid, lc.cid, lc.teacher.id)
       .run();
-    expect(await fanoutRecipients(env, { v: 1, kind: 'fanout', event: 'announcement', course_id: lc.cid, ref_id: nid })).toEqual([]);
+    expect(await fanoutRecipients(env, { v: 1, kind: 'fanout', event: 'announcement', course_id: lc.cid, ref_id: nid, at: 1 })).toEqual([]);
+  });
+});
+
+describe('device token cleanup', () => {
+  it('signing out everywhere (or UniAuth locking the account) forgets the devices', async () => {
+    const [u, other] = [await createUser(), await createUser()];
+    const [mine, theirs] = [await addToken(u.id), await addToken(other.id)];
+    const db = createDb(env.UNICOU_DB);
+    await db.batch(revokeAllForUser(db, u.id));
+    expect(await tokenExists(mine)).toBe(false);
+    expect(await tokenExists(theirs)).toBe(true);
   });
 });
 
 describe('helpers', () => {
-  it('pushAllowed reads the S-AUTH-02 preferences (PATCH /me notify_prefs), default on', () => {
+  it('pushAllowed reads the S-AUTH-02 preferences (PATCH /me notify_prefs), default on; staff alerts and care have no switch', () => {
     expect(pushAllowed(null, 'announcement')).toBe(true);
     expect(pushAllowed('garbage', 'announcement')).toBe(true);
     expect(pushAllowed('{}', 'activity')).toBe(true);
@@ -354,6 +551,9 @@ describe('helpers', () => {
     expect(pushAllowed('{"attendance_open":false}', 'announcement')).toBe(true);
     expect(pushAllowed('{"attendance_open":false}', 'activity')).toBe(true);
     expect(pushAllowed('{"announcement":false}', 'announcement')).toBe(false);
+    expect(pushAllowed('{"score_change":false}', 'feedback')).toBe(false);
+    expect(pushAllowed('{}', 'study')).toBe(false); // opt-in
+    expect(pushAllowed('{"announcement":false}', 'alert')).toBe(true);
   });
 
   it('classifyFcmError', () => {
@@ -361,5 +561,17 @@ describe('helpers', () => {
     expect(classifyFcmError(403, { error: { details: [{ errorCode: 'SENDER_ID_MISMATCH' }] } }, null).kind).toBe('invalid_token');
     expect(classifyFcmError(429, null, '12')).toEqual({ kind: 'retry', status: 429, retryAfterSec: 12 });
     expect(classifyFcmError(500, null, null)).toEqual({ kind: 'retry', status: 500 });
+  });
+
+  it('sendPushMessages splits into sendBatch calls of at most 100 messages', async () => {
+    const calls: number[] = [];
+    const queue = { sendBatch: (m: unknown[]) => Promise.resolve(void calls.push(m.length)) } as unknown as Queue;
+    const bodies = deliverChunks(
+      Array.from({ length: 205 * PUSH_CHUNK }, (_, i) => item(`u${i}`)),
+      { at: 1 },
+    );
+    await sendPushMessages(queue, bodies);
+    expect(calls.reduce((a, b) => a + b, 0)).toBe(205);
+    expect(Math.max(...calls)).toBeLessThanOrEqual(100);
   });
 });
