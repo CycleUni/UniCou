@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { courseMembers, createDb, type Database, groupMembers, rosterImports, users } from '../../db';
 import type { Env } from '../../env';
 import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -162,11 +162,7 @@ function createPendingUser(db: Database, id: string, email: string, displayName:
 }
 
 export async function invalidateCourse(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
-  await Promise.all([
-    bumpVersion(env, courseNs(cid)),
-    ...userIds.map((u) => bumpVersion(env, userCoursesNs(u))),
-    notifyRosterChanged(env, cid),
-  ]);
+  await Promise.all([bumpVersions(env, [courseNs(cid), ...userIds.map(userCoursesNs)]), notifyRosterChanged(env, cid)]);
 }
 
 // ── single add (T-ROS-01) ───────────────────────────────
@@ -467,13 +463,13 @@ export async function commitImport(
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
       // token_version 0, locale 'zh-TW', attendance_show_on_home 1, timetable_visibility 'private', friend_requests_open 1;
-      // the rest NULL, attendance_defaults_json and username included; invite_expires_at = INVITE_TTL from now: a pending invitation).
+      // the rest NULL, attendance_defaults_json, username and home_live_until included; invite_expires_at = INVITE_TTL from now: a pending invitation).
       db
         .insert(users)
         .select(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
                      ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, 1, NULL,
-                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL
+                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL
                 FROM ${jsonRows(payload)} WHERE ${committed}`,
         )
         .onConflictDoNothing(),

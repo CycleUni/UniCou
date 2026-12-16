@@ -30,21 +30,197 @@ class HwAttachment {
 
 /// The student's own (last) submission (S-HW-01: only the latest is kept).
 class MySubmission {
-  const MySubmission({required this.fileId, this.submittedAt, this.version = 1, this.grade});
+  const MySubmission({required this.fileId, this.submittedAt, this.version = 1, this.grade, this.feedbackFirst});
 
   factory MySubmission.fromJson(Map<String, dynamic> j) => MySubmission(
     fileId: j['file_id'] as String,
     submittedAt: _intOrNull(j['submitted_at']),
     version: _intOrNull(j['version']) ?? 1,
     grade: j['grade'] is Map ? HwGrade.fromJson(Map<String, dynamic>.from(j['grade'] as Map)) : null,
+    feedbackFirst: j['feedback_first'] is Map ? MyReveal.fromJson(Map<String, dynamic>.from(j['feedback_first'] as Map)) : null,
   );
 
   final String fileId;
   final int? submittedAt;
   final int version;
 
-  /// Only once staff release the scores and graded this submission (T-HW-03, S-HW-02).
+  /// Only once staff release the scores and graded this submission (T-HW-03, S-HW-02), or once 回饋先行 reveals it.
   final HwGrade? grade;
+
+  /// Present only while the assignment has 回饋先行 on (SDD §22.61).
+  final MyReveal? feedbackFirst;
+}
+
+/// 回饋先行 switched on for an assignment (SDD §22.61): the response deadline and whether a revised file is taken.
+class RevealGate {
+  const RevealGate({required this.until, this.allowRevision = false});
+
+  factory RevealGate.fromJson(Map<String, dynamic> j) =>
+      RevealGate(until: _intOrNull(j['until']) ?? 0, allowRevision: j['allow_revision'] == true);
+
+  final int until;
+  final bool allowRevision;
+}
+
+/// Where the student stands on a 回饋先行 assignment.
+class MyReveal {
+  const MyReveal({this.graded = false, this.opened = false, this.responded = false});
+
+  factory MyReveal.fromJson(Map<String, dynamic> j) =>
+      MyReveal(graded: j['graded'] == true, opened: j['opened'] == true, responded: j['responded'] == true);
+
+  final bool graded;
+  final bool opened;
+  final bool responded;
+}
+
+/// The student's one response to the feedback.
+class RevealResponse {
+  const RevealResponse({required this.point, this.note = '', this.respondedAt, this.revisionFileId, this.revisionFileName, this.result});
+
+  factory RevealResponse.fromJson(Map<String, dynamic> j) => RevealResponse(
+    point: j['point'] as String? ?? '',
+    note: j['note'] as String? ?? '',
+    respondedAt: _intOrNull(j['responded_at']),
+    revisionFileId: j['revision_file_id'] as String?,
+    revisionFileName: j['revision_file_name'] as String?,
+    result: j['result'] as String?,
+  );
+
+  final String point;
+  final String note;
+  final int? respondedAt;
+  final String? revisionFileId;
+  final String? revisionFileName;
+
+  /// accepted / rejected by the teacher; null = not looked at yet.
+  final String? result;
+}
+
+/// `PUT …/my-feedback/open|response`: the feedback, its lines to pick from, and the score once it may be seen.
+class RevealView {
+  const RevealView({
+    required this.until,
+    this.allowRevision = false,
+    this.feedback = '',
+    this.points = const [],
+    this.maxScore,
+    this.revealed = false,
+    this.score,
+    this.response,
+  });
+
+  factory RevealView.fromJson(Map<String, dynamic> j) => RevealView(
+    until: _intOrNull(j['until']) ?? 0,
+    allowRevision: j['allow_revision'] == true,
+    feedback: j['feedback'] as String? ?? '',
+    points: [for (final p in j['points'] as List<dynamic>? ?? const []) p as String],
+    maxScore: _numOrNull(j['max_score']),
+    revealed: j['revealed'] == true,
+    score: _numOrNull(j['score']),
+    response: j['response'] is Map ? RevealResponse.fromJson(Map<String, dynamic>.from(j['response'] as Map)) : null,
+  );
+
+  final int until;
+  final bool allowRevision;
+  final String feedback;
+  final List<String> points;
+  final double? maxScore;
+  final bool revealed;
+
+  /// Only when [revealed].
+  final double? score;
+  final RevealResponse? response;
+}
+
+/// One student of the teacher's 回饋先行 list.
+class RevealRow {
+  const RevealRow({
+    required this.userId,
+    required this.displayName,
+    this.studentNo,
+    this.seatNo,
+    this.state = 'not_opened',
+    this.point,
+    this.note = '',
+    this.revisionFileId,
+    this.revisionFileName,
+    this.result,
+  });
+
+  factory RevealRow.fromJson(Map<String, dynamic> j) => RevealRow(
+    userId: j['user_id'] as String,
+    displayName: j['display_name'] as String? ?? '',
+    studentNo: j['student_no'] as String?,
+    seatNo: _intOrNull(j['seat_no']),
+    state: j['state'] as String? ?? 'not_opened',
+    point: j['point'] as String?,
+    note: j['note'] as String? ?? '',
+    revisionFileId: j['revision_file_id'] as String?,
+    revisionFileName: j['revision_file_name'] as String?,
+    result: j['result'] as String?,
+  );
+
+  final String userId;
+  final String displayName;
+  final String? studentNo;
+  final int? seatNo;
+
+  /// not_opened / opened / responded.
+  final String state;
+  final String? point;
+  final String note;
+  final String? revisionFileId;
+  final String? revisionFileName;
+  final String? result;
+}
+
+/// `GET /assignments/{hid}/feedback-first` (staff).
+class RevealOverview {
+  const RevealOverview({
+    this.enabled = false,
+    this.until,
+    this.allowRevision = false,
+    this.scoresReleased = false,
+    this.ungraded = 0,
+    this.students = 0,
+    this.notOpened = 0,
+    this.opened = 0,
+    this.responded = 0,
+    this.toReview = 0,
+    this.results = const [],
+  });
+
+  factory RevealOverview.fromJson(Map<String, dynamic> j) {
+    final c = j['counts'] is Map ? Map<String, dynamic>.from(j['counts'] as Map) : const <String, dynamic>{};
+    return RevealOverview(
+      enabled: j['enabled'] == true,
+      until: _intOrNull(j['until']),
+      allowRevision: j['allow_revision'] == true,
+      scoresReleased: j['scores_released'] == true,
+      ungraded: _intOrNull(j['ungraded']) ?? 0,
+      students: _intOrNull(c['students']) ?? 0,
+      notOpened: _intOrNull(c['not_opened']) ?? 0,
+      opened: _intOrNull(c['opened']) ?? 0,
+      responded: _intOrNull(c['responded']) ?? 0,
+      toReview: _intOrNull(c['to_review']) ?? 0,
+      results: [for (final r in j['results'] as List<dynamic>? ?? const []) RevealRow.fromJson(Map<String, dynamic>.from(r as Map))],
+    );
+  }
+
+  final bool enabled;
+  final int? until;
+  final bool allowRevision;
+  final bool scoresReleased;
+
+  /// Handed in but without a score or written feedback: switching on waits for these.
+  final int ungraded;
+  final int students;
+  final int notOpened;
+  final int opened;
+  final int responded;
+  final int toReview;
+  final List<RevealRow> results;
 }
 
 /// `assignments` row as the API returns it (T-HW-01; SDD §11.3). [status] is the effective one: a
@@ -64,6 +240,7 @@ class Assignment {
     this.mySubmission,
     this.maxScore,
     this.scoresReleased = false,
+    this.feedbackFirst,
   });
 
   factory Assignment.fromJson(Map<String, dynamic> j) => Assignment(
@@ -82,6 +259,7 @@ class Assignment {
     mySubmission: j['my_submission'] is Map ? MySubmission.fromJson(Map<String, dynamic>.from(j['my_submission'] as Map)) : null,
     maxScore: _numOrNull(j['max_score']),
     scoresReleased: j['scores_released'] == true,
+    feedbackFirst: j['feedback_first'] is Map ? RevealGate.fromJson(Map<String, dynamic>.from(j['feedback_first'] as Map)) : null,
   );
 
   final String id;
@@ -111,6 +289,9 @@ class Assignment {
 
   /// Students see their score and feedback only once this is on (S-HW-02).
   final bool scoresReleased;
+
+  /// 回饋先行 (SDD §22.61) is on: graded students read the feedback before the score.
+  final RevealGate? feedbackFirst;
 
   bool get scored => maxScore != null;
 

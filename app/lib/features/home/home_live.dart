@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,10 @@ import 'home_repository.dart';
 
 /// Coalesces a burst of nudges (several courses closing at the bell) into one `GET /me/home`.
 const homeNudgeDebounce = Duration(milliseconds: 600);
+
+/// A nudge reaches every member's App at the same moment (a teacher opens attendance for a class of 1000): each App
+/// waits a random extra 0..[homeNudgeSpread] so their `GET /me/home` reach the API spread over a few seconds.
+const homeNudgeSpread = Duration(seconds: 3);
 
 /// Home's live channel (one socket per user, `GET /me/live/ws`): the server nudges `home.changed` when any of
 /// the user's courses opens or closes attendance or an activity, and Home re-reads `GET /me/home`. A
@@ -67,13 +72,16 @@ class HomeLive {
         if (_connectedOnce) _refresh();
         _connectedOnce = true;
       case 'home.changed':
-        _refresh();
+        _refresh(spread: true);
     }
   }
 
-  void _refresh() {
+  final _random = Random();
+
+  void _refresh({bool spread = false}) {
     _debounce?.cancel();
-    _debounce = Timer(homeNudgeDebounce, () => _ref.invalidate(homeProvider));
+    final extra = spread ? Duration(milliseconds: _random.nextInt(homeNudgeSpread.inMilliseconds + 1)) : Duration.zero;
+    _debounce = Timer(homeNudgeDebounce + extra, () => _ref.invalidate(homeProvider));
   }
 
   void _onActivity() {

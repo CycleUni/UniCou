@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -100,6 +101,13 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(l10n.alertsPrivacyNote, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
+                const SizedBox(height: 8),
+                UButton.secondary(
+                  key: const ValueKey('alert-early-warning'),
+                  compact: true,
+                  onPressed: () => context.push('/courses/${widget.courseId}/stats/early-warning'),
+                  label: Text(l10n.ewTitle),
+                ),
                 const SizedBox(height: 12),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,

@@ -80,7 +80,7 @@ export interface UserRow {
   school_id: string | null;
   google_id: string | null;
   attendance_show_on_home: boolean;
-  /** Migration 0146: the teacher's remembered attendance settings (canonical JSON); NULL = never chose. */
+  /** Migration 0153: the teacher's remembered attendance settings (canonical JSON); NULL = never chose. */
   attendance_defaults_json: string | null;
   /** SDD §22.13 (migration 0001). */
   username: string | null;

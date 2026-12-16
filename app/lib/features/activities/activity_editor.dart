@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
@@ -23,6 +24,7 @@ import '../peer/peer_editor.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_editor.dart';
 import '../question_types/numeric_editor.dart';
+import '../question_types/ordering_editor.dart';
 import '../seb/seb_settings_button.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
@@ -66,6 +68,7 @@ class _ItemEdit {
       drawGroup = item?.drawGroup,
       hotspot = item?.hotspot ?? const HotspotSpec(),
       numeric = NumericDraft(item?.numeric),
+      ordering = OrderingDraft(item?.ordering),
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
           : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId, o.misconception)],
@@ -100,6 +103,9 @@ class _ItemEdit {
   /// P1-6: variables, formula and tolerance of a numeric item.
   final NumericDraft numeric;
 
+  /// P1-31: the steps of an ordering item, in their correct order.
+  final OrderingDraft ordering;
+
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
 
@@ -109,6 +115,7 @@ class _ItemEdit {
     drawGroup: exam ? drawGroup : null,
     hotspot: type == 'hotspot' ? hotspot : null,
     numeric: type == 'numeric' ? numeric.toJson() : null,
+    ordering: type == 'ordering' ? ordering.toSpec() : null,
     correctText: exam && type == 'text' && !requireImage ? correctText.text : null,
     type: type,
     prompt: prompt.text,
@@ -132,6 +139,7 @@ class _ItemEdit {
 
   void dispose() {
     numeric.dispose();
+    ordering.dispose();
     prompt.dispose();
     points.dispose();
     correctText.dispose();
@@ -141,10 +149,10 @@ class _ItemEdit {
   }
 }
 
-/// Item types the editor offers (T-QST-02～04, T-QST-08).
-const _itemTypeRows = [
+/// Item types the editor offers (T-QST-02～04, T-QST-08). Ordering is never scored, so not on exam papers (P1-31).
+List<List<String>> _itemTypeRows({required bool ordering}) => [
   ['single', 'multi', 'text', 'image'],
-  ['hotspot', 'numeric'],
+  ['hotspot', 'numeric', if (ordering) 'ordering'],
 ];
 
 /// Most items in a set (POLICY.ITEMS_PER_ACTIVITY_MAX).
@@ -522,7 +530,9 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
           key: ValueKey(_k(index, 'act-type')),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (row, types) in _itemTypeRows.indexed) ...[
+            for (final (row, types) in _itemTypeRows(
+              ordering: item.type == 'ordering' || (!_isExam && ref.watch(appConfigProvider).orderingEnabled),
+            ).indexed) ...[
               if (row > 0) const SizedBox(height: 8),
               USegmented<String>(
                 expand: true,
@@ -613,6 +623,17 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               prompt: item.prompt,
               enabled: editable,
               error: numericError(l10n, _error, 'items.$index.numeric') ?? ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.type'),
+              onChanged: () => setState(() {}),
+            ),
+          ),
+        if (item.type == 'ordering')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OrderingEditor(
+              key: ValueKey(_k(index, 'ordering-editor')),
+              draft: item.ordering,
+              enabled: editable,
+              error: orderingError(l10n, _error, index),
               onChanged: () => setState(() {}),
             ),
           ),

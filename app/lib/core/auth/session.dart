@@ -183,16 +183,12 @@ class SessionService {
     }
   }
 
-  /// `POST /me/teacher-application` (SDD §22.33): [schoolId] null = the school is not in the list. Throws AppErrors.
+  /// `POST /me/teacher-application` (SDD §22.33): [schoolId] null = the school is not in the list; nothing else is sent
+  /// (the reviewer sees the account's own name and email). Throws AppErrors.
   /// True when it was approved on the spot (a school's staff mail domain, SDD §22.42): the account, now a teacher, is
   /// read again before this returns.
-  Future<bool> applyForTeacher({required String? schoolId, required String unitTitle, String? note}) async {
-    final res = await apiCall(
-      () => _api.dio.post<Map<String, dynamic>>(
-        '/me/teacher-application',
-        data: {'school_id': schoolId, 'unit_title': unitTitle, if (note != null && note.isNotEmpty) 'note': note},
-      ),
-    );
+  Future<bool> applyForTeacher({required String? schoolId}) async {
+    final res = await apiCall(() => _api.dio.post<Map<String, dynamic>>('/me/teacher-application', data: {'school_id': schoolId}));
     _setApplication(res.data);
     final approved = TeacherApplicationState.fromJson(res.data).status == TeacherApplicationStatus.approved;
     if (approved) await refreshMe();
