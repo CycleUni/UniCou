@@ -7,6 +7,7 @@ import { API, call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { launchKey as studentKey } from '../helpers/seb';
 import { advance, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { UUID_RE } from '../../src/lib/ids';
 import { POLICY } from '../../src/lib/policy';
 import { readSebFile } from '../../src/services/seb/file';
 import { configKeyOf, requestHash } from '../../src/services/seb/keys';
@@ -163,18 +164,40 @@ describe('gate details (item 5)', () => {
     const { key } = await launchKey(x);
     const h = { ...x.student, ...(await ckHeader(x.url, key)), 'User-Agent': 'Mozilla/5.0 Chrome/120.0' };
     expect((await get(x, h)).status).toBe(200);
+    const page = async () =>
+      (
+        await (
+          await call('GET', `/activities/${x.aid}/seb/events`, { headers: x.staff })
+        ).json<{ results: { id: string; reason: string }[] }>()
+      ).results.map((e) => [e.id, e.reason] as const);
+    const first = await page();
     advance(5 * 60_000);
     expect((await get(x, h)).status).toBe(200);
-    const uid = (x.lc.students[0] as { id: string }).id;
-    const ev = (
-      await (
-        await call('GET', `/activities/${x.aid}/seb/events`, { headers: x.staff })
-      ).json<{ results: { id: string; reason: string }[] }>()
-    ).results;
-    expect(ev.map((e) => [e.id, e.reason]).sort()).toEqual([
-      [`pass:${x.aid}:${uid}`, 'pass.config_key'],
-      [`ua:${x.aid}:${uid}`, 'seb.userAgent'],
-    ]);
+    const ev = await page();
+    expect(ev.map(([, r]) => r).sort()).toEqual(['pass.config_key', 'seb.userAgent']);
+    expect([...ev].sort()).toEqual([...first].sort());
+    // The ids are UUIDs like every other row's: the list's cursor carries one.
+    for (const [id] of ev) expect(id).toMatch(UUID_RE);
+  });
+
+  it('the list pages through the pass and User-Agent notes', async () => {
+    const x = await setup();
+    const { key } = await launchKey(x);
+    expect((await get(x, { ...x.student, 'User-Agent': 'Mozilla/5.0 Chrome/120.0' })).status).toBe(403);
+    expect((await get(x, { ...x.student, ...(await ckHeader(x.url, key)), 'User-Agent': 'Mozilla/5.0 Chrome/120.0' })).status).toBe(200);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let i = 0; i < 5; i++) {
+      const res = await call('GET', `/activities/${x.aid}/seb/events?limit=1${cursor === null ? '' : `&cursor=${cursor}`}`, {
+        headers: x.staff,
+      });
+      expect(res.status).toBe(200);
+      const body = await res.json<{ results: { reason: string }[]; next_cursor: string | null }>();
+      seen.push(...body.results.map((e) => e.reason));
+      cursor = body.next_cursor;
+      if (cursor === null) break;
+    }
+    expect(seen.sort()).toEqual(['pass.config_key', 'seb.required', 'seb.userAgent']);
   });
 
   it('records the way in: Browser Exam Key and Take a Test', async () => {
