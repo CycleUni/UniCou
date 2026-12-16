@@ -43,7 +43,18 @@ import { chunkRows } from './policies/chunk';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
-import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
+import {
+  CLOSE,
+  fail,
+  isStaffRole,
+  makeRoomForSocket,
+  ok,
+  SUBPROTOCOL,
+  type Actor,
+  type Audience,
+  type CloseReason,
+  type RpcResult,
+} from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
 import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
@@ -3573,6 +3584,11 @@ export class CourseLive extends DurableObject<Env> {
     const [client, server] = [pair[0], pair[1]];
     const staff = guestOf === undefined && isStaffRole(actor.courseRole);
     const t = clockNow();
+    makeRoomForSocket(
+      this.ctx.getWebSockets(`user:${actor.userId}`),
+      (ws) => (ws.deserializeAttachment() as Attachment).connectedAt,
+      POLICY.LIVE_CONN_PER_USER,
+    );
     this.ctx.acceptWebSocket(server, [
       guestOf !== undefined ? 'role:guest' : staff ? 'role:staff' : 'role:student',
       `user:${actor.userId}`,

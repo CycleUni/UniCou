@@ -98,7 +98,8 @@ export const POLICY = {
    * Sign-in endpoints see only the client IP, and a campus egresses through ~4. Sized for the first morning of
    * term, when every student signs in fresh: ~5,000 per IP (see API_READ_LIMIT) within a minute or so. The real
    * per-identity guards are LOGIN_ACCOUNT_LIMIT / LOGIN_FAIL_LIMIT (per e-mail), Turnstile, and Google / Apple's
-   * signed ID tokens.
+   * signed ID tokens. Both are Rate Limiting bindings (UNICOU_LIMIT_6000_PER_MIN / _10_PER_MIN), checked before
+   * Turnstile, so a sign-in flood never reaches a Durable Object (each DO hit writes a row).
    */
   LOGIN_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
@@ -107,11 +108,11 @@ export const POLICY = {
    * routes/auth.ts) — one device refreshes once per ACCESS_TTL, plus replays and parallel tabs. This per-IP
    * ceiling only covers tokens we cannot attribute (forged, malformed, signed with a rotated SECRET_KEY); those
    * are refused before any D1 read, so it is sized like LOGIN_IP_LIMIT so a SECRET_KEY rotation turns into 401s
-   * (→ sign in again), not a campus-wide 429 storm.
+   * (→ sign in again), not a campus-wide 429 storm. A binding (UNICOU_LIMIT_6000_PER_MIN), like LOGIN_IP_LIMIT.
    */
   AUTH_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
-  /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
-  PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
+  /** Public play joins per IP (a lecture hall shares one NAT, so generous); Turnstile does the rest. Binding. */
+  PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
@@ -125,7 +126,7 @@ export const POLICY = {
   CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },
   ATTEND_CODE_FAIL_LIMIT: { limit: 10, windowMs: 10 * MINUTE },
   /**
-   * /calendar/{token}.ics: DO fail:120/分 per IP, counting only links that are not found (404); once spent, only
+   * /calendar/{token}.ics: 120/分 per IP on a binding (UNICOU_LIMIT_120_PER_MIN), counting only links that are not found (404); once spent, only
    * not-found requests from that IP get 429. Calendar services poll from shared addresses, so working links are
    * limited per link only and are never refused by it.
    */
@@ -408,6 +409,12 @@ export const POLICY = {
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
   LIVE_CONN_AGE_JITTER: 10 * MINUTE,
+  /**
+   * Live sockets one person may hold on one course's CourseLive (and on their own UserLive): a phone, a laptop and a
+   * few tabs. A new one past the cap replaces that person's oldest (close 4009), so a reconnect after a dropped
+   * network never locks anyone out, and one account cannot pile sockets onto a busy course.
+   */
+  LIVE_CONN_PER_USER: 5,
   LIVE_DURATION_MAX: 3 * HOUR,
   IDEMPOTENCY_TTL: 24 * HOUR,
   WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 0.3 },

@@ -9,10 +9,11 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
-import { CLOSE, SUBPROTOCOL } from './protocol';
+import { CLOSE, makeRoomForSocket, SUBPROTOCOL } from './protocol';
 
 interface Attachment {
   uid: string;
+  connectedAt: number;
   expiresAt: number;
 }
 
@@ -33,10 +34,13 @@ export class UserLive extends DurableObject<Env> {
     if (uid === null || uid === '') return new Response(null, { status: 400 });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
+    // The DO is one person's, so every socket here is theirs.
+    makeRoomForSocket(this.ctx.getWebSockets(), (ws) => (ws.deserializeAttachment() as Attachment).connectedAt, POLICY.LIVE_CONN_PER_USER);
     this.ctx.acceptWebSocket(server);
     const t = clockNow();
     server.serializeAttachment({
       uid,
+      connectedAt: t,
       expiresAt: t + POLICY.LIVE_CONN_MAX_AGE - Math.floor(Math.random() * POLICY.LIVE_CONN_AGE_JITTER),
     } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });

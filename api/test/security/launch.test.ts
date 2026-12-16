@@ -31,6 +31,8 @@ type Binding = { binding?: string; name?: string };
 type Config = {
   vars: Record<string, string>;
   env?: unknown;
+  workers_dev: boolean;
+  preview_urls: boolean;
   routes: { pattern: string; custom_domain?: boolean }[];
   ratelimits: { name: string; simple: { limit: number; period: number } }[];
   d1_databases: (Binding & { database_name: string })[];
@@ -125,6 +127,19 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(byName.UNICOU_API_USER_READ_LIMIT).toEqual({ limit: POLICY.API_USER_READ_LIMIT.limit, period: 60 });
     expect(byName.UNICOU_API_USER_WRITE_LIMIT).toEqual({ limit: POLICY.API_USER_WRITE_LIMIT.limit, period: 60 });
     expect(byName.UNICOU_CACHE_BYPASS_LIMIT).toEqual({ limit: POLICY.CACHE_BYPASS_LIMIT.limit, period: 60 });
+    // Signed-out limits live on bindings so they write no Durable Object rows.
+    expect(byName.UNICOU_LIMIT_6000_PER_MIN).toEqual({ limit: POLICY.LOGIN_IP_LIMIT.limit, period: 60 });
+    expect(POLICY.AUTH_IP_LIMIT).toEqual(POLICY.LOGIN_IP_LIMIT);
+    expect(byName.UNICOU_LIMIT_10_PER_MIN).toEqual({ limit: POLICY.LOGIN_ACCOUNT_LIMIT.limit, period: 60 });
+    expect(byName.UNICOU_LIMIT_300_PER_MIN).toEqual({ limit: POLICY.PUBLIC_JOIN_LIMIT.limit, period: 60 });
+    expect(byName.UNICOU_LIMIT_120_PER_MIN).toEqual({ limit: POLICY.CALENDAR_ICS_MISS_LIMIT.limit, period: 60 });
+    for (const w of [POLICY.LOGIN_IP_LIMIT, POLICY.LOGIN_ACCOUNT_LIMIT, POLICY.PUBLIC_JOIN_LIMIT, POLICY.CALENDAR_ICS_MISS_LIMIT])
+      expect(w.windowMs).toBe(60_000);
+  });
+
+  it('only unicou.app serves the Worker: no workers.dev host, no preview URLs (they skip the zone WAF)', () => {
+    expect(cfg.workers_dev).toBe(false);
+    expect(cfg.preview_urls).toBe(false);
   });
 });
 
