@@ -17,6 +17,7 @@ import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
+import { POLICY } from '../../lib/policy';
 import { jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import type { UnitKind } from '../../durable-objects/live/store';
@@ -226,4 +227,32 @@ export async function archiveCoursesOfDeletedTeacher(env: Env, userId: string): 
   for (const { id } of await db.select({ id: courses.id }).from(courses).where(owned)) {
     await setCourseArchived(env, id, 'owner', true, userId, {});
   }
+}
+
+/**
+ * Before the scheduled jobs run (SDD §22.62): the daily run archives every ended term at 03:00, but work scheduled
+ * between a term's end and that run would still start. So the courses whose term is over and that have scheduled work
+ * due (an attendance sheet, an activity play, an exam make-up) are archived here first, the same way
+ * (archiveEndedTerms), and the jobs give their work up as they do for any archived course. Returns how many it archived.
+ */
+export async function archiveEndedTermsWithDueWork(env: Env, t: number): Promise<number> {
+  const { results } = await env.UNICOU_DB.prepare(
+    `SELECT c.id FROM courses c
+      WHERE c.deleted_at IS NULL AND c.archived_at IS NULL AND c.auto_archive = 1 AND c.term_ends_at <= ?1
+        AND (EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.course_id = c.id AND s.status = 'scheduled'
+                       AND s.deleted_at IS NULL AND s.scheduled_open_at <= ?1)
+             OR EXISTS (SELECT 1 FROM activities a WHERE a.course_id = c.id AND a.status = 'scheduled'
+                       AND a.deleted_at IS NULL AND a.scheduled_open_at <= ?1)
+             OR EXISTS (SELECT 1 FROM exam_windows w JOIN activities e ON e.id = w.activity_id AND e.run_no = w.run_no
+                       WHERE e.course_id = c.id AND e.deleted_at IS NULL AND w.makeup_starts_at <= ?1 AND w.makeup_ends_at > ?1))
+      LIMIT ?2`,
+  )
+    .bind(t, POLICY.CRON_BATCH_LIMIT)
+    .all<{ id: string }>();
+  if (results.length === 0) return 0;
+  return archiveEndedTerms(
+    env,
+    t,
+    results.map((r) => r.id),
+  );
 }
