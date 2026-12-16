@@ -1,5 +1,5 @@
 /** /api/v1/me (C-AUTH-03, S-AUTH-02, C-AUTH-05), the home summary and personal period table (SDD §22.10). Push tokens arrive with M5-B10. */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
@@ -15,12 +15,20 @@ import { deleteAccount } from '../services/accounts/deletion';
 import { becomeTeacher, updateProfile } from '../services/accounts/profile';
 import { acceptTerms } from '../services/accounts/terms';
 import { submitTeacherApplication, teacherApplicationState, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
-import { findUserById, loadMe } from '../services/accounts/users';
+import { findUserById, loadMe, type UserRow } from '../services/accounts/users';
 import { homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
 import { listPersonalEntries, putPersonalEntries } from '../services/timetable/personal';
 import { clearWebSession } from '../lib/session';
 import { requestMeta } from './helpers';
+import { examSessionJson } from '../services/seb/examScope';
+
+/** The account as GET /me answers it; an exam-only session (Safe Exam Browser sign-in) says which exam it is for. */
+const meOf = async (c: Context<AppEnv>, user: UserRow) => {
+  const me = await loadMe(c.env, user);
+  const exam = getAuth(c).exam;
+  return exam === null ? me : { ...me, exam_session: examSessionJson(exam) };
+};
 
 export const meRoutes = new Hono<AppEnv>()
   // Answers before the terms are accepted too: `terms.accepted_at` tells the app to ask.
@@ -28,7 +36,7 @@ export const meRoutes = new Hono<AppEnv>()
     const user = await findUserById(c.env, getAuth(c).userId);
     if (user === null) throw new AppError('common.errUnauthorized');
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await loadMe(c.env, user));
+    return c.json(await meOf(c, user));
   })
 
   // Accept the current Terms of Service and Privacy Policy (migration 0001); answers the account like GET /me.
@@ -43,7 +51,7 @@ export const meRoutes = new Hono<AppEnv>()
       const user = await findUserById(c.env, userId);
       if (user === null) throw new AppError('common.errUnauthorized');
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await loadMe(c.env, user));
+      return c.json(await meOf(c, user));
     },
   )
 

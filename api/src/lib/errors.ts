@@ -31,6 +31,10 @@ export const ERROR_CODES = {
   /** POST /me/terms named a version that is not the current one (the documents changed while they were open). */
   'auth.errTermsOutdated': 409,
   'auth.errClientMismatch': 400,
+  /** An exam-only session (Safe Exam Browser / Take a Test sign-in, docs/05-seb-api.md §4.2) asked for anything but its exam. */
+  'auth.errExamSessionScope': 403,
+  /** The exam-only session is over: the student's time on the exam is up, or its cap is reached. Not refreshed. */
+  'auth.errExamSessionEnded': 401,
   'auth.errTurnstileFailed': 400,
   'auth.errDuplicateRefreshCookie': 400,
   /** Google sign-in: GOOGLE_CLIENT_ID unset (503), or Google's keys unreachable (thrown with status 503 too). */

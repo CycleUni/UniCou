@@ -82,6 +82,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errClientMismatch => 'Sign-in method mismatch. Please reload the page and try again.';
 
   @override
+  String get err_auth_errExamSessionScope => 'This sign-in is for the exam only and can only be used to take this exam';
+
+  @override
+  String get err_auth_errExamSessionEnded => 'The exam is over and its sign-in has ended';
+
+  @override
   String get err_auth_errDuplicateRefreshCookie => 'Your sign-in state is invalid. Please sign in again.';
 
   @override
@@ -6208,7 +6214,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorSettingHint =>
-      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device and the device type (platform and browser family only) are recorded for reference only; nothing happens automatically.';
+      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device, the device type (platform and browser family only), clipboard use on the Web and split screen, screenshots and recording in the App are recorded for reference only; nothing happens automatically.';
 
   @override
   String get examMonitorSettingLocked =>
@@ -6235,6 +6241,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorGateAccept => 'I understand, start';
+
+  @override
+  String get examMonitorGateClipboard => 'Web: how often you paste, copy or cut on the paper (never what)';
+
+  @override
+  String get examMonitorGateBlur => 'Web: how often the browser window loses focus (recorded only, not suspicious)';
+
+  @override
+  String get examMonitorGateFullscreen => 'Web: leaving the full screen this exam asks for';
+
+  @override
+  String get examMonitorGateApp =>
+      'App: split screen or side by side with another app, screenshots, screen recording or mirroring (where the system tells the App)';
+
+  @override
+  String get examMonitorGatePicker =>
+      'Using UniCou’s own camera, photo or file picker for an answer is not leaving; over 2 minutes it is still recorded';
+
+  @override
+  String get examMonitorFullscreenSetting => 'Full screen on the Web';
+
+  @override
+  String get examMonitorFullscreenSettingHint =>
+      'Off by default. The paper goes full screen when the student starts and leaving full screen is recorded; Safari on iPhone has no full screen.';
+
+  @override
+  String get sebMonitorTitle => 'Proctoring';
+
+  @override
+  String get sebMonitorHelp =>
+      'The standard level is UniCou’s own proctoring on the Web, Android and iOS, the same switch as the exam’s Proctoring setting. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded only: nothing is blocked or done automatically.';
+
+  @override
+  String get sebMonitorLocked =>
+      'The exam has been opened, so proctoring and full screen cannot be changed; the other settings still save.';
+
+  @override
+  String get examFullscreenNeeded => 'This exam is answered in full screen';
+
+  @override
+  String get examFullscreenEnter => 'Enter full screen';
+
+  @override
+  String get examMonitorSignalPaste => 'Paste';
+
+  @override
+  String get examMonitorSignalCopy => 'Copy';
+
+  @override
+  String get examMonitorSignalCut => 'Cut';
+
+  @override
+  String get examMonitorSignalFullscreenExit => 'Left full screen';
+
+  @override
+  String get examMonitorSignalBlur => 'Window lost focus';
+
+  @override
+  String get examMonitorSignalMultiWindow => 'Split screen';
+
+  @override
+  String get examMonitorSignalScreenshot => 'Screenshot';
+
+  @override
+  String get examMonitorSignalRecording => 'Screen recording or mirroring';
+
+  @override
+  String examMonitorSignalCount(String label, int count) {
+    return '$label ×$count';
+  }
+
+  @override
+  String get examMonitorPickerLeave => 'began in the camera or file picker';
 
   @override
   String get examMonitorNotEnabled => 'Proctoring is not on for this exam';
@@ -7051,7 +7130,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebIntro =>
-      'Choose the security mechanism used for this exam to restrict the environment in which students answer. The setting applies to this exam only.';
+      'Choose the security mechanism used for this exam. These mechanisms make cheating harder and leave a record to check afterwards, but they cannot guarantee that nobody cheated; important exams still need proctoring on site. The setting applies to this exam only.';
 
   @override
   String get secLevelLabel => 'Security level';
@@ -7073,11 +7152,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'Decisions rely on an ordinary browser alone; no program needs to be installed. Tab or window switches, leaving full screen, copying and pasting are recorded for the teacher to review. Answering is not blocked.';
+      'UniCou’s own proctoring on the Web, Android and iOS; nothing to install. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded for the teacher to review. Answering is not blocked and nothing happens automatically.';
 
   @override
   String get secLevelFullHelp =>
-      'Students must use Safe Exam Browser or Windows Take a Test; students who do not cannot view the questions or answer. Browser activity is still recorded, and aids such as spell check and text suggestions are disabled.';
+      'Students must use Safe Exam Browser or Windows Take a Test. Requests without a matching key are blocked and recorded, but a technically able student may still forge one, so this makes cheating harder rather than impossible. Proctoring stays on, and aids such as spell check and text suggestions are disabled.';
 
   @override
   String get secLevelStrictHelp =>
@@ -7085,37 +7164,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secPresetNote => 'The selected level applies a matching preset. Individual options can still be adjusted below.';
-
-  @override
-  String get browserTitle => 'Browser activity log';
-
-  @override
-  String get browserHelp =>
-      'Reported by the exam page and kept as a record only; answering is never blocked. A student who controls their own browser can cause reports to be missed, so treat them as supporting evidence.';
-
-  @override
-  String get browserTabSwitch => 'Switching tabs or windows';
-
-  @override
-  String get browserFullscreen => 'Leaving full screen';
-
-  @override
-  String get browserClipboard => 'Copy, cut and paste';
-
-  @override
-  String get browserContextMenu => 'Using the context menu';
-
-  @override
-  String get browserEventTabSwitch => 'Switched tab or window';
-
-  @override
-  String get browserEventFullscreen => 'Left full screen';
-
-  @override
-  String get browserEventClipboard => 'Copied, cut or pasted';
-
-  @override
-  String get browserEventContextMenu => 'Used the context menu';
 
   @override
   String get secTitle => 'Security mechanism';
@@ -7128,7 +7176,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secSebHelp =>
-      'Students must open the exam in Safe Exam Browser (SEB). The system verifies the configuration key sent with each request, which confirms that SEB is running with the specified settings. Students install SEB beforehand; opening the exam with \"Open in SEB\" in UniCou signs them in, so they do not sign in again inside SEB.';
+      'Students must open the exam in Safe Exam Browser (SEB). The system checks the configuration key sent with each request; requests without it, or with a key that does not match, are blocked and recorded. The key is a fixed value the student\'s computer computes, so a capable student can forge it in an ordinary browser: SEB makes cheating harder, it does not guarantee that the student is in SEB. Students install SEB beforehand; opening the exam with \"Open in SEB\" in UniCou signs them in, so they do not sign in again inside SEB.';
 
   @override
   String get secTatHelp =>
@@ -7156,7 +7204,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebVerifyEither => 'Either matches';
 
   @override
-  String get sebVerifyBoth => 'Both must match';
+  String get sebVerifyBoth => 'Both must match (high-stakes exams)';
+
+  @override
+  String get sebVerifyBothHelp =>
+      'For high-stakes exams. The settings file cannot sign students in, so they type an exam sign-in code in SEB (from another signed-in device, or taken from the exam page before opening SEB). For most exams, use Config Key.';
 
   @override
   String get sebConfigKeyLabel => 'Config Key (generated from the settings below)';
@@ -7288,7 +7340,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebDownload => 'Download the .seb file';
 
   @override
-  String get sebDownloadHint => 'Use it to try the exam yourself. Students open it from the button on the exam page.';
+  String get sebDownloadHint =>
+      'The class-wide file is for staff to try the exam only; students who open it are refused. Students open their own file from the button on the exam page.';
 
   @override
   String get sebEventsTitle => 'Blocked attempts';
@@ -7307,6 +7360,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebEventRecorded => 'Recorded only';
+
+  @override
+  String get sebEventNetwork => 'Outside the classroom network';
+
+  @override
+  String get sebEventNonce => 'Short-lived value missing or expired (possibly a copied or replayed request)';
+
+  @override
+  String get sebEventUserAgent =>
+      'Right key, but the browser does not say it is SEB (the key may have been copied into an ordinary browser)';
+
+  @override
+  String get sebPassConfigKey => 'First got in with the Config Key';
+
+  @override
+  String get sebPassBek => 'First got in with the Browser Exam Key';
+
+  @override
+  String get sebPassBoth => 'First got in with the Config Key and the Browser Exam Key';
+
+  @override
+  String get sebPassTat => 'First got in with Take a Test (reported by the page)';
+
+  @override
+  String get sebLiveSyncFailed =>
+      'Saved, but the running exam\'s live channel did not get it. Until it does, students\' live page shows no questions. Please save again.';
+
+  @override
+  String get secExtraTitle => 'Extra restrictions (optional)';
+
+  @override
+  String get secIpAllowLabel => 'Only these networks (CIDR)';
+
+  @override
+  String get secIpAllowHelp =>
+      'One per line, for example 10.0.0.0/8 or 2001:db8::/32. Leave empty for no restriction. Only students\' requests that need the secure environment are checked; IP addresses are not recorded.';
+
+  @override
+  String get secIpAllowInvalid => 'A line is not a valid network range (for example 10.0.0.0/8)';
+
+  @override
+  String get sebStrictNonce => 'A short-lived value on every request';
+
+  @override
+  String get sebStrictNonceHelp =>
+      'Stops fixed or long-replayed SEB headers (for example faked by a browser extension). The value is good for about a minute and can still be replayed within it. Not yet fully tested with a real SEB: try the exam in SEB yourself first.';
+
+  @override
+  String get sebStrictNonceTatOff =>
+      'Not available while Take a Test also counts: Take a Test only reports what the page says, with no hash to carry the value.';
+
+  @override
+  String sebTemplateStartWarn(String url) {
+    return 'This template\'s start URL is not this exam\'s page ($url). Students will have to find the exam in their course themselves; set the template\'s start URL to the exam page, or untick \"use the template as it is\".';
+  }
+
+  @override
+  String get sebGateOutsideNetwork => 'You are not on the exam room\'s network. Connect to the classroom network, then tap Check again.';
 
   @override
   String get sebExemptTitle => 'Exempt students';
@@ -7347,6 +7458,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebLaunchFailed => 'Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB.';
+
+  @override
+  String get examSessionEndedTitle => 'The exam is over';
+
+  @override
+  String get examSessionEndedBody =>
+      'This exam\'s sign-in has ended. Please quit SEB (Safe Exam Browser). In Take a Test, follow the on-screen steps to leave.';
+
+  @override
+  String get examSessionQuit => 'Quit SEB';
+
+  @override
+  String get examSessionToLogin => 'Back to sign-in';
+
+  @override
+  String get examCodeTitle => 'Enter the exam sign-in code';
+
+  @override
+  String get examCodeBody =>
+      'On your phone or another device where you are signed in to UniCou, open this exam and tap \"Get an exam sign-in code\". Then enter the 8 characters here within 5 minutes.';
+
+  @override
+  String get examCodeLabel => 'Exam sign-in code';
+
+  @override
+  String get examCodeWrong => 'The code is wrong or has expired. Please get a new one.';
+
+  @override
+  String get examCodeSubmit => 'Sign in to the exam';
+
+  @override
+  String get examCodeUseAccount => 'Sign in with my account instead';
+
+  @override
+  String get examShortCodeGet => 'Get an exam sign-in code';
+
+  @override
+  String get examShortCodeTitle => 'Exam sign-in code';
+
+  @override
+  String examShortCodeHelp(int minutes) {
+    return 'Enter this code on the exam screen in SEB or Take a Test to sign in. It works once, for $minutes minutes, and only for this exam.';
+  }
+
+  @override
+  String get examShortCodeDone => 'Done';
 
   @override
   String get tatTitle => 'Take a Test options';
@@ -7398,7 +7555,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secEitherHelp =>
-      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only.';
+      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. This is only as strong as Take a Test, which relies on a single header the page reports: an ordinary browser that adds that header can open the exam. The extra restrictions of the strict level apply to SEB only.';
 
   @override
   String get tatGateNeedWindows => 'This exam cannot be opened on this device. Use a Windows computer instead.';
@@ -7421,19 +7578,67 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examProtectionRecords => 'While you answer, your teacher sees a record of:';
 
   @override
-  String get examProtectionTabSwitch => 'Switching tabs or windows';
-
-  @override
-  String get examProtectionFullscreen => 'Leaving full screen';
-
-  @override
-  String get examProtectionClipboard => 'Copying, cutting and pasting';
-
-  @override
-  String get examProtectionContextMenu => 'Opening the right-click menu';
-
-  @override
   String get examProtectionOk => 'Got it';
+
+  @override
+  String get sebQuitPasswordWarn =>
+      'The settings file stores only an unsalted SHA-256 of this password (SEB\'s format), which anyone with the file can try to guess offline. Do not use a password you use anywhere else.';
+
+  @override
+  String get sebTemplateEncryptionNotKept =>
+      'If the uploaded template is password-encrypted, the files students get do not keep that encryption. To encrypt them, set a proctor password under \"Exam room and settings file\".';
+
+  @override
+  String get sebOptOpenBook => 'Open book: course announcements can be opened inside SEB';
+
+  @override
+  String get sebOptOpenBookHelp =>
+      'By default students stay on the exam page inside SEB. With this on, they can also open this course\'s announcements and their attachments (the course materials) inside SEB.';
+
+  @override
+  String get sebOptNarrowFilter => 'Allow only the addresses the exam needs';
+
+  @override
+  String get sebOptNarrowFilterHelp =>
+      'By default every address on this site is allowed. With this on, only the exam page, sign-in, this site\'s API and the app\'s own files (plus the course announcements for an open-book exam) are allowed, along with the other sites listed above. This option has not been verified on a real SEB yet; take the exam yourself in SEB on Windows and macOS before relying on it.';
+
+  @override
+  String get sebProctorPasswordLabel => 'Proctor password (encrypts the settings file)';
+
+  @override
+  String get sebProctorPasswordHelp =>
+      'When set, every .seb settings file handed out is encrypted with this password, and a proctor types it in when students open the file in the exam room; without it the file does not open. Use English letters, digits and common symbols only, at least 4 characters.';
+
+  @override
+  String get sebProctorPasswordSet => 'Set. Leave empty to keep it.';
+
+  @override
+  String get sebProctorPasswordClear => 'Remove the proctor password';
+
+  @override
+  String get sebProctorPasswordInvalid => 'Use at least 4 English letters, digits or common symbols';
+
+  @override
+  String get sebLeaveTitle => 'Leave Safe Exam Browser?';
+
+  @override
+  String get sebLeaveBody =>
+      'Inside SEB only this exam can be used. Leaving closes SEB; to answer again, open the exam in SEB from the exam page.';
+
+  @override
+  String get sebLeaveConfirm => 'Leave SEB';
+
+  @override
+  String get sebLeavePageTitle => 'Quit Safe Exam Browser';
+
+  @override
+  String get sebLeavePageBody => 'Close Safe Exam Browser now. If SEB asks for a quit password, ask your proctor.';
+
+  @override
+  String get sebLeaveBackToExam => 'Back to the exam';
+
+  @override
+  String get sebOpenBookMaterials => 'Course materials';
 
   @override
   String get examPageTitle => 'Exam';

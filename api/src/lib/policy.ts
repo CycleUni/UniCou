@@ -34,6 +34,15 @@ export const POLICY = {
   WS_TICKET_TTL: 60 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
+  /**
+   * Safe Exam Browser / Take a Test sign-in (docs/05-seb-api.md §4.1): how long the one-time code in a launch, or a short
+   * code typed in the exam browser, may wait to be used. A newer code of the same student and exam retires older ones.
+   */
+  SEB_LOGIN_TTL: 5 * MINUTE,
+  /** The session such a code starts is for that exam only; it ends this long after the student's time is up. */
+  EXAM_SESSION_GRACE: 2 * MINUTE,
+  /** …and never lasts longer than this from the code (a 3-hour extension of a long exam still fits). */
+  EXAM_SESSION_MAX: 6 * HOUR,
   // Slides (SDD §22.51.3), deliberately small: page images per deck, and per course.
   SLIDES_PAGES_MAX: 50,
   SLIDES_PAGE_MAX_BYTES: 1024 * 1024,
@@ -121,6 +130,18 @@ export const POLICY = {
   /** /auth/reauth: DO fail:5/15分 (per user). */
   REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
+  /**
+   * Wrong SEB keys or nonces per student and exam (docs/05-seb-api.md §2.6): the protected routes and
+   * `GET …/seb/status` share it, so neither is a free oracle for forged headers. Requests with no SEB keys at all (an
+   * ordinary browser) do not count; a student whose launch went stale after a settings change re-opens SEB well
+   * within it.
+   */
+  SEB_CHECK_FAIL_LIMIT: { limit: 30, windowMs: 10 * MINUTE },
+  /**
+   * Wrong short codes typed for one exam (docs/05-seb-api.md §4.3), whoever types them: a class's typos stay well
+   * inside it, a guesser does not. Only failures are written; a right code costs a read of the counter.
+   */
+  SEB_SHORT_LOGIN_FAIL_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
   EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
   CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },

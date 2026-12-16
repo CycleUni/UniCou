@@ -94,8 +94,24 @@ String monitorDuration(AppLocalizations l10n, int ms) {
 }
 
 /// One line for a feed event: who and what.
-String monitorEventText(AppLocalizations l10n, MonitorEvent e) =>
-    e.isMultiDevice ? l10n.examMonitorMultiDevice(e.deviceCount ?? 2) : l10n.examMonitorLeft(monitorDuration(l10n, e.durationMs ?? 0));
+String monitorEventText(AppLocalizations l10n, MonitorEvent e) {
+  if (e.isMultiDevice) return l10n.examMonitorMultiDevice(e.deviceCount ?? 2);
+  if (!e.isSignal) {
+    final left = l10n.examMonitorLeft(monitorDuration(l10n, e.durationMs ?? 0));
+    return e.picker ? '$left · ${l10n.examMonitorPickerLeave}' : left;
+  }
+  final label = switch ((e.kind, e.action)) {
+    ('clipboard', 'paste') => l10n.examMonitorSignalPaste,
+    ('clipboard', 'copy') => l10n.examMonitorSignalCopy,
+    ('clipboard', _) => l10n.examMonitorSignalCut,
+    ('fullscreen_exit', _) => l10n.examMonitorSignalFullscreenExit,
+    ('blur', _) => l10n.examMonitorSignalBlur,
+    ('multi_window', _) => l10n.examMonitorSignalMultiWindow,
+    ('screenshot', _) => l10n.examMonitorSignalScreenshot,
+    _ => l10n.examMonitorSignalRecording,
+  };
+  return l10n.examMonitorSignalCount(label, e.count ?? 1);
+}
 
 String _who(MonitorEvent e) => [if (e.seatNo != null) '${e.seatNo}', e.displayName].join(' ');
 
@@ -445,7 +461,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
           key: ValueKey('exam-monitor-event-${e.id}'),
           padding: EdgeInsets.zero,
           leading: Icon(
-            e.isMultiDevice ? AppIcons.monitorSmartphone : AppIcons.eyeOff,
+            e.isMultiDevice || e.isSignal ? AppIcons.monitorSmartphone : AppIcons.eyeOff,
             color: e.suspicious || e.isMultiDevice ? c.danger : theme.colorScheme.onSurfaceVariant,
           ),
           title: Text([_who(e), if (e.studentNo != null) e.studentNo!].join(' ')),

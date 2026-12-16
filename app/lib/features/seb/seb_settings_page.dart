@@ -30,6 +30,12 @@ enum _Level { off, standard, full, strict }
 
 final _bekPattern = RegExp(r'^[0-9a-f]{64}$');
 
+/// The shape of an IPv4 or IPv6 CIDR range; the API checks it properly (docs/05-seb-api.md §2.8).
+final _cidrPattern = RegExp(r'^(\d{1,3}(\.\d{1,3}){3}/\d{1,2}|[0-9a-fA-F:.]*:[0-9a-fA-F:.]*/\d{1,3})$');
+
+/// What the API accepts as a proctor password: printable ASCII, so SEB opens the file on every platform.
+final _proctorPattern = RegExp(r'^[\x20-\x7e]{4,100}$');
+
 /// Safe Exam Browser settings of one activity (`/courses/{cid}/activities/{aid}/seb`, staff): whether and how strictly
 /// students must use SEB, how a request proves it, the generated settings file and its options, a template exported
 /// from SEB, the students who are exempt and the attempts that were blocked (docs/05-seb-api.md).
@@ -50,7 +56,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   _Method _method = _Method.none;
 
   _Level _level = _Level.off;
-  BrowserChecks _browser = const BrowserChecks();
+  SebMonitor _monitor = const SebMonitor();
 
   /// Standard uses no mechanism. Full and strict require the chosen one.
   SebMode get _enforce => SebMode.required;
@@ -66,12 +72,21 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   bool _asIs = false;
   TatSettings _tat = const TatSettings();
   bool _clearQuit = false;
+  bool _strictNonce = false;
   String? _bekError;
+  String? _ipError;
   final _bek = TextEditingController();
   final _hosts = TextEditingController();
   final _prohibited = TextEditingController();
   final _permitted = TextEditingController();
   final _quit = TextEditingController();
+  final _ipAllow = TextEditingController();
+  // The exam-room block: open book, the narrow URL filter and the proctor password.
+  bool _openBook = false;
+  bool _narrowFilter = false;
+  bool _clearProctor = false;
+  String? _proctorError;
+  final _proctor = TextEditingController();
 
   List<SebEvent> _events = const [];
   String? _eventsCursor;
@@ -91,12 +106,14 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _prohibited.dispose();
     _permitted.dispose();
     _quit.dispose();
+    _ipAllow.dispose();
+    _proctor.dispose();
     super.dispose();
   }
 
   void _apply(SebSettings s) {
     _settings = s;
-    _browser = s.browser;
+    _monitor = s.monitor;
     if (s.mode == SebMode.required) {
       _method = s.tat.mode == SebMode.required ? _Method.either : _Method.seb;
       _level =
@@ -111,7 +128,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       _level = _Level.full;
     } else {
       _method = _Method.none;
-      _level = s.browser.enabled ? _Level.standard : _Level.off;
+      _level = s.monitor.enabled ? _Level.standard : _Level.off;
     }
     _verify = s.verify;
     _bek.text = s.bek.join('\n');
@@ -130,11 +147,19 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _tat = s.tat;
     _clearQuit = false;
     _quit.clear();
+    _strictNonce = s.strictNonce;
+    _ipAllow.text = s.ipAllow.join('\n');
+    _ipError = null;
+    _openBook = s.options.openBook;
+    _narrowFilter = s.options.narrowUrlFilter;
+    _clearProctor = false;
+    _proctorError = null;
+    _proctor.clear();
   }
 
   /// Applies a level's preset to the options of the chosen mechanism.
   void _applyPreset() {
-    _browser = _browser.copyWith(enabled: _level != _Level.off, fullscreen: _level == _Level.strict ? true : _browser.fullscreen);
+    _monitor = _monitor.copyWith(enabled: _level != _Level.off, fullscreen: _level == _Level.strict ? true : _monitor.fullscreen);
     if (_level == _Level.off) return;
     if (_method.usesSeb) {
       final strict = _level == _Level.strict;
@@ -227,6 +252,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     fullscreen: _fullscreen,
     clearCookies: _clearCookies,
     useTemplateAsIs: _asIs,
+    openBook: _openBook,
+    narrowUrlFilter: _narrowFilter,
   );
 
   Future<void> _save() async {
@@ -239,8 +266,15 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     } else if (_verify.needsBek && bek.isEmpty) {
       problem = l10n.sebBekNeeded;
     }
-    setState(() => _bekError = problem);
-    if (problem != null) return;
+    final ranges = _lines(_ipAllow);
+    final badRange = ranges.any((r) => !_cidrPattern.hasMatch(r));
+    final proctorProblem = _proctor.text.isNotEmpty && !_proctorPattern.hasMatch(_proctor.text) ? l10n.sebProctorPasswordInvalid : null;
+    setState(() {
+      _bekError = problem;
+      _ipError = badRange ? l10n.secIpAllowInvalid : null;
+      _proctorError = proctorProblem;
+    });
+    if (problem != null || badRange || proctorProblem != null) return;
     setState(() => _busy = true);
     try {
       final quit = _clearQuit ? '' : (_quit.text.isEmpty ? null : _quit.text);
@@ -254,15 +288,25 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
               bek: bek,
               options: _options(),
               tat: _tat.copyWith(mode: _method.usesTat ? _enforce : SebMode.off),
-              browser: _browser.copyWith(enabled: _level != _Level.off),
+              // Fixed once the exam is played: the rest still saves.
+              monitor: _monitor.locked ? null : _monitor.copyWith(enabled: _level != _Level.off),
               quitPassword: quit,
+              strictNonce: _nonceAllowed && _strictNonce,
+              ipAllow: _method == _Method.none ? const [] : ranges,
+              proctorPassword: _clearProctor ? '' : (_proctor.text.isEmpty ? null : _proctor.text),
             ),
           );
       if (!mounted) return;
       setState(() => _apply(s));
       toast.show(l10n.sebSaved);
     } on Object catch (e) {
-      if (mounted) toast.show(_reasonOf(e) == 'seb.needTitle' ? l10n.sebNeedTitle : ErrorCodeMapper.describe(context, e));
+      if (mounted) {
+        toast.show(switch (_reasonOf(e)) {
+          'seb.needTitle' => l10n.sebNeedTitle,
+          'seb.liveSync' => l10n.sebLiveSyncFailed,
+          _ => ErrorCodeMapper.describe(context, e),
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -413,9 +457,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     if (picked != null) await _setExempt(picked.userId, exempt: true);
   }
 
-  Widget _section(BuildContext context, String title, List<Widget> children) {
+  Widget _section(BuildContext context, String title, List<Widget> children, {Key? key}) {
     final theme = Theme.of(context);
     return Padding(
+      key: key,
       padding: const EdgeInsets.only(bottom: 16),
       child: UCard(
         padding: const EdgeInsets.all(16),
@@ -455,14 +500,22 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   }
 
   String _eventText(AppLocalizations l10n, SebEvent e) {
+    // How a student first got in: a record, not a block.
+    final pass = switch (e.reason) {
+      'pass.config_key' => l10n.sebPassConfigKey,
+      'pass.browser_exam_key' => l10n.sebPassBek,
+      'pass.both' => l10n.sebPassBoth,
+      'pass.take_a_test' => l10n.sebPassTat,
+      _ => null,
+    };
+    if (pass != null) return pass;
     final why = switch (e.reason) {
       'seb.invalid' => l10n.sebEventInvalid,
+      'seb.network' => l10n.sebEventNetwork,
+      'seb.nonce' => l10n.sebEventNonce,
+      'seb.userAgent' => l10n.sebEventUserAgent,
       'tat.required' => l10n.tatEventRequired,
       'tat.insecure' => l10n.tatEventInsecure,
-      'browser.tab_switch' => l10n.browserEventTabSwitch,
-      'browser.fullscreen_exit' => l10n.browserEventFullscreen,
-      'browser.clipboard' => l10n.browserEventClipboard,
-      'browser.context_menu' => l10n.browserEventContextMenu,
       _ => l10n.sebEventRequired,
     };
     final what = e.enforced ? l10n.sebEventEnforced : l10n.sebEventRecorded;
@@ -514,38 +567,91 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     ]);
   }
 
-  Widget _browserSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
-    return _section(context, l10n.browserTitle, [
-      Text(l10n.browserHelp, style: theme.textTheme.bodySmall),
+  /// Strict nonce counts only while Safe Exam Browser is the one way in: Take a Test's report is the page's own word,
+  /// with no hash to carry the nonce, so a forged report would walk past it (docs/05-seb-api.md §2.7).
+  bool get _nonceAllowed => _method == _Method.seb;
+
+  /// Everything optional on top of the chosen mechanism, off by default, in one place: the classroom network, and for
+  /// Safe Exam Browser the short-lived nonce and the exam room (open book, the narrow URL filter, the proctor password).
+  Widget _extraSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.secExtraTitle, key: const ValueKey('sec-extra'), [
+      UTextField(
+        key: const ValueKey('sec-ip-allow'),
+        controller: _ipAllow,
+        label: l10n.secIpAllowLabel,
+        helper: l10n.secIpAllowHelp,
+        error: _ipError,
+        minLines: 2,
+        maxLines: 6,
+        autocorrect: false,
+        enableSuggestions: false,
+      ),
+      if (_method.usesSeb) ...[
+        const SizedBox(height: 8),
+        USwitchRow(
+          key: const ValueKey('seb-strict-nonce'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.sebStrictNonce),
+          subtitle: Text(l10n.sebStrictNonceHelp),
+          value: _nonceAllowed && _strictNonce,
+          onChanged: _nonceAllowed ? (v) => setState(() => _strictNonce = v) : null,
+        ),
+        if (!_nonceAllowed) Text(l10n.sebStrictNonceTatOff, key: const ValueKey('seb-strict-nonce-tat'), style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+        USwitchRow(
+          key: const ValueKey('seb-open-book'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.sebOptOpenBook),
+          subtitle: Text(l10n.sebOptOpenBookHelp),
+          value: _openBook,
+          onChanged: (v) => setState(() => _openBook = v),
+        ),
+        USwitchRow(
+          key: const ValueKey('seb-narrow-filter'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.sebOptNarrowFilter),
+          subtitle: Text(l10n.sebOptNarrowFilterHelp),
+          value: _narrowFilter,
+          onChanged: (v) => setState(() => _narrowFilter = v),
+        ),
+        const SizedBox(height: 12),
+        UTextField(
+          key: const ValueKey('seb-proctor-password'),
+          controller: _proctor,
+          label: l10n.sebProctorPasswordLabel,
+          helper: s.hasProctorPassword ? l10n.sebProctorPasswordSet : null,
+          error: _proctorError,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+        ),
+        const SizedBox(height: 4),
+        Text(l10n.sebProctorPasswordHelp, style: theme.textTheme.bodySmall),
+        if (s.hasProctorPassword)
+          UCheckRow(
+            key: const ValueKey('seb-proctor-clear'),
+            title: Text(l10n.sebProctorPasswordClear),
+            value: _clearProctor,
+            onChanged: (v) => setState(() => _clearProctor = v),
+          ),
+      ],
+    ]);
+  }
+
+  /// The 標準 level is the exam monitor (SDD §22.28): the same switch as the exam editor's, fixed once the exam is played.
+  Widget _monitorSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
+    return _section(context, l10n.sebMonitorTitle, [
+      Text(l10n.sebMonitorHelp, style: theme.textTheme.bodySmall),
       const SizedBox(height: 8),
       USwitchRow(
-        key: const ValueKey('browser-tab'),
+        key: const ValueKey('seb-monitor-fullscreen'),
         padding: EdgeInsets.zero,
-        title: Text(l10n.browserTabSwitch),
-        value: _browser.tabSwitch,
-        onChanged: (v) => setState(() => _browser = _browser.copyWith(tabSwitch: v)),
+        title: Text(l10n.examMonitorFullscreenSetting),
+        subtitle: Text(l10n.examMonitorFullscreenSettingHint),
+        value: _monitor.fullscreen,
+        onChanged: s.monitor.locked ? null : (v) => setState(() => _monitor = _monitor.copyWith(fullscreen: v)),
       ),
-      USwitchRow(
-        key: const ValueKey('browser-fullscreen'),
-        padding: EdgeInsets.zero,
-        title: Text(l10n.browserFullscreen),
-        value: _browser.fullscreen,
-        onChanged: (v) => setState(() => _browser = _browser.copyWith(fullscreen: v)),
-      ),
-      USwitchRow(
-        key: const ValueKey('browser-clipboard'),
-        padding: EdgeInsets.zero,
-        title: Text(l10n.browserClipboard),
-        value: _browser.clipboard,
-        onChanged: (v) => setState(() => _browser = _browser.copyWith(clipboard: v)),
-      ),
-      USwitchRow(
-        key: const ValueKey('browser-context-menu'),
-        padding: EdgeInsets.zero,
-        title: Text(l10n.browserContextMenu),
-        value: _browser.contextMenu,
-        onChanged: (v) => setState(() => _browser = _browser.copyWith(contextMenu: v)),
-      ),
+      if (s.monitor.locked) Text(l10n.sebMonitorLocked, key: const ValueKey('seb-monitor-locked'), style: theme.textTheme.bodySmall),
     ]);
   }
 
@@ -563,6 +669,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             USelectOption(SebVerify.both, l10n.sebVerifyBoth),
           ],
         ),
+        if (_verify == SebVerify.both) ...[
+          const SizedBox(height: 8),
+          Text(l10n.sebVerifyBothHelp, key: const ValueKey('seb-verify-both-help'), style: theme.textTheme.bodySmall),
+        ],
         const SizedBox(height: 12),
         Text(l10n.sebConfigKeyLabel, style: theme.textTheme.labelMedium),
         const SizedBox(height: 4),
@@ -612,6 +722,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           autocorrect: false,
           enableSuggestions: false,
         ),
+        const SizedBox(height: 4),
+        Text(l10n.sebQuitPasswordWarn, key: const ValueKey('seb-quit-warn'), style: theme.textTheme.bodySmall),
         if (s.hasQuitPassword)
           UCheckRow(
             key: const ValueKey('seb-quit-clear'),
@@ -647,6 +759,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       ]),
       _section(context, l10n.sebTemplateTitle, [
         Text(l10n.sebTemplateHelp, style: theme.textTheme.bodySmall),
+        if (!s.hasProctorPassword) ...[
+          const SizedBox(height: 4),
+          Text(l10n.sebTemplateEncryptionNotKept, key: const ValueKey('seb-template-encryption'), style: theme.textTheme.bodySmall),
+        ],
         const SizedBox(height: 8),
         if (s.templatePresent) Text(l10n.sebTemplatePresent, key: const ValueKey('seb-template-present')),
         const SizedBox(height: 8),
@@ -674,6 +790,13 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             title: Text(l10n.sebTemplateAsIs),
             value: _asIs,
             onChanged: (v) => setState(() => _asIs = v),
+          ),
+        // Used as it is, the template's own start URL opens: a student sent elsewhere has to find the exam themselves.
+        if (s.templatePresent && _asIs && s.templateStartUrl != s.startUrl)
+          Text(
+            l10n.sebTemplateStartWarn(s.startUrl),
+            key: const ValueKey('seb-template-start-warn'),
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
           ),
       ]),
     ];
@@ -804,9 +927,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                       child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
                     ),
                     _levelSection(context, l10n, theme, s),
-                    if (_level != _Level.off) _browserSection(context, l10n, theme, s),
+                    if (_level != _Level.off) _monitorSection(context, l10n, theme, s),
                     if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
                     if (_method.usesTat) _tatSection(context, l10n, theme, s),
+                    if (_method != _Method.none) _extraSection(context, l10n, theme, s),
                     _actionButtons(context, l10n, theme, s),
                     if (s.mode != SebMode.off)
                       Padding(

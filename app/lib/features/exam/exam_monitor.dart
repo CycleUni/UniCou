@@ -9,7 +9,9 @@ import 'package:uuid/uuid.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
 import '../activities/activity_models.dart' show MyExamWindow;
+import 'monitor_browser.dart';
 import 'monitor_device.dart';
+import 'monitor_signals.dart';
 
 export '../../core/realtime/live_state.dart' show MonitorEvent;
 
@@ -201,26 +203,51 @@ class MonitorView {
 }
 
 /// What the device still owes the server for one paper, kept over a reload or a killed app (Web
-/// `localStorage`): events not yet accepted, and when the paper left the screen if it has not come back.
+/// `localStorage`): events not yet accepted, when the paper left the screen if it has not come back (and whether
+/// that began in UniCou's own picker), and the signals being folded ([MonitorSignal.name] → first time and count).
 class MonitorBacklog {
-  const MonitorBacklog({required this.userId, required this.runNo, this.events = const [], this.leftAt});
+  const MonitorBacklog({
+    required this.userId,
+    required this.runNo,
+    this.events = const [],
+    this.leftAt,
+    this.leftInPicker = false,
+    this.folded = const {},
+  });
 
   factory MonitorBacklog.fromJson(Map<String, dynamic> j) => MonitorBacklog(
     userId: j['user'] as String? ?? '',
     runNo: (j['run'] as num?)?.toInt() ?? 0,
     leftAt: (j['left_at'] as num?)?.toInt(),
+    leftInPicker: j['left_picker'] == true,
     events: [
       for (final e in (j['events'] as List<dynamic>? ?? const []))
         if (e is Map) Map<String, Object?>.from(e),
     ],
+    folded: {
+      for (final MapEntry(:key, :value) in (j['folded'] as Map? ?? const {}).entries)
+        if (value case [final num at, final num count]) '$key': (at: at.toInt(), count: count.toInt()),
+    },
   );
 
   final String userId;
   final int runNo;
   final List<Map<String, Object?>> events;
   final int? leftAt;
+  final bool leftInPicker;
+  final Map<String, ({int at, int count})> folded;
 
-  Map<String, Object?> toJson() => {'user': userId, 'run': runNo, 'left_at': leftAt, 'events': events};
+  Map<String, Object?> toJson() => {
+    'user': userId,
+    'run': runNo,
+    'left_at': leftAt,
+    if (leftInPicker) 'left_picker': true,
+    'events': events,
+    if (folded.isNotEmpty)
+      'folded': {
+        for (final MapEntry(:key, :value) in folded.entries) key: [value.at, value.count],
+      },
+  };
 }
 
 /// Plain storage of [MonitorBacklog]s, keyed by activity id (never the secure store).
@@ -241,7 +268,7 @@ class ExamMonitorStore {
   Future<void> save(String activityId, MonitorBacklog b) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (b.events.isEmpty && b.leftAt == null) {
+      if (b.events.isEmpty && b.leftAt == null && b.folded.isEmpty) {
         await prefs.remove(keyOf(activityId));
       } else {
         await prefs.setString(keyOf(activityId), jsonEncode(b.toJson()));
@@ -282,12 +309,28 @@ const examMonitorRetryDelays = [Duration(seconds: 2), Duration(seconds: 5), Dura
 /// Retries of what is still queued once reporting stopped (handed in, page left).
 const examMonitorRetriesAfterStop = 3;
 
+/// Repeats of one signal within this long (from the first) are one event with a count (SDD §22.28): at most one row
+/// per kind per five minutes, and a request for them only when the five minutes are up (or the paper is handed in).
+const examMonitorFoldWindow = Duration(minutes: 5);
+
+/// The API's largest `count`.
+const _maxCount = 1000;
+
 /// S-EXAM-03 離開畫面偵測回報: while a paper is being answered, notices it leaving the screen — the App
-/// going to the background or another app in front (paused / hidden), a hidden browser tab, a blurred browser
-/// window (inactive, Web only: on a phone `inactive` is a notification shade or a system sheet over the App and
-/// does not count, SDD §22.32.5) — and reports, when the student is back, one `leave` with the device's start and end
-/// time. The moment it leaves, a best-effort `away` goes out so staff see it live. On start it reports
-/// `open` with this device's id, which the server turns into a multi-device event on a second device.
+/// going to the background or another app in front (paused / hidden), a hidden browser tab — and reports, when the
+/// student is back, one `leave` with the device's start and end time. The moment it leaves, a best-effort `away` goes
+/// out so staff see it live. On start it reports `open` with this device's id, which the server turns into a
+/// multi-device event on a second device.
+///
+/// A blurred browser window that stays visible (inactive, Web only) is a `blur` signal, never suspicious; one that is
+/// then hidden is a leave from the moment it blurred. In the App `inactive` is a notification shade or a system sheet
+/// over it and does not count (SDD §22.32.5). While UniCou's own picker is open ([whileOwnPicker]: an answer upload's
+/// camera, photos or file dialog) nothing is reported unless the paper stays off the screen (or the window blurred)
+/// longer than [ownPickerAllowance]; then it is a leave marked `picker` with no live `away` (or a blur).
+///
+/// Other signals ([MonitorSignal]: the browser's clipboard and full screen, the App's split screen, screenshots and
+/// recording) are folded per kind for [examMonitorFoldWindow] and sent as one event with a count, so a student writes
+/// few rows however often they happen.
 ///
 /// Weak network: events are queued (persisted per paper) and sent in batches when the server is reachable
 /// again; the server keeps its own receive time, so late events are still in order of arrival and ids make
@@ -305,9 +348,12 @@ class ExamMonitorReporter {
     MonitorDeviceType? device,
     int Function()? clock,
     bool listen = true,
+    Stream<MonitorSignal>? signals,
     this.isWeb,
   }) : device = device ?? monitorDeviceType(),
-       _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
+       _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
+       _listen = listen,
+       _signals = signals ?? (listen ? monitorSignals : null) {
     if (listen) _lifecycle = AppLifecycleListener(onStateChange: onLifecycle);
   }
 
@@ -329,9 +375,24 @@ class ExamMonitorReporter {
   final Future<void> Function(Map<String, Object?> body) send;
   final int Function() _clock;
 
+  final bool _listen;
+  final Stream<MonitorSignal>? _signals;
   AppLifecycleListener? _lifecycle;
+  StreamSubscription<MonitorSignal>? _signalSub;
+  void Function()? _stopBrowser;
   final List<Map<String, Object?>> _queue = [];
   int? _leftAt;
+
+  /// The current leave began while UniCou's own picker was open.
+  bool _leftInPicker = false;
+
+  /// Web: the window lost focus at (while the page stayed visible), and whether UniCou's own picker was open then.
+  int? _blurAt;
+  bool _blurInPicker = false;
+
+  /// Signals being folded: first time and count, by kind; sent when [_foldTimer] fires.
+  final Map<MonitorSignal, ({int at, int count})> _folded = {};
+  Timer? _foldTimer;
   bool _started = false;
   bool _stopped = false;
   bool _sending = false;
@@ -348,7 +409,14 @@ class ExamMonitorReporter {
 
   bool get away => _leftAt != null;
 
-  MonitorBacklog get _backlog => MonitorBacklog(userId: userId, runNo: runNo, events: List.of(_queue), leftAt: _leftAt);
+  MonitorBacklog get _backlog => MonitorBacklog(
+    userId: userId,
+    runNo: runNo,
+    events: List.of(_queue),
+    leftAt: _leftAt,
+    leftInPicker: _leftInPicker,
+    folded: {for (final MapEntry(:key, :value) in _folded.entries) key.name: value},
+  );
 
   Future<void> start() async {
     if (_started || _stopped) return;
@@ -359,9 +427,16 @@ class ExamMonitorReporter {
       _queue.addAll(saved.events);
       // Left the paper and never came back on this device before (killed App, closed tab): finish it now.
       final left = saved.leftAt;
-      if (left != null) _queue.add(_leave(left, _clock()));
+      if (left != null) _queueLeave(left, _clock(), picker: saved.leftInPicker);
+      // Signals folded before the reload go now.
+      for (final MapEntry(:key, :value) in saved.folded.entries) {
+        final s = MonitorSignal.values.asNameMap()[key];
+        if (s != null) _queue.add(_signalEvent(s, value.at, value.count));
+      }
     }
     _queue.add({'id': _uuid.v4(), 'kind': 'open', 'at': _clock()});
+    _signalSub = _signals?.listen(onSignal);
+    if (_listen && web) _stopBrowser = listenBrowserSignals(report);
     await _persist();
     await flush();
   }
@@ -374,14 +449,26 @@ class ExamMonitorReporter {
   void stop() {
     if (_stopped) return;
     _stopped = true;
-    _lifecycle?.dispose();
-    _lifecycle = null;
+    _detach();
     if (_leftAt != null) {
-      _queue.add(_leave(_leftAt!, _clock()));
+      _queueLeave(_leftAt!, _clock(), picker: _leftInPicker);
       _leftAt = null;
     }
+    _endBlur();
+    _closeFold();
     unawaited(_persist());
     unawaited(flush(force: true));
+  }
+
+  void _detach() {
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    unawaited(_signalSub?.cancel());
+    _signalSub = null;
+    _stopBrowser?.call();
+    _stopBrowser = null;
+    _foldTimer?.cancel();
+    _foldTimer = null;
   }
 
   /// Stops; a pending retry of what is still queued keeps running (bounded) and then ends by itself.
@@ -395,21 +482,36 @@ class ExamMonitorReporter {
     _afterStop = 0;
   }
 
-  /// `resumed` is the paper on screen; everything else is away — `inactive` only on the Web (a blurred window), never
-  /// in the App (SDD §22.32.5: a pulled-down notification shade or a system dialog is not leaving).
+  /// `resumed` is the paper on screen; `hidden` / `paused` / `detached` are away; `inactive` is a blurred window on the
+  /// Web and nothing in the App (SDD §22.32.5: a pulled-down notification shade or a system dialog is not leaving).
   void onLifecycle(AppLifecycleState s) {
     if (_stopped || !_started) return;
-    if (s == AppLifecycleState.inactive && !web) return;
+    if (s == AppLifecycleState.inactive) {
+      if (web && _leftAt == null && _blurAt == null) {
+        _blurAt = _clock();
+        _blurInPicker = ownPickerOpen;
+      }
+      return;
+    }
     if (s == AppLifecycleState.resumed) {
       final left = _leftAt;
-      if (left == null) return;
+      if (left == null) {
+        _endBlur();
+        return;
+      }
+      _blurAt = null;
       _leftAt = null;
-      _queue.add(_leave(left, _clock()));
+      _queueLeave(left, _clock(), picker: _leftInPicker);
       unawaited(_persist());
       unawaited(flush());
     } else if (_leftAt == null) {
-      _leftAt = _clock();
+      // Hidden after a blur: the leave began when the window blurred.
+      final blur = _blurAt;
+      _blurAt = null;
+      _leftAt = blur ?? _clock();
+      _leftInPicker = blur != null ? _blurInPicker : ownPickerOpen;
       unawaited(_persist());
+      if (_leftInPicker) return;
       // Live signal only: not queued, never retried.
       unawaited(
         send({
@@ -422,18 +524,64 @@ class ExamMonitorReporter {
     }
   }
 
+  /// The window has focus again (or reporting stops): one blur, unless it was UniCou's own picker within its allowance.
+  void _endBlur() {
+    final blur = _blurAt;
+    _blurAt = null;
+    if (blur == null) return;
+    if (_blurInPicker && _clock() - blur <= ownPickerAllowance.inMilliseconds) return;
+    _fold(MonitorSignal.blur, blur);
+  }
+
+  /// One signal heard on this device (the browser's checks, the App's native protections): folded with its kind.
+  void onSignal(MonitorSignal s) {
+    if (_stopped || !_started) return;
+    _fold(s, _clock());
+  }
+
+  void _fold(MonitorSignal s, int at) {
+    final cur = _folded[s];
+    _folded[s] = cur == null ? (at: at, count: 1) : (at: cur.at, count: cur.count >= _maxCount ? _maxCount : cur.count + 1);
+    _foldTimer ??= Timer(examMonitorFoldWindow, () {
+      _foldTimer = null;
+      _closeFold();
+      unawaited(_persist());
+      unawaited(flush());
+    });
+    unawaited(_persist());
+  }
+
+  /// The folded signals become events in the queue (sent with the next flush).
+  void _closeFold() {
+    _foldTimer?.cancel();
+    _foldTimer = null;
+    for (final MapEntry(:key, :value) in _folded.entries) {
+      _queue.add(_signalEvent(key, value.at, value.count));
+    }
+    _folded.clear();
+  }
+
+  Map<String, Object?> _signalEvent(MonitorSignal s, int at, int count) => {
+    'id': _uuid.v4(),
+    'kind': s.kind,
+    'action': ?s.action,
+    'at': at,
+    'count': count,
+  };
+
   /// Connectivity came back: send what is owed now instead of waiting for the next retry.
   void onOnline() {
     _attempt = 0;
     unawaited(flush());
   }
 
-  Map<String, Object?> _leave(int left, int back) => {
-    'id': _uuid.v4(),
-    'kind': 'leave',
-    'left_at': left,
-    'returned_at': back < left ? left : back,
-  };
+  /// Queues one leave; one that began in UniCou's own picker only once it outlasted [ownPickerAllowance].
+  void _queueLeave(int left, int back, {bool picker = false}) {
+    final returned = back < left ? left : back;
+    _leftInPicker = false;
+    if (picker && returned - left <= ownPickerAllowance.inMilliseconds) return;
+    _queue.add({'id': _uuid.v4(), 'kind': 'leave', 'left_at': left, 'returned_at': returned, if (picker) 'picker': true});
+  }
 
   Future<void> _persist() => store.save(activityId, _backlog);
 
@@ -456,10 +604,11 @@ class ExamMonitorReporter {
       if (!transient) {
         // Closed, not an exam, removed from the course: nothing more will be taken.
         _queue.clear();
+        _folded.clear();
         _leftAt = null;
+        _blurAt = null;
         _stopped = true;
-        _lifecycle?.dispose();
-        _lifecycle = null;
+        _detach();
         await _persist();
       } else {
         _scheduleRetry();

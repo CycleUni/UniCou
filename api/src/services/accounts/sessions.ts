@@ -7,13 +7,15 @@
  *  - Families are bound to their channel: `web` only via cookie, `native`/`web_bearer` only via body.
  *  - D1 failure → 503, never 401 (do not log users out because of our outage).
  *  - AUTH_BACKEND=uniauth: each rotation asks UniAuth whether the session still stands (uniauthSession.ts).
+ *  - An exam-only family (exam_activity_id, docs/05-seb-api.md §4.2) stays one: each rotation copies the exam, judges
+ *    again when it ends (seb/examSession.ts) and caps the access token there (the refresh token at EXAM_SESSION_MAX).
  */
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { createDb, refreshTokens, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
+import { JwtError, signJwt, verifyJwt, verifyJwtSignature } from '../../lib/jwt';
 import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
@@ -22,6 +24,8 @@ import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
 import { checkUniauthSession, type SessionStamp } from './uniauthSession';
 import { findUserById, loadAuthUser } from './users';
+import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
+import { examSessionScope } from '../seb/examSession';
 
 export type ClientKind = 'web' | 'native' | 'web_bearer';
 export type RefreshChannel = 'cookie' | 'body';
@@ -33,6 +37,8 @@ export interface RefreshExtra {
   fst: number;
   /** auth_time of the original interactive sign-in. */
   at: number;
+  /** 1 on an exam-only family, so that its expired token is answered auth.errExamSessionEnded. */
+  ex?: 1;
 }
 
 export interface IssuedSession {
@@ -45,6 +51,8 @@ export interface IssuedSession {
   familyId: string;
   clientKind: ClientKind;
   issuedAt: number;
+  /** An exam-only session: what it is for and when it ends. */
+  exam: ExamScope | null;
 }
 
 interface RefreshRow {
@@ -60,6 +68,7 @@ interface RefreshRow {
   revoked_at: number | null;
   auth_token_version: number | null;
   auth_checked_at: number | null;
+  exam_activity_id: string | null;
 }
 
 const ACCESS_TTL_S = POLICY.ACCESS_TTL / 1000;
@@ -83,10 +92,20 @@ async function signAccess(
   authTime: number,
   fam: string,
   iat: number,
+  exam: ExamScope | null = null,
 ): Promise<{ token: string; exp: number }> {
-  const exp = iat + ACCESS_TTL_S;
-  return { token: await signJwt(env.SECRET_KEY, 'access', userId, { auth_time: authTime, fam, tv }, { iat, exp }), exp };
+  const exp = Math.min(iat + ACCESS_TTL_S, exam === null ? Number.POSITIVE_INFINITY : Math.floor(exam.until / 1000));
+  const extra = { auth_time: authTime, fam, tv, ...(exam === null ? {} : { exam: examClaim(exam) }) };
+  return { token: await signJwt(env.SECRET_KEY, 'access', userId, extra, { iat, exp }), exp };
 }
+
+/**
+ * The refresh expiry of a family. An exam-only one is capped at its longest possible life (EXAM_SESSION_MAX after the
+ * sign-in, [fst]), not at the current end: a time extension granted after the last rotation must still let it refresh.
+ * Each rotation judges the end again (examSessionScope), and only the access token stops at it.
+ */
+const examCap = (exp: number, exam: ExamScope | null, fst: number) =>
+  exam === null ? exp : Math.min(exp, fst + Math.floor(POLICY.EXAM_SESSION_MAX / 1000));
 
 function signRefreshForRow(
   env: Env,
@@ -112,12 +131,15 @@ export async function issueSession(
     authTime?: number;
     /** AUTH_BACKEND=uniauth: the account's token version UniAuth answered for this sign-in. */
     authTokenVersion?: number;
+    /** An exam-only session (Safe Exam Browser sign-in): good for that exam alone, until its end. */
+    exam?: ExamScope;
   } = {},
 ): Promise<IssuedSession> {
   const iat = nowSeconds();
   const familyId = uuidv7();
   const authTime = opts.authTime ?? iat;
-  const exp = Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(clientKind, iat));
+  const exam = opts.exam ?? null;
+  const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(clientKind, iat)), exam, iat);
   const row = { jti: uuidv7(), user_id: userId, issued_at: iat * 1000, expires_at: exp * 1000 };
   await d1(() =>
     createDb(env.UNICOU_DB)
@@ -131,11 +153,28 @@ export async function issueSession(
         issuedAt: row.issued_at,
         expiresAt: row.expires_at,
         ...(opts.authTokenVersion === undefined ? {} : { authTokenVersion: opts.authTokenVersion, authCheckedAt: now() }),
+        examActivityId: exam?.activityId ?? null,
       }),
   );
-  const access = await signAccess(env, userId, tokenVersion, authTime, familyId, iat);
-  const refreshToken = await signRefreshForRow(env, row, { fam: familyId, ck: clientKind, fst: iat, at: authTime });
-  return { userId, accessToken: access.token, refreshToken, accessExp: access.exp, refreshExp: exp, familyId, clientKind, issuedAt: iat };
+  const access = await signAccess(env, userId, tokenVersion, authTime, familyId, iat, exam);
+  const refreshToken = await signRefreshForRow(env, row, {
+    fam: familyId,
+    ck: clientKind,
+    fst: iat,
+    at: authTime,
+    ...(exam === null ? {} : { ex: 1 as const }),
+  });
+  return {
+    userId,
+    accessToken: access.token,
+    refreshToken,
+    accessExp: access.exp,
+    refreshExp: exp,
+    familyId,
+    clientKind,
+    issuedAt: iat,
+    exam,
+  };
 }
 
 /** Revoke every live refresh token of a family (for db.batch). */
@@ -218,6 +257,7 @@ const refreshRowCols = {
   revoked_at: refreshTokens.revokedAt,
   auth_token_version: refreshTokens.authTokenVersion,
   auth_checked_at: refreshTokens.authCheckedAt,
+  exam_activity_id: refreshTokens.examActivityId,
 };
 
 async function refreshRow(db: Database, jti: string): Promise<RefreshRow | null> {
@@ -230,7 +270,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   try {
     claims = await verifyJwt<RefreshExtra>(env.SECRET_KEY, 'refresh', input.token);
   } catch (e) {
-    if (e instanceof JwtError) throw e.reason === 'expired' ? new AppError('auth.errSessionExpired') : revoked();
+    if (e instanceof JwtError) throw e.reason === 'expired' ? await expiredError(env, input.token) : revoked();
     throw e;
   }
   const db = createDb(env.UNICOU_DB);
@@ -265,14 +305,28 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     : { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at };
 
   const t = now();
-  const extraBase = { fam: row.family_id, ck: row.client_kind, fst: claims.fst, at: claims.at };
+  const extraBase = {
+    fam: row.family_id,
+    ck: row.client_kind,
+    fst: claims.fst,
+    at: claims.at,
+    ...(row.exam_activity_id === null ? {} : { ex: 1 as const }),
+  };
+  let exam: ExamScope | null = null;
+  if (row.exam_activity_id !== null) {
+    exam = await examSessionScope(env, row.exam_activity_id, row.user_id, claims.fst * 1000, t);
+    if (exam === null) {
+      await d1(() => revokeFamilyUpdate(db, row.family_id));
+      throw examSessionEnded();
+    }
+  }
 
   if (row.rotated_at !== null) {
     if (t - row.rotated_at <= POLICY.REFRESH_REPLAY_GRACE && row.replaced_by !== null) {
       const succ = await refreshRow(db, row.replaced_by);
       if (succ !== null && succ.revoked_at === null) {
         const iat = nowSeconds();
-        const access = await signAccess(env, user.id, user.tokenVersion, claims.at, row.family_id, iat);
+        const access = await signAccess(env, user.id, user.tokenVersion, claims.at, row.family_id, iat, exam);
         return {
           userId: user.id,
           accessToken: access.token,
@@ -282,6 +336,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
           familyId: row.family_id,
           clientKind: row.client_kind,
           issuedAt: iat,
+          exam,
         };
       }
     }
@@ -301,8 +356,8 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   }
 
   const iat = nowSeconds();
-  const exp = Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(row.client_kind, claims.fst));
-  if (exp <= iat) throw new AppError('auth.errSessionExpired');
+  const exp = examCap(Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(row.client_kind, claims.fst)), exam, claims.fst);
+  if (exp <= iat) throw exam === null ? new AppError('auth.errSessionExpired') : examSessionEnded();
   const next = { jti: uuidv7(), user_id: row.user_id, issued_at: iat * 1000, expires_at: exp * 1000 };
   const currentRow = and(eq(refreshTokens.jti, row.jti), isNull(refreshTokens.rotatedAt), isNull(refreshTokens.revokedAt));
 
@@ -324,6 +379,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
             revokedAt: sql<number | null>`NULL`.as('revoked_at'),
             authTokenVersion: sql<number | null>`${stamp.authTokenVersion}`.as('auth_token_version'),
             authCheckedAt: sql<number | null>`${stamp.authCheckedAt}`.as('auth_checked_at'),
+            examActivityId: refreshTokens.examActivityId,
           })
           .from(refreshTokens)
           .where(currentRow),
@@ -336,7 +392,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     if (depth > 0) throw revoked();
     return rotateRefresh(env, input, depth + 1);
   }
-  const access = await signAccess(env, user.id, user.tokenVersion, claims.at, row.family_id, iat);
+  const access = await signAccess(env, user.id, user.tokenVersion, claims.at, row.family_id, iat, exam);
   return {
     userId: user.id,
     accessToken: access.token,
@@ -346,7 +402,14 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     familyId: row.family_id,
     clientKind: row.client_kind,
     issuedAt: iat,
+    exam,
   };
+}
+
+/** Which "signed out" an expired refresh token gets: an exam-only one says that the exam's session is over. */
+async function expiredError(env: Env, token: string): Promise<AppError> {
+  const claims = await verifyJwtSignature<RefreshExtra>(env.SECRET_KEY, 'refresh', token);
+  return claims.ex === 1 ? examSessionEnded() : new AppError('auth.errSessionExpired');
 }
 
 /**

@@ -19,6 +19,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadVisibleCourseAccess, type CourseRole } from '../courses/membership';
 import { fileDrawnFor } from '../exams/exams';
 import { assertSebFileAccess } from '../seb/access';
+import { examCourseOnly, type ExamScope } from '../seb/examScope';
 import type { SebRequest } from '../seb/gate';
 
 export type Purpose =
@@ -237,9 +238,11 @@ interface DownloadExtra {
   fid: string;
 }
 
-export async function createDownloadUrl(env: Env, userId: string, fid: string, req: SebRequest) {
+export async function createDownloadUrl(env: Env, userId: string, fid: string, req: SebRequest, exam: ExamScope | null = null) {
   const file = await getFile(env, fid);
   if (file === null || file.status !== 'committed' || file.course_id === null) throw new AppError('upload.errNotAvailable');
+  // An exam-only session (docs/05-seb-api.md §4.2) reaches its exam's course's files only.
+  examCourseOnly(exam, file.course_id);
   const access = await loadVisibleCourseAccess(env, file.course_id, userId);
   if (access === null) throw new AppError('upload.errNotAvailable');
   const staff = access.role !== 'student';

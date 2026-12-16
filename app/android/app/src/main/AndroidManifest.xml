@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Lock-screen "question open" pilot: lets Android 16+ promote the countdown notification to a Live Update. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Exam papers (SDD §22.68): told that a screenshot was taken (Android 14+) or that a recording shows the App
+         (Android 15+), reported only, record only. Normal install-time permissions: no prompt. -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
     <application
         android:label="UniCou"
         android:name="${applicationName}"

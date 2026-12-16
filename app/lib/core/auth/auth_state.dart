@@ -95,6 +95,7 @@ class SignedIn extends AuthState {
     this.termsAccepted = true,
     this.teacherApplication = const TeacherApplicationState(),
     this.welcome = false,
+    this.examSession,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -120,6 +121,7 @@ class SignedIn extends AuthState {
     // A server without `terms` asks for nothing.
     termsAccepted: j['terms'] is! Map || (j['terms'] as Map)['accepted_at'] != null,
     teacherApplication: TeacherApplicationState.fromJson(j['teacher_application']),
+    examSession: j['exam_session'] is Map ? ExamSession.fromJson(Map<String, dynamic>.from(j['exam_session'] as Map)) : null,
   );
 
   final String userId;
@@ -175,6 +177,10 @@ class SignedIn extends AuthState {
   /// once whether they are a teacher (SDD §22.33). App-only, never from the server.
   final bool welcome;
 
+  /// Signed in inside Safe Exam Browser / Take a Test with a sign-in code: the session reaches that exam alone
+  /// (docs/05-seb-api.md §4.2), so the app shows that exam and nothing else. Null for an ordinary session.
+  final ExamSession? examSession;
+
   SignedIn copyWith({
     PeriodTable? periods,
     bool? attendanceShowOnHome,
@@ -204,6 +210,7 @@ class SignedIn extends AuthState {
     termsAccepted: termsAccepted ?? this.termsAccepted,
     teacherApplication: teacherApplication ?? this.teacherApplication,
     welcome: welcome ?? this.welcome,
+    examSession: examSession,
   );
 
   /// After `PUT|DELETE /me/periods`.
@@ -220,6 +227,21 @@ class SignedIn extends AuthState {
 
   /// The teacher application section shows for students (apply / pending / turned down), never for teachers.
   bool get showsTeacherApplication => role == GlobalRole.student;
+}
+
+/// `exam_session` of `GET /me` and a sign-in answer: what an exam-only session is for and when it ends.
+class ExamSession {
+  const ExamSession({required this.activityId, required this.courseId, required this.endsAt});
+
+  factory ExamSession.fromJson(Map<String, dynamic> j) => ExamSession(
+    activityId: j['activity_id'] as String,
+    courseId: j['course_id'] as String,
+    endsAt: DateTime.fromMillisecondsSinceEpoch((j['ends_at'] as num).toInt()),
+  );
+
+  final String activityId;
+  final String courseId;
+  final DateTime endsAt;
 }
 
 /// `timetable_visibility` of `GET /me`: only me (default for new accounts), me and my friends, or anyone with the link.

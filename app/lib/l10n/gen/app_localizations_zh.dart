@@ -82,6 +82,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errClientMismatch => '登入方式不符，請重新整理頁面後再試';
 
   @override
+  String get err_auth_errExamSessionScope => '這是考試專用的登入，只能用來作答這份考試';
+
+  @override
+  String get err_auth_errExamSessionEnded => '考試已結束，考試專用的登入已失效';
+
+  @override
   String get err_auth_errDuplicateRefreshCookie => '登入狀態異常，請重新登入';
 
   @override
@@ -6088,7 +6094,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorSetting => '作答監控（防作弊）';
 
   @override
-  String get examMonitorSettingHint => '預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟與裝置類型（只記平台與瀏覽器種類），只供參考、不自動處置。';
+  String get examMonitorSettingHint => '預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟、裝置類型（只記平台與瀏覽器種類）、網頁的複製貼上與 App 的分割畫面、截圖與錄影，只供參考、不自動處置。';
 
   @override
   String get examMonitorSettingLocked => '考卷已開放，作答監控設定不能變更；結束並重設為新一輪後可修改。';
@@ -6113,6 +6119,75 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examMonitorGateAccept => '我已了解，開始作答';
+
+  @override
+  String get examMonitorGateClipboard => '網頁：在作答頁貼上、複製或剪下的次數（不記錄內容）';
+
+  @override
+  String get examMonitorGateBlur => '網頁：瀏覽器視窗失去焦點的次數（只記錄，不算可疑）';
+
+  @override
+  String get examMonitorGateFullscreen => '網頁：離開這份考試要求的全螢幕';
+
+  @override
+  String get examMonitorGateApp => 'App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）';
+
+  @override
+  String get examMonitorGatePicker => '用 UniCou 的相機、相簿或檔案視窗上傳作答時不算離開；超過 2 分鐘仍會記錄';
+
+  @override
+  String get examMonitorFullscreenSetting => '網頁作答時要求全螢幕';
+
+  @override
+  String get examMonitorFullscreenSettingHint => '預設關閉。學生按「開始作答」時進入全螢幕，離開全螢幕會記錄；iPhone 的 Safari 不支援全螢幕。';
+
+  @override
+  String get sebMonitorTitle => '作答監控';
+
+  @override
+  String get sebMonitorHelp =>
+      '標準等級就是 UniCou 的作答監控，網頁、Android 與 iOS App 都適用，和考試設定的「作答監控」是同一個開關。記錄離開作答畫面、多裝置開啟、複製貼上（網頁）、分割畫面、截圖與錄影（App），只記錄、不阻擋作答、不自動處置。';
+
+  @override
+  String get sebMonitorLocked => '考卷已開放，作答監控與全螢幕設定不能變更；其他設定仍可儲存。';
+
+  @override
+  String get examFullscreenNeeded => '這份考試要求全螢幕作答';
+
+  @override
+  String get examFullscreenEnter => '進入全螢幕';
+
+  @override
+  String get examMonitorSignalPaste => '貼上';
+
+  @override
+  String get examMonitorSignalCopy => '複製';
+
+  @override
+  String get examMonitorSignalCut => '剪下';
+
+  @override
+  String get examMonitorSignalFullscreenExit => '離開全螢幕';
+
+  @override
+  String get examMonitorSignalBlur => '視窗失焦';
+
+  @override
+  String get examMonitorSignalMultiWindow => '分割畫面';
+
+  @override
+  String get examMonitorSignalScreenshot => '截圖';
+
+  @override
+  String get examMonitorSignalRecording => '螢幕錄影或投放';
+
+  @override
+  String examMonitorSignalCount(String label, int count) {
+    return '$label $count 次';
+  }
+
+  @override
+  String get examMonitorPickerLeave => '在相機或檔案視窗開始';
 
   @override
   String get examMonitorNotEnabled => '這份考卷沒有開啟作答監控';
@@ -6901,7 +6976,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebManage => '考場安全設定';
 
   @override
-  String get sebIntro => '設定本考試所採用的考場安全機制，用以限制考生作答時使用的環境。設定僅適用於本份考試。';
+  String get sebIntro => '設定本考試採用的考場安全機制。這些機制能提高作弊的成本，並留下紀錄供事後查核，但不能保證考生沒有作弊；重要考試仍需現場監考。設定僅適用於本份考試。';
 
   @override
   String get secLevelLabel => '安全等級';
@@ -6922,46 +6997,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secLevelOffHelp => '不限制考生作答時使用的瀏覽器或裝置環境。';
 
   @override
-  String get secLevelStandardHelp => '僅透過一般瀏覽器判斷，不需安裝任何程式。系統記錄考生切換分頁或視窗、離開全螢幕、複製與貼上等行為，供教師事後查閱，不會阻擋作答。';
+  String get secLevelStandardHelp =>
+      '使用 UniCou 自己的作答監控，網頁、Android 與 iOS App 都適用，不需安裝其他程式。記錄離開作答畫面、多裝置開啟、複製貼上（網頁）、分割畫面、截圖與錄影（App），供教師事後查閱，不阻擋作答，也不自動處置。';
 
   @override
-  String get secLevelFullHelp => '要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答，未使用者無法檢視題目與作答。同時保留一般瀏覽器的行為記錄，並停用拼字檢查與文字建議等輔助功能。';
+  String get secLevelFullHelp =>
+      '要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。沒有附上相符金鑰的請求會被擋下並留下紀錄，但熟悉技術的考生仍可能偽造，所以這是提高作弊成本，不是保證。同時保留作答監控，並停用拼字檢查與文字建議等輔助功能。';
 
   @override
   String get secLevelStrictHelp => '在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並要求全螢幕。僅適用於 Safe Exam Browser。';
 
   @override
   String get secPresetNote => '所選等級會套用對應的預設設定，細項仍可於下方調整。';
-
-  @override
-  String get browserTitle => '瀏覽器行為記錄';
-
-  @override
-  String get browserHelp => '由考試頁面回報，僅作為紀錄，不會阻擋作答。考生若能操控自己的瀏覽器，可能使回報缺漏，請作為輔助判斷之用。';
-
-  @override
-  String get browserTabSwitch => '切換分頁或視窗';
-
-  @override
-  String get browserFullscreen => '離開全螢幕';
-
-  @override
-  String get browserClipboard => '複製、剪下與貼上';
-
-  @override
-  String get browserContextMenu => '使用右鍵選單';
-
-  @override
-  String get browserEventTabSwitch => '切換分頁或視窗';
-
-  @override
-  String get browserEventFullscreen => '離開全螢幕';
-
-  @override
-  String get browserEventClipboard => '複製、剪下或貼上';
-
-  @override
-  String get browserEventContextMenu => '使用右鍵選單';
 
   @override
   String get secTitle => '安全機制';
@@ -6974,7 +7021,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get secSebHelp =>
-      '考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB；從 UniCou 按「用 SEB 開啟」會自動登入，不必在 SEB 內重新登入。';
+      '考生須以 Safe Exam Browser（SEB）開啟考試。系統會檢查每個請求附帶的設定金鑰，沒有附上或不符的請求會被擋下並留下紀錄。金鑰是考生電腦自己算出的固定值，有能力的考生可以在一般瀏覽器偽造，所以 SEB 能提高作弊的成本，不能保證考生確實在 SEB 內作答。考生需先安裝 SEB；從 UniCou 按「用 SEB 開啟」會自動登入，不必在 SEB 內重新登入。';
 
   @override
   String get secTatHelp =>
@@ -7002,7 +7049,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebVerifyEither => '任一個符合';
 
   @override
-  String get sebVerifyBoth => '兩個都要符合';
+  String get sebVerifyBoth => '兩個都要符合（高風險考試）';
+
+  @override
+  String get sebVerifyBothHelp => '供高風險考試使用。設定檔無法替學生登入，學生要在 SEB 裡輸入考試登入碼（用另一台已登入的裝置，或在開啟 SEB 前從考試頁取得）。一般考試建議用 Config Key。';
 
   @override
   String get sebConfigKeyLabel => '設定金鑰（依下方設定自動產生）';
@@ -7131,7 +7181,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebDownload => '下載 .seb 設定檔';
 
   @override
-  String get sebDownloadHint => '教師可用它自己試考；學生從考試頁的按鈕開啟即可。';
+  String get sebDownloadHint => '全班共用的設定檔只給教師與助教試考，學生開它會被拒絕。學生請從考試頁的按鈕開啟自己的設定檔。';
 
   @override
   String get sebEventsTitle => '被擋下的紀錄';
@@ -7150,6 +7200,59 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sebEventRecorded => '只記錄';
+
+  @override
+  String get sebEventNetwork => '不在教室網路內';
+
+  @override
+  String get sebEventNonce => '缺少或過期的短效驗證值（可能是複製或重送的請求）';
+
+  @override
+  String get sebEventUserAgent => '金鑰正確，但瀏覽器沒有自稱 SEB（金鑰可能被複製到一般瀏覽器）';
+
+  @override
+  String get sebPassConfigKey => '首次通過：用 Config Key 進入';
+
+  @override
+  String get sebPassBek => '首次通過：用 Browser Exam Key 進入';
+
+  @override
+  String get sebPassBoth => '首次通過：用 Config Key 與 Browser Exam Key 進入';
+
+  @override
+  String get sebPassTat => '首次通過：用 Take a Test 進入（網頁自行回報）';
+
+  @override
+  String get sebLiveSyncFailed => '設定已儲存，但進行中的考試頻道沒有收到。在它重新讀到之前，學生的即時頁不會顯示題目。請再按一次儲存。';
+
+  @override
+  String get secExtraTitle => '額外限制（選用）';
+
+  @override
+  String get secIpAllowLabel => '只允許這些網路（CIDR）';
+
+  @override
+  String get secIpAllowHelp => '一行一個，例如 10.0.0.0/8 或 2001:db8::/32。留空表示不限制。只檢查需要考場安全環境的學生請求，不記錄 IP 位址。';
+
+  @override
+  String get secIpAllowInvalid => '有一行不是有效的網路範圍（例如 10.0.0.0/8）';
+
+  @override
+  String get sebStrictNonce => '每個請求都要帶近期的驗證值';
+
+  @override
+  String get sebStrictNonceHelp => '擋下固定或長時間重送的 SEB 標頭（例如用瀏覽器擴充套件假冒）。驗證值約一分鐘內有效，這一分鐘內仍可能被重送。尚未用真的 SEB 全面測試，正式考試前請先自己用 SEB 試考。';
+
+  @override
+  String get sebStrictNonceTatOff => 'Take a Test 也算數時無法使用：Take a Test 只回報頁面自己的說法，沒有雜湊可以帶驗證值。';
+
+  @override
+  String sebTemplateStartWarn(String url) {
+    return '這份範本的開始網址不是這份考試的頁面（$url）。學生開啟後要自己從課程找到這份考試；建議把範本的開始網址改成考試頁，或取消「直接使用範本」。';
+  }
+
+  @override
+  String get sebGateOutsideNetwork => '你目前不在考場的網路內。請連上教室的網路，再按「重新檢查」。';
 
   @override
   String get sebExemptTitle => '豁免名單';
@@ -7189,6 +7292,50 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sebLaunchFailed => '無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。';
+
+  @override
+  String get examSessionEndedTitle => '考試已結束';
+
+  @override
+  String get examSessionEndedBody => '這份考試的專用登入已經失效，請離開 SEB（Safe Exam Browser）。使用 Take a Test 的話，請依畫面指示結束。';
+
+  @override
+  String get examSessionQuit => '離開 SEB';
+
+  @override
+  String get examSessionToLogin => '回到登入畫面';
+
+  @override
+  String get examCodeTitle => '輸入考試登入碼';
+
+  @override
+  String get examCodeBody => '請在已登入 UniCou 的手機或其他裝置上打開這份考試，按「取得考試登入碼」，再在 5 分鐘內把 8 碼輸入這裡。';
+
+  @override
+  String get examCodeLabel => '考試登入碼';
+
+  @override
+  String get examCodeWrong => '登入碼不對或已過期，請重新取得';
+
+  @override
+  String get examCodeSubmit => '登入考試';
+
+  @override
+  String get examCodeUseAccount => '改用帳號登入';
+
+  @override
+  String get examShortCodeGet => '取得考試登入碼';
+
+  @override
+  String get examShortCodeTitle => '考試登入碼';
+
+  @override
+  String examShortCodeHelp(int minutes) {
+    return '在 SEB 或 Take a Test 的考試畫面輸入這組碼就能登入；$minutes 分鐘內有效，只能用一次。用它登入後只能作答這份考試。';
+  }
+
+  @override
+  String get examShortCodeDone => '完成';
 
   @override
   String get tatTitle => 'Take a Test 選項';
@@ -7239,7 +7386,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secMethodEither => 'SEB 或 Take a Test（學生任選）';
 
   @override
-  String get secEitherHelp => '學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。嚴格等級的額外限制只套用在 SEB。';
+  String get secEitherHelp =>
+      '學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。整體強度等同 Take a Test：Take a Test 只靠頁面自行回報的一個標頭，一般瀏覽器加上這個標頭就能開啟考試。嚴格等級的額外限制只套用在 SEB。';
 
   @override
   String get tatGateNeedWindows => '這台裝置無法開啟這份考試，請改用 Windows 電腦。';
@@ -7262,19 +7410,62 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examProtectionRecords => '作答期間，老師會看到以下紀錄：';
 
   @override
-  String get examProtectionTabSwitch => '切換分頁或視窗';
-
-  @override
-  String get examProtectionFullscreen => '離開全螢幕';
-
-  @override
-  String get examProtectionClipboard => '複製、剪下與貼上';
-
-  @override
-  String get examProtectionContextMenu => '開啟右鍵選單';
-
-  @override
   String get examProtectionOk => '知道了';
+
+  @override
+  String get sebQuitPasswordWarn => '設定檔裡只存這組密碼未加鹽的 SHA-256（SEB 的格式），拿到檔案的人可以離線猜測。請不要用你在其他地方使用的密碼。';
+
+  @override
+  String get sebTemplateEncryptionNotKept => '上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。';
+
+  @override
+  String get sebOptOpenBook => '開書考：在 SEB 內可以看課程公告';
+
+  @override
+  String get sebOptOpenBookHelp => '預設在 SEB 內只能停在考試頁。開啟後，學生在 SEB 內也能打開這門課的公告與附件（課程教材）。';
+
+  @override
+  String get sebOptNarrowFilter => '只允許考試需要的網址';
+
+  @override
+  String get sebOptNarrowFilterHelp =>
+      '預設允許本站所有網址。開啟後只允許考試頁、登入、本站 API 與 App 本身的檔案（開書考另加課程公告），以及上方允許的其他網站。這個選項還沒在實機 SEB 上驗證過，使用前請先用 Windows 與 macOS 的 SEB 自己試考一次。';
+
+  @override
+  String get sebProctorPasswordLabel => '監考密碼（加密設定檔）';
+
+  @override
+  String get sebProctorPasswordHelp => '設定後，發出的每份 .seb 設定檔都以這組密碼加密，學生在考場開啟時要由監考人員輸入，沒有密碼就打不開設定檔。只能用英文字母、數字與一般符號，至少 4 個字元。';
+
+  @override
+  String get sebProctorPasswordSet => '已設定。留空表示不變。';
+
+  @override
+  String get sebProctorPasswordClear => '移除監考密碼';
+
+  @override
+  String get sebProctorPasswordInvalid => '請用至少 4 個英文字母、數字或一般符號';
+
+  @override
+  String get sebLeaveTitle => '離開 Safe Exam Browser？';
+
+  @override
+  String get sebLeaveBody => '在 SEB 內只能使用這份考試。離開會結束 SEB；要再作答，須從考試頁重新用 SEB 開啟。';
+
+  @override
+  String get sebLeaveConfirm => '離開 SEB';
+
+  @override
+  String get sebLeavePageTitle => '結束 Safe Exam Browser';
+
+  @override
+  String get sebLeavePageBody => '請直接關閉 Safe Exam Browser。如果 SEB 要求結束密碼，請向監考人員詢問。';
+
+  @override
+  String get sebLeaveBackToExam => '回到考試';
+
+  @override
+  String get sebOpenBookMaterials => '課程教材';
 
   @override
   String get examPageTitle => '測驗';

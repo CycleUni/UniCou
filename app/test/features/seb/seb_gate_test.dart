@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/platform/file_saver.dart';
 import 'package:unicou_app/features/exam/monitor_device.dart';
 import 'package:unicou_app/features/seb/seb_gate.dart';
 import 'package:unicou_app/features/seb/seb_repository.dart';
@@ -11,6 +13,25 @@ import 'package:unicou_app/shared/widgets/deferred_part.dart';
 
 import '../../helpers/pump.dart';
 
+class _Files implements SebRepository {
+  final asked = <String>[];
+
+  @override
+  Future<Uint8List> personalConfigFile(String aid) async {
+    asked.add('personal:$aid');
+    return Uint8List.fromList([1, 2, 3]);
+  }
+
+  @override
+  Future<Uint8List> configFile(String aid) async {
+    asked.add('class:$aid');
+    return Uint8List(0);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _Repo implements SebRepository {
   _Repo(this.answer);
   final SebStatus answer;
@@ -19,7 +40,7 @@ class _Repo implements SebRepository {
   Future<SebStatus> status(String aid) async => answer;
 
   @override
-  Future<void> browserEvent(String aid, String kind) async {}
+  Future<({String code, int expiresIn})> shortCode(String aid) async => (code: 'ABCD-EFGH', expiresIn: 300);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -62,6 +83,28 @@ void main() {
       expect(find.byKey(const ValueKey('sec-gate-need-computer')), findsNothing);
     });
 
+    testWidgets('the settings file is the student’s own, from their launch link, not the class-wide one', (tester) async {
+      final files = _Files();
+      final saved = <String>[];
+      await pumpApp(
+        tester,
+        SebRequiredView(activityId: 'a1', onRecheck: () {}, device: _windowsWeb),
+        overrides: [
+          sebRepositoryProvider.overrideWithValue(files),
+          fileSaverProvider.overrideWithValue((name, bytes, mime) async => saved.add('$name:${bytes.length}')),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('seb-download')));
+      await tester.pumpAndSettle();
+      expect(files.asked, ['personal:a1']);
+      expect(saved, ['exam.seb:3']);
+    });
+
+    testWidgets('outside the classroom network: says so', (tester) async {
+      await pumpApp(tester, SebRequiredView(activityId: 'a1', onRecheck: () {}, device: _windowsWeb, reason: 'seb.network'));
+      expect(find.byKey(const ValueKey('seb-gate-network')), findsOneWidget);
+    });
+
     testWidgets('Android App: no buttons that cannot work, the student is told to use a computer', (tester) async {
       await pumpView(tester, _androidApp);
       expect(find.byKey(const ValueKey('seb-open')), findsNothing);
@@ -78,6 +121,22 @@ void main() {
       expect(find.text('這份考試需要使用 Windows 電腦'), findsOneWidget);
       expect(find.textContaining('請改用 Windows 電腦'), findsOneWidget);
       expect(find.textContaining('Take a Test'), findsNothing); // a device that cannot run it is not told its name
+    });
+
+    testWidgets('any device can get a short code to type in the exam browser (§4.3)', (tester) async {
+      await pumpApp(
+        tester,
+        SebRequiredView(activityId: 'a1', onRecheck: () {}, device: _androidApp),
+        overrides: [
+          sebRepositoryProvider.overrideWithValue(
+            _Repo(const SebStatus(mode: SebMode.required, required: true, exempt: false, satisfied: false)),
+          ),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('seb-short-code-get')));
+      await tester.pumpAndSettle();
+      expect(find.text('ABCD-EFGH'), findsOneWidget);
+      expect(find.textContaining('5 分鐘內有效'), findsOneWidget);
     });
 
     testWidgets('Android App, SEB or Take a Test: told to use a computer, no product names', (tester) async {
@@ -101,7 +160,6 @@ void main() {
       );
       expect(find.byKey(const ValueKey('paper')), findsOneWidget);
       expect(DeferredPart.isLoaded('seb-required'), isFalse);
-      expect(DeferredPart.isLoaded('browser-watch'), isFalse);
     });
 
     testWidgets('required and not satisfied: the required screen is fetched and shown', (tester) async {
@@ -117,20 +175,6 @@ void main() {
       expect(find.byKey(const ValueKey('seb-required')), findsOneWidget);
       expect(find.byKey(const ValueKey('paper')), findsNothing);
       expect(DeferredPart.isLoaded('seb-required'), isTrue);
-    });
-
-    testWidgets('standard level: the watcher is fetched and wraps the paper', (tester) async {
-      const status = SebStatus(mode: SebMode.off, required: false, exempt: false, satisfied: true, browser: BrowserChecks(enabled: true));
-      await pumpApp(
-        tester,
-        const SebGate(
-          activityId: 'a1',
-          child: Text('paper', key: ValueKey('paper')),
-        ),
-        overrides: [sebRepositoryProvider.overrideWithValue(_Repo(status))],
-      );
-      expect(find.byKey(const ValueKey('browser-watch')), findsOneWidget);
-      expect(find.byKey(const ValueKey('paper')), findsOneWidget);
     });
 
     testWidgets('while a part downloads, the loading animation shows; a failure offers a retry', (tester) async {

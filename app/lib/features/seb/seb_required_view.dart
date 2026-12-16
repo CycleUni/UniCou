@@ -24,8 +24,9 @@ const _sebDownloadPage = 'https://safeexambrowser.org/download_en.html';
   return (seb: seb && const {'windows', 'macos', 'ios'}.contains(os), takeATest: takeATest && os == 'windows' && d.client == 'web');
 }
 
-/// The screen itself: what to install, the button that opens SEB with this exam's settings, and the file for
-/// anyone whose browser does not hand the `seb://` link to SEB.
+/// The screen itself: what to install, the button that opens SEB with this exam's settings, and the student's own
+/// settings file for anyone whose browser does not hand the `seb://` link to SEB (docs/05-seb-api.md §2.5: only the
+/// key of their own latest file gets them in; the class-wide file is for staff).
 class SebRequiredView extends ConsumerStatefulWidget {
   const SebRequiredView({
     super.key,
@@ -34,8 +35,12 @@ class SebRequiredView extends ConsumerStatefulWidget {
     this.seb = true,
     this.takeATest = false,
     this.device,
+    this.reason,
   });
   final String activityId;
+
+  /// Why the last check failed (`GET …/seb/status`), when it says more than "not in SEB": `seb.network`.
+  final String? reason;
 
   /// This device's type (tests); by default the one the App runs on.
   final MonitorDeviceType? device;
@@ -96,8 +101,46 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
       _error = null;
     });
     try {
-      final bytes = await ref.read(sebRepositoryProvider).configFile(widget.activityId);
+      final bytes = await ref.read(sebRepositoryProvider).personalConfigFile(widget.activityId);
       await save('exam.seb', bytes, 'application/seb');
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// A short code to type in the exam browser (docs/05-seb-api.md §4.3): for a settings file without the student's own
+  /// sign-in (both keys must match, or the shared file) or one whose code ran out. Works from any signed-in device.
+  Future<void> _shortCode() async {
+    final l10n = AppLocalizations.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final c = await ref.read(sebRepositoryProvider).shortCode(widget.activityId);
+      if (!mounted) return;
+      await showUDialog<void>(
+        context: context,
+        builder: (ctx) => UDialog(
+          title: Text(l10n.examShortCodeTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SelectableText(
+                c.code,
+                key: const ValueKey('seb-short-code'),
+                textAlign: TextAlign.center,
+                style: Theme.of(ctx).textTheme.headlineMedium?.copyWith(letterSpacing: 4),
+              ),
+              const SizedBox(height: 12),
+              Text(l10n.examShortCodeHelp((c.expiresIn / 60).ceil())),
+            ],
+          ),
+          actions: [UButton(onPressed: () => Navigator.of(ctx).pop(), label: Text(l10n.examShortCodeDone))],
+        ),
+      );
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -135,6 +178,15 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
               ),
+              if (widget.reason == 'seb.network') ...[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.sebGateOutsideNetwork,
+                  key: const ValueKey('seb-gate-network'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                ),
+              ],
               const SizedBox(height: 20),
               if (seb) ...[
                 UButton(
@@ -177,6 +229,11 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
                   label: Text(l10n.sebGetSeb),
                 ),
               ],
+              UButton.quiet(
+                key: const ValueKey('seb-short-code-get'),
+                onPressed: _busy ? null : _shortCode,
+                label: Text(l10n.examShortCodeGet),
+              ),
               UButton.quiet(key: const ValueKey('seb-recheck'), onPressed: widget.onRecheck, label: Text(l10n.sebGateRecheck)),
               if (_error != null) ...[const SizedBox(height: 12), ErrorView(error: _error!, describe: ErrorCodeMapper.describe)],
             ],

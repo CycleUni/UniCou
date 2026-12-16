@@ -27,6 +27,8 @@ export const examSettingsInput = z
     multi_scoring: z.enum(['all_or_nothing', 'per_option'], 'exam.validation.multiScoring').default('all_or_nothing'),
     /** T-EXAM-11 (SDD §22.30): proctoring on; off by default, frozen once the exam is played (draft / ready only). */
     monitor: z.boolean('exam.validation.monitor').default(false),
+    /** 0154: the Web asks for full screen when the paper starts and records leaving it (with the monitor on). */
+    monitor_fullscreen: z.boolean('exam.validation.monitor').default(false),
     /**
      * T-EXAM-13 (SDD §22.32.2): draw groups — each student gets `pick` items of the group's items (`items[].draw_group`).
      * Frozen once the exam is played, like the other settings.

@@ -17,6 +17,58 @@ void main() {
     expect(sebChecked('/me'), isFalse);
   });
 
+  group('short-lived nonce (strict_nonce, docs/05-seb-api.md §2.7)', () {
+    setUp(SebNonces.reset);
+    const h = 'x-unicou-seb-nonce';
+
+    test('the token from each answer goes into the next request of that exam and its pictures, with no extra request', () async {
+      var issued = 0;
+      final a = FakeAdapter((o) async => FakeResponse(200, {'ok': true}, {h: 'n1.${++issued}'}));
+      final c = ApiClient(baseUrl: 'https://x/api/v1', store: MemoryTokenStore(), adapter: a);
+      await c.dio.get<dynamic>('/activities/a1/seb/status');
+      await c.dio.get<dynamic>('/activities/a1');
+      await c.dio.post<dynamic>('/uploads/f1/download-url');
+      await c.dio.post<dynamic>('/activities/a1/submission');
+      expect(a.requests.map((r) => r.path), [
+        '/activities/a1/seb/status',
+        '/activities/a1',
+        '/uploads/f1/download-url',
+        '/activities/a1/submission',
+      ]);
+      expect(a.requests.map((r) => r.queryParameters['seb_nonce']), [null, 'n1.1', 'n1.2', 'n1.3']);
+      expect(SebNonces.isStrict('a1'), isTrue);
+    });
+
+    test('a 403 seb.nonce carrying a fresh token is replayed once with it', () async {
+      final sent = <Object?>[];
+      final a = FakeAdapter((o) async {
+        sent.add(o.queryParameters['seb_nonce']);
+        if (o.queryParameters['seb_nonce'] != 'n1.fresh') {
+          return FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.nonce'}, headers: {h: 'n1.fresh'});
+        }
+        return const FakeResponse(200, {'ok': true});
+      });
+      final c = ApiClient(baseUrl: 'https://x/api/v1', store: MemoryTokenStore(), adapter: a);
+      await c.dio.get<dynamic>('/activities/a1');
+      expect(sent, [null, 'n1.fresh']);
+    });
+
+    test('an exam without it gets no token, and a second seb.nonce refusal is not replayed again', () async {
+      final a = FakeAdapter((o) async {
+        if (o.path == '/activities/a2') {
+          return FakeResponse.error(403, 'common.errForbidden', extra: {'reason': 'seb.nonce'}, headers: {h: 'n1.x'});
+        }
+        return const FakeResponse(200, {});
+      });
+      final c = ApiClient(baseUrl: 'https://x/api/v1', store: MemoryTokenStore(), adapter: a);
+      await c.dio.get<dynamic>('/activities/a1');
+      expect(a.requests.single.queryParameters.containsKey('seb_nonce'), isFalse);
+      await expectLater(c.dio.get<dynamic>('/activities/a2'), throwsA(isA<DioException>()));
+      expect(a.requests.where((r) => r.path == '/activities/a2'), hasLength(2));
+      expect(a.requests.where((r) => r.path.endsWith('/seb/nonce')), isEmpty);
+    });
+  });
+
   test('requests use the /api/v1 base, credentials, and carry no request id', () async {
     final a = FakeAdapter((_) async => const FakeResponse(200, {'ok': true}));
     final c = ApiClient(baseUrl: 'https://api.example/api/v1', store: MemoryTokenStore(), adapter: a);

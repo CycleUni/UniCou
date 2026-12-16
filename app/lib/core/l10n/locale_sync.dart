@@ -23,7 +23,8 @@ final localeSyncProvider = Provider<void>((ref) {
 
   Future<void> push(String wire) async {
     final me = ref.read(authStateProvider);
-    if (me is! SignedIn || me.locale == wire) return;
+    // An exam-only session (Safe Exam Browser sign-in) cannot change the account.
+    if (me is! SignedIn || me.examSession != null || me.locale == wire) return;
     try {
       await ref.read(sessionProvider).updateMe(locale: wire);
     } on Object {

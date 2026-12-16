@@ -81,4 +81,55 @@ void main() {
     // A bare `@` is not a profile.
     expect(go(const SignedOut(), '/@'), '/login?from=%2F%40');
   });
+
+  group('Safe Exam Browser sign-in (docs/05-seb-api.md §4.2, §4.3)', () {
+    final exam = SignedIn(
+      userId: 'u',
+      role: GlobalRole.student,
+      displayName: 'S',
+      examSession: ExamSession(activityId: 'a1', courseId: 'c1', endsAt: DateTime(2030)),
+    );
+
+    test('an exam-only session sees its exam page and nothing else', () {
+      expect(go(exam, '/courses/c1/exam/a1'), '/exam-session');
+      expect(go(exam, '/?from=%2Fcourses%2Fc1%2Fexam%2Fa1'), '/exam-session');
+      expect(go(exam, '/home'), '/exam-session');
+      expect(go(exam, '/courses/c2/live'), '/exam-session');
+      expect(go(exam, '/login'), '/exam-session');
+      expect(go(exam, '/exam-session'), isNull);
+    });
+
+    test('an open-book exam session also reaches its course’s announcements, and nothing past them', () {
+      String? open(String loc) => redirectFor(exam, Uri.parse(loc), examOpenBook: true);
+      expect(open('/courses/c1/announcements'), isNull);
+      expect(open('/courses/c1/announcements/n1'), isNull);
+      expect(open('/courses/c1/announcements/n1/edit'), '/exam-session');
+      expect(open('/courses/c2/announcements'), '/exam-session');
+      expect(open('/courses/c1/live'), '/exam-session');
+      expect(go(exam, '/courses/c1/announcements'), '/exam-session');
+    });
+
+    test('an ordinary session never stays on the exam-only pages', () {
+      expect(go(student, '/exam-session'), '/home');
+      expect(go(student, '/exam-ended'), '/home');
+      expect(go(student, '/exam-code?cid=c1&aid=a1'), '/home');
+    });
+
+    test('once it is over, the "exam over" page instead of the sign-in', () {
+      expect(redirectFor(const SignedOut(), Uri.parse('/exam-session'), examEnded: true), '/exam-ended');
+      expect(redirectFor(const SignedOut(), Uri.parse('/exam-ended'), examEnded: true), isNull);
+      // SEB reloading the page after the session ran out.
+      expect(go(const SignedOut(), '/?from=%2Fexam-session'), '/exam-ended');
+    });
+
+    test('signed out on an exam page inside the exam browser: the short code screen', () {
+      String? inSeb(String loc) => redirectFor(const SignedOut(), Uri.parse(loc), examBrowser: true);
+      expect(inSeb('/courses/c1/exam/a1'), '/exam-code?cid=c1&aid=a1');
+      expect(inSeb('/?from=%2Fcourses%2Fc1%2Fexam%2Fa1'), '/exam-code?cid=c1&aid=a1');
+      expect(inSeb('/exam-code?cid=c1&aid=a1'), isNull);
+      expect(inSeb('/courses'), '/login?from=%2Fcourses');
+      // In an ordinary browser the usual sign-in.
+      expect(go(const SignedOut(), '/courses/c1/exam/a1'), '/login?from=%2Fcourses%2Fc1%2Fexam%2Fa1');
+    });
+  });
 }

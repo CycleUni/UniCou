@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { API, call, errCode } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
+import { launchKey } from '../helpers/seb';
 import { liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 import { requestHash } from '../../src/services/seb/keys';
 import { readSebFile, writeSebFile } from '../../src/services/seb/file';
@@ -65,16 +66,18 @@ describe('the SEB gate on exam content', () => {
 
   it('accepts the Config Key hash in SEB’s header', async () => {
     const x = await setup();
+    const { key } = await launchKey(x.aid, x.student);
     const ok = await call('GET', `/activities/${x.aid}`, {
-      headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(x.url, x.ck) },
+      headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(x.url, key) },
     });
     expect(ok.status).toBe(200);
   });
 
   it('refuses a hash made for another page or another key', async () => {
     const x = await setup();
+    const { key } = await launchKey(x.aid, x.student);
     const wrongUrl = await call('GET', `/activities/${x.aid}`, {
-      headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${x.url}/other`, x.ck) },
+      headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${x.url}/other`, key) },
     });
     expect(wrongUrl.status).toBe(403);
     expect(JSON.stringify(await reason(wrongUrl))).toContain('seb.invalid');
@@ -86,14 +89,15 @@ describe('the SEB gate on exam content', () => {
 
   it('accepts the values the web app reads from SEB’s JavaScript API, for a page on this site', async () => {
     const x = await setup();
+    const { key } = await launchKey(x.aid, x.student);
     const page = `${API}/courses/${x.lc.cid}/exam/${x.aid}`;
     const ok = await call('GET', `/activities/${x.aid}`, {
-      headers: { ...x.student, 'X-UniCou-Seb-Page': page, 'X-UniCou-Seb-Config-Key': await requestHash(page, x.ck) },
+      headers: { ...x.student, 'X-UniCou-Seb-Page': page, 'X-UniCou-Seb-Config-Key': await requestHash(page, key) },
     });
     expect(ok.status).toBe(200);
     const foreign = 'https://evil.example/exam';
     const bad = await call('GET', `/activities/${x.aid}`, {
-      headers: { ...x.student, 'X-UniCou-Seb-Page': foreign, 'X-UniCou-Seb-Config-Key': await requestHash(foreign, x.ck) },
+      headers: { ...x.student, 'X-UniCou-Seb-Page': foreign, 'X-UniCou-Seb-Config-Key': await requestHash(foreign, key) },
     });
     expect(bad.status).toBe(403);
   });
@@ -202,8 +206,9 @@ describe('the SEB gate on exam content', () => {
       required: true,
       satisfied: false,
     });
+    const { key } = await launchKey(x.aid, x.student);
     const ok = await call('GET', `/activities/${x.aid}/seb/status`, {
-      headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${API}/api/v1/activities/${x.aid}/seb/status`, x.ck) },
+      headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(`${API}/api/v1/activities/${x.aid}/seb/status`, key) },
     });
     expect(await ok.json()).toMatchObject({ satisfied: true });
   });

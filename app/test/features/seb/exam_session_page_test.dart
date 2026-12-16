@@ -1,0 +1,110 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/auth/session.dart';
+import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/features/seb/exam_session_page.dart';
+
+import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
+import '../exam/exam_answer_test.dart' show liveExam, studentApi;
+
+void main() {
+  group('the short code screen in the exam browser (docs/05-seb-api.md §4.3)', () {
+    testWidgets('signs in with the typed code', (tester) async {
+      final api = FakeApi({
+        'POST /seb/short-login': (o) async {
+          expect(bodyOf(o), containsPair('activity_id', 'a1'));
+          expect(bodyOf(o), containsPair('code', 'abcd-efgh'));
+          return json({
+            'access_token': 'at',
+            'refresh_token': 'rt',
+            'access_expires_at': 1,
+            'user': {
+              ...meJson(role: 'student'),
+              'exam_session': {'activity_id': 'a1', 'course_id': 'c1', 'ends_at': 1000},
+            },
+          });
+        },
+      });
+      await pumpApp(
+        tester,
+        const ExamCodePage(courseId: 'c1', activityId: 'a1'),
+        overrides: api.overrides(),
+      );
+      expect(find.text('輸入考試登入碼'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('exam-code-field')), 'abcd-efgh');
+      await tester.tap(find.byKey(const ValueKey('exam-code-submit')));
+      await tester.pumpAndSettle();
+      final scope = ProviderScope.containerOf(tester.element(find.byType(ExamCodePage)));
+      expect((scope.read(authStateProvider) as SignedIn).examSession?.activityId, 'a1');
+    });
+
+    testWidgets('a wrong or old code says so under the field', (tester) async {
+      final api = FakeApi({'POST /seb/short-login': (o) async => FakeResponse.error(401, 'common.errUnauthorized')});
+      await pumpApp(
+        tester,
+        const ExamCodePage(courseId: 'c1', activityId: 'a1'),
+        overrides: api.overrides(),
+      );
+      await tester.enterText(find.byKey(const ValueKey('exam-code-field')), 'ABCD-EFGH');
+      await tester.tap(find.byKey(const ValueKey('exam-code-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('登入碼不對或已過期，請重新取得'), findsOneWidget);
+    });
+  });
+
+  testWidgets('once the exam-only session is over: a plain page to leave SEB', (tester) async {
+    await pumpApp(tester, const ExamEndedPage());
+    expect(find.text('考試已結束'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-ended-quit')), findsOneWidget);
+  });
+
+  group('an exam-only session (docs/05-seb-api.md §4.2)', () {
+    Future<ProviderContainer> boot(WidgetTester tester, {required bool openBook}) async {
+      final endsAt = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch;
+      final api = await studentApi({
+        'GET /me': (o) async => json({
+          ...meJson(id: 's1', role: 'student'),
+          'exam_session': {'activity_id': 'q1', 'course_id': 'c1', 'ends_at': endsAt},
+        }),
+        'GET /activities/q1/seb/status': (o) async => json({
+          'mode': 'required',
+          'required': true,
+          'exempt': false,
+          'satisfied': true,
+          'methods': {'seb': true, 'take_a_test': false},
+          'open_book': openBook,
+        }),
+      });
+      final c = await bootApp(tester, api, location: '/exam-session', settle: false, size: const Size(600, 1600));
+      await connectLive(tester, api, activities: [liveExam()]);
+      await tester.pumpAndSettle();
+      return c;
+    }
+
+    testWidgets('closed book: no materials button, and nothing else to go to', (tester) async {
+      final c = await boot(tester, openBook: false);
+      expect(find.byKey(const ValueKey('exam-session-page')), findsOneWidget);
+      expect(find.byKey(const ValueKey('seb-materials')), findsNothing);
+      c.read(routerProvider).go('/courses/c1/announcements');
+      await pumpFrames(tester);
+      expect(currentPath(c), '/exam-session');
+    });
+
+    testWidgets('open book: the materials button opens the course announcements, and nothing past them', (tester) async {
+      final c = await boot(tester, openBook: true);
+      await tester.tap(find.byKey(const ValueKey('seb-materials')));
+      await pumpFrames(tester);
+      expect(currentPath(c), '/courses/c1/announcements');
+      c.read(routerProvider).go('/courses/c1/live');
+      await pumpFrames(tester);
+      expect(currentPath(c), '/exam-session');
+    });
+  });
+
+  test('the notice that leads there', () {
+    expect(SessionNotice.values, contains(SessionNotice.examEnded));
+  });
+}

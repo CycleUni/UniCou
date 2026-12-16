@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
@@ -43,8 +44,10 @@ import '../seb/exam_protection.dart';
 import 'exam_draft_store.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
+import 'exam_native_protection.dart';
 import 'exam_repository.dart';
 import 'explanation_field.dart';
+import 'monitor_browser.dart';
 import 'my_corrections_card.dart';
 
 /// Retry delays for network / 5xx failures of a hand-in, same Idempotency-Key every time (SDD §16.8).
@@ -766,6 +769,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final monitorOn = a.exam?.monitor == true;
     final gate = monitorOn && canEdit && _acked != '$_userId:$runNo';
     final monitoring = monitorOn && canEdit && !gate;
+    // SDD §22.28: the Web asks for full screen on 開始作答 and offers it again while it is left.
+    final fullscreen = monitorOn && a.exam?.monitorFullscreen == true;
     if (monitoring != (_monitor != null) || (monitoring && _monitor?.runNo != runNo)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncMonitor(monitoring, runNo);
@@ -802,6 +807,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // SDD §22.68: FLAG_SECURE, the app-switcher cover and the native reports while the paper can be answered.
+              NativeExamGuard(active: canEdit && !gate),
               Text(a.title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),
               Wrap(
@@ -843,8 +850,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               if (open && (!handedIn || _editing) && !gate)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: ExamProtectionRow(monitorOn: monitorOn),
+                  child: ExamProtectionRow(monitorOn: monitorOn, fullscreen: fullscreen),
                 ),
+              if (monitoring && fullscreen && kIsWeb && browserFullscreenSupported) _fullscreenPrompt(context),
               if (_restored && canEdit)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -882,7 +890,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               // SDD §22.58: what a correction did to my score.
               if (showResult) MyCorrectionsCard(activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
               if (gate)
-                _monitorGate(context, runNo)
+                _monitorGate(context, runNo, fullscreen: fullscreen)
               else ...[
                 const SizedBox(height: 16),
                 for (var i = 0; i < items.length; i++) _item(context, i, items[i], canEdit: canEdit, showResult: showResult),
@@ -1034,8 +1042,38 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     );
   }
 
-  /// T-EXAM-11: before the paper shows, what proctoring records; accepting starts it (and the paper).
-  Widget _monitorGate(BuildContext context, int runNo) {
+  /// Web, an exam that asks for full screen and is not in it (left, or reloaded): one line and the way back in.
+  Widget _fullscreenPrompt(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: browserFullscreen,
+      builder: (context, full, _) => full
+          ? const SizedBox.shrink()
+          : Padding(
+              key: const ValueKey('exam-fullscreen-prompt'),
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(l10n.examFullscreenNeeded, style: Theme.of(context).textTheme.bodySmall),
+                  UButton(
+                    key: const ValueKey('exam-fullscreen-enter'),
+                    variant: UButtonVariant.secondary,
+                    onPressed: enterBrowserFullscreen,
+                    icon: AppIcons.maximize,
+                    label: Text(l10n.examFullscreenEnter),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  /// T-EXAM-11: before the paper shows, what proctoring records; accepting starts it (and the paper, in full screen on
+  /// the Web when the exam asks for it: the tap is what lets the browser enter it).
+  Widget _monitorGate(BuildContext context, int runNo, {required bool fullscreen}) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return UCard(
@@ -1055,7 +1093,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           const SizedBox(height: 8),
           Text(l10n.examMonitorGateIntro),
           const SizedBox(height: 8),
-          for (final line in [l10n.examMonitorGateLeave, l10n.examMonitorGateDevices, l10n.examMonitorGateDeviceType])
+          for (final line in examMonitorLines(l10n, fullscreen: fullscreen))
             Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $line')),
           const SizedBox(height: 4),
           Text(l10n.examMonitorGateNoAction, style: theme.textTheme.bodySmall),
@@ -1063,6 +1101,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           UButton(
             key: const ValueKey('exam-monitor-accept'),
             onPressed: () {
+              if (fullscreen) enterBrowserFullscreen();
               final who = '$_userId:$runNo';
               setState(() => _acked = who);
               unawaited(ref.read(examMonitorStoreProvider).acknowledge(_aid, _userId, runNo));

@@ -10,7 +10,6 @@ import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { browserEventBody } from '../services/seb/browser';
 import { sebExemptBody, sebSettingsBody, sebTemplateBody } from '../schemas/seb';
 import { clientKind, deviceLabel, uuid } from '../schemas/common';
 import { activityCourseId } from '../services/courses/membership';
@@ -22,14 +21,14 @@ import {
   listEvents,
   putSettings,
   putTemplate,
-  recordBrowserEvent,
   setExempt,
   startLaunch,
+  startShortLogin,
   startTatLaunch,
   status,
 } from '../services/seb/staff';
 import { assertClientAllowed, requestMeta, sessionResponse } from './helpers';
-import { exchangeLogin } from '../services/seb/login';
+import { exchangeLogin, exchangeShortLogin } from '../services/seb/login';
 
 const aidParam = z.object({ aid: uuid });
 const userParam = z.object({ aid: uuid, uid: uuid });
@@ -88,7 +87,8 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     '/:aid/seb/config',
     requireAuth(),
     validate('param', aidParam),
-    byActivity(MEMBER),
+    // The class-wide file is for staff to preview and test; students get their own through the launch link.
+    byActivity(STAFF),
     platformRateLimit('seb-config', '30/min'),
     async (c) => sebFile(c, await configFile(c.env, c.req.valid('param').aid, originOf(c)), 'exam'),
   )
@@ -102,6 +102,18 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     async (c) => c.json(await startLaunch(c.env, c.req.valid('param').aid, getAuth(c).userId, new URL(c.req.url))),
   )
   .post(
+    '/:aid/seb/short-code',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(['student']),
+    platformRateLimit('seb-launch', '10/min'),
+    noBody(),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await startShortLogin(c.env, c.req.valid('param').aid, getAuth(c).userId));
+    },
+  )
+  .post(
     '/:aid/take-a-test/launch',
     requireAuth(),
     validate('param', aidParam),
@@ -110,29 +122,18 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) => c.json(await startTatLaunch(c.env, c.req.valid('param').aid, getAuth(c).userId, originOf(c))),
   )
-  .post(
-    '/:aid/seb/browser-events',
-    requireAuth(),
-    validate('param', aidParam),
-    byActivity(['student']),
-    platformRateLimit('seb-browser-event', '120/min'),
-    validate('json', browserEventBody),
-    async (c) =>
-      c.json(
-        await recordBrowserEvent(c.env, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json').kind, c.req.header('user-agent')),
-      ),
-  )
   .get('/:aid/seb/status', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(
-      await status(
-        c.env,
-        c.req.valid('param').aid,
-        getAuth(c).userId,
-        { url: c.req.url, header: (n) => c.req.header(n) },
-        getCourse(c).courseId,
-      ),
+    const { body, headers } = await status(
+      c.env,
+      c.req.valid('param').aid,
+      getAuth(c).userId,
+      { url: c.req.url, header: (n) => c.req.header(n) },
+      getCourse(c).courseId,
+      getCourse(c).role !== 'student',
     );
+    for (const [k, v] of Object.entries(headers)) c.header(k, v);
+    return c.json(body);
   })
   .get('/:aid/seb/events', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', eventsQuery), async (c) => {
     const q = c.req.valid('query');
@@ -157,10 +158,17 @@ const loginBody = z.object({
   client: clientKind,
   device_label: deviceLabel,
 });
+/** A short code as the student typed it (`ABCD-EFGH`; case, spaces and dashes are ignored). */
+const shortLoginBody = z.object({
+  activity_id: uuid,
+  code: z.string().regex(/^[A-Za-z0-9 -]{8,20}$/, 'seb.validation'),
+  client: clientKind,
+  device_label: deviceLabel,
+});
 
 /**
  * What SEB calls when the student opens the `sebs://` link (no cookies, the token is the credential), and the
- * one-time sign-in the exam page inside SEB or Take a Test makes with the code in its start URL.
+ * one-time sign-in the exam page inside SEB or Take a Test makes with the code in its start URL or a short code.
  */
 export const sebConfigRoutes = new Hono<AppEnv>()
   .get('/config/:token', platformRateLimit('seb-config-token', '120/min'), validate('param', tokenParam), async (c) =>
@@ -172,6 +180,16 @@ export const sebConfigRoutes = new Hono<AppEnv>()
     const { session, user } = await exchangeLogin(
       c.env,
       { code: body.code, client: body.client, deviceLabel: body.device_label },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user);
+  })
+  .post('/short-login', ipRateLimit('login', '6000/min'), validate('json', shortLoginBody), async (c) => {
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    const { session, user } = await exchangeShortLogin(
+      c.env,
+      { activityId: body.activity_id, code: body.code, client: body.client, deviceLabel: body.device_label },
       requestMeta(c),
     );
     return sessionResponse(c, session, user);

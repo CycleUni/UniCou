@@ -408,6 +408,7 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
             '累計離開秒數',
             '作答裝置數',
             '裝置類型',
+            '其他紀錄',
           ]
         : []),
     ],
@@ -513,15 +514,30 @@ function windowLabel(w: WindowRecord | undefined): string {
   return parts.join('／');
 }
 
+/** 其他紀錄 (migration 0154): the signals by kind with their repeats, e.g. 「貼上 2、離開全螢幕 1、失焦 1」. */
+const SIGNAL_LABELS: Record<string, string> = {
+  'clipboard:paste': '貼上',
+  'clipboard:copy': '複製',
+  'clipboard:cut': '剪下',
+  fullscreen_exit: '離開全螢幕',
+  blur: '失焦',
+  multi_window: '分割畫面',
+  screenshot: '截圖',
+  recording: '錄影',
+};
+
 /** Proctoring totals; a student with no event left nothing (0), devices unknown (blank). */
 function monitorCells(m: (MonitorTotals & { devices: MonitorDevice[] }) | undefined): (number | string | null)[] {
-  if (m === undefined) return [0, 0, 0, null, null];
+  if (m === undefined) return [0, 0, 0, null, null, null];
   return [
     m.leave_count,
     m.suspicious_leave_count,
     Math.round(m.away_ms / 1000),
     m.device_count === 0 ? null : m.device_count,
     m.devices.length === 0 ? null : [...new Set(m.devices.map(deviceLabel))].join('、'),
+    m.signals.length === 0
+      ? null
+      : m.signals.map((k) => `${SIGNAL_LABELS[k.action === null ? k.kind : `${k.kind}:${k.action}`] ?? k.kind} ${k.count}`).join('、'),
   ];
 }
 
