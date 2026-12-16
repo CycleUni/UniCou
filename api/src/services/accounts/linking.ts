@@ -63,6 +63,7 @@ import { identityOf, identityOwner, type IdentityProvider } from './identities';
 import { planSharedMerge, rekeyCourseRows } from './mergeShared';
 import { dummyVerify, verifyPassword } from './passwords';
 import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
+import { deleteUserTokens } from '../notify/deviceTokens';
 import { findUserByEmail, findUserById, normaliseEmail } from './users';
 
 const MERGE_TTL_S = 600;
@@ -152,12 +153,15 @@ export async function unlinkIdentity(env: Env, me: string, provider: IdentityPro
   if (provider === 'sso') {
     if (!has_password) return;
     if (identities.length === 0) throw new AppError('auth.errLastSignInMethod');
-    await db
-      .update(users)
-      .set({ passwordHash: null, passwordParams: null, tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
-      .where(eq(users.id, me));
-    // Sessions started with the password end; this one needs a fresh sign-in with a remaining method.
-    await db.delete(refreshTokens).where(eq(refreshTokens.userId, me));
+    // Every session ends (this one needs a fresh sign-in with a remaining method), and with them the devices' pushes.
+    await db.batch([
+      db
+        .update(users)
+        .set({ passwordHash: null, passwordParams: null, tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
+        .where(eq(users.id, me)),
+      db.delete(refreshTokens).where(eq(refreshTokens.userId, me)),
+      deleteUserTokens(db, me),
+    ]);
     return;
   }
   if (!identities.some((i) => i.provider === provider)) return;

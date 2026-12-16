@@ -3,8 +3,8 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { signJwt } from '../../src/lib/jwt';
 import { resolveProviderAccount } from '../../src/services/accounts/auth';
-import { pushContent, type DeliverMessage } from '../../src/services/notify/push';
-import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { pushContent } from '../../src/services/notify/push';
+import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
 
 interface State {
@@ -165,7 +165,7 @@ describe('review', () => {
     expect((await call('POST', '/courses', { body: { title: 'New course' }, headers: h })).status).toBe(201);
     expect((await state(h)).status).toBe('approved');
     expect(await auditCount('teacher_application.approve', appId)).toBe(1);
-    const sent = q.sent as DeliverMessage[];
+    const sent = pushItems(q.sent);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ kind: 'deliver', event: 'teacher_application', user_id: u.id, ref_id: appId, status: 'approved' });
     expect(sent[0]?.course_id).toBeUndefined();
@@ -190,7 +190,7 @@ describe('review', () => {
     expect(await role(u.id)).toBe('student');
     expect(await state(h)).toMatchObject({ status: 'rejected', application: { reject_reason: '請填寫完整單位名稱' } });
     expect(await auditCount('teacher_application.reject', appId)).toBe(1);
-    expect((q.sent as DeliverMessage[])[0]).toMatchObject({ event: 'teacher_application', status: 'rejected' });
+    expect(pushItems(q.sent)[0]).toMatchObject({ event: 'teacher_application', status: 'rejected' });
     expect((await apply(h, null)).status).toBe(201);
     expect((await state(h)).status).toBe('pending');
   });
@@ -432,8 +432,6 @@ describe('push content', () => {
   it('account-level: no course, string values only, opens /me, never the reason', () => {
     for (const status of ['approved', 'rejected'] as const) {
       const c = pushContent({
-        v: 1,
-        kind: 'deliver',
         dedupe_key: `push:teacher_application:a1:${status}:u1`,
         event: 'teacher_application',
         user_id: 'u1',

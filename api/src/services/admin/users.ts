@@ -5,7 +5,7 @@
  * refresh families are revoked in the same batch.
  */
 import { and, desc, eq, exists, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
-import { auditEvents, createDb, guests, refreshTokens, schools, users, type Database } from '../../db';
+import { auditEvents, createDb, deviceTokens, guests, refreshTokens, schools, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -145,7 +145,7 @@ export async function updateUser(
       ),
     );
   // Role changes need no revocation: auth re-reads the role on every request. Bans and deactivation
-  // additionally kill every session so refresh tokens die too.
+  // additionally kill every session so refresh tokens die too, and forget the account's devices.
   const losesAccess = input.is_banned === true || input.is_active === false;
   const changes = {
     role,
@@ -177,6 +177,18 @@ export async function updateUser(
               ),
             ),
           ),
+        // A banned or deactivated account gets no more pushes; its devices register again if it is restored.
+        db.delete(deviceTokens).where(
+          and(
+            eq(deviceTokens.userId, userId),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(users)
+                .where(and(eq(users.id, userId), eq(users.updatedAt, t))),
+            ),
+          ),
+        ),
       ])
     : await db.batch([update]);
   if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });

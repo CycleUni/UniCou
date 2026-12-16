@@ -44,6 +44,7 @@ export async function studyRemindersJob(env: Env): Promise<{ candidates: number;
     );
   const wanted = rows.filter((u) => parseNotifyPrefs(u.prefs).study_reminder);
   const report = { candidates: wanted.length, sent: 0, failed: 0 };
+  const items: Parameters<typeof enqueueDeliveries>[1][number][] = [];
   await forEachLimit(wanted, 4, async (u) => {
     try {
       const [due, exam] = await Promise.all([dueCount(env, u.id), examToday(env, u.id)]);
@@ -54,24 +55,23 @@ export async function studyRemindersJob(env: Env): Promise<{ candidates: number;
         .where(and(eq(studyReminders.userId, u.id), notYet))
         .returning({ id: studyReminders.userId });
       if (claimed.length === 0) return;
-      const queued = await enqueueDeliveries(env, [
-        {
-          dedupe_key: `push:study:${day}:${u.id}`,
-          event: 'study',
-          user_id: u.id,
-          ref_id: day,
-          locale: u.locale === 'en' ? 'en' : 'zh-TW',
-          course_title: 'UniCou',
-          ref_title: exam?.title ?? '',
-          count: due,
-          ...(exam !== null ? { days_left: exam.days_left } : {}),
-        },
-      ]);
-      if (queued) report.sent++;
+      items.push({
+        dedupe_key: `push:study:${day}:${u.id}`,
+        event: 'study',
+        user_id: u.id,
+        ref_id: day,
+        locale: u.locale === 'en' ? 'en' : 'zh-TW',
+        course_title: 'UniCou',
+        ref_title: exam?.title ?? '',
+        count: due,
+        ...(exam !== null ? { days_left: exam.days_left } : {}),
+      });
     } catch (e) {
       report.failed++;
       log('error', { msg: 'study_reminder.failed', user_id: u.id, err: e instanceof Error ? e.message : String(e) });
     }
   });
+  // One enqueue for the hour: PUSH_CHUNK reminders share a queue message (free plan: 10,000 queue operations a day).
+  if (await enqueueDeliveries(env, items)) report.sent += items.length;
   return report;
 }
