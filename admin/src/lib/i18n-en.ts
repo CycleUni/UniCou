@@ -157,6 +157,18 @@ export const EN = {
   學校名稱: 'School name',
   還沒有學校: 'No schools yet',
   改名: 'Rename',
+  學期制: 'Term calendar',
+  '台灣（115-1）': 'Taiwan (115-1)',
+  '香港（2026-27 S1）': 'Hong Kong (2026-27 S1)',
+  '中國大陸（2026-2027-1）': 'Mainland China (2026-2027-1)',
+  '日本（2026-1）': 'Japan (2026-1)',
+  '韓國（2026-1）': 'South Korea (2026-1)',
+  '美國（Fall 2026）': 'United States (Fall 2026)',
+  '澳洲（2026 S1）': 'Australia (2026 S1)',
+  '英國（Autumn 2026）': 'United Kingdom (Autumn 2026)',
+  '{name} 的學期制': 'Term calendar of {name}',
+  '沿用平台預設（台灣）': 'Platform default (Taiwan)',
+  '已儲存，之後新開的課程使用這個學期制': 'Saved. New courses use this term calendar',
   '刪除「{name}」？此學校自訂的節次表也會一併刪除，無法復原。':
     'Delete “{name}”? Its custom period table is deleted too. This cannot be undone.',
 

@@ -53,7 +53,7 @@ import { approveTeacherApplication, listTeacherApplications, rejectTeacherApplic
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { localAccountsOnly, sharedAccountsOnly } from '../middleware/localAccounts';
 import { linkSchool, syncSchoolRegistry } from '../services/schools/registry';
-import { createSchool, deleteSchool, getAdminSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
+import { createSchool, deleteSchool, getAdminSchool, listAdminSchools, updateSchool } from '../services/schools/schools';
 import { setTeacherRules } from '../services/schools/staffRules';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
@@ -371,8 +371,7 @@ export const adminRoutes = new Hono<AppEnv>()
     requireRecentSignIn(),
     platformRateLimit('admin-settings', '30/min'),
     validate('json', updateSchoolBody),
-    async (c) =>
-      c.json(await renameSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, c.req.valid('json').name, requestMeta(c))),
+    async (c) => c.json(await updateSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, c.req.valid('json'), requestMeta(c))),
   )
   .delete(
     '/schools/:schoolId',

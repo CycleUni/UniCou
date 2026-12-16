@@ -374,6 +374,10 @@
       "status": 409
     },
     {
+      "code": "courses.errTermCourseLimit",
+      "status": 409
+    },
+    {
       "code": "discuss.errClosed",
       "status": 409
     },

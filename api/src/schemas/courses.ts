@@ -2,18 +2,31 @@ import { z } from 'zod';
 import { POLICY } from '../lib/policy';
 import { studentNo, uuid } from './common';
 import { periodTable } from './periods';
+import { REGION_IDS } from '../services/courses/terms';
 
 const title = z.string().trim().min(1, 'courses.validation.titleRequired').max(100, 'courses.validation.titleTooLong');
-const semester = z.string().trim().max(20, 'courses.validation.semesterTooLong');
+/**
+ * SDD §22.62: a term as the course's region writes it ("115-1", "Fall 2026"); the service takes only the current or the
+ * next term of that region. On edit the course's own term may come back unchanged, also a school's spelling ("1151").
+ */
+const semester = z.string().trim().min(1, 'courses.validation.semesterInvalid').max(30, 'courses.validation.semesterInvalid');
+/** SDD §22.62: a preset term calendar. */
+const region = z.enum(REGION_IDS, { error: 'courses.validation.regionInvalid' });
 const description = z.string().max(2000, 'courses.validation.descriptionTooLong');
 
-export const createCourseBody = z.object({ title, semester: semester.optional(), description: description.optional() });
+export const createCourseBody = z.object({
+  title,
+  region: region.optional(),
+  semester: semester.optional(),
+  description: description.optional(),
+});
 
 export const updateCourseBody = z
   .object({
     rev: z.number().int().min(0),
     title: title.optional(),
-    semester: semester.nullable().optional(),
+    region: region.optional(),
+    semester: semester.optional(),
     description: description.nullable().optional(),
     /** T-CRS-06 */
     visible_to_students: z.boolean().optional(),
@@ -23,6 +36,7 @@ export const updateCourseBody = z
   .refine(
     (b) =>
       b.title !== undefined ||
+      b.region !== undefined ||
       b.semester !== undefined ||
       b.description !== undefined ||
       b.visible_to_students !== undefined ||
@@ -47,7 +61,12 @@ export const updateFolderBody = z
   .refine((b) => b.name !== undefined || b.sort !== undefined, { error: 'common.validation.nothingToUpdate' });
 
 /** POST /courses/{cid}/copy (SDD §22.34): the new course. An omitted description is taken from the source. */
-export const copyCourseBody = z.strictObject({ title, semester: semester.optional(), description: description.optional() });
+export const copyCourseBody = z.strictObject({
+  title,
+  region: region.optional(),
+  semester: semester.optional(),
+  description: description.optional(),
+});
 
 /** T-CRS-07: copy activities from another course the caller is staff of (or the same course). */
 /** T-CRS-07 (SDD §22.31): activities per copy (was 50 before pictures were copied along). */

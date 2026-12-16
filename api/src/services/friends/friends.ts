@@ -14,6 +14,7 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { blockedEitherWay, blockState } from '../safety/safety';
 import { listMyCourses } from '../courses/courses';
+import { onTimetable } from '../courses/terms';
 import { listPersonalEntries } from '../timetable/personal';
 import type { TimetableVisibility } from '../accounts/users';
 
@@ -182,7 +183,7 @@ async function weekOf(env: Env, user: { id: string; name: string }) {
     display_name: user.name,
     periods: personal.periods,
     courses: courses
-      .filter((c) => c.meetings.length > 0)
+      .filter((c) => c.meetings.length > 0 && onTimetable(c, now()))
       .map((c) => ({ id: c.id, title: c.title, owner_name: c.owner_name, periods: c.periods, meetings: c.meetings })),
     entries: personal.entries,
   };
