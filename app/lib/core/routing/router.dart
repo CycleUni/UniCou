@@ -71,7 +71,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/deferred_part.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
-import '../layout/breakpoints.dart';
+import '../layout/list_detail.dart';
 import 'app_shell.dart';
 import 'guards.dart';
 import 'placeholder_page.dart';
@@ -577,7 +577,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     // Wide windows show the menu beside the section: switching sections swaps the page in place.
                     pageBuilder: (context, state) {
                       final page = AccountPage(section: AccountSection.byPath(state.pathParameters['section']));
-                      return WindowSize.of(context).showsTwoPanes
+                      return ListDetail.isSideBySide(context)
                           ? NoTransitionPage(key: state.pageKey, child: page)
                           : MaterialPage(key: state.pageKey, child: page);
                     },

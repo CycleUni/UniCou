@@ -12,5 +12,7 @@ void main() {
     expect(WindowSize.ofWidth(1200), WindowSize.large);
     expect(WindowSize.medium.showsTwoPanes, isFalse);
     expect(WindowSize.expanded.showsTwoPanes, isTrue);
+    expect(WindowSize.compact.showsListDetail, isFalse);
+    expect(WindowSize.medium.showsListDetail, isTrue);
   });
 }
