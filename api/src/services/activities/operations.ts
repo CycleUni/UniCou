@@ -271,7 +271,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   const stats = computeStats(
     { anonymous, answer_mode: r.answer_mode, roster_count: group ? groups.length : roster.length, items },
     answers,
-    { includeUsers: false },
+    { includeUsers: false, diagnose: true },
   );
   const keyed = new Set(
     items.filter((i) => i.options.some((o) => o.is_correct) || i.correct_text !== null || hasSpecKey(i)).map((i) => i.id),

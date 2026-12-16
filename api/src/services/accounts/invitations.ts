@@ -8,6 +8,7 @@
  * is never deleted here.
  */
 import { and, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { assignmentRevealReplies } from '../../db/reveal';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   announcementReads,
@@ -156,6 +157,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     db.delete(submissions).where(and(eq(submissions.userId, userId), guard)),
     db.delete(responses).where(and(eq(responses.userId, userId), guard)),
     db.delete(assignmentSubmissions).where(and(eq(assignmentSubmissions.userId, userId), guard)),
+    db.delete(assignmentRevealReplies).where(and(eq(assignmentRevealReplies.userId, userId), guard)),
     db.delete(peerReviews).where(and(or(eq(peerReviews.reviewerId, userId), eq(peerReviews.targetUserId, userId)), guard)),
     db.delete(announcementReads).where(and(eq(announcementReads.userId, userId), guard)),
     db.delete(groupMembers).where(and(eq(groupMembers.userId, userId), guard)),

@@ -640,6 +640,17 @@ export const ROUTES: Row[] = [
     expect: { ...staff, ta: 404, owner: 404 },
     body: () => ({ message: 'hi' }),
   },
+  // early-warning draft (SDD §22.60). The target student has no reason and nobody is confirmed (409 for staff, after
+  // authorisation): the working cases are in test/routes/earlyWarning.test.ts.
+  { method: 'GET', path: '/api/v1/courses/:cid/early-warning', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/early-warning/:uid',
+    uid: 'targetStudent',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ decision: 'confirmed' }),
+  },
+  { method: 'POST', path: '/api/v1/courses/:cid/early-warning/handoff', expect: { ...staff, ta: 409, owner: 409 } },
   // Hidden by default (grades.errHidden): the visible case is in test/routes/grades.test.ts.
   { method: 'GET', path: '/api/v1/courses/:cid/me/grade', expect: { ...courseStudentOnly, cstudent: 403 } },
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
@@ -685,6 +696,30 @@ export const ROUTES: Row[] = [
     expect: staff,
     uid: 'cstudent',
     body: () => ({ score: null, feedback: 'Good' }),
+  },
+  // 回饋先行 (SDD §22.61): the fixture assignment is still open and has not got it on.
+  { method: 'GET', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/feedback-first',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ until: Date.now() + 86_400_000 }),
+  },
+  { method: 'DELETE', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
+  { method: 'POST', path: '/api/v1/assignments/:hid/feedback-first/remind', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/feedback-first/replies/:uid',
+    expect: { ...staff, ta: 409, owner: 409 },
+    uid: 'cstudent',
+    body: () => ({ result: 'accepted' }),
+  },
+  { method: 'PUT', path: '/api/v1/assignments/:hid/my-feedback/open', expect: { ...courseStudentOnly, cstudent: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/my-feedback/response',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: () => ({ point: 'x', note: 'y' }),
   },
   // announcements (M5-B10)
   { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },

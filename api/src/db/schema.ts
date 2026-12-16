@@ -774,6 +774,8 @@ export const activityItems = sqliteTable('activity_items', {
   specJson: text('spec_json'),
   /** 0137 (SDD §22.58): the run in which everyone gets this item's full points (NULL = scored by its key). */
   fullCreditRun: integer('full_credit_run'),
+  /** 0138 (SDD §22.59): a question type added after those in `extType`; `type` is then 'text'. */
+  extKind: text('ext_kind', { enum: ['ordering'] }),
 });
 
 export const itemOptions = sqliteTable('item_options', {

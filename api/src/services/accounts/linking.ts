@@ -43,6 +43,7 @@ import {
   users,
 } from '../../db';
 import { scoreCorrectionChanges } from '../../db/regrade';
+import { assignmentRevealReplies } from '../../db/reveal';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
@@ -329,6 +330,7 @@ export async function mergeData(
       .set({ respondentKey: uKey(me) })
       .where(eq(responses.respondentKey, uKey(other))),
     db.update(assignmentSubmissions).set({ userId: me }).where(eq(assignmentSubmissions.userId, other)),
+    db.update(assignmentRevealReplies).set({ userId: me }).where(eq(assignmentRevealReplies.userId, other)),
     db.update(examMonitorEvents).set({ userId: me }).where(eq(examMonitorEvents.userId, other)),
     // T-EXAM-13 / 14: drawn items and windows follow the paper (`submissions.assigned_json` moves with its row).
     db.update(examItemAssignments).set({ userId: me }).where(eq(examItemAssignments.userId, other)),
