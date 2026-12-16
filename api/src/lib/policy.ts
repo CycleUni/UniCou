@@ -525,6 +525,12 @@ export const POLICY = {
   CRON_BATCH_LIMIT: 200,
   /** Hourly cron jobs (cleanup, roster sources) may run this long before their lock lease lapses (Workers cron limit: 15 min). */
   HOURLY_JOB_LOCK_TTL: 15 * MINUTE,
+  /** Daily cron jobs (cleanup keeps going while it has a backlog, up to CLEANUP_BUDGET): the Workers cron limit, 15 min. */
+  DAILY_JOB_LOCK_TTL: 15 * MINUTE,
+  /** The daily cleanup stops starting new rounds after this long (each round deletes up to CRON_BATCH_LIMIT rows per step). */
+  CLEANUP_BUDGET: 10 * MINUTE,
+  /** …and after this many rounds: the hourly cleanup it replaced ran 24 a day. */
+  CLEANUP_MAX_ROUNDS: 24,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 

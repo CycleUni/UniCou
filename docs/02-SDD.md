@@ -163,7 +163,7 @@ flowchart LR
 | R2 | `UNICOU_R2_EXPORTS` | `unicou-exports` | 匯出檔，lifecycle 規則到期刪除 |
 | Durable Objects | `UNICOU_COURSE_LIVE` | class `CourseLive` | 每課程即時互動、結束判定與轉存 |
 | Durable Objects | `UNICOU_RATE_LIMITER` | class `RateLimiter` | 固定窗計數（小時／日級、登入類） |
-| Durable Objects | `UNICOU_JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，每小時與每日工作）、匯入名單 mutex |
+| Durable Objects | `UNICOU_JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，每次 cron 執行只取一把 `cron:<排程>` 鎖，同一排程重疊時第二次整批不跑；每個工作只掛在一個排程）、匯入名單 mutex |
 | Durable Objects | `UNICOU_JOB_ALARM` | class `JobAlarm` | 時間驅動工作的計時器：DO alarm 設在下次到期時間，沒事就不設，取代每分鐘 cron（10.3.6） |
 | Queues（producer） | `UNICOU_PUSH_QUEUE` | `unicou-push`（DLQ `unicou-push-dlq`） | FCM 推播（v1.1） |
 | Queues（producer） | `UNICOU_EXPORT_QUEUE` | `unicou-export`（DLQ `unicou-export-dlq`） | CSV／xlsx 產生、作業打包（v2） |
@@ -182,8 +182,9 @@ flowchart LR
 | Version metadata | `UNICOU_VERSION_METADATA` | — | `/health` 與 Sentry release 的版本 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | DO alarm | `UNICOU_JOB_ALARM` | 到期時才觸發，無固定週期 | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6）；`17 * * * *` 每小時對帳一次 |
-| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動／課程留下的紀錄（12.5「資料保存」） |
-| Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
+| Cron | — | `17 * * * *` | 只留必須每小時跑的：學生自選時段的讀書提醒、分頁的學校名單同步、JobAlarm 對帳（資料庫已被叫醒，順便做）。每次 cron 都會叫醒資料庫，所以其他都改成每日 |
+| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動／課程留下的紀錄（12.5「資料保存」） |
+| Cron | — | `0 19 * * *`（同上） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案）；共用學校名冊補同步（`school.changed` 事件已即時處理） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
 | Routes | — | W 階段：`workers_dev: true`、無 routes；D 階段：`routes: [{pattern: "<domain>/api/*", zone_name}]` | 見 4.4 |
@@ -457,7 +458,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 - 教師匯入、單筆加入學生或邀請 TA 時，若 email 不存在：仍預先建立 `users`（`password_hash = NULL`、`activated_at = NULL`）與選課／TA 資料列，但**不寄信**。這個待啟用帳號就是一份「邀請」：`users.invite_expires_at`（migration 0001）＝現在＋`POLICY.INVITE_TTL`（**90 天**，寒假匯入的名單開學時仍可認領）；再次邀請、教職員手動續期、課程有在上課都會延長期限，且只延後不提前（22.36）。
 - 受邀者以 **Google 或 Apple 登入**，且供應商回報的 Email 已驗證（Google `email_verified=true`）並與待啟用帳號相同 → 認領該帳號：連結登入方式、設定 `activated_at`、清除 `invite_expires_at`，登入的就是這個帳號（不會另建一個）。已過期的邀請不認領：先比照清理工作刪除，再當作新 Email 處理。
-- 過期邀請由每小時的清理工作（cron `17 * * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。
+- 過期邀請由每日的清理工作（cron `0 19 * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。
 - 待啟用帳號沒有密碼也無法取得密碼，只能用 Google／Apple 登入；`POST /auth/login` 對它回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉）。
 
 ### 6.8 兩個部署階段的認證與 CORS（A-08、A-20）
@@ -918,13 +919,13 @@ erDiagram
 
 **device_tokens**（v1.1 C-FBK-01）：`token PK`、`user_id`、`platform CHECK IN ('ios','android')`、`app_version`、`updated_at`。索引：`ix_dt_user (user_id)`。FCM 回 `UNREGISTERED` 時刪除。
 
-**teacher_applications**（migration 0010，T-AUTH-01／S-AUTH-04／C-AUTH-10，A-07，22.33）：`id PK`、`user_id → users ON DELETE CASCADE`、`school_id NULL → schools`（審核單位；NULL＝平台 admin 審核，含學校被刪除後）、`status CHECK IN ('pending','approved','rejected','withdrawn') DEFAULT 'pending'`、`reject_reason NULL`（`1–500`；`CHECK (status='rejected') = (reject_reason IS NOT NULL)`）、`reviewed_by NULL → users`（核准／退回的 admin；自動關閉時為觸發者或 NULL）、`reviewed_at NULL`（結案時間）、`closed_via NULL CHECK IN ('self','admin','sso','roster','merge','ban','delete')`（`CHECK (status='pending') = (closed_via IS NULL)`）、`created_at`、`updated_at`。索引：`ux_teacher_apps_pending (user_id) WHERE status='pending'` UNIQUE（每人同時最多一筆待審）、`ix_teacher_apps_user (user_id, created_at)`、`ix_teacher_apps_status (status, school_id, created_at)`。不改 `users` 任何欄位，既有教師不受影響。原有的 `unit_title`（單位／職稱）與 `note`（備註）兩欄已由 migration 0142 移除（連同既有內容），申請不再收集申請人自填的個人資料（22.33）。帳號刪除時關閉待審；帳號合併時移到併入後的帳號。已結案的申請在結案滿 `TEACHER_APPLICATION_RETENTION`（183 天）後由每小時清理刪除（22.33「資料保存」）。
+**teacher_applications**（migration 0010，T-AUTH-01／S-AUTH-04／C-AUTH-10，A-07，22.33）：`id PK`、`user_id → users ON DELETE CASCADE`、`school_id NULL → schools`（審核單位；NULL＝平台 admin 審核，含學校被刪除後）、`status CHECK IN ('pending','approved','rejected','withdrawn') DEFAULT 'pending'`、`reject_reason NULL`（`1–500`；`CHECK (status='rejected') = (reject_reason IS NOT NULL)`）、`reviewed_by NULL → users`（核准／退回的 admin；自動關閉時為觸發者或 NULL）、`reviewed_at NULL`（結案時間）、`closed_via NULL CHECK IN ('self','admin','sso','roster','merge','ban','delete')`（`CHECK (status='pending') = (closed_via IS NULL)`）、`created_at`、`updated_at`。索引：`ux_teacher_apps_pending (user_id) WHERE status='pending'` UNIQUE（每人同時最多一筆待審）、`ix_teacher_apps_user (user_id, created_at)`、`ix_teacher_apps_status (status, school_id, created_at)`。不改 `users` 任何欄位，既有教師不受影響。原有的 `unit_title`（單位／職稱）與 `note`（備註）兩欄已由 migration 0142 移除（連同既有內容），申請不再收集申請人自填的個人資料（22.33）。帳號刪除時關閉待審；帳號合併時移到併入後的帳號。已結案的申請在結案滿 `TEACHER_APPLICATION_RETENTION`（183 天）後由每日清理刪除（22.33「資料保存」）。
 
 **calendar_feeds**（migration 0006，C-FBK-03，22.29）：`user_id PK`（每人最多一個訂閱；有這列＝訂閱開啟）、`token`（43 字 base64url、32 bytes 隨機，`CHECK length = 43`；保持可讀，讓本人能再次複製網址）、`include_assignments CHECK IN (0,1) DEFAULT 0`、`created_at`、`updated_at`、`last_fetched_at NULL`（行事曆最近讀取，最多每 10 分鐘寫一次）。索引：`ux_calendar_feeds_token (token)` UNIQUE。停用＝刪列；刪除帳號、帳號合併（被併入的帳號）與清除未啟用的邀請帳號時一併刪除。
 
-**question_import_keys**（migration 0008，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每小時清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
+**question_import_keys**（migration 0008，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每日清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
 
-**course_copies**（migration 0114，22.34）：整門課複製的進度與結果。`actor_id`、`idem_key`（PK 為兩者）、`source_course_id`、`body_hash`、`new_course_id`、`files_json`（來源檔 id → 副本 id）、`result_json`（NULL＝仍在複製檔案）、`created_at`。索引 `ix_course_copies_created (created_at)`。保留 `IDEMPOTENCY_TTL` 後由每小時清理刪除。沒有外鍵。
+**course_copies**（migration 0114，22.34）：整門課複製的進度與結果。`actor_id`、`idem_key`（PK 為兩者）、`source_course_id`、`body_hash`、`new_course_id`、`files_json`（來源檔 id → 副本 id）、`result_json`（NULL＝仍在複製檔案）、`created_at`。索引 `ix_course_copies_created (created_at)`。保留 `IDEMPOTENCY_TTL` 後由每日清理刪除。沒有外鍵。
 
 **audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`created_at`。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`。
 
@@ -1920,7 +1921,7 @@ stateDiagram-v2
 | `QUEUE_MAX_RETRIES` | 5，之後進 DLQ | 建議 |
 | `EMAIL_SEND_TIMEOUT` | 10 秒（超過視為暫時失敗重試） | UniBooks |
 
-**資料保存：跟著課程與活動**（使用者決定，2026-12-10）。下列紀錄不依時間到期；課程或活動還在就保留（封存、清除紀錄重新作答都不算刪除），教師刪除後由下一次每小時清理移除（刪除是軟刪除且沒有復原功能，所以沒有緩衝期；`jobs/deletedData.ts`，每步每次最多 `CRON_BATCH_LIMIT` 筆，可重跑）：
+**資料保存：跟著課程與活動**（使用者決定，2026-12-10）。下列紀錄不依時間到期；課程或活動還在就保留（封存、清除紀錄重新作答都不算刪除），教師刪除後由下一次每日清理移除（刪除是軟刪除且沒有復原功能，所以沒有緩衝期；`jobs/deletedData.ts`，每步每次最多 `CRON_BATCH_LIMIT` 筆，可重跑）：
 
 | 刪除 | 清除 |
 |---|---|
@@ -3591,7 +3592,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 **資料保存**（2026-12-09 使用者決定：無用紀錄只保存半年）
 
 - **申請紀錄**（`teacher_applications`）：已結案的申請——`approved`、`rejected`、`withdrawn`，不論是審核、本人撤回或自動結案（`sso`／`roster`／`admin`／`merge`／`ban`／`delete`）——自結案時間（`reviewed_at`；缺時以 `updated_at`）滿 `TEACHER_APPLICATION_RETENTION`（183 天）後刪除整列（含退回理由）。`pending` 一律保留，不論送出多久。
-- **做法**：每小時清理（cron `17 * * * *`，`jobs/cleanup.ts`）以 `purgeBefore` 每次最多刪 `CRON_BATCH_LIMIT`（200）筆，超過的留到下一輪（`backlog`），與其他到期清理相同。
+- **做法**：每日清理（cron `0 19 * * *`，`jobs/cleanup.ts`）以 `purgeBefore` 每輪最多刪 `CRON_BATCH_LIMIT`（200）筆，超過的由同一次執行的下一輪處理（`backlog`，`cleanupUntilDone` 最多 24 輪），與其他到期清理相同。
 - **刪除後**：`GET /me` 的 `teacher_application` 回 `{status: "none", application: null}`（若該筆是最近一筆）；被退回的人超過半年就看不到退回理由，可以直接重新申請；後台教師審核頁也不再列出。已核准者的角色不受影響（teacher 照舊）。
 - **稽核紀錄分工**：審核決定本身保存在稽核（`audit_events`：`teacher_application.submit`／`.withdraw`／`.approve`／`.reject`／`.close`，`details` 有 `user_id`、`school_id`、`promoted` 或結案來源，不含退回理由文字），依 `AUDIT_RETENTION_DAYS`（365 天）另行刪除。所以半年後仍可在稽核頁（平台 admin）查到「誰在何時核准／退回了誰」，但查不到申請內容與理由。
 
@@ -3665,7 +3666,7 @@ App：
 - **帶走**：說明、對學生可見、歷程開關、節次表、系所、私訊開關；資料夾；所有未刪除的活動（含題目、選項、互評指標、標籤、考卷設定；`draft` 維持 `draft`，其餘為 `ready`）；作業（一律草稿、無截止時間，含附件）；平時成績加權；學習預警規則。
 - **不帶**：任何成員（含助教、共同教師）、分組、作答、成績、出缺席、公告、討論、加入碼（產生新的）、每週上課時間與點名排程、依日期自動建立的資料夾（其中的活動在新課程為未分類）、SEB／Take a Test／瀏覽器檢查設定（回應 `seb_not_copied` 為需重新設定的活動數）。
 - **檔案**：複製成新課程自己的 R2 物件與 `files` 列，刪除舊課程不影響。來源物件遺失者略過並計入 `files_missing`。
-- **不會出現半套課程**：新課程的所有列在單一 D1 batch 寫入。檔案先複製（`pending`、尚無課程），每個請求最多 `COPY_MEDIA_FILES_MAX`（100）個／`COPY_MEDIA_BYTES_MAX`（200 MB），避免超過 Workers 子請求上限；未完成回 **202** `{status: "copying", files_done, files_total}`，用戶端以**相同 key 與 body** 再送一次直到 201。進度存 `course_copies`（保留 `IDEMPOTENCY_TTL`）；中途放棄的檔案由每小時的上傳清理刪除。App 依帳號與課程把未完成的 key 與 body 存在本機，重新整理後顯示為「中斷」並以同一把 key 續傳；完成、被拒或放棄即清掉，超過 24 小時（`IDEMPOTENCY_TTL`）丟棄。
+- **不會出現半套課程**：新課程的所有列在單一 D1 batch 寫入。檔案先複製（`pending`、尚無課程），每個請求最多 `COPY_MEDIA_FILES_MAX`（100）個／`COPY_MEDIA_BYTES_MAX`（200 MB），避免超過 Workers 子請求上限；未完成回 **202** `{status: "copying", files_done, files_total}`，用戶端以**相同 key 與 body** 再送一次直到 201。進度存 `course_copies`（保留 `IDEMPOTENCY_TTL`）；中途放棄的檔案由每日的上傳清理刪除。App 依帳號與課程把未完成的 key 與 body 存在本機，重新整理後顯示為「中斷」並以同一把 key 續傳；完成、被拒或放棄即清掉，超過 24 小時（`IDEMPOTENCY_TTL`）丟棄。
 - **回應**：201（重送已完成的請求為 200）`{status: "done", course, copied: {folders, activities, assignments, files, files_missing}, seb_not_copied}`，`course` 同 `GET /courses/{cid}`（owner 視角）。同一 key 換內容 422 `common.errIdempotencyMismatch`。
 - 順帶修正：`copy-activities` 不再複製快速提問的 `idem_key`（原作者複製自己的快速提問會撞唯一索引）。
 
@@ -3707,7 +3708,7 @@ App：
 
 - **UniAuth 同步**（`AUTH_BACKEND=uniauth`）：`createInvite` 帶 `expiresAt`；續期一律先呼叫 `extendInvites`（每次最多 500 筆），UniCou 只寫入 UniAuth 回覆的日期，所以 UniAuth 不會比 UniCou 先刪。UniAuth 不認得的 id 不續期。部署順序：UniAuth 先。
 - **刪除前先問 UniAuth**：使用者可能已在 UniAuth 認領（重設密碼、確認 Email）但還沒打開過 UniCou。清理工作刪除前以 `extendInvites`（`expiresAt` 帶現在時間，不會延長任何人）查詢，列在 `activated` 的改為已啟用、清掉到期日；呼叫失敗則本次不刪任何邀請。
-- **自動續期**：每小時清理工作在刪除到期邀請**之前**執行。待啟用成員所屬課程（未刪除、未封存）在 `INVITE_ACTIVITY_WINDOW`（14 天）內開過活動或點名，且距上次續期已滿 `INVITE_RENEW_EVERY`（7 天），就續到現在＋90 天。每次最多 2000 筆。不掛在開活動／點名的請求上。
+- **自動續期**：每日清理工作在刪除到期邀請**之前**執行。待啟用成員所屬課程（未刪除、未封存）在 `INVITE_ACTIVITY_WINDOW`（14 天）內開過活動或點名，且距上次續期已滿 `INVITE_RENEW_EVERY`（7 天），就續到現在＋90 天。每次最多 2000 筆。不掛在開活動／點名的請求上。
 - **手動續期**（教職員，封存課程不可）：`POST /courses/{cid}/invites/renew`（全部）、`POST /courses/{cid}/members/{uid}/invite/renew`（單一；已認領或沒有期限者 409 `roster.errInviteNotPending`）。回 `{renewed, activated, not_renewed, invite_expires_at}`。
 - **可見性**：`GET /courses/{cid}/members` 每列 `invite_expires_at`（已認領為 null），外層 `invites: {pending, expiring_soon, earliest_expires_at, warning_days: 14}`（全課程，不受分頁影響）。到期提醒：UniCou 沒有站內通知匣，`GET /courses/{cid}/badges` 對教職員回 `invites_expiring`（上限 100，學生為 null）。
 
@@ -4066,7 +4067,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 #### 22.46.2 `SECRET_KEY` 輪替
 
-選填 secret `SECRET_KEY_PREVIOUS`：只用來解開存放中的學校密文（SSO Client Secret、選課 API 權杖），每小時清理把它們改用 `SECRET_KEY` 重新密封（`services/schools/reseal.ts`）。JWT、點名碼、好友通行碼等不接受舊金鑰。步驟見 runbook §8。測試：`test/jobs/reseal.test.ts`。
+選填 secret `SECRET_KEY_PREVIOUS`：只用來解開存放中的學校密文（SSO Client Secret、選課 API 權杖），每日清理把它們改用 `SECRET_KEY` 重新密封（`services/schools/reseal.ts`）。JWT、點名碼、好友通行碼等不接受舊金鑰。步驟見 runbook §8。測試：`test/jobs/reseal.test.ts`。
 
 #### 22.46.3 網站分析與第三方腳本
 

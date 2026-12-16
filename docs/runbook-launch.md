@@ -124,7 +124,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 - 輪替：換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效（舊金鑰一律不再驗證任何權杖或代碼）。已密封的學校 SSO Secret 與選課 API 權杖用雙金鑰過渡，不必重填。步驟：
   1. `npx wrangler secret put SECRET_KEY_PREVIOUS`，填**目前的**值
   2. `npx wrangler secret put SECRET_KEY`，填新值
-  3. 等一次每小時清理（每小時 17 分）。日誌 `secretsResealed` 是改用新金鑰重新密封的筆數；出現 `secret.cannot_be_opened` 表示那間學校要在管理後台「校務系統串接」重新填寫
+  3. 等一次每日清理（台北 03:00，cron `0 19 * * *`）。日誌 `secretsResealed` 是改用新金鑰重新密封的筆數；出現 `secret.cannot_be_opened` 表示那間學校要在管理後台「校務系統串接」重新填寫
   4. `npx wrangler secret delete SECRET_KEY_PREVIOUS`
 - 疑似外洩時照做同樣步驟，並考慮把各校的 Client Secret／權杖在對方系統換掉（舊金鑰外洩時，拿得到資料庫的人解得開舊的密文）
 - 輪替時段建議避開上課與考試

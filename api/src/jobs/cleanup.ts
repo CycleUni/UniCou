@@ -1,5 +1,5 @@
 /**
- * Hourly cleanup (cron `17 * * * *`, SDD §4.2): expired tokens, previews, exports, files, GPS coordinates, old audit,
+ * Daily cleanup (cron `0 19 * * *`, 03:00 Taipei, SDD §4.2; `cleanupUntilDone`): expired tokens, previews, exports, files, GPS coordinates, old audit,
  * question import Idempotency-Keys, closed teacher applications past retention, expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts),
  * expired passkey challenges / second-factor marks, finished or stuck export jobs, public-play guests that never answered,
  * and what a deleted activity or course leaves behind (jobs/deletedData.ts).
@@ -192,6 +192,26 @@ async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: 
     db.delete(users).where(and(inList(users.id, ids), like(users.email, 'guest-%@guest.invalid'))),
   ]);
   return { n: ids.length, more: rows.length > ids.length };
+}
+
+/**
+ * The daily run: `cleanup` rounds until no step reports a backlog, a step fails (it would fail again), or the budget runs out.
+ * Returns the last round's report and how many rounds ran.
+ */
+export async function cleanupUntilDone(env: Env): Promise<CleanupReport & { rounds: number }> {
+  const started = Date.now();
+  let rounds = 0;
+  let report: CleanupReport;
+  do {
+    report = await cleanup(env);
+    rounds++;
+  } while (
+    report.backlog &&
+    report.failedSteps.length === 0 &&
+    rounds < POLICY.CLEANUP_MAX_ROUNDS &&
+    Date.now() - started < POLICY.CLEANUP_BUDGET
+  );
+  return { ...report, rounds };
 }
 
 export async function cleanup(env: Env): Promise<CleanupReport> {

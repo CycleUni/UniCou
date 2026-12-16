@@ -17,8 +17,8 @@ const count = async (q: string, ...args: unknown[]) =>
   )?.n;
 
 describe('cleanup cron: expired invitations', () => {
-  it('runs in the hourly cleanup job', () => {
-    expect(CRON_JOBS['17 * * * *']?.map((j) => j.name)).toContain('cleanup');
+  it('runs in the daily cleanup job', () => {
+    expect(CRON_JOBS['0 19 * * *']?.map((j) => j.name)).toContain('cleanup');
   });
 
   it('deletes expired pending accounts with their enrolment, group seat and attendance marks; keeps the rest', async () => {

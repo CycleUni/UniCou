@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createScheduledController, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { JobLock } from '../../src/durable-objects/JobLock';
 import worker from '../../src/index';
 import { CRON_JOBS, DUE_JOBS, runCron } from '../../src/jobs';
 import { lockStub, runAlone } from '../../src/lib/jobLock';
@@ -72,17 +73,45 @@ describe('cron dispatch', () => {
     expect(DUE_JOBS.map((j) => j.name)).toEqual(['live-sweeper', 'scheduled-attendance', 'scheduled-activities']);
   });
 
-  it('runs the hourly cleanup through the scheduled handler', async () => {
+  it('runs the hourly and daily jobs through the scheduled handler', async () => {
     const ctx = createExecutionContext();
     worker.scheduled(createScheduledController({ cron: '17 * * * *', scheduledTime: Date.now() }), env, ctx);
     await waitOnExecutionContext(ctx);
     expect(await runCron('17 * * * *', env)).toEqual([
       { name: 'job-alarm-reconcile', ran: true },
-      { name: 'cleanup', ran: true },
       { name: 'study-reminders', ran: true },
       { name: 'roster-sources', ran: true },
+    ]);
+    expect(await runCron('0 19 * * *', env)).toEqual([
+      { name: 'consistency', ran: true },
+      { name: 'term-archive', ran: true },
+      { name: 'cleanup', ran: true },
       { name: 'school-registry', ran: true },
     ]);
+  });
+
+  it('lists each job under one trigger only', () => {
+    const names = Object.values(CRON_JOBS).flatMap((jobs) => jobs.map((j) => j.name));
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('takes one lock per run: an overlapping run of the same trigger runs nothing, another trigger is not blocked', async () => {
+    const stub = lockStub(env, 'cron:17 * * * *');
+    const acquire = vi.spyOn(JobLock.prototype, 'acquire');
+    expect(await stub.acquire('someone-else', 60_000)).toBe(true);
+    try {
+      expect(await runCron('17 * * * *', env)).toEqual([
+        { name: 'job-alarm-reconcile', ran: false },
+        { name: 'study-reminders', ran: false },
+        { name: 'roster-sources', ran: false },
+      ]);
+      expect((await runCron('0 23 * * *', env)).every((o) => o.ran)).toBe(true);
+    } finally {
+      await stub.release('someone-else');
+    }
+    acquire.mockClear();
+    await runCron('17 * * * *', env);
+    expect(acquire).toHaveBeenCalledTimes(1);
   });
 
   it('ignores unknown crons', async () => {
@@ -91,8 +120,9 @@ describe('cron dispatch', () => {
 });
 
 describe('cron lock leases', () => {
-  it("the hourly jobs ask for a lease longer than runAlone's 5-minute default", () => {
-    for (const job of CRON_JOBS['17 * * * *'] ?? []) expect(job.ttlMs).toBeGreaterThan(5 * 60_000);
+  it("the hourly and daily housekeeping jobs ask for a lease longer than runAlone's 5-minute default", () => {
+    for (const job of [...(CRON_JOBS['17 * * * *'] ?? []), ...(CRON_JOBS['0 19 * * *'] ?? [])])
+      expect(job.ttlMs).toBeGreaterThan(5 * 60_000);
   });
 
   it('runAlone holds the lease for the requested ttl', async () => {
