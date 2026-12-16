@@ -29,9 +29,10 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
  *    course: `course_id` is absent and `status` says approved / rejected. The reason is never in the push.
  *  - `regrade`: a teacher's correction changed a student's score of a published exam (SDD §22.58); only those students,
  *    per `score_change`. Never the score.
+ *  - `feedback`: a teacher reminds a student to read an assignment's feedback (SDD §22.61), per `score_change`.
  *  - `study`: the daily study reminder (SDD §22.52) — account-level; `count` is the questions due, never a question.
  */
-export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application', 'study', 'regrade'] as const;
+export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application', 'study', 'regrade', 'feedback'] as const;
 export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
 
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
@@ -115,6 +116,8 @@ export function pushRoute(event: DeliverEvent, courseId: string, refId = ''): st
       return `/courses/${courseId}/stats/alerts`;
     case 'care':
       return `/courses/${courseId}`;
+    case 'feedback':
+      return `/courses/${courseId}/assignments/${refId}`;
     case 'makeup':
     case 'regrade':
       // A make-up or a correction is always an exam: straight to its own page.
@@ -131,6 +134,7 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   teacher_application: { 'zh-TW': '', en: '' },
   study: { 'zh-TW': '今日複習：', en: 'Today’s review: ' },
   regrade: { 'zh-TW': '成績更正：', en: 'Score corrected: ' },
+  feedback: { 'zh-TW': '作業回饋等你看：', en: 'Feedback to read: ' },
 };
 
 const TEACHER_APPLICATION_TEXT = {
@@ -190,6 +194,7 @@ export function pushContent(m: DeliverMessage): PushContent {
     care: 'care_id',
     makeup: 'activity_id',
     regrade: 'activity_id',
+    feedback: 'assignment_id',
     teacher_application: 'application_id',
   }[m.event];
   return {

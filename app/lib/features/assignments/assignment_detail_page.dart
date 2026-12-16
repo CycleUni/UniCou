@@ -25,6 +25,7 @@ import 'assignment_grade_dialog.dart';
 import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
+import 'feedback_first_card.dart';
 
 /// Title, deadline, status, description and brief attachments.
 class _Brief extends ConsumerWidget {
@@ -238,6 +239,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                               icon: AppIcons.eye,
                               label: Text(l10n.hwRelease),
                             ),
+                    if (stored != 'draft' && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
+                      UButton.secondary(
+                        key: const ValueKey('hw-feedback-first'),
+                        onPressed: _busy ? null : () => context.push('/courses/${widget.courseId}/assignments/${a.id}/feedback-first'),
+                        icon: AppIcons.messageSquareText,
+                        label: Text(a.feedbackFirst != null ? l10n.hwFfOnLabel : l10n.hwFfTitle),
+                      ),
                   ],
                 ),
                 if (stored != 'draft') ...[
@@ -502,7 +510,10 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                   const SizedBox(height: 16),
                   Text(l10n.hwMyGrade, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  _MyGrade(assignment: a, grade: mine.grade, submittedAt: mine.submittedAt),
+                  if (a.feedbackFirst != null && !a.scoresReleased && mine.grade == null && (mine.feedbackFirst?.graded ?? false))
+                    FeedbackFirstCard(key: ValueKey('hw-ff-${a.id}'), courseId: widget.courseId, assignment: a)
+                  else
+                    _MyGrade(assignment: a, grade: mine.grade, submittedAt: mine.submittedAt),
                 ],
                 const SizedBox(height: 16),
                 if (!open)
