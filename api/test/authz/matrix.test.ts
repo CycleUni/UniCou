@@ -418,6 +418,23 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/activities/:aid/schedule', expect: staff, activity: 'ready' },
   { method: 'POST', path: '/api/v1/activities/:aid/close', expect: staff },
   { method: 'PATCH', path: '/api/v1/activities/:aid/live', expect: staff, body: () => ({ revealed: true }) },
+  // Lock-screen pilot: only the course student's own device token; DELETE is idempotent.
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/live-activity/:device_token',
+    expect: courseStudentOnly,
+    body: async (f) => {
+      const t = Date.now();
+      await env.UNICOU_DB.prepare(
+        `INSERT OR IGNORE INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'android', ?, ?)`,
+      )
+        .bind(matrixLiveToken(f), f.users.cstudent.id, t, t)
+        .run();
+      const run = await env.UNICOU_DB.prepare('SELECT run_no FROM activities WHERE id = ?').bind(f.ids.openAid).first<{ run_no: number }>();
+      return { run_no: run?.run_no ?? 1 };
+    },
+  },
+  { method: 'DELETE', path: '/api/v1/activities/:aid/live-activity/:device_token', expect: courseStudentOnly },
   { method: 'PATCH', path: '/api/v1/activities/:aid/public', expect: staff, body: () => ({ enabled: false }) },
   {
     method: 'POST',
@@ -1120,11 +1137,17 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':did', f.ids.did)
     .replace(':rid', f.ids.rid)
     .replace(':qid', f.ids.qid ?? '')
+    .replace(':device_token', matrixLiveToken(f))
     .replace(':token', `matrix-device-token-${uuidv7()}`)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
     .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : row.activity === 'peer' ? (f.ids.peerAid ?? '') : f.ids.openAid)
     .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : row.uid === 'ta' ? f.users.ta.id : f.ids[row.uid ?? 'targetStudent']);
+}
+
+/** The course student's push token for the lock-screen rows (see the PUT row's body). */
+function matrixLiveToken(f: Fixture): string {
+  return `matrix-live-token-${f.users.cstudent.id}`;
 }
 
 describe('route table coverage', () => {

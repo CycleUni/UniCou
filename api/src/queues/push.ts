@@ -7,6 +7,8 @@
  *  deliver → dedupe(push:<event>:<ref>:<uid>) → each device token: FCM send; UNREGISTERED /
  *            INVALID_ARGUMENT → delete the token; 429/5xx/timeout → retry the message (tokens already
  *            sent are remembered per token so a retry does not repeat them) → record dedupe.
+ *  live_end → each device showing that run of the question (iOS Live Activity / Android Live Update): FCM end
+ *            message; the row goes once FCM took it (or the token is dead); 429/5xx → retry the rest.
  * Not configured (no FCM_SERVICE_ACCOUNT) → ack and log. Logs carry ids and statuses only, never tokens.
  */
 import { and, eq, exists, isNull, sql } from 'drizzle-orm';
@@ -15,7 +17,16 @@ import type { Env } from '../env';
 import { sha256Hex } from '../lib/crypto';
 import { log } from '../lib/log';
 import { deleteInvalidToken, tokensOf } from '../services/notify/deviceTokens';
-import { dropCachedAccessToken, FcmAuthError, fcmDepsFromEnv, getAccessToken, sendToToken, type FcmDeps } from '../services/notify/fcm';
+import {
+  dropCachedAccessToken,
+  FcmAuthError,
+  fcmDepsFromEnv,
+  getAccessToken,
+  sendFcmMessage,
+  sendToToken,
+  type FcmDeps,
+} from '../services/notify/fcm';
+import { dropLiveActivityRow, liveEndFcmMessage, liveEndTargets } from '../services/notify/liveActivities';
 import { onlineUserIds } from '../services/live/liveClient';
 import {
   eventKey,
@@ -25,7 +36,9 @@ import {
   pushMessage,
   type DeliverMessage,
   type FanoutMessage,
+  type LiveEndMessage,
 } from '../services/notify/push';
+import { now } from '../lib/time';
 import { alreadyProcessed, markProcessed } from './dedupe';
 
 async function seen(env: Env, key: string): Promise<boolean> {
@@ -194,6 +207,55 @@ async function handleDeliver(env: Env, session: FcmSession, message: Message, m:
   message.ack();
 }
 
+async function handleLiveEnd(env: Env, session: FcmSession, message: Message, m: LiveEndMessage): Promise<void> {
+  const base = { activity_id: m.activity_id, run: m.run, message_id: message.id, attempts: message.attempts };
+  const targets = await liveEndTargets(env, m);
+  if (targets.length === 0) {
+    message.ack();
+    return;
+  }
+  let access: string;
+  try {
+    access = await session.accessToken();
+  } catch (e) {
+    log('warn', { msg: 'push.oauth_failed', http_status: e instanceof FcmAuthError ? e.status : null, ...base });
+    message.retry();
+    return;
+  }
+  let retry = null as { delaySeconds?: number } | null;
+  let ended = 0;
+  for (const target of targets) {
+    // An iOS device that never sent its Live Activity's push token: nothing to send to; iOS ends it at its stale date.
+    if (target.platform === 'ios' && target.apnsToken === null) {
+      await dropLiveActivityRow(env, target.deviceToken, m);
+      continue;
+    }
+    const r = await sendFcmMessage(session.deps, access, liveEndFcmMessage(target, m.activity_id, now()));
+    if (r.kind === 'sent' || r.kind === 'drop') {
+      if (r.kind === 'sent') ended++;
+      else log('warn', { msg: 'push.live_end_rejected', http_status: r.status, ...base });
+      await dropLiveActivityRow(env, target.deviceToken, m);
+    } else if (r.kind === 'invalid_token') {
+      // On iOS the message goes to the Live Activity's own token, which dies with the Live Activity (ended,
+      // dismissed, stale): only its row goes, and regular pushes find out about the device token themselves.
+      if (target.platform === 'ios' && target.apnsToken !== null) await dropLiveActivityRow(env, target.deviceToken, m);
+      else await deleteInvalidToken(env, target.deviceToken); // cascades to its row
+    } else if (r.kind === 'auth') {
+      await session.invalidate();
+      retry = {};
+      break;
+    } else {
+      retry = r.retryAfterSec !== undefined ? { delaySeconds: Math.max(retry?.delaySeconds ?? 0, r.retryAfterSec) } : (retry ?? {});
+    }
+  }
+  if (retry !== null) {
+    message.retry(retry);
+    return;
+  }
+  log('info', { msg: 'push.live_end', devices: ended, ...base });
+  message.ack();
+}
+
 export async function handlePushBatch(batch: MessageBatch, env: Env, deps: FcmDeps | null = fcmDepsFromEnv(env)): Promise<void> {
   if (deps === null) {
     log('warn', { msg: 'push.not_configured', size: batch.messages.length });
@@ -211,6 +273,7 @@ export async function handlePushBatch(batch: MessageBatch, env: Env, deps: FcmDe
     }
     try {
       if (parsed.data.kind === 'fanout') await handleFanout(env, message, parsed.data);
+      else if (parsed.data.kind === 'live_end') await handleLiveEnd(env, session, message, parsed.data);
       else await handleDeliver(env, session, message, parsed.data);
     } catch (e) {
       log('error', { msg: 'push.unexpected', message_id: message.id, err: e instanceof Error ? e.name : 'unknown' });
