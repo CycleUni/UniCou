@@ -83,7 +83,11 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 | Android 的 Google 登入 | Google Cloud Console | 在同一個專案建立 *Android* OAuth client：套件名稱 `com.cycleuni.unicou`，SHA-1 要填 **Play 應用程式簽署金鑰**的（Play Console › 應用程式完整性），本機測試另加上傳金鑰的（`keytool -list -v -keystore <keystore>`） |
 | iOS 簽章 | Xcode › Runner › Signing & Capabilities | 選你的 Team；App ID 要開 Push Notifications 與 Sign in with Apple |
 
+### Play 正式版前的封閉測試（個人開發者帳號）
+
+Play Console 是**個人**開發者帳號（2023-11-13 之後建立），Google 規定申請正式版（production）存取權之前，要先跑**封閉測試**（closed testing）：至少 **12 位測試人員**、**連續 14 天**都保持加入（opt-in）。內部測試（internal testing）不算；中途退出的人那 14 天要重算。期滿後在 Play Console 的資訊主頁「申請正式版存取權」，回答測試過程與正式版準備的問題，Google 審核後才開放 production 軌道。依 Play Console 說明〈App testing requirements for new personal developer accounts〉（answer 14151465，2026-12-16 查核）；Google 會改規則，申請前請再看一次。所以上架時程要預留至少兩週的封閉測試加審核時間，並先找好 12 位以上願意連續兩週保持加入的測試人員（例如試點班的學生或助教，用 Google 帳號的 email 清單或 Google 群組加入）。
+
 ### 上傳後要在實機確認
 
-- Android：安裝 Play 內測版，確認推播、Google 登入、掃描好友條碼（第一次使用會從 Play 服務下載掃描模型，沒有 Play 服務的手機不能掃）、中文字顯示（系統字型）。
+- Android：安裝 Play 測試版（內部或封閉測試），確認推播、Google 登入、掃描好友條碼（第一次使用會從 Play 服務下載掃描模型，沒有 Play 服務的手機不能掃）、中文字顯示（系統字型）。
 - iOS：TestFlight 版確認定位授權只問「使用 App 期間」、推播、Google／Apple 登入、中文字顯示（系統字型）、App Store Connect 沒有 ITMS-90683 警告。

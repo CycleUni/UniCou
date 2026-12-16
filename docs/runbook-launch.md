@@ -13,6 +13,7 @@
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
 - [ ] 原生 App 上架：準備 Android 上傳金鑰與 `app/android/key.properties`、兩個 Firebase 設定檔，以 `app/tool/build_native.sh android|ios` 打包，並保留每個版本的 `app/symbols/`（清單見 `app/README.md`「上架打包」）
+- [ ] Play 正式版：個人開發者帳號要先跑封閉測試，**至少 12 位測試人員連續 14 天**保持加入，期滿才能申請正式版存取權（內部測試不算；見 `app/README.md`「Play 正式版前的封閉測試」），時程至少預留兩週加審核
 
 ## 2. Secrets
 
