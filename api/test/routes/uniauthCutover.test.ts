@@ -9,7 +9,7 @@ import { POLICY } from '../../src/lib/policy';
 import { handleUniAuthEvents, type UniAuthEvent } from '../../src/queues/uniauthEvents';
 import { currentTermsVersion } from '../../src/services/accounts/termsVersion';
 import { call, errCode, testEnv } from '../helpers/app';
-import { createUser, type TestUser } from '../helpers/fixtures';
+import { createSchool, createUser, type TestUser } from '../helpers/fixtures';
 
 const HOUR = 3_600_000;
 
@@ -222,6 +222,14 @@ describe('admin second factor with CycleUni passkeys', () => {
     expect((await overview(await exchange(admin, Date.now()))).status).toBe(200);
   });
 
+  it('as UniAuth reports it (amr "passkey" at authTime, no passkeyAt) it opens the admin API too', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const exchangeCode = vi.fn(() => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: ['passkey'] } }));
+    const res = await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode }) });
+    expect(res.status).toBe(200);
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+  });
+
   it('one without a passkey, or with an old one, does not', async () => {
     const admin = await createUser({ role: 'admin' });
     for (const at of [undefined, Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000]) {
@@ -265,31 +273,56 @@ describe('admin second factor with CycleUni passkeys', () => {
 describe('PATCH /me name and language', () => {
   const patch = async (u: TestUser, body: unknown, rpc: Stub) =>
     call('PATCH', '/me', { body, headers: auth(await signIn(u)), env: withAuth(rpc) });
-  const row = (id: string) => env.UNICOU_DB.prepare('SELECT display_name, default_student_no FROM users WHERE id = ?').bind(id).first();
+  const row = (id: string) =>
+    env.UNICOU_DB.prepare('SELECT display_name, default_student_no, school_id FROM users WHERE id = ?').bind(id).first();
 
-  it('are changed at UniAuth first, and stored as it answers', async () => {
+  const known = { checkSession: () => ok({ status: 'ok', tokenVersion: 1, consentsOutdated: false }) };
+  const unknown = { checkSession: () => ok({ status: 'not_found', tokenVersion: 0, consentsOutdated: false }) };
+
+  it('the language is set at UniAuth with setLocale, and stored as it answers', async () => {
     const u = await createUser();
-    const updateProfile = vi.fn(() => ok({ user: au(u, { displayName: 'As Stored' }) }));
-    const res = await patch(u, { display_name: 'As Typed' }, { updateProfile });
+    // UniAuth answers zh-HK, which UniCou keeps as zh-TW; signing in left 'en'.
+    const setLocale = vi.fn(() => ok({ locale: 'zh-HK', profileVersion: 1 }));
+    const res = await patch(u, { locale: 'zh-TW' }, { setLocale });
     expect(res.status).toBe(200);
-    expect(updateProfile).toHaveBeenCalledWith({ userId: u.id, displayName: 'As Typed', locale: undefined });
-    expect(await row(u.id)).toMatchObject({ display_name: 'As Stored' });
+    expect(setLocale).toHaveBeenCalledWith({ userId: u.id, locale: 'zh-TW' });
+    expect(await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'zh-TW' });
   });
 
-  it('are not saved when UniAuth refuses', async () => {
+  it('the language is not saved when UniAuth refuses', async () => {
     const u = await createUser();
-    const res = await patch(u, { display_name: 'Nope' }, { updateProfile: () => refuse('common.errUnavailable', 503) });
+    // Signing in copies UniAuth's language ('en' in au()), so ask for the other one.
+    const res = await patch(u, { locale: 'zh-TW' }, { setLocale: () => refuse('common.errUnavailable', 503) });
     expect(res.status).toBe(503);
-    expect(await row(u.id)).toMatchObject({ display_name: 'Ua Person' });
+    expect(await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'en' });
+  });
+
+  it('a new name belongs to the account centre: refused, nothing saved', async () => {
+    const u = await createUser();
+    const res = await patch(u, { display_name: 'Elsewhere', default_student_no: 'B1', school_id: await createSchool() }, known);
+    expect(res.status).toBe(409);
+    expect(await errCode(res)).toBe('auth.errManagedByAccountCenter');
+    expect(await row(u.id)).toMatchObject({ display_name: 'Ua Person', default_student_no: null, school_id: null });
+  });
+
+  it('the name as it is passes, so a form that sends every field still saves the rest', async () => {
+    const u = await createUser();
+    const checkSession = vi.fn();
+    expect((await patch(u, { display_name: 'Ua Person', default_student_no: 'B2' }, { checkSession })).status).toBe(200);
+    expect(checkSession).not.toHaveBeenCalled();
+    expect(await row(u.id)).toMatchObject({ default_student_no: 'B2' });
   });
 
   it('stay local for an account UniAuth does not have; other settings never go there', async () => {
     const u = await createUser();
-    expect((await patch(u, { display_name: 'Local Only' }, { updateProfile: () => refuse('common.errNotFound', 404) })).status).toBe(200);
+    const setLocale = () => refuse('common.errNotFound', 404);
+    expect((await patch(u, { display_name: 'Local Only', locale: 'zh-TW' }, { ...unknown, setLocale })).status).toBe(200);
     expect(await row(u.id)).toMatchObject({ display_name: 'Local Only' });
-    const updateProfile = vi.fn();
-    expect((await patch(u, { default_student_no: 'B123' }, { updateProfile })).status).toBe(200);
-    expect(updateProfile).not.toHaveBeenCalled();
+    expect(await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'zh-TW' });
+    const rpc = { checkSession: vi.fn(), setLocale: vi.fn() };
+    expect((await patch(u, { default_student_no: 'B123' }, rpc)).status).toBe(200);
+    expect(rpc.checkSession).not.toHaveBeenCalled();
+    expect(rpc.setLocale).not.toHaveBeenCalled();
   });
 });
 
