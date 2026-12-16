@@ -203,6 +203,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_hw_errNotSubmitted => 'The student has not handed it in yet';
 
   @override
+  String get err_hw_errRevealClosed => 'The response deadline has passed; your score now shows. Refresh to see it';
+
+  @override
+  String get err_hw_errRevealLocked => 'Feedback first is on for this assignment, so it can no longer be resubmitted';
+
+  @override
+  String get err_hw_errRevealNoResponse => 'This student has not responded yet';
+
+  @override
+  String get err_hw_errRevealNoRevision => 'This assignment does not take a revised file';
+
+  @override
+  String get err_hw_errRevealNotGraded => 'Your teacher has not graded your work yet';
+
+  @override
+  String get err_hw_errRevealOff => 'Feedback first is not on for this assignment';
+
+  @override
+  String get err_hw_errRevealReleased => 'Scores are already released, so feedback first is not needed';
+
+  @override
+  String get err_hw_errRevealRemindedRecently => 'You reminded the class recently; one reminder per six hours';
+
+  @override
+  String get err_hw_errRevealResponded => 'You have already responded; there is one response per assignment';
+
+  @override
+  String get err_hw_errRevealStillOpen => 'The assignment still takes submissions; close it first';
+
+  @override
+  String get err_hw_errRevealUngraded => 'Some submissions have no score or written feedback yet; grade them all first';
+
+  @override
   String get err_live_errAlreadyAnswered => 'You\'ve already answered; this question doesn\'t allow changes';
 
   @override
@@ -426,6 +459,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000, with at most two decimals';
+
+  @override
+  String get v_hw_validation_revealUntil => 'The response deadline must be in the future and within 60 days';
+
+  @override
+  String get v_hw_validation_revealPoint => 'Pick one point of the feedback';
+
+  @override
+  String get v_hw_validation_revealNote => 'Write 20 to 200 characters, or upload a revised file instead';
 
   @override
   String get v_hw_validation_scoreRange => 'The score must be between 0 and the full marks';
@@ -2011,6 +2053,138 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwGradeForPrevious => 'This grade is for an earlier submission; your teacher has not regraded the new one yet';
+
+  @override
+  String get hwFfTitle => 'Feedback first';
+
+  @override
+  String get hwFfOnLabel => 'Feedback first is on';
+
+  @override
+  String get hwFfIntro =>
+      'Once on, students read the feedback first and say what they will change (or upload one revised file) before they see the score. At the deadline every score shows by itself, and you can release scores at any time. Coursework grades still count only after release.';
+
+  @override
+  String get hwFfOff => 'Feedback first is off for this assignment';
+
+  @override
+  String hwFfUngraded(int n) {
+    return '$n submissions have no score or written feedback yet; grade them all first';
+  }
+
+  @override
+  String get hwFfEnable => 'Turn on feedback first';
+
+  @override
+  String get hwFfEdit => 'Change deadline';
+
+  @override
+  String get hwFfDays => 'Response deadline';
+
+  @override
+  String hwFfDaysN(int n) {
+    return '$n days';
+  }
+
+  @override
+  String get hwFfAllowRevision => 'Allow one revised file';
+
+  @override
+  String get hwFfAllowRevisionHint => 'The original submission is kept; the revision is stored beside it';
+
+  @override
+  String hwFfUntil(String date) {
+    return 'Respond by $date';
+  }
+
+  @override
+  String get hwFfRevisionOn => 'Revised files allowed';
+
+  @override
+  String get hwFfRevisionOff => 'No revised files';
+
+  @override
+  String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview) {
+    return '$students students: $notOpened not opened, $opened opened, $responded responded ($toReview to review)';
+  }
+
+  @override
+  String get hwFfRemind => 'Remind those who have not responded';
+
+  @override
+  String hwFfReminded(int n) {
+    return 'Reminded $n students';
+  }
+
+  @override
+  String get hwFfRemindNone => 'Everyone has responded';
+
+  @override
+  String get hwFfTurnOff => 'Turn off feedback first';
+
+  @override
+  String get hwFfTurnOffConfirm =>
+      'Scores go back to the ordinary release switch: students who have not responded will not see theirs, those who have still will, and their responses are kept. Turn it off?';
+
+  @override
+  String get hwFfStateNotOpened => 'Not opened';
+
+  @override
+  String get hwFfStateOpened => 'Opened, no response yet';
+
+  @override
+  String get hwFfStateResponded => 'Responded';
+
+  @override
+  String hwFfPoint(String text) {
+    return 'To work on: $text';
+  }
+
+  @override
+  String get hwFfRevision => 'Revised file';
+
+  @override
+  String get hwFfAccept => 'Accept';
+
+  @override
+  String get hwFfReject => 'Reject';
+
+  @override
+  String get hwFfAccepted => 'Accepted';
+
+  @override
+  String get hwFfRejected => 'Rejected';
+
+  @override
+  String hwFfLocked(String date) {
+    return 'Your teacher turned on feedback first: read the feedback and say what you will change to see your score. It shows by itself after $date.';
+  }
+
+  @override
+  String get hwFfOpen => 'Read the feedback';
+
+  @override
+  String get hwFfPick => 'Pick one point you will work on';
+
+  @override
+  String get hwFfNote => 'How you will change it (20 to 200 characters)';
+
+  @override
+  String get hwFfNoteOptional => 'How you will change it (20 to 200 characters, or upload a revised file)';
+
+  @override
+  String get hwFfRevise => 'Upload a revised file';
+
+  @override
+  String get hwFfReviseHint => 'One upload only; your original submission is kept';
+
+  @override
+  String get hwFfSubmit => 'Send response';
+
+  @override
+  String hwFfOnce(String date) {
+    return 'One response only, by $date';
+  }
 
   @override
   String hwFeedbackLine(String text) {

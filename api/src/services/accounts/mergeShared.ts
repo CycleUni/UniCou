@@ -257,6 +257,19 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     '(assignment_id, user_id)',
     byRefUser,
   );
+  // §22.61: a response goes with the submission it is about, so the same account loses both.
+  await twins(
+    'assignment_reveal_replies',
+    `SELECT h.course_id, a.assignment_id AS ref, NULL AS run_no, '' AS mine_key, '' AS their_key
+       FROM assignment_submissions a
+       JOIN assignment_submissions b ON b.assignment_id = a.assignment_id AND b.user_id = ?
+       JOIN assignments h ON h.id = a.assignment_id
+      WHERE a.user_id = ?
+        AND EXISTS (SELECT 1 FROM assignment_reveal_replies r
+                     WHERE r.assignment_id = a.assignment_id AND r.user_id IN (a.user_id, b.user_id))`,
+    '(assignment_id, user_id)',
+    byRefUser,
+  );
   await twins(
     'exam_windows',
     `SELECT act.course_id, a.activity_id AS ref, a.run_no, a.id AS mine_key, b.id AS their_key
@@ -470,6 +483,8 @@ export function rekeyCourseRows(me: string, other: string, courseIds: readonly s
       sql`correction_id IN (SELECT id FROM score_corrections WHERE course_id IN ${courses})`,
     ),
     move('assignment_submissions', 'graded_by', sql`assignment_id IN (SELECT id FROM assignments WHERE course_id IN ${courses})`),
+    move('assignment_reveals', 'enabled_by', sql`assignment_id IN (SELECT id FROM assignments WHERE course_id IN ${courses})`),
+    move('assignment_reveal_replies', 'resolved_by', sql`assignment_id IN (SELECT id FROM assignments WHERE course_id IN ${courses})`),
     move('attendance_records', 'updated_by', sql`attendance_id IN (SELECT id FROM attendance_sessions WHERE course_id IN ${courses})`),
   ];
 }

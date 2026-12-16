@@ -697,6 +697,30 @@ export const ROUTES: Row[] = [
     uid: 'cstudent',
     body: () => ({ score: null, feedback: 'Good' }),
   },
+  // 回饋先行 (SDD §22.61): the fixture assignment is still open and has not got it on.
+  { method: 'GET', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/feedback-first',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ until: Date.now() + 86_400_000 }),
+  },
+  { method: 'DELETE', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
+  { method: 'POST', path: '/api/v1/assignments/:hid/feedback-first/remind', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/feedback-first/replies/:uid',
+    expect: { ...staff, ta: 409, owner: 409 },
+    uid: 'cstudent',
+    body: () => ({ result: 'accepted' }),
+  },
+  { method: 'PUT', path: '/api/v1/assignments/:hid/my-feedback/open', expect: { ...courseStudentOnly, cstudent: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/my-feedback/response',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: () => ({ point: 'x', note: 'y' }),
+  },
   // announcements (M5-B10)
   { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/announcements', expect: staff, body: () => ({ title: 'News' }) },

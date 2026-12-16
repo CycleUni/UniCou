@@ -333,6 +333,9 @@
     "qimport.validation.qtiMultipleInteractions",
     "qimport.validation.qtiUnsupportedType",
     "qimport.validation.qtiEmptyOption",
-    "qimport.validation.qtiFormula"
+    "qimport.validation.qtiFormula",
+    "hw.validation.revealNote",
+    "hw.validation.revealPoint",
+    "hw.validation.revealUntil"
   ]
 }
