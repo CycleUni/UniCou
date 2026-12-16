@@ -12,7 +12,7 @@
 import { specFields, type HotspotSpec } from './policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
-import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, isNull, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -23,6 +23,7 @@ import {
   createDb,
   examWindows as examWindowsT,
   itemOptions,
+  users,
   type Database,
 } from '../../db';
 import type { Env } from '../../env';
@@ -608,8 +609,10 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
-   * Home (SDD §22.10) lists what is open in every course: tell each member's UserLive. Nudges of one turn are
-   * coalesced (closing several units at once is one nudge per kind) and sent after the event, off the hot path.
+   * Home (SDD §22.10) lists what is open in every course: tell the UserLive of each member who may have Home open
+   * (users.home_live_until, set when a Home socket connects), not every member: a Durable Object call costs a request
+   * whether or not a socket is there. Nudges of one turn are coalesced (closing several units at once is one nudge per
+   * kind) and sent after the event, off the hot path.
    */
   private nudgeHome(kind: string): void {
     const first = this.homeKinds.size === 0;
@@ -626,7 +629,8 @@ export class CourseLive extends DurableObject<Env> {
           const rows = await createDb(this.d1)
             .select({ uid: courseMembers.userId })
             .from(courseMembers)
-            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active')));
+            .innerJoin(users, eq(users.id, courseMembers.userId))
+            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow())));
           const nudges = kinds.map((kind) => ({ course_id: courseId, kind }));
           const ns = this.env.UNICOU_USER_LIVE;
           for (let i = 0; i < rows.length; i += HOME_NUDGE_BATCH) {

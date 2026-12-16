@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/activity/activity_monitor.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
@@ -22,8 +23,9 @@ import 'item_nav.dart';
 import 'projector_cursor.dart';
 import 'quick_key_picker.dart';
 
-/// How often the remote re-reads whether a projector is connected.
-const remotePollInterval = Duration(seconds: 10);
+/// How often the remote re-reads whether a projector is connected (cursor changes arrive live; this only catches a
+/// projector that connected or went away). Skipped while nobody is using the app.
+const remotePollInterval = Duration(seconds: 30);
 
 /// The ways into the remote, and the slides when they are switched on, above the live console.
 class RemoteEntry extends ConsumerWidget {
@@ -101,7 +103,9 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       if (mounted) _events = ref.read(liveProvider(_cid).notifier).events.listen(_onEvent);
     });
     _load();
-    _poll = Timer.periodic(remotePollInterval, (_) => _sync());
+    _poll = Timer.periodic(remotePollInterval, (_) {
+      if (ref.read(activityMonitorProvider).active.value) _sync();
+    });
   }
 
   @override

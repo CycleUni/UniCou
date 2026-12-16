@@ -58,6 +58,8 @@ export const users = sqliteTable(
     /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
+    /** SDD §22.10: a Home live socket may be open until then (0151); CourseLive nudges only these members. Last, as in D1. */
+    homeLiveUntil: integer('home_live_until'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
