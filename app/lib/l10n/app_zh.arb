@@ -1888,6 +1888,21 @@
   "examStatusNotStarted": "未作答",
   "examStatusInProgress": "作答中",
   "examStatusSubmitted": "已交卷",
+  "examHandedInNote": "答案已送出，以下是你交出的內容。",
+  "examTimeLeft": "剩餘時間",
+  "examAnswerProgress": "作答進度 {answered} / {total} 題",
+  "@examAnswerProgress": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "liveAnsweredNote": "答案已送出。",
+  "answerNotAnswered": "（未作答）",
   "examStatusGraded": "已批改",
   "examSubmittedCount": "已交卷 {n} 人",
   "@examSubmittedCount": {

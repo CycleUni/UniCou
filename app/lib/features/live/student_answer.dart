@@ -23,6 +23,7 @@ import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/submitted_receipt.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -715,18 +716,20 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             )
           else if (mine?.answer.note != null)
             Text(mine!.answer.note!, key: ValueKey(_k(index, 'my-note'))),
-        ] else
+        ] else if (canEdit)
           UTextField(
             key: ValueKey(_k(index, 'answer-text')),
             controller: input.text,
-            enabled: canEdit && !_busy,
+            enabled: !_busy,
             minLines: 3,
             maxLines: 8,
             maxLength: item.maxChars ?? 1000,
             hint: l10n.liveTextHint,
             boxed: true,
             onChanged: (_) => _changed(() {}),
-          ),
+          )
+        else
+          ReadOnlyAnswer(input.text.text, key: ValueKey(_k(index, 'my-text'))),
         if (fieldError != null)
           Text(
             fieldError,
@@ -826,7 +829,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
     final byMate = group && latest != null && !latest.submittedByMe;
 
-    return Center(
+    // Top-aligned: a one-question page starts where the eye does instead of floating mid-screen.
+    return Align(
+      alignment: Alignment.topCenter,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
@@ -870,6 +875,19 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(l10n.err_live_errNoGroup, key: const ValueKey('no-group'), textAlign: TextAlign.center),
                 ),
+              if (answered && !_editing && !revote)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SubmittedReceipt(
+                    title: byMate
+                        ? l10n.liveAnsweredByGroup
+                        : latest != null && latest.submittedAt > 0
+                        ? l10n.liveAnsweredAt(clockTime(latest.submittedAt))
+                        : l10n.liveAnswered,
+                    titleKey: const ValueKey('answered'),
+                    note: l10n.liveAnsweredNote,
+                  ),
+                ),
               const SizedBox(height: 16),
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const RuleDivider(height: 32),
@@ -905,20 +923,6 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   key: const ValueKey('revote-hint'),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium,
-                ),
-              if (answered && !_editing && !revote)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    byMate
-                        ? l10n.liveAnsweredByGroup
-                        : latest != null && latest.submittedAt > 0
-                        ? l10n.liveAnsweredAt(clockTime(latest.submittedAt))
-                        : l10n.liveAnswered,
-                    key: const ValueKey('answered'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
-                  ),
                 ),
               if (!open)
                 Text(

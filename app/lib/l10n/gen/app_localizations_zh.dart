@@ -3417,6 +3417,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examStatusSubmitted => '已交卷';
 
   @override
+  String get examHandedInNote => '答案已送出，以下是你交出的內容。';
+
+  @override
+  String get examTimeLeft => '剩餘時間';
+
+  @override
+  String examAnswerProgress(int answered, int total) {
+    return '作答進度 $answered / $total 題';
+  }
+
+  @override
+  String get liveAnsweredNote => '答案已送出。';
+
+  @override
+  String get answerNotAnswered => '（未作答）';
+
+  @override
   String get examStatusGraded => '已批改';
 
   @override

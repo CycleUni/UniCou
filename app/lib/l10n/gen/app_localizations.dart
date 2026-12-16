@@ -6410,6 +6410,36 @@ abstract class AppLocalizations {
   /// **'已交卷'**
   String get examStatusSubmitted;
 
+  /// No description provided for @examHandedInNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案已送出，以下是你交出的內容。'**
+  String get examHandedInNote;
+
+  /// No description provided for @examTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘時間'**
+  String get examTimeLeft;
+
+  /// No description provided for @examAnswerProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答進度 {answered} / {total} 題'**
+  String examAnswerProgress(int answered, int total);
+
+  /// No description provided for @liveAnsweredNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案已送出。'**
+  String get liveAnsweredNote;
+
+  /// No description provided for @answerNotAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'（未作答）'**
+  String get answerNotAnswered;
+
   /// No description provided for @examStatusGraded.
   ///
   /// In zh, this message translates to:

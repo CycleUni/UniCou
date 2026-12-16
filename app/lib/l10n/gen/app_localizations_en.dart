@@ -3485,6 +3485,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examStatusSubmitted => 'Handed in';
 
   @override
+  String get examHandedInNote => 'Your answers were sent. This is what you handed in.';
+
+  @override
+  String get examTimeLeft => 'Time left';
+
+  @override
+  String examAnswerProgress(int answered, int total) {
+    return 'Progress $answered / $total';
+  }
+
+  @override
+  String get liveAnsweredNote => 'Your answer was sent.';
+
+  @override
+  String get answerNotAnswered => '(Not answered)';
+
+  @override
   String get examStatusGraded => 'Graded';
 
   @override
