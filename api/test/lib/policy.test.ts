@@ -6,6 +6,7 @@ import { clampPageLimit } from '../../src/lib/limits';
 describe('POLICY (SDD §12.5)', () => {
   it('auth values match the SDD table', () => {
     expect(POLICY.ACCESS_TTL).toBe(15 * MINUTE);
+    expect(POLICY.ACCESS_TTL_NATIVE).toBe(60 * MINUTE);
     expect(POLICY.REFRESH_TTL).toBe(14 * DAY);
     expect(POLICY.REFRESH_REPLAY_GRACE).toBe(60 * SECOND);
     expect(POLICY.REFRESH_TTL_WEB_BEARER).toBe(12 * HOUR);

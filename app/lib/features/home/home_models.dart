@@ -175,6 +175,8 @@ class HomeSummary {
     this.todo = const [],
     this.announcements = const [],
     this.unreadCount = 0,
+    this.friendRequests = 0,
+    this.liveTicket,
   });
 
   /// [receivedAt] = local ms when the answer arrived; the difference to `server_now` drives countdowns.
@@ -191,6 +193,29 @@ class HomeSummary {
       todo: list('todo', HomeTodo.fromJson),
       announcements: list('announcements', HomeAnnouncement.fromJson),
       unreadCount: _intOrNull(j['unread_count']) ?? 0,
+      friendRequests: _intOrNull(j['friend_requests']) ?? 0,
+      liveTicket: j['live_ticket'] is Map ? HomeLiveTicket.fromJson(Map<String, dynamic>.from(j['live_ticket'] as Map), receivedAt: receivedAt) : null,
+    );
+  }
+
+  /// Home after a live nudge changed one row: [upsert] replaces or adds it, [removeId] drops it; newest open first,
+  /// the order `GET /me/home` answers in.
+  HomeSummary withLive({HomeLive? upsert, String? removeId}) {
+    final id = upsert?.id ?? removeId;
+    final next = [...live.where((l) => l.id != id), ?upsert]..sort((a, b) {
+      final byOpened = (b.openedAt ?? 0).compareTo(a.openedAt ?? 0);
+      return byOpened != 0 ? byOpened : b.id.compareTo(a.id);
+    });
+    return HomeSummary(
+      serverNow: serverNow,
+      offsetMs: offsetMs,
+      live: next,
+      today: today,
+      todo: todo,
+      announcements: announcements,
+      unreadCount: unreadCount,
+      friendRequests: friendRequests,
+      liveTicket: liveTicket,
     );
   }
 
@@ -203,4 +228,28 @@ class HomeSummary {
   final List<HomeTodo> todo;
   final List<HomeAnnouncement> announcements;
   final int unreadCount;
+
+  /// Incoming friend requests (the Friends badge), so the shell needs no `GET /me/friends` of its own.
+  final int friendRequests;
+
+  /// A Home socket ticket handed out with the summary: the first connect needs no `POST /me/live/ticket`.
+  final HomeLiveTicket? liveTicket;
+}
+
+/// `GET /me/home` `live_ticket`: subprotocols that open `GET /me/live/ws`, good for `expires_in` seconds.
+class HomeLiveTicket {
+  const HomeLiveTicket({required this.protocols, required this.expiresAt});
+
+  factory HomeLiveTicket.fromJson(Map<String, dynamic> j, {required int receivedAt}) => HomeLiveTicket(
+    protocols: [for (final p in (j['protocols'] as List<dynamic>? ?? const [])) p as String],
+    expiresAt: receivedAt + (_intOrNull(j['expires_in']) ?? 0) * 1000,
+  );
+
+  final List<String> protocols;
+
+  /// Local ms.
+  final int expiresAt;
+
+  /// Still usable at local [nowMs], with room for the connect itself.
+  bool freshAt(int nowMs) => protocols.isNotEmpty && nowMs < expiresAt - 10000;
 }

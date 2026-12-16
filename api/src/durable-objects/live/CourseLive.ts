@@ -12,7 +12,7 @@
 import { specFields, type HotspotSpec } from './policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
-import { and, asc, eq, exists, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -33,6 +33,7 @@ import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
+import { homeNudgesFor, homeUnitId, type HomeChange, type HomeNudgeInput } from './homeNudge';
 import { valueSeed } from './policies/numeric';
 import { shownCards, type OrderingSpec, type OrderingStep } from './policies/ordering';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
@@ -128,8 +129,9 @@ interface Attachment {
 }
 
 /** Events a guest is nudged by (its activity's lifecycle, reveal / key changes, results, its own answer). */
+const NONE_DONE: ReadonlySet<string> = new Set();
 /** Course events that change what Home lists (open sheets / activities), by the kind Home is told. */
-const HOME_EVENTS = new Map([
+const HOME_EVENTS = new Map<string, 'attendance' | 'activity'>([
   ['attendance.opened', 'attendance'],
   ['attendance.closed', 'attendance'],
   ['activity.opened', 'activity'],
@@ -565,8 +567,8 @@ export class CourseLive extends DurableObject<Env> {
   private readonly qa: QaStore;
   private chain: Promise<unknown> = Promise.resolve();
 
-  /** Home nudge kinds waiting to be sent (see nudgeHome). */
-  private readonly homeKinds = new Set<string>();
+  /** Home changes waiting to be sent, by unit id (see nudgeHome). */
+  private readonly homeChanges = new Map<string, HomeChange>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -615,7 +617,9 @@ export class CourseLive extends DurableObject<Env> {
   private push(type: string, data: unknown, audience: Audience): void {
     if (audience === 'all') {
       const kind = HOME_EVENTS.get(type);
-      if (kind !== undefined) this.nudgeHome(kind);
+      const unitId = homeUnitId(kind, data);
+      if (kind !== undefined && unitId !== null)
+        this.nudgeHome(kind, unitId, type.endsWith('.opened') ? 'open' : type.endsWith('.closed') ? 'close' : 'refetch');
     }
     const ts = clockNow();
     const seq = this.store.next('seq');
@@ -631,31 +635,86 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * Home (SDD §22.10) lists what is open in every course: tell the UserLive of each member who may have Home open
    * (users.home_live_until, set when a Home socket connects), not every member: a Durable Object call costs a request
-   * whether or not a socket is there. Nudges of one turn are coalesced (closing several units at once is one nudge per
-   * kind) and sent after the event, off the hot path.
+   * whether or not a socket is there. Changes of one turn are coalesced and sent after the event, off the hot path.
+   *
+   * The nudge carries the row itself, filtered as GET /me/home filters it (homeNudgesFor), so a class of 1,000 with Home
+   * open does not re-read /me/home the moment a teacher opens attendance: one query here, none per student. Only what
+   * a nudge cannot say for a member (a student's exam: their own window; a reset run) is a bare nudge that re-reads.
    */
-  private nudgeHome(kind: string): void {
-    const first = this.homeKinds.size === 0;
-    this.homeKinds.add(kind);
+  private nudgeHome(kind: HomeChange['kind'], unitId: string, op: HomeChange['op']): void {
+    const first = this.homeChanges.size === 0;
+    this.homeChanges.set(unitId, { kind, op });
     if (!first) return;
     this.ctx.waitUntil(
       (async () => {
         await new Promise((r) => setTimeout(r, HOME_NUDGE_DELAY_MS));
-        const kinds = [...this.homeKinds];
-        this.homeKinds.clear();
+        const changes = new Map(this.homeChanges);
+        this.homeChanges.clear();
         const courseId = this.courseId();
         if (courseId === '') return;
         try {
-          const rows = await createDb(this.d1)
-            .select({ uid: courseMembers.userId })
-            .from(courseMembers)
-            .innerJoin(users, eq(users.id, courseMembers.userId))
-            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow())));
-          const nudges = kinds.map((kind) => ({ course_id: courseId, kind }));
+          const db = createDb(this.d1);
+          const opened = (k: 'attendance' | 'activity') =>
+            [...changes].filter(([, c]) => c.kind === k && c.op === 'open').map(([id]) => id);
+          const sheetIds = opened('attendance');
+          const activityIds = opened('activity');
+          const [rows, course, sheets, acts] = await Promise.all([
+            db
+              .select({ uid: courseMembers.userId, role: courseMembers.courseRole })
+              .from(courseMembers)
+              .innerJoin(users, eq(users.id, courseMembers.userId))
+              .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow()))),
+            db
+              .select({ title: courses.title, visible: courses.visibleToStudents })
+              .from(courses)
+              .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
+              .limit(1),
+            sheetIds.length === 0
+              ? Promise.resolve([])
+              : db
+                  .select({
+                    id: attendanceSessions.id,
+                    title: attendanceSessions.title,
+                    status: attendanceSessions.status,
+                    opened_at: attendanceSessions.openedAt,
+                    closes_at: attendanceSessions.closesAt,
+                    show_on_home: attendanceSessions.showOnHome,
+                  })
+                  .from(attendanceSessions)
+                  .where(and(inArray(attendanceSessions.id, sheetIds), isNull(attendanceSessions.deletedAt))),
+            activityIds.length === 0
+              ? Promise.resolve([])
+              : db
+                  .select({
+                    id: activities.id,
+                    kind: activities.kind,
+                    title: activities.title,
+                    status: activities.status,
+                    opened_at: activities.openedAt,
+                    ends_at: activities.endsAt,
+                  })
+                  .from(activities)
+                  .where(and(inArray(activities.id, activityIds), isNull(activities.deletedAt))),
+          ]);
+          const c = course[0];
+          if (c === undefined) return;
+          const input: HomeNudgeInput = {
+            courseId,
+            courseTitle: c.title,
+            visibleToStudents: Boolean(c.visible),
+            changes,
+            sheets: new Map(sheets.map((r) => [r.id, { ...r, show_on_home: Boolean(r.show_on_home) }])),
+            activities: new Map(acts.map((r) => [r.id, r])),
+          };
           const ns = this.env.UNICOU_USER_LIVE;
+          const openedIds = [...sheetIds, ...activityIds];
           for (let i = 0; i < rows.length; i += HOME_NUDGE_BATCH) {
             await Promise.allSettled(
-              rows.slice(i, i + HOME_NUDGE_BATCH).map(({ uid }) => ns.get(ns.idFromName(userLiveName(uid))).notify(nudges)),
+              rows.slice(i, i + HOME_NUDGE_BATCH).flatMap(({ uid, role }) => {
+                const done = role === 'student' && openedIds.length > 0 ? new Set(this.doneIn(uid, openedIds)) : NONE_DONE;
+                const nudges = homeNudgesFor(input, role, done);
+                return nudges.length === 0 ? [] : [ns.get(ns.idFromName(userLiveName(uid))).notify(nudges)];
+              }),
             );
           }
         } catch (e) {
@@ -2674,7 +2733,8 @@ export class CourseLive extends DurableObject<Env> {
     const fresh = this.store.unit(u.unit_id) ?? u;
     // Students get their own view (examFrame): `closed` for those whose time is over.
     this.push('activity.updated', { ...this.activityState(fresh), general_ended_at: at }, 'all');
-    this.nudgeHome('activity');
+    // Who still sees the exam depends on each student's own window: their Home re-reads.
+    this.nudgeHome('activity', u.unit_id, 'refetch');
   }
 
   /** Copy the class end (and the raised idle deadline) to D1 for the Worker's student views; retried by the alarm. */
@@ -3475,25 +3535,30 @@ export class CourseLive extends DurableObject<Env> {
    * one peer target. Read-only and no course binding, like onlineUsers(). Units not live here are skipped.
    */
   doneUnits(input: { userId: string; unitIds: string[] }): RpcResult<string[]> {
+    return ok(this.doneIn(input.userId, input.unitIds));
+  }
+
+  /** doneUnits() without the RPC wrapper (the Home nudge marks rows the same way). */
+  private doneIn(userId: string, unitIds: readonly string[]): string[] {
     const done: string[] = [];
-    for (const id of input.unitIds.slice(0, 100)) {
+    for (const id of unitIds.slice(0, 100)) {
       const u = this.store.unit(id);
       if (u === null || u.phase === 'closed') continue;
       if (u.kind === 'attendance') {
-        const r = this.store.checkin(id, input.userId);
+        const r = this.store.checkin(id, userId);
         if (r !== null && r.status !== 'absent') done.push(id);
       } else {
         const c = actCfg(u);
         if (isPeerConfig(c)) {
-          if (this.peer.reviewedKeys(id, u.run_no, input.userId).length > 0) done.push(id);
+          if (this.peer.reviewedKeys(id, u.run_no, userId).length > 0) done.push(id);
           continue;
         }
-        const who = respondentOf(c, input.userId);
+        const who = respondentOf(c, userId);
         const sub = who === null ? null : this.store.submission(id, u.run_no, who.key);
         if (sub !== null && (c.kind !== 'exam' || sub.status !== 'in_progress')) done.push(id);
       }
     }
-    return ok(done);
+    return done;
   }
 
   /** 4003 removed, 4010 course ended, 4001 role changed (the client reconnects at once with its new role). */

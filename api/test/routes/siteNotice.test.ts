@@ -1,6 +1,7 @@
 /** 全站公告與公開狀態 (SDD §22.50.2). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { bumpVersion } from '../../src/lib/cache';
 import { nowSeconds } from '../../src/lib/time';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
@@ -49,6 +50,7 @@ describe('site notice', () => {
     await env.UNICOU_DB.prepare(
       `UPDATE platform_settings SET value_json = json_set(value_json, '$.ends_at', 1) WHERE key = 'site.notice'`,
     ).run();
+    await bumpVersion(env, 'site-notice'); // a raw UPDATE skips the cache bump that publish does
     expect((await status()).notice).toBeNull();
     // The admin still sees what is stored.
     expect((await (await call('GET', '/admin/site-notice', { headers })).json<{ notice: unknown }>()).notice).not.toBeNull();

@@ -115,6 +115,36 @@ void main() {
       expect(kv.values[NativeTokenStore.refreshKey], 'rt-new');
     });
 
+    test('native: the refresh answer carries the account, so no /me', () async {
+      final kv = MemoryKv()..values[NativeTokenStore.refreshKey] = 'rt-old';
+      final api = FakeApi({
+        'POST /auth/refresh': (o) async =>
+            json({'access_token': 'at-new', 'refresh_token': 'rt-new', 'access_expires_at': 1, 'user': meJson(role: 'student')}),
+      }, store: NativeTokenStore(kv));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.student);
+      expect(api.calls('GET', '/me'), isEmpty);
+    });
+
+    test('native: a stored access token still in its hour skips the refresh', () async {
+      final later = DateTime.now().add(const Duration(minutes: 30)).millisecondsSinceEpoch;
+      final kv = MemoryKv()
+        ..values[NativeTokenStore.refreshKey] = 'rt'
+        ..values[NativeTokenStore.accessKey] = 'at-stored'
+        ..values[NativeTokenStore.accessExpiresKey] = '$later';
+      final api = FakeApi({
+        'GET /me': (o) async {
+          expect(o.headers['Authorization'], 'Bearer at-stored');
+          return json(meJson());
+        },
+      }, store: NativeTokenStore(kv));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expect(c.read(authStateProvider), isA<SignedIn>());
+      expect(api.calls('POST', '/auth/refresh'), isEmpty);
+    });
+
     test('native with a revoked refresh token → signed out and the keystore is cleared', () async {
       final kv = MemoryKv()..values[NativeTokenStore.refreshKey] = 'rt-old';
       final api = FakeApi({

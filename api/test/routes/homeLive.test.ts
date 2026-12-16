@@ -13,6 +13,12 @@ async function homeSocket(user: { id: string }) {
   return { ticket, ...(await openSocket('/me/live/ws', ticket)) };
 }
 
+/** The row GET /me/home lists for `id`, for comparing with what a nudge carried. */
+async function homeItem(user: { id: string }, id: string) {
+  const { live } = await (await call('GET', '/me/home', { headers: await bearer(user) })).json<{ live: { id: string }[] }>();
+  return live.find((l) => l.id === id);
+}
+
 describe('GET /me/live/ws', () => {
   it('answers hello with a snapshot and nudges every member when attendance opens and closes', async () => {
     const lc = await liveCourse(1);
@@ -24,10 +30,32 @@ describe('GET /me/live/ws', () => {
     s.send('hello', { last_seq: null });
     expect((await s.next('snapshot')).seq).toBe(0);
 
+    // The nudge carries the row GET /me/home would list, so Home updates without asking again.
     const sheet = await openSheet(lc);
-    for (const ws of [s, t]) expect((await ws.next('home.changed')).data).toEqual({ course_id: lc.cid, kind: 'attendance' });
+    const row = (role: string) => ({
+      course_id: lc.cid,
+      kind: 'attendance',
+      op: 'upsert',
+      item: expect.objectContaining({ course_id: lc.cid, kind: 'attendance', id: sheet.id, role, done: false, phase: 'open' }),
+    });
+    const toStudent = (await s.next('home.changed')).data as { item: unknown };
+    expect(toStudent).toEqual(row('student'));
+    expect((await t.next('home.changed')).data).toEqual(row('owner'));
+    expect(toStudent.item).toEqual(await homeItem(student, sheet.id));
     await closeAndSettle(lc, sheet.id);
-    expect((await s.next('home.changed')).data).toMatchObject({ kind: 'attendance' });
+    expect((await s.next('home.changed')).data).toEqual({ course_id: lc.cid, kind: 'attendance', op: 'remove', id: sheet.id });
+  });
+
+  it('a sheet hidden from Home reaches staff only, and a hidden course nudges no student', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0];
+    if (!student) throw new Error('student');
+    const s = (await homeSocket(student)).socket;
+    const t = (await homeSocket(lc.teacher)).socket;
+    if (!s || !t) throw new Error('sockets');
+    const sheet = await openSheet(lc, { show_on_home: false });
+    expect((await t.next('home.changed')).data).toMatchObject({ op: 'upsert', item: { id: sheet.id } });
+    await expect(s.next('home.changed', 800)).rejects.toThrow(/timeout/);
   });
 
   it('a person holds at most LIVE_CONN_PER_USER Home sockets: a new one past the cap replaces the oldest (4009)', async () => {

@@ -2,11 +2,13 @@
  * One per user: the Home page's live channel (SDD §22.10). Courses live in their own CourseLive; Home spans all
  * of a user's courses, so CourseLive tells each member's UserLive when something on Home may have changed
  * (an attendance sheet or activity opened or closed) and every open Home socket of that user gets a
- * `home.changed` nudge. The nudge carries only the course id and kind — Home re-reads GET /me/home, which
- * applies the usual visibility rules (show_on_home, hidden courses). With no socket open, a nudge costs nothing.
+ * `home.changed` nudge. Most nudges carry the row to add or the id to remove, already filtered for this member the
+ * way GET /me/home filters it (homeNudge.ts); a bare one (course id and kind only) makes Home re-read GET /me/home.
+ * With no socket open, a nudge costs nothing.
  */
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../../env';
+import type { HomeLive } from '../../services/home/home';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { CLOSE, makeRoomForSocket, SUBPROTOCOL } from './protocol';
@@ -17,11 +19,11 @@ interface Attachment {
   expiresAt: number;
 }
 
-export interface HomeNudge {
-  course_id: string;
-  /** What changed: `attendance` or `activity`. */
-  kind: string;
-}
+/** What changed (`attendance` or `activity`), and how: add / replace a row, remove one, or (no `op`) re-read Home. */
+export type HomeNudge =
+  | { course_id: string; kind: 'attendance' | 'activity' }
+  | { course_id: string; kind: 'attendance' | 'activity'; op: 'upsert'; item: HomeLive }
+  | { course_id: string; kind: 'attendance' | 'activity'; op: 'remove'; id: string };
 
 /** DO name for a user. */
 export const userLiveName = (userId: string) => `user:${userId}`;

@@ -5,8 +5,8 @@
  * until the other side accepts it. Accepted friends see each other's week unless it is set to private;
  * a public timetable is visible to anyone with the link. Nobody can be searched by name or e-mail.
  */
-import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
-import { createDb, friendships as f, users } from '../../db';
+import { and, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { createDb, friendships as f, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { issueFriendPass, verifyFriendPass } from '../../lib/friendPass';
@@ -67,6 +67,19 @@ export async function listFriends(env: Env, userId: string) {
     outgoing: rows.filter((r) => r.status === 'pending' && r.requested_by === userId).map(pick),
     incoming_count: incoming.length,
   };
+}
+
+/**
+ * How many requests wait for this user's answer, counted like `incoming_count` above (the requester still exists).
+ * One statement for GET /me/home's batch: the App's badge comes from Home, not from a GET /me/friends on every start.
+ */
+export function incomingRequestCount(db: Database, userId: string) {
+  const other = sql<string>`CASE WHEN ${f.userLo} = ${userId} THEN ${f.userHi} ELSE ${f.userLo} END`;
+  return db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(f)
+    .innerJoin(users, and(eq(users.id, other), isNull(users.deletedAt)))
+    .where(and(mine(userId), eq(f.status, 'pending'), ne(f.requestedBy, userId)));
 }
 
 /** GET /me/friends/pass: a fresh friend pass (QR) for the signed-in user. */

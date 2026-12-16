@@ -109,24 +109,14 @@ void topLevelShellTests() {
       }
     });
 
-    testWidgets('課表 shows how many friend requests wait for an answer', (tester) async {
-      final api = await signedInApi({
-        ...courseRoutes(),
-        'GET /me/friends': (o) async => json({
-          'friends': <Object>[],
-          'incoming': [
-            {'user_id': 'a', 'username': 'amy', 'display_name': 'Amy', 'since': 0},
-            {'user_id': 'b', 'username': 'bob', 'display_name': 'Bob', 'since': 0},
-          ],
-          'outgoing': <Object>[],
-          'incoming_count': 2,
-        }),
-      });
+    testWidgets('課表 shows how many friend requests wait for an answer, from the home summary (no friends list at start)', (tester) async {
+      final api = await signedInApi({...courseRoutes(), 'GET /me/home': (o) async => json(homeJson(friendRequests: 2))});
       await bootApp(tester, api);
       final badge = find.byKey(const ValueKey('nav-badge-課表'));
       expect(badge, findsOneWidget);
       expect(tester.widget<UBadge>(badge).count, 2);
       expect(find.byKey(const ValueKey('nav-badge-首頁')), findsNothing);
+      expect(api.calls('GET', '/me/friends'), isEmpty);
     });
 
     testWidgets('no badge on 課表 without pending friend requests', (tester) async {

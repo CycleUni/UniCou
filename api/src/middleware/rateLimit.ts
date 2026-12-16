@@ -51,7 +51,7 @@ export function subjectKey(c: Context<AppEnv>): string {
  * students in one bucket at 08:10. Instead an access token whose HMAC checks out keys the request by its `sub`:
  *  - forging one needs SECRET_KEY, so a made-up or tampered token falls back to the IP bucket (no bypass);
  *  - expiry is ignored up to REFRESH_TTL: an expired token still proves who minted it, and at 08:10 most clients
- *    open with one (ACCESS_TTL is 15 min) — those 401s belong to the user, not to the shared IP;
+ *    open with one (ACCESS_TTL is 15 min on the web, an hour in the App) — those 401s belong to the user, not to the shared IP;
  *  - bans, token_version and the rest are still enforced by authentication; this only picks a counter.
  * The verified id is NOT put on the context: authorisation must only ever trust `authenticate`.
  */

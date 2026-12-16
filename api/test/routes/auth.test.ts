@@ -61,7 +61,7 @@ describe('POST /auth/login (C-AUTH-01)', () => {
     const res = await login(u.email, 'native', { device_label: 'iPhone' }, { browser: false });
     expect(res.headers.getSetCookie()).toEqual([]);
     const body = await res.json<{ access_token: string; refresh_token: string; expires_in: number }>();
-    expect(body.expires_in).toBe(900);
+    expect(body.expires_in).toBe(3600); // the App keeps its access token on the device: an hour, not the web's 15 minutes
     const me = await call('GET', '/me', { headers: { Authorization: `Bearer ${body.access_token}` }, browser: false });
     expect(me.status).toBe(200);
   });

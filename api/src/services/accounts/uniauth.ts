@@ -50,10 +50,11 @@ export function assertEmailVerified(au: UniAuthUser): void {
 }
 
 /** Copy UniAuth's name, address and language onto the mirror row, when they differ. */
-export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser): Promise<void> {
+/** True when it wrote (the name, address or locale changed). */
+export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser): Promise<boolean> {
   const email = normaliseEmail(au.email);
   const locale = localeHere(au.locale);
-  if (existing.email === email && existing.display_name === au.displayName && existing.locale === locale) return;
+  if (existing.email === email && existing.display_name === au.displayName && existing.locale === locale) return false;
   try {
     await createDb(env.UNICOU_DB)
       .update(users)
@@ -63,6 +64,7 @@ export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser
     if (!isUniqueViolation(e)) throw e;
     throw new AppError('common.errConflict');
   }
+  return true;
 }
 
 /** The local row for a UniAuth user, created on first sight and refreshed (name, address, locale) after. */

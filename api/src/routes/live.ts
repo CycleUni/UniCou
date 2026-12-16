@@ -4,7 +4,7 @@
  * Worker re-checks membership, then forwards a fresh internal request whose only identity is the
  * Worker-built Actor header — no client header reaches the DO.
  */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { headerJson, SUBPROTOCOL, type Actor } from '../durable-objects/live/protocol';
@@ -105,25 +105,29 @@ interface HomeTicketExtra {
   tv: number;
 }
 
+export interface HomeTicket {
+  ticket: string;
+  expires_in: number;
+  protocols: string[];
+}
+
+/** A home socket ticket for the signed-in user. GET /me/home hands one out too, so opening Home costs no extra request. */
+export async function homeTicket(c: Context<AppEnv>): Promise<HomeTicket> {
+  const ttl = POLICY.WS_TICKET_TTL / 1000;
+  const auth = getAuth(c);
+  const ticket = await signJwt(c.env.SECRET_KEY, 'ws', auth.userId, { scope: 'home', tv: auth.tokenVersion } satisfies HomeTicketExtra, {
+    ttlSeconds: ttl,
+  });
+  return { ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] };
+}
+
 /**
  * /api/v1/me/live* — the Home page's channel (one UserLive per user, SDD §22.10). Same ticket scheme as the
  * course channel; a home ticket carries `scope: home` and no course, so it never opens a course socket and
  * a course ticket never opens this one.
  */
 export const userLiveRoutes = new Hono<AppEnv>()
-  .post('/ticket', requireAuth(), platformRateLimit('live-ticket', '30/min'), noBody(), async (c) => {
-    const ttl = POLICY.WS_TICKET_TTL / 1000;
-    const ticket = await signJwt(
-      c.env.SECRET_KEY,
-      'ws',
-      getAuth(c).userId,
-      { scope: 'home', tv: getAuth(c).tokenVersion } satisfies HomeTicketExtra,
-      {
-        ttlSeconds: ttl,
-      },
-    );
-    return c.json({ ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] });
-  })
+  .post('/ticket', requireAuth(), platformRateLimit('live-ticket', '30/min'), noBody(), async (c) => c.json(await homeTicket(c)))
   .get('/ws', async (c) => {
     if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket')
       throw new AppError('common.errValidation', { extra: { fields: { Upgrade: 'live.validation.upgradeRequired' } } });

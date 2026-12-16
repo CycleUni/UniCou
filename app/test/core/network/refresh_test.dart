@@ -125,4 +125,29 @@ void main() {
     expect(ended, 1); // the app goes to sign-in instead of "please sign in" + retry on every page
     expect(await store.mayHaveSession(), isFalse);
   });
+
+  test('bearer: a request with an expired token refreshes first (one refresh for many), then goes out with the new token', () async {
+    final now = DateTime(2030, 1, 1, 9);
+    var refreshes = 0;
+    final a = FakeAdapter((o) async {
+      if (o.path == '/auth/refresh') {
+        refreshes++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return FakeResponse(200, {
+          'access_token': 'new',
+          'refresh_token': 'r2',
+          'access_expires_at': now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+        });
+      }
+      return o.headers['Authorization'] == 'Bearer new' ? const FakeResponse(200, {'ok': true}) : FakeResponse.error(401, 'auth.errTokenExpired');
+    });
+    final store = MemoryTokenStore();
+    await store.save(SessionTokens(accessToken: 'old', refreshToken: 'r1', accessExpiresAt: now.subtract(const Duration(minutes: 5))));
+    final c = ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a, clock: () => now);
+    final results = await Future.wait([for (var i = 0; i < 3; i++) c.dio.get<Map<String, dynamic>>('/x')]);
+    expect(results.every((r) => r.data?['ok'] == true), isTrue);
+    expect(refreshes, 1);
+    // No request went out with the expired token.
+    expect(a.requests.where((r) => r.path == '/x').map((r) => r.headers['Authorization']).toSet(), {'Bearer new'});
+  });
 }

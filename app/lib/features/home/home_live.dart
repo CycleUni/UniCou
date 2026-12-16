@@ -13,6 +13,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider;
 import '../../core/realtime/live_socket.dart';
+import '../../core/time/clock.dart';
 import 'home_repository.dart';
 
 /// Coalesces a burst of nudges (several courses closing at the bell) into one `GET /me/home`.
@@ -23,8 +24,9 @@ const homeNudgeDebounce = Duration(milliseconds: 600);
 const homeNudgeSpread = Duration(seconds: 3);
 
 /// Home's live channel (one socket per user, `GET /me/live/ws`): the server nudges `home.changed` when any of
-/// the user's courses opens or closes attendance or an activity, and Home re-reads `GET /me/home`. A
-/// reconnect also re-reads once, for what was missed meanwhile. Same dialing rules as the course channel:
+/// the user's courses opens or closes attendance or an activity. A nudge that carries its row is applied in place;
+/// a bare one makes Home re-read `GET /me/home`. A reconnect also re-reads once, for what was missed meanwhile.
+/// The first connect uses the ticket `GET /me/home` handed out, so opening Home costs no ticket request. Same dialing rules as the course channel:
 /// retries only while someone is using the app, native apps drop it after a while in the background.
 final homeLiveProvider = Provider.autoDispose<HomeLive>((ref) {
   // A different user (sign-out, sign-in) gets a new socket.
@@ -60,10 +62,33 @@ class HomeLive {
 
   LiveSocket get socket => _socket;
 
-  Future<List<String>> _fetchProtocols() => apiCall(() async {
-    final res = await _ref.read(apiClientProvider).dio.post<Map<String, dynamic>>('/me/live/ticket', data: const <String, Object?>{});
-    return (res.data!['protocols'] as List<dynamic>).cast<String>();
-  });
+  /// The Home summary's ticket already used (each opens one socket).
+  List<String>? _usedTicket;
+
+  Future<List<String>> _fetchProtocols() async {
+    final fromHome = await _homeTicket();
+    if (fromHome != null) return fromHome;
+    return apiCall(() async {
+      final res = await _ref.read(apiClientProvider).dio.post<Map<String, dynamic>>('/me/live/ticket', data: const <String, Object?>{});
+      return (res.data!['protocols'] as List<dynamic>).cast<String>();
+    });
+  }
+
+  /// The ticket of the Home summary, while unused and fresh. The very first connect waits for Home's own fetch
+  /// (started at the same moment) rather than asking for a ticket of its own.
+  Future<List<String>?> _homeTicket() async {
+    try {
+      final home = _ref.read(homeProvider);
+      final summary = home.value ?? (_connectedOnce ? null : await _ref.read(homeProvider.future).timeout(const Duration(seconds: 10)));
+      final ticket = summary?.liveTicket;
+      if (ticket == null || identical(ticket.protocols, _usedTicket)) return null;
+      if (!ticket.freshAt(_ref.read(clockProvider)().millisecondsSinceEpoch)) return null;
+      _usedTicket = ticket.protocols;
+      return ticket.protocols;
+    } on Object {
+      return null;
+    }
+  }
 
   void _onEvent(LiveEnvelope e) {
     switch (e.type) {
@@ -72,7 +97,7 @@ class HomeLive {
         if (_connectedOnce) _refresh();
         _connectedOnce = true;
       case 'home.changed':
-        _refresh(spread: true);
+        if (!_ref.read(homeProvider.notifier).apply(e.data)) _refresh(spread: true);
     }
   }
 

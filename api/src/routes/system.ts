@@ -122,7 +122,8 @@ export const systemRoutes = new Hono<AppEnv>()
   })
   // The public status page and the App's banner (SDD §22.50.2): up or not, and the platform's notice. Nothing about
   // which dependency failed, versions or settings — those are /health's, for a signed-in platform admin.
-  // Every App launch asks, so it costs one D1 read (the notice, which doubles as the liveness check).
+  // Every App launch and resume asks, so the notice is read through the Cache API (30 s, dropped on publish/withdraw):
+  // a version check per isolate every 30 s, not a D1 read per launch. That check doubles as the liveness probe.
   .get('/status', async (c) => {
     c.header('Cache-Control', 'public, max-age=30');
     try {

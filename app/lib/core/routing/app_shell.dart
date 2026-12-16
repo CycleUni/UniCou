@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/friends/friends_repository.dart';
+import '../../features/home/home_repository.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../layout/adaptive_scaffold.dart';
@@ -27,7 +28,9 @@ final topDestinations = [
 
 /// Signed-in frame (SDD §16.5): 首頁 / 課程 / 課表 / 帳號 as a bottom bar on compact and a rail (drawer on
 /// large) above that. Each page brings its own app bar; course pages open full screen above this shell.
-/// 課表 carries the number of friend requests waiting for an answer (the friends sheet lives there).
+/// 課表 carries the number of friend requests waiting for an answer (the friends sheet lives there). The count comes
+/// with `GET /me/home`, so starting the app does not also load the friends list; once 課表 has loaded that list
+/// (answering a request reloads it), its count is the newer one.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
   final StatefulNavigationShell shell;
@@ -35,7 +38,8 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final requests = ref.watch(friendsProvider.select((s) => s.value?.incomingCount ?? 0));
+    final fromFriends = ref.exists(friendsProvider) ? ref.watch(friendsProvider.select((s) => s.value?.incomingCount)) : null;
+    final requests = fromFriends ?? ref.watch(homeProvider.select((s) => s.value?.friendRequests ?? 0));
     return AdaptiveScaffold(
       key: const ValueKey('app-shell'),
       selectedIndex: shell.currentIndex,
