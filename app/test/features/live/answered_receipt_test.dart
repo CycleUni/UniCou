@@ -13,7 +13,7 @@ void main() {
         role: 'student',
         activity: activityJson(status: 'open', withKey: false),
       ),
-      'GET /activities/q1/my-response': (o) async => json({'source': 'live', 'phase': 'open', 'run_no': 1, 'results': const []}),
+      'GET /activities/q1/my-response': (o) async => json({'source': 'live', 'phase': 'open', 'run_no': 1, 'results': const <Object>[]}),
       'POST /activities/q1/responses': (o) async => json({
         'response_id': 'r1',
         'rev': 1,
