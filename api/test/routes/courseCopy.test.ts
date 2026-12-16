@@ -10,6 +10,8 @@ import { DEFAULT_GRADE_CONFIG } from '../../src/schemas/grades';
 import { call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser, type TestUser } from '../helpers/fixtures';
 import { failD1, healD1, uploadFile } from '../helpers/live';
+import { selectableTerms } from '../../src/services/courses/terms';
+import { now } from '../../src/lib/time';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 1, 2, 3, 4]);
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 1, 2, 3, 4]);
@@ -118,9 +120,11 @@ async function world() {
 describe('POST /courses/{cid}/copy', () => {
   it('copies the teaching content and nothing about people, answers or dates', async () => {
     const w = await world();
-    const done = await ok<Done>(await copy(w.cid, w.h, crypto.randomUUID(), { title: 'Spring', semester: '115-2' }), 201);
+    // The tests' clock runs a year ahead (helpers/live.ts): the next term is the server's.
+    const NEXT = selectableTerms('tw', now()).next.code;
+    const done = await ok<Done>(await copy(w.cid, w.h, crypto.randomUUID(), { title: 'Spring', semester: NEXT }), 201);
     expect(done.copied).toEqual({ folders: 1, activities: 3, assignments: 1, files: 3, files_missing: 0 });
-    expect(done.course).toMatchObject({ title: 'Spring', semester: '115-2', description: 'About', meetings: [] });
+    expect(done.course).toMatchObject({ title: 'Spring', semester: NEXT, description: 'About', meetings: [] });
     expect(done.course.join_code).toMatch(/^[A-Z0-9]{6}$/);
     expect(done.course.join_code).not.toBe(w.joinCode);
     const n = done.course.id;

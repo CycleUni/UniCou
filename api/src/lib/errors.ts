@@ -123,6 +123,8 @@ export const ERROR_CODES = {
   'public.errNotAllowed': 409,
   'public.errGuestInvalid': 401,
   'courses.errRosterFull': 409,
+  /** SDD §22.62: COURSES_PER_TERM_MAX courses created in this term already. */
+  'courses.errTermCourseLimit': 409,
   /** SDD §22.51.3: the course's slide storage or deck count is full. */
   'slides.errQuota': 409,
   'courses.errNotStudentAccount': 403,

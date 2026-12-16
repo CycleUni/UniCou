@@ -37,6 +37,8 @@ export interface AdminSchoolJson extends SchoolJson {
   member_count: number;
   /** true when the school has its own period table, false when it inherits the platform default. */
   has_periods: boolean;
+  /** SDD §22.62: the school's term calendar for its teachers' new courses; null = the platform default (tw). */
+  term_region: string | null;
   created_at: number;
   updated_at: number;
   /** AUTH_BACKEND=uniauth (SDD §22.42): the school in the shared registry; null = only UniCou knows it. */
@@ -65,6 +67,7 @@ export async function listAdminSchools(env: Env, onlyId?: string): Promise<Admin
       id: schools.id,
       name: schools.name,
       has_periods: sql<number>`${schools.periodsJson} IS NOT NULL`,
+      term_region: schools.termRegion,
       created_at: schools.createdAt,
       updated_at: schools.updatedAt,
       member_count: sql<number>`(SELECT COUNT(*) FROM ${users} WHERE ${users.schoolId} = ${outer(schools.id)} AND ${users.deletedAt} IS NULL)`,
@@ -122,12 +125,26 @@ export async function createSchool(env: Env, actorId: string, name: string, meta
   return getAdminSchool(env, id);
 }
 
-export async function renameSchool(env: Env, actorId: string, id: string, name: string, meta: RequestMeta): Promise<AdminSchoolJson> {
+/** Rename the school and/or set its term calendar (SDD §22.62): existing courses keep their own. */
+export async function updateSchool(
+  env: Env,
+  actorId: string,
+  id: string,
+  input: { name?: string | undefined; term_region?: string | null | undefined },
+  meta: RequestMeta,
+): Promise<AdminSchoolJson> {
   const db = createDb(env.UNICOU_DB);
+  const set = {
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.term_region !== undefined ? { termRegion: input.term_region } : {}),
+  };
   try {
     const [res] = await db.batch([
-      db.update(schools).set({ name, updatedAt: now(), updatedBy: actorId }).where(eq(schools.id, id)),
-      auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: { name }, ...meta }),
+      db
+        .update(schools)
+        .set({ ...set, updatedAt: now(), updatedBy: actorId })
+        .where(eq(schools.id, id)),
+      auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: input, ...meta }),
     ]);
     if (res.meta.changes === 0) throw new AppError('common.errNotFound');
   } catch (e) {

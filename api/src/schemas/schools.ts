@@ -1,11 +1,18 @@
 import { z } from 'zod';
 import { deviceLabel, uuid } from './common';
+import { REGION_IDS } from '../services/courses/terms';
 
 /** School name: unique case-insensitively (ux_schools_name). */
 export const schoolName = z.string().trim().min(1, 'schools.validation.nameRequired').max(60, 'schools.validation.nameTooLong');
 
 export const createSchoolBody = z.object({ name: schoolName });
-export const updateSchoolBody = z.object({ name: schoolName });
+/** PATCH /admin/schools/{id}: rename, and/or the school's term calendar (SDD §22.62; null = the platform default). */
+export const updateSchoolBody = z
+  .object({
+    name: schoolName.optional(),
+    term_region: z.enum(REGION_IDS, { error: 'courses.validation.regionInvalid' }).nullable().optional(),
+  })
+  .refine((b) => b.name !== undefined || b.term_region !== undefined, { error: 'common.validation.nothingToUpdate' });
 
 /** `null` clears the user's school. */
 export const schoolIdOrNull = uuid.nullable();

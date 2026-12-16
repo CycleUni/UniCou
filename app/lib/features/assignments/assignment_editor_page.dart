@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -18,9 +19,6 @@ import '../exam/exam_models.dart' show formatScore, parseScore;
 import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
-
-/// Backend limit on brief attachments.
-const hwMaxAttachments = 5;
 
 /// `/courses/{cid}/assignments/new` and `…/{hid}/edit` (T-HW-01).
 class AssignmentEditorPage extends ConsumerWidget {
@@ -239,6 +237,8 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
 
   @override
   Widget build(BuildContext context) {
+    // Backend limit on brief attachments (ASSIGNMENT_ATTACH_MAX).
+    final hwMaxAttachments = ref.watch(appConfigProvider).assignmentAttachMax;
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final a = widget.assignment;

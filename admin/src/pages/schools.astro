@@ -17,7 +17,7 @@ import Layout from '../layouts/Layout.astro';
     <div class="table-wrap">
       <table>
         <caption class="sr-only">學校清單</caption>
-        <thead><tr><th scope="col">學校</th><th scope="col">成員</th><th scope="col">節次表</th><th scope="col">建立時間</th><th scope="col"></th></tr></thead>
+        <thead><tr><th scope="col">學校</th><th scope="col">成員</th><th scope="col">節次表</th><th scope="col">學期制</th><th scope="col">建立時間</th><th scope="col"></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
       <div id="empty" class="empty" hidden>還沒有學校</div>
@@ -56,6 +56,7 @@ import Layout from '../layouts/Layout.astro';
               h('td', {}, s.name, registryLine(s)),
               h('td', {}, String(s.member_count)),
               h('td', {}, s.has_periods ? badge(t('自訂'), 'success') : badge(t('沿用平台預設'), 'muted')),
+              h('td', {}, regionSelect(s)),
               h('td', {}, fmtTime(s.created_at)),
               h(
                 'td',
@@ -74,6 +75,44 @@ import Layout from '../layouts/Layout.astro';
       } catch (e) {
         toast(errText(e), 'error');
       }
+    }
+
+    /** SDD §22.62: the term calendar for the school's new courses; existing courses keep theirs. */
+    const REGIONS = [
+      ['tw', t('台灣（115-1）')],
+      ['hk', t('香港（2026-27 S1）')],
+      ['cn', t('中國大陸（2026-2027-1）')],
+      ['jp', t('日本（2026-1）')],
+      ['kr', t('韓國（2026-1）')],
+      ['us', t('美國（Fall 2026）')],
+      ['au', t('澳洲（2026 S1）')],
+      ['uk', t('英國（Autumn 2026）')],
+    ] as const;
+
+    function regionSelect(s: AdminSchool): HTMLElement {
+      const sel = h(
+        'select',
+        { 'aria-label': t('{name} 的學期制', { name: s.name }) },
+        h('option', { value: '' }, t('沿用平台預設（台灣）')),
+        ...REGIONS.map(([id, label]) => h('option', { value: id }, label)),
+      );
+      sel.value = s.term_region ?? '';
+      sel.addEventListener('change', () => {
+        sel.disabled = true;
+        void api('PATCH', `/admin/schools/${s.id}`, { term_region: sel.value === '' ? null : sel.value })
+          .then(async () => {
+            toast(t('已儲存，之後新開的課程使用這個學期制'));
+            await load();
+          })
+          .catch((e: unknown) => {
+            sel.value = s.term_region ?? '';
+            toast(errText(e), 'error');
+          })
+          .finally(() => {
+            sel.disabled = false;
+          });
+      });
+      return sel;
     }
 
     function registryLine(s: AdminSchool): HTMLElement | null {

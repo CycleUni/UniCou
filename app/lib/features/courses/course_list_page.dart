@@ -187,7 +187,8 @@ class CourseRuledList extends StatelessWidget {
   /// Above the first course (the first-course guide, which takes no room once closed).
   final Widget? header;
 
-  /// Archived list: greyed margin marks and the archive date instead of meeting times.
+  /// Archived list: greyed margin marks and the archive date instead of meeting times, grouped under a heading
+  /// for each term (the server sends them newest term first, SDD §22.62).
   final bool archived;
 
   static const maxWidth = 880.0;
@@ -208,6 +209,7 @@ class CourseRuledList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (i == 0) ?header,
+              if (archived && (i == 0 || _term(courses[i]) != _term(courses[i - 1]))) _TermHeading(term: _term(courses[i])),
               CourseRow(
                 key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'),
                 course: courses[i],
@@ -218,6 +220,28 @@ class CourseRuledList extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  static String? _term(CourseSummary c) => (c.semester?.isEmpty ?? true) ? null : c.semester;
+}
+
+/// The heading above one term's archived courses; null = courses with no term.
+class _TermHeading extends StatelessWidget {
+  const _TermHeading({required this.term});
+  final String? term;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Padding(
+      key: ValueKey('archived-term-${term ?? ''}'),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+      child: Semantics(
+        header: true,
+        child: Text(term ?? l10n.courseTermNone, style: theme.textTheme.titleSmall?.copyWith(color: context.appColors.inkSoft)),
+      ),
     );
   }
 }

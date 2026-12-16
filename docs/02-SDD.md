@@ -4786,16 +4786,87 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：`api/test/routes/feedbackFirst.test.ts`（開啟條件、揭曉、一次回應、修訂檔、鎖重繳、提醒、採納、資料下載）、授權矩陣；App `test/features/assignments/feedback_first_test.dart`。**沒有做**：試點量測（開啟率、閉環完成率、教師結案時間）。
 
-### 22.62 SEB 登入碼加固與考試專用 session（migration 0143）
+### 22.62 數量上限、地區學期制與自動封存（migration 0147）
 
-設定檔或 Take a Test 連結裡的一次性登入碼原本是 15 分鐘、換到一般的 14 天 session（略過密碼與第二道驗證），拿到檔案的人等於拿到這個學生的帳號。完整規格見 `docs/05-seb-api.md` §4.1–§4.3、§7。
+**地區學期制**（`services/courses/terms.ts`）：各國學期不同，先預建 8 種，學期字串照當地習慣寫、原樣顯示，App 只翻譯地區名稱。
 
-- **登入碼**：5 分鐘（`POLICY.SEB_LOGIN_TTL`）、只能用一次（單一條件式 UPDATE）；同一學生同一份考試產生新碼時舊的未用碼作廢。不記錄、不比對 IP。
-- **考試專用 session**：refresh 家族記下活動（`refresh_tokens.exam_activity_id`），access token 帶活動、課程與結束時間。只放行考試頁需要的呼叫（`services/seb/examScope.ts` 的清單：`/me`、登出、該課程的標頭與即時頻道、該考試的題目／作答／交卷／監控／SEB 狀態、上傳與該課程檔案的圖片網址、開書考時該課程的公告），其餘 403 `auth.errExamSessionScope`。學生作答時間結束（含延時、補考、教師提早結束）加 2 分鐘時 access token 失效，最長 6 小時（`EXAM_SESSION_GRACE`、`EXAM_SESSION_MAX`）；refresh token 只以 6 小時上限為期，所以老師之後延長考試，學生仍能 refresh；refresh 仍是同一場考試的專用 session，結束後 401 `auth.errExamSessionEnded` 並撤銷家族。
-- **短碼**：`both`／`browser_exam_key` 的設定檔不能帶代碼（BEK 由整份設定算出，每人不同的起始頁會讓教師貼的 BEK 對不上），學校 SSO 又被 SEB 的網址過濾擋住，所以這兩種模式的學生原本在 SEB 裡登不進去。學生在已登入的裝置按「取得考試登入碼」（`POST /activities/{aid}/seb/short-code`，8 碼、5 分鐘、一次），在 SEB 的考試頁輸入（`POST /seb/short-login`），換到同樣的考試專用 session。只存 HMAC（`seb_logins.short_hash`，部分索引只含有短碼的列）；短碼以拒絕取樣產生；每份考試 10 分鐘最多 300 次錯誤（`POLICY.SEB_SHORT_LOGIN_FAIL_LIMIT`）。一次性登入碼的 5 分鐘從 SEB 下載設定檔時起算（`seb_logins.fetched_at`）。
-- **App**：考試專用 session 只顯示 `/exam-session`；結束後顯示「考試已結束，請離開 SEB」；在 SEB／Take a Test 內未登入時顯示短碼輸入畫面。
-- **預設**：`config_key`（BEK 要老師從固定檔案貼上，且隨 SEB 版本與平台不同；BEK 模式的檔案也帶不了登入碼）；`both` 在設定頁標為「高風險考試」選項。
-- **待實機確認**：SEB 的使用者代理是否帶 `SEB/`（Windows、macOS、iOS 各版）、`quitURL` 從頁面導向是否確實關閉 SEB、Take a Test 內的短碼輸入。
+| id | 時區 | 學期起始 | 學期字串 |
+|---|---|---|---|
+| `tw` 台灣（預設） | Asia/Taipei | 8/1、2/1 | `115-1`、`115-2`（學校同步的 `1151` 也看得懂） |
+| `hk` 香港 | Asia/Hong_Kong | 8/1、1/1 | `2026-27 S1`、`2026-27 S2` |
+| `cn` 中國大陸 | Asia/Shanghai | 8/1、2/1 | `2026-2027-1`、`2026-2027-2` |
+| `jp` 日本 | Asia/Tokyo | 4/1、9/1 | `2026-1`、`2026-2` |
+| `kr` 韓國 | Asia/Seoul | 2/1、8/1 | `2026-1`、`2026-2` |
+| `us` 美國 | America/New_York | 8/1 Fall、1/1 Spring | `Fall 2026`、`Spring 2027` |
+| `au` 澳洲 | Australia/Sydney | 1/1、7/1 | `2026 S1`、`2026 S2` |
+| `uk` 英國 | Europe/London | 9/1 Autumn、1/1 Spring、4/1 Summer | `Autumn 2026`、`Spring 2027`、`Summer 2027` |
+
+每學期從起始日的當地午夜到下一學期起始日（不含）。學年中的寒暑假算在前一學期內，所以任何時間點都恰好落在一個學期。
+
+**地區怎麼決定**：每門課自己記一份（`courses.term_region`），之後改學校或老師的設定不會動到已經存在的課。
+
+1. 新課程：建立時選的地區。
+2. 沒選：老師上次選的（`users.term_region`；建立時選了和原本不同的地區就記下來）。
+3. 老師沒選過：學校的（`schools.term_region`，平台管理員在管理後台「學校」頁設定，`PATCH /admin/schools/{id}` 的 `term_region`，可設 null）。
+4. 都沒有：`tw`。
+
+其他規則：
+
+- 複製課程沿用原課程的地區。
+- 學校管理（名冊同步）的課程沿用學校給的字串，用學校的地區解析；解析不了時學期邊界為 null，不會被隱藏，也不會自動封存。
+- `GET /courses/terms` 回 `{region, regions: [{id, current, next}]}`，每個學期是 `{code, starts_at, ends_at}`。`region` 是這位老師新課程預設的地區。App 的地區與學期選單只用這支 API，不在 App 重算一份規則。
+
+**選學期**：建立、複製、編輯時只能選該地區的「本學期」或「下學期」，沒給就用本學期。
+
+- 字串不是該地區的寫法：`courses.validation.semesterInvalid`。
+- 其他學期：`courses.validation.semesterNotSelectable`（`extra: {current, next}`）。
+- 地區不在清單內：`courses.validation.regionInvalid`。
+- 編輯時沒改地區和學期就不檢查，舊值保留；改了才套同一條規則。
+- 課程存下學期的起訖（`courses.term_starts_at`、`term_ends_at`），課程 JSON 多 `region`、`starts_at`、`ends_at`。
+- 課表、今日課程、行事曆訂閱與好友週課表只放學期期間內的課：`starts_at` 還沒到或 `ends_at` 已過的課不出現，課程列表照常顯示。這是讀取時即時判斷，不寫資料庫。App 的課表與上課提醒用同樣的欄位過濾。
+
+**學期結束自動封存（每日排程）**：分成兩種處理。
+
+- 即時：課表類的顯示在讀取時就排除已結束的學期（上一點），不需要等封存，也不寫資料。
+- 排程：真正的封存放在每天 03:00（台北）那一輪 cron（`0 19 * * *`，和資料一致性檢查同一輪），由 `lifecycle.archiveEndedTerms` 一次封存所有學期已結束、`auto_archive` 開著、還沒封存的課。沒有人打開的課也會封存。之後和手動封存一樣唯讀（§22.11）。
+
+封存怎麼做：
+
+- 整批處理，不逐門課寫。每批最多 500 門：一次 SELECT 取 id，再一個批次做三件事：封存、取消排定的點名、每門課寫一筆 `actor_id` 為 null、`details: {"reason":"term_ended"}` 的稽核。一次最多 10 批，在 Free 方案每次 50 次 D1 呼叫之內；剩下的隔天繼續。
+- 不寫 KV，也不呼叫 Durable Object。課程與課程列表的快取最多 5 分鐘後跟上。還開著的直播單元由 live sweeper 照封存課程的規則收掉。
+- 學期結束到下一次 03:00 之間，課程還沒封存，但已經不在課表上。
+- 老師解除封存（`setCourseArchived`）時，如果學期已經結束就把 `auto_archive` 設 0，之後的每日排程不會再封存它。改到新學期時 `auto_archive` 回到 1。
+- 已知限制：學期結束到下一次 03:00 之間，排定的點名或活動排程還是可能照跑。排程在 #34（Durable Object alarm）裡，另由 #42 在每次排程前先封存有到期工作的課。
+
+**封存列表依學期排列**：`GET /courses?archived=true` 依學期開始時間新到舊，同學期再依封存時間新到舊。App 的封存頁在學期改變處加一個學期標題，沒有學期的歸在「未分學期」。
+
+**快取**：改學期不會清所有成員的課程列表快取，最多 5 分鐘後生效，和改課名一樣。
+
+**Migration 0147**：只用 `ALTER TABLE … ADD COLUMN`，搬到 Postgres 時照抄即可。
+
+- `schools.term_region`、`users.term_region`、`courses.term_region`：TEXT。
+- `courses.term_starts_at`、`term_ends_at`：INTEGER，epoch ms。
+- `courses.auto_archive`：INTEGER NOT NULL DEFAULT 1。
+
+**上限**（`POLICY`，`GET /config` 會公開給 App）：
+
+| 項目 | 值 | 說明 |
+|---|---|---|
+| `COURSES_PER_TERM_MAX` | 1000 | 同一位老師同一學期自己建立的課程數，已刪除的也算；學校管理的不算。超過回 409 `courses.errTermCourseLimit`。檢查是一次 `COUNT(*)`，不多寫任何資料。 |
+| `ROSTER_MAX` | 1000（原 500） | 每門課學生數；手動、加入碼、匯入、學校同步都走同一個檢查。 |
+| `GRADES_BULK_MAX` | 1000（原 500） | 跟著名單上限，一次批次給分可以涵蓋全班。 |
+| `ASSIGNMENT_ATTACH_MAX` | 20（原 App 寫死 5） | 作業說明的附件數；後端 zod 驗證 `hw.validation.tooManyAttachments`。學生繳交仍是每份作業一個檔案。 |
+| `HOMEWORK_MAX_BYTES` | 95 MiB（原 100 MiB） | 檔案經 Worker 串流上傳到 R2，受 Cloudflare 請求內容上限限制：Free 與 Pro 方案 100 MB，超過回 413，上限依 zone 方案而不是 Workers 方案。留一點餘裕，不論 100 MB 指 10^8 還是 100 × 2^20 位元組都不會碰到。 |
+
+來源（2026-12-15 查閱）：
+
+- Workers 限制：https://developers.cloudflare.com/workers/platform/limits/ （請求內容 Free/Pro 100 MB、Business 200 MB；Free 方案 CPU 10 ms、子請求 50 個）。
+- R2 計價：https://developers.cloudflare.com/r2/pricing/ （免費 10 GB-月儲存、每月 100 萬次 A 類與 1000 萬次 B 類操作，流量免費）。R2 單次上傳上限 5 GiB：https://developers.cloudflare.com/r2/platform/limits/
+- D1 限制：https://developers.cloudflare.com/d1/platform/limits/ （Free 每個資料庫 500 MB、每帳號 5 GB）。
+
+**還沒有上限、留給使用者決定的數量**：每門課的活動數、作業數、公告數、討論主題與回覆數、助教數、資料夾數、點名場次與排程數、一位學生可加入的課程數、每門課或每校的檔案總容量（R2 免費只有 10 GB）、待完成的上傳數（目前只有頻率限制）、`EXAM_WINDOWS_BULK_MAX`（200，小於 1000 人名單）。
+
+**測試**：`api/test/routes/courseTerms.test.ts`（8 種地區的學期換算與日光節約午夜、預設與可選學期、地區的記憶與學校設定、編輯、配額、今日課程過濾、每日封存與解除封存、封存列表排序）、`assignmentAttachLimit.test.ts`、`rosterImport`／`settle.flush` 改用新的名單上限；App `test/features/courses/course_terms_test.dart`、`course_list_test.dart`、`course_copy_test.dart`、`course_archive_test.dart`、`timetable/timetable_test.dart`。
 
 ### 22.63 檢舉與封鎖（App Store Guideline 1.2；migration 0152）
 
@@ -4816,3 +4887,14 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **App**：討論留言（別人的、非老師）右側選單「檢舉這則留言」「封鎖」；課堂問答別人的提問有檢舉按鈕；個人頁右上選單「檢舉這個人」「封鎖」，封鎖後顯示「你已封鎖這個人」與「解除封鎖」；隱私設定有「已封鎖的人」清單；課程討論分頁（老師與助教）有「檢舉」按鈕，打開時才讀取，不增加分頁本身的請求。
 
 **測試**：`api/test/routes/safety.test.ts`、`api/test/authz/matrix.test.ts`（新路由）、`app/test/features/safety/safety_test.dart`。
+
+### 22.65 SEB 登入碼加固與考試專用 session（migration 0143）
+
+設定檔或 Take a Test 連結裡的一次性登入碼原本是 15 分鐘、換到一般的 14 天 session（略過密碼與第二道驗證），拿到檔案的人等於拿到這個學生的帳號。完整規格見 `docs/05-seb-api.md` §4.1–§4.3、§7。
+
+- **登入碼**：5 分鐘（`POLICY.SEB_LOGIN_TTL`）、只能用一次（單一條件式 UPDATE）；同一學生同一份考試產生新碼時舊的未用碼作廢。不記錄、不比對 IP。
+- **考試專用 session**：refresh 家族記下活動（`refresh_tokens.exam_activity_id`），access token 帶活動、課程與結束時間。只放行考試頁需要的呼叫（`services/seb/examScope.ts` 的清單：`/me`、登出、該課程的標頭與即時頻道、該考試的題目／作答／交卷／監控／SEB 狀態、上傳與該課程檔案的圖片網址、開書考時該課程的公告），其餘 403 `auth.errExamSessionScope`。學生作答時間結束（含延時、補考、教師提早結束）加 2 分鐘時 access token 失效，最長 6 小時（`EXAM_SESSION_GRACE`、`EXAM_SESSION_MAX`）；refresh token 只以 6 小時上限為期，所以老師之後延長考試，學生仍能 refresh；refresh 仍是同一場考試的專用 session，結束後 401 `auth.errExamSessionEnded` 並撤銷家族。
+- **短碼**：`both`／`browser_exam_key` 的設定檔不能帶代碼（BEK 由整份設定算出，每人不同的起始頁會讓教師貼的 BEK 對不上），學校 SSO 又被 SEB 的網址過濾擋住，所以這兩種模式的學生原本在 SEB 裡登不進去。學生在已登入的裝置按「取得考試登入碼」（`POST /activities/{aid}/seb/short-code`，8 碼、5 分鐘、一次），在 SEB 的考試頁輸入（`POST /seb/short-login`），換到同樣的考試專用 session。只存 HMAC（`seb_logins.short_hash`，部分索引只含有短碼的列）；短碼以拒絕取樣產生；每份考試 10 分鐘最多 300 次錯誤（`POLICY.SEB_SHORT_LOGIN_FAIL_LIMIT`）。一次性登入碼的 5 分鐘從 SEB 下載設定檔時起算（`seb_logins.fetched_at`）。
+- **App**：考試專用 session 只顯示 `/exam-session`；結束後顯示「考試已結束，請離開 SEB」；在 SEB／Take a Test 內未登入時顯示短碼輸入畫面。
+- **預設**：`config_key`（BEK 要老師從固定檔案貼上，且隨 SEB 版本與平台不同；BEK 模式的檔案也帶不了登入碼）；`both` 在設定頁標為「高風險考試」選項。
+- **待實機確認**：SEB 的使用者代理是否帶 `SEB/`（Windows、macOS、iOS 各版）、`quitURL` 從頁面導向是否確實關閉 SEB、Take a Test 內的短碼輸入。

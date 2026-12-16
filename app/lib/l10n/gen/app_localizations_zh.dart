@@ -187,6 +187,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errRosterFull => '課程人數已達上限';
 
   @override
+  String get err_courses_errTermCourseLimit => '這學期可建立的課程數已達上限';
+
+  @override
   String get err_export_errExpired => '匯出檔已過期，請重新匯出';
 
   @override
@@ -442,9 +445,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_courses_validation_studentNoRequired => '請輸入學號';
 
   @override
-  String get v_courses_validation_semesterTooLong => '學期最多 20 字';
-
-  @override
   String get v_courses_validation_titleRequired => '請輸入課程名稱';
 
   @override
@@ -460,7 +460,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_folders_validation_nameTooLong => '章節名稱最多 50 字';
 
   @override
+  String get v_courses_validation_semesterInvalid => '學期格式不正確';
+
+  @override
+  String get v_courses_validation_semesterNotSelectable => '只能選這學期或下學期';
+
+  @override
+  String get v_courses_validation_regionInvalid => '學期制不正確';
+
+  @override
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
+
+  @override
+  String get v_hw_validation_tooManyAttachments => '附件數量超過上限';
 
   @override
   String get v_hw_validation_maxScoreRange => '滿分需大於 0、最多 1000，最多兩位小數';
@@ -753,7 +765,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseFieldSemester => '學期';
 
   @override
-  String get courseSemesterHint => '例如 114-1';
+  String courseTermCurrent(String term) {
+    return '$term（本學期）';
+  }
+
+  @override
+  String courseTermNext(String term) {
+    return '$term（下學期）';
+  }
+
+  @override
+  String get courseTermNextHint => '下學期的課程要到該學期開始才會出現在課表上';
+
+  @override
+  String get courseTermNone => '未分學期';
+
+  @override
+  String get courseFieldRegion => '學期制';
+
+  @override
+  String courseRegionOption(String name, String code) {
+    return '$name（$code）';
+  }
+
+  @override
+  String get courseRegionTw => '台灣';
+
+  @override
+  String get courseRegionHk => '香港';
+
+  @override
+  String get courseRegionCn => '中國大陸';
+
+  @override
+  String get courseRegionJp => '日本';
+
+  @override
+  String get courseRegionKr => '韓國';
+
+  @override
+  String get courseRegionUs => '美國';
+
+  @override
+  String get courseRegionAu => '澳洲';
+
+  @override
+  String get courseRegionUk => '英國';
 
   @override
   String get courseFieldDescription => '課程說明';
