@@ -4,11 +4,11 @@
 
 ## 1. 佔位值與資源（A-08）
 
-- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值；有網域時在 `routes` 加 Custom Domain
+- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值
 - [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下一項的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
-- [ ] `api/wrangler.jsonc`：填 `SITE_ORIGIN`（原生 App 呼叫的網址：workers.dev 或 Custom Domain）
-- [ ] `api/wrangler.jsonc`：填 `PRIVACY_URL`、`TERMS_URL`（已發布的隱私權政策與服務條款）與 `ABOUT_BASE`（說明中心 UniCou-About 的網址，不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
-- [ ] `api/wrangler.jsonc`：填 `SUPPORT_EMAIL`（同意條款頁「打不開文件？」會顯示它）
+- [x] `api/wrangler.jsonc`：`routes` 是 Custom Domain `unicou.app`，`SITE_ORIGIN` 是 https://unicou.app（原生 App 呼叫的網址）。說明中心是另一個 Worker，掛在 Workers Route `unicou.app/about*`，同一主機名稱上 Route 先於 Custom Domain 執行；部署後實際打開 https://unicou.app/about/ 與 https://unicou.app/robots.txt 確認各自由正確的 Worker 回應
+- [x] `api/wrangler.jsonc`：`PRIVACY_URL`、`TERMS_URL` 是 https://unicou.app/about/privacy 與 /terms，`ABOUT_BASE` 是 https://unicou.app/about（不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
+- [ ] `api/wrangler.jsonc`：`SUPPORT_EMAIL` 已填 support@unicou.app（同意條款頁「打不開文件？」會顯示它），上線前確認這個信箱收得到信
 - [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
