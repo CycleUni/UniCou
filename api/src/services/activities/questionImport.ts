@@ -1,40 +1,59 @@
 /**
  * Question import (T-QST-14, SDD §22.27): a csv (UTF-8, BOM optional) or xlsx file → one `question` per row.
+ * A QTI package (SDD §22.56.1, qti/read.ts) goes through the same preview and commit, one `question` per item;
+ * unlike a sheet, its items that cannot be imported may be skipped (`skip_invalid`).
  * Parsed here, not in the app, so the preview and the commit run the very same checks (the commit re-reads
  * the file and refuses it whole if any row is invalid). Stateless: nothing is stored between the two calls,
  * except the optional Idempotency-Key of a committed import (question_import_keys, kept IDEMPOTENCY_TTL).
  */
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, folders, itemOptions, questionImportKeys } from '../../db';
+import { activities, activityItems, createDb, files, folders, itemOptions, questionImportKeys } from '../../db';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { parseCsv, toCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
+import { inList, jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { XlsxWriter } from '../../lib/xlsx';
 import { XlsxReadError, isZip, readXlsxRows } from '../../lib/xlsxRead';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
+import { bankMatches, checkImport, type ImportCheck } from './importChecks';
+import { readQti, type ImportNote, type QtiImage, type QtiQuestion } from './qti/read';
+
+export type ImportFormat = 'sheet' | 'qti';
 
 export type ImportType = 'single' | 'multi' | 'text';
+
+const EDITOR_ONLY = new Set([
+  ...['hotspot', '熱點', '熱點題', '圖片熱點', '圖片熱點題'],
+  ...['numeric', '數值', '數值題', '參數題'],
+  ...['ordering', '排序', '排序題', '步驟排序'],
+]);
 
 export interface ImportedQuestion {
   /** Row number in the file (1 = the first line / spreadsheet row 1). */
   row: number;
   type: ImportType | null;
   prompt: string;
-  options: { label: string; is_correct: boolean }[];
+  options: { label: string; is_correct: boolean; misconception: string | null; has_image?: boolean }[];
   allow_other: boolean;
   folder: string | null;
   tags: string[];
   /** Field → i18n validation key; empty when the row is valid. */
-  errors: { field: string; message: string }[];
+  errors: { field: string; message: string; detail?: string }[];
+  /** Preview only (SDD §22.56.3): what the teacher should look at before importing. */
+  checks?: ImportCheck[];
+  /** QTI only: the item's file in the package, whether the question has a picture, and what is left behind. */
+  source?: string;
+  has_image?: boolean;
+  warnings?: ImportNote[];
 }
 
 export interface ImportPreview {
+  format: ImportFormat;
   total: number;
   valid_count: number;
   error_count: number;
@@ -62,6 +81,9 @@ const optionNo = (m: RegExpExecArray): number | null => {
   return /^\d+$/.test(v) ? Number(v) : v.charCodeAt(0) - 96;
 };
 const norm = (s: string) => s.replace(/[\s_]+/g, '').toLowerCase();
+/** SDD §22.41.1: 迷思1… / misconception1… / 選項A迷思 / option1 misconception — the number names the option column. */
+const MISCONCEPTION_HEADER =
+  /^(?:(?:迷思概念|迷思|misconception)(\d{1,2}|[a-t])|(?:選項|option)(\d{1,2}|[a-t])(?:迷思概念|迷思|misconception))$/;
 
 /** The file's rows (index = row number − 1, blank rows []). xlsx is recognised by its zip signature. */
 export function readRows(bytes: Uint8Array): string[][] {
@@ -136,9 +158,16 @@ export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<st
   const header = rows[headerIdx] ?? [];
   const col: Partial<Record<Column, number>> = {};
   const optionCols: { n: number; at: number }[] = [];
+  const noteCols = new Map<number, number>();
   header.forEach((h, at) => {
     const k = norm(h);
     if (k === '') return;
+    const note = MISCONCEPTION_HEADER.exec(k);
+    const noteNo = note === null ? null : optionNo(note);
+    if (noteNo !== null) {
+      if (!noteCols.has(noteNo)) noteCols.set(noteNo, at);
+      return;
+    }
     const opt = OPTION_HEADER.exec(k);
     const n = opt === null ? null : optionNo(opt);
     if (n !== null) {
@@ -156,17 +185,25 @@ export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<st
   if (data.length > POLICY.QUESTION_IMPORT_MAX_ROWS)
     throw new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
 
-  const out = data.map(({ row, cells }) => parseRow(row, cells, col, optionCols));
+  const out = data.map(({ row, cells }) => parseRow(row, cells, col, optionCols, noteCols));
   const newFolders = [...new Set(out.flatMap((q) => (q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : [])))];
   const errorCount = out.filter((q) => q.errors.length > 0).length;
-  return { total: out.length, valid_count: out.length - errorCount, error_count: errorCount, new_folders: newFolders, rows: out };
+  return {
+    format: 'sheet',
+    total: out.length,
+    valid_count: out.length - errorCount,
+    error_count: errorCount,
+    new_folders: newFolders,
+    rows: out,
+  };
 }
 
 function parseRow(
   row: number,
   cells: readonly string[],
   col: Partial<Record<Column, number>>,
-  optionCols: readonly { at: number }[],
+  optionCols: readonly { n: number; at: number }[],
+  noteCols: ReadonlyMap<number, number>,
 ): ImportedQuestion {
   const cell = (c: Column) => (col[c] === undefined ? '' : (cells[col[c]] ?? '').trim());
   const errors: { field: string; message: string }[] = [];
@@ -176,13 +213,21 @@ function parseRow(
 
   const rawType = norm(cell('type'));
   const type = TYPES[rawType] ?? null;
-  if (type === null) err('type', 'qimport.validation.typeInvalid');
+  // A newer type needs the editor (an image, regions, a formula): say so rather than "unknown type".
+  if (type === null) err('type', EDITOR_ONLY.has(rawType) ? 'qimport.validation.typeNeedsEditor' : 'qimport.validation.typeInvalid');
 
   const prompt = cell('prompt');
   if (prompt === '') err('prompt', 'qimport.validation.promptRequired');
   else if (prompt.length > POLICY.PROMPT_MAX_CHARS) err('prompt', 'qimport.validation.promptTooLong');
 
-  const labels = optionCols.map((o) => (cells[o.at] ?? '').trim()).filter((l) => l !== '');
+  const text = (at: number | undefined) => (at === undefined ? '' : (cells[at] ?? '').trim());
+  // Pair each option with its tag by option number *before* blank option cells are dropped.
+  const filled = optionCols.map((o) => ({ label: text(o.at), note: text(noteCols.get(o.n)) })).filter((o) => o.label !== '');
+  const labels = filled.map((o) => o.label);
+  const orphan = [...noteCols].some(([n, at]) => text(at) !== '' && !optionCols.some((o) => o.n === n && text(o.at) !== ''));
+  if (orphan) err('misconception', 'qimport.validation.misconceptionNoOption');
+  if (filled.some((o) => o.note.length > POLICY.MISCONCEPTION_MAX_CHARS)) err('misconception', 'qimport.validation.misconceptionTooLong');
+  else if (filled.some((o) => /\p{Cc}/u.test(o.note))) err('misconception', 'qimport.validation.misconceptionInvalid');
   if (labels.some((l) => l.length > 500)) err('options', 'qimport.validation.optionTooLong');
   const choice = type === 'single' || type === 'multi';
   if (type === 'text' && labels.length > 0) err('options', 'qimport.validation.textHasOptions');
@@ -228,7 +273,7 @@ function parseRow(
     row,
     type,
     prompt,
-    options: type === 'text' ? [] : labels.map((label, i) => ({ label, is_correct: key.has(i) })),
+    options: type === 'text' ? [] : filled.map(({ label, note }, i) => ({ label, is_correct: key.has(i), misconception: note || null })),
     allow_other: allowOther && type === 'single',
     folder: folder === '' ? null : folder,
     tags,
@@ -247,9 +292,93 @@ async function courseFolders(env: Env, courseId: string): Promise<Map<string, st
   return byName;
 }
 
-export async function previewQuestionImport(env: Env, courseId: string, bytes: Uint8Array): Promise<ImportPreview> {
-  const rows = readRows(bytes);
-  return parseQuestions(rows, new Set((await courseFolders(env, courseId)).keys()));
+/** Where each row's pictures are in the package; sheets have none. */
+interface Parsed {
+  preview: ImportPreview;
+  media: Map<number, Pick<QtiQuestion, 'image' | 'options'>>;
+  images: Map<string, QtiImage>;
+}
+
+function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFolders: ReadonlySet<string>): Parsed {
+  if (format === 'sheet') return { preview: parseQuestions(readRows(bytes), existingFolders), media: new Map(), images: new Map() };
+  const pkg = readQti(bytes);
+  const rows: ImportedQuestion[] = pkg.questions.map((q) => ({
+    row: q.row,
+    type: q.type,
+    prompt: q.prompt,
+    options: q.options.map((o) => ({ label: o.label, is_correct: o.is_correct, misconception: null, has_image: o.image !== null })),
+    allow_other: false,
+    folder: null,
+    tags: [],
+    errors: q.errors,
+    source: q.source,
+    has_image: q.image !== null,
+    warnings: q.warnings,
+  }));
+  const errorCount = rows.filter((r) => r.errors.length > 0).length;
+  return {
+    preview: { format, total: rows.length, valid_count: rows.length - errorCount, error_count: errorCount, new_folders: [], rows },
+    media: new Map(pkg.questions.map((q) => [q.row, q])),
+    images: pkg.images,
+  };
+}
+
+export async function previewQuestionImport(
+  env: Env,
+  courseId: string,
+  bytes: Uint8Array,
+  format: ImportFormat = 'sheet',
+): Promise<ImportPreview> {
+  const { preview } = parseUpload(bytes, format, new Set((await courseFolders(env, courseId)).keys()));
+  const checks = checkImport(preview.rows, await bankMatches(env, courseId, preview.rows));
+  return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
+}
+
+type Purpose = 'item_media' | 'option_media';
+const mediaKey = (purpose: Purpose, path: string) => `${purpose}:${path}`;
+
+/**
+ * Stores the pictures of the rows being imported as `pending` uploads of the course (as in mediaCopy.ts): the
+ * import's batch commits them with the questions, so a failure anywhere leaves only pending rows that the hourly
+ * upload cleanup deletes with their objects.
+ */
+async function storeImages(
+  env: Env,
+  courseId: string,
+  actorId: string,
+  rows: readonly ImportedQuestion[],
+  parsed: Parsed,
+  t: number,
+): Promise<Map<string, string>> {
+  const planned = new Map<string, { id: string; p: Purpose; key: string; image: QtiImage; name: string }>();
+  const plan = (purpose: Purpose, path: string | null) => {
+    const image = path === null ? undefined : parsed.images.get(path);
+    if (path === null || image === undefined || planned.has(mediaKey(purpose, path))) return;
+    const id = uuidv7();
+    const name = path.slice(path.lastIndexOf('/') + 1).slice(0, 200);
+    planned.set(mediaKey(purpose, path), { id, p: purpose, key: `c/${courseId}/${purpose}/${id}`, image, name });
+  };
+  for (const r of rows) {
+    const m = parsed.media.get(r.row);
+    if (m === undefined) continue;
+    plan('item_media', m.image);
+    for (const o of m.options) plan('option_media', o.image);
+  }
+  const all = [...planned.values()];
+  if (all.length === 0) return new Map();
+  const json = JSON.stringify(
+    all.map((f) => ({ id: f.id, p: f.p, key: f.key, ct: f.image.type, size: f.image.bytes.byteLength, name: f.name })),
+  );
+  // files: id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, original_name, status, created_at, committed_at.
+  const j = (p: string) => jsonCol('j', p);
+  await createDb(env.UNICOU_DB)
+    .insert(files)
+    .select(
+      sql`SELECT ${j('id')}, ${actorId}, ${courseId}, ${j('p')}, ${j('key')}, ${j('ct')}, ${j('size')}, ${j('name')}, 'pending', ${t}, NULL
+            FROM ${jsonRows(json)}`,
+    );
+  for (const f of all) await env.UNICOU_R2_FILES.put(f.key, f.image.bytes, { httpMetadata: { contentType: f.image.type } });
+  return new Map([...planned].map(([k, f]) => [k, f.id]));
 }
 
 /** Rows per INSERT … SELECT FROM json_each (keeps each bound JSON well under D1's value size). */
@@ -264,13 +393,15 @@ export interface ImportResult {
   created: number;
   folders_created: number;
   status: 'draft' | 'ready';
+  /** QTI with `skip_invalid`: items of the package that were not imported. */
+  skipped?: number;
 }
 
-/** Hash of what the import writes: the course, the status and the file bytes. */
-async function importHash(courseId: string, status: string, bytes: Uint8Array): Promise<string> {
+/** Hash of what the import writes: the course, the status, the file bytes and, for QTI, whether bad items are skipped. */
+async function importHash(courseId: string, status: string, bytes: Uint8Array, skipInvalid?: boolean): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const file = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return sha256Hex(JSON.stringify({ courseId, status, file }));
+  return sha256Hex(JSON.stringify({ courseId, status, file, ...(skipInvalid === undefined ? {} : { skipInvalid }) }));
 }
 
 /** A live (within IDEMPOTENCY_TTL) key of this actor: the stored result, or 422 when it was used for another import. */
@@ -298,27 +429,38 @@ export async function commitQuestionImport(
   status: 'draft' | 'ready',
   meta: RequestMeta,
   idemKey?: string,
+  opts: { format?: ImportFormat; skipInvalid?: boolean } = {},
 ): Promise<{ result: ImportResult; replayed: boolean }> {
   const t = now();
-  const hash = idemKey === undefined ? null : await importHash(courseId, status, bytes);
+  const format = opts.format ?? 'sheet';
+  const hash =
+    idemKey === undefined ? null : await importHash(courseId, status, bytes, format === 'qti' ? opts.skipInvalid === true : undefined);
   if (idemKey !== undefined && hash !== null) {
     const hit = await replayOf(env, actorId, idemKey, courseId, hash, t);
     if (hit !== null) return { result: hit, replayed: true };
   }
   const existing = await courseFolders(env, courseId);
-  const preview = parseQuestions(readRows(bytes), new Set(existing.keys()));
-  if (preview.error_count > 0)
+  const parsed = parseUpload(bytes, format, new Set(existing.keys()));
+  const { preview } = parsed;
+  // A sheet can be fixed and sent again; a package from another system usually cannot, so its bad items may be left out.
+  const skip = format === 'qti' && opts.skipInvalid === true && preview.valid_count > 0;
+  if (preview.error_count > 0 && !skip)
     throw new AppError('qimport.errInvalidRows', {
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
     });
+  const rows = preview.rows.filter((q) => q.errors.length === 0);
+  const fileIds = await storeImages(env, courseId, actorId, rows, parsed, t);
+  const fileOf = (purpose: Purpose, path: string | null | undefined) =>
+    path === null || path === undefined ? null : (fileIds.get(mediaKey(purpose, path)) ?? null);
   const folderIds = new Map(existing);
   const newFolders = preview.new_folders.map((name) => ({ id: uuidv7(), name }));
   for (const f of newFolders) folderIds.set(f.name, f.id);
 
   const acts: { id: string; f: string | null; title: string; tags: string | null }[] = [];
-  const items: { id: string; a: string; type: string; prompt: string; other: number }[] = [];
-  const opts: { id: string; i: string; s: number; label: string; ok: number }[] = [];
-  for (const q of preview.rows) {
+  const items: { id: string; a: string; type: string; prompt: string; other: number; m: string | null }[] = [];
+  const options: { id: string; i: string; s: number; label: string; m: string | null; ok: number; c: string | null }[] = [];
+  for (const q of rows) {
+    const media = parsed.media.get(q.row);
     const aid = uuidv7();
     const iid = uuidv7();
     acts.push({
@@ -327,8 +469,25 @@ export async function commitQuestionImport(
       title: Array.from(q.prompt).slice(0, 50).join(''),
       tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
     });
-    items.push({ id: iid, a: aid, type: q.type ?? 'text', prompt: q.prompt, other: q.allow_other ? 1 : 0 });
-    q.options.forEach((o, s) => opts.push({ id: uuidv7(), i: iid, s, label: o.label, ok: o.is_correct ? 1 : 0 }));
+    items.push({
+      id: iid,
+      a: aid,
+      type: q.type ?? 'text',
+      prompt: q.prompt,
+      other: q.allow_other ? 1 : 0,
+      m: fileOf('item_media', media?.image),
+    });
+    q.options.forEach((o, s) =>
+      options.push({
+        id: uuidv7(),
+        i: iid,
+        s,
+        label: o.label,
+        m: fileOf('option_media', media?.options[s]?.image),
+        ok: o.is_correct ? 1 : 0,
+        c: o.misconception,
+      }),
+    );
   }
 
   const db = createDb(env.UNICOU_DB);
@@ -354,30 +513,50 @@ export async function commitQuestionImport(
                 FROM ${jsonRows(JSON.stringify(part))}`,
       ),
     ),
-    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group
+    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind
     ...chunks(items, CHUNK).map((part) =>
       db.insert(activityItems).select(
-        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, NULL, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL
+        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL
                 FROM ${jsonRows(JSON.stringify(part))}`,
       ),
     ),
-    // item_options: id, item_id, sort, label, media_file_id, is_correct
-    ...chunks(opts, CHUNK * 4).map((part) =>
+    // item_options: id, item_id, sort, label, media_file_id, is_correct, misconception
+    ...chunks(options, CHUNK * 4).map((part) =>
       db
         .insert(itemOptions)
-        .select(sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, NULL, ${j('ok')} FROM ${jsonRows(JSON.stringify(part))}`),
+        .select(
+          sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, ${j('m')}, ${j('ok')}, ${j('c')} FROM ${jsonRows(JSON.stringify(part))}`,
+        ),
     ),
+    ...(fileIds.size > 0
+      ? [
+          db
+            .update(files)
+            .set({ status: 'committed', committedAt: t })
+            .where(and(inList(files.id, [...fileIds.values()]), eq(files.status, 'pending'))),
+        ]
+      : []),
     auditInsert(db, {
       actorId,
       courseId,
       action: 'activity.import',
       targetType: 'course',
       targetId: courseId,
-      details: { count: acts.length, status, folders_created: newFolders.length },
+      details: {
+        count: acts.length,
+        status,
+        folders_created: newFolders.length,
+        ...(format === 'qti' ? { format, skipped: preview.error_count, files: fileIds.size } : {}),
+      },
       ...meta,
     }),
   ];
-  const result: ImportResult = { created: acts.length, folders_created: newFolders.length, status };
+  const result: ImportResult = {
+    created: acts.length,
+    folders_created: newFolders.length,
+    status,
+    ...(format === 'qti' ? { skipped: preview.error_count } : {}),
+  };
   const k = questionImportKeys;
   const keyStmts =
     idemKey === undefined || hash === null
@@ -408,33 +587,22 @@ export async function commitQuestionImport(
 }
 
 // ── template ────────────────────────────────────────────
+// The misconception columns come after the older ones, whose positions therefore stay the same.
+// prettier-ignore
 const TEMPLATE = {
   zh: [
-    ['題型', '題目', '選項1', '選項2', '選項3', '選項4', '選項5', '選項6', '正解', '開放其他', '章節', '標籤'],
-    ['single', '台灣最高的山是哪一座？', '玉山', '雪山', '合歡山', '', '', '', '1', '否', '第一章', '地理、基礎'],
-    ['multi', '下列哪些是質數？', '2', '3', '4', '9', '', '', 'A,B', '', '第一章', '數學'],
-    ['single', '你最常用的通勤方式是？', '公車', '捷運', '機車', '', '', '', '', '是', '課堂調查', ''],
-    ['text', '請用一句話說明本週學到的重點。', '', '', '', '', '', '', '', '', '第二章', '心得'],
+    ['題型', '題目', '選項1', '選項2', '選項3', '選項4', '選項5', '選項6', '正解', '開放其他', '章節', '標籤', '迷思1', '迷思2', '迷思3', '迷思4', '迷思5', '迷思6'],
+    ['single', '台灣最高的山是哪一座？', '玉山', '雪山', '合歡山', '', '', '', '1', '否', '第一章', '地理、基礎', '', '以為雪山比玉山高', '把熱門景點當成最高峰', '', '', ''],
+    ['multi', '下列哪些是質數？', '2', '3', '4', '9', '', '', 'A,B', '', '第一章', '數學', '', '', '忘了 4 能被 2 整除', '以為奇數都是質數', '', ''],
+    ['single', '你最常用的通勤方式是？', '公車', '捷運', '機車', '', '', '', '', '是', '課堂調查', '', '', '', '', '', '', ''],
+    ['text', '請用一句話說明本週學到的重點。', '', '', '', '', '', '', '', '', '第二章', '心得', '', '', '', '', '', ''],
   ],
   en: [
-    ['type', 'prompt', 'option1', 'option2', 'option3', 'option4', 'option5', 'option6', 'correct', 'allow_other', 'chapter', 'tags'],
-    [
-      'single',
-      'What is the tallest mountain in Taiwan?',
-      'Yushan',
-      'Xueshan',
-      'Hehuanshan',
-      '',
-      '',
-      '',
-      '1',
-      'no',
-      'Chapter 1',
-      'geography, basics',
-    ],
-    ['multi', 'Which of these are prime numbers?', '2', '3', '4', '9', '', '', 'A,B', '', 'Chapter 1', 'math'],
-    ['single', 'How do you usually get to class?', 'Bus', 'Metro', 'Scooter', '', '', '', '', 'yes', 'Class survey', ''],
-    ['text', "Sum up this week's key idea in one sentence.", '', '', '', '', '', '', '', '', 'Chapter 2', 'reflection'],
+    ['type', 'prompt', 'option1', 'option2', 'option3', 'option4', 'option5', 'option6', 'correct', 'allow_other', 'chapter', 'tags', 'misconception1', 'misconception2', 'misconception3', 'misconception4', 'misconception5', 'misconception6'],
+    ['single', 'What is the tallest mountain in Taiwan?', 'Yushan', 'Xueshan', 'Hehuanshan', '', '', '', '1', 'no', 'Chapter 1', 'geography, basics', '', 'Thinks Xueshan is higher than Yushan', 'Takes the best-known spot for the highest', '', '', ''],
+    ['multi', 'Which of these are prime numbers?', '2', '3', '4', '9', '', '', 'A,B', '', 'Chapter 1', 'math', '', '', 'Forgets that 4 divides by 2', 'Thinks every odd number is prime', '', ''],
+    ['single', 'How do you usually get to class?', 'Bus', 'Metro', 'Scooter', '', '', '', '', 'yes', 'Class survey', '', '', '', '', '', '', ''],
+    ['text', "Sum up this week's key idea in one sentence.", '', '', '', '', '', '', '', '', 'Chapter 2', 'reflection', '', '', '', '', '', ''],
   ],
 } as const;
 

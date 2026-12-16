@@ -114,6 +114,12 @@ class LiveActivity {
     this.myWindowState,
     this.myEndsAt,
     this.endedReason,
+    this.sebLocked = false,
+    this.confidence = false,
+    this.reason = false,
+    this.discussionEndsAt,
+    this.revoted = false,
+    this.held = false,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -141,7 +147,16 @@ class LiveActivity {
     myWindowState: j['my_window'] is Map ? (j['my_window'] as Map)['state'] as String? : null,
     myEndsAt: _intOrNull(j['my_ends_at']),
     endedReason: j['ended_reason'] as String?,
+    sebLocked: j['seb_locked'] == true,
+    confidence: j['confidence'] == true,
+    reason: j['reason'] == true,
+    discussionEndsAt: _discussionEnd(j),
+    held: j['held'] == true,
+    revoted: (j['mine'] as List<dynamic>? ?? const []).any((m) => m is Map && m['revoted'] == true),
   );
+
+  static int? _discussionEnd(Map<String, dynamic> j) =>
+      j['two_round'] is Map ? _intOrNull((j['two_round'] as Map)['discussion_ends_at']) : null;
 
   final String id;
   final int runNo;
@@ -190,6 +205,28 @@ class LiveActivity {
   /// Exam (student copy): `time_up` when my time is over while others may still write.
   final String? endedReason;
 
+  /// Student copy of an activity that requires Safe Exam Browser: the live channel carries no [items]; they are read
+  /// over REST, which checks SEB (docs/05-seb-api.md §3).
+  final bool sebLocked;
+
+  /// The push does not carry my questions: SEB keeps them back, or a numeric item's values are mine alone (P1-6).
+  bool get needsRest => sebLocked || items.any((i) => i['pending_values'] == true);
+
+  /// SDD §22.49: answers carry a confidence level.
+  final bool confidence;
+
+  /// SDD §22.54.3: answers may carry a one-line reason.
+  final bool reason;
+
+  /// Peer instruction: set once the discussion started; the second vote opens at this server time.
+  final int? discussionEndsAt;
+
+  /// Student: I already voted in the second round.
+  final bool revoted;
+
+  /// SDD §22.57.2: the teacher stopped taking answers to decide what to do next; the question is still up.
+  final bool held;
+
   /// My deadline: `my_ends_at` once the server sent my window, else the class's.
   int? get studentEndsAt => myWindowState != null ? myEndsAt : endsAt;
 
@@ -218,6 +255,13 @@ class LiveActivity {
     bool clearMyEndsAt = false,
     String? endedReason,
     bool clearEndedReason = false,
+    bool? sebLocked,
+    bool? confidence,
+    bool? reason,
+    int? discussionEndsAt,
+    bool? revoted,
+    bool? held,
+    bool clearEndsAt = false,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -228,7 +272,7 @@ class LiveActivity {
     revealed: revealed ?? this.revealed,
     showNames: showNames ?? this.showNames,
     openedAt: openedAt,
-    endsAt: endsAt ?? this.endsAt,
+    endsAt: clearEndsAt ? null : endsAt ?? this.endsAt,
     items: items ?? this.items,
     mine: mine ?? this.mine,
     answeredCount: answeredCount ?? this.answeredCount,
@@ -242,6 +286,12 @@ class LiveActivity {
     myWindowState: myWindowState ?? this.myWindowState,
     myEndsAt: clearMyEndsAt ? null : (myEndsAt ?? this.myEndsAt),
     endedReason: clearEndedReason ? null : (endedReason ?? this.endedReason),
+    sebLocked: sebLocked ?? this.sebLocked,
+    confidence: confidence ?? this.confidence,
+    reason: reason ?? this.reason,
+    discussionEndsAt: discussionEndsAt ?? this.discussionEndsAt,
+    held: held ?? this.held,
+    revoted: revoted ?? this.revoted,
   );
 }
 
@@ -355,6 +405,77 @@ class LiveFeedback {
     trend: trend,
     mine: choice,
     mineExpiresAt: choice == null ? null : expiresAt,
+  );
+}
+
+/// The three axes of the 30-second pulse (SDD §22.57) and their choices, in display order.
+const pulseAxes = {
+  'understanding': ['clear', 'partly', 'lost'],
+  'pace': ['slow', 'ok', 'fast'],
+  'volume': ['quiet', 'ok', 'loud'],
+};
+
+/// One ended pulse: class totals only.
+class PulseResult {
+  const PulseResult({required this.round, required this.responders, this.counts, this.alerts = const []});
+
+  factory PulseResult.fromJson(Map<String, dynamic> j) => PulseResult(
+    round: _int(j['round']),
+    responders: _int(j['responders']),
+    counts: j['counts'] is Map ? {for (final e in _map(j['counts']).entries) e.key: _counts(e.value)} : null,
+    alerts: [for (final a in (j['alerts'] as List<dynamic>? ?? const [])) '$a'],
+  );
+
+  final int round;
+  final int responders;
+
+  /// Null: too few answered for a breakdown.
+  final Map<String, Map<String, int>>? counts;
+
+  /// `reteach`, `slow_down`, `speed_up`, `louder`, `quieter`.
+  final List<String> alerts;
+
+  /// Whole-percent share of [choice] on [axis]; null without a breakdown.
+  int? share(String axis, String choice) =>
+      counts == null || responders == 0 ? null : ((counts![axis]?[choice] ?? 0) * 100 / responders).round();
+}
+
+/// The 30-second pulse (SDD §22.57). Staff get [responders] and [results]; a student gets [answered].
+class LivePulse {
+  const LivePulse({this.round = 0, this.endsAt, this.responders = 0, this.answered = false, this.results = const []});
+
+  factory LivePulse.fromJson(Map<String, dynamic> j) {
+    final running = _map(j['running']);
+    return LivePulse(
+      round: _int(j['round']),
+      endsAt: _intOrNull(running['ends_at']),
+      responders: _int(running['responders']),
+      answered: running['answered'] == true,
+      results: [
+        for (final r in (j['results'] as List<dynamic>? ?? const []))
+          if (r is Map) PulseResult.fromJson(_map(r)),
+      ],
+    );
+  }
+
+  final int round;
+
+  /// Null: none is running.
+  final int? endsAt;
+  final int responders;
+  final bool answered;
+
+  /// Ended pulses of this class, oldest first.
+  final List<PulseResult> results;
+
+  bool runningAt(int serverNow) => endsAt != null && endsAt! > serverNow;
+
+  LivePulse copyWith({int? responders, bool? answered}) => LivePulse(
+    round: round,
+    endsAt: endsAt,
+    responders: responders ?? this.responders,
+    answered: answered ?? this.answered,
+    results: results,
   );
 }
 
@@ -534,6 +655,7 @@ class LiveState {
     this.rosterRevision = 0,
     this.lastDraw,
     this.feedback = const LiveFeedback(),
+    this.pulse = const LivePulse(),
     this.qa = const LiveQa(),
     this.monitor = const {},
     this.examWindows = const {},
@@ -565,6 +687,7 @@ class LiveState {
   final LiveDraw? lastDraw;
 
   final LiveFeedback feedback;
+  final LivePulse pulse;
   final LiveQa qa;
 
   /// Exam proctoring by activity id (staff only; SDD §22.28).
@@ -604,6 +727,7 @@ class LiveState {
     int? rosterRevision,
     LiveDraw? lastDraw,
     LiveFeedback? feedback,
+    LivePulse? pulse,
     LiveQa? qa,
     Map<String, LiveMonitor>? monitor,
     Map<String, ExamWindowSignal>? examWindows,
@@ -621,6 +745,7 @@ class LiveState {
     rosterRevision: rosterRevision ?? this.rosterRevision,
     lastDraw: lastDraw ?? this.lastDraw,
     feedback: feedback ?? this.feedback,
+    pulse: pulse ?? this.pulse,
     qa: qa ?? this.qa,
     monitor: monitor ?? this.monitor,
     examWindows: examWindows ?? this.examWindows,
@@ -657,6 +782,7 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             if (a is Map) (a['activity_id'] as String): LiveActivity.fromJson(_map(a)),
         },
         feedback: d['feedback'] is Map ? LiveFeedback.fromJson(_map(d['feedback'])) : const LiveFeedback(),
+        pulse: d['pulse'] is Map ? LivePulse.fromJson(_map(d['pulse'])) : const LivePulse(),
         qa: d['qa'] is Map ? LiveQa.fromJson(_map(d['qa'])) : const LiveQa(),
       );
     case 'attendance.opened' when attId != null:
@@ -713,9 +839,17 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             revealed: d['revealed'] as bool?,
             showNames: d['show_names'] as bool?,
             items: d['items'] is List ? [for (final i in d['items'] as List<dynamic>) _map(i)] : null,
+            sebLocked: d['items'] is List ? d['seb_locked'] == true : null,
             myWindowState: mine?['state'] as String?,
             myEndsAt: _intOrNull(d['my_ends_at']),
             clearMyEndsAt: mine != null && d['my_ends_at'] == null,
+            // SDD §22.49: a full state (it has `allow_revise`) says whether confidence is on; starting the discussion
+            // drops the question's countdown.
+            confidence: d.containsKey('allow_revise') ? d['confidence'] == true : null,
+            reason: d.containsKey('allow_revise') ? d['reason'] == true : null,
+            discussionEndsAt: LiveActivity._discussionEnd(d),
+            held: d.containsKey('allow_revise') ? d['held'] == true : null,
+            clearEndsAt: (d['two_round'] is Map || d['held'] == true) && d['ends_at'] == null,
           ),
         ),
       );
@@ -746,7 +880,15 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       final cur = s.activities[actId];
       return cur == null
           ? s
-          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(mine: {...cur.mine, '${d['item_id']}': _int(d['rev'])})));
+          : s.copyWith(
+              activities: act(
+                (m) => m[actId] = cur.copyWith(
+                  mine: {...cur.mine, '${d['item_id']}': _int(d['rev'])},
+                  // Nobody answers during the discussion, so an answer after it is the second vote.
+                  revoted: cur.discussionEndsAt != null ? true : null,
+                ),
+              ),
+            );
     case 'submission.accepted' when actId != null:
       final cur = s.activities[actId];
       return cur == null
@@ -856,6 +998,24 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       if (_int(d['round'], -1) != f.round) return s;
       final mine = _map(d['mine']);
       return s.copyWith(feedback: f.withMine(mine['choice'] as String?, _intOrNull(mine['expires_at'])));
+    // The 30-second pulse (SDD §22.57): started (with its end) or over.
+    case 'pulse.state':
+      final p = s.pulse;
+      final round = _int(d['round'], p.round);
+      final same = round == p.round;
+      return s.copyWith(
+        pulse: LivePulse(
+          round: round,
+          endsAt: _intOrNull(d['ends_at']),
+          responders: same ? p.responders : 0,
+          answered: same && p.answered,
+          results: p.results,
+        ),
+      );
+    case 'pulse.update':
+      return _int(d['round'], -1) == s.pulse.round ? s.copyWith(pulse: s.pulse.copyWith(responders: _int(d['responders']))) : s;
+    case 'pulse.result':
+      return s.copyWith(pulse: LivePulse.fromJson(d));
     // Q&A wall (SDD §22.21). `cleared`: the list went with it.
     case 'qa.state':
       final open = d['open'] == true;

@@ -18,7 +18,7 @@ abstract class Analytics {
   /// Coarse tags only: no user id is sent to any analytics service.
   void setUser({required bool signedIn, String? role});
 
-  /// The current page shows exams, answers, attendance, rosters, grades or account data ([isSensitivePath]):
+  /// The current page may show personal or course data ([isSensitivePath]):
   /// session recording stays paused (and the page masked) until this is called with false.
   void setSensitive({required bool sensitive});
 }
@@ -42,13 +42,16 @@ final analyticsProvider = Provider<Analytics>(
 final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 final _code = RegExp(r'^[A-Za-z0-9]{6}$');
 
-/// `/courses/0190…/live?x=1#token=abc` → `/courses/:id/live`. Join and public-play codes become `:code`.
+/// `/courses/0190…/live?x=1#token=abc` → `/courses/:id/live`. Join and public-play codes become `:code`,
+/// and a public profile (`/@name`) becomes `/@:username`.
 String redactPath(String location) {
   final path = Uri.tryParse(location)?.path ?? location.split(RegExp('[?#]')).first;
   final segments = path.split('/');
   for (var i = 0; i < segments.length; i++) {
     final s = segments[i];
-    if (_uuid.hasMatch(s)) {
+    if (s.startsWith('@') || s.startsWith('%40')) {
+      segments[i] = '@:username';
+    } else if (_uuid.hasMatch(s)) {
       segments[i] = ':id';
     } else if (i > 0 && (segments[i - 1] == 'join' || segments[i - 1] == 'play') && _code.hasMatch(s)) {
       segments[i] = ':code';
@@ -58,15 +61,12 @@ String redactPath(String location) {
   return out.isEmpty ? '/' : out;
 }
 
-/// Pages where session recording is allowed: the signed-in landing pages and the course lists, which show nothing
-/// beyond what the user already chose to share. Everything else (login and account, every page inside a course:
-/// exams, answers, attendance, rosters, grades, messages, projectors; public profiles) counts as sensitive. An
-/// allow-list, so a route added later is protected by default. [path] is already redacted by [redactPath].
-bool isSensitivePath(String path) {
-  const open = {'/', '/home', '/timetable', '/courses', '/courses/join', '/courses/archived'};
-  final p = path.length > 1 && path.endsWith('/') ? path.substring(0, path.length - 1) : path;
-  return !open.contains(p);
-}
+/// Pages where session recording is allowed: only the splash screen, which shows nothing. The landing page,
+/// timetable and course lists show course names, teachers and to-do titles, and joining a course shows a student
+/// number; the app draws on a canvas, where Clarity's text masking cannot be relied on, so those are not recorded
+/// either (SDD §22.46). An allow-list, so a route added later is protected by default. [path] is already redacted
+/// by [redactPath].
+bool isSensitivePath(String path) => path != '/';
 
 typedef AnalyticsEvent = ({String name, Map<String, Object?> params});
 

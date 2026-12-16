@@ -12,6 +12,9 @@ void main() {
   "vars": {
     "SITE_ORIGIN": "https://unicou.example.workers.dev/",
     "TURNSTILE_SITE_KEY": "prod-key",
+    "ABOUT_BASE": "https://help.example/about/",
+    "PRIVACY_URL": "https://help.example/about/privacy",
+    "TERMS_URL": "https://help.example/about/terms",
     "NOTE": "keeps // inside strings",
   },
 }
@@ -33,6 +36,7 @@ void main() {
   test('native production build calls SITE_ORIGIN (no trailing slash)', () {
     expect(defines(wranglerVars: wranglerVars, devVars: devVars, production: true, web: false), {
       'ENV': 'production',
+      'ABOUT_BASE': 'https://help.example/about',
       'API_BASE': 'https://unicou.example.workers.dev',
       'TURNSTILE_SITE_KEY': 'prod-key',
       'GOOGLE_CLIENT_ID': '',
@@ -67,6 +71,20 @@ void main() {
 
   test('Web builds are always same origin', () {
     expect(defines(wranglerVars: wranglerVars, devVars: devVars, production: true, web: true)['API_BASE'], '');
+  });
+
+  test('a native release build without the help centre or legal URLs fails and names them', () {
+    for (final key in ['ABOUT_BASE', 'PRIVACY_URL', 'TERMS_URL']) {
+      expect(
+        () => defines(wranglerVars: {...wranglerVars, key: ''}, production: true, web: false),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains(key))),
+      );
+    }
+  });
+
+  test('a Web build without them still builds, and passes no empty ABOUT_BASE', () {
+    final out = defines(wranglerVars: const {'ABOUT_BASE': ''}, production: true, web: true);
+    expect(out.containsKey('ABOUT_BASE'), isFalse);
   });
 
   test('a native build without SITE_ORIGIN fails loudly', () {

@@ -5,13 +5,15 @@
  * refresh families are revoked in the same batch.
  */
 import { and, desc, eq, exists, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
-import { auditEvents, createDb, guests, refreshTokens, schools, users, type Database } from '../../db';
+import { auditEvents, createDb, deviceTokens, guests, refreshTokens, schools, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { findUserById, toUserRow, userRowCols, type AdminScope, type GlobalRole, type UserRow } from '../accounts/users';
+import { setAutoTeacherBlocked } from '../accounts/schoolIdentity';
 import { closePendingApplication } from '../accounts/teacherApplications';
+import { uniauthEnabled } from '../accounts/uniauth';
 import { setUserSchool } from '../schools/schools';
 import { audit, type RequestMeta } from './audit';
 
@@ -143,7 +145,7 @@ export async function updateUser(
       ),
     );
   // Role changes need no revocation: auth re-reads the role on every request. Bans and deactivation
-  // additionally kill every session so refresh tokens die too.
+  // additionally kill every session so refresh tokens die too, and forget the account's devices.
   const losesAccess = input.is_banned === true || input.is_active === false;
   const changes = {
     role,
@@ -175,6 +177,18 @@ export async function updateUser(
               ),
             ),
           ),
+        // A banned or deactivated account gets no more pushes; its devices register again if it is restored.
+        db.delete(deviceTokens).where(
+          and(
+            eq(deviceTokens.userId, userId),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(users)
+                .where(and(eq(users.id, userId), eq(users.updatedAt, t))),
+            ),
+          ),
+        ),
       ])
     : await db.batch([update]);
   if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
@@ -184,6 +198,9 @@ export async function updateUser(
   if (role !== undefined && role !== 'student')
     await closePendingApplication(env, userId, { outcome: role === 'teacher' ? 'approved' : 'withdrawn', via: 'admin', actorId });
   else if (losesAccess) await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'ban', actorId });
+  // SDD §22.42: taking the teacher role away must not be undone by the next school sign-in; giving it clears that.
+  if (uniauthEnabled(env) && role !== undefined && (role === 'teacher' || before.role === 'teacher'))
+    await setAutoTeacherBlocked(env, userId, role !== 'teacher');
   const [after] = await adminUserQuery(db).where(eq(users.id, userId)).limit(1);
   if (!after) throw new AppError('common.errNotFound');
   return toAdminUser(toUserRow(after));

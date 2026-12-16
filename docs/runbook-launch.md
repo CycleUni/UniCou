@@ -4,9 +4,12 @@
 
 ## 1. 佔位值與資源（A-08）
 
-- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值；有網域時在 `routes` 加 Custom Domain
-- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`），`vars` 仍有 `TODO_` 就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
-- [ ] `api/wrangler.jsonc`：填 `SITE_ORIGIN`（原生 App 呼叫的網址：workers.dev 或 Custom Domain）
+- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值
+- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下一項的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
+- [x] `api/wrangler.jsonc`：`routes` 是 Custom Domain `unicou.app`，`SITE_ORIGIN` 是 https://unicou.app（原生 App 呼叫的網址）。說明中心是另一個 Worker，掛在 Workers Route `unicou.app/about*`，同一主機名稱上 Route 先於 Custom Domain 執行；部署後實際打開 https://unicou.app/about/ 與 https://unicou.app/robots.txt 確認各自由正確的 Worker 回應
+- [x] `api/wrangler.jsonc`：`PRIVACY_URL`、`TERMS_URL` 是 https://unicou.app/about/privacy 與 /terms，`ABOUT_BASE` 是 https://unicou.app/about（不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
+- [ ] `api/wrangler.jsonc`：`SUPPORT_EMAIL` 已填 support@unicou.app（同意條款頁「打不開文件？」會顯示它），上線前確認這個信箱收得到信
+- [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
 
@@ -39,6 +42,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] migration 一律向後相容（先 migrate 再 deploy），所以回滾 Worker 不需要回滾 D1
 - [ ] **migration 0113（`ix_guests_created`，只新增索引）必須先 migrate 再 deploy**：`npm run deploy` 已依序執行（建置 → `migrate:remote` → `wrangler deploy`）；若改手動分步部署，先 `npx wrangler d1 migrations apply UNICOU_DB --remote`，再 `wrangler deploy`。新版 Worker 的清理工作（`jobs/cleanup.ts`）依賴這個索引掃描訪客，沒有索引仍可運作但會全表掃描
+- [ ] **migration 0142（刪除 `teacher_applications.unit_title`／`note`）不向後相容**：舊版 Worker 讀不到這兩欄，`GET /me` 與教師申請端點會失敗。用 `npm run deploy`（migrate 後立即 deploy）；部署之後不可 `wrangler rollback` 到 0142 之前的版本，要退版只能再發一版
 - [ ] D1 Time Travel：保留期依 Cloudflare 方案而定（官方文件寫付費方案 30 天、免費方案 7 天，**以帳號實際方案與官方文件為準，待確認**）。還原會覆寫現有資料庫，先 `time-travel info` 記下目前書籤，演練請還原到**另一個**資料庫或在非正式環境進行
 - [ ] 還原演練紀錄（每次演練填一列；上線前至少一次）：
 
@@ -54,11 +58,21 @@ npx wrangler secret put SECRET_KEY
 
 ## 6. 管理員 passkey 與 workers.dev
 
-`ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 預設為 `"1"`（正式環境）；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。測試（`vitest.config.ts`）不受影響。
+本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行金鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 要通行金鑰），認的金鑰不同（判斷只在 `api/src/middleware/secondFactor.ts`）。
+
+`ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 預設為 `"1"`（正式環境）；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），強制開啟的行為由 `passkeys.test.ts` 測試。
 
 - [ ] 第一位管理員：先以密碼／SSO 登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時最後一把刪不掉，但裝置遺失仍會鎖死
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `npx wrangler d1 execute UNICOU_DB --remote --command "DELETE FROM user_passkeys WHERE user_id = '<id>'"` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
 - [ ] 站台網域（Custom Domain）上線後：`wrangler.jsonc` 的 `workers_dev` 改 `false` 並重新部署，關閉 `*.workers.dev` 入口（它不經過 WAF／Edge 快取，且 passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊）
+
+### passkey 的 RP ID 策略
+
+passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有設定可改）。換網域後舊的 passkey 一律無法使用，沒有搬移方法。
+
+- 正式網域定案並設好 `routes` 之前，不要請教師或一般管理員註冊 passkey；只在需要時讓部署者本人註冊，並預期換網域時重來
+- 切換網域的順序：先把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 部署 → 加上 Custom Domain → 在新網域登入並重新註冊（至少兩把）→ 改回 `"1"` → 關閉 `workers_dev`
+- 程式沒有擋 workers.dev 上的註冊，也沒有在註冊時提示，靠這份清單執行
 
 ## 7. 監控與告警
 
@@ -93,8 +107,13 @@ npx wrangler secret put SECRET_KEY
 `SECRET_KEY` 以 HKDF 導出的金鑰用於：access／refresh 等 JWT 簽章（info `unicou/v1/jwt/<type>`）、點名碼（`unicou/v1/attend-code`）、好友課表通行碼（`unicou/friend-pass`）、學校 SSO Client Secret 與選課 API 權杖的密封（`unicou/v1/school-sso-secret`、`unicou/v1/roster-source-token`）。
 
 - 遺失（沒有備份）：無法還原學校 SSO Client Secret 與選課 API 權杖，管理後台要重新填寫；所有登入狀態失效。請把 secret 放在團隊密碼管理員，不要只留在 Cloudflare
-- 輪替（疑似外洩）：`npx wrangler secret put SECRET_KEY` 換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效、**已密封的學校 SSO Secret 與選課 API 權杖無法解開**（程式內沒有雙金鑰過渡機制），每校須在管理後台「校務系統串接」重新填寫，同步在重填前會失敗
-- 因此輪替前先公告並備妥各校的 Client Secret／權杖原值；輪替時段建議避開上課與考試
+- 輪替：換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效（舊金鑰一律不再驗證任何權杖或代碼）。已密封的學校 SSO Secret 與選課 API 權杖用雙金鑰過渡，不必重填。步驟：
+  1. `npx wrangler secret put SECRET_KEY_PREVIOUS`，填**目前的**值
+  2. `npx wrangler secret put SECRET_KEY`，填新值
+  3. 等一次每小時清理（每小時 17 分）。日誌 `secretsResealed` 是改用新金鑰重新密封的筆數；出現 `secret.cannot_be_opened` 表示那間學校要在管理後台「校務系統串接」重新填寫
+  4. `npx wrangler secret delete SECRET_KEY_PREVIOUS`
+- 疑似外洩時照做同樣步驟，並考慮把各校的 Client Secret／權杖在對方系統換掉（舊金鑰外洩時，拿得到資料庫的人解得開舊的密文）
+- 輪替時段建議避開上課與考試
 - [ ] 輪替演練與各校原值保管方式（待填）
 
 ### 回滾後的 Durable Object 與 Queue
@@ -118,6 +137,49 @@ npx wrangler secret put SECRET_KEY
 | 待填 | 待填   | 待填     | 待填     | 待填 | 待填       |
 
 - [ ] 備份排程已建立且至少成功還原過一次（待填）
+
+## 10. 切換到 UniAuth（`AUTH_BACKEND="uniauth"`）
+
+### 前置條件
+
+- [ ] **既有帳號**：UniCou 本地帳號的 id 不在 UniAuth 裡，同一個 Email 從 UniAuth 登入會得到 409 `common.errConflict`，且目前**沒有** UniCou → UniAuth 的帳號搬移工具。所以切換只適用於還沒有真實使用者（含管理員列）的資料庫；已有使用者時要先完成搬移（待開發）
+- [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`，且 `exchangeCode` 回傳 `ctx.amr`、`ctx.authTime` 的版本；用過通行金鑰時 `amr` 含 `passkey`）
+- [ ] UniAuth 管理 API 為 client `unicou` 登記 `redirect_uris`（`PATCH /admin/clients/unicou`）：`https://<UniCou 站台>/admin/login/`（精確比對，含結尾斜線）
+- [ ] UniCou migration `0119`、`0122` 已套用（`npm run deploy` 會做）；queue `uniauth-events-unicou` 與 DLQ 已建立
+- [ ] 學校主檔已匯入 UniAuth（`POST /account/api/admin/schools/import`）。學生有專用信箱網域的學校要填 `student_email_domain`
+- [ ] 學校帳號登入（SDD §22.42.6）：UniAuth 版本含 `listSsoSchools` 與 authorize 的 `school=`；各校 SSO 設定建在 UniAuth（欄位對應含 `affiliation` 才能自動核准教師）；請校方把回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`；`unicou` 的 `redirect_uris` 加上 `https://<UniCou 站台>/api/v1/auth/sso/callback`
+- [ ] `wrangler.jsonc`：`ACCOUNT_CENTER_URL`（例 `https://cycleuni.com/account/`）、`UNIAUTH_CHECK_GRACE_HOURS`（預設 `"6"`）
+
+### 上線順序（避免把管理員鎖在外面）
+
+1. 以 `AUTH_BACKEND="uniauth"`、**`ADMIN_PASSKEY_REQUIRED="0"`** 部署
+2. 每位管理員在 UniAuth 完成 Email 確認（未確認的帳號 UniCou 一律拒絕登入），登入 UniCou 一次產生鏡像列，再把該列設為管理員：`npx wrangler d1 execute UNICOU_DB --remote --command "UPDATE users SET role = 'admin', admin_scope = 'platform' WHERE email = '<email>'"`
+3. 每位管理員到帳號中心新增**至少兩把**通行金鑰
+4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行金鑰登入，確認進得了後台
+5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
+6. 後台「學校」頁按「立即從 CycleUni 同步」，檢查既有學校是否對到正確的主檔代碼（沒對到的會多出一列，用「主檔與教師規則」更正）。需要時逐校設定教職員身分值或網域自動核准
+
+注意：在帳號中心開啟「登入一定要通行金鑰」的帳號，App 內的 Email／密碼與 Google／Apple 登入、以及確認身分視窗都會被拒絕（`auth.errSecondFactorRequired`），只能走後台的 CycleUni 登入。管理員若也用 App，不要開這個選項。
+
+### 緊急解除
+
+- 管理員進不了後台（通行金鑰遺失、帳號中心的通行金鑰壞掉、回呼網址設錯）：把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署，管理員用 Email／密碼或 Google 登入後台；修好後改回 `"1"`
+- UniAuth 整個連不上：已登入的 session 在 `UNIAUTH_CHECK_GRACE_HOURS` 內照常運作，**新的登入一律失敗**。預期很快恢復就把寬限時數調大並重新部署；否則依下節回滾
+
+## 11. 從 UniAuth 回滾到 `local`
+
+**什麼時候回滾**：UniAuth 長時間無法恢復（超過可接受的寬限時數，沒有人能重新登入），或切換後大量使用者無法登入且短時間修不好。只是短暫故障時先調大 `UNIAUTH_CHECK_GRACE_HOURS`。
+
+**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行金鑰時），重新部署；管理員註冊本地通行金鑰後再改回 `"1"`。D1 不需要回滾（0119 只新增欄位與資料表，舊版 Worker 也能執行）。
+
+**資料影響**：
+
+- 在 UniAuth 模式建立的帳號沒有本地密碼：用 Google／Apple（同一個已驗證 Email）登入會連到原帳號；**只有密碼的使用者登不進去**，本地模式也沒有重設密碼功能
+- 既有登入狀態繼續有效，但不再向 UniAuth 查核：在帳號中心改密碼、鎖定帳號不會反映到 UniCou。若回滾原因涉及帳號安全，同時執行 `UPDATE users SET token_version = token_version + 1` 讓所有人重新登入
+- 回滾期間改的顯示名稱、語言只在 UniCou；切回 UniAuth 後下次登入或 refresh 會被 UniAuth 的值覆蓋
+- 回滾期間在本地**新建**的帳號（含邀請）id 不在 UniAuth，切回後同 Email 登入會 409。切回前要先處理這些列
+- queue 仍會處理 UniAuth 事件（刪除、鎖定、合併、條款版本）。不想套用時，在 `wrangler.jsonc` 移除該 consumer
+- 因教師刪除帳號而封存的課程維持封存，管理員指派新教師的功能兩種模式都能用
 
 ## 備註
 

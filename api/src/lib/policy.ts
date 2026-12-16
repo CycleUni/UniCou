@@ -34,11 +34,36 @@ export const POLICY = {
   WS_TICKET_TTL: 60 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
+  // Slides (SDD §22.51.3), deliberately small: page images per deck, and per course.
+  SLIDES_PAGES_MAX: 50,
+  SLIDES_PAGE_MAX_BYTES: 1024 * 1024,
+  SLIDES_DECK_MAX_BYTES: 20 * 1024 * 1024,
+  SLIDES_COURSE_MAX_BYTES: 100 * 1024 * 1024,
+  SLIDES_DECKS_MAX: 20,
+  /**
+   * AUTH_BACKEND=uniauth: how long a session keeps refreshing while UniAuth cannot be reached, counted from its last
+   * successful check (var UNIAUTH_CHECK_GRACE_HOURS overrides it).
+   */
+  UNIAUTH_CHECK_GRACE: 6 * HOUR,
+  /** A UniAuth call at refresh that takes longer counts as unreachable. */
+  UNIAUTH_TIMEOUT: 5 * SECOND,
   /**
    * A roster / TA invitation (a pending, never-activated account) is claimed by signing in with Google or Apple
    * under the same verified address within this long; each re-invite extends it; then the cleanup job deletes it.
+   * Long enough that a roster imported during the winter break is still claimable when term starts.
+   * With AUTH_BACKEND=uniauth the same date is given to UniAuth (which caps it at 180 days).
    */
-  INVITE_TTL: 14 * DAY,
+  INVITE_TTL: 90 * DAY,
+  /**
+   * Automatic renewal (hourly cleanup): a pending invitation of a course that opened an activity or a roll call within
+   * INVITE_ACTIVITY_WINDOW runs INVITE_TTL again, once at least INVITE_RENEW_EVERY has passed since it was last renewed.
+   */
+  INVITE_ACTIVITY_WINDOW: 14 * DAY,
+  INVITE_RENEW_EVERY: 7 * DAY,
+  /** Invitations renewed by one cleanup run (the next run takes the rest). */
+  INVITE_RENEW_BATCH: 2000,
+  /** Staff are told how many invitations expire within this long. */
+  INVITE_EXPIRY_WARNING: 14 * DAY,
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
   TURNSTILE_TIMEOUT: 5 * SECOND,
@@ -90,6 +115,8 @@ export const POLICY = {
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
+  /** SDD §22.42: a pending application older than this is marked overdue in the admin queue. */
+  TEACHER_REVIEW_SLA: 48 * HOUR,
   /** /auth/reauth: DO fail:5/15分 (per user). */
   REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
@@ -105,13 +132,25 @@ export const POLICY = {
   CALENDAR_ICS_MISS_LIMIT: { limit: 120, windowMs: MINUTE },
   UPLOAD_LIMIT: { limit: 30, windowMs: MINUTE },
   EXPORT_LIMIT: { limit: 20, windowMs: HOUR },
+  /** 下載我的資料 (SDD §22.50.1): reads many tables, and a person needs it rarely. */
+  DATA_EXPORT_LIMIT: { limit: 5, windowMs: HOUR },
   WS_MSG_LIMIT: { limit: 20, windowMs: 10 * SECOND },
 
   // ── 請求與欄位 ─────────────────────────────────────────
   JSON_BODY_MAX: 64 * KB,
   SUBMISSION_BODY_MAX: 256 * KB,
   ROSTER_IMPORT_BODY_MAX: 1 * MB,
-  ROSTER_MAX: 500,
+  /**
+   * Active students per course (join code, manual add, roster import, school sync; SDD §22.62). A roster import
+   * row is well under 1 KB, so a full class fits ROSTER_IMPORT_BODY_MAX.
+   */
+  ROSTER_MAX: 1000,
+  /**
+   * Courses one teacher may create per term (SDD §22.62), counting deleted ones too (a deleted course only hides,
+   * its rows stay), so create–delete loops cannot grow the database without bound. School-managed courses (roster
+   * sync) are not counted.
+   */
+  COURSES_PER_TERM_MAX: 1000,
   /** Weekly meeting times per course (timetable, SDD §22.10; 建議). */
   COURSE_MEETINGS_MAX: 14,
   /** Hand-added classes in one user's timetable (SDD §22.10). */
@@ -139,6 +178,18 @@ export const POLICY = {
   TEXT_ANSWER_MAX_CHARS: 1000,
   PROMPT_MAX_CHARS: 5000,
   OPTIONS_MAX: 20,
+  /** P1-5 (SDD §22.53.2): image hotspot items. Sizes are fractions of the image. */
+  HOTSPOT_REGIONS_MAX: 10,
+  HOTSPOT_MIN_SIZE: 0.005,
+  HOTSPOT_TOLERANCE_MAX: 0.1,
+  /** P1-31 (SDD §22.59): ordering items. Six steps of this length fit spec_json (8000). */
+  ORDERING_STEPS_MIN: 4,
+  ORDERING_STEPS_MAX: 6,
+  ORDERING_STEP_MAX_CHARS: 200,
+  /** P1-6 (SDD §22.53.3): parametric numeric items. */
+  NUMERIC_VARIABLES_MAX: 8,
+  NUMERIC_CHOICES_MAX: 100_000,
+  NUMERIC_FORMULA_MAX_CHARS: 200,
   QUICK_OPTIONS: ['A', 'B', 'C', 'D'],
   ITEMS_PER_ACTIVITY_MAX: 100,
   /** T-QST-13 (SDD §22.27): the free answer of a single-choice "Other", in characters. */
@@ -154,12 +205,100 @@ export const POLICY = {
   QUESTION_PICK_MAX: 100,
   COPY_MEDIA_FILES_MAX: 100,
   COPY_MEDIA_BYTES_MAX: 200 * MB,
+  /**
+   * Item analysis 題目健檢 (SDD §22.35). Below MIN_RESPONDENTS no rate is given; discrimination also needs
+   * MIN_FOR_DISCRIMINATION respondents and MIN_ITEMS scored questions per paper. The rest are the flag thresholds.
+   */
+  ITEM_ANALYSIS_MIN_RESPONDENTS: 10,
+  ITEM_ANALYSIS_MIN_FOR_DISCRIMINATION: 20,
+  ITEM_ANALYSIS_MIN_ITEMS: 4,
+  ITEM_ANALYSIS_GROUP_SHARE: 0.27,
+  ITEM_ANALYSIS_TOO_HARD_BELOW: 0.3,
+  ITEM_ANALYSIS_TOO_EASY_ABOVE: 0.9,
+  ITEM_ANALYSIS_LOW_DISCRIMINATION_BELOW: 0.2,
+  ITEM_ANALYSIS_UNUSED_OPTION_BELOW: 0.05,
+  ITEM_ANALYSIS_ATTRACTS_STRONG_GAP: 0.1,
+  /**
+   * 誘答分流 (SDD §22.41.3): how the wrong answers of a single-choice question spread over its wrong options.
+   * Judged only with at least MIN_OPTIONS wrong options, MIN_WRONG wrong picks, and MIN_WRONG_SHARE of respondents
+   * picking wrong. Concentrated: one option takes CONCENTRATED_AT of the wrong picks — if students picked among 3
+   * wrong options at random, 10 picks would reach that (7 of 10) only about 6 % of the time (4 options: 1.4 %).
+   * Scattered: the spread is at least SCATTERED_EVENNESS of a perfectly even one (normalised Shannon entropy) and no
+   * option takes more than SCATTERED_TOP_AT_MOST. Anything between gets no advice.
+   */
+  DISTRACTOR_MIN_OPTIONS: 3,
+  DISTRACTOR_MIN_WRONG: 10,
+  DISTRACTOR_MIN_WRONG_SHARE: 0.3,
+  DISTRACTOR_CONCENTRATED_AT: 0.65,
+  DISTRACTOR_SCATTERED_EVENNESS: 0.9,
+  DISTRACTOR_SCATTERED_TOP_AT_MOST: 0.5,
+  /**
+   * Peer instruction and confidence calibration (SDD §22.49). A class "understands" a question when this share answers it
+   * right; below MIN_FOR_VERDICT answers no such call is made. An anonymous question with fewer than ANONYMOUS_MIN
+   * respondents shows no confidence or round breakdown.
+   */
+  PEER_UNDERSTOOD_AT: 0.7,
+  PEER_MIN_FOR_VERDICT: 5,
+  LEARNING_ANONYMOUS_MIN: 5,
+  PEER_DISCUSSION_SEC_DEFAULT: 120,
+  PEER_DISCUSSION_SEC_MIN: 10,
+  PEER_DISCUSSION_SEC_MAX: 900,
+  /** SDD §22.57.2: how many ready questions are looked through for verification suggestions. */
+  DECISION_SUGGEST_SCAN: 80,
+  /** A question is listed as overconfident with this many confidence answers, this share of them sure and wrong. */
+  CALIBRATION_MIN_ANSWERS: 10,
+  CALIBRATION_OVERCONFIDENT_SHARE: 0.2,
+  CALIBRATION_ITEMS_MAX: 20,
+  /** When to look at a question again: after a confident mistake, and after a right answer the student doubted. */
+  REVIEW_SURE_WRONG_AFTER: 1 * DAY,
+  REVIEW_UNSURE_CORRECT_AFTER: 3 * DAY,
+  /** Spaced review (SDD §22.52): the third and last wait, after the two above; right again after it = learned. */
+  REVIEW_LAST_AFTER: 7 * DAY,
+  /** Questions handed out per review session. */
+  REVIEW_SESSION_MAX: 20,
+  /** Rows of the review book. */
+  REVIEW_BOOK_MAX: 200,
+  /** Tags at least this alike (character-pair overlap) are interleaved as confusable concepts (P2-18). */
+  REVIEW_SIMILAR_TAGS: 0.4,
+  /** Class hotspots: fewest answers a question needs, and how many questions are listed. */
+  REVIEW_HOTSPOT_MIN_ANSWERS: 5,
+  REVIEW_HOTSPOTS_MAX: 20,
+  /** The daily study reminder (Asia/Taipei hour) until the student picks another. */
+  STUDY_REMINDER_DEFAULT_HOUR: 19,
+  /** Exam countdown (P1-22): how far ahead dates are listed, and how many a student may write down. */
+  STUDY_HORIZON: 60 * DAY,
+  STUDY_EXAMS_MAX: 50,
+  STUDY_EXAM_TITLE_MAX_CHARS: 100,
+  /** After-class report (P2-5/P2-7): sessions listed, misconceptions ranked. */
+  CLASS_REPORT_SESSIONS_MAX: 50,
+  CLASS_REPORT_MISCONCEPTIONS_MAX: 10,
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,
+  /** Misconception tag of an answer option (SDD §22.41.1), characters. */
+  MISCONCEPTION_MAX_CHARS: 60,
   /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,
+  /**
+   * QTI packages (SDD §22.56): the upload, zip entries, one XML part / all of them, everything inflated (all held in
+   * memory), and pictures per package.
+   */
+  QTI_IMPORT_BODY_MAX: 20 * MB,
+  QTI_ZIP_ENTRIES_MAX: 1000,
+  QTI_XML_MAX_BYTES: 512 * 1024,
+  QTI_XML_TOTAL_MAX_BYTES: 4 * MB,
+  QTI_UNZIPPED_MAX_BYTES: 40 * MB,
+  QTI_IMAGES_MAX: 100,
+  /** QTI export: questions and pictures in one file (the zip is streamed, one picture in memory at a time). */
+  QTI_EXPORT_ITEMS_MAX: 1000,
+  QTI_EXPORT_IMAGES_MAX: 300,
+  QTI_EXPORT_BYTES_MAX: 200 * MB,
+  /** Import check (SDD §22.56.3): the newest questions of the course an import is compared with. */
+  IMPORT_CHECK_BANK_MAX: 2000,
+  /** 計分簿回填 (SDD §22.43): the request carries the xlsx as base64, so the file itself may be about three quarters of this. */
+  GRADEBOOK_BODY_MAX: 3 * MB,
+  GRADEBOOK_ROWS_MAX: 2000,
   ANNOUNCEMENT_TITLE_MAX: 100,
   ANNOUNCEMENT_BODY_MAX: 10_000,
   /** Discussion board (SDD §22.24): topic title / topic body / one reply or message to the teacher. */
@@ -183,7 +322,7 @@ export const POLICY = {
   ATT_GPS_RADIUS_MAX_M: 500,
   ATT_GPS_MAX_ACCURACY_M: 200,
   ATT_GPS_RETENTION_DAYS: 30,
-  ATT_CODE_STEP: 30 * SECOND,
+  ATT_CODE_STEP: 15 * SECOND,
   ATT_CODE_DIGITS: 6,
   ATT_SCHEDULE_MAX_SESSIONS: 120,
   /**
@@ -227,6 +366,17 @@ export const POLICY = {
   /** 趨勢的時間粒度與保留的點數（2 小時）。 */
   LIVE_FEEDBACK_TREND_BUCKET_MS: 1 * MINUTE,
   LIVE_FEEDBACK_TREND_MAX: 120,
+  // Class pulse (SDD §22.57). The thresholds are starting values, not yet checked against real classes.
+  PULSE_DURATION_MS: 30_000,
+  PULSE_PUSH_THROTTLE_MS: 1_000,
+  /** Fewer answers than this: no breakdown, and none is kept. */
+  PULSE_MIN_RESPONDERS: 5,
+  PULSE_RESULTS_MAX: 20,
+  /** Share answering 聽不懂 from which the teacher is told to explain again. */
+  PULSE_LOST_AT: 0.3,
+  /** Share answering 太快 (or 太慢) from which the teacher is told to change pace. */
+  PULSE_PACE_AT: 0.4,
+  PULSE_VOLUME_AT: 0.3,
   /** 匿名提問牆（T-INT-05..03、S-INT-03..02，SDD §22.21）：每題字數上限、整面牆的題數上限、每位學生的題數上限、兩題之間的冷卻。 */
   LIVE_QA_MAX_CHARS: 200,
   LIVE_QA_MAX_QUESTIONS: 300,
@@ -269,7 +419,7 @@ export const POLICY = {
   /** M5-B06: upper bound of one exam item's points (T-EXAM-01, decimals allowed). */
   EXAM_POINTS_MAX: 1000,
   /** M5-B06: grades per POST /activities/{aid}/grades:bulk (one item, whole class ≤ ROSTER_MAX). */
-  GRADES_BULK_MAX: 500,
+  GRADES_BULK_MAX: 1000,
   PEER_MAX_SCORE_MIN: 1,
   PEER_MAX_SCORE_MAX: 30,
   PEER_MAX_SCORE_DEFAULT: 10,
@@ -284,9 +434,17 @@ export const POLICY = {
   AUDIO_MAX_BYTES: 20 * MB,
   DOC_TYPES: ['application/pdf'],
   DOC_MAX_BYTES: 20 * MB,
-  HOMEWORK_MAX_BYTES: 100 * MB,
+  /**
+   * One homework file (brief or submission). PUT /uploads/{fid} streams the file through the Worker, and Cloudflare
+   * refuses request bodies over 100 MB on the Free and Pro plans with 413 (developers.cloudflare.com/workers/platform/limits,
+   * "Request body size"; it follows the zone's plan, not the Workers plan). 95 MiB stays under that whether the
+   * docs mean 10^8 or 2^20 × 100 bytes. On a Business zone (200 MB) this can be raised.
+   */
+  HOMEWORK_MAX_BYTES: 95 * MB,
   HOMEWORK_LATE: 'reject',
   ANNOUNCEMENT_ATTACH_MAX: 5,
+  /** Brief attachments of one assignment (SDD §22.62). */
+  ASSIGNMENT_ATTACH_MAX: 20,
   PENDING_UPLOAD_TTL: 24 * HOUR,
   /** Roster import preview lifetime (建議; SDD leaves it open). */
   ROSTER_IMPORT_PREVIEW_TTL: 1 * HOUR,
@@ -304,6 +462,10 @@ export const POLICY = {
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
+  /** Open reports one list shows (course staff, platform admins). */
+  REPORTS_LIST_MAX: 200,
+  /** Handled reports are deleted after this. */
+  REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
   /**
@@ -311,6 +473,8 @@ export const POLICY = {
    * they closed; pending ones are kept. The decision itself stays in the audit log (AUDIT_RETENTION_DAYS). SDD §22.33.
    */
   TEACHER_APPLICATION_RETENTION: 183 * DAY,
+  /** A refused account merge is shown to course staff this long (SDD §22.37). */
+  MERGE_REFUSAL_RETENTION: 90 * DAY,
   /**
    * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
    * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close
@@ -363,7 +527,10 @@ export const PUBLIC_POLICY = {
   TEXT_KEY_MAX_CHARS: POLICY.TEXT_KEY_MAX_CHARS,
   QUESTION_IMPORT_MAX_ROWS: POLICY.QUESTION_IMPORT_MAX_ROWS,
   QUESTION_IMPORT_BODY_MAX: POLICY.QUESTION_IMPORT_BODY_MAX,
+  QTI_IMPORT_BODY_MAX: POLICY.QTI_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
+  COURSES_PER_TERM_MAX: POLICY.COURSES_PER_TERM_MAX,
+  ASSIGNMENT_ATTACH_MAX: POLICY.ASSIGNMENT_ATTACH_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
   PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,
   PERIODS_MAX: POLICY.PERIODS_MAX,

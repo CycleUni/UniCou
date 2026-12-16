@@ -6,7 +6,7 @@ import { readCappedText } from '../lib/body';
 import { AppError } from '../lib/errors';
 import { BODY_LIMITS } from '../lib/limits';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { getCourse, isStaff, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { issuesToFields, noBody, validate, validationError } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
@@ -20,6 +20,7 @@ import {
   rosterImportBody,
   rosterImportQuery,
   updateGroupBody,
+  updateMemberBody,
 } from '../schemas/roster';
 import {
   autoGroups,
@@ -33,7 +34,9 @@ import {
 } from '../services/roster/groups';
 import type { ImportSource } from '../services/roster/importParse';
 import { rosterImportCourseId } from '../services/courses/membership';
+import { renewCourseInvites } from '../services/roster/invites';
 import { addMember, commitImport, leaveCourse, listMembers, previewImport, removeMember, reorderMembers } from '../services/roster/roster';
+import { freezeRoster, freezeState, listRosterDiffs, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
 import { requestMeta } from './helpers';
 
 /**
@@ -103,6 +106,80 @@ export const memberRoutes = new Hono<AppEnv>()
       await removeMember(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').uid, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+
+  // 加退選 (SDD §22.43): the 試聽生 flag, difference reports and freezing the official roster.
+  .patch(
+    '/:cid/members/:uid',
+    requireAuth(),
+    validate('param', params.cidUid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('members', '60/min'),
+    validate('json', updateMemberBody),
+    async (c) =>
+      c.json(
+        await setAuditing(
+          c.env,
+          getCourse(c).courseId,
+          getAuth(c).userId,
+          c.req.valid('param').uid,
+          c.req.valid('json').auditing,
+          requestMeta(c),
+        ),
+      ),
+  )
+  .get('/:cid/roster-diffs', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listRosterDiffs(c.env, getCourse(c).courseId));
+  })
+  .get('/:cid/roster-freeze', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await freezeState(c.env, getCourse(c).courseId));
+  })
+  // Teachers of the course only: it fixes the grade denominator.
+  .post(
+    '/:cid/roster-freeze',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(['owner']),
+    requireActiveCourse(),
+    platformRateLimit('members-reorder', '30/min'),
+    noBody(),
+    async (c) => c.json(await freezeRoster(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+  .delete(
+    '/:cid/roster-freeze',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(['owner']),
+    requireActiveCourse(),
+    platformRateLimit('members-reorder', '30/min'),
+    noBody(),
+    async (c) => c.json(await unfreezeRoster(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+
+  // Renew unclaimed invitations: every one of the course's, or one member's.
+  .post(
+    '/:cid/invites/renew',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('invite-renew-all', '10/min'),
+    noBody(),
+    async (c) => c.json(await renewCourseInvites(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+  .post(
+    '/:cid/members/:uid/invite/renew',
+    requireAuth(),
+    validate('param', params.cidUid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('members', '60/min'),
+    noBody(),
+    async (c) =>
+      c.json(await renewCourseInvites(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c), c.req.valid('param').uid)),
   )
 
   // A student leaves the course (22.12); works on archived courses too.

@@ -6,7 +6,7 @@
 //   APPLE_SERVICES_ID   Sign in with Apple JS (its popup is a window, not a frame; the script may frame appleid.apple.com)
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
 //   CLARITY_PROJECT_ID  Microsoft Clarity
-// and always the help centre (ABOUT_BASE, else Env's default), whose pages the App shows in an iframe.
+// and the help centre (ABOUT_BASE; a local build falls back to Env's default), whose pages the App shows in an iframe.
 //
 //   dart run tool/gen_headers.dart --out build/site/_headers [--defines build/dart-defines.json]
 import 'dart:convert';
@@ -21,14 +21,13 @@ List<String> cspFor(Map<String, Object?> defines) {
   final apple = on('APPLE_SERVICES_ID');
   final ga = on('GA_MEASUREMENT_ID');
   final clarity = on('CLARITY_PROJECT_ID');
+  final about = defines['ABOUT_BASE'] as String? ?? (defines['ENV'] == 'production' ? '' : Env.aboutBase);
   String join(List<String> parts) => parts.join(' ');
   return [
     "default-src 'self'",
     join([
       "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
-      // Always: the google_sign_in plugin's web part loads this script as soon as it is registered, whether or not
-      // Google sign-in is configured; blocking it showed a CSP / cross-origin error on every page load.
-      'https://accounts.google.com/gsi/client',
+      if (google) 'https://accounts.google.com/gsi/client',
       if (apple) 'https://appleid.cdn-apple.com',
       if (ga) 'https://www.googletagmanager.com',
       if (clarity) 'https://www.clarity.ms https://*.clarity.ms',
@@ -37,7 +36,7 @@ List<String> cspFor(Map<String, Object?> defines) {
       'frame-src https://challenges.cloudflare.com',
       if (google) 'https://accounts.google.com/gsi/',
       if (apple) 'https://appleid.apple.com',
-      Uri.parse(defines['ABOUT_BASE'] as String? ?? Env.aboutBase).origin,
+      if (about.isNotEmpty) Uri.parse(about).origin,
     ]),
     join([
       "img-src 'self' blob: data:",

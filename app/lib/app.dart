@@ -8,6 +8,8 @@ import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/teacher_application.dart';
+import 'features/notice/site_notice.dart';
+import 'features/outbox/outbox.dart';
 import 'features/timetable/class_reminders.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'shared/ui/ui.dart';
@@ -26,6 +28,8 @@ class UniCouApp extends ConsumerWidget {
     ref.watch(classRemindersProvider);
     // SDD §22.33: a waiting teacher application is re-read on resume; an approval reloads the course list.
     ref.watch(teacherApplicationSyncProvider);
+    // SDD §22.47: hand-ins, answers and check-ins still owed to the server are resent from anywhere in the app.
+    ref.listen(outboxProvider, (_, _) {});
     // Web analytics (GA4 / Clarity, like UniBooks): page views and the signed-in user.
     ref.watch(analyticsTrackingProvider);
     return MaterialApp.router(
@@ -33,6 +37,8 @@ class UniCouApp extends ConsumerWidget {
       scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),
       // One look and scroll feel on every platform (lib/shared/ui).
       scrollBehavior: const UScrollBehavior(),
+      // SDD §22.50.2: the platform's notice sits above every page.
+      builder: (context, child) => SiteNoticeFrame(child: child ?? const SizedBox.shrink()),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,

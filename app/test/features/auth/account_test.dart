@@ -16,7 +16,8 @@ Future<void> scrollTo(WidgetTester tester, Finder f) async {
 void main() {
   group('layout (grouped like UniBooks)', () {
     testWidgets('phone: profile, then 我的 / 上課 / 偏好 groups, sign out last; a section opens with a back button', (tester) async {
-      final c = await bootApp(tester, await signedInApi({}), location: '/me');
+      // Tall enough that the whole menu stays built while its rows are compared.
+      final c = await bootApp(tester, await signedInApi({}), location: '/me', size: const Size(390, 1100));
       for (final t in ['我的', '上課', '偏好', '個人資料', '登入與安全', '學校', '我的節次表', '推播通知', '語言', '登出']) {
         await scrollTo(tester, find.text(t));
         expect(find.text(t), findsOneWidget, reason: t);
@@ -110,6 +111,17 @@ void main() {
       // Sent again with the new session, and it went through: signed out everywhere.
       expect(api.calls('POST', '/auth/logout-all'), hasLength(2));
       expect(c.read(authStateProvider), isA<SignedOut>());
+    });
+
+    testWidgets('shared accounts: the password asked for is the CycleUni one', (tester) async {
+      final api = await staleApi(google: false, sso: true);
+      await tapLogoutAll(
+        tester,
+        api,
+        config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', accountCenterUrl: 'https://cycleuni.com/account/'),
+      );
+      expect(find.descendant(of: find.byKey(const ValueKey('reauth-dialog')), matching: find.text('CycleUni 帳號登入')), findsOneWidget);
+      expect(find.byKey(const ValueKey('reauth-password')), findsOneWidget);
     });
 
     testWidgets('Apple (iOS): 透過 Apple 繼續 sends the identity token with its nonce, no name', (tester) async {

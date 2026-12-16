@@ -104,6 +104,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('exam-multi-scoring')));
     await tester.tap(find.text('各選項獨立計分'));
     await tester.pumpAndSettle();
+    await typeIn(tester, 'act-title', '第一次小考');
     await tapKey(tester, 'act-save');
 
     expect(sent!['kind'], 'exam');
@@ -131,6 +132,31 @@ void main() {
     ]);
   });
 
+  testWidgets('an exam without a title is not sent: its first question would become the title', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    final api = await staffApi({
+      'POST /courses/c1/activities': (o) async {
+        sent.add(bodyOf(o));
+        return FakeResponse.error(400, 'common.errValidation', extra: {'fields': <String, String>{}});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/new', size: const Size(900, 1600));
+    await tester.tap(find.text('考卷'));
+    await tester.pumpAndSettle();
+    await typeIn(tester, 'act-prompt', '1+1=?');
+    await typeIn(tester, 'act-title', '   ');
+    await tapKey(tester, 'act-save');
+    await tapKey(tester, 'act-save-draft');
+    expect(sent, isEmpty);
+    expect(find.text('請輸入考卷標題'), findsOneWidget);
+
+    await typeIn(tester, 'act-title', '小考');
+    await tester.pumpAndSettle();
+    expect(find.text('請輸入考卷標題'), findsNothing);
+    await tapKey(tester, 'act-save');
+    expect(sent.single['title'], '小考');
+  });
+
   testWidgets('invalid points block saving; server field errors show under the item', (tester) async {
     var posts = 0;
     final api = await staffApi({
@@ -151,6 +177,7 @@ void main() {
     await typeIn(tester, 'act-prompt', '1+1=?');
     await typeIn(tester, 'opt-0', '2');
     await typeIn(tester, 'opt-1', '3');
+    await typeIn(tester, 'act-title', '小考');
     await typeIn(tester, 'exam-points', '-1');
     await tapKey(tester, 'act-save');
     expect(posts, 0);

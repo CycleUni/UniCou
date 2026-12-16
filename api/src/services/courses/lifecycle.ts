@@ -10,12 +10,14 @@
  *     A failed teardown is logged; the live sweeper retries teardown for deleted courses with live units.
  *  3. Cache invalidation for the course and every member's "my courses" list.
  */
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { activities, attendanceSessions, courses, createDb } from '../../db';
+import { and, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { activities, attendanceSessions, auditEvents, courses, createDb } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
+import { jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import type { UnitKind } from '../../durable-objects/live/store';
 import { auditInsert, type RequestMeta } from '../admin/audit';
@@ -90,14 +92,25 @@ export async function deleteCourse(env: Env, cid: string, actorId: string, meta:
  * course stays as it is (200, no audit). Archive cancels scheduled attendance and tears down live units like a
  * delete (close reason `manual`; the DO stays usable), but the course, its join code and its data are kept:
  * the course leaves the default lists, home and timetable, and requireActiveCourse refuses writes (409).
- * Unarchive only clears archived_at; cancelled scheduled sheets are not restored.
+ * Unarchive only clears archived_at; cancelled scheduled sheets are not restored. A course whose primary teacher
+ * deleted their account cannot be unarchived until a new one is assigned (409 courses.errOwnerDeleted, SDD §22.39).
  */
 export async function setCourseArchived(env: Env, cid: string, role: CourseRole, archived: boolean, actorId: string, meta: RequestMeta) {
   const t = now();
   const db = createDb(env.UNICOU_DB);
+  if (!archived) {
+    const [c] = await db.select({ gone: courses.ownerDeletedAt }).from(courses).where(eq(courses.id, cid)).limit(1);
+    if (c !== undefined && c.gone !== null) throw new AppError('courses.errOwnerDeleted');
+  }
   const archive = db
     .update(courses)
-    .set({ archivedAt: archived ? t : null, updatedAt: t, rev: sql`${courses.rev} + 1` })
+    .set({
+      archivedAt: archived ? t : null,
+      // SDD §22.62: taken out of the archive after its term ended, the course stays out until it moves to a new term.
+      ...(archived ? {} : { autoArchive: sql`CASE WHEN ${courses.termEndsAt} <= ${t} THEN 0 ELSE ${courses.autoArchive} END` }),
+      updatedAt: t,
+      rev: sql`${courses.rev} + 1`,
+    })
     .where(and(eq(courses.id, cid), isNull(courses.deletedAt), archived ? isNull(courses.archivedAt) : isNotNull(courses.archivedAt)));
   // Guarded on this request having archived the course, so an idempotent repeat changes nothing.
   const [upd] = archived
@@ -143,4 +156,74 @@ export async function setCourseArchived(env: Env, cid: string, role: CourseRole,
   const view = await loadCourseView(env, cid);
   if (view === null) throw new AppError('common.errNotFound');
   return toCourseJson(view.row, role, view);
+}
+
+/** Courses archived per statement batch of archiveEndedTerms; json_each takes them in one parameter. */
+const TERM_ARCHIVE_BATCH = 500;
+/** Batches per run: 2 D1 calls each, well inside the Free plan's 50 per invocation. */
+const TERM_ARCHIVE_ROUNDS = 10;
+
+/**
+ * The daily archive of courses whose term is over (SDD §22.62): every active course with auto_archive on whose
+ * term_ends_at has passed, or only those of [only]. Set-based, so a whole term's courses take a few D1 calls: per batch,
+ * one SELECT of ids, then one batch that archives them, cancels their scheduled attendance and writes one audit row each
+ * (actor null, reason term_ended). No KV writes (the course caches expire within 5 minutes) and no Durable Object call
+ * (the live sweeper tears down any unit an archived course still has open). Returns how many it archived.
+ */
+export async function archiveEndedTerms(env: Env, t: number, only?: readonly string[]): Promise<number> {
+  const db = createDb(env.UNICOU_DB);
+  let total = 0;
+  for (let round = 0; round < TERM_ARCHIVE_ROUNDS; round++) {
+    const ended = and(
+      isNull(courses.deletedAt),
+      isNull(courses.archivedAt),
+      eq(courses.autoArchive, true),
+      lte(courses.termEndsAt, t),
+      only === undefined ? undefined : sql`${courses.id} IN (SELECT ${jsonValue('o')} FROM ${jsonRows(JSON.stringify(only), 'o')})`,
+    );
+    const ids = await db.select({ id: courses.id }).from(courses).where(ended).limit(TERM_ARCHIVE_BATCH);
+    if (ids.length === 0) break;
+    const payload = JSON.stringify(ids.map((r) => ({ id: r.id, audit_id: uuidv7() })));
+    const picked = sql`${courses.id} IN (SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(payload)})`;
+    const [upd] = await db.batch([
+      db
+        .update(courses)
+        .set({ archivedAt: t, updatedAt: t, rev: sql`${courses.rev} + 1` })
+        .where(and(ended, picked)),
+      db
+        .update(attendanceSessions)
+        .set({ status: 'cancelled', statusChangedAt: t })
+        .where(
+          and(
+            eq(attendanceSessions.status, 'scheduled'),
+            sql`${attendanceSessions.courseId} IN (SELECT ${courses.id} FROM ${courses} WHERE ${picked} AND ${courses.archivedAt} = ${t})`,
+          ),
+        ),
+      db.insert(auditEvents).select(
+        sql`SELECT ${jsonCol('j', 'audit_id')}, NULL, c.id, 'course.archive', 'course', c.id, '{"reason":"term_ended"}', NULL, NULL, ${t}
+              FROM ${jsonRows(payload)} JOIN ${courses} c ON c.id = ${jsonCol('j', 'id')} AND c.archived_at = ${t}`,
+      ),
+    ]);
+    total += upd.meta.changes;
+    if (ids.length < TERM_ARCHIVE_BATCH) break;
+  }
+  if (total > 0) log('info', { msg: 'course.term_archive', courses: total });
+  return total;
+}
+
+/**
+ * The primary teacher's account is being deleted (a UniAuth `account.deleted` event, SDD §22.39): every course of
+ * theirs is archived and marked, so it stays read-only until a platform admin assigns a new teacher. Co-teachers keep
+ * their seats but do not take over. Safe to run again.
+ */
+export async function archiveCoursesOfDeletedTeacher(env: Env, userId: string): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const owned = and(eq(courses.ownerId, userId), isNull(courses.deletedAt));
+  await db
+    .update(courses)
+    .set({ ownerDeletedAt: now(), rev: sql`${courses.rev} + 1`, updatedAt: now() })
+    .where(and(owned, isNull(courses.ownerDeletedAt)));
+  for (const { id } of await db.select({ id: courses.id }).from(courses).where(owned)) {
+    await setCourseArchived(env, id, 'owner', true, userId, {});
+  }
 }

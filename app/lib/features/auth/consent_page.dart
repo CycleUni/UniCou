@@ -64,6 +64,13 @@ class _ConsentPageState extends ConsumerState<ConsentPage> {
             trailing: const Icon(AppIcons.chevronRight),
             onTap: () => open(context, d.url(context, config), d.label(l10n)),
           ),
+        const SizedBox(height: 8),
+        // Always shown: a page that fails inside a browser tab or frame cannot be detected from here.
+        SelectableText(
+          config.supportEmail.isEmpty ? l10n.legalHelpNoContact : l10n.legalHelp(config.supportEmail),
+          key: const ValueKey('consent-help'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         const SizedBox(height: 16),
         if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],
         UButton(

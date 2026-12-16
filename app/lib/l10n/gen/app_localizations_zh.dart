@@ -169,10 +169,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => '加課碼錯誤或已停用';
 
   @override
+  String get err_courses_errClaimInvitation => '名單上這個學號已有一份尚未認領的邀請。請先確認學號；若沒錯，請改用學校信箱登入';
+
+  @override
+  String get err_roster_errInviteNotPending => '此成員沒有待認領的邀請，不需要續期';
+
+  @override
   String get err_courses_errNotStudentAccount => '這個帳號無法以學生身分加入課程';
 
   @override
   String get err_courses_errRosterFull => '課程人數已達上限';
+
+  @override
+  String get err_courses_errTermCourseLimit => '這學期可建立的課程數已達上限';
 
   @override
   String get err_export_errExpired => '匯出檔已過期，請重新匯出';
@@ -194,6 +203,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_hw_errNotSubmitted => '學生還沒繳交，不能評分';
+
+  @override
+  String get err_hw_errRevealClosed => '回應期限已過，分數已自動顯示，重新整理即可看到';
+
+  @override
+  String get err_hw_errRevealLocked => '這份作業已開啟回饋先行，不能再重新繳交';
+
+  @override
+  String get err_hw_errRevealNoResponse => '這位學生還沒回應，沒有可以確認的內容';
+
+  @override
+  String get err_hw_errRevealNoRevision => '這份作業不收修訂版';
+
+  @override
+  String get err_hw_errRevealNotGraded => '老師還沒評完你的作業';
+
+  @override
+  String get err_hw_errRevealOff => '這份作業沒有開啟回饋先行';
+
+  @override
+  String get err_hw_errRevealReleased => '成績已公布，不需要回饋先行';
+
+  @override
+  String get err_hw_errRevealRemindedRecently => '剛提醒過，六小時內只能提醒一次';
+
+  @override
+  String get err_hw_errRevealResponded => '你已經回應過了，每份作業只能回應一次';
+
+  @override
+  String get err_hw_errRevealStillOpen => '作業還在收件，截止或關閉後才能開啟回饋先行';
+
+  @override
+  String get err_hw_errRevealUngraded => '還有已繳交的作業沒有分數或文字評語，全部評完才能開啟回饋先行';
 
   @override
   String get err_live_errAlreadyAnswered => '已作答，這題不開放修改';
@@ -394,7 +436,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_courses_validation_joinCodeFormat => '加課碼為 6 碼英數字';
 
   @override
-  String get v_courses_validation_semesterTooLong => '學期最多 20 字';
+  String get v_courses_validation_studentNoRequired => '請輸入學號';
 
   @override
   String get v_courses_validation_titleRequired => '請輸入課程名稱';
@@ -412,10 +454,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_folders_validation_nameTooLong => '章節名稱最多 50 字';
 
   @override
+  String get v_courses_validation_semesterInvalid => '學期格式不正確';
+
+  @override
+  String get v_courses_validation_semesterNotSelectable => '只能選這學期或下學期';
+
+  @override
+  String get v_courses_validation_regionInvalid => '學期制不正確';
+
+  @override
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
 
   @override
+  String get v_hw_validation_tooManyAttachments => '附件數量超過上限';
+
+  @override
   String get v_hw_validation_maxScoreRange => '滿分需大於 0、最多 1000，最多兩位小數';
+
+  @override
+  String get v_hw_validation_revealUntil => '回應期限要在現在之後、60 天以內';
+
+  @override
+  String get v_hw_validation_revealPoint => '請從評語中選一點';
+
+  @override
+  String get v_hw_validation_revealNote => '說明要 20 到 200 字；上傳修訂版時可以不填';
 
   @override
   String get v_hw_validation_scoreRange => '分數需介於 0 與滿分之間';
@@ -546,7 +609,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String mergeMessage(String name, String email, int count) {
-    return '要把「$name」（$email）合併到目前的帳號嗎？它的 $count 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。';
+    return '要把「$name」（$email）合併到目前的帳號嗎？它的 $count 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。兩個帳號在同一門課時，出缺席和成績會合在一起；同一筆紀錄兩邊都有時，以學校信箱帳號的為準，另一筆會刪除。';
   }
 
   @override
@@ -573,10 +636,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errLastSignInMethod => '帳號至少需要保留一種登入方式';
 
   @override
-  String get err_auth_errMergeSharedCourse => '兩個帳號在同一門課程中，無法合併，請先退出其中一個帳號的課程';
+  String get err_auth_errMergeSharedCourse => '兩個帳號在同一門課程中，請重新合併一次';
 
   @override
-  String get err_auth_errMergeBusy => '另一個帳號的課程正在進行點名或作答，請結束後再合併';
+  String get err_auth_errMergeRoleConflict => '兩個帳號在同一門課程中，一個是教師或助教、另一個是學生，不能合併';
+
+  @override
+  String get err_auth_errMergeBusy => '另一個帳號的課程正在點名或作答，或還有未結束的考試時段，請結束後再合併';
 
   @override
   String get err_auth_errMergeProviderConflict => '兩個帳號各自連結了不同的同類登入方式，請先解除其中一個';
@@ -693,7 +759,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseFieldSemester => '學期';
 
   @override
-  String get courseSemesterHint => '例如 114-1';
+  String courseTermCurrent(String term) {
+    return '$term（本學期）';
+  }
+
+  @override
+  String courseTermNext(String term) {
+    return '$term（下學期）';
+  }
+
+  @override
+  String get courseTermNextHint => '下學期的課程要到該學期開始才會出現在課表上';
+
+  @override
+  String get courseTermNone => '未分學期';
+
+  @override
+  String get courseFieldRegion => '學期制';
+
+  @override
+  String courseRegionOption(String name, String code) {
+    return '$name（$code）';
+  }
+
+  @override
+  String get courseRegionTw => '台灣';
+
+  @override
+  String get courseRegionHk => '香港';
+
+  @override
+  String get courseRegionCn => '中國大陸';
+
+  @override
+  String get courseRegionJp => '日本';
+
+  @override
+  String get courseRegionKr => '韓國';
+
+  @override
+  String get courseRegionUs => '美國';
+
+  @override
+  String get courseRegionAu => '澳洲';
+
+  @override
+  String get courseRegionUk => '英國';
 
   @override
   String get courseFieldDescription => '課程說明';
@@ -904,7 +1015,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberAdded => '已加入課程';
 
   @override
-  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
+  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get memberAlreadyIn => '這位學生已在課程中';
@@ -981,7 +1092,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String importPendingInvitations(int n) {
-    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
+    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
   }
 
   @override
@@ -1078,7 +1189,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attCodeRequired => '需要點名碼';
 
   @override
-  String get attCodeRequiredHint => '學生須輸入投影上每 30 秒更新的 6 位數碼';
+  String get attCodeRequiredHint => '學生須輸入投影上每 15 秒更新的 6 位數碼';
 
   @override
   String attRadius(int n) {
@@ -1436,6 +1547,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actPrompt => '題目';
 
   @override
+  String get mathPreview => '公式預覽';
+
+  @override
+  String mathSyntaxHint(String examples) {
+    return '支援公式與化學式：$examples';
+  }
+
+  @override
   String actOption(String letter) {
     return '選項 $letter';
   }
@@ -1471,6 +1590,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actTitleHint => '留空則以題目開頭作為標題';
 
   @override
+  String get actTitleHintExam => '考卷必須有標題；開考前學生就看得到，請不要寫出題目內容';
+
+  @override
+  String get sebNeedTitle => '請先為這個活動填一個標題。目前的標題取自題目內容，學生在清單上就看得到。';
+
+  @override
   String get actFolder => '章節';
 
   @override
@@ -1481,6 +1606,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get actLockedNotice => '這題已播放過，只能修改標題與章節；要改內容請先複製。';
+
+  @override
+  String get actLockedNoticeTags => '這題已播放過，題目內容已鎖定；仍可修改標題、章節與迷思概念標籤。要改內容請先複製。';
 
   @override
   String get actConflictTitle => '題目已被修改';
@@ -1943,6 +2071,136 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwGradeForPrevious => '此成績對應前一版繳交，老師尚未依新版本重新評分';
 
   @override
+  String get hwFfTitle => '回饋先行';
+
+  @override
+  String get hwFfOnLabel => '回饋先行進行中';
+
+  @override
+  String get hwFfIntro => '開啟後，學生要先讀評語，選一點說明接下來怎麼改（或上傳一次修訂版），才看得到分數。期限一到，所有人的分數會自動顯示；你也隨時可以直接公布成績。平時成績仍在公布後才計入。';
+
+  @override
+  String get hwFfOff => '這份作業還沒開啟回饋先行';
+
+  @override
+  String hwFfUngraded(int n) {
+    return '還有 $n 份已繳交但沒有分數或文字評語，全部評完才能開啟';
+  }
+
+  @override
+  String get hwFfEnable => '開啟回饋先行';
+
+  @override
+  String get hwFfEdit => '調整期限';
+
+  @override
+  String get hwFfDays => '回應期限';
+
+  @override
+  String hwFfDaysN(int n) {
+    return '$n 天';
+  }
+
+  @override
+  String get hwFfAllowRevision => '允許上傳一次修訂版';
+
+  @override
+  String get hwFfAllowRevisionHint => '原本的繳交會保留，修訂版另外存';
+
+  @override
+  String hwFfUntil(String date) {
+    return '回應期限：$date';
+  }
+
+  @override
+  String get hwFfRevisionOn => '收修訂版';
+
+  @override
+  String get hwFfRevisionOff => '不收修訂版';
+
+  @override
+  String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview) {
+    return '共 $students 人：未開啟 $notOpened、看過未回應 $opened、已回應 $responded（待確認 $toReview）';
+  }
+
+  @override
+  String get hwFfRemind => '提醒未回應的學生';
+
+  @override
+  String hwFfReminded(int n) {
+    return '已提醒 $n 位學生';
+  }
+
+  @override
+  String get hwFfRemindNone => '大家都回應了，不需要提醒';
+
+  @override
+  String get hwFfTurnOff => '關閉回饋先行';
+
+  @override
+  String get hwFfTurnOffConfirm => '關閉後回到一般的公布成績方式：還沒回應的學生會看不到分數，已回應的學生照樣看得到，回應會保留。確定關閉嗎？';
+
+  @override
+  String get hwFfStateNotOpened => '還沒看評語';
+
+  @override
+  String get hwFfStateOpened => '看過評語，還沒回應';
+
+  @override
+  String get hwFfStateResponded => '已回應';
+
+  @override
+  String hwFfPoint(String text) {
+    return '要改的地方：$text';
+  }
+
+  @override
+  String get hwFfRevision => '修訂版';
+
+  @override
+  String get hwFfAccept => '採納';
+
+  @override
+  String get hwFfReject => '不採納';
+
+  @override
+  String get hwFfAccepted => '已採納';
+
+  @override
+  String get hwFfRejected => '未採納';
+
+  @override
+  String hwFfLocked(String date) {
+    return '老師開啟了回饋先行：先讀評語、說明你接下來要怎麼改，就能看到分數。$date 之後分數會自動顯示。';
+  }
+
+  @override
+  String get hwFfOpen => '查看評語';
+
+  @override
+  String get hwFfPick => '選一點你接下來要改的地方';
+
+  @override
+  String get hwFfNote => '你打算怎麼改（20 到 200 字）';
+
+  @override
+  String get hwFfNoteOptional => '你打算怎麼改（20 到 200 字；上傳修訂版時可不填）';
+
+  @override
+  String get hwFfRevise => '上傳修訂版';
+
+  @override
+  String get hwFfReviseHint => '只能上傳一次，原本的繳交會保留';
+
+  @override
+  String get hwFfSubmit => '送出回應';
+
+  @override
+  String hwFfOnce(String date) {
+    return '只能回應一次，期限是 $date';
+  }
+
+  @override
   String hwFeedbackLine(String text) {
     return '評語：$text';
   }
@@ -2245,7 +2503,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taInvited => '已加入助教';
 
   @override
-  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
+  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。';
 
   @override
   String get taAlreadyMember => '這位已經是本課程的助教';
@@ -3899,6 +4157,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyRequestsOpenOff => '只能當面掃描你的好友條碼加入';
 
   @override
+  String get gradeWhatIf => '成績試算';
+
+  @override
+  String get gradeWhatIfNote => '輸入假設的得分率，看看加權後的總成績。這只是試算，不會送出，也不會改變你的成績。缺交請輸入 0。';
+
+  @override
+  String get gradeWhatIfPending => '尚未評分，留白就不計入';
+
+  @override
+  String get gradeWhatIfMissing => '目前沒有分數，以 0 計';
+
+  @override
+  String gradeWhatIfCurrent(String value) {
+    return '目前 $value，留白就沿用';
+  }
+
+  @override
+  String get gradeWhatIfInvalid => '請輸入 0 到 100';
+
+  @override
+  String get gradeWhatIfTotal => '試算結果（不是正式成績）';
+
+  @override
+  String gradeWhatIfActual(String value) {
+    return '目前平時成績：$value';
+  }
+
+  @override
+  String get dataExportTitle => '下載我的資料';
+
+  @override
+  String get dataExportHint => '把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考試題目、進行中的活動，以及密碼等登入資料。';
+
+  @override
   String get usernameTitle => '使用者名稱';
 
   @override
@@ -4392,6 +4684,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errArchived => '課程已封存，無法進行此操作';
 
   @override
+  String get err_courses_errOwnerDeleted => '主授教師已刪除帳號，需由平台管理員指派新教師後才能解除封存';
+
+  @override
+  String get err_courses_errOwnerActive => '這門課程的主授教師仍在，不需要指派';
+
+  @override
   String get archivedCoursesTitle => '封存的課程';
 
   @override
@@ -4513,6 +4811,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errGoogleEmailUnverified => '這個 Google 帳號的 Email 尚未驗證';
 
   @override
+  String get err_auth_errEmailNotVerified => '請先到信箱收 CycleUni 的確認信完成 Email 驗證；也可以用「忘記密碼」重設密碼來完成驗證';
+
+  @override
+  String get err_auth_errSignInCodeInvalid => '這次登入已失效，請重新登入';
+
+  @override
   String get err_auth_errGoogleAccountMismatch => '此 Email 的帳號已連結另一個 Google 帳號';
 
   @override
@@ -4538,6 +4842,320 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errReauthWrongAccount => '此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式';
+
+  @override
+  String get forgotPasswordLink => '忘記密碼？';
+
+  @override
+  String get registerLink => '建立 CycleUni 帳號';
+
+  @override
+  String get accountPagesHint => '在 CycleUni 網頁完成後，回到這裡用 Email 與密碼登入。';
+
+  @override
+  String get linkOpenFailed => '無法開啟網頁';
+
+  @override
+  String get accountSignInTitle => 'CycleUni 帳號登入';
+
+  @override
+  String get accountCenterTitle => 'CycleUni 帳號';
+
+  @override
+  String get accountCenterIntro => '密碼、Email、登入方式與登入裝置都在 CycleUni 帳號中心管理。';
+
+  @override
+  String get accountCenterManage => '開啟帳號中心';
+
+  @override
+  String get accountCenterDeleteHint => '在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。';
+
+  @override
+  String get profileNameInAccountCenter => '名字請到 CycleUni 帳號中心修改。';
+
+  @override
+  String get err_auth_errManagedByAccountCenter => '請到 CycleUni 帳號中心進行這項操作';
+
+  @override
+  String get pulseButton => '30 秒脈衝';
+
+  @override
+  String pulseCollecting(int n) {
+    return '$n 人已回答';
+  }
+
+  @override
+  String get pulseEndNow => '現在結束';
+
+  @override
+  String get pulseStudentTitle => '老師想知道現在的狀況（匿名）';
+
+  @override
+  String get pulseAxisUnderstanding => '理解';
+
+  @override
+  String get pulseAxisPace => '節奏';
+
+  @override
+  String get pulseAxisVolume => '音量';
+
+  @override
+  String get pulseClear => '聽懂';
+
+  @override
+  String get pulsePartly => '一半';
+
+  @override
+  String get pulseLost => '聽不懂';
+
+  @override
+  String get pulseSlow => '太慢';
+
+  @override
+  String get pulseOk => '剛好';
+
+  @override
+  String get pulseFast => '太快';
+
+  @override
+  String get pulseQuiet => '太小聲';
+
+  @override
+  String get pulseLoud => '太大聲';
+
+  @override
+  String get pulseSent => '已送出，謝謝';
+
+  @override
+  String pulseAlertReteach(int percent) {
+    return '$percent% 聽不懂：換個方式再講一次';
+  }
+
+  @override
+  String pulseAlertSlowDown(int percent) {
+    return '$percent% 覺得太快：放慢一點';
+  }
+
+  @override
+  String pulseAlertSpeedUp(int percent) {
+    return '$percent% 覺得太慢：可以加快';
+  }
+
+  @override
+  String pulseAlertLouder(int percent) {
+    return '$percent% 聽不清楚：大聲一點';
+  }
+
+  @override
+  String pulseAlertQuieter(int percent) {
+    return '$percent% 覺得太大聲：小聲一點';
+  }
+
+  @override
+  String get pulseAllFine => '大致跟得上，照原本的步調即可';
+
+  @override
+  String pulseTooFew(int n) {
+    return '只有 $n 人回答，人數太少不顯示比例';
+  }
+
+  @override
+  String pulseResultCount(int n) {
+    return '上一次脈衝 · $n 人回答';
+  }
+
+  @override
+  String pulseTrend(String values) {
+    return '聽不懂比例：$values';
+  }
+
+  @override
+  String get pulseHide => '收起';
+
+  @override
+  String get err_feedback_errPulseOver => '這次脈衝已經結束';
+
+  @override
+  String decisionThresholds(String version) {
+    return '閾值 $version';
+  }
+
+  @override
+  String get decisionAsk => '收答，看建議';
+
+  @override
+  String get decisionAskClosed => '看建議';
+
+  @override
+  String get decisionRecAdvance => '建議：公布答案，往下講';
+
+  @override
+  String get decisionRecDiscuss => '建議：讓大家討論後再投一次';
+
+  @override
+  String get decisionRecReteach => '建議：重講一次，再出驗證題';
+
+  @override
+  String get decisionRecNone => '作答太少，不給建議';
+
+  @override
+  String decisionWhyAdvance(int p) {
+    return '答對 $p%，超過 70%。';
+  }
+
+  @override
+  String decisionWhyDiscuss(int p) {
+    return '答對 $p%，在 35%–70% 之間，這時討論收穫最大。';
+  }
+
+  @override
+  String decisionWhyReteach(int p) {
+    return '答對只有 $p%，不到 35%，同學之間很難互相教會。';
+  }
+
+  @override
+  String decisionWhyFew(int answered, int joined) {
+    return '$joined 人中只有 $answered 人作答，先確認網路和參與情況。';
+  }
+
+  @override
+  String decisionClarify(String option) {
+    return '往下講之前，先澄清 $option。';
+  }
+
+  @override
+  String decisionNumbers(int answered, int joined, int p) {
+    return '已答 $answered／$joined 人 · 未答 $p%';
+  }
+
+  @override
+  String decisionDistractor(String option, int p) {
+    return '最多人錯選 $option（$p%）';
+  }
+
+  @override
+  String get decisionLowParticipation => '參與率偏低，謹慎判讀';
+
+  @override
+  String get decisionConfidenceHigh => '判讀信心：高';
+
+  @override
+  String get decisionConfidenceMedium => '判讀信心：中';
+
+  @override
+  String get decisionConfidenceLow => '低樣本信心';
+
+  @override
+  String decisionSureWrong(int n) {
+    return '$n 人很有把握卻答錯';
+  }
+
+  @override
+  String get decisionDiscuss => '討論 90 秒再投';
+
+  @override
+  String get decisionVerify => '重講完，出驗證題';
+
+  @override
+  String get decisionAdvance => '公布答案';
+
+  @override
+  String get decisionIgnore => '不照建議，直接結束';
+
+  @override
+  String get decisionNoVerify => '這題還沒綁定驗證題（在下方「連結變式題」設定）';
+
+  @override
+  String get decisionNoDiscuss => '題目已結束或已投過第二輪，不能再討論';
+
+  @override
+  String decisionDoneAccepted(String action) {
+    return '已照建議做：$action';
+  }
+
+  @override
+  String decisionDoneChanged(String action) {
+    return '你改選了：$action';
+  }
+
+  @override
+  String get decisionDoneIgnored => '已略過建議';
+
+  @override
+  String get decisionWhyNot => '為什麼沒照建議？（可以不填）';
+
+  @override
+  String get decisionReasonThreshold => '標準不適合這題';
+
+  @override
+  String get decisionReasonNoTime => '時間不夠';
+
+  @override
+  String get decisionReasonUnderstood => '學生已經懂了';
+
+  @override
+  String get decisionReasonExplain => '需要先講解';
+
+  @override
+  String get decisionReasonBadQuestion => '題目有問題';
+
+  @override
+  String get decisionReasonOther => '其他';
+
+  @override
+  String get decisionRepairPending => '這是驗證題，結束後顯示有沒有修好';
+
+  @override
+  String get decisionRepaired => '修好了';
+
+  @override
+  String get decisionNotRepaired => '還沒修好，要不要再教由你決定';
+
+  @override
+  String get decisionRepairFew => '作答人數不足，無法判定';
+
+  @override
+  String decisionRepairRate(int p) {
+    return '答對 $p%';
+  }
+
+  @override
+  String decisionRepairCluster(int p) {
+    return '仍有原本的迷思 $p%';
+  }
+
+  @override
+  String get decisionRepairNoCluster => '沒有可比對的迷思標籤，只看答對率';
+
+  @override
+  String get decisionProjectorConfirming => '老師確認中';
+
+  @override
+  String get decisionProjectorAnswering => '作答中';
+
+  @override
+  String get decisionStudentHeld => '作答已結束，老師確認中';
+
+  @override
+  String get decisionSuggested => '建議的驗證題';
+
+  @override
+  String get decisionSharedIdea => '有相同的迷思標籤';
+
+  @override
+  String get decisionSharedTag => '有相同的題目標籤';
+
+  @override
+  String get decisionSameFolder => '在同一個資料夾';
+
+  @override
+  String get err_live_errHeld => '老師已收答';
+
+  @override
+  String get err_learning_errNoCard => '沒有可以處理的建議卡';
+
+  @override
+  String get v_learning_validation_overrideReason => '原因不正確';
 
   @override
   String get feedbackTitle => '課堂回饋';
@@ -5157,7 +5775,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qimpIntro =>
-      '每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。';
+      '每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔），以及選填的迷思1、迷思2…（對應同編號的選項，只有老師看得到）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。';
 
   @override
   String qimpLimits(int max) {
@@ -5174,7 +5792,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get qimpTemplateCsv => '下載 CSV 範本';
 
   @override
-  String get qimpPick => '選擇檔案（.xlsx／.csv）';
+  String get qimpPick => '選擇檔案（.xlsx／.csv／QTI）';
 
   @override
   String get qimpParsing => '正在檢查檔案…';
@@ -5763,6 +6381,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_exam_validation_keyExamOnly => '只有計分考卷的問答題可以設正解';
 
   @override
+  String get v_exam_validation_titleRequired => '請輸入考卷標題';
+
+  @override
   String get pickTitle => '從其他課程加入題目';
 
   @override
@@ -6167,25 +6788,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teacherApplySchoolRequired => '請選擇學校，或選「不在清單中」';
 
   @override
-  String get teacherApplyUnitTitle => '單位／職稱';
-
-  @override
-  String get teacherApplyUnitTitleHint => '例如：資訊工程系 助理教授';
-
-  @override
-  String get teacherApplyUnitTitleRequired => '請填寫單位／職稱';
-
-  @override
-  String get teacherApplyNote => '備註（選填）';
-
-  @override
-  String get teacherApplyNoteHint => '例如想開設的課程';
-
-  @override
   String get teacherApplySubmit => '送出申請';
 
   @override
   String get teacherApplySubmitted => '已送出教師申請，請等候審核';
+
+  @override
+  String get teacherApplyApproved => '你的學校信箱已通過驗證，現在可以建立課程';
 
   @override
   String get teacherApplyPendingTitle => '教師申請審核中';
@@ -6748,10 +7357,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get projectorHintLandscape => '橫向擺放可顯示更多內容';
 
   @override
-  String get projectorScanToJoin => '掃描 QR code 開啟加入課程頁';
+  String get projectorScanToJoin => '掃描 QR code 加入課程，加課碼會自動填好';
 
   @override
-  String get projectorScanToCheckIn => '掃描 QR code 開啟簽到頁';
+  String get projectorScanToCheckIn => '掃描 QR code 直接簽到';
 
   @override
   String get projectorQrCheckInLabel => '簽到頁面的 QR code';
@@ -6760,6 +7369,2745 @@ class AppLocalizationsZh extends AppLocalizations {
   String projectorQrJoinLabel(String code) {
     return '加入課程頁面的 QR code，加課碼 $code';
   }
+
+  @override
+  String get courseCopyTitle => '複製整門課到新學期';
+
+  @override
+  String get courseCopyHint => '用這門課的題目和作業開一門新課，這門課不受影響。';
+
+  @override
+  String get courseCopyOpen => '複製課程';
+
+  @override
+  String get courseCopyView => '查看複製狀態';
+
+  @override
+  String get courseCopyNewTitle => '新課程名稱';
+
+  @override
+  String get courseCopyStart => '開始複製';
+
+  @override
+  String get courseCopyIncludesTitle => '會帶到新課程';
+
+  @override
+  String get courseCopyIncludesContent => '章節、所有題目與考卷（含圖片與附件）';
+
+  @override
+  String get courseCopyIncludesAssignments => '作業：一律變成草稿，截止時間清空';
+
+  @override
+  String get courseCopyIncludesSettings => '課程說明與設定、節次表、成績加權、學習預警規則';
+
+  @override
+  String get courseCopyExcludesTitle => '不會帶過去';
+
+  @override
+  String get courseCopyExcludesPeople => '學生、助教、共同教師與分組（加課碼會換新的）';
+
+  @override
+  String get courseCopyExcludesRecords => '作答、成績、出缺席、公告與討論';
+
+  @override
+  String get courseCopyExcludesSchedule => '每週上課時間、點名排程、依日期自動建立的章節';
+
+  @override
+  String get courseCopyExcludesSeb => '考試安全設定（Safe Exam Browser 等），需在新課程重新設定';
+
+  @override
+  String get courseCopyCrossSchool => '這門課屬於另一所學校，無法複製到你目前的學校。';
+
+  @override
+  String get courseCopyRunning => '正在複製課程…';
+
+  @override
+  String get courseCopyRunningHint => '關閉這個視窗也會繼續複製；完成前請不要關掉或重新整理 UniCou。';
+
+  @override
+  String courseCopyFiles(int done, int total) {
+    return '正在複製檔案：$done / $total';
+  }
+
+  @override
+  String get courseCopyInterrupted => '複製還沒完成就中斷了。';
+
+  @override
+  String get courseCopyResumeHint => '按「繼續複製」會接著上次的進度，不會多建一門課。';
+
+  @override
+  String get courseCopyResume => '繼續複製';
+
+  @override
+  String get courseCopyAbandon => '放棄這次複製';
+
+  @override
+  String courseCopyDone(String title) {
+    return '已建立新課程「$title」';
+  }
+
+  @override
+  String courseCopyCounts(int folders, int activities, int assignments, int files) {
+    return '章節 $folders、題目活動 $activities、作業 $assignments、檔案 $files';
+  }
+
+  @override
+  String get courseCopyNext => '接下來可以邀請學生、設定上課時間，並為作業設定截止時間後發布。';
+
+  @override
+  String courseCopySebWarning(int n) {
+    return '有 $n 個活動原本設有考試安全設定，沒有複製過去，開考前請在新課程重新設定。';
+  }
+
+  @override
+  String courseCopyFilesMissing(int n) {
+    return '有 $n 個檔案的原始內容已經找不到，沒有複製。請檢查新課程的題目圖片與作業附件。';
+  }
+
+  @override
+  String get courseCopyGo => '前往新課程';
+
+  @override
+  String get itemAnalysisTitle => '題目健檢';
+
+  @override
+  String get itemAnalysisStillOpen => '這個活動還在作答中。結束作答後才能看題目健檢。';
+
+  @override
+  String get itemAnalysisSettling => '正在整理作答結果，請稍後再重新整理。';
+
+  @override
+  String get itemAnalysisNotClosed => '這個活動目前沒有已結束的作答。開放作答並結束後，這裡就會有結果。';
+
+  @override
+  String get itemAnalysisNoItems => '這個活動沒有題目。';
+
+  @override
+  String itemAnalysisToCheck(int n, int total) {
+    return '$total 題中有 $n 題建議檢查';
+  }
+
+  @override
+  String get itemAnalysisAllFine => '沒有發現需要檢查的題目';
+
+  @override
+  String get itemAnalysisCannotJudge => '目前沒有可以判斷好壞的題目';
+
+  @override
+  String itemAnalysisBasis(int n) {
+    return '依 $n 人的作答自動比對，僅供參考。';
+  }
+
+  @override
+  String itemAnalysisTooFewItems(int n) {
+    return '另有 $n 題作答人數不足。';
+  }
+
+  @override
+  String itemAnalysisFilterFlagged(int n) {
+    return '只看要檢查的 $n 題';
+  }
+
+  @override
+  String itemCorrectRate(String rate, int total, int correct) {
+    return '答對率 $rate（$total 人中 $correct 人答對）';
+  }
+
+  @override
+  String get itemFlagMiskey => '正確答案可能設錯了';
+
+  @override
+  String get itemFlagMiskeyWhy => '整體表現好的同學，反而比較多選另一個選項。請核對答案。';
+
+  @override
+  String get itemFlagNegative => '表現好的同學反而比較常答錯';
+
+  @override
+  String get itemFlagNegativeWhy => '其他題答得好的同學，這題的答對比例比答得差的同學還低。可能題意讓人誤會，或答案有問題。';
+
+  @override
+  String get itemFlagTooHard => '太難：答對的人不到三成';
+
+  @override
+  String get itemFlagTooHardWhy => '可能還沒教熟，或敘述不清楚，建議課堂上再講一次。';
+
+  @override
+  String get itemFlagLow => '分不出誰會、誰不會';
+
+  @override
+  String get itemFlagLowWhy => '其他題答得好和答得差的同學，這題答對的比例差不多。';
+
+  @override
+  String get itemFlagUnused => '有錯誤選項幾乎沒人選';
+
+  @override
+  String get itemFlagUnusedWhy => '選它的人不到 5%，等於少了一個選項。可以換成更容易混淆的內容。';
+
+  @override
+  String get itemFlagTooEasy => '太簡單：超過九成答對';
+
+  @override
+  String get itemFlagTooEasyWhy => '如果是想確認基本觀念可以保留；想看出理解程度就加深一點。';
+
+  @override
+  String get itemNoProblem => '沒有發現問題';
+
+  @override
+  String itemInsufficient(int min, int n) {
+    return '作答人數不足：至少需要 $min 人，這題只有 $n 人，所以不判斷好壞。';
+  }
+
+  @override
+  String get itemNotScored => '這題沒有設定正確答案，所以不判斷對錯與好壞。';
+
+  @override
+  String itemDistributionHidden(int min, int n) {
+    return '作答人數少於 $min 人（目前 $n 人），不顯示作答分布。';
+  }
+
+  @override
+  String itemNoCompareRespondents(int min, int n) {
+    return '還不能比較高分組和低分組：至少需要 $min 人作答，目前 $n 人。';
+  }
+
+  @override
+  String itemNoCompareItems(int min) {
+    return '無法比較高分組和低分組：要靠其他題的成績分組，每人至少要有 $min 題有正確答案的題目。';
+  }
+
+  @override
+  String get itemNoCompareSpread => '無法比較高分組和低分組：大家在其他題的成績完全一樣，分不出高低。';
+
+  @override
+  String get itemShowDetail => '看詳細作答情形';
+
+  @override
+  String get itemHideDetail => '收起詳細作答情形';
+
+  @override
+  String itemGroupsExplained(int n) {
+    return '高分組、低分組：依其他題的答對比例排序，最高和最低的各 $n 人。';
+  }
+
+  @override
+  String itemGroupsUpperHigher(int points) {
+    return '高分組的答對率比低分組高 $points 個百分點。';
+  }
+
+  @override
+  String itemGroupsUpperLower(int points) {
+    return '高分組的答對率比低分組低 $points 個百分點。';
+  }
+
+  @override
+  String get itemGroupsSame => '高分組和低分組的答對率一樣。';
+
+  @override
+  String get itemMultiShares => '複選題可以選多個，各選項比例加起來會超過 100%。';
+
+  @override
+  String itemOptionNumber(int n) {
+    return '選項 $n';
+  }
+
+  @override
+  String get itemCorrectOption => '正確答案';
+
+  @override
+  String itemOptionShare(String rate, int n) {
+    return '全班 $rate 選這個（$n 人）';
+  }
+
+  @override
+  String itemOptionGroups(String upper, String lower) {
+    return '高分組 $upper、低分組 $lower';
+  }
+
+  @override
+  String get itemOptionMiskey => '高分組選它的比正確答案還多';
+
+  @override
+  String get itemOptionAttractsStrong => '這個錯誤選項，高分組比低分組更常選';
+
+  @override
+  String get itemOptionUnused => '幾乎沒人選';
+
+  @override
+  String itemBlank(int n) {
+    return '沒有作答：$n 人';
+  }
+
+  @override
+  String itemOther(int n) {
+    return '選「其他」：$n 人';
+  }
+
+  @override
+  String inviteExpiresOn(String date) {
+    return '邀請效期至 $date';
+  }
+
+  @override
+  String inviteExpiringOn(String date) {
+    return '即將到期：邀請只到 $date';
+  }
+
+  @override
+  String inviteExpiredOn(String date) {
+    return '邀請已於 $date 過期';
+  }
+
+  @override
+  String get inviteRenew => '續期邀請';
+
+  @override
+  String get inviteRenewAll => '全部邀請續期';
+
+  @override
+  String inviteExpiringSummary(int n, int days) {
+    return '$n 份邀請將在 $days 天內到期。到期未認領的成員會從名單移除。';
+  }
+
+  @override
+  String inviteRenewed(int n, String date) {
+    return '已續期 $n 份邀請，效期至 $date。';
+  }
+
+  @override
+  String inviteRenewActivated(int n) {
+    return '$n 人已經登入啟用，不需要續期。';
+  }
+
+  @override
+  String inviteRenewFailed(int n) {
+    return '$n 份無法續期：帳號服務找不到。到期移除後請重新匯入。';
+  }
+
+  @override
+  String get inviteRenewNone => '沒有待認領的邀請。';
+
+  @override
+  String get dupTag => '可能重複，查看說明';
+
+  @override
+  String get dupTitle => '可能是重複的帳號';
+
+  @override
+  String dupIntro(String name, String email) {
+    return '下列帳號可能和「$name」（$email）是同一個人。這只是推測，UniCou 不會自動處理。';
+  }
+
+  @override
+  String get dupReasonStudentNo => '學號相同';
+
+  @override
+  String get dupReasonName => '姓名相同，且至少一方沒有學號（也可能只是同名的兩個人）';
+
+  @override
+  String get dupActivated => '已啟用';
+
+  @override
+  String dupAdviceRemoveSelfJoined(String email) {
+    return '這一筆是用加課碼自行加入的帳號，$email 是名單上還沒有人認領的邀請。向學生確認是同一人後，請學生改用 $email 登入認領，再由本人合併兩個帳號。也可以直接移除這個自行加入的帳號，但只移除、不合併時，它在這門課的紀錄不會轉過去。';
+  }
+
+  @override
+  String dupAdviceTwinActivated(String email) {
+    return '這一筆的邀請還沒有人認領，而 $email 已經在使用。如果那是學生用加課碼自行加入的帳號，請到它那一列查看說明。';
+  }
+
+  @override
+  String get dupAdviceBothActivated => '兩個帳號都已啟用。向學生確認是同一人後，請學生本人合併兩個帳號。只移除其中一個不會把它的紀錄搬到另一個。';
+
+  @override
+  String get dupAdviceCheck => '請向學生確認要用哪個信箱。兩筆都是同一人時，認領邀請後可以由本人合併；只移除帳號不會把它的紀錄搬到另一個。';
+
+  @override
+  String get dupRemoveSelfJoined => '移除這個自行加入的帳號';
+
+  @override
+  String get dupAccountCenter => '合併要由學生本人在帳號中心操作。出缺席和成績會合在一起；同一筆紀錄兩邊都有時，以學校信箱帳號的為準，另一筆會刪除，無法復原。在同一門課裡一個是教職員、一個是學生時不能合併。';
+
+  @override
+  String get dupCopyAccountCenter => '複製帳號中心網址';
+
+  @override
+  String mergeRefused(String date, String reason) {
+    return '帳號合併未成功（$date）：$reason';
+  }
+
+  @override
+  String get mergeRefusedSharedCourse => '當時還不能合併同一門課裡的兩個帳號，現在可以了。請學生再試一次。';
+
+  @override
+  String get mergeRefusedRole => '在某一門課裡，一個帳號是教師或助教，另一個是學生，所以不能合併。';
+
+  @override
+  String get mergeRefusedBusy => '當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。';
+
+  @override
+  String get mergeRefusedProvider => '兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。';
+
+  @override
+  String get mergeRefusedOther => '系統沒有接受這次合併。請學生重新操作一次。';
+
+  @override
+  String get joinStudentNo => '學號';
+
+  @override
+  String get joinStudentNoHelp => '老師用學號對照名單，請填學校給你的學號';
+
+  @override
+  String get claimTitle => '請先確認學號';
+
+  @override
+  String claimCheck(String no) {
+    return '這門課的名單上，學號「$no」已經有一份還沒認領的邀請。學號打錯也可能對到別人的邀請，請先確認這是你的學號。';
+  }
+
+  @override
+  String get claimCheckNoNumber => '這門課的名單上，你的學號已經有一份還沒認領的邀請。請先確認帳號裡的學號是否正確。';
+
+  @override
+  String claimSignIn(String domain) {
+    return '如果學號沒錯：登出後改用學校信箱（@$domain 結尾）登入，就能進到課程，不用再輸入加課碼。';
+  }
+
+  @override
+  String get claimSignInNoDomain => '如果學號沒錯：登出後改用學校信箱登入，就能進到課程，不用再輸入加課碼。';
+
+  @override
+  String get claimAskTeacher => '沒有這個信箱，或登入後還是看不到課程，請聯絡老師。';
+
+  @override
+  String get claimEdit => '回去檢查學號';
+
+  @override
+  String get claimSignOut => '登出，改用學校信箱登入';
+
+  @override
+  String get actMisconceptionToggle => '標記錯誤選項的迷思概念（選填）';
+
+  @override
+  String get actMisconceptionHint => '寫下選這個答案的學生可能誤會了什麼，題目健檢會統計。只有老師和助教看得到。';
+
+  @override
+  String actMisconceptionLabel(String letter) {
+    return '選項 $letter 的迷思概念';
+  }
+
+  @override
+  String qimpMisconceptions(String list) {
+    return '迷思概念：$list';
+  }
+
+  @override
+  String get qimpFieldMisconception => '迷思概念';
+
+  @override
+  String get misconTitle => '全班最常見的迷思概念';
+
+  @override
+  String misconShare(int n, String rate, int total) {
+    return '$n 人（$rate）選了這類答案，共 $total 人作答';
+  }
+
+  @override
+  String misconWhere(String list) {
+    return '出現在$list';
+  }
+
+  @override
+  String misconTooFew(int min) {
+    return '已標記迷思概念，但作答不到 $min 人，暫不統計。';
+  }
+
+  @override
+  String get misconNobody => '沒有人選到標了迷思概念的答案。';
+
+  @override
+  String itemOptionMisconception(String label) {
+    return '迷思概念：$label';
+  }
+
+  @override
+  String get v_activities_validation_misconceptionTooLong => '迷思概念最多 60 個字';
+
+  @override
+  String get v_activities_validation_misconceptionInvalid => '迷思概念不能包含換行或控制字元';
+
+  @override
+  String get v_qimport_validation_misconceptionTooLong => '迷思概念最多 60 個字';
+
+  @override
+  String get v_qimport_validation_misconceptionInvalid => '迷思概念不能包含換行或控制字元';
+
+  @override
+  String get v_qimport_validation_misconceptionNoOption => '填了迷思概念，但對應的選項是空白';
+
+  @override
+  String get wrongConcentrated => '錯得很集中：建議重講';
+
+  @override
+  String wrongConcentratedWhy(String rate, String option) {
+    return '答錯的人有 $rate 選了同一個答案「$option」，很可能是同一個誤解。';
+  }
+
+  @override
+  String get wrongScattered => '錯得很分散：建議先複習基礎';
+
+  @override
+  String get wrongScatteredWhy => '答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。';
+
+  @override
+  String qualityLongestKey(String letter) {
+    return '正確答案（$letter）比其他選項長很多，學生可能光看長短就猜中。';
+  }
+
+  @override
+  String qualitySimilar(String a, String b) {
+    return '選項 $a 和 $b 幾乎一模一樣。';
+  }
+
+  @override
+  String get qualityIgnorable => '只是提醒，不影響儲存和使用。';
+
+  @override
+  String qimpWarned(int n) {
+    return '$n 題有提醒';
+  }
+
+  @override
+  String get memberAuditing => '試聽生';
+
+  @override
+  String get memberAddAuditing => '以試聽生身分加入（可作答，不計分）';
+
+  @override
+  String get gradeAuditing => '你是這門課的試聽生，不計算學期成績。';
+
+  @override
+  String get importFrozen => '正式名單已凍結，無法匯入新學生。如需加人，請授課教師先解除凍結。';
+
+  @override
+  String importPromotes(int count) {
+    return '檔案中有 $count 位目前是試聽生，匯入後會改為正式學生。';
+  }
+
+  @override
+  String importPromoted(int count) {
+    return '$count 位試聽生改為正式學生';
+  }
+
+  @override
+  String importMissing(int count) {
+    return '$count 位現有學生不在這份名單中';
+  }
+
+  @override
+  String get importMissingNote => '匯入不會移除任何人；若已退選，請自行移除。';
+
+  @override
+  String get enrolTitle => '加退選對帳';
+
+  @override
+  String get enrolRoster => '正式名單';
+
+  @override
+  String get enrolFreeze => '凍結正式名單';
+
+  @override
+  String get enrolUnfreeze => '解除凍結';
+
+  @override
+  String enrolFreezeConfirm(int count) {
+    return '目前 $count 位計分學生。凍結後無法新增、移除正式學生或切換試聽身分；用課程代碼加入的人會成為試聽生。授課教師可以解除凍結。';
+  }
+
+  @override
+  String get enrolUnfreezeConfirm => '解除後名單與成績分母可以再次變動。這次解除會留下紀錄。';
+
+  @override
+  String enrolNotFrozen(int count) {
+    return '尚未凍結，目前 $count 位計分學生。';
+  }
+
+  @override
+  String enrolFrozen(String time, String name, int count) {
+    return '$time 由 $name 凍結，$count 位計分學生。';
+  }
+
+  @override
+  String enrolFreezeHistory(String frozenAt, String frozenBy, String unfrozenAt, String unfrozenBy) {
+    return '紀錄：$frozenAt $frozenBy 凍結，$unfrozenAt $unfrozenBy 解除。';
+  }
+
+  @override
+  String get enrolDiffs => '名單差異報告';
+
+  @override
+  String get enrolNoDiffs => '匯入名單或校務同步有變動時，差異會列在這裡。';
+
+  @override
+  String get enrolSourceImport => '名單匯入';
+
+  @override
+  String get enrolSourceSync => '校務同步';
+
+  @override
+  String get enrolNotApplied => '名單已凍結，未套用';
+
+  @override
+  String enrolDiffCounts(int added, int removed, int missing) {
+    return '新增 $added・退選 $removed・不在名單 $missing';
+  }
+
+  @override
+  String get enrolAdded => '新增';
+
+  @override
+  String get enrolRemoved => '退選';
+
+  @override
+  String get enrolMissing => '不在名單中（未移除）';
+
+  @override
+  String get enrolAuditors => '試聽生';
+
+  @override
+  String get enrolAuditorsNote => '打開的學生是試聽生：可以作答、簽到、交作業，但不計分，也不列入任何成績統計。';
+
+  @override
+  String enrolWithdrawn(int count) {
+    return '已退選（$count）';
+  }
+
+  @override
+  String get enrolNoWithdrawn => '沒有退選的學生。退選者的作答與成績紀錄會保留。';
+
+  @override
+  String get gbTitle => '回填學校計分簿';
+
+  @override
+  String get gbIntro => '上傳學校給的 Excel 計分簿（.xlsx），指定學號欄與要填入的欄位。系統依學號填分數，其他欄位與格式不變；下載前先看預檢報告。';
+
+  @override
+  String get gbPick => '選擇 .xlsx 檔';
+
+  @override
+  String get gbSheet => '工作表';
+
+  @override
+  String get gbHeaderRow => '標題列';
+
+  @override
+  String get gbNoHeader => '沒有標題列';
+
+  @override
+  String gbRowOption(int row, String preview) {
+    return '第 $row 列：$preview';
+  }
+
+  @override
+  String get gbIdColumn => '學號欄';
+
+  @override
+  String get gbFills => '要填入的成績';
+
+  @override
+  String get gbScore => '成績';
+
+  @override
+  String get gbIntoColumn => '填到哪一欄';
+
+  @override
+  String get gbAddFill => '再填一欄';
+
+  @override
+  String get gbRemoveFill => '不填這一欄';
+
+  @override
+  String get gbCheck => '產生預檢報告';
+
+  @override
+  String get gbReport => '預檢報告';
+
+  @override
+  String gbSummary(int students, int changes, int issues) {
+    return '檔案中 $students 位學生，將填入 $changes 格，$issues 項需要注意。';
+  }
+
+  @override
+  String get gbMissingScore => '缺分（不填）';
+
+  @override
+  String get gbDuplicate => '學號重複';
+
+  @override
+  String get gbWithdrawn => '停修／退選';
+
+  @override
+  String get gbOutOfRange => '超出 0–100';
+
+  @override
+  String get gbNotSubmitted => '有未送出的項目';
+
+  @override
+  String get gbFormula => '儲存格是公式（不覆蓋）';
+
+  @override
+  String get gbUnknown => '課程名單中沒有這個學號';
+
+  @override
+  String get gbAuditor => '試聽生（不填）';
+
+  @override
+  String get gbNotInFile => '課程學生不在檔案中';
+
+  @override
+  String gbSourceComponent(String title) {
+    return '平時成績項目：$title';
+  }
+
+  @override
+  String gbSourceExam(String title) {
+    return '考試：$title';
+  }
+
+  @override
+  String gbSourceHomework(String title) {
+    return '作業：$title';
+  }
+
+  @override
+  String gbCellAt(String cell) {
+    return '位置 $cell';
+  }
+
+  @override
+  String gbRow(int row) {
+    return '第 $row 列';
+  }
+
+  @override
+  String gbChanges(int count) {
+    return '將填入的內容（$count）';
+  }
+
+  @override
+  String get gbEmptyCell => '空白';
+
+  @override
+  String get gbDownload => '下載回填後的檔案';
+
+  @override
+  String get layoutTitle => '校務匯出格式';
+
+  @override
+  String get layoutSaved => '已儲存匯出格式';
+
+  @override
+  String get layoutTextColumn => '固定文字欄';
+
+  @override
+  String get layoutGoneColumn => '已不存在的欄位（匯出為空白）';
+
+  @override
+  String get layoutHeading => '欄位標題';
+
+  @override
+  String get layoutTextValue => '每一列填入的文字';
+
+  @override
+  String get layoutRemoveColumn => '移除欄位';
+
+  @override
+  String get layoutAddColumn => '加入欄位';
+
+  @override
+  String get layoutEncoding => 'CSV 編碼';
+
+  @override
+  String get layoutEncodingNote => '只影響 CSV；xlsx 一律是 Unicode。';
+
+  @override
+  String get layoutUtf8Bom => 'UTF-8（含 BOM，Excel 可直接開）';
+
+  @override
+  String get layoutUtf8 => 'UTF-8（不含 BOM）';
+
+  @override
+  String get layoutBig5 => 'Big5（舊版校務系統）';
+
+  @override
+  String get layoutHeaderRow => '輸出標題列';
+
+  @override
+  String get layoutScope => '儲存給';
+
+  @override
+  String get layoutScopeMine => '只有我';
+
+  @override
+  String get layoutScopeCourse => '整門課的教學團隊';
+
+  @override
+  String get layoutSave => '儲存格式';
+
+  @override
+  String get layoutExport => '用這個格式匯出';
+
+  @override
+  String layoutUnencodable(String chars) {
+    return 'Big5 無法表示這些字，檔案中以「?」代替：$chars';
+  }
+
+  @override
+  String get err_roster_errFrozen => '正式名單已凍結。如需變更，請授課教師先解除凍結。';
+
+  @override
+  String get err_grades_errGradebookUnreadable => '讀不到這個計分簿。請確認是沒有巨集、大小合理的 .xlsx 檔。';
+
+  @override
+  String get err_grades_errReportStale => '成績或名單在預檢之後有變動，請重新產生預檢報告。';
+
+  @override
+  String get v_roster_validation_auditing => '名單已凍結，只能以試聽生身分加入';
+
+  @override
+  String get v_exports_validation_column => '不支援的欄位';
+
+  @override
+  String get v_exports_validation_columnTitle => '欄位標題太長';
+
+  @override
+  String get v_exports_validation_columnValue => '固定文字太長';
+
+  @override
+  String get v_exports_validation_noColumns => '至少要有一個欄位';
+
+  @override
+  String get v_exports_validation_tooManyColumns => '欄位太多';
+
+  @override
+  String get v_exports_validation_encoding => '不支援的編碼';
+
+  @override
+  String get v_exports_validation_scope => '請選擇儲存範圍';
+
+  @override
+  String get v_exports_validation_layoutUnsupported => '這種匯出不支援自訂格式';
+
+  @override
+  String get v_gradebook_validation_column => '欄位代號不正確';
+
+  @override
+  String get v_gradebook_validation_source => '不支援的成績來源';
+
+  @override
+  String get v_gradebook_validation_noFills => '至少要填一欄';
+
+  @override
+  String get v_gradebook_validation_tooManyFills => '一次最多填 20 欄';
+
+  @override
+  String get v_gradebook_validation_columnTwice => '同一欄不能填兩次';
+
+  @override
+  String get v_gradebook_validation_idColumn => '學號欄不能同時填成績';
+
+  @override
+  String get v_gradebook_validation_file => '請選擇 .xlsx 檔';
+
+  @override
+  String get v_gradebook_validation_digest => '請重新產生預檢報告';
+
+  @override
+  String get v_gradebook_validation_sheet => '找不到這個工作表';
+
+  @override
+  String get v_gradebook_validation_sourceGone => '選擇的成績項目已不存在';
+
+  @override
+  String get onboardingTitle => '第一次開課？三個步驟';
+
+  @override
+  String get onboardingStepRoster => '匯入名單';
+
+  @override
+  String get onboardingStepRosterHint => '在課程的「名單」匯入 CSV，或把名單貼上。';
+
+  @override
+  String get onboardingStepClass => '開第一堂課';
+
+  @override
+  String get onboardingStepClassHint => '在「點名」開一次快速點名，或在「題目」出一題給學生作答。';
+
+  @override
+  String get onboardingStepExport => '匯出成績';
+
+  @override
+  String get onboardingStepExportHint => '在「統計」建立匯出，下載 CSV 或 Excel。';
+
+  @override
+  String get onboardingGo => '前往';
+
+  @override
+  String get onboardingHide => '關閉引導';
+
+  @override
+  String get sampleCreate => '建立範例課程';
+
+  @override
+  String get sampleCreateHint => '範例課程裡沒有學生，看完可以一鍵刪除。';
+
+  @override
+  String get sampleBanner => '這是範例課程，裡面沒有任何學生。';
+
+  @override
+  String get sampleDelete => '刪除範例';
+
+  @override
+  String get sampleDeleteConfirmTitle => '刪除範例課程？';
+
+  @override
+  String get sampleDeleteConfirm => '範例點名、題目與考卷會一起刪除。之後可以再建立一次。';
+
+  @override
+  String get sampleDeleted => '已刪除範例課程';
+
+  @override
+  String get faqTitle => '教師常見問題';
+
+  @override
+  String get faqJoinQ => '學生怎麼加入課程？';
+
+  @override
+  String get faqJoinA => '可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。';
+
+  @override
+  String get faqZuvioQ => '可以匯入 Zuvio 的資料嗎？';
+
+  @override
+  String get faqZuvioA => '目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。';
+
+  @override
+  String get faqAppQ => '學生一定要安裝 App 嗎？';
+
+  @override
+  String get faqAppA => '不用，用手機瀏覽器就能簽到和作答。';
+
+  @override
+  String get faqProxyQ => '怎麼降低代簽？';
+
+  @override
+  String get faqProxyA => '快速點名可以要求輸入每 15 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。';
+
+  @override
+  String get faqGpsQ => '學生的定位資料會保存多久？';
+
+  @override
+  String get faqGpsA => '每次點名結束滿 30 天後清除該次的座標，出席結果會保留。';
+
+  @override
+  String get faqExportQ => '怎麼匯出成績？';
+
+  @override
+  String get faqExportA => '在課程的「統計」開啟匯出，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。';
+
+  @override
+  String get faqDeleteQ => '刪除課程之後資料還在嗎？';
+
+  @override
+  String get faqDeleteA => '主授教師可以在課程「設定」刪除課程，刪除後無法復原。課程會從畫面上消失，但學生的作答、成績、出席紀錄與上傳的檔案仍留在系統裡。UniCou 目前沒有永久刪除這些資料的功能。';
+
+  @override
+  String get faqContactTitle => '聯絡客服';
+
+  @override
+  String get faqContactNone => '本站尚未提供客服信箱。';
+
+  @override
+  String get dataBadge => '不使用第三方 AI 模型';
+
+  @override
+  String get dataDialogTitle => '學生資料怎麼處理';
+
+  @override
+  String get dataDialogNoAi => 'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。';
+
+  @override
+  String get dataDialogHosting => '資料存放在 Cloudflare。登入、人機驗證、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。';
+
+  @override
+  String dataDialogAnalytics(String names) {
+    return '本站另外使用網站分析服務（$names），它會收到使用紀錄，處理方式依該服務的條款。';
+  }
+
+  @override
+  String get dataDialogPack => '完整的服務清單與保存期限，請向學校的系統管理者索取資料審查包。';
+
+  @override
+  String get dataDialogClose => '知道了';
+
+  @override
+  String get err_courses_errNotSample => '這不是範例課程';
+
+  @override
+  String get err_courses_errSampleHasMembers => '範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」';
+
+  @override
+  String legalHelp(String email) {
+    return '打不開文件？請寄信到 $email。';
+  }
+
+  @override
+  String get legalHelpNoContact => '打不開文件？請向提供本站的學校或單位回報。';
+
+  @override
+  String get legalUnavailable => '這份文件目前無法開啟。';
+
+  @override
+  String get outboxExamWaiting => '待送出：答案已保存在這台裝置，連線後自動交卷。超過考試時間才送達的話，不保證計分。';
+
+  @override
+  String get outboxAnswerWaiting => '待送出：答案已保存在這台裝置，連線後自動送出。超過作答時間才送達的話，不保證計分。';
+
+  @override
+  String get outboxCheckInWaiting => '待送出：還沒簽到成功，連線後自動再送。以伺服器收到的時間判定，可能記為遲到或缺席。';
+
+  @override
+  String get outboxSending => '送出中…';
+
+  @override
+  String get outboxExamDelivered => '交卷已送達';
+
+  @override
+  String get outboxAnswerDelivered => '答案已送達';
+
+  @override
+  String get outboxCheckInDelivered => '簽到已送達';
+
+  @override
+  String outboxExamRefused(String reason) {
+    return '沒有交卷成功：$reason。伺服器沒有收到這份答案，請向老師反映。';
+  }
+
+  @override
+  String outboxAnswerRefused(String reason) {
+    return '答案沒有送出：$reason';
+  }
+
+  @override
+  String outboxCheckInRefused(String reason) {
+    return '沒有簽到成功：$reason。如有需要請向老師反映。';
+  }
+
+  @override
+  String outboxUnverified(String reason) {
+    return '無法確認是否已送達：$reason。請向老師確認。';
+  }
+
+  @override
+  String get outboxExamReopened => '考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。';
+
+  @override
+  String get outboxReset => '老師已重設這個題目，先前待送出的作答不會再送出。';
+
+  @override
+  String get outboxCodeExpiredReason => '點名碼在送達前就過期了';
+
+  @override
+  String get outboxRetryNow => '立即重送';
+
+  @override
+  String get outboxDismiss => '知道了';
+
+  @override
+  String get learnSure => '有把握';
+
+  @override
+  String get learnUnsure => '不確定';
+
+  @override
+  String get learnGuess => '用猜的';
+
+  @override
+  String get learnConfidenceAsk => '你有多確定？';
+
+  @override
+  String get learnDiscussTitle => '和旁邊的同學討論';
+
+  @override
+  String get learnDiscussHint => '說說你為什麼這樣選。倒數結束後可以再投一次。';
+
+  @override
+  String get learnRevoteHint => '第二輪投票：可以改答案或維持原答案，再送出一次';
+
+  @override
+  String get learnSubmitSecond => '送出第二輪答案';
+
+  @override
+  String get learnRevoteOpen => '第二輪投票中';
+
+  @override
+  String learnYouSaid(String level) {
+    return '你當時選：$level';
+  }
+
+  @override
+  String get learnNoteSureRight => '很有把握，也答對了。';
+
+  @override
+  String get learnNoteSureWrong => '你很有把握但答錯了。這種題目看懂一次最容易記住：比較正解和你原本的想法差在哪，明天再看一次。';
+
+  @override
+  String get learnNoteUnsureRight => '答對了，只是你還不太確定。過幾天再看一次會更穩。';
+
+  @override
+  String get learnNoteUnsureWrong => '這題還沒掌握，看看正解。';
+
+  @override
+  String get learnMine => '我的把握度紀錄';
+
+  @override
+  String get learnClassTitle => '全班把握度校準';
+
+  @override
+  String get learnHistoryOff => '這門課不開放回顧過去的作答。';
+
+  @override
+  String get learnNoData => '還沒有附上把握度的作答紀錄。結束且公布答案的題目才會算進來。';
+
+  @override
+  String get learnTooFew => '作答還太少，暫時看不出趨勢。';
+
+  @override
+  String learnLevelRight(String level, int percent, int count) {
+    return '選「$level」時答對 $percent%（$count 次）';
+  }
+
+  @override
+  String get learnOverconfidentTitle => '很有把握卻答錯的概念';
+
+  @override
+  String get learnOverconfidentNone => '目前沒有特別突出的題目。';
+
+  @override
+  String learnSureWrongShare(int percent) {
+    return '$percent% 有把握但答錯';
+  }
+
+  @override
+  String get learnReviewTitle => '建議再看一次';
+
+  @override
+  String get learnReviewSureWrong => '很有把握但答錯';
+
+  @override
+  String get learnReviewUnsureRight => '答對但不確定';
+
+  @override
+  String learnReviewDue(String date) {
+    return '建議 $date 起複習';
+  }
+
+  @override
+  String get learnPanelTitle => '同儕教學';
+
+  @override
+  String get learnCollect => '收集把握度';
+
+  @override
+  String get learnTransferLink => '連結同概念變式題';
+
+  @override
+  String learnTransferLinked(String title) {
+    return '變式題：$title';
+  }
+
+  @override
+  String get learnTransferRemove => '取消連結';
+
+  @override
+  String get learnTransferPick => '選一題考同一個概念的題目';
+
+  @override
+  String get learnTransferNone => '沒有可用的題目。請先在題庫建立一題待播放的選擇題。';
+
+  @override
+  String get learnTransferMixed => '兩題的匿名設定不同，不做對照。';
+
+  @override
+  String get learnStartDiscussion => '開始討論，再投一次';
+
+  @override
+  String learnMinutes(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String get learnDiscussing => '討論中';
+
+  @override
+  String get learnEndDiscussion => '提前開放第二輪';
+
+  @override
+  String learnRevoted(int count) {
+    return '第二輪進行中：$count 人已再投';
+  }
+
+  @override
+  String get learnPushAndEnd => '結束本題（不公布答案）並播放變式題';
+
+  @override
+  String get learnPush => '播放變式題';
+
+  @override
+  String get learnSuppressed => '匿名作答人數太少，暫不顯示細部統計。';
+
+  @override
+  String get learnVerdictUnderstood => '全班大致都懂，可以往下';
+
+  @override
+  String get learnVerdictDiscuss => '答對的人不到七成：適合討論後再投一次';
+
+  @override
+  String get learnVerdictAfter => '討論後懂了';
+
+  @override
+  String get learnVerdictNot => '討論後仍不懂：建議重講';
+
+  @override
+  String get learnVerdictFew => '作答人數太少，還不能判斷';
+
+  @override
+  String get learnRoundsHeader => '第一輪 → 第二輪';
+
+  @override
+  String learnTransitions(int gained, int lost, int kept, int stuck) {
+    return '錯改對 $gained 人、對改錯 $lost 人、一直對 $kept 人、一直錯 $stuck 人';
+  }
+
+  @override
+  String learnQuadrants(int sureWrong, int sureRight, int unsureRight, int unsureWrong) {
+    return '有把握但答錯 $sureWrong（優先重講）· 有把握且答對 $sureRight · 沒把握但答對 $unsureRight · 沒把握且答錯 $unsureWrong';
+  }
+
+  @override
+  String learnTransferMatched(int count) {
+    return '同一批 $count 人';
+  }
+
+  @override
+  String learnStageFirst(int percent) {
+    return '首投答對 $percent%';
+  }
+
+  @override
+  String learnStageSecond(int percent) {
+    return '重投 $percent%';
+  }
+
+  @override
+  String learnStageTransfer(int percent) {
+    return '變式題 $percent%';
+  }
+
+  @override
+  String learnConformity(int wrong, int base) {
+    return '從眾風險：重投答對的 $base 人中，有 $wrong 人在變式題答錯';
+  }
+
+  @override
+  String get err_live_errDiscussing => '討論時間，等第二輪開放再作答';
+
+  @override
+  String get err_learning_errNotSupported => '只有個人作答的單一選擇題可以使用這個功能';
+
+  @override
+  String get err_learning_errRevealed => '答案已經公布，不能再開始第二輪';
+
+  @override
+  String get err_learning_errNoDiscussion => '這題還沒開始討論';
+
+  @override
+  String get err_learning_errNoTransfer => '還沒有連結變式題';
+
+  @override
+  String get err_learning_errTransferNotReady => '變式題已經播放過，請先清除它的紀錄或改連結另一題';
+
+  @override
+  String get v_learning_validation_confidence => '請選擇把握程度';
+
+  @override
+  String get v_learning_validation_confidenceFlag => '把握度設定不正確';
+
+  @override
+  String get v_learning_validation_action => '操作不正確';
+
+  @override
+  String get v_learning_validation_discussionSec => '討論時間要在 10 秒到 15 分鐘之間';
+
+  @override
+  String get v_learning_validation_transferNotUsable => '請選同一門課、個人作答的另一題選擇題';
+
+  @override
+  String get v_learning_validation_transferNeedsKey => '兩題都要先設定正確答案';
+
+  @override
+  String get v_learning_validation_transferAnonymity => '兩題的匿名設定要一樣';
+
+  @override
+  String get remoteTitle => '投影遙控器';
+
+  @override
+  String get remoteEntry => '手機遙控投影';
+
+  @override
+  String get remoteScreenOn => '投影畫面已連線';
+
+  @override
+  String get remoteScreenOff => '沒有偵測到投影畫面。請在教室電腦用同一個帳號打開投影。';
+
+  @override
+  String get remoteOpen => '開放作答';
+
+  @override
+  String get remoteReopen => '重新開放';
+
+  @override
+  String get remoteReveal => '公布答案';
+
+  @override
+  String get remoteRevealed => '答案已公布';
+
+  @override
+  String get remoteNext => '下一題';
+
+  @override
+  String get remoteUpNext => '待出題目（點一下放上投影，不會開放作答）';
+
+  @override
+  String get remoteNothing => '還沒有可以出的題目。先到「題庫」新增，或在主控台出快速題。';
+
+  @override
+  String get remoteConsoleOnly => '測驗與互評請在主控台操作。';
+
+  @override
+  String get remoteHeldTitle => '下一題準備好了';
+
+  @override
+  String get remoteHeldHint => '老師開放作答後，題目會出現在這裡';
+
+  @override
+  String get qrCodeExpired => 'QR code 裡的簽到碼已過期，請重新掃描，或輸入畫面上現在的代碼。';
+
+  @override
+  String get slidesEntry => '投影片提問';
+
+  @override
+  String get slidesTitle => '投影片提問';
+
+  @override
+  String get slidesIntro => '上傳講義 PDF，投影時停在哪一頁，就能在那一頁直接出題。';
+
+  @override
+  String get slidesRights => '我確認有權在課堂上使用這份教材';
+
+  @override
+  String get slidesUpload => '上傳 PDF';
+
+  @override
+  String get slidesLimits => '只接受 PDF，最大 20 MB、50 頁。檔案在你的瀏覽器裡轉成圖片，原始 PDF 不會上傳。';
+
+  @override
+  String get slidesWebOnly => '上傳 PDF 請在電腦瀏覽器開啟網頁版。已上傳的投影片可以直接投影。';
+
+  @override
+  String slidesConverting(int done, int total) {
+    return '轉換頁面中 $done／$total';
+  }
+
+  @override
+  String slidesUploading(int done, int total) {
+    return '上傳中 $done／$total';
+  }
+
+  @override
+  String get slidesTooLarge => 'PDF 超過 20 MB';
+
+  @override
+  String get slidesTooManyPages => 'PDF 超過 50 頁';
+
+  @override
+  String get slidesPageTooLarge => '有一頁的圖片太大，無法壓縮到上限內';
+
+  @override
+  String get slidesBadPdf => '無法讀取這個 PDF（可能已加密或損毀）';
+
+  @override
+  String get slidesEmpty => '這門課還沒有投影片';
+
+  @override
+  String slidesDeckInfo(int pages, String size) {
+    return '$pages 頁・$size MB';
+  }
+
+  @override
+  String get slidesIncomplete => '上傳未完成，刪除後重新上傳';
+
+  @override
+  String get slidesPresent => '投影';
+
+  @override
+  String get slidesDelete => '刪除';
+
+  @override
+  String slidesDeleteTitle(String title) {
+    return '刪除「$title」？';
+  }
+
+  @override
+  String get slidesDeleteMessage => '頁面圖片會立即刪除。已出過的題目與作答仍保留在題庫。';
+
+  @override
+  String slidesUsage(String used, String quota) {
+    return '這門課已用 $used MB，上限 $quota MB';
+  }
+
+  @override
+  String get slidesRetention => '學期結束後，請刪除不再使用的投影片。';
+
+  @override
+  String slidesPageOf(int page, int total) {
+    return '第 $page 頁／共 $total 頁';
+  }
+
+  @override
+  String get slidesPrev => '上一頁';
+
+  @override
+  String get slidesNext => '下一頁';
+
+  @override
+  String get slidesAskSingle => '出單選題';
+
+  @override
+  String get slidesAskMulti => '出複選題';
+
+  @override
+  String get slidesAskText => '出簡答題';
+
+  @override
+  String get slidesResults => '看結果';
+
+  @override
+  String get slidesBadPage => '這一頁無法顯示';
+
+  @override
+  String get err_slides_errQuota => '這門課的投影片空間已滿，請先刪除舊的投影片';
+
+  @override
+  String get v_slides_validation_titleRequired => '請輸入標題';
+
+  @override
+  String get v_slides_validation_titleTooLong => '標題太長';
+
+  @override
+  String get v_slides_validation_rightsRequired => '請先確認有權使用這份教材';
+
+  @override
+  String get v_slides_validation_pageType => '頁面圖片格式不正確';
+
+  @override
+  String get v_slides_validation_pageTooLarge => '頁面圖片太大';
+
+  @override
+  String get v_slides_validation_noPages => 'PDF 沒有任何頁面';
+
+  @override
+  String get v_slides_validation_tooManyPages => '超過 50 頁';
+
+  @override
+  String get joinLinkCopy => '複製邀請連結';
+
+  @override
+  String get joinLinkCopied => '已複製邀請連結，貼給學生就能加入';
+
+  @override
+  String get studyTitle => '錯題複習';
+
+  @override
+  String get studyEmpty => '目前沒有要複習的題目。答案公布後，答錯或沒把握的題目會出現在這裡。';
+
+  @override
+  String studyDueCount(int count) {
+    return '今天有 $count 題要複習';
+  }
+
+  @override
+  String studyCounts(int scheduled, int learned) {
+    return '之後排定 $scheduled 題 · 已熟練 $learned 題';
+  }
+
+  @override
+  String get studyStart => '開始複習';
+
+  @override
+  String get studyPickAll => '可複選';
+
+  @override
+  String get studyCheck => '對答案';
+
+  @override
+  String get studyNext => '下一題';
+
+  @override
+  String get studyRight => '答對了';
+
+  @override
+  String get studyWrong => '答錯了';
+
+  @override
+  String get studyLearned => '已熟練，不再出現';
+
+  @override
+  String studyNextOn(String date) {
+    return '下次複習：$date';
+  }
+
+  @override
+  String get studyCorrectOption => '正確答案';
+
+  @override
+  String get studyMyAnswer => '你當時的答案';
+
+  @override
+  String get studyBook => '錯題本';
+
+  @override
+  String get studyReminder => '每日複習提醒';
+
+  @override
+  String get studyReminderHint => '有題目到期時推播一次，一天最多一則。關閉後完全不會收到。';
+
+  @override
+  String get studyReminderHour => '提醒時間（台灣時間）';
+
+  @override
+  String get studyHotspots => '錯題熱點';
+
+  @override
+  String get studyHotspotsNone => '還沒有足夠的作答可以統計';
+
+  @override
+  String studyWrongShare(int percent, int answered) {
+    return '$percent% 答錯（$answered 人作答）';
+  }
+
+  @override
+  String get err_review_errNotDue => '這題還沒到複習時間';
+
+  @override
+  String get v_review_validation_options => '請選擇答案';
+
+  @override
+  String get v_review_validation_hour => '提醒時間不正確';
+
+  @override
+  String get v_review_validation_enabled => '提醒開關設定不正確';
+
+  @override
+  String get studyCountdown => '考試倒數';
+
+  @override
+  String get studyCountdownEmpty => '新增考試日期，就會幫你排考前兩週的複習時段。作業截止日會自動列出。';
+
+  @override
+  String get studyToday => '就是今天';
+
+  @override
+  String studyDaysLeft(int days) {
+    return '還有 $days 天';
+  }
+
+  @override
+  String get studySessions => '建議複習時段（避開你的課表）';
+
+  @override
+  String get studyAddExam => '新增考試日期';
+
+  @override
+  String get studyRemoveExam => '刪除這個考試日期';
+
+  @override
+  String get studyExamName => '考試名稱';
+
+  @override
+  String get studyExamDate => '選擇日期';
+
+  @override
+  String get studyAddToCalendar => '加入行事曆（.ics）';
+
+  @override
+  String get err_review_errTooManyExams => '考試日期太多了，請先刪掉一些';
+
+  @override
+  String get v_review_validation_examTitle => '請輸入考試名稱（100 字以內）';
+
+  @override
+  String get v_review_validation_examAt => '考試時間不正確';
+
+  @override
+  String get reportTitle => '課後報告';
+
+  @override
+  String get reportEmpty => '還沒有可以統計的課堂。上課時開放的題目結束後，這裡會有報告。';
+
+  @override
+  String get reportSession => '哪一堂課';
+
+  @override
+  String reportActivities(int count) {
+    return '$count 個活動';
+  }
+
+  @override
+  String reportSummary(String participation, String correct, int students) {
+    return '參與率 $participation · 答對率 $correct · 全班 $students 人';
+  }
+
+  @override
+  String get reportTimeline => '課堂節奏';
+
+  @override
+  String reportMinute(int minute) {
+    return '第 $minute 分鐘';
+  }
+
+  @override
+  String reportAnswered(int count) {
+    return '$count 人作答';
+  }
+
+  @override
+  String get reportSuppressed => '匿名作答人數太少，不顯示答對率';
+
+  @override
+  String get reportMisconceptions => '迷思概念排行';
+
+  @override
+  String reportPicks(int count) {
+    return '被選 $count 次';
+  }
+
+  @override
+  String get reportGainTitle => '前後測比較';
+
+  @override
+  String get reportPre => '前測';
+
+  @override
+  String get reportPost => '後測';
+
+  @override
+  String reportGain(String pre, String post, int matched) {
+    return '答對率 $pre → $post（兩題都作答的 $matched 人）';
+  }
+
+  @override
+  String reportGainNormalised(int percent) {
+    return '標準化學習增益 $percent%';
+  }
+
+  @override
+  String get reportNotComparable => '這兩個活動不能逐人比較（匿名設定不同，或是小組作答）';
+
+  @override
+  String get reportGainTooFew => '兩題都作答的人不到 5 位，不顯示';
+
+  @override
+  String get patternsTitle => '值得查看的作答';
+
+  @override
+  String get patternsNotice => '僅供複查。這些是依作答型態算出的提示，不代表作弊，也不會影響任何分數。背後的原因可能很單純，例如趕時間、放棄作答，或只複習了部分範圍。學生看不到這個頁面。';
+
+  @override
+  String patternsTooFew(int min) {
+    return '交卷人數不到 $min 人，沒有足夠的資料可以跟全班比較。';
+  }
+
+  @override
+  String patternsNone(int total) {
+    return '$total 份考卷裡沒有特別需要查看的。';
+  }
+
+  @override
+  String patternsCount(int count, int total) {
+    return '$total 份考卷中有 $count 份值得看一下';
+  }
+
+  @override
+  String get patternsOpenPaper => '查看考卷';
+
+  @override
+  String get patternFast => '作答時間很短';
+
+  @override
+  String patternFastWhy(String seconds, String median, int scored, int correct) {
+    return '平均每題 $seconds 秒，全班中位數是 $median 秒。自動計分的 $scored 題中答對 $correct 題。';
+  }
+
+  @override
+  String get patternSamePosition => '連續選同一個位置';
+
+  @override
+  String patternSamePositionWhy(int run, int position, int correct) {
+    return '連續 $run 題單選題都選畫面上的第 $position 個選項，其中答對 $correct 題。';
+  }
+
+  @override
+  String get patternReversed => '容易的題目答錯、較難的題目答對';
+
+  @override
+  String patternReversedWhy(int easy, int easyCorrect, int hard, int hardCorrect) {
+    return '全班答對率較高的 $easy 題中答對 $easyCorrect 題，答對率較低的 $hard 題中卻答對 $hardCorrect 題。';
+  }
+
+  @override
+  String get v_activities_validation_hotspotRegion => '熱點區域的設定不正確';
+
+  @override
+  String get v_activities_validation_hotspotTolerance => '容許誤差需介於 0% 到 10%';
+
+  @override
+  String get v_activities_validation_hotspotTooManyRegions => '正確區域最多 10 個';
+
+  @override
+  String get v_activities_validation_hotspotType => '只有熱點題可以設定正確區域';
+
+  @override
+  String get v_activities_validation_hotspotImageRequired => '熱點題需要一張題目圖片';
+
+  @override
+  String get v_exam_validation_hotspotKeyRequired => '考卷的熱點題需要至少一個正確區域';
+
+  @override
+  String get v_qimport_validation_typeNeedsEditor => '這個題型不能用匯入，請在題目編輯器建立';
+
+  @override
+  String get actTypeHotspot => '熱點';
+
+  @override
+  String get actTypeUnknown => '新題型';
+
+  @override
+  String get hotspotImageLabel => '熱點題圖片';
+
+  @override
+  String get hotspotNeedsImage => '先上傳題目圖片，再在圖上標出正確區域';
+
+  @override
+  String get hotspotEditorHint => '點圖片加入正確區域。學生點在任一區域內就算答對；考卷至少要一個區域。';
+
+  @override
+  String get hotspotCircle => '圓形';
+
+  @override
+  String get hotspotRect => '矩形';
+
+  @override
+  String get hotspotSmall => '小';
+
+  @override
+  String get hotspotMedium => '中';
+
+  @override
+  String get hotspotLarge => '大';
+
+  @override
+  String hotspotRegionCount(int count) {
+    return '正確區域 $count 個';
+  }
+
+  @override
+  String get hotspotRemoveLast => '移除最後一個';
+
+  @override
+  String get hotspotTolerance => '容許誤差（區域外多遠仍算對，以圖寬計）';
+
+  @override
+  String get hotspotTapHint => '點圖片上你認為正確的位置';
+
+  @override
+  String get itemTypeNeedsUpdate => '這一題是新的題型，請更新 App（網頁版重新整理）後再作答。';
+
+  @override
+  String get actTypeNumeric => '數值';
+
+  @override
+  String get numericYourAnswer => '你的答案（數字）';
+
+  @override
+  String get numericNotNumber => '請輸入數字';
+
+  @override
+  String numericExpected(String value) {
+    return '正確答案：$value';
+  }
+
+  @override
+  String numericEditorHint(String example) {
+    return '在題目裡寫 $example 代入變數，每位學生拿到不同的數值。';
+  }
+
+  @override
+  String get numericName => '變數';
+
+  @override
+  String get numericMin => '最小';
+
+  @override
+  String get numericMax => '最大';
+
+  @override
+  String get numericStep => '間隔';
+
+  @override
+  String get numericDecimals => '小數位';
+
+  @override
+  String get numericAddVariable => '新增變數';
+
+  @override
+  String get numericRemoveVariable => '移除變數';
+
+  @override
+  String get numericFormula => '答案公式';
+
+  @override
+  String numericFormulaHint(String functions) {
+    return '可用：$functions';
+  }
+
+  @override
+  String get numericTolerance => '容許誤差';
+
+  @override
+  String get numericAbsolute => '絕對值';
+
+  @override
+  String get numericPercent => '百分比';
+
+  @override
+  String get numericPreview => '預覽三組數值';
+
+  @override
+  String get v_activities_validation_numericVariable => '變數設定不正確：名稱需以英文字母開頭且不重複，範圍與間隔要合理';
+
+  @override
+  String get v_activities_validation_numericTooManyVariables => '變數最多 8 個';
+
+  @override
+  String get v_activities_validation_numericFormula => '公式無法解讀，請檢查括號、函式與變數名稱';
+
+  @override
+  String get v_activities_validation_numericTolerance => '容許誤差需為 0 以上的數字';
+
+  @override
+  String get v_activities_validation_numericNotFinite => '有些數值組合會讓公式算不出結果（例如除以零或負數開根號）';
+
+  @override
+  String get v_activities_validation_numericType => '只有數值題可以設定公式';
+
+  @override
+  String get v_activities_validation_numericPlaceholder => '題目裡有沒定義的變數';
+
+  @override
+  String get v_activities_validation_numericRequired => '請設定答案公式';
+
+  @override
+  String get v_activities_validation_numericNotAnonymous => '數值題不能匿名（每個人的數值不同，會認出是誰）';
+
+  @override
+  String get clusterTitle => '答案分群';
+
+  @override
+  String get clusterOpen => '分群';
+
+  @override
+  String clusterCount(int n) {
+    return '$n 則';
+  }
+
+  @override
+  String clusterSummary(int total, int groups, int pool, int percent) {
+    return '$total 則答案 · $groups 群 · 未分類 $pool 則（$percent%）';
+  }
+
+  @override
+  String get clusterRuleNote => '依用字重疊分群，不理解語意：換句話說的答案可能分開，用字相近但意思不同的可能放在一起。請自行確認。';
+
+  @override
+  String clusterSkipped(int n) {
+    return '另有 $n 則超過上限，未納入分群';
+  }
+
+  @override
+  String get clusterRefresh => '重新抓取答案';
+
+  @override
+  String get clusterRegroup => '重新分群';
+
+  @override
+  String get clusterRegroupConfirm => '你手動合併、移動過的結果會被清除，確定重新分群？';
+
+  @override
+  String get clusterWall => '投影釘選的群組';
+
+  @override
+  String get clusterPoll => '轉成追問投票';
+
+  @override
+  String get clusterPollAfterClose => '停止作答後才能轉成追問投票，避免還沒作答的學生先看到別人的答案。';
+
+  @override
+  String get clusterPollWarning => '以下文字取自學生的回答，開放投票後全班都看得到。請先改寫掉可辨識身分的內容。只會建立題目，不會自動開放。';
+
+  @override
+  String get clusterPollPrompt => '你最同意哪一個說法？';
+
+  @override
+  String get clusterPollQuestion => '題目';
+
+  @override
+  String clusterPollOption(int n) {
+    return '選項 $n';
+  }
+
+  @override
+  String get clusterPollCreate => '建立題目';
+
+  @override
+  String get clusterPollCreated => '已建立投票題，請到活動清單開放';
+
+  @override
+  String get clusterKeywordLabel => '自訂關鍵詞（含這個詞的答案歸成一群）';
+
+  @override
+  String get clusterKeywordAdd => '加入關鍵詞';
+
+  @override
+  String clusterKeywordGroup(String word) {
+    return '關鍵詞「$word」';
+  }
+
+  @override
+  String get clusterMixed => '這一群裡有否定、數字或增減方向不同的答案，請逐則看過';
+
+  @override
+  String get clusterPin => '釘選';
+
+  @override
+  String get clusterUnpin => '取消釘選';
+
+  @override
+  String get clusterMerge => '合併群組';
+
+  @override
+  String clusterMergeInto(String name) {
+    return '併入「$name」';
+  }
+
+  @override
+  String get clusterMove => '移動這則答案';
+
+  @override
+  String clusterMoveTo(String name) {
+    return '移到「$name」';
+  }
+
+  @override
+  String get clusterMoveNew => '拆成新群組';
+
+  @override
+  String get clusterMovePool => '移到未分類';
+
+  @override
+  String get clusterShowAnswers => '看全部答案';
+
+  @override
+  String get clusterHideAnswers => '收合';
+
+  @override
+  String clusterPool(int n, int percent) {
+    return '未分類 $n 則（$percent%）';
+  }
+
+  @override
+  String get clusterAssign => '全部指派到最接近的群組';
+
+  @override
+  String clusterAssigned(int n) {
+    return '已指派 $n 則，其餘和任何群組都沒有共同用字';
+  }
+
+  @override
+  String get clusterEmpty => '還沒有可以分群的文字答案';
+
+  @override
+  String get clusterGradeToggle => '依相似答案分群批改';
+
+  @override
+  String get clusterGradeNote => '群組分數只會填進每個人的分數欄當草稿，按「儲存」才會生效。已手動批改、標準答案已給分、或你剛自己改過的欄位不會被覆蓋。儲存前請展開逐則看過。';
+
+  @override
+  String clusterGroupNo(int n) {
+    return '第 $n 群';
+  }
+
+  @override
+  String get clusterGradeScore => '本群分數';
+
+  @override
+  String get clusterGradeFill => '填入本群（草稿）';
+
+  @override
+  String clusterGradeFilled(int n, int kept) {
+    return '已填入 $n 則草稿，保留原分數 $kept 則';
+  }
+
+  @override
+  String get clusterGradeMixedConfirm => '這一群裡有否定、數字或增減方向不同的答案。確定要給整群同樣的分數嗎？';
+
+  @override
+  String get clusterGradeUndo => '復原上一次填入';
+
+  @override
+  String get reasonLabel => '為什麼？（選填）';
+
+  @override
+  String get reasonHelper => '老師看到的理由不顯示姓名。請不要寫能認出你的內容。';
+
+  @override
+  String get reasonAsk => '請學生寫一句理由';
+
+  @override
+  String reasonOpen(int n) {
+    return '看理由分群（$n 則）';
+  }
+
+  @override
+  String reasonTooFew(int n, int min) {
+    return '只有 $n 則理由；少於 $min 則時不顯示，以免認出是誰寫的';
+  }
+
+  @override
+  String get reasonAfterClose => '停止作答後才看得到理由';
+
+  @override
+  String get reasonTitle => '理由分群';
+
+  @override
+  String reasonChose(String options) {
+    return '選 $options';
+  }
+
+  @override
+  String get reasonEmpty => '沒有可以顯示的理由';
+
+  @override
+  String get v_explain_validation_reason => '理由最多 30 個字';
+
+  @override
+  String get v_explain_validation_enabled => '設定值不正確';
+
+  @override
+  String get notifyScoreChange => '考試成績更正';
+
+  @override
+  String get corrTitle => '成績更正';
+
+  @override
+  String get corrIntro => '考卷結束後更正某一題。先試算看誰的分數會變，確認前不會寫入任何資料。';
+
+  @override
+  String get corrQuestion => '題目';
+
+  @override
+  String get corrOpSetKey => '改正解';
+
+  @override
+  String get corrOpAdd => '新增多解';
+
+  @override
+  String get corrOpFullCredit => '整題送分';
+
+  @override
+  String get corrFullCreditHint => '有交卷且拿到這一題的學生都給滿分，包含空白作答。答對與否的紀錄不變。';
+
+  @override
+  String get corrCorrectOptions => '正確選項';
+
+  @override
+  String get corrAlsoAccept => '另外也算對';
+
+  @override
+  String get corrAlreadyCorrect => '原本就是正解';
+
+  @override
+  String get corrAcceptedAnswers => '正確答案';
+
+  @override
+  String get corrOnePerLine => '一行一個答案';
+
+  @override
+  String get corrFormula => '公式';
+
+  @override
+  String get corrToleranceAbs => '絕對誤差';
+
+  @override
+  String get corrToleranceRel => '相對誤差';
+
+  @override
+  String get corrTolerance => '容許誤差';
+
+  @override
+  String get corrNeedKey => '請先填寫要更正的答案';
+
+  @override
+  String get corrPreview => '試算';
+
+  @override
+  String corrSummary(int papers, int changed, int up, int down) {
+    return '$papers 份考卷中，$changed 人分數會變（加分 $up 人、減分 $down 人）';
+  }
+
+  @override
+  String corrBlank(int count) {
+    return '其中 $count 份這一題空白';
+  }
+
+  @override
+  String get corrNoChange => '和目前的正解與分數相同，沒有需要套用的內容';
+
+  @override
+  String corrPendingWindows(int count) {
+    return '還有 $count 位學生的補考尚未結束；他們會用更正後的答案計分，但不會列在這次紀錄裡';
+  }
+
+  @override
+  String get corrWillNotify => '套用後，分數有變的學生會收到通知，並看得到自己更正前後的分數。';
+
+  @override
+  String get corrNotRevealed => '成績尚未公布，不會通知學生；公布後他們看得到自己的更正紀錄。';
+
+  @override
+  String get corrExportsStale => '先前下載的成績檔不會自動更新，需要時請重新匯出。';
+
+  @override
+  String get corrManualTitle => '人工給過分的作答';
+
+  @override
+  String get corrManualHint => '預設保留人工分數；勾選的才改用更正後的分數。';
+
+  @override
+  String corrManualRow(String manual, String corrected) {
+    return '人工 $manual 分，更正後為 $corrected 分';
+  }
+
+  @override
+  String corrStudentRow(String name, String before, String after) {
+    return '$name：總分 $before → $after';
+  }
+
+  @override
+  String get corrFrozen => '這門課的名單已凍結，成績可能已經送交校務。套用後請自行確認是否需要辦理成績更正。';
+
+  @override
+  String get corrFrozenAck => '我了解，仍要更正';
+
+  @override
+  String get corrReason => '更正理由';
+
+  @override
+  String get corrReasonHint => '分數有變的學生看得到這段文字';
+
+  @override
+  String get corrApply => '套用更正';
+
+  @override
+  String get corrConfirmTitle => '套用更正？';
+
+  @override
+  String corrConfirmBody(int count) {
+    return '$count 位學生的分數會改變，並留下紀錄。';
+  }
+
+  @override
+  String get corrApplied => '已套用更正';
+
+  @override
+  String get corrHistory => '更正紀錄';
+
+  @override
+  String get corrHistoryEmpty => '還沒有更正過';
+
+  @override
+  String corrChangedCount(int count) {
+    return '$count 人分數變動';
+  }
+
+  @override
+  String get corrWhileFrozen => '名單凍結期間';
+
+  @override
+  String corrReplacedManual(String score) {
+    return '取代原人工分 $score';
+  }
+
+  @override
+  String corrReasonShown(String reason) {
+    return '理由：$reason';
+  }
+
+  @override
+  String get corrMineTitle => '成績更正';
+
+  @override
+  String corrMineLine(int number, String before, String after, String totalBefore, String totalAfter) {
+    return '第 $number 題 $before → $after 分，總分 $totalBefore → $totalAfter';
+  }
+
+  @override
+  String get err_exam_errCorrectionUnsupported => '這種題目不能做這項更正，請改用「改正解」或「整題送分」';
+
+  @override
+  String get err_exam_errCorrectionNoChange => '沒有任何內容會改變';
+
+  @override
+  String get err_exam_errCorrectionStale => '作答或成績在試算後有變動，請重新試算';
+
+  @override
+  String get err_exam_errCorrectionRosterFrozen => '名單已凍結，請先勾選確認再套用';
+
+  @override
+  String get v_exam_validation_correctionKey => '更正的內容格式不正確';
+
+  @override
+  String get v_exam_validation_correctionReason => '請填寫更正理由（200 字以內）';
+
+  @override
+  String get v_exam_validation_correctionOverride => '選取的人工分數已不適用，請重新試算';
+
+  @override
+  String get qimpQtiHint => '也可以匯入 QTI 3.0／2.x 題庫（.zip 套件或單一 .xml，含圖片），最多 200 題、20 MB。支援單選、多選、是非、填空與簡答；其他題型會在預覽中列出。';
+
+  @override
+  String qimpItem(int n) {
+    return '第 $n 題';
+  }
+
+  @override
+  String get qimpHasImage => '含圖片';
+
+  @override
+  String qimpSkipNote(int n) {
+    return '$n 題無法匯入（原因列在下方），匯入時會略過。';
+  }
+
+  @override
+  String qimpConfirmSkip(int n, int skipped) {
+    return '匯入 $n 題（略過 $skipped 題）';
+  }
+
+  @override
+  String qimpDoneSkipped(int n) {
+    return '略過了 $n 題';
+  }
+
+  @override
+  String qimpNoteTextKey(String answers) {
+    return '標準答案不會匯入（只有考卷能自動批改）：$answers';
+  }
+
+  @override
+  String qimpNoteImage(String file) {
+    return '圖片無法使用，未匯入：$file';
+  }
+
+  @override
+  String qimpNoteExtraImage(String file) {
+    return '每題與每個選項只保留一張圖片，未匯入：$file';
+  }
+
+  @override
+  String qimpNoteOptionLabel(String label) {
+    return '選項只有圖片，文字補上「$label」';
+  }
+
+  @override
+  String get qimpNoteFeedback => '作答回饋與評分說明不會匯入';
+
+  @override
+  String get qimpNoteMedia => '影音或嵌入內容不會匯入';
+
+  @override
+  String get qimpNoteTitle => '沒有題目內文，以標題代替';
+
+  @override
+  String get qimpNoteOther => '部分內容不會匯入';
+
+  @override
+  String get qexpQti => '匯出題庫（QTI）';
+
+  @override
+  String qexpDone(int n) {
+    return '已匯出 $n 題';
+  }
+
+  @override
+  String qexpDoneSkipped(int n, int skipped) {
+    return '已匯出 $n 題；$skipped 題的題型不支援匯出，清單在壓縮檔的 export-report.txt';
+  }
+
+  @override
+  String get err_qimport_errTooLarge => '題庫套件解開後太大（或檔案、圖片太多），請分成幾份匯入';
+
+  @override
+  String get err_qimport_errQtiVersion => '這是 QTI 1.x 格式，目前只支援 QTI 2.x 與 3.0';
+
+  @override
+  String get err_qimport_errExportTooLarge => '題庫太大，無法一次匯出；請先選一個章節再匯出';
+
+  @override
+  String get err_qimport_errNothingToExport => '沒有可匯出的題目';
+
+  @override
+  String get v_qimport_validation_skipInvalid => '略過設定不正確';
+
+  @override
+  String get v_qimport_validation_qtiUnreadableItem => '這個題目檔無法讀取';
+
+  @override
+  String get v_qimport_validation_qtiMissingFile => '套件裡找不到這個題目檔';
+
+  @override
+  String get v_qimport_validation_qtiNoInteraction => '找不到作答欄位';
+
+  @override
+  String get v_qimport_validation_qtiMultipleInteractions => '一題有多個作答欄位（例如多個填空），不支援';
+
+  @override
+  String get v_qimport_validation_qtiUnsupportedType => '不支援的題型';
+
+  @override
+  String get v_qimport_validation_qtiEmptyOption => '有選項沒有可匯入的文字或圖片';
+
+  @override
+  String get v_qimport_validation_qtiFormula => '公式沒有附 LaTeX 原始碼，匯入會讓題目失真';
+
+  @override
+  String get qchkNotice => '匯入檢核只找重複、答案矛盾與格式殘留，不驗證題目內容是否正確。UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱。';
+
+  @override
+  String qchkDuplicateInFile(String label) {
+    return '和$label重複';
+  }
+
+  @override
+  String qchkDuplicateInFileKey(String label) {
+    return '和$label相同，但正解不一樣';
+  }
+
+  @override
+  String qchkDuplicateInBank(String title) {
+    return '題庫已經有這一題：$title';
+  }
+
+  @override
+  String qchkDuplicateInBankKey(String title) {
+    return '題庫有同一題但正解不一樣：$title';
+  }
+
+  @override
+  String get qchkNoKey => '沒有標正解（調查題可忽略）';
+
+  @override
+  String get qchkAllCorrect => '多選題的每個選項都是正解';
+
+  @override
+  String qchkConflictingOptions(String letters) {
+    return '選項 $letters 一樣，卻一個算對、一個算錯';
+  }
+
+  @override
+  String get qchkAnswerInText => '題目或選項裡疑似寫出了答案';
+
+  @override
+  String get qchkOptionPrefix => '選項開頭帶著自己的編號（A.、1.），顯示時會和系統的編號重複';
+
+  @override
+  String get qchkMarkdown => '含有 Markdown 符號（**、```、#），會原樣顯示';
+
+  @override
+  String get qchkOther => '請檢查這一題';
+
+  @override
+  String get err_earlyWarning_errNotListed => '這位學生目前沒有可確認的原因，請重新整理名單';
+
+  @override
+  String get err_earlyWarning_errNothingConfirmed => '還沒有已確認的學生可以交接';
+
+  @override
+  String get v_earlyWarning_validation_noteTooLong => '說明最多 500 字';
+
+  @override
+  String get ewTitle => '第 4 週預警草稿';
+
+  @override
+  String get ewIntro => '這是依出席、作答、答對與繳交紀錄列出的草稿。系統不會通知任何人，也不影響成績；只有你確認的學生會列入給導師的交接單。';
+
+  @override
+  String ewWeek(int week) {
+    return '從這門課最早的紀錄算起，目前是第 $week 週。';
+  }
+
+  @override
+  String ewWeekEarly(int week) {
+    return '目前是第 $week 週（從最早的紀錄算起），紀錄還少，建議第 4 週後再看。';
+  }
+
+  @override
+  String get ewNoData => '這門課還沒有可判斷的紀錄。';
+
+  @override
+  String ewTabPending(int n) {
+    return '待確認 $n';
+  }
+
+  @override
+  String ewTabConfirmed(int n) {
+    return '已確認 $n';
+  }
+
+  @override
+  String ewTabExcluded(int n) {
+    return '已排除 $n';
+  }
+
+  @override
+  String get ewEmptyPending => '沒有待確認的學生';
+
+  @override
+  String get ewEmptyConfirmed => '還沒有確認任何學生';
+
+  @override
+  String get ewEmptyExcluded => '沒有排除任何學生';
+
+  @override
+  String get ewConfirm => '確認';
+
+  @override
+  String get ewExclude => '排除';
+
+  @override
+  String get ewUndo => '改回待確認';
+
+  @override
+  String get ewConfirmWithNote => '確認並加上說明';
+
+  @override
+  String get ewEditNote => '編輯說明';
+
+  @override
+  String get ewNote => '給導師的說明';
+
+  @override
+  String get ewNoteHelper => '會原樣印在交接單上，只寫導師需要知道的事。';
+
+  @override
+  String get ewRuleCorrectRate => '答對率過低';
+
+  @override
+  String ewValueCorrectRate(String value, String threshold) {
+    return '最近答對率 $value%（門檻 $threshold%）';
+  }
+
+  @override
+  String ewRecords(int n) {
+    return '依據 $n 筆紀錄';
+  }
+
+  @override
+  String ewMoreRecords(int n) {
+    return '另有 $n 筆較早的紀錄';
+  }
+
+  @override
+  String get ewRecordAttendance => '點名';
+
+  @override
+  String get ewRecordActivity => '題目';
+
+  @override
+  String get ewRecordAssignment => '作業';
+
+  @override
+  String get ewListSeparator => '、';
+
+  @override
+  String ewDecidedBy(String name, String date) {
+    return '$name 於 $date 決定';
+  }
+
+  @override
+  String ewNewRules(String rules) {
+    return '決定之後又出現：$rules';
+  }
+
+  @override
+  String get ewExport => '下載導師交接單（CSV）';
+
+  @override
+  String get ewExportHint => '只含已確認的學生：學號、姓名、原因、你的說明、確認日期與確認教師。下載會留下紀錄，請只交給該生的導師。';
+
+  @override
+  String get ewExported => '已下載交接單';
+
+  @override
+  String get actTypeOrdering => '排序';
+
+  @override
+  String get orderingEditorHint => '依「正確順序」輸入 4–6 個步驟；學生看到的是打亂的卡片。僅供課堂診斷，不計分。';
+
+  @override
+  String orderingStep(int n) {
+    return '步驟 $n';
+  }
+
+  @override
+  String orderingStepUp(int n) {
+    return '步驟 $n 上移';
+  }
+
+  @override
+  String orderingStepDown(int n) {
+    return '步驟 $n 下移';
+  }
+
+  @override
+  String orderingRemoveStep(int n) {
+    return '刪除步驟 $n';
+  }
+
+  @override
+  String get orderingAddStep => '新增步驟';
+
+  @override
+  String get orderingInterchangeable => '順序可互換';
+
+  @override
+  String get orderingInterchangeableHint => '先後都算對的步驟請勾選「順序可互換」：限一組，而且要相鄰。';
+
+  @override
+  String get orderingAnswerHint => '拖曳卡片或用上下按鈕排出順序，移動過卡片後即可送出。可以標記一個最不確定的步驟。';
+
+  @override
+  String orderingDrag(String step) {
+    return '拖曳「$step」';
+  }
+
+  @override
+  String orderingMoveUp(String step) {
+    return '把「$step」上移';
+  }
+
+  @override
+  String orderingMoveDown(String step) {
+    return '把「$step」下移';
+  }
+
+  @override
+  String get orderingUnsure => '最不確定';
+
+  @override
+  String get orderingCorrectOrder => '正確順序';
+
+  @override
+  String get orderingAfterClose => '停止作答後顯示診斷。';
+
+  @override
+  String get orderingAfterReveal => '公布後顯示診斷。';
+
+  @override
+  String get orderingReversedTitle => '最常被顛倒的相鄰步驟';
+
+  @override
+  String orderingReversedPair(String first, String second) {
+    return '「$first」應排在「$second」之前';
+  }
+
+  @override
+  String get orderingNoReversed => '沒有人把相鄰的步驟排反。';
+
+  @override
+  String get orderingStepRateTitle => '每一步放對位置的比例';
+
+  @override
+  String get orderingDistanceTitle => '和正確順序差多少';
+
+  @override
+  String get orderingDistanceZero => '完全正確';
+
+  @override
+  String get orderingDistanceNear => '有 1–2 對順序相反';
+
+  @override
+  String get orderingDistanceFar => '有 3 對以上順序相反';
+
+  @override
+  String orderingPeople(int n, int percent) {
+    return '$n 人（$percent%）';
+  }
+
+  @override
+  String orderingUnsureCount(int n) {
+    return '$n 人最不確定';
+  }
+
+  @override
+  String orderingPartialPreview(int percent) {
+    return '部分給分預覽：全班平均 $percent%（只供參考，不計分）';
+  }
+
+  @override
+  String get orderingRerun => '同題重排';
+
+  @override
+  String get v_activities_validation_orderingDisabled => '目前未開放排序題';
+
+  @override
+  String get v_activities_validation_orderingDuplicate => '步驟不能重複';
+
+  @override
+  String get v_activities_validation_orderingInterchangeable => '可互換的步驟要是一組相鄰的步驟（至少兩個，且不能是全部）';
+
+  @override
+  String get v_activities_validation_orderingRequired => '請輸入排序步驟';
+
+  @override
+  String get v_activities_validation_orderingStep => '每個步驟都要填寫，最多 200 字';
+
+  @override
+  String get v_activities_validation_orderingStepCount => '排序題需要 4 到 6 個步驟';
+
+  @override
+  String get v_activities_validation_orderingType => '只有排序題可以設定步驟';
+
+  @override
+  String get v_exam_validation_orderingNotInExam => '排序題只供課堂診斷、不計分，不能放進考卷';
+
+  @override
+  String get safetyReport => '檢舉';
+
+  @override
+  String get safetyReportReply => '檢舉這則留言';
+
+  @override
+  String get safetyReportQuestion => '檢舉這個提問';
+
+  @override
+  String get safetyReportUser => '檢舉這個人';
+
+  @override
+  String get safetyReportHint => '老師和 UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。';
+
+  @override
+  String get safetyReportUserHint => 'UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。';
+
+  @override
+  String get safetyReasonSpam => '垃圾訊息或廣告';
+
+  @override
+  String get safetyReasonHarassment => '騷擾或霸凌';
+
+  @override
+  String get safetyReasonInappropriate => '不當內容';
+
+  @override
+  String get safetyReasonOther => '其他';
+
+  @override
+  String get safetyReportNote => '補充說明（選填）';
+
+  @override
+  String get safetyReportSend => '送出檢舉';
+
+  @override
+  String get safetyReportSent => '已送出檢舉，謝謝你告訴我們';
+
+  @override
+  String get safetyBlock => '封鎖';
+
+  @override
+  String safetyBlockConfirm(String name) {
+    return '封鎖後，「$name」不能再加你好友、看不到你的個人頁，你也不會再看到對方在課程討論的留言。對方不會收到通知。';
+  }
+
+  @override
+  String safetyBlocked(String name) {
+    return '已封鎖「$name」';
+  }
+
+  @override
+  String get safetyUnblock => '解除封鎖';
+
+  @override
+  String safetyUnblocked(String name) {
+    return '已解除封鎖「$name」';
+  }
+
+  @override
+  String get safetyYouBlocked => '你已封鎖這個人';
+
+  @override
+  String get safetyBlockedListTitle => '已封鎖的人';
+
+  @override
+  String get safetyBlockedListHint => '封鎖的人不能加你好友或看你的個人頁';
+
+  @override
+  String get safetyBlockedEmpty => '你沒有封鎖任何人';
+
+  @override
+  String get safetyCourseReports => '檢舉';
+
+  @override
+  String get safetyCourseReportsTitle => '學生的檢舉';
+
+  @override
+  String get safetyCourseReportsEmpty => '目前沒有待處理的檢舉';
+
+  @override
+  String get safetyResolve => '已處理';
+
+  @override
+  String get safetyReportOfReply => '討論留言';
+
+  @override
+  String get safetyReportOfQuestion => '課堂問答的提問，請到課堂問答查看並隱藏';
+
+  @override
+  String get safetyReportOfUser => '使用者';
+
+  @override
+  String get safetyReplyRemoved => '這則留言已刪除';
+
+  @override
+  String get safetyOpenTopic => '前往討論';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

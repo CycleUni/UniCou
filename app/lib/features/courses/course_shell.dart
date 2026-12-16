@@ -14,6 +14,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../announcements/announcements_repository.dart';
+import '../onboarding/sample_course.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_archive.dart';
 import 'course_badges.dart';
@@ -95,11 +96,15 @@ class CourseShell extends ConsumerWidget {
     // Counts on 作業 (to hand in), 測驗 (running now) and 討論 (new posts by others).
     final badges = ref.watch(courseBadgesProvider(courseId));
     final openExams = ref.watch(liveProvider(courseId).select((s) => s.activities.values.where((a) => a.isExam && a.isOpen).length));
+    // Renewal is refused on an archived course, so there is nothing to remind about there.
+    final invitesExpiring = course.value?.isArchived ?? false ? null : badges?.invitesExpiring;
     int? countOf(String path) => switch (path) {
       'announcements' => unread,
       'assignments' => badges?.assignments,
       'exams' => openExams,
       'discussions' => badges?.discussions,
+      // On phones 名單 sits inside the hub, so its slot carries the count.
+      'roster' || 'hub' => invitesExpiring,
       _ => null,
     };
     final isStudent = role == CourseRole.student;
@@ -153,7 +158,9 @@ class CourseShell extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (archived) ArchivedCourseBanner(course: course.value!),
-          if (!archived && course.value?.studentCount == 0) EmptyCourseBanner(course: course.value!),
+          // A sample course has no join code to share; its banner says what it is and removes it (SDD §22.44).
+          if (!archived && course.value?.isSample == true && course.value!.isPrimary) SampleCourseBanner(course: course.value!),
+          if (!archived && course.value?.studentCount == 0 && !course.value!.isSample) EmptyCourseBanner(course: course.value!),
           Expanded(
             child: blocked ? EmptyView(icon: AppIcons.lock, message: l10n.staffOnly) : shell,
           ),

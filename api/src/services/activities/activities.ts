@@ -3,6 +3,12 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
+import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
+import { assertItemTypes } from '../exams/itemTypeSupport';
+import { shownCards } from '../../durable-objects/live/policies/ordering';
+import { assertOrderingEnabled } from './ordering';
+import { hasSpecKey, specFields, storedType, type ItemType } from '../../durable-objects/live/policies/questionTypes';
+import { itemType } from '../../db/itemType';
 import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
@@ -25,8 +31,15 @@ import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import { liveStub, unwrap } from '../live/liveClient';
-import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
+import {
+  SINGLE_ITEM_KINDS,
+  type CreateActivityInput,
+  type ItemInput,
+  type MisconceptionsInput,
+  type UpdateActivityInput,
+} from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { studentTitle, UNTITLED, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
 import { makeupDueFor, myWindowRow, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
@@ -116,7 +129,9 @@ export interface ItemRow {
   id: string;
   activity_id: string;
   sort: number;
-  type: 'single' | 'multi' | 'text' | 'image';
+  type: ItemType;
+  /** SDD §22.53: the definition of a newer type, answer key included. */
+  spec_json: string | null;
   prompt: string;
   max_chars: number;
   require_image: number;
@@ -128,6 +143,8 @@ export interface ItemRow {
   allow_other: number;
   /** T-EXAM-07: accepted answers of an exam text item, one per line (null = graded by hand). */
   correct_text: string | null;
+  /** SDD §22.58: the run in which this item is 送分 (null = none). */
+  full_credit_run: number | null;
   /** T-EXAM-13: the item's draw group key (null = every student gets it). */
   draw_group: string | null;
 }
@@ -139,6 +156,7 @@ export interface OptionRow {
   label: string;
   is_correct: number;
   media_file_id: string | null;
+  misconception: string | null;
 }
 
 export interface FullActivity {
@@ -196,7 +214,8 @@ const itemRowCols = {
   id: activityItems.id,
   activity_id: activityItems.activityId,
   sort: activityItems.sort,
-  type: activityItems.type,
+  type: itemType,
+  spec_json: activityItems.specJson,
   prompt: activityItems.prompt,
   max_chars: activityItems.maxChars,
   require_image: flag(activityItems.requireImage),
@@ -206,6 +225,7 @@ const itemRowCols = {
   allow_other: flag(activityItems.allowOther),
   correct_text: activityItems.correctText,
   draw_group: activityItems.drawGroup,
+  full_credit_run: activityItems.fullCreditRun,
 };
 
 const optionRowCols = {
@@ -215,6 +235,7 @@ const optionRowCols = {
   label: itemOptions.label,
   is_correct: flag(itemOptions.isCorrect),
   media_file_id: itemOptions.mediaFileId,
+  misconception: itemOptions.misconception,
 };
 
 const liveActivity = (id: string) => and(eq(activities.id, id), isNull(activities.deletedAt));
@@ -262,7 +283,13 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     explanation_file_id: i.explanation_file_id,
     correct_text: i.correct_text,
     draw_group: i.draw_group,
-    options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
+    ...specFields(i.type, i.spec_json),
+    options: i.options.map((o) => ({
+      label: o.label,
+      is_correct: o.is_correct === 1,
+      media_file_id: o.media_file_id,
+      misconception: o.misconception,
+    })),
   }));
 }
 
@@ -276,13 +303,47 @@ export function examSettingsOfRow(r: ActivityRow): ExamSettings | null {
   return r.kind === 'exam' ? examSettingsOf(r.settings_json) : null;
 }
 
+/**
+ * What of a newer type's definition a viewer gets. Staff: all of it. Students: hotspot regions with the other keys;
+ * of a numeric item never the ranges or the formula — their own prompt, and their own answer once keys show.
+ */
+function specView(i: ItemRow, view: 'staff' | 'student', showCorrect: boolean, seed: string | null) {
+  const spec = specFields(i.type, i.spec_json);
+  // P1-31: everyone gets the shuffled cards; the correct order is the key.
+  if (spec.ordering !== undefined) return { cards: shownCards(spec.ordering), ...(view === 'staff' || showCorrect ? spec : {}) };
+  if (view === 'staff') return spec;
+  if (i.type !== 'numeric') return showCorrect ? spec : {};
+  if (spec.numeric === undefined || seed === null) return { pending_values: true as const };
+  const values = drawValues(spec.numeric, itemSeed(seed, i.id));
+  return {
+    prompt: fillPrompt(i.prompt, spec.numeric, values),
+    ...(showCorrect ? { expected: expectedAnswer(spec.numeric, values) } : {}),
+  };
+}
+
 /** Staff see everything; students never see correct answers before `revealed`, nor while it is still open (S-LIVE, T-LIVE-07). */
 export function toActivityJson(
   a: FullActivity,
   view: 'staff' | 'student',
-  extra: { myGroup?: MyGroup | null; peerGroup?: Awaited<ReturnType<typeof myPeerGroup>>; answered?: boolean } = {},
+  extra: {
+    myGroup?: MyGroup | null;
+    peerGroup?: Awaited<ReturnType<typeof myPeerGroup>>;
+    answered?: boolean;
+    /** The student reading: a numeric item shows their values. */
+    userId?: string;
+  } = {},
 ) {
   const r = a.row;
+  // Who answers: the student, or in a group activity their group (none = no values yet).
+  const respondent =
+    extra.userId === undefined
+      ? null
+      : r.answer_mode === 'group'
+        ? extra.myGroup
+          ? `g:${extra.myGroup.group_id}`
+          : null
+        : `u:${extra.userId}`;
+  const seed = respondent === null ? null : valueSeed(r.id, r.run_no, respondent);
   // Still open: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
   const showCorrect = view === 'staff' || (r.revealed === 1 && (r.status !== 'open' || extra.answered === true));
   const settings = examSettingsOfRow(r);
@@ -293,7 +354,14 @@ export function toActivityJson(
     course_id: r.course_id,
     folder_id: r.folder_id,
     kind: r.kind,
-    title: r.title,
+    title:
+      view === 'student'
+        ? studentTitle(
+            r.kind,
+            r.title,
+            a.items.map((i) => i.prompt),
+          )
+        : r.title,
     status: r.status,
     answer_mode: r.answer_mode,
     ...(extra.myGroup !== undefined ? { my_group: extra.myGroup } : {}),
@@ -328,6 +396,8 @@ export function toActivityJson(
       require_image: i.type === 'image' || i.require_image === 1,
       allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
+      // P1-5 / P1-6: the definition holds the answer key.
+      ...specView(i, view, showCorrect, seed),
       ...(exam !== null
         ? // S-EXAM-02: the explanation file is visible to students only after reveal.
           // T-EXAM-07: a text item's key follows the same rule as choice keys.
@@ -344,6 +414,8 @@ export function toActivityJson(
         label: o.label,
         media_file_id: o.media_file_id,
         ...(showCorrect ? { is_correct: o.is_correct === 1 } : {}),
+        // SDD §22.41.1: staff only, whatever has been revealed.
+        ...(view === 'staff' ? { misconception: o.misconception } : {}),
       })),
     })),
     // M5-B07 (T-PEER-01/02): criteria are public (students need them to rate); students also get their group.
@@ -468,8 +540,11 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
  * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
  */
 export function readinessErrors(
-  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other'> & { points?: number | null | undefined })[],
-  opts: { promptOptional?: boolean; exam?: boolean } = {},
+  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other' | 'media_file_id' | 'hotspot' | 'numeric' | 'ordering'> & {
+    points?: number | null | undefined;
+  })[],
+  /** `stored`: the items come from the database, where a correction may have given a single-choice item two keys (SDD §22.58). */
+  opts: { promptOptional?: boolean; exam?: boolean; anonymous?: boolean; stored?: boolean } = {},
 ): Record<string, string> | null {
   const fields: Record<string, string> = {};
   items.forEach((it, i) => {
@@ -479,16 +554,40 @@ export function readinessErrors(
       fields[`items.${i}.points`] = 'exam.validation.pointsRequired';
     if (opts.exam === true && (it.type === 'single' || it.type === 'multi') && !it.options.some((o) => o.is_correct))
       fields[`items.${i}.options`] = 'exam.validation.keyRequired';
+    if (it.type === 'ordering') {
+      if (it.ordering == null) fields[`items.${i}.ordering`] = 'activities.validation.orderingRequired';
+      if (opts.exam === true) fields[`items.${i}.type`] = 'exam.validation.orderingNotInExam';
+      return;
+    }
+    if (it.type === 'numeric') {
+      if (it.numeric == null) fields[`items.${i}.numeric`] = 'activities.validation.numericRequired';
+      // The values in an answer would tell whose it is.
+      else if (opts.anonymous === true) fields[`items.${i}.type`] = 'activities.validation.numericNotAnonymous';
+      return;
+    }
+    if (it.type === 'hotspot') {
+      if (!it.media_file_id) fields[`items.${i}.media_file_id`] = 'activities.validation.hotspotImageRequired';
+      if (opts.exam === true && !hasSpecKey(it)) fields[`items.${i}.hotspot`] = 'exam.validation.hotspotKeyRequired';
+      return;
+    }
     if (it.type === 'text' || it.type === 'image') {
       if (it.options.length > 0) fields[`items.${i}.options`] = 'activities.validation.textHasNoOptions';
       return;
     }
     if (it.options.length < 2) fields[`items.${i}.options`] = 'activities.validation.needTwoOptions';
-    if (it.type === 'single' && it.options.filter((o) => o.is_correct).length > 1)
+    if (it.type === 'single' && it.options.filter((o) => o.is_correct).length > 1 && !(opts.stored === true && opts.exam === true))
       fields[`items.${i}.options`] = 'activities.validation.singleOneCorrect';
     if (it.allow_other === true && it.type !== 'single') fields[`items.${i}.allow_other`] = 'activities.validation.allowOtherType';
   });
   return Object.keys(fields).length > 0 ? fields : null;
+}
+
+/** P1-31: ordering is a formative diagnosis with no score, so a scored paper cannot hold one, even as a draft. */
+function assertNoExamOrdering(kind: string, items: readonly { type: string }[] | undefined): void {
+  if (kind !== 'exam') return;
+  const i = items?.findIndex((it) => it.type === 'ordering') ?? -1;
+  if (i >= 0)
+    throw new AppError('common.errValidation', { extra: { fields: { [`items.${i}.type`]: 'exam.validation.orderingNotInExam' } } });
 }
 
 function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]): BatchItem<'sqlite'>[] {
@@ -500,7 +599,7 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
         id: itemId,
         activityId,
         sort: i,
-        type: it.type,
+        ...storedType(it),
         prompt: it.prompt,
         maxChars: it.max_chars ?? POLICY.TEXT_ANSWER_MAX_CHARS,
         requireImage: it.type === 'image' || it.require_image === true,
@@ -514,15 +613,21 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
     );
     if (it.options.length > 0) {
       // One statement for all options (json_each), whatever their number. insert().select(sql) lists every
-      // column in table order: id, item_id, sort, label, media_file_id, is_correct.
+      // column in table order: id, item_id, sort, label, media_file_id, is_correct, misconception.
       const opts = JSON.stringify(
-        it.options.map((o) => ({ id: uuidv7(), label: o.label, ok: o.is_correct ? 1 : 0, m: o.media_file_id ?? null })),
+        it.options.map((o) => ({
+          id: uuidv7(),
+          label: o.label,
+          ok: o.is_correct ? 1 : 0,
+          m: o.media_file_id ?? null,
+          c: o.misconception ?? null,
+        })),
       );
       stmts.push(
         db
           .insert(itemOptions)
           .select(
-            sql`SELECT ${jsonCol('j', 'id')}, ${itemId}, CAST(${jsonIndex()} AS INTEGER), ${jsonCol('j', 'label')}, ${jsonCol('j', 'm')}, ${jsonCol('j', 'ok')} FROM ${jsonRows(opts)}`,
+            sql`SELECT ${jsonCol('j', 'id')}, ${itemId}, CAST(${jsonIndex()} AS INTEGER), ${jsonCol('j', 'label')}, ${jsonCol('j', 'm')}, ${jsonCol('j', 'ok')}, ${jsonCol('j', 'c')} FROM ${jsonRows(opts)}`,
           ),
       );
     }
@@ -582,7 +687,7 @@ export function assertTextKeys(kind: ActivityRow['kind'], items: readonly ItemIn
 
 function defaultTitle(items: readonly ItemInput[]): string {
   const p = items[0]?.prompt.trim() ?? '';
-  return p === '' ? '未命名題目' : p.slice(0, 50);
+  return p === '' ? UNTITLED : p.slice(0, 50);
 }
 
 // ── create (T-QST-01～05) ───────────────────────────────
@@ -596,12 +701,18 @@ export async function createActivity(
 ) {
   assertItemCount(input.kind, input.items);
   assertNoExamOther(input.kind, input.items);
+  assertNoExamOrdering(input.kind, input.items);
+  assertOrderingEnabled(env, input.items);
   assertTextKeys(input.kind, input.items);
   assertDrawGroups(input.kind, input.items, input.exam?.draw_groups ?? []);
   if (input.kind === 'peer' && input.peer === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.settingsRequired' } } });
   if (input.status === 'ready') {
-    const errs = readinessErrors(input.items, { promptOptional: input.kind === 'quick', exam: input.kind === 'exam' });
+    const errs = readinessErrors(input.items, {
+      promptOptional: input.kind === 'quick',
+      exam: input.kind === 'exam',
+      anonymous: input.anonymous,
+    });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   await assertFolder(env, courseId, input.folder_id);
@@ -659,7 +770,9 @@ export async function listActivities(
   const results = await db
     .select({
       ...activityRowCols,
-      item_type: sql<string | null>`(SELECT ${i.type} FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
+      item_type: sql<
+        string | null
+      >`(SELECT coalesce(${i.extKind}, ${i.extType}, ${i.type}) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
         'item_type',
       ),
       item_count: sql<number>`(SELECT COUNT(*) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)})`.as('item_count'),
@@ -708,7 +821,7 @@ export async function listActivities(
           view.userId,
         );
   return toPage(
-    results,
+    view.staff ? results : await withStudentTitles(db, results),
     q.limit,
     (r) => r.created_at,
     (r) => ({
@@ -771,7 +884,13 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
 export async function getActivityFor(
   env: Env,
   id: string,
-  view: { staff: boolean; studentHistory: boolean; userId?: string; app?: string | null | undefined },
+  view: {
+    staff: boolean;
+    studentHistory: boolean;
+    userId?: string;
+    app?: string | null | undefined;
+    itemTypes?: string | null | undefined;
+  },
 ) {
   let a = await loadActivity(env, id);
   if (!view.staff) {
@@ -789,6 +908,7 @@ export async function getActivityFor(
       if (isLive(a.row.status) || due) {
         const s = examSettingsOf(a.row.settings_json);
         assertExamApp(env, view.app, s.monitor || s.draw_groups.length > 0 || window !== null);
+        assertItemTypes(view.itemTypes, a.items);
       }
       // SDD §22.32.3: the student opening the paper inside their make-up period opens it at once (idempotent with the cron).
       if (due) {
@@ -807,19 +927,24 @@ export async function getActivityFor(
       );
       const answered = !mine.gone && mine.view === 'mine' && mine.answers.length > 0;
       if (a.row.answer_mode === 'group')
-        return toActivityJson(a, 'student', { answered, myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
-      return toActivityJson(a, 'student', { answered });
+        return toActivityJson(a, 'student', {
+          userId: view.userId,
+          answered,
+          myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId),
+        });
+      return toActivityJson(a, 'student', { userId: view.userId, answered });
     }
     // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
     // T-EXAM-02 / S-EXAM-01: the student's own order; opening an open exam starts the paper.
-    if (a.row.kind === 'exam' && view.userId !== undefined) return examStudentView(env, a, toActivityJson(a, 'student'), view.userId);
+    if (a.row.kind === 'exam' && view.userId !== undefined)
+      return examStudentView(env, a, toActivityJson(a, 'student', { userId: view.userId }), view.userId);
     if (a.row.answer_mode === 'group' && view.userId !== undefined)
-      return toActivityJson(a, 'student', { myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
+      return toActivityJson(a, 'student', { userId: view.userId, myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
     // M5-B07: a peer reviewer sees their snapshotted group and teammates (whom to rate in intra mode).
     if (a.row.kind === 'peer' && view.userId !== undefined)
       return toActivityJson(a, 'student', { peerGroup: await myPeerGroup(env, id, a.row.run_no, view.userId) });
   }
-  return toActivityJson(a, view.staff ? 'staff' : 'student');
+  return toActivityJson(a, view.staff ? 'staff' : 'student', view.userId === undefined ? {} : { userId: view.userId });
 }
 
 // ── edit (T-QST-06) ─────────────────────────────────────
@@ -856,6 +981,8 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'exam.validation.individualOnly' } } });
   assertItemCount(r.kind, input.items);
   assertNoExamOther(r.kind, input.items);
+  assertNoExamOrdering(r.kind, input.items);
+  assertOrderingEnabled(env, input.items);
   assertTextKeys(r.kind, input.items);
   if (input.items !== undefined || input.exam !== undefined)
     assertDrawGroups(r.kind, input.items ?? itemsAsInput(a), input.exam?.draw_groups ?? examSettingsOf(r.settings_json).draw_groups);
@@ -871,7 +998,12 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   const status = input.status ?? (r.status === 'draft' || r.status === 'ready' ? r.status : undefined);
   const items = input.items;
   if (editable && status === 'ready') {
-    const errs = readinessErrors(items ?? itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
+    const errs = readinessErrors(items ?? itemsAsInput(a), {
+      promptOptional: r.kind === 'quick',
+      exam: r.kind === 'exam',
+      anonymous: input.anonymous ?? r.anonymous === 1,
+      stored: items === undefined,
+    });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   const settingsJson =
@@ -910,6 +1042,53 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     const cur = await getActivityRow(env, id);
     if (cur === null) throw new AppError('common.errNotFound');
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
+    throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
+  }
+  return toActivityJson(await loadActivity(env, id), 'staff');
+}
+
+/**
+ * SDD §22.48.2: misconception tags are notes for the analysis, not part of the paper, so unlike the rest of a question
+ * they can still be written once it has been played. Only `item_options.misconception` changes.
+ */
+export async function setMisconceptions(env: Env, id: string, input: MisconceptionsInput) {
+  const a = await loadActivity(env, id);
+  const r = a.row;
+  if (isSettling(r.status)) throw new AppError('live.errSettling');
+  const own = new Set(a.items.flatMap((i) => i.options.map((o) => o.id)));
+  if (input.options.some((o) => !own.has(o.option_id))) throw new AppError('common.errNotFound');
+  const db = createDb(env.UNICOU_DB);
+  const json = JSON.stringify(input.options.map((o) => ({ id: o.option_id, m: o.misconception })));
+  const unchanged = and(eq(activities.id, id), eq(activities.rev, input.rev), isNull(activities.deletedAt));
+  // One transaction: the tags are written only while `rev` is still the caller's, and then it moves on.
+  const res = await db.batch([
+    db
+      .update(itemOptions)
+      .set({ misconception: sql`(SELECT ${jsonCol('j', 'm')} FROM ${jsonRows(json)} WHERE ${jsonCol('j', 'id')} = ${itemOptions.id})` })
+      .where(
+        and(
+          inList(
+            itemOptions.id,
+            input.options.map((o) => o.option_id),
+          ),
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(activities)
+              .where(unchanged),
+          ),
+        ),
+      ),
+    db
+      .update(activities)
+      .set({ rev: sql`${activities.rev} + 1`, updatedAt: now() })
+      .where(unchanged),
+    // Item analysis is cached per stats_rev and shows the tags.
+    bumpStatsRev(db, r.course_id),
+  ]);
+  if (((res[1] as D1Result | undefined)?.meta.changes ?? 0) === 0) {
+    const cur = await getActivityRow(env, id);
+    if (cur === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
   return toActivityJson(await loadActivity(env, id), 'staff');

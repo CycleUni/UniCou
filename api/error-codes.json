@@ -118,6 +118,10 @@
       "status": 400
     },
     {
+      "code": "auth.errEmailNotVerified",
+      "status": 403
+    },
+    {
       "code": "auth.errGoogleAccountMismatch",
       "status": 409
     },
@@ -150,11 +154,19 @@
       "status": 409
     },
     {
+      "code": "auth.errManagedByAccountCenter",
+      "status": 409
+    },
+    {
       "code": "auth.errMergeBusy",
       "status": 409
     },
     {
       "code": "auth.errMergeProviderConflict",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeRoleConflict",
       "status": 409
     },
     {
@@ -238,6 +250,10 @@
       "status": 401
     },
     {
+      "code": "auth.errSignInCodeInvalid",
+      "status": 400
+    },
+    {
       "code": "auth.errTermsOutdated",
       "status": 409
     },
@@ -314,6 +330,10 @@
       "status": 409
     },
     {
+      "code": "courses.errClaimInvitation",
+      "status": 409
+    },
+    {
       "code": "courses.errCrossSchool",
       "status": 403
     },
@@ -326,8 +346,20 @@
       "status": 404
     },
     {
+      "code": "courses.errNotSample",
+      "status": 409
+    },
+    {
       "code": "courses.errNotStudentAccount",
       "status": 403
+    },
+    {
+      "code": "courses.errOwnerActive",
+      "status": 409
+    },
+    {
+      "code": "courses.errOwnerDeleted",
+      "status": 409
     },
     {
       "code": "courses.errPrimaryOnly",
@@ -335,6 +367,14 @@
     },
     {
       "code": "courses.errRosterFull",
+      "status": 409
+    },
+    {
+      "code": "courses.errSampleHasMembers",
+      "status": 409
+    },
+    {
+      "code": "courses.errTermCourseLimit",
       "status": 409
     },
     {
@@ -354,6 +394,14 @@
       "status": 409
     },
     {
+      "code": "earlyWarning.errNothingConfirmed",
+      "status": 409
+    },
+    {
+      "code": "earlyWarning.errNotListed",
+      "status": 409
+    },
+    {
       "code": "exam.errAlreadySubmitted",
       "status": 409
     },
@@ -363,6 +411,22 @@
     },
     {
       "code": "exam.errAutoScored",
+      "status": 409
+    },
+    {
+      "code": "exam.errCorrectionNoChange",
+      "status": 409
+    },
+    {
+      "code": "exam.errCorrectionRosterFrozen",
+      "status": 409
+    },
+    {
+      "code": "exam.errCorrectionStale",
+      "status": 409
+    },
+    {
+      "code": "exam.errCorrectionUnsupported",
       "status": 409
     },
     {
@@ -426,6 +490,10 @@
       "status": 409
     },
     {
+      "code": "feedback.errPulseOver",
+      "status": 409
+    },
+    {
       "code": "friends.errAlreadyFriends",
       "status": 409
     },
@@ -462,8 +530,16 @@
       "status": 404
     },
     {
+      "code": "grades.errGradebookUnreadable",
+      "status": 400
+    },
+    {
       "code": "grades.errHidden",
       "status": 403
+    },
+    {
+      "code": "grades.errReportStale",
+      "status": 409
     },
     {
       "code": "group.errNameTaken",
@@ -494,6 +570,74 @@
       "status": 403
     },
     {
+      "code": "hw.errRevealClosed",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealLocked",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNoResponse",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNoRevision",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNotGraded",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealOff",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealReleased",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealRemindedRecently",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealResponded",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealStillOpen",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealUngraded",
+      "status": 409
+    },
+    {
+      "code": "learning.errNoCard",
+      "status": 409
+    },
+    {
+      "code": "learning.errNoDiscussion",
+      "status": 409
+    },
+    {
+      "code": "learning.errNoTransfer",
+      "status": 409
+    },
+    {
+      "code": "learning.errNotSupported",
+      "status": 409
+    },
+    {
+      "code": "learning.errRevealed",
+      "status": 409
+    },
+    {
+      "code": "learning.errTransferNotReady",
+      "status": 409
+    },
+    {
       "code": "live.errAlreadyAnswered",
       "status": 409
     },
@@ -506,8 +650,16 @@
       "status": 409
     },
     {
+      "code": "live.errDiscussing",
+      "status": 409
+    },
+    {
       "code": "live.errExtendBeyondCap",
       "status": 422
+    },
+    {
+      "code": "live.errHeld",
+      "status": 409
     },
     {
       "code": "live.errInvalidAnswer",
@@ -610,12 +762,28 @@
       "status": 400
     },
     {
+      "code": "qimport.errExportTooLarge",
+      "status": 413
+    },
+    {
       "code": "qimport.errInvalidRows",
       "status": 422
     },
     {
       "code": "qimport.errNoHeader",
       "status": 400
+    },
+    {
+      "code": "qimport.errNothingToExport",
+      "status": 409
+    },
+    {
+      "code": "qimport.errQtiVersion",
+      "status": 400
+    },
+    {
+      "code": "qimport.errTooLarge",
+      "status": 413
     },
     {
       "code": "qimport.errTooManyRows",
@@ -626,7 +794,19 @@
       "status": 400
     },
     {
+      "code": "review.errNotDue",
+      "status": 409
+    },
+    {
+      "code": "review.errTooManyExams",
+      "status": 409
+    },
+    {
       "code": "roster.errCannotRemoveStaff",
+      "status": 409
+    },
+    {
+      "code": "roster.errFrozen",
       "status": 409
     },
     {
@@ -642,7 +822,15 @@
       "status": 409
     },
     {
+      "code": "roster.errInviteNotPending",
+      "status": 409
+    },
+    {
       "code": "roster.errNotStudentAccount",
+      "status": 409
+    },
+    {
+      "code": "slides.errQuota",
       "status": 409
     },
     {

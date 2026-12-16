@@ -119,6 +119,7 @@ void main() {
     expect(find.byKey(const ValueKey('exam-key')), findsNothing);
     await tapKey(tester, 'act-require-image');
     await typeIn(tester, 'exam-key', 'Taipei\n 台北 ');
+    await typeIn(tester, 'act-title', '期中考');
     await tapKey(tester, 'act-save');
     final item = (sent!['items'] as List).single as Map;
     expect(item['correct_text'], 'Taipei\n台北');

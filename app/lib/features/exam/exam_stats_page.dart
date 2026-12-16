@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
@@ -85,6 +86,13 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
           ? const ULoading()
           : _StatsBody(
               stats: s,
+              onAnalysis: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/item-analysis'),
+              onPatterns: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/answer-patterns'),
+              // A correction changes the statistics, so read them again on the way back.
+              onCorrect: () async {
+                await context.push('/courses/${widget.courseId}/activities/${widget.activityId}/corrections');
+                if (mounted) await _load();
+              },
               onStudent: (u) => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/grading?user=$u'),
             ),
     );
@@ -118,8 +126,17 @@ class _Tile extends StatelessWidget {
 }
 
 class _StatsBody extends StatelessWidget {
-  const _StatsBody({required this.stats, required this.onStudent});
+  const _StatsBody({
+    required this.stats,
+    required this.onStudent,
+    required this.onAnalysis,
+    required this.onPatterns,
+    required this.onCorrect,
+  });
   final ExamStats stats;
+  final VoidCallback onCorrect;
+  final VoidCallback onAnalysis;
+  final VoidCallback onPatterns;
   final ValueChanged<String> onStudent;
 
   @override
@@ -196,6 +213,31 @@ class _StatsBody extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             Text(l10n.examByItem, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                UButton.secondary(
+                  key: const ValueKey('exam-item-analysis'),
+                  onPressed: onAnalysis,
+                  icon: AppIcons.searchCheck,
+                  label: Text(l10n.itemAnalysisTitle),
+                ),
+                UButton.secondary(
+                  key: const ValueKey('exam-answer-patterns'),
+                  onPressed: onPatterns,
+                  icon: AppIcons.eye,
+                  label: Text(l10n.patternsTitle),
+                ),
+                UButton.secondary(
+                  key: const ValueKey('exam-corrections'),
+                  onPressed: onCorrect,
+                  icon: AppIcons.pencil,
+                  label: Text(l10n.corrTitle),
+                ),
+              ],
+            ),
             for (var i = 0; i < s.items.length; i++)
               URow(
                 key: ValueKey('exam-stat-item-$i'),
@@ -212,7 +254,7 @@ class _StatsBody extends StatelessWidget {
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
                     // T-EXAM-13: a drawn item counts only the students who got it.
                     if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
                       Text(l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!), key: ValueKey('exam-stat-item-$i-drawn')),

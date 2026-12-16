@@ -298,7 +298,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('projector page fits 16:9, 4:3 and portrait with a QR to the check-in screen (never the rotating code)', (tester) async {
+  testWidgets('projector page fits 16:9, 4:3 and portrait with a QR to the check-in screen carrying the current code', (tester) async {
     for (final e in projectorSizes.entries) {
       final api = await staffApi({
         'GET /attendance/a1/code': (o) async => json({'code': '120034', 'expires_in_ms': 20000}),
@@ -310,8 +310,10 @@ void main() {
       expect(tester.takeException(), isNull, reason: e.key);
       expect(shownCode(tester), '120034', reason: e.key);
       final data = tester.widget<ProjectorQr>(find.byKey(const ValueKey('projector-qr'))).data;
-      expect(data, endsWith('/courses/c1/attendance/check-in?sheet=a1'), reason: e.key);
-      expect(data, isNot(contains('120034')), reason: 'the code rotates and is read off the wall');
+      expect(data, contains('/courses/c1/attendance/check-in?sheet=a1&code=120034&exp='), reason: e.key);
+      // Worth no longer than the digits: gone 30 s after the code rotates.
+      final exp = int.parse(Uri.parse(data).queryParameters['exp']!);
+      expect(exp - DateTime.now().millisecondsSinceEpoch, lessThanOrEqualTo(51000), reason: e.key);
       expect(tester.widget<QrImageView>(find.byType(QrImageView)).backgroundColor, const Color(0xFFFFFFFF));
       expect(find.byKey(const ValueKey('projector-qr-caption')), findsOneWidget, reason: e.key);
       final box = tester.getRect(find.byKey(const ValueKey('projector-qr')));

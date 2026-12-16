@@ -28,6 +28,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { gradePage } from '../grades/grades';
 import { enqueueDeliveries } from '../notify/push';
 import { applicableItems } from '../stats/applicable';
+import { attributedResponses, countedStudents } from '../roster/counted';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -120,16 +121,21 @@ export interface AttendanceRow {
   at: number;
 }
 
+/** Rows grouped by student, in the order they came. */
+export function byUser<T extends { user_id: string }>(rows: readonly T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const r of rows) {
+    const list = out.get(r.user_id) ?? [];
+    list.push(r);
+    out.set(r.user_id, list);
+  }
+  return out;
+}
+
 /** Pure: attendance rules over one course's counted records. */
 export function attendanceCandidates(rows: readonly AttendanceRow[], config: AlertConfig): Candidate[] {
-  const byUser = new Map<string, AttendanceRow[]>();
-  for (const r of rows) {
-    const list = byUser.get(r.user_id) ?? [];
-    list.push(r);
-    byUser.set(r.user_id, list);
-  }
   const out: Candidate[] = [];
-  for (const [user_id, list] of byUser) {
+  for (const [user_id, list] of byUser(rows)) {
     list.sort((a, b) => b.at - a.at);
     if (config.consecutive_absence.enabled) {
       let streak = 0;
@@ -155,35 +161,40 @@ async function activeStudents(db: Database, courseId: string): Promise<Student[]
   return db
     .select({ user_id: courseMembers.userId, joined_at: courseMembers.createdAt })
     .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')));
+    .where(countedStudents(courseId));
 }
 
-async function attendanceRows(db: Database, courseId: string): Promise<AttendanceRow[]> {
-  const r = await db.all<AttendanceRow>(sql`
-    SELECT ar.user_id AS user_id, ar.status AS status,
+/** The counted students' records on the course's counted sheets (of `userIds` only, when given), newest first. */
+export function attendanceRows(db: Database, courseId: string, userIds?: readonly string[]) {
+  return db.all<AttendanceRow & { id: string; title: string }>(sql`
+    SELECT ar.user_id AS user_id, ar.status AS status, s.id AS id, s.title AS title,
            COALESCE(s.opened_at, s.scheduled_open_at, s.created_at) AS at
     FROM attendance_records ar
     JOIN attendance_sessions s ON s.id = ar.attendance_id
-    JOIN course_members cm ON cm.course_id = s.course_id AND cm.user_id = ar.user_id
-    WHERE s.course_id = ${courseId} AND s.status = 'closed' AND s.deleted_at IS NULL
-      AND cm.course_role = 'student' AND cm.status = 'active'`);
-  return r;
+    JOIN course_members ON course_members.course_id = s.course_id AND course_members.user_id = ar.user_id
+    WHERE s.course_id = ${courseId} AND s.status = 'closed' AND s.deleted_at IS NULL AND ${countedStudents(courseId)}
+      ${userIds === undefined ? sql`` : sql`AND ${inList(sql.raw('ar.user_id'), userIds)}`}
+    ORDER BY at DESC`);
+}
+
+/** The last closed attributed items each student had to answer: what the answer-rate rule reads. */
+export interface RecentAnswerSet {
+  /** Items of ordinary units. */
+  itemIds: string[];
+  /** Exams with draw groups, taken whole. */
+  drawnUnitIds: string[];
+  /** Items each student had to answer; under `recent` means there are not enough questions to judge yet. */
+  total: number;
+  /** When the oldest unit taken closed: students who joined later are not judged. */
+  oldest: number;
 }
 
 /**
- * answered / the last `recent` closed attributed items each student had to answer, per eligible student (in %).
  * Items per student (applicable.ts, SDD §22.32.2 #6): walking units newest first, an ordinary unit gives its items one by one
  * (newest first, as before) and an exam with draw groups is taken whole with its items per student, so every student has the
  * same denominator: `recent`, or a little more when a drawn exam is the last unit taken.
  */
-async function answerRateCandidates(
-  db: Database,
-  courseId: string,
-  students: readonly Student[],
-  config: AlertConfig,
-): Promise<Candidate[]> {
-  if (!config.answer_rate.enabled || students.length === 0) return [];
-  const { recent, percent } = config.answer_rate;
+export async function recentAnswerSet(db: Database, courseId: string, recent: number): Promise<RecentAnswerSet> {
   const units = await db.all<{ activity_id: string; run_no: number; closed_at: number; per_student: number; drawn: number }>(sql`
     SELECT a.id AS activity_id, a.run_no AS run_no, COALESCE(a.closed_at, a.status_changed_at) AS closed_at,
       ${applicableItems(sql`a.id`)} AS per_student,
@@ -199,43 +210,47 @@ async function answerRateCandidates(
       : await db.all<{ id: string; activity_id: string }>(sql`
     SELECT i.id AS id, i.activity_id AS activity_id FROM activity_items i
     WHERE ${inList(sql.raw('i.activity_id'), plainIds)} ORDER BY i.sort DESC, i.id DESC`);
-  const takenItems: string[] = [];
-  const takenUnits: { activity_id: string; run_no: number }[] = [];
-  let total = 0;
-  let oldest = Number.POSITIVE_INFINITY;
+  const set: RecentAnswerSet = { itemIds: [], drawnUnitIds: [], total: 0, oldest: Number.POSITIVE_INFINITY };
   for (const u of units) {
-    if (total >= recent) break;
-    oldest = Math.min(oldest, u.closed_at);
+    if (set.total >= recent) break;
+    set.oldest = Math.min(set.oldest, u.closed_at);
     if (u.drawn > 0) {
-      takenUnits.push(u);
-      total += u.per_student;
+      set.drawnUnitIds.push(u.activity_id);
+      set.total += u.per_student;
       continue;
     }
     for (const i of plainItems) {
-      if (i.activity_id !== u.activity_id || total >= recent) continue;
-      takenItems.push(i.id);
-      total++;
+      if (i.activity_id !== u.activity_id || set.total >= recent) continue;
+      set.itemIds.push(i.id);
+      set.total++;
     }
   }
-  if (total < recent) return [];
-  const eligible = students.filter((s) => s.joined_at <= oldest);
+  return set;
+}
+
+/** answered / the last `recent` items (recentAnswerSet, read here unless `answers` already holds it), per eligible student, in %. */
+async function answerRateCandidates(
+  db: Database,
+  courseId: string,
+  students: readonly Student[],
+  config: AlertConfig,
+  answers?: RecentAnswerSet,
+): Promise<Candidate[]> {
+  if (!config.answer_rate.enabled || students.length === 0) return [];
+  const { recent, percent } = config.answer_rate;
+  const set = answers ?? (await recentAnswerSet(db, courseId, recent));
+  if (set.total < recent) return [];
+  const eligible = students.filter((s) => s.joined_at <= set.oldest);
   if (eligible.length === 0) return [];
   const answered = await db.all<{ user_id: string; n: number }>(sql`
-    SELECT u AS user_id, COUNT(DISTINCT item_id) AS n FROM (
-      SELECT COALESCE(g.user_id, r.user_id) AS u, r.item_id AS item_id
-      FROM responses r
-      JOIN activities a ON a.id = r.activity_id AND a.run_no = r.run_no
-      LEFT JOIN activity_group_snapshots g ON r.group_id IS NOT NULL AND g.activity_id = r.activity_id
-        AND g.run_no = r.run_no AND g.group_id = r.group_id
-      WHERE ${inList(sql.raw('r.item_id'), takenItems)} OR ${inList(
-        sql.raw('r.activity_id'),
-        takenUnits.map((u) => u.activity_id),
-      )}
-    ) GROUP BY u`);
+    SELECT u AS user_id, COUNT(DISTINCT item_id) AS n FROM (${attributedResponses(
+      sql`r.item_id AS item_id`,
+      sql`${inList(sql.raw('r.item_id'), set.itemIds)} OR ${inList(sql.raw('r.activity_id'), set.drawnUnitIds)}`,
+    )}) GROUP BY u`);
   const by = new Map(answered.map((r) => [r.user_id, r.n]));
   const out: Candidate[] = [];
   for (const s of eligible) {
-    const pct = round1(((by.get(s.user_id) ?? 0) / total) * 100);
+    const pct = round1(((by.get(s.user_id) ?? 0) / set.total) * 100);
     if (pct < percent) out.push({ user_id: s.user_id, rule: 'answer_rate', value: pct, threshold: percent });
   }
   return out;
@@ -257,23 +272,38 @@ async function gradeCandidates(env: Env, courseId: string, config: AlertConfig):
   return out;
 }
 
-async function overdueCandidates(db: Database, courseId: string, t: number, config: AlertConfig): Promise<Candidate[]> {
-  if (!config.overdue_homework.enabled) return [];
-  const rows = await db.all<{ user_id: string; n: number }>(sql`
-    SELECT cm.user_id AS user_id, COUNT(a.id) AS n
-    FROM course_members cm
-    JOIN assignments a ON a.course_id = cm.course_id AND a.status IN ('published', 'closed') AND a.deleted_at IS NULL
-      AND a.due_at IS NOT NULL AND a.due_at < ${t} AND a.due_at > cm.created_at
-    LEFT JOIN assignment_submissions sub ON sub.assignment_id = a.id AND sub.user_id = cm.user_id
-    WHERE cm.course_id = ${courseId} AND cm.course_role = 'student' AND cm.status = 'active' AND sub.user_id IS NULL
-    GROUP BY cm.user_id`);
-  return rows
-    .filter((r) => r.n >= config.overdue_homework.count)
-    .map((r) => ({ user_id: r.user_id, rule: 'overdue_homework' as const, value: r.n, threshold: config.overdue_homework.count }));
+/**
+ * The overdue rule's condition: published assignments past due at `t`, set after the counted student joined, with nothing
+ * handed in (of `userIds` only, when given). Newest due first.
+ */
+export function overdueRows(db: Database, courseId: string, t: number, userIds?: readonly string[]) {
+  return db.all<{ user_id: string; id: string; title: string; at: number }>(sql`
+    SELECT course_members.user_id AS user_id, a.id AS id, a.title AS title, a.due_at AS at
+    FROM course_members
+    JOIN assignments a ON a.course_id = course_members.course_id AND a.status IN ('published', 'closed') AND a.deleted_at IS NULL
+      AND a.due_at IS NOT NULL AND a.due_at < ${t} AND a.due_at > course_members.created_at
+    LEFT JOIN assignment_submissions sub ON sub.assignment_id = a.id AND sub.user_id = course_members.user_id
+    WHERE ${countedStudents(courseId)} AND sub.user_id IS NULL
+      ${userIds === undefined ? sql`` : sql`AND ${inList(sql.raw('course_members.user_id'), userIds)}`}
+    ORDER BY a.due_at DESC, a.id DESC`);
 }
 
-/** Every rule that currently fires in the course. */
-export async function courseCandidates(env: Env, courseId: string, config: AlertConfig, t: number = now()): Promise<Candidate[]> {
+async function overdueCandidates(db: Database, courseId: string, t: number, config: AlertConfig): Promise<Candidate[]> {
+  if (!config.overdue_homework.enabled) return [];
+  const { count } = config.overdue_homework;
+  return [...byUser(await overdueRows(db, courseId, t))]
+    .filter(([, list]) => list.length >= count)
+    .map(([user_id, list]) => ({ user_id, rule: 'overdue_homework' as const, value: list.length, threshold: count }));
+}
+
+/** Every rule that currently fires in the course. `answers`: the course's recentAnswerSet, when the caller already has it. */
+export async function courseCandidates(
+  env: Env,
+  courseId: string,
+  config: AlertConfig,
+  t: number = now(),
+  answers?: RecentAnswerSet,
+): Promise<Candidate[]> {
   const db = createDb(env.UNICOU_DB);
   const students = await activeStudents(db, courseId);
   if (students.length === 0) return [];
@@ -282,7 +312,7 @@ export async function courseCandidates(env: Env, courseId: string, config: Alert
       ? attendanceCandidates(await attendanceRows(db, courseId), config)
       : [];
   const [answer, grade, overdue] = await Promise.all([
-    answerRateCandidates(db, courseId, students, config),
+    answerRateCandidates(db, courseId, students, config, answers),
     gradeCandidates(env, courseId, config),
     overdueCandidates(db, courseId, t, config),
   ]);
@@ -695,7 +725,12 @@ export async function alertStats(env: Env, q: { days: number; schoolId: string |
             .select({ course_id: courseMembers.courseId, n: sql<number>`COUNT(*)` })
             .from(courseMembers)
             .where(
-              and(inArray(courseMembers.courseId, courseIds), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')),
+              and(
+                inArray(courseMembers.courseId, courseIds),
+                eq(courseMembers.courseRole, 'student'),
+                eq(courseMembers.status, 'active'),
+                eq(courseMembers.auditing, false),
+              ),
             )
             .groupBy(courseMembers.courseId),
           db

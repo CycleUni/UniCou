@@ -11,6 +11,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
+import type { UniAuthUser } from '../../lib/uniauth';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
@@ -19,6 +20,9 @@ import { appleAudiences, appleEmailVerified, verifyAppleIdToken, type AppleClaim
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
+import { applySchoolIdentity } from './schoolIdentity';
+import { assertEmailVerified, mirrorUser, syncConsent, uniauthEnabled, unwrapAuth } from './uniauth';
+import { recordSecondFactor, secondFactorVerifiedAt } from './passkeys';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
@@ -37,9 +41,30 @@ export function assertUsable(user: UserRow): void {
 // ── login (C-AUTH-01) ───────────────────────────────────
 export async function login(
   env: Env,
-  input: { email: string; password: string; client: ClientKind; deviceLabel?: string | undefined; ip?: string },
+  input: {
+    email: string;
+    password: string;
+    client: ClientKind;
+    deviceLabel?: string | undefined;
+    ip?: string;
+    /** UniAuth mode only: forwarded, UniAuth is the one that verifies it (a token works once). */
+    turnstileToken?: string | undefined;
+  },
   meta: RequestMeta,
 ): Promise<SessionResult> {
+  if (uniauthEnabled(env)) {
+    const au = unwrapAuth(
+      await env.UNICOU_AUTH.signInWithPassword({
+        email: input.email,
+        password: input.password,
+        turnstileToken: input.turnstileToken,
+        clientIp: input.ip,
+      }),
+    );
+    const mirrored = await mirrorUser(env, au.user);
+    await syncConsent(env, mirrored.id, au.consentsRequired);
+    return startUniauthSession(env, await applySchoolIdentity(env, mirrored, au.ctx), au.user, 'password', input, meta);
+  }
   const email = normaliseEmail(input.email);
   // Failures count per (e-mail, IP) like UniBooks: every attempt already passed Turnstile, and a per-e-mail lock
   // would let anyone lock a known address out of its own account.
@@ -110,6 +135,7 @@ export async function googleSignIn(
   },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
+  if (uniauthEnabled(env)) return uniauthIdToken(env, 'google', input, meta);
   const claims = await verifiedGoogleClaims(env, input.credential, input.nonce);
   const email = normaliseEmail(claims.email ?? '');
   return providerSignIn(
@@ -182,6 +208,7 @@ export async function appleSignIn(
   },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
+  if (uniauthEnabled(env)) return uniauthIdToken(env, 'apple', input, meta);
   const claims = await verifiedAppleClaims(env, input.credential, input.nonce);
   if (typeof claims.email !== 'string' || claims.email.trim() === '' || !appleEmailVerified(claims)) {
     throw new AppError('auth.errGoogleEmailUnverified');
@@ -430,6 +457,14 @@ export async function rebindIdentity(
   input: { token: string; proof: ReauthInput; client: ClientKind; deviceLabel?: string | undefined },
   meta: RequestMeta,
 ): Promise<SessionResult> {
+  if (uniauthEnabled(env)) {
+    const au = unwrapAuth(await env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof: uniauthProof(input.proof) }));
+    const mirrored = await mirrorUser(env, au.user);
+    await syncConsent(env, mirrored.id, au.consentsRequired);
+    const applied = await applySchoolIdentity(env, mirrored, au.ctx);
+    const { session, user } = await startUniauthSession(env, applied, au.user, 'rebind', input, meta);
+    return { session, user };
+  }
   let claims: RebindClaims & { sub: string };
   try {
     claims = await verifyJwt<RebindClaims>(env.SECRET_KEY, 'rebind', input.token);
@@ -521,6 +556,31 @@ async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, gu
 }
 
 /**
+ * The same proof, checked by UniAuth (AUTH_BACKEND=uniauth: the mirror row has no password and no identities). Answers
+ * the account's token version, which the new session records.
+ */
+async function proveWithUniauth(env: Env, user: UserRow, input: ReauthInput, guard: { fail: () => Promise<void> }): Promise<number> {
+  const r = await env.UNICOU_AUTH.reauthProof({ userId: user.id, proof: uniauthProof(input) });
+  if (!r.ok && r.code === 'auth.errIdTokenInvalid') {
+    throw new AppError(input.provider === 'apple' ? 'auth.errAppleTokenInvalid' : 'auth.errGoogleTokenInvalid');
+  }
+  if (!r.ok && r.code === 'auth.errInvalidCredentials') {
+    await guard.fail();
+    if (input.provider !== 'sso') throw new AppError('auth.errReauthWrongAccount');
+  }
+  const { user: au } = unwrapAuth(r);
+  if (au.id !== user.id) throw new AppError('auth.errReauthWrongAccount');
+  assertEmailVerified(au);
+  return au.tokenVersion;
+}
+
+function uniauthProof(p: ReauthInput) {
+  return p.provider === 'sso'
+    ? { type: 'password' as const, password: p.password }
+    : { type: p.provider, credential: p.credential, ...(p.nonce === undefined ? {} : { nonce: p.nonce }) };
+}
+
+/**
  * POST /auth/reauth: prove again, with any of this account's sign-in methods, that it is its owner. The session in
  * use is replaced by a new one whose auth_time is now, so actions behind requireRecentSignIn work for a while.
  * A Google / Apple identity of another account (or of none) is refused; it is never linked or merged here.
@@ -536,10 +596,17 @@ export async function reauthenticate(
   const user = await findUserById(env, auth.userId);
   if (user === null) throw new AppError('common.errUnauthorized');
   assertUsable(user);
-  await proveAccountOwner(env, user, input, guard);
+  let authTokenVersion: number | undefined;
+  if (uniauthEnabled(env)) authTokenVersion = await proveWithUniauth(env, user, input, guard);
+  else await proveAccountOwner(env, user, input, guard);
   const kind = (await familyClientKind(env, auth.familyId)) ?? 'native';
   const db = createDb(env.UNICOU_DB);
-  const session = await issueSession(env, user.id, user.token_version, kind);
+  const session = await issueSession(env, user.id, user.token_version, kind, {
+    ...(authTokenVersion === undefined ? {} : { authTokenVersion }),
+  });
+  // UniAuth mode: the passkey was used when the session was opened at the account centre; the new session keeps that.
+  const passkeyAt = authTokenVersion === undefined ? null : await secondFactorVerifiedAt(env, auth.familyId, user.id);
+  if (passkeyAt !== null) await recordSecondFactor(env, { userId: user.id, familyId: session.familyId }, passkeyAt);
   await db.batch([
     revokeFamilyUpdate(db, auth.familyId),
     auditInsert(db, {
@@ -560,4 +627,82 @@ export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Pr
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
   ]);
+}
+
+// ── through UniAuth (AUTH_BACKEND=uniauth, see uniauth.ts) ──
+/** Redeem a one-time code from CycleUni's page: the account here (created or refreshed, its school applied). */
+export async function redeemUniauthCode(env: Env, input: { code: string; codeVerifier: string; redirectUri: string }) {
+  const res = unwrapAuth(
+    await env.UNICOU_AUTH.exchangeCode({ code: input.code, codeVerifier: input.codeVerifier, redirectUri: input.redirectUri }),
+  );
+  const existed = (await findUserById(env, res.user.id)) !== null;
+  const mirrored = await mirrorUser(env, res.user);
+  await syncConsent(env, mirrored.id, res.consentsRequired);
+  return { res, user: await applySchoolIdentity(env, mirrored, res.ctx), created: !existed };
+}
+
+export async function startUniauthSession(
+  env: Env,
+  user: UserRow,
+  au: Pick<UniAuthUser, 'tokenVersion'>,
+  method: string,
+  input: { client: ClientKind; deviceLabel?: string | undefined },
+  meta: RequestMeta,
+  created = false,
+): Promise<SessionResult & { created: boolean }> {
+  assertUsable(user); // bans and local deactivation stay UniCou's
+  const session = await issueSession(env, user.id, user.token_version, input.client, {
+    deviceLabel: input.deviceLabel ?? null,
+    authTokenVersion: au.tokenVersion,
+  });
+  await audit(env, {
+    actorId: user.id,
+    action: created ? `auth.register_${method}` : 'auth.login',
+    targetType: 'refresh_family',
+    targetId: session.familyId,
+    details: { client: input.client, method, via: 'uniauth' },
+    ...meta,
+  });
+  return { session, user, created };
+}
+
+async function uniauthIdToken(
+  env: Env,
+  provider: 'google' | 'apple',
+  input: {
+    credential: string;
+    nonce?: string | undefined;
+    name?: string | undefined;
+    client: ClientKind;
+    deviceLabel?: string | undefined;
+  },
+  meta: RequestMeta,
+): Promise<SessionResult & { created: boolean }> {
+  const res = unwrapAuth(
+    await env.UNICOU_AUTH.signInWithIdToken({ provider, credential: input.credential, nonce: input.nonce, name: input.name }),
+  );
+  const existed = (await findUserById(env, res.user.id)) !== null;
+  const mirrored = await mirrorUser(env, res.user);
+  await syncConsent(env, mirrored.id, res.consentsRequired);
+  const user = await applySchoolIdentity(env, mirrored, res.ctx);
+  return startUniauthSession(env, user, res.user, provider, input, meta, !existed);
+}
+
+/**
+ * POST /auth/uniauth/exchange: the browser signed in on CycleUni's own page and came back with a one-time code (PKCE).
+ * It is the only way to bring a passkey along: when UniAuth says one was used, the session counts as having passed the
+ * admin second factor from that moment.
+ */
+export async function uniauthCodeSignIn(
+  env: Env,
+  input: { code: string; codeVerifier: string; redirectUri: string; client: ClientKind; deviceLabel?: string | undefined },
+  meta: RequestMeta,
+): Promise<SessionResult & { created: boolean }> {
+  const { res, user, created } = await redeemUniauthCode(env, input);
+  const result = await startUniauthSession(env, user, res.user, 'account_center', input, meta, created);
+  // UniAuth names a passkey in `amr` and gives the session's sign-in time (it sends no `passkeyAt`); that time is never later
+  // than the passkey, so the second factor can only lapse early, never late.
+  const passkeyAt = res.ctx?.passkeyAt ?? (res.ctx?.amr.includes('passkey') ? res.ctx.authTime : undefined);
+  if (passkeyAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: result.session.familyId }, passkeyAt);
+  return result;
 }

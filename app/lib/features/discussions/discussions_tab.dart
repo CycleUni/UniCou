@@ -15,6 +15,7 @@ import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
+import '../safety/safety_widgets.dart';
 import 'discussion_models.dart';
 import 'discussions_repository.dart';
 import 'message_thread.dart';
@@ -133,7 +134,14 @@ class _TopicListState extends ConsumerState<_TopicList> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
+                  CourseReportsButton(courseId: widget.courseId),
+                ],
+              ),
             ),
           ),
         Expanded(
@@ -177,10 +185,11 @@ class _ThreadList extends ConsumerWidget {
     final archived = ref.watch(courseArchivedProvider(courseId));
 
     Future<void> setOpen(bool open) async {
+      final container = ProviderScope.containerOf(context, listen: false);
       final toast = UToaster.of(context);
       try {
         await ref.read(discussionsRepositoryProvider).setMessagesOpen(courseId, open: open);
-        ref.invalidate(messageThreadsProvider(courseId));
+        container.invalidate(messageThreadsProvider(courseId));
       } on Object catch (e) {
         if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
       }

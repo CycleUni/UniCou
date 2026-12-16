@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/exam/exam_draft_store.dart';
+import '../../features/outbox/pending_send.dart';
 import '../../shared/auth/id_credential.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
@@ -182,15 +183,16 @@ class SessionService {
     }
   }
 
-  /// `POST /me/teacher-application` (SDD §22.33): [schoolId] null = the school is not in the list. Throws AppErrors.
-  Future<void> applyForTeacher({required String? schoolId, required String unitTitle, String? note}) async {
-    final res = await apiCall(
-      () => _api.dio.post<Map<String, dynamic>>(
-        '/me/teacher-application',
-        data: {'school_id': schoolId, 'unit_title': unitTitle, if (note != null && note.isNotEmpty) 'note': note},
-      ),
-    );
+  /// `POST /me/teacher-application` (SDD §22.33): [schoolId] null = the school is not in the list; nothing else is sent
+  /// (the reviewer sees the account's own name and email). Throws AppErrors.
+  /// True when it was approved on the spot (a school's staff mail domain, SDD §22.42): the account, now a teacher, is
+  /// read again before this returns.
+  Future<bool> applyForTeacher({required String? schoolId}) async {
+    final res = await apiCall(() => _api.dio.post<Map<String, dynamic>>('/me/teacher-application', data: {'school_id': schoolId}));
     _setApplication(res.data);
+    final approved = TeacherApplicationState.fromJson(res.data).status == TeacherApplicationStatus.approved;
+    if (approved) await refreshMe();
+    return approved;
   }
 
   /// `DELETE /me/teacher-application`: withdraws the waiting application. Throws AppErrors.
@@ -279,6 +281,7 @@ class SessionService {
     }
     await _store.clear();
     await _ref.read(examDraftStoreProvider).clearAll();
+    await _ref.read(outboxStoreProvider).clearAll();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
@@ -289,6 +292,7 @@ class SessionService {
     await _unregisterPush();
     await _store.clear();
     await _ref.read(examDraftStoreProvider).clearAll();
+    await _ref.read(outboxStoreProvider).clearAll();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
@@ -300,6 +304,7 @@ class SessionService {
     await apiCall(() => _api.dio.delete<void>('/me'));
     await _store.clear();
     await _ref.read(examDraftStoreProvider).clearAll();
+    await _ref.read(outboxStoreProvider).clearAll();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }

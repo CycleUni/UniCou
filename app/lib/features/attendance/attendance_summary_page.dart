@@ -36,10 +36,11 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
   Future<void> _export() async {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
+    final save = ref.read(fileSaverProvider);
     setState(() => _exporting = true);
     try {
       final bytes = await ref.read(attendanceRepositoryProvider).exportCsv(widget.courseId);
-      await ref.read(fileSaverProvider)('attendance-${widget.courseId}.csv', bytes, 'text/csv');
+      await save('attendance-${widget.courseId}.csv', bytes, 'text/csv');
       if (mounted) toast.show(l10n.exportSaved);
     } on Object catch (e) {
       if (mounted) toast.show(ErrorCodeMapper.describe(context, e));

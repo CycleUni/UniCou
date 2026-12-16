@@ -46,6 +46,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
   GroupsRepository get _repo => ref.read(groupsRepositoryProvider);
 
   Future<void> _run(Future<void> Function() action) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _busy = true);
     try {
       await action();
@@ -58,7 +59,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
         showToast(context, text, key: const ValueKey('groups-toast'));
       }
     } finally {
-      ref.invalidate(groupsProvider(widget.courseId));
+      container.invalidate(groupsProvider(widget.courseId));
       if (mounted) setState(() => _busy = false);
     }
   }

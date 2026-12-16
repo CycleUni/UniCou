@@ -13,7 +13,7 @@ import 'same_site_link.dart';
 void openDocument(BuildContext context, String url, String title) => _open(context, url, title);
 
 void _open(BuildContext context, String url, String title, {bool linked = false}) {
-  if (Uri.parse(url).origin != Uri.parse(Env.aboutBase).origin) {
+  if (Env.aboutBase.isEmpty || Uri.parse(url).origin != Uri.parse(Env.aboutBase).origin) {
     _newTab(url);
     return;
   }

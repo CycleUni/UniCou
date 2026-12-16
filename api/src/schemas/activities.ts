@@ -1,9 +1,13 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { hasScorePrecision, normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
+import { isNewItemType } from '../durable-objects/live/policies/questionTypes';
 import { POLICY } from '../lib/policy';
+import { REASON_MAX_CHARS } from '../durable-objects/live/units/explain';
+import { CONFIDENCE_LEVELS } from '../durable-objects/live/units/learning';
 import { uuid } from './common';
 import { peerSettingsInput, type PeerSettingsInput } from './peer';
+import { hotspotInput, numberAnswer, numericInput, orderAnswer, orderingInput, unknownPlaceholder, pointAnswer } from './questionTypes';
 
 /** T-EXAM-13: a draw group key (stored on items, copied as is). */
 export const DRAW_KEY_RE = /^[a-z0-9_-]{1,16}$/;
@@ -45,11 +49,20 @@ export const examSettingsInput = z
   .strict();
 export type ExamSettingsInput = z.output<typeof examSettingsInput>;
 
+const misconceptionTag = z
+  .string('activities.validation.misconceptionInvalid')
+  .trim()
+  .max(POLICY.MISCONCEPTION_MAX_CHARS, 'activities.validation.misconceptionTooLong')
+  .refine((t) => !/\p{Cc}/u.test(t), 'activities.validation.misconceptionInvalid')
+  .transform((v) => v || null);
+
 export const optionInput = z.object({
   label: z.string().trim().min(1, 'activities.validation.optionLabelRequired').max(500, 'activities.validation.optionLabelTooLong'),
   is_correct: z.boolean().default(false),
   /** T-QST-10: an `option_media` upload of this course. */
   media_file_id: uuid.nullable().optional(),
+  /** SDD §22.41.1: what picking this wrong option suggests the student misunderstood (staff only). Blank = none. */
+  misconception: misconceptionTag.nullable().optional(),
 });
 
 /** Item types that take an image answer `{file_id, note}` (T-QST-08, S-LIVE-07). */
@@ -58,7 +71,13 @@ export const IMAGE_ITEM_TYPES = ['text', 'image'] as const;
 export const itemInput = z
   .object({
     // `image` = image answer item (always requires an image); `text` + require_image is the same answer shape.
-    type: z.enum(['single', 'multi', 'text', 'image'], 'activities.validation.itemType'),
+    type: z.enum(['single', 'multi', 'text', 'image', 'hotspot', 'numeric', 'ordering'], 'activities.validation.itemType'),
+    /** P1-31 (SDD §22.59): the steps of an `ordering` item, in their correct order. */
+    ordering: orderingInput.nullable().optional(),
+    /** P1-6 (SDD §22.53.3): variables, answer formula and tolerance of a `numeric` item. */
+    numeric: numericInput.nullable().optional(),
+    /** P1-5 (SDD §22.53.2): the correct regions of a `hotspot` item (its image is `media_file_id`). */
+    hotspot: hotspotInput.nullable().optional(),
     prompt: z.string().max(POLICY.PROMPT_MAX_CHARS, 'activities.validation.promptTooLong').default(''),
     max_chars: z.number().int().min(1).max(POLICY.TEXT_ANSWER_MAX_CHARS).optional(),
     options: z.array(optionInput).max(POLICY.OPTIONS_MAX, 'activities.validation.tooManyOptions').default([]),
@@ -94,6 +113,19 @@ export const itemInput = z
     }
     if (it.require_image && !(IMAGE_ITEM_TYPES as readonly string[]).includes(it.type))
       ctx.addIssue({ code: 'custom', path: ['require_image'], message: 'activities.validation.requireImageType' });
+    if (it.hotspot != null && it.type !== 'hotspot')
+      ctx.addIssue({ code: 'custom', path: ['hotspot'], message: 'activities.validation.hotspotType' });
+    if (it.numeric != null && it.type !== 'numeric')
+      ctx.addIssue({ code: 'custom', path: ['numeric'], message: 'activities.validation.numericType' });
+    if (it.numeric != null && unknownPlaceholder(it.prompt, it.numeric))
+      ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'activities.validation.numericPlaceholder' });
+    // Drafts too: an older App's editor sends the type without the steps, and saving that would wipe them.
+    if (it.type === 'ordering' && it.ordering == null)
+      ctx.addIssue({ code: 'custom', path: ['ordering'], message: 'activities.validation.orderingRequired' });
+    if (it.ordering != null && it.type !== 'ordering')
+      ctx.addIssue({ code: 'custom', path: ['ordering'], message: 'activities.validation.orderingType' });
+    if (isNewItemType(it.type) && it.options.length > 0)
+      ctx.addIssue({ code: 'custom', path: ['options'], message: 'activities.validation.textHasNoOptions' });
     if (it.allow_other && it.type !== 'single')
       ctx.addIssue({ code: 'custom', path: ['allow_other'], message: 'activities.validation.allowOtherType' });
   });
@@ -167,6 +199,9 @@ export const createActivityBody = z
     if (b.kind === 'question' && b.items.length !== 1)
       ctx.addIssue({ code: 'custom', path: ['items'], message: 'activities.validation.questionNeedsOneItem' });
     if (b.peer !== undefined) ctx.addIssue({ code: 'custom', path: ['peer'], message: 'peer.validation.notPeer' });
+    // An exam without a title would be named after its first question, which students could read in lists (titles.ts).
+    if (b.kind === 'exam' && b.title === undefined)
+      ctx.addIssue({ code: 'custom', path: ['title'], message: 'exam.validation.titleRequired' });
     // T-EXAM-01: a scored exam is never anonymous (CHECK in 0003) and is answered individually.
     if (b.kind === 'exam' && b.anonymous) ctx.addIssue({ code: 'custom', path: ['anonymous'], message: 'exam.validation.notAnonymous' });
     if (b.kind === 'exam' && b.answer_mode === 'group')
@@ -208,6 +243,22 @@ export const updateActivityBody = z.object({
   exam: examSettingsInput.optional(),
 });
 export type UpdateActivityInput = z.output<typeof updateActivityBody>;
+
+/**
+ * SDD §22.48.2: PUT /activities/{aid}/misconceptions — the tags of the named options, whatever the activity's state.
+ * Strict: nothing else about a question can be sent here.
+ */
+export const misconceptionsBody = z.strictObject({
+  rev: z.number().int().min(0),
+  options: z
+    .array(
+      z.strictObject({ option_id: uuid, misconception: misconceptionTag.nullable() }, 'activities.validation.misconceptionInvalid'),
+      'activities.validation.misconceptionInvalid',
+    )
+    .min(1, 'activities.validation.misconceptionInvalid')
+    .max(POLICY.ITEMS_PER_ACTIVITY_MAX * POLICY.OPTIONS_MAX, 'activities.validation.misconceptionInvalid'),
+});
+export type MisconceptionsInput = z.output<typeof misconceptionsBody>;
 
 export const listActivitiesQuery = pageQuery.extend({
   folder: uuid.optional(),
@@ -285,10 +336,22 @@ export const answerBody = z.object({
         .strict(),
       // T-QST-13: the single-choice "Other" with its free answer (the item must allow it).
       z.strictObject({ other: z.string().max(POLICY.OTHER_TEXT_MAX_CHARS * 4) }),
+      // P1-5: where the student tapped on the image.
+      pointAnswer,
+      numberAnswer,
+      orderAnswer,
     ],
     'live.validation.answerShape',
   ),
   expected_rev: z.number().int().min(0).optional(),
+  /** SDD §22.49: how sure the student is; ignored unless the activity collects it. */
+  confidence: z.enum(CONFIDENCE_LEVELS, 'learning.validation.confidence').optional(),
+  /** SDD §22.54.3: one line on why; ignored unless the activity asks for it. */
+  reason: z
+    .string('explain.validation.reason')
+    .trim()
+    .refine((s) => Array.from(s).length <= REASON_MAX_CHARS, 'explain.validation.reason')
+    .optional(),
 });
 
 // ── M5-B05: quick questions (T-QST-07), sets (T-QST-11), review (T-LIVE-11), export (T-LIVE-12) ──
@@ -383,7 +446,13 @@ export const bulkGradesBody = z
 // ── T-QST-14: question import (SDD §22.27) ──────────────
 /** JSON form of the import body (the raw csv / xlsx file is accepted too). */
 export const questionImportBody = z.strictObject({ csv: z.string().min(1, 'qimport.validation.fileEmpty') });
-export const questionImportQuery = z.object({ status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready') });
+export const questionImportQuery = z.object({
+  status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready'),
+  /** QTI only (SDD §22.56.1): import the items that can be imported and leave the others out. */
+  skip_invalid: z.enum(['0', '1'], 'qimport.validation.skipInvalid').default('0'),
+});
+/** SDD §22.56.2: the whole question bank, or one chapter of it. */
+export const qtiExportQuery = z.object({ folder_id: uuid.optional() });
 export const questionTemplateQuery = z.object({
   format: z.enum(['csv', 'xlsx']).default('xlsx'),
   lang: z.enum(['zh', 'en']).default('zh'),

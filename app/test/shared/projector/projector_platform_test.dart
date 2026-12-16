@@ -117,6 +117,17 @@ void main() {
       expect(log.last, 'ui:SystemUiMode.immersiveSticky');
     });
 
+    test('a projector page opened over another does not end its full screen when it closes', () async {
+      final p = NativeProjectorPlatform();
+      await p.enter();
+      await p.enter();
+      log.clear();
+      await p.exit();
+      expect(log, isEmpty);
+      await p.exit();
+      expect(log.last, 'keepAwake:false');
+    });
+
     test('a runner without the channel is fine', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('com.cycleuni.unicou/projector'),

@@ -1,11 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart';
 import '../../core/network/providers.dart';
 import '../activities/activity_models.dart';
 import '../periods/period_models.dart';
+import 'course_copy.dart';
 import 'course_models.dart';
+import 'course_terms.dart';
 
 class CoursesRepository {
   CoursesRepository(this._api);
@@ -32,11 +36,19 @@ class CoursesRepository {
     return CourseDetail.fromJson(res.data!);
   });
 
-  Future<CourseDetail> create({required String title, String? semester, String? description}) => apiCall(() async {
+  /// SDD §22.62: the preset term calendars and the one a new course starts in.
+  Future<TermChoices> termChoices() => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/terms');
+    return TermChoices.fromJson(res.data!);
+  });
+
+  /// [region]/[semester] null = the server's default (the teacher's calendar and its current term).
+  Future<CourseDetail> create({required String title, String? region, String? semester, String? description}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses',
       data: {
         'title': title,
+        'region': ?region,
         if (semester != null && semester.isNotEmpty) 'semester': semester,
         if (description != null && description.isNotEmpty) 'description': description,
       },
@@ -44,20 +56,39 @@ class CoursesRepository {
     return CourseDetail.fromJson(res.data!);
   });
 
+  /// SDD §22.44: the teacher's sample course, made if there is none.
+  Future<CourseDetail> createSample() => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/sample');
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  /// One-tap removal of a sample course nobody else has joined.
+  Future<void> deleteSample(String cid) => apiCall(() async {
+    await _api.dio.delete<void>('/courses/$cid/sample');
+  });
+
   /// PATCH with the `rev` that was loaded; a concurrent edit answers 409 `common.errConflict`.
-  Future<CourseDetail> update(String cid, {required int rev, required String title, String? semester, String? description}) =>
-      apiCall(() async {
-        final res = await _api.dio.patch<Map<String, dynamic>>(
-          '/courses/$cid',
-          data: {
-            'rev': rev,
-            'title': title,
-            'semester': (semester == null || semester.isEmpty) ? null : semester,
-            'description': (description == null || description.isEmpty) ? null : description,
-          },
-        );
-        return CourseDetail.fromJson(res.data!);
-      });
+  Future<CourseDetail> update(
+    String cid, {
+    required int rev,
+    required String title,
+    String? region,
+    String? semester,
+    String? description,
+  }) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>(
+      '/courses/$cid',
+      data: {
+        'rev': rev,
+        'title': title,
+        // SDD §22.62: only a move to another term or calendar is sent; the course's own term stays as it is.
+        'region': ?region,
+        if (semester != null && semester.isNotEmpty) 'semester': semester,
+        'description': (description == null || description.isEmpty) ? null : description,
+      },
+    );
+    return CourseDetail.fromJson(res.data!);
+  });
 
   /// T-CRS-06 / T-CRS-08: the two switches, guarded by `rev` like the details.
   Future<CourseDetail> updateSwitches(String cid, {required int rev, bool? visibleToStudents, bool? studentHistoryEnabled}) =>
@@ -118,6 +149,18 @@ class CoursesRepository {
     return CourseDetail.fromJson(res.data!);
   });
 
+  /// SDD §22.34: copy the course into a new one (primary teacher). Resend with the same [key], title and semester
+  /// until the step has a result: after a 202, and after a timeout.
+  Future<CourseCopyStep> copyCourse(String cid, {required String key, required String title, String semester = ''}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/copy',
+      data: {'title': title, if (semester.isNotEmpty) 'semester': semester},
+      // One request copies up to 100 files / 200 MB: longer than the usual 20 s.
+      options: Options(extra: {idempotencyKey: key}, receiveTimeout: const Duration(seconds: 90)),
+    );
+    return CourseCopyStep.fromJson(res.data!);
+  });
+
   /// T-CRS-07: copies [activityIds] of [sourceCourseId] into [cid] as drafts; returns the new activity ids.
   Future<List<String>> copyActivities(String cid, {required String sourceCourseId, required List<String> activityIds, String? folderId}) =>
       apiCall(() async {
@@ -154,9 +197,13 @@ class CoursesRepository {
 
   Future<void> disableJoinCode(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/join-code'));
 
-  /// S-CRS-01. Returns the course id (also when already a member).
-  Future<String> join(String code) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/join', data: {'code': code});
+  /// S-CRS-01. Returns the course id (also when already a member). [studentNo] lets the server spot that the teacher
+  /// already invited this student under their school address (`courses.errClaimInvitation`, SDD §22.37).
+  Future<String> join(String code, {String? studentNo}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/join',
+      data: {'code': code, if (studentNo != null && studentNo.isNotEmpty) 'student_no': studentNo},
+    );
     return res.data!['course_id'] as String;
   });
 

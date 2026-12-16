@@ -96,6 +96,67 @@ void main() {
     });
   });
 
+  test('while a question is open the polls go on; once it ends the tries run out as usual (SDD §22.47)', () {
+    fakeAsync((t) {
+      var polls = 0;
+      var open = true;
+      final api = FakeApi({
+        'POST /courses/c1/live/ticket': (o) async => json({
+          'ticket': 't',
+          'expires_in': 60,
+          'protocols': ['unicou.v1', 'ticket.t'],
+        }),
+        'GET /courses/c1/live': (o) async {
+          polls++;
+          return json({
+            'server_now': 0,
+            'attendance': <Object>[],
+            'activities': [
+              if (open) {'activity_id': 'q1', 'phase': 'open', 'kind': 'question', 'items': <Object>[]},
+            ],
+          });
+        },
+      });
+      final c = ProviderContainer(overrides: api.overrides());
+      final sub = c.listen(liveProvider('c1'), (_, _) {});
+      t.flushMicrotasks();
+      t.elapse(Duration.zero);
+      api.live.last.open();
+      t.flushMicrotasks();
+      api.live.last.serverClose(1006);
+      for (var i = 0; i < 2; i++) {
+        t.flushMicrotasks();
+        t.elapse(const Duration(seconds: 3));
+        api.live.last.failHandshake();
+      }
+      t.flushMicrotasks();
+      void use(Duration d) {
+        // Input keeps the page from counting as idle (which pauses polling).
+        for (var i = 0; i < d.inMinutes; i++) {
+          GestureBinding.instance.pointerRouter.route(const PointerHoverEvent(position: Offset(1, 1)));
+          t.elapse(const Duration(minutes: 1));
+        }
+      }
+
+      use(const Duration(minutes: 5));
+      expect(c.read(liveProvider('c1')).stalled, isFalse);
+      final before = polls;
+      use(const Duration(minutes: 3));
+      expect(polls, greaterThanOrEqualTo(before + 2));
+
+      open = false;
+      use(const Duration(minutes: 3));
+      expect(c.read(liveProvider('c1')).stalled, isTrue);
+      final stalledAt = polls;
+      use(const Duration(minutes: 5));
+      expect(polls, stalledAt);
+
+      sub.close();
+      c.dispose();
+      t.flushMicrotasks();
+    });
+  });
+
   test('LiveState.serverNow applies the clock offset', () {
     const s = LiveState(offsetMs: 1500);
     expect(s.serverNow(DateTime.fromMillisecondsSinceEpoch(1000)), 2500);

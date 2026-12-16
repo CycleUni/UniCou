@@ -6,11 +6,13 @@ import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
 import '../../features/activities/question_import_page.dart';
 import '../../features/alerts/alerts_page.dart';
+import '../../features/alerts/early_warning_page.dart';
 import '../../features/announcements/announcement_detail.dart';
 import '../../features/announcements/announcement_editor_page.dart';
 import '../../features/announcements/announcements_tab.dart';
 import '../../features/assignments/assignment_editor_page.dart';
 import '../../features/assignments/assignments_tab.dart';
+import '../../features/assignments/feedback_first_page.dart';
 import '../../features/attendance/attendance_code_page.dart';
 import '../../features/attendance/attendance_records_page.dart';
 import '../../features/attendance/attendance_schedules_page.dart';
@@ -23,6 +25,7 @@ import '../../features/auth/account_page.dart';
 import '../../features/auth/consent_page.dart';
 import '../../features/auth/login_page.dart';
 import '../../features/auth/splash_page.dart';
+import '../../features/clustering/cluster_page.dart';
 import '../../features/courses/archived_courses_page.dart';
 import '../../features/courses/course_hub_page.dart';
 import '../../features/courses/course_list_page.dart';
@@ -38,28 +41,39 @@ import '../../features/exam/exam_monitor_page.dart';
 import '../../features/exam/exam_page.dart';
 import '../../features/exam/exam_stats_page.dart';
 import '../../features/exam/exam_windows.dart';
+import '../../features/exam/score_correction_page.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
+import '../../features/grades/gradebook_page.dart';
 import '../../features/grading/grading_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/live/class_feedback.dart';
 import '../../features/live/live_tab.dart';
-import '../../features/live/projector_page.dart';
+import '../../features/live/projector_remote_page.dart';
+import '../../features/live/projector_stage.dart';
 import '../../features/live/qa_wall.dart';
 import '../../features/live/review_page.dart';
+import '../../features/onboarding/teacher_faq_page.dart';
 import '../../features/peer/peer_projector_page.dart';
+import '../../features/roster/enrolment_page.dart';
 import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
 import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
+import '../../features/slides/slide_presenter_page.dart';
+import '../../features/slides/slides_page.dart';
+import '../../features/stats/answer_patterns_page.dart';
+import '../../features/stats/item_analysis_page.dart';
 import '../../features/stats/stats_tab.dart';
+import '../../features/study/class_report_page.dart';
+import '../../features/study/study_page.dart';
 import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/deferred_part.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
-import '../layout/breakpoints.dart';
+import '../layout/list_detail.dart';
 import 'app_shell.dart';
 import 'guards.dart';
 import 'placeholder_page.dart';
@@ -87,6 +101,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
       GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
+      GoRoute(path: Routes.teacherFaq, builder: (_, _) => const TeacherFaqPage()),
+      GoRoute(path: Routes.study, builder: (_, _) => const StudyPage()),
       // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
       GoRoute(
         path: '/@:username',
@@ -109,7 +125,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.courses,
                 builder: (_, _) => const CourseListPage(),
                 routes: [
-                  GoRoute(path: 'join', builder: (_, _) => const JoinCoursePage()),
+                  GoRoute(
+                    path: 'join',
+                    builder: (_, state) => JoinCoursePage(initialCode: state.uri.queryParameters['code']),
+                  ),
                   // Before :cid so `archived` is never read as a course id.
                   GoRoute(path: 'archived', builder: (_, _) => const ArchivedCoursesPage()),
                   // :cid lives on the parent so each branch's default route is parameter-free (go_router rule).
@@ -155,6 +174,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'import',
                                         builder: (_, state) => RosterImportPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'enrolment',
+                                        builder: (_, state) => EnrolmentPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
                                         parentNavigatorKey: rootNavigatorKey,
@@ -207,6 +231,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                                               initialUserId: state.uri.queryParameters['user'],
                                             ),
                                           ),
+                                          // Open answers grouped by their wording (staff, SDD §22.54).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'clusters',
+                                            builder: (_, state) => ClusterPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                              itemId: state.uri.queryParameters['item'],
+                                              reasons: state.uri.queryParameters['source'] == 'reasons',
+                                            ),
+                                          ),
                                           // Safe Exam Browser settings of the activity (staff).
                                           GoRoute(
                                             parentNavigatorKey: rootNavigatorKey,
@@ -226,6 +261,30 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'exam-stats',
                                             builder: (_, state) => ExamStatsPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                          // 成績更正 (SDD §22.58, staff).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'corrections',
+                                            builder: (_, state) => ScoreCorrectionPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                          // 題目健檢 (SDD §22.35, staff).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'item-analysis',
+                                            builder: (_, state) => ItemAnalysisPage(activityId: state.pathParameters['aid']!),
+                                          ),
+                                          // 值得查看的作答 (SDD §22.55, staff).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'answer-patterns',
+                                            builder: (_, state) => AnswerPatternsPage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                             ),
@@ -267,6 +326,28 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         builder: (_, state) => QaProjectorPage(courseId: state.pathParameters['cid']!),
                                       ),
+                                      // Slides with live questions (SDD §22.51.3, staff).
+                                      GoRoute(
+                                        path: 'slides',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => SlidesPage(courseId: state.pathParameters['cid']!),
+                                        routes: [
+                                          GoRoute(
+                                            path: ':sid',
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            builder: (_, state) => SlidePresenterPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              deckId: state.pathParameters['sid']!,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      // The phone remote for the projector (SDD §22.51.1, staff).
+                                      GoRoute(
+                                        path: 'remote',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => ProjectorRemotePage(courseId: state.pathParameters['cid']!),
+                                      ),
                                       // In the frame: the live console is the tab itself, for one activity.
                                       GoRoute(
                                         path: ':aid',
@@ -277,7 +358,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           GoRoute(
                                             path: 'projector',
                                             parentNavigatorKey: rootNavigatorKey,
-                                            builder: (_, state) => ProjectorPage(
+                                            builder: (_, state) => ProjectorStage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                               // Sets and exams: the item the console was on (SDD §22.25).
@@ -329,11 +410,28 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         path: 'exports',
                                         builder: (_, state) => ExportsPage(courseId: state.pathParameters['cid']!),
                                       ),
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'gradebook',
+                                        builder: (_, state) => GradebookPage(courseId: state.pathParameters['cid']!),
+                                      ),
                                       // Learning alerts (SDD §22.23), staff only; the daily alert push opens it.
                                       GoRoute(
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'alerts',
                                         builder: (_, state) => AlertsPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // Early-warning draft (SDD §22.60), staff only; opened from the alerts page.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'early-warning',
+                                        builder: (_, state) => EarlyWarningPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // After-class report (SDD §22.52.4), staff only.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'class-report',
+                                        builder: (_, state) => ClassReportPage(courseId: state.pathParameters['cid']!),
                                       ),
                                     ],
                                     if (t.path == 'assignments') ...[
@@ -354,6 +452,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'edit',
                                             builder: (_, state) => AssignmentEditorPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              assignmentId: state.pathParameters['hid']!,
+                                            ),
+                                          ),
+                                          // 回饋先行 (SDD §22.61), staff only.
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'feedback-first',
+                                            builder: (_, state) => FeedbackFirstPage(
                                               courseId: state.pathParameters['cid']!,
                                               assignmentId: state.pathParameters['hid']!,
                                             ),
@@ -412,6 +519,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         builder: (_, state) => CheckInRoutePage(
                                           courseId: state.pathParameters['cid']!,
                                           autoSheetId: state.uri.queryParameters['sheet'],
+                                          linkCode: state.uri.queryParameters['code'],
+                                          linkExpiresAt: int.tryParse(state.uri.queryParameters['exp'] ?? ''),
                                         ),
                                       ),
                                       GoRoute(
@@ -485,7 +594,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     // Wide windows show the menu beside the section: switching sections swaps the page in place.
                     pageBuilder: (context, state) {
                       final page = AccountPage(section: AccountSection.byPath(state.pathParameters['section']));
-                      return WindowSize.of(context).showsTwoPanes
+                      return ListDetail.isSideBySide(context)
                           ? NoTransitionPage(key: state.pageKey, child: page)
                           : MaterialPage(key: state.pageKey, child: page);
                     },

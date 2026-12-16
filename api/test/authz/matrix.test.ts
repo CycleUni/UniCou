@@ -18,6 +18,7 @@ import { setPeerTargets } from '../../src/services/peer/peer';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
 import { liveStub, unwrap } from '../../src/services/live/liveClient';
 import { call, testEnv } from '../helpers/app';
+import { xlsxBase64 } from '../helpers/xlsx';
 import { accessToken } from '../helpers/fixtures';
 
 const PERSONAS = ['anon', 'user', 'cstudent', 'ta', 'owner', 'otherOwner', 'admin'] as const;
@@ -80,6 +81,8 @@ const authed = { ...all('allow'), anon: 401 } as const;
 const member = { anon: 401, user: 404, cstudent: 'allow', ta: 'allow', owner: 'allow', otherOwner: 404, admin: 404 } as const;
 const staff = { ...member, cstudent: 403 } as const;
 const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
+const GRADEBOOK = xlsxBase64([['學號', '成績'], ['B001']]);
+const MAPPING = { sheet: 'Sheet1', header_row: 1, id_column: 'A', fills: [{ column: 'B', source: 'total' }] };
 const SSO_SETTINGS = {
   enabled: false,
   authorization_endpoint: 'https://idp.example.edu/authorize',
@@ -109,6 +112,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/error-codes', expect: 'pub' },
   { method: 'GET', path: '/api/v1/periods', expect: 'pub' },
   { method: 'GET', path: '/api/v1/schools', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/status', expect: 'pub' },
   // auth (public flows: covered by test/routes/auth*.test.ts)
   // Public play: guests are identified by X-Guest-Token (test/routes/publicPlay.test.ts).
   { method: 'POST', path: '/api/v1/public/join', expect: 'pub' },
@@ -120,6 +124,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/google', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/apple', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/rebind', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/uniauth/exchange', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/schools', expect: 'pub' },
   { method: 'GET', path: '/api/v1/auth/sso/callback', expect: 'pub' },
@@ -137,13 +142,15 @@ export const ROUTES: Row[] = [
     method: 'POST',
     path: '/api/v1/me/teacher-application',
     expect: teacherApply,
-    body: () => ({ school_id: null, unit_title: 'Lecturer' }),
+    body: () => ({ school_id: null }),
   },
   { method: 'DELETE', path: '/api/v1/me/teacher-application', expect: teacherWithdraw },
   // terms consent (migration 0001)
   { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
+  // download my data (SDD §22.50.1): behaviour in test/routes/dataExport.test.ts
+  { method: 'POST', path: '/api/v1/me/data-export', expect: authed },
   // personal class-period table (SDD §22.10)
   { method: 'PUT', path: '/api/v1/me/periods', expect: authed, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/me/periods', expect: authed },
@@ -180,14 +187,31 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/friends/:uid/accept', expect: { ...all(404), anon: 401 } },
   { method: 'DELETE', path: '/api/v1/me/friends/:uid', expect: authed },
   { method: 'GET', path: '/api/v1/me/friends/:uid/timetable', expect: { ...all(403), anon: 401 } },
+  { method: 'GET', path: '/api/v1/me/blocks', expect: authed },
+  // Blocking a real persona would change other rows, so the target is no one (404 past auth).
+  { method: 'POST', path: '/api/v1/me/blocks', expect: { ...all(404), anon: 401 }, body: () => ({ user_id: uuidv7() }) },
+  { method: 'DELETE', path: '/api/v1/me/blocks/:uid', expect: authed },
+  {
+    method: 'POST',
+    path: '/api/v1/reports',
+    expect: member,
+    body: (f) => ({ kind: 'question', target_id: uuidv7(), course_id: f.ids.cid, reason: 'spam' }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/reports', expect: staff },
+  // :rid is no report of this course: staff get past the role check and find nothing.
+  { method: 'POST', path: '/api/v1/courses/:cid/reports/:rid/resolve', expect: { ...staff, ta: 404, owner: 404 } },
   { method: 'PUT', path: '/api/v1/me/timetable', expect: authed, body: () => ({ entries: [] }) },
   { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
   // Public profile by username, optional sign-in (SDD §22.13): behaviour in test/routes/friends.test.ts.
   { method: 'GET', path: '/api/v1/users/:handle{(?:@|%40)[^/]+}', expect: 'pub' },
   // courses
   { method: 'GET', path: '/api/v1/courses', expect: authed },
+  { method: 'GET', path: '/api/v1/courses/terms', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
   { method: 'POST', path: '/api/v1/courses/join', expect: studentAccount, body: (f) => ({ code: f.joinCode }) },
+  // sample course (SDD §22.44); the fixture course is not a sample, so even its owner gets 409.
+  { method: 'POST', path: '/api/v1/courses/sample', expect: teacherOnly },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/sample', expect: { ...ownerOnly, owner: 409 } },
   { method: 'GET', path: '/api/v1/courses/:cid', expect: member },
   { method: 'PATCH', path: '/api/v1/courses/:cid', expect: staff, body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'POST', path: '/api/v1/courses/:cid/join-code', expect: staff },
@@ -211,6 +235,14 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/archive', expect: ownerOnly },
   { method: 'POST', path: '/api/v1/courses/:cid/unarchive', expect: ownerOnly },
   { method: 'POST', path: '/api/v1/courses/:cid/leave', expect: courseStudentOnly },
+  // whole-course copy (SDD §22.34): primary teacher only.
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/copy',
+    expect: ownerOnly,
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+    body: () => ({ title: 'Copy' }),
+  },
   {
     method: 'POST',
     path: '/api/v1/courses/:cid/copy-activities',
@@ -244,8 +276,22 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
   { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
+  { method: 'POST', path: '/api/v1/courses/:cid/invites/renew', expect: staff },
+  // The fixture student has signed in, so staff get 409 (renewal itself: test/routes/invites.test.ts).
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/members/:uid/invite/renew',
+    expect: { ...staff, owner: 409, ta: 409 },
+    uid: 'targetStudent',
+  },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
+  // 加退選 (SDD §22.43); freezing is for the course's teachers only.
+  { method: 'PATCH', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent', body: () => ({ auditing: true }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/roster-diffs', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/roster-freeze', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/roster-freeze', expect: ownerOnly },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/roster-freeze', expect: ownerOnly },
   // roster v1.1 (M5-B03): seat order and groups
   {
     method: 'POST',
@@ -305,9 +351,38 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/live/ticket', expect: member },
   { method: 'GET', path: '/api/v1/courses/:cid/live/ws', expect: 'pub' }, // ticket-authenticated; see test/do/courseLive.ws.test.ts
+  // projector remote (SDD §22.51.1); behaviour: test/routes/projector.test.ts
+  { method: 'GET', path: '/api/v1/courses/:cid/projector', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/projector', expect: staff, body: (f) => ({ activity_id: f.ids.openAid, item: 0 }) },
+  // slides (SDD §22.51.3), flag on in tests; the deck does not exist, so allowed staff get 404 where one is needed.
+  // Behaviour: test/routes/slides.test.ts
+  { method: 'GET', path: '/api/v1/courses/:cid/slides', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/slides',
+    expect: staff,
+    body: () => ({ title: 'S', rights_confirmed: true, pages: [{ content_type: 'image/webp', size: 10 }] }),
+  },
+  { method: 'PUT', path: '/api/v1/courses/:cid/slides/:deckId/pages/:page', expect: { ...staff, ta: 404, owner: 404 } },
+  { method: 'GET', path: '/api/v1/courses/:cid/slides/:deckId', expect: { ...staff, ta: 404, owner: 404 } },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/slides/:deckId', expect: { ...staff, ta: 404, owner: 404 } },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/slides/:deckId/pages/:page/questions',
+    expect: { ...staff, ta: 404, owner: 404 },
+    body: () => ({ type: 'single' }),
+  },
+  { method: 'GET', path: '/api/v1/slides/pages/:deckId/:page', expect: 'pub' }, // signed URL
   // activities (M3)
   { method: 'GET', path: '/api/v1/courses/:cid/activities', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/activities', expect: staff, body: () => ({ items: [{ type: 'text', prompt: 'Why?' }] }) },
+  // parametric question preview (P1-6, SDD §22.53.3)
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/numeric-preview',
+    expect: staff,
+    body: () => ({ numeric: { variables: [], formula: '1', tolerance: { mode: 'abs', value: 0 } } }),
+  },
   // question import (T-QST-14, SDD §22.27)
   { method: 'GET', path: '/api/v1/courses/:cid/question-imports/template', expect: staff },
   {
@@ -317,6 +392,8 @@ export const ROUTES: Row[] = [
     body: () => ({ csv: '題型,題目,選項1,選項2\nsingle,Q,A,B' }),
   },
   { method: 'POST', path: '/api/v1/courses/:cid/question-imports', expect: staff, body: () => ({ csv: '題型,題目\ntext,Why?' }) },
+  // QTI export (SDD §22.56.2)
+  { method: 'GET', path: '/api/v1/courses/:cid/question-exports/qti', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
   // random draws (M5-B08)
   { method: 'POST', path: '/api/v1/courses/:cid/draws', expect: staff, body: () => ({ scope: 'all', count: 1 }) },
@@ -324,6 +401,15 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/reset', expect: staff },
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback/mine', expect: courseStudentOnly, body: () => ({ choice: 'lost' }) },
+  // 30-second pulse (SDD §22.57)
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/pulse', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/pulse/end', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/live-feedback/pulse/mine',
+    expect: courseStudentOnly,
+    body: () => ({ understanding: 'lost', pace: 'ok', volume: 'ok' }),
+  },
   // anonymous Q&A wall (SDD §22.21)
   { method: 'PUT', path: '/api/v1/courses/:cid/live-qa', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-qa/clear', expect: staff },
@@ -346,6 +432,23 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/activities/:aid/schedule', expect: staff, activity: 'ready' },
   { method: 'POST', path: '/api/v1/activities/:aid/close', expect: staff },
   { method: 'PATCH', path: '/api/v1/activities/:aid/live', expect: staff, body: () => ({ revealed: true }) },
+  // Lock-screen pilot: only the course student's own device token; DELETE is idempotent.
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/live-activity/:device_token',
+    expect: courseStudentOnly,
+    body: async (f) => {
+      const t = Date.now();
+      await env.UNICOU_DB.prepare(
+        `INSERT OR IGNORE INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'android', ?, ?)`,
+      )
+        .bind(matrixLiveToken(f), f.users.cstudent.id, t, t)
+        .run();
+      const run = await env.UNICOU_DB.prepare('SELECT run_no FROM activities WHERE id = ?').bind(f.ids.openAid).first<{ run_no: number }>();
+      return { run_no: run?.run_no ?? 1 };
+    },
+  },
+  { method: 'DELETE', path: '/api/v1/activities/:aid/live-activity/:device_token', expect: courseStudentOnly },
   { method: 'PATCH', path: '/api/v1/activities/:aid/public', expect: staff, body: () => ({ enabled: false }) },
   {
     method: 'POST',
@@ -389,6 +492,54 @@ export const ROUTES: Row[] = [
     headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/peer/results', expect: staff, activity: 'peer' },
+  // Peer instruction and confidence (SDD §22.49). No transfer question is linked, so a push is refused after authz.
+  { method: 'GET', path: '/api/v1/activities/:aid/learning', expect: staff },
+  { method: 'PUT', path: '/api/v1/activities/:aid/learning', expect: staff, body: () => ({ confidence: true }) },
+  { method: 'POST', path: '/api/v1/activities/:aid/rounds', expect: staff, body: () => ({ action: 'discuss' }) },
+  { method: 'POST', path: '/api/v1/activities/:aid/transfer/push', expect: { ...staff, ta: 409, owner: 409 } },
+  // Decision card (SDD §22.57.2). No card has been taken, so acting on one is refused after authz.
+  { method: 'GET', path: '/api/v1/activities/:aid/decision', expect: staff },
+  { method: 'POST', path: '/api/v1/activities/:aid/decision', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/decision/action',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ action: 'ignore' }),
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/decision/reason',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ reason: 'other' }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/transfer/suggestions', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/calibration', expect: staff },
+  // One-line reasons next to choice answers (SDD §22.54.3).
+  { method: 'GET', path: '/api/v1/activities/:aid/reasons', expect: staff },
+  { method: 'PUT', path: '/api/v1/activities/:aid/reasons', expect: staff, body: () => ({ enabled: true }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/my-calibration', expect: courseStudentOnly },
+  // Spaced review (SDD §22.52): /me is the caller's own, so any account may ask; an unknown question is 404.
+  { method: 'GET', path: '/api/v1/me/review/queue', expect: authed },
+  { method: 'GET', path: '/api/v1/me/review/book', expect: authed },
+  {
+    method: 'POST',
+    path: '/api/v1/me/review/items/:iid',
+    expect: { ...all(404), anon: 401 },
+    body: () => ({ options: [uuidv7()] }),
+  },
+  { method: 'GET', path: '/api/v1/me/study-reminder', expect: authed },
+  { method: 'PUT', path: '/api/v1/me/study-reminder', expect: authed, body: () => ({ hour: 8 }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/review-hotspots', expect: staff },
+  // After-class report (§22.52.4). The fixture has no such session and its activities are still open → 404 for staff.
+  { method: 'GET', path: '/api/v1/courses/:cid/class-sessions', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/class-sessions/:sid/report', expect: { ...staff, ta: 404, owner: 404 } },
+  // Without ?pre=&post= the staff get past authz and are refused by validation.
+  { method: 'GET', path: '/api/v1/courses/:cid/learning-gain', expect: { ...staff, ta: 400, owner: 400 } },
+  { method: 'GET', path: '/api/v1/me/study-plan', expect: authed },
+  { method: 'GET', path: '/api/v1/me/study-plan.ics', expect: authed },
+  { method: 'POST', path: '/api/v1/me/study-exams', expect: authed, body: () => ({ title: 'Midterm', exam_at: 4_000_000_000_000 }) },
+  // Only the owner of the date can delete it; an unknown id is 404 for everybody.
+  { method: 'DELETE', path: '/api/v1/me/study-exams/:iid', expect: { ...all(404), anon: 401 } },
   // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
   {
     method: 'POST',
@@ -397,12 +548,38 @@ export const ROUTES: Row[] = [
     body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
+  // 題目健檢 (SDD §22.35): settled runs only, so the open activity is 409 for staff.
+  { method: 'GET', path: '/api/v1/activities/:aid/item-analysis', expect: { ...staff, ta: 409, owner: 409 } },
+  // 值得查看的作答 (SDD §22.55): staff only; the fixture's activity is a question → 409 exam.errNotExam.
+  { method: 'GET', path: '/api/v1/activities/:aid/answer-patterns', expect: { ...staff, ta: 409, owner: 409 } },
   // T-EXAM-07 key change (SDD §22.31): a question is not an exam (409).
   {
     method: 'PUT',
     path: '/api/v1/activities/:aid/items/:iid/correct-text',
     expect: { ...staff, ta: 409, owner: 409 },
     body: () => ({ correct_text: 'a', rev: 0 }),
+  },
+  // SDD §22.58 score corrections: staff only (the fixture's activity is a question → 409); a student reads their own.
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/items/:iid/corrections:preview',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ change: { op: 'full_credit' } }),
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/items/:iid/corrections',
+    expect: { ...staff, ta: 409, owner: 409 },
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+    body: () => ({ change: { op: 'full_credit' }, reason: 'x', digest: 'x' }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/corrections', expect: member },
+  // SDD §22.48.2 tags of a played question: staff only; the option id is nobody's here, so staff get 404 past authz.
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/misconceptions',
+    expect: { ...staff, ta: 404, owner: 404 },
+    body: () => ({ rev: 0, options: [{ option_id: '01900000-0000-7000-8000-000000000000', misconception: 'x' }] }),
   },
   // exam proctoring (SDD §22.28): students report, staff read; a question is not an exam (409).
   {
@@ -494,11 +671,34 @@ export const ROUTES: Row[] = [
     expect: { ...staff, ta: 404, owner: 404 },
     body: () => ({ message: 'hi' }),
   },
+  // early-warning draft (SDD §22.60). The target student has no reason and nobody is confirmed (409 for staff, after
+  // authorisation): the working cases are in test/routes/earlyWarning.test.ts.
+  { method: 'GET', path: '/api/v1/courses/:cid/early-warning', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/early-warning/:uid',
+    uid: 'targetStudent',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ decision: 'confirmed' }),
+  },
+  { method: 'POST', path: '/api/v1/courses/:cid/early-warning/handoff', expect: { ...staff, ta: 409, owner: 409 } },
   // Hidden by default (grades.errHidden): the visible case is in test/routes/grades.test.ts.
   { method: 'GET', path: '/api/v1/courses/:cid/me/grade', expect: { ...courseStudentOnly, cstudent: 403 } },
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
   { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },
+  // 計分簿回填 (SDD §22.43); a made-up digest is answered 409 after authorisation.
+  { method: 'GET', path: '/api/v1/courses/:cid/gradebook/sources', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/gradebook/inspect', expect: staff, body: () => ({ file: GRADEBOOK }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/gradebook/preflight', expect: staff, body: () => ({ file: GRADEBOOK, mapping: MAPPING }) },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/gradebook/fill',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ file: GRADEBOOK, mapping: MAPPING, digest: '0'.repeat(64) }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/export-layouts/:kind', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/export-layouts/:kind', expect: staff, body: () => ({ scope: 'mine', layout: null }) },
   // uploads (M4)
   {
     method: 'POST',
@@ -527,6 +727,30 @@ export const ROUTES: Row[] = [
     expect: staff,
     uid: 'cstudent',
     body: () => ({ score: null, feedback: 'Good' }),
+  },
+  // 回饋先行 (SDD §22.61): the fixture assignment is still open and has not got it on.
+  { method: 'GET', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/feedback-first',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ until: Date.now() + 86_400_000 }),
+  },
+  { method: 'DELETE', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
+  { method: 'POST', path: '/api/v1/assignments/:hid/feedback-first/remind', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/feedback-first/replies/:uid',
+    expect: { ...staff, ta: 409, owner: 409 },
+    uid: 'cstudent',
+    body: () => ({ result: 'accepted' }),
+  },
+  { method: 'PUT', path: '/api/v1/assignments/:hid/my-feedback/open', expect: { ...courseStudentOnly, cstudent: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/my-feedback/response',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: () => ({ point: 'x', note: 'y' }),
   },
   // announcements (M5-B10)
   { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
@@ -566,7 +790,14 @@ export const ROUTES: Row[] = [
     uid: 'adminTarget',
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
+  { method: 'GET', path: '/api/v1/admin/reports', expect: adminOnly },
+  { method: 'POST', path: '/api/v1/admin/reports/:rid/resolve', expect: { ...adminOnly, admin: 404 } },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+  // site notice (SDD §22.50.2): behaviour in test/routes/siteNotice.test.ts
+  { method: 'GET', path: '/api/v1/admin/site-notice', expect: adminOnly },
+  { method: 'PUT', path: '/api/v1/admin/site-notice', expect: adminOnly, body: () => ({ level: 'info', message_zh: '公告' }) },
+  { method: 'DELETE', path: '/api/v1/admin/site-notice', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/trust-pack', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/teacher-applications', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/teacher-applications/:appId/approve', expect: adminOnly },
   {
@@ -580,10 +811,31 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/admin/courses', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/courses/:cid', expect: adminOnly },
   { method: 'PATCH', path: '/api/v1/admin/courses/:cid', expect: adminOnly, body: () => ({ archived: false }) },
+  // SDD §22.39: only for a course whose teacher deleted their account (the fixture's has one: 409).
+  {
+    method: 'POST',
+    path: '/api/v1/admin/courses/:cid/teacher',
+    expect: { ...adminOnly, admin: 409 },
+    body: () => ({ email: 'new.teacher@example.edu' }),
+  },
   // schools and their class-period tables (docs/04-admin.md §4.3); school admins are covered by the 'school admin matrix' below
   { method: 'GET', path: '/api/v1/admin/schools', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/schools', expect: adminOnly, body: () => ({ name: `Matrix ${uuidv7()}` }) },
   { method: 'PATCH', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly, body: () => ({ name: `Renamed ${uuidv7()}` }) },
+  // SDD §22.42, only with shared accounts: past authorisation the answer here is 404 (on: test/routes/schoolRegistry.test.ts).
+  { method: 'POST', path: '/api/v1/admin/schools/registry-sync', expect: { ...adminOnly, admin: 404 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/admin/schools/:schoolId/uniauth',
+    expect: { ...adminOnly, admin: 404 },
+    body: () => ({ uniauth_id: null }),
+  },
+  {
+    method: 'PUT',
+    path: '/api/v1/admin/schools/:schoolId/teacher-rules',
+    expect: { ...adminOnly, admin: 404 },
+    body: () => ({ auto_approve_staff_domain: false, staff_affiliations: null }),
+  },
   { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly },
   // No sign-in is set up for the fixture school: the admin's read is 404 (configured: test/routes/auth.schoolSso.test.ts).
   { method: 'GET', path: '/api/v1/admin/schools/:schoolId/sso', expect: { ...adminOnly, admin: 404 } },
@@ -626,6 +878,17 @@ export const ROUTES: Row[] = [
 
 let pwCache: Promise<{ hash: string; params: string }> | undefined;
 
+// Every cell's fixture() writes into one D1 that the whole file shares, and courses.join_code is
+// UNIQUE. Random 6-letter codes collided now and then across ~2000 fixtures, so count instead.
+const JOIN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+let joinSeq = 0;
+function nextJoinCode(): string {
+  let n = joinSeq++;
+  let code = '';
+  for (let i = 0; i < 6; i++, n = Math.floor(n / 32)) code = JOIN_ALPHABET.charAt(n % 32) + code;
+  return code;
+}
+
 async function fixture(): Promise<Fixture> {
   const pw = await (pwCache ??= hashPassword(PW));
   const t = Date.now();
@@ -643,7 +906,7 @@ async function fixture(): Promise<Fixture> {
   const cid = uuidv7();
   const otherCid = uuidv7();
   const fid = uuidv7();
-  const joinCode = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const joinCode = nextJoinCode();
   const insUser = (u: { id: string; role: string }) =>
     env.UNICOU_DB.prepare(
       `INSERT INTO users (id, email, display_name, role, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?)`,
@@ -718,6 +981,7 @@ async function fixture(): Promise<Fixture> {
   await openActivity(env, live.id, {});
   // Class feedback is on, so a student's vote passes (SDD §22.18).
   await liveStub(env, cid).setFeedback({ courseId: cid, open: true });
+  await liveStub(env, cid).startPulse({ courseId: cid }); // SDD §22.57: /pulse/mine needs one running
   // The Q&A wall is on with another student's question (SDD §22.21): a vote on it passes.
   await liveStub(env, cid).setQa({ courseId: cid, actor: { userId: users.owner.id, courseRole: 'owner', displayName: '' }, open: true });
   const fileRow = (owner: string, purpose: string) => {
@@ -797,7 +1061,7 @@ async function fixture(): Promise<Fixture> {
   // `user` has a pending teacher application naming no school (schoolAdminFixture moves it to the home school).
   const appId = uuidv7();
   await env.UNICOU_DB.prepare(
-    `INSERT INTO teacher_applications (id, user_id, unit_title, status, created_at, updated_at) VALUES (?, ?, 'Lecturer', 'pending', ?, ?)`,
+    `INSERT INTO teacher_applications (id, user_id, status, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?)`,
   )
     .bind(appId, users.user.id, t, t)
     .run();
@@ -883,8 +1147,11 @@ function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
     .replace(':appId', f.ids.appId)
+    .replace(':deckId', '00000000-0000-7000-8000-000000000000')
+    .replace(':page', '1')
     .replace(':cid', f.ids.cid)
     .replace(':provider', 'apple')
+    .replace(':kind', 'weighted_grades')
     .replace(':id', 'no-such-passkey')
     .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
     .replace(':hid', f.ids.hid)
@@ -897,11 +1164,17 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':did', f.ids.did)
     .replace(':rid', f.ids.rid)
     .replace(':qid', f.ids.qid ?? '')
+    .replace(':device_token', matrixLiveToken(f))
     .replace(':token', `matrix-device-token-${uuidv7()}`)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
     .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : row.activity === 'peer' ? (f.ids.peerAid ?? '') : f.ids.openAid)
     .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : row.uid === 'ta' ? f.users.ta.id : f.ids[row.uid ?? 'targetStudent']);
+}
+
+/** The course student's push token for the lock-screen rows (see the PUT row's body). */
+function matrixLiveToken(f: Fixture): string {
+  return `matrix-live-token-${f.users.cstudent.id}`;
 }
 
 describe('route table coverage', () => {
@@ -968,13 +1241,23 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/courses': filtered,
   'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
+  'POST /api/v1/admin/courses/:cid/teacher': platformOnly,
+  'GET /api/v1/admin/reports': platformOnly,
+  'POST /api/v1/admin/reports/:rid/resolve': platformOnly,
   'GET /api/v1/admin/audit': platformOnly,
+  'GET /api/v1/admin/site-notice': platformOnly,
+  'PUT /api/v1/admin/site-notice': platformOnly,
+  'DELETE /api/v1/admin/site-notice': platformOnly,
+  'GET /api/v1/admin/trust-pack': filtered,
   'GET /api/v1/admin/teacher-applications': filtered,
   'POST /api/v1/admin/teacher-applications/:appId/approve': ownSchoolOnly,
   'POST /api/v1/admin/teacher-applications/:appId/reject': ownSchoolOnly,
   'GET /api/v1/admin/schools': filtered,
   'POST /api/v1/admin/schools': platformOnly,
   'PATCH /api/v1/admin/schools/:schoolId': platformOnly,
+  'POST /api/v1/admin/schools/registry-sync': platformOnly,
+  'PUT /api/v1/admin/schools/:schoolId/uniauth': platformOnly,
+  'PUT /api/v1/admin/schools/:schoolId/teacher-rules': platformOnly,
   'DELETE /api/v1/admin/schools/:schoolId': platformOnly,
   'GET /api/v1/admin/schools/:schoolId/sso': { same: 404, other: 403, none: 403 },
   'PUT /api/v1/admin/schools/:schoolId/sso': platformOnly,

@@ -3,6 +3,8 @@
  * Reopening a closed run hydrates D1 rows back into the DO with their ids and revs, so unchanged
  * answers flush as no-ops and keep their manual grades; changed answers carry a higher rev and clear them.
  */
+import type { NumericSpec } from '../policies/numeric';
+import type { OrderingSpec } from '../policies/ordering';
 import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
@@ -19,6 +21,8 @@ import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
 import type { ExamSettings } from '../policies/exam';
+import type { HotspotSpec, ItemType } from '../policies/questionTypes';
+import type { TwoRound } from './learning';
 import { examScores, examScoresForKeys } from './examScores';
 
 /** One snapshotted default group (D-14): who may answer for `g:<id>`. */
@@ -47,6 +51,14 @@ export interface ActivityConfig {
   duration_sec: number | null;
   class_session_id: string | null;
   roster_count: number;
+  /** SDD §22.49: answers may carry a confidence level. */
+  confidence?: boolean;
+  /** SDD §22.54.3: answers may carry a one-line reason. */
+  reason?: boolean;
+  /** SDD §22.49: peer instruction — set once the discussion started. */
+  two_round?: TwoRound;
+  /** SDD §22.57.2: the teacher stopped taking answers to read the decision card; the question is still up. */
+  held_at?: number;
   /**
    * T-EXAM-14 (SDD §22.32.3): the class period ended at this time but students with a window go on (extension
    * phase); in a make-up reopen it is the run's class end. Absent / null = the class period is running.
@@ -60,7 +72,12 @@ export interface ActivityConfig {
   makeup?: { user_ids: string[] };
   items: {
     id: string;
-    type: 'single' | 'multi' | 'text' | 'image';
+    type: ItemType;
+    /** P1-5 (SDD §22.53.2): correct regions — the key, so students get it only with the key. */
+    hotspot?: HotspotSpec;
+    numeric?: NumericSpec;
+    /** P1-31 (SDD §22.59): the steps in their correct order — the key. */
+    ordering?: OrderingSpec;
     prompt: string;
     max_chars: number;
     /** T-QST-08 (implied by type `image`). */
@@ -73,6 +90,8 @@ export interface ActivityConfig {
     points?: number | null;
     /** T-EXAM-07: accepted answers of an exam text item, one per line (absent / null = graded by hand). */
     correct_text?: string | null;
+    /** SDD §22.58 整題送分: every answer to this exam item earns its full points in this run. */
+    full_credit?: boolean;
     /** T-EXAM-13: draw group key (absent / null = fixed item). */
     draw_group?: string | null;
     options: { id: string; label: string; is_correct: boolean; media_file_id?: string | null }[];

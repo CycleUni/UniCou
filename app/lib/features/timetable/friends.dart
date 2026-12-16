@@ -168,13 +168,14 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
   FriendsRepository get _repo => ref.read(friendsRepositoryProvider);
 
   Future<void> _run(Future<void> Function() action) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await action();
-      ref.invalidate(friendsProvider);
+      container.invalidate(friendsProvider);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -407,9 +408,10 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
                 onPressed: _busy
                     ? null
                     : () async {
+                        final container = ProviderScope.containerOf(context, listen: false);
                         if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(f.displayName))) return;
                         await _run(() => _repo.remove(f.userId));
-                        ref.invalidate(friendTimetableProvider(f.userId));
+                        container.invalidate(friendTimetableProvider(f.userId));
                       },
               ),
             ),

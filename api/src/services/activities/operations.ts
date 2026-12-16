@@ -3,6 +3,7 @@
  * D-20), review data (T-LIVE-11), single-activity export (T-LIVE-12), reset (T-LIVE-13).
  * Kept apart from activities.ts / live.ts so group answering and image answers can extend those freely.
  */
+import { hasSpecKey, specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { activities, courseMembers, createDb, groupMembers, groups, responses, users } from '../../db';
 import type { Env } from '../../env';
@@ -18,6 +19,7 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { requestExport } from '../exports/exports';
 import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
+import { countedResponse, countedStudents } from '../roster/counted';
 import { createActivity, isSettling, loadActivity, snapshotGroups, toActivityJson, type ActivityRow } from './activities';
 import { openActivity, usableAnswerFiles } from './live';
 import { jsonField } from '../../lib/sql';
@@ -242,12 +244,14 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
         is_correct: sql<number | null>`${responses.isCorrect}`,
       })
       .from(responses)
-      .where(and(eq(responses.activityId, id), eq(responses.runNo, runNo))),
+      .where(
+        and(eq(responses.activityId, id), eq(responses.runNo, runNo), countedResponse(r.course_id, responses.groupId, responses.userId)),
+      ),
     db
       .select({ user_id: cm.userId, seat_no: cm.seatNo, student_no: cm.studentNo, display_name: users.displayName })
       .from(cm)
       .innerJoin(users, eq(users.id, cm.userId))
-      .where(and(eq(cm.courseId, r.course_id), eq(cm.courseRole, 'student'), eq(cm.status, 'active')))
+      .where(countedStudents(r.course_id))
       .orderBy(sql`COALESCE(${cm.seatNo}, 1000000000)`, asc(cm.userId)),
   ]);
   const items = a.items.map((i) => ({
@@ -257,6 +261,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
     max_chars: i.max_chars,
     allow_other: i.allow_other === 1,
     correct_text: r.kind === 'exam' && i.type === 'text' && i.require_image !== 1 ? i.correct_text : null,
+    ...specFields(i.type, i.spec_json),
     options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
   }));
   // Group activities (T-QST-09): respondents are the run's snapshotted groups (D-14).
@@ -266,9 +271,11 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   const stats = computeStats(
     { anonymous, answer_mode: r.answer_mode, roster_count: group ? groups.length : roster.length, items },
     answers,
-    { includeUsers: false },
+    { includeUsers: false, diagnose: true },
   );
-  const keyed = new Set(items.filter((i) => i.options.some((o) => o.is_correct) || i.correct_text !== null).map((i) => i.id));
+  const keyed = new Set(
+    items.filter((i) => i.options.some((o) => o.is_correct) || i.correct_text !== null || hasSpecKey(i)).map((i) => i.id),
+  );
 
   const perRespondent = new Map<string, { answered: number; correct: number }>();
   for (const ans of answers) {

@@ -9,8 +9,10 @@
  *  - The only way D1 reaches `closed` is the verification statement (counts + rev sum must match the seal).
  *  - All state needed to resume lives in DO storage; the alarm is re-derived from it after every step.
  */
+import { specFields, type HotspotSpec } from './policies/questionTypes';
+import { itemType } from '../../db/itemType';
 import { DurableObject } from 'cloudflare:workers';
-import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, isNull, sql } from 'drizzle-orm';
 import {
   activities,
   activityGroupSnapshots,
@@ -21,6 +23,7 @@ import {
   createDb,
   examWindows as examWindowsT,
   itemOptions,
+  users,
   type Database,
 } from '../../db';
 import type { Env } from '../../env';
@@ -31,18 +34,26 @@ import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
+import { valueSeed } from './policies/numeric';
+import { shownCards, type OrderingSpec, type OrderingStep } from './policies/ordering';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
+import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
 import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
 import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
+import { awaitsRevote, markFirst, parseAnswer, storedAnswer, supportsLearning, type Confidence, type TwoRound } from './units/learning';
+import { asksReason } from '../../services/learning/explainSetting';
+import { collectsConfidence } from '../../services/learning/settings';
+import { withReason } from './units/explain';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { FeedbackStore, trendMinute, type FeedbackChoice, type FeedbackMine, type FeedbackStats } from './units/feedback';
+import { PulseStore, type PulseAnswer, type PulseMine, type PulseStats } from './units/pulse';
 import { publicQuestion, QaStore, type QaPatch, type QaQuestion, type QaView } from './units/qa';
 import { DRAW_EVENT, personalizeDraw, pickedOption, pickedOther, runDraw, type DrawInput, type DrawResult } from './units/draw';
 import {
@@ -77,7 +88,10 @@ import {
   type ExamWindowState,
 } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
+import { studentTitle } from '../../services/activities/titles';
 import { isUniqueViolation } from '../../services/roster/members';
+import { liveLock, type LiveLock } from '../../services/seb/access';
+import { enqueueLiveEnd } from '../../services/notify/liveActivities';
 
 /** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
 const ALARM_FAILURES = 'alarm_failures';
@@ -118,13 +132,22 @@ const HOME_NUDGE_BATCH = 50;
 /** Events whose items may carry a revealed key: a student who has not answered yet gets them without it. */
 const KEY_EVENTS = new Set(['activity.opened', 'activity.updated']);
 
-/** The event with every option's `is_correct` removed. */
+/** meta key of an activity's copy of the SEB lock (SDD §22.45). */
+const sebKey = (activityId: string) => `seb:${activityId}`;
+
+/** What a student who needs SEB gets instead of the questions: the client reads them over REST, which checks SEB. */
+const WITHHELD = { items: [], seb_locked: true as const };
+
+/**
+ * The event without any answer key: every option's `is_correct`, a hotspot's regions and the correct order of an
+ * ordering item (its shuffled `cards` stay). A new item type with a key field adds it here.
+ */
 function withoutKey(data: unknown): unknown {
-  const d = data as { items?: { options?: Record<string, unknown>[] }[] } | null;
+  const d = data as { items?: ({ options?: Record<string, unknown>[] } & Record<string, unknown>)[] } | null;
   if (!d?.items) return data;
   return {
     ...d,
-    items: d.items.map((i) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
+    items: d.items.map(({ hotspot: _h, ordering: _o, ...i }) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
   };
 }
 
@@ -216,6 +239,13 @@ export interface ActivityLiveState {
   allow_revise: boolean;
   revealed: boolean;
   show_names: boolean;
+  /** SDD §22.49 (present only when on). */
+  confidence?: true;
+  /** SDD §22.54.3 (present only when on): answers may carry a one-line reason. */
+  reason?: true;
+  /** SDD §22.57.2 (present only when on): answering stopped for the teacher's decision. */
+  held?: true;
+  two_round?: TwoRound;
 }
 
 export interface SubmitAnswerInput {
@@ -224,6 +254,10 @@ export interface SubmitAnswerInput {
   actor: Actor;
   itemId: string;
   answer: Answer;
+  /** SDD §22.49: stored only when the activity collects confidence. */
+  confidence?: Confidence;
+  /** SDD §22.54.3: stored only when the activity asks for it. */
+  reason?: string;
   idemKey: string;
   bodyHash: string;
   /** Image answers: ids the Worker verified as the actor's committed answer_image uploads (SDD §13.1). */
@@ -343,11 +377,18 @@ export interface SnapshotActivity {
   opened_at: number;
   ends_at: number | null;
   items: PublicItem[];
+  /** SDD §22.45: the questions are only readable inside Safe Exam Browser / Take a Test; `items` is empty. */
+  seb_locked?: true;
   /** T-EXAM-14 (students of an exam): their window and deadline (SDD §22.32.3). */
   my_window?: { state: ExamWindowState; ends_at: number | null };
   my_ends_at?: number | null;
   /** Students: own answers, or the group's answers for answer_mode = group (S-LIVE-08). */
-  mine?: { item_id: string; rev: number }[];
+  mine?: { item_id: string; rev: number; revoted?: true }[];
+  /** SDD §22.49: answers may carry a confidence level / the discussion started (round 2 opens at its end). */
+  confidence?: true;
+  reason?: true;
+  held?: true;
+  two_round?: TwoRound;
   /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
   group?: { group_id: string; group_name: string } | null;
   answered_count?: number;
@@ -417,11 +458,14 @@ export interface Snapshot {
   activities: SnapshotActivity[];
   /** Class feedback (SDD §22.18): shares and trend for staff, the own choice for students. */
   feedback: FeedbackStats | FeedbackMine;
+  /** The 30-second pulse (SDD §22.57): totals of ended ones for staff; running / already answered for students. */
+  pulse: PulseStats | PulseMine;
   /** Anonymous Q&A wall (SDD §22.21): never the authors; students get their own `mine` / `voted` flags. */
   qa: QaView;
 }
 
 interface PublicItem {
+  pending_values?: true;
   id: string;
   type: string;
   prompt: string;
@@ -432,6 +476,11 @@ interface PublicItem {
   media_file_id: string | null;
   /** Exams only (M5-B06). */
   points?: number | null;
+  /** P1-5: only with the key. */
+  hotspot?: HotspotSpec;
+  /** P1-31: an ordering item's cards, shuffled; `ordering` (the correct order) only with the key. */
+  cards?: OrderingStep[];
+  ordering?: OrderingSpec;
   options: { id: string; label: string; media_file_id: string | null; is_correct?: boolean }[];
 }
 
@@ -464,6 +513,11 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     allow_other: i.allow_other === true,
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
+    ...(withCorrect && i.hotspot !== undefined ? { hotspot: i.hotspot } : {}),
+    ...(i.ordering !== undefined ? { cards: shownCards(i.ordering) } : {}),
+    ...(withCorrect && i.ordering !== undefined ? { ordering: i.ordering } : {}),
+    // P1-6: one message goes to everybody, so the prompt is the template; each student reads their own over REST.
+    ...(i.type === 'numeric' ? { pending_values: true as const } : {}),
     options: i.options.map((o) => ({
       id: o.id,
       label: o.label,
@@ -481,6 +535,14 @@ function membersOf(c: ActivityConfig, who: Respondent, userId: string): string[]
   return c.groups?.find((g) => g.id === who.groupId)?.user_ids ?? [userId];
 }
 
+/** SDD §22.49: the parts of the config every viewer needs; no question content, so nothing for SEB to withhold. */
+const learningState = (c: ActivityConfig): { confidence?: true; reason?: true; held?: true; two_round?: TwoRound } => ({
+  ...(c.held_at !== undefined ? { held: true as const } : {}),
+  ...(c.confidence === true ? { confidence: true as const } : {}),
+  ...(c.reason === true ? { reason: true as const } : {}),
+  ...(c.two_round !== undefined ? { two_round: c.two_round } : {}),
+});
+
 function groupOf(c: ActivityConfig, userId: string): LiveGroup | null {
   return answerModeOf(c) === 'group' ? ((c.groups ?? []).find((g) => g.user_ids.includes(userId)) ?? null) : null;
 }
@@ -489,6 +551,7 @@ export class CourseLive extends DurableObject<Env> {
   private readonly store: Store;
   private readonly peer: PeerStore;
   private readonly feedback: FeedbackStore;
+  private readonly pulse: PulseStore;
   private readonly qa: QaStore;
   private chain: Promise<unknown> = Promise.resolve();
 
@@ -501,6 +564,7 @@ export class CourseLive extends DurableObject<Env> {
     this.store.init();
     this.peer = new PeerStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage.sql); // SDD §22.18
+    this.pulse = new PulseStore(ctx.storage.sql); // SDD §22.57
     this.qa = new QaStore(ctx.storage.sql); // SDD §22.21
     ensureExamColumns(ctx.storage.sql); // M5-B06
     // Heartbeats never wake the object (SDD §10.8).
@@ -555,8 +619,10 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
-   * Home (SDD §22.10) lists what is open in every course: tell each member's UserLive. Nudges of one turn are
-   * coalesced (closing several units at once is one nudge per kind) and sent after the event, off the hot path.
+   * Home (SDD §22.10) lists what is open in every course: tell the UserLive of each member who may have Home open
+   * (users.home_live_until, set when a Home socket connects), not every member: a Durable Object call costs a request
+   * whether or not a socket is there. Nudges of one turn are coalesced (closing several units at once is one nudge per
+   * kind) and sent after the event, off the hot path.
    */
   private nudgeHome(kind: string): void {
     const first = this.homeKinds.size === 0;
@@ -573,7 +639,8 @@ export class CourseLive extends DurableObject<Env> {
           const rows = await createDb(this.d1)
             .select({ uid: courseMembers.userId })
             .from(courseMembers)
-            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active')));
+            .innerJoin(users, eq(users.id, courseMembers.userId))
+            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow())));
           const nudges = kinds.map((kind) => ({ course_id: courseId, kind }));
           const ns = this.env.UNICOU_USER_LIVE;
           for (let i = 0; i < rows.length; i += HOME_NUDGE_BATCH) {
@@ -612,6 +679,7 @@ export class CourseLive extends DurableObject<Env> {
     if (KEY_EVENTS.has(type) && !att.staff) {
       d = this.keyLocked((data as { activity_id?: unknown }).activity_id, att.uid) ? withoutKey(data) : data;
       d = this.examFrame(d, att.uid);
+      d = this.sebFrame(d, att.uid);
     }
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
   }
@@ -640,6 +708,52 @@ export class CourseLive extends DurableObject<Env> {
       out.results_pending = true;
     }
     return out;
+  }
+
+  // ── Safe Exam Browser (SDD §22.45) ───────────────────
+  /**
+   * A socket cannot prove SEB (WebSockets carry no SEB headers), so while an activity requires it the live channel
+   * sends no question to any student who is not exempt. The lock is a copy in DO storage: sending never reads D1.
+   * No copy (not loaded, or the load failed) withholds too.
+   */
+  private sebWithholds(activityId: string, uid: string): boolean {
+    const raw = this.store.meta(sebKey(activityId));
+    if (raw === null) return true;
+    const lock = JSON.parse(raw) as LiveLock;
+    return lock.enforced && !lock.exempt.includes(uid);
+  }
+
+  private sebFrame(data: unknown, uid: string): unknown {
+    const d = data as { activity_id?: unknown; items?: unknown } | null;
+    if (typeof d?.activity_id !== 'string' || d.items === undefined || !this.sebWithholds(d.activity_id, uid)) return data;
+    return { ...d, ...WITHHELD };
+  }
+
+  private async loadSeb(activityId: string): Promise<void> {
+    try {
+      this.store.setMeta(sebKey(activityId), JSON.stringify(await liveLock(this.env, activityId)));
+    } catch (e) {
+      log('warn', { msg: 'live.seb_load_failed', unit: activityId, err: String(e) });
+    }
+  }
+
+  /** Activities opened before this copy existed (or whose load failed) get it before the next snapshot. */
+  private async ensureSeb(): Promise<void> {
+    for (const u of this.store.units())
+      if (u.kind === 'activity' && u.phase !== 'closed' && this.store.meta(sebKey(u.unit_id)) === null) await this.loadSeb(u.unit_id);
+  }
+
+  /** SDD §22.51.1: reads or moves the cursor of one teacher's projector. */
+  projector(input: { courseId: string; userId: string; set?: ProjectorCursor }): RpcResult<ProjectorState> {
+    this.bindCourse(input.courseId);
+    return ok(projectorCursor(this.store, this.sockets(), input.userId, this.tornDown() ? undefined : input.set, clockNow()));
+  }
+
+  /** The Worker calls this after the SEB settings or exemptions of an activity changed. */
+  async syncSeb(input: { courseId: string; activityId: string }): Promise<RpcResult<null>> {
+    this.bindCourse(input.courseId);
+    if (!this.tornDown()) await this.loadSeb(input.activityId);
+    return ok(null);
   }
 
   private canSee(att: Attachment, audience: string, type: string, data: unknown): boolean {
@@ -795,9 +909,19 @@ export class CourseLive extends DurableObject<Env> {
     // A make-up reopen leaves the class period's close reason (and every other class column) alone (SDD §22.32.3).
     const makeup = this.makeupUsers(u);
     this.ctx.storage.transactionSync(() => {
+      // SDD §22.57.2: a held question already noted it when answering stopped.
+      if (this.env.DECISION_CARD_ENABLED === '1' && u.kind === 'activity') {
+        const c = actCfg(u);
+        if (supportsLearning(c) && c.held_at === undefined) this.noteJoined(u);
+      }
       this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], makeup === null ? { close_reason: reason } : {}, t);
     });
+    // Lock-screen "question open" (iOS Live Activity / Android Live Update): end it on the devices showing it.
+    if (u.kind === 'activity') {
+      const courseId = this.courseId();
+      if (courseId !== '') this.ctx.waitUntil(enqueueLiveEnd(this.env, { course_id: courseId, activity_id: u.unit_id, run: u.run_no }));
+    }
     const ev = adapterOf(u).events;
     this.pushTo(
       `${ev}.closed`,
@@ -979,6 +1103,8 @@ export class CourseLive extends DurableObject<Env> {
     }
     const t = clockNow();
     const endsAt = input.config.duration_sec === null ? null : t + input.config.duration_sec * 1000;
+    // Before the unit exists, so no snapshot ever sees it without the lock.
+    await this.loadSeb(input.activityId);
     const hardCloseAt = t + POLICY.LIVE_IDLE_CLOSE;
     const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
     const peer = isPeerConfig(input.config);
@@ -1046,13 +1172,19 @@ export class CourseLive extends DurableObject<Env> {
       {
         activity_id: input.activityId,
         run_no: input.runNo,
-        title: c.title,
+        // Sent to students too (titles.ts).
+        title: studentTitle(
+          c.kind,
+          c.title,
+          c.items.map((i) => i.prompt),
+        ),
         kind: c.kind,
         answer_mode: answerModeOf(c),
         anonymous: c.anonymous,
         allow_revise: c.allow_revise,
         revealed: c.revealed,
         ends_at: endsAt,
+        ...learningState(c),
         // T-EXAM-13: a drawing exam's items reach a student only with their own paper (GET /activities/{aid}).
         items: (c.exam?.draw_groups.length ?? 0) > 0 ? [] : publicItems(c, c.revealed),
         ...(peer
@@ -1119,6 +1251,7 @@ export class CourseLive extends DurableObject<Env> {
       allow_revise: c.allow_revise,
       revealed: c.revealed,
       show_names: c.show_names,
+      ...learningState(c),
     };
   }
 
@@ -1192,6 +1325,11 @@ export class CourseLive extends DurableObject<Env> {
     const who = respondentOf(c, input.actor.userId);
     const rk = who?.key ?? `u:${input.actor.userId}`;
     const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
+    // SDD §22.57.2: held for the teacher's decision (answers already on the way still arrive, as at a close).
+    if (c.held_at !== undefined && u.phase === 'open' && t > c.held_at + POLICY.LIVE_SUBMIT_GRACE_MS) return fail('live.errHeld');
+    // SDD §22.49: nobody votes during the discussion; after it, everyone may vote once more (not once they saw the key).
+    if (c.two_round !== undefined && u.phase === 'open' && t < c.two_round.discussion_ends_at) return fail('live.errDiscussing');
+    const revoting = c.two_round !== undefined && !c.revealed && existing !== null && awaitsRevote(existing.answer_json);
     const verdict = acceptAnswer({
       phase: u.phase,
       now: t,
@@ -1199,9 +1337,10 @@ export class CourseLive extends DurableObject<Env> {
       effectiveEndAt: u.effective_end_at,
       closeReason: u.close_reason,
       config: c,
+      seed: valueSeed(u.unit_id, u.run_no, rk),
       itemId: input.itemId,
       answer: input.answer,
-      alreadyAnswered: existing !== null,
+      alreadyAnswered: existing !== null && !revoting,
       noGroup: who === null,
       usableFiles: new Set(input.usableFileIds ?? []),
     });
@@ -1249,7 +1388,10 @@ export class CourseLive extends DurableObject<Env> {
         lseq: this.store.next('lseq'),
         user_id: input.actor.userId,
         group_id: who.groupId,
-        answer_json: verdict.answerJson,
+        answer_json: withReason(
+          storedAnswer(verdict.answerJson, c.confidence ? input.confidence : undefined, existing?.answer_json ?? null),
+          c.reason ? input.reason : undefined,
+        ),
         is_correct: verdict.isCorrect,
         submitted_at: t,
         rev,
@@ -1271,6 +1413,140 @@ export class CourseLive extends DurableObject<Env> {
     await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
+  }
+
+  // ── confidence and peer instruction (SDD §22.49) ─────
+  /** The teacher switched confidence on or off while the question is up. Not live here = nothing to do. */
+  setConfidence(input: { courseId: string; activityId: string; enabled: boolean }): RpcResult<null> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return ok(null);
+    const c = actCfg(u);
+    if (!supportsLearning(c) || (c.confidence === true) === input.enabled) return ok(null);
+    const next: ActivityConfig = { ...c, confidence: input.enabled };
+    this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next) });
+    this.push('activity.updated', this.activityState({ ...u, config_json: JSON.stringify(next) }), 'all');
+    return ok(null);
+  }
+
+  /** SDD §22.54.3: the teacher switched the reason line on or off while the question is up. */
+  setAsksReason(input: { courseId: string; activityId: string; enabled: boolean }): RpcResult<null> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return ok(null);
+    const { reason, ...c } = actCfg(u);
+    if (!supportsLearning(c) || (reason === true) === input.enabled) return ok(null);
+    const config_json = JSON.stringify(input.enabled ? { ...c, reason: true } : c);
+    this.store.patchUnit(u.unit_id, { config_json });
+    this.push('activity.updated', this.activityState({ ...u, config_json }), 'all');
+    return ok(null);
+  }
+
+  /**
+   * Starts the discussion between the two votes: what everyone answered becomes the round-1 vote, answering pauses for
+   * `discussionSec`, then reopens until the teacher ends the question (the question's own countdown is dropped).
+   */
+  async startDiscussion(input: { courseId: string; activityId: string; discussionSec: number }): Promise<RpcResult<ActivityLiveState>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (!supportsLearning(c)) return fail('learning.errNotSupported');
+    // A second tap is the first one.
+    if (c.two_round !== undefined) return ok(this.activityState(u));
+    if (c.revealed) return fail('learning.errRevealed');
+    const t = clockNow();
+    if (u.ends_at !== null && t > u.ends_at) return fail('live.errTimeUp');
+    const { held_at: _held, ...rest } = c; // choosing to discuss ends the hold
+    const next: ActivityConfig = { ...rest, two_round: { discussion_ends_at: t + input.discussionSec * 1000 } };
+    this.ctx.storage.transactionSync(() => {
+      this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), ends_at: null });
+      for (const a of this.store.answers(u.unit_id, u.run_no))
+        // A higher rev, so a run played a second time flushes the round-1 votes over its D1 rows.
+        this.store.upsertAnswer({ ...a, answer_json: markFirst(a.answer_json), rev: a.rev + 1, lseq: this.store.next('lseq') });
+    });
+    const state = this.activityState({ ...u, config_json: JSON.stringify(next), ends_at: null });
+    this.push('activity.updated', state, 'all');
+    this.touchActivity(u.unit_id);
+    await this.scheduleAlarm();
+    return ok(state);
+  }
+
+  /** Ends the discussion early. */
+  endDiscussion(input: { courseId: string; activityId: string }): RpcResult<ActivityLiveState> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (c.two_round === undefined) return fail('learning.errNoDiscussion');
+    const t = clockNow();
+    if (t >= c.two_round.discussion_ends_at) return ok(this.activityState(u));
+    const next: ActivityConfig = { ...c, two_round: { discussion_ends_at: t } };
+    this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next) });
+    const state = this.activityState({ ...u, config_json: JSON.stringify(next) });
+    this.push('activity.updated', state, 'all');
+    this.touchActivity(u.unit_id);
+    return ok(state);
+  }
+
+  /**
+   * SDD §22.57.2: stops taking answers without ending the question (so the class can still discuss and vote again),
+   * and notes how many had joined. Its countdown is dropped. Calling it again changes nothing.
+   */
+  async holdForDecision(input: { courseId: string; activityId: string }): Promise<RpcResult<ActivityLiveState>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (!supportsLearning(c)) return fail('learning.errNotSupported');
+    if (c.held_at !== undefined) return ok(this.activityState(u));
+    if (c.revealed) return fail('learning.errRevealed');
+    const t = clockNow();
+    if (c.two_round !== undefined && t < c.two_round.discussion_ends_at) return fail('live.errDiscussing');
+    const config_json = JSON.stringify({ ...c, held_at: t });
+    this.ctx.storage.transactionSync(() => {
+      this.noteJoined(u);
+      this.store.patchUnit(u.unit_id, { config_json, ends_at: null });
+    });
+    const state = this.activityState({ ...u, config_json, ends_at: null });
+    this.push('activity.updated', state, 'all');
+    this.touchActivity(u.unit_id);
+    await this.scheduleAlarm();
+    return ok(state);
+  }
+
+  /** How many students joined this run: connected now or answered. Read once when answering stops, never per answer. */
+  private noteJoined(u: UnitRow): void {
+    const keys = new Set(this.store.answers(u.unit_id, u.run_no).map((a) => a.respondent_key));
+    for (const { att } of this.sockets())
+      if (!att.staff && (att.guestOf === undefined || att.guestOf === u.unit_id)) keys.add(`u:${att.uid}`);
+    this.store.setMeta(`joined:${u.unit_id}`, `${u.run_no}:${keys.size}`);
+  }
+
+  private joinedAtStop(activityId: string, runNo: number): number | null {
+    const [run, n] = (this.store.meta(`joined:${activityId}`) ?? '').split(':');
+    return Number(run) === runNo && n !== undefined ? Number(n) : null;
+  }
+
+  /** SDD §22.57.2: the count noted when answering stopped, also after the run has been flushed. */
+  readJoined(input: { courseId: string; activityId: string; runNo: number }): number | null {
+    this.bindCourse(input.courseId);
+    return this.joinedAtStop(input.activityId, input.runNo);
+  }
+
+  /** The current run's answers for the staff report (class totals are computed by the Worker). */
+  readLearning(input: {
+    courseId: string;
+    activityId: string;
+  }): RpcResult<{ gone: true } | { gone: false; two_round: TwoRound | null; answers: LiveAnswer[] }> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    return ok({
+      gone: false,
+      two_round: actCfg(u).two_round ?? null,
+      answers: this.store.answers(u.unit_id, u.run_no).map(toLiveAnswer),
+    });
   }
 
   // ── M5-B05: question sets (T-QST-11) and reset (T-LIVE-13) ──
@@ -1304,6 +1580,7 @@ export class CourseLive extends DurableObject<Env> {
         effectiveEndAt: u.effective_end_at,
         closeReason: u.close_reason,
         config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
         itemId: a.itemId,
         answer: a.answer,
         alreadyAnswered: sub !== null,
@@ -1556,6 +1833,7 @@ export class CourseLive extends DurableObject<Env> {
         effectiveEndAt: null,
         closeReason: null,
         config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
         itemId: a.itemId,
         answer: a.answer,
         alreadyAnswered: false,
@@ -1679,7 +1957,10 @@ export class CourseLive extends DurableObject<Env> {
       return ok({
         ...base,
         view: 'stats',
-        stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), { includeUsers: input.includeUsers ?? false }),
+        stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), {
+          includeUsers: input.includeUsers ?? false,
+          diagnose: u.phase === 'closed',
+        }),
       });
     if (input.view === 'mine') {
       // Group activities: the group's answers, whoever of its members sent them (S-LIVE-08).
@@ -1719,12 +2000,18 @@ export class CourseLive extends DurableObject<Env> {
     }
     if (closed.length > 0) this.push('session.ended', { class_session_id: input.classSessionId }, 'all');
     this.closeFeedback(); // feedback belongs to the class (SDD §22.18)
+    this.clearPulse();
     this.clearQa(); // so does the Q&A wall (SDD §22.21)
     await this.evaluate();
     return ok({ closed });
   }
 
-  snapshot(actor: Actor): RpcResult<Snapshot> {
+  async snapshot(actor: Actor): Promise<RpcResult<Snapshot>> {
+    await this.ensureSeb();
+    return this.buildSnapshot(actor);
+  }
+
+  private buildSnapshot(actor: Actor): RpcResult<Snapshot> {
     const staff = isStaffRole(actor.courseRole);
     const units = this.store.units().filter((u) => u.phase !== 'closed');
     const attendance = units
@@ -1768,7 +2055,13 @@ export class CourseLive extends DurableObject<Env> {
           activity_id: u.unit_id,
           run_no: u.run_no,
           phase: u.phase,
-          title: c.title,
+          title: staff
+            ? c.title
+            : studentTitle(
+                c.kind,
+                c.title,
+                c.items.map((i) => i.prompt),
+              ),
           kind: c.kind,
           answer_mode: answerModeOf(c),
           anonymous: c.anonymous,
@@ -1776,14 +2069,25 @@ export class CourseLive extends DurableObject<Env> {
           revealed: c.revealed,
           opened_at: u.opened_at,
           ends_at: u.ends_at,
-          items: publicItems(c, staff || (c.revealed && !this.keyLocked(u.unit_id, actor.userId))).filter(
-            (i) => mine === null || mine.has(i.id),
-          ),
+          ...learningState(c),
+          ...(!staff && this.sebWithholds(u.unit_id, actor.userId)
+            ? WITHHELD
+            : {
+                items: publicItems(c, staff || (c.revealed && !this.keyLocked(u.unit_id, actor.userId))).filter(
+                  (i) => mine === null || mine.has(i.id),
+                ),
+              }),
           ...(acc !== null ? { my_window: { state: acc.state, ends_at: acc.ends_at }, my_ends_at: acc.ends_at } : {}),
           ...(staff
             ? { answered_count: new Set(answers.map((a) => a.respondent_key)).size }
             : {
-                mine: answers.filter((a) => a.respondent_key === who?.key).map((a) => ({ item_id: a.item_id, rev: a.rev })),
+                mine: answers
+                  .filter((a) => a.respondent_key === who?.key)
+                  .map((a) => ({
+                    item_id: a.item_id,
+                    rev: a.rev,
+                    ...(c.two_round !== undefined && parseAnswer(a.answer_json).revoted === true ? { revoted: true as const } : {}),
+                  })),
                 ...(answerModeOf(c) === 'group' ? { group: group ? { group_id: group.id, group_name: group.name } : null } : {}),
               }),
           ...(isPeerConfig(c) ? { peer: this.peerSnapshot(u, c, actor.userId, staff) } : {}),
@@ -1791,7 +2095,8 @@ export class CourseLive extends DurableObject<Env> {
       });
     const feedback = staff ? this.feedback.stats() : this.feedback.view(actor.userId, clockNow());
     const qa = this.qa.view(actor.userId, staff);
-    return ok({ server_now: clockNow(), attendance, activities, feedback, qa });
+    const pulse = staff ? this.pulse.stats() : this.pulse.view(actor.userId);
+    return ok({ server_now: clockNow(), attendance, activities, feedback, pulse, qa });
   }
 
   // ── state machine ────────────────────────────────────
@@ -1864,6 +2169,7 @@ export class CourseLive extends DurableObject<Env> {
       }
       this.pushDueStats(t);
       this.evaluateFeedback(t);
+      this.evaluatePulse(t);
       this.evaluateQa(t);
       await this.pushCodes(t);
       await this.processOutbox(t);
@@ -2114,7 +2420,8 @@ export class CourseLive extends DurableObject<Env> {
       db
         .select({
           id: activityItems.id,
-          type: activityItems.type,
+          type: itemType,
+          spec_json: activityItems.specJson,
           prompt: activityItems.prompt,
           max_chars: activityItems.maxChars,
           require_image: activityItems.requireImage,
@@ -2179,18 +2486,22 @@ export class CourseLive extends DurableObject<Env> {
       duration_sec: row.duration_sec,
       class_session_id: row.class_session_id,
       roster_count: group ? groups.size : 0,
+      ...((await collectsConfidence(this.db, unitId)) ? { confidence: true } : {}),
+      ...((await asksReason(this.db, unitId)) ? { reason: true } : {}),
       ...(row.kind === 'exam' && row.general_ended_at !== null
         ? { general_ended_at: row.general_ended_at, general_end_reason: 'timer', general_end_synced: true }
         : {}),
       ...(row.makeup_base_json !== null ? { makeup: JSON.parse(row.makeup_base_json) as { user_ids: string[] } } : {}),
-      items: items.map((i) => ({
+      items: items.map(({ spec_json, ...i }) => ({
         ...i,
+        ...specFields(i.type, spec_json),
         options: options
           .filter((o) => o.item_id === i.id)
           .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct, media_file_id: o.media_file_id })),
       })),
     };
     if (row.kind === 'exam') await this.loadExamWindows(unitId, row.run_no);
+    await this.loadSeb(unitId);
     const t = clockNow();
     return {
       ...this.blankUnit(unitId, 'activity', t),
@@ -2248,6 +2559,11 @@ export class CourseLive extends DurableObject<Env> {
       if (fb.due_at !== null) candidates.push(fb.due_at);
       const expiry = this.feedback.nextExpiry();
       if (expiry !== null) candidates.push(expiry);
+    }
+    const pulse = this.pulse.running();
+    if (pulse !== null) {
+      candidates.push(pulse.ends_at + POLICY.LIVE_SUBMIT_GRACE_MS);
+      if (pulse.due_at !== null) candidates.push(pulse.due_at);
     }
     const qa = this.qa.state();
     if (qa !== null) {
@@ -2512,6 +2828,7 @@ export class CourseLive extends DurableObject<Env> {
     if (existing !== null) this.store.deleteUnit(input.activityId);
     const t = clockNow();
     const hydrated = await hydrateRows(this.db, input.activityId, input.runNo, input.userIds);
+    await this.loadSeb(input.activityId);
     const hard = this.makeupEnd(input.windows, input.userIds) + POLICY.LIVE_SUBMIT_GRACE_MS;
     const config: ActivityConfig = {
       ...input.config,
@@ -2866,6 +3183,76 @@ export class CourseLive extends DurableObject<Env> {
     if (expired || (s.due_at !== null && s.due_at <= t)) this.pushFeedbackUpdate(t);
   }
 
+  // ── the 30-second pulse (SDD §22.57) ──
+  /** Starts one; while one runs, asking again returns it. Students get the question in one broadcast. */
+  async startPulse(input: { courseId: string }): Promise<RpcResult<PulseStats>> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    const t = clockNow();
+    this.evaluatePulse(t);
+    if (this.pulse.running() === null) {
+      const p = this.ctx.storage.transactionSync(() => this.pulse.start(t));
+      this.push('pulse.state', { round: p.round, ends_at: p.ends_at }, 'all');
+      await this.scheduleAlarm();
+    }
+    return ok(this.pulse.stats());
+  }
+
+  /** The class ended without a class session to close: the running pulse and the trend go. */
+  resetPulse(input: { courseId: string }): void {
+    this.bindCourse(input.courseId);
+    this.clearPulse();
+  }
+
+  async endPulse(input: { courseId: string }): Promise<RpcResult<PulseStats>> {
+    this.bindCourse(input.courseId);
+    this.finishPulse(clockNow());
+    await this.scheduleAlarm();
+    return ok(this.pulse.stats());
+  }
+
+  /**
+   * A student's one answer. Nothing that ties them to it is stored or sent (no event to their other devices either:
+   * the event buffer would record who answered, in order).
+   */
+  async sendPulse(input: { courseId: string; actor: Actor; answer: PulseAnswer }): Promise<RpcResult<PulseMine>> {
+    this.bindCourse(input.courseId);
+    if (isStaffRole(input.actor.courseRole)) return fail('common.errForbidden');
+    const t = clockNow();
+    const p = this.pulse.running();
+    if (p === null || t > p.ends_at + POLICY.LIVE_SUBMIT_GRACE_MS) return fail('feedback.errPulseOver');
+    const fresh = this.ctx.storage.transactionSync(() => this.pulse.answer(p, input.actor.userId, input.answer));
+    if (fresh && this.pulse.markDue(t + POLICY.PULSE_PUSH_THROTTLE_MS)) await this.scheduleAlarm();
+    return ok(this.pulse.view(input.actor.userId));
+  }
+
+  private finishPulse(t: number): void {
+    const p = this.pulse.running();
+    if (p === null) return;
+    this.ctx.storage.transactionSync(() => {
+      this.pulse.finish(t);
+    });
+    this.push('pulse.state', { round: p.round, ends_at: null }, 'all');
+    this.push('pulse.result', this.pulse.stats(), 'staff');
+  }
+
+  private clearPulse(): void {
+    const p = this.pulse.running();
+    this.pulse.clear();
+    if (p !== null) this.push('pulse.state', { round: p.round, ends_at: null }, 'all');
+  }
+
+  /** Alarm work: the end of the 30 seconds, and the throttled count of answers to staff. */
+  private evaluatePulse(t: number): void {
+    const p = this.pulse.running();
+    if (p === null) return;
+    if (t >= p.ends_at + POLICY.LIVE_SUBMIT_GRACE_MS) this.finishPulse(t);
+    else if (p.due_at !== null && p.due_at <= t) {
+      this.pulse.clearDue();
+      this.push('pulse.update', { round: p.round, responders: this.pulse.responders() }, 'staff');
+    }
+  }
+
   // ── anonymous Q&A wall (T-INT-05/06, S-INT-03/04; D-05, D-22; SDD §22.21) ──
   /** Teacher switch. Off stops new questions and votes but keeps the list; on carries an existing list on. */
   async setQa(input: { courseId: string; actor: Actor; open: boolean }): Promise<RpcResult<QaView>> {
@@ -3153,6 +3540,7 @@ export class CourseLive extends DurableObject<Env> {
       closed.push(u.unit_id);
     }
     this.closeFeedback();
+    this.clearPulse();
     this.clearQa();
     this.push(deleted ? 'course.deleted' : 'course.archived', { course_id: input.courseId }, 'all');
     await this.evaluate();
@@ -3236,6 +3624,7 @@ export class CourseLive extends DurableObject<Env> {
         }
         att.device = device;
         ws.serializeAttachment(att);
+        await this.ensureSeb();
         this.resume(ws, att, typeof data.last_seq === 'number' ? data.last_seq : null);
         return;
       }
@@ -3271,7 +3660,7 @@ export class CourseLive extends DurableObject<Env> {
       this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: { activity_id: att.guestOf } }));
       return;
     }
-    const snap = this.snapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });
+    const snap = this.buildSnapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });
     this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: snap.ok ? snap.value : {} }));
   }
 

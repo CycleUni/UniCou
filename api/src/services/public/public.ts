@@ -18,6 +18,7 @@ import { getActivityFor, loadActivity } from '../activities/activities';
 import { activityStats, myResponse, submitAnswer } from '../activities/live';
 import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
+import { assertOpenToGuests } from '../seb/access';
 
 /** No 0/O, 1/I/L: read aloud and typed from a projector. */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -159,6 +160,7 @@ export async function requireGuestById(env: Env, activityId: string, guestId: st
 
 /** GET /public/activities/{aid}: the question (key only once revealed), the guest's answer, and results once revealed. */
 export async function publicView(env: Env, activityId: string, guest: Guest) {
+  await assertOpenToGuests(env, activityId);
   // Closed ones stay visible to the guest (their answer and, when revealed, the results).
   const activity = await getActivityFor(env, activityId, { staff: false, studentHistory: true, userId: guest.id });
   const mine = await myResponse(env, activityId, guest.id);

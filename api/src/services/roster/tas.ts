@@ -12,11 +12,11 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { courseMembers, createDb, type Database, users } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
+import { activateInvited, inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
-import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
-import { inviteExpiry, renewInvites } from '../accounts/invitations';
+import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { normaliseEmail, findUserByEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
@@ -80,7 +80,8 @@ export async function addTa(
   let user = await findUserByEmail(env, email);
   let created = false;
   if (user === null) {
-    const id = uuidv7();
+    const activated = new Set<string>();
+    const id = await inviteId(env, email, input.display_name ?? placeholderName(email), activated);
     const t = now();
     await db
       .insert(users)
@@ -94,6 +95,7 @@ export async function addTa(
         updatedAt: t,
       })
       .onConflictDoNothing();
+    await activateInvited(env, activated);
     user = await findUserByEmail(env, email);
     created = user?.id === id;
   }
@@ -131,10 +133,10 @@ export async function addTa(
         ...meta,
       }),
     ]);
-    await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(cid))]);
+    await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);
   }
   // A pending invitation (new or never activated) runs INVITE_TTL from every invite; nothing is mailed.
-  if (user.activated_at === null) await renewInvites(env, [user.id]);
+  if (user.activated_at === null) await renewInvitesQuietly(env, [user.id]);
 
   const [row] = await selectTaRows(db)
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, user.id)))
@@ -163,7 +165,7 @@ export async function removeTa(env: Env, cid: string, actorId: string, userId: s
       ),
     auditInsert(db, { actorId, courseId: cid, action: 'course.ta_remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
-  await Promise.all([bumpVersion(env, userCoursesNs(userId)), bumpVersion(env, courseNs(cid))]);
+  await bumpVersions(env, [userCoursesNs(userId), courseNs(cid)]);
   try {
     await liveStub(env, cid).kick({ userId, code: 4003 });
   } catch (e) {

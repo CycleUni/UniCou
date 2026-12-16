@@ -9,6 +9,7 @@ abstract final class AppIcons {
   static const IconData arrowDown = LucideIcons.arrowDown;
   static const IconData arrowUp = LucideIcons.arrowUp;
   static const IconData arrowUpDown = LucideIcons.arrowUpDown;
+  static const IconData ban = LucideIcons.ban;
   static const IconData bell = LucideIcons.bell;
   static const IconData calendar = LucideIcons.calendar;
   static const IconData calendarCheck = LucideIcons.calendarCheck;
@@ -53,6 +54,7 @@ abstract final class AppIcons {
   static const IconData fileText = LucideIcons.fileText;
   static const IconData fileCheck = LucideIcons.fileCheck;
   static const IconData fileUp = LucideIcons.fileUp;
+  static const IconData flag = LucideIcons.flag;
   static const IconData folder = LucideIcons.folder;
   static const IconData frown = LucideIcons.frown;
   static const IconData folderOpen = LucideIcons.folderOpen;
@@ -105,6 +107,7 @@ abstract final class AppIcons {
   static const IconData rotateCcw = LucideIcons.rotateCcw;
   static const IconData rows2 = LucideIcons.rows2;
   static const IconData search = LucideIcons.search;
+  static const IconData searchCheck = LucideIcons.searchCheck;
   static const IconData searchX = LucideIcons.searchX;
   static const IconData send = LucideIcons.send;
   static const IconData settings = LucideIcons.settings;

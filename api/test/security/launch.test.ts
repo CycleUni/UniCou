@@ -37,7 +37,10 @@ type Config = {
   kv_namespaces: Binding[];
   r2_buckets: (Binding & { bucket_name: string })[];
   durable_objects: { bindings: Binding[] };
-  queues: { producers: (Binding & { queue: string })[]; consumers: { queue: string; dead_letter_queue: string }[] };
+  queues: {
+    producers: (Binding & { queue: string })[];
+    consumers: { queue: string; dead_letter_queue?: string; max_batch_size: number }[];
+  };
   analytics_engine_datasets: (Binding & { dataset: string })[];
   assets: { binding: string; run_worker_first: string[] };
   version_metadata: Binding;
@@ -105,11 +108,19 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
       ...cfg.d1_databases.map((d) => d.database_name),
       ...cfg.r2_buckets.map((r) => r.bucket_name),
       ...cfg.queues.producers.map((q) => q.queue),
-      ...cfg.queues.consumers.flatMap((q) => [q.queue, q.dead_letter_queue]),
+      ...cfg.queues.consumers.flatMap((q) => (q.dead_letter_queue === undefined ? [q.queue] : [q.queue, q.dead_letter_queue])),
     ];
-    for (const r of resources) expect(r).toMatch(/^unicou(-[a-z0-9-]+)?$/);
+    // The queue UniAuth owns (and its DLQ), which this Worker only consumes, keeps UniAuth's naming.
+    for (const r of resources.filter((n) => !n.startsWith('uniauth-'))) expect(r).toMatch(/^unicou(-[a-z0-9-]+)?$/);
     for (const d of cfg.analytics_engine_datasets) expect(d.dataset).toMatch(/^unicou_/);
     expect(JSON.stringify([cfg.d1_databases, cfg.kv_namespaces])).not.toMatch(/"(database_)?id"/);
+  });
+
+  it('push runs one message per invocation and its dead letters are consumed', () => {
+    const byQueue = Object.fromEntries(cfg.queues.consumers.map((q) => [q.queue, q]));
+    expect(byQueue['unicou-push']?.max_batch_size).toBe(1);
+    expect(byQueue['unicou-push']?.dead_letter_queue).toBe('unicou-push-dlq');
+    expect(byQueue['unicou-push-dlq']).toBeDefined();
   });
 
   it('no secret is configured as a plain var', () => {

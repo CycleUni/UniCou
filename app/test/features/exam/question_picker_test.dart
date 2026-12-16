@@ -96,6 +96,8 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('act-prompt')), matching: find.text('首都？')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('exam-points')), '4.5');
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('act-title')));
+    await tester.enterText(find.byKey(const ValueKey('act-title')), '期中考');
     await tapKey(tester, 'act-save');
     final item = (created!['items'] as List).single as Map;
     expect(item, containsPair('points', 4.5));

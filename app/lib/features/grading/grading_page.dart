@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -16,8 +17,10 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import '../clustering/cluster_grading.dart';
 import '../exam/exam_models.dart';
 import '../exam/exam_repository.dart';
+import '../question_types/numeric.dart';
 
 /// T-EXAM-05 批改 (`/courses/{cid}/activities/{aid}/grading`) of a settled exam: a whole class per item
 /// (一次批改全班某題, saved with `grades:bulk`) or one student at a time (逐生, one PATCH per answer).
@@ -49,6 +52,12 @@ class _GradingPageState extends ConsumerState<GradingPage> {
   bool _loadingRows = false;
   Object? _rowsError;
   final Map<String, TextEditingController> _scores = {};
+
+  /// Open items graded by groups of similar answers (SDD §22.54.2).
+  bool _grouped = false;
+
+  /// Fields the teacher typed in; a group score never overwrites them.
+  final Set<String> _typed = {};
 
   /// Server validation per response id (`exam.validation.*`).
   final Map<String, String> _serverErrors = {};
@@ -135,6 +144,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       setState(() {
         _rows = rows;
         _serverErrors.clear();
+        _typed.clear();
         for (final c in _scores.values) {
           c.dispose();
         }
@@ -303,13 +313,21 @@ class _GradingPageState extends ConsumerState<GradingPage> {
             dense: true,
             suffixText: '/ ${formatScore(item.points)}',
             error: local != null ? ErrorCodeMapper.field(l10n, local) : (server == null ? null : ErrorCodeMapper.field(l10n, server)),
-            onChanged: (_) => setState(() => _serverErrors.remove(r.responseId)),
+            onChanged: (_) => setState(() {
+              _typed.add(r.responseId);
+              _serverErrors.remove(r.responseId);
+            }),
           ),
         ),
         UIconButton(
           key: ValueKey('grade-full-${r.responseId}'),
           tooltip: l10n.gradingFullMarks,
-          onPressed: _saving || item.points == null ? null : () => setState(() => _scores[r.responseId]!.text = formatScore(item.points)),
+          onPressed: _saving || item.points == null
+              ? null
+              : () => setState(() {
+                  _typed.add(r.responseId);
+                  _scores[r.responseId]!.text = formatScore(item.points);
+                }),
           icon: AppIcons.checkCheck,
         ),
       ],
@@ -353,7 +371,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           ),
           if (!byItem && item != null) ...[
             const SizedBox(height: 4),
-            Text(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+            MathText(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
           ],
           const SizedBox(height: 8),
           _answer(context, r, item),
@@ -439,7 +457,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ),
         if (item != null) ...[
           const SizedBox(height: 8),
-          Text(item.prompt, style: theme.textTheme.titleMedium),
+          MathText(item.prompt, style: theme.textTheme.titleMedium),
           if (item.mediaFileId != null)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -451,9 +469,22 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         Text(l10n.gradingProgress(graded, _rows.length), key: const ValueKey('grading-progress')),
         const SizedBox(height: 4),
         UProgressBar(value: _rows.isEmpty ? 0 : graded / _rows.length, height: 6),
+        if (_canGroup(item) && _rows.length > 1)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: UChip(
+              key: const ValueKey('grading-grouped'),
+              label: l10n.clusterGradeToggle,
+              selected: _grouped,
+              onSelected: _saving ? null : (v) => setState(() => _grouped = v),
+            ),
+          ),
       ],
     );
   }
+
+  /// Only written answers can be grouped by their wording.
+  bool _canGroup(ActivityItem? item) => item != null && item.type == 'text' && !item.requireImage;
 
   Widget _byStudent(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -564,6 +595,18 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                         padding: const EdgeInsets.all(24),
                         child: Center(child: Text(l10n.gradingNoAnswers, key: const ValueKey('grading-no-answers'))),
                       )
+                    else if (byItem && _grouped && _itemId != null && _canGroup(_itemOf(_itemId!)))
+                      ClusterGrading(
+                        key: ValueKey('cluster-grading-$_itemId'),
+                        boardKey: '$_aid/$_itemId/grading',
+                        rows: rows,
+                        points: _itemOf(_itemId!)!.points,
+                        scores: _scores,
+                        typed: _typed,
+                        enabled: !_saving,
+                        row: (r) => _row(context, r, byItem: true),
+                        onDraft: () => setState(_serverErrors.clear),
+                      )
                     else
                       for (final r in rows) _row(context, r, byItem: byItem),
                   ],
@@ -660,6 +703,9 @@ class _TextKeyDialogState extends State<_TextKeyDialog> {
 /// Summary of a choice / text answer for the grading list.
 String answerSummaryOrEmpty(AppLocalizations l10n, Answer a, ActivityItem? item) {
   if (a.text != null) return a.text!;
+  if (a.number case final n?) return numberSummary(n, a.vars);
+  // P1-5: where on the picture.
+  if (a.point case final p?) return '(${(p.x * 100).round()}%, ${(p.y * 100).round()}%)';
   // T-QST-13: "Other" with the student's own words (scores 0).
   if (a.other != null) return l10n.liveOtherWithText(a.other!);
   if (item == null) return a.options.join(', ');

@@ -15,6 +15,11 @@ class Member {
     this.studentNo,
     this.seatNo,
     this.activated = true,
+    this.joinedVia,
+    this.inviteExpiresAt,
+    this.duplicates = const [],
+    this.mergeRefused,
+    this.auditing = false,
   });
 
   factory Member.fromJson(Map<String, dynamic> j) => Member(
@@ -25,6 +30,13 @@ class Member {
     seatNo: (j['seat_no'] as num?)?.toInt(),
     courseRole: j['course_role'] as String? ?? 'student',
     activated: j['activated'] as bool? ?? true,
+    joinedVia: j['joined_via'] as String?,
+    inviteExpiresAt: (j['invite_expires_at'] as num?)?.toInt(),
+    duplicates: [
+      for (final d in j['duplicates'] as List<dynamic>? ?? const []) DuplicateAccount.fromJson(Map<String, dynamic>.from(d as Map)),
+    ],
+    mergeRefused: j['merge_refused'] is Map ? MergeRefusal.fromJson(Map<String, dynamic>.from(j['merge_refused'] as Map)) : null,
+    auditing: j['auditing'] as bool? ?? false,
   );
 
   final String userId;
@@ -37,6 +49,21 @@ class Member {
   /// False while the account is a pending invitation: not yet claimed by a Google / Apple sign-in with this e-mail.
   final bool activated;
 
+  /// `join_code`, `import`, … : how the member got into the course.
+  final String? joinedVia;
+
+  /// When the pending invitation lapses (server ms); null once claimed.
+  final int? inviteExpiresAt;
+
+  /// Other members who may be the same person (students only, SDD §22.37). A guess; nothing acts on it.
+  final List<DuplicateAccount> duplicates;
+
+  /// The latest account merge of this member that was refused.
+  final MergeRefusal? mergeRefused;
+
+  /// 試聽生 (SDD §22.43): takes part, counts in no statistic or grade.
+  final bool auditing;
+
   Member withSeat(int? seat) => Member(
     userId: userId,
     displayName: displayName,
@@ -45,6 +72,11 @@ class Member {
     studentNo: studentNo,
     seatNo: seat,
     activated: activated,
+    joinedVia: joinedVia,
+    inviteExpiresAt: inviteExpiresAt,
+    duplicates: duplicates,
+    mergeRefused: mergeRefused,
+    auditing: auditing,
   );
 
   bool matches(String q) {
@@ -56,6 +88,82 @@ class Member {
   }
 }
 
+class DuplicateAccount {
+  const DuplicateAccount({
+    required this.userId,
+    required this.displayName,
+    required this.email,
+    required this.activated,
+    required this.reason,
+  });
+
+  factory DuplicateAccount.fromJson(Map<String, dynamic> j) => DuplicateAccount(
+    userId: j['user_id'] as String,
+    displayName: j['display_name'] as String? ?? '',
+    email: j['email'] as String? ?? '',
+    activated: j['activated'] as bool? ?? true,
+    reason: j['reason'] as String? ?? 'name',
+  );
+
+  final String userId;
+  final String displayName;
+  final String email;
+  final bool activated;
+
+  /// `student_no` or `name`.
+  final String reason;
+}
+
+class MergeRefusal {
+  const MergeRefusal({required this.reason, required this.at});
+
+  factory MergeRefusal.fromJson(Map<String, dynamic> j) =>
+      MergeRefusal(reason: j['reason'] as String? ?? '', at: (j['at'] as num?)?.toInt() ?? 0);
+
+  /// Backend code such as `auth.errMergeSharedCourse`.
+  final String reason;
+  final int at;
+}
+
+/// The course's unclaimed invitations (`invites` beside the member page; the whole course, pending TAs included).
+class InviteSummary {
+  const InviteSummary({this.pending = 0, this.expiringSoon = 0, this.warningDays = 14});
+
+  factory InviteSummary.fromJson(Object? j) {
+    if (j is! Map) return const InviteSummary();
+    return InviteSummary(
+      pending: (j['pending'] as num?)?.toInt() ?? 0,
+      expiringSoon: (j['expiring_soon'] as num?)?.toInt() ?? 0,
+      warningDays: (j['warning_days'] as num?)?.toInt() ?? 14,
+    );
+  }
+
+  final int pending;
+  final int expiringSoon;
+  final int warningDays;
+}
+
+class MemberPage extends Page<Member> {
+  const MemberPage(super.items, super.nextCursor, this.invites);
+  final InviteSummary invites;
+}
+
+class InviteRenewal {
+  const InviteRenewal({this.renewed = 0, this.activated = 0, this.notRenewed = 0, this.expiresAt});
+
+  factory InviteRenewal.fromJson(Map<String, dynamic> j) => InviteRenewal(
+    renewed: (j['renewed'] as num?)?.toInt() ?? 0,
+    activated: (j['activated'] as num?)?.toInt() ?? 0,
+    notRenewed: (j['not_renewed'] as num?)?.toInt() ?? 0,
+    expiresAt: (j['invite_expires_at'] as num?)?.toInt(),
+  );
+
+  final int renewed;
+  final int activated;
+  final int notRenewed;
+  final int? expiresAt;
+}
+
 class AddMemberResult {
   const AddMemberResult({required this.createdAccount, required this.alreadyMember});
   final bool createdAccount;
@@ -64,7 +172,16 @@ class AddMemberResult {
 
 /// One previewed CSV row (T-ROS-02). `status`: new_account / existing_account / already_member / error.
 class ImportRow {
-  const ImportRow({required this.line, required this.email, required this.status, this.name, this.studentNo, this.group, this.error});
+  const ImportRow({
+    required this.line,
+    required this.email,
+    required this.status,
+    this.name,
+    this.studentNo,
+    this.group,
+    this.error,
+    this.auditing = false,
+  });
 
   factory ImportRow.fromJson(Map<String, dynamic> j) => ImportRow(
     line: (j['line'] as num).toInt(),
@@ -74,6 +191,7 @@ class ImportRow {
     group: j['group'] as String?,
     status: j['status'] as String,
     error: j['error'] as String?,
+    auditing: j['auditing'] as bool? ?? false,
   );
 
   final int line;
@@ -88,17 +206,29 @@ class ImportRow {
   /// Validation i18n key when [status] is `error`.
   final String? error;
 
+  /// An existing member who is a 試聽生 now: importing makes them a counted student.
+  final bool auditing;
+
   bool get isError => status == 'error';
 }
 
 class ImportPreview {
-  const ImportPreview({required this.importId, required this.rows, required this.summary, this.groups = const []});
+  const ImportPreview({
+    required this.importId,
+    required this.rows,
+    required this.summary,
+    this.groups = const [],
+    this.missing = const [],
+    this.frozen = false,
+  });
 
   factory ImportPreview.fromJson(Map<String, dynamic> j) => ImportPreview(
     importId: j['import_id'] as String,
     rows: [for (final r in j['rows'] as List<dynamic>) ImportRow.fromJson(Map<String, dynamic>.from(r as Map))],
     summary: Map<String, int>.from((j['summary'] as Map).map((k, v) => MapEntry('$k', (v as num).toInt()))),
     groups: [for (final g in j['groups'] as List<dynamic>? ?? const []) ImportGroup.fromJson(Map<String, dynamic>.from(g as Map))],
+    missing: [for (final m in j['missing'] as List<dynamic>? ?? const []) RosterPerson.fromJson(Map<String, dynamic>.from(m as Map))],
+    frozen: j['frozen'] as bool? ?? false,
   );
 
   final String importId;
@@ -110,7 +240,111 @@ class ImportPreview {
   /// Groups named in the file (T-ROS-10), created on commit when they do not exist yet.
   final List<ImportGroup> groups;
 
-  int get importable => (summary['new_accounts'] ?? 0) + (summary['existing_accounts'] ?? 0);
+  /// Counted students of the course who are not in the file (importing removes nobody).
+  final List<RosterPerson> missing;
+
+  /// The roster is frozen: nothing can be added.
+  final bool frozen;
+
+  /// Rows the commit adds, or turns from 試聽生 into counted students.
+  int get importable => (summary['new_accounts'] ?? 0) + (summary['existing_accounts'] ?? 0) + rows.where((r) => r.auditing).length;
+}
+
+/// A student named in a difference report (SDD §22.43).
+class RosterPerson {
+  const RosterPerson({this.userId, this.displayName, this.email, this.studentNo, this.active = true});
+
+  factory RosterPerson.fromJson(Map<String, dynamic> j) => RosterPerson(
+    userId: j['user_id'] as String?,
+    displayName: j['display_name'] as String?,
+    email: j['email'] as String?,
+    studentNo: j['student_no'] as String?,
+    active: j['active'] as bool? ?? true,
+  );
+
+  /// Null for a student a frozen roster did not take in.
+  final String? userId;
+  final String? displayName;
+  final String? email;
+  final String? studentNo;
+
+  /// Still in the course now.
+  final bool active;
+
+  String get label => [?studentNo, ?displayName, ?email].join(' · ');
+}
+
+class RosterDiff {
+  const RosterDiff({
+    required this.id,
+    required this.source,
+    required this.applied,
+    required this.createdAt,
+    this.createdBy,
+    this.added = const [],
+    this.removed = const [],
+    this.missing = const [],
+  });
+
+  factory RosterDiff.fromJson(Map<String, dynamic> j) {
+    List<RosterPerson> people(String key) => [
+      for (final p in j[key] as List<dynamic>? ?? const []) RosterPerson.fromJson(Map<String, dynamic>.from(p as Map)),
+    ];
+    return RosterDiff(
+      id: j['id'] as String,
+      source: j['source'] as String? ?? 'import',
+      applied: j['applied'] as bool? ?? true,
+      createdAt: (j['created_at'] as num?)?.toInt() ?? 0,
+      createdBy: j['created_by_name'] as String?,
+      added: people('added'),
+      removed: people('removed'),
+      missing: people('missing'),
+    );
+  }
+
+  final String id;
+
+  /// `import` or `sync`.
+  final String source;
+
+  /// False: the roster was frozen, so nothing was changed.
+  final bool applied;
+  final int createdAt;
+  final String? createdBy;
+  final List<RosterPerson> added;
+  final List<RosterPerson> removed;
+  final List<RosterPerson> missing;
+}
+
+/// One freezing of the official roster, and its lifting if it was.
+class RosterFreeze {
+  const RosterFreeze({required this.frozenAt, required this.studentCount, this.frozenBy, this.unfrozenAt, this.unfrozenBy});
+
+  factory RosterFreeze.fromJson(Map<String, dynamic> j) => RosterFreeze(
+    frozenAt: (j['frozen_at'] as num?)?.toInt() ?? 0,
+    studentCount: (j['student_count'] as num?)?.toInt() ?? 0,
+    frozenBy: j['frozen_by_name'] as String?,
+    unfrozenAt: (j['unfrozen_at'] as num?)?.toInt(),
+    unfrozenBy: j['unfrozen_by_name'] as String?,
+  );
+
+  final int frozenAt;
+  final int studentCount;
+  final String? frozenBy;
+  final int? unfrozenAt;
+  final String? unfrozenBy;
+}
+
+class FreezeState {
+  const FreezeState({this.frozen, this.history = const []});
+
+  factory FreezeState.fromJson(Map<String, dynamic> j) => FreezeState(
+    frozen: j['frozen'] is Map ? RosterFreeze.fromJson(Map<String, dynamic>.from(j['frozen'] as Map)) : null,
+    history: [for (final f in j['history'] as List<dynamic>? ?? const []) RosterFreeze.fromJson(Map<String, dynamic>.from(f as Map))],
+  );
+
+  final RosterFreeze? frozen;
+  final List<RosterFreeze> history;
 }
 
 class ImportGroup {
@@ -125,7 +359,13 @@ class ImportGroup {
 }
 
 class ImportResult {
-  const ImportResult({required this.createdAccounts, required this.added, required this.pendingInvitations, this.grouped = 0});
+  const ImportResult({
+    required this.createdAccounts,
+    required this.added,
+    required this.pendingInvitations,
+    this.grouped = 0,
+    this.promoted = 0,
+  });
   final int createdAccounts;
   final int added;
 
@@ -134,6 +374,9 @@ class ImportResult {
 
   /// Students placed in a group from the file (T-ROS-10).
   final int grouped;
+
+  /// 試聽生 who became counted students because the file lists them.
+  final int promoted;
 }
 
 class RosterRepository {
@@ -141,25 +384,36 @@ class RosterRepository {
   final ApiClient _api;
 
   /// `role`: `student` (by seat number) or `staff`.
-  Future<Page<Member>> members(String cid, {String role = 'student', String? cursor, int limit = 50}) => apiCall(() async {
+  Future<MemberPage> members(String cid, {String role = 'student', String? cursor, int limit = 50}) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>(
       '/courses/$cid/members',
       queryParameters: {'role': role, 'limit': limit, 'cursor': ?cursor},
     );
-    return Page.fromJson(res.data!, Member.fromJson);
+    final page = Page.fromJson(res.data!, Member.fromJson);
+    return MemberPage(page.items, page.nextCursor, InviteSummary.fromJson(res.data!['invites']));
   });
 
-  Future<AddMemberResult> add(String cid, {required String email, String? displayName, String? studentNo}) => apiCall(() async {
+  /// Renews the invitation of [userId], or every unclaimed one of the course.
+  Future<InviteRenewal> renewInvites(String cid, {String? userId}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses/$cid/members',
-      data: {
-        'email': email,
-        if (displayName != null && displayName.isNotEmpty) 'display_name': displayName,
-        if (studentNo != null && studentNo.isNotEmpty) 'student_no': studentNo,
-      },
+      userId == null ? '/courses/$cid/invites/renew' : '/courses/$cid/members/$userId/invite/renew',
     );
-    return AddMemberResult(createdAccount: res.data!['created_account'] == true, alreadyMember: res.data!['already_member'] == true);
+    return InviteRenewal.fromJson(res.data!);
   });
+
+  Future<AddMemberResult> add(String cid, {required String email, String? displayName, String? studentNo, bool auditing = false}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses/$cid/members',
+          data: {
+            'email': email,
+            if (displayName != null && displayName.isNotEmpty) 'display_name': displayName,
+            if (studentNo != null && studentNo.isNotEmpty) 'student_no': studentNo,
+            if (auditing) 'auditing': true,
+          },
+        );
+        return AddMemberResult(createdAccount: res.data!['created_account'] == true, alreadyMember: res.data!['already_member'] == true);
+      });
 
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/members/$uid'));
 
@@ -203,7 +457,30 @@ class RosterRepository {
       added: (d['added'] as num?)?.toInt() ?? 0,
       pendingInvitations: (d['pending_invitations'] as num?)?.toInt() ?? 0,
       grouped: (d['grouped'] as num?)?.toInt() ?? 0,
+      promoted: (d['promoted'] as num?)?.toInt() ?? 0,
     );
+  });
+
+  /// 加退選 (SDD §22.43).
+  Future<void> setAuditing(String cid, String uid, bool auditing) =>
+      apiCall(() => _api.dio.patch<void>('/courses/$cid/members/$uid', data: {'auditing': auditing}));
+
+  Future<List<RosterDiff>> diffs(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/roster-diffs');
+    return [for (final d in res.data!['results'] as List<dynamic>) RosterDiff.fromJson(Map<String, dynamic>.from(d as Map))];
+  });
+
+  Future<FreezeState> freezeState(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/roster-freeze');
+    return FreezeState.fromJson(res.data!);
+  });
+
+  /// Course teachers only.
+  Future<FreezeState> setFrozen(String cid, bool frozen) => apiCall(() async {
+    final res = frozen
+        ? await _api.dio.post<Map<String, dynamic>>('/courses/$cid/roster-freeze')
+        : await _api.dio.delete<Map<String, dynamic>>('/courses/$cid/roster-freeze');
+    return FreezeState.fromJson(res.data!);
   });
 }
 

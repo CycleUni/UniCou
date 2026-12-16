@@ -91,12 +91,15 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
   }
 
   Future<void> _markRead() async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final courseId = widget.courseId;
+    final onRead = widget.onRead;
     final a = widget.announcement;
     if (a.isRead || !_marked.add(a.id)) return;
     try {
       await ref.read(announcementsRepositoryProvider).markRead(a.id);
-      ref.read(announcementUnreadProvider(widget.courseId).notifier).decrement();
-      widget.onRead?.call();
+      container.read(announcementUnreadProvider(courseId).notifier).decrement();
+      onRead?.call();
     } on Object {
       // Stays unread; the next visit tries again.
       _marked.remove(a.id);

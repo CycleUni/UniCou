@@ -12,7 +12,7 @@ import { and, eq, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import { createDb, schoolRosterSources, schoolRosterSyncs } from '../../db';
 import type { Env } from '../../env';
 import { readCappedText } from '../../lib/body';
-import { openSecret, requireSecret, sealSecret } from '../../lib/crypto';
+import { openSealed, requireSecret, sealSecret } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { fetchWithTimeout } from '../../lib/http';
 import { uuidv7 } from '../../lib/ids';
@@ -21,7 +21,7 @@ import { rosterSourcePage } from '../../schemas/schools';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { chunkByCourse, syncRoster } from './rosterSync';
 
-const TOKEN_INFO = 'unicou/v1/roster-source-token';
+export const ROSTER_TOKEN_INFO = 'unicou/v1/roster-source-token';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RUN_BUDGET_MS = 20_000;
 const FETCH_TIMEOUT_MS = 15_000;
@@ -57,7 +57,7 @@ export async function putRosterSource(
   const existing = await getRosterSource(env, schoolId);
   let sealed = existing?.tokenSealed ?? null;
   if (input.token === null) sealed = null;
-  else if (input.token !== undefined) sealed = await sealSecret(requireSecret(env.SECRET_KEY), TOKEN_INFO, input.token);
+  else if (input.token !== undefined) sealed = await sealSecret(requireSecret(env.SECRET_KEY), ROSTER_TOKEN_INFO, input.token);
   const t = now();
   // A new term (or URL) starts over: the old cursor belongs to the old listing.
   const restart = existing === null || existing.term !== input.term || existing.url !== input.url;
@@ -96,8 +96,8 @@ async function fetchPage(env: Env, source: Row): Promise<{ rows: Parameters<type
   if (source.cursor !== null) url.searchParams.set('cursor', source.cursor);
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (source.tokenSealed !== null) {
-    const token = await openSecret(requireSecret(env.SECRET_KEY), TOKEN_INFO, source.tokenSealed);
-    if (token === null) throw new AppError('admin.errRosterSourceFailed');
+    const token = (await openSealed(env, ROSTER_TOKEN_INFO, source.tokenSealed))?.plaintext;
+    if (token === undefined) throw new AppError('admin.errRosterSourceFailed');
     headers.Authorization = `Bearer ${token}`;
   }
   let body: unknown;

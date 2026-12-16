@@ -62,24 +62,37 @@ describe('admin routes', () => {
     expect((await call('POST', '/courses', { body: { title: 'x' }, headers: await bearer(u) })).status).toBe(201);
   });
 
-  it('a ban takes effect immediately for access and refresh tokens', async () => {
+  it('a ban takes effect immediately for access and refresh tokens, and the account gets no more pushes', async () => {
     const { h } = await adminHeaders();
     const u = await createUser();
     const s = await issueSession(env, u.id, 0, 'native');
+    await env.UNICOU_DB.prepare(
+      `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES ('banned-device-token-0001', ?, 'ios', 1, 1)`,
+    )
+      .bind(u.id)
+      .run();
     expect(
       (await call('PATCH', `/admin/users/${u.id}`, { body: { expected_updated_at: await current(u.id), is_banned: true }, headers: h }))
         .status,
     ).toBe(200);
     expect((await call('GET', '/me', { headers: { Authorization: `Bearer ${s.accessToken}` }, browser: false })).status).toBe(401);
     expect((await call('POST', '/auth/refresh', { body: { refresh_token: s.refreshToken }, browser: false })).status).toBe(401);
+    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(u.id).first()).toBeNull();
   });
 
   it('stale expected_updated_at is 409; self-modification and stale sign-in are refused', async () => {
     const { a, h } = await adminHeaders();
     const u = await createUser();
+    await env.UNICOU_DB.prepare(
+      `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES ('kept-device-token-00001', ?, 'ios', 1, 1)`,
+    )
+      .bind(u.id)
+      .run();
     expect(
       await errCode(await call('PATCH', `/admin/users/${u.id}`, { body: { expected_updated_at: 1, is_banned: true }, headers: h })),
     ).toBe('common.errConflict');
+    // a refused ban changes nothing, devices included
+    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(u.id).first()).not.toBeNull();
     expect(
       await errCode(
         await call('PATCH', `/admin/users/${a.id}`, { body: { expected_updated_at: await current(a.id), role: 'student' }, headers: h }),

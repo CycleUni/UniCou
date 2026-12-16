@@ -23,6 +23,7 @@ import { parseNotifyPrefs } from '../accounts/users';
 import { activeStudentCount } from '../roster/members';
 import { getActivityRow, isLive, loadActivity, type ActivityRow } from '../activities/activities';
 import { configOf } from '../activities/live';
+import { withStudentTitles } from '../activities/titles';
 
 export interface WindowRecord {
   id: string;
@@ -622,6 +623,7 @@ async function notifyMakeup(env: Env, r: ActivityRow, due: readonly WindowRecord
         ),
       );
     const starts = new Map(due.map((x) => [x.user_id, x.makeup_starts_at ?? 0]));
+    const title = (await withStudentTitles(db, [r]))[0]?.title ?? r.title;
     await enqueueDeliveries(
       env,
       people
@@ -634,7 +636,7 @@ async function notifyMakeup(env: Env, r: ActivityRow, due: readonly WindowRecord
           ref_id: r.id,
           locale: p.locale === 'en' ? ('en' as const) : ('zh-TW' as const),
           course_title: course?.title ?? '',
-          ref_title: r.title,
+          ref_title: title,
         })),
     );
   } catch (e) {

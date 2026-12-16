@@ -30,6 +30,78 @@ describe('DELETE /me', () => {
     expect(seat?.status).toBe('removed');
   });
 
+  it('removes passkeys and the other sign-in rows, and only their own export layouts', async () => {
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher);
+    const s = await createUser();
+    const t = Date.now();
+    await env.UNICOU_DB.batch([
+      env.UNICOU_DB.prepare(
+        `INSERT INTO user_passkeys (id, user_id, public_key, counter, name, created_at) VALUES (?, ?, 'k', 0, 'Phone', ?)`,
+      ).bind(crypto.randomUUID(), s.id, t),
+      env.UNICOU_DB.prepare(
+        `INSERT INTO webauthn_challenges (id, user_id, kind, challenge, expires_at) VALUES (?, ?, 'register', 'c', ?)`,
+      ).bind(crypto.randomUUID(), s.id, t + 60_000),
+      env.UNICOU_DB.prepare(`INSERT INTO session_second_factors (family_id, user_id, verified_at) VALUES (?, ?, ?)`).bind(
+        crypto.randomUUID(),
+        s.id,
+        t,
+      ),
+      ...[s.id, ''].map((owner) =>
+        env.UNICOU_DB.prepare(
+          `INSERT INTO export_layouts (course_id, kind, user_id, config_json, updated_by, updated_at) VALUES (?, 'grade_summary', ?, '{}', ?, ?)`,
+        ).bind(cid, owner, s.id, t),
+      ),
+    ]);
+    expect((await call('DELETE', '/me', { headers: await bearer(s) })).status).toBe(204);
+    for (const table of ['user_passkeys', 'webauthn_challenges', 'session_second_factors', 'export_layouts']) {
+      const row = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).bind(s.id).first<{ n: number }>();
+      expect(row?.n, table).toBe(0);
+    }
+    const shared = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM export_layouts WHERE course_id = ?`).bind(cid).first();
+    expect(shared).toEqual({ n: 1 });
+  });
+
+  it('removes study data, and its e-mail from roster difference reports', async () => {
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher);
+    const s = await createUser();
+    const t = Date.now();
+    const diff = crypto.randomUUID();
+    const someoneElse = { email: 'else@example.edu', student_no: 'B2' };
+    await env.UNICOU_DB.batch([
+      env.UNICOU_DB.prepare(`INSERT INTO study_exams (id, user_id, title, exam_at, created_at) VALUES (?, ?, 'x', ?, ?)`).bind(
+        crypto.randomUUID(),
+        s.id,
+        t,
+        t,
+      ),
+      env.UNICOU_DB.prepare(`INSERT INTO study_reminders (user_id, hour, updated_at) VALUES (?, 8, ?)`).bind(s.id, t),
+      env.UNICOU_DB.prepare(
+        `INSERT INTO roster_diffs (id, course_id, source, applied, added_json, missing_json, created_by, created_at)
+         VALUES (?, ?, 'import', 0, ?, ?, ?, ?)`,
+      ).bind(
+        diff,
+        cid,
+        JSON.stringify([{ email: s.email.toUpperCase(), student_no: 'B1' }, someoneElse]),
+        JSON.stringify([{ user_id: teacher.id }]),
+        teacher.id,
+        t,
+      ),
+    ]);
+    expect((await call('DELETE', '/me', { headers: await bearer(s) })).status).toBe(204);
+    for (const table of ['study_exams', 'study_reminders']) {
+      const row = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).bind(s.id).first<{ n: number }>();
+      expect(row?.n, table).toBe(0);
+    }
+    const row = await env.UNICOU_DB.prepare(`SELECT added_json, removed_json, missing_json FROM roster_diffs WHERE id = ?`)
+      .bind(diff)
+      .first<{ added_json: string; removed_json: string; missing_json: string }>();
+    expect(JSON.parse(row?.added_json ?? '')).toEqual([{ user_id: s.id }, someoneElse]);
+    expect(JSON.parse(row?.removed_json ?? '')).toEqual([]);
+    expect(JSON.parse(row?.missing_json ?? '')).toEqual([{ user_id: teacher.id }]);
+  });
+
   it('a primary teacher must hand over or delete their courses first', async () => {
     const teacher = await createUser({ role: 'teacher' });
     await createCourse(teacher);

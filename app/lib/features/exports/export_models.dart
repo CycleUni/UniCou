@@ -11,6 +11,7 @@ class ExportJob {
     this.errorCode,
     this.finishedAt,
     this.expiresAt,
+    this.unencodable = const [],
   });
 
   factory ExportJob.fromJson(Map<String, dynamic> j) => ExportJob(
@@ -24,7 +25,11 @@ class ExportJob {
     errorCode: j['error_code'] as String?,
     finishedAt: (j['finished_at'] as num?)?.toInt(),
     expiresAt: (j['expires_at'] as num?)?.toInt(),
+    unencodable: [for (final c in (j['params'] as Map?)?['unencodable'] as List<dynamic>? ?? const []) c as String],
   );
+
+  /// Characters a Big5 file could not hold (they are `?` in it).
+  final List<String> unencodable;
 
   final String id;
 
@@ -64,9 +69,69 @@ class ExportJob {
     errorCode: errorCode,
     finishedAt: finishedAt,
     expiresAt: expiresAt,
+    unencodable: unencodable,
   );
 }
 
 /// Kinds a course-level export can request here (activity_result is started from the activity, T-LIVE-12).
 const exportKinds = ['grade_summary', 'weighted_grades', 'attendance'];
 const exportFormats = ['csv', 'xlsx'];
+
+/// Exports a school format can be applied to (SDD §22.43).
+const layoutKinds = ['grade_summary', 'weighted_grades'];
+
+class LayoutColumn {
+  const LayoutColumn(this.key, {this.title, this.value});
+
+  factory LayoutColumn.fromJson(Map<String, dynamic> j) =>
+      LayoutColumn(j['key'] as String, title: j['title'] as String?, value: j['value'] as String?);
+
+  /// A column of the export, or `text` (the same [value] on every row).
+  final String key;
+
+  /// The heading the school expects; null = the export's own.
+  final String? title;
+  final String? value;
+
+  Map<String, Object> toJson() => {'key': key, 'title': ?title, 'value': ?value};
+}
+
+class ExportLayout {
+  const ExportLayout({required this.columns, this.encoding = 'utf-8-bom', this.header = true});
+
+  factory ExportLayout.fromJson(Map<String, dynamic> j) => ExportLayout(
+    columns: [for (final c in j['columns'] as List<dynamic>) LayoutColumn.fromJson(Map<String, dynamic>.from(c as Map))],
+    encoding: j['encoding'] as String? ?? 'utf-8-bom',
+    header: j['header'] as bool? ?? true,
+  );
+
+  final List<LayoutColumn> columns;
+
+  /// `utf-8-bom` | `utf-8` | `big5` (CSV only).
+  final String encoding;
+  final bool header;
+
+  Map<String, Object> toJson() => {
+    'columns': [for (final c in columns) c.toJson()],
+    'encoding': encoding,
+    'header': header,
+  };
+}
+
+/// `GET /courses/{cid}/export-layouts/{kind}`.
+class ExportLayoutOptions {
+  const ExportLayoutOptions({required this.available, this.mine, this.course});
+
+  factory ExportLayoutOptions.fromJson(Map<String, dynamic> j) {
+    ExportLayout? layout(Object? l) => l is Map ? ExportLayout.fromJson(Map<String, dynamic>.from(l)) : null;
+    return ExportLayoutOptions(
+      available: [for (final c in j['available'] as List<dynamic>) (key: (c as Map)['key'] as String, title: c['title'] as String)],
+      mine: layout(j['mine']),
+      course: layout(j['course']),
+    );
+  }
+
+  final List<({String key, String title})> available;
+  final ExportLayout? mine;
+  final ExportLayout? course;
+}

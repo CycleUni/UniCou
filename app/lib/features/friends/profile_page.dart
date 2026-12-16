@@ -15,10 +15,14 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../safety/safety_repository.dart';
+import '../safety/safety_widgets.dart';
 import '../timetable/friends.dart' show PersonAvatar;
 import '../timetable/timetable_page.dart' show ReadOnlyWeek;
 import 'friend_actions.dart';
 import 'friends_repository.dart';
+
+enum _ProfileAction { report, block }
 
 /// `/@:username` (SDD §22.13): the page behind a share link, signed in or out. Name and `@username`, the action
 /// that fits how the viewer stands with this person, and their week when it is visible to the viewer.
@@ -39,16 +43,25 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   String get _name => normaliseUsername(widget.username);
 
   Future<void> _act(Future<void> Function() action) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _busy = true);
     try {
       await action();
     } on Object catch (e) {
       if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));
     } finally {
-      ref.invalidate(publicProfileProvider(_name));
-      ref.invalidate(friendsProvider);
+      container.invalidate(publicProfileProvider(_name));
+      container.invalidate(friendsProvider);
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _block(PublicProfile p) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    if (!await blockWithConfirm(context, ref, userId: p.userId, name: p.displayName)) return;
+    container.invalidate(publicProfileProvider(_name));
+    container.invalidate(friendsProvider);
+    container.invalidate(friendTimetableProvider(p.userId));
   }
 
   Future<void> _add(PublicProfile p) => _act(() async {
@@ -62,8 +75,36 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final profile = ref.watch(publicProfileProvider(_name));
     final signedIn = ref.watch(authStateProvider) is SignedIn;
     final canPop = GoRouter.of(context).canPop();
+    final other = profile.value;
     return UPage(
       title: Text('@$_name'),
+      actions: [
+        // Report and block (SDD §22.63; App Store Guideline 1.2): anyone signed in, on someone else's page.
+        if (other != null && other.relationship != null && other.relationship != Relationship.self)
+          UMenuButton<_ProfileAction>(
+            key: const ValueKey('profile-menu'),
+            items: [
+              UMenuItem(
+                value: _ProfileAction.report,
+                label: l10n.safetyReportUser,
+                icon: AppIcons.flag,
+                key: const ValueKey('profile-report'),
+              ),
+              if (!other.blocked)
+                UMenuItem(
+                  value: _ProfileAction.block,
+                  label: l10n.safetyBlock,
+                  icon: AppIcons.ban,
+                  destructive: true,
+                  key: const ValueKey('profile-block'),
+                ),
+            ],
+            onSelected: (a) => switch (a) {
+              _ProfileAction.report => showReportDialog(context, kind: ReportKind.user, targetId: other.userId),
+              _ProfileAction.block => _block(other),
+            },
+          ),
+      ],
       // Opened from a link: no page underneath, so offer the way into the app.
       leading: canPop
           ? null
@@ -131,6 +172,20 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   Widget _actions(BuildContext context, PublicProfile p) {
     final l10n = AppLocalizations.of(context);
     final repo = ref.read(friendsRepositoryProvider);
+    if (p.blocked) {
+      return Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          PaperTag(l10n.safetyYouBlocked, icon: AppIcons.ban),
+          UButton.quiet(
+            key: const ValueKey('profile-unblock'),
+            onPressed: _busy ? null : () => _act(() => ref.read(safetyRepositoryProvider).unblock(p.userId)),
+            label: Text(l10n.safetyUnblock),
+          ),
+        ],
+      );
+    }
     switch (p.relationship) {
       case null:
         return UButton(
@@ -209,9 +264,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               onPressed: _busy
                   ? null
                   : () async {
+                      final container = ProviderScope.containerOf(context, listen: false);
                       if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(p.displayName))) return;
                       await _act(() => repo.remove(p.userId));
-                      ref.invalidate(friendTimetableProvider(p.userId));
+                      container.invalidate(friendTimetableProvider(p.userId));
                     },
               label: Text(l10n.friendsRemove),
             ),

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/math/math_text.dart';
+
 /// Text that shrinks (in [step] points, down to [minFontSize]) until it fits [maxHeight]. Only when it still does
 /// not fit at the floor does it scroll, so the teacher is not asked to scroll for an ordinary long question.
 /// [textKey] goes on the [Text] itself.
@@ -25,6 +27,22 @@ class AutoFitText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Formulas cannot be measured as text: typeset at full size, then shrink the whole block to fit.
+    if (mayHaveMath(data)) {
+      return LayoutBuilder(
+        builder: (context, box) => ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: SizedBox(
+              width: box.maxWidth,
+              child: MathText(data, textKey: textKey, style: style),
+            ),
+          ),
+        ),
+      );
+    }
     final scaler = MediaQuery.textScalerOf(context);
     final dir = Directionality.of(context);
     return LayoutBuilder(

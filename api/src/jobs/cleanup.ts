@@ -9,12 +9,16 @@ import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'd
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
   auditEvents,
+  courseCopies,
   courseMessages,
   createDb,
+  deviceTokens,
   examMonitorEvents,
   exportJobs,
   guests,
   learningAlerts,
+  mergeRefusals,
+  contentReports,
   oneTimeTokens,
   queueDedupe,
   questionImportKeys,
@@ -30,16 +34,20 @@ import {
   webauthnChallenges,
   type Database,
 } from '../db';
+import { earlyWarningReviews } from '../db/earlyWarning';
 import type { Env } from '../env';
 import { log } from '../lib/log';
 import { POLICY } from '../lib/policy';
 import { captureError } from '../lib/sentry';
 import { inList } from '../lib/sql';
 import { DAY, now } from '../lib/time';
-import { purgeExpiredInvitations } from '../services/accounts/invitations';
+import { PUSH_TOKEN_STALE } from '../services/notify/push';
+import { purgeExpiredInvitations, renewActiveCourseInvitations } from '../services/accounts/invitations';
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
+import { purgeSlides } from '../services/slides/slides';
+import { resealSecrets } from '../services/schools/reseal';
 import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
 
 export interface CleanupReport {
@@ -50,6 +58,8 @@ export interface CleanupReport {
   coordsPurged: number;
   /** Expired refresh tokens (each refresh rotates, so a live session leaves ~one row per access TTL). */
   refreshTokens: number;
+  /** Push device tokens the app has not registered again for PUSH_TOKEN_STALE (docs/runbook-push.md §7). */
+  staleDeviceTokens: number;
   /** Expired one-time tokens (legacy activation / verify-email / reset links; no new ones are issued). */
   oneTimeTokens: number;
   /** Expired school sign-in flows and native hand-off codes (SDD §22.20). */
@@ -60,8 +70,16 @@ export interface CleanupReport {
   auditEvents: number;
   /** Question import Idempotency-Keys past IDEMPOTENCY_TTL (SDD §22.27). */
   questionImportKeys: number;
+  /** Course copy jobs past IDEMPOTENCY_TTL (SDD §22.34). */
+  courseCopies: number;
   /** Closed teacher applications past TEACHER_APPLICATION_RETENTION (SDD §22.33; pending ones are kept). */
   teacherApplications: number;
+  /** Refused account merges past MERGE_REFUSAL_RETENTION. */
+  mergeRefusals: number;
+  /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
+  reports: number;
+  /** Pending invitations extended because their course is being taught. */
+  invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
   invitesExpired: number;
   /** Expired passkey challenges and second-factor marks of sessions older than any refresh token. */
@@ -80,6 +98,8 @@ export interface CleanupReport {
   courseAlertsDeleted: number;
   /** Private messages of deleted courses. */
   courseMessagesDeleted: number;
+  /** Stored secrets re-sealed under the new SECRET_KEY (only while SECRET_KEY_PREVIOUS is set). */
+  secretsResealed: number;
   /** Names of the steps that threw this run (their work is retried next hour). */
   failedSteps: string[];
   /** True when the batch limit was hit and rows remain for the next run. */
@@ -208,17 +228,22 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     0,
   );
   const files = await safe('files', () => cleanupFiles(env), { pending: 0, orphaned: 0 });
+  await safe('slides', () => purgeSlides(env), 0);
   const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, backlog: false });
   if (coords.backlog) backlog = true;
   const t = now();
   // A rotated or revoked row is still needed for replay detection until the token itself expires.
   const refresh = await purge('refreshTokens', refreshTokens, lt(refreshTokens.expiresAt, t));
+  // iOS never expires an unused push token and Android only after 270 days; the app re-registers weekly while used.
+  const staleDevices = await purge('deviceTokens', deviceTokens, lt(deviceTokens.updatedAt, t - PUSH_TOKEN_STALE));
   const ott = await purge('oneTimeTokens', oneTimeTokens, lt(oneTimeTokens.expiresAt, t));
   // School sign-ins in flight live ≤ 10 minutes, used or not (services/accounts/schoolSso.ts).
   const flows = await purge('ssoFlows', ssoFlows, lt(ssoFlows.expiresAt, t));
   const handoffs = await purge('ssoHandoffs', ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
   const imports = await purge('rosterImports', rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
   const importKeys = await purge('questionImportKeys', questionImportKeys, lt(questionImportKeys.createdAt, t - POLICY.IDEMPOTENCY_TTL));
+  // Their uncommitted files are pending uploads, removed by the files step above.
+  const copies = await purge('courseCopies', courseCopies, lt(courseCopies.createdAt, t - POLICY.IDEMPOTENCY_TTL));
   // Closed (anything but pending) for TEACHER_APPLICATION_RETENTION: the row goes, the audit event of the decision stays.
   // `reviewed_at` is the closing time of every closed row; `updated_at` only covers a row that somehow lacks it.
   const teacherApps = await purge(
@@ -229,6 +254,15 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       lt(sql`coalesce(${teacherApplications.reviewedAt}, ${teacherApplications.updatedAt})`, t - POLICY.TEACHER_APPLICATION_RETENTION),
     ),
   );
+  const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
+  const reports = await purge(
+    'reports',
+    contentReports,
+    and(eq(contentReports.status, 'resolved'), lt(contentReports.resolvedAt, t - POLICY.REPORT_RETENTION)),
+  );
+  // Before the purge, so a course that just started teaching again keeps its invitations.
+  const renewals = await safe('inviteRenewal', () => renewActiveCourseInvitations(env), { renewed: 0, backlog: false });
+  if (renewals.backlog) backlog = true;
   const invites = await safe('invitations', () => purgeExpiredInvitations(env), { deleted: 0, kept: 0, backlog: false });
   if (invites.backlog) backlog = true;
   const audit = await purge('auditEvents', auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * DAY));
@@ -253,20 +287,28 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) backlog = true;
-  const courseAlerts = await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)));
+  const courseAlerts =
+    (await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)))) +
+    (await purge('earlyWarningReviews', earlyWarningReviews, inArray(earlyWarningReviews.courseId, deletedCourseIds(db))));
   const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
+  const resealed = await safe('reseal', () => resealSecrets(env), 0);
   return {
     queueDedupe: queueDedupeN,
     exportsExpired,
     filesDeleted: files.pending + files.orphaned,
     coordsPurged: coords.sheets,
     refreshTokens: refresh,
+    staleDeviceTokens: staleDevices,
     oneTimeTokens: ott,
     ssoFlows: flows + handoffs,
     rosterImports: imports,
     auditEvents: audit,
     questionImportKeys: importKeys,
+    courseCopies: copies,
     teacherApplications: teacherApps,
+    mergeRefusals: refusals,
+    reports,
+    invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,
     exportJobsDeleted: exportRows,
@@ -276,6 +318,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,
     courseMessagesDeleted: messages,
+    secretsResealed: resealed,
     failedSteps,
     backlog,
   };

@@ -18,6 +18,8 @@ import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadVisibleCourseAccess, type CourseRole } from '../courses/membership';
 import { fileDrawnFor } from '../exams/exams';
+import { assertSebFileAccess } from '../seb/access';
+import type { SebRequest } from '../seb/gate';
 
 export type Purpose =
   'item_media' | 'option_media' | 'answer_image' | 'announcement' | 'assignment_submission' | 'assignment_brief' | 'explanation';
@@ -235,7 +237,7 @@ interface DownloadExtra {
   fid: string;
 }
 
-export async function createDownloadUrl(env: Env, userId: string, fid: string) {
+export async function createDownloadUrl(env: Env, userId: string, fid: string, req: SebRequest) {
   const file = await getFile(env, fid);
   if (file === null || file.status !== 'committed' || file.course_id === null) throw new AppError('upload.errNotAvailable');
   const access = await loadVisibleCourseAccess(env, file.course_id, userId);
@@ -247,6 +249,9 @@ export async function createDownloadUrl(env: Env, userId: string, fid: string) {
   // T-EXAM-13: pictures and explanations of items drawn for other students only.
   if (!staff && DRAWN_PURPOSES.includes(file.purpose) && !(await fileDrawnFor(env, fid, userId)))
     throw new AppError('upload.errNotAvailable');
+  // SDD §22.45: pictures of a running exam that requires SEB are only handed out inside it. The signed URL that
+  // follows is not checked again (image loaders send no SEB keys).
+  if (!staff && DRAWN_PURPOSES.includes(file.purpose)) await assertSebFileAccess(env, fid, userId, file.course_id, req);
   return downloadUrlFor(env, userId, fid);
 }
 

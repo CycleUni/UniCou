@@ -127,7 +127,7 @@ describe('question picks (T-EXAM-08)', () => {
     // Saved into an exam of the target course: the editor's ordinary create passes the media check.
     const created = await call('POST', `/courses/${dst}/activities`, {
       headers,
-      body: { kind: 'exam', items: body.items.map(({ source: _s, ...i }) => ({ ...i, points: 5 })) },
+      body: { kind: 'exam', title: 'Picked', items: body.items.map(({ source: _s, ...i }) => ({ ...i, points: 5 })) },
     });
     expect(created.status).toBe(201);
     const made = await created.json<{ id: string; items: { media_file_id: string | null; correct_text: string | null }[] }>();

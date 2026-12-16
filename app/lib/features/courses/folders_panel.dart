@@ -28,6 +28,7 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
   CoursesRepository get _repo => ref.read(coursesRepositoryProvider);
 
   Future<void> _run(Future<void> Function() action) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
       _error = null;
@@ -37,7 +38,7 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
-      ref.invalidate(foldersProvider(widget.courseId));
+      container.invalidate(foldersProvider(widget.courseId));
       if (mounted) setState(() => _busy = false);
     }
   }

@@ -3,12 +3,17 @@ import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
 import { displayName, email, studentNo, uuid } from './common';
 
-export const listMembersQuery = pageQuery.extend({ role: z.enum(['student', 'staff']).default('student') });
+export const listMembersQuery = pageQuery.extend({ role: z.enum(['student', 'staff', 'withdrawn']).default('student') });
+
+/** SDD §22.43: the 試聽生 flag. */
+export const updateMemberBody = z.strictObject({ auditing: z.boolean({ error: 'roster.validation.auditing' }) });
 
 export const addMemberBody = z.object({
   email,
   display_name: displayName.optional(),
   student_no: studentNo.optional(),
+  /** Add as a 試聽生 (the only way to add anyone while the roster is frozen). */
+  auditing: z.boolean({ error: 'roster.validation.auditing' }).optional(),
 });
 
 /** T-ROS-06: "school.edu.tw" (a leading "@" is tolerated). */

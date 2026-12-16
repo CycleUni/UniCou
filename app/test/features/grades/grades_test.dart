@@ -152,6 +152,17 @@ void main() {
     expect(find.textContaining('考卷'), findsNothing);
   });
 
+  testWidgets('student who is auditing: told there is no course grade', (tester) async {
+    final api = await studentApi({
+      'GET /courses/c1/me/stats': (o) async => json(myStatsJson()),
+      'GET /courses/c1/me/grade': (o) async =>
+          json({'components': <Object>[], 'scores': <String, Object?>{}, 'total': null, 'auditing': true}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/stats', settle: false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('my-grade-auditing')), findsOneWidget);
+  });
+
   testWidgets('student: hidden grade leaves no trace', (tester) async {
     final api = await studentApi({
       'GET /courses/c1/me/stats': (o) async => json(myStatsJson()),

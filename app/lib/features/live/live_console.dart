@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
@@ -12,6 +13,7 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -26,15 +28,23 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
+import '../clustering/reasons_panel.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
 import '../exam/exam_windows.dart';
+import '../learning/decision_card.dart';
+import '../learning/peer_instruction_panel.dart';
 import '../peer/peer_console.dart';
+import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
+import '../question_types/ordering_results.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
+import 'projector_remote_page.dart' show RemoteEntry;
 import 'qa_wall.dart';
 import 'quick_key_picker.dart';
 import 'vote_bars.dart';
@@ -73,6 +83,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
         AttendanceShortcut(courseId: courseId),
+        RemoteEntry(courseId: courseId),
         FeedbackStrip(courseId: courseId),
         QaStrip(courseId: courseId),
         if (activityId == null && playing.length > 1)
@@ -505,6 +516,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     );
   }
 
+  /// P1-31 同題重排: one press starts a new run of the same question (this one stays in the review).
+  Future<void> _rerun() async {
+    await _act(() async {
+      await _repo.reset(_aid);
+      final r = await _repo.open(_aid);
+      return {...r, 'status': r['phase']};
+    });
+    // Whether or not it opened, show what the server has now.
+    if (mounted) await _refreshAll();
+  }
+
   Future<void> _reset() async {
     final reset = await confirmResetActivity(context, ref, _aid);
     if (reset == null || !mounted) return;
@@ -562,6 +584,13 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   }),
             icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
+          ),
+        if (phase == 'closed' && !a.isExam && ref.watch(appConfigProvider).orderingEnabled && a.items.any((i) => i.isOrdering))
+          UButton.secondary(
+            key: const ValueKey('live-rerun-order'),
+            onPressed: _busy ? null : _rerun,
+            icon: AppIcons.rotateCcw,
+            label: Text(l10n.orderingRerun),
           ),
         if (phase == 'closed') ...[
           UButton.secondary(
@@ -748,6 +777,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           ),
           const SizedBox(height: 12),
         ],
+        // SDD §22.57.2: one suggestion when the teacher stops the question; above everything it is about.
+        if (ref.watch(appConfigProvider).decisionCardEnabled && supportsPeerInstruction(a) && (item?.hasKey ?? false))
+          DecisionCardPanel(
+            key: ValueKey('decision-$_aid-${a.runNo}'),
+            activity: a,
+            phase: phase,
+            held: liveAct?.held ?? false,
+            revealed: a.revealed,
+            discussionEndsAt: liveAct?.discussionEndsAt,
+            offsetMs: liveState.offsetMs,
+          ),
         for (final i in shown)
           Padding(
             padding: EdgeInsets.only(bottom: i == shown.last ? 0 : 32),
@@ -768,8 +808,34 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
                   showCorrect: true,
+                  activityId: a.id,
+                  closed: phase == 'closed',
+                  onCluster: items[i].id == null
+                      ? null
+                      : () => context.push('/courses/${widget.courseId}/activities/${a.id}/clusters?item=${items[i].id}'),
                 ),
               ],
+            ),
+          ),
+        // SDD §22.54.3: ask for one line on why; the reasons are read once the question is closed.
+        if (supportsPeerInstruction(a))
+          ReasonsPanel(key: ValueKey('reasons-$_aid-${a.runNo}-$phase'), courseId: widget.courseId, activityId: _aid),
+        // SDD §22.49: confidence, two votes and the transfer question; below the chart, where it can scroll.
+        if (supportsPeerInstruction(a))
+          PeerInstructionPanel(
+            key: ValueKey('peer-instruction-$_aid-${a.runNo}'),
+            courseId: widget.courseId,
+            activity: a,
+            phase: phase,
+            discussionEndsAt: liveAct?.discussionEndsAt,
+            offsetMs: liveState.offsetMs,
+            revision: (
+              phase,
+              a.revealed,
+              liveAct?.discussionEndsAt,
+              liveAct?.confidence,
+              stats?.answeredCount,
+              identityHashCode(liveAct?.stats),
             ),
           ),
       ],
@@ -944,12 +1010,12 @@ class _QuestionPanel extends StatelessWidget {
           style: theme.textTheme.labelLarge,
         ),
         const SizedBox(height: 4),
-        Text(
-          it.prompt,
-          key: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
+        MathText(
+          it.isNumeric ? templateText(it.prompt) : it.prompt,
+          textKey: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
           style: theme.textTheme.titleMedium,
         ),
-        if (it.mediaFileId != null) ...[
+        if (it.mediaFileId != null && !it.isHotspot) ...[
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -966,10 +1032,10 @@ class _QuestionPanel extends StatelessWidget {
               padding: EdgeInsets.zero,
               leading: SizedBox(width: 28, child: Text(optionLetter(i), style: Theme.of(context).textTheme.titleMedium)),
               title: it.options[i].mediaFileId == null
-                  ? Text(it.options[i].label)
+                  ? MathText(it.options[i].label)
                   : Row(
                       children: [
-                        Flexible(child: Text(it.options[i].label)),
+                        Flexible(child: MathText(it.options[i].label)),
                         const SizedBox(width: 8),
                         MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
                       ],
@@ -982,8 +1048,25 @@ class _QuestionPanel extends StatelessWidget {
 }
 
 class _ChartPanel extends StatelessWidget {
-  const _ChartPanel({super.key, required this.item, required this.stats, required this.showCorrect, this.index, this.texts = const []});
+  const _ChartPanel({
+    super.key,
+    required this.item,
+    required this.stats,
+    required this.showCorrect,
+    required this.activityId,
+    required this.closed,
+    this.index,
+    this.texts = const [],
+    this.onCluster,
+  });
   final ActivityItem? item;
+
+  /// An ordering item's diagnosis is read once answering has stopped (P1-31).
+  final String activityId;
+  final bool closed;
+
+  /// Open the answers grouped by wording (SDD §22.54).
+  final VoidCallback? onCluster;
 
   /// Text answers loaded for this item (open questions: the word cloud, T-LIVE-17).
   final List<String> texts;
@@ -999,6 +1082,41 @@ class _ChartPanel extends StatelessWidget {
     final it = item;
     if (it == null) return const SizedBox.shrink();
     final s = stats;
+    if (it.isOrdering) {
+      return OrderingResults(
+        key: ValueKey('console-order-${it.id}'),
+        activityId: activityId,
+        item: it,
+        stats: s,
+        closed: closed,
+        countKey: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+      );
+    }
+    if (it.isHotspot && it.mediaFileId != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.liveTextAnswers(s?.answeredCount ?? 0),
+            key: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+          ),
+          const SizedBox(height: 8),
+          HotspotImage(
+            key: ValueKey('console-hotspot-${it.id}'),
+            fileId: it.mediaFileId!,
+            points: s?.points ?? const [],
+            regions: showCorrect ? it.hotspot?.regions ?? const [] : const [],
+          ),
+        ],
+      );
+    }
+    if (it.isNumeric) {
+      return NumericResult(
+        countKey: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+        stats: s,
+        showCorrect: showCorrect,
+      );
+    }
     if (!it.isChoice) {
       final count = Text(
         l10n.liveTextAnswers(s?.answeredCount ?? 0),
@@ -1012,6 +1130,15 @@ class _ChartPanel extends StatelessWidget {
           count,
           const SizedBox(height: 12),
           WordCloud(terms: terms, maxSize: 32),
+          if (onCluster != null && texts.length > 1)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton.quiet(
+                key: ValueKey(index == null || index == 0 ? 'open-clusters' : 'open-clusters-$index'),
+                onPressed: onCluster,
+                label: Text(l10n.clusterOpen),
+              ),
+            ),
         ],
       );
     }

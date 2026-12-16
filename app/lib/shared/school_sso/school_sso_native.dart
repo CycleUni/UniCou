@@ -18,6 +18,7 @@ const _callbackScheme = 'com.cycleuni.unicou';
 /// a web view. The API hands back a one-time code bound to this run's PKCE challenge; the verifier redeems it for
 /// the session (`POST /auth/sso/exchange`). Closing the browser is not an error. Throws AppErrors.
 Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}) async {
+  final session = ref.read(sessionProvider);
   final verifier = _verifier();
   final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
   final start = Uri.parse('${apiBaseUrl(Env.apiBase, Uri.base)}/auth/sso/${Uri.encodeComponent(schoolId)}/start')
@@ -34,7 +35,7 @@ Future<void> signInWithSchool(WidgetRef ref, String schoolId, {String? returnTo}
   if (error != null) throw AppError(code: error);
   final code = back['code'];
   if (code == null) throw const AppError(code: 'auth.errSchoolSsoFailed');
-  await ref.read(sessionProvider).schoolSignIn(code: code, verifier: verifier);
+  await session.schoolSignIn(code: code, verifier: verifier);
 }
 
 /// RFC 7636 code verifier: 64 characters from the unreserved set.

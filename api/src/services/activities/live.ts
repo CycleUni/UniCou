@@ -3,6 +3,8 @@
  * reads route by D1 status: live → DO, `closed` → D1, draft/ready → empty. D1 is never consulted to
  * decide whether an answer is accepted.
  */
+import { assertOrderingEnabled } from './ordering';
+import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import {
   activities,
@@ -31,7 +33,10 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
+import { parseAnswer, withoutLearning, type Confidence } from '../../durable-objects/live/units/learning';
 import { ensureClassSession } from '../attendance/attendance';
+import { asksReason } from '../learning/explainSetting';
+import { collectsConfidence } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
 import { liveStub, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
@@ -150,7 +155,9 @@ export function configOf(
       require_image: i.type === 'image' || i.require_image === 1,
       allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
+      ...specFields(i.type, i.spec_json),
       ...(r.kind === 'exam' ? { points: i.points, correct_text: i.correct_text, draw_group: i.draw_group } : {}),
+      ...(r.kind === 'exam' && i.full_credit_run === r.run_no ? { full_credit: true } : {}),
       options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
     })),
   };
@@ -182,8 +189,14 @@ export async function openActivity(
       };
   }
   if (r.status !== 'ready' && r.status !== 'closed' && r.status !== 'open') throw new AppError('live.errNotOpenable');
-  const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
+  const errs = readinessErrors(itemsAsInput(a), {
+    promptOptional: r.kind === 'quick',
+    exam: r.kind === 'exam',
+    anonymous: r.anonymous === 1,
+    stored: true,
+  });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
+  assertOrderingEnabled(env, a.items);
   const groups = r.answer_mode === 'group' || r.kind === 'peer' ? await groupsForPlay(env, a) : [];
   // A group activity without any (non-empty) group could never be answered.
   if (r.answer_mode === 'group' && groups.length === 0)
@@ -202,7 +215,11 @@ export async function openActivity(
       activityId: id,
       runNo: r.run_no,
       reopen: r.status === 'closed',
-      config: configOf(a, input, classSessionId, roster, groups),
+      config: {
+        ...configOf(a, input, classSessionId, roster, groups),
+        ...((await collectsConfidence(createDb(env.UNICOU_DB), id)) ? { confidence: true } : {}),
+        ...((await asksReason(createDb(env.UNICOU_DB), id)) ? { reason: true } : {}),
+      },
       folderId,
     }),
   );
@@ -361,8 +378,9 @@ export async function endCurrentClassSession(env: Env, courseId: string): Promis
     .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
     .limit(1);
   if (cur === undefined) {
-    // No question played this class, but class feedback and the Q&A wall still end with it (SDD §22.18, §22.21).
+    // No question played this class, but class feedback, the pulse and the Q&A wall still end with it (SDD §22.18, §22.57, §22.21).
     unwrap(await liveStub(env, courseId).setFeedback({ courseId, open: false }));
+    await liveStub(env, courseId).resetPulse({ courseId });
     unwrap(await liveStub(env, courseId).clearQaWall({ courseId }));
     return { class_session_id: null, closed: [] }; // already ended → 200
   }
@@ -401,7 +419,7 @@ export async function submitAnswer(
   env: Env,
   id: string,
   actor: Actor,
-  input: { item_id: string; answer: Answer },
+  input: { item_id: string; answer: Answer; confidence?: Confidence | undefined; reason?: string | undefined },
   idemKey: string,
 ): Promise<SubmitResult> {
   const courseId = (
@@ -412,7 +430,10 @@ export async function submitAnswer(
       .limit(1)
   )[0]?.course_id;
   if (courseId === undefined) throw new AppError('common.errNotFound');
-  const bodyHash = await sha256Hex(JSON.stringify({ item_id: input.item_id, answer: input.answer }));
+  // `confidence` and `reason` are left out of the JSON when absent, so hashes of requests without them are unchanged.
+  const bodyHash = await sha256Hex(
+    JSON.stringify({ item_id: input.item_id, answer: input.answer, confidence: input.confidence, reason: input.reason }),
+  );
   return unwrap(
     await liveStub(env, courseId).submitAnswer({
       courseId,
@@ -420,6 +441,8 @@ export async function submitAnswer(
       actor,
       itemId: input.item_id,
       answer: input.answer,
+      ...(input.confidence !== undefined ? { confidence: input.confidence } : {}),
+      ...(input.reason ? { reason: input.reason } : {}),
       idemKey,
       bodyHash,
       usableFileIds: await usableAnswerFiles(env, courseId, actor.userId, [input.answer]),
@@ -429,7 +452,7 @@ export async function submitAnswer(
 
 /** Answer JSON for API output; image answers carry a 5-minute `file_url` for the viewer (SDD §13.3). */
 async function answerOut(env: Env, viewerId: string, answerJson: string): Promise<unknown> {
-  const a = JSON.parse(answerJson) as { file_id?: string };
+  const a = withoutLearning(JSON.parse(answerJson) as { file_id?: string });
   if (typeof a.file_id !== 'string') return a;
   return { ...a, file_url: (await downloadUrlFor(env, viewerId, a.file_id)).url };
 }
@@ -510,7 +533,10 @@ export async function activityStats(
   }
   if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled') return { source: 'none', phase: r.status, stats: null };
   const roster = await respondentPool(env, a);
-  const stats = computeStats(statsConfig(a, roster), await d1Answers(env, id, r.run_no), { includeUsers: viewer.staff });
+  const stats = computeStats(statsConfig(a, roster), await d1Answers(env, id, r.run_no), {
+    includeUsers: viewer.staff,
+    diagnose: r.status === 'closed',
+  });
   // T-EXAM-13: a student never sees the items (options, keys) of the pool that were not drawn for them.
   if (!viewer.staff && viewer.userId !== undefined) {
     const mine = await myAssigned(env, a, viewer.userId);
@@ -672,6 +698,10 @@ export async function myResponse(env: Env, id: string, userId: string) {
         response_id: p.id,
         item_id: p.item_id,
         answer: await answerOut(env, userId, p.answer_json),
+        // SDD §22.49: the student's own confidence (staff only ever see class totals).
+        ...(parseAnswer(p.answer_json).confidence !== undefined ? { confidence: parseAnswer(p.answer_json).confidence } : {}),
+        // SDD §22.54.3: and their own reason.
+        ...(parseAnswer(p.answer_json).reason !== undefined ? { reason: parseAnswer(p.answer_json).reason } : {}),
         rev: p.rev,
         submitted_at: p.submitted_at,
         // Only whether *this* student sent it — never who else did (D-05 holds for anonymous groups).

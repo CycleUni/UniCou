@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { courseMembers, courses, createDb, type Database } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
+import { frozenFlag } from './counted';
 
 export type JoinedVia = 'import' | 'manual' | 'join_code';
 
@@ -10,8 +11,9 @@ export type JoinedVia = 'import' | 'manual' | 'join_code';
  * Insert an active student, or re-activate a removed one (history kept, new seat at the end), for db.batch.
  * No-op when the user is already an active member or is staff of the course.
  * Seat = max(seat)+1 computed inside the statement (D1 serialises writes, so it cannot collide).
+ * Anyone coming in while the roster is frozen is a 試聽生 (SDD §22.43); `auditing` forces it either way.
  */
-export function upsertStudent(db: Database, courseId: string, userId: string, studentNo: string | null, via: JoinedVia) {
+export function upsertStudent(db: Database, courseId: string, userId: string, studentNo: string | null, via: JoinedVia, auditing = false) {
   return db
     .insert(courseMembers)
     .values({
@@ -23,6 +25,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
       joinedVia: via,
       status: 'active',
       createdAt: now(),
+      auditing: auditing ? true : frozenFlag(courseId),
     })
     .onConflictDoUpdate({
       target: [courseMembers.courseId, courseMembers.userId],
@@ -31,6 +34,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         removedAt: null,
         seatNo: sql`excluded.seat_no`,
         joinedVia: sql`excluded.joined_via`,
+        auditing: sql`excluded.auditing`,
         studentNo: sql`COALESCE(excluded.student_no, ${courseMembers.studentNo})`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
@@ -53,9 +57,13 @@ export async function activeStudentCount(env: Env, courseId: string): Promise<nu
   return row?.n ?? 0;
 }
 
-export async function membershipOf(env: Env, courseId: string, userId: string): Promise<{ course_role: string; status: string } | null> {
+export async function membershipOf(
+  env: Env,
+  courseId: string,
+  userId: string,
+): Promise<{ course_role: string; status: string; auditing: boolean } | null> {
   const [row] = await createDb(env.UNICOU_DB)
-    .select({ course_role: courseMembers.courseRole, status: courseMembers.status })
+    .select({ course_role: courseMembers.courseRole, status: courseMembers.status, auditing: courseMembers.auditing })
     .from(courseMembers)
     .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, userId)))
     .limit(1);

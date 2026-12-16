@@ -17,10 +17,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  // Custom Domain (optional): empty = the site is only on unicou.<account>.workers.dev. Once a domain is in this
-  // Cloudflare account, add it here; Cloudflare creates the DNS record and certificate on the next deploy:
-  //   "routes": [{ "pattern": "unicou.tw", "custom_domain": true }],
-  "routes": [],
+  // Custom Domain: Cloudflare creates the DNS record and certificate on the next deploy. The help centre
+  // (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and unicou.app/about/*; a
+  // route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
+  "routes": [{ "pattern": "unicou.app", "custom_domain": true }],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks.
   "dev": { "port": 8787, "host": "localhost:8787" },
@@ -36,18 +36,28 @@
   "vars": {
     "ENVIRONMENT": "production",
     // The site's public origin. Only native app builds use it (their API base, since a phone app has no page
-    // origin); the Worker itself takes its origin from each request. Fill in once known:
-    // https://unicou.<account>.workers.dev now, the Custom Domain later. Empty: native builds refuse to start.
-    "SITE_ORIGIN": "",
+    // origin); the Worker itself takes its origin from each request. Empty: native builds refuse to start.
+    "SITE_ORIGIN": "https://unicou.app",
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "0",
+    // "local" = UniCou's own accounts (today); "uniauth" = sign in through UniAuth (needs the UNICOU_AUTH service to be deployed).
+    "AUTH_BACKEND": "local",
+    // Only with "uniauth": hours a signed-in session keeps refreshing while UniAuth cannot be reached (SDD §22.39).
+    "UNIAUTH_CHECK_GRACE_HOURS": "6",
     "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
     "FCM_PROJECT_ID": "",
     "MIN_APP_VERSION": "0.0.0",
     // SDD §22.32.5: proctored exams, exams with draw groups and students with an individual window need at least this
     // App version (header X-UniCou-App). Empty = no check; set it when the App that sends the header ships.
     "EXAM_MIN_APP_VERSION": "",
+    // SDD §22.37: from this App version on, a student joining by code must give a student number (older Apps have no
+    // field for it). Empty = never required; set it when the App that asks for it ships.
+    "JOIN_STUDENT_NO_MIN_APP_VERSION": "",
+    // UniAuth's account centre, e.g. "https://cycleuni.com/account/" once that domain is live. The App links to it for
+    // account settings and merging, and its register / forgot-password pages are derived from it (sign-up is off
+    // without it). Only served with AUTH_BACKEND "uniauth". Empty = no links.
+    "ACCOUNT_CENTER_URL": "",
     // Google sign-in (like UniBooks): the OAuth 2.0 *Web* client id from Google Cloud Console (public, not a secret).
     // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
     // builds pass it to google_sign_in as serverClientId, so their ID tokens carry the same audience. Empty = off.
@@ -58,10 +68,21 @@
     // with a trailing slash. Both empty = Apple sign-in off. Fill in after the Apple Developer setup (see the PR).
     "APPLE_CLIENT_IDS": "",
     "APPLE_SERVICES_ID": "",
-    // SDD §22.16: "1" = every admin must register a passkey and pass it once per sign-in. On in production: the
-    // enrol endpoints (/me/passkeys) are outside /admin, so a passkey-less admin can always register the first one
-    // (runbook-launch §6). Local dev overrides it to "0" in .dev.vars. Emergency lock-out: set "0" and redeploy.
+    // "1" = the admin API needs a passkey. With "local" accounts (SDD §22.16) every admin registers one in UniCou and
+    // passes it once per sign-in; the enrol endpoints (/me/passkeys) are outside /admin, so a passkey-less admin can
+    // always register the first one. With "uniauth" (SDD §22.39) the admin signs in to the console through CycleUni
+    // with a passkey: every admin needs one there BEFORE the switch (runbook-launch §6, §10).
+    // Local dev overrides it to "0" in .dev.vars. Emergency lock-out: set "0" and redeploy.
     "ADMIN_PASSKEY_REQUIRED": "1",
+    // SDD §22.51.3: "1" = slides with live questions (teachers present a PDF's pages and ask on a page). Off by default;
+    // switching it off again leaves answering untouched.
+    "SLIDES_ENABLED": "0",
+    // SDD §22.59.4: "1" = ordering questions (formative, never scored). Anything else: none can be written or opened;
+    // activities already open keep taking answers.
+    "ORDERING_ENABLED": "1",
+    // SDD §22.57.2: "1" = after a choice question the teacher gets one suggestion (discuss / verify / move on) and the
+    // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
+    "DECISION_CARD_ENABLED": "0",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
     "GOOGLE_IOS_CLIENT_ID": "",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart
@@ -72,11 +93,20 @@
     // Admin statistics read active users back from Analytics Engine with this account id (not a secret) and the
     // CF_ANALYTICS_TOKEN secret ("Account Analytics: Read"). Either missing: the console shows no active-user figures.
     "CF_ACCOUNT_ID": "",
+    // SDD §22.44: shown on the public page /welcome/ (written in at build time, scripts/build-welcome.mjs), in the App's
+    // teacher FAQ (GET /config) and in the school review pack. Empty = these places say it is not filled in yet.
+    "SUPPORT_EMAIL": "support@unicou.app",
+    // Price / trial wording on /welcome/. Empty = "尚未公告".
+    "PRICING_NOTE": "",
     // Public URLs of the Privacy Policy and the Terms of Service (published separately; store review needs them).
     // Served by GET /config: the App links them on the sign-in, consent and account pages. Empty = no link. Bump
     // TERMS_VERSION in src/lib/policy.ts when either document changes materially (everyone accepts again).
-    "PRIVACY_URL": "",
-    "TERMS_URL": "",
+    "PRIVACY_URL": "https://unicou.app/about/privacy",
+    "TERMS_URL": "https://unicou.app/about/terms",
+    // The help centre (UniCou-About) as the App links it, no trailing slash: its
+    // About page, and the documents when the two URLs above are empty. Only the Flutter build reads it.
+    // A real deploy needs SITE_ORIGIN, TURNSTILE_SITE_KEY and these three (npm run deploy:check).
+    "ABOUT_BASE": "https://unicou.app/about",
   },
   "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou", "migrations_dir": "src/db/migrations" }],
   "kv_namespaces": [{ "binding": "UNICOU_KV" }],
@@ -92,6 +122,9 @@
       { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
     ],
   },
+  // UniAuth (the CycleUni account, ../UniAuth): Service Binding RPC to its UniCouClient entrypoint, typed in
+  // src/lib/uniauth.ts. Used only with AUTH_BACKEND "uniauth" (docs/runbook-launch.md §10).
+  "services": [{ "binding": "UNICOU_AUTH", "service": "uniauth", "entrypoint": "UniCouClient" }],
   "queues": {
     "producers": [
       { "binding": "UNICOU_PUSH_QUEUE", "queue": "unicou-push" },
@@ -99,7 +132,12 @@
     ],
     "consumers": [
       { "queue": "unicou-export", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-export-dlq" },
-      { "queue": "unicou-push", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq" },
+      // One message per run: a deliver message may use the run's whole budget of outbound requests (runbook-push §7).
+      { "queue": "unicou-push", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq" },
+      // Logs and reports push messages whose consumer kept throwing.
+      { "queue": "unicou-push-dlq", "max_batch_size": 100, "max_retries": 1 },
+      // Events from UniAuth (the uniauth Worker produces into this queue).
+      { "queue": "uniauth-events-unicou", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uniauth-events-unicou-dlq" },
     ],
   },
   "ratelimits": [

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
-import { uuid } from './common';
+import { email, uuid } from './common';
 import { schoolIdOrNull } from './schools';
 
 export const listCoursesQuery = pageQuery.extend({
@@ -12,6 +12,9 @@ export const listCoursesQuery = pageQuery.extend({
 });
 
 export const patchCourseBody = z.object({ archived: z.boolean() });
+
+/** POST /admin/courses/{cid}/teacher: the new primary teacher's account e-mail. */
+export const assignTeacherBody = z.strictObject({ email });
 
 export const listUsersQuery = pageQuery.extend({
   q: z.string().trim().max(100).optional(),
@@ -63,6 +66,14 @@ export const rejectTeacherApplicationBody = z.object({ reason: z.string().trim()
 
 export const auditQuery = pageQuery.extend({ actor: uuid.optional(), course: uuid.optional() });
 
+/** School review pack (SDD §22.44). `include_audit` adds the audit log; platform admins only. */
+export const trustPackQuery = z.object({
+  include_audit: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+
 // ── Statistics (docs/04-admin.md §4.4) ──
 const days = (allowed: readonly number[], fallback: number) =>
   z
@@ -98,3 +109,14 @@ export const retentionQuery = z.object({
   role: z.enum(['student', 'teacher']).default('student'),
   school_id: uuid.optional(),
 });
+
+// ── 全站公告 (SDD §22.50.2) ──
+export const putSiteNoticeBody = z.strictObject({
+  level: z.enum(['info', 'warning']),
+  message_zh: z.string().trim().min(1).max(300),
+  /** Optional; readers show message_zh when it is empty. */
+  message_en: z.string().trim().max(300).default(''),
+  /** When it stops showing by itself (epoch ms, in the future); null = until withdrawn. */
+  ends_at: z.number().int().positive().nullable().default(null),
+});
+export type PutSiteNoticeBody = z.infer<typeof putSiteNoticeBody>;

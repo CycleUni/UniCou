@@ -6,8 +6,10 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import 'course_badges.dart';
 import 'course_models.dart';
 import 'course_role_gate.dart';
+import 'courses_repository.dart';
 
 /// One contents entry of the hub.
 class HubEntry {
@@ -77,7 +79,10 @@ class CourseHubPage extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
-                    Text(e.label(l10n), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: c.ink)),
+                    if (e.key == 'roster')
+                      _InviteReminder(courseId: courseId, child: _label(context, e.label(l10n)))
+                    else
+                      _label(context, e.label(l10n)),
                     const SizedBox(width: 8),
                     const Expanded(child: DottedLine()),
                     const SizedBox(width: 8),
@@ -91,6 +96,23 @@ class CourseHubPage extends ConsumerWidget {
         ],
       ],
     );
+  }
+}
+
+Widget _label(BuildContext context, String text) =>
+    Text(text, style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: context.appColors.ink));
+
+/// 名單 with the number of invitations about to expire (staff; nothing on an archived course, where none can be renewed).
+class _InviteReminder extends ConsumerWidget {
+  const _InviteReminder({required this.courseId, required this.child});
+  final String courseId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final archived = ref.watch(courseProvider(courseId)).value?.isArchived ?? false;
+    final count = archived ? null : ref.watch(courseBadgesProvider(courseId))?.invitesExpiring;
+    return UBadge(count: count, inline: true, child: child);
   }
 }
 

@@ -6,15 +6,34 @@
 import { POLICY } from '../../../lib/policy';
 import type { ActivityConfig } from '../units/activity';
 import type { Phase } from './checkIn';
+import { choiceCorrectness } from './choice';
 import { matchTextKey } from './exam';
+import { drawValues, itemSeed } from './numeric';
+import { checkOrder } from './ordering';
+import { markSpecAnswer } from './questionTypes';
 
-export type Answer = { options: string[] } | { text: string } | { file_id: string; note?: string | undefined } | { other: string };
+export { choiceCorrectness };
+
+export type Answer =
+  | { options: string[] }
+  | { text: string }
+  | { file_id: string; note?: string | undefined }
+  | { other: string }
+  | { point: { x: number; y: number } }
+  | { number: number }
+  | { order: string[]; unsure?: string | undefined };
 
 export type Verdict =
   | { ok: true; answerJson: string; isCorrect: number | null }
   | {
       ok: false;
-      code: 'live.errClosed' | 'live.errTimeUp' | 'live.errAlreadyAnswered' | 'live.errInvalidAnswer' | 'live.errNoGroup';
+      code:
+        | 'live.errClosed'
+        | 'live.errTimeUp'
+        | 'live.errAlreadyAnswered'
+        | 'live.errInvalidAnswer'
+        | 'live.errNoGroup'
+        | 'exam.errAppUpdateRequired';
       field?: string;
       /** i18n key for `field` (default live.validation.invalidAnswer). */
       reason?: string;
@@ -50,6 +69,8 @@ export function acceptAnswer(input: {
    * this course (SDD §13.1). Checked here so the verdict stays pure and the DO never awaits D1 mid-accept.
    */
   usableFiles?: ReadonlySet<string>;
+  /** Numeric items (P1-6): `valueSeed` of whoever is answering. */
+  seed?: string;
 }): Verdict {
   const grace = POLICY.LIVE_SUBMIT_GRACE_MS;
   const { phase, now } = input;
@@ -80,6 +101,31 @@ export function acceptAnswer(input: {
     return { ok: true, answerJson: JSON.stringify({ file_id: input.answer.file_id, note }), isCorrect: null };
   }
   if ('file_id' in input.answer) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
+  if (item.type === 'hotspot') {
+    // An App that does not know the type shows a text box: tell its user to update (SDD §22.53.4).
+    if ('text' in input.answer) return { ok: false, code: 'exam.errAppUpdateRequired' };
+    if (!('point' in input.answer)) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
+    const round = (n: number) => Math.round(n * 10_000) / 10_000;
+    const answerJson = JSON.stringify({ point: { x: round(input.answer.point.x), y: round(input.answer.point.y) } });
+    const ok = markSpecAnswer(item, answerJson);
+    return { ok: true, answerJson, isCorrect: ok === null ? null : Number(ok) };
+  }
+  if (item.type === 'numeric') {
+    if ('text' in input.answer) return { ok: false, code: 'exam.errAppUpdateRequired' };
+    if (!('number' in input.answer) || item.numeric == null || input.seed === undefined)
+      return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
+    // The values they were given travel with the answer (audit, and marking it again).
+    const vars = drawValues(item.numeric, itemSeed(input.seed, item.id));
+    const answerJson = JSON.stringify({ number: input.answer.number, vars });
+    return { ok: true, answerJson, isCorrect: Number(markSpecAnswer(item, answerJson)) };
+  }
+  if (item.type === 'ordering') {
+    if ('text' in input.answer) return { ok: false, code: 'exam.errAppUpdateRequired' };
+    const order = 'order' in input.answer && item.ordering != null ? checkOrder(item.ordering, input.answer) : null;
+    if (order === null) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
+    // Formative only (SDD §22.59): never right or wrong, so it reaches no correct rate, grade book or review.
+    return { ok: true, answerJson: JSON.stringify(order), isCorrect: null };
+  }
   if (item.type === 'text') {
     if (!('text' in input.answer)) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
     const text = input.answer.text.trim();
@@ -112,15 +158,7 @@ export function acceptAnswer(input: {
   const isCorrect = choiceCorrectness(
     chosen,
     item.options.filter((o) => o.is_correct).map((o) => o.id),
+    item.type === 'single',
   );
   return { ok: true, answerJson: JSON.stringify({ options: chosen.sort() }), isCorrect };
-}
-
-/**
- * 1 when the chosen options are exactly the key, 0 otherwise; null without a key (excluded from the
- * correct-rate denominator). Shared by answering and by setting a quick question's key afterwards.
- */
-export function choiceCorrectness(chosen: readonly string[], correct: readonly string[]): number | null {
-  if (correct.length === 0) return null;
-  return Number(correct.length === chosen.length && correct.every((id) => chosen.includes(id)));
 }

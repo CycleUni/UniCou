@@ -25,14 +25,18 @@ export const CORS_ALLOW_HEADERS = [
   'X-Guest-Token',
   // `X-UniCou-App` (SDD §22.32.5): the App's platform and version on every request.
   'X-UniCou-App',
+  // The newer question types the App can show (SDD §22.53.4).
+  'X-UniCou-Item-Types',
   // Safe Exam Browser adds its two hashes to every request; the web app sends the other three from SEB's JavaScript API.
   'X-SafeExamBrowser-RequestHash',
   'X-SafeExamBrowser-ConfigKeyHash',
   'X-UniCou-Seb-Page',
   'X-UniCou-Seb-Config-Key',
   'X-UniCou-Seb-Browser-Key',
+  // Windows Take a Test (docs/05-seb-api.md §8): the page's report that the device is locked down.
+  'X-UniCou-Tat',
 ] as const;
-export const CORS_EXPOSE_HEADERS = 'Retry-After, X-Cache-Version, Idempotent-Replayed';
+export const CORS_EXPOSE_HEADERS = 'Retry-After, Idempotent-Replayed, X-UniCou-Exported, X-UniCou-Skipped';
 
 function appendVary(headers: Headers, value: string): void {
   const current = headers.get('Vary');

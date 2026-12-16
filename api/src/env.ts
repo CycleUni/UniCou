@@ -4,6 +4,7 @@ import type { CourseLive } from './durable-objects/live/CourseLive';
 import type { UserLive } from './durable-objects/live/UserLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
 import type { AuthContext } from './middleware/auth';
+import type { UniAuthRpc } from './lib/uniauth';
 import type { CourseAccess } from './services/courses/membership';
 import type { Guest } from './services/public/public';
 
@@ -20,6 +21,9 @@ export interface Env {
   UNICOU_USER_LIVE: DurableObjectNamespace<UserLive>;
   UNICOU_RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   UNICOU_JOB_LOCK: DurableObjectNamespace<JobLock>;
+
+  /** UniAuth RPC (UniCouClient entrypoint). See src/lib/uniauth.ts. */
+  UNICOU_AUTH: UniAuthRpc;
 
   // Queues (producers)
   UNICOU_PUSH_QUEUE: Queue;
@@ -50,28 +54,53 @@ export interface Env {
   APP_ORIGINS: string;
   WEB_AUTH_MODE: 'cookie' | 'bearer';
   SMOKE_ENABLED: string;
+  /** "uniauth": password and Google / Apple sign-in go through UNICOU_AUTH (UniAuth); anything else: UniCou's own. */
+  AUTH_BACKEND?: string;
+  /** AUTH_BACKEND=uniauth: hours a session keeps refreshing while UniAuth cannot be reached (default 6; 0 = none). */
+  UNIAUTH_CHECK_GRACE_HOURS?: string;
   TURNSTILE_SITE_KEY: string;
   FCM_PROJECT_ID: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */
   MIN_APP_VERSION: string;
+  /** SDD §22.37: from this App version on, joining by code requires a student number. Empty = never required. */
+  JOIN_STUDENT_NO_MIN_APP_VERSION?: string;
+  /** UniAuth's account centre (account settings, merging; sign-up and password reset live under it); only with AUTH_BACKEND=uniauth. */
+  ACCOUNT_CENTER_URL?: string;
   /** SDD §22.32.5: proctored / drawing / windowed exams need at least this App (`X-UniCou-App`). Empty = no check. */
   EXAM_MIN_APP_VERSION?: string;
+  /** SDD §22.51.3: "1" = slides with live questions. Anything else: every slides route is 404 and the App hides it. */
+  SLIDES_ENABLED?: string;
+  /** SDD §22.59.4: "1" = ordering questions can be written and played. Anything else: refused, and the App hides them. */
+  ORDERING_ENABLED?: string;
+  /** SDD §22.57.2: "1" = the decision card after a choice question. */
+  DECISION_CARD_ENABLED?: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */
   GOOGLE_CLIENT_ID?: string;
   /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */
   APPLE_CLIENT_IDS?: string;
   /** Sign in with Apple on the web: the Services ID (public; Apple JS client id, also an accepted audience). */
   APPLE_SERVICES_ID?: string;
-  /** '1' = every admin must register a passkey and pass it per session to use the admin API (SDD §22.16). */
+  /**
+   * '1' = the admin API needs a passkey. Local accounts: every admin registers one in UniCou and passes it per session
+   * (SDD §22.16). AUTH_BACKEND=uniauth: the session must have been signed in with a CycleUni passkey (SDD §22.39).
+   */
   ADMIN_PASSKEY_REQUIRED?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
+  /** Web analytics ids; the Web build reads them (app/tool/defines.dart). The Worker only reports in the school review
+   *  pack (SDD §22.44) whether they are set. */
+  GA_MEASUREMENT_ID?: string;
+  CLARITY_PROJECT_ID?: string;
+  /** Support mailbox shown on /welcome/, in the teacher FAQ and in the review pack (SDD §22.44). Empty = not yet given. */
+  SUPPORT_EMAIL?: string;
   /** Public URLs of the Privacy Policy and the Terms of Service (published separately; GET /config). Empty = not linked. */
   PRIVACY_URL?: string;
   TERMS_URL?: string;
 
   // Secrets (absent until `wrangler secret put`)
   SECRET_KEY?: string;
+  /** Only during a SECRET_KEY rotation: the old key, to open secrets sealed under it until they are re-sealed (SDD §22.46). */
+  SECRET_KEY_PREVIOUS?: string;
   TURNSTILE_SECRET?: string;
   FCM_SERVICE_ACCOUNT?: string;
   SENTRY_DSN?: string;

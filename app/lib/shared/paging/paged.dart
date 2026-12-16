@@ -105,6 +105,7 @@ class PagedListView<T> extends StatelessWidget {
     required this.itemBuilder,
     required this.empty,
     this.filter,
+    this.header,
     this.padding = const EdgeInsets.only(bottom: 88),
   });
 
@@ -114,6 +115,9 @@ class PagedListView<T> extends StatelessWidget {
 
   /// Client-side filter over loaded rows.
   final bool Function(T)? filter;
+
+  /// Scrolls with the rows, above the first one (not shown with the empty or error views).
+  final Widget? header;
   final EdgeInsets padding;
 
   @override
@@ -136,8 +140,10 @@ class PagedListView<T> extends StatelessWidget {
           },
           child: ListView.builder(
             padding: padding,
-            itemCount: rows.length + (tail ? 1 : 0),
-            itemBuilder: (context, i) {
+            itemCount: rows.length + (tail ? 1 : 0) + (header == null ? 0 : 1),
+            itemBuilder: (context, index) {
+              if (header != null && index == 0) return header!;
+              final i = header == null ? index : index - 1;
               if (i < rows.length) return itemBuilder(context, rows[i]);
               if (c.error != null) {
                 return URow(

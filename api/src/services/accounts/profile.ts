@@ -3,12 +3,13 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { courses, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { now } from '../../lib/time';
 import { isReservedUsername } from '../../lib/username';
 import { isUniqueViolation } from '../roster/members';
 import { bumpMemberCourseLists, courseNs } from '../courses/courses';
 import { setUserSchool } from '../schools/schools';
+import { pushProfile, uniauthEnabled } from './uniauth';
 import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs, type TimetableVisibility } from './users';
 
 export interface ProfilePatch {
@@ -29,6 +30,12 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
   // Keeping one's own (even a now-reserved) name is not a change; a new name must not be reserved.
   if (patch.username != null && patch.username !== user.username && isReservedUsername(patch.username))
     throw new AppError('users.errUsernameReserved');
+  // AUTH_BACKEND=uniauth: the language is changed there first and the name only in the account centre, or the next
+  // sign-in would copy the old ones back. A refused name (409) comes before anything is written.
+  let { display_name: displayName, locale } = patch;
+  if (uniauthEnabled(env) && (displayName !== undefined || locale !== undefined)) {
+    ({ displayName, locale } = await pushProfile(env, user, { displayName, locale }));
+  }
   // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's period table.
   if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false });
   const prefs =
@@ -39,12 +46,12 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
     await createDb(env.UNICOU_DB)
       .update(users)
       .set({
-        displayName: sql`COALESCE(${patch.display_name ?? null}, ${users.displayName})`,
+        displayName: sql`COALESCE(${displayName ?? null}, ${users.displayName})`,
         ...(patch.default_student_no !== undefined ? { defaultStudentNo: patch.default_student_no } : {}),
         ...(patch.username !== undefined ? { username: patch.username } : {}),
         ...(patch.timetable_visibility !== undefined ? { timetableVisibility: patch.timetable_visibility } : {}),
         ...(patch.friend_requests_open !== undefined ? { friendRequestsOpen: patch.friend_requests_open } : {}),
-        locale: sql`COALESCE(${patch.locale ?? null}, ${users.locale})`,
+        locale: sql`COALESCE(${locale ?? null}, ${users.locale})`,
         notifyPrefsJson: sql`COALESCE(${prefs}, ${users.notifyPrefsJson})`,
         updatedAt: now(),
       })
@@ -55,7 +62,7 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
     throw e;
   }
   // Course JSON carries the owner's display name (`owner_name`, cached): refresh the caches of courses they own.
-  if (patch.display_name !== undefined && patch.display_name !== user.display_name) await refreshOwnedCourseCaches(env, userId);
+  if (displayName !== undefined && displayName !== user.display_name) await refreshOwnedCourseCaches(env, userId);
   const fresh = await findUserById(env, userId);
   if (fresh === null) throw new AppError('common.errUnauthorized');
   return loadMe(env, fresh);
@@ -81,7 +88,14 @@ async function refreshOwnedCourseCaches(env: Env, userId: string): Promise<void>
       .select({ id: courses.id })
       .from(courses)
       .where(and(eq(courses.ownerId, userId), isNull(courses.deletedAt)));
-    for (const { id } of results) await Promise.all([bumpVersion(env, courseNs(id)), bumpMemberCourseLists(env, id)]);
+    await bumpVersions(
+      env,
+      results.map(({ id }) => courseNs(id)),
+    );
+    await bumpMemberCourseLists(
+      env,
+      results.map(({ id }) => id),
+    );
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'owner_name cache bump failed', user_id: userId, err: String(e) }));
   }

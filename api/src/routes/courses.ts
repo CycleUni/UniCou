@@ -10,6 +10,7 @@ import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import {
   copyActivitiesBody,
+  copyCourseBody,
   createCourseBody,
   createFolderBody,
   joinBody,
@@ -22,8 +23,12 @@ import {
 } from '../schemas/courses';
 import { courseBadges, markDiscussionsSeen } from '../services/courses/badges';
 import { copyActivities } from '../services/courses/copy';
+import { copyCourse } from '../services/courses/copyCourse';
+import { requireIdempotencyKey } from '../middleware/idempotency';
+import { APP_HEADER } from '../services/exams/appVersion';
 import { pickQuestions, questionSources } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
+import { createSampleCourse, deleteSampleCourse } from '../services/courses/sample';
 import {
   createCourse,
   createFolder,
@@ -36,6 +41,7 @@ import {
   replaceMeetings,
   resetJoinCode,
   setCoursePeriods,
+  termChoices,
   updateCourse,
   updateFolder,
 } from '../services/courses/courses';
@@ -51,6 +57,9 @@ export const courseRoutes = new Hono<AppEnv>()
     c.json({ results: await listMyCourses(c.env, getAuth(c).userId, { archived: c.req.valid('query').archived }) }),
   )
 
+  // SDD §22.62: the caller's term calendar and each region's current and next term, for the course form's pickers.
+  .get('/terms', requireAuth(), async (c) => c.json(await termChoices(c.env, getAuth(c).userId)))
+
   .post(
     '/',
     requireAuth(),
@@ -60,9 +69,19 @@ export const courseRoutes = new Hono<AppEnv>()
     async (c) => c.json(await createCourse(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
 
+  // SDD §22.44: the teacher's sample course, made on first ask (201), afterwards the same one (200).
+  .post('/sample', requireAuth(), requireGlobalRole('teacher'), platformRateLimit('course-create', '30/min'), noBody(), async (c) => {
+    const r = await createSampleCourse(c.env, getAuth(c).userId, requestMeta(c));
+    return c.json(r.course, r.created ? 201 : 200);
+  })
+
   .post('/join', requireAuth(), platformRateLimit('join', '10/min'), validate('json', joinBody), async (c) => {
     const auth = getAuth(c);
-    const result = await joinByCode(c.env, { id: auth.userId, role: auth.role }, c.req.valid('json').code);
+    const body = c.req.valid('json');
+    const result = await joinByCode(c.env, { id: auth.userId, role: auth.role }, body.code, {
+      studentNo: body.student_no,
+      appHeader: c.req.header(APP_HEADER),
+    });
     return c.json(result, result.already_member ? 200 : 201);
   })
 
@@ -162,6 +181,21 @@ export const courseRoutes = new Hono<AppEnv>()
     },
   )
 
+  // SDD §22.44: one-tap removal of a sample course nobody else is in (no recent sign-in: nothing of value goes).
+  .delete(
+    '/:cid/sample',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    platformRateLimit('course-delete', '10/min'),
+    noBody(),
+    async (c) => {
+      if (!getCourse(c).primary) throw new AppError('courses.errPrimaryOnly');
+      await deleteSampleCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+
   // SDD §22.11: owner only (like delete); idempotent; returns the course (GET /courses/{cid} shape).
   .post(
     '/:cid/archive',
@@ -186,6 +220,34 @@ export const courseRoutes = new Hono<AppEnv>()
     async (c) => {
       const course = getCourse(c);
       return c.json(await setCourseArchived(c.env, course.courseId, course.role, false, getAuth(c).userId, requestMeta(c)));
+    },
+  )
+
+  // SDD §22.34: copy the course's teaching content into a new course. Primary teacher only; an archived source is fine.
+  // 202 while files are still being copied: send the same request with the same Idempotency-Key again.
+  .post(
+    '/:cid/copy',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    async (c, next) => {
+      if (!getCourse(c).primary) throw new AppError('courses.errPrimaryOnly');
+      await next();
+    },
+    requireGlobalRole('teacher'),
+    platformRateLimit('course-copy', '60/min'),
+    requireIdempotencyKey(),
+    validate('json', copyCourseBody),
+    async (c) => {
+      const r = await copyCourse(
+        c.env,
+        getCourse(c).courseId,
+        getAuth(c).userId,
+        c.get('idemKey') ?? '',
+        c.req.valid('json'),
+        requestMeta(c),
+      );
+      return c.json(r.body, r.status);
     },
   )
 

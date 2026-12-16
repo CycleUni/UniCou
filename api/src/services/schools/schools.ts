@@ -2,7 +2,7 @@
  * Schools (docs/04-admin.md §4.3): a school owns a class-period table; users pick a school (or none) and a course uses
  * the table of its owner's school. Platform admins manage the list; a school admin manages the school they belong to.
  */
-import { and, asc, countDistinct, eq, gte, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, gte, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import {
   courseMeetings,
   courses,
@@ -21,7 +21,9 @@ import { uuidv7 } from '../../lib/ids';
 import { BUILTIN_PERIODS } from '../../lib/policy';
 import { outer } from '../../lib/sql';
 import { now } from '../../lib/time';
+import { uniauthEnabled } from '../accounts/uniauth';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { canTellStaffByDomain, schoolDomains, staffAffiliations, type TeacherRules } from './staffRules';
 import { readSchoolTable, SCHOOL_PERIODS_NS } from '../periods/periods';
 // Walks `cause`: drizzle wraps single-query errors (DrizzleQueryError), so the D1 message may sit one level down.
 import { isUniqueViolation } from '../roster/members';
@@ -35,18 +37,27 @@ export interface AdminSchoolJson extends SchoolJson {
   member_count: number;
   /** true when the school has its own period table, false when it inherits the platform default. */
   has_periods: boolean;
+  /** SDD §22.62: the school's term calendar for its teachers' new courses; null = the platform default (tw). */
+  term_region: string | null;
   created_at: number;
   updated_at: number;
+  /** AUTH_BACKEND=uniauth (SDD §22.42): the school in the shared registry; null = only UniCou knows it. */
+  registry?: { id: string; email_domains: string[]; student_email_domain: string; active: boolean } | null;
+  teacher_rules?: TeacherRules & { can_auto_approve_by_domain: boolean };
 }
 
 const byName = [sql`${schools.name} COLLATE NOCASE`, asc(schools.id)];
 
 /** Public list for the school picker (before sign-in too). */
 export async function listPublicSchools(env: Env): Promise<SchoolJson[]> {
-  return createDb(env.UNICOU_DB)
-    .select({ id: schools.id, name: schools.name })
-    .from(schools)
-    .orderBy(...byName);
+  return (
+    createDb(env.UNICOU_DB)
+      .select({ id: schools.id, name: schools.name })
+      .from(schools)
+      // A school the shared registry has switched off is not offered any more (its members keep it).
+      .where(uniauthEnabled(env) ? or(isNull(schools.uniauthActive), eq(schools.uniauthActive, true)) : undefined)
+      .orderBy(...byName)
+  );
 }
 
 /** Admin list with member counts; `onlyId` limits it to one school (school admins). */
@@ -56,6 +67,7 @@ export async function listAdminSchools(env: Env, onlyId?: string): Promise<Admin
       id: schools.id,
       name: schools.name,
       has_periods: sql<number>`${schools.periodsJson} IS NOT NULL`,
+      term_region: schools.termRegion,
       created_at: schools.createdAt,
       updated_at: schools.updatedAt,
       member_count: sql<number>`(SELECT COUNT(*) FROM ${users} WHERE ${users.schoolId} = ${outer(schools.id)} AND ${users.deletedAt} IS NULL)`,
@@ -63,10 +75,35 @@ export async function listAdminSchools(env: Env, onlyId?: string): Promise<Admin
     .from(schools)
     .where(onlyId === undefined ? undefined : eq(schools.id, onlyId))
     .orderBy(...byName);
-  return rows.map((r) => ({ ...r, has_periods: r.has_periods === 1 }));
+  const shared = new Map<string, Pick<AdminSchoolJson, 'registry' | 'teacher_rules'>>();
+  if (uniauthEnabled(env)) {
+    const full = await createDb(env.UNICOU_DB)
+      .select()
+      .from(schools)
+      .where(onlyId === undefined ? undefined : eq(schools.id, onlyId));
+    for (const s of full) {
+      shared.set(s.id, {
+        registry:
+          s.uniauthId === null
+            ? null
+            : {
+                id: s.uniauthId,
+                email_domains: schoolDomains(s),
+                student_email_domain: s.uniauthStudentDomain ?? '',
+                active: s.uniauthActive === true,
+              },
+        teacher_rules: {
+          auto_approve_staff_domain: s.autoApproveStaffDomain,
+          staff_affiliations: staffAffiliations(s),
+          can_auto_approve_by_domain: canTellStaffByDomain(s),
+        },
+      });
+    }
+  }
+  return rows.map((r) => ({ ...r, has_periods: r.has_periods === 1, ...shared.get(r.id) }));
 }
 
-async function getAdminSchool(env: Env, id: string): Promise<AdminSchoolJson> {
+export async function getAdminSchool(env: Env, id: string): Promise<AdminSchoolJson> {
   const [row] = await listAdminSchools(env, id);
   if (row === undefined) throw new AppError('common.errNotFound');
   return row;
@@ -88,12 +125,26 @@ export async function createSchool(env: Env, actorId: string, name: string, meta
   return getAdminSchool(env, id);
 }
 
-export async function renameSchool(env: Env, actorId: string, id: string, name: string, meta: RequestMeta): Promise<AdminSchoolJson> {
+/** Rename the school and/or set its term calendar (SDD §22.62): existing courses keep their own. */
+export async function updateSchool(
+  env: Env,
+  actorId: string,
+  id: string,
+  input: { name?: string | undefined; term_region?: string | null | undefined },
+  meta: RequestMeta,
+): Promise<AdminSchoolJson> {
   const db = createDb(env.UNICOU_DB);
+  const set = {
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.term_region !== undefined ? { termRegion: input.term_region } : {}),
+  };
   try {
     const [res] = await db.batch([
-      db.update(schools).set({ name, updatedAt: now(), updatedBy: actorId }).where(eq(schools.id, id)),
-      auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: { name }, ...meta }),
+      db
+        .update(schools)
+        .set({ ...set, updatedAt: now(), updatedBy: actorId })
+        .where(eq(schools.id, id)),
+      auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: input, ...meta }),
     ]);
     if (res.meta.changes === 0) throw new AppError('common.errNotFound');
   } catch (e) {

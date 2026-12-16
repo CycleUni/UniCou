@@ -27,6 +27,7 @@ import { type Cursor, decodeCursor, type Page, toPage } from '../../lib/cursor';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { itemShare, shareCount } from './applicable';
+import { countedResponse, countedStudents } from '../roster/counted';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
 
@@ -140,9 +141,7 @@ export async function studentStats(
     .innerJoin(users, eq(users.id, courseMembers.userId))
     .where(
       and(
-        eq(courseMembers.courseId, courseId),
-        eq(courseMembers.courseRole, 'student'),
-        eq(courseMembers.status, 'active'),
+        countedStudents(courseId),
         q.cursor ? or(sql`${key} > ${q.cursor.k}`, and(sql`${key} = ${q.cursor.k}`, gt(courseMembers.userId, q.cursor.id))) : undefined,
       ),
     )
@@ -175,14 +174,14 @@ export async function folderStats(env: Env, courseId: string) {
       .select({ folder_id: acts.folder_id, is_correct: responses.isCorrect })
       .from(responses)
       .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
-      .where(notGuest(db)),
+      .where(and(notGuest(db), countedResponse(courseId, responses.groupId, responses.userId))),
   );
   const same = sql`${resp.folder_id} IS ${acts.folder_id}`;
   const [roster, rows] = await db.batch([
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(courseMembers)
-      .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'))),
+      .where(countedStudents(courseId)),
     db
       .with(acts, resp)
       .select({

@@ -55,7 +55,7 @@ class SignedIn extends AuthState {
     this.googleLinked = false,
     this.attendanceShowOnHome = true,
     this.username,
-    this.timetableVisibility = TimetableVisibility.friends,
+    this.timetableVisibility = TimetableVisibility.private,
     this.friendRequestsOpen = true,
     this.termsVersion = '',
     this.termsAccepted = true,
@@ -182,13 +182,13 @@ class SignedIn extends AuthState {
   bool get showsTeacherApplication => role == GlobalRole.student;
 }
 
-/// `timetable_visibility` of `GET /me`: only me, me and my friends (default), or anyone with the link.
+/// `timetable_visibility` of `GET /me`: only me (default for new accounts), me and my friends, or anyone with the link.
 enum TimetableVisibility {
   private,
   friends,
   public;
 
-  static TimetableVisibility fromWire(String? v) => values.firstWhere((e) => e.name == v, orElse: () => TimetableVisibility.friends);
+  static TimetableVisibility fromWire(String? v) => values.firstWhere((e) => e.name == v, orElse: () => TimetableVisibility.private);
 }
 
 bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == GlobalRole.teacher;
@@ -197,13 +197,20 @@ bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == 
 /// never pushes); every kind is on by default. Keys the app does not know (such as the removed
 /// `attendance_open` an older server may still send) are ignored.
 class NotifyPrefs {
-  const NotifyPrefs({this.announcement = true, this.activityOpen = true, this.examMakeup = true, this.teacherApplication = true});
+  const NotifyPrefs({
+    this.announcement = true,
+    this.activityOpen = true,
+    this.examMakeup = true,
+    this.teacherApplication = true,
+    this.scoreChange = true,
+  });
 
   factory NotifyPrefs.fromJson(Map<String, dynamic> j) => NotifyPrefs(
     announcement: j['announcement'] as bool? ?? true,
     activityOpen: j['activity_open'] as bool? ?? true,
     examMakeup: j['exam_makeup'] as bool? ?? true,
     teacherApplication: j['teacher_application'] as bool? ?? true,
+    scoreChange: j['score_change'] as bool? ?? true,
   );
 
   final bool announcement;
@@ -215,14 +222,18 @@ class NotifyPrefs {
   /// The result of my teacher application (SDD §22.33).
   final bool teacherApplication;
 
+  /// A correction changed my exam score (SDD §22.58).
+  final bool scoreChange;
+
   /// Wire keys, in display order.
-  static const keys = ['announcement', 'activity_open', 'exam_makeup', 'teacher_application'];
+  static const keys = ['announcement', 'activity_open', 'exam_makeup', 'score_change', 'teacher_application'];
 
   bool operator [](String key) => switch (key) {
     'announcement' => announcement,
     'activity_open' => activityOpen,
     'exam_makeup' => examMakeup,
     'teacher_application' => teacherApplication,
+    'score_change' => scoreChange,
     _ => false,
   };
 
@@ -231,6 +242,7 @@ class NotifyPrefs {
     activityOpen: key == 'activity_open' ? v : activityOpen,
     examMakeup: key == 'exam_makeup' ? v : examMakeup,
     teacherApplication: key == 'teacher_application' ? v : teacherApplication,
+    scoreChange: key == 'score_change' ? v : scoreChange,
   );
 }
 

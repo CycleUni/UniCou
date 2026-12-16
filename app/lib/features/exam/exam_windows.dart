@@ -293,6 +293,7 @@ class ExamWindowsPanel extends ConsumerWidget {
     );
     if (!ok || !context.mounted) return;
     final toast = UToaster.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await ref.read(examRepositoryProvider).deleteWindow(activityId, w.userId);
       toast.show(l10n.examWindowDeleted);
@@ -301,7 +302,7 @@ class ExamWindowsPanel extends ConsumerWidget {
         if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
       }
     }
-    ref.invalidate(examWindowsProvider(_key));
+    container.invalidate(examWindowsProvider(_key));
   }
 
   @override

@@ -18,7 +18,10 @@ import { XlsxWriter } from '../../lib/xlsx';
 import { viewerCacheKey } from '../../middleware/cache';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import { computeStatsRoute } from '../stats/stats';
-import { assertActivityExportable, KIND_LABEL, rowsFor, type ExportKind } from './generators';
+import { assertActivityExportable, exportColumns, KIND_LABEL, rowsFor, type ExportKind } from './generators';
+import { applyLayout } from './layouts';
+import { encodeBig5 } from '../../lib/big5';
+import { type ExportLayout, LAYOUT_KINDS, type LayoutKind } from '../../schemas/exports';
 
 export interface ExportRow {
   id: string;
@@ -91,14 +94,30 @@ export function contentDisposition(name: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
+export interface ExportParams {
+  activity_id?: string | undefined;
+  /** A school format (grade exports only), as it was when the export was asked for. */
+  layout?: ExportLayout | undefined;
+  /** Set by the consumer: characters a Big5 file could not hold (written as `?`). */
+  unencodable?: string[] | undefined;
+}
+
+function contentType(job: Pick<ExportRow, 'format' | 'params_json'>): string {
+  if (job.format === 'xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const big5 = (JSON.parse(job.params_json) as ExportParams).layout?.encoding === 'big5';
+  return `text/csv; charset=${big5 ? 'big5' : 'utf-8'}`;
+}
+
 // ── request / list / download ───────────────────────────
 export async function requestExport(
   env: Env,
   courseId: string,
   actorId: string,
-  input: { kind: ExportKind; format: 'csv' | 'xlsx'; params: { activity_id?: string | undefined } },
+  input: { kind: ExportKind; format: 'csv' | 'xlsx'; params: ExportParams },
   meta: RequestMeta,
 ) {
+  if (input.params.layout !== undefined && !(LAYOUT_KINDS as readonly string[]).includes(input.kind))
+    throw new AppError('common.errValidation', { extra: { fields: { 'params.layout': 'exports.validation.layoutUnsupported' } } });
   if (input.kind === 'activity_result') await assertActivityExportable(env, courseId, input.params.activity_id);
   if (input.kind === 'exam_scores') await assertActivityExportable(env, courseId, input.params.activity_id, { examOnly: true });
   const id = uuidv7();
@@ -174,8 +193,7 @@ export async function downloadExport(env: Env, id: string, actorId: string, meta
   await audit(env, { actorId, courseId: job.course_id, action: 'export.download', targetType: 'export', targetId: id, ...meta });
   return new Response(obj.body, {
     headers: {
-      'Content-Type':
-        job.format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8',
+      'Content-Type': contentType(job),
       'Content-Disposition': contentDisposition(job.file_name ?? `export.${job.format}`),
       'Cache-Control': 'private, no-store',
     },
@@ -183,26 +201,34 @@ export async function downloadExport(env: Env, id: string, actorId: string, meta
 }
 
 // ── consumer ────────────────────────────────────────────
-async function generate(env: Env, job: ExportRow, writer: R2MultipartWriter): Promise<number> {
-  const params = JSON.parse(job.params_json) as { activity_id?: string };
+async function generate(env: Env, job: ExportRow, writer: R2MultipartWriter): Promise<{ rows: number; unencodable: string[] }> {
+  const params = JSON.parse(job.params_json) as ExportParams & { activity_id?: string };
+  const layout = params.layout;
+  const source = rowsFor(env, job.course_id, job.kind, params, { note: layout === undefined });
+  const batches =
+    layout === undefined ? source : applyLayout(source, await exportColumns(env, job.course_id, job.kind as LayoutKind), layout);
   let rows = 0;
   if (job.format === 'csv') {
-    await writer.write(new TextEncoder().encode('\uFEFF'));
-    for await (const batch of rowsFor(env, job.course_id, job.kind, params)) {
+    const encoding = layout?.encoding ?? 'utf-8-bom';
+    const missing = new Set<string>();
+    const utf8 = new TextEncoder();
+    const encode = (s: string) => (encoding === 'big5' ? encodeBig5(s, missing) : utf8.encode(s));
+    if (encoding === 'utf-8-bom') await writer.write(utf8.encode('\uFEFF'));
+    for await (const batch of batches) {
       rows += batch.length;
-      if (batch.length > 0) await writer.write(new TextEncoder().encode(batch.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n'));
+      if (batch.length > 0) await writer.write(encode(batch.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n'));
     }
-    return rows;
+    return { rows, unencodable: [...missing].slice(0, 50) };
   }
   const x = new XlsxWriter();
-  for await (const batch of rowsFor(env, job.course_id, job.kind, params)) {
+  for await (const batch of batches) {
     rows += batch.length;
     x.addRows(batch);
     for (const chunk of x.drain()) await writer.write(chunk);
   }
   x.finish();
   for (const chunk of x.drain()) await writer.write(chunk);
-  return rows;
+  return { rows, unencodable: [] };
 }
 
 export async function processExport(env: Env, jobId: string, attempt: number): Promise<'done' | 'skip' | 'retry'> {
@@ -219,14 +245,11 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
   const claimed = asExportRow(claimedRow);
   const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, claimed.course_id)).limit(1);
   const key = `exports/${claimed.course_id}/${jobId}.${claimed.format}`;
-  const writer = new R2MultipartWriter(
-    env.UNICOU_R2_EXPORTS,
-    key,
-    claimed.format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8',
-  );
+  const writer = new R2MultipartWriter(env.UNICOU_R2_EXPORTS, key, contentType(claimed));
   try {
-    const rows = await generate(env, claimed, writer);
+    const { rows, unencodable } = await generate(env, claimed, writer);
     await writer.finish();
+    const params = JSON.parse(claimed.params_json) as ExportParams;
     await db
       .update(exportJobs)
       .set({
@@ -234,6 +257,7 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
         r2Key: key,
         fileName: exportFileName(course?.title ?? 'course', claimed.kind, claimed.format, t),
         rowCount: rows,
+        ...(unencodable.length > 0 ? { paramsJson: JSON.stringify({ ...params, unencodable }) } : {}),
         finishedAt: now(),
         expiresAt: now() + POLICY.EXPORT_RETENTION_DAYS * DAY,
       })

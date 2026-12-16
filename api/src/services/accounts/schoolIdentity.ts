@@ -1,0 +1,121 @@
+/**
+ * What a sign-in through UniAuth tells UniCou about the person's school (SDD §22.42; AUTH_BACKEND=uniauth only). A
+ * school sign-in names the school and may give a student number and an affiliation; any other sign-in leaves only the
+ * confirmed address, matched to a school by its domain. The account's school and student number are filled in when
+ * empty, never overwritten. A student the school calls staff becomes a teacher.
+ */
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { createDb, userSchoolIdentities, users } from '../../db';
+import type { Env } from '../../env';
+import { AppError } from '../../lib/errors';
+import { log } from '../../lib/log';
+import { now } from '../../lib/time';
+import type { UniAuthExchange } from '../../lib/uniauth';
+import { auditInsert } from '../admin/audit';
+import { schoolForUniauthId } from '../schools/registry';
+import { setUserSchool } from '../schools/schools';
+import { isStaffAffiliation } from '../schools/staffRules';
+import { approvedBySchoolSignIn } from './teacherApplications';
+import { unwrapAuth } from './uniauth';
+import { findUserById, type UserRow } from './users';
+
+/** Fill in the account's school if it has none. Never for admins: a school admin's school is what they administer. */
+async function adoptSchool(env: Env, user: UserRow, schoolId: string): Promise<void> {
+  if (user.school_id !== null || user.role === 'admin') return;
+  try {
+    await setUserSchool(env, user.id, schoolId, { touch: true });
+  } catch (e) {
+    // The teacher's timetable does not fit that school's periods: they choose it themselves, with the explanation.
+    if (!(e instanceof AppError)) throw e;
+  }
+}
+
+async function fromSchoolSignIn(
+  env: Env,
+  user: UserRow,
+  uniauthSchoolId: string,
+  claims: { studentNo?: string; affiliation?: string },
+): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const said = {
+    uniauthSchoolId,
+    studentNo: claims.studentNo ?? null,
+    affiliation: claims.affiliation ?? null,
+    verifiedAt: now(),
+  };
+  await db
+    .insert(userSchoolIdentities)
+    .values({ userId: user.id, ...said })
+    .onConflictDoUpdate({ target: userSchoolIdentities.userId, set: said });
+  if (user.default_student_no === null && claims.studentNo !== undefined) {
+    await db
+      .update(users)
+      .set({ defaultStudentNo: claims.studentNo, updatedAt: now() })
+      .where(and(eq(users.id, user.id), isNull(users.defaultStudentNo)));
+  }
+  const school = await schoolForUniauthId(env, uniauthSchoolId);
+  if (school === null) return;
+  await adoptSchool(env, user, school.id);
+  if (user.role !== 'student' || school.uniauthActive === false || !isStaffAffiliation(claims.affiliation, school)) return;
+  const res = await db
+    .update(users)
+    .set({ role: 'teacher', updatedAt: now() })
+    .where(
+      and(
+        eq(users.id, user.id),
+        eq(users.role, 'student'),
+        isNull(users.deletedAt),
+        sql`NOT EXISTS (SELECT 1 FROM user_school_identities i WHERE i.user_id = ${user.id} AND i.auto_teacher_blocked_at IS NOT NULL)`,
+      ),
+    );
+  if (res.meta.changes === 0) return;
+  await auditInsert(db, {
+    actorId: null,
+    action: 'teacher.auto_approve',
+    targetType: 'user',
+    targetId: user.id,
+    details: { via: 'sso', school_id: school.id },
+  });
+  await approvedBySchoolSignIn(env, user.id);
+}
+
+/**
+ * Apply it after a sign-in, and answer the account as it is then. Best effort: nothing here may keep someone from
+ * signing in, and the next sign-in tries again.
+ */
+export async function applySchoolIdentity(env: Env, user: UserRow, ctx: UniAuthExchange['ctx']): Promise<UserRow> {
+  if (user.is_banned === 1 || user.is_active === 0) return user;
+  try {
+    if (ctx?.schoolId !== undefined) {
+      await fromSchoolSignIn(env, user, ctx.schoolId, ctx.schoolClaims ?? {});
+    } else {
+      if (user.school_id !== null || user.role === 'admin') return user;
+      const match = unwrapAuth(await env.UNICOU_AUTH.matchSchoolByEmail({ email: user.email }));
+      if (match === null) return user;
+      const school = await schoolForUniauthId(env, match.id);
+      if (school === null) return user;
+      await adoptSchool(env, user, school.id);
+    }
+  } catch (e) {
+    log('warn', { msg: 'uniauth.school_identity_failed', err: e instanceof Error ? e.message : String(e) });
+  }
+  return (await findUserById(env, user.id)) ?? user;
+}
+
+/** An admin said this person is not a teacher (or, with [blocked] false, that they are): remember it. */
+export async function setAutoTeacherBlocked(env: Env, userId: string, blocked: boolean): Promise<void> {
+  const value = blocked ? now() : null;
+  await createDb(env.UNICOU_DB)
+    .insert(userSchoolIdentities)
+    .values({ userId, autoTeacherBlockedAt: value })
+    .onConflictDoUpdate({ target: userSchoolIdentities.userId, set: { autoTeacherBlockedAt: value } });
+}
+
+export async function isAutoTeacherBlocked(env: Env, userId: string): Promise<boolean> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ at: userSchoolIdentities.autoTeacherBlockedAt })
+    .from(userSchoolIdentities)
+    .where(eq(userSchoolIdentities.userId, userId))
+    .limit(1);
+  return row?.at != null;
+}

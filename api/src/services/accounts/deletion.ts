@@ -1,8 +1,11 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
- * e-mail, name, password, sign-in methods, friends, own timetable, devices, links and sessions. Course records
+ * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable and export layouts, devices,
+ * links and sessions, the e-mail and student number kept in roster difference reports, and the early-warning
+ * decisions about them with the teacher's note (§22.60). Course records
  * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
- * first delete their courses or hand them over, so no course is left without its owner.
+ * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
+ * account deleted at the account centre, which cannot be refused: its courses are archived first (SDD §22.39).
  */
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import {
@@ -11,35 +14,77 @@ import {
   courses,
   createDb,
   deviceTokens,
+  exportLayouts,
   friendships,
+  userBlocks,
+  contentReports,
   oneTimeTokens,
   personalTimetableEntries,
   refreshTokens,
-  teacherApplications,
+  rosterDiffs,
+  sessionSecondFactors,
+  ssoHandoffs,
+  userSchoolIdentities,
   userIdentities,
+  userPasskeys,
   users,
+  webauthnChallenges,
 } from '../../db';
+import { earlyWarningReviews } from '../../db/earlyWarning';
+import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
+import type { DiffEntry } from '../roster/enrolment';
 import { closePendingApplication } from './teacherApplications';
 
-export async function deleteAccount(env: Env, userId: string, meta: RequestMeta): Promise<void> {
+/**
+ * A frozen roster's difference reports (§22.43) name a student it did not take in by e-mail and student number: the
+ * updates that turn this person's entries into the bare account id.
+ */
+async function forgetInRosterDiffs(db: ReturnType<typeof createDb>, userId: string) {
+  const [account] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  if (account === undefined) return [];
+  const email = account.email.toLowerCase();
+  const t = rosterDiffs;
+  const rows = await db
+    .select()
+    .from(t)
+    .where(sql`instr(lower(${t.addedJson} || ${t.removedJson} || ${t.missingJson}), ${email}) > 0`);
+  const forget = (json: string) =>
+    JSON.stringify(
+      (JSON.parse(json) as DiffEntry[]).map((e) => ('email' in e && e.email.toLowerCase() === email ? { user_id: userId } : e)),
+    );
+  return rows.map((r) =>
+    db
+      .update(t)
+      .set({ addedJson: forget(r.addedJson), removedJson: forget(r.removedJson), missingJson: forget(r.missingJson) })
+      .where(eq(t.id, r.id)),
+  );
+}
+
+export async function deleteAccount(
+  env: Env,
+  userId: string,
+  meta: RequestMeta,
+  opts: { ownedCoursesArchived?: boolean } = {},
+): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const [{ n } = { n: 0 }] = await db
     .select({ n: sql<number>`COUNT(*)` })
     .from(courses)
     .where(and(eq(courses.ownerId, userId), isNull(courses.deletedAt)));
-  if (n > 0) throw new AppError('auth.errDeleteOwnsCourses', { extra: { course_count: n } });
+  if (n > 0 && opts.ownedCoursesArchived !== true) throw new AppError('auth.errDeleteOwnsCourses', { extra: { course_count: n } });
   const memberships = (
     await db
       .select({ c: courseMembers.courseId })
       .from(courseMembers)
       .where(and(eq(courseMembers.userId, userId), eq(courseMembers.status, 'active')))
   ).map((r) => r.c);
+  const forgetDiffs = await forgetInRosterDiffs(db, userId);
   const t = now();
   await db.batch([
     db
@@ -48,13 +93,30 @@ export async function deleteAccount(env: Env, userId: string, meta: RequestMeta)
       .where(and(eq(courseMembers.userId, userId), eq(courseMembers.status, 'active'))),
     db.delete(userIdentities).where(eq(userIdentities.userId, userId)),
     db.delete(friendships).where(or(eq(friendships.userLo, userId), eq(friendships.userHi, userId))),
+    db.delete(userBlocks).where(or(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, userId))),
+    // The reports they made, and reports of them as a person (moot once the account is gone).
+    db
+      .delete(contentReports)
+      .where(or(eq(contentReports.reporterId, userId), and(eq(contentReports.kind, 'user'), eq(contentReports.targetId, userId)))),
     db.delete(personalTimetableEntries).where(eq(personalTimetableEntries.userId, userId)),
+    db.delete(reviewStates).where(eq(reviewStates.userId, userId)),
+    db.delete(studyReminders).where(eq(studyReminders.userId, userId)),
+    db.delete(studyExams).where(eq(studyExams.userId, userId)),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, userId)),
     db.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId)),
     db.delete(oneTimeTokens).where(eq(oneTimeTokens.userId, userId)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, userId)),
-    // Teacher applications (SDD §22.33): the free-text note is personal; the pending one is closed below.
-    db.update(teacherApplications).set({ note: null }).where(eq(teacherApplications.userId, userId)),
+    db.delete(userPasskeys).where(eq(userPasskeys.userId, userId)),
+    db.delete(webauthnChallenges).where(eq(webauthnChallenges.userId, userId)),
+    db.delete(sessionSecondFactors).where(eq(sessionSecondFactors.userId, userId)),
+    db.delete(ssoHandoffs).where(eq(ssoHandoffs.userId, userId)),
+    // Only their own layouts; the course's shared one has user_id ''.
+    db.delete(exportLayouts).where(eq(exportLayouts.userId, userId)),
+    ...forgetDiffs,
+    // The early-warning decisions about them, the teacher's note for the tutor included (SDD §22.60).
+    db.delete(earlyWarningReviews).where(eq(earlyWarningReviews.userId, userId)),
+    // Student number and affiliation from a school sign-in (SDD §22.42).
+    db.delete(userSchoolIdentities).where(eq(userSchoolIdentities.userId, userId)),
     db
       .update(users)
       .set({
@@ -73,7 +135,7 @@ export async function deleteAccount(env: Env, userId: string, meta: RequestMeta)
       .where(and(eq(users.id, userId), isNull(users.deletedAt))),
   ]);
   await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'delete', actorId: userId });
-  await Promise.all([bumpVersion(env, userCoursesNs(userId)), ...memberships.map((cid) => bumpVersion(env, courseNs(cid)))]);
+  await bumpVersions(env, [userCoursesNs(userId), ...memberships.map(courseNs)]);
   await audit(env, {
     actorId: userId,
     action: 'account.delete',

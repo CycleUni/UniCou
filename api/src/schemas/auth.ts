@@ -24,6 +24,15 @@ export const googleSignInBody = z.object({
 /** SDD §22.15: Apple identity token; `name` only on the first authorisation (Apple sends it to the app once). */
 export const appleSignInBody = googleSignInBody.extend({ name: z.string().trim().max(100).optional() });
 
+/** POST /auth/uniauth/exchange: what the browser brought back from CycleUni's `/account/authorize` (PKCE). */
+export const uniauthExchangeBody = z.strictObject({
+  code: z.string().min(1).max(512),
+  code_verifier: z.string().min(43).max(128),
+  redirect_uri: z.url().max(2048),
+  client: clientKind,
+  device_label: deviceLabel,
+});
+
 export const refreshBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
 
 export const logoutBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
@@ -69,6 +78,10 @@ export const updateMeBody = z
         exam_makeup: z.boolean().optional(),
         /** SDD §22.33: the push telling the result of the user's own teacher application. */
         teacher_application: z.boolean().optional(),
+        /** SDD §22.52: the daily study reminder (off until turned on). */
+        study_reminder: z.boolean().optional(),
+        /** SDD §22.58: the push telling that a correction changed one's own exam score. */
+        score_change: z.boolean().optional(),
       })
       .optional(),
     /** SDD §22.13: null clears it. Taken → users.errUsernameTaken, reserved → users.errUsernameReserved. */
@@ -91,15 +104,9 @@ export const updateMeBody = z
 
 /**
  * POST /me/teacher-application (SDD §22.33). `school_id` must be present: a school's id sends the application to that
- * school's admins; null (the school is not listed) to the platform admins.
+ * school's admins; null (the school is not listed) to the platform admins. Nothing else is collected (the reviewer sees
+ * the account's own name and email): an older app's `unit_title` / `note` are accepted and ignored (not strict).
  */
 export const teacherApplicationBody = z.object({
   school_id: schoolIdOrNull,
-  unit_title: z.string().trim().min(1).max(100),
-  note: z
-    .string()
-    .trim()
-    .max(500)
-    .optional()
-    .transform((v) => (v === undefined || v === '' ? null : v)),
 });

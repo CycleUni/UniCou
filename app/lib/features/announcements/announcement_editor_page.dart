@@ -115,6 +115,7 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
   );
 
   Future<void> _save() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final toast = UToaster.of(context);
     setState(() {
       _busy = true;
@@ -127,7 +128,7 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
         await repo.create(widget.courseId, _draft);
       } else {
         await repo.update(a.id, rev: _rev, draft: _draft);
-        ref.invalidate(announcementProvider(a.id));
+        container.invalidate(announcementProvider(a.id));
       }
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);

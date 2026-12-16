@@ -14,6 +14,9 @@ class WebProjectorPlatform implements ProjectorPlatform {
   web.WakeLockSentinel? _lock;
   bool _wantAwake = false;
   bool _enteredFullscreen = false;
+
+  /// Projector pages on the stack: a results page opened over the slides must not end their full screen.
+  int _pages = 0;
   late final JSFunction _onVisibility = (() {
     if (_wantAwake && web.document.visibilityState == 'visible') _acquire();
   }).toJS;
@@ -26,6 +29,7 @@ class WebProjectorPlatform implements ProjectorPlatform {
 
   @override
   Future<void> enter() async {
+    if (_pages++ > 0) return;
     _wantAwake = true;
     web.document.addEventListener('visibilitychange', _onVisibility);
     await _acquire();
@@ -33,6 +37,7 @@ class WebProjectorPlatform implements ProjectorPlatform {
 
   @override
   Future<void> exit() async {
+    if (_pages == 0 || --_pages > 0) return;
     _wantAwake = false;
     web.document.removeEventListener('visibilitychange', _onVisibility);
     final lock = _lock;

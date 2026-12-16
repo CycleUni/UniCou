@@ -13,9 +13,12 @@ App 登入 → 要通知權限 → (iOS) 等 APNs token → FCM getToken()
       → PUT /api/v1/me/push-tokens/{token} {platform}     ← token 輪替時：PUT 新的、DELETE 舊的
       → D1 device_tokens（每人最多 10 個；同一 token 換帳號時轉給新帳號）
 老師發公告／開放題目 → UNICOU_PUSH_QUEUE fanout → 收件人（有效學生、有裝置、偏好允許、非作者；題目開放排除在線者）
-      → deliver（每人一則）→ FCM HTTP v1 messages:send（服務帳戶 → OAuth access token，KV 快取 50 分鐘）
+      → deliver（每則佇列訊息最多 20 位收件人）→ 送出前再查一次封鎖、停用與偏好
+      → FCM HTTP v1 messages:send（服務帳戶 → OAuth access token，記憶體＋KV 快取 50 分鐘）
       → FCM 回 UNREGISTERED／SENDER_ID_MISMATCH／指向 token 的 INVALID_ARGUMENT → 刪除該 token
-      → 429／5xx／逾時 → 佇列重試（最多 5 次，之後進 unicou-push-dlq）
+      → 429／5xx／逾時 → 只重送沒送到的裝置，指數退避 30 秒、2、10、30 分鐘（遵守 Retry-After），
+        第 5 次或超過該類通知的有效時間就放棄（push.gave_up）
+      → 佇列層例外 → 退避後重試，用完進 unicou-push-dlq（有消費者，記錄 push.dead_letter 後丟棄）
 登出／刪除帳號 → DELETE /api/v1/me/push-tokens/{token}（在 session 失效前）→ 本機 deleteToken()
 點通知 → data.route（/courses/{cid}/announcements 或 /courses/{cid}/live）→ App 開啟該頁
 ```
@@ -39,6 +42,7 @@ FCM 透過 APNs 送到 iPhone，沒有 APNs 金鑰 iOS 一定收不到。
 - [ ] Keys › 建立金鑰，勾選 **Apple Push Notifications service (APNs)**，下載 `.p8`（只能下載一次），記下 **Key ID** 與 **Team ID**
 - [ ] Firebase console › 專案設定 › Cloud Messaging › Apple 應用程式設定：上傳 `.p8`、填 Key ID、Team ID（一把金鑰同時適用開發與正式環境）
 - [ ] 重新產生（或讓 Xcode 自動管理）包含 Push Notifications 的 provisioning profile
+- [ ] App ID 另外勾選 **Time Sensitive Notifications** capability（`Runner.entitlements` 已有 `com.apple.developer.usernotifications.time-sensitive`，只用在「題目開放中」，讓專注模式下也會跳出；App ID 沒開會簽章失敗）
 - [ ] `aps-environment` 在專案中是 `development`；Archive 後以 App Store／TestFlight 方式匯出時 Xcode 會換成 `production`，不用手改
 
 ## 3. 放置 App 設定檔（不提交）
@@ -126,8 +130,37 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 - [ ] 9. 權限被拒時開關維持關閉並提示到系統設定允許；Web 版設定頁只顯示「網頁版不支援」說明
 - [ ] 10. 提醒開著時到系統設定關閉 UniCou 的通知 → 回到 App 的 帳號 › 通知，上課前提醒下方出現「通知已在系統設定關閉…」與「前往系統設定」；按下開啟 UniCou 的系統通知設定頁，重新允許後回到 App，提示自動消失（iOS、Android 各做一次）
 
-## 7. 上線後
+## 7. 送達規則與資料清理
 
-- [ ] 每週看一次 `unicou-push-dlq` 與 `push.rejected` 記錄
+免費方案的限制決定了下面的數字：Queues 每天 10,000 次操作（每則訊息約 3 次）、每次執行最多 50 個對外請求、6 條同時連線。
+
+| 通知 | 有效時間 | 優先度 | iOS 中斷等級 |
+|---|---|---|---|
+| 題目開放中（activity） | 15 分鐘 | 高 | time-sensitive |
+| 補考（makeup） | 6 小時 | 高 | active |
+| 公告、關懷（announcement、care） | 3 天 | 高 | active |
+| 成績更正、回饋（regrade、feedback） | 3 天 | 一般 | active |
+| 教師申請（teacher_application） | 7 天 | 一般 | active |
+| 早期預警（alert） | 1 天 | 一般 | passive |
+| 讀書提醒（study） | 12 小時 | 一般 | passive |
+
+- 每次佇列執行最多送 40 個裝置（`PUSH_SENDS_PER_INVOCATION`），剩下的立刻以續送訊息排入；推播佇列 `max_batch_size` 為 1。
+- 同一門課的通知在 iOS 以 `thread-id` 分組；同一事件重送時以 `apns-collapse-id`／Android `tag` 取代，不會重複跳出。
+- 每則訊息帶 `analytics_label`（通知種類），可在 Firebase console › Messaging 報表看送達與開啟。
+- 去重：每則佇列訊息寫一筆 `queue_dedupe`，不是每位收件人或每個裝置一筆。
+- App 一週內已登記過同一帳號、同一 token 就不再 PUT；使用者在系統設定關閉通知時，App 下次開啟會刪除 token。
+
+裝置 token 會在這些時候刪除：
+
+- FCM 回報 token 無效（送出時）
+- 登出所有裝置、UniAuth 鎖定帳號、管理員封鎖或停用、解除密碼綁定、刪除帳號（立即）
+- 每日清理：超過 60 天沒有重新登記的裝置（`PUSH_TOKEN_STALE`）
+
+## 8. 上線後
+
+- [ ] 鎖定畫面「題目開放中」試做（`LOCK_SCREEN_QUESTION`）開啟後：題目關閉約 10 秒後應看到 `push.live_end`（`devices` 為結束的裝置數）；`push.live_end_rejected` 表示 FCM 拒收這則結束訊息（列照樣刪除）
+
+- [ ] 每週看一次 `push.dead_letter`、`push.gave_up`、`push.rejected`、`push.oauth_failed` 記錄；`push.sent` 的 `retry` 數量長期偏高表示 FCM 限流
+- [ ] 每日清理報告的 `staleDeviceTokens` 若突然暴增，檢查 App 是否還在重新登記
 - [ ] APNs `.p8` 金鑰不會過期，但撤銷 Apple 金鑰或更換 Team 時要重新上傳到 Firebase
 - [ ] 更換服務帳戶金鑰：產生新金鑰 → `wrangler secret put FCM_SERVICE_ACCOUNT` → 確認 `push.sent` → 在 GCP 停用舊金鑰（KV 中快取的 access token 最多 50 分鐘後失效）

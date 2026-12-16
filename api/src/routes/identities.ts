@@ -3,10 +3,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
+import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { email, rawNonce } from '../schemas/common';
 import { linkApple, linkGoogle, linkPasswordAccount, mergeAccounts, signInMethods, unlinkIdentity } from '../services/accounts/linking';
+import { uniauthEnabled, uniauthSignInMethods } from '../services/accounts/uniauth';
 import { requestMeta } from './helpers';
 
 const credentialBody = z.object({
@@ -23,11 +25,16 @@ export const identityRoutes = new Hono<AppEnv>()
     await next();
     c.header('Cache-Control', 'private, no-store');
   })
-  .get('/identities', requireAuth(), async (c) => c.json(await signInMethods(c.env, getAuth(c).userId)))
+  // AUTH_BACKEND=uniauth: UniAuth's sign-in methods (the app needs them to offer "confirm it is you").
+  .get('/identities', requireAuth(), async (c) => {
+    const methods = uniauthEnabled(c.env) ? uniauthSignInMethods : signInMethods;
+    return c.json(await methods(c.env, getAuth(c).userId));
+  })
   // Linking needs a recent sign-in, like other account-level changes.
   .post(
     '/identities/google',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('identity-link', '10/min'),
     validate('json', credentialBody),
@@ -39,6 +46,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .post(
     '/identities/apple',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('identity-link', '10/min'),
     validate('json', credentialBody),
@@ -51,6 +59,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .post(
     '/identities/sso',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('identity-link', '10/min'),
     validate('json', passwordAccountBody),
@@ -59,6 +68,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .delete(
     '/identities/:provider',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('me-update', '30/min'),
     validate('param', providerParam),
@@ -71,6 +81,7 @@ export const identityRoutes = new Hono<AppEnv>()
   .post(
     '/merge',
     requireAuth(),
+    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('identity-link', '10/min'),
     validate('json', mergeBody),

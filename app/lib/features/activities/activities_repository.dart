@@ -8,6 +8,9 @@ import '../../shared/paging/paged.dart';
 import '../exports/export_models.dart';
 import 'activity_models.dart';
 
+/// One drawn version of a numeric question: what a student would read, and the right answer.
+typedef NumericSample = ({String prompt, num answer});
+
 /// Question bank and live activity endpoints (SDD §9.2 題目與活動).
 class ActivitiesRepository {
   ActivitiesRepository(this._api);
@@ -42,12 +45,25 @@ class ActivitiesRepository {
 
   /// Optimistic lock on [rev]: a stale one answers 409 `common.errConflict` (T-QST-06). Once played only
   /// title and folder may change ([content] false).
-  Future<Activity> update(String aid, {required int rev, required ActivityDraft draft, bool content = true}) => apiCall(() async {
+  /// [items] false leaves the questions out: a reset activity keeps them as they were played.
+  Future<Activity> update(String aid, {required int rev, required ActivityDraft draft, bool content = true, bool items = true}) =>
+      apiCall(() async {
+        final res = await _api.dio.put<Map<String, dynamic>>(
+          '/activities/$aid',
+          data: {'rev': rev, ...draft.toJson(content: content)}..removeWhere((k, _) => k == 'items' && !items),
+        );
+        return Activity.fromJson(res.data!);
+      });
+
+  /// SDD §22.48.2: misconception tags by option id (null clears one). Works on questions already played.
+  Future<Activity> setMisconceptions(String aid, {required int rev, required Map<String, String?> tags}) => apiCall(() async {
     final res = await _api.dio.put<Map<String, dynamic>>(
-      '/activities/$aid',
+      '/activities/$aid/misconceptions',
       data: {
         'rev': rev,
-        ...draft.toJson(content: content),
+        'options': [
+          for (final t in tags.entries) {'option_id': t.key, 'misconception': t.value},
+        ],
       },
     );
     return Activity.fromJson(res.data!);
@@ -106,6 +122,15 @@ class ActivitiesRepository {
     return res.data!;
   });
 
+  /// P1-6: three students' versions of a parametric question, as the server would draw them.
+  Future<List<NumericSample>> numericPreview(String cid, String prompt, Map<String, dynamic> numeric) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/numeric-preview', data: {'prompt': prompt, 'numeric': numeric});
+    return [
+      for (final s in (res.data!['samples'] as List<dynamic>).cast<Map<String, dynamic>>())
+        (prompt: s['prompt'] as String, answer: s['answer'] as num),
+    ];
+  });
+
   Future<ActivityStats?> stats(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/stats');
     final s = res.data!['stats'];
@@ -128,15 +153,21 @@ class ActivitiesRepository {
       });
 
   /// S-LIVE-02～05. [idempotencyKey] is made once per answer attempt and reused on every retry (SDD §16.8).
-  Future<AnswerReceipt> answer(String aid, {required String itemId, required Answer answer, required String idempotencyKey}) =>
-      apiCall(() async {
-        final res = await _api.dio.post<Map<String, dynamic>>(
-          '/activities/$aid/responses',
-          data: {'item_id': itemId, 'answer': answer.toJson()},
-          options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
-        );
-        return AnswerReceipt.fromJson(res.data!);
-      });
+  Future<AnswerReceipt> answer(
+    String aid, {
+    required String itemId,
+    required Answer answer,
+    required String idempotencyKey,
+    String? confidence,
+    String? reason,
+  }) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/activities/$aid/responses',
+      data: {'item_id': itemId, 'answer': answer.toJson(), 'confidence': ?confidence, 'reason': ?reason},
+      options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+    );
+    return AnswerReceipt.fromJson(res.data!);
+  });
 
   /// My accepted answers — for a group activity, my group's, whoever sent them (S-LIVE-08).
   Future<MyResponse> myResponse(String aid) => apiCall(() async {

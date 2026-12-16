@@ -11,11 +11,13 @@ import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { openActivities } from '../activities/activities';
+import { withStudentTitles } from '../activities/titles';
 import { latestAcross, unreadAcross } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
 import { myWindowRows, studentExamStatus } from '../exams/windows';
 import { listMyCourses, type MyCourse } from '../courses/courses';
+import { onTimetable } from '../courses/terms';
 import { taipeiWeekday } from '../courses/meetings';
 import type { CourseRole } from '../courses/membership';
 import { doneUnitIds } from '../live/liveClient';
@@ -110,23 +112,26 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
       location: e.location,
       kind: 'personal',
     })),
-    ...courses.flatMap((c) =>
-      c.meetings
-        .filter((m) => m.weekday === weekday)
-        .map((m) => ({
-          course_id: c.id,
-          course_title: c.title,
-          meeting_id: m.id,
-          period_from: m.period_from,
-          period_to: m.period_to,
-          from_label: m.from_label,
-          to_label: m.to_label,
-          start_time: m.start_time,
-          end_time: m.end_time,
-          location: m.location,
-          kind: 'course' as const,
-        })),
-    ),
+    // A course of a term that has not begun is on no timetable yet (SDD §22.62).
+    ...courses
+      .filter((c) => onTimetable(c, t))
+      .flatMap((c) =>
+        c.meetings
+          .filter((m) => m.weekday === weekday)
+          .map((m) => ({
+            course_id: c.id,
+            course_title: c.title,
+            meeting_id: m.id,
+            period_from: m.period_from,
+            period_to: m.period_to,
+            from_label: m.from_label,
+            to_label: m.to_label,
+            start_time: m.start_time,
+            end_time: m.end_time,
+            location: m.location,
+            kind: 'course' as const,
+          })),
+      ),
   ].sort(
     (a, b) =>
       a.start_time.localeCompare(b.start_time) || a.end_time.localeCompare(b.end_time) || a.course_title.localeCompare(b.course_title),
@@ -152,10 +157,11 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   // during the extension phase or a make-up the rest of the class no longer sees it here.
   const studentExams = acts.filter((r) => r.kind === 'exam' && !isStaff(role(r.course_id)));
   const myWindows = await myWindowRows(env, studentExams, userId);
+  const masked = new Map((await withStudentTitles(db, studentExams)).map((r) => [r.id, r.title]));
   const shown = acts.flatMap((r) => {
     if (r.kind !== 'exam' || isStaff(role(r.course_id))) return [r];
     const v = studentExamStatus(r, myWindows.get(r.id) ?? null, t);
-    return v === null || v.status !== 'open' ? [] : [{ ...r, ends_at: v.my_ends_at ?? r.ends_at }];
+    return v === null || v.status !== 'open' ? [] : [{ ...r, title: masked.get(r.id) ?? r.title, ends_at: v.my_ends_at ?? r.ends_at }];
   });
 
   const live: HomeLive[] = [

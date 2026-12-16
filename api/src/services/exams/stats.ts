@@ -10,6 +10,7 @@ import { examSettingsOf, isKeyedText, isManualType, roundScore } from '../../dur
 import { AppError } from '../../lib/errors';
 import { isSettling, itemsPerStudent, loadActivity, totalPoints } from '../activities/activities';
 import { pendingWindows } from './windows';
+import { countedStudents, notAuditor } from '../roster/counted';
 
 const BUCKETS = 10;
 
@@ -56,7 +57,7 @@ export async function examStats(env: Env, id: string) {
         total_score: submissions.totalScore,
       })
       .from(submissions)
-      .where(and(eq(submissions.activityId, id), eq(submissions.runNo, r.run_no))),
+      .where(and(eq(submissions.activityId, id), eq(submissions.runNo, r.run_no), notAuditor(r.course_id, submissions.userId))),
     db
       .select({
         item_id: responses.itemId,
@@ -66,7 +67,7 @@ export async function examStats(env: Env, id: string) {
         graded_at: responses.gradedAt,
       })
       .from(responses)
-      .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no))),
+      .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no), notAuditor(r.course_id, responses.userId))),
     db
       .select({
         user_id: courseMembers.userId,
@@ -76,7 +77,7 @@ export async function examStats(env: Env, id: string) {
       })
       .from(courseMembers)
       .innerJoin(users, eq(users.id, courseMembers.userId))
-      .where(and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')))
+      .where(countedStudents(r.course_id))
       .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId),
   ]);
 

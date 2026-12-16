@@ -16,6 +16,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
@@ -30,12 +31,20 @@ import '../activities/image_upload_field.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
+import '../outbox/outbox.dart';
+import '../outbox/outbox_notices.dart';
+import '../question_types/hotspot.dart';
+import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
+import '../question_types/update_needed.dart';
 import '../seb/exam_protection.dart';
 import 'exam_draft_store.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
 import 'exam_repository.dart';
 import 'explanation_field.dart';
+import 'my_corrections_card.dart';
 
 /// Retry delays for network / 5xx failures of a hand-in, same Idempotency-Key every time (SDD §16.8).
 const examSubmitRetryDelays = [Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)];
@@ -47,6 +56,9 @@ class _Input {
   final TextEditingController note = TextEditingController();
   String? fileId;
 
+  /// P1-5: where the picture was tapped.
+  TapPoint? point;
+
   /// T-QST-13: "Other" chosen on a single-choice item (never scores).
   bool other = false;
   final TextEditingController otherText = TextEditingController();
@@ -56,6 +68,7 @@ class _Input {
     text.clear();
     note.clear();
     fileId = null;
+    point = null;
     other = false;
     otherText.clear();
   }
@@ -66,11 +79,15 @@ class _Input {
     text.text = a.text ?? '';
     note.text = a.note ?? '';
     fileId = a.fileId;
+    point = a.point;
+    if (a.number case final n?) text.text = formatNumber(n);
     other = a.isOther;
     otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
+    if (item.isHotspot) return Answer(point: point);
+    if (item.isNumeric) return Answer(number: parseNumber(text.text));
     if (item.isImage) {
       final n = note.text.trim();
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
@@ -80,7 +97,12 @@ class _Input {
     return Answer(options: chosen.toList()..sort());
   }
 
-  bool touched(ActivityItem item) => item.isImage
+  bool touched(ActivityItem item) => item.isHotspot
+      ? point != null
+      : item.isNumeric
+      // Something that is not a number yet is not an answer.
+      ? parseNumber(text.text) != null
+      : item.isImage
       ? fileId != null
       : (item.type == 'text'
             ? text.text.trim().isNotEmpty
@@ -142,6 +164,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   bool _needsUpdate = false;
   String? _minVersion;
 
+  /// My deadline as the last build had it (written down with a hand-in).
+  int? _myEndsAt;
+
   /// T-EXAM-14: reads the paper again when my make-up begins ([_makeupAt], server time).
   Timer? _makeupTimer;
   int? _makeupAt;
@@ -149,6 +174,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
   ExamDraftStore get _store => ref.read(examDraftStoreProvider);
+  Outbox get _outbox => ref.read(outboxProvider.notifier);
   String get _userId => switch (ref.read(authStateProvider)) {
     SignedIn(:final userId) => userId,
     _ => '',
@@ -203,6 +229,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       }
       // Also later reads: a paper that opens now (a make-up begins) gets the draft kept for it.
       final draft = initial || !_dirty ? await _store.load(_aid) : null;
+      if (!mounted) return; // the page was left while reading: `ref` is gone
+      // A hand-in still on this device (waiting, or refused) keeps its draft even once the paper is closed.
+      final owed = draft != null && await ref.read(outboxStoreProvider).load(_aid) != null;
+      if (!mounted) return;
       final acked = a.exam?.monitor == true && await ref.read(examMonitorStoreProvider).acknowledged(_aid, _userId, a.runNo);
       if (!mounted) return;
       setState(() {
@@ -224,7 +254,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             _input(r.itemId).fill(r.answer);
           }
         }
-        if (draft != null) _restore(a, draft);
+        if (draft != null) _restore(a, draft, keep: owed);
       });
     } on AppError catch (e) {
       if (!mounted) return;
@@ -243,13 +273,13 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   }
 
   /// A draft of this student and run, while the paper can still be answered (or revised).
-  void _restore(Activity a, ExamDraft draft) {
+  void _restore(Activity a, ExamDraft draft, {bool keep = false}) {
     final handedIn = _submission?.handedIn ?? false;
     final mine = draft.userId == _userId && draft.runNo == a.runNo;
     final usable = mine && a.status == 'open' && (!handedIn || a.allowRevise);
     if (!usable) {
       // T-EXAM-14: a make-up still to come keeps the answers written before (the paper reads closed until then).
-      if (!(mine && (a.myWindow?.pending ?? false))) unawaited(_store.clear(_aid));
+      if (!(mine && (keep || (a.myWindow?.pending ?? false)))) unawaited(_store.clear(_aid));
       return;
     }
     // T-EXAM-13: only answers to the items of my paper (the server's draw), never another paper's.
@@ -296,6 +326,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       _key = null; // a different paper is a different request (body hash)
       _error = null;
     });
+    // What was waiting to be sent is no longer what the paper says: it takes another hand-in.
+    unawaited(_outbox.discard(_aid));
     _saveDraft();
   }
 
@@ -307,6 +339,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (prev != null && next.runNo != prev.runNo) {
       // Reset (T-LIVE-13): a new run is a new, empty paper.
       unawaited(_store.clear(_aid));
+      unawaited(_outbox.discard(_aid));
       setState(() {
         for (final i in _inputs.values) {
           i.clear();
@@ -372,34 +405,39 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     });
     final key = _key ??= const Uuid().v7();
     try {
-      for (var attempt = 0; ; attempt++) {
-        try {
-          final r = await _repo.submitSet(_aid, answers: answers, idempotencyKey: key);
-          await _store.clear(_aid);
-          if (!mounted) return;
-          setState(() {
-            _submission = MySubmission(
-              id: r.submissionId,
-              status: _submission?.status == 'graded' ? 'graded' : 'submitted',
-              startedAt: _submission?.startedAt,
-              submittedAt: r.acceptedAt,
-            );
-            for (final e in answers.entries) {
-              _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
-            }
-            _dirty = false;
-            _restored = false;
-            _editing = false;
-            _key = null;
-          });
-          return;
-        } on AppError catch (e) {
-          final transient = e.isUnavailable || (e.status ?? 0) >= 500;
-          if (!transient || attempt >= examSubmitRetryDelays.length) rethrow;
-          await Future<void>.delayed(examSubmitRetryDelays[attempt]);
-          if (!mounted) return;
+      final r = await _outbox.send(
+        PendingSend(
+          kind: SendKind.exam,
+          targetId: _aid,
+          courseId: widget.courseId,
+          userId: _userId,
+          key: key,
+          runNo: a.runNo,
+          answers: answers,
+          pressedAt: ref.read(liveProvider(widget.courseId)).serverNow(),
+          savedAt: DateTime.now().millisecondsSinceEpoch,
+          endsAt: _myEndsAt,
+          auto: auto,
+        ),
+        retryDelays: examSubmitRetryDelays,
+      );
+      // null: the server could not be reached. It is written down and goes out later (the notice says so).
+      if (r is! SubmissionReceipt || !mounted) return;
+      setState(() {
+        _submission = MySubmission(
+          id: r.submissionId,
+          status: _submission?.status == 'graded' ? 'graded' : 'submitted',
+          startedAt: _submission?.startedAt,
+          submittedAt: r.acceptedAt,
+        );
+        for (final e in answers.entries) {
+          _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
         }
-      }
+        _dirty = false;
+        _restored = false;
+        _editing = false;
+        _key = null;
+      });
     } on AppError catch (e) {
       if (!mounted) return;
       setState(() => _error = e);
@@ -437,7 +475,34 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (handedIn && !_editing) return;
     // Even a blank paper is handed in, so the attempt counts (S-EXAM-01).
     _autoTried = true;
+    // Already handed in and waiting for the connection: that one goes, not a second request.
+    if (ref.read(outboxProvider)[_aid]?.pending ?? false) {
+      unawaited(_outbox.flush());
+      return;
+    }
     _submit(auto: true);
+  }
+
+  /// A hand-in that went on in the background was settled.
+  void _onSent(SendState? prev, SendState? next) {
+    if (next == SendState.delivered) {
+      setState(() {
+        _dirty = false;
+        _restored = false;
+        _editing = false;
+        _key = null;
+        _error = null;
+      });
+      _load();
+    } else if (next == SendState.reopened) {
+      // The new time is mine to use: it hands itself in again when it runs out.
+      _key = null;
+      _autoTried = false;
+      _load();
+    } else if (next == SendState.refused || next == SendState.reset) {
+      _key = null;
+      _load();
+    }
   }
 
   String? _fieldError(AppLocalizations l10n, String itemId) {
@@ -479,8 +544,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ],
           ),
           const SizedBox(height: 4),
-          Text(item.prompt, key: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
-          if (item.mediaFileId != null) ...[
+          MathText(item.prompt, textKey: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
+          if (item.mediaFileId != null && !item.isHotspot) ...[
             const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -488,7 +553,26 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ),
           ],
           const SizedBox(height: 12),
-          if (item.isChoice) ...[
+          if (item.isUnsupported)
+            const UpdateNeeded()
+          else if (item.isNumeric)
+            NumericAnswer(
+              fieldKey: ValueKey(_k(index, 'exam-number')),
+              controller: input.text,
+              enabled: canEdit && !_busy,
+              expected: showResult ? item.expected : null,
+              onChanged: () => _changed(() {}),
+            )
+          else if (item.isHotspot && item.mediaFileId != null) ...[
+            if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
+            HotspotImage(
+              key: ValueKey(_k(index, 'exam-hotspot')),
+              fileId: item.mediaFileId!,
+              mine: canEdit ? input.point : (mine?.answer.point ?? input.point),
+              regions: showResult ? item.hotspot?.regions ?? const [] : const [],
+              onTap: canEdit && !_busy ? (p, _) => _changed(() => input.point = p) : null,
+            ),
+          ] else if (item.isChoice) ...[
             for (var i = 0; i < item.options.length; i++)
               _ExamOptionTile(
                 key: ValueKey(_k(index, 'exam-option-$i')),
@@ -623,6 +707,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.examWindows[_aid]?.serial), (_, n) {
       if (n != null) _load();
     });
+    ref.listen<SendState?>(outboxProvider.select((m) => m[_aid]?.state), _onSent);
     // SDD §22.32.5: the server asked for a newer App (opening the paper or reporting proctoring events).
     ref.listen<AppUpdateSignal?>(appUpdateRequiredProvider, (_, n) {
       if (n != null) unawaited(showAppUpdateDialog(context, ref, minVersion: n.minVersion));
@@ -632,12 +717,21 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     if (a == null) {
       return _loadError == null
           ? const ULoading()
-          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: () => _load(initial: true));
+          : Column(
+              children: [
+                // Started again without a connection: a hand-in still waiting is said here too.
+                OutboxNotices(targetId: _aid, padding: const EdgeInsets.fromLTRB(16, 12, 16, 0)),
+                Expanded(
+                  child: ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: () => _load(initial: true)),
+                ),
+              ],
+            );
     }
     final live = liveState.activities[_aid];
     final phase = live?.phase ?? a.status;
     // T-EXAM-14 (SDD §22.32.3): my own deadline — the class's plus my extension, or my make-up's end.
     final endsAt = live?.myWindowState != null ? live!.myEndsAt : (a.myWindow != null ? a.myEndsAt : (live?.endsAt ?? a.endsAt));
+    _myEndsAt = endsAt;
     final myState = live?.myWindowState ?? a.myWindow?.state;
     final endedForMe = phase != 'open' && (live != null ? live.endedReason == 'time_up' : a.timeUpForMe);
     final makeupStartsAt = a.myWindow?.startsAt;
@@ -718,6 +812,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
+              OutboxNotices(targetId: _aid, padding: const EdgeInsets.only(top: 8)),
               if (pendingMakeup) _makeupCard(context, makeupStartsAt),
               if (endedForMe) _timeUpCard(context, handedIn: handedIn),
               if (open && (!handedIn || _editing) && !gate)
@@ -759,6 +854,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     ],
                   ),
                 ),
+              // SDD §22.58: what a correction did to my score.
+              if (showResult) MyCorrectionsCard(activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
               if (gate)
                 _monitorGate(context, runNo)
               else ...[
@@ -801,6 +898,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                           ? null
                           : () {
                               unawaited(_store.clear(_aid));
+                              unawaited(_outbox.discard(_aid));
                               setState(() {
                                 _editing = false;
                                 _dirty = false;
@@ -996,10 +1094,10 @@ class _ExamOptionTile extends StatelessWidget {
           color: selected ? c.accent : null,
         ),
         title: option.mediaFileId == null
-            ? Text(caption)
+            ? MathText(caption)
             : Row(
                 children: [
-                  Flexible(child: Text(caption)),
+                  Flexible(child: MathText(caption)),
                   const SizedBox(width: 8),
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],

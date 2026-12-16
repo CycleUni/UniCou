@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
+import { now } from '../../src/lib/time';
 import { generateJoinCode } from '../../src/services/courses/courses';
+import { selectableTerms } from '../../src/services/courses/terms';
 import { call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
@@ -9,7 +11,10 @@ type Course = { id: string; title: string; role: string; rev: number; join_code:
 
 async function teacherWithCourse(title = 'Calculus') {
   const t = await createUser({ role: 'teacher' });
-  const res = await call('POST', '/courses', { body: { title, semester: '115-1' }, headers: await bearer(t) });
+  const res = await call('POST', '/courses', {
+    body: { title, semester: selectableTerms('tw', now()).current.code },
+    headers: await bearer(t),
+  });
   expect(res.status).toBe(201);
   return { t, course: await res.json<Course>() };
 }

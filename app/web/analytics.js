@@ -38,7 +38,7 @@
       if (gaId) gtag('event', name, params || {});
       if (window.clarity) window.clarity('event', name);
     },
-    // Exams, answers, attendance, rosters, grades and account pages: Clarity's pause (clarity-js `pause` /
+    // Every page with content (the allow-list is isSensitivePath in Dart): Clarity's pause (clarity-js `pause` /
     // `resume`, the maintainers' advice for sensitive pages) stops capture, and data-clarity-mask on <body> masks
     // any DOM text (Flutter's accessibility tree) in case a frame is captured anyway. Microsoft's docs do not say how
     // canvas content (CanvasKit) is treated, so we rely on pausing rather than on masking. Called before the tag

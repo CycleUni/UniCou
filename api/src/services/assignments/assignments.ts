@@ -19,6 +19,8 @@ import { inList, jsonIndex, jsonRows, jsonValue, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { countedStudents } from '../roster/counted';
+import { gatesOf, myReveals, notKeptByReply } from './reveal';
 
 export interface AssignmentRow {
   id: string;
@@ -85,7 +87,8 @@ export function staffTodo(db: Database, courseIds: readonly string[], since: num
   const a = assignments;
   const s = assignmentSubmissions;
   const cm = courseMembers;
-  const activeStudent = and(eq(cm.courseId, outer(a.courseId)), eq(cm.courseRole, 'student'), eq(cm.status, 'active'));
+  // Counted students only: a 試聽生's hand-in is in the grading list but not in these numbers (SDD §22.43).
+  const activeStudent = countedStudents(outer(a.courseId));
   const submitted = db
     .select({ n: sql<number>`COUNT(*)` })
     .from(s)
@@ -320,6 +323,7 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
       display_name: users.displayName,
       student_no: cm.studentNo,
       seat_no: cm.seatNo,
+      auditing: cm.auditing,
       file_id: s.fileId,
       submitted_at: s.submittedAt,
       version: s.version,
@@ -352,6 +356,7 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
       display_name: r.display_name,
       student_no: r.student_no,
       seat_no: r.seat_no,
+      auditing: r.auditing,
       submitted: r.file_id !== null,
       ...(r.file_id !== null
         ? {
@@ -399,13 +404,18 @@ export async function listAssignments(
       ),
     )
     .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, desc(assignments.createdAt), assignments.id);
-  const att = await attachmentsOf(
-    env,
-    results.map((r) => r.id),
-  );
+  const ids = results.map((r) => r.id);
+  const att = await attachmentsOf(env, ids);
+  // 回饋先行 (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
+  // Staff need only the switches; a student's replies matter beyond them only for a graded score not released.
+  const db = createDb(env.UNICOU_DB);
+  const hidden = results.filter((r) => !r.scores_released && r.my_graded_at !== null).map((r) => r.id);
+  const mine = viewer.staff ? undefined : await myReveals(db, viewer.userId, ids, hidden);
+  const gates = mine?.gates ?? (await gatesOf(db, ids));
   return {
     results: results.map((r) => ({
       ...toJson(r, t, att.get(r.id) ?? [], viewer.staff),
+      ...(gates.has(r.id) ? { feedback_first: gates.get(r.id) } : {}),
       ...(viewer.staff
         ? {}
         : {
@@ -417,11 +427,20 @@ export async function listAssignments(
                     file_name: r.my_file_name,
                     submitted_at: r.my_submitted_at,
                     version: r.my_version,
-                    // S-HW-02: only once staff release the scores, and only if the submission was graded.
+                    // S-HW-02: only once staff release the scores (or §22.61 reveals this one), and only if graded.
                     grade:
-                      r.scores_released && r.my_graded_at !== null
+                      mine?.visible(r.id, r.scores_released) === true && r.my_graded_at !== null
                         ? { score: r.max_score === null ? null : r.my_score, feedback: r.my_feedback, graded_at: r.my_graded_at }
                         : null,
+                    ...(gates.has(r.id)
+                      ? {
+                          feedback_first: {
+                            graded: r.my_graded_at !== null,
+                            opened: mine?.replies.has(r.id) === true,
+                            responded: (mine?.replies.get(r.id)?.responded_at ?? null) !== null,
+                          },
+                        }
+                      : {}),
                   },
           }),
     })),
@@ -457,6 +476,10 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
     .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
     .limit(1);
   if (prev?.file_id === fileId) return { file_id: fileId, version: prev.version, replaced: false };
+  // §22.61: while students are responding to the feedback, graded work cannot be swapped out (re-opened or not);
+  // someone who never handed in may still hand in. After the response deadline it is an ordinary assignment again.
+  const gate = prev && (await gatesOf(db, [id])).get(id);
+  if (gate && t < gate.until) throw new AppError('hw.errRevealLocked');
   await db.batch([
     db
       .insert(s)
@@ -470,7 +493,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
           db
             .update(files)
             .set({ status: 'orphaned' })
-            .where(and(eq(files.id, prev.file_id), eq(files.status, 'committed'))),
+            .where(and(eq(files.id, prev.file_id), eq(files.status, 'committed'), notKeptByReply(db, userId, prev.file_id))),
         ]
       : []),
     auditInsert(db, {

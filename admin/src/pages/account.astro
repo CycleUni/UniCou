@@ -8,7 +8,12 @@ import Layout from '../layouts/Layout.astro';
     <div class="filters mt-16" id="language"></div>
     <div class="row mt-16"><button id="logout" class="btn danger" type="button">登出</button></div>
   </div>
-  <div class="card mt-16">
+  <div id="center-card" class="card mt-16" hidden>
+    <h2>通行密鑰（Passkey）</h2>
+    <p class="muted">帳號由 CycleUni 管理：通行密鑰請到帳號中心新增或移除。登入後台時請按「用 CycleUni 帳號登入」並使用通行密鑰；每次登入有效 12 小時。</p>
+    <p><a id="center-link" class="btn" target="_blank" rel="noopener noreferrer">開啟 CycleUni 帳號中心</a></p>
+  </div>
+  <div id="local-passkeys" class="card mt-16" hidden>
     <h2>通行密鑰（Passkey）</h2>
     <p id="enrol-notice" class="muted" hidden>使用管理後台前，請先註冊一把通行密鑰作為第二道驗證。</p>
     <p class="muted">登入後台時，除了密碼或 Google，還要用通行密鑰（指紋、Face ID 或安全金鑰）確認一次；每次登入有效 12 小時。</p>
@@ -21,6 +26,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
+  import { accountCenterUrl } from '../lib/accountCenter';
   import { api, loginUrl } from '../lib/api';
   import { t } from '../lib/i18n';
   import { bootstrap, languagePicker } from '../lib/shell';
@@ -35,7 +41,9 @@ import Layout from '../layouts/Layout.astro';
   row('Email', me.email);
   row(t('身分'), roleLabel(me.role, me.admin_scope));
   row(t('學校'), me.school?.name ?? '—');
-  row(t('登入方式'), [me.has_password ? t('密碼') : null, me.google_linked ? 'Google' : null].filter(Boolean).join(t('、')) || '—');
+  const center = await accountCenterUrl().catch(() => '');
+  const methods = center ? ['CycleUni'] : [me.has_password ? t('密碼') : null, me.google_linked ? 'Google' : null];
+  row(t('登入方式'), methods.filter(Boolean).join(t('、')) || '—');
   $('#language').append(languagePicker(true));
 
   // Passkeys (SDD §22.16).
@@ -57,7 +65,13 @@ import Layout from '../layouts/Layout.astro';
       list.append(h('li', { class: 'row' }, h('span', {}, p.name), remove));
     }
   }
-  await renderPasskeys();
+  if (center) {
+    $<HTMLAnchorElement>('#center-link').href = center;
+    $('#center-card').hidden = false;
+  } else {
+    $('#local-passkeys').hidden = false;
+    await renderPasskeys();
+  }
   $<HTMLButtonElement>('#passkey-add').addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {
       await registerPasskey($<HTMLInputElement>('#passkey-name').value.trim() || 'Passkey');

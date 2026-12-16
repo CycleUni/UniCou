@@ -2,6 +2,8 @@
  * Export row generators (SDD §15). Each yields batches of rows (header first) read from D1 only, ordered
  * by seat number, including only `closed` units. Anonymous activities never carry identities.
  */
+import { itemType } from '../../db/itemType';
+import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
@@ -28,6 +30,7 @@ import { deviceLabel, monitorTotals, type MonitorDevice, type MonitorTotals } fr
 import { examSettingsOf, paperShape } from '../../durable-objects/live/policies/exam';
 import { now } from '../../lib/time';
 import { activeWindows, isPending, type WindowRecord } from '../exams/windows';
+import { countedResponse, countedStudents } from '../roster/counted';
 
 export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
 /** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
@@ -86,8 +89,52 @@ export function homeworkCell(a: HomeworkColumn, c: HomeworkCell | undefined): st
   return c.score ?? '未評分';
 }
 
-async function* gradeSummary(env: Env, courseId: string): AsyncGenerator<unknown[][]> {
-  if (await hasLiveUnits(env, courseId)) yield [[NOTE]];
+export interface ExportColumn {
+  key: string;
+  title: string;
+}
+
+const STUDENT_COLUMNS: ExportColumn[] = [
+  { key: 'seat_no', title: '座號' },
+  { key: 'student_no', title: '學號' },
+  { key: 'name', title: '姓名' },
+];
+
+const SUMMARY_COLUMNS: ExportColumn[] = [
+  ...STUDENT_COLUMNS,
+  { key: 'on_time', title: '準時' },
+  { key: 'late', title: '遲到' },
+  { key: 'absent', title: '未到' },
+  { key: 'leave', title: '請假' },
+  { key: 'attendance_rate', title: '出席率' },
+  { key: 'answered', title: '作答數' },
+  { key: 'total_items', title: '題數' },
+  { key: 'answer_rate', title: '作答率' },
+  { key: 'correct', title: '答對數' },
+  { key: 'correct_rate', title: '答對率' },
+];
+
+const homeworkColumn = (a: HomeworkColumn): ExportColumn => ({ key: `homework:${a.id}`, title: homeworkHeader(a) });
+
+const weightedColumns = (page: Awaited<ReturnType<typeof gradePage>>): ExportColumn[] => [
+  ...STUDENT_COLUMNS,
+  ...page.components.map((c) => ({
+    key: `component:${c.key}`,
+    title: `${COMPONENT_LABEL[c.key]}（${c.weight}%${c.available ? '' : '，未納入'}）`,
+  })),
+  { key: 'total', title: '平時成績' },
+  ...page.assignments.map(homeworkColumn),
+];
+
+/** The columns of a grade export, in the order its rows have them (what a school format picks from). */
+export async function exportColumns(env: Env, courseId: string, kind: 'grade_summary' | 'weighted_grades'): Promise<ExportColumn[]> {
+  if (kind === 'weighted_grades') return weightedColumns(await gradePage(env, courseId, { limit: 1 }));
+  return [...SUMMARY_COLUMNS, ...(await homeworkColumns(env, courseId, [])).assignments.map(homeworkColumn)];
+}
+
+/** `note`: say that running activities are not counted. A file for the school's system must not carry that line. */
+async function* gradeSummary(env: Env, courseId: string, note: boolean): AsyncGenerator<unknown[][]> {
+  if (note && (await hasLiveUnits(env, courseId))) yield [[NOTE]];
   let cursor;
   let header = false;
   for (;;) {
@@ -99,24 +146,7 @@ async function* gradeSummary(env: Env, courseId: string): AsyncGenerator<unknown
     );
     if (!header) {
       header = true;
-      yield [
-        [
-          '座號',
-          '學號',
-          '姓名',
-          '準時',
-          '遲到',
-          '未到',
-          '請假',
-          '出席率',
-          '作答數',
-          '題數',
-          '作答率',
-          '答對數',
-          '答對率',
-          ...hw.assignments.map(homeworkHeader),
-        ],
-      ];
+      yield [[...SUMMARY_COLUMNS, ...hw.assignments.map(homeworkColumn)].map((c) => c.title)];
     }
     yield page.results.map((r) => [
       r.seat_no,
@@ -157,24 +187,15 @@ const pct = (f: number | null) => (f === null ? null : Math.round(f * 10_000) / 
  * percentage, then the weighted total, then one column per assignment (homeworkCell). A component without data
  * yet is marked 「未納入」 in its header.
  */
-async function* weightedGrades(env: Env, courseId: string): AsyncGenerator<unknown[][]> {
-  if (await hasLiveUnits(env, courseId)) yield [[NOTE]];
+async function* weightedGrades(env: Env, courseId: string, note: boolean): AsyncGenerator<unknown[][]> {
+  if (note && (await hasLiveUnits(env, courseId))) yield [[NOTE]];
   let cursor;
   let header = false;
   for (;;) {
     const page = await gradePage(env, courseId, { cursor, limit: 100 });
     if (!header) {
       header = true;
-      yield [
-        [
-          '座號',
-          '學號',
-          '姓名',
-          ...page.components.map((c) => `${COMPONENT_LABEL[c.key]}（${c.weight}%${c.available ? '' : '，未納入'}）`),
-          '平時成績',
-          ...page.assignments.map(homeworkHeader),
-        ],
-      ];
+      yield [weightedColumns(page).map((c) => c.title)];
     }
     yield page.results.map((r) => [
       r.seat_no,
@@ -214,7 +235,30 @@ export async function assertActivityExportable(
 
 /** The answer column of activity_result: option labels, the text, an image marker, or 其他：<text> (T-QST-13). */
 export function answerCell(answerJson: string, labels: ReadonlyMap<string, string>): string {
-  const a = JSON.parse(answerJson) as { options?: string[]; text?: string; file_id?: string; note?: string; other?: string };
+  const a = JSON.parse(answerJson) as {
+    options?: string[];
+    text?: string;
+    file_id?: string;
+    note?: string;
+    other?: string;
+    point?: { x: number; y: number };
+    number?: number;
+    vars?: Record<string, number>;
+    order?: string[];
+    unsure?: string;
+  };
+  // P1-31: the steps in the order given (`labels` holds their text).
+  if (a.order !== undefined) {
+    const text = (id: string) => labels.get(id) ?? id;
+    return `${a.order.map(text).join(' → ')}${a.unsure === undefined ? '' : `（最不確定：${text(a.unsure)}）`}`;
+  }
+  // P1-6: the answer with the values that student was given.
+  if (a.number !== undefined) {
+    const vars = Object.entries(a.vars ?? {}).map(([k, v]) => `${k}=${v}`);
+    return vars.length === 0 ? String(a.number) : `${a.number}（${vars.join('、')}）`;
+  }
+  // P1-5: where on the image, in percent from the left and the top.
+  if (a.point !== undefined) return `[圖上位置] 左 ${Math.round(a.point.x * 100)}%、上 ${Math.round(a.point.y * 100)}%`;
   if (a.file_id !== undefined) return `[圖片]${a.note ? ` ${a.note}` : ''}`; // image answer (T-QST-08): the file itself is viewed in the app
   if (a.other !== undefined) return `其他：${a.other}`;
   return a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、');
@@ -231,15 +275,20 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
   const anonymous = act.anonymous;
   // Group activities (T-QST-09) name the answering group; never for anonymous ones (D-05).
   const group = act.answer_mode === 'group' && !anonymous;
-  const labels = new Map(
-    (
-      await db
-        .select({ id: itemOptions.id, label: itemOptions.label })
-        .from(itemOptions)
-        .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
-        .where(eq(activityItems.activityId, activityId))
-    ).map((o) => [o.id, o.label]),
-  );
+  const [options, specs] = await db.batch([
+    db
+      .select({ id: itemOptions.id, label: itemOptions.label })
+      .from(itemOptions)
+      .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+      .where(eq(activityItems.activityId, activityId)),
+    // P1-31: an ordering answer names steps, which live in the item's definition.
+    db
+      .select({ spec_json: activityItems.specJson })
+      .from(activityItems)
+      .where(and(eq(activityItems.activityId, activityId), eq(activityItems.extKind, 'ordering'))),
+  ]);
+  const labels = new Map(options.map((o) => [o.id, o.label]));
+  for (const s of specs) for (const step of specFields('ordering', s.spec_json).ordering?.steps ?? []) labels.set(step.id, step.text);
   yield [
     anonymous
       ? ['題目', '回答', '是否正確', '送出時間']
@@ -268,7 +317,13 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
       .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
       .innerJoin(users, eq(users.id, responses.userId))
       .leftJoin(courseMembers, and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, responses.userId)))
-      .where(and(eq(responses.activityId, activityId), eq(responses.runNo, act.run_no)))
+      .where(
+        and(
+          eq(responses.activityId, activityId),
+          eq(responses.runNo, act.run_no),
+          countedResponse(courseId, responses.groupId, responses.userId),
+        ),
+      )
       .orderBy(...order)
       .limit(BATCH)
       .offset(offset);
@@ -309,7 +364,13 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
     .limit(1);
   if (!act) throw new AppError('export.errNotReady');
   const items = await db
-    .select({ id: activityItems.id, type: activityItems.type, points: activityItems.points, draw_group: activityItems.drawGroup })
+    .select({
+      id: activityItems.id,
+      type: itemType,
+      points: activityItems.points,
+      draw_group: activityItems.drawGroup,
+      full_credit_run: activityItems.fullCreditRun,
+    })
     .from(activityItems)
     .where(eq(activityItems.activityId, activityId))
     .orderBy(activityItems.sort, activityItems.id);
@@ -376,7 +437,7 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
           eq(submissions.respondentKey, sql`'u:' || ${courseMembers.userId}`),
         ),
       )
-      .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')))
+      .where(countedStudents(courseId))
       .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId)
       .limit(BATCH)
       .offset(offset);
@@ -421,7 +482,16 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
           : []),
         // A drawn item the student did not get reads "—" (not unanswered).
         ...items.map((i) =>
-          drawing && mine !== null && !drew(i) ? '—' : r.sid === null ? null : (scores.get(`${r.sid}:${i.id}`) ?? null),
+          drawing && mine !== null && !drew(i)
+            ? '—'
+            : r.sid === null
+              ? null
+              : scores.has(`${r.sid}:${i.id}`)
+                ? (scores.get(`${r.sid}:${i.id}`) ?? null)
+                : // 整題送分 (SDD §22.58): a blank handed-in paper has the points too.
+                  i.full_credit_run === act.run_no && r.status !== 'in_progress'
+                  ? i.points
+                  : null,
         ),
         ...(monitor === null ? [] : monitorCells(monitor.get(r.user_id))),
       ];
@@ -455,17 +525,24 @@ function monitorCells(m: (MonitorTotals & { devices: MonitorDevice[] }) | undefi
   ];
 }
 
-export function rowsFor(env: Env, courseId: string, kind: ExportKind, params: { activity_id?: string }): AsyncGenerator<unknown[][]> {
+export function rowsFor(
+  env: Env,
+  courseId: string,
+  kind: ExportKind,
+  params: { activity_id?: string },
+  opts: { note?: boolean } = {},
+): AsyncGenerator<unknown[][]> {
+  const note = opts.note ?? true;
   switch (kind) {
     case 'attendance':
       return attendance(env, courseId);
     case 'grade_summary':
-      return gradeSummary(env, courseId);
+      return gradeSummary(env, courseId, note);
     case 'activity_result':
       return activityResult(env, courseId, params.activity_id ?? '');
     case 'exam_scores':
       return examScores(env, courseId, params.activity_id ?? '');
     case 'weighted_grades':
-      return weightedGrades(env, courseId);
+      return weightedGrades(env, courseId, note);
   }
 }

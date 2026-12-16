@@ -1,14 +1,16 @@
 /** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
 import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
-import { createDb, users } from '../../db';
+import { activities, activityItems, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
 import { AppError } from '../../lib/errors';
 import { encodeCursor, type Cursor, type Page } from '../../lib/cursor';
 import { fromBase64Url } from '../../lib/crypto';
 import { now } from '../../lib/time';
+import { isAutoTitle } from '../activities/titles';
 import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
+import { liveStub, unwrap } from '../live/liveClient';
 import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } from './config';
 import { readSebFile, writeSebFile } from './file';
 import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
@@ -99,6 +101,11 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   };
 }
 
+/** A change to who needs SEB reaches the live channel of an exam that is already running (SDD §22.45). */
+async function syncLive(env: Env, courseId: string, activityId: string): Promise<void> {
+  unwrap(await liveStub(env, courseId).syncSeb({ courseId, activityId }));
+}
+
 export async function getSettings(env: Env, activityId: string, origin: string): Promise<SettingsJson> {
   const courseId = await courseOf(env, activityId);
   return render(env, (await loadSettings(env, activityId)) ?? { ...DEFAULTS, activityId }, origin, courseId);
@@ -114,6 +121,22 @@ export interface SettingsInput {
   quit_password?: string | null | undefined;
 }
 
+async function assertOwnTitle(env: Env, activityId: string): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const [rows, items] = await db.batch([
+    db.select({ title: activities.title }).from(activities).where(eq(activities.id, activityId)),
+    db.select({ prompt: activityItems.prompt }).from(activityItems).where(eq(activityItems.activityId, activityId)),
+  ]);
+  const title = rows[0]?.title ?? '';
+  if (
+    isAutoTitle(
+      title,
+      items.map((i) => i.prompt),
+    )
+  )
+    throw new AppError('common.errValidation', { extra: { reason: 'seb.needTitle' } });
+}
+
 export async function putSettings(
   env: Env,
   activityId: string,
@@ -125,6 +148,8 @@ export async function putSettings(
   const courseId = await courseOf(env, activityId);
   if (input.verify !== 'config_key' && input.bek.length === 0)
     throw new AppError('common.errValidation', { extra: { reason: 'seb.needKey' } });
+  // Questions that need a locked-down browser must not be readable from the title in lists (titles.ts).
+  if (input.mode === 'required' || input.take_a_test.mode === 'required') await assertOwnTitle(env, activityId);
   const current = await loadSettings(env, activityId);
   const quitHash =
     input.quit_password === undefined
@@ -164,6 +189,7 @@ export async function putSettings(
     },
     ...meta,
   });
+  await syncLive(env, courseId, activityId);
   return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
 }
 
@@ -329,6 +355,7 @@ export async function setExempt(
     details: { activityId, exempt },
     ...meta,
   });
+  await syncLive(env, courseId, activityId);
   return { exempt };
 }
 

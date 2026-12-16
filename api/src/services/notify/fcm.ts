@@ -1,8 +1,9 @@
 /**
  * FCM HTTP v1 client (SDD §14.2, C-FBK-01). The service account (secret FCM_SERVICE_ACCOUNT) signs an
  * RS256 JWT with WebCrypto, which is exchanged for an OAuth access token cached in KV `fcm-token`
- * (SDD §12.1, 50 minutes). One FCM request per device token. Every outbound call goes through the
- * injected `fetch` (default: lib/http outboundFetch), so tests never reach Google.
+ * (SDD §12.1, 50 minutes) and in isolate memory, so a warm consumer reads KV once per token lifetime. One FCM request per
+ * device token. Every outbound call goes through the injected `fetch` (default: lib/http outboundFetch), so tests never
+ * reach Google.
  * Never log device tokens, access tokens or the service account.
  */
 import { toBase64Url } from '../../lib/crypto';
@@ -125,12 +126,28 @@ interface CachedToken {
   exp: number;
 }
 
+/** The access token this isolate last used, per service account (a warm consumer then skips the KV read). */
+const memoryTokens = new Map<string, CachedToken>();
+const memoryKey = (deps: FcmDeps) => `${deps.sa.client_email}:${deps.sa.private_key_id ?? ''}`;
+const fresh = (c: CachedToken | null | undefined, t: number): c is CachedToken =>
+  c !== null && c !== undefined && typeof c.token === 'string' && c.exp - 5 * 60_000 > t;
+
+/** Tests: forget the in-memory copy (KV is reset separately). */
+export function forgetMemoryToken(): void {
+  memoryTokens.clear();
+}
+
 /** Cached access token; refreshed when missing or within 5 minutes of expiry (SDD §12.1). */
 export async function getAccessToken(deps: FcmDeps): Promise<string> {
   const t = now();
+  const mem = memoryTokens.get(memoryKey(deps));
+  if (fresh(mem, t)) return mem.token;
   try {
     const cached = await deps.kv.get<CachedToken>(FCM_TOKEN_KV_KEY, 'json');
-    if (cached && typeof cached.token === 'string' && cached.exp - 5 * 60_000 > t) return cached.token;
+    if (fresh(cached, t)) {
+      memoryTokens.set(memoryKey(deps), cached);
+      return cached.token;
+    }
   } catch {
     // KV failure → mint a fresh token
   }
@@ -144,6 +161,7 @@ export async function getAccessToken(deps: FcmDeps): Promise<string> {
   const body = await res.json<{ access_token?: string; expires_in?: number }>();
   if (typeof body.access_token !== 'string') throw new FcmAuthError(502);
   const lifetime = Math.max(60_000, (body.expires_in ?? 3600) * 1000);
+  memoryTokens.set(memoryKey(deps), { token: body.access_token, exp: t + lifetime });
   const ttl = Math.min(POLICY.FCM_TOKEN_CACHE_TTL, lifetime - 5 * 60_000);
   if (ttl >= 60_000) {
     try {
@@ -158,6 +176,7 @@ export async function getAccessToken(deps: FcmDeps): Promise<string> {
 }
 
 export async function dropCachedAccessToken(deps: FcmDeps): Promise<void> {
+  memoryTokens.delete(memoryKey(deps));
   try {
     await deps.kv.delete(FCM_TOKEN_KV_KEY);
   } catch {
@@ -166,12 +185,31 @@ export async function dropCachedAccessToken(deps: FcmDeps): Promise<void> {
 }
 
 // ── send ────────────────────────────────────────────────
+/**
+ * How the platforms should treat one push (docs/runbook-push.md §7):
+ *  - `expiresAt`: after this FCM and APNs drop it (android.ttl, apns-expiration), so a phone that comes back online late
+ *    never shows a question that has closed long ago;
+ *  - `urgent`: Android HIGH and apns-priority 10 (wake the phone now) for what the user should act on soon; otherwise
+ *    NORMAL / 5, which the platforms may batch to save battery;
+ *  - `level`: the iOS interruption level. `time-sensitive` breaks through Focus (the app has the entitlement); the user
+ *    can still turn that off for UniCou in the iOS settings. `passive` arrives silently in the list.
+ */
+export interface PushDelivery {
+  expiresAt: number;
+  urgent: boolean;
+  level: 'passive' | 'active' | 'time-sensitive';
+  /** Groups the notifications of one course on iOS (aps.thread-id); Android groups by app on its own. */
+  threadId: string;
+  /** Firebase console delivery reports per kind (fcm_options.analytics_label). */
+  label: string;
+}
+
 export interface PushContent {
   title: string;
   body: string;
   /** FCM data payload (string values only). */
   data: Record<string, string>;
-  /** Collapses repeats of the same event on the device. */
+  /** Collapses repeats of the same event on the device (Android tag, apns-collapse-id): a duplicate replaces the first. */
   collapseKey: string;
 }
 
@@ -186,14 +224,34 @@ export type FcmResult =
   /** Any other 4xx: permanent for this message, keep the token. */
   | { kind: 'drop'; status: number };
 
-export function fcmMessage(token: string, c: PushContent) {
+export function fcmMessage(token: string, c: PushContent, d: PushDelivery, t = now()) {
+  const ttlSec = Math.max(0, Math.floor((d.expiresAt - t) / 1000));
   return {
     message: {
       token,
       notification: { title: c.title, body: c.body },
       data: c.data,
-      android: { priority: 'HIGH', notification: { tag: c.collapseKey, channel_id: ANDROID_CHANNEL_ID } },
-      apns: { headers: { 'apns-collapse-id': c.collapseKey.slice(0, 64) }, payload: { aps: { sound: 'default' } } },
+      fcm_options: { analytics_label: d.label },
+      android: {
+        priority: d.urgent ? 'HIGH' : 'NORMAL',
+        ttl: `${ttlSec}s`,
+        notification: { tag: c.collapseKey, channel_id: ANDROID_CHANNEL_ID },
+      },
+      apns: {
+        headers: {
+          'apns-collapse-id': c.collapseKey.slice(0, 64),
+          'apns-push-type': 'alert',
+          'apns-priority': d.urgent ? '10' : '5',
+          'apns-expiration': String(Math.floor(d.expiresAt / 1000)),
+        },
+        payload: {
+          aps: {
+            'thread-id': d.threadId,
+            'interruption-level': d.level,
+            ...(d.level === 'passive' ? {} : { sound: 'default' }),
+          },
+        },
+      },
     },
   };
 }
@@ -229,13 +287,24 @@ export function classifyFcmError(status: number, body: FcmErrorBody | null, retr
   return { kind: 'drop', status };
 }
 
-export async function sendToToken(deps: FcmDeps, accessToken: string, token: string, content: PushContent): Promise<FcmResult> {
+export async function sendToToken(
+  deps: FcmDeps,
+  accessToken: string,
+  token: string,
+  content: PushContent,
+  delivery: PushDelivery,
+): Promise<FcmResult> {
+  return sendFcmMessage(deps, accessToken, fcmMessage(token, content, delivery));
+}
+
+/** One FCM v1 `messages:send` call with a message built by the caller (e.g. ending a Live Activity). */
+export async function sendFcmMessage(deps: FcmDeps, accessToken: string, message: unknown): Promise<FcmResult> {
   let res: Response;
   try {
     res = await deps.fetch(`${FCM_SEND_BASE}/${encodeURIComponent(deps.projectId)}/messages:send`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(fcmMessage(token, content)),
+      body: JSON.stringify(message),
     });
   } catch {
     return { kind: 'retry', status: 0 };

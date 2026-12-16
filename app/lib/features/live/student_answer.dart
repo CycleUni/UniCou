@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/lock_screen/lock_screen_questions.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -13,11 +17,13 @@ import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -26,11 +32,24 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
+import '../courses/courses_repository.dart' show courseProvider;
 import '../exam/exam_answer_view.dart';
+import '../exam/exam_draft_store.dart';
 import '../exam/exam_list.dart';
+import '../learning/calibration_dialog.dart';
+import '../learning/student_rounds.dart';
+import '../outbox/outbox.dart';
+import '../outbox/outbox_notices.dart';
 import '../peer/student_peer_view.dart';
+import '../question_types/hotspot.dart';
+import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
+import '../question_types/ordering_answer.dart';
+import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
+import 'pulse.dart';
 import 'qa_wall.dart';
 import 'vote_bars.dart';
 
@@ -39,6 +58,9 @@ const answerRetryDelays = [Duration(seconds: 1), Duration(seconds: 2), Duration(
 
 /// Student "live" tab (S-LIVE-01): the question being played, pushed over the socket. Keeps showing the
 /// last one after it ends so the student sees their answer and, once revealed, the result.
+/// The server's limit on a reason (SDD §22.54.3).
+const reasonMaxChars = 30;
+
 class StudentLivePage extends ConsumerStatefulWidget {
   const StudentLivePage({super.key, required this.courseId});
   final String courseId;
@@ -49,6 +71,19 @@ class StudentLivePage extends ConsumerStatefulWidget {
 
 class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   String? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pilot: an open question the student has not answered also shows on the lock screen, so leaving the app (or
+    // locking the phone) does not lose it; it goes when they answer or it closes.
+    if (lockScreenQuestionEnabled) {
+      ref.listenManual<LiveState>(liveProvider(widget.courseId), (_, next) {
+        final title = ref.read(courseProvider(widget.courseId)).value?.title ?? '';
+        unawaited(ref.read(lockScreenQuestionsProvider).sync(widget.courseId, next, courseTitle: title));
+      }, fireImmediately: true);
+    }
+  }
 
   /// Peer reviews seen live (M5-F05), so the view stays a peer view after the DO lets go.
   final Set<String> _peer = {};
@@ -82,6 +117,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
         if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+        OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
         TodayExams(courseId: widget.courseId),
         Expanded(
           child: current == null
@@ -92,8 +128,16 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
                     : const SizedBox.shrink())
               : _peer.contains(current)
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
+              : live.activities[current]?.sebLocked ?? false
+              // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
+              ? SebGate(
+                  key: ValueKey('seb-$current'),
+                  activityId: current,
+                  child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                )
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
         ),
+        StudentPulseCard(courseId: widget.courseId),
         StudentQaBar(courseId: widget.courseId),
         StudentFeedbackBar(courseId: widget.courseId),
       ],
@@ -108,6 +152,13 @@ class _ItemInput {
   final TextEditingController note = TextEditingController();
   String? fileId;
 
+  /// P1-5: where the picture was tapped.
+  TapPoint? point;
+
+  /// P1-31: the cards as sorted (null until one is moved) and the step least sure about.
+  List<String>? order;
+  String? unsure;
+
   /// T-QST-13: "Other" is chosen on a single-choice item; [otherText] holds the student's own answer.
   bool other = false;
   final TextEditingController otherText = TextEditingController();
@@ -117,6 +168,9 @@ class _ItemInput {
     text.clear();
     note.clear();
     fileId = null;
+    point = null;
+    order = null;
+    unsure = null;
     other = false;
     otherText.clear();
   }
@@ -128,11 +182,18 @@ class _ItemInput {
     if (a.text != null) text.text = a.text!;
     note.text = a.note ?? '';
     fileId = a.fileId;
+    point = a.point;
+    order = a.order;
+    unsure = a.unsure;
+    if (a.number case final n?) text.text = formatNumber(n);
     other = a.isOther;
     otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
+    if (item.isHotspot) return Answer(point: point);
+    if (item.isNumeric) return Answer(number: parseNumber(text.text));
+    if (item.isOrdering) return Answer(order: order, unsure: unsure);
     if (item.isImage) {
       final n = note.text.trim();
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
@@ -143,11 +204,19 @@ class _ItemInput {
   }
 
   /// Something was entered (a set sends only these items).
-  bool touched(ActivityItem item) =>
-      item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty || other);
+  bool touched(ActivityItem item) {
+    if (item.isHotspot) return point != null;
+    if (item.isNumeric) return text.text.trim().isNotEmpty;
+    if (item.isOrdering) return order != null;
+    return item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty || other);
+  }
 
   bool valid(ActivityItem item) {
     final max = item.maxChars ?? 1000;
+    if (item.isUnsupported) return false;
+    if (item.isHotspot) return point != null;
+    if (item.isNumeric) return parseNumber(text.text) != null;
+    if (item.isOrdering) return order != null;
     if (item.isImage) return fileId != null && note.text.trim().runes.length <= max;
     if (item.type == 'text') return text.text.trim().isNotEmpty && text.text.trim().runes.length <= max;
     if (item.type == 'single' && item.allowOther && other) {
@@ -211,8 +280,28 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// Seen as a scored exam once (M5-F04): stays on the exam paper through settling.
   bool _isExam = false;
 
+  /// The run and deadline as the last build had them, and the run whose local draft was already read.
+  int _runNo = 1;
+  int? _endsAt;
+  int? _draftRun;
+  List<ActivityItem> _items = const [];
+
+  /// SDD §22.49: how sure I am of the answer being composed.
+  String? _confidence;
+
+  /// SDD §22.54.3: why, in one line (optional).
+  final _reason = TextEditingController();
+
+  /// My second vote is in (the live state says so too, once it hears).
+  bool _revoted = false;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
+  Outbox get _outbox => ref.read(outboxProvider.notifier);
+  String get _userId => switch (ref.read(authStateProvider)) {
+    SignedIn(:final userId) => userId,
+    _ => '',
+  };
 
   _ItemInput _input(String itemId) => _inputs.putIfAbsent(itemId, _ItemInput.new);
 
@@ -220,7 +309,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   void initState() {
     super.initState();
     final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
-    if (live == null) _fetchRest();
+    // An exam reads its paper in its own view; anything else that is SEB-locked reads its questions here.
+    if (live == null || (live.needsRest && !live.isExam)) _fetchRest();
     if (live == null || live.mine.isNotEmpty || live.revealed || live.isGroup || live.submissionRev > 0) _fetchMine();
     if (live?.revealed ?? false) _fetchStats();
   }
@@ -230,6 +320,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     for (final i in _inputs.values) {
       i.dispose();
     }
+    _reason.dispose();
     super.dispose();
   }
 
@@ -264,7 +355,11 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         if (res.results.isEmpty) return;
         for (final r in res.results) {
           _mine[r.itemId] = r;
-          if (!_editing) _input(r.itemId).fill(r.answer);
+          if (!_editing) {
+            _input(r.itemId).fill(r.answer);
+            _confidence ??= r.confidence;
+            if (_reason.text.isEmpty) _reason.text = r.reason ?? '';
+          }
         }
       });
     } on Object {
@@ -289,6 +384,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       }
       return;
     }
+    // The push does not carry my questions, so a change (opened, key revealed, new run) is read over REST.
+    if (next.needsRest && !next.isExam && (prev == null || !identical(next.items, prev.items) || next.runNo != prev.runNo)) {
+      _fetchRest();
+    }
     if (next.revealed && !(prev?.revealed ?? false)) {
       _fetchMine(); // is_correct appears only after reveal
       _fetchStats();
@@ -297,9 +396,25 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       _fetchMine();
       _fetchStats();
     }
+    if (next.discussionEndsAt != null && prev != null && prev.discussionEndsAt == null) {
+      // Peer instruction: the second vote is a new request, with a new "how sure".
+      setState(() {
+        _editing = false;
+        _revoted = false;
+        _confidence = null;
+        _reason.clear();
+        _key = null;
+        _error = null;
+      });
+    }
     if (prev != null && next.runNo != prev.runNo) {
       // Reset (T-LIVE-13): a new run starts unanswered.
+      unawaited(_outbox.discard(_aid));
+      unawaited(ref.read(examDraftStoreProvider).clear(_aid));
       setState(() {
+        _confidence = null;
+        _reason.clear();
+        _revoted = false;
         _mine.clear();
         for (final i in _inputs.values) {
           i.clear();
@@ -314,35 +429,52 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (newer || next.submissionRev > (prev?.submissionRev ?? 0)) _fetchMine();
   }
 
-  /// Sends with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
-  Future<void> _send(Future<void> Function(String key) call) async {
+  /// Written down, then sent with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
+  /// When the server cannot be reached it goes on in the background (SDD §22.47).
+  Future<void> _send(
+    SendKind kind,
+    Map<String, Answer> answers,
+    void Function(Object receipt) accepted, {
+    String? confidence,
+    String? reason,
+    bool secondVote = false,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     final key = _key ??= const Uuid().v7();
     try {
-      for (var attempt = 0; ; attempt++) {
-        try {
-          await call(key);
-          if (!mounted) return;
-          setState(() {
-            _editing = false;
-            _key = null;
-          });
-          return;
-        } on AppError catch (e) {
-          final transient = e.isUnavailable || (e.status ?? 0) >= 500;
-          if (!transient || attempt >= answerRetryDelays.length) rethrow;
-          await Future<void>.delayed(answerRetryDelays[attempt]);
-          if (!mounted) return;
-        }
-      }
+      final r = await _outbox.send(
+        PendingSend(
+          kind: kind,
+          targetId: _aid,
+          courseId: widget.courseId,
+          userId: _userId,
+          key: key,
+          runNo: _runNo,
+          answers: answers,
+          confidence: confidence,
+          reason: reason,
+          secondVote: secondVote,
+          pressedAt: ref.read(liveProvider(widget.courseId)).serverNow(),
+          savedAt: DateTime.now().millisecondsSinceEpoch,
+          endsAt: _endsAt,
+        ),
+        retryDelays: answerRetryDelays,
+      );
+      if (r == null || !mounted) return;
+      setState(() {
+        accepted(r);
+        _editing = false;
+        _key = null;
+      });
     } on AppError catch (e) {
       if (!mounted) return;
       setState(() => _error = e);
       if (e.code == 'live.errAlreadyAnswered') {
         _key = null;
+        setState(() => _revoted = true);
         await _fetchMine();
       }
     } on Object catch (e) {
@@ -352,13 +484,25 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
   }
 
-  Future<void> _submitOne(ActivityItem item) {
+  Future<void> _submitOne(ActivityItem item, {required bool askConfidence, required bool askReason}) {
     final answer = _input(item.id!).answerFor(item);
+    final confidence = askConfidence ? _confidence : null;
+    // The server counts code points; the field counts what the reader sees, so trim here too.
+    final typed = String.fromCharCodes(_reason.text.trim().runes.take(reasonMaxChars));
+    final reason = askReason && typed.isNotEmpty ? typed : null;
+    final second = ref.read(liveProvider(widget.courseId)).activities[_aid]?.discussionEndsAt != null;
     _sentItems = [item.id!];
-    return _send((key) async {
-      final r = await _repo.answer(_aid, itemId: item.id!, answer: answer, idempotencyKey: key);
-      if (!mounted) return;
-      setState(() => _mine[item.id!] = MyAnswer(itemId: item.id!, answer: answer, rev: r.rev, submittedAt: r.acceptedAt));
+    return _send(SendKind.answer, {item.id!: answer}, confidence: confidence, reason: reason, secondVote: second, (r) {
+      r as AnswerReceipt;
+      if (second) _revoted = true;
+      _mine[item.id!] = MyAnswer(
+        itemId: item.id!,
+        answer: answer,
+        rev: r.rev,
+        submittedAt: r.acceptedAt,
+        confidence: confidence,
+        reason: reason,
+      );
     });
   }
 
@@ -369,22 +513,65 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
     };
     _sentItems = answers.keys.toList();
-    return _send((key) async {
-      final r = await _repo.submitSet(_aid, answers: answers, idempotencyKey: key);
-      if (!mounted) return;
-      setState(() {
-        for (final e in answers.entries) {
-          _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
-        }
-      });
+    return _send(SendKind.set, answers, (r) {
+      r as SubmissionReceipt;
+      for (final e in answers.entries) {
+        _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
+      }
     });
   }
 
-  void _changed(VoidCallback f) => setState(() {
-    f();
-    _key = null; // a different answer is a different request (body hash)
-    _error = null;
-  });
+  void _changed(VoidCallback f) {
+    setState(() {
+      f();
+      _key = null; // a different answer is a different request (body hash)
+      _error = null;
+    });
+    unawaited(_outbox.discard(_aid));
+    _saveDraft();
+  }
+
+  /// What is typed is kept on this device until it is accepted, so a reload does not lose it.
+  void _saveDraft() {
+    unawaited(
+      ref
+          .read(examDraftStoreProvider)
+          .save(
+            _aid,
+            ExamDraft(
+              userId: _userId,
+              runNo: _runNo,
+              savedAt: DateTime.now().millisecondsSinceEpoch,
+              answers: {
+                for (final i in _items)
+                  if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
+              },
+            ),
+          ),
+    );
+  }
+
+  Future<void> _restoreDraft(int runNo) async {
+    final draft = await ref.read(examDraftStoreProvider).load(_aid);
+    if (!mounted || draft == null || draft.userId != _userId || draft.runNo != runNo) return;
+    setState(() {
+      for (final i in _items) {
+        final saved = draft.answers[i.id];
+        // Never over what the server has, or over what was typed meanwhile.
+        if (saved != null && _mine[i.id] == null && !_input(i.id!).touched(i)) _input(i.id!).fill(saved);
+      }
+    });
+  }
+
+  /// A send that went on in the background was settled.
+  void _onSent(SendState? prev, SendState? next) {
+    if (next == null || next == SendState.waiting || next == SendState.sending) return;
+    setState(() {
+      _key = null;
+      if (next == SendState.delivered) _editing = false;
+    });
+    _fetchMine();
+  }
 
   /// Field message for [itemId] from a `live.errInvalidAnswer` (`answer…` / `answers.N.answer…`).
   String? _fieldError(AppLocalizations l10n, String itemId, bool isSet) {
@@ -423,8 +610,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
           ),
-        Text(item.prompt, key: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
-        if (item.mediaFileId != null) ...[
+        MathText(item.prompt, textKey: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
+        // A hotspot's picture is where the answer goes (below).
+        if (item.mediaFileId != null && !item.isHotspot) ...[
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -432,7 +620,43 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           ),
         ],
         const SizedBox(height: 12),
-        if (revealed && item.isChoice && itemStats != null) ...[
+        if (item.isUnsupported)
+          const UpdateNeeded()
+        else if (item.isNumeric)
+          NumericAnswer(
+            fieldKey: ValueKey(_k(index, 'answer-number')),
+            controller: input.text,
+            enabled: canEdit && !_busy,
+            expected: revealed ? item.expected : null,
+            error: fieldError,
+            onChanged: () => _changed(() {}),
+          )
+        else if (item.isOrdering)
+          OrderingAnswer(
+            key: ValueKey(_k(index, 'answer-order')),
+            cards: item.cards,
+            order: canEdit ? input.order : mine?.answer.order,
+            unsure: canEdit ? input.unsure : mine?.answer.unsure,
+            correct: revealed ? item.ordering : null,
+            error: fieldError,
+            onChanged: canEdit && !_busy
+                ? (order, unsure) => _changed(() {
+                    input.order = order;
+                    input.unsure = unsure;
+                  })
+                : null,
+          )
+        else if (item.isHotspot && item.mediaFileId != null) ...[
+          if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),
+          HotspotImage(
+            key: ValueKey(_k(index, 'answer-hotspot')),
+            fileId: item.mediaFileId!,
+            mine: canEdit ? input.point : mine?.answer.point,
+            regions: revealed ? item.hotspot?.regions ?? const [] : const [],
+            points: revealed ? itemStats?.points ?? const [] : const [],
+            onTap: canEdit && !_busy ? (p, _) => _changed(() => input.point = p) : null,
+          ),
+        ] else if (revealed && item.isChoice && itemStats != null) ...[
           VoteBars(
             options: item.options,
             counts: itemStats.optionCounts,
@@ -571,6 +795,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final theme = Theme.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    ref.listen<SendState?>(outboxProvider.select((m) => m[_aid]?.state), _onSent);
     final live = liveState.activities[_aid];
     final rest = _rest;
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
@@ -581,7 +806,21 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
           : const ULoading();
     }
-    final allItems = live != null ? [for (final i in live.items) ActivityItem.fromJson(i)] : rest!.items;
+    final locked = live?.needsRest ?? false;
+    if (locked && rest == null && !_restFailed) return const ULoading();
+    if (locked && rest == null) {
+      return ErrorView(
+        key: const ValueKey('activity-load-failed'),
+        error: StateError('activity'),
+        onRetry: () {
+          setState(() => _restFailed = false);
+          _fetchRest();
+        },
+      );
+    }
+    final allItems = live != null && !locked
+        ? [for (final i in live.items) ActivityItem.fromJson(i)]
+        : rest?.items ?? const <ActivityItem>[];
     final isSet = live?.isSet ?? rest!.isSet;
     final items = [
       for (final i in isSet ? allItems : allItems.take(1))
@@ -599,16 +838,30 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final noGroup = group && myGroup == null && _groupKnown;
     final endsAt = live?.endsAt ?? rest?.endsAt;
     final open = phase == 'open';
+    _items = items;
+    _endsAt = endsAt;
+    _runNo = live?.runNo ?? rest!.runNo;
+    if (open && _draftRun != _runNo) {
+      _draftRun = _runNo;
+      unawaited(_restoreDraft(_runNo));
+    }
     final timeUp = endsAt != null && liveState.serverNow() > endsAt;
     final answered = _mine.isNotEmpty || (live?.mine.isNotEmpty ?? false) || (live?.submissionRev ?? 0) > 0;
+    // SDD §22.49: nobody answers during the discussion; after it, one more vote while the key is still hidden.
+    final discussEnd = live?.discussionEndsAt;
+    final discussing = open && discussEnd != null && liveState.serverNow() < discussEnd;
+    final revote = open && discussEnd != null && !discussing && !revealed && answered && !_revoted && !(live?.revoted ?? false);
     // The key shows once answered (revealed): from then on the answer is final, as the server enforces.
-    final canEdit = open && !timeUp && !noGroup && (!answered || (_editing && !revealed));
+    final held = open && (live?.held ?? false);
+    final canEdit = open && !timeUp && !noGroup && !discussing && !held && (!answered || revote || (_editing && !revealed));
+    final askConfidence = (live?.confidence ?? false) && !isSet && !group && items.first.isChoice;
+    final askReason = (live?.reason ?? false) && !isSet && !group && items.first.isChoice;
     final online = ref.watch(onlineProvider).value ?? true;
     final statsMap = live?.stats;
     final stats = statsMap != null ? ActivityStats.fromJson(statsMap) : _restStats;
     final ready = isSet
         ? items.any((i) => _input(i.id!).valid(i)) && items.every((i) => !_input(i.id!).touched(i) || _input(i.id!).valid(i))
-        : _input(items.first.id!).valid(items.first);
+        : _input(items.first.id!).valid(items.first) && (!askConfidence || _confidence != null);
     MyAnswer? latest;
     for (final m in _mine.values) {
       if (latest == null || m.submittedAt > latest.submittedAt) latest = m;
@@ -672,8 +925,30 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   itemStats: stats?.item(items[i].id),
                 ),
               ],
+              if (revealed && !isSet)
+                if (_mine[items.first.id] case MyAnswer(:final confidence?, :final isCorrect?))
+                  CalibrationNote(
+                    confidence: confidence,
+                    correct: isCorrect,
+                    onHistory: () => showMyCalibration(context, ref, widget.courseId),
+                  ),
               const SizedBox(height: 12),
-              if (answered && !_editing)
+              if (held)
+                Text(
+                  l10n.decisionStudentHeld,
+                  key: const ValueKey('answer-held'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium,
+                ),
+              if (discussing) DiscussionNotice(endsAt: discussEnd, offsetMs: liveState.offsetMs, onDone: () => setState(() {})),
+              if (revote)
+                Text(
+                  l10n.learnRevoteHint,
+                  key: const ValueKey('revote-hint'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium,
+                ),
+              if (answered && !_editing && !revote)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
@@ -696,14 +971,37 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
               else if (timeUp && !answered)
                 Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
               ErrorBanner(error: _error),
+              if (canEdit && askConfidence) ...[
+                const SizedBox(height: 8),
+                ConfidencePicker(value: _confidence, onChanged: _busy ? null : (v) => _changed(() => _confidence = v)),
+              ],
+              if (canEdit && askReason) ...[
+                const SizedBox(height: 8),
+                UTextField(
+                  key: const ValueKey('answer-reason'),
+                  controller: _reason,
+                  enabled: !_busy,
+                  maxLength: reasonMaxChars,
+                  label: l10n.reasonLabel,
+                  helper: l10n.reasonHelper,
+                  helperMaxLines: 3,
+                  onChanged: (_) => _changed(() {}),
+                ),
+              ],
               if (canEdit) ...[
                 if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
                 const SizedBox(height: 8),
                 SubmitButton(
                   key: const ValueKey('submit-answer'),
-                  label: _editing ? l10n.liveSubmitRevision : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
+                  label: revote
+                      ? l10n.learnSubmitSecond
+                      : _editing
+                      ? l10n.liveSubmitRevision
+                      : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
                   busy: _busy,
-                  onPressed: online && ready ? () => isSet ? _submitSet(items) : _submitOne(items.first) : null,
+                  onPressed: online && ready
+                      ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence, askReason: askReason)
+                      : null,
                 ),
                 if (_editing)
                   UButton.quiet(
@@ -718,7 +1016,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                           }),
                     label: Text(l10n.cancel),
                   ),
-              ] else if (answered && open && !timeUp && allowRevise && !revealed && !noGroup)
+              ] else if (answered && open && !timeUp && !discussing && !held && allowRevise && !revealed && !noGroup)
                 UButton.secondary(
                   key: const ValueKey('revise-answer'),
                   onPressed: () => setState(() => _editing = true),
@@ -774,11 +1072,11 @@ class _OptionTile extends StatelessWidget {
           color: selected ? colors.accent : null,
         ),
         title: option.mediaFileId == null
-            ? Text(caption, style: TextStyle(color: tone))
+            ? MathText(caption, style: TextStyle(color: tone))
             : Row(
                 children: [
                   Flexible(
-                    child: Text(caption, style: TextStyle(color: tone)),
+                    child: MathText(caption, style: TextStyle(color: tone)),
                   ),
                   const SizedBox(width: 8),
                   MediaImage(fileId: option.mediaFileId!, height: 48),
@@ -815,7 +1113,19 @@ class StudentActivityPage extends StatelessWidget {
     // An exam that asks for Safe Exam Browser shows the "open in SEB" screen instead until the request comes from SEB.
     body: SebGate(
       activityId: activityId,
-      child: StudentActivityView(courseId: courseId, activityId: activityId),
+      child: Column(
+        children: [
+          // An exam shows its own notice inside its paper.
+          Consumer(
+            builder: (context, ref, _) => ref.watch(outboxProvider.select((m) => m[activityId]?.send.kind == SendKind.exam))
+                ? const SizedBox.shrink()
+                : OutboxNotices(targetId: activityId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+          ),
+          Expanded(
+            child: StudentActivityView(courseId: courseId, activityId: activityId),
+          ),
+        ],
+      ),
     ),
   );
 }

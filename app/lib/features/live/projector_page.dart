@@ -3,12 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/projector_scale.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/math/math_text.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projector_chrome.dart';
@@ -18,6 +20,11 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../exam/exam_windows.dart';
+import '../learning/rounds_chart.dart';
+import '../question_types/hotspot_view.dart';
+import '../question_types/numeric.dart';
+import '../question_types/numeric_answer.dart';
+import '../question_types/ordering_results.dart';
 import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
@@ -30,9 +37,22 @@ import 'word_cloud.dart';
 /// turned on "show names" (D-21) — the server leaves them out of the `projector` view otherwise.
 /// Sets and exams show one item at a time: previous / next, the item numbers and ← → (SDD §22.25).
 class ProjectorPage extends ConsumerStatefulWidget {
-  const ProjectorPage({super.key, required this.courseId, required this.activityId, this.initialItem = 0});
+  const ProjectorPage({
+    super.key,
+    required this.courseId,
+    required this.activityId,
+    this.initialItem = 0,
+    this.holdUntilOpen = false,
+    this.onItemChanged,
+  });
   final String courseId;
   final String activityId;
+
+  /// Cover the question until it has been opened (the phone remote put it up, SDD §22.51.1).
+  final bool holdUntilOpen;
+
+  /// The item was changed on this screen (buttons, keys, clicker).
+  final ValueChanged<int>? onItemChanged;
 
   /// The item to start on (sets and exams).
   final int initialItem;
@@ -82,7 +102,10 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// The item whose answers the wall shows: sets and exams ask for one item, a question for all.
   String? get _wallItem => (_activity?.isMultiItem ?? false) ? _current?.id : null;
 
-  bool get _currentIsOpenText => !(_current?.isChoice ?? true);
+  bool get _currentIsOpenText {
+    final i = _current;
+    return i != null && !i.isChoice && !i.isHotspot && !i.isNumeric && !i.isOrdering;
+  }
 
   /// Answers are listed for open questions.
   bool get _currentNeedsWall => _currentIsOpenText;
@@ -95,6 +118,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     if (i == null || n == 0) return;
     final next = i.clamp(0, n - 1);
     if (next == _index.clamp(0, n - 1)) return;
+    _show(next);
+    widget.onItemChanged?.call(next);
+  }
+
+  void _show(int next) {
     setState(() {
       _index = next;
       _wall = const [];
@@ -118,6 +146,24 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 
   @override
+  void didUpdateWidget(ProjectorPage old) {
+    super.didUpdateWidget(old);
+    if (old.activityId != widget.activityId) {
+      // The remote moved to another activity: nothing of the last one stays on screen.
+      _activity = null;
+      _stats = null;
+      _wall = const [];
+      _other = const [];
+      _otherItem = null;
+      _cloud = false;
+      _index = widget.initialItem < 0 ? 0 : widget.initialItem;
+      _refresh();
+    } else if (old.initialItem != widget.initialItem && widget.initialItem != _index) {
+      _show(widget.initialItem < 0 ? 0 : widget.initialItem);
+    }
+  }
+
+  @override
   void dispose() {
     // Back to the console view (no projector-only pushes while nobody projects).
     _live?.setView('console');
@@ -126,10 +172,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 
   Future<void> _refresh() async {
+    final id = widget.activityId;
     try {
-      final a = await _repo.get(widget.activityId);
-      final s = await _repo.stats(widget.activityId);
-      if (!mounted) return;
+      final a = await _repo.get(id);
+      final s = await _repo.stats(id);
+      if (!mounted || id != widget.activityId) return;
       setState(() {
         _activity = a;
         _stats = s;
@@ -246,6 +293,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     required bool hidden,
     required bool examOpen,
     required bool revealed,
+    required bool closed,
   }) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
@@ -255,6 +303,33 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         examOpen ? l10n.liveExamResultsLater : l10n.examProjectorPending,
         key: ValueKey(examOpen ? 'projector-exam-later' : 'projector-exam-pending'),
         style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
+      );
+    }
+    if (item.isOrdering) {
+      return OrderingResults(
+        key: ValueKey('projector-order-${item.id}'),
+        activityId: widget.activityId,
+        item: item,
+        stats: itemStats,
+        closed: closed,
+        revealed: revealed,
+        projector: true,
+        countKey: const ValueKey('projector-order-count'),
+      );
+    }
+    if (item.isNumeric) {
+      return NumericResult(countKey: ValueKey('projector-numeric-${item.id}'), stats: itemStats, showCorrect: revealed, large: true);
+    }
+    if (item.isHotspot && item.mediaFileId != null) {
+      // The picture without anyone's taps until the teacher reveals: dots would give the place away.
+      return LayoutBuilder(
+        builder: (context, box) => HotspotImage(
+          key: ValueKey('projector-hotspot-${item.id}'),
+          fileId: item.mediaFileId!,
+          maxHeight: box.maxHeight,
+          points: revealed ? itemStats?.points ?? const [] : const [],
+          regions: revealed ? item.hotspot?.regions ?? const [] : const [],
+        ),
       );
     }
     if (item.isChoice) {
@@ -357,9 +432,20 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         : (a?.isGroup ?? false)
         ? l10n.liveAnsweredGroupsOf(stats.answeredCount, stats.rosterCount)
         : l10n.liveAnsweredOf(stats.answeredCount, stats.rosterCount);
+    // SDD §22.49: between the votes (and during the second) the distribution stays off the screen.
+    final discussEnd = liveAct?.discussionEndsAt;
+    final revealedNow = liveAct?.revealed ?? a?.revealed ?? false;
+    final betweenVotes = phase == 'open' && discussEnd != null && !revealedNow;
+    final peerQuestion = a != null && !a.isMultiItem && !a.isExam && !a.isGroup && (item?.isChoice ?? false);
+    // SDD §22.57.2: with the decision card on, a question with a key shows no bars while it takes answers (nobody
+    // follows the crowd), and a neutral screen while the teacher reads the card.
+    final carded = ref.watch(appConfigProvider).decisionCardEnabled && peerQuestion && (item?.hasKey ?? false);
+    final confirming = phase == 'open' && (liveAct?.held ?? false) && !revealedNow;
+    final hideBars = carded && phase == 'open' && !revealedNow;
     // A quick question's title is its prompt: say it once.
     final title = a?.title.trim() ?? '';
-    final showTitle = item != null && title.isNotEmpty && title != item.prompt.trim();
+    final held = widget.holdUntilOpen && a != null && const {'draft', 'ready', 'scheduled'}.contains(phase);
+    final showTitle = !held && item != null && title.isNotEmpty && title != item.prompt.trim();
     return ProjectorMode(
       child: Builder(
         builder: (context) {
@@ -369,8 +455,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
             courseId: widget.courseId,
             title: showTitle ? title : null,
             sync: _sync,
+            empty: held
+                ? ProjectorEmpty(key: const ValueKey('projector-held'), text: l10n.remoteHeldTitle, hint: l10n.remoteHeldHint)
+                : null,
             // Sets and exams: Space, → and PageDown go to the next item, ← and PageUp to the previous.
-            onStep: multi ? (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)) : null,
+            onStep: multi && !held ? (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)) : null,
             // The answer wall, and a long list of options, scroll: the keys page them.
             pager: _currentNeedsWall || (_current?.options.length ?? 0) > 6 ? _wallScroll : null,
             // The time left (or the phase) on the right of the top strip.
@@ -412,14 +501,15 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                             // The question gets a share of the height (and shrinks its type to fit, scrolling only
                             // at the floor); the results take the rest and scale down, so nothing needs scrolling.
                             final height = box.maxHeight - 16;
-                            final hasMedia = item.mediaFileId != null;
+                            // A hotspot's picture is the result chart itself.
+                            final hasMedia = item.mediaFileId != null && !item.isHotspot;
                             return Padding(
                               padding: const EdgeInsets.only(top: 16),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   AutoFitText(
-                                    item.prompt,
+                                    item.isNumeric ? templateText(item.prompt) : item.prompt,
                                     textKey: const ValueKey('projector-prompt'),
                                     style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w700, height: 1.35),
                                     minFontSize: 18,
@@ -443,15 +533,36 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                     ),
                                   const SizedBox(height: 24),
                                   Expanded(
-                                    child: _results(
-                                      context,
-                                      item: item,
-                                      itemStats: itemStats,
-                                      hidden: examOpen || windowsPending,
-                                      examOpen: examOpen,
-                                      revealed: liveAct?.revealed ?? a!.revealed,
-                                    ),
+                                    child: confirming
+                                        ? ProjectorStage(
+                                            key: const ValueKey('projector-confirming'),
+                                            title: l10n.decisionProjectorConfirming,
+                                          )
+                                        : betweenVotes
+                                        ? ProjectorRoundWait(
+                                            discussionEndsAt: discussEnd,
+                                            offsetMs: live.offsetMs,
+                                            discussing: live.serverNow() < discussEnd,
+                                            onDone: () => setState(() {}),
+                                          )
+                                        : hideBars
+                                        ? ProjectorStage(
+                                            key: const ValueKey('projector-answering'),
+                                            title: l10n.decisionProjectorAnswering,
+                                            big: answeredText,
+                                          )
+                                        : _results(
+                                            context,
+                                            item: item,
+                                            itemStats: itemStats,
+                                            hidden: examOpen || windowsPending,
+                                            examOpen: examOpen,
+                                            revealed: liveAct?.revealed ?? a!.revealed,
+                                            closed: phase == 'closed',
+                                          ),
                                   ),
+                                  if (peerQuestion && revealedNow)
+                                    ProjectorRounds(key: ValueKey('projector-rounds-${a.id}'), activityId: a.id, options: item.options),
                                 ],
                               ),
                             );
@@ -667,7 +778,7 @@ class _ProjectorBars extends StatelessWidget {
                   children: [
                     if (hasLabel)
                       Flexible(
-                        child: Text(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
+                        child: MathText(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
                       ),
                     if (o.mediaFileId != null) ...[
                       if (hasLabel) const SizedBox(width: 12),
@@ -784,6 +895,31 @@ class _AnswerWall extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// A neutral screen where the bars would be: a few words, large, readable from the back of the room.
+class ProjectorStage extends StatelessWidget {
+  const ProjectorStage({super.key, required this.title, this.big});
+
+  final String title;
+  final String? big;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, style: theme.textTheme.displayMedium),
+            if (big != null) ...[const SizedBox(height: 16), Text(big!, style: theme.textTheme.headlineLarge)],
+          ],
+        ),
+      ),
     );
   }
 }

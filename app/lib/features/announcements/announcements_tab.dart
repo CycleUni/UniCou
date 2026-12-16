@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -51,7 +50,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
   }
 
   Future<void> _open(Announcement a) async {
-    if (WindowSize.of(context).showsTwoPanes) {
+    if (ListDetail.isSideBySide(context)) {
       setState(() => _selectedId = a.id);
       return;
     }
@@ -63,11 +62,14 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
   void _markedRead(String id) => _paged.replaceWhere((x) => x.id == id, _paged.items.firstWhere((x) => x.id == id).asRead());
 
   Future<void> _markAllRead() async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final courseId = widget.courseId;
     final toast = UToaster.of(context);
     setState(() => _markingAll = true);
     try {
-      await ref.read(announcementsRepositoryProvider).markAllRead(widget.courseId);
-      ref.read(announcementUnreadProvider(widget.courseId).notifier).set(0);
+      await ref.read(announcementsRepositoryProvider).markAllRead(courseId);
+      container.read(announcementUnreadProvider(courseId).notifier).set(0);
+      if (!mounted) return;
       for (final a in [..._paged.items]) {
         if (!a.isRead) _paged.replaceWhere((x) => x.id == a.id, a.asRead());
       }
@@ -85,7 +87,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final unread = ref.watch(announcementUnreadProvider(widget.courseId)) ?? 0;
-    final twoPanes = WindowSize.of(context).showsTwoPanes;
+    final twoPanes = ListDetail.isSideBySide(context);
 
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

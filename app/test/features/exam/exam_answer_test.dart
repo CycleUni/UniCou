@@ -74,6 +74,47 @@ Map<String, Object?> receipt() => {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('a numeric item shows my version from my paper, not the pushed template, and hands in a number (P1-6)', (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await studentApi(
+      {
+        'POST /activities/q1/submission': (o) async {
+          sent = bodyOf(o);
+          return json(receipt());
+        },
+      },
+      exam: examJson(
+        student: true,
+        items: [examItem('i1', type: 'numeric', prompt: 'Double 3.5', withKey: false)],
+        endsAt: _now + 600000,
+        mySubmission: submissionJson(),
+      ),
+    );
+    await openLive(tester, api, [
+      liveActivity(
+        kind: 'exam',
+        endsAt: _now + 600000,
+        items: [
+          {...examItem('i1', type: 'numeric', prompt: 'Double {{a}}', withKey: false), 'pending_values': true},
+        ],
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Double 3.5', findRichText: true), findsOneWidget);
+    expect(find.textContaining('{{a}}', findRichText: true), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('exam-number')), '7');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'exam-submit');
+    await tapKey(tester, 'confirm-ok');
+    expect(sent!['answers'], [
+      {
+        'item_id': 'i1',
+        'answer': {'number': 7.0},
+      },
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('answer in my order, draft saved per change, confirm, hand in; a 503 retries with the same key (S-EXAM-01)', (tester) async {
     final bodies = <Map<String, dynamic>>[];
     final api = await studentApi({
@@ -360,6 +401,49 @@ void main() {
     await connectLive(tester, api);
     expect(find.text('已交卷，教師公布後可查看得分與詳解'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-result')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('revealed result: my own score corrections with the reason (SDD §22.58)', (tester) async {
+    final api = await studentApi(
+      {
+        'GET /activities/q1/my-response': (o) async => json(
+          mine(
+            const [],
+            submission: submissionJson(status: 'graded', submittedAt: _now, auto: 5, manual: 0, total: 5),
+          ),
+        ),
+        'GET /activities/q1/corrections': (o) async => json({
+          'results': [
+            {
+              'id': 'c1',
+              'item_id': 'i1',
+              'item_no': 1,
+              'op': 'full_credit',
+              'reason': '題目有誤',
+              'created_at': _now,
+              'item_before': 0,
+              'item_after': 5,
+              'total_before': 0,
+              'total_after': 5,
+            },
+          ],
+        }),
+      },
+      exam: examJson(
+        status: 'closed',
+        revealed: true,
+        student: true,
+        items: _studentItems,
+        mySubmission: submissionJson(status: 'graded', total: 5),
+      ),
+    );
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', settle: false, size: const Size(600, 1600));
+    await connectLive(tester, api);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('my-corrections')), findsOneWidget);
+    expect(find.textContaining('0 → 5 分，總分 0 → 5'), findsOneWidget);
+    expect(find.text('理由：題目有誤'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

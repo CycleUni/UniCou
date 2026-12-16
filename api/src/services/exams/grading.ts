@@ -5,6 +5,7 @@
  * the DO flush/verify. The submission's scores and status are recomputed and `stats_rev` bumped in the
  * same batch (SDD §12.2); every change is audited (§11.1 graded → graded: 改分（audit）).
  */
+import { itemType } from '../../db/itemType';
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { activities, activityItems, courses, createDb, responses, submissions, type Database } from '../../db';
@@ -41,6 +42,8 @@ interface GradeTarget {
   answer_json: string;
   correct_text: string | null;
   require_image: boolean;
+  /** SDD §22.58: the run in which the item is 送分. */
+  full_credit_run: number | null;
 }
 
 /** A response with its activity (not deleted) and item, in the GradeTarget shape. */
@@ -62,11 +65,12 @@ function targets(db: Database, where: SQL | undefined): Promise<GradeTarget[]> {
       status: activities.status,
       makeup: activities.makeupBaseJson,
       current_run: activities.runNo,
-      item_type: activityItems.type,
+      item_type: itemType,
       points: activityItems.points,
       answer_json: responses.answerJson,
       correct_text: activityItems.correctText,
       require_image: activityItems.requireImage,
+      full_credit_run: activityItems.fullCreditRun,
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), isNull(activities.deletedAt)))
@@ -117,14 +121,16 @@ function assertScore(t: Pick<GradeTarget, 'item_type' | 'points'>, score: number
 /**
  * What a grade writes. A manual score marks the response graded by hand (graded_at set), and on a keyed text
  * item (T-EXAM-07) also sets is_correct to "full points". Clearing (null) a keyed text item restores its
- * automatic score and mark; clearing any other item leaves it ungraded.
+ * automatic score and mark; clearing any other item leaves it ungraded, unless the item is 送分 (SDD §22.58),
+ * which restores its full points.
  */
 export function gradeValues(
-  t: Pick<GradeTarget, 'item_type' | 'points' | 'answer_json' | 'correct_text' | 'require_image'>,
+  t: Pick<GradeTarget, 'item_type' | 'points' | 'answer_json' | 'correct_text' | 'require_image' | 'run_no' | 'full_credit_run'>,
   score: number | null,
 ): { score: number | null; manual: boolean; isCorrect?: boolean | null } {
-  const item = { type: t.item_type, points: t.points, require_image: t.require_image, correct_text: t.correct_text };
-  if (!isKeyedText(item)) return { score, manual: score !== null };
+  const full = t.full_credit_run === t.run_no;
+  const item = { type: t.item_type, points: t.points, require_image: t.require_image, correct_text: t.correct_text, full_credit: full };
+  if (!isKeyedText(item)) return score === null && full ? { score: t.points, manual: false } : { score, manual: score !== null };
   if (score !== null) return { score, manual: true, isCorrect: t.points !== null && score >= t.points };
   const auto = scoreTextAnswerJson(item, t.answer_json);
   return { score: auto.score, manual: false, isCorrect: auto.isCorrect === null ? null : auto.isCorrect === 1 };
@@ -254,7 +260,7 @@ export async function bulkGrade(
       run_no: activities.runNo,
       // Same column twice: alias it, or the two result columns collapse into one (D1 raw()).
       current_run: sql<number>`${activities.runNo}`.as('current_run'),
-      item_type: activityItems.type,
+      item_type: itemType,
       points: activityItems.points,
     })
     .from(activities)

@@ -137,6 +137,11 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     location.assign(loginUrl());
     return new Promise<T>(() => undefined); // navigating away
   }
+  // SDD §22.39: with shared accounts the passkey is used on CycleUni's page, so the console signs in again through it.
+  if (err.code === 'auth.errSecondFactorRequired' && err.extra.via === 'account_center') {
+    location.assign(loginUrl(`?passkey=1&next=${encodeURIComponent(location.pathname)}`));
+    return new Promise<T>(() => undefined);
+  }
   // SDD §22.16: the admin API wants this session's passkey (once per sign-in) — ask, then retry once.
   if (err.code === 'auth.errSecondFactorRequired' && !retried) {
     const { passSecondFactor } = await import('./passkeys');
@@ -200,8 +205,13 @@ export interface AdminSchool extends School {
   member_count: number;
   /** true = has its own period table, false = inherits the platform default. */
   has_periods: boolean;
+  /** SDD §22.62: the school's term calendar (tw, hk, cn, jp, kr, us, au, uk); null = the platform default (tw). */
+  term_region: string | null;
   created_at: number;
   updated_at: number;
+  /** Shared CycleUni accounts only (SDD §22.42): the school in the shared registry; null = only UniCou knows it. */
+  registry?: { id: string; email_domains: string[]; student_email_domain: string; active: boolean } | null;
+  teacher_rules?: { auto_approve_staff_domain: boolean; staff_affiliations: string[] | null; can_auto_approve_by_domain: boolean };
 }
 
 export interface Me {
@@ -238,7 +248,8 @@ export interface AdminCourse {
   id: string;
   title: string;
   semester: string | null;
-  owner: { id: string; display_name: string; email: string };
+  /** `deleted`: the teacher deleted their account; a platform admin assigns a new one. */
+  owner: { id: string; display_name: string; email: string; deleted: boolean };
   archived: boolean;
   archived_at: number | null;
   student_count: number;
@@ -251,8 +262,6 @@ export interface AdminTeacherApplication {
   id: string;
   /** The school named on the application (decides who reviews it); null = not in the list (platform admins). */
   school: School | null;
-  unit_title: string;
-  note: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
   reject_reason: string | null;
   closed_via: 'self' | 'admin' | 'sso' | 'roster' | 'merge' | 'ban' | 'delete' | null;
@@ -262,6 +271,11 @@ export interface AdminTeacherApplication {
   /** The applicant as the account is now. */
   user: { id: string; email: string; display_name: string; role: Role; school: School | null };
   reviewed_by: { id: string; display_name: string } | null;
+  /** Shared CycleUni accounts only (SDD §22.42): the address is the named school's; waited over 48 hours. */
+  school_email?: boolean;
+  overdue?: boolean;
+  /** Approved without a reviewer: the school's staff mail domain. */
+  auto_rule?: 'staff_email' | null;
 }
 
 /** `GET /admin/overview` (docs/04-admin.md §3). */

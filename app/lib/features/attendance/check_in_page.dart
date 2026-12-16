@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
@@ -26,6 +27,8 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/courses_repository.dart';
+import '../outbox/outbox.dart';
+import '../outbox/outbox_notices.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -46,8 +49,12 @@ const _codeInvalid = 'attendance.errCodeInvalid';
 
 /// S-ATT-01/02: the open sheet, location (GPS mode), the code (when required), and the result.
 class CheckInPage extends ConsumerWidget {
-  const CheckInPage({super.key, required this.courseId, this.autoSheetId});
+  const CheckInPage({super.key, required this.courseId, this.autoSheetId, this.linkCode, this.linkExpiresAt});
   final String courseId;
+
+  /// The code carried by the projector's QR for [autoSheetId], and when the server stops taking it (SDD §22.51.2).
+  final String? linkCode;
+  final int? linkExpiresAt;
 
   /// Opened from a one-tap entry for this sheet: a sheet that needs no code checks in straight away.
   final String? autoSheetId;
@@ -68,6 +75,8 @@ class CheckInPage extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LiveBanner(courseId: courseId, state: live),
+        // Kept above the sheet: it must still say what happened once the sheet is gone.
+        OutboxNotices(courseId: courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
         Expanded(
           child: ColoredBox(
             color: context.appColors.card,
@@ -96,6 +105,8 @@ class CheckInPage extends ConsumerWidget {
                           sheet: sheet,
                           offsetMs: live.offsetMs,
                           autoSubmit: autoSheetId == sheet.id,
+                          linkCode: autoSheetId == sheet.id ? linkCode : null,
+                          linkExpiresAt: linkExpiresAt,
                         ),
                 ),
                 if (sheet != null)
@@ -114,9 +125,11 @@ class CheckInPage extends ConsumerWidget {
 
 /// The check-in page as its own screen, for one-tap entry from Home (above the course shell).
 class CheckInRoutePage extends StatelessWidget {
-  const CheckInRoutePage({super.key, required this.courseId, this.autoSheetId});
+  const CheckInRoutePage({super.key, required this.courseId, this.autoSheetId, this.linkCode, this.linkExpiresAt});
   final String courseId;
   final String? autoSheetId;
+  final String? linkCode;
+  final int? linkExpiresAt;
 
   @override
   Widget build(BuildContext context) {
@@ -125,13 +138,23 @@ class CheckInRoutePage extends StatelessWidget {
       topBar: UTopBar(backgroundColor: card),
       documentTitle: AppLocalizations.of(context).attCheckIn,
       backgroundColor: card,
-      body: CheckInPage(courseId: courseId, autoSheetId: autoSheetId),
+      body: CheckInPage(courseId: courseId, autoSheetId: autoSheetId, linkCode: linkCode, linkExpiresAt: linkExpiresAt),
     );
   }
 }
 
 class _CheckInCard extends ConsumerStatefulWidget {
-  const _CheckInCard({super.key, required this.courseId, required this.sheet, required this.offsetMs, this.autoSubmit = false});
+  const _CheckInCard({
+    super.key,
+    required this.courseId,
+    required this.sheet,
+    required this.offsetMs,
+    this.autoSubmit = false,
+    this.linkCode,
+    this.linkExpiresAt,
+  });
+  final String? linkCode;
+  final int? linkExpiresAt;
   final String courseId;
   final LiveAttendance sheet;
   final int offsetMs;
@@ -150,6 +173,9 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   bool _busy = false;
   bool _locating = false;
 
+  /// The QR's code was already too old when the page opened (a slow load or sign-in): say so, type the new one.
+  bool _linkExpired = false;
+
   /// One key (and the position it was sent with) per check-in attempt, reused on every retry so a resend
   /// can never record twice or mismatch its body hash.
   String? _key;
@@ -159,12 +185,21 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   void initState() {
     super.initState();
     final s = widget.sheet;
-    // One tap from Home: nothing to type, so that tap was the check-in.
-    if (widget.autoSubmit && !s.codeRequired && s.isOpen && !(s.mine?.checkedIn ?? false)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && (ref.read(onlineProvider).value ?? true)) _submit();
-      });
+    // One tap from Home, or one scan of the projector's QR: nothing to type, so that was the check-in.
+    if (!widget.autoSubmit || !s.isOpen || (s.mine?.checkedIn ?? false)) return;
+    if (s.codeRequired) {
+      final code = widget.linkCode;
+      if (code == null || !RegExp('^\\d{$_digits}\$').hasMatch(code)) return;
+      // An expired code is not sent: it would only count against the student's failed tries.
+      if (DateTime.now().millisecondsSinceEpoch + widget.offsetMs >= (widget.linkExpiresAt ?? 0)) {
+        _linkExpired = true;
+        return;
+      }
+      _code.text = code;
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && (ref.read(onlineProvider).value ?? true)) _submit();
+    });
   }
 
   @override
@@ -184,8 +219,6 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     });
     if (full && !_busy && (ref.read(onlineProvider).value ?? true)) _submit();
   }
-
-  bool get _pastDeadline => DateTime.now().millisecondsSinceEpoch + widget.offsetMs > widget.sheet.closesAt;
 
   Future<void> _submit() async {
     if (_busy) return;
@@ -207,33 +240,36 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
         }
       }
       final key = _key ??= const Uuid().v7();
-      final repo = ref.read(attendanceRepositoryProvider);
-      final deviceId = ref.read(deviceIdProvider);
-      for (var attempt = 0; ; attempt++) {
-        try {
-          final r = await repo.checkIn(s.id, idempotencyKey: key, deviceId: deviceId, position: _position, code: code);
-          if (!mounted) return;
-          setState(() {
-            _result = r;
-            _key = null;
-            _position = null;
-          });
-          ref
-              .read(liveProvider(widget.courseId).notifier)
-              .recordMyCheckIn(s.id, MyCheckIn(status: r.status, checkedInAt: r.checkedInAt, gpsFlag: r.gpsFlag));
-          return;
-        } on AppError catch (e) {
-          final transient = e.isUnavailable || (e.status ?? 0) >= 500;
-          if (!transient || attempt >= checkInRetryDelays.length || _pastDeadline) rethrow;
-          await Future<void>.delayed(checkInRetryDelays[attempt]);
-          if (!mounted) return;
-        }
-      }
+      final userId = switch (ref.read(authStateProvider)) {
+        SignedIn(:final userId) => userId,
+        _ => '',
+      };
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final r = await ref
+          .read(outboxProvider.notifier)
+          .send(
+            PendingSend(
+              kind: SendKind.checkIn,
+              targetId: s.id,
+              courseId: widget.courseId,
+              userId: userId,
+              key: key,
+              position: _position,
+              deviceId: ref.read(deviceIdProvider),
+              code: code,
+              pressedAt: now + widget.offsetMs,
+              savedAt: now,
+              endsAt: s.closesAt,
+            ),
+            retryDelays: checkInRetryDelays,
+          );
+      // null: the server could not be reached; the notice above says it is still waiting.
+      if (r is CheckInResult && mounted) _done(r);
     } on LocationException catch (e) {
       if (mounted) setState(() => _locationProblem = e.problem);
     } on Object catch (e) {
       if (mounted) {
-        setState(() => _error = e is AppError && e.isUnavailable && _pastDeadline ? const AppError(code: 'live.errTimeUp') : e);
+        setState(() => _error = e);
         // Wrong or expired: empty the cells and keep the keyboard up for the next code. Anything else keeps
         // the digits so the button can send them again.
         if (e is AppError && e.code == _codeInvalid) {
@@ -246,12 +282,27 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     }
   }
 
+  void _done(CheckInResult r) {
+    setState(() {
+      _result = r;
+      _key = null;
+      _position = null;
+    });
+    ref
+        .read(liveProvider(widget.courseId).notifier)
+        .recordMyCheckIn(widget.sheet.id, MyCheckIn(status: r.status, checkedInAt: r.checkedInAt, gpsFlag: r.gpsFlag));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = context.appColors;
     final s = widget.sheet;
+    // A check-in that went through in the background.
+    ref.listen<Object?>(outboxProvider.select((m) => m[s.id]?.receipt), (_, r) {
+      if (r is CheckInResult) _done(r);
+    });
     final online = ref.watch(onlineProvider).value ?? true;
     final mine = _result == null
         ? s.mine
@@ -315,6 +366,15 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                 _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
                 const SizedBox(height: 20),
                 if (s.codeRequired) ...[
+                  if (_linkExpired)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        l10n.qrCodeExpired,
+                        key: const ValueKey('qr-code-expired'),
+                        style: TextStyle(color: c.onCautionContainer),
+                      ),
+                    ),
                   // The field carries the label for screen readers.
                   ExcludeSemantics(
                     child: Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),

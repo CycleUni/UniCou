@@ -25,6 +25,7 @@ import 'assignment_grade_dialog.dart';
 import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
+import 'feedback_first_card.dart';
 
 /// Title, deadline, status, description and brief attachments.
 class _Brief extends ConsumerWidget {
@@ -159,18 +160,20 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
   }
 
   Future<bool> _act(Future<Object?> Function() f) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final courseId = widget.courseId;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await f();
-      ref.invalidate(assignmentsProvider(widget.courseId));
+      container.invalidate(assignmentsProvider(courseId));
       return true;
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
       // A stale rev: show the server copy.
-      ref.invalidate(assignmentsProvider(widget.courseId));
+      container.invalidate(assignmentsProvider(courseId));
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -236,6 +239,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                               icon: AppIcons.eye,
                               label: Text(l10n.hwRelease),
                             ),
+                    if (stored != 'draft' && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
+                      UButton.secondary(
+                        key: const ValueKey('hw-feedback-first'),
+                        onPressed: _busy ? null : () => context.push('/courses/${widget.courseId}/assignments/${a.id}/feedback-first'),
+                        icon: AppIcons.messageSquareText,
+                        label: Text(a.feedbackFirst != null ? l10n.hwFfOnLabel : l10n.hwFfTitle),
+                      ),
                   ],
                 ),
                 if (stored != 'draft') ...[
@@ -416,6 +426,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
 
   Future<void> _submit(String fileId) async {
     if (!mounted) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
     setState(() {
@@ -426,7 +437,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
     try {
       final mine = await ref.read(assignmentsRepositoryProvider).submit(widget.assignment.id, fileId);
       // 作業's count drops by this one.
-      unawaited(ref.read(courseBadgesProvider(widget.assignment.courseId).notifier).refresh());
+      unawaited(container.read(courseBadgesProvider(widget.assignment.courseId).notifier).refresh());
       if (!mounted) return;
       setState(() {
         // A released grade stays (it now belongs to the earlier submission, S-HW-02) until the teacher regrades.
@@ -499,7 +510,10 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                   const SizedBox(height: 16),
                   Text(l10n.hwMyGrade, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  _MyGrade(assignment: a, grade: mine.grade, submittedAt: mine.submittedAt),
+                  if (a.feedbackFirst != null && !a.scoresReleased && mine.grade == null && (mine.feedbackFirst?.graded ?? false))
+                    FeedbackFirstCard(key: ValueKey('hw-ff-${a.id}'), courseId: widget.courseId, assignment: a)
+                  else
+                    _MyGrade(assignment: a, grade: mine.grade, submittedAt: mine.submittedAt),
                 ],
                 const SizedBox(height: 16),
                 if (!open)

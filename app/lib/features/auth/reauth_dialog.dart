@@ -156,7 +156,13 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
                   children: [
                     Icon(AppIcons.landmark, size: 18, color: theme.colorScheme.primary),
                     const SizedBox(width: 8),
-                    Flexible(child: Text(l10n.ssoFormTitle, style: theme.textTheme.titleSmall)),
+                    Flexible(
+                      child: Text(
+                        // With shared accounts it is the CycleUni password, not a school one.
+                        config.accountCenterUrl.isEmpty ? l10n.ssoFormTitle : l10n.accountSignInTitle,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 4),

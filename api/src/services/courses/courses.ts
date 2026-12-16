@@ -2,12 +2,13 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion, cached } from '../../lib/cache';
+import { bumpVersion, bumpVersions, cached } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
+import { appSemver, below } from '../exams/appVersion';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from '../roster/members';
@@ -15,7 +16,8 @@ import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import type { CourseRole } from './membership';
-import { jsonCol, jsonRows } from '../../lib/sql';
+import { inList, jsonCol, jsonRows } from '../../lib/sql';
+import { DEFAULT_REGION, REGION_IDS, isRegion, isTermCode, selectableTerms, termOf, type RegionId, type Term } from './terms';
 
 export const courseNs = (cid: string) => `course:${cid}`;
 export const userCoursesNs = (uid: string) => `user-courses:${uid}`;
@@ -40,6 +42,12 @@ interface CourseRow {
   student_history_enabled: number;
   periods_json: string | null;
   archived_at: number | null;
+  /** SDD §22.44. */
+  is_sample: boolean;
+  /** SDD §22.62: the term calendar and the term's bounds (null: the semester names no term). */
+  term_region: string | null;
+  term_starts_at: number | null;
+  term_ends_at: number | null;
   rev: number;
   created_at: number;
   updated_at: number;
@@ -68,12 +76,17 @@ export function toCourseJson(row: CourseViewRow, role: CourseRole, { periods, me
     id: row.id,
     title: row.title,
     semester: row.semester,
+    /** SDD §22.62: the term calendar, and when the term begins (on no timetable until then) and ends (archived then). */
+    region: row.term_region,
+    starts_at: row.term_starts_at,
+    ends_at: row.term_ends_at,
     description: row.description,
     role,
     visible_to_students: row.visible_to_students === 1,
     student_history_enabled: row.student_history_enabled === 1,
     archived_at: row.archived_at,
     owner_name: row.owner_name,
+    is_sample: row.is_sample,
     created_at: row.created_at,
     periods,
     meetings,
@@ -101,6 +114,10 @@ const courseCols = {
   student_history_enabled: courses.studentHistoryEnabled,
   periods_json: courses.periodsJson,
   archived_at: courses.archivedAt,
+  is_sample: courses.isSample,
+  term_region: courses.termRegion,
+  term_starts_at: courses.termStartsAt,
+  term_ends_at: courses.termEndsAt,
   rev: courses.rev,
   created_at: courses.createdAt,
   updated_at: courses.updatedAt,
@@ -172,6 +189,11 @@ export interface MyCourse {
   id: string;
   title: string;
   semester: string | null;
+  /** SDD §22.62: the term calendar and the term's bounds: timetables show the course only inside them
+   * (terms.onTimetable); the daily archive takes it once they end. Null bounds: the semester names no term. */
+  region: string | null;
+  starts_at: number | null;
+  ends_at: number | null;
   created_at: number;
   role: CourseRole;
   visible_to_students: boolean;
@@ -179,6 +201,8 @@ export interface MyCourse {
   archived_at: number | null;
   /** Owner's display_name; null when the owner is missing or deleted. */
   owner_name: string | null;
+  /** SDD §22.44: a sample course (one-tap delete while nobody else is in it). */
+  is_sample: boolean;
   periods: EffectivePeriods;
   meetings: MeetingJson[];
 }
@@ -190,8 +214,9 @@ export interface MyCourse {
  */
 export async function listMyCourses(env: Env, userId: string, opts: { archived?: boolean } = {}): Promise<MyCourse[]> {
   const archived = opts.archived === true;
-  // Cache key 'list5:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at and owner_name.
-  return cached(env, userCoursesNs(userId), await timetableKey(env, `list5:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
+  // Cache key 'list7:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at, owner_name
+  // and the term (SDD §22.62).
+  return cached(env, userCoursesNs(userId), await timetableKey(env, `list7:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
     const db = createDb(env.UNICOU_DB);
     const filter = and(
       eq(courseMembers.userId, userId),
@@ -207,10 +232,14 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
           id: courses.id,
           title: courses.title,
           semester: courses.semester,
+          region: courses.termRegion,
+          starts_at: courses.termStartsAt,
+          ends_at: courses.termEndsAt,
           created_at: courses.createdAt,
           role: courseMembers.courseRole,
           visible_to_students: courses.visibleToStudents,
           archived_at: courses.archivedAt,
+          is_sample: courses.isSample,
           periods_json: courses.periodsJson,
           owner_name: users.displayName,
           school_periods_json: schoolPeriodsSql,
@@ -220,7 +249,8 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
         .leftJoin(users, and(eq(users.id, courses.ownerId), isNull(users.deletedAt)))
         .leftJoin(schools, eq(schools.id, users.schoolId))
         .where(filter)
-        .orderBy(...(archived ? [desc(courses.archivedAt)] : []), desc(courses.createdAt), desc(courses.id)),
+        // Archived courses by term, newest first (no term last), then by when they were archived (SDD §22.62).
+        .orderBy(...(archived ? [desc(courses.termStartsAt), desc(courses.archivedAt)] : []), desc(courses.createdAt), desc(courses.id)),
       db
         .select(meetingCols)
         .from(courseMeetings)
@@ -236,11 +266,103 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
   });
 }
 
+// ── terms and the per-term course quota (SDD §22.62) ────
+/**
+ * A teacher puts a course in the current term or the next one of [region]: 400 fields.semester = semesterInvalid
+ * (not how the region writes a term) or semesterNotSelectable (another term; `extra.current|next` name the two).
+ */
+export function checkSelectableTerm(region: RegionId, semester: string, at: number): Term {
+  const { current, next } = selectableTerms(region, at);
+  if (!isTermCode(region, semester))
+    throw new AppError('common.errValidation', { extra: { fields: { semester: 'courses.validation.semesterInvalid' } } });
+  if (semester !== current.code && semester !== next.code)
+    throw new AppError('common.errValidation', {
+      extra: { fields: { semester: 'courses.validation.semesterNotSelectable' }, current: current.code, next: next.code },
+    });
+  return semester === current.code ? current : next;
+}
+
+/**
+ * 409 courses.errTermCourseLimit once [ownerId] has created COURSES_PER_TERM_MAX courses in the term (deleted ones
+ * included; school-managed ones not). One indexed read; racing creates may pass it together, which only overshoots by
+ * the few requests in flight.
+ */
+export async function checkTermQuota(env: Env, ownerId: string, region: RegionId, semester: string): Promise<void> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(courses)
+    .where(and(eq(courses.ownerId, ownerId), eq(courses.termRegion, region), eq(courses.semester, semester), isNull(courses.schoolId)));
+  if ((row?.n ?? 0) >= POLICY.COURSES_PER_TERM_MAX)
+    throw new AppError('courses.errTermCourseLimit', { extra: { max: POLICY.COURSES_PER_TERM_MAX } });
+}
+
+/** The term calendar for [userId]'s next course: their last pick, else their school's, else the platform default. */
+export async function regionOf(env: Env, userId: string): Promise<{ region: RegionId; own: string | null; school: string | null }> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ own: users.termRegion, school: schools.termRegion })
+    .from(users)
+    .leftJoin(schools, eq(schools.id, users.schoolId))
+    .where(eq(users.id, userId))
+    .limit(1);
+  const own = row?.own ?? null;
+  const school = row?.school ?? null;
+  const pick = [own, school].find(isRegion);
+  return { region: pick ?? DEFAULT_REGION, own, school };
+}
+
+/** GET /courses/terms: the caller's region and, for every region, the two terms a course may be put in now. */
+export async function termChoices(env: Env, userId: string) {
+  const { region } = await regionOf(env, userId);
+  const t = now();
+  return { region, regions: REGION_IDS.map((id) => ({ id, ...selectableTerms(id, t) })) };
+}
+
+/**
+ * A teacher's new course (create, copy, sample): its region (theirs unless another is picked) and term (the current one
+ * unless another is picked), checked against the quota. [remember]: the pick differs from their saved one, so it is saved.
+ */
+export async function newCourseTerm(
+  env: Env,
+  ownerId: string,
+  input: { region?: RegionId | undefined; semester?: string | undefined },
+  at: number,
+): Promise<{ region: RegionId; term: Term; remember: boolean }> {
+  const mine = await regionOf(env, ownerId);
+  const region = input.region ?? mine.region;
+  const term = checkSelectableTerm(region, input.semester ?? selectableTerms(region, at).current.code, at);
+  await checkTermQuota(env, ownerId, region, term.code);
+  return { region, term, remember: input.region !== undefined && input.region !== mine.own };
+}
+
+/** The columns a course's term sets (create, copy, edit); a new term turns the automatic archive back on. */
+export const termColumns = (region: RegionId | null, term: Term | null) => ({
+  semester: term?.code ?? null,
+  termRegion: region,
+  termStartsAt: term?.starts_at ?? null,
+  termEndsAt: term?.ends_at ?? null,
+  autoArchive: true,
+});
+
+/** Saving the teacher's region pick for next time (write on change only). */
+export const rememberRegion = (db: Database, userId: string, region: RegionId) =>
+  db.update(users).set({ termRegion: region }).where(eq(users.id, userId));
+
+/** A school-managed course's term: the school's string as given, its bounds when the school's region reads it. */
+const managedTermColumns = (region: RegionId, semester: string | undefined) => {
+  const term = termOf(region, semester);
+  return { ...termColumns(region, term), semester: semester ?? null };
+};
+
+async function schoolRegionOf(env: Env, schoolId: string): Promise<RegionId | null> {
+  const [row] = await createDb(env.UNICOU_DB).select({ r: schools.termRegion }).from(schools).where(eq(schools.id, schoolId)).limit(1);
+  return isRegion(row?.r) ? row.r : null;
+}
+
 // ── create (T-CRS-01) ───────────────────────────────────
 export async function createCourse(
   env: Env,
   ownerId: string,
-  input: { title: string; semester?: string | undefined; description?: string | undefined },
+  input: { title: string; region?: RegionId | undefined; semester?: string | undefined; description?: string | undefined },
   meta: RequestMeta,
   /** A school-managed course made by the roster sync (SDD §22.20): its key, and who ran the sync. */
   managed?: { schoolId: string; externalKey: string; actorId: string },
@@ -248,6 +370,12 @@ export async function createCourse(
   const db = createDb(env.UNICOU_DB);
   const id = uuidv7();
   const t = now();
+  // School-managed courses keep the school's term string, read in the school's region, and are not counted against the
+  // teacher; a string the region doesn't read names no term (never hidden, never archived).
+  const picked = managed === undefined ? await newCourseTerm(env, ownerId, input, t) : null;
+  const schoolRegion = managed === undefined ? null : await schoolRegionOf(env, managed.schoolId);
+  const term =
+    picked !== null ? termColumns(picked.region, picked.term) : managedTermColumns(schoolRegion ?? DEFAULT_REGION, input.semester);
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
@@ -256,7 +384,7 @@ export async function createCourse(
           id,
           ownerId,
           title: input.title,
-          semester: input.semester ?? null,
+          ...term,
           description: input.description ?? null,
           joinCode: code,
           schoolId: managed?.schoolId ?? null,
@@ -265,6 +393,7 @@ export async function createCourse(
           updatedAt: t,
         }),
         db.insert(courseMembers).values({ courseId: id, userId: ownerId, courseRole: 'owner', joinedVia: 'owner', createdAt: t }),
+        ...(picked?.remember === true ? [rememberRegion(db, ownerId, picked.region)] : []),
         auditInsert(db, {
           actorId: managed?.actorId ?? ownerId,
           courseId: id,
@@ -289,8 +418,8 @@ export async function createCourse(
 
 // ── detail / edit (T-CRS-02) ────────────────────────────
 export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
-  // Cache key 'detail4:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`.
-  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail4'), CACHE_TTL_S, () => loadCourseView(env, cid));
+  // Cache key 'detail6:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`.
+  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail6'), CACHE_TTL_S, () => loadCourseView(env, cid));
   if (hit === null) throw new AppError('common.errNotFound');
   const json = toCourseJson(hit.row, role, hit);
   if (role === 'student') return json;
@@ -305,7 +434,8 @@ export async function updateCourse(
   input: {
     rev: number;
     title?: string | undefined;
-    semester?: string | null | undefined;
+    region?: RegionId | undefined;
+    semester?: string | undefined;
     description?: string | null | undefined;
     visible_to_students?: boolean | undefined;
     student_history_enabled?: boolean | undefined;
@@ -315,12 +445,25 @@ export async function updateCourse(
 ) {
   const set: Partial<typeof courses.$inferInsert> = {};
   if (input.title !== undefined) set.title = input.title;
-  if (input.semester !== undefined) set.semester = input.semester;
   if (input.description !== undefined) set.description = input.description;
   if (input.visible_to_students !== undefined) set.visibleToStudents = input.visible_to_students;
   if (input.student_history_enabled !== undefined) set.studentHistoryEnabled = input.student_history_enabled;
   const db = createDb(env.UNICOU_DB);
   const before = await readCourse(env, cid);
+  // Moving the course to another term or region (SDD §22.62): only to the current or the next term of the region, within
+  // that term's quota. Saving the term it already has is no move (a course of an earlier term can keep it).
+  if (before !== null) {
+    const region = input.region ?? (isRegion(before.term_region) ? before.term_region : DEFAULT_REGION);
+    const semester = input.semester ?? before.semester;
+    const moved =
+      (input.region !== undefined && input.region !== before.term_region) ||
+      (input.semester !== undefined && input.semester !== before.semester);
+    if (moved) {
+      const term = checkSelectableTerm(region, semester ?? '', now());
+      await checkTermQuota(env, before.owner_id, region, term.code);
+      Object.assign(set, termColumns(region, term));
+    }
+  }
   const [updated] = await db
     .update(courses)
     .set({ ...set, rev: sql`${courses.rev} + 1`, updatedAt: now() })
@@ -494,17 +637,27 @@ export async function setCoursePeriods(
   return readTimetable(env, cid);
 }
 
-/** Invalidate the "my courses" cache of a course's active members (all, or one course role). Best effort. */
-export async function bumpMemberCourseLists(env: Env, cid: string, role?: CourseRole): Promise<void> {
-  const results = await createDb(env.UNICOU_DB)
-    .select({ user_id: courseMembers.userId })
-    .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), role ? eq(courseMembers.courseRole, role) : undefined));
-  for (let i = 0; i < results.length; i += 50) {
-    const settled = await Promise.allSettled(results.slice(i, i + 50).map((r) => bumpVersion(env, userCoursesNs(r.user_id))));
-    for (const s of settled)
-      if (s.status === 'rejected')
-        console.warn(JSON.stringify({ level: 'warn', msg: 'kv version bump failed', course_id: cid, err: String(s.reason) }));
+/** Invalidate the "my courses" cache of the active members (all, or one course role) of one or more courses. Best effort. */
+export async function bumpMemberCourseLists(env: Env, cid: string | readonly string[], role?: CourseRole): Promise<void> {
+  const cids = typeof cid === 'string' ? [cid] : cid;
+  if (cids.length === 0) return;
+  try {
+    const results = await createDb(env.UNICOU_DB)
+      .selectDistinct({ user_id: courseMembers.userId })
+      .from(courseMembers)
+      .where(
+        and(
+          inList(courseMembers.courseId, cids),
+          eq(courseMembers.status, 'active'),
+          role ? eq(courseMembers.courseRole, role) : undefined,
+        ),
+      );
+    await bumpVersions(
+      env,
+      results.map((r) => userCoursesNs(r.user_id)),
+    );
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'cache version bump failed', course_ids: cids, err: String(e) }));
   }
 }
 
@@ -543,10 +696,39 @@ export async function disableJoinCode(env: Env, cid: string, actorId: string, me
 }
 
 // ── join by code (S-CRS-01) ─────────────────────────────
+/**
+ * Whether this App must send a student number: JOIN_STUDENT_NO_MIN_APP_VERSION names the first App that asks for one;
+ * older ones (which have no such field) keep joining without. Empty = never required.
+ */
+function joinNeedsStudentNo(env: Env, appHeader: string | undefined): boolean {
+  const min = /^(\d+)\.(\d+)\.(\d+)$/.exec(env.JOIN_STUDENT_NO_MIN_APP_VERSION?.trim() ?? '');
+  const app = appSemver(appHeader);
+  return min !== null && app !== null && !below(app, min.slice(1).map(Number));
+}
+
+/**
+ * A roster invitation for this student number that nobody has claimed (SDD §22.37). Joining beside it would make the
+ * same person twice, so the student is sent to claim it by signing in with the invited address. Only that address's
+ * domain is returned: the join code and a guessed number must not reveal anyone's e-mail.
+ */
+async function unclaimedInvitation(env: Env, courseId: string, userId: string, studentNo: string): Promise<{ emailDomain: string } | null> {
+  const row = await env.UNICOU_DB.prepare(
+    `SELECT u.email FROM course_members m JOIN users u ON u.id = m.user_id
+      WHERE m.course_id = ? AND m.status = 'active' AND m.course_role = 'student' AND m.user_id != ?
+        AND UPPER(m.student_no) = UPPER(?) AND u.activated_at IS NULL AND u.deleted_at IS NULL
+        AND (u.invite_expires_at IS NULL OR u.invite_expires_at > ?)
+      LIMIT 1`,
+  )
+    .bind(courseId, userId, studentNo, now())
+    .first<{ email: string }>();
+  return row === null ? null : { emailDomain: row.email.slice(row.email.lastIndexOf('@') + 1) };
+}
+
 export async function joinByCode(
   env: Env,
   user: { id: string; role: string },
   code: string,
+  input: { studentNo?: string | undefined; appHeader?: string | undefined } = {},
 ): Promise<{ course_id: string; already_member: boolean }> {
   // Students and teachers may join as students (a teacher can also take someone else's course);
   // global ta accounts may not use the student side (C-AUTH-03), and admins are not students either.
@@ -574,16 +756,31 @@ export async function joinByCode(
   if ((await activeStudentCount(env, course.id)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
 
   const [profile] = await db.select({ default_student_no: users.defaultStudentNo }).from(users).where(eq(users.id, user.id)).limit(1);
-  const write = (studentNo: string | null) =>
-    db.batch([upsertStudent(db, course.id, user.id, studentNo, 'join_code'), bumpStatsRev(db, course.id)]);
+  const studentNo = input.studentNo ?? profile?.default_student_no ?? null;
+  // A teacher taking a course need not have a student number.
+  if (studentNo === null && user.role === 'student' && joinNeedsStudentNo(env, input.appHeader))
+    throw new AppError('common.errValidation', { extra: { fields: { student_no: 'courses.validation.studentNoRequired' } } });
+  if (studentNo !== null) {
+    const invited = await unclaimedInvitation(env, course.id, user.id, studentNo);
+    if (invited !== null) {
+      // Counts towards the same limit as wrong codes: the answer tells whether a number is on the roster.
+      await guard.fail();
+      throw new AppError('courses.errClaimInvitation', { extra: { email_domain: invited.emailDomain } });
+    }
+  }
+  const write = (no: string | null) => db.batch([upsertStudent(db, course.id, user.id, no, 'join_code'), bumpStatsRev(db, course.id)]);
   try {
-    await write(profile?.default_student_no ?? null);
+    await write(studentNo);
   } catch (e) {
-    // Someone in the course already holds this student number: join without it; staff can fix it later.
+    // Someone in the course already holds this student number: join without it; staff see a suspected duplicate.
     if (!isUniqueViolation(e, 'student_no')) throw e;
     await write(null);
   }
-  await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(course.id)), notifyRosterChanged(env, course.id)]);
+  // Remember what was typed (never over a number the profile already has): for next time, and so the roster can match
+  // two members when the number was taken.
+  if (input.studentNo !== undefined && (profile?.default_student_no ?? null) === null)
+    await db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id));
+  await Promise.all([bumpVersions(env, [userCoursesNs(user.id), courseNs(course.id)]), notifyRosterChanged(env, course.id)]);
   return { course_id: course.id, already_member: false };
 }
 

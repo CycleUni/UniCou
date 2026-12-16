@@ -87,8 +87,7 @@ void main() {
       expect(tester.takeException(), isNull, reason: e.key);
       expect(find.byKey(const ValueKey('projected-code')), findsOneWidget, reason: e.key);
       final data = tester.widget<ProjectorQr>(find.byKey(const ValueKey('projector-qr'))).data;
-      expect(data, endsWith('/courses/join'), reason: e.key);
-      expect(data, isNot(contains('AB12CD')), reason: 'no link carries the code');
+      expect(data, endsWith('/courses/join?code=AB12CD'), reason: e.key);
       expect(find.byKey(const ValueKey('projector-status')), findsNothing, reason: 'no course, no live connection');
       expect(
         find.descendant(of: find.byType(ProjectorShell), matching: find.byType(Scrollable)),

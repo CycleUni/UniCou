@@ -23,9 +23,11 @@ import {
   submissionBody,
   listActivitiesQuery,
   liveActivityBody,
+  misconceptionsBody,
   openActivityBody,
   questionImportBody,
   questionImportQuery,
+  qtiExportQuery,
   questionTemplateQuery,
   responsesQuery,
   scheduleActivityBody,
@@ -33,6 +35,8 @@ import {
 } from '../schemas/activities';
 import { params, uuid } from '../schemas/common';
 import { setPublicBody } from '../schemas/public';
+import { numericPreviewBody } from '../schemas/questionTypes';
+import { previewNumeric } from '../services/activities/numericPreview';
 import { setPublic } from '../services/public/public';
 import {
   createActivity,
@@ -40,6 +44,7 @@ import {
   duplicateActivity,
   getActivityFor,
   listActivities,
+  setMisconceptions,
   updateActivity,
 } from '../services/activities/activities';
 import {
@@ -55,11 +60,27 @@ import {
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
 import { activityCourseId } from '../services/courses/membership';
-import { commitQuestionImport, previewQuestionImport, questionTemplate } from '../services/activities/questionImport';
+import { commitQuestionImport, previewQuestionImport, questionTemplate, type ImportFormat } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
+import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
+import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
+import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
 const aidParam = z.object({ aid: uuid });
+const lockScreenParam = z.object({
+  aid: uuid,
+  /** The FCM registration token of this device (as PUT /me/push-tokens/{token}). */
+  device_token: z.string().regex(/^[A-Za-z0-9_:.-]{20,4096}$/, 'push.validation.tokenInvalid'),
+});
+const lockScreenBody = z.object({
+  run_no: z.number().int().min(1),
+  /** iOS only: the Live Activity's ActivityKit push token (hex). */
+  apns_token: z
+    .string()
+    .regex(/^[0-9a-fA-F]{32,512}$/, 'push.validation.tokenInvalid')
+    .optional(),
+});
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const viewOf = (c: Context<AppEnv>) => {
@@ -69,17 +90,20 @@ const viewOf = (c: Context<AppEnv>) => {
     studentHistory: course.studentHistory,
     userId: getAuth(c).userId,
     app: c.req.header(APP_HEADER) ?? null,
+    itemTypes: c.req.header(ITEM_TYPES_HEADER) ?? null,
   };
 };
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
 
 /**
- * T-QST-14 import body: the raw file (text/csv, an xlsx type or application/octet-stream) or JSON `{csv}`;
- * capped at QUESTION_IMPORT_BODY_MAX either way.
+ * T-QST-14 import body: the raw file (text/csv, an xlsx type or application/octet-stream) or JSON `{csv}`, capped at
+ * QUESTION_IMPORT_BODY_MAX; or a QTI package (application/zip, SDD §22.56) or item (application/xml), capped at
+ * QTI_IMPORT_BODY_MAX.
  */
-async function readQuestionFile(c: Context<AppEnv>): Promise<Uint8Array> {
+async function readQuestionFile(c: Context<AppEnv>): Promise<{ bytes: Uint8Array; format: ImportFormat }> {
   const ct = c.req.header('content-type') ?? '';
-  const bytes = await readCapped(c.req.raw, BODY_LIMITS.questionImport);
+  const qti = /^(application\/(zip|x-zip-compressed|xml)|text\/xml)\b/i.test(ct);
+  const bytes = await readCapped(c.req.raw, qti ? BODY_LIMITS.qtiImport : BODY_LIMITS.questionImport);
   if (/^application\/json\b/i.test(ct)) {
     let parsed: unknown;
     try {
@@ -89,13 +113,14 @@ async function readQuestionFile(c: Context<AppEnv>): Promise<Uint8Array> {
     }
     const r = questionImportBody.safeParse(parsed);
     if (!r.success) throw validationError(issuesToFields(r.error.issues));
-    return new TextEncoder().encode(r.data.csv);
+    return { bytes: new TextEncoder().encode(r.data.csv), format: 'sheet' };
   }
   if (
+    qti ||
     /^(text\/(csv|plain)|application\/(octet-stream|vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|vnd\.ms-excel))\b/i.test(ct)
   ) {
     if (bytes.byteLength === 0) throw validationError({ _: 'qimport.validation.fileEmpty' });
-    return bytes;
+    return { bytes, format: qti ? 'qti' : 'sheet' };
   }
   throw new AppError('common.errUnsupportedMediaType');
 }
@@ -126,6 +151,16 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     validate('json', createActivityBody),
     async (c) => c.json(await createActivity(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
+  // P1-6: what some students would see of a parametric question (SDD §22.53.3). Writes nothing.
+  .post(
+    '/:cid/numeric-preview',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('activities', '60/min'),
+    validate('json', numericPreviewBody),
+    (c) => c.json(previewNumeric(c.req.valid('json'))),
+  )
   // T-QST-14: question import — template, preview (nothing written), commit (all rows or none).
   .get(
     '/:cid/question-imports/template',
@@ -150,7 +185,10 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('question-import', '30/min'),
     questionFileBody,
-    async (c) => c.json(await previewQuestionImport(c.env, getCourse(c).courseId, await readQuestionFile(c))),
+    async (c) => {
+      const file = await readQuestionFile(c);
+      return c.json(await previewQuestionImport(c.env, getCourse(c).courseId, file.bytes, file.format));
+    },
   )
   .post(
     '/:cid/question-imports',
@@ -164,17 +202,39 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     optionalIdempotencyKey(),
     questionFileBody,
     async (c) => {
+      const file = await readQuestionFile(c);
+      const q = c.req.valid('query');
       const { result, replayed } = await commitQuestionImport(
         c.env,
         getCourse(c).courseId,
         getAuth(c).userId,
-        await readQuestionFile(c),
-        c.req.valid('query').status,
+        file.bytes,
+        q.status,
         requestMeta(c),
         c.get('idemKey'),
+        { format: file.format, skipInvalid: q.skip_invalid === '1' },
       );
       if (replayed) c.header(REPLAYED_HEADER, 'true');
       return c.json(result, replayed ? 200 : 201);
+    },
+  )
+  // P1-3 (SDD §22.56.2): the question bank as a QTI 3.0 package.
+  .get(
+    '/:cid/question-exports/qti',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('question-export', '10/min'),
+    validate('query', qtiExportQuery),
+    async (c) => {
+      const { courseId } = getCourse(c);
+      const out = await exportQti(c.env, courseId, getAuth(c).userId, c.req.valid('query').folder_id, requestMeta(c));
+      c.header('Content-Type', 'application/zip');
+      c.header('Content-Disposition', 'attachment; filename="question-bank-qti.zip"');
+      c.header('Cache-Control', 'private, no-store');
+      c.header('X-UniCou-Exported', String(out.count));
+      c.header('X-UniCou-Skipped', String(out.skipped));
+      return c.body(out.body);
     },
   )
   // T-QST-07: create + open in one tap (Idempotency-Key 選填).
@@ -223,6 +283,17 @@ export const activityRoutes = new Hono<AppEnv>()
     platformRateLimit('activities', '60/min'),
     validate('json', updateActivityBody),
     async (c) => c.json(await updateActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+  )
+  // SDD §22.48.2: the one part of a question that can still change after it has been played.
+  .put(
+    '/:aid/misconceptions',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('activities', '60/min'),
+    validate('json', misconceptionsBody),
+    async (c) => c.json(await setMisconceptions(c.env, c.req.valid('param').aid, c.req.valid('json'))),
   )
   .delete(
     '/:aid',
@@ -361,6 +432,32 @@ export const activityRoutes = new Hono<AppEnv>()
     validate('json', activityExportBody, { optional: true }),
     async (c) =>
       c.json(await exportActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json').format, requestMeta(c)), 202),
+  )
+  // Lock-screen "question open" pilot: this device shows the question (and, on iOS, its Live Activity's push token).
+  .put(
+    '/:aid/live-activity/:device_token',
+    requireAuth(),
+    validate('param', lockScreenParam),
+    byActivity(['student']),
+    platformRateLimit('live-activity', '30/min'),
+    validate('json', lockScreenBody),
+    async (c) => {
+      const { aid, device_token } = c.req.valid('param');
+      return c.json(await registerLiveActivity(c.env, getAuth(c).userId, aid, device_token, c.req.valid('json')));
+    },
+  )
+  .delete(
+    '/:aid/live-activity/:device_token',
+    requireAuth(),
+    validate('param', lockScreenParam),
+    byActivity(['student']),
+    platformRateLimit('live-activity', '30/min'),
+    noBody(),
+    async (c) => {
+      const { aid, device_token } = c.req.valid('param');
+      await unregisterLiveActivity(c.env, getAuth(c).userId, aid, device_token);
+      return c.body(null, 204);
+    },
   )
   .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
     c.header('Cache-Control', 'private, no-store');

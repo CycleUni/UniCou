@@ -2,6 +2,8 @@
 # Builds the Static Assets the Worker serves (api/wrangler.jsonc assets.directory = build/site):
 #   /         Flutter Web App (app/, root mode, <base href="/">)
 #   /admin/   Astro admin console (admin/)
+#   /welcome/ Public page for people without an account (site/welcome/)
+#   /status/  Public service status page (site/status/)
 #   _headers  App rules for /*; Admin rules for /admin/* replace them (detach, then set)
 #
 #   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
@@ -20,6 +22,16 @@ mkdir -p "$OUT"
 cp -R "$ROOT/app/build/site/." "$OUT/"
 rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
+node "$ROOT/scripts/build-welcome.mjs" "$ENV" "$OUT"
+cp -R "$ROOT/site/status" "$OUT/status"
+# pdf.js for turning slide PDFs into images in the teacher's browser (SDD §22.51.3): served from this origin because the
+# CSP allows nothing else, and fetched only when someone uploads one.
+PDFJS="$ROOT/api/node_modules/pdfjs-dist"
+mkdir -p "$OUT/pdfjs/wasm"
+cp "$PDFJS/legacy/build/pdf.min.mjs" "$PDFJS/legacy/build/pdf.worker.min.mjs" "$PDFJS/LICENSE" "$OUT/pdfjs/"
+cp -R "$PDFJS/cmaps" "$PDFJS/standard_fonts" "$OUT/pdfjs/"
+# Image decoders and colour conversion only: not the scripting sandbox (quickjs).
+cp "$PDFJS"/wasm/{jbig2,openjpeg,qcms}* "$PDFJS"/wasm/LICENSE_* "$OUT/pdfjs/wasm/"
 
 {
   cat "$ROOT/app/build/site/_headers"

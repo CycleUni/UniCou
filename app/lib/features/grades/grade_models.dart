@@ -126,10 +126,17 @@ class GradeRow {
 
 /// `GET /courses/{cid}/me/grade`.
 class MyGrade {
-  const MyGrade({this.components = const [], this.scores = const {}, this.total});
+  const MyGrade({this.components = const [], this.scores = const {}, this.total, this.auditing = false});
 
-  factory MyGrade.fromJson(Map<String, dynamic> j) =>
-      MyGrade(components: componentsOf(j), scores: scoresOf(j['scores']), total: _num(j['total']));
+  factory MyGrade.fromJson(Map<String, dynamic> j) => MyGrade(
+    components: componentsOf(j),
+    scores: scoresOf(j['scores']),
+    total: _num(j['total']),
+    auditing: j['auditing'] as bool? ?? false,
+  );
+
+  /// 試聽生: no course grade.
+  final bool auditing;
 
   final List<GradeComponentInfo> components;
   final Map<String, double?> scores;

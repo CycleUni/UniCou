@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
@@ -10,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/math/math_preview.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
@@ -19,18 +21,37 @@ import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
 import '../exam/question_picker.dart';
 import '../peer/peer_editor.dart';
+import '../question_types/hotspot.dart';
+import '../question_types/hotspot_editor.dart';
+import '../question_types/numeric_editor.dart';
+import '../question_types/ordering_editor.dart';
 import '../seb/seb_settings_button.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
 import 'image_upload_field.dart';
+import 'quality_hints.dart';
+import 'question_quality.dart';
 
 class _OptionEdit {
-  _OptionEdit(String label, this.correct, [this.mediaFileId]) : text = TextEditingController(text: label);
+  _OptionEdit(String label, this.correct, [this.mediaFileId, String? misconception])
+    : text = TextEditingController(text: label),
+      misconception = TextEditingController(text: misconception ?? '');
   final TextEditingController text;
+
+  /// SDD §22.41.1: the misunderstanding a wrong option stands for.
+  final TextEditingController misconception;
   bool correct;
   String? mediaFileId;
+
+  void dispose() {
+    text.dispose();
+    misconception.dispose();
+  }
 }
+
+/// Longest misconception tag (POLICY.MISCONCEPTION_MAX_CHARS).
+const misconceptionMaxChars = 60;
 
 /// One item being edited (a question has one, a set 1…100).
 class _ItemEdit {
@@ -45,14 +66,21 @@ class _ItemEdit {
       explanationFileId = item?.explanationFileId,
       correctText = TextEditingController(text: item?.textKeyAnswers.join('\n') ?? ''),
       drawGroup = item?.drawGroup,
+      hotspot = item?.hotspot ?? const HotspotSpec(),
+      numeric = NumericDraft(item?.numeric),
+      ordering = OrderingDraft(item?.ordering),
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
-          : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId)];
+          : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId, o.misconception)],
+      showMisconceptions = item?.options.any((o) => o.misconception != null) ?? false;
 
   String type;
   final TextEditingController prompt;
   final List<_OptionEdit> options;
   bool requireImage;
+
+  /// The tag fields are folded away until asked for (open from the start when something is tagged).
+  bool showMisconceptions;
 
   /// T-QST-13: single choice offers "Other" with a free answer.
   bool allowOther;
@@ -69,6 +97,15 @@ class _ItemEdit {
   /// T-EXAM-13: the draw group (a key of the exam's groups); null = every student gets it.
   String? drawGroup;
 
+  /// P1-5: the correct regions of a hotspot item.
+  HotspotSpec hotspot;
+
+  /// P1-6: variables, formula and tolerance of a numeric item.
+  final NumericDraft numeric;
+
+  /// P1-31: the steps of an ordering item, in their correct order.
+  final OrderingDraft ordering;
+
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
 
@@ -76,6 +113,9 @@ class _ItemEdit {
     points: exam ? parseScore(points.text).value : null,
     explanationFileId: exam ? explanationFileId : null,
     drawGroup: exam ? drawGroup : null,
+    hotspot: type == 'hotspot' ? hotspot : null,
+    numeric: type == 'numeric' ? numeric.toJson() : null,
+    ordering: type == 'ordering' ? ordering.toSpec() : null,
     correctText: exam && type == 'text' && !requireImage ? correctText.text : null,
     type: type,
     prompt: prompt.text,
@@ -85,22 +125,35 @@ class _ItemEdit {
     allowOther: !exam && type == 'single' && allowOther,
     mediaFileId: mediaFileId,
     options: type == 'single' || type == 'multi'
-        ? [for (final o in options) ActivityOption(label: o.text.text.trim(), isCorrect: o.correct, mediaFileId: o.mediaFileId)]
+        ? [
+            for (final o in options)
+              ActivityOption(
+                label: o.text.text.trim(),
+                isCorrect: o.correct,
+                mediaFileId: o.mediaFileId,
+                misconception: o.misconception.text.trim().isEmpty ? null : o.misconception.text.trim(),
+              ),
+          ]
         : const [],
   );
 
   void dispose() {
+    numeric.dispose();
+    ordering.dispose();
     prompt.dispose();
     points.dispose();
     correctText.dispose();
     for (final o in options) {
-      o.text.dispose();
+      o.dispose();
     }
   }
 }
 
-/// Item types the editor offers (T-QST-02～04, T-QST-08).
-const _itemTypes = ['single', 'multi', 'text', 'image'];
+/// Item types the editor offers (T-QST-02～04, T-QST-08). Ordering is never scored, so not on exam papers (P1-31).
+List<List<String>> _itemTypeRows({required bool ordering}) => [
+  ['single', 'multi', 'text', 'image'],
+  ['hotspot', 'numeric', if (ordering) 'ordering'],
+];
 
 /// Most items in a set (POLICY.ITEMS_PER_ACTIVITY_MAX).
 const maxSetItems = 100;
@@ -166,6 +219,9 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   bool _busy = false;
   Object? _error;
 
+  /// A save of an exam was tried with no title.
+  bool _titleMissing = false;
+
   /// Current server copy (null until the first save of a new question).
   Activity? _saved;
 
@@ -182,6 +238,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   void _load(Activity? a) {
     _formGen++;
     _saved = a;
+    _titleMissing = false;
     _title.text = a?.title ?? '';
     _kind = a == null ? widget.initialKind : (a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : 'question')));
     _exam = a?.exam ?? const ExamSettings();
@@ -212,7 +269,12 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   /// Every text the form edits; the guard below rebuilds on any of them.
   Listenable get _edits => Listenable.merge([
     _title,
-    for (final i in _items) ...[i.prompt, i.points, i.correctText, for (final o in i.options) o.text],
+    for (final i in _items) ...[
+      i.prompt,
+      i.points,
+      i.correctText,
+      for (final o in i.options) ...[o.text, o.misconception],
+    ],
     ..._groupTitles.values,
   ]);
 
@@ -245,6 +307,55 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   }
 
   bool get _contentEditable => _saved?.contentEditable ?? true;
+
+  bool get _itemsFrozen => _saved?.itemsFrozen ?? false;
+
+  /// Tags typed on a frozen question: those that differ from the saved copy, by option id.
+  Map<String, String?> get _changedTags {
+    final saved = _saved?.items ?? const <ActivityItem>[];
+    final tags = <String, String?>{};
+    for (var i = 0; i < saved.length && i < _items.length; i++) {
+      for (var j = 0; j < saved[i].options.length && j < _items[i].options.length; j++) {
+        final option = saved[i].options[j];
+        final typed = _items[i].options[j].misconception.text.trim();
+        if (option.id != null && typed != (option.misconception ?? '')) tags[option.id!] = typed.isEmpty ? null : typed;
+      }
+    }
+    return tags;
+  }
+
+  /// The server names a refused tag by its place in that request ([ids]); the form knows it by item and option.
+  AppError _onTagFields(AppError e, List<String> ids) {
+    final paths = <String, String>{
+      for (final (i, item) in (_saved?.items ?? const <ActivityItem>[]).indexed)
+        for (final (j, option) in item.options.indexed)
+          if (option.id != null) option.id!: 'items.$i.options.$j.misconception',
+    };
+    String path(String field) {
+      final n = int.tryParse(RegExp(r'^options\.(\d+)\.misconception$').firstMatch(field)?.group(1) ?? '');
+      return n == null || n >= ids.length ? field : paths[ids[n]] ?? field;
+    }
+
+    return AppError(code: e.code, status: e.status, fields: {for (final f in e.fields.entries) path(f.key): f.value}, extra: e.extra);
+  }
+
+  /// Saves over [current]. Once the questions are frozen only their misconception tags can change, by their own call.
+  Future<Activity> _update(ActivitiesRepository repo, Activity current, int rev, ActivityDraft draft) async {
+    var at = rev;
+    if (current.itemsFrozen) {
+      final tags = _changedTags;
+      if (tags.isNotEmpty) {
+        try {
+          final tagged = await repo.setMisconceptions(current.id, rev: at, tags: tags);
+          // Kept if the rest fails: trying again starts from this rev.
+          at = _rev = tagged.rev;
+        } on AppError catch (e) {
+          throw _onTagFields(e, tags.keys.toList());
+        }
+      }
+    }
+    return repo.update(current.id, rev: at, draft: draft, content: current.contentEditable, items: !current.itemsFrozen);
+  }
 
   bool get _isExam => _kind == 'exam';
 
@@ -289,7 +400,13 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     // Points the backend would refuse anyway are shown under their fields (T-EXAM-01).
     if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return;
     if (_contentEditable && !_drawGroupsOk) return;
+    // An exam is not named after its first question: students would read it in lists.
+    if (_isExam && _title.text.trim().isEmpty) {
+      setState(() => _titleMissing = true);
+      return;
+    }
     setState(() {
+      _titleMissing = false;
       _busy = true;
       _error = null;
     });
@@ -297,9 +414,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     final draft = _draft(status);
     try {
       final saved = _saved;
-      final result = saved == null
-          ? await repo.create(widget.courseId, draft)
-          : await repo.update(saved.id, rev: _rev, draft: draft, content: _contentEditable);
+      final result = saved == null ? await repo.create(widget.courseId, draft) : await _update(repo, saved, _rev, draft);
       if (!mounted) return;
       setState(() => _load(result));
       widget.onSaved(result);
@@ -350,7 +465,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         widget.onSaved(current);
         return;
       }
-      final result = await repo.update(current.id, rev: current.rev, draft: draft, content: current.contentEditable);
+      final result = await _update(repo, current, current.rev, draft);
       if (!mounted) return;
       setState(() => _load(result));
       widget.onSaved(result);
@@ -399,7 +514,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     item.options[i].correct = now;
   });
 
-  Widget _itemEditor(BuildContext context, int index, bool editable) {
+  Widget _itemEditor(BuildContext context, int index, bool enabled) {
+    final editable = enabled && !_itemsFrozen;
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final item = _items[index];
@@ -409,12 +525,23 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       key: item.key,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        USegmented<String>(
+        // Two rows: five or more types do not fit one on a phone.
+        Column(
           key: ValueKey(_k(index, 'act-type')),
-          expand: true,
-          segments: [for (final t in _itemTypes) USegment(value: t, icon: actTypeIcon(t), label: actTypeLabel(l10n, t))],
-          selected: item.type,
-          onChanged: editable ? (t) => _setType(item, t) : null,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (row, types) in _itemTypeRows(
+              ordering: item.type == 'ordering' || (!_isExam && ref.watch(appConfigProvider).orderingEnabled),
+            ).indexed) ...[
+              if (row > 0) const SizedBox(height: 8),
+              USegmented<String>(
+                expand: true,
+                segments: [for (final t in types) USegment(value: t, icon: actTypeIcon(t), label: actTypeLabel(l10n, t))],
+                selected: item.type,
+                onChanged: editable ? (t) => _setType(item, t) : null,
+              ),
+            ],
+          ],
         ),
         const SizedBox(height: 16),
         UTextField(
@@ -425,7 +552,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
           maxLines: 8,
           boxed: true,
           label: l10n.actPrompt,
+          helper: l10n.mathSyntaxHint(mathSyntaxExamples),
           error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.prompt'),
+        ),
+        MathPreview(
+          key: ValueKey(_k(index, 'math-preview')),
+          texts: [
+            (controller: item.prompt, caption: null),
+            if (isChoice)
+              for (var i = 0; i < item.options.length; i++) (controller: item.options[i].text, caption: optionLetter(i)),
+          ],
         ),
         const SizedBox(height: 8),
         ImageUploadField(
@@ -465,6 +601,42 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.correct_text'),
             ),
           ),
+        if (item.type == 'hotspot')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: HotspotEditor(
+              key: ValueKey(_k(index, 'hotspot-editor')),
+              fileId: item.mediaFileId,
+              spec: item.hotspot,
+              enabled: editable,
+              error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.hotspot'),
+              onChanged: (s) => setState(() => item.hotspot = s),
+            ),
+          ),
+        if (item.type == 'numeric')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: NumericEditor(
+              key: ValueKey(_k(index, 'numeric-editor')),
+              courseId: widget.courseId,
+              draft: item.numeric,
+              prompt: item.prompt,
+              enabled: editable,
+              error: numericError(l10n, _error, 'items.$index.numeric') ?? ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.type'),
+              onChanged: () => setState(() {}),
+            ),
+          ),
+        if (item.type == 'ordering')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OrderingEditor(
+              key: ValueKey(_k(index, 'ordering-editor')),
+              draft: item.ordering,
+              enabled: editable,
+              error: orderingError(l10n, _error, index),
+              onChanged: () => setState(() {}),
+            ),
+          ),
         if (item.type == 'image')
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -474,7 +646,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
           const SizedBox(height: 16),
           Text(item.type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
-          for (var i = 0; i < item.options.length; i++)
+          for (var i = 0; i < item.options.length; i++) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
@@ -511,17 +683,42 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   UIconButton(
                     key: ValueKey(_k(index, 'opt-del-$i')),
                     tooltip: l10n.delete,
-                    onPressed: editable && item.options.length > 2 ? () => setState(() => item.options.removeAt(i).text.dispose()) : null,
+                    onPressed: editable && item.options.length > 2 ? () => setState(() => item.options.removeAt(i).dispose()) : null,
                     icon: AppIcons.x,
                   ),
                 ],
               ),
             ),
+            if (item.showMisconceptions && !item.options[i].correct)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 48, bottom: 8),
+                child: UTextField(
+                  key: ValueKey(_k(index, 'opt-misconception-$i')),
+                  controller: item.options[i].misconception,
+                  enabled: !_busy,
+                  maxLength: misconceptionMaxChars,
+                  label: l10n.actMisconceptionLabel(optionLetter(i)),
+                  error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.options.$i.misconception'),
+                  dense: true,
+                ),
+              ),
+          ],
           if (optionsError != null)
             Text(
               optionsError,
               key: ValueKey(_k(index, 'options-error')),
               style: TextStyle(color: theme.colorScheme.error),
+            ),
+          // SDD §22.41.2: follows the typing; never blocks saving.
+          if (editable)
+            ListenableBuilder(
+              listenable: Listenable.merge([for (final o in item.options) o.text]),
+              builder: (context, _) => QualityHints(
+                key: ValueKey(_k(index, 'quality-hints')),
+                warnings: checkOptions([
+                  for (final o in item.options) (label: o.text.text, correct: o.correct, hasImage: o.mediaFileId != null),
+                ]),
+              ),
             ),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -531,6 +728,15 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               icon: AppIcons.plus,
               label: Text(l10n.actAddOption),
             ),
+          ),
+          USwitchRow(
+            key: ValueKey(_k(index, 'act-misconceptions')),
+            padding: EdgeInsets.zero,
+            title: Text(l10n.actMisconceptionToggle),
+            subtitle: Text(l10n.actMisconceptionHint),
+            value: item.showMisconceptions,
+            // Folding them away keeps what was typed.
+            onChanged: (v) => setState(() => item.showMisconceptions = v),
           ),
           if (item.type == 'single' && !_isExam)
             USwitchRow(
@@ -627,10 +833,10 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
             key: ValueKey('editor-form-$_formGen'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!_contentEditable)
+              if (_itemsFrozen)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(l10n.actLockedNotice, key: const ValueKey('act-locked'), style: theme.textTheme.bodySmall),
+                  child: Text(l10n.actLockedNoticeTags, key: const ValueKey('act-locked'), style: theme.textTheme.bodySmall),
                 ),
               if (_saved == null) ...[_kindPicker(l10n, editable), const SizedBox(height: 16)],
               if (!isSet)
@@ -657,7 +863,9 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                               UIconButton(
                                 key: ValueKey('item-del-$i'),
                                 tooltip: l10n.actRemoveItem,
-                                onPressed: editable && _items.length > 1 ? () => setState(() => _items.removeAt(i).dispose()) : null,
+                                onPressed: editable && !_itemsFrozen && _items.length > 1
+                                    ? () => setState(() => _items.removeAt(i).dispose())
+                                    : null,
                                 icon: AppIcons.trash2,
                               ),
                             ],
@@ -673,14 +881,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   children: [
                     UButton.secondary(
                       key: const ValueKey('item-add'),
-                      onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
+                      onPressed: editable && !_itemsFrozen && _items.length < maxSetItems
+                          ? () => setState(() => _items.add(_ItemEdit()))
+                          : null,
                       icon: AppIcons.plus,
                       label: Text(l10n.actAddItem),
                     ),
                     if (_isExam)
                       UButton.secondary(
                         key: const ValueKey('exam-pick-other'),
-                        onPressed: editable && _items.length < maxSetItems ? _pickFromOtherCourse : null,
+                        onPressed: editable && !_itemsFrozen && _items.length < maxSetItems ? _pickFromOtherCourse : null,
                         icon: pickFromOtherCourseIcon,
                         label: Text(l10n.pickTitle),
                       ),
@@ -708,7 +918,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   groups: _exam.drawGroups,
                   items: _drawInfo,
                   titles: _groupTitle,
-                  enabled: editable,
+                  enabled: editable && !_itemsFrozen,
                   onChanged: _setDrawGroups,
                   serverError: (gi) =>
                       ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi.pick') ??
@@ -763,7 +973,13 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 enabled: !_busy,
                 maxLength: 200,
                 label: l10n.actTitle,
-                helper: l10n.actTitleHint,
+                helper: _isExam ? l10n.actTitleHintExam : l10n.actTitleHint,
+                error: _titleMissing
+                    ? ErrorCodeMapper.field(l10n, 'exam.validation.titleRequired')
+                    : ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+                onChanged: (_) {
+                  if (_titleMissing) setState(() => _titleMissing = false);
+                },
               ),
               USelect<String?>(
                 key: const ValueKey('act-folder'),

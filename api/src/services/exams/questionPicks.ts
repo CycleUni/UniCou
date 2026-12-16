@@ -6,6 +6,8 @@
  * later edits or deletion of the source never touch the exam. Nothing is added to an exam here: the editor
  * appends the items (points adjustable) and saves as usual (`PUT /activities/{aid}` / create).
  */
+import { specFields } from '../../durable-objects/live/policies/questionTypes';
+import { itemType } from '../../db/itemType';
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { activities, activityItems, courseMembers, courses, createDb, itemOptions, users } from '../../db';
 import type { Env } from '../../env';
@@ -76,7 +78,8 @@ export async function pickQuestions(
         activity_id: sql<string>`${activities.id}`.as('activity_id'),
         activity_title: sql<string>`${activities.title}`.as('activity_title'),
         kind: activities.kind,
-        type: activityItems.type,
+        type: itemType,
+        spec_json: activityItems.specJson,
         prompt: activityItems.prompt,
         max_chars: activityItems.maxChars,
         require_image: activityItems.requireImage,
@@ -95,6 +98,7 @@ export async function pickQuestions(
         label: itemOptions.label,
         is_correct: itemOptions.isCorrect,
         media_file_id: itemOptions.mediaFileId,
+        misconception: itemOptions.misconception,
       })
       .from(itemOptions)
       .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
@@ -106,6 +110,10 @@ export async function pickQuestions(
   const missing = input.item_ids.filter((id) => !byId.has(id));
   if (missing.length > 0)
     throw new AppError('common.errValidation', { extra: { fields: { item_ids: 'courses.validation.pickItemNotFound' }, missing } });
+
+  // P1-31: this fills exam papers, which cannot hold an ordering question.
+  if (items.some((i) => i.type === 'ordering'))
+    throw new AppError('common.errValidation', { extra: { fields: { item_ids: 'exam.validation.orderingNotInExam' } } });
 
   const media = await copyMedia(env, {
     sourceCid: input.source_course_id,
@@ -146,9 +154,15 @@ export async function pickQuestions(
         points: i.kind === 'exam' ? i.points : null,
         explanation_file_id: file(i.explanation_file_id),
         correct_text: keyed ? i.correct_text : null,
+        ...specFields(i.type, i.spec_json),
         options: options
           .filter((o) => o.item_id === id)
-          .map((o) => ({ label: o.label, is_correct: o.is_correct, media_file_id: file(o.media_file_id) })),
+          .map((o) => ({
+            label: o.label,
+            is_correct: o.is_correct,
+            media_file_id: file(o.media_file_id),
+            misconception: o.misconception,
+          })),
         source: { course_id: input.source_course_id, activity_id: i.activity_id, activity_title: i.activity_title, item_id: i.id },
       };
     }),

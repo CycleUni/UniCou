@@ -28,6 +28,7 @@ class _AddMemberDialogState extends ConsumerState<_AddMemberDialog> {
   final _name = TextEditingController();
   final _studentNo = TextEditingController();
   bool _busy = false;
+  bool _auditing = false;
   Object? _error;
 
   @override
@@ -46,7 +47,13 @@ class _AddMemberDialogState extends ConsumerState<_AddMemberDialog> {
     try {
       final r = await ref
           .read(rosterRepositoryProvider)
-          .add(widget.courseId, email: _email.text.trim(), displayName: _name.text.trim(), studentNo: _studentNo.text.trim());
+          .add(
+            widget.courseId,
+            email: _email.text.trim(),
+            displayName: _name.text.trim(),
+            studentNo: _studentNo.text.trim(),
+            auditing: _auditing,
+          );
       if (mounted) Navigator.of(context).pop(r);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -91,6 +98,13 @@ class _AddMemberDialogState extends ConsumerState<_AddMemberDialog> {
                 label: l10n.fieldStudentNo,
                 helper: l10n.optional,
                 error: err('student_no'),
+              ),
+              UCheckRow(
+                key: const ValueKey('member-auditing'),
+                padding: EdgeInsets.zero,
+                title: Text(l10n.memberAddAuditing),
+                value: _auditing,
+                onChanged: _busy ? null : (v) => setState(() => _auditing = v),
               ),
               const SizedBox(height: 8),
               ErrorBanner(error: _error),

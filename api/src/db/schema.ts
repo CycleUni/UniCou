@@ -43,17 +43,25 @@ export const users = sqliteTable(
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
     /** Default of attendance "show on students' Home" (migration 0001): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
+    /** The teacher's last term calendar pick for a new course (SDD §22.62, migration 0147); NULL = their school's. */
+    termRegion: text('term_region'),
     /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0001). */
     inviteExpiresAt: integer('invite_expires_at'),
     /** Public handle (SDD §22.13, migration 0001), stored lowercase; NULL = not chosen. Replaces the friend code. */
     username: text('username'),
-    /** Who sees the week timetable (migration 0001). */
+    /**
+     * Who sees the week timetable (migration 0001). New accounts start `private` (SDD §22.46): drizzle writes this
+     * default on every insert. The column's own DEFAULT in D1 is still 'friends' (changing it means rebuilding
+     * `users`), so a raw INSERT must name the value.
+     */
     timetableVisibility: text('timetable_visibility', { enum: ['private', 'friends', 'public'] })
       .notNull()
-      .default('friends'),
+      .default('private'),
     /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
+    /** SDD §22.10: a Home live socket may be open until then (0151); CourseLive nudges only these members. Last, as in D1. */
+    homeLiveUntil: integer('home_live_until'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
@@ -82,6 +90,10 @@ export const refreshTokens = sqliteTable(
     rotatedAt: integer('rotated_at'),
     replacedBy: text('replaced_by'),
     revokedAt: integer('revoked_at'),
+    /** AUTH_BACKEND=uniauth (migration 0119): UniAuth's token version when this session family started. */
+    authTokenVersion: integer('auth_token_version'),
+    /** When UniAuth last answered for this session (ms): the fail-open window counts from here. */
+    authCheckedAt: integer('auth_checked_at'),
   },
   (t) => [index('ix_rt_family').on(t.familyId), index('ix_rt_user').on(t.userId, t.revokedAt), index('ix_rt_expiry').on(t.expiresAt)],
 );
@@ -129,7 +141,17 @@ export const courses = sqliteTable('courses', {
   externalKey: text('external_key'),
   /** Students may write to the course's staff (migration 0002, SDD §22.24). */
   messagesOpen: integer('messages_open', { mode: 'boolean' }).notNull().default(false),
+  /** Sample course made with one tap (migration 0124, SDD §22.44). */
+  isSample: integer('is_sample', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
+  /** The primary teacher deleted their account (migration 0119, SDD §22.39): archived until a new one is assigned. */
+  ownerDeletedAt: integer('owner_deleted_at'),
+  /** SDD §22.62 (migration 0147): the term calendar `semester` is written in, and that term's bounds (NULL: names no term). */
+  termRegion: text('term_region'),
+  termStartsAt: integer('term_starts_at'),
+  termEndsAt: integer('term_ends_at'),
+  /** Archived by the daily job once its term has ended (lifecycle.archiveEndedTerms); false after the teacher unarchived it past the end. */
+  autoArchive: integer('auto_archive', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const courseMembers = sqliteTable(
@@ -150,6 +172,8 @@ export const courseMembers = sqliteTable(
       .default('active'),
     createdAt: integer('created_at').notNull(),
     removedAt: integer('removed_at'),
+    /** 試聽生 (0120, SDD §22.43): takes part like any student, counts in no scoring statistic. */
+    auditing: integer('auditing', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.courseId, t.userId] }),
@@ -172,6 +196,34 @@ export const rosterImports = sqliteTable('roster_imports', {
     .notNull()
     .default('preview'),
   expiresAt: integer('expires_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+// ── 名單凍結與加退選對帳（0120，SDD §22.43）──────────────
+export const rosterFreezes = sqliteTable('roster_freezes', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  frozenAt: integer('frozen_at').notNull(),
+  frozenBy: text('frozen_by').notNull(),
+  studentCount: integer('student_count').notNull(),
+  studentIdsJson: text('student_ids_json').notNull(),
+  unfrozenAt: integer('unfrozen_at'),
+  unfrozenBy: text('unfrozen_by'),
+});
+
+export const rosterDiffs = sqliteTable('roster_diffs', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  source: text('source', { enum: ['import', 'sync'] }).notNull(),
+  applied: integer('applied', { mode: 'boolean' }).notNull().default(true),
+  addedJson: text('added_json').notNull().default('[]'),
+  removedJson: text('removed_json').notNull().default('[]'),
+  missingJson: text('missing_json').notNull().default('[]'),
+  createdBy: text('created_by').notNull(),
   createdAt: integer('created_at').notNull(),
 });
 
@@ -290,6 +342,13 @@ export const userIdentities = sqliteTable(
   (t) => [primaryKey({ columns: [t.provider, t.subject] }), uniqueIndex('ux_identities_user_provider').on(t.userId, t.provider)],
 );
 
+/** Versions UniAuth announced with `consent.changed` (migration 0119); see services/accounts/termsVersion.ts. */
+export const uniauthTerms = sqliteTable('uniauth_terms', {
+  document: text('document').primaryKey(),
+  version: text('version').notNull(),
+  changedAt: integer('changed_at').notNull(),
+});
+
 /** Terms of Service / Privacy Policy consent (migration 0001): one row per accepted POLICY.TERMS_VERSION. */
 export const userConsents = sqliteTable(
   'user_consents',
@@ -350,11 +409,39 @@ export const schools = sqliteTable(
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     updatedBy: text('updated_by'),
+    /** The school in UniAuth's shared registry (SDD §22.42, migration 0122), e.g. TW-NTU; NULL = only UniCou knows it. */
+    uniauthId: text('uniauth_id'),
+    uniauthDomainsJson: text('uniauth_domains_json'),
+    uniauthStudentDomain: text('uniauth_student_domain'),
+    uniauthActive: integer('uniauth_active', { mode: 'boolean' }),
+    /** UniCou's own: affiliation values that mean staff (NULL = built-in list). */
+    staffAffiliationsJson: text('staff_affiliations_json'),
+    autoApproveStaffDomain: integer('auto_approve_staff_domain', { mode: 'boolean' }).notNull().default(false),
+    /** The school's term calendar (SDD §22.62, migration 0147); NULL = the platform default (tw). */
+    termRegion: text('term_region'),
   },
-  (t) => [uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`)],
+  (t) => [
+    uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`),
+    uniqueIndex('ux_schools_uniauth')
+      .on(t.uniauthId)
+      .where(sql`${t.uniauthId} IS NOT NULL`),
+  ],
 );
 
-/** Teacher applications (A-07, SDD §22.33, migration 0010): at most one pending row per user. */
+/** What the school's sign-in said about a person, via UniAuth (SDD §22.42, migration 0122). */
+export const userSchoolIdentities = sqliteTable('user_school_identities', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  uniauthSchoolId: text('uniauth_school_id'),
+  studentNo: text('student_no'),
+  affiliation: text('affiliation'),
+  verifiedAt: integer('verified_at'),
+  /** An admin rejected or demoted them: no automatic promotion to teacher any more. */
+  autoTeacherBlockedAt: integer('auto_teacher_blocked_at'),
+});
+
+/** Teacher applications (A-07, SDD §22.33, migration 0010; 0142 dropped unit_title / note): at most one pending row per user. */
 export const teacherApplications = sqliteTable(
   'teacher_applications',
   {
@@ -364,8 +451,6 @@ export const teacherApplications = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** Whose admins review it; NULL = the platform admins. */
     schoolId: text('school_id').references(() => schools.id),
-    unitTitle: text('unit_title').notNull(),
-    note: text('note'),
     status: text('status', { enum: ['pending', 'approved', 'rejected', 'withdrawn'] })
       .notNull()
       .default('pending'),
@@ -373,6 +458,10 @@ export const teacherApplications = sqliteTable(
     reviewedBy: text('reviewed_by').references((): AnySQLiteColumn => users.id),
     reviewedAt: integer('reviewed_at'),
     closedVia: text('closed_via', { enum: ['self', 'admin', 'sso', 'roster', 'merge', 'ban', 'delete'] }),
+    /** SDD §22.42 (migration 0122): the address was on the school's mailbox domain when they applied. */
+    schoolEmail: integer('school_email', { mode: 'boolean' }).notNull().default(false),
+    /** The rule that approved it without a reviewer. */
+    autoRule: text('auto_rule', { enum: ['staff_email'] }),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },
@@ -428,6 +517,8 @@ export const ssoHandoffs = sqliteTable('sso_handoffs', {
     .references(() => users.id),
   bindingHash: text('binding_hash').notNull(),
   created: integer('created', { mode: 'boolean' }).notNull().default(false),
+  /** School sign-in through UniAuth (migration 0122): the token version the session will start with. */
+  authTokenVersion: integer('auth_token_version'),
   expiresAt: integer('expires_at').notNull(),
   consumedAt: integer('consumed_at'),
   createdAt: integer('created_at').notNull(),
@@ -483,6 +574,47 @@ export const auditEvents = sqliteTable('audit_events', {
   ip: text('ip'),
   ua: text('ua'),
   createdAt: integer('created_at').notNull(),
+});
+
+// ── 檢舉與封鎖（0152，SDD §22.63）──────────────────────────
+export const userBlocks = sqliteTable(
+  'user_blocks',
+  {
+    blockerId: text('blocker_id').notNull(),
+    blockedId: text('blocked_id').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index('ix_user_blocks_blocked').on(t.blockedId)],
+);
+
+export const contentReports = sqliteTable(
+  'content_reports',
+  {
+    id: text('id').primaryKey(),
+    reporterId: text('reporter_id').notNull(),
+    kind: text('kind', { enum: ['reply', 'question', 'user'] }).notNull(),
+    targetId: text('target_id').notNull(),
+    courseId: text('course_id'),
+    reason: text('reason', { enum: ['spam', 'harassment', 'inappropriate', 'other'] }).notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['open', 'resolved'] })
+      .notNull()
+      .default('open'),
+    resolvedBy: text('resolved_by'),
+    resolvedAt: integer('resolved_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('ux_content_reports_once').on(t.reporterId, t.kind, t.targetId),
+    index('ix_content_reports_course').on(t.courseId, t.status, t.createdAt),
+    index('ix_content_reports_status').on(t.status, t.createdAt),
+  ],
+);
+
+// ── read-through cache versions（0150）──────────────────────
+export const cacheVersions = sqliteTable('cache_versions', {
+  ns: text('ns').primaryKey(),
+  version: integer('version').notNull().default(0),
 });
 
 export const queueDedupe = sqliteTable('queue_dedupe', {
@@ -687,6 +819,14 @@ export const activityItems = sqliteTable('activity_items', {
   allowOther: integer('allow_other', { mode: 'boolean' }).notNull().default(false),
   /** 0009 (T-EXAM-13): key of the exam draw group the item belongs to (NULL = fixed item). */
   drawGroup: text('draw_group'),
+  /** 0132 (SDD §22.53): a newer question type; `type` is then 'text'. Read with `itemType` (db/itemType.ts). */
+  extType: text('ext_type', { enum: ['hotspot', 'numeric'] }),
+  /** 0132: that type's definition, answer key included. */
+  specJson: text('spec_json'),
+  /** 0137 (SDD §22.58): the run in which everyone gets this item's full points (NULL = scored by its key). */
+  fullCreditRun: integer('full_credit_run'),
+  /** 0138 (SDD §22.59): a question type added after those in `extType`; `type` is then 'text'. */
+  extKind: text('ext_kind', { enum: ['ordering'] }),
 });
 
 export const itemOptions = sqliteTable('item_options', {
@@ -698,6 +838,8 @@ export const itemOptions = sqliteTable('item_options', {
   label: text('label').notNull(),
   mediaFileId: text('media_file_id'),
   isCorrect: integer('is_correct', { mode: 'boolean' }).notNull().default(false),
+  /** 0118 (SDD §22.41.1): the misunderstanding this wrong option stands for. Staff only. */
+  misconception: text('misconception'),
 });
 
 export const activityGroupSnapshots = sqliteTable(
@@ -956,6 +1098,23 @@ export const gradeSchemes = sqliteTable('grade_schemes', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+// ── 校務匯出格式（0121，SDD §22.43）───────────────────────
+/** user_id '' = the course's shared layout. config_json is validated by schemas/exports.ts. */
+export const exportLayouts = sqliteTable(
+  'export_layouts',
+  {
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    kind: text('kind').notNull(),
+    userId: text('user_id').notNull().default(''),
+    configJson: text('config_json').notNull(),
+    updatedBy: text('updated_by').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.courseId, t.kind, t.userId] })],
+);
+
 // ── 學習預警（0015, T-ALT-01）────────────────────────────
 /** Per-course alert rules (SDD §22.23); config_json is validated by schemas/alerts.ts. No row = defaults. */
 export const alertSettings = sqliteTable('alert_settings', {
@@ -1120,6 +1279,24 @@ export const deviceTokens = sqliteTable('device_tokens', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+/**
+ * Lock-screen "question open" pilot (migration 0141): a device showing one run of an activity as an iOS Live Activity
+ * or an Android Live Update, so closing the question can end it there. Removed on close, on answering, and with the
+ * device token.
+ */
+export const liveActivityDevices = sqliteTable(
+  'live_activity_devices',
+  {
+    deviceToken: text('device_token').notNull(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    apnsToken: text('apns_token'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceToken, t.activityId] }), index('ix_live_activity_devices_activity').on(t.activityId, t.runNo)],
+);
+
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
 // ── 匯入題目的冪等鍵（0008）────────────────────────────
 /** Question import Idempotency-Key (SDD §22.27): the result of a committed import, kept IDEMPOTENCY_TTL. */
@@ -1134,6 +1311,40 @@ export const questionImportKeys = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_question_import_keys_created').on(t.createdAt)],
+);
+
+/** Whole-course copy jobs keyed by Idempotency-Key (migration 0114, SDD §22.34); resultJson NULL = still copying files. */
+export const courseCopies = sqliteTable(
+  'course_copies',
+  {
+    actorId: text('actor_id').notNull(),
+    idemKey: text('idem_key').notNull(),
+    sourceCourseId: text('source_course_id').notNull(),
+    bodyHash: text('body_hash').notNull(),
+    newCourseId: text('new_course_id').notNull(),
+    /** Source file id → copied file id (null = the source object is gone). */
+    filesJson: text('files_json').notNull().default('{}'),
+    resultJson: text('result_json'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_course_copies_created').on(t.createdAt)],
+);
+
+/** Account merges refused here (migration 0115, SDD §22.37). */
+export const mergeRefusals = sqliteTable(
+  'merge_refusals',
+  {
+    requestId: text('request_id').primaryKey(),
+    fromUserId: text('from_user_id').notNull(),
+    toUserId: text('to_user_id').notNull(),
+    reason: text('reason').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('ix_merge_refusals_from').on(t.fromUserId),
+    index('ix_merge_refusals_to').on(t.toUserId),
+    index('ix_merge_refusals_created').on(t.createdAt),
+  ],
 );
 
 export const calendarFeeds = sqliteTable(
@@ -1192,7 +1403,10 @@ export const allTables = {
   courseMessages,
   examMonitorEvents,
   deviceTokens,
+  liveActivityDevices,
   calendarFeeds,
+  courseCopies,
   userConsents,
+  uniauthTerms,
   teacherApplications,
 };

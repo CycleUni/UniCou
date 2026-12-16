@@ -113,6 +113,7 @@ class PublicProfile {
     required this.friendRequestsOpen,
     this.relationship,
     this.timetable,
+    this.blocked = false,
   });
 
   factory PublicProfile.fromJson(Map<String, dynamic> j) => PublicProfile(
@@ -122,6 +123,7 @@ class PublicProfile {
     friendRequestsOpen: j['friend_requests_open'] as bool? ?? true,
     relationship: Relationship.fromWire(j['relationship']),
     timetable: j['timetable'] is Map ? FriendTimetable.fromJson(Map<String, dynamic>.from(j['timetable'] as Map)) : null,
+    blocked: j['blocked'] == true,
   );
 
   final String userId;
@@ -130,6 +132,9 @@ class PublicProfile {
   final bool friendRequestsOpen;
   final Relationship? relationship;
   final FriendTimetable? timetable;
+
+  /// The viewer blocked this person (SDD §22.63): no week, no friend action.
+  final bool blocked;
 }
 
 class FriendsRepository {

@@ -34,8 +34,12 @@ class Env {
   static const String clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');
 
   /// The help centre (UniCou-About, VitePress, served under `/about`): its About page is opened in the app.
-  /// Defaults to that site's local preview (`npm run docs:dev`); a release build passes the deployed origin.
-  static const String aboutBase = String.fromEnvironment('ABOUT_BASE', defaultValue: 'http://localhost:5173/about');
+  /// A local build defaults to that site's local preview (`npm run docs:dev`); a production build gets it from the
+  /// `ABOUT_BASE` var, and without one it is empty: no About entry, and no help-centre fallback for the documents.
+  static const String aboutBase = String.fromEnvironment(
+    'ABOUT_BASE',
+    defaultValue: name == 'production' ? '' : 'http://localhost:5173/about',
+  );
 
   /// Store pages for the "please update" notice (SDD §22.32.5): App Store and Google Play. Empty = no store button
   /// (the notice only asks to update).

@@ -14,14 +14,34 @@ class ExportsRepository {
   final ApiClient _api;
 
   /// `202` with the queued job (T-GRD-05/06). [idempotencyKey] is reused if the user retries the same request.
-  Future<ExportJob> create(String cid, {required String kind, required String format, required String idempotencyKey}) => apiCall(() async {
+  Future<ExportJob> create(
+    String cid, {
+    required String kind,
+    required String format,
+    required String idempotencyKey,
+    ExportLayout? layout,
+  }) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/exports',
-      data: {'kind': kind, 'format': format},
+      data: {
+        'kind': kind,
+        'format': format,
+        if (layout != null) 'params': {'layout': layout.toJson()},
+      },
       options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
     );
     return ExportJob.fromJson(res.data!);
   });
+
+  /// 校務匯出格式 (SDD §22.43).
+  Future<ExportLayoutOptions> layouts(String cid, String kind) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/export-layouts/$kind');
+    return ExportLayoutOptions.fromJson(res.data!);
+  });
+
+  /// [scope]: `mine` or `course`.
+  Future<void> saveLayout(String cid, String kind, {required String scope, required ExportLayout layout}) =>
+      apiCall(() => _api.dio.put<void>('/courses/$cid/export-layouts/$kind', data: {'scope': scope, 'layout': layout.toJson()}));
 
   /// Download history, newest first.
   Future<Page<ExportJob>> list(String cid, {String? cursor}) => apiCall(() async {

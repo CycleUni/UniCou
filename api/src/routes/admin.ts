@@ -11,14 +11,17 @@ import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import {
   activeUsersQuery,
+  assignTeacherBody,
   auditQuery,
   listCoursesQuery,
   listTeacherApplicationsQuery,
   listUsersQuery,
   patchCourseBody,
+  putSiteNoticeBody,
   rejectTeacherApplicationBody,
   retentionQuery,
   statsPeriodQuery,
+  trustPackQuery,
   updateUserBody,
 } from '../schemas/admin';
 import { params } from '../schemas/common';
@@ -31,8 +34,10 @@ import {
   putSchoolSsoBody,
   rosterSyncBody,
   updateSchoolBody,
+  linkSchoolBody,
+  teacherRulesBody,
 } from '../schemas/schools';
-import { getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
+import { assignCourseTeacher, getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
 import { adminAlertsExportQuery, adminAlertsQuery } from '../schemas/alerts';
 import { alertStats, alertStatsRows } from '../services/alerts/alerts';
 import { toCsv } from '../lib/csv';
@@ -41,14 +46,22 @@ import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
 import { engagement, retention, type StatsScope, timeseries } from '../services/admin/platformStats';
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
+import { reviewPackZip } from '../services/admin/trustPack';
+import { audit } from '../services/admin/audit';
+import { publishNotice, storedNotice, withdrawNotice } from '../services/system/notice';
 import { approveTeacherApplication, listTeacherApplications, rejectTeacherApplication } from '../services/accounts/teacherApplications';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
-import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
+import { localAccountsOnly, sharedAccountsOnly } from '../middleware/localAccounts';
+import { linkSchool, syncSchoolRegistry } from '../services/schools/registry';
+import { createSchool, deleteSchool, getAdminSchool, listAdminSchools, updateSchool } from '../services/schools/schools';
+import { setTeacherRules } from '../services/schools/staffRules';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
 import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
 import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
+import { listAllReports, resolveReport } from '../services/safety/safety';
+import { reportParam } from '../schemas/safety';
 
 /** A school admin without a school has no data to see: refuse every /admin/* request (403 admin.errNoSchool). */
 function requireAdminSchool(): MiddlewareHandler<AppEnv> {
@@ -225,10 +238,79 @@ export const adminRoutes = new Hono<AppEnv>()
         ),
       ),
   )
+  // SDD §22.39: a new primary teacher for a course whose teacher deleted their account.
+  .post(
+    '/courses/:cid/teacher',
+    requirePlatformAdmin(),
+    validate('param', params.cid),
+    requireRecentSignIn(),
+    platformRateLimit('admin-courses', '30/min'),
+    validate('json', assignTeacherBody),
+    async (c) =>
+      c.json(await assignCourseTeacher(c.env, c.req.valid('param').cid, getAuth(c).userId, c.req.valid('json').email, requestMeta(c))),
+  )
+  // School review pack (SDD §22.44): any admin; the audit log inside it only for a platform admin, like /audit.
+  .get('/trust-pack', platformRateLimit('trust-pack', '10/min'), validate('query', trustPackQuery), async (c) => {
+    const auth = getAuth(c);
+    const includeAudit = c.req.valid('query').include_audit ?? false;
+    if (includeAudit && auth.adminScope !== 'platform') throw new AppError('common.errForbidden');
+    const zip = await reviewPackZip(c.env, { includeAudit });
+    await audit(c.env, {
+      actorId: auth.userId,
+      action: 'admin.trust_pack_download',
+      details: { include_audit: includeAudit },
+      ...requestMeta(c),
+    });
+    return c.body(zip as Uint8Array<ArrayBuffer>, 200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="unicou-review-pack-${new Date().toISOString().slice(0, 10)}.zip"`,
+      'Cache-Control': 'private, no-store',
+    });
+  })
+  // Reports of content and people (SDD §22.63): every open report, for platform admins.
+  .get('/reports', requirePlatformAdmin(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listAllReports(c.env));
+  })
+  .post(
+    '/reports/:rid/resolve',
+    requirePlatformAdmin(),
+    validate('param', reportParam),
+    platformRateLimit('admin-users', '30/min'),
+    noBody(),
+    async (c) => {
+      await resolveReport(c.env, c.req.valid('param').rid, getAuth(c).userId, null, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
   .get('/audit', requirePlatformAdmin(), validate('query', auditQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listAudit(c.env, c.req.valid('query')));
   })
+  // 全站公告 (SDD §22.50.2): platform admins only. Anyone reads the active one at GET /status.
+  .get('/site-notice', requirePlatformAdmin(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ notice: await storedNotice(c.env) });
+  })
+  .put(
+    '/site-notice',
+    requirePlatformAdmin(),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', putSiteNoticeBody),
+    async (c) => c.json({ notice: await publishNotice(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)) }),
+  )
+  .delete(
+    '/site-notice',
+    requirePlatformAdmin(),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    noBody(),
+    async (c) => {
+      await withdrawNotice(c.env, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
   // Schools (docs/04-admin.md §4.3): the list is platform-managed; a school admin sees only their own.
   .get('/schools', async (c) => {
     c.header('Cache-Control', 'private, no-store');
@@ -244,6 +326,44 @@ export const adminRoutes = new Hono<AppEnv>()
     validate('json', createSchoolBody),
     async (c) => c.json(await createSchool(c.env, getAuth(c).userId, c.req.valid('json').name, requestMeta(c)), 201),
   )
+  // SDD §22.42 (AUTH_BACKEND=uniauth): the shared school registry and who counts as staff. Platform admins only.
+  .post(
+    '/schools/registry-sync',
+    requirePlatformAdmin(),
+    sharedAccountsOnly(),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    noBody(),
+    async (c) => c.json(await syncSchoolRegistry(c.env, { full: true })),
+  )
+  .put(
+    '/schools/:schoolId/uniauth',
+    requirePlatformAdmin(),
+    sharedAccountsOnly(),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', linkSchoolBody),
+    async (c) => {
+      const { schoolId } = c.req.valid('param');
+      await linkSchool(c.env, getAuth(c).userId, schoolId, c.req.valid('json').uniauth_id, requestMeta(c));
+      return c.json(await getAdminSchool(c.env, schoolId));
+    },
+  )
+  .put(
+    '/schools/:schoolId/teacher-rules',
+    requirePlatformAdmin(),
+    sharedAccountsOnly(),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', teacherRulesBody),
+    async (c) => {
+      const { schoolId } = c.req.valid('param');
+      await setTeacherRules(c.env, getAuth(c).userId, schoolId, c.req.valid('json'), requestMeta(c));
+      return c.json(await getAdminSchool(c.env, schoolId));
+    },
+  )
   .patch(
     '/schools/:schoolId',
     requirePlatformAdmin(),
@@ -251,8 +371,7 @@ export const adminRoutes = new Hono<AppEnv>()
     requireRecentSignIn(),
     platformRateLimit('admin-settings', '30/min'),
     validate('json', updateSchoolBody),
-    async (c) =>
-      c.json(await renameSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, c.req.valid('json').name, requestMeta(c))),
+    async (c) => c.json(await updateSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, c.req.valid('json'), requestMeta(c))),
   )
   .delete(
     '/schools/:schoolId',
@@ -278,6 +397,8 @@ export const adminRoutes = new Hono<AppEnv>()
   .put(
     '/schools/:schoolId/sso',
     requirePlatformAdmin(),
+    // With shared accounts the school's provider is configured in UniAuth (SDD §22.42).
+    localAccountsOnly(),
     validate('param', params.schoolId),
     requireRecentSignIn(),
     platformRateLimit('admin-settings', '30/min'),

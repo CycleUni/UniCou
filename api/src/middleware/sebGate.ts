@@ -3,16 +3,15 @@
  *
  * It is one middleware in front of the activity routes, not a hook inside each of them, so the activity routes stay
  * as they are. The settings are read first (one primary-key lookup); only an activity that uses SEB pays for a second
- * sign-in and membership check here. Staff pass untouched. `record` mode lets everyone in and only writes the event.
+ * sign-in and membership check here. Staff pass untouched. Who else passes is decided in services/seb/access.ts, which
+ * the other ways to the content (picture downloads, public play, the live channel) share.
  */
 import type { MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
-import { AppError } from '../lib/errors';
 import { getAuth, requireAuth } from './auth';
 import { getCourse, MEMBER, requireCourseRole } from './courseRole';
 import { activityCourseId } from '../services/courses/membership';
-import { evaluateAccess, isExempt, recordBlock } from '../services/seb/gate';
-import { launchKeys } from '../services/seb/login';
+import { assertSebAccess } from '../services/seb/access';
 import { loadSettings } from '../services/seb/settings';
 
 /** What a student reads or writes in an activity: its content, answers, hand-in and own response. */
@@ -32,14 +31,6 @@ export const sebGate = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   await requireCourseRole(MEMBER, (ctx) => activityCourseId(ctx.env, activityId))(c, done);
   const course = getCourse(c);
   if (course.role !== 'student') return next();
-  const userId = getAuth(c).userId;
-  if (await isExempt(c.env, activityId, userId)) return next();
-  const access = await evaluateAccess(settings, { url: c.req.url, header: (n) => c.req.header(n) }, course.courseId, (fresh) =>
-    launchKeys(c.env, settings, userId, fresh),
-  );
-  if (access.satisfied || access.reason === null) return next();
-  const enforced = access.mode === 'required';
-  await recordBlock(c.env, { activityId, userId, reason: access.reason, enforced, userAgent: c.req.header('User-Agent') });
-  if (!enforced) return next();
-  throw new AppError('common.errForbidden', { extra: { reason: access.reason } });
+  await assertSebAccess(c.env, settings, getAuth(c).userId, course.courseId, { url: c.req.url, header: (n) => c.req.header(n) });
+  return next();
 };

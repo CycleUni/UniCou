@@ -21,6 +21,7 @@ import { loadVisibleCourseAccess } from '../services/courses/membership';
 import { liveStub, unwrap } from '../services/live/liveClient';
 import { findUserById } from '../services/accounts/users';
 import { userLiveName } from '../durable-objects/live/UserLive';
+import { markHomeLive } from '../services/live/homePresence';
 
 interface TicketExtra {
   cid: string;
@@ -141,5 +142,6 @@ export const userLiveRoutes = new Hono<AppEnv>()
     if (claims.tv !== user.tokenVersion) throw new AppError('live.errTicketInvalid');
     const internal = new Request('https://user-live.internal/ws', { headers: { Upgrade: 'websocket', 'X-UniCou-User': user.id } });
     const upgraded = await c.env.UNICOU_USER_LIVE.get(c.env.UNICOU_USER_LIVE.idFromName(userLiveName(user.id))).fetch(internal);
+    if (upgraded.status === 101) await markHomeLive(c.env, user.id);
     return new Response(null, { status: upgraded.status, webSocket: upgraded.webSocket, headers: new Headers(upgraded.headers) });
   });

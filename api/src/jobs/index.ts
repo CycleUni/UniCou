@@ -5,13 +5,18 @@
 import type { Env } from '../env';
 import { runAlone } from '../lib/jobLock';
 import { POLICY } from '../lib/policy';
+import { now } from '../lib/time';
 import { cleanup } from './cleanup';
 import { consistencyCheck } from './consistency';
+import { archiveEndedTerms } from '../services/courses/lifecycle';
 import { learningAlerts } from './learningAlerts';
 import { liveSweeper } from './liveSweeper';
 import { scheduledActivityPlay } from './scheduledActivities';
 import { scheduledAttendanceOpen } from './scheduledAttendance';
+import { studyRemindersJob } from './studyReminders';
 import { rosterSourceJob } from '../services/schools/rosterSource';
+import { syncSchoolRegistry } from '../services/schools/registry';
+import { uniauthEnabled } from '../services/accounts/uniauth';
 
 export interface Job {
   name: string;
@@ -28,11 +33,22 @@ export const CRON_JOBS: Record<string, Job[]> = {
   ],
   '17 * * * *': [
     { name: 'cleanup', run: cleanup, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
+    // The students who chose this hour for their daily study reminder (SDD §22.52).
+    { name: 'study-reminders', run: studyRemindersJob, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
     // School enrolment APIs (SDD §22.20): daily per school, resuming a paged sync every hour until it is done.
     { name: 'roster-sources', run: rosterSourceJob, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
+    // AUTH_BACKEND=uniauth (SDD §22.42): the shared school registry; `school.changed` does it at once, this catches up.
+    {
+      name: 'school-registry',
+      run: (env) => (uniauthEnabled(env) ? syncSchoolRegistry(env) : Promise.resolve(null)),
+      ttlMs: POLICY.HOURLY_JOB_LOCK_TTL,
+    },
   ],
-  // Daily at 03:00 Taipei.
-  '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],
+  // Daily at 03:00 Taipei; with it the archive of courses whose term has ended (SDD §22.62).
+  '0 19 * * *': [
+    { name: 'consistency', run: consistencyCheck },
+    { name: 'term-archive', run: (env) => archiveEndedTerms(env, now()) },
+  ],
   // Daily at 07:00 Taipei: learning alerts, so the staff's push arrives in the morning (SDD §22.23).
   '0 23 * * *': [{ name: 'learning-alerts', run: learningAlerts }],
 };

@@ -37,6 +37,10 @@ export const ERROR_CODES = {
   'auth.errGoogleNotConfigured': 503,
   /** The credential is not a valid Google ID token for this app. */
   'auth.errGoogleTokenInvalid': 401,
+  /** AUTH_BACKEND=uniauth: the CycleUni account's e-mail address was never confirmed. */
+  'auth.errEmailNotVerified': 403,
+  /** POST /auth/uniauth/exchange: the one-time code from CycleUni is unknown, used, expired or not for this verifier. */
+  'auth.errSignInCodeInvalid': 400,
   /** The Google account has no verified address. */
   'auth.errGoogleEmailUnverified': 403,
   /** The address belongs to an account linked to a different Google account. */
@@ -55,7 +59,10 @@ export const ERROR_CODES = {
   'auth.errPasskeyLimit': 409,
   'auth.errIdentityTaken': 409,
   'auth.errLastSignInMethod': 409,
+  /** No longer thrown (SDD §22.40); refusals recorded before still show it for MERGE_REFUSAL_RETENTION. */
   'auth.errMergeSharedCourse': 409,
+  /** One account is staff and the other a student of the same course. */
+  'auth.errMergeRoleConflict': 409,
   'auth.errMergeBusy': 409,
   'auth.errMergeProviderConflict': 409,
   'auth.errMergeTokenInvalid': 400,
@@ -64,6 +71,8 @@ export const ERROR_CODES = {
   /** Password change on an account without a password (created by Google / Apple sign-in). */
   'auth.errNoPassword': 409,
   'auth.errReauthWrongAccount': 403,
+  /** AUTH_BACKEND=uniauth: sign-in methods, merging and deleting the account are done in UniAuth's account centre. */
+  'auth.errManagedByAccountCenter': 409,
   /** School sign-in (SDD §22.20): the account with this address is linked to another account at the same school. */
   'auth.errSchoolAccountMismatch': 409,
   /** School sign-in: the address belongs to an account the school's provider may not claim (not its domain, or an admin). */
@@ -78,6 +87,8 @@ export const ERROR_CODES = {
   'auth.errSchoolHandoffInvalid': 401,
 
   'courses.errJoinCodeInvalid': 404,
+  /** Join by code: the student number belongs to an unclaimed roster invitation (`email_domain`); sign in with that address. */
+  'courses.errClaimInvitation': 409,
   /** SDD §22.13: no active account has this username. */
   'friends.errUserNotFound': 404,
   'friends.errSelf': 409,
@@ -108,11 +119,19 @@ export const ERROR_CODES = {
   'public.errNotAllowed': 409,
   'public.errGuestInvalid': 401,
   'courses.errRosterFull': 409,
+  /** SDD §22.62: COURSES_PER_TERM_MAX courses created in this term already. */
+  'courses.errTermCourseLimit': 409,
+  /** SDD §22.51.3: the course's slide storage or deck count is full. */
+  'slides.errQuota': 409,
   'courses.errNotStudentAccount': 403,
   /** T-CRS-08 (D-19): the course hides students' own history. */
   'courses.errHistoryDisabled': 403,
   /** SDD §22.11: the course is archived (read-only): no joining, live units, assignments, announcements or draws. */
   'courses.errArchived': 409,
+  /** SDD §22.39: the primary teacher deleted their account; a platform admin assigns a new one before it can be unarchived. */
+  'courses.errOwnerDeleted': 409,
+  /** SDD §22.39: assigning a teacher to a course whose primary teacher is still there. */
+  'courses.errOwnerActive': 409,
   /** Copying questions between courses of different schools (T-CRS-07, T-EXAM-08; SDD §22.31). */
   'courses.errCrossSchool': 403,
 
@@ -123,12 +142,17 @@ export const ERROR_CODES = {
   'teachers.errNotTeacher': 409,
   'teachers.errPrimary': 409,
   'courses.errPrimaryOnly': 403,
+  'courses.errNotSample': 409,
+  'courses.errSampleHasMembers': 409,
 
   'roster.errNotStudentAccount': 409,
+  /** Renewing one invitation: that member has already signed in, or the invitation has no end. */
+  'roster.errInviteNotPending': 409,
   'roster.errCannotRemoveStaff': 409,
   'roster.errImportNotPending': 409,
   'roster.errImportInProgress': 409,
   'roster.errImportConflict': 409,
+  'roster.errFrozen': 409,
 
   /** T-QST-14 question import (SDD §22.27): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
   'qimport.errUnreadable': 400,
@@ -138,6 +162,11 @@ export const ERROR_CODES = {
   'qimport.errTooManyRows': 400,
   /** Commit of a file with invalid rows (`extra.errors`, as in the preview); nothing is written. */
   'qimport.errInvalidRows': 422,
+  /** QTI (SDD §22.56): the package is too big once unpacked / is QTI 1.x / the bank is too big, or has nothing, to export. */
+  'qimport.errTooLarge': 413,
+  'qimport.errQtiVersion': 400,
+  'qimport.errExportTooLarge': 413,
+  'qimport.errNothingToExport': 409,
 
   'group.errNameTaken': 409,
   'group.errTooMany': 409,
@@ -180,6 +209,20 @@ export const ERROR_CODES = {
   'live.errClosed': 409,
   'live.errTimeUp': 409,
   'live.errAlreadyAnswered': 409,
+  /** SDD §22.49: between the two votes of peer instruction nobody answers. */
+  'live.errDiscussing': 409,
+  /** SDD §22.49: confidence, two rounds and transfer checks need one choice question answered individually. */
+  'learning.errNotSupported': 409,
+  /** The answer is already shown, so a second vote would only copy it. */
+  'learning.errRevealed': 409,
+  'learning.errNoDiscussion': 409,
+  /** No transfer question is linked (or it was deleted). */
+  'learning.errNoTransfer': 409,
+  /** The linked transfer question was already played: reset it or link another. */
+  'learning.errTransferNotReady': 409,
+  /** SDD §22.52: the question is not up for review yet (or was just answered). */
+  'review.errNotDue': 409,
+  'review.errTooManyExams': 409,
   'live.errInvalidAnswer': 400,
   'live.errExtendBeyondCap': 422,
   'live.errNotRevealed': 403,
@@ -190,6 +233,12 @@ export const ERROR_CODES = {
   'draw.errAnonymous': 409,
   /** SDD §22.18: class feedback is switched off (a student's tap, or a reset). */
   'feedback.errClosed': 409,
+  /** SDD §22.57: the 30 seconds are over (or no pulse is running). */
+  'feedback.errPulseOver': 409,
+  /** SDD §22.57.2: the teacher stopped taking answers to decide what to do next. */
+  'live.errHeld': 409,
+  /** SDD §22.57.2: this card was already acted on (or there is none to act on). */
+  'learning.errNoCard': 409,
   /** SDD §22.21: the Q&A wall is switched off (a question or a vote). */
   'qa.errClosed': 409,
   /** SDD §22.21: the wall holds LIVE_QA_MAX_QUESTIONS, or the student has LIVE_QA_MAX_PER_USER visible questions. */
@@ -205,11 +254,16 @@ export const ERROR_CODES = {
   'export.errExpired': 410,
   /** The course has not turned on students' view of their weighted grade (T-GRD-08, SDD §22.19). */
   'grades.errHidden': 403,
+  'grades.errGradebookUnreadable': 400,
+  'grades.errReportStale': 409,
 
   /** Learning alerts (SDD §22.23): one care message per alert episode. */
   'alerts.errCareAlreadySent': 409,
   /** The student left the course or has no device to receive the care message: reach out another way. */
   'alerts.errNoDevice': 409,
+  /** Early-warning draft (SDD §22.60): the student has nothing to confirm, or no confirmed student to hand over. */
+  'earlyWarning.errNotListed': 409,
+  'earlyWarning.errNothingConfirmed': 409,
 
   'upload.errTypeNotAllowed': 415,
   'upload.errContentMismatch': 415,
@@ -225,6 +279,22 @@ export const ERROR_CODES = {
   'hw.errNoMaxScore': 409,
   /** Only a submission can be graded (T-HW-03). */
   'hw.errNotSubmitted': 409,
+  /** 回饋先行 (SDD §22.61): not switched on for this assignment. */
+  'hw.errRevealOff': 409,
+  /** Switching it on: scores already released / the assignment still takes submissions / `count` submissions lack a score or feedback. */
+  'hw.errRevealReleased': 409,
+  'hw.errRevealStillOpen': 409,
+  'hw.errRevealUngraded': 409,
+  /** The response deadline has passed (or, for a reminder, the scores are already out). */
+  'hw.errRevealClosed': 409,
+  /** While it is on the graded submission cannot be replaced. */
+  'hw.errRevealLocked': 409,
+  'hw.errRevealNotGraded': 409,
+  /** One response only. */
+  'hw.errRevealResponded': 409,
+  'hw.errRevealNoRevision': 409,
+  'hw.errRevealNoResponse': 409,
+  'hw.errRevealRemindedRecently': 409,
 
   'announce.errFileInvalid': 400,
   /** The topic is closed to replies (staff may still reply). */
@@ -284,6 +354,15 @@ export const ERROR_CODES = {
   'exam.errMonitorSubmitted': 409,
   /** The App is older than EXAM_MIN_APP_VERSION for an exam that needs it (details.min_version). */
   'exam.errAppUpdateRequired': 426,
+  // SDD §22.58: retroactive corrections of a closed exam
+  /** This correction cannot be made on this kind of question (e.g. "also accept" on a multiple-choice item). */
+  'exam.errCorrectionUnsupported': 409,
+  /** Nothing would change: neither the key nor anyone's score. */
+  'exam.errCorrectionNoChange': 409,
+  /** Answers, grades or the roster freeze changed since the preview: preview again. */
+  'exam.errCorrectionStale': 409,
+  /** The course roster is frozen (§22.43): applying needs `acknowledge_frozen: true`. */
+  'exam.errCorrectionRosterFrozen': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

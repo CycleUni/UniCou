@@ -1,6 +1,6 @@
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): /me/calendar-feed and /calendar/{token}.ics. */
 import { env } from 'cloudflare:workers';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../src/env';
 import { uuidv7 } from '../../src/lib/ids';
 import { POLICY } from '../../src/lib/policy';
@@ -23,6 +23,7 @@ let restore: (() => void) | null = null;
 afterEach(() => {
   restore?.();
   restore = null;
+  vi.restoreAllMocks();
 });
 
 const pathOf = (url: string) => new URL(url).pathname.replace('/api/v1', '');
@@ -197,6 +198,12 @@ describe('/calendar/{token}.ics limits', () => {
     const { sh } = await setup();
     const { url } = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
     const { env: e } = limitedEnv();
+    // The limiter counts in fixed windows of the wall clock, and spending the budget takes long enough to cross into
+    // the next one: hold the clock in the middle of one. A future one, so its clean-up alarm does not fire meanwhile.
+    const held = (Math.floor(Date.now() / windowMs) + 5) * windowMs + windowMs / 2;
+    vi.spyOn(Date, 'now').mockReturnValue(held);
+    // The Durable Object reads the same clock.
+    expect((await misses('clock-probe').peek(limit, windowMs)).resetAt).toBe(held + windowMs / 2);
     const ip = '198.51.100.41';
     const get = (path: string, from = ip) => call('GET', path, { browser: false, env: e, headers: { 'CF-Connecting-IP': from } });
     expect((await get(`/calendar/${'b'.repeat(43)}.ics`)).status).toBe(404);

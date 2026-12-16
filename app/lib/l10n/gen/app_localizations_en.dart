@@ -169,10 +169,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => 'The join code is wrong or disabled';
 
   @override
+  String get err_courses_errClaimInvitation =>
+      'There is an unclaimed invitation for this student number. Check the number; if it is yours, sign in with your school address';
+
+  @override
+  String get err_roster_errInviteNotPending => 'This member has no invitation waiting to be claimed, so there is nothing to renew';
+
+  @override
   String get err_courses_errNotStudentAccount => 'This account can\'t join courses as a student';
 
   @override
   String get err_courses_errRosterFull => 'The course is full';
+
+  @override
+  String get err_courses_errTermCourseLimit => 'You have created as many courses as a term allows';
 
   @override
   String get err_export_errExpired => 'The export has expired. Please export again.';
@@ -194,6 +204,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_hw_errNotSubmitted => 'The student has not handed it in yet';
+
+  @override
+  String get err_hw_errRevealClosed => 'The response deadline has passed; your score now shows. Refresh to see it';
+
+  @override
+  String get err_hw_errRevealLocked => 'Feedback first is on for this assignment, so it can no longer be resubmitted';
+
+  @override
+  String get err_hw_errRevealNoResponse => 'This student has not responded yet';
+
+  @override
+  String get err_hw_errRevealNoRevision => 'This assignment does not take a revised file';
+
+  @override
+  String get err_hw_errRevealNotGraded => 'Your teacher has not graded your work yet';
+
+  @override
+  String get err_hw_errRevealOff => 'Feedback first is not on for this assignment';
+
+  @override
+  String get err_hw_errRevealReleased => 'Scores are already released, so feedback first is not needed';
+
+  @override
+  String get err_hw_errRevealRemindedRecently => 'You reminded the class recently; one reminder per six hours';
+
+  @override
+  String get err_hw_errRevealResponded => 'You have already responded; there is one response per assignment';
+
+  @override
+  String get err_hw_errRevealStillOpen => 'The assignment still takes submissions; close it first';
+
+  @override
+  String get err_hw_errRevealUngraded => 'Some submissions have no score or written feedback yet; grade them all first';
 
   @override
   String get err_live_errAlreadyAnswered => 'You\'ve already answered; this question doesn\'t allow changes';
@@ -394,7 +437,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_courses_validation_joinCodeFormat => 'Join codes are 6 letters or digits';
 
   @override
-  String get v_courses_validation_semesterTooLong => 'Semesters can be at most 20 characters';
+  String get v_courses_validation_studentNoRequired => 'Enter your student number';
 
   @override
   String get v_courses_validation_titleRequired => 'Enter a course name';
@@ -412,10 +455,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_folders_validation_nameTooLong => 'Chapter names can be at most 50 characters';
 
   @override
+  String get v_courses_validation_semesterInvalid => 'Not a valid term';
+
+  @override
+  String get v_courses_validation_semesterNotSelectable => 'Pick this term or the next one';
+
+  @override
+  String get v_courses_validation_regionInvalid => 'Not a valid term calendar';
+
+  @override
   String get v_hw_validation_titleRequired => 'Enter an assignment title';
 
   @override
+  String get v_hw_validation_tooManyAttachments => 'Too many attachments';
+
+  @override
   String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000, with at most two decimals';
+
+  @override
+  String get v_hw_validation_revealUntil => 'The response deadline must be in the future and within 60 days';
+
+  @override
+  String get v_hw_validation_revealPoint => 'Pick one point of the feedback';
+
+  @override
+  String get v_hw_validation_revealNote => 'Write 20 to 200 characters, or upload a revised file instead';
 
   @override
   String get v_hw_validation_scoreRange => 'The score must be between 0 and the full marks';
@@ -552,7 +616,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String mergeMessage(String name, String email, int count) {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count courses', one: '1 course');
-    return 'Merge “$name” ($email) into this account? Its $_temp0, answers and attendance, friends and own timetable move here, and that account is closed. This cannot be undone.';
+    return 'Merge “$name” ($email) into this account? Its $_temp0, answers and attendance, friends and own timetable move here, and that account is closed. This cannot be undone. In a course both accounts are in, attendance and grades are combined; where both have the same record, the school-email account\'s is kept and the other is deleted.';
   }
 
   @override
@@ -580,10 +644,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errLastSignInMethod => 'An account keeps at least one sign-in method';
 
   @override
-  String get err_auth_errMergeSharedCourse => 'Both accounts are in the same course and cannot be merged; leave it on one of them first';
+  String get err_auth_errMergeSharedCourse => 'Both accounts are in the same course; please start the merge again';
 
   @override
-  String get err_auth_errMergeBusy => 'A course of the other account has attendance or a question running; merge when it ends';
+  String get err_auth_errMergeRoleConflict =>
+      'In one course, one account is a teacher or TA and the other a student, so they cannot be merged';
+
+  @override
+  String get err_auth_errMergeBusy =>
+      'A course of the other account has attendance or a question running, or an exam window still to come; merge when it ends';
 
   @override
   String get err_auth_errMergeProviderConflict => 'Both accounts link a different method of the same kind; unlink one first';
@@ -700,7 +769,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseFieldSemester => 'Semester';
 
   @override
-  String get courseSemesterHint => 'e.g. 114-1';
+  String courseTermCurrent(String term) {
+    return '$term (this term)';
+  }
+
+  @override
+  String courseTermNext(String term) {
+    return '$term (next term)';
+  }
+
+  @override
+  String get courseTermNextHint => 'Courses of the next term show on the timetable once that term begins';
+
+  @override
+  String get courseTermNone => 'No term';
+
+  @override
+  String get courseFieldRegion => 'Term calendar';
+
+  @override
+  String courseRegionOption(String name, String code) {
+    return '$name ($code)';
+  }
+
+  @override
+  String get courseRegionTw => 'Taiwan';
+
+  @override
+  String get courseRegionHk => 'Hong Kong';
+
+  @override
+  String get courseRegionCn => 'Mainland China';
+
+  @override
+  String get courseRegionJp => 'Japan';
+
+  @override
+  String get courseRegionKr => 'South Korea';
+
+  @override
+  String get courseRegionUs => 'United States';
+
+  @override
+  String get courseRegionAu => 'Australia';
+
+  @override
+  String get courseRegionUk => 'United Kingdom';
 
   @override
   String get courseFieldDescription => 'Description';
@@ -913,7 +1027,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memberAddedNewAccount =>
-      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 14 days.';
+      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.';
 
   @override
   String get memberAlreadyIn => 'This student is already in the course';
@@ -996,7 +1110,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String importPendingInvitations(int n) {
     String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations created', one: '1 invitation created');
-    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 14 days.';
+    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 90 days and can be renewed from the roster.';
   }
 
   @override
@@ -1093,7 +1207,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attCodeRequired => 'Require a code';
 
   @override
-  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 30 s)';
+  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 15 s)';
 
   @override
   String attRadius(int n) {
@@ -1461,6 +1575,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actPrompt => 'Question';
 
   @override
+  String get mathPreview => 'Formula preview';
+
+  @override
+  String mathSyntaxHint(String examples) {
+    return 'Formulas and chemistry: $examples';
+  }
+
+  @override
   String actOption(String letter) {
     return 'Option $letter';
   }
@@ -1496,6 +1618,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actTitleHint => 'Leave empty to use the start of the question';
 
   @override
+  String get actTitleHintExam => 'Required for exams. Students see it before the exam opens, so keep the questions out of it';
+
+  @override
+  String get sebNeedTitle =>
+      'Give this activity a title first. Its current one is taken from a question, which students can read in the list.';
+
+  @override
   String get actFolder => 'Chapter';
 
   @override
@@ -1506,6 +1635,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get actLockedNotice => 'This question has been played: only title and chapter can change. Duplicate it to edit the content.';
+
+  @override
+  String get actLockedNoticeTags =>
+      'This question has been played, so its content is locked. You can still change the title, chapter and misconception tags. Duplicate it to edit the content.';
 
   @override
   String get actConflictTitle => 'Question changed';
@@ -1979,6 +2112,138 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwGradeForPrevious => 'This grade is for an earlier submission; your teacher has not regraded the new one yet';
 
   @override
+  String get hwFfTitle => 'Feedback first';
+
+  @override
+  String get hwFfOnLabel => 'Feedback first is on';
+
+  @override
+  String get hwFfIntro =>
+      'Once on, students read the feedback first and say what they will change (or upload one revised file) before they see the score. At the deadline every score shows by itself, and you can release scores at any time. Coursework grades still count only after release.';
+
+  @override
+  String get hwFfOff => 'Feedback first is off for this assignment';
+
+  @override
+  String hwFfUngraded(int n) {
+    return '$n submissions have no score or written feedback yet; grade them all first';
+  }
+
+  @override
+  String get hwFfEnable => 'Turn on feedback first';
+
+  @override
+  String get hwFfEdit => 'Change deadline';
+
+  @override
+  String get hwFfDays => 'Response deadline';
+
+  @override
+  String hwFfDaysN(int n) {
+    return '$n days';
+  }
+
+  @override
+  String get hwFfAllowRevision => 'Allow one revised file';
+
+  @override
+  String get hwFfAllowRevisionHint => 'The original submission is kept; the revision is stored beside it';
+
+  @override
+  String hwFfUntil(String date) {
+    return 'Respond by $date';
+  }
+
+  @override
+  String get hwFfRevisionOn => 'Revised files allowed';
+
+  @override
+  String get hwFfRevisionOff => 'No revised files';
+
+  @override
+  String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview) {
+    return '$students students: $notOpened not opened, $opened opened, $responded responded ($toReview to review)';
+  }
+
+  @override
+  String get hwFfRemind => 'Remind those who have not responded';
+
+  @override
+  String hwFfReminded(int n) {
+    return 'Reminded $n students';
+  }
+
+  @override
+  String get hwFfRemindNone => 'Everyone has responded';
+
+  @override
+  String get hwFfTurnOff => 'Turn off feedback first';
+
+  @override
+  String get hwFfTurnOffConfirm =>
+      'Scores go back to the ordinary release switch: students who have not responded will not see theirs, those who have still will, and their responses are kept. Turn it off?';
+
+  @override
+  String get hwFfStateNotOpened => 'Not opened';
+
+  @override
+  String get hwFfStateOpened => 'Opened, no response yet';
+
+  @override
+  String get hwFfStateResponded => 'Responded';
+
+  @override
+  String hwFfPoint(String text) {
+    return 'To work on: $text';
+  }
+
+  @override
+  String get hwFfRevision => 'Revised file';
+
+  @override
+  String get hwFfAccept => 'Accept';
+
+  @override
+  String get hwFfReject => 'Reject';
+
+  @override
+  String get hwFfAccepted => 'Accepted';
+
+  @override
+  String get hwFfRejected => 'Rejected';
+
+  @override
+  String hwFfLocked(String date) {
+    return 'Your teacher turned on feedback first: read the feedback and say what you will change to see your score. It shows by itself after $date.';
+  }
+
+  @override
+  String get hwFfOpen => 'Read the feedback';
+
+  @override
+  String get hwFfPick => 'Pick one point you will work on';
+
+  @override
+  String get hwFfNote => 'How you will change it (20 to 200 characters)';
+
+  @override
+  String get hwFfNoteOptional => 'How you will change it (20 to 200 characters, or upload a revised file)';
+
+  @override
+  String get hwFfRevise => 'Upload a revised file';
+
+  @override
+  String get hwFfReviseHint => 'One upload only; your original submission is kept';
+
+  @override
+  String get hwFfSubmit => 'Send response';
+
+  @override
+  String hwFfOnce(String date) {
+    return 'One response only, by $date';
+  }
+
+  @override
   String hwFeedbackLine(String text) {
     return 'Feedback: $text';
   }
@@ -2284,7 +2549,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taInvitedNewAccount =>
-      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 14 days.';
+      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 90 days and can be renewed from the roster.';
 
   @override
   String get taAlreadyMember => 'Already a TA in this course';
@@ -3970,6 +4235,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyRequestsOpenOff => 'People can add you only by scanning your friend pass in person';
 
   @override
+  String get gradeWhatIf => 'What-if grade';
+
+  @override
+  String get gradeWhatIfNote =>
+      'Enter scores you might get to see the weighted total. This is only a trial calculation: nothing is sent and your grade does not change. Enter 0 for work you will not hand in.';
+
+  @override
+  String get gradeWhatIfPending => 'Not graded yet; left empty it does not count';
+
+  @override
+  String get gradeWhatIfMissing => 'No score yet, counted as 0';
+
+  @override
+  String gradeWhatIfCurrent(String value) {
+    return 'Now $value; leave empty to keep it';
+  }
+
+  @override
+  String get gradeWhatIfInvalid => 'Enter 0 to 100';
+
+  @override
+  String get gradeWhatIfTotal => 'Trial result (not your actual grade)';
+
+  @override
+  String gradeWhatIfActual(String value) {
+    return 'Course grade now: $value';
+  }
+
+  @override
+  String get dataExportTitle => 'Download my data';
+
+  @override
+  String get dataExportHint =>
+      'Saves what UniCou holds about you as one JSON file: profile, settings, courses, attendance, grades, answers and assignment hand-ins. Anonymous answers, exam questions, activities still running, and sign-in data such as passwords are not in it.';
+
+  @override
   String get usernameTitle => 'Username';
 
   @override
@@ -4477,6 +4778,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errArchived => 'This course is archived and is read-only';
 
   @override
+  String get err_courses_errOwnerDeleted => 'The main teacher deleted their account. A platform admin has to assign a new teacher first';
+
+  @override
+  String get err_courses_errOwnerActive => 'This course still has its main teacher';
+
+  @override
   String get archivedCoursesTitle => 'Archived courses';
 
   @override
@@ -4602,6 +4909,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errGoogleEmailUnverified => 'This Google account\'s email address is not verified';
 
   @override
+  String get err_auth_errEmailNotVerified =>
+      'Confirm your email address first: open the message CycleUni sent you, or reset your password to confirm it';
+
+  @override
+  String get err_auth_errSignInCodeInvalid => 'That sign-in has expired. Please sign in again';
+
+  @override
   String get err_auth_errGoogleAccountMismatch => 'The account with this email is linked to a different Google account';
 
   @override
@@ -4628,6 +4942,321 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get err_auth_errReauthWrongAccount =>
       'That is not the account you are signed in with; use a sign-in method linked to this account';
+
+  @override
+  String get forgotPasswordLink => 'Forgot password?';
+
+  @override
+  String get registerLink => 'Create a CycleUni account';
+
+  @override
+  String get accountPagesHint => 'When you are done on the CycleUni page, come back here and sign in with your email and password.';
+
+  @override
+  String get linkOpenFailed => 'Couldn’t open the page';
+
+  @override
+  String get accountSignInTitle => 'Sign in with your CycleUni account';
+
+  @override
+  String get accountCenterTitle => 'CycleUni account';
+
+  @override
+  String get accountCenterIntro => 'Your password, email, sign-in methods and devices are managed in the CycleUni account center.';
+
+  @override
+  String get accountCenterManage => 'Open the account center';
+
+  @override
+  String get accountCenterDeleteHint =>
+      'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.';
+
+  @override
+  String get profileNameInAccountCenter => 'Change your name in the CycleUni account center.';
+
+  @override
+  String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
+
+  @override
+  String get pulseButton => '30s pulse';
+
+  @override
+  String pulseCollecting(int n) {
+    return '$n answered';
+  }
+
+  @override
+  String get pulseEndNow => 'End now';
+
+  @override
+  String get pulseStudentTitle => 'Quick check from your teacher (anonymous)';
+
+  @override
+  String get pulseAxisUnderstanding => 'Following';
+
+  @override
+  String get pulseAxisPace => 'Pace';
+
+  @override
+  String get pulseAxisVolume => 'Volume';
+
+  @override
+  String get pulseClear => 'Got it';
+
+  @override
+  String get pulsePartly => 'Partly';
+
+  @override
+  String get pulseLost => 'Lost';
+
+  @override
+  String get pulseSlow => 'Too slow';
+
+  @override
+  String get pulseOk => 'Just right';
+
+  @override
+  String get pulseFast => 'Too fast';
+
+  @override
+  String get pulseQuiet => 'Too quiet';
+
+  @override
+  String get pulseLoud => 'Too loud';
+
+  @override
+  String get pulseSent => 'Sent, thank you';
+
+  @override
+  String pulseAlertReteach(int percent) {
+    return '$percent% are lost: explain it another way';
+  }
+
+  @override
+  String pulseAlertSlowDown(int percent) {
+    return '$percent% say too fast: slow down';
+  }
+
+  @override
+  String pulseAlertSpeedUp(int percent) {
+    return '$percent% say too slow: you can speed up';
+  }
+
+  @override
+  String pulseAlertLouder(int percent) {
+    return '$percent% can barely hear: speak up';
+  }
+
+  @override
+  String pulseAlertQuieter(int percent) {
+    return '$percent% say too loud: turn it down';
+  }
+
+  @override
+  String get pulseAllFine => 'The class is keeping up';
+
+  @override
+  String pulseTooFew(int n) {
+    return 'Only $n answered: too few to show shares';
+  }
+
+  @override
+  String pulseResultCount(int n) {
+    return 'Last pulse · $n answered';
+  }
+
+  @override
+  String pulseTrend(String values) {
+    return 'Lost: $values';
+  }
+
+  @override
+  String get pulseHide => 'Hide';
+
+  @override
+  String get err_feedback_errPulseOver => 'This pulse is over';
+
+  @override
+  String decisionThresholds(String version) {
+    return 'Thresholds $version';
+  }
+
+  @override
+  String get decisionAsk => 'Stop answers and advise';
+
+  @override
+  String get decisionAskClosed => 'Show advice';
+
+  @override
+  String get decisionRecAdvance => 'Show the answer and move on';
+
+  @override
+  String get decisionRecDiscuss => 'Let them discuss, then vote again';
+
+  @override
+  String get decisionRecReteach => 'Explain it again, then check';
+
+  @override
+  String get decisionRecNone => 'Too few answers to advise';
+
+  @override
+  String decisionWhyAdvance(int p) {
+    return '$p% got it, above 70%.';
+  }
+
+  @override
+  String decisionWhyDiscuss(int p) {
+    return '$p% got it: between 35% and 70%, discussion helps most.';
+  }
+
+  @override
+  String decisionWhyReteach(int p) {
+    return 'Only $p% got it, under 35%: they can hardly teach each other.';
+  }
+
+  @override
+  String decisionWhyFew(int answered, int joined) {
+    return 'Only $answered of $joined answered: check the network and who is taking part.';
+  }
+
+  @override
+  String decisionClarify(String option) {
+    return 'Before moving on, clear up $option.';
+  }
+
+  @override
+  String decisionNumbers(int answered, int joined, int p) {
+    return '$answered of $joined answered · $p% did not';
+  }
+
+  @override
+  String decisionDistractor(String option, int p) {
+    return 'Most picked wrong: $option ($p%)';
+  }
+
+  @override
+  String get decisionLowParticipation => 'Low participation: read with care';
+
+  @override
+  String get decisionConfidenceHigh => 'Confidence: high';
+
+  @override
+  String get decisionConfidenceMedium => 'Confidence: medium';
+
+  @override
+  String get decisionConfidenceLow => 'Low confidence: small sample';
+
+  @override
+  String decisionSureWrong(int n) {
+    return '$n were sure and wrong';
+  }
+
+  @override
+  String get decisionDiscuss => 'Discuss 90 s, vote again';
+
+  @override
+  String get decisionVerify => 'Explained: open the check question';
+
+  @override
+  String get decisionAdvance => 'Show the answer';
+
+  @override
+  String get decisionIgnore => 'Ignore and end the question';
+
+  @override
+  String get decisionNoVerify => 'No check question linked yet (link one below)';
+
+  @override
+  String get decisionNoDiscuss => 'The question has ended or already had its second vote';
+
+  @override
+  String decisionDoneAccepted(String action) {
+    return 'Followed the advice: $action';
+  }
+
+  @override
+  String decisionDoneChanged(String action) {
+    return 'You chose: $action';
+  }
+
+  @override
+  String get decisionDoneIgnored => 'Advice ignored';
+
+  @override
+  String get decisionWhyNot => 'Why not the advice? (optional)';
+
+  @override
+  String get decisionReasonThreshold => 'Wrong bar for this question';
+
+  @override
+  String get decisionReasonNoTime => 'No time';
+
+  @override
+  String get decisionReasonUnderstood => 'They already get it';
+
+  @override
+  String get decisionReasonExplain => 'Needs explaining first';
+
+  @override
+  String get decisionReasonBadQuestion => 'The question is flawed';
+
+  @override
+  String get decisionReasonOther => 'Other';
+
+  @override
+  String get decisionRepairPending => 'Check question: the result shows once it ends';
+
+  @override
+  String get decisionRepaired => 'Repaired';
+
+  @override
+  String get decisionNotRepaired => 'Not repaired yet: teach it again if you wish';
+
+  @override
+  String get decisionRepairFew => 'Too few answers to tell';
+
+  @override
+  String decisionRepairRate(int p) {
+    return '$p% right';
+  }
+
+  @override
+  String decisionRepairCluster(int p) {
+    return '$p% still hold the same idea';
+  }
+
+  @override
+  String get decisionRepairNoCluster => 'No matching misconception label: judged on the share right';
+
+  @override
+  String get decisionProjectorConfirming => 'Your teacher is checking';
+
+  @override
+  String get decisionProjectorAnswering => 'Answering';
+
+  @override
+  String get decisionStudentHeld => 'Answers are closed; your teacher is checking';
+
+  @override
+  String get decisionSuggested => 'Suggested check questions';
+
+  @override
+  String get decisionSharedIdea => 'Same misconception label';
+
+  @override
+  String get decisionSharedTag => 'Same question tag';
+
+  @override
+  String get decisionSameFolder => 'Same folder';
+
+  @override
+  String get err_live_errHeld => 'Answers are closed';
+
+  @override
+  String get err_learning_errNoCard => 'There is no card to act on';
+
+  @override
+  String get v_learning_validation_overrideReason => 'Unknown reason';
 
   @override
   String get feedbackTitle => 'Class feedback';
@@ -5255,7 +5884,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qimpIntro =>
-      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
+      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated), and optionally misconception1, misconception2… (for the option with the same number; only teachers see them). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
 
   @override
   String qimpLimits(int max) {
@@ -5273,7 +5902,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qimpTemplateCsv => 'Download CSV template';
 
   @override
-  String get qimpPick => 'Choose a file (.xlsx / .csv)';
+  String get qimpPick => 'Choose a file (.xlsx / .csv / QTI)';
 
   @override
   String get qimpParsing => 'Checking the file…';
@@ -5883,6 +6512,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_exam_validation_keyExamOnly => 'Only scored exams can have text answer keys';
 
   @override
+  String get v_exam_validation_titleRequired => 'Enter a title for the exam';
+
+  @override
   String get pickTitle => 'Add questions from another course';
 
   @override
@@ -6304,25 +6936,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherApplySchoolRequired => 'Pick a school, or “Not in the list”';
 
   @override
-  String get teacherApplyUnitTitle => 'Department / title';
-
-  @override
-  String get teacherApplyUnitTitleHint => 'e.g. Computer Science, Assistant Professor';
-
-  @override
-  String get teacherApplyUnitTitleRequired => 'Enter your department and title';
-
-  @override
-  String get teacherApplyNote => 'Note (optional)';
-
-  @override
-  String get teacherApplyNoteHint => 'e.g. the courses you plan to teach';
-
-  @override
   String get teacherApplySubmit => 'Submit application';
 
   @override
   String get teacherApplySubmitted => 'Application sent; it is waiting for review';
+
+  @override
+  String get teacherApplyApproved => 'Your school address is verified; you can create courses now';
 
   @override
   String get teacherApplyPendingTitle => 'Teacher application under review';
@@ -6896,10 +7516,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectorHintLandscape => 'Rotate to landscape for more room';
 
   @override
-  String get projectorScanToJoin => 'Scan the QR code to open the join page';
+  String get projectorScanToJoin => 'Scan to join; the code is filled in for you';
 
   @override
-  String get projectorScanToCheckIn => 'Scan the QR code to open the check-in page';
+  String get projectorScanToCheckIn => 'Scan the QR code to check in';
 
   @override
   String get projectorQrCheckInLabel => 'QR code for the check-in page';
@@ -6908,4 +7528,2808 @@ class AppLocalizationsEn extends AppLocalizations {
   String projectorQrJoinLabel(String code) {
     return 'QR code for the join page, join code $code';
   }
+
+  @override
+  String get courseCopyTitle => 'Copy this course to a new term';
+
+  @override
+  String get courseCopyHint => 'Start a new course from this one\'s questions and assignments. This course stays as it is.';
+
+  @override
+  String get courseCopyOpen => 'Copy course';
+
+  @override
+  String get courseCopyView => 'View copy status';
+
+  @override
+  String get courseCopyNewTitle => 'New course name';
+
+  @override
+  String get courseCopyStart => 'Start copying';
+
+  @override
+  String get courseCopyIncludesTitle => 'Copied to the new course';
+
+  @override
+  String get courseCopyIncludesContent => 'Chapters, all questions and exams (with pictures and files)';
+
+  @override
+  String get courseCopyIncludesAssignments => 'Assignments: all become drafts with no due date';
+
+  @override
+  String get courseCopyIncludesSettings => 'Description and settings, period table, grade weights, learning alert rules';
+
+  @override
+  String get courseCopyExcludesTitle => 'Not copied';
+
+  @override
+  String get courseCopyExcludesPeople => 'Students, TAs, co-teachers and groups (the join code is new)';
+
+  @override
+  String get courseCopyExcludesRecords => 'Answers, grades, attendance, announcements and discussions';
+
+  @override
+  String get courseCopyExcludesSchedule => 'Weekly class times, attendance schedules, auto-dated chapters';
+
+  @override
+  String get courseCopyExcludesSeb => 'Exam security settings (Safe Exam Browser and so on): set them up again';
+
+  @override
+  String get courseCopyCrossSchool => 'This course belongs to another school, so it cannot be copied into yours.';
+
+  @override
+  String get courseCopyRunning => 'Copying the course…';
+
+  @override
+  String get courseCopyRunningHint => 'Copying continues if you close this window. Don\'t quit or reload UniCou until it finishes.';
+
+  @override
+  String courseCopyFiles(int done, int total) {
+    return 'Copying files: $done / $total';
+  }
+
+  @override
+  String get courseCopyInterrupted => 'The copy was interrupted before it finished.';
+
+  @override
+  String get courseCopyResumeHint => 'Continue picks up where it stopped. It will not create a second course.';
+
+  @override
+  String get courseCopyResume => 'Continue';
+
+  @override
+  String get courseCopyAbandon => 'Give up this copy';
+
+  @override
+  String courseCopyDone(String title) {
+    return 'Created the new course “$title”';
+  }
+
+  @override
+  String courseCopyCounts(int folders, int activities, int assignments, int files) {
+    return 'Chapters: $folders, activities: $activities, assignments: $assignments, files: $files';
+  }
+
+  @override
+  String get courseCopyNext => 'Next, invite students, set class times, and give assignments a due date before publishing them.';
+
+  @override
+  String courseCopySebWarning(int n) {
+    return 'Exam security settings were not copied for $n activities. Set them up again in the new course before the exam.';
+  }
+
+  @override
+  String courseCopyFilesMissing(int n) {
+    return '$n files could not be found and were not copied. Check question pictures and assignment files in the new course.';
+  }
+
+  @override
+  String get courseCopyGo => 'Open the new course';
+
+  @override
+  String get itemAnalysisTitle => 'Question check-up';
+
+  @override
+  String get itemAnalysisStillOpen => 'This activity is still open. End it to see the question check-up.';
+
+  @override
+  String get itemAnalysisSettling => 'The results are being finalized. Reload in a moment.';
+
+  @override
+  String get itemAnalysisNotClosed => 'There is no finished round yet. Results appear here after the activity has been opened and ended.';
+
+  @override
+  String get itemAnalysisNoItems => 'This activity has no questions.';
+
+  @override
+  String itemAnalysisToCheck(int n, int total) {
+    return 'Questions to check: $n of $total';
+  }
+
+  @override
+  String get itemAnalysisAllFine => 'No questions need checking';
+
+  @override
+  String get itemAnalysisCannotJudge => 'No question can be judged yet';
+
+  @override
+  String itemAnalysisBasis(int n) {
+    return 'Checked automatically from the answers of $n respondents. Use your own judgement.';
+  }
+
+  @override
+  String itemAnalysisTooFewItems(int n) {
+    return 'Questions with too few answers: $n.';
+  }
+
+  @override
+  String itemAnalysisFilterFlagged(int n) {
+    return 'To check ($n)';
+  }
+
+  @override
+  String itemCorrectRate(String rate, int total, int correct) {
+    return '$rate correct ($correct of $total)';
+  }
+
+  @override
+  String get itemFlagMiskey => 'The answer key may be wrong';
+
+  @override
+  String get itemFlagMiskeyWhy => 'Students who did well overall mostly chose a different option. Check the key.';
+
+  @override
+  String get itemFlagNegative => 'Stronger students got it wrong more often';
+
+  @override
+  String get itemFlagNegativeWhy =>
+      'Those who did well on the other questions did worse here than those who did poorly. The wording may mislead, or the key may be off.';
+
+  @override
+  String get itemFlagTooHard => 'Too hard: under 30% got it right';
+
+  @override
+  String get itemFlagTooHardWhy => 'The topic may need another pass in class, or the wording is unclear.';
+
+  @override
+  String get itemFlagLow => 'Does not tell who understands';
+
+  @override
+  String get itemFlagLowWhy => 'Students who did well and poorly on the other questions answered this one about equally well.';
+
+  @override
+  String get itemFlagUnused => 'A wrong option is almost never chosen';
+
+  @override
+  String get itemFlagUnusedWhy => 'Under 5% picked it, so it does nothing. Replace it with a more tempting wrong answer.';
+
+  @override
+  String get itemFlagTooEasy => 'Too easy: over 90% got it right';
+
+  @override
+  String get itemFlagTooEasyWhy => 'Fine for confirming a basic idea; make it harder if you want to see who really understands.';
+
+  @override
+  String get itemNoProblem => 'No problems found';
+
+  @override
+  String itemInsufficient(int min, int n) {
+    return 'Too few answers to judge: $min are needed and this question has $n.';
+  }
+
+  @override
+  String get itemNotScored => 'This question has no correct answer set, so it is not judged.';
+
+  @override
+  String itemDistributionHidden(int min, int n) {
+    return 'The answer breakdown is hidden below $min respondents (now $n).';
+  }
+
+  @override
+  String itemNoCompareRespondents(int min, int n) {
+    return 'Strong and weak students cannot be compared yet: $min respondents are needed, there are $n.';
+  }
+
+  @override
+  String itemNoCompareItems(int min) {
+    return 'Strong and weak students cannot be compared: grouping uses the other questions, so each person needs at least $min questions with a correct answer.';
+  }
+
+  @override
+  String get itemNoCompareSpread => 'Strong and weak students cannot be compared: everyone scored the same on the other questions.';
+
+  @override
+  String get itemShowDetail => 'Show how they answered';
+
+  @override
+  String get itemHideDetail => 'Hide how they answered';
+
+  @override
+  String itemGroupsExplained(int n) {
+    return 'Strong and weak groups: the $n who did best and the $n who did worst on the other questions.';
+  }
+
+  @override
+  String itemGroupsUpperHigher(int points) {
+    return 'The strong group was $points percentage points more often correct than the weak group.';
+  }
+
+  @override
+  String itemGroupsUpperLower(int points) {
+    return 'The strong group was $points percentage points less often correct than the weak group.';
+  }
+
+  @override
+  String get itemGroupsSame => 'The strong and weak groups were equally often correct.';
+
+  @override
+  String get itemMultiShares => 'Several options can be chosen, so the shares can add up to more than 100%.';
+
+  @override
+  String itemOptionNumber(int n) {
+    return 'Option $n';
+  }
+
+  @override
+  String get itemCorrectOption => 'Correct answer';
+
+  @override
+  String itemOptionShare(String rate, int n) {
+    return 'Chosen by $rate ($n)';
+  }
+
+  @override
+  String itemOptionGroups(String upper, String lower) {
+    return 'Strong group $upper, weak group $lower';
+  }
+
+  @override
+  String get itemOptionMiskey => 'The strong group chose this over the correct answer';
+
+  @override
+  String get itemOptionAttractsStrong => 'This wrong option draws the strong group more than the weak group';
+
+  @override
+  String get itemOptionUnused => 'Almost nobody chose this';
+
+  @override
+  String itemBlank(int n) {
+    return 'Left blank: $n';
+  }
+
+  @override
+  String itemOther(int n) {
+    return 'Chose “Other”: $n';
+  }
+
+  @override
+  String inviteExpiresOn(String date) {
+    return 'Invitation valid until $date';
+  }
+
+  @override
+  String inviteExpiringOn(String date) {
+    return 'Expiring soon: invitation ends $date';
+  }
+
+  @override
+  String inviteExpiredOn(String date) {
+    return 'Invitation expired on $date';
+  }
+
+  @override
+  String get inviteRenew => 'Renew invitation';
+
+  @override
+  String get inviteRenewAll => 'Renew all invitations';
+
+  @override
+  String inviteExpiringSummary(int n, int days) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations expire', one: '1 invitation expires');
+    return '$_temp0 within $days days. Members who have not claimed theirs by then are removed from the roster.';
+  }
+
+  @override
+  String inviteRenewed(int n, String date) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations renewed', one: '1 invitation renewed');
+    return '$_temp0, valid until $date.';
+  }
+
+  @override
+  String inviteRenewActivated(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n people have already signed in',
+      one: '1 person has already signed in',
+    );
+    return '$_temp0; nothing to renew.';
+  }
+
+  @override
+  String inviteRenewFailed(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations', one: '1 invitation');
+    return '$_temp0 could not be renewed: the account service no longer has them. Import them again after they lapse.';
+  }
+
+  @override
+  String get inviteRenewNone => 'No invitations are waiting to be claimed.';
+
+  @override
+  String get dupTag => 'Possible duplicate: details';
+
+  @override
+  String get dupTitle => 'Possible duplicate accounts';
+
+  @override
+  String dupIntro(String name, String email) {
+    return 'These accounts may belong to the same person as “$name” ($email). This is only a guess; UniCou changes nothing by itself.';
+  }
+
+  @override
+  String get dupReasonStudentNo => 'Same student number';
+
+  @override
+  String get dupReasonName => 'Same name, and at least one has no student number (they may simply be two people with one name)';
+
+  @override
+  String get dupActivated => 'Signed in';
+
+  @override
+  String dupAdviceRemoveSelfJoined(String email) {
+    return 'This one joined with the join code; $email is a roster invitation nobody has claimed yet. After confirming with the student that both are theirs, ask them to sign in with $email to claim it, then merge the two accounts themselves. You can also just remove this self-joined account, but without a merge its records in this course do not move over.';
+  }
+
+  @override
+  String dupAdviceTwinActivated(String email) {
+    return 'This invitation is unclaimed while $email is already in use. If that account joined with the join code, open the details on its row.';
+  }
+
+  @override
+  String get dupAdviceBothActivated =>
+      'Both accounts have signed in. After confirming with the student that both are theirs, ask them to merge the two accounts. Removing one does not move its records to the other.';
+
+  @override
+  String get dupAdviceCheck =>
+      'Ask the student which address they use. If both are theirs, they can merge them once the invitation is claimed; removing an account does not move its records to the other.';
+
+  @override
+  String get dupRemoveSelfJoined => 'Remove this self-joined account';
+
+  @override
+  String get dupAccountCenter =>
+      'The student merges the accounts themselves in the account center. Attendance and grades are combined; where both have the same record, the school-email account\'s is kept and the other is deleted for good. Accounts that are staff and student in the same course cannot be merged.';
+
+  @override
+  String get dupCopyAccountCenter => 'Copy account center link';
+
+  @override
+  String mergeRefused(String date, String reason) {
+    return 'Account merge did not go through ($date): $reason';
+  }
+
+  @override
+  String get mergeRefusedSharedCourse =>
+      'Two accounts in the same course could not be merged at the time; they can now. The student can try again.';
+
+  @override
+  String get mergeRefusedRole => 'In one course, one account is a teacher or TA and the other a student, so they cannot be merged.';
+
+  @override
+  String get mergeRefusedBusy =>
+      'A course had attendance or a question running, or an exam window was still to come. The student can try again afterwards.';
+
+  @override
+  String get mergeRefusedProvider => 'Each account links its own sign-in of the same kind. The student needs to unlink one and try again.';
+
+  @override
+  String get mergeRefusedOther => 'The merge was not accepted. The student can start it again.';
+
+  @override
+  String get joinStudentNo => 'Student number';
+
+  @override
+  String get joinStudentNoHelp => 'Your teacher matches you to the class list with it';
+
+  @override
+  String get claimTitle => 'Check your student number first';
+
+  @override
+  String claimCheck(String no) {
+    return 'The class list already has an unclaimed invitation for student number “$no”. A typo can match someone else’s invitation, so first make sure this number is yours.';
+  }
+
+  @override
+  String get claimCheckNoNumber =>
+      'The class list already has an unclaimed invitation for your student number. First make sure the number on your account is right.';
+
+  @override
+  String claimSignIn(String domain) {
+    return 'If the number is right: sign out, then sign in with your school address ending in @$domain. You get into the course without a join code.';
+  }
+
+  @override
+  String get claimSignInNoDomain =>
+      'If the number is right: sign out, then sign in with your school address. You get into the course without a join code.';
+
+  @override
+  String get claimAskTeacher => 'If you have no such address, or still do not see the course, contact your teacher.';
+
+  @override
+  String get claimEdit => 'Back to check the number';
+
+  @override
+  String get claimSignOut => 'Sign out and use my school address';
+
+  @override
+  String get actMisconceptionToggle => 'Tag the misconception behind wrong options (optional)';
+
+  @override
+  String get actMisconceptionHint =>
+      'Note what a student choosing this answer has probably misunderstood; the question check-up counts it. Only teachers and TAs see this.';
+
+  @override
+  String actMisconceptionLabel(String letter) {
+    return 'Misconception behind option $letter';
+  }
+
+  @override
+  String qimpMisconceptions(String list) {
+    return 'Misconceptions: $list';
+  }
+
+  @override
+  String get qimpFieldMisconception => 'Misconception';
+
+  @override
+  String get misconTitle => 'Most common misconceptions';
+
+  @override
+  String misconShare(int n, String rate, int total) {
+    return '$n of $total ($rate) chose an answer showing it';
+  }
+
+  @override
+  String misconWhere(String list) {
+    return 'Seen in $list';
+  }
+
+  @override
+  String misconTooFew(int min) {
+    return 'Misconceptions are tagged, but fewer than $min people answered, so they are not counted yet.';
+  }
+
+  @override
+  String get misconNobody => 'Nobody chose an answer tagged with a misconception.';
+
+  @override
+  String itemOptionMisconception(String label) {
+    return 'Misconception: $label';
+  }
+
+  @override
+  String get v_activities_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_activities_validation_misconceptionInvalid => 'A misconception cannot contain line breaks or control characters';
+
+  @override
+  String get v_qimport_validation_misconceptionTooLong => 'A misconception can be at most 60 characters';
+
+  @override
+  String get v_qimport_validation_misconceptionInvalid => 'A misconception cannot contain line breaks or control characters';
+
+  @override
+  String get v_qimport_validation_misconceptionNoOption => 'A misconception is filled in but its option is blank';
+
+  @override
+  String get wrongConcentrated => 'Wrong in the same way: worth teaching again';
+
+  @override
+  String wrongConcentratedWhy(String rate, String option) {
+    return '$rate of those who got it wrong chose the same answer, \"$option\". They probably share one misunderstanding.';
+  }
+
+  @override
+  String get wrongScattered => 'Wrong in different ways: review the basics first';
+
+  @override
+  String get wrongScatteredWhy =>
+      'Those who got it wrong are spread across the answers, so the groundwork this question needs may not be solid yet.';
+
+  @override
+  String qualityLongestKey(String letter) {
+    return 'The correct answer ($letter) is much longer than the others, so students may guess it from its length.';
+  }
+
+  @override
+  String qualitySimilar(String a, String b) {
+    return 'Options $a and $b are practically the same.';
+  }
+
+  @override
+  String get qualityIgnorable => 'Just a heads-up: you can still save and use the question.';
+
+  @override
+  String qimpWarned(int n) {
+    return '$n with a heads-up';
+  }
+
+  @override
+  String get memberAuditing => 'Auditing';
+
+  @override
+  String get memberAddAuditing => 'Add as an auditor (can take part, not graded)';
+
+  @override
+  String get gradeAuditing => 'You are auditing this course, so there is no course grade.';
+
+  @override
+  String get importFrozen => 'The official roster is frozen, so no students can be imported. Ask the course teacher to unfreeze it first.';
+
+  @override
+  String importPromotes(int count) {
+    return '$count auditors are in this file and will become enrolled students.';
+  }
+
+  @override
+  String importPromoted(int count) {
+    return '$count auditors became enrolled students';
+  }
+
+  @override
+  String importMissing(int count) {
+    return '$count current students are not in this file';
+  }
+
+  @override
+  String get importMissingNote => 'Importing removes nobody. Remove the ones who dropped the course yourself.';
+
+  @override
+  String get enrolTitle => 'Add/drop reconciliation';
+
+  @override
+  String get enrolRoster => 'Official roster';
+
+  @override
+  String get enrolFreeze => 'Freeze the roster';
+
+  @override
+  String get enrolUnfreeze => 'Unfreeze';
+
+  @override
+  String enrolFreezeConfirm(int count) {
+    return '$count students count toward grades now. While frozen, enrolled students cannot be added or removed and auditing cannot be switched; people joining with the course code become auditors. A course teacher can unfreeze it.';
+  }
+
+  @override
+  String get enrolUnfreezeConfirm => 'The roster and the grade denominator can change again. Unfreezing is recorded.';
+
+  @override
+  String enrolNotFrozen(int count) {
+    return 'Not frozen. $count students count toward grades.';
+  }
+
+  @override
+  String enrolFrozen(String time, String name, int count) {
+    return 'Frozen $time by $name with $count students.';
+  }
+
+  @override
+  String enrolFreezeHistory(String frozenAt, String frozenBy, String unfrozenAt, String unfrozenBy) {
+    return 'History: frozen $frozenAt by $frozenBy, unfrozen $unfrozenAt by $unfrozenBy.';
+  }
+
+  @override
+  String get enrolDiffs => 'Roster difference reports';
+
+  @override
+  String get enrolNoDiffs => 'Changes from roster imports and school syncs appear here.';
+
+  @override
+  String get enrolSourceImport => 'Import';
+
+  @override
+  String get enrolSourceSync => 'School sync';
+
+  @override
+  String get enrolNotApplied => 'Not applied (roster frozen)';
+
+  @override
+  String enrolDiffCounts(int added, int removed, int missing) {
+    return 'Added $added · Dropped $removed · Not listed $missing';
+  }
+
+  @override
+  String get enrolAdded => 'Added';
+
+  @override
+  String get enrolRemoved => 'Dropped';
+
+  @override
+  String get enrolMissing => 'Not listed (not removed)';
+
+  @override
+  String get enrolAuditors => 'Auditors';
+
+  @override
+  String get enrolAuditorsNote =>
+      'Switched-on students are auditors: they can answer, check in and submit, but are not graded or counted in any score statistic.';
+
+  @override
+  String enrolWithdrawn(int count) {
+    return 'Withdrawn ($count)';
+  }
+
+  @override
+  String get enrolNoWithdrawn => 'Nobody has withdrawn. Their records are kept when they do.';
+
+  @override
+  String get gbTitle => 'Fill the school gradebook';
+
+  @override
+  String get gbIntro =>
+      'Upload the Excel gradebook (.xlsx) from your school, then choose the student-number column and the columns to fill. Scores are matched by student number and everything else stays as it is. Read the check report before downloading.';
+
+  @override
+  String get gbPick => 'Choose an .xlsx file';
+
+  @override
+  String get gbSheet => 'Sheet';
+
+  @override
+  String get gbHeaderRow => 'Header row';
+
+  @override
+  String get gbNoHeader => 'No header row';
+
+  @override
+  String gbRowOption(int row, String preview) {
+    return 'Row $row: $preview';
+  }
+
+  @override
+  String get gbIdColumn => 'Student number column';
+
+  @override
+  String get gbFills => 'Scores to fill in';
+
+  @override
+  String get gbScore => 'Score';
+
+  @override
+  String get gbIntoColumn => 'Into column';
+
+  @override
+  String get gbAddFill => 'Add a column';
+
+  @override
+  String get gbRemoveFill => 'Remove';
+
+  @override
+  String get gbCheck => 'Check before filling';
+
+  @override
+  String get gbReport => 'Check report';
+
+  @override
+  String gbSummary(int students, int changes, int issues) {
+    return '$students students in the file, $changes cells to fill, $issues things to look at.';
+  }
+
+  @override
+  String get gbMissingScore => 'Missing score (left as is)';
+
+  @override
+  String get gbDuplicate => 'Duplicate student number';
+
+  @override
+  String get gbWithdrawn => 'Withdrawn';
+
+  @override
+  String get gbOutOfRange => 'Outside 0–100';
+
+  @override
+  String get gbNotSubmitted => 'Items not submitted';
+
+  @override
+  String get gbFormula => 'Cell holds a formula (not overwritten)';
+
+  @override
+  String get gbUnknown => 'Student number not in this course';
+
+  @override
+  String get gbAuditor => 'Auditor (not filled)';
+
+  @override
+  String get gbNotInFile => 'Course student not in the file';
+
+  @override
+  String gbSourceComponent(String title) {
+    return 'Grade component: $title';
+  }
+
+  @override
+  String gbSourceExam(String title) {
+    return 'Exam: $title';
+  }
+
+  @override
+  String gbSourceHomework(String title) {
+    return 'Assignment: $title';
+  }
+
+  @override
+  String gbCellAt(String cell) {
+    return 'At $cell';
+  }
+
+  @override
+  String gbRow(int row) {
+    return 'row $row';
+  }
+
+  @override
+  String gbChanges(int count) {
+    return 'Cells to be filled ($count)';
+  }
+
+  @override
+  String get gbEmptyCell => 'empty';
+
+  @override
+  String get gbDownload => 'Download the filled file';
+
+  @override
+  String get layoutTitle => 'School export format';
+
+  @override
+  String get layoutSaved => 'Export format saved';
+
+  @override
+  String get layoutTextColumn => 'Fixed text column';
+
+  @override
+  String get layoutGoneColumn => 'Column that no longer exists (exported empty)';
+
+  @override
+  String get layoutHeading => 'Column heading';
+
+  @override
+  String get layoutTextValue => 'Text on every row';
+
+  @override
+  String get layoutRemoveColumn => 'Remove column';
+
+  @override
+  String get layoutAddColumn => 'Add a column';
+
+  @override
+  String get layoutEncoding => 'CSV encoding';
+
+  @override
+  String get layoutEncodingNote => 'CSV only; xlsx is always Unicode.';
+
+  @override
+  String get layoutUtf8Bom => 'UTF-8 with BOM (opens in Excel)';
+
+  @override
+  String get layoutUtf8 => 'UTF-8 without BOM';
+
+  @override
+  String get layoutBig5 => 'Big5 (older school systems)';
+
+  @override
+  String get layoutHeaderRow => 'Include the header row';
+
+  @override
+  String get layoutScope => 'Save for';
+
+  @override
+  String get layoutScopeMine => 'Only me';
+
+  @override
+  String get layoutScopeCourse => 'The whole course staff';
+
+  @override
+  String get layoutSave => 'Save format';
+
+  @override
+  String get layoutExport => 'Export with this format';
+
+  @override
+  String layoutUnencodable(String chars) {
+    return 'Big5 cannot hold these characters; the file has \"?\" instead: $chars';
+  }
+
+  @override
+  String get err_roster_errFrozen => 'The official roster is frozen. A course teacher has to unfreeze it before it can change.';
+
+  @override
+  String get err_grades_errGradebookUnreadable =>
+      'This gradebook can\'t be read. Use an .xlsx file without macros and of a reasonable size.';
+
+  @override
+  String get err_grades_errReportStale => 'Scores or the roster changed after the check. Run the check again.';
+
+  @override
+  String get v_roster_validation_auditing => 'The roster is frozen: you can only add an auditor';
+
+  @override
+  String get v_exports_validation_column => 'Unknown column';
+
+  @override
+  String get v_exports_validation_columnTitle => 'The column heading is too long';
+
+  @override
+  String get v_exports_validation_columnValue => 'The fixed text is too long';
+
+  @override
+  String get v_exports_validation_noColumns => 'Keep at least one column';
+
+  @override
+  String get v_exports_validation_tooManyColumns => 'Too many columns';
+
+  @override
+  String get v_exports_validation_encoding => 'Unsupported encoding';
+
+  @override
+  String get v_exports_validation_scope => 'Choose who the format is for';
+
+  @override
+  String get v_exports_validation_layoutUnsupported => 'This export has no custom format';
+
+  @override
+  String get v_gradebook_validation_column => 'Not a valid column';
+
+  @override
+  String get v_gradebook_validation_source => 'Unknown score';
+
+  @override
+  String get v_gradebook_validation_noFills => 'Fill at least one column';
+
+  @override
+  String get v_gradebook_validation_tooManyFills => 'At most 20 columns at a time';
+
+  @override
+  String get v_gradebook_validation_columnTwice => 'A column can only be filled once';
+
+  @override
+  String get v_gradebook_validation_idColumn => 'Scores can\'t go into the student-number column';
+
+  @override
+  String get v_gradebook_validation_file => 'Choose an .xlsx file';
+
+  @override
+  String get v_gradebook_validation_digest => 'Run the check again';
+
+  @override
+  String get v_gradebook_validation_sheet => 'No such sheet';
+
+  @override
+  String get v_gradebook_validation_sourceGone => 'That score no longer exists';
+
+  @override
+  String get onboardingTitle => 'Your first course in three steps';
+
+  @override
+  String get onboardingStepRoster => 'Import your roster';
+
+  @override
+  String get onboardingStepRosterHint => 'In the course\'s Roster, import a CSV file or paste the list.';
+
+  @override
+  String get onboardingStepClass => 'Run your first class';
+
+  @override
+  String get onboardingStepClassHint => 'Take a quick roll call in Attendance, or ask a question from Questions.';
+
+  @override
+  String get onboardingStepExport => 'Export grades';
+
+  @override
+  String get onboardingStepExportHint => 'In Statistics, create an export and download CSV or Excel.';
+
+  @override
+  String get onboardingGo => 'Open';
+
+  @override
+  String get onboardingHide => 'Hide this guide';
+
+  @override
+  String get sampleCreate => 'Create a sample course';
+
+  @override
+  String get sampleCreateHint => 'The sample course has no students and can be deleted with one tap.';
+
+  @override
+  String get sampleBanner => 'This is a sample course. Nobody is enrolled.';
+
+  @override
+  String get sampleDelete => 'Delete sample';
+
+  @override
+  String get sampleDeleteConfirmTitle => 'Delete the sample course?';
+
+  @override
+  String get sampleDeleteConfirm => 'Its sample roll call, questions and exam go with it. You can create it again later.';
+
+  @override
+  String get sampleDeleted => 'Sample course deleted';
+
+  @override
+  String get faqTitle => 'Questions teachers ask';
+
+  @override
+  String get faqJoinQ => 'How do students join my course?';
+
+  @override
+  String get faqJoinA =>
+      'Tap Invite students in the course and give them the join code, or import the roster in Roster. Importing sends no e-mail, so tell students to sign in with the address on the roster. An invitation lasts 90 days and is extended while the course is being taught.';
+
+  @override
+  String get faqZuvioQ => 'Can I import my Zuvio data?';
+
+  @override
+  String get faqZuvioA =>
+      'There is no Zuvio importer yet. Rosters can be imported as CSV or pasted; questions can be put into the import template (CSV or Excel, up to 200 at a time) and imported in Questions. Past answers and attendance cannot be imported.';
+
+  @override
+  String get faqAppQ => 'Do students have to install an app?';
+
+  @override
+  String get faqAppA => 'No. They can check in and answer in their phone\'s browser.';
+
+  @override
+  String get faqProxyQ => 'How do I make it harder to check in for a friend?';
+
+  @override
+  String get faqProxyA =>
+      'A quick roll call can require a code that changes every 15 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
+
+  @override
+  String get faqGpsQ => 'How long are students\' locations kept?';
+
+  @override
+  String get faqGpsA => 'The coordinates of a roll call are cleared 30 days after it ends. The attendance results stay.';
+
+  @override
+  String get faqExportQ => 'How do I export grades?';
+
+  @override
+  String get faqExportA =>
+      'Open exports from the course\'s Statistics: attendance, grade summary, answers and coursework grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
+
+  @override
+  String get faqDeleteQ => 'Is the data gone when I delete a course?';
+
+  @override
+  String get faqDeleteA =>
+      'The primary teacher can delete a course in its Settings, and it cannot be undone. The course disappears from the screen, but students\' answers, grades, attendance and uploaded files remain in the system. UniCou currently has no function that erases them permanently.';
+
+  @override
+  String get faqContactTitle => 'Contact support';
+
+  @override
+  String get faqContactNone => 'No support address has been provided yet.';
+
+  @override
+  String get dataBadge => 'No third-party AI models';
+
+  @override
+  String get dataDialogTitle => 'How student data is handled';
+
+  @override
+  String get dataDialogNoAi => 'UniCou\'s software does not send answers, rosters or grades to any AI model service.';
+
+  @override
+  String get dataDialogHosting =>
+      'Data is stored on Cloudflare. Sign-in, bot checks, phone notifications and error reporting may use third-party services such as Cloudflare, Google and Apple.';
+
+  @override
+  String dataDialogAnalytics(String names) {
+    return 'This site also uses web analytics ($names). It receives usage records, handled under that service\'s own terms.';
+  }
+
+  @override
+  String get dataDialogPack => 'For the full list of services and retention periods, ask your school\'s administrator for the review pack.';
+
+  @override
+  String get dataDialogClose => 'OK';
+
+  @override
+  String get err_courses_errNotSample => 'This is not a sample course';
+
+  @override
+  String get err_courses_errSampleHasMembers => 'Others have joined this sample course; use Delete course in its settings instead';
+
+  @override
+  String legalHelp(String email) {
+    return 'Can\'t open a document? Write to $email.';
+  }
+
+  @override
+  String get legalHelpNoContact => 'Can\'t open a document? Tell the school or organisation that runs this site.';
+
+  @override
+  String get legalUnavailable => 'This document can\'t be opened right now.';
+
+  @override
+  String get outboxExamWaiting =>
+      'Waiting to send: your answers are saved on this device and will be handed in when you\'re back online. If they arrive after the exam time, they may not count.';
+
+  @override
+  String get outboxAnswerWaiting =>
+      'Waiting to send: your answer is saved on this device and will be sent when you\'re back online. If it arrives after the time is up, it may not count.';
+
+  @override
+  String get outboxCheckInWaiting =>
+      'Waiting to send: you are not checked in yet. It will be sent again when you\'re back online, and counts from when the server receives it, so it may show as late or absent.';
+
+  @override
+  String get outboxSending => 'Sending…';
+
+  @override
+  String get outboxExamDelivered => 'Your exam was handed in';
+
+  @override
+  String get outboxAnswerDelivered => 'Your answer was sent';
+
+  @override
+  String get outboxCheckInDelivered => 'You are checked in';
+
+  @override
+  String outboxExamRefused(String reason) {
+    return 'Not handed in: $reason. The server does not have these answers; tell your teacher.';
+  }
+
+  @override
+  String outboxAnswerRefused(String reason) {
+    return 'Your answer was not sent: $reason';
+  }
+
+  @override
+  String outboxCheckInRefused(String reason) {
+    return 'Not checked in: $reason. Tell your teacher if you need to.';
+  }
+
+  @override
+  String outboxUnverified(String reason) {
+    return 'Could not confirm it arrived: $reason. Check with your teacher.';
+  }
+
+  @override
+  String get outboxExamReopened =>
+      'Your exam time was reopened, so the hand-in that was waiting was not sent. Check your answers and hand in again.';
+
+  @override
+  String get outboxReset => 'The teacher reset this question; the answer that was waiting will not be sent.';
+
+  @override
+  String get outboxCodeExpiredReason => 'the code expired before it could be sent';
+
+  @override
+  String get outboxRetryNow => 'Send now';
+
+  @override
+  String get outboxDismiss => 'OK';
+
+  @override
+  String get learnSure => 'Sure';
+
+  @override
+  String get learnUnsure => 'Not sure';
+
+  @override
+  String get learnGuess => 'Guessing';
+
+  @override
+  String get learnConfidenceAsk => 'How sure are you?';
+
+  @override
+  String get learnDiscussTitle => 'Discuss with someone next to you';
+
+  @override
+  String get learnDiscussHint => 'Explain why you chose it. You can vote again when the countdown ends.';
+
+  @override
+  String get learnRevoteHint => 'Second vote: change your answer or keep it, then send it again';
+
+  @override
+  String get learnSubmitSecond => 'Send second vote';
+
+  @override
+  String get learnRevoteOpen => 'Second vote is open';
+
+  @override
+  String learnYouSaid(String level) {
+    return 'You said: $level';
+  }
+
+  @override
+  String get learnNoteSureRight => 'You were sure, and you were right.';
+
+  @override
+  String get learnNoteSureWrong =>
+      'You were sure but wrong. These are the ones that stick once corrected: compare the answer with what you thought, and look again tomorrow.';
+
+  @override
+  String get learnNoteUnsureRight => 'Right, though you weren\'t sure. Another look in a few days will settle it.';
+
+  @override
+  String get learnNoteUnsureWrong => 'Not there yet. Have a look at the answer.';
+
+  @override
+  String get learnMine => 'My confidence record';
+
+  @override
+  String get learnClassTitle => 'Class calibration';
+
+  @override
+  String get learnHistoryOff => 'This course doesn\'t let students look back at past answers.';
+
+  @override
+  String get learnNoData => 'No answers with a confidence level yet.';
+
+  @override
+  String get learnTooFew => 'Too few answers to show a pattern yet.';
+
+  @override
+  String learnLevelRight(String level, int percent, int count) {
+    return '\"$level\": right $percent% of the time ($count answers)';
+  }
+
+  @override
+  String get learnOverconfidentTitle => 'Concepts answered wrongly with confidence';
+
+  @override
+  String get learnOverconfidentNone => 'No question stands out so far.';
+
+  @override
+  String learnSureWrongShare(int percent) {
+    return '$percent% sure but wrong';
+  }
+
+  @override
+  String get learnReviewTitle => 'Worth another look';
+
+  @override
+  String get learnReviewSureWrong => 'Sure but wrong';
+
+  @override
+  String get learnReviewUnsureRight => 'Right but unsure';
+
+  @override
+  String learnReviewDue(String date) {
+    return 'Review from $date';
+  }
+
+  @override
+  String get learnPanelTitle => 'Peer instruction';
+
+  @override
+  String get learnCollect => 'Ask how sure';
+
+  @override
+  String get learnTransferLink => 'Link a follow-up question';
+
+  @override
+  String learnTransferLinked(String title) {
+    return 'Follow-up: $title';
+  }
+
+  @override
+  String get learnTransferRemove => 'Unlink';
+
+  @override
+  String get learnTransferPick => 'Pick a question on the same idea';
+
+  @override
+  String get learnTransferNone => 'No question to pick. Create a choice question that is ready to play first.';
+
+  @override
+  String get learnTransferMixed => 'The two questions differ in anonymity, so they aren\'t compared.';
+
+  @override
+  String get learnStartDiscussion => 'Discuss, then vote again';
+
+  @override
+  String learnMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get learnDiscussing => 'Discussing';
+
+  @override
+  String get learnEndDiscussion => 'Open the second vote now';
+
+  @override
+  String learnRevoted(int count) {
+    return 'Second vote: $count voted again';
+  }
+
+  @override
+  String get learnPushAndEnd => 'End without revealing and play the follow-up';
+
+  @override
+  String get learnPush => 'Play the follow-up';
+
+  @override
+  String get learnSuppressed => 'Too few anonymous answers to show a breakdown.';
+
+  @override
+  String get learnVerdictUnderstood => 'Most of the class has it: move on';
+
+  @override
+  String get learnVerdictDiscuss => 'Under 70% right: discuss and vote again';
+
+  @override
+  String get learnVerdictAfter => 'They got it after discussing';
+
+  @override
+  String get learnVerdictNot => 'Still not there after discussing: teach it again';
+
+  @override
+  String get learnVerdictFew => 'Too few answers to tell';
+
+  @override
+  String get learnRoundsHeader => 'First → second';
+
+  @override
+  String learnTransitions(int gained, int lost, int kept, int stuck) {
+    return 'Wrong→right $gained, right→wrong $lost, stayed right $kept, stayed wrong $stuck';
+  }
+
+  @override
+  String learnQuadrants(int sureWrong, int sureRight, int unsureRight, int unsureWrong) {
+    return 'Sure but wrong $sureWrong (teach first) · sure and right $sureRight · unsure but right $unsureRight · unsure and wrong $unsureWrong';
+  }
+
+  @override
+  String learnTransferMatched(int count) {
+    return 'Same $count students';
+  }
+
+  @override
+  String learnStageFirst(int percent) {
+    return 'first vote $percent% right';
+  }
+
+  @override
+  String learnStageSecond(int percent) {
+    return 'second vote $percent%';
+  }
+
+  @override
+  String learnStageTransfer(int percent) {
+    return 'follow-up $percent%';
+  }
+
+  @override
+  String learnConformity(int wrong, int base) {
+    return 'Copying risk: $wrong of the $base who were right the second time missed the follow-up';
+  }
+
+  @override
+  String get err_live_errDiscussing => 'Discussion time: wait for the second vote';
+
+  @override
+  String get err_learning_errNotSupported => 'Only a single choice question answered individually can use this';
+
+  @override
+  String get err_learning_errRevealed => 'The answer is already shown, so there can\'t be a second vote';
+
+  @override
+  String get err_learning_errNoDiscussion => 'The discussion hasn\'t started';
+
+  @override
+  String get err_learning_errNoTransfer => 'No follow-up question is linked';
+
+  @override
+  String get err_learning_errTransferNotReady => 'The follow-up was already played: clear its records or link another';
+
+  @override
+  String get v_learning_validation_confidence => 'Choose how sure you are';
+
+  @override
+  String get v_learning_validation_confidenceFlag => 'Invalid confidence setting';
+
+  @override
+  String get v_learning_validation_action => 'Invalid action';
+
+  @override
+  String get v_learning_validation_discussionSec => 'Discussion time must be between 10 seconds and 15 minutes';
+
+  @override
+  String get v_learning_validation_transferNotUsable => 'Pick another individual choice question of this course';
+
+  @override
+  String get v_learning_validation_transferNeedsKey => 'Both questions need a correct answer';
+
+  @override
+  String get v_learning_validation_transferAnonymity => 'Both questions must have the same anonymity setting';
+
+  @override
+  String get remoteTitle => 'Projector remote';
+
+  @override
+  String get remoteEntry => 'Phone remote';
+
+  @override
+  String get remoteScreenOn => 'Projector connected';
+
+  @override
+  String get remoteScreenOff => 'No projector found. Open the projector on the classroom computer with this same account.';
+
+  @override
+  String get remoteOpen => 'Open';
+
+  @override
+  String get remoteReopen => 'Reopen';
+
+  @override
+  String get remoteReveal => 'Reveal';
+
+  @override
+  String get remoteRevealed => 'Revealed';
+
+  @override
+  String get remoteNext => 'Next';
+
+  @override
+  String get remoteUpNext => 'Saved questions (tap to put one on the projector; it does not open yet)';
+
+  @override
+  String get remoteNothing => 'Nothing to play yet. Add questions, or start a quick one from the console.';
+
+  @override
+  String get remoteConsoleOnly => 'Run exams and peer reviews from the console.';
+
+  @override
+  String get remoteHeldTitle => 'The next question is ready';
+
+  @override
+  String get remoteHeldHint => 'It appears here when the teacher opens it';
+
+  @override
+  String get qrCodeExpired => 'The code in that QR has expired. Scan again, or type the code on the screen now.';
+
+  @override
+  String get slidesEntry => 'Slide questions';
+
+  @override
+  String get slidesTitle => 'Slide questions';
+
+  @override
+  String get slidesIntro => 'Upload your handout as a PDF, then ask a question on whichever page is on the screen.';
+
+  @override
+  String get slidesRights => 'I confirm I have the right to use this material in class';
+
+  @override
+  String get slidesUpload => 'Upload PDF';
+
+  @override
+  String get slidesLimits =>
+      'PDF only, up to 20 MB and 50 pages. Your browser turns the pages into images; the PDF itself is not uploaded.';
+
+  @override
+  String get slidesWebOnly => 'To upload a PDF, open the web version in a computer browser. Uploaded slides can be presented here.';
+
+  @override
+  String slidesConverting(int done, int total) {
+    return 'Converting pages $done of $total';
+  }
+
+  @override
+  String slidesUploading(int done, int total) {
+    return 'Uploading $done of $total';
+  }
+
+  @override
+  String get slidesTooLarge => 'The PDF is larger than 20 MB';
+
+  @override
+  String get slidesTooManyPages => 'The PDF has more than 50 pages';
+
+  @override
+  String get slidesPageTooLarge => 'A page is too detailed to fit within the size limit';
+
+  @override
+  String get slidesBadPdf => 'This PDF could not be read (it may be encrypted or damaged)';
+
+  @override
+  String get slidesEmpty => 'This course has no slides yet';
+
+  @override
+  String slidesDeckInfo(int pages, String size) {
+    return '$pages pages · $size MB';
+  }
+
+  @override
+  String get slidesIncomplete => 'Upload not finished. Delete it and upload again';
+
+  @override
+  String get slidesPresent => 'Present';
+
+  @override
+  String get slidesDelete => 'Delete';
+
+  @override
+  String slidesDeleteTitle(String title) {
+    return 'Delete \"$title\"?';
+  }
+
+  @override
+  String get slidesDeleteMessage =>
+      'The page images are deleted at once. Questions already asked, and their answers, stay in the question bank.';
+
+  @override
+  String slidesUsage(String used, String quota) {
+    return 'This course uses $used MB of $quota MB';
+  }
+
+  @override
+  String get slidesRetention => 'Delete slides you no longer need when the term ends.';
+
+  @override
+  String slidesPageOf(int page, int total) {
+    return 'Page $page of $total';
+  }
+
+  @override
+  String get slidesPrev => 'Previous';
+
+  @override
+  String get slidesNext => 'Next';
+
+  @override
+  String get slidesAskSingle => 'Single choice';
+
+  @override
+  String get slidesAskMulti => 'Multiple choice';
+
+  @override
+  String get slidesAskText => 'Short answer';
+
+  @override
+  String get slidesResults => 'Results';
+
+  @override
+  String get slidesBadPage => 'This page cannot be shown';
+
+  @override
+  String get err_slides_errQuota => 'This course has no room for more slides. Delete old ones first';
+
+  @override
+  String get v_slides_validation_titleRequired => 'Enter a title';
+
+  @override
+  String get v_slides_validation_titleTooLong => 'The title is too long';
+
+  @override
+  String get v_slides_validation_rightsRequired => 'Confirm you have the right to use this material';
+
+  @override
+  String get v_slides_validation_pageType => 'Unsupported page image format';
+
+  @override
+  String get v_slides_validation_pageTooLarge => 'A page image is too large';
+
+  @override
+  String get v_slides_validation_noPages => 'The PDF has no pages';
+
+  @override
+  String get v_slides_validation_tooManyPages => 'More than 50 pages';
+
+  @override
+  String get joinLinkCopy => 'Copy invite link';
+
+  @override
+  String get joinLinkCopied => 'Invite link copied. Send it to your students.';
+
+  @override
+  String get studyTitle => 'Review';
+
+  @override
+  String get studyEmpty => 'Nothing to review yet. Questions you missed or were unsure about show up here once the answer is revealed.';
+
+  @override
+  String studyDueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count questions to review today',
+      one: '1 question to review today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String studyCounts(int scheduled, int learned) {
+    return 'Scheduled later: $scheduled · Learned: $learned';
+  }
+
+  @override
+  String get studyStart => 'Start reviewing';
+
+  @override
+  String get studyPickAll => 'Pick every answer that applies';
+
+  @override
+  String get studyCheck => 'Check answer';
+
+  @override
+  String get studyNext => 'Next';
+
+  @override
+  String get studyRight => 'Correct';
+
+  @override
+  String get studyWrong => 'Not quite';
+
+  @override
+  String get studyLearned => 'Learned: it will not come back';
+
+  @override
+  String studyNextOn(String date) {
+    return 'Next review: $date';
+  }
+
+  @override
+  String get studyCorrectOption => 'Correct answer';
+
+  @override
+  String get studyMyAnswer => 'Your answer then';
+
+  @override
+  String get studyBook => 'Missed questions';
+
+  @override
+  String get studyReminder => 'Daily review reminder';
+
+  @override
+  String get studyReminderHint => 'One notification when questions are due, at most one a day. Off means none at all.';
+
+  @override
+  String get studyReminderHour => 'Reminder time (Taiwan time)';
+
+  @override
+  String get studyHotspots => 'Most missed';
+
+  @override
+  String get studyHotspotsNone => 'Not enough answers yet';
+
+  @override
+  String studyWrongShare(int percent, int answered) {
+    return '$percent% wrong ($answered answered)';
+  }
+
+  @override
+  String get err_review_errNotDue => 'This question is not due for review yet';
+
+  @override
+  String get v_review_validation_options => 'Choose an answer';
+
+  @override
+  String get v_review_validation_hour => 'Invalid reminder time';
+
+  @override
+  String get v_review_validation_enabled => 'Invalid reminder switch';
+
+  @override
+  String get studyCountdown => 'Exam countdown';
+
+  @override
+  String get studyCountdownEmpty =>
+      'Add an exam date to get review sessions over the two weeks before it. Assignment due dates are listed automatically.';
+
+  @override
+  String get studyToday => 'today';
+
+  @override
+  String studyDaysLeft(int days) {
+    String _temp0 = intl.Intl.pluralLogic(days, locale: localeName, other: 'in $days days', one: 'in 1 day');
+    return '$_temp0';
+  }
+
+  @override
+  String get studySessions => 'Suggested review sessions (around your classes)';
+
+  @override
+  String get studyAddExam => 'Add an exam date';
+
+  @override
+  String get studyRemoveExam => 'Remove this exam date';
+
+  @override
+  String get studyExamName => 'Exam name';
+
+  @override
+  String get studyExamDate => 'Choose a date';
+
+  @override
+  String get studyAddToCalendar => 'Add to calendar (.ics)';
+
+  @override
+  String get err_review_errTooManyExams => 'Too many exam dates: remove some first';
+
+  @override
+  String get v_review_validation_examTitle => 'Enter an exam name (up to 100 characters)';
+
+  @override
+  String get v_review_validation_examAt => 'Invalid exam time';
+
+  @override
+  String get reportTitle => 'Class report';
+
+  @override
+  String get reportEmpty => 'No class to report yet. A report appears once questions run in class have ended.';
+
+  @override
+  String get reportSession => 'Class session';
+
+  @override
+  String reportActivities(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count activities', one: '1 activity');
+    return '$_temp0';
+  }
+
+  @override
+  String reportSummary(String participation, String correct, int students) {
+    return 'Participation $participation · Correct $correct · $students students';
+  }
+
+  @override
+  String get reportTimeline => 'Timeline';
+
+  @override
+  String reportMinute(int minute) {
+    return 'Minute $minute';
+  }
+
+  @override
+  String reportAnswered(int count) {
+    return '$count answered';
+  }
+
+  @override
+  String get reportSuppressed => 'Too few anonymous answers to show the correct rate';
+
+  @override
+  String get reportMisconceptions => 'Top misconceptions';
+
+  @override
+  String reportPicks(int count) {
+    return 'picked $count×';
+  }
+
+  @override
+  String get reportGainTitle => 'Pre-test and post-test';
+
+  @override
+  String get reportPre => 'Pre-test';
+
+  @override
+  String get reportPost => 'Post-test';
+
+  @override
+  String reportGain(String pre, String post, int matched) {
+    return 'Correct $pre → $post ($matched students answered both)';
+  }
+
+  @override
+  String reportGainNormalised(int percent) {
+    return 'Normalised learning gain $percent%';
+  }
+
+  @override
+  String get reportNotComparable => 'These two cannot be compared student by student (different anonymity, or group answers)';
+
+  @override
+  String get reportGainTooFew => 'Fewer than 5 students answered both';
+
+  @override
+  String get patternsTitle => 'Papers worth a look';
+
+  @override
+  String get patternsNotice =>
+      'For review only. These are hints worked out from how questions were answered. They are not evidence of cheating and change no score. The reason may well be simple: running out of time, giving up, or having revised only part of the material. Students cannot see this page.';
+
+  @override
+  String patternsTooFew(int min) {
+    return 'Fewer than $min papers were handed in, so there is not enough to compare with.';
+  }
+
+  @override
+  String patternsNone(int total) {
+    return 'Nothing stands out in the $total papers.';
+  }
+
+  @override
+  String patternsCount(int count, int total) {
+    return '$count of $total papers may be worth a look';
+  }
+
+  @override
+  String get patternsOpenPaper => 'Open paper';
+
+  @override
+  String get patternFast => 'Very little time taken';
+
+  @override
+  String patternFastWhy(String seconds, String median, int scored, int correct) {
+    return '$seconds s per question on average; the class median is $median s. $correct right out of $scored automatically scored questions.';
+  }
+
+  @override
+  String get patternSamePosition => 'Same position many times in a row';
+
+  @override
+  String patternSamePositionWhy(int run, int position, int correct) {
+    return 'Picked option number $position as shown on screen for $run single-choice questions in a row; $correct of them were right.';
+  }
+
+  @override
+  String get patternReversed => 'Easier questions missed, harder ones right';
+
+  @override
+  String patternReversedWhy(int easy, int easyCorrect, int hard, int hardCorrect) {
+    return '$easyCorrect right out of the $easy questions the class found easier, but $hardCorrect right out of the $hard it found harder.';
+  }
+
+  @override
+  String get v_activities_validation_hotspotRegion => 'A hotspot region is not valid';
+
+  @override
+  String get v_activities_validation_hotspotTolerance => 'The tolerance must be between 0% and 10%';
+
+  @override
+  String get v_activities_validation_hotspotTooManyRegions => 'At most 10 correct regions';
+
+  @override
+  String get v_activities_validation_hotspotType => 'Only hotspot questions have regions';
+
+  @override
+  String get v_activities_validation_hotspotImageRequired => 'A hotspot question needs a picture';
+
+  @override
+  String get v_exam_validation_hotspotKeyRequired => 'In an exam, a hotspot question needs at least one correct region';
+
+  @override
+  String get v_qimport_validation_typeNeedsEditor => 'This question type cannot be imported. Create it in the editor';
+
+  @override
+  String get actTypeHotspot => 'Hotspot';
+
+  @override
+  String get actTypeUnknown => 'New type';
+
+  @override
+  String get hotspotImageLabel => 'Hotspot question picture';
+
+  @override
+  String get hotspotNeedsImage => 'Upload the picture first, then mark the correct places on it';
+
+  @override
+  String get hotspotEditorHint => 'Tap the picture to add a correct region. A tap inside any of them is right; an exam needs at least one.';
+
+  @override
+  String get hotspotCircle => 'Circle';
+
+  @override
+  String get hotspotRect => 'Rectangle';
+
+  @override
+  String get hotspotSmall => 'Small';
+
+  @override
+  String get hotspotMedium => 'Medium';
+
+  @override
+  String get hotspotLarge => 'Large';
+
+  @override
+  String hotspotRegionCount(int count) {
+    return 'Correct regions: $count';
+  }
+
+  @override
+  String get hotspotRemoveLast => 'Remove the last one';
+
+  @override
+  String get hotspotTolerance => 'Tolerance (how far outside still counts, as a share of the width)';
+
+  @override
+  String get hotspotTapHint => 'Tap the place on the picture';
+
+  @override
+  String get itemTypeNeedsUpdate => 'This is a new kind of question. Update the app (or reload the web page) to answer it.';
+
+  @override
+  String get actTypeNumeric => 'Numeric';
+
+  @override
+  String get numericYourAnswer => 'Your answer (a number)';
+
+  @override
+  String get numericNotNumber => 'Enter a number';
+
+  @override
+  String numericExpected(String value) {
+    return 'Correct answer: $value';
+  }
+
+  @override
+  String numericEditorHint(String example) {
+    return 'Write $example in the question to insert a variable. Each student gets different values.';
+  }
+
+  @override
+  String get numericName => 'Name';
+
+  @override
+  String get numericMin => 'Min';
+
+  @override
+  String get numericMax => 'Max';
+
+  @override
+  String get numericStep => 'Step';
+
+  @override
+  String get numericDecimals => 'Decimals';
+
+  @override
+  String get numericAddVariable => 'Add variable';
+
+  @override
+  String get numericRemoveVariable => 'Remove variable';
+
+  @override
+  String get numericFormula => 'Answer formula';
+
+  @override
+  String numericFormulaHint(String functions) {
+    return 'You can use: $functions';
+  }
+
+  @override
+  String get numericTolerance => 'Tolerance';
+
+  @override
+  String get numericAbsolute => 'Absolute';
+
+  @override
+  String get numericPercent => 'Percent';
+
+  @override
+  String get numericPreview => 'Preview three versions';
+
+  @override
+  String get v_activities_validation_numericVariable =>
+      'Check the variables: unique names starting with a letter, and a sensible range and step';
+
+  @override
+  String get v_activities_validation_numericTooManyVariables => 'At most 8 variables';
+
+  @override
+  String get v_activities_validation_numericFormula => 'The formula cannot be read: check brackets, functions and variable names';
+
+  @override
+  String get v_activities_validation_numericTolerance => 'Tolerance must be a number, 0 or more';
+
+  @override
+  String get v_activities_validation_numericNotFinite => 'Some values give no result (such as dividing by zero)';
+
+  @override
+  String get v_activities_validation_numericType => 'Only numeric questions take a formula';
+
+  @override
+  String get v_activities_validation_numericPlaceholder => 'The question uses a variable that is not defined';
+
+  @override
+  String get v_activities_validation_numericRequired => 'Set the answer formula';
+
+  @override
+  String get v_activities_validation_numericNotAnonymous => 'Numeric questions cannot be anonymous: the values would identify the student';
+
+  @override
+  String get clusterTitle => 'Grouped answers';
+
+  @override
+  String get clusterOpen => 'Group answers';
+
+  @override
+  String clusterCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n answers', one: '$n answer');
+    return '$_temp0';
+  }
+
+  @override
+  String clusterSummary(int total, int groups, int pool, int percent) {
+    return '$total answers · $groups groups · $pool unclustered ($percent%)';
+  }
+
+  @override
+  String get clusterRuleNote =>
+      'Grouped by shared wording, not meaning: a paraphrase may end up apart, and similar words that say different things may end up together. Please check.';
+
+  @override
+  String clusterSkipped(int n) {
+    return '$n more answers are over the limit and were left out';
+  }
+
+  @override
+  String get clusterRefresh => 'Fetch answers again';
+
+  @override
+  String get clusterRegroup => 'Group again';
+
+  @override
+  String get clusterRegroupConfirm => 'This discards what you merged or moved by hand. Group again?';
+
+  @override
+  String get clusterWall => 'Show pinned groups';
+
+  @override
+  String get clusterPoll => 'Make a follow-up poll';
+
+  @override
+  String get clusterPollAfterClose =>
+      'You can make a follow-up poll once answering has stopped, so nobody sees other answers before giving their own.';
+
+  @override
+  String get clusterPollWarning =>
+      'These texts come from students\' answers and the whole class will read them. Remove anything that identifies someone. The question is created but not opened.';
+
+  @override
+  String get clusterPollPrompt => 'Which do you agree with most?';
+
+  @override
+  String get clusterPollQuestion => 'Question';
+
+  @override
+  String clusterPollOption(int n) {
+    return 'Option $n';
+  }
+
+  @override
+  String get clusterPollCreate => 'Create question';
+
+  @override
+  String get clusterPollCreated => 'Poll created. Open it from the activity list';
+
+  @override
+  String get clusterKeywordLabel => 'Your keyword (answers containing it become one group)';
+
+  @override
+  String get clusterKeywordAdd => 'Add keyword';
+
+  @override
+  String clusterKeywordGroup(String word) {
+    return 'Keyword “$word”';
+  }
+
+  @override
+  String get clusterMixed => 'This group mixes answers that differ in negation, numbers or direction. Read each one';
+
+  @override
+  String get clusterPin => 'Pin';
+
+  @override
+  String get clusterUnpin => 'Unpin';
+
+  @override
+  String get clusterMerge => 'Merge groups';
+
+  @override
+  String clusterMergeInto(String name) {
+    return 'Merge into “$name”';
+  }
+
+  @override
+  String get clusterMove => 'Move this answer';
+
+  @override
+  String clusterMoveTo(String name) {
+    return 'Move to “$name”';
+  }
+
+  @override
+  String get clusterMoveNew => 'Split into a new group';
+
+  @override
+  String get clusterMovePool => 'Move to unclustered';
+
+  @override
+  String get clusterShowAnswers => 'Show all answers';
+
+  @override
+  String get clusterHideAnswers => 'Hide';
+
+  @override
+  String clusterPool(int n, int percent) {
+    return '$n unclustered ($percent%)';
+  }
+
+  @override
+  String get clusterAssign => 'Assign all to the closest group';
+
+  @override
+  String clusterAssigned(int n) {
+    return 'Assigned $n; the rest share no wording with any group';
+  }
+
+  @override
+  String get clusterEmpty => 'No text answers to group yet';
+
+  @override
+  String get clusterGradeToggle => 'Grade similar answers together';
+
+  @override
+  String get clusterGradeNote =>
+      'A group score is only filled into each student\'s score field as a draft; nothing changes until you press Save. Fields graded by hand, scored by the answer key or edited by you just now are not overwritten. Expand and read the answers before saving.';
+
+  @override
+  String clusterGroupNo(int n) {
+    return 'Group $n';
+  }
+
+  @override
+  String get clusterGradeScore => 'Group score';
+
+  @override
+  String get clusterGradeFill => 'Fill this group (draft)';
+
+  @override
+  String clusterGradeFilled(int n, int kept) {
+    return 'Filled $n drafts, kept $kept existing scores';
+  }
+
+  @override
+  String get clusterGradeMixedConfirm =>
+      'This group mixes answers that differ in negation, numbers or direction. Give them all the same score?';
+
+  @override
+  String get clusterGradeUndo => 'Undo last fill';
+
+  @override
+  String get reasonLabel => 'Why? (optional)';
+
+  @override
+  String get reasonHelper => 'Your teacher sees reasons without names. Don\'t write anything that identifies you.';
+
+  @override
+  String get reasonAsk => 'Ask for a one-line reason';
+
+  @override
+  String reasonOpen(int n) {
+    return 'Grouped reasons ($n)';
+  }
+
+  @override
+  String reasonTooFew(int n, int min) {
+    return 'Only $n reasons; fewer than $min stay hidden so nobody can be picked out';
+  }
+
+  @override
+  String get reasonAfterClose => 'Reasons appear after answering stops';
+
+  @override
+  String get reasonTitle => 'Grouped reasons';
+
+  @override
+  String reasonChose(String options) {
+    return 'Chose $options';
+  }
+
+  @override
+  String get reasonEmpty => 'No reasons to show';
+
+  @override
+  String get v_explain_validation_reason => 'A reason is at most 30 characters';
+
+  @override
+  String get v_explain_validation_enabled => 'Invalid setting';
+
+  @override
+  String get notifyScoreChange => 'Exam score corrections';
+
+  @override
+  String get corrTitle => 'Correct scores';
+
+  @override
+  String get corrIntro => 'Correct one question after the exam. Preview who changes first; nothing is saved until you apply.';
+
+  @override
+  String get corrQuestion => 'Question';
+
+  @override
+  String get corrOpSetKey => 'Change key';
+
+  @override
+  String get corrOpAdd => 'Accept more';
+
+  @override
+  String get corrOpFullCredit => 'Full credit';
+
+  @override
+  String get corrFullCreditHint =>
+      'Everyone who handed in and had this question gets full points, blank answers included. Right / wrong marks stay as they were.';
+
+  @override
+  String get corrCorrectOptions => 'Correct options';
+
+  @override
+  String get corrAlsoAccept => 'Also accept';
+
+  @override
+  String get corrAlreadyCorrect => 'Already correct';
+
+  @override
+  String get corrAcceptedAnswers => 'Accepted answers';
+
+  @override
+  String get corrOnePerLine => 'One answer per line';
+
+  @override
+  String get corrFormula => 'Formula';
+
+  @override
+  String get corrToleranceAbs => 'Absolute';
+
+  @override
+  String get corrToleranceRel => 'Relative';
+
+  @override
+  String get corrTolerance => 'Tolerance';
+
+  @override
+  String get corrNeedKey => 'Enter the corrected answer first';
+
+  @override
+  String get corrPreview => 'Preview';
+
+  @override
+  String corrSummary(int papers, int changed, int up, int down) {
+    return '$changed of $papers papers change ($up up, $down down)';
+  }
+
+  @override
+  String corrBlank(int count) {
+    return 'This question is blank on $count of them';
+  }
+
+  @override
+  String get corrNoChange => 'Nothing would change';
+
+  @override
+  String corrPendingWindows(int count) {
+    return '$count students still have a make-up ahead; they will be scored with the corrected answer but are not part of this record';
+  }
+
+  @override
+  String get corrWillNotify => 'Students whose score changes are notified and can see their own before and after.';
+
+  @override
+  String get corrNotRevealed => 'Scores are not revealed yet, so nobody is notified; students see their own changes once you reveal.';
+
+  @override
+  String get corrExportsStale => 'Score files downloaded earlier are not updated; export again if you need them.';
+
+  @override
+  String get corrManualTitle => 'Hand-graded answers';
+
+  @override
+  String get corrManualHint => 'Hand grades are kept; tick the ones to replace with the corrected score.';
+
+  @override
+  String corrManualRow(String manual, String corrected) {
+    return 'Hand grade $manual, corrected $corrected';
+  }
+
+  @override
+  String corrStudentRow(String name, String before, String after) {
+    return '$name: total $before → $after';
+  }
+
+  @override
+  String get corrFrozen =>
+      'The course roster is frozen, so grades may already have been submitted. Check whether the school needs a grade change request.';
+
+  @override
+  String get corrFrozenAck => 'I understand, correct anyway';
+
+  @override
+  String get corrReason => 'Reason';
+
+  @override
+  String get corrReasonHint => 'Students whose score changes can read this';
+
+  @override
+  String get corrApply => 'Apply correction';
+
+  @override
+  String get corrConfirmTitle => 'Apply this correction?';
+
+  @override
+  String corrConfirmBody(int count) {
+    return '$count students’ scores will change. The change is recorded.';
+  }
+
+  @override
+  String get corrApplied => 'Correction applied';
+
+  @override
+  String get corrHistory => 'Earlier corrections';
+
+  @override
+  String get corrHistoryEmpty => 'None yet';
+
+  @override
+  String corrChangedCount(int count) {
+    return '$count scores changed';
+  }
+
+  @override
+  String get corrWhileFrozen => 'while the roster was frozen';
+
+  @override
+  String corrReplacedManual(String score) {
+    return 'replaced hand grade $score';
+  }
+
+  @override
+  String corrReasonShown(String reason) {
+    return 'Reason: $reason';
+  }
+
+  @override
+  String get corrMineTitle => 'Score corrections';
+
+  @override
+  String corrMineLine(int number, String before, String after, String totalBefore, String totalAfter) {
+    return 'Question $number: $before → $after, total $totalBefore → $totalAfter';
+  }
+
+  @override
+  String get err_exam_errCorrectionUnsupported => 'This question can’t take that correction; change the key or give full credit instead';
+
+  @override
+  String get err_exam_errCorrectionNoChange => 'Nothing would change';
+
+  @override
+  String get err_exam_errCorrectionStale => 'Answers or grades changed since the preview; preview again';
+
+  @override
+  String get err_exam_errCorrectionRosterFrozen => 'The roster is frozen; confirm before applying';
+
+  @override
+  String get v_exam_validation_correctionKey => 'Invalid correction';
+
+  @override
+  String get v_exam_validation_correctionReason => 'Enter a reason (up to 200 characters)';
+
+  @override
+  String get v_exam_validation_correctionOverride => 'A selected hand grade no longer applies; preview again';
+
+  @override
+  String get qimpQtiHint =>
+      'QTI 3.0 / 2.x question banks can be imported too (a .zip package or a single .xml, with pictures), up to 200 questions and 20 MB. Single choice, multiple choice, true/false, fill-in-the-blank and short answer are supported; other types are listed in the preview.';
+
+  @override
+  String qimpItem(int n) {
+    return 'Item $n';
+  }
+
+  @override
+  String get qimpHasImage => 'Has pictures';
+
+  @override
+  String qimpSkipNote(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0 cannot be imported (see why below) and will be skipped.';
+  }
+
+  @override
+  String qimpConfirmSkip(int n, int skipped) {
+    return 'Import $n (skip $skipped)';
+  }
+
+  @override
+  String qimpDoneSkipped(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0 skipped';
+  }
+
+  @override
+  String qimpNoteTextKey(String answers) {
+    return 'The accepted answers are not imported (only exams score text): $answers';
+  }
+
+  @override
+  String qimpNoteImage(String file) {
+    return 'A picture cannot be used and is left out: $file';
+  }
+
+  @override
+  String qimpNoteExtraImage(String file) {
+    return 'Only one picture per question or option; left out: $file';
+  }
+
+  @override
+  String qimpNoteOptionLabel(String label) {
+    return 'A picture-only option was given the text “$label”';
+  }
+
+  @override
+  String get qimpNoteFeedback => 'Feedback and scoring notes are not imported';
+
+  @override
+  String get qimpNoteMedia => 'Audio, video and embedded content are not imported';
+
+  @override
+  String get qimpNoteTitle => 'No question text; the title is used instead';
+
+  @override
+  String get qimpNoteOther => 'Some content is not imported';
+
+  @override
+  String get qexpQti => 'Export question bank (QTI)';
+
+  @override
+  String qexpDone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0 exported';
+  }
+
+  @override
+  String qexpDoneSkipped(int n, int skipped) {
+    return '$n exported; $skipped of types QTI export does not cover are listed in export-report.txt in the zip';
+  }
+
+  @override
+  String get err_qimport_errTooLarge => 'The package is too big once unpacked (or holds too many files or pictures); split it';
+
+  @override
+  String get err_qimport_errQtiVersion => 'This is QTI 1.x; only QTI 2.x and 3.0 are supported';
+
+  @override
+  String get err_qimport_errExportTooLarge => 'The question bank is too big for one file; pick a chapter and export it';
+
+  @override
+  String get err_qimport_errNothingToExport => 'There is no question to export';
+
+  @override
+  String get v_qimport_validation_skipInvalid => 'Invalid skip setting';
+
+  @override
+  String get v_qimport_validation_qtiUnreadableItem => 'This item file cannot be read';
+
+  @override
+  String get v_qimport_validation_qtiMissingFile => 'The item file is missing from the package';
+
+  @override
+  String get v_qimport_validation_qtiNoInteraction => 'The item has nothing to answer';
+
+  @override
+  String get v_qimport_validation_qtiMultipleInteractions => 'Items with several answer fields (e.g. several blanks) are not supported';
+
+  @override
+  String get v_qimport_validation_qtiUnsupportedType => 'Unsupported question type';
+
+  @override
+  String get v_qimport_validation_qtiEmptyOption => 'An option has no text or picture that can be imported';
+
+  @override
+  String get v_qimport_validation_qtiFormula => 'A formula has no LaTeX source, so importing it would change the question';
+
+  @override
+  String get qchkNotice =>
+      'This check only looks for duplicates, contradictory answers and formatting leftovers. UniCou does not verify that questions written by AI (or anyone) are correct: review each one before importing.';
+
+  @override
+  String qchkDuplicateInFile(String label) {
+    return 'Duplicate of $label';
+  }
+
+  @override
+  String qchkDuplicateInFileKey(String label) {
+    return 'Same as $label, but with a different answer';
+  }
+
+  @override
+  String qchkDuplicateInBank(String title) {
+    return 'Already in this course: $title';
+  }
+
+  @override
+  String qchkDuplicateInBankKey(String title) {
+    return 'Already in this course with a different answer: $title';
+  }
+
+  @override
+  String get qchkNoKey => 'No correct answer is marked (fine for a poll)';
+
+  @override
+  String get qchkAllCorrect => 'Every option of this multiple-choice question is correct';
+
+  @override
+  String qchkConflictingOptions(String letters) {
+    return 'Options $letters are the same, yet one is right and one is wrong';
+  }
+
+  @override
+  String get qchkAnswerInText => 'The question or an option seems to give the answer away';
+
+  @override
+  String get qchkOptionPrefix => 'The options carry their own numbering (A., 1.), which will show twice';
+
+  @override
+  String get qchkMarkdown => 'Contains Markdown marks (**, ```, #), which will show as typed';
+
+  @override
+  String get qchkOther => 'Check this question';
+
+  @override
+  String get err_earlyWarning_errNotListed => 'This student has nothing to confirm right now; refresh the list';
+
+  @override
+  String get err_earlyWarning_errNothingConfirmed => 'There is no confirmed student to hand over yet';
+
+  @override
+  String get v_earlyWarning_validation_noteTooLong => 'The note can be at most 500 characters';
+
+  @override
+  String get ewTitle => 'Week-4 warning draft';
+
+  @override
+  String get ewIntro =>
+      'A draft from attendance, answers, correct answers and hand-ins. Nobody is notified and no grade changes; only the students you confirm go on the sheet for their tutor.';
+
+  @override
+  String ewWeek(int week) {
+    return 'Week $week, counted from the first record of this course.';
+  }
+
+  @override
+  String ewWeekEarly(int week) {
+    return 'Week $week since the first record. There is little to go on yet; look again from week 4.';
+  }
+
+  @override
+  String get ewNoData => 'This course has no records to judge yet.';
+
+  @override
+  String ewTabPending(int n) {
+    return 'To review $n';
+  }
+
+  @override
+  String ewTabConfirmed(int n) {
+    return 'Confirmed $n';
+  }
+
+  @override
+  String ewTabExcluded(int n) {
+    return 'Excluded $n';
+  }
+
+  @override
+  String get ewEmptyPending => 'Nobody is waiting for review';
+
+  @override
+  String get ewEmptyConfirmed => 'Nobody is confirmed yet';
+
+  @override
+  String get ewEmptyExcluded => 'Nobody is excluded';
+
+  @override
+  String get ewConfirm => 'Confirm';
+
+  @override
+  String get ewExclude => 'Exclude';
+
+  @override
+  String get ewUndo => 'Back to review';
+
+  @override
+  String get ewConfirmWithNote => 'Confirm with a note';
+
+  @override
+  String get ewEditNote => 'Edit note';
+
+  @override
+  String get ewNote => 'Note for the tutor';
+
+  @override
+  String get ewNoteHelper => 'Printed on the sheet as written. Put only what the tutor needs to know.';
+
+  @override
+  String get ewRuleCorrectRate => 'Low correct rate';
+
+  @override
+  String ewValueCorrectRate(String value, String threshold) {
+    return 'Recent correct rate $value% (threshold $threshold%)';
+  }
+
+  @override
+  String ewRecords(int n) {
+    return 'Based on $n records';
+  }
+
+  @override
+  String ewMoreRecords(int n) {
+    return '$n earlier records not shown';
+  }
+
+  @override
+  String get ewRecordAttendance => 'Attendance';
+
+  @override
+  String get ewRecordActivity => 'Question';
+
+  @override
+  String get ewRecordAssignment => 'Assignment';
+
+  @override
+  String get ewListSeparator => ', ';
+
+  @override
+  String ewDecidedBy(String name, String date) {
+    return 'Decided by $name on $date';
+  }
+
+  @override
+  String ewNewRules(String rules) {
+    return 'New since you decided: $rules';
+  }
+
+  @override
+  String get ewExport => 'Download the tutor sheet (CSV)';
+
+  @override
+  String get ewExportHint =>
+      'Confirmed students only: student number, name, reasons, your note, and who confirmed it when. Downloads are logged; give it only to the students’ tutor.';
+
+  @override
+  String get ewExported => 'Sheet downloaded';
+
+  @override
+  String get actTypeOrdering => 'Ordering';
+
+  @override
+  String get orderingEditorHint =>
+      'Type 4–6 steps in the correct order; students get them shuffled. For finding misunderstandings only: it is never scored.';
+
+  @override
+  String orderingStep(int n) {
+    return 'Step $n';
+  }
+
+  @override
+  String orderingStepUp(int n) {
+    return 'Move step $n up';
+  }
+
+  @override
+  String orderingStepDown(int n) {
+    return 'Move step $n down';
+  }
+
+  @override
+  String orderingRemoveStep(int n) {
+    return 'Remove step $n';
+  }
+
+  @override
+  String get orderingAddStep => 'Add a step';
+
+  @override
+  String get orderingInterchangeable => 'Interchangeable';
+
+  @override
+  String get orderingInterchangeableHint =>
+      'Mark steps that may come in either order as interchangeable: one group, of neighbouring steps.';
+
+  @override
+  String get orderingAnswerHint =>
+      'Drag the cards or use the arrows. You can send once you have moved one, and mark the step you are least sure about.';
+
+  @override
+  String orderingDrag(String step) {
+    return 'Drag “$step”';
+  }
+
+  @override
+  String orderingMoveUp(String step) {
+    return 'Move “$step” up';
+  }
+
+  @override
+  String orderingMoveDown(String step) {
+    return 'Move “$step” down';
+  }
+
+  @override
+  String get orderingUnsure => 'Least sure';
+
+  @override
+  String get orderingCorrectOrder => 'Correct order';
+
+  @override
+  String get orderingAfterClose => 'The diagnosis appears once answering stops.';
+
+  @override
+  String get orderingAfterReveal => 'The diagnosis appears after the reveal.';
+
+  @override
+  String get orderingReversedTitle => 'Neighbouring steps most often swapped';
+
+  @override
+  String orderingReversedPair(String first, String second) {
+    return '“$first” belongs before “$second”';
+  }
+
+  @override
+  String get orderingNoReversed => 'Nobody swapped neighbouring steps.';
+
+  @override
+  String get orderingStepRateTitle => 'Each step in its right place';
+
+  @override
+  String get orderingDistanceTitle => 'How far from the correct order';
+
+  @override
+  String get orderingDistanceZero => 'Exactly right';
+
+  @override
+  String get orderingDistanceNear => '1–2 pairs the wrong way round';
+
+  @override
+  String get orderingDistanceFar => '3 or more pairs the wrong way round';
+
+  @override
+  String orderingPeople(int n, int percent) {
+    return '$n ($percent%)';
+  }
+
+  @override
+  String orderingUnsureCount(int n) {
+    return '$n least sure';
+  }
+
+  @override
+  String orderingPartialPreview(int percent) {
+    return 'Partial-credit preview: class average $percent% (for reference only, not a score)';
+  }
+
+  @override
+  String get orderingRerun => 'Sort again';
+
+  @override
+  String get v_activities_validation_orderingDisabled => 'Ordering questions are not available at the moment';
+
+  @override
+  String get v_activities_validation_orderingDuplicate => 'Two steps cannot be the same';
+
+  @override
+  String get v_activities_validation_orderingInterchangeable =>
+      'Interchangeable steps must be one run of neighbouring steps (at least two, not all of them)';
+
+  @override
+  String get v_activities_validation_orderingRequired => 'Add the steps to sort';
+
+  @override
+  String get v_activities_validation_orderingStep => 'Fill in every step, up to 200 characters';
+
+  @override
+  String get v_activities_validation_orderingStepCount => 'An ordering question needs 4 to 6 steps';
+
+  @override
+  String get v_activities_validation_orderingType => 'Only ordering questions have steps';
+
+  @override
+  String get v_exam_validation_orderingNotInExam => 'Ordering questions are never scored, so an exam cannot include one';
+
+  @override
+  String get safetyReport => 'Report';
+
+  @override
+  String get safetyReportReply => 'Report this reply';
+
+  @override
+  String get safetyReportQuestion => 'Report this question';
+
+  @override
+  String get safetyReportUser => 'Report this person';
+
+  @override
+  String get safetyReportHint => 'The teacher and the UniCou team will see this report. The other person won\'t know who reported it.';
+
+  @override
+  String get safetyReportUserHint => 'The UniCou team will see this report. The other person won\'t know who reported it.';
+
+  @override
+  String get safetyReasonSpam => 'Spam or ads';
+
+  @override
+  String get safetyReasonHarassment => 'Harassment or bullying';
+
+  @override
+  String get safetyReasonInappropriate => 'Inappropriate content';
+
+  @override
+  String get safetyReasonOther => 'Other';
+
+  @override
+  String get safetyReportNote => 'Details (optional)';
+
+  @override
+  String get safetyReportSend => 'Send report';
+
+  @override
+  String get safetyReportSent => 'Report sent. Thanks for letting us know.';
+
+  @override
+  String get safetyBlock => 'Block';
+
+  @override
+  String safetyBlockConfirm(String name) {
+    return 'After you block $name, they can\'t add you as a friend or see your profile, and you won\'t see their replies in course discussions. They won\'t be told.';
+  }
+
+  @override
+  String safetyBlocked(String name) {
+    return 'Blocked $name';
+  }
+
+  @override
+  String get safetyUnblock => 'Unblock';
+
+  @override
+  String safetyUnblocked(String name) {
+    return 'Unblocked $name';
+  }
+
+  @override
+  String get safetyYouBlocked => 'You blocked this person';
+
+  @override
+  String get safetyBlockedListTitle => 'Blocked people';
+
+  @override
+  String get safetyBlockedListHint => 'People you blocked can\'t add you as a friend or see your profile';
+
+  @override
+  String get safetyBlockedEmpty => 'You haven\'t blocked anyone';
+
+  @override
+  String get safetyCourseReports => 'Reports';
+
+  @override
+  String get safetyCourseReportsTitle => 'Reports from students';
+
+  @override
+  String get safetyCourseReportsEmpty => 'No reports to handle';
+
+  @override
+  String get safetyResolve => 'Mark handled';
+
+  @override
+  String get safetyReportOfReply => 'Discussion reply';
+
+  @override
+  String get safetyReportOfQuestion => 'A class Q&A question. Open the Q&A wall to see and hide it.';
+
+  @override
+  String get safetyReportOfUser => 'A person';
+
+  @override
+  String get safetyReplyRemoved => 'This reply was deleted';
+
+  @override
+  String get safetyOpenTopic => 'Open discussion';
 }

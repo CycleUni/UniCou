@@ -18,6 +18,7 @@ import { appleAudiences } from '../services/accounts/apple';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
 import { pingD1 } from '../services/system/health';
+import { activeNotice } from '../services/system/notice';
 
 export const API_VERSION = 'v1';
 
@@ -39,7 +40,19 @@ export function errorCodesDocument() {
   };
 }
 
+/** UniAuth's account centre and its hosted pages; all "" with local accounts or when no centre is configured. */
+function accountPages(env: Env) {
+  const center = env.AUTH_BACKEND === 'uniauth' ? (env.ACCOUNT_CENTER_URL?.trim() ?? '') : '';
+  const base = center.replace(/\/+$/, '');
+  return {
+    account_center_url: center,
+    register_url: base && `${base}/register`,
+    password_reset_url: base && `${base}/forgot-password`,
+  };
+}
+
 export function configDocument(env: Env) {
+  const pages = accountPages(env);
   return {
     api_version: API_VERSION,
     environment: env.ENVIRONMENT,
@@ -50,17 +63,28 @@ export function configDocument(env: Env) {
     apple_enabled: appleAudiences(env).length > 0,
     /** Sign in with Apple on the web (Apple JS client id, public); "" = no Apple button on the web. */
     apple_services_id: env.APPLE_SERVICES_ID?.trim() ?? '',
-    /** Always false: e-mail is not sent, so there is no e-mail/password self-registration; accounts come from Google /
-     *  Apple (and later school SSO). Kept because clients default a missing flag to true. */
-    signup_enabled: false,
+    /** True when anyone can create an account: UniAuth's sign-up page (`register_url`). With local accounts it is false
+     *  (no e-mail is sent, so accounts come from Google / Apple / school sign-in). Clients default a missing flag to true. */
+    signup_enabled: pages.register_url !== '',
     min_app_version: env.MIN_APP_VERSION,
     // SDD §22.32.5: null = exams never ask for a newer App.
     exam_min_app_version: env.EXAM_MIN_APP_VERSION?.trim() || null,
     web_auth_mode: env.WEB_AUTH_MODE,
+    /** UniAuth's account centre (password, e-mail, sign-in methods, devices, deletion, merging duplicate accounts) and
+     *  its hosted sign-up / forgot-password pages; "" = not linked, or UniCou keeps its own accounts. */
+    ...pages,
     /** Privacy Policy / Terms of Service: public URLs ("" = not linked) and the version users must accept. */
     privacy_url: env.PRIVACY_URL?.trim() ?? '',
     terms_url: env.TERMS_URL?.trim() ?? '',
     terms_version: POLICY.TERMS_VERSION,
+    /** SDD §22.44: support mailbox for the teacher FAQ; "" = none given yet. */
+    support_email: env.SUPPORT_EMAIL?.trim() ?? '',
+    /** SDD §22.51.3: the slides feature is switched on. */
+    slides_enabled: env.SLIDES_ENABLED === '1',
+    /** SDD §22.59.4: ordering questions can be written. */
+    ordering_enabled: env.ORDERING_ENABLED === '1',
+    /** SDD §22.57.2: the decision card is switched on. */
+    decision_card_enabled: env.DECISION_CARD_ENABLED === '1',
     policy: PUBLIC_POLICY,
   };
 }
@@ -95,6 +119,17 @@ export const systemRoutes = new Hono<AppEnv>()
       },
       ok ? 200 : 503,
     );
+  })
+  // The public status page and the App's banner (SDD §22.50.2): up or not, and the platform's notice. Nothing about
+  // which dependency failed, versions or settings — those are /health's, for a signed-in platform admin.
+  // Every App launch asks, so it costs one D1 read (the notice, which doubles as the liveness check).
+  .get('/status', async (c) => {
+    c.header('Cache-Control', 'public, max-age=30');
+    try {
+      return c.json({ status: 'ok', notice: await activeNotice(c.env) });
+    } catch {
+      return c.json({ status: 'degraded', notice: null });
+    }
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
   .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))

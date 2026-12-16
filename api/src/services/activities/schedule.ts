@@ -4,6 +4,7 @@
  * through openActivity() exactly like a manual play. Cancelling returns it to `ready`. Both transitions are
  * conditional UPDATEs, so a cron open racing a cancel resolves to whichever statement wins.
  */
+import { assertOrderingEnabled } from './ordering';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { activities, createDb } from '../../db';
 import type { Env } from '../../env';
@@ -32,8 +33,14 @@ export async function scheduleActivity(
   if (input.open_at <= t) throw new AppError('common.errValidation', { extra: { fields: { open_at: 'live.validation.openAtPast' } } });
   if (closeAt !== null && (closeAt <= input.open_at || closeAt - input.open_at > POLICY.LIVE_DURATION_MAX))
     throw new AppError('common.errValidation', { extra: { fields: { close_at: 'live.validation.closeAtRange' } } });
-  const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
+  const errs = readinessErrors(itemsAsInput(a), {
+    promptOptional: r.kind === 'quick',
+    exam: r.kind === 'exam',
+    anonymous: r.anonymous === 1,
+    stored: true,
+  });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
+  assertOrderingEnabled(env, a.items);
   const res = await createDb(env.UNICOU_DB)
     .update(activities)
     .set({ status: 'scheduled', scheduledOpenAt: input.open_at, scheduledCloseAt: closeAt, statusChangedAt: t, updatedAt: t })

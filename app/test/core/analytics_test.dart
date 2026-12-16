@@ -16,6 +16,8 @@ void main() {
     expect(redactPath('/courses/0190f0f0-0000-7000-8000-000000000001/live'), '/courses/:id/live');
     expect(redactPath('/join/AB12CD'), '/join/:code');
     expect(redactPath(''), '/');
+    expect(redactPath('/@wang.xiaoming'), '/@:username');
+    expect(redactPath('/%40wang?x=1'), '/@:username');
   });
 
   test('successful API calls map to GA4 events', () {
@@ -31,11 +33,16 @@ void main() {
     expect(eventFor('GET', '/courses/join', 200), isNull);
   });
 
-  test('recording is allowed on landing pages and the course lists only', () {
-    for (final p in ['/', '/home', '/timetable', '/courses', '/courses/join', '/courses/archived', '/courses/']) {
-      expect(isSensitivePath(p), isFalse, reason: p);
-    }
+  test('recording is allowed on the empty splash screen only', () {
+    expect(isSensitivePath('/'), isFalse);
     for (final p in [
+      // Course names, teachers, to-do titles, a student number.
+      '/home',
+      '/timetable',
+      '/courses',
+      '/courses/',
+      '/courses/join',
+      '/courses/archived',
       '/login',
       '/consent',
       '/me',
@@ -83,18 +90,19 @@ void main() {
       return c;
     }
 
-    testWidgets('route changes pause and resume recording', (tester) async {
+    testWidgets('every page with content keeps recording paused', (tester) async {
       await tester.pumpWidget(MaterialApp.router(routerConfig: router));
       boot();
       await tester.pump();
-      expect(spy.sensitive.last, isFalse);
+      expect(spy.sensitive.last, isTrue);
       router.go('/courses/0190f0f0-0000-7000-8000-000000000001/exam/0190f0f0-0000-7000-8000-000000000002');
       await tester.pump();
       expect(spy.sensitive.last, isTrue);
       expect(spy.pages.last, '/courses/:id/exam/:id');
       router.go('/timetable');
       await tester.pump();
-      expect(spy.sensitive.last, isFalse);
+      expect(spy.sensitive.last, isTrue);
+      expect(spy.sensitive, everyElement(isTrue));
     });
 
     testWidgets('sign-in reports the role to analytics, never the user id', (tester) async {

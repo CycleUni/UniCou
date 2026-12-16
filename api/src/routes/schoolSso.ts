@@ -25,6 +25,8 @@ import {
   startSchoolSignIn,
 } from '../services/accounts/schoolSso';
 import { POLICY } from '../lib/policy';
+import { uniauthEnabled } from '../services/accounts/uniauth';
+import { uniauthSsoSchools } from '../services/schools/registry';
 import { listSsoSchools } from '../services/schools/sso';
 import { requestMeta, sessionResponse } from './helpers';
 
@@ -47,7 +49,14 @@ const byIp = (c: Context<AppEnv>) => `ip:${clientIp(c)}`;
 export const schoolSsoRoutes = new Hono<AppEnv>()
   .get('/schools', platformRateLimit('public-read', '120/min'), async (c) => {
     c.header('Cache-Control', 'public, max-age=60');
-    return c.json({ results: await listSsoSchools(c.env) });
+    // A failure to ask UniAuth just means no school buttons: the other ways to sign in still work.
+    const results = uniauthEnabled(c.env)
+      ? await uniauthSsoSchools(c.env).catch((e: unknown) => {
+          console.warn(JSON.stringify({ level: 'warn', msg: 'uniauth.sso_schools_failed', err: String(e) }));
+          return [];
+        })
+      : await listSsoSchools(c.env);
+    return c.json({ results });
   })
 
   .get('/callback', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('query', ssoCallbackQuery), async (c) => {
