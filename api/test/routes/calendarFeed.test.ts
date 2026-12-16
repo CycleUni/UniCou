@@ -160,8 +160,8 @@ const BINDINGS = [
   'UNICOU_LIMIT_120_PER_MIN',
 ] as const;
 
-/** Limits on; the Rate Limiting bindings record their keys and never refuse. */
-function limitedEnv() {
+/** Limits on; the Rate Limiting bindings record their keys and refuse a key past `budget(key)` hits. */
+function limitedEnv(budget: (key: string) => number = () => Infinity) {
   const keys: string[] = [];
   const fakes = Object.fromEntries(
     BINDINGS.map((b) => [
@@ -169,7 +169,7 @@ function limitedEnv() {
       {
         limit: ({ key }: { key: string }) => {
           keys.push(key);
-          return Promise.resolve({ success: true });
+          return Promise.resolve({ success: keys.filter((k) => k === key).length <= budget(key) });
         },
       },
     ]),
@@ -194,22 +194,16 @@ describe('/calendar/{token}.ics limits', () => {
     expect((await misses(ip).peek(limit, windowMs)).count).toBe(0);
   });
 
-  it('links that are not found count per IP; once spent, only misses from that IP are refused', async () => {
+  it('links that are not found count per IP on a binding; once spent, only misses from that IP are refused', async () => {
     const { sh } = await setup();
     const { url } = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
-    const { env: e } = limitedEnv();
-    // The limiter counts in fixed windows of the wall clock, and spending the budget takes long enough to cross into
-    // the next one: hold the clock in the middle of one. A future one, so its clean-up alarm does not fire meanwhile.
-    const held = (Math.floor(Date.now() / windowMs) + 5) * windowMs + windowMs / 2;
-    vi.spyOn(Date, 'now').mockReturnValue(held);
-    // The Durable Object reads the same clock.
-    expect((await misses('clock-probe').peek(limit, windowMs)).resetAt).toBe(held + windowMs / 2);
     const ip = '198.51.100.41';
+    const missKey = `calendar-ics-miss:ip:${ip}`;
+    const { keys, env: e } = limitedEnv((k) => (k === missKey ? 2 : Infinity));
     const get = (path: string, from = ip) => call('GET', path, { browser: false, env: e, headers: { 'CF-Connecting-IP': from } });
     expect((await get(`/calendar/${'b'.repeat(43)}.ics`)).status).toBe(404);
     expect((await get('/calendar/short.ics')).status).toBe(404);
-    expect((await misses(ip).peek(limit, windowMs)).count).toBe(2);
-    for (let i = 2; i < limit; i++) await misses(ip).fail(limit, windowMs);
+    expect(keys.filter((k) => k === missKey)).toHaveLength(2);
     const refused = await get(`/calendar/${'c'.repeat(43)}.ics`);
     expect(refused.status).toBe(429);
     expect(await errCode(refused)).toBe('common.errThrottled');
@@ -217,5 +211,7 @@ describe('/calendar/{token}.ics limits', () => {
     // The working link on the same (shared) IP is unaffected; other IPs' misses are still plain 404s.
     expect((await get(pathOf(url ?? ''))).status).toBe(200);
     expect((await get(`/calendar/${'c'.repeat(43)}.ics`, '198.51.100.42')).status).toBe(404);
+    // Nothing was written to a Durable Object.
+    expect((await misses(ip).peek(limit, windowMs)).count).toBe(0);
   });
 });

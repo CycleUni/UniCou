@@ -16,7 +16,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
+  "workers_dev": false,
+  "preview_urls": false,
   // Custom Domain: Cloudflare creates the DNS record and certificate on the next deploy. The help centre
   // (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and unicou.app/about/*; a
   // route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
@@ -148,6 +150,11 @@
     { "name": "UNICOU_LIMIT_30_PER_MIN", "namespace_id": "2005", "simple": { "limit": 30, "period": 60 } },
     { "name": "UNICOU_LIMIT_60_PER_MIN", "namespace_id": "2006", "simple": { "limit": 60, "period": 60 } },
     { "name": "UNICOU_LIMIT_120_PER_MIN", "namespace_id": "2007", "simple": { "limit": 120, "period": 60 } },
+    // Public play joins per IP (POLICY.PUBLIC_JOIN_LIMIT): a lecture hall shares one NAT.
+    { "name": "UNICOU_LIMIT_300_PER_MIN", "namespace_id": "2011", "simple": { "limit": 300, "period": 60 } },
+    // Signed-out sign-in and refresh ceilings per IP (POLICY.LOGIN_IP_LIMIT / AUTH_IP_LIMIT): counted here, before
+    // any Durable Object, so a flood of sign-ins writes no DO rows.
+    { "name": "UNICOU_LIMIT_6000_PER_MIN", "namespace_id": "2010", "simple": { "limit": 6000, "period": 60 } },
   ],
   "version_metadata": { "binding": "UNICOU_VERSION_METADATA" },
   "analytics_engine_datasets": [

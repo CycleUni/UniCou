@@ -39,6 +39,8 @@ export interface Env {
   UNICOU_LIMIT_30_PER_MIN: RateLimit;
   UNICOU_LIMIT_60_PER_MIN: RateLimit;
   UNICOU_LIMIT_120_PER_MIN: RateLimit;
+  UNICOU_LIMIT_300_PER_MIN: RateLimit;
+  UNICOU_LIMIT_6000_PER_MIN: RateLimit;
 
   // Analytics Engine
   UNICOU_API_METRICS: AnalyticsEngineDataset;

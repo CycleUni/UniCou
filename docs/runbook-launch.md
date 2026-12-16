@@ -31,6 +31,13 @@ npx wrangler secret put SECRET_KEY
 
 ## 3. WAF 與限流（SDD §10.9、R-01）
 
+程式內的限流擋的是單一帳號或單一 IP 的濫用；請求一進到 Worker 就已經算一次 Workers 請求（免費方案每天 10 萬次），所以分散式的洪水只能在 Edge 擋。下面這些在 Cloudflare 後台設定，程式裡沒有：
+
+- [ ] **`workers.dev` 與預覽網址已關閉**：`api/wrangler.jsonc` 的 `workers_dev`、`preview_urls` 都是 `false`，只有 `unicou.app` 進得來，Edge 規則才擋得到全部流量。部署後到 Workers & Pages → `unicou` → Settings → Domains & Routes 確認 `workers.dev` 那一列是停用
+- [ ] **一條速率限制規則**（Security → WAF → Rate limiting rules；免費方案只有 1 條、只能以 IP 計數、10 秒為一期、擋 10 秒）：只管登入入口，運算式 `starts_with(http.request.uri.path, "/api/v1/auth/") and http.request.uri.path ne "/api/v1/auth/refresh"`（`/auth/refresh` 在 08:10 會整個校園同時送，不要算進來），每 IP 每 10 秒超過 **2,000** 次就封鎖。門檻要高於 Worker 內的 `LOGIN_IP_LIMIT`（6,000／分，約每 10 秒 1,000 次），校園 NAT 的正常尖峰才會先碰到程式內限流（回 429 說明），只有異常的單一 IP 洪水在 Edge 就被擋掉、不算 Workers 請求
+- [ ] **不要開 Bot Fight Mode**：免費方案的 Bot Fight Mode 不能用規則略過，會挑戰 App 的 API 呼叫和行事曆服務抓 `.ics`（都不是瀏覽器），學生會登不進去。要擋機器人等升級後用 Super Bot Fight Mode 並把 `/api/` 排除
+- [ ] **DDoS**：Cloudflare 的 HTTP DDoS 防護所有方案都預設開著，不用設定；開學第一週到 Security → Events 看有沒有誤擋
+
 - [ ] 若有啟用 Cloudflare WAF 的 IP 速率規則：`/api/v1/activities/*/responses`、`/api/v1/attendance/*/check-in`（以及 `/api/v1/auth/*`）要豁免，否則全校共用少數出口 IP 會被 Edge 擋下。**注意：WAF 豁免只管 Edge 的 WAF 規則，對 Worker 內的 `apiThrottle`／`rateLimit` 沒有作用**；Worker 內的 per-IP 問題已改為程式內處理（見下一項）
 - [ ] `apiThrottle` 額度與 `wrangler.jsonc`、`test/security/launch.test.ts` 一致：已登入（access token 簽章正確）per user 讀 1200／寫 300；未登入 per IP 讀 15000／寫 15000（每 60 秒）
 - [ ] 依實際學生數與出口 IP 數重新核對估算（SDD 12.5 `API_READ_LIMIT`、`LOGIN_IP_LIMIT`）：目前假設約 13,000 人、4 個出口 IP、分配不均 ×1.5；開學第一週觀察 `common.errThrottled` 的 429 數量與來源（user／IP）
@@ -64,15 +71,14 @@ npx wrangler secret put SECRET_KEY
 
 - [ ] 第一位管理員：先以密碼／SSO 登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時最後一把刪不掉，但裝置遺失仍會鎖死
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `npx wrangler d1 execute UNICOU_DB --remote --command "DELETE FROM user_passkeys WHERE user_id = '<id>'"` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
-- [ ] 站台網域（Custom Domain）上線後：`wrangler.jsonc` 的 `workers_dev` 改 `false` 並重新部署，關閉 `*.workers.dev` 入口（它不經過 WAF／Edge 快取，且 passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊）
+- [ ] `wrangler.jsonc` 的 `workers_dev` 已是 `false`（`*.workers.dev` 不經過 WAF／Edge 快取），所以管理員 passkey 一律在 `unicou.app` 註冊；passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊
 
 ### passkey 的 RP ID 策略
 
 passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有設定可改）。換網域後舊的 passkey 一律無法使用，沒有搬移方法。
 
 - 正式網域定案並設好 `routes` 之前，不要請教師或一般管理員註冊 passkey；只在需要時讓部署者本人註冊，並預期換網域時重來
-- 切換網域的順序：先把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 部署 → 加上 Custom Domain → 在新網域登入並重新註冊（至少兩把）→ 改回 `"1"` → 關閉 `workers_dev`
-- 程式沒有擋 workers.dev 上的註冊，也沒有在註冊時提示，靠這份清單執行
+- 之後若要換網域：先把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 部署 → 加上新的 Custom Domain → 在新網域登入並重新註冊（至少兩把）→ 改回 `"1"`
 
 ## 7. 監控與告警
 
@@ -88,6 +94,12 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 | D1 容量／讀寫量 | Cloudflare 儀表板 | 待填 | 待填 | 待填 |
 | `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`） | 待填 | 待填 | 待填 |
 | 帳單／用量異常 | Cloudflare 帳單通知 | 待填 | 待填 | 待填 |
+
+用量與帳單告警（免費方案超過每日額度時不收費，是請求開始失敗；升級到付費方案的當天要設好）：
+
+- [ ] **付費方案的花費上限**：Billing → Spend Management，Workers 與 Durable Objects 各設一個每月美元上限（到了就停用該產品到下個帳單週期或改上限為止）。後台建立的上限預設沒有收件人，要用 cf CLI 設 `notification_email`，才會在 80%／100% 收到信
+- [ ] **付費方案的預算告警**：Billing → Billable Usage → Create budget alert，設全帳號用量費用門檻與收件人（只通知、不擋）
+- [ ] **免費方案期間**：每天看一次 Workers & Pages 的用量（請求數、DO rows written），接近每日上限時考慮升級；`unicou_api` 的 429 數量也可以看出是否有人在打
 
 - [ ] 上表每一列都填完，並實際觸發一次測試告警確認通知送得到
 

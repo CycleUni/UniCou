@@ -3,11 +3,10 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { JwtError, verifyJwtSignature } from '../lib/jwt';
-import { POLICY } from '../lib/policy';
 import { clearWebSession, COOKIE_REFRESH, cookieValues } from '../lib/session';
 import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
-import { bindingLimit, clientIp, hitLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { bindingLimit, clientIp, ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import {
   appleSignInBody,
@@ -31,7 +30,8 @@ const byIp = (c: Ctx) => `ip:${clientIp(c)}`;
 /**
  * /auth/refresh limit, decided before any D1 read. A token whose signature checks out (expired or not) is counted
  * per refresh family: a campus shares ~4 egress IPs, and every student refreshes at 08:10. Anything else (forged,
- * malformed, old SECRET_KEY) cannot be attributed and falls back to the per-IP ceiling POLICY.AUTH_IP_LIMIT.
+ * malformed, old SECRET_KEY) cannot be attributed and falls back to the per-IP ceiling POLICY.AUTH_IP_LIMIT. Both are
+ * bindings, so a flood of forged tokens never reaches a Durable Object.
  */
 async function refreshThrottle(c: Ctx, token: string): Promise<void> {
   let fam: unknown;
@@ -41,7 +41,7 @@ async function refreshThrottle(c: Ctx, token: string): Promise<void> {
     if (!(e instanceof JwtError)) throw e;
   }
   if (typeof fam === 'string' && fam !== '') return bindingLimit(c.env, '30/min', `refresh:fam:${fam}`);
-  return hitLimit(c.env, 'refresh', POLICY.AUTH_IP_LIMIT, byIp(c));
+  return bindingLimit(c.env, '6000/min', `refresh:${byIp(c)}`);
 }
 
 /**
@@ -49,10 +49,11 @@ async function refreshThrottle(c: Ctx, token: string): Promise<void> {
  * come from Google / Apple sign-in (which also claims a pending roster / TA invitation, see providerSignIn).
  */
 export const authRoutes = new Hono<AppEnv>()
-  .post('/login', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', loginBody), async (c) => {
+  .post('/login', ipRateLimit('login', '6000/min'), validate('json', loginBody), async (c) => {
     const body = c.req.valid('json');
-    // Per (e-mail, IP): per e-mail alone, anyone could keep a known address from signing in.
-    await hitLimit(c.env, 'login-account', POLICY.LOGIN_ACCOUNT_LIMIT, `${normaliseEmail(body.email)}|${clientIp(c)}`);
+    // Per (e-mail, IP): per e-mail alone, anyone could keep a known address from signing in. A binding, like the
+    // per-IP ceiling, so only requests that then pass Turnstile reach the failure counter (a DO) in login().
+    await bindingLimit(c.env, '10/min', `login-account:${normaliseEmail(body.email)}|${clientIp(c)}`);
     assertClientAllowed(c, body.client);
     // UniAuth verifies the (single-use) token itself.
     if (!uniauthEnabled(c.env)) await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
@@ -72,7 +73,7 @@ export const authRoutes = new Hono<AppEnv>()
   })
 
   // Google sign-in (UniBooks' design): verified Google ID token → session; creates or links the account.
-  .post('/google', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', googleSignInBody), async (c) => {
+  .post('/google', ipRateLimit('login', '6000/min'), validate('json', googleSignInBody), async (c) => {
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
     const { session, user, created } = await googleSignIn(
@@ -90,7 +91,7 @@ export const authRoutes = new Hono<AppEnv>()
   })
 
   // Sign in with Apple (SDD §22.15), like Google: verified identity token → session; creates or links the account.
-  .post('/apple', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', appleSignInBody), async (c) => {
+  .post('/apple', ipRateLimit('login', '6000/min'), validate('json', appleSignInBody), async (c) => {
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
     const { session, user, created } = await appleSignIn(
@@ -110,7 +111,7 @@ export const authRoutes = new Hono<AppEnv>()
 
   // A Google / Apple sign-in hit an account linked to another identity of that provider (409 with rebind_token): the
   // user proves the account with one of its current methods, the identity is replaced, and a session starts.
-  .post('/rebind', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', rebindBody), async (c) => {
+  .post('/rebind', ipRateLimit('login', '6000/min'), validate('json', rebindBody), async (c) => {
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
     const { session, user } = await rebindIdentity(
@@ -122,7 +123,7 @@ export const authRoutes = new Hono<AppEnv>()
   })
 
   // AUTH_BACKEND=uniauth: sign in with the code from CycleUni's own sign-in page (the admin console, for its passkey).
-  .post('/uniauth/exchange', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', uniauthExchangeBody), async (c) => {
+  .post('/uniauth/exchange', ipRateLimit('login', '6000/min'), validate('json', uniauthExchangeBody), async (c) => {
     if (!uniauthEnabled(c.env)) throw new AppError('common.errNotFound');
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
