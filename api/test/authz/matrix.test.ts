@@ -862,6 +862,17 @@ export const ROUTES: Row[] = [
 
 let pwCache: Promise<{ hash: string; params: string }> | undefined;
 
+// Every cell's fixture() writes into one D1 that the whole file shares, and courses.join_code is
+// UNIQUE. Random 6-letter codes collided now and then across ~2000 fixtures, so count instead.
+const JOIN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+let joinSeq = 0;
+function nextJoinCode(): string {
+  let n = joinSeq++;
+  let code = '';
+  for (let i = 0; i < 6; i++, n = Math.floor(n / 32)) code = JOIN_ALPHABET.charAt(n % 32) + code;
+  return code;
+}
+
 async function fixture(): Promise<Fixture> {
   const pw = await (pwCache ??= hashPassword(PW));
   const t = Date.now();
@@ -879,7 +890,7 @@ async function fixture(): Promise<Fixture> {
   const cid = uuidv7();
   const otherCid = uuidv7();
   const fid = uuidv7();
-  const joinCode = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const joinCode = nextJoinCode();
   const insUser = (u: { id: string; role: string }) =>
     env.UNICOU_DB.prepare(
       `INSERT INTO users (id, email, display_name, role, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?)`,
