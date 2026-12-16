@@ -39,7 +39,7 @@ enum AccountSection {
   profile('profile', AppIcons.user),
   privacy('privacy', AppIcons.shieldCheck),
   security('security', AppIcons.lock),
-  school('school', AppIcons.graduationCap),
+  school('school', AppIcons.landmark),
   periods('periods', AppIcons.clock),
   notifications('notifications', AppIcons.bell),
   calendar('calendar', AppIcons.calendarSync),

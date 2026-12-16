@@ -319,16 +319,17 @@ class _GradingPageState extends ConsumerState<GradingPage> {
             }),
           ),
         ),
-        UIconButton(
+        // Words, not the double check (that icon is "mark all read" elsewhere).
+        UButton.quiet(
           key: ValueKey('grade-full-${r.responseId}'),
-          tooltip: l10n.gradingFullMarks,
+          compact: true,
           onPressed: _saving || item.points == null
               ? null
               : () => setState(() {
                   _typed.add(r.responseId);
                   _scores[r.responseId]!.text = formatScore(item.points);
                 }),
-          icon: AppIcons.checkCheck,
+          label: Text(l10n.gradingFullMarks),
         ),
       ],
     );
