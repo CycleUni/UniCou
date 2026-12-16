@@ -16,7 +16,6 @@ import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import type { CourseRole } from './membership';
-import { archiveEndedTerm } from './lifecycle';
 import { jsonCol, jsonRows } from '../../lib/sql';
 import { DEFAULT_REGION, REGION_IDS, isRegion, isTermCode, selectableTerms, termOf, type RegionId, type Term } from './terms';
 
@@ -49,7 +48,6 @@ interface CourseRow {
   term_region: string | null;
   term_starts_at: number | null;
   term_ends_at: number | null;
-  auto_archive: boolean;
   rev: number;
   created_at: number;
   updated_at: number;
@@ -120,7 +118,6 @@ const courseCols = {
   term_region: courses.termRegion,
   term_starts_at: courses.termStartsAt,
   term_ends_at: courses.termEndsAt,
-  auto_archive: courses.autoArchive,
   rev: courses.rev,
   created_at: courses.createdAt,
   updated_at: courses.updatedAt,
@@ -192,12 +189,11 @@ export interface MyCourse {
   id: string;
   title: string;
   semester: string | null;
-  /** SDD §22.62: the term calendar; when the term begins (timetables leave the course out until then, terms.onTimetable)
-   * and ends (the course is archived then unless [auto_archive] is off). Null bounds: the semester names no term. */
+  /** SDD §22.62: the term calendar and the term's bounds: timetables show the course only inside them
+   * (terms.onTimetable); the daily archive takes it once they end. Null bounds: the semester names no term. */
   region: string | null;
   starts_at: number | null;
   ends_at: number | null;
-  auto_archive: boolean;
   created_at: number;
   role: CourseRole;
   visible_to_students: boolean;
@@ -220,7 +216,7 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
   const archived = opts.archived === true;
   // Cache key 'list7:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at, owner_name
   // and the term (SDD §22.62).
-  const list = await cached(env, userCoursesNs(userId), await timetableKey(env, `list7:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
+  return cached(env, userCoursesNs(userId), await timetableKey(env, `list7:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
     const db = createDb(env.UNICOU_DB);
     const filter = and(
       eq(courseMembers.userId, userId),
@@ -239,7 +235,6 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
           region: courses.termRegion,
           starts_at: courses.termStartsAt,
           ends_at: courses.termEndsAt,
-          auto_archive: courses.autoArchive,
           created_at: courses.createdAt,
           role: courseMembers.courseRole,
           visible_to_students: courses.visibleToStudents,
@@ -269,18 +264,7 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
       ...timetableOf(periods_json, school_periods_json, byCourse.get(r.id) ?? []),
     }));
   });
-  if (archived) return list;
-  // A course whose term has ended is archived now (SDD §22.62): one guarded write per course, once.
-  const t = now();
-  const ended = list.filter((c) => termEnded(c, t));
-  if (ended.length === 0) return list;
-  for (const c of ended) await archiveEndedTerm(env, c.id);
-  return list.filter((c) => !termEnded(c, t));
 }
-
-/** Due for the automatic archive (SDD §22.62): active, its term over, and not kept open by its teacher. */
-export const termEnded = (c: { archived_at: number | null; ends_at: number | null; auto_archive: boolean }, at: number) =>
-  c.archived_at === null && c.auto_archive && c.ends_at !== null && c.ends_at <= at;
 
 // ── terms and the per-term course quota (SDD §22.62) ────
 /**

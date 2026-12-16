@@ -97,6 +97,7 @@ class CourseSummary {
     this.ownerName,
     this.isSample = false,
     this.startsAt,
+    this.endsAt,
     this.region,
   });
 
@@ -113,6 +114,7 @@ class CourseSummary {
     ownerName: j['owner_name'] as String?,
     isSample: j['is_sample'] as bool? ?? false,
     startsAt: (j['starts_at'] as num?)?.toInt(),
+    endsAt: (j['ends_at'] as num?)?.toInt(),
     region: j['region'] as String?,
   );
 
@@ -122,14 +124,16 @@ class CourseSummary {
   final CourseRole role;
   final int createdAt;
 
-  /// SDD §22.62: when the course's term begins (ms); null = its semester names no term.
+  /// SDD §22.62: when the course's term begins and ends (ms); null = its semester names no term.
   final int? startsAt;
+  final int? endsAt;
 
   /// SDD §22.62: the term calendar its semester is written in (tw, us, …); null = none.
   final String? region;
 
-  /// Whether the course is on the timetable at [nowMs]: a course of a term that has not begun is left out until it does.
-  bool onTimetable(int nowMs) => startsAt == null || startsAt! <= nowMs;
+  /// Whether the course is on the timetable at [nowMs]: only inside its term (one that has not begun, or has ended, is
+  /// left out; the daily run archives an ended one).
+  bool onTimetable(int nowMs) => (startsAt == null || startsAt! <= nowMs) && (endsAt == null || nowMs < endsAt!);
 
   /// When the owner archived the course (ms); null = active.
   final int? archivedAt;

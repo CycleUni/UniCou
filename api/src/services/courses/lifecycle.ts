@@ -11,11 +11,13 @@
  *  3. Cache invalidation for the course and every member's "my courses" list.
  */
 import { and, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
-import { activities, attendanceSessions, courses, createDb } from '../../db';
+import { activities, attendanceSessions, auditEvents, courses, createDb } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
+import { jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import type { UnitKind } from '../../durable-objects/live/store';
 import { auditInsert, type RequestMeta } from '../admin/audit';
@@ -156,64 +158,57 @@ export async function setCourseArchived(env: Env, cid: string, role: CourseRole,
   return toCourseJson(view.row, role, view);
 }
 
+/** Courses archived per statement batch of archiveEndedTerms; json_each takes them in one parameter. */
+const TERM_ARCHIVE_BATCH = 500;
+/** Batches per run: 2 D1 calls each, well inside the Free plan's 50 per invocation. */
+const TERM_ARCHIVE_ROUNDS = 10;
+
 /**
- * SDD §22.62: a course whose term has ended is archived the first time anyone reaches it afterwards (requireCourseRole,
- * the course lists), so no cron runs for it and nothing is written for a course nobody opens. Same effects as the
- * owner's archive (scheduled attendance cancelled, live units closed, caches bumped), audited with no actor; the DO is
- * only called when D1 says it has open units. Guarded on the term having ended and the course not being kept open, so a
- * repeat (or a race with the owner) changes nothing. True when this call archived it.
+ * The daily archive of courses whose term is over (SDD §22.62): every active course with auto_archive on whose
+ * term_ends_at has passed, or only those of [only]. Set-based, so a whole term's courses take a few D1 calls: per batch,
+ * one SELECT of ids, then one batch that archives them, cancels their scheduled attendance and writes one audit row each
+ * (actor null, reason term_ended). No KV writes (the course caches expire within 5 minutes) and no Durable Object call
+ * (the live sweeper tears down any unit an archived course still has open). Returns how many it archived.
  */
-export async function archiveEndedTerm(env: Env, cid: string): Promise<boolean> {
-  const t = now();
+export async function archiveEndedTerms(env: Env, t: number, only?: readonly string[]): Promise<number> {
   const db = createDb(env.UNICOU_DB);
-  const [upd] = await db.batch([
-    db
-      .update(courses)
-      .set({ archivedAt: t, updatedAt: t, rev: sql`${courses.rev} + 1` })
-      .where(
-        and(
-          eq(courses.id, cid),
-          isNull(courses.deletedAt),
-          isNull(courses.archivedAt),
-          eq(courses.autoArchive, true),
-          lte(courses.termEndsAt, t),
+  let total = 0;
+  for (let round = 0; round < TERM_ARCHIVE_ROUNDS; round++) {
+    const ended = and(
+      isNull(courses.deletedAt),
+      isNull(courses.archivedAt),
+      eq(courses.autoArchive, true),
+      lte(courses.termEndsAt, t),
+      only === undefined ? undefined : sql`${courses.id} IN (SELECT ${jsonValue('o')} FROM ${jsonRows(JSON.stringify(only), 'o')})`,
+    );
+    const ids = await db.select({ id: courses.id }).from(courses).where(ended).limit(TERM_ARCHIVE_BATCH);
+    if (ids.length === 0) break;
+    const payload = JSON.stringify(ids.map((r) => ({ id: r.id, audit_id: uuidv7() })));
+    const picked = sql`${courses.id} IN (SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(payload)})`;
+    const [upd] = await db.batch([
+      db
+        .update(courses)
+        .set({ archivedAt: t, updatedAt: t, rev: sql`${courses.rev} + 1` })
+        .where(and(ended, picked)),
+      db
+        .update(attendanceSessions)
+        .set({ status: 'cancelled', statusChangedAt: t })
+        .where(
+          and(
+            eq(attendanceSessions.status, 'scheduled'),
+            sql`${attendanceSessions.courseId} IN (SELECT ${courses.id} FROM ${courses} WHERE ${picked} AND ${courses.archivedAt} = ${t})`,
+          ),
         ),
+      db.insert(auditEvents).select(
+        sql`SELECT ${jsonCol('j', 'audit_id')}, NULL, c.id, 'course.archive', 'course', c.id, '{"reason":"term_ended"}', NULL, NULL, ${t}
+              FROM ${jsonRows(payload)} JOIN ${courses} c ON c.id = ${jsonCol('j', 'id')} AND c.archived_at = ${t}`,
       ),
-    db
-      .update(attendanceSessions)
-      .set({ status: 'cancelled', statusChangedAt: t })
-      .where(
-        and(
-          eq(attendanceSessions.courseId, cid),
-          eq(attendanceSessions.status, 'scheduled'),
-          sql`(SELECT ${courses.archivedAt} FROM ${courses} WHERE ${courses.id} = ${cid}) = ${t}`,
-        ),
-      ),
-  ]);
-  if (upd.meta.changes === 0) return false;
-  await auditInsert(db, {
-    actorId: null,
-    courseId: cid,
-    action: 'course.archive',
-    targetType: 'course',
-    targetId: cid,
-    details: { reason: 'term_ended' },
-  });
-  try {
-    const units = await liveUnits(env, cid);
-    if (units.length > 0) await teardownCourseLive(env, cid, 'archive');
-  } catch (e) {
-    log('error', { msg: 'course.archive_teardown_failed', course_id: cid, err: e instanceof Error ? e.message : String(e) });
+    ]);
+    total += upd.meta.changes;
+    if (ids.length < TERM_ARCHIVE_BATCH) break;
   }
-  // One KV write for the course itself. Members' course lists are not bumped (up to 1000 writes a course, all on the
-  // same day at the end of a term, past the free tier's ~1000 a day): their active list already leaves out a course
-  // whose term is over, and the archived list catches up within the 5-minute cache.
-  try {
-    await bumpVersion(env, courseNs(cid));
-  } catch (e) {
-    log('warn', { msg: 'course.archive_cache_bump_failed', course_id: cid, err: String(e) });
-  }
-  return true;
+  if (total > 0) log('info', { msg: 'course.term_archive', courses: total });
+  return total;
 }
 
 /**

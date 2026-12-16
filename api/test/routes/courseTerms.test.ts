@@ -1,6 +1,7 @@
 /** Course terms by region, the per-term course quota and the automatic archive of ended terms (SDD §22.62). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { runCron } from '../../src/jobs';
 import { POLICY } from '../../src/lib/policy';
 import { now } from '../../src/lib/time';
 import { taipeiWeekday } from '../../src/services/courses/meetings';
@@ -75,11 +76,13 @@ describe('term calendars (unit)', () => {
     expect(termOf('cn', '2026-2028-1')).toBeNull();
   });
 
-  it('a course of a term that has not begun is on no timetable', () => {
-    const next = { starts_at: taipei(2027, 2, 1) };
-    expect(onTimetable(next, taipei(2027, 1, 31, 23, 59))).toBe(false);
-    expect(onTimetable(next, taipei(2027, 2, 1))).toBe(true);
-    expect(onTimetable({ starts_at: null }, 0)).toBe(true);
+  it('a course is on a timetable only inside its term, checked as it is read', () => {
+    const term = { starts_at: taipei(2027, 2, 1), ends_at: taipei(2027, 8, 1) };
+    expect(onTimetable(term, taipei(2027, 1, 31, 23, 59))).toBe(false);
+    expect(onTimetable(term, taipei(2027, 2, 1))).toBe(true);
+    expect(onTimetable(term, taipei(2027, 7, 31, 23, 59))).toBe(true);
+    expect(onTimetable(term, taipei(2027, 8, 1))).toBe(false);
+    expect(onTimetable({ starts_at: null, ends_at: null }, 0)).toBe(true);
   });
 });
 
@@ -220,56 +223,69 @@ describe('a course of the next term is on no timetable yet', () => {
   });
 });
 
-describe('a course whose term has ended is archived the next time anyone reaches it', () => {
+describe('the daily run archives the courses whose term has ended', () => {
   const endTerm = (cid: string, at: number) =>
     env.UNICOU_DB.prepare(`UPDATE courses SET term_starts_at = ?, term_ends_at = ? WHERE id = ?`)
       .bind(at - 86_400_000, at, cid)
       .run();
+  const daily = () => runCron('0 19 * * *', env);
+  const row = (cid: string) =>
+    env.UNICOU_DB.prepare(`SELECT archived_at, auto_archive, rev FROM courses WHERE id = ?`)
+      .bind(cid)
+      .first<{ archived_at: number | null; auto_archive: number; rev: number }>();
 
-  it('from the course list: gone from the list, in the archive by term, audited with no actor; read-only', async () => {
+  it('archives them all in the daily 03:00 run, newest term first in the archive, audited with no actor; read-only', async () => {
     const { h } = await teacher();
     const a = await (await call('POST', '/courses', { body: { title: 'Old' }, headers: h })).json<Course>();
     const b = await (await call('POST', '/courses', { body: { title: 'Older' }, headers: h })).json<Course>();
     const keep = await (await call('POST', '/courses', { body: { title: 'Now' }, headers: h })).json<Course>();
     await endTerm(a.id, now() - 1000);
     await endTerm(b.id, now() - 200 * 86_400_000);
-    const list = await (await call('GET', '/courses', { headers: h })).json<{ results: Course[] }>();
-    expect(list.results.map((c) => c.id)).toEqual([keep.id]);
+    // Nothing is written until the run: opening the course leaves it as it is.
+    expect((await call('GET', `/courses/${a.id}`, { headers: h })).status).toBe(200);
+    expect((await row(a.id))?.archived_at).toBeNull();
+
+    expect(await daily()).toContainEqual({ name: 'term-archive', ran: true });
+    expect((await row(a.id))?.archived_at).not.toBeNull();
+    expect((await row(b.id))?.archived_at).not.toBeNull();
+    expect((await row(keep.id))?.archived_at).toBeNull();
     const archived = await (await call('GET', '/courses?archived=true', { headers: h })).json<{ results: Course[] }>();
-    // Newest term first.
     expect(archived.results.map((c) => c.id)).toEqual([a.id, b.id]);
-    expect(archived.results[0]?.archived_at).not.toBeNull();
     const audit = await env.UNICOU_DB.prepare(
       `SELECT actor_id, details_json FROM audit_events WHERE target_id = ? AND action = 'course.archive'`,
     )
       .bind(a.id)
-      .first();
-    expect(audit).toEqual({ actor_id: null, details_json: '{"reason":"term_ended"}' });
+      .all();
+    expect(audit.results).toEqual([{ actor_id: null, details_json: '{"reason":"term_ended"}' }]);
     expect(await errCode(await call('POST', `/courses/${a.id}/announcements`, { body: { title: 'x', body: 'y' }, headers: h }))).toBe(
       'courses.errArchived',
     );
+    // A second run finds nothing more to do.
+    await daily();
+    expect(
+      (
+        await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE target_id = ? AND action = 'course.archive'`)
+          .bind(a.id)
+          .first<{ n: number }>()
+      )?.n,
+    ).toBe(1);
   });
 
-  it('from the course itself; taken out of the archive it stays out until it moves to a new term', async () => {
+  it('a course taken out of the archive after its term stays out until it moves to a new term', async () => {
     const { h } = await teacher();
     const c = await (await call('POST', '/courses', { body: { title: 'Old' }, headers: h })).json<Course>();
     await endTerm(c.id, now() - 1000);
-    expect(await (await call('GET', `/courses/${c.id}`, { headers: h })).json()).toMatchObject({ id: c.id });
-    const row = () =>
-      env.UNICOU_DB.prepare(`SELECT archived_at, auto_archive, rev FROM courses WHERE id = ?`)
-        .bind(c.id)
-        .first<{ archived_at: number | null; auto_archive: number; rev: number }>();
-    expect((await row())?.archived_at).not.toBeNull();
+    await daily();
+    expect((await row(c.id))?.archived_at).not.toBeNull();
     expect((await call('POST', `/courses/${c.id}/unarchive`, { headers: h })).status).toBe(200);
-    expect(await row()).toMatchObject({ archived_at: null, auto_archive: 0 });
-    const list = await (await call('GET', '/courses', { headers: h })).json<{ results: Course[] }>();
-    expect(list.results.map((x) => x.id)).toContain(c.id);
-    expect((await row())?.archived_at).toBeNull();
+    expect(await row(c.id)).toMatchObject({ archived_at: null, auto_archive: 0 });
+    await daily();
+    expect((await row(c.id))?.archived_at).toBeNull();
     // A new term turns the automatic archive back on.
-    const rev = (await row())?.rev ?? 0;
+    const rev = (await row(c.id))?.rev ?? 0;
     const { next } = selectableTerms('tw', now());
     expect((await call('PATCH', `/courses/${c.id}`, { body: { rev, semester: next.code }, headers: h })).status).toBe(200);
-    expect(await row()).toMatchObject({ auto_archive: 1 });
+    expect(await row(c.id)).toMatchObject({ auto_archive: 1 });
   });
 
   it("a school's own term string the region doesn't read names no term: never hidden, never archived", async () => {
@@ -278,6 +294,7 @@ describe('a course whose term has ended is archived the next time anyone reaches
     await env.UNICOU_DB.prepare(`UPDATE courses SET semester = '夏季班', term_starts_at = NULL, term_ends_at = NULL WHERE id = ?`)
       .bind(c.id)
       .run();
+    await daily();
     const list = await (await call('GET', '/courses', { headers: h })).json<{ results: Course[] }>();
     expect(list.results.find((x) => x.id === c.id)).toMatchObject({
       semester: '夏季班',

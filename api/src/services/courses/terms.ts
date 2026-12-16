@@ -6,8 +6,9 @@
  * so a later change of the school's or the teacher's region leaves existing courses as they are.
  *
  * A term runs from its start to the next term's start. A course of a term that has not begun is on no timetable (the
- * App's week, today's classes, a friend's week, the calendar feed); once its term has ended it is archived the next
- * time anyone opens it (lifecycle.archiveEndedTerm), unless its teacher took it out of the archive after that.
+ * App's week, today's classes, a friend's week, the calendar feed), and neither is one whose term has ended: both are
+ * checked when the timetable is read, with no write. The course itself is archived by the daily job
+ * (lifecycle.archiveEndedTerms), unless its teacher took it out of the archive after its term.
  */
 import { localParts, zonedMidnight } from '../admin/statsTime';
 
@@ -192,5 +193,6 @@ export function isTermCode(region: RegionId, code: string): boolean {
   return p !== null && p[1] >= 1 && p[1] <= r.starts.length && r.code(p[0], p[1]) === code;
 }
 
-/** Whether a course with this start belongs on a timetable at [at]: its term has begun, or it names none. */
-export const onTimetable = (c: { starts_at: number | null }, at: number) => c.starts_at === null || c.starts_at <= at;
+/** Whether a course belongs on a timetable at [at]: inside its term, or it names none. */
+export const onTimetable = (c: { starts_at: number | null; ends_at: number | null }, at: number) =>
+  (c.starts_at === null || c.starts_at <= at) && (c.ends_at === null || at < c.ends_at);
