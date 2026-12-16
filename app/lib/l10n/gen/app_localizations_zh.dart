@@ -9969,6 +9969,105 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_exam_validation_orderingNotInExam => '排序題只供課堂診斷、不計分，不能放進考卷';
+
+  @override
+  String get safetyReport => '檢舉';
+
+  @override
+  String get safetyReportReply => '檢舉這則留言';
+
+  @override
+  String get safetyReportQuestion => '檢舉這個提問';
+
+  @override
+  String get safetyReportUser => '檢舉這個人';
+
+  @override
+  String get safetyReportHint => '老師和 UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。';
+
+  @override
+  String get safetyReportUserHint => 'UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。';
+
+  @override
+  String get safetyReasonSpam => '垃圾訊息或廣告';
+
+  @override
+  String get safetyReasonHarassment => '騷擾或霸凌';
+
+  @override
+  String get safetyReasonInappropriate => '不當內容';
+
+  @override
+  String get safetyReasonOther => '其他';
+
+  @override
+  String get safetyReportNote => '補充說明（選填）';
+
+  @override
+  String get safetyReportSend => '送出檢舉';
+
+  @override
+  String get safetyReportSent => '已送出檢舉，謝謝你告訴我們';
+
+  @override
+  String get safetyBlock => '封鎖';
+
+  @override
+  String safetyBlockConfirm(String name) {
+    return '封鎖後，「$name」不能再加你好友、看不到你的個人頁，你也不會再看到對方在課程討論的留言。對方不會收到通知。';
+  }
+
+  @override
+  String safetyBlocked(String name) {
+    return '已封鎖「$name」';
+  }
+
+  @override
+  String get safetyUnblock => '解除封鎖';
+
+  @override
+  String safetyUnblocked(String name) {
+    return '已解除封鎖「$name」';
+  }
+
+  @override
+  String get safetyYouBlocked => '你已封鎖這個人';
+
+  @override
+  String get safetyBlockedListTitle => '已封鎖的人';
+
+  @override
+  String get safetyBlockedListHint => '封鎖的人不能加你好友或看你的個人頁';
+
+  @override
+  String get safetyBlockedEmpty => '你沒有封鎖任何人';
+
+  @override
+  String get safetyCourseReports => '檢舉';
+
+  @override
+  String get safetyCourseReportsTitle => '學生的檢舉';
+
+  @override
+  String get safetyCourseReportsEmpty => '目前沒有待處理的檢舉';
+
+  @override
+  String get safetyResolve => '已處理';
+
+  @override
+  String get safetyReportOfReply => '討論留言';
+
+  @override
+  String get safetyReportOfQuestion => '課堂問答的提問，請到課堂問答查看並隱藏';
+
+  @override
+  String get safetyReportOfUser => '使用者';
+
+  @override
+  String get safetyReplyRemoved => '這則留言已刪除';
+
+  @override
+  String get safetyOpenTopic => '前往討論';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

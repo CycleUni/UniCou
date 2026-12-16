@@ -4768,3 +4768,23 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **上線**：先套 migration 0140（兩張新表，只新增），再部署 Worker，最後 App。舊版 App 不認得 `feedback_first`：學生端只會看到「尚未公布成績」（分數本來就不會送出，不會外洩），要更新 App 才能回應；教師端看不到回饋先行入口，但照常可以公布成績。
 
 **測試**：`api/test/routes/feedbackFirst.test.ts`（開啟條件、揭曉、一次回應、修訂檔、鎖重繳、提醒、採納、資料下載）、授權矩陣；App `test/features/assignments/feedback_first_test.dart`。**沒有做**：試點量測（開啟率、閉環完成率、教師結案時間）。
+
+### 22.63 檢舉與封鎖（App Store Guideline 1.2；migration 0152）
+
+使用者會在課程討論、課堂問答與個人頁看到別人寫的內容，所以上架前要有檢舉、封鎖與聯絡方式（聯絡方式已有 support 信箱與意見回饋）。
+
+**封鎖**（`user_blocks`，封鎖者 × 被封鎖者）：`POST /me/blocks {user_id}`、`DELETE /me/blocks/{uid}`、`GET /me/blocks`。封鎖時同一批寫入刪掉兩人的好友關係（含待回覆的請求）。之後：
+- 任一方向有封鎖，加好友一律回「找不到使用者」（用連結時 `friends.errUserNotFound`，用好友 QR 時 `friends.errPassInvalid`），被封鎖的人看不出差別。
+- 被封鎖的人打開封鎖者的個人頁是 404；封鎖者打開對方的個人頁會看到 `blocked: true`、沒有課表。未登入的訪客照舊。
+- 課程討論：一般成員看不到自己封鎖的人的留言（同一個查詢用 NOT EXISTS 濾掉，不多一次讀取）；老師與助教看得到全部，因為他們負責管理課程。
+- 對方不會收到通知。
+
+**檢舉**（`content_reports`）：`POST /reports {kind, target_id, course_id?, reason, note?}`，`kind` 是 `reply`（討論留言）、`question`（課堂問答提問，要帶 `course_id`）或 `user`（個人）。理由四選一：垃圾訊息、騷擾、不當內容、其他；補充說明最多 500 字。只能檢舉自己看得到的內容（討論留言與提問要是該課程成員），同一人對同一內容只記一次，每人每分鐘 10 次。
+- 課程內容的檢舉給該課程的老師與助教：`GET /courses/{cid}/reports`（未處理的，最新在前，附留言內容與作者；不顯示檢舉人）、`POST /courses/{cid}/reports/{rid}/resolve`（同一內容的未處理檢舉一起標為已處理，寫稽核紀錄 `report.resolve`）。刪除內容沿用原本的刪留言、隱藏提問。
+- 平台管理者看全部，包含檢舉個人：`GET /admin/reports`、`POST /admin/reports/{rid}/resolve`（只限平台管理者）。
+- 已處理的檢舉在 `REPORT_RETENTION`（180 天）後由每日清理刪除；未處理的保留。
+- 刪除帳號時刪掉他的封鎖（兩個方向）、他送出的檢舉，以及別人對他個人的檢舉。
+
+**App**：討論留言（別人的、非老師）右側選單「檢舉這則留言」「封鎖」；課堂問答別人的提問有檢舉按鈕；個人頁右上選單「檢舉這個人」「封鎖」，封鎖後顯示「你已封鎖這個人」與「解除封鎖」；隱私設定有「已封鎖的人」清單；課程討論分頁（老師與助教）有「檢舉」按鈕，打開時才讀取，不增加分頁本身的請求。
+
+**測試**：`api/test/routes/safety.test.ts`、`api/test/authz/matrix.test.ts`（新路由）、`app/test/features/safety/safety_test.dart`。

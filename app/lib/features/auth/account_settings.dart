@@ -16,6 +16,7 @@ import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../friends/friends_repository.dart';
 import '../friends/site_base.dart';
+import '../safety/safety_widgets.dart';
 import 'data_export.dart';
 
 /// S-AUTH-02: display name and (students) the default student number, saved with `PATCH /me`. With UniAuth accounts
@@ -398,6 +399,7 @@ class _PrivacySettingsState extends ConsumerState<PrivacySettings> {
           onChanged: saving ? null : (v) => _save(open: v),
         ),
         const RuleDivider(height: 16),
+        const BlockedUsersRow(),
         const DataExportRow(),
       ],
     );

@@ -59,6 +59,7 @@ class DiscussionReply {
     required this.id,
     required this.body,
     this.createdAt = 0,
+    this.authorId,
     this.authorName,
     this.authorIsStaff = false,
     this.studentNo,
@@ -71,6 +72,7 @@ class DiscussionReply {
       id: j['id'] as String,
       body: j['body'] as String? ?? '',
       createdAt: _intOrNull(j['created_at']) ?? 0,
+      authorId: a['id'] as String?,
       authorName: a['display_name'] as String?,
       authorIsStaff: a['staff'] == true,
       studentNo: a['student_no'] as String?,
@@ -81,6 +83,7 @@ class DiscussionReply {
   final String id;
   final String body;
   final int createdAt;
+  final String? authorId;
   final String? authorName;
   final bool authorIsStaff;
   final String? studentNo;
