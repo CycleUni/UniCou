@@ -148,7 +148,7 @@ export const courses = sqliteTable('courses', {
   termRegion: text('term_region'),
   termStartsAt: integer('term_starts_at'),
   termEndsAt: integer('term_ends_at'),
-  /** Archived once its term has ended (lifecycle.archiveEndedTerm); false after the teacher unarchived it past the end. */
+  /** Archived by the daily job once its term has ended (lifecycle.archiveEndedTerms); false after the teacher unarchived it past the end. */
   autoArchive: integer('auto_archive', { mode: 'boolean' }).notNull().default(true),
 });
 

@@ -4676,14 +4676,20 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 地區不在清單內：`courses.validation.regionInvalid`。
 - 編輯時沒改地區和學期就不檢查，舊值保留；改了才套同一條規則。
 - 課程存下學期的起訖（`courses.term_starts_at`、`term_ends_at`），課程 JSON 多 `region`、`starts_at`、`ends_at`。
-- `starts_at` 還沒到的課不出現在課表、今日課程、行事曆訂閱與好友週課表，課程列表照常顯示。App 的課表與上課提醒用同一個欄位過濾。
+- 課表、今日課程、行事曆訂閱與好友週課表只放學期期間內的課：`starts_at` 還沒到或 `ends_at` 已過的課不出現，課程列表照常顯示。這是讀取時即時判斷，不寫資料庫。App 的課表與上課提醒用同樣的欄位過濾。
 
-**學期結束自動封存（不靠排程）**：學期結束（`term_ends_at`）後第一個碰到這門課的請求會封存它，之後就和手動封存一樣唯讀（§22.11）。「碰到」指成員打開課程（`loadCourseAccess`）或載入課程列表（`listMyCourses`）。
+**學期結束自動封存（每日排程）**：分成兩種處理。
 
-- 每門課只寫一次。封存是一個有條件的 UPDATE（還沒封存、`auto_archive` 開著、學期已結束），同一批次取消排定的點名，再寫一筆 `actor_id` 為 null、`details: {"reason":"term_ended"}` 的稽核。只有 D1 顯示有進行中的直播單元時才呼叫 Durable Object。
-- 只更新課程本身的快取版本（一次 KV 寫入），不逐一更新成員的課程列表快取。1000 人的課會是 1000 次寫入，而且學期結束那天會一起發生，超過免費額度每天約 1000 次。成員的課程列表本來就會濾掉學期已結束的課，封存列表最多 5 分鐘後跟上。
-- 老師解除封存（`setCourseArchived`）時，如果學期已經結束就把 `auto_archive` 設 0，課程保持開放，不會被下一個請求又封存。改到新學期時 `auto_archive` 回到 1。
-- 排程：JobAlarm 每次執行排程工作前，先封存學期已結束、而且有到期排程（點名、活動播放、考試補考）的課（`archiveEndedTermsWithDueWork`，每次最多 `CRON_BATCH_LIMIT` 門）。之後排程工作照封存課程的規則放棄這些工作，不會開啟。沒有到期排程的課照舊等第一個請求。
+- 即時：課表類的顯示在讀取時就排除已結束的學期（上一點），不需要等封存，也不寫資料。
+- 排程：真正的封存放在每天 03:00（台北）那一輪 cron（`0 19 * * *`，和資料一致性檢查同一輪），由 `lifecycle.archiveEndedTerms` 一次封存所有學期已結束、`auto_archive` 開著、還沒封存的課。沒有人打開的課也會封存。之後和手動封存一樣唯讀（§22.11）。
+
+封存怎麼做：
+
+- 整批處理，不逐門課寫。每批最多 500 門：一次 SELECT 取 id，再一個批次做三件事：封存、取消排定的點名、每門課寫一筆 `actor_id` 為 null、`details: {"reason":"term_ended"}` 的稽核。一次最多 10 批，在 Free 方案每次 50 次 D1 呼叫之內；剩下的隔天繼續。
+- 不寫 KV，也不呼叫 Durable Object。課程與課程列表的快取最多 5 分鐘後跟上。還開著的直播單元由 live sweeper 照封存課程的規則收掉。
+- 學期結束到下一次 03:00 之間，課程還沒封存，但已經不在課表上。
+- 老師解除封存（`setCourseArchived`）時，如果學期已經結束就把 `auto_archive` 設 0，之後的每日排程不會再封存它。改到新學期時 `auto_archive` 回到 1。
+- 學期結束到下一次 03:00 之間的排程工作：JobAlarm 每次執行排程工作前，先用同樣的整批封存處理學期已結束、而且有到期排程（點名、活動播放、考試補考）的課（`archiveEndedTermsWithDueWork`，每次最多 `CRON_BATCH_LIMIT` 門），之後排程工作照封存課程的規則放棄這些工作，不會開啟。
 
 **封存列表依學期排列**：`GET /courses?archived=true` 依學期開始時間新到舊，同學期再依封存時間新到舊。App 的封存頁在學期改變處加一個學期標題，沒有學期的歸在「未分學期」。
 
@@ -4713,4 +4719,4 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **還沒有上限、留給使用者決定的數量**：每門課的活動數、作業數、公告數、討論主題與回覆數、助教數、資料夾數、點名場次與排程數、一位學生可加入的課程數、每門課或每校的檔案總容量（R2 免費只有 10 GB）、待完成的上傳數（目前只有頻率限制）、`EXAM_WINDOWS_BULK_MAX`（200，小於 1000 人名單）。
 
-**測試**：`api/test/routes/courseTerms.test.ts`（8 種地區的學期換算與日光節約午夜、預設與可選學期、地區的記憶與學校設定、編輯、配額、今日課程過濾、自動封存與解除封存、封存列表排序）、`assignmentAttachLimit.test.ts`、`rosterImport`／`settle.flush` 改用新的名單上限；App `test/features/courses/course_terms_test.dart`、`course_list_test.dart`、`course_copy_test.dart`、`course_archive_test.dart`、`timetable/timetable_test.dart`。
+**測試**：`api/test/routes/courseTerms.test.ts`（8 種地區的學期換算與日光節約午夜、預設與可選學期、地區的記憶與學校設定、編輯、配額、今日課程過濾、每日封存與解除封存、封存列表排序）、`assignmentAttachLimit.test.ts`、`rosterImport`／`settle.flush` 改用新的名單上限；App `test/features/courses/course_terms_test.dart`、`course_list_test.dart`、`course_copy_test.dart`、`course_archive_test.dart`、`timetable/timetable_test.dart`。
