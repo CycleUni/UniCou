@@ -17,6 +17,7 @@ import {
   guests,
   learningAlerts,
   mergeRefusals,
+  contentReports,
   oneTimeTokens,
   queueDedupe,
   questionImportKeys,
@@ -71,6 +72,8 @@ export interface CleanupReport {
   teacherApplications: number;
   /** Refused account merges past MERGE_REFUSAL_RETENTION. */
   mergeRefusals: number;
+  /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
+  reports: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
@@ -246,6 +249,11 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     ),
   );
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
+  const reports = await purge(
+    'reports',
+    contentReports,
+    and(eq(contentReports.status, 'resolved'), lt(contentReports.resolvedAt, t - POLICY.REPORT_RETENTION)),
+  );
   // Before the purge, so a course that just started teaching again keeps its invitations.
   const renewals = await safe('inviteRenewal', () => renewActiveCourseInvitations(env), { renewed: 0, backlog: false });
   if (renewals.backlog) backlog = true;
@@ -292,6 +300,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     courseCopies: copies,
     teacherApplications: teacherApps,
     mergeRefusals: refusals,
+    reports,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,

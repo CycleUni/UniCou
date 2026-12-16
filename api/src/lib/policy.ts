@@ -444,6 +444,10 @@ export const POLICY = {
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
+  /** Open reports one list shows (course staff, platform admins). */
+  REPORTS_LIST_MAX: 200,
+  /** Handled reports are deleted after this. */
+  REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
   /**
