@@ -1,17 +1,19 @@
 /**
- * Cron dispatch (SDD §4.2). Every cron job runs under runAlone(<job name>) so overlapping invocations
- * (slow previous run, duplicate trigger) never execute the same job concurrently.
+ * Cron dispatch (SDD §4.2). Each cron run takes ONE lock, `cron:<expression>` (runAlone), and runs its jobs under it, so an
+ * overlapping invocation of the same trigger (slow previous run, duplicate trigger) runs nothing. A job is listed under one
+ * trigger only, so two triggers never run the same job. One lock per run costs two JobLock writes, not two per job.
  *
  * The time-driven jobs (DUE_JOBS: live sweeper, scheduled attendance, scheduled play) have no cron: the JobAlarm DO's
- * alarm runs them when something is due (durable-objects/JobAlarm.ts). Cron keeps what is calendar-driven or a safety
- * net: cleanup, the hourly syncs and reminders, the daily checks, and the hourly reconcile of that alarm.
+ * alarm runs them when something is due (durable-objects/JobAlarm.ts). Every cron run wakes the database, so only what has
+ * to happen at a given hour stays hourly: the study reminders at the hour each student chose, the paged roster syncs, and the
+ * reconcile of that alarm (cheap once the database is awake). Housekeeping runs once a day.
  */
 import type { Env } from '../env';
 import { jobAlarmStub, quietEnv } from '../lib/jobAlarm';
 import { runAlone } from '../lib/jobLock';
 import { POLICY } from '../lib/policy';
 import { MINUTE, now } from '../lib/time';
-import { cleanup } from './cleanup';
+import { cleanupUntilDone } from './cleanup';
 import { consistencyCheck } from './consistency';
 import { learningAlerts } from './learningAlerts';
 import { liveSweeper } from './liveSweeper';
@@ -41,20 +43,23 @@ export const CRON_JOBS: Record<string, Job[]> = {
   '17 * * * *': [
     // The JobAlarm's safety net: a wake that never arrived delays a scheduled open by at most this hour.
     { name: 'job-alarm-reconcile', run: reconcileJobAlarm, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
-    { name: 'cleanup', run: cleanup, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
-    // The students who chose this hour for their daily study reminder (SDD §22.52).
+    // The students who chose this hour for their daily study reminder (SDD §22.52): has to run every hour.
     { name: 'study-reminders', run: studyRemindersJob, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
     // School enrolment APIs (SDD §22.20): daily per school, resuming a paged sync every hour until it is done.
     { name: 'roster-sources', run: rosterSourceJob, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
+  ],
+  // Daily at 03:00 Taipei: housekeeping.
+  '0 19 * * *': [
+    { name: 'consistency', run: consistencyCheck, ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
+    // Retention windows are days long, so once a day is enough; it keeps going while a step reports a backlog.
+    { name: 'cleanup', run: cleanupUntilDone, ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // AUTH_BACKEND=uniauth (SDD §22.42): the shared school registry; `school.changed` does it at once, this catches up.
     {
       name: 'school-registry',
       run: (env) => (uniauthEnabled(env) ? syncSchoolRegistry(env) : Promise.resolve(null)),
-      ttlMs: POLICY.HOURLY_JOB_LOCK_TTL,
+      ttlMs: POLICY.DAILY_JOB_LOCK_TTL,
     },
   ],
-  // Daily at 03:00 Taipei.
-  '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],
   // Daily at 07:00 Taipei: learning alerts, so the staff's push arrives in the morning (SDD §22.23).
   '0 23 * * *': [{ name: 'learning-alerts', run: learningAlerts }],
 };
@@ -67,8 +72,16 @@ export async function runCron(cron: string, env: Env): Promise<CronOutcome> {
     console.warn(JSON.stringify({ level: 'warn', msg: 'unknown cron', cron }));
     return [];
   }
-  return runJobs(cron, env, jobs, 'locked');
+  // One lease for the whole run: as long as its longest job may take.
+  const ttlMs = Math.max(...jobs.map((j) => j.ttlMs ?? DEFAULT_LOCK_TTL));
+  const res = await runAlone(env, `cron:${cron}`, () => runJobs(cron, env, jobs), { ttlMs });
+  if (res.ran) return res.result;
+  console.log(JSON.stringify({ level: 'info', msg: 'cron skipped', cron, reason: 'previous run still holds the lock' }));
+  return jobs.map((j) => ({ name: j.name, ran: false }));
 }
+
+/** runAlone's own default lease. */
+const DEFAULT_LOCK_TTL = 5 * MINUTE;
 
 export interface DueRun {
   outcome: CronOutcome;
@@ -93,7 +106,7 @@ export async function runDueJobs(env: Env): Promise<DueRun> {
   }
   if (due > t) return { outcome: DUE_JOBS.map((j) => ({ name: j.name, ran: false })), next: due, queriedAt: t };
   // Their own opens and closes need no wake: the next due time is computed below, after all of them.
-  const { outcome, reports } = await runJobsWithReports('alarm', quietEnv(env), DUE_JOBS, 'unlocked');
+  const { outcome, reports } = await runJobsWithReports('alarm', quietEnv(env), DUE_JOBS);
   const queriedAt = now();
   let next = queriedAt + MINUTE;
   if (!reports.some(needsAnotherMinute)) {
@@ -123,37 +136,20 @@ async function reconcileJobAlarm(env: Env): Promise<{ next_due_at: number }> {
   return { next_due_at: due };
 }
 
-async function runJobs(cron: string, env: Env, jobs: Job[], mode: 'locked' | 'unlocked'): Promise<CronOutcome> {
-  return (await runJobsWithReports(cron, env, jobs, mode)).outcome;
+async function runJobs(cron: string, env: Env, jobs: Job[]): Promise<CronOutcome> {
+  return (await runJobsWithReports(cron, env, jobs)).outcome;
 }
 
-async function runJobsWithReports(
-  cron: string,
-  env: Env,
-  jobs: Job[],
-  mode: 'locked' | 'unlocked',
-): Promise<{ outcome: CronOutcome; reports: unknown[] }> {
+async function runJobsWithReports(cron: string, env: Env, jobs: Job[]): Promise<{ outcome: CronOutcome; reports: unknown[] }> {
   const reports: unknown[] = [];
   const outcomes = await Promise.allSettled(
     jobs.map(async (job) => {
       const started = Date.now();
-      const res =
-        mode === 'unlocked'
-          ? { ran: true as const, result: await job.run(env) }
-          : await runAlone(env, `cron:${job.name}`, () => job.run(env), job.ttlMs === undefined ? {} : { ttlMs: job.ttlMs });
-      if (res.ran) reports.push(res.result);
-      console.log(
-        JSON.stringify({
-          level: 'info',
-          msg: 'cron job',
-          job: job.name,
-          cron,
-          ran: res.ran,
-          ms: Date.now() - started,
-          result: res.ran ? res.result : undefined,
-        }),
-      );
-      return { name: job.name, ran: res.ran };
+      // The caller holds the lock (cron) or needs none (the JobAlarm runs one alarm at a time).
+      const result = await job.run(env);
+      reports.push(result);
+      console.log(JSON.stringify({ level: 'info', msg: 'cron job', job: job.name, cron, ran: true, ms: Date.now() - started, result }));
+      return { name: job.name, ran: true };
     }),
   );
   const outcome = outcomes.map((o, i) => {

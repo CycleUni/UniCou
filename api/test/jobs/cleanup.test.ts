@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { cleanup } from '../../src/jobs/cleanup';
+import { cleanup, cleanupUntilDone } from '../../src/jobs/cleanup';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
@@ -154,5 +154,25 @@ describe('cleanup cron: teacher applications (SDD §22.33)', () => {
     const second = await cleanup(env);
     expect(second.teacherApplications).toBe(5);
     expect(await left()).toBe(0);
+  });
+});
+
+describe('daily cleanup (cleanupUntilDone)', () => {
+  it('keeps going while a step has a backlog, so a day of rows goes in one run', async () => {
+    const old = Date.now() - 8 * 86_400_000;
+    const n = 450; // more than two rounds of CRON_BATCH_LIMIT (200)
+    const rows = Array.from({ length: n }, (_, i) =>
+      env.UNICOU_DB.prepare('INSERT INTO queue_dedupe (key, created_at) VALUES (?, ?)').bind(`daily-${i}`, old),
+    );
+    await env.UNICOU_DB.batch(rows);
+    const report = await cleanupUntilDone(env);
+    expect(report.rounds).toBeGreaterThanOrEqual(3);
+    expect(report.backlog).toBe(false);
+    const left = await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM queue_dedupe WHERE key LIKE 'daily-%'").first<{ n: number }>();
+    expect(left?.n).toBe(0);
+  });
+
+  it('runs one round when there is nothing left over', async () => {
+    expect((await cleanupUntilDone(env)).rounds).toBe(1);
   });
 });
