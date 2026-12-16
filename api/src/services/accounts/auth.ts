@@ -700,7 +700,9 @@ export async function uniauthCodeSignIn(
 ): Promise<SessionResult & { created: boolean }> {
   const { res, user, created } = await redeemUniauthCode(env, input);
   const result = await startUniauthSession(env, user, res.user, 'account_center', input, meta, created);
-  const passkeyAt = res.ctx?.passkeyAt;
+  // UniAuth names a passkey in `amr` and gives the session's sign-in time (it sends no `passkeyAt`); that time is never later
+  // than the passkey, so the second factor can only lapse early, never late.
+  const passkeyAt = res.ctx?.passkeyAt ?? (res.ctx?.amr.includes('passkey') ? res.ctx.authTime : undefined);
   if (passkeyAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: result.session.familyId }, passkeyAt);
   return result;
 }

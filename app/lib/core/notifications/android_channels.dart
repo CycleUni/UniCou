@@ -5,6 +5,10 @@ import '../../l10n/gen/app_localizations.dart';
 /// (`ANDROID_CHANNEL_ID` in api/src/services/notify/fcm.ts). Keep the three in step.
 const courseUpdatesChannelId = 'course_updates';
 
+/// Small icon of every Android notification (res/drawable/ic_stat_notification.xml): the U of the mark, white on
+/// transparent, since Android draws only its alpha. FCM's default in AndroidManifest.xml names it too.
+const androidNotificationIcon = 'ic_stat_notification';
+
 /// Android notification channel of class reminders (上課提醒, C-FBK-02), scheduled on the device.
 const classReminderChannelId = 'class_reminders';
 

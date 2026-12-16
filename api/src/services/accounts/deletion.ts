@@ -1,7 +1,8 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
  * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable and export layouts, devices,
- * links and sessions, and the e-mail and student number kept in roster difference reports. Course records
+ * links and sessions, the e-mail and student number kept in roster difference reports, and the early-warning
+ * decisions about them with the teacher's note (§22.60). Course records
  * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
  * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
  * account deleted at the account centre, which cannot be refused: its courses are archived first (SDD §22.39).
@@ -27,6 +28,7 @@ import {
   users,
   webauthnChallenges,
 } from '../../db';
+import { earlyWarningReviews } from '../../db/earlyWarning';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
@@ -104,6 +106,8 @@ export async function deleteAccount(
     // Only their own layouts; the course's shared one has user_id ''.
     db.delete(exportLayouts).where(eq(exportLayouts.userId, userId)),
     ...forgetDiffs,
+    // The early-warning decisions about them, the teacher's note for the tutor included (SDD §22.60).
+    db.delete(earlyWarningReviews).where(eq(earlyWarningReviews.userId, userId)),
     // Student number and affiliation from a school sign-in (SDD §22.42).
     db.delete(userSchoolIdentities).where(eq(userSchoolIdentities.userId, userId)),
     db

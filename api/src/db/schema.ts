@@ -772,6 +772,8 @@ export const activityItems = sqliteTable('activity_items', {
   specJson: text('spec_json'),
   /** 0137 (SDD §22.58): the run in which everyone gets this item's full points (NULL = scored by its key). */
   fullCreditRun: integer('full_credit_run'),
+  /** 0138 (SDD §22.59): a question type added after those in `extType`; `type` is then 'text'. */
+  extKind: text('ext_kind', { enum: ['ordering'] }),
 });
 
 export const itemOptions = sqliteTable('item_options', {
@@ -1224,6 +1226,24 @@ export const deviceTokens = sqliteTable('device_tokens', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+/**
+ * Lock-screen "question open" pilot (migration 0141): a device showing one run of an activity as an iOS Live Activity
+ * or an Android Live Update, so closing the question can end it there. Removed on close, on answering, and with the
+ * device token.
+ */
+export const liveActivityDevices = sqliteTable(
+  'live_activity_devices',
+  {
+    deviceToken: text('device_token').notNull(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    apnsToken: text('apns_token'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceToken, t.activityId] }), index('ix_live_activity_devices_activity').on(t.activityId, t.runNo)],
+);
+
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
 // ── 匯入題目的冪等鍵（0008）────────────────────────────
 /** Question import Idempotency-Key (SDD §22.27): the result of a committed import, kept IDEMPOTENCY_TTL. */
@@ -1330,6 +1350,7 @@ export const allTables = {
   courseMessages,
   examMonitorEvents,
   deviceTokens,
+  liveActivityDevices,
   calendarFeeds,
   courseCopies,
   userConsents,

@@ -259,6 +259,9 @@ export const ERROR_CODES = {
   'alerts.errCareAlreadySent': 409,
   /** The student left the course or has no device to receive the care message: reach out another way. */
   'alerts.errNoDevice': 409,
+  /** Early-warning draft (SDD §22.60): the student has nothing to confirm, or no confirmed student to hand over. */
+  'earlyWarning.errNotListed': 409,
+  'earlyWarning.errNothingConfirmed': 409,
 
   'upload.errTypeNotAllowed': 415,
   'upload.errContentMismatch': 415,
@@ -274,6 +277,22 @@ export const ERROR_CODES = {
   'hw.errNoMaxScore': 409,
   /** Only a submission can be graded (T-HW-03). */
   'hw.errNotSubmitted': 409,
+  /** 回饋先行 (SDD §22.61): not switched on for this assignment. */
+  'hw.errRevealOff': 409,
+  /** Switching it on: scores already released / the assignment still takes submissions / `count` submissions lack a score or feedback. */
+  'hw.errRevealReleased': 409,
+  'hw.errRevealStillOpen': 409,
+  'hw.errRevealUngraded': 409,
+  /** The response deadline has passed (or, for a reminder, the scores are already out). */
+  'hw.errRevealClosed': 409,
+  /** While it is on the graded submission cannot be replaced. */
+  'hw.errRevealLocked': 409,
+  'hw.errRevealNotGraded': 409,
+  /** One response only. */
+  'hw.errRevealResponded': 409,
+  'hw.errRevealNoRevision': 409,
+  'hw.errRevealNoResponse': 409,
+  'hw.errRevealRemindedRecently': 409,
 
   'announce.errFileInvalid': 400,
   /** The topic is closed to replies (staff may still reply). */

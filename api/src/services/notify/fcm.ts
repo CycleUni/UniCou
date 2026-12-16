@@ -230,12 +230,17 @@ export function classifyFcmError(status: number, body: FcmErrorBody | null, retr
 }
 
 export async function sendToToken(deps: FcmDeps, accessToken: string, token: string, content: PushContent): Promise<FcmResult> {
+  return sendFcmMessage(deps, accessToken, fcmMessage(token, content));
+}
+
+/** One FCM v1 `messages:send` call with a message built by the caller (e.g. ending a Live Activity). */
+export async function sendFcmMessage(deps: FcmDeps, accessToken: string, message: unknown): Promise<FcmResult> {
   let res: Response;
   try {
     res = await deps.fetch(`${FCM_SEND_BASE}/${encodeURIComponent(deps.projectId)}/messages:send`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(fcmMessage(token, content)),
+      body: JSON.stringify(message),
     });
   } catch {
     return { kind: 'retry', status: 0 };

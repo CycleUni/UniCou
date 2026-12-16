@@ -34,6 +34,7 @@ import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
 import { valueSeed } from './policies/numeric';
+import { shownCards, type OrderingSpec, type OrderingStep } from './policies/ordering';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
@@ -89,6 +90,7 @@ import { ensureExamColumns } from './units/examStore';
 import { studentTitle } from '../../services/activities/titles';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
+import { enqueueLiveEnd } from '../../services/notify/liveActivities';
 
 /** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
 const ALARM_FAILURES = 'alarm_failures';
@@ -135,13 +137,16 @@ const sebKey = (activityId: string) => `seb:${activityId}`;
 /** What a student who needs SEB gets instead of the questions: the client reads them over REST, which checks SEB. */
 const WITHHELD = { items: [], seb_locked: true as const };
 
-/** The event with every option's `is_correct` removed. */
+/**
+ * The event without any answer key: every option's `is_correct`, a hotspot's regions and the correct order of an
+ * ordering item (its shuffled `cards` stay). A new item type with a key field adds it here.
+ */
 function withoutKey(data: unknown): unknown {
-  const d = data as { items?: { options?: Record<string, unknown>[] }[] } | null;
+  const d = data as { items?: ({ options?: Record<string, unknown>[] } & Record<string, unknown>)[] } | null;
   if (!d?.items) return data;
   return {
     ...d,
-    items: d.items.map((i) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
+    items: d.items.map(({ hotspot: _h, ordering: _o, ...i }) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
   };
 }
 
@@ -472,6 +477,9 @@ interface PublicItem {
   points?: number | null;
   /** P1-5: only with the key. */
   hotspot?: HotspotSpec;
+  /** P1-31: an ordering item's cards, shuffled; `ordering` (the correct order) only with the key. */
+  cards?: OrderingStep[];
+  ordering?: OrderingSpec;
   options: { id: string; label: string; media_file_id: string | null; is_correct?: boolean }[];
 }
 
@@ -505,6 +513,8 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
     ...(withCorrect && i.hotspot !== undefined ? { hotspot: i.hotspot } : {}),
+    ...(i.ordering !== undefined ? { cards: shownCards(i.ordering) } : {}),
+    ...(withCorrect && i.ordering !== undefined ? { ordering: i.ordering } : {}),
     // P1-6: one message goes to everybody, so the prompt is the template; each student reads their own over REST.
     ...(i.type === 'numeric' ? { pending_values: true as const } : {}),
     options: i.options.map((o) => ({
@@ -903,6 +913,11 @@ export class CourseLive extends DurableObject<Env> {
       this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], makeup === null ? { close_reason: reason } : {}, t);
     });
+    // Lock-screen "question open" (iOS Live Activity / Android Live Update): end it on the devices showing it.
+    if (u.kind === 'activity') {
+      const courseId = this.courseId();
+      if (courseId !== '') this.ctx.waitUntil(enqueueLiveEnd(this.env, { course_id: courseId, activity_id: u.unit_id, run: u.run_no }));
+    }
     const ev = adapterOf(u).events;
     this.pushTo(
       `${ev}.closed`,
@@ -1938,7 +1953,10 @@ export class CourseLive extends DurableObject<Env> {
       return ok({
         ...base,
         view: 'stats',
-        stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), { includeUsers: input.includeUsers ?? false }),
+        stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), {
+          includeUsers: input.includeUsers ?? false,
+          diagnose: u.phase === 'closed',
+        }),
       });
     if (input.view === 'mine') {
       // Group activities: the group's answers, whoever of its members sent them (S-LIVE-08).

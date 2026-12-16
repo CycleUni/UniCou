@@ -57,6 +57,17 @@ describe('AUTH_BACKEND=uniauth', () => {
     }
   });
 
+  it("an account set to Hong Kong Chinese in UniAuth signs in with UniCou's Traditional Chinese", async () => {
+    const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK' }) } });
+    const res = await call('POST', '/auth/login', { body: { ...body, email: 'hk@example.com' }, env: f.env });
+    expect(res.status).toBe(200);
+    const row = await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind('ua-hk').first();
+    expect(row).toMatchObject({ locale: 'zh-TW' });
+    // and a later sign-in, after the language changed there, keeps it valid here too
+    const again = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK', displayName: 'HK' }) } });
+    expect((await call('POST', '/auth/login', { body: { ...body, email: 'hk@example.com' }, env: again.env })).status).toBe(200);
+  });
+
   it('a second sign-in refreshes the mirror instead of duplicating it', async () => {
     await call('POST', '/auth/login', { body, env: fakeAuth({ ok: true, data: { user: au() } }).env });
     const res = await call('POST', '/auth/login', {
@@ -77,6 +88,21 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(await errCode(bad)).toBe('auth.errInvalidCredentials');
     const odd = await call('POST', '/auth/login', { body, env: fakeAuth({ ok: false, code: 'auth.errSomethingNew', status: 400 }).env });
     expect(odd.status).toBe(503);
+  });
+
+  it('an account UniAuth has restricted is told so, not that the service is down', async () => {
+    const extra = { kind: 'suspension', reasonCode: 'spam', publicNote: null, expiresAt: 1_900_000_000_000, appealUrl: null };
+    const res = await call('POST', '/auth/login', {
+      body,
+      env: fakeAuth({ ok: false, code: 'auth.errAccountRestricted', status: 403, extra }).env,
+    });
+    expect(res.status).toBe(403);
+    expect(await errCode(res)).toBe('auth.errAccountDisabled');
+    const google = await call('POST', '/auth/login', {
+      body,
+      env: fakeAuth({ ok: false, code: 'auth.errEmailUnverified', status: 403 }).env,
+    });
+    expect(await errCode(google)).toBe('auth.errEmailNotVerified');
   });
 
   it('a ban kept in UniCou still blocks a sign-in UniAuth accepted', async () => {
