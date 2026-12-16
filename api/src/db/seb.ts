@@ -15,7 +15,6 @@ export const sebSettings = sqliteTable('seb_settings', {
     .notNull()
     .default('off'),
   tatOptionsJson: text('tat_options_json').notNull().default('{}'),
-  browserJson: text('browser_json').notNull().default('{}'),
   /** A recent nonce under the hash on each protected request, and the classroom network allowlist (CIDR JSON array). */
   strictNonce: integer('strict_nonce', { mode: 'boolean' }).notNull().default(false),
   ipAllowJson: text('ip_allow_json').notNull().default('[]'),

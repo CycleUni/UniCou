@@ -1265,11 +1265,38 @@ export const examMonitorEvents = sqliteTable(
     /** 0007 (T-EXAM-12): device type as families only, never the user agent. */
     os: text('os', { enum: ['windows', 'macos', 'linux', 'chromeos', 'ios', 'android', 'other'] }),
     browser: text('browser', { enum: ['chrome', 'edge', 'firefox', 'safari', 'opera', 'samsung', 'other'] }),
+    /** 0154: a leave that began while UniCou's own picker was open and outlasted its allowance (1, else null). */
+    picker: integer('picker'),
   },
   (t) => [
     uniqueIndex('ux_eme_client').on(t.activityId, t.runNo, t.userId, t.clientId),
     index('ix_eme_activity').on(t.activityId, t.runNo, t.receivedAt),
   ],
+);
+
+/** 0154 (SDD §22.28): proctoring signals that are not a leave — clipboard, full screen, blur and the native App's. */
+export const MONITOR_SIGNAL_KINDS = ['clipboard', 'fullscreen_exit', 'blur', 'multi_window', 'screenshot', 'recording'] as const;
+export const MONITOR_CLIPBOARD_ACTIONS = ['paste', 'copy', 'cut'] as const;
+
+export const examMonitorSignals = sqliteTable(
+  'exam_monitor_signals',
+  {
+    /** The rowid: no index of its own (one row written per signal plus the unique index). */
+    id: integer('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    kind: text('kind', { enum: MONITOR_SIGNAL_KINDS }).notNull(),
+    action: text('action', { enum: MONITOR_CLIPBOARD_ACTIONS }),
+    clientId: text('client_id').notNull(),
+    deviceId: text('device_id'),
+    client: text('client', { enum: ['web', 'ios', 'android', 'other'] }),
+    at: integer('at'),
+    count: integer('count').notNull().default(1),
+    suspicious: integer('suspicious').notNull().default(0),
+    receivedAt: integer('received_at').notNull(),
+  },
+  (t) => [uniqueIndex('ux_ems_client').on(t.activityId, t.runNo, t.userId, t.clientId)],
 );
 
 export const deviceTokens = sqliteTable('device_tokens', {
@@ -1404,6 +1431,7 @@ export const allTables = {
   discussionReplies,
   courseMessages,
   examMonitorEvents,
+  examMonitorSignals,
   deviceTokens,
   liveActivityDevices,
   calendarFeeds,

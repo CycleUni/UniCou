@@ -101,6 +101,7 @@ describe('settings, precision, window', () => {
       shuffle_options: false,
       multi_scoring: 'all_or_nothing',
       monitor: false,
+      monitor_fullscreen: false,
       draw_groups: [],
     });
     expect(examSettingsOf('{"idem_key":"x"}').multi_scoring).toBe('all_or_nothing');

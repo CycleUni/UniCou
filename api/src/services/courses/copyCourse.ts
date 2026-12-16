@@ -243,7 +243,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
       and(
         eq(activities.courseId, cid),
         isNull(activities.deletedAt),
-        sql`(${sebSettings.mode} <> 'off' OR ${sebSettings.tatMode} <> 'off' OR ${sebSettings.browserJson} <> '{}')`,
+        sql`(${sebSettings.mode} <> 'off' OR ${sebSettings.tatMode} <> 'off')`,
       ),
     );
   const result: CopyResult = {

@@ -120,7 +120,12 @@ describe('the exam-only session', () => {
     expect((await call('GET', `/courses/${x.lc.cid}`, { headers: h })).status).toBe(200);
     expect((await call('GET', `/courses/${x.lc.cid}/live`, { headers: h })).status).toBe(200);
     expect((await call('POST', `/courses/${x.lc.cid}/live/ticket`, { headers: h })).status).toBe(200);
-    expect((await call('POST', `/activities/${x.aid}/seb/browser-events`, { headers: h, body: { kind: 'tab_switch' } })).status).toBe(200);
+    // The exam monitor's one endpoint (this exam has no monitor on, so it answers 409, not the scope error).
+    const ev = await call('POST', `/activities/${x.aid}/monitor-events`, {
+      headers: h,
+      body: { device_id: 'd', events: [{ id: 'o', kind: 'open', at: 1 }] },
+    });
+    expect(await errCode(ev)).not.toBe('auth.errExamSessionScope');
   });
 
   it('refuses everything else with auth.errExamSessionScope', async () => {

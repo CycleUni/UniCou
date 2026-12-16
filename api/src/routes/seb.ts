@@ -10,7 +10,6 @@ import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { clientIp, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { browserEventBody } from '../services/seb/browser';
 import { sebExemptBody, sebSettingsBody, sebTemplateBody } from '../schemas/seb';
 import { clientKind, deviceLabel, uuid } from '../schemas/common';
 import { activityCourseId } from '../services/courses/membership';
@@ -22,7 +21,6 @@ import {
   listEvents,
   putSettings,
   putTemplate,
-  recordBrowserEvent,
   setExempt,
   startLaunch,
   startShortLogin,
@@ -125,18 +123,6 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('tat-launch', '10/min'),
     noBody(),
     async (c) => c.json(await startTatLaunch(c.env, c.req.valid('param').aid, getAuth(c).userId, originOf(c))),
-  )
-  .post(
-    '/:aid/seb/browser-events',
-    requireAuth(),
-    validate('param', aidParam),
-    byActivity(['student']),
-    platformRateLimit('seb-browser-event', '120/min'),
-    validate('json', browserEventBody),
-    async (c) =>
-      c.json(
-        await recordBrowserEvent(c.env, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json').kind, c.req.header('user-agent')),
-      ),
   )
   .get('/:aid/seb/status', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');

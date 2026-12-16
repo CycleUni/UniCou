@@ -150,7 +150,7 @@ export function retentionRows(): Retention[] {
     },
     {
       category: '刪除課程或活動時會清除的部分',
-      items: '考試監控事件、免登入訪客與其作答；刪除課程時另含學習預警與師生私訊',
+      items: '考試監控事件與紀錄、SEB 頁面紀錄、免登入訪客與其作答；刪除課程時另含學習預警與師生私訊',
       retention: '下一次每小時清理時移除（資料量大時分批）。',
       source: 'jobs/deletedData.ts、jobs/cleanup.ts',
     },
@@ -162,9 +162,9 @@ export function retentionRows(): Retention[] {
     },
     {
       category: '考試監控事件',
-      items: '離開畫面時間、裝置與瀏覽器種類、裝置代號',
+      items: '離開畫面時間、裝置與瀏覽器種類、裝置代號；貼上／複製／剪下、離開全螢幕、視窗失焦的時間與次數（不含瀏覽器字串與剪貼內容）',
       retention: '保留到該考卷或課程被刪除。',
-      source: 'db/schema.ts（exam_monitor_events）、jobs/deletedData.ts',
+      source: 'db/schema.ts（exam_monitor_events、exam_monitor_signals）、db/seb.ts（seb_events）、jobs/deletedData.ts',
     },
     {
       category: '稽核紀錄',

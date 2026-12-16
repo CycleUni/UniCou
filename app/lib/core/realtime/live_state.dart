@@ -593,6 +593,9 @@ class MonitorEvent {
     this.durationMs,
     this.suspicious = false,
     this.deviceCount,
+    this.action,
+    this.count,
+    this.picker = false,
   });
 
   factory MonitorEvent.fromJson(Map<String, dynamic> j) => MonitorEvent(
@@ -608,11 +611,15 @@ class MonitorEvent {
     durationMs: _intOrNull(j['duration_ms']),
     suspicious: j['suspicious'] == true,
     deviceCount: _intOrNull(j['device_count']),
+    action: j['action'] as String?,
+    count: _intOrNull(j['count']),
+    picker: j['picker'] == true,
   );
 
   final String id;
 
-  /// `leave` or `multi_device`.
+  /// `leave`, `multi_device`, or a signal (migration 0154): `clipboard`, `fullscreen_exit`, `blur`, `multi_window`,
+  /// `screenshot`, `recording`.
   final String kind;
   final String userId;
   final String displayName;
@@ -625,7 +632,19 @@ class MonitorEvent {
   final bool suspicious;
   final int? deviceCount;
 
+  /// clipboard: `paste` / `copy` / `cut`.
+  final String? action;
+
+  /// A signal: how many the device folded into it.
+  final int? count;
+
+  /// A leave that began in UniCou's own camera / file picker and outlasted its allowance.
+  final bool picker;
+
   bool get isMultiDevice => kind == 'multi_device';
+
+  /// Neither a leave nor a second device: one of the folded signals.
+  bool get isSignal => kind != 'leave' && kind != 'multi_device';
 }
 
 /// Live proctoring of one exam for staff (SDD §22.28): [rev] bumps with every stored event (panels re-read

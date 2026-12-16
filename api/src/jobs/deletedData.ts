@@ -1,11 +1,11 @@
 /**
  * What goes once a teacher deletes an activity or a course (SDD §12.5 資料保存). Both are soft deletes with no undo, so the next
- * hourly cleanup removes: that activity's exam monitor events and public-play guests (with their answers), and, for a course,
- * those of all its activities plus its learning alerts and private messages. Nothing here expires by age, archiving or
+ * hourly cleanup removes: that activity's exam monitor events and signals, its SEB page events and public-play guests (with their
+ * answers), and, for a course, those of all its activities plus its learning alerts and private messages. Nothing here expires by age, archiving or
  * resetting an activity removes nothing, and no row of a registered account's answers, scores or attendance is touched.
  */
 import { and, eq, inArray, isNotNull, like, notExists, notInArray, or, sql } from 'drizzle-orm';
-import { activities, courses, examMonitorEvents, guests, responses, submissions, users, type Database } from '../db';
+import { activities, courses, examMonitorEvents, examMonitorSignals, guests, responses, submissions, users, type Database } from '../db';
 import { POLICY } from '../lib/policy';
 import { inList } from '../lib/sql';
 import { LIVE } from '../services/activities/activities';
@@ -62,6 +62,9 @@ export async function purgeDeletedGuests(db: Database): Promise<{ n: number; mor
     db
       .delete(examMonitorEvents)
       .where(and(inArray(examMonitorEvents.activityId, deletedActivityIds(db)), inList(examMonitorEvents.userId, ids))),
+    db
+      .delete(examMonitorSignals)
+      .where(and(inArray(examMonitorSignals.activityId, deletedActivityIds(db)), inList(examMonitorSignals.userId, ids))),
     db.delete(guests).where(inList(guests.id, ids)),
     db.delete(users).where(and(inList(users.id, ids), like(users.email, 'guest-%@guest.invalid'))),
   ]);

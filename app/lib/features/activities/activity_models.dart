@@ -945,6 +945,7 @@ class ExamSettings {
     this.shuffleOptions = false,
     this.multiScoring = 'all_or_nothing',
     this.monitor = false,
+    this.monitorFullscreen = false,
     this.drawGroups = const [],
   });
 
@@ -953,6 +954,7 @@ class ExamSettings {
     shuffleOptions: j['shuffle_options'] == true,
     multiScoring: j['multi_scoring'] == 'per_option' ? 'per_option' : 'all_or_nothing',
     monitor: j['monitor'] == true,
+    monitorFullscreen: j['monitor_fullscreen'] == true,
     drawGroups: [for (final g in _list(j['draw_groups'])) DrawGroup.fromJson(g)],
   );
 
@@ -965,17 +967,28 @@ class ExamSettings {
   /// T-EXAM-11 防作弊設定 (SDD §22.30): proctoring (作答監控) on. Off by default; fixed once the exam is played.
   final bool monitor;
 
+  /// SDD §22.28: with [monitor] on, the Web asks for full screen when the paper starts and records leaving it. Off by
+  /// default; fixed like [monitor].
+  final bool monitorFullscreen;
+
   /// T-EXAM-13 每人抽題 (SDD §22.32.2): staff only; [] = everyone gets every item. Fixed once played.
   final List<DrawGroup> drawGroups;
 
-  ExamSettings copyWith({bool? shuffleItems, bool? shuffleOptions, String? multiScoring, bool? monitor, List<DrawGroup>? drawGroups}) =>
-      ExamSettings(
-        shuffleItems: shuffleItems ?? this.shuffleItems,
-        shuffleOptions: shuffleOptions ?? this.shuffleOptions,
-        multiScoring: multiScoring ?? this.multiScoring,
-        monitor: monitor ?? this.monitor,
-        drawGroups: drawGroups ?? this.drawGroups,
-      );
+  ExamSettings copyWith({
+    bool? shuffleItems,
+    bool? shuffleOptions,
+    String? multiScoring,
+    bool? monitor,
+    bool? monitorFullscreen,
+    List<DrawGroup>? drawGroups,
+  }) => ExamSettings(
+    shuffleItems: shuffleItems ?? this.shuffleItems,
+    shuffleOptions: shuffleOptions ?? this.shuffleOptions,
+    multiScoring: multiScoring ?? this.multiScoring,
+    monitor: monitor ?? this.monitor,
+    monitorFullscreen: monitorFullscreen ?? this.monitorFullscreen,
+    drawGroups: drawGroups ?? this.drawGroups,
+  );
 
   /// The whole object: the API replaces the stored settings, so a missing key would turn it off (or drop the groups).
   Map<String, Object> toJson() => {
@@ -983,6 +996,7 @@ class ExamSettings {
     'shuffle_options': shuffleOptions,
     'multi_scoring': multiScoring,
     'monitor': monitor,
+    'monitor_fullscreen': monitor && monitorFullscreen,
     'draw_groups': [for (final g in drawGroups) g.toJson()],
   };
 }

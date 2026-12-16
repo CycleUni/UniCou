@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { sebOptions } from '../services/seb/config';
-import { browserChecks } from '../services/seb/browser';
 import { tatOptions } from '../services/seb/tat';
 import { isCidr } from '../services/seb/network';
 
@@ -20,7 +19,11 @@ export const sebSettingsBody = z.object({
   bek: z.array(bek, V).max(20, V).default([]),
   options: sebOptions.default({}),
   take_a_test: tatOptions.default(tatOptions.parse({})),
-  browser_checks: browserChecks.default(browserChecks.parse({})),
+  /**
+   * The SEB page's 標準 level is the exam monitor (SDD §22.28): its switch and its full-screen option, kept in the exam's
+   * own settings (migration 0154). Absent leaves them as they are.
+   */
+  monitor: z.strictObject({ enabled: z.boolean(V), fullscreen: z.boolean(V).default(false) }, V).optional(),
   /**
    * A fresh server-issued nonce under the SEB hash on every protected request (docs/05-seb-api.md §2.7). Off unless
    * asked for: after a minute's pause the next request is refused once and resent (one more paid request), Take a Test

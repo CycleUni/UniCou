@@ -114,6 +114,7 @@ describe('creating exams (T-EXAM-01/02/04)', () => {
       shuffle_options: false,
       multi_scoring: 'all_or_nothing',
       monitor: false,
+      monitor_fullscreen: false,
       draw_groups: [],
     });
 

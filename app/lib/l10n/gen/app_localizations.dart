@@ -11180,7 +11180,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorSettingHint.
   ///
   /// In zh, this message translates to:
-  /// **'預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟與裝置類型（只記平台與瀏覽器種類），只供參考、不自動處置。'**
+  /// **'預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟、裝置類型（只記平台與瀏覽器種類）、網頁的複製貼上與 App 的分割畫面、截圖與錄影，只供參考、不自動處置。'**
   String get examMonitorSettingHint;
 
   /// No description provided for @examMonitorSettingLocked.
@@ -11230,6 +11230,138 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'我已了解，開始作答'**
   String get examMonitorGateAccept;
+
+  /// No description provided for @examMonitorGateClipboard.
+  ///
+  /// In zh, this message translates to:
+  /// **'網頁：在作答頁貼上、複製或剪下的次數（不記錄內容）'**
+  String get examMonitorGateClipboard;
+
+  /// No description provided for @examMonitorGateBlur.
+  ///
+  /// In zh, this message translates to:
+  /// **'網頁：瀏覽器視窗失去焦點的次數（只記錄，不算可疑）'**
+  String get examMonitorGateBlur;
+
+  /// No description provided for @examMonitorGateFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'網頁：離開這份考試要求的全螢幕'**
+  String get examMonitorGateFullscreen;
+
+  /// No description provided for @examMonitorGateApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'App：分割畫面或與其他 App 並排、截圖、螢幕錄影或鏡像投放（依系統是否提供）'**
+  String get examMonitorGateApp;
+
+  /// No description provided for @examMonitorGatePicker.
+  ///
+  /// In zh, this message translates to:
+  /// **'用 UniCou 的相機、相簿或檔案視窗上傳作答時不算離開；超過 2 分鐘仍會記錄'**
+  String get examMonitorGatePicker;
+
+  /// No description provided for @examMonitorFullscreenSetting.
+  ///
+  /// In zh, this message translates to:
+  /// **'網頁作答時要求全螢幕'**
+  String get examMonitorFullscreenSetting;
+
+  /// No description provided for @examMonitorFullscreenSettingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'預設關閉。學生按「開始作答」時進入全螢幕，離開全螢幕會記錄；iPhone 的 Safari 不支援全螢幕。'**
+  String get examMonitorFullscreenSettingHint;
+
+  /// No description provided for @sebMonitorTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答監控'**
+  String get sebMonitorTitle;
+
+  /// No description provided for @sebMonitorHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'標準等級就是 UniCou 的作答監控，網頁、Android 與 iOS App 都適用，和考試設定的「作答監控」是同一個開關。記錄離開作答畫面、多裝置開啟、複製貼上（網頁）、分割畫面、截圖與錄影（App），只記錄、不阻擋作答、不自動處置。'**
+  String get sebMonitorHelp;
+
+  /// No description provided for @sebMonitorLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷已開放，作答監控與全螢幕設定不能變更；其他設定仍可儲存。'**
+  String get sebMonitorLocked;
+
+  /// No description provided for @examFullscreenNeeded.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試要求全螢幕作答'**
+  String get examFullscreenNeeded;
+
+  /// No description provided for @examFullscreenEnter.
+  ///
+  /// In zh, this message translates to:
+  /// **'進入全螢幕'**
+  String get examFullscreenEnter;
+
+  /// No description provided for @examMonitorSignalPaste.
+  ///
+  /// In zh, this message translates to:
+  /// **'貼上'**
+  String get examMonitorSignalPaste;
+
+  /// No description provided for @examMonitorSignalCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製'**
+  String get examMonitorSignalCopy;
+
+  /// No description provided for @examMonitorSignalCut.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪下'**
+  String get examMonitorSignalCut;
+
+  /// No description provided for @examMonitorSignalFullscreenExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開全螢幕'**
+  String get examMonitorSignalFullscreenExit;
+
+  /// No description provided for @examMonitorSignalBlur.
+  ///
+  /// In zh, this message translates to:
+  /// **'視窗失焦'**
+  String get examMonitorSignalBlur;
+
+  /// No description provided for @examMonitorSignalMultiWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'分割畫面'**
+  String get examMonitorSignalMultiWindow;
+
+  /// No description provided for @examMonitorSignalScreenshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'截圖'**
+  String get examMonitorSignalScreenshot;
+
+  /// No description provided for @examMonitorSignalRecording.
+  ///
+  /// In zh, this message translates to:
+  /// **'螢幕錄影或投放'**
+  String get examMonitorSignalRecording;
+
+  /// No description provided for @examMonitorSignalCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label} {count} 次'**
+  String examMonitorSignalCount(String label, int count);
+
+  /// No description provided for @examMonitorPickerLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'在相機或檔案視窗開始'**
+  String get examMonitorPickerLeave;
 
   /// No description provided for @examMonitorNotEnabled.
   ///
@@ -12704,13 +12836,13 @@ abstract class AppLocalizations {
   /// No description provided for @secLevelStandardHelp.
   ///
   /// In zh, this message translates to:
-  /// **'僅透過一般瀏覽器判斷，不需安裝任何程式。系統記錄考生切換分頁或視窗、離開全螢幕、複製與貼上等行為，供教師事後查閱，不會阻擋作答。'**
+  /// **'使用 UniCou 自己的作答監控，網頁、Android 與 iOS App 都適用，不需安裝其他程式。記錄離開作答畫面、多裝置開啟、複製貼上（網頁）、分割畫面、截圖與錄影（App），供教師事後查閱，不阻擋作答，也不自動處置。'**
   String get secLevelStandardHelp;
 
   /// No description provided for @secLevelFullHelp.
   ///
   /// In zh, this message translates to:
-  /// **'要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。沒有附上相符金鑰的請求會被擋下並留下紀錄，但熟悉技術的考生仍可能偽造，所以這是提高作弊成本，不是保證。同時保留一般瀏覽器的行為記錄，並停用拼字檢查與文字建議等輔助功能。'**
+  /// **'要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答。沒有附上相符金鑰的請求會被擋下並留下紀錄，但熟悉技術的考生仍可能偽造，所以這是提高作弊成本，不是保證。同時保留作答監控，並停用拼字檢查與文字建議等輔助功能。'**
   String get secLevelFullHelp;
 
   /// No description provided for @secLevelStrictHelp.
@@ -12724,66 +12856,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'所選等級會套用對應的預設設定，細項仍可於下方調整。'**
   String get secPresetNote;
-
-  /// No description provided for @browserTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'瀏覽器行為記錄'**
-  String get browserTitle;
-
-  /// No description provided for @browserHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'由考試頁面回報，僅作為紀錄，不會阻擋作答。考生若能操控自己的瀏覽器，可能使回報缺漏，請作為輔助判斷之用。'**
-  String get browserHelp;
-
-  /// No description provided for @browserTabSwitch.
-  ///
-  /// In zh, this message translates to:
-  /// **'切換分頁或視窗'**
-  String get browserTabSwitch;
-
-  /// No description provided for @browserFullscreen.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開全螢幕'**
-  String get browserFullscreen;
-
-  /// No description provided for @browserClipboard.
-  ///
-  /// In zh, this message translates to:
-  /// **'複製、剪下與貼上'**
-  String get browserClipboard;
-
-  /// No description provided for @browserContextMenu.
-  ///
-  /// In zh, this message translates to:
-  /// **'使用右鍵選單'**
-  String get browserContextMenu;
-
-  /// No description provided for @browserEventTabSwitch.
-  ///
-  /// In zh, this message translates to:
-  /// **'切換分頁或視窗'**
-  String get browserEventTabSwitch;
-
-  /// No description provided for @browserEventFullscreen.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開全螢幕'**
-  String get browserEventFullscreen;
-
-  /// No description provided for @browserEventClipboard.
-  ///
-  /// In zh, this message translates to:
-  /// **'複製、剪下或貼上'**
-  String get browserEventClipboard;
-
-  /// No description provided for @browserEventContextMenu.
-  ///
-  /// In zh, this message translates to:
-  /// **'使用右鍵選單'**
-  String get browserEventContextMenu;
 
   /// No description provided for @secTitle.
   ///
@@ -13564,30 +13636,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'作答期間，老師會看到以下紀錄：'**
   String get examProtectionRecords;
-
-  /// No description provided for @examProtectionTabSwitch.
-  ///
-  /// In zh, this message translates to:
-  /// **'切換分頁或視窗'**
-  String get examProtectionTabSwitch;
-
-  /// No description provided for @examProtectionFullscreen.
-  ///
-  /// In zh, this message translates to:
-  /// **'離開全螢幕'**
-  String get examProtectionFullscreen;
-
-  /// No description provided for @examProtectionClipboard.
-  ///
-  /// In zh, this message translates to:
-  /// **'複製、剪下與貼上'**
-  String get examProtectionClipboard;
-
-  /// No description provided for @examProtectionContextMenu.
-  ///
-  /// In zh, this message translates to:
-  /// **'開啟右鍵選單'**
-  String get examProtectionContextMenu;
 
   /// No description provided for @examProtectionOk.
   ///

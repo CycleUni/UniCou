@@ -13,6 +13,7 @@ import {
   courseMessages,
   createDb,
   examMonitorEvents,
+  examMonitorSignals,
   exportJobs,
   guests,
   learningAlerts,
@@ -46,6 +47,7 @@ import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
 import { purgeSlides } from '../services/slides/slides';
 import { resealSecrets } from '../services/schools/reseal';
+import { sebEvents } from '../db/seb';
 import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
 
 export interface CleanupReport {
@@ -88,6 +90,10 @@ export interface CleanupReport {
   guestsDeleted: number;
   /** Exam monitor events of deleted activities / courses. */
   monitorEventsDeleted: number;
+  /** Exam monitor signals (0154: clipboard, full screen, blur, native) of deleted activities / courses. */
+  monitorSignalsDeleted: number;
+  /** SEB page events (blocked attempts, ways in, the retired browser reports) of deleted activities / courses. */
+  sebEventsDeleted: number;
   /** Public-play guests of deleted activities / courses, answered or not. */
   deletedActivityGuests: number;
   /** Learning alerts of deleted courses. */
@@ -279,6 +285,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   if (guestRes.more) backlog = true;
   // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
   const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
+  const monitorSignals = await purge('monitorSignals', examMonitorSignals, inArray(examMonitorSignals.activityId, deletedActivityIds(db)));
+  const sebEventsN = await purge('sebEvents', sebEvents, inArray(sebEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) backlog = true;
   const courseAlerts =
@@ -308,6 +316,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     exportsStuck: stuck.n,
     guestsDeleted: guestRes.n,
     monitorEventsDeleted: monitorEvents,
+    monitorSignalsDeleted: monitorSignals,
+    sebEventsDeleted: sebEventsN,
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,
     courseMessagesDeleted: messages,

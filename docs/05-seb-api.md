@@ -140,7 +140,8 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `proctor_password`（§5.2） | 無 | 要老師訂、由監考人員在現場輸入；有密碼時每個 isolate 多兩次 PBKDF2，不多寫 |
 | `narrow_url_filter`（§5.3） | 關 | 不多讀寫、不多請求，但還沒在實機 SEB 走過 §5.3 的檢查清單；走過、都沒被擋之後可改成預設開 |
 | `open_book`（§7.1） | 關 | 這是放寬（多開放課程公告），不是保護 |
-| 瀏覽器行為紀錄（`browser_checks`，§9） | API 預設關；設定頁選了安全等級就開 | 每個事件一個請求加一筆寫入（同一原因 10 秒一筆），所以只在老師選了等級時開 |
+| 作答監控（`monitor`，§9；考卷的 `settings_json.monitor`） | 關；設定頁選了安全等級就開 | 學生要先看到告知卡；App 把訊號依種類合併 5 分鐘才送（每位學生每 5 分鐘最多 8 則、一個請求，訊號不推播、不寫 Durable Object），離開事件回來時才送一則（SDD §22.28／§22.66） |
+| 網頁全螢幕（`monitor.fullscreen`，§9） | 關；嚴格等級開 | 不多讀寫；iPhone 的 Safari 沒有全螢幕，要求了也只是記不到；學生在告知卡按開始時才能進入 |
 
 ## 3. 保護範圍
 
@@ -168,8 +169,8 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 
 | 方法與路徑 | 對象 | 說明 |
 | --- | --- | --- |
-| `GET /activities/{aid}/seb/settings` | 教師 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名） |
-| `PUT /activities/{aid}/seb/settings` | 教師 | 內容與目前相同時不寫資料庫、不記稽核（只重新同步即時頻道）。`mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8）、`strict_nonce`（§2.7）、`ip_allow[]`（§2.8）、`quit_password`、`proctor_password`（§5.2；兩者皆為不帶＝不變、`null`＝移除）。即時頻道沒收到新設定時回 503 `seb.liveSync`（§3） |
+| `GET /activities/{aid}/seb/settings` | 教師 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名）、`monitor`（§9） |
+| `PUT /activities/{aid}/seb/settings` | 教師 | 內容與目前相同時不寫資料庫、不記稽核（只重新同步即時頻道）。`mode`、`verify`、`bek[]`、`options`（見 §5）、`take_a_test`（見 §8）、`strict_nonce`（§2.7）、`ip_allow[]`（§2.8）、`monitor`（標準等級＝考卷的作答監控，不帶＝不變，§9）、`quit_password`、`proctor_password`（§5.2；兩者皆為不帶＝不變、`null`＝移除）。即時頻道沒收到新設定時回 503 `seb.liveSync`（§3） |
 | `PUT /activities/{aid}/seb/template` | 教師 | `{ file: <base64 的 .seb>, password? }` |
 | `DELETE /activities/{aid}/seb/template` | 教師 | 移除範本 |
 | `GET /activities/{aid}/seb/config` | 教師 | 下載全班共用的 `.seb`（`application/seb`），供預覽、試考；學生用自己的啟動連結（§2.5） |
@@ -179,7 +180,6 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `POST /activities/{aid}/seb/short-code` | 學生（一般 session） | `{ code: "ABCD-EFGH", expires_in }`：在考試瀏覽器裡輸入的短碼（§4.3） |
 | `POST /seb/short-login` | 公開（短碼） | `{ activity_id, code, client }` → 同 `/seb/login`，換到考試專用 session |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |
-| `POST /activities/{aid}/seb/browser-events` | 學生 | 考試頁回報瀏覽器行為（`{ kind }`），回 `{ recorded }`；只在教師開啟該項時記錄 |
 | `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定（`satisfied`、失敗時的 `reason`）、有哪些方式（`methods.seb`、`methods.take_a_test`）、`strict_nonce`、`open_book`（§7.1）；對學生計入失敗紀錄與額度（§2.6），`strict_nonce` 考試另帶 `X-UniCou-Seb-Nonce` 標頭（§2.7） |
 | `GET /activities/{aid}/seb/events` | 教師 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
 | `PUT /activities/{aid}/seb/exempt/{uid}` | 教師 | `{ exempt: boolean }` |
@@ -203,7 +203,7 @@ SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏�
 
 用一次性代碼或短碼換到的 session 不是一般登入（原本是 14 天、略過密碼與第二道驗證的一般 session）：
 
-- **範圍**：refresh token 家族記下活動（`refresh_tokens.exam_activity_id`，migration `0143_seb_hardening.sql`），access token 帶 `exam: { a: 活動, c: 課程, u: 結束時間 }`。驗證時（`middleware/auth.ts`）只放行下列呼叫，其餘一律 403 `auth.errExamSessionScope`：`GET /me`、`POST /me/terms`、`POST /auth/logout`、`GET /courses/{該課程}`、`GET /courses/{該課程}/live`、`POST /courses/{該課程}/live/ticket`、`GET /activities/{該考試}`、`GET …/my-response`、`POST …/responses`、`POST …/submission`、`POST …/monitor-events`、`GET …/seb/status`、`POST …/seb/browser-events`、`GET /courses/{該課程}/announcements` 與開書考的 `GET /announcements/{id}`（只限該課程的公告；開書考的教材，閉書考由 App 鎖定擋住）、`POST /uploads`、`POST /uploads/{fid}/download-url`（只限該課程的檔案；清單在 `services/seb/examScope.ts`，課程比對在各路由用它們本來就讀的資料做，不多查）。`HEAD` 視同 `GET`。不能再產生 SEB 啟動連結或短碼、不能重新驗證、不能登出所有裝置、不能看其他課程或活動。`GET /me` 與登入回應的 `user` 多一個 `exam_session: { activity_id, course_id, ends_at }`。
+- **範圍**：refresh token 家族記下活動（`refresh_tokens.exam_activity_id`，migration `0143_seb_hardening.sql`），access token 帶 `exam: { a: 活動, c: 課程, u: 結束時間 }`。驗證時（`middleware/auth.ts`）只放行下列呼叫，其餘一律 403 `auth.errExamSessionScope`：`GET /me`、`POST /me/terms`、`POST /auth/logout`、`GET /courses/{該課程}`、`GET /courses/{該課程}/live`、`POST /courses/{該課程}/live/ticket`、`GET /activities/{該考試}`、`GET …/my-response`、`POST …/responses`、`POST …/submission`、`POST …/monitor-events`、`GET …/seb/status`、`GET /courses/{該課程}/announcements` 與開書考的 `GET /announcements/{id}`（只限該課程的公告；開書考的教材，閉書考由 App 鎖定擋住）、`POST /uploads`、`POST /uploads/{fid}/download-url`（只限該課程的檔案；清單在 `services/seb/examScope.ts`，課程比對在各路由用它們本來就讀的資料做，不多查）。`HEAD` 視同 `GET`。不能再產生 SEB 啟動連結或短碼、不能重新驗證、不能登出所有裝置、不能看其他課程或活動。`GET /me` 與登入回應的 `user` 多一個 `exam_session: { activity_id, course_id, ends_at }`。
 - **期限**：學生在這份考試的作答時間結束（含個別延時與補考，用 `windowStateOf` 判斷；教師提早結束則以結束時間為準）再加 `POLICY.EXAM_SESSION_GRACE`（2 分鐘）交卷緩衝；考試尚未開始或沒有倒數時只受上限限制；上限是代碼換取後 `POLICY.EXAM_SESSION_MAX`（6 小時）。access token 的到期時間不超過考試結束時間；refresh token 只以上限（第一次換取後 6 小時）為期，所以老師在學生最後一次 refresh 之後才延長考試，學生仍能 refresh、拿到依新結束時間計算的 access token。
 - **refresh**：`POST /auth/refresh` 換到的仍是同一場考試的專用 session（複製 `exam_activity_id`，重新判斷結束時間）。考試已結束時撤銷整個家族並回 401 `auth.errExamSessionEnded`；refresh token 本身過期時也回這個代碼（refresh token 帶 `ex: 1`）。沒有任何途徑能把它換成一般 session。
 - **仍視為很久以前登入**：`auth_time = 1`。
@@ -260,7 +260,7 @@ SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」或「�
 
 考試專用 session（§4.2）用兩個 `auth.*` 錯誤碼：`auth.errExamSessionScope`（403，呼叫不在考試範圍內）與 `auth.errExamSessionEnded`（401，考試已結束或達上限，不能再 refresh）。其餘維持下段：
 
-不新增錯誤碼：使用 `common.*` 加 `extra.reason`（`seb.required`、`seb.invalid`、`seb.network`、`seb.nonce`、`seb.liveSync`、`seb.off`、`seb.exempt`、`seb.template`、`seb.password`、`seb.unsupported`、`seb.needKey`、`seb.needTitle`、`seb.proctorPassword`）。`seb.proctorPassword`：409，監考密碼的封存值打不開，不發檔案（§5.2）。`seb.liveSync`：`common.errUnavailable`（503），設定已存但即時頻道沒讀到（重試一次後），頻道在重新讀到前不送題目，請教師再儲存一次。`seb_events` 另有只記錄的原因：`seb.userAgent`、`pass.*`（§2.6）、`browser.*`（§9）。`seb.needTitle`：設成必須使用（SEB 或 Take a Test）時，活動標題仍是從題目自動截取的（SDD §22.48）。
+不新增錯誤碼：使用 `common.*` 加 `extra.reason`（`seb.required`、`seb.invalid`、`seb.network`、`seb.nonce`、`seb.liveSync`、`seb.off`、`seb.exempt`、`seb.template`、`seb.password`、`seb.unsupported`、`seb.needKey`、`seb.needTitle`、`seb.proctorPassword`）。`seb.proctorPassword`：409，監考密碼的封存值打不開，不發檔案（§5.2）。`seb.liveSync`：`common.errUnavailable`（503），設定已存但即時頻道沒讀到（重試一次後），頻道在重新讀到前不送題目，請教師再儲存一次。`seb_events` 另有只記錄的原因：`seb.userAgent`、`pass.*`（§2.6）。`seb.needTitle`：設成必須使用（SEB 或 Take a Test）時，活動標題仍是從題目自動截取的（SDD §22.48）。
 
 ## 7. 前端
 
@@ -269,7 +269,7 @@ SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」或「�
 - **老師的額外限制**：設定頁的「額外限制（選用）」：教室網路範圍（一行一個 CIDR）與「每個請求都要短效驗證值」（只在使用 SEB 時出現；Take a Test 也算數時關閉並說明原因，§2.7）。紀錄列表同時列出首次通過方式（`pass.*`）。
 - **依裝置顯示方式**：學生的「需要考場安全環境」畫面只列出這台裝置能用的方式：SEB 限 Windows、macOS、iOS（含 iOS App 轉開 SEB），Take a Test 限 Windows 瀏覽器；Android、ChromeOS、Linux 兩者皆不能用，改提示「請改用 Windows 或 Mac 電腦」。
 - **老師可選「SEB 或 Take a Test」**：同時把兩者設為 `required`，學生任選其一通過即可；嚴格等級的額外限制只寫入 SEB 設定檔。**強度等同 Take a Test**：一般瀏覽器加上 `X-UniCou-Tat: secure` 一個標頭就能通過（§8），設定頁照實說明。
-- **按需載入**：老師的設定頁、學生的「需要 SEB」畫面與瀏覽器行為監看（`BrowserWatch`）都以 Dart `deferred as` 載入（`shared/widgets/deferred_part.dart`），等待中顯示「正在載入考試防護…」動畫；原生 App 立即完成。`seb_headers_web.dart`（每個 `/activities/*` 請求都會用到，而且很小）維持一般載入。
+- **按需載入**：老師的設定頁與學生的「需要 SEB」畫面都以 Dart `deferred as` 載入（`shared/widgets/deferred_part.dart`），等待中顯示「正在載入考試防護…」動畫；原生 App 立即完成。`seb_headers_web.dart`（每個 `/activities/*` 請求都會用到，而且很小）維持一般載入。
   - **JS 版**（不支援 WasmGC 的瀏覽器）：真的切成 `main.dart.js_N.part.js`，進入 App 不下載，考試需要時才抓（已實測）。
   - **Wasm 版**（目前多數 Chromium、Firefox、新版 Safari）：程式仍在 `main.dart.wasm` 裡（約占壓縮後 1.7 MB 中的 40 KB），只是用到才初始化，不會另外下載。`flutter build web --enable-wasm-deferred-loading` 可以切成多個 `.wasm` 模組，但實測主檔壓縮後反而多約 86 KB，換來延後約 39 KB，得不償失，所以 `tool/build_web.sh` 沒有開。
 - **考卷頁只放一行**：作答時只顯示「考試防護：標準／完整」與問號按鈕，按下才用對話框列出會記錄的項目（`seb/exam_protection.dart`，狀態由 `SebGate` 經 `ExamProtectionScope` 傳下）。手機等無法使用 SEB／Take a Test 的裝置不提產品名稱，只說要改用哪種電腦。
@@ -303,24 +303,23 @@ Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessme
 
 Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間允許哪些網站（例如單一登入的外部網站）、學生以 Ctrl+Alt+Delete 離開時是否通知網站。微軟在 2026 年 10 月結束支援的是 **Windows 11 SE**（教育版作業系統），不是 Take a Test；Take a Test 文件沒有任何淘汰或停止支援的說明，一般 Windows 10／11 仍可使用。學校若還在用 Windows 11 SE 的裝置，問題在作業系統本身不再更新。
 
-## 9. 一般瀏覽器的行為記錄（標準等級）
+## 9. 標準等級＝作答監控（migration 0154）
 
-不需安裝任何程式。教師在設定中開啟 `browser_checks`（`enabled`，以及 `tab_switch`、`fullscreen`、`clipboard`、`context_menu` 四項）後，考試頁會監看並回報：
+標準等級不再有 SEB 頁自己的「瀏覽器行為記錄」：它就是 UniCou 的作答監控（SDD §22.28／§22.30／§22.66），網頁、Android 與 iOS App 都適用，不需安裝任何程式，與考試編輯頁的「作答監控」是同一個開關、同一張告知卡、同一個儀表板與匯出欄位。原本的 `browser_checks`、`seb_settings.browser_json`、`POST /activities/{aid}/seb/browser-events` 與 `seb_events` 的 `browser.*` 原因都已移除（尚未部署，不保留相容）；伺服器不讀也不存 User-Agent 作為監控資料。
 
-- 切換分頁或視窗：Web 的 `visibilitychange` 與視窗 `blur`；App 的生命週期進入 hidden / paused。
-- 離開全螢幕（`fullscreenchange`，且 `fullscreenElement` 為空）、複製／剪下／貼上、右鍵選單：僅 Web 有。
+- **設定**：`PUT /activities/{aid}/seb/settings` 的 `monitor: { enabled, fullscreen }`（選填；沒給就不動）寫入考卷的 `settings_json.monitor` 與 `monitor_fullscreen`（`fullscreen` 只在 `enabled` 時為真）。只在考卷 `draft`／`ready` 時寫入（與考試編輯頁相同的鎖定）；考卷開放後不改監控，SEB 的其他設定照常儲存。寫入時考卷 `rev + 1`，考試編輯頁下次儲存會看到新版本。`GET …/seb/settings` 回 `monitor: { enabled, fullscreen, locked }`（不是考卷時為 `null`）。`GET …/seb/status` 不再帶監控資訊，考卷頁從考卷本身的 `exam.monitor`／`exam.monitor_fullscreen` 得知。
+- **記錄什麼**：見 SDD §22.66（離開作答畫面、多裝置、裝置類型；網頁的貼上／複製／剪下、視窗失焦、離開全螢幕；App 的分割畫面、截圖、螢幕錄影或投放）。豁免名單只影響 SEB 的金鑰檢查，不影響作答監控。
+- **App 設定頁**：等級選「標準」以上時顯示「作答監控」一節（說明與「網頁作答時要求全螢幕」開關）；考卷已開放時開關停用並說明。等級是 App 的預設組合（見下），由 `monitor.enabled` 與 SEB／Take a Test 的模式推回。
 
-回報送到 `POST /activities/{aid}/seb/browser-events`，伺服器寫入 `seb_events`，原因為 `browser.<kind>`、`enforced = 0`，同一學生同一原因 10 秒內只記一筆；豁免名單內的學生不記。`GET /activities/{aid}/seb/status` 回 `browser_checks`，頁面依此決定要監看什麼。
-
-限制：這些回報來自學生自己的瀏覽器，學生可以不送、少送或偽造，所以只是供教師參考的紀錄，不阻擋作答，也不構成證明。複製貼上與右鍵只是記錄，頁面並未阻止；瀏覽器開發者工具、第二台裝置與螢幕分享無法偵測。
+限制：所有紀錄來自學生自己的裝置，修改過的用戶端可以不送、少送或偽造，所以只是供教師參考的紀錄，不阻擋作答，也不構成證明；第二台裝置、用手機拍螢幕、旁邊有人都偵測不到。
 
 ### 安全等級（App 的預設組合，伺服器不儲存等級）
 
 | 等級 | 內容 |
 |---|---|
 | 關閉 | 不限制 |
-| 標準 | 只開瀏覽器行為記錄 |
-| 完整 | 必須使用 SEB 或 Take a Test，保留瀏覽器行為記錄；SEB 停用拼字檢查，Take a Test 停用文字建議 |
-| 嚴格 | 完整之上，SEB 再停用結束、上一頁／下一頁、重新整理，每次啟動清除 Cookie、全螢幕，並記錄離開全螢幕；Take a Test 沒有更多可加的限制，不提供此級 |
+| 標準 | 只開作答監控（§9） |
+| 完整 | 必須使用 SEB 或 Take a Test，保留作答監控；SEB 停用拼字檢查，Take a Test 停用文字建議 |
+| 嚴格 | 完整之上，SEB 再停用結束、上一頁／下一頁、重新整理，每次啟動清除 Cookie、全螢幕，並開啟作答監控的「網頁作答時要求全螢幕」；Take a Test 沒有更多可加的限制，不提供此級 |
 
 應用程式黑名單／白名單：`options.prohibited_processes`、`options.permitted_processes`（各最多 50 個名稱）。產生設定檔時寫入 SEB 的 `prohibitedProcesses`、`permittedProcesses`，並與範本原有的清單合併（同一程式不重複加入）。名稱規則：以 `.exe` 結尾視為 Windows 執行檔（`os` 1，填 `executable`）；形如 `com.example.App` 視為 macOS 程式識別碼（`os` 0，填 `identifier`）；其他視為 macOS 程序名稱（`os` 0，填 `executable`）。黑名單項目 `strongKill` 為真、白名單項目為假。尚未對照真實的 SEB 驗證，這些項目的實際比對行為以 SEB 為準；Take a Test 沒有這類設定。

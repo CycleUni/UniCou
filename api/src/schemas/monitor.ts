@@ -4,6 +4,7 @@
  * kept for reference; the server stamps its own receive time.
  */
 import { z } from 'zod';
+import { MONITOR_CLIPBOARD_ACTIONS, MONITOR_SIGNAL_KINDS } from '../db/schema';
 import { POLICY } from '../lib/policy';
 
 const V = 'monitor.validation.events';
@@ -16,11 +17,29 @@ const ms = z.number(V).int(V).min(0, V).max(8_640_000_000_000, V);
 const openEvent = z.strictObject({ id: clientId, kind: z.literal('open'), at: ms });
 /** The paper has just left the screen: pushed live to staff only (cleared by the matching `leave`), not stored. */
 const awayEvent = z.strictObject({ id: clientId, kind: z.literal('away'), at: ms });
-/** Back on the paper: one stored interval. */
+/**
+ * Back on the paper: one stored interval. `picker`: it began while UniCou's own camera / photo / file picker was open and
+ * lasted longer than the App lets such a leave go unreported.
+ */
 const leaveEvent = z
-  .object({ id: clientId, kind: z.literal('leave'), left_at: ms, returned_at: ms })
+  .object({ id: clientId, kind: z.literal('leave'), left_at: ms, returned_at: ms, picker: z.literal(true, V).optional() })
   .strict()
   .refine((e) => e.returned_at >= e.left_at, V);
+/**
+ * Something other than a leave (migration 0154): clipboard use on the paper's page (with its action), leaving the full
+ * screen the exam asked for, a blurred window, and the native App's split screen / screenshot / recording. `count`: the
+ * App folds the repeats of one kind and action within five minutes into one event.
+ */
+const signalEvent = z
+  .object({
+    id: clientId,
+    kind: z.enum(MONITOR_SIGNAL_KINDS, V),
+    at: ms,
+    action: z.enum(MONITOR_CLIPBOARD_ACTIONS, V).optional(),
+    count: z.number(V).int(V).min(1, V).max(1000, V).optional(),
+  })
+  .strict()
+  .refine((e) => (e.kind === 'clipboard') === (e.action !== undefined), V);
 
 export const monitorEventsBody = z
   .object({
@@ -30,7 +49,7 @@ export const monitorEventsBody = z
     os: z.enum(MONITOR_OS, V).optional(),
     browser: z.enum(MONITOR_BROWSERS, V).optional(),
     events: z
-      .array(z.discriminatedUnion('kind', [openEvent, awayEvent, leaveEvent], V), V)
+      .array(z.discriminatedUnion('kind', [openEvent, awayEvent, leaveEvent, signalEvent], V), V)
       .min(1, V)
       .max(POLICY.EXAM_MONITOR_BATCH_MAX, V),
   })
@@ -38,3 +57,4 @@ export const monitorEventsBody = z
 
 export type MonitorEventsBody = z.infer<typeof monitorEventsBody>;
 export type MonitorEventInput = MonitorEventsBody['events'][number];
+export type MonitorSignalInput = z.infer<typeof signalEvent>;

@@ -29,7 +29,7 @@ Future<FakeApi> _api(Map<String, Object?> settings, {List<Map<String, Object?>> 
 void main() {
   const route = '/courses/c1/activities/a1/seb';
 
-  testWidgets('SEB required: level, method, browser checks, SEB sections, actions, exemptions and events all show', (tester) async {
+  testWidgets('SEB required: level, method, the monitor, SEB sections, actions, exemptions and events all show', (tester) async {
     final api = await _api(
       _settings(tat: true, quitPassword: true),
       events: [
@@ -40,7 +40,7 @@ void main() {
     for (final k in [
       'sec-level',
       'sec-method',
-      'browser-tab',
+      'seb-monitor-fullscreen',
       'seb-verify',
       'seb-config-key',
       'seb-bek',
@@ -163,11 +163,48 @@ void main() {
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
     expect(find.byKey(const ValueKey('sec-level')), findsOneWidget);
     expect(find.byKey(const ValueKey('sec-method')), findsNothing);
-    expect(find.byKey(const ValueKey('browser-tab')), findsNothing);
+    expect(find.byKey(const ValueKey('seb-monitor-fullscreen')), findsNothing);
     expect(find.byKey(const ValueKey('seb-verify')), findsNothing);
     expect(find.byKey(const ValueKey('tat-enforce')), findsNothing);
     expect(find.byKey(const ValueKey('seb-save')), findsOneWidget);
     expect(find.byKey(const ValueKey('seb-config-download')), findsNothing);
     expect(find.byKey(const ValueKey('seb-events-empty')), findsOneWidget);
   });
+
+  for (final locked in [false, true]) {
+    testWidgets(
+      locked
+          ? 'standard, once the exam is played: the monitor is shown fixed and not sent'
+          : 'standard is the exam monitor: saved with its full screen',
+      (tester) async {
+        Map<String, dynamic>? sent;
+        final settings = {
+          ..._settings(mode: 'off'),
+          // The server's default for an exam that never used SEB.
+          'verify': 'config_key',
+          'monitor': {'enabled': true, 'fullscreen': false, 'locked': locked},
+        };
+        final api = await signedInApi({
+          ...courseRoutes(),
+          'GET /activities/a1/seb/settings': (o) async => json(settings),
+          'PUT /activities/a1/seb/settings': (o) async {
+            sent = Map<String, dynamic>.from(o.data as Map);
+            return json(settings);
+          },
+          'GET /activities/a1/seb/events': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+        });
+        await bootApp(tester, api, location: route, size: const Size(900, 7000));
+        expect(find.byKey(const ValueKey('seb-monitor-locked')), locked ? findsOneWidget : findsNothing);
+        await tester.tap(find.byKey(const ValueKey('seb-monitor-fullscreen')));
+        await tester.tap(find.byKey(const ValueKey('seb-save')));
+        await tester.pumpAndSettle();
+        expect(sent?['mode'], 'off');
+        if (locked) {
+          expect(sent, isNot(contains('monitor')));
+        } else {
+          expect(sent?['monitor'], {'enabled': true, 'fullscreen': true});
+        }
+      },
+    );
+  }
 }

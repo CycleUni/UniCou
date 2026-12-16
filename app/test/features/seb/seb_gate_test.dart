@@ -40,9 +40,6 @@ class _Repo implements SebRepository {
   Future<SebStatus> status(String aid) async => answer;
 
   @override
-  Future<void> browserEvent(String aid, String kind) async {}
-
-  @override
   Future<({String code, int expiresIn})> shortCode(String aid) async => (code: 'ABCD-EFGH', expiresIn: 300);
 
   @override
@@ -163,7 +160,6 @@ void main() {
       );
       expect(find.byKey(const ValueKey('paper')), findsOneWidget);
       expect(DeferredPart.isLoaded('seb-required'), isFalse);
-      expect(DeferredPart.isLoaded('browser-watch'), isFalse);
     });
 
     testWidgets('required and not satisfied: the required screen is fetched and shown', (tester) async {
@@ -179,20 +175,6 @@ void main() {
       expect(find.byKey(const ValueKey('seb-required')), findsOneWidget);
       expect(find.byKey(const ValueKey('paper')), findsNothing);
       expect(DeferredPart.isLoaded('seb-required'), isTrue);
-    });
-
-    testWidgets('standard level: the watcher is fetched and wraps the paper', (tester) async {
-      const status = SebStatus(mode: SebMode.off, required: false, exempt: false, satisfied: true, browser: BrowserChecks(enabled: true));
-      await pumpApp(
-        tester,
-        const SebGate(
-          activityId: 'a1',
-          child: Text('paper', key: ValueKey('paper')),
-        ),
-        overrides: [sebRepositoryProvider.overrideWithValue(_Repo(status))],
-      );
-      expect(find.byKey(const ValueKey('browser-watch')), findsOneWidget);
-      expect(find.byKey(const ValueKey('paper')), findsOneWidget);
     });
 
     testWidgets('while a part downloads, the loading animation shows; a failure offers a retry', (tester) async {

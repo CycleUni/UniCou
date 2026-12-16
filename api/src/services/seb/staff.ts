@@ -1,5 +1,5 @@
 /** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
-import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
@@ -9,13 +9,13 @@ import { derivedHmacKey, fromBase64Url, hmacSign, openSealed, requireSecret, sea
 import { log } from '../../lib/log';
 import { now } from '../../lib/time';
 import { isAutoTitle } from '../activities/titles';
+import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
 import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } from './config';
 import { passwordKeys, readSebFile, writeSebFile, type PasswordKeys } from './file';
-import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
-import { evaluateAccess, isExempt, recordBlock, waysIn, type SebRequest } from './gate';
+import { evaluateAccess, isExempt, waysIn, type SebRequest } from './gate';
 import { nonceHeader, staffKeys, studentStatus, type GateReason } from './access';
 import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
 import {
@@ -50,9 +50,20 @@ async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
+/**
+ * The exam monitor (SDD §22.28) is the SEB page's 標準 level (migration 0154): one switch and its full-screen option, kept
+ * in the exam's own settings and frozen like them once the exam is played (`locked`). Null for an activity that is not
+ * an exam.
+ */
+export interface MonitorJson {
+  enabled: boolean;
+  fullscreen: boolean;
+  locked: boolean;
+}
+
 export interface SettingsJson {
   take_a_test: TatOptions;
-  browser_checks: BrowserChecks;
+  monitor: MonitorJson | null;
   /** What the Take a Test link looks like for this activity (shown so staff can test it). */
   take_a_test_url: string;
   exempt: { user_id: string; display_name: string }[];
@@ -83,7 +94,6 @@ const DEFAULTS: SebSettings = {
   options: {},
   quitHash: null,
   tat: TAT_DEFAULTS,
-  browser: BROWSER_DEFAULTS,
   strictNonce: false,
   ipAllow: [],
   proctorSealed: null,
@@ -129,7 +139,47 @@ async function proctorKeys(env: Env, s: SebSettings, origin: string, courseId: s
   return keys;
 }
 
+interface ExamRef {
+  rev: number;
+  monitor: MonitorJson;
+}
+
+async function examOf(env: Env, activityId: string): Promise<ExamRef | null> {
+  const [a] = await createDb(env.UNICOU_DB)
+    .select({ kind: activities.kind, status: activities.status, settings: activities.settingsJson, rev: activities.rev })
+    .from(activities)
+    .where(eq(activities.id, activityId));
+  if (a === undefined || a.kind !== 'exam') return null;
+  const e = examSettingsOf(a.settings);
+  return {
+    rev: a.rev,
+    monitor: { enabled: e.monitor, fullscreen: e.monitor && e.monitor_fullscreen, locked: a.status !== 'draft' && a.status !== 'ready' },
+  };
+}
+
+/**
+ * The 標準 level's switch is the exam monitor's, and its full-screen option the monitor's (migration 0154). Written only
+ * while the exam's settings may change (draft / ready, the same guard as the exam editor, whose next save then sees a
+ * new rev); once played the monitor stays as it is and the rest of the SEB settings still save. Nothing is written when
+ * nothing changes.
+ */
+async function applyMonitor(env: Env, activityId: string, m: { enabled: boolean; fullscreen: boolean }): Promise<void> {
+  const exam = await examOf(env, activityId);
+  if (exam === null || exam.monitor.locked) return;
+  const fullscreen = m.enabled && m.fullscreen;
+  if (exam.monitor.enabled === m.enabled && exam.monitor.fullscreen === fullscreen) return;
+  await createDb(env.UNICOU_DB)
+    .update(activities)
+    .set({
+      settingsJson: sql`json_set(COALESCE(${activities.settingsJson}, '{}'), '$.monitor', json(${m.enabled ? 'true' : 'false'}), '$.monitor_fullscreen', json(${fullscreen ? 'true' : 'false'}))`,
+      rev: sql`${activities.rev} + 1`,
+      updatedAt: now(),
+    })
+    .where(and(eq(activities.id, activityId), eq(activities.rev, exam.rev), inArray(activities.status, ['draft', 'ready'])));
+}
+
 async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
+  const exam = await examOf(env, s.activityId);
   let templateStart: string | null = null;
   if (s.templateXml !== null) {
     const v = parsePlist(s.templateXml).startURL;
@@ -146,7 +196,7 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   return {
     exempt: rows.map((r) => ({ user_id: r.u, display_name: names.get(r.u) ?? '' })),
     take_a_test: s.tat,
-    browser_checks: s.browser,
+    monitor: exam?.monitor ?? null,
     take_a_test_url: tatLaunchUrl(startUrlOf(origin, courseId, s.activityId), s.tat),
     mode: s.mode,
     verify: s.verify,
@@ -194,7 +244,7 @@ export interface SettingsInput {
   bek: string[];
   options: SebOptions;
   take_a_test: TatOptions;
-  browser_checks: BrowserChecks;
+  monitor?: { enabled: boolean; fullscreen: boolean } | undefined;
   strict_nonce: boolean;
   ip_allow: string[];
   quit_password?: string | null | undefined;
@@ -226,7 +276,6 @@ function sameSettings(cur: SebSettings, input: SettingsInput, quitHash: string |
     j(cur.bek) === j(input.bek) &&
     j(cur.options) === j(input.options) &&
     j(cur.tat) === j(input.take_a_test) &&
-    j(cur.browser) === j(input.browser_checks) &&
     cur.strictNonce === input.strict_nonce &&
     j(cur.ipAllow) === j(input.ip_allow) &&
     cur.quitHash === quitHash &&
@@ -260,6 +309,7 @@ export async function putSettings(
       : input.proctor_password === null
         ? null
         : await sealSecret(requireSecret(env.SECRET_KEY), PROCTOR_PASSWORD_INFO, input.proctor_password);
+  if (input.monitor !== undefined) await applyMonitor(env, activityId, input.monitor);
   if (current !== null && sameSettings(current, input, quitHash, proctorPasswordSealed)) {
     // Saving the same settings again (the retry after a seb.liveSync 503): nothing to write, only the sync to redo.
     await syncLive(env, courseId, activityId);
@@ -273,7 +323,6 @@ export async function putSettings(
     optionsJson: JSON.stringify(input.options),
     tatMode: input.take_a_test.mode,
     tatOptionsJson: JSON.stringify(input.take_a_test),
-    browserJson: JSON.stringify(input.browser_checks),
     strictNonce: input.strict_nonce,
     ipAllowJson: JSON.stringify(input.ip_allow),
     quitHash,
@@ -296,7 +345,6 @@ export async function putSettings(
       verify: input.verify,
       bek: input.bek.length,
       take_a_test: input.take_a_test.mode,
-      browser: input.browser_checks.enabled,
       strict_nonce: input.strict_nonce,
       ip_allow: input.ip_allow.length,
       proctor_password: proctorPasswordSealed !== null,
@@ -431,8 +479,6 @@ export interface StatusJson {
   methods: { seb: boolean; take_a_test: boolean };
   /** Protected requests need a recent nonce (the `X-UniCou-Seb-Nonce` answer header); status checks the keys without one. */
   strict_nonce: boolean;
-  /** What the exam page should watch for in an ordinary browser. */
-  browser_checks: BrowserChecks;
   /** Open-book exam: inside SEB the App also lets the student open the course's materials. */
   open_book: boolean;
 }
@@ -451,7 +497,6 @@ export async function status(
 ): Promise<{ body: StatusJson; headers: Record<string, string> }> {
   const s = await loadSettings(env, activityId);
   const none = { seb: false, take_a_test: false };
-  const browser = s?.browser ?? BROWSER_DEFAULTS;
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
     return {
       headers: {},
@@ -463,7 +508,6 @@ export async function status(
         reason: null,
         methods: none,
         strict_nonce: false,
-        browser_checks: browser,
         open_book: false,
       },
     };
@@ -482,7 +526,6 @@ export async function status(
       reason: check.reason,
       methods,
       strict_nonce: s.strictNonce,
-      browser_checks: browser,
       open_book: s.options.open_book === true,
     },
   };
@@ -572,19 +615,4 @@ export async function listEvents(
     })),
     next_cursor: rows.length > opts.limit && last !== undefined ? encodeCursor({ k: last.createdAt, id: last.id }) : null,
   };
-}
-
-/** A report from the exam page that something in the browser changed. Recorded only when the teacher asked for it. */
-export async function recordBrowserEvent(
-  env: Env,
-  activityId: string,
-  userId: string,
-  kind: BrowserKind,
-  userAgent: string | undefined,
-): Promise<{ recorded: boolean }> {
-  const s = await loadSettings(env, activityId);
-  if (s === null || !wants(s.browser, kind)) return { recorded: false };
-  if (await isExempt(env, activityId, userId)) return { recorded: false };
-  await recordBlock(env, { activityId, userId, reason: browserReason(kind), enforced: false, userAgent, windowMs: 10_000 });
-  return { recorded: true };
 }
