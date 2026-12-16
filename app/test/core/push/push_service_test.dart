@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/auth/auth_state.dart' show NotifyPrefs;
 import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/network/providers.dart' show sessionEndedProvider;
@@ -58,6 +61,80 @@ void main() {
   });
 
   group('token registration', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    Future<void> remembered({String user = 'u1', String token = token1, required Duration ago}) async {
+      final at = DateTime.now().subtract(ago).millisecondsSinceEpoch;
+      SharedPreferences.setMockInitialValues({
+        pushRegistrationKey: jsonEncode({'user': user, 'token': token, 'at': at}),
+      });
+    }
+
+    Future<void> resume(WidgetTester tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a start within a week of the last registration sends nothing; after a week it registers again', (tester) async {
+      final registered = <Map<String, dynamic>>[];
+      await remembered(ago: const Duration(days: 2));
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, [])});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(FakePushMessaging())]);
+      expect(registered, isEmpty);
+      expect(c.read(pushServiceProvider).registeredToken, token1);
+    });
+
+    for (final (why, user, token, days) in [
+      ('older than a week', 'u1', token1, 8),
+      ('for another account', 'u2', token1, 1),
+      ('for another token', 'u1', 'fcm-token-zzzzzzzzzzzzzzzzzzzz', 1),
+    ]) {
+      testWidgets('a registration $why is sent again', (tester) async {
+        final registered = <Map<String, dynamic>>[];
+        await remembered(
+          user: user,
+          token: token,
+          ago: Duration(days: days),
+        );
+        final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, [])});
+        await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(FakePushMessaging())]);
+        expect(registered, hasLength(1));
+        final saved = jsonDecode((await SharedPreferences.getInstance()).getString(pushRegistrationKey)!) as Map<String, dynamic>;
+        expect(saved, containsPair('user', 'u1'));
+        expect(saved, containsPair('token', token1));
+      });
+    }
+
+    testWidgets('notifications turned off in the system settings: the token leaves the account until they are back on', (tester) async {
+      final registered = <Map<String, dynamic>>[];
+      final deleted = <String>[];
+      final push = FakePushMessaging();
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, deleted)});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(registered, hasLength(1));
+
+      push.permitted = false;
+      await resume(tester);
+      expect(deleted, [token1]);
+      expect(c.read(pushServiceProvider).registeredToken, isNull);
+      expect((await SharedPreferences.getInstance()).getString(pushRegistrationKey), isNull);
+      await resume(tester); // nothing more to remove
+      expect(deleted, hasLength(1));
+
+      push.permitted = true;
+      await resume(tester);
+      expect(registered, hasLength(2));
+      expect(push.permissionRequests, 1); // the OS is asked once per launch; resumes only read the setting
+    });
+
+    testWidgets('notifications refused at the prompt: nothing is registered', (tester) async {
+      final push = FakePushMessaging()..permitted = false;
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes([], [])});
+      await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(api.requests.where((r) => r.path.startsWith('/me/push-tokens')), isEmpty);
+    });
+
     testWidgets('registers the token after sign-in; a rotated token replaces it', (tester) async {
       final registered = <Map<String, dynamic>>[];
       final deleted = <String>[];
@@ -90,6 +167,7 @@ void main() {
       await done;
       expect(deleted, [token1]);
       expect(push.deletedTokens, 1);
+      expect((await SharedPreferences.getInstance()).getString(pushRegistrationKey), isNull);
       final order = [for (final r in api.requests) '${r.method} ${r.path}'];
       expect(order.indexOf('DELETE /me/push-tokens/$token1'), lessThan(order.indexOf('POST /auth/logout')));
       // The DELETE still carried the session.

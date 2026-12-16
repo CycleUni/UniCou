@@ -188,7 +188,17 @@ describe('push trigger (C-FBK-01, D-18)', () => {
     const a = await (
       await call('POST', `/courses/${s.cid}/announcements`, { headers: s.th, body: { title: 'x' }, env: q.env })
     ).json<Ann>();
-    expect(q.sent).toEqual([{ v: 1, kind: 'fanout', event: 'announcement', course_id: s.cid, ref_id: a.id, actor_id: s.teacher.id }]);
+    expect(q.sent).toEqual([
+      {
+        v: 1,
+        kind: 'fanout',
+        event: 'announcement',
+        course_id: s.cid,
+        ref_id: a.id,
+        actor_id: s.teacher.id,
+        at: expect.any(Number) as number,
+      },
+    ]);
   });
 
   it('does not enqueue when push is not configured', async () => {

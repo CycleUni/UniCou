@@ -6,8 +6,8 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { studyRemindersJob } from '../../src/jobs/studyReminders';
 import { now } from '../../src/lib/time';
-import { pushContent, type DeliverMessage } from '../../src/services/notify/push';
-import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { pushContent, type DeliverItem } from '../../src/services/notify/push';
+import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import {
   advance,
@@ -307,7 +307,7 @@ describe('study reminder', () => {
   const run = async () => {
     const q = fakeQueue();
     const report = await studyRemindersJob(testEnv({ FCM_SERVICE_ACCOUNT: '{}', UNICOU_PUSH_QUEUE: q.queue }));
-    return { report, sent: q.sent as DeliverMessage[] };
+    return { report, sent: pushItems(q.sent) };
   };
 
   it('is off until turned on, goes out at the chosen hour only, once a day, and can be switched off', async () => {
@@ -325,7 +325,7 @@ describe('study reminder', () => {
     await set(s, { hour: hourNow() });
     const first = await run();
     expect(first.sent).toMatchObject([{ event: 'study', user_id: s.id, count: 1 }]);
-    expect(pushContent(first.sent[0] as DeliverMessage)).toMatchObject({ data: { route: '/study', type: 'study' } });
+    expect(pushContent(first.sent[0] as DeliverItem)).toMatchObject({ data: { route: '/study', type: 'study' } });
     expect(JSON.stringify(first.sent)).not.toContain(PROMPT);
     // Same day: nothing more, even if the hour is changed and changed back.
     expect((await run()).sent).toEqual([]);
