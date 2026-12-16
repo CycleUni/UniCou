@@ -172,6 +172,10 @@ export const POLICY = {
   HOTSPOT_REGIONS_MAX: 10,
   HOTSPOT_MIN_SIZE: 0.005,
   HOTSPOT_TOLERANCE_MAX: 0.1,
+  /** P1-31 (SDD §22.59): ordering items. Six steps of this length fit spec_json (8000). */
+  ORDERING_STEPS_MIN: 4,
+  ORDERING_STEPS_MAX: 6,
+  ORDERING_STEP_MAX_CHARS: 200,
   /** P1-6 (SDD §22.53.3): parametric numeric items. */
   NUMERIC_VARIABLES_MAX: 8,
   NUMERIC_CHOICES_MAX: 100_000,

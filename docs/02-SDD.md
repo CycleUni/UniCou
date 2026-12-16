@@ -4639,3 +4639,58 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **畫面**：控制台題目上方一個「收答，看建議」按鈕；卡片是一句建議（大字）、一句理由、三個直排按鈕（建議的那個是主按鈕）、一個略過。投影：作答中只顯示「作答中」與已作答人數，held 時顯示「老師確認中」。學生端 held 時顯示「作答已結束，老師確認中」。
 
 **測試**：`api/test/services/decision.test.ts`（D1 全部邊界與影子計算）、`api/test/routes/decision.test.ts`（流程、驗證與修復、倒數結束、匿名、旗標關閉、300 筆作答出卡 < 1 秒）、授權矩陣；App `test/features/learning/decision_card_test.dart`。**沒有做**：真實部署環境的 300 人壓測與開／關 p95 對照、試點指標（接受率、綁定時間）。
+
+### 22.59 排序診斷題（含 Parsons 步驟排序；P1-31 輕量版；migration 0138）
+
+老師寫 4～6 個步驟，學生排出順序；停止作答後看全班把哪兩步排反。**只做形成性診斷，不判對錯、不計分。**
+
+#### 22.59.1 題目與儲存
+
+- `items[].type = 'ordering'`，`items[].ordering = {steps: [{text}], interchangeable: [索引]}`。`steps` 的順序就是正解；每步 1～200 字、不可重複。`interchangeable` 是唯一一組「先後都算對」的步驟：相鄰、至少 2 個、不能是全部。沒有選項。
+- 儲存：0132 的 `ext_type` 有 CHECK 只允許 `hotspot`／`numeric`，SQLite 不能放寬而不重建資料表，所以 0138 加 `activity_items.ext_kind`（`type = 'text'`，定義在 `spec_json`）。API 型別一律是 `coalesce(ext_kind, ext_type, type)`。之後的新題型用 `ext_kind`。
+- 存檔時伺服器替每一步產生隨機 id（編輯器送來的 id 忽略），並打亂出一個 `shown` 順序，保證它不是任何一個正確順序。複製活動、整門課、跨課沿用。
+
+#### 22.59.2 作答與正解保護
+
+- 學生與即時推播拿到的是 `items[].cards = [{id, text}]`（依 `shown` 排列，全班相同）。`ordering`（正解順序、可互換組）只給老師，或公布後（與其他題型的正解同一條件）給學生。
+- 作答：`{order: [步驟 id…], unsure?: 步驟 id}`，`order` 必須是每個 id 各一次；`unsure` 是「最不確定的一步」，最多一個。
+- `responses.is_correct` 一律是 null、沒有分數，所以不進答對率、計分簿的各項成績、錯題複習與題目健檢。作答路徑只做排列檢查，不多查 D1。
+- App：拖曳把手或每張卡片的上移／下移按鈕；移動過任一張卡片後才能送出。離線補交（§22.47）照舊（同一個 `Answer`）。
+
+#### 22.59.3 診斷
+
+停止作答後（不在作答中計算），`GET /activities/{aid}/stats` 與 `/review` 的 `stats.items[].ordering`：
+
+| 欄位 | 定義 |
+|---|---|
+| `count` | 計入的作答數 |
+| `steps[] {id, correct_count, unsure_count}` | 依正解順序。放對位置的人數（可互換組的步驟放在該組任一位置都算）；標為最不確定的人數 |
+| `reversed_pairs[] {first_id, second_id, count}` | 正解中相鄰的兩步（可互換組與前後鄰居各成一對，組內不算）被排反的人數，取前 3、不含 0 |
+| `distance {zero, one_two, three_plus}` | Kendall 距離（順序相反的步驟對數，組內的對不算）為 0、1–2、≥3 的人數 |
+| `partial_credit_avg` | 順序正確的對數比例之平均（0～1），沒有作答為 null。只是預覽，不寫入任何分數 |
+
+學生看得到的時機與其他統計相同（公布後）。老師主控台停止作答後顯示三張圖；投影要公布後才顯示（圖上的編號就是正解），之前只列打亂的卡片與作答數。主控台「同題重排」= 清除紀錄（開新的一輪）後立刻開放，一次按鍵、不另外確認；上一輪留在檢討頁。
+
+#### 22.59.4 開關
+
+`ORDERING_ENABLED`（`wrangler.jsonc` 預設 `"1"`）。其他值：建立、修改、開放、排程含排序題的活動回 400 `activities.validation.orderingDisabled`；`GET /config` 的 `ordering_enabled` 為 false，App 不提供這個題型。已經開放中的活動照常作答。
+
+#### 22.59.5 其他路徑
+
+| 路徑 | 行為 |
+|---|---|
+| 考卷 | 不可放（草稿也不行）：`exam.validation.orderingNotInExam`；跨課挑題選到排序題同樣拒絕。因此沒有 SEB 或考試計分的情況 |
+| 成績更正（§22.58） | 一律 409 `exam.errCorrectionUnsupported`（含送分） |
+| 資料匯出 | 成績匯出的回答欄寫成「步驟 → 步驟 → …（最不確定：…）」；下載我的資料是原始 `{order, unsure}` |
+| QTI（§22.56） | 匯出時略過並列在 `export-report.txt`；匯入不支援 |
+| CSV／xlsx 匯入 | 列錯誤 `qimport.validation.typeNeedsEditor` |
+| 公開試玩 | 不支援 |
+| 舊版 App（§22.53.4） | `X-UniCou-Item-Types` 加上 `ordering`。舊版在即時作答看到文字框，送出時回 426 `exam.errAppUpdateRequired`；已支援熱點／數值但不認識排序題的版本顯示「請更新 App」 |
+
+**不做**：正式計分、多個可互換組或多組正解、縮排層級、干擾卡。
+
+**還沒驗證**：手機完成率與時間、300 人同時送出的 p95 壓測（功能開／關對照）、教師出題時間與試點使用。
+
+**上線**：先套 migration 0138（只加一個欄位），再部署 Worker，最後 App。
+
+**測試**：`api/test/routes/ordering.test.ts`；App `test/features/live/ordering_test.dart`。

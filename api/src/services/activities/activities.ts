@@ -5,6 +5,8 @@
  */
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from '../../durable-objects/live/policies/numeric';
 import { assertItemTypes } from '../exams/itemTypeSupport';
+import { shownCards } from '../../durable-objects/live/policies/ordering';
+import { assertOrderingEnabled } from './ordering';
 import { hasSpecKey, specFields, storedType, type ItemType } from '../../durable-objects/live/policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
@@ -307,6 +309,8 @@ export function examSettingsOfRow(r: ActivityRow): ExamSettings | null {
  */
 function specView(i: ItemRow, view: 'staff' | 'student', showCorrect: boolean, seed: string | null) {
   const spec = specFields(i.type, i.spec_json);
+  // P1-31: everyone gets the shuffled cards; the correct order is the key.
+  if (spec.ordering !== undefined) return { cards: shownCards(spec.ordering), ...(view === 'staff' || showCorrect ? spec : {}) };
   if (view === 'staff') return spec;
   if (i.type !== 'numeric') return showCorrect ? spec : {};
   if (spec.numeric === undefined || seed === null) return { pending_values: true as const };
@@ -536,7 +540,7 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
  * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
  */
 export function readinessErrors(
-  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other' | 'media_file_id' | 'hotspot' | 'numeric'> & {
+  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other' | 'media_file_id' | 'hotspot' | 'numeric' | 'ordering'> & {
     points?: number | null | undefined;
   })[],
   /** `stored`: the items come from the database, where a correction may have given a single-choice item two keys (SDD §22.58). */
@@ -550,6 +554,11 @@ export function readinessErrors(
       fields[`items.${i}.points`] = 'exam.validation.pointsRequired';
     if (opts.exam === true && (it.type === 'single' || it.type === 'multi') && !it.options.some((o) => o.is_correct))
       fields[`items.${i}.options`] = 'exam.validation.keyRequired';
+    if (it.type === 'ordering') {
+      if (it.ordering == null) fields[`items.${i}.ordering`] = 'activities.validation.orderingRequired';
+      if (opts.exam === true) fields[`items.${i}.type`] = 'exam.validation.orderingNotInExam';
+      return;
+    }
     if (it.type === 'numeric') {
       if (it.numeric == null) fields[`items.${i}.numeric`] = 'activities.validation.numericRequired';
       // The values in an answer would tell whose it is.
@@ -571,6 +580,14 @@ export function readinessErrors(
     if (it.allow_other === true && it.type !== 'single') fields[`items.${i}.allow_other`] = 'activities.validation.allowOtherType';
   });
   return Object.keys(fields).length > 0 ? fields : null;
+}
+
+/** P1-31: ordering is a formative diagnosis with no score, so a scored paper cannot hold one, even as a draft. */
+function assertNoExamOrdering(kind: string, items: readonly { type: string }[] | undefined): void {
+  if (kind !== 'exam') return;
+  const i = items?.findIndex((it) => it.type === 'ordering') ?? -1;
+  if (i >= 0)
+    throw new AppError('common.errValidation', { extra: { fields: { [`items.${i}.type`]: 'exam.validation.orderingNotInExam' } } });
 }
 
 function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]): BatchItem<'sqlite'>[] {
@@ -684,6 +701,8 @@ export async function createActivity(
 ) {
   assertItemCount(input.kind, input.items);
   assertNoExamOther(input.kind, input.items);
+  assertNoExamOrdering(input.kind, input.items);
+  assertOrderingEnabled(env, input.items);
   assertTextKeys(input.kind, input.items);
   assertDrawGroups(input.kind, input.items, input.exam?.draw_groups ?? []);
   if (input.kind === 'peer' && input.peer === undefined)
@@ -753,7 +772,7 @@ export async function listActivities(
       ...activityRowCols,
       item_type: sql<
         string | null
-      >`(SELECT coalesce(${i.extType}, ${i.type}) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
+      >`(SELECT coalesce(${i.extKind}, ${i.extType}, ${i.type}) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
         'item_type',
       ),
       item_count: sql<number>`(SELECT COUNT(*) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)})`.as('item_count'),
@@ -962,6 +981,8 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'exam.validation.individualOnly' } } });
   assertItemCount(r.kind, input.items);
   assertNoExamOther(r.kind, input.items);
+  assertNoExamOrdering(r.kind, input.items);
+  assertOrderingEnabled(env, input.items);
   assertTextKeys(r.kind, input.items);
   if (input.items !== undefined || input.exam !== undefined)
     assertDrawGroups(r.kind, input.items ?? itemsAsInput(a), input.exam?.draw_groups ?? examSettingsOf(r.settings_json).draw_groups);

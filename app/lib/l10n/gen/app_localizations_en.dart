@@ -9753,4 +9753,141 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qchkOther => 'Check this question';
+
+  @override
+  String get actTypeOrdering => 'Ordering';
+
+  @override
+  String get orderingEditorHint =>
+      'Type 4–6 steps in the correct order; students get them shuffled. For finding misunderstandings only: it is never scored.';
+
+  @override
+  String orderingStep(int n) {
+    return 'Step $n';
+  }
+
+  @override
+  String orderingStepUp(int n) {
+    return 'Move step $n up';
+  }
+
+  @override
+  String orderingStepDown(int n) {
+    return 'Move step $n down';
+  }
+
+  @override
+  String orderingRemoveStep(int n) {
+    return 'Remove step $n';
+  }
+
+  @override
+  String get orderingAddStep => 'Add a step';
+
+  @override
+  String get orderingInterchangeable => 'Interchangeable';
+
+  @override
+  String get orderingInterchangeableHint =>
+      'Mark steps that may come in either order as interchangeable: one group, of neighbouring steps.';
+
+  @override
+  String get orderingAnswerHint =>
+      'Drag the cards or use the arrows. You can send once you have moved one, and mark the step you are least sure about.';
+
+  @override
+  String orderingDrag(String step) {
+    return 'Drag “$step”';
+  }
+
+  @override
+  String orderingMoveUp(String step) {
+    return 'Move “$step” up';
+  }
+
+  @override
+  String orderingMoveDown(String step) {
+    return 'Move “$step” down';
+  }
+
+  @override
+  String get orderingUnsure => 'Least sure';
+
+  @override
+  String get orderingCorrectOrder => 'Correct order';
+
+  @override
+  String get orderingAfterClose => 'The diagnosis appears once answering stops.';
+
+  @override
+  String get orderingAfterReveal => 'The diagnosis appears after the reveal.';
+
+  @override
+  String get orderingReversedTitle => 'Neighbouring steps most often swapped';
+
+  @override
+  String orderingReversedPair(String first, String second) {
+    return '“$first” belongs before “$second”';
+  }
+
+  @override
+  String get orderingNoReversed => 'Nobody swapped neighbouring steps.';
+
+  @override
+  String get orderingStepRateTitle => 'Each step in its right place';
+
+  @override
+  String get orderingDistanceTitle => 'How far from the correct order';
+
+  @override
+  String get orderingDistanceZero => 'Exactly right';
+
+  @override
+  String get orderingDistanceNear => '1–2 pairs the wrong way round';
+
+  @override
+  String get orderingDistanceFar => '3 or more pairs the wrong way round';
+
+  @override
+  String orderingPeople(int n, int percent) {
+    return '$n ($percent%)';
+  }
+
+  @override
+  String orderingUnsureCount(int n) {
+    return '$n least sure';
+  }
+
+  @override
+  String orderingPartialPreview(int percent) {
+    return 'Partial-credit preview: class average $percent% (for reference only, not a score)';
+  }
+
+  @override
+  String get orderingRerun => 'Sort again';
+
+  @override
+  String get v_activities_validation_orderingDisabled => 'Ordering questions are not available at the moment';
+
+  @override
+  String get v_activities_validation_orderingDuplicate => 'Two steps cannot be the same';
+
+  @override
+  String get v_activities_validation_orderingInterchangeable =>
+      'Interchangeable steps must be one run of neighbouring steps (at least two, not all of them)';
+
+  @override
+  String get v_activities_validation_orderingRequired => 'Add the steps to sort';
+
+  @override
+  String get v_activities_validation_orderingStep => 'Fill in every step, up to 200 characters';
+
+  @override
+  String get v_activities_validation_orderingStepCount => 'An ordering question needs 4 to 6 steps';
+
+  @override
+  String get v_activities_validation_orderingType => 'Only ordering questions have steps';
+
+  @override
+  String get v_exam_validation_orderingNotInExam => 'Ordering questions are never scored, so an exam cannot include one';
 }
