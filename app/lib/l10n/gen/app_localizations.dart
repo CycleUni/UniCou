@@ -17420,6 +17420,210 @@ abstract class AppLocalizations {
   /// **'請檢查這一題'**
   String get qchkOther;
 
+  /// No description provided for @err_earlyWarning_errNotListed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位學生目前沒有可確認的原因，請重新整理名單'**
+  String get err_earlyWarning_errNotListed;
+
+  /// No description provided for @err_earlyWarning_errNothingConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有已確認的學生可以交接'**
+  String get err_earlyWarning_errNothingConfirmed;
+
+  /// No description provided for @v_earlyWarning_validation_noteTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明最多 500 字'**
+  String get v_earlyWarning_validation_noteTooLong;
+
+  /// No description provided for @ewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 4 週預警草稿'**
+  String get ewTitle;
+
+  /// No description provided for @ewIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是依出席、作答、答對與繳交紀錄列出的草稿。系統不會通知任何人，也不影響成績；只有你確認的學生會列入給導師的交接單。'**
+  String get ewIntro;
+
+  /// No description provided for @ewWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'從這門課最早的紀錄算起，目前是第 {week} 週。'**
+  String ewWeek(int week);
+
+  /// No description provided for @ewWeekEarly.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前是第 {week} 週（從最早的紀錄算起），紀錄還少，建議第 4 週後再看。'**
+  String ewWeekEarly(int week);
+
+  /// No description provided for @ewNoData.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課還沒有可判斷的紀錄。'**
+  String get ewNoData;
+
+  /// No description provided for @ewTabPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待確認 {n}'**
+  String ewTabPending(int n);
+
+  /// No description provided for @ewTabConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n}'**
+  String ewTabConfirmed(int n);
+
+  /// No description provided for @ewTabExcluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已排除 {n}'**
+  String ewTabExcluded(int n);
+
+  /// No description provided for @ewEmptyPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有待確認的學生'**
+  String get ewEmptyPending;
+
+  /// No description provided for @ewEmptyConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有確認任何學生'**
+  String get ewEmptyConfirmed;
+
+  /// No description provided for @ewEmptyExcluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有排除任何學生'**
+  String get ewEmptyExcluded;
+
+  /// No description provided for @ewConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認'**
+  String get ewConfirm;
+
+  /// No description provided for @ewExclude.
+  ///
+  /// In zh, this message translates to:
+  /// **'排除'**
+  String get ewExclude;
+
+  /// No description provided for @ewUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'改回待確認'**
+  String get ewUndo;
+
+  /// No description provided for @ewConfirmWithNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認並加上說明'**
+  String get ewConfirmWithNote;
+
+  /// No description provided for @ewEditNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯說明'**
+  String get ewEditNote;
+
+  /// No description provided for @ewNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'給導師的說明'**
+  String get ewNote;
+
+  /// No description provided for @ewNoteHelper.
+  ///
+  /// In zh, this message translates to:
+  /// **'會原樣印在交接單上，只寫導師需要知道的事。'**
+  String get ewNoteHelper;
+
+  /// No description provided for @ewRuleCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對率過低'**
+  String get ewRuleCorrectRate;
+
+  /// No description provided for @ewValueCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近答對率 {value}%（門檻 {threshold}%）'**
+  String ewValueCorrectRate(String value, String threshold);
+
+  /// No description provided for @ewRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'依據 {n} 筆紀錄'**
+  String ewRecords(int n);
+
+  /// No description provided for @ewMoreRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'另有 {n} 筆較早的紀錄'**
+  String ewMoreRecords(int n);
+
+  /// No description provided for @ewRecordAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名'**
+  String get ewRecordAttendance;
+
+  /// No description provided for @ewRecordActivity.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get ewRecordActivity;
+
+  /// No description provided for @ewRecordAssignment.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業'**
+  String get ewRecordAssignment;
+
+  /// No description provided for @ewListSeparator.
+  ///
+  /// In zh, this message translates to:
+  /// **'、'**
+  String get ewListSeparator;
+
+  /// No description provided for @ewDecidedBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} 於 {date} 決定'**
+  String ewDecidedBy(String name, String date);
+
+  /// No description provided for @ewNewRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'決定之後又出現：{rules}'**
+  String ewNewRules(String rules);
+
+  /// No description provided for @ewExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載導師交接單（CSV）'**
+  String get ewExport;
+
+  /// No description provided for @ewExportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只含已確認的學生：學號、姓名、原因、你的說明、確認日期與確認教師。下載會留下紀錄，請只交給該生的導師。'**
+  String get ewExportHint;
+
+  /// No description provided for @ewExported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下載交接單'**
+  String get ewExported;
+
   /// No description provided for @actTypeOrdering.
   ///
   /// In zh, this message translates to:
