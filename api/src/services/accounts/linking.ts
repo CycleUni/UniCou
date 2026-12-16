@@ -45,7 +45,7 @@ import {
 import { scoreCorrectionChanges } from '../../db/regrade';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList } from '../../lib/sql';
@@ -396,10 +396,6 @@ export async function mergeData(
       return env.UNICOU_DB.prepare(q.sql).bind(...q.params);
     }),
   );
-  await Promise.all([
-    bumpVersion(env, userCoursesNs(me)),
-    bumpVersion(env, userCoursesNs(other)),
-    ...theirCourses.map((cid) => bumpVersion(env, courseNs(cid))),
-  ]);
+  await bumpVersions(env, [userCoursesNs(me), userCoursesNs(other), ...theirCourses.map(courseNs)]);
   return { moved_courses: theirCourses.length };
 }

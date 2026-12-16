@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { courses, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { now } from '../../lib/time';
 import { isReservedUsername } from '../../lib/username';
 import { isUniqueViolation } from '../roster/members';
@@ -87,7 +87,14 @@ async function refreshOwnedCourseCaches(env: Env, userId: string): Promise<void>
       .select({ id: courses.id })
       .from(courses)
       .where(and(eq(courses.ownerId, userId), isNull(courses.deletedAt)));
-    for (const { id } of results) await Promise.all([bumpVersion(env, courseNs(id)), bumpMemberCourseLists(env, id)]);
+    await bumpVersions(
+      env,
+      results.map(({ id }) => courseNs(id)),
+    );
+    await bumpMemberCourseLists(
+      env,
+      results.map(({ id }) => id),
+    );
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'owner_name cache bump failed', user_id: userId, err: String(e) }));
   }

@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { courseMembers, createDb, type Database, groupMembers, rosterImports, users } from '../../db';
 import type { Env } from '../../env';
 import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -162,11 +162,7 @@ function createPendingUser(db: Database, id: string, email: string, displayName:
 }
 
 export async function invalidateCourse(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
-  await Promise.all([
-    bumpVersion(env, courseNs(cid)),
-    ...userIds.map((u) => bumpVersion(env, userCoursesNs(u))),
-    notifyRosterChanged(env, cid),
-  ]);
+  await Promise.all([bumpVersions(env, [courseNs(cid), ...userIds.map(userCoursesNs)]), notifyRosterChanged(env, cid)]);
 }
 
 // ── single add (T-ROS-01) ───────────────────────────────

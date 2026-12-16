@@ -92,7 +92,7 @@ flowchart LR
     DO2[(RateLimiter DO)]
     DO3[(JobLock DO)]
     D1[(D1：unicou)]
-    KV[(KV：課程版本化快取、FCM token)]
+    KV[(KV：FCM token)]
     CA[(Cache API caches.default<br/>統計，版本鍵、per-colo)]
     R2F[(R2：unicou-files 私有)]
     R2E[(R2：unicou-exports 私有)]
@@ -158,7 +158,7 @@ flowchart LR
 | 類別 | Binding 名稱 | 資源名稱（production） | 用途 |
 |---|---|---|---|
 | D1 | `UNICOU_DB` | `unicou` | 主資料庫，migrations 於 `src/db/migrations` |
-| KV | `UNICOU_KV` | 自動建立 | 課程版本化讀穿快取（`course:`、`user-courses:`）、FCM OAuth token 快取（成績統計見 Cache API，12.2） |
+| KV | `UNICOU_KV` | 自動建立 | FCM OAuth token 快取（課程讀穿快取見 12.1：D1 版本號＋Cache API） |
 | R2 | `UNICOU_R2_FILES` | `unicou-files` | 題目附圖、作答圖片、公告附件、作業檔（全部私有，不開公開網域） |
 | R2 | `UNICOU_R2_EXPORTS` | `unicou-exports` | 匯出檔，lifecycle 規則到期刪除 |
 | Durable Objects | `UNICOU_COURSE_LIVE` | class `CourseLive` | 每課程即時互動、結束判定與轉存 |
@@ -293,7 +293,7 @@ UniCou/
 │  │  ├─ auth.ts           # 解析 Cookie 或 Bearer、每請求重讀使用者
 │  │  ├─ courseRole.ts     # requireCourseRole（新增）
 │  │  ├─ idempotency.ts    # 解析與驗證 Idempotency-Key（新增）
-│  │  ├─ cache.ts          # invalidates(ns)（KV）、viewerEdgeCache（Cache API，12.2）
+│  │  ├─ cache.ts          # viewerEdgeCache（Cache API，12.2）
 │  │  └─ error.ts
 │  ├─ routes/              # auth, me, courses, members, groups, folders, activities,
 │  │                       # responses, live, attendance, announcements, assignments,
@@ -477,7 +477,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 - 請求 `Origin` 與白名單逐字比對（scheme＋host＋port，大小寫正規化後比對；不做後綴或萬用字元比對）。不在白名單 → 不加 CORS 標頭（瀏覽器自然擋下讀取），預檢回 404。
 - 命中時：`Access-Control-Allow-Origin: <該 origin>`（絕不回 `*`）、`Vary: Origin`、cookie 模式另加 `Access-Control-Allow-Credentials: true`。
 - 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers` 為 `CORS_ALLOW_HEADERS`（`middleware/cors.ts`）：`Content-Type, Idempotency-Key, Authorization`，加上 `X-Guest-Token`、`X-UniCou-App`、SEB 的五個標頭與 `X-UniCou-Tat`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
-- `Access-Control-Expose-Headers: Retry-After, X-Cache-Version, Idempotent-Replayed`（前端需讀 429 等待時間）。
+- `Access-Control-Expose-Headers: Retry-After, Idempotent-Replayed`（前端需讀 429 等待時間）。
 - 錯誤回應（含 401、429、5xx）同樣加 CORS 標頭，否則前端只看到 network error。
 - CORS 只決定「瀏覽器能否讀回應」，不是 CSRF 防線；寫入仍由 sameOriginGuard 檢查 Origin（6.2 第 4 點）。
 
@@ -523,7 +523,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 19 | 兩段式 R2 上傳 + sniff | token 綁 user/content_type/max_bytes；魔術位元組；`If-None-Match: *` | 同；sniff 擴充 webp、heic（D-15）、pdf、mp3/wav（v2 音檔）；作業檔（任意格式）不 sniff 型別但強制 `Content-Disposition: attachment` | 改寫 |
 | 20 | 私有檔案讀取 | private bucket、`no-store`、`nosniff`、CSP sandbox | 全部檔案私有；下載前檢查課程成員資格；回應加 `nosniff`、`CSP: sandbox`；圖片以短效 `download` token 讓 `<img>` 可直接載入 | 改寫 |
 | 21 | 稽核 | `audit_events`，可進 `db.batch` | 同；記錄課程刪除、名單匯入、成績修改、點名覆寫、匯出、角色變更、停權 | 承襲 |
-| 22 | KV 版本化快取 | `cached()`、`invalidates(ns)`、30 秒版本記憶、KV 失敗退回計算 | 同；只用於課程詳情與我的課程（`course:<id>`、`user-courses:<uid>`）；成績統計改由 #23 處理 | 承襲 |
+| 22 | 版本化快取 | `cached()`、30 秒版本記憶、失敗退回計算 | 版本號改放 D1 `cache_versions`、項目改放 Cache API（KV 寫入額度太低）；只用於課程詳情與我的課程（`course:<id>`、`user-courses:<uid>`）；成績統計改由 #23 處理 | 修改 |
 | 23 | Edge 快取 | 只快取與觀看者無關的回應 | 觀看者無關：`/config`、錯誤碼清單、已授權後的不可變檔案物件。新增統計（D-16）：`caches.default` 以 D1 `courses.stats_rev` 版本鍵；key 含角色、學生視角含 user id；授權檢查一律先於快取查詢；對瀏覽器 `Cache-Control: private, no-store`（12.2） | 改寫 |
 | 24 | 條件式 UPDATE / partial unique index | `meta.changes`、`isUniqueViolation` | 同；作答唯一性、加課碼唯一、點名唯一、狀態轉移皆用條件式 UPDATE | 承襲 |
 | 25 | Queue 去重 | 至少一次投遞 → dedupe 表 | 同（`queue_dedupe`）；寄信成功後才記錄（承襲 UniBooks `email_sent` 的順序） | 承襲 |
@@ -973,7 +973,6 @@ erDiagram
 - 單筆回傳物件本身；清單回 `{ "results": [...], "next_cursor": "<opaque>|null" }`（cursor 分頁，新增）。少量固定清單（選項、資料夾）不分頁，回 `{ "results": [...] }`。
 - cursor 為 base64url(JSON `{k: 排序鍵, id}`)，zod 驗證格式；`limit` 預設 20、上限 100。
 - 錯誤：`{ "error": { "code": "<domain>.err<Name>", ...extra } }`；驗證錯誤 `common.errValidation` + `fields: {name: i18nKey}`；429 另附 `wait` 與 `Retry-After`。
-- 寫入回應帶 `X-Cache-Version`（承襲）。
 - `Idempotency-Key`：UUID。標「必填」的端點缺少時回 400 `common.errIdempotencyRequired`。重送同 key 回第一次的回應（含狀態碼），並加 `Idempotent-Replayed: true`。
 
 **角色記號**：`pub` 未登入可用；`auth` 任何登入者；`T` 全域 teacher；`O` 課程 owner；`S` 課程 staff（owner＋ta）；`M` 課程學生；`A` admin。
@@ -1716,17 +1715,19 @@ stateDiagram-v2
 
 ## 12. 快取與效能
 
-### 12.1 KV 版本化讀穿快取（承襲，不含統計）
+### 12.1 版本化讀穿快取（D1 版本號＋Cache API，不含統計）
 
 | namespace | 內容 | 失效時機 |
 |---|---|---|
-| `course:<cid>` | 課程詳情、資料夾、活動清單、名單摘要 | 該課程任何寫入（`invalidates('course:<cid>')`） |
+| `course:<cid>` | 課程詳情、資料夾、活動清單、名單摘要 | 該課程任何寫入（`bumpVersion(env, courseNs(cid))`） |
 | `user-courses:<uid>` | 我的課程清單（含節次表與上課時段） | 加入／退選／課程可見性變更／上課時段或課程節次表變更（22.10） |
 | `school-periods` | 只有版本號，沒有項目 | 學校預設節次表變更（`PUT`／`DELETE /admin/settings/periods`） |
-| `fcm-token` | FCM OAuth access token | 過期前 5 分鐘 |
 
-- 版本號在 isolate 內記憶 30 秒；KV 失敗退回直接計算（承襲）。
-- **學校節次表版本當鍵的一部分**：課程詳情與我的課程清單的項目帶「由節次表推導的時間」，而學校預設表影響所有沿用它的課程。不逐一刪除，改把 `school-periods` 的版本號放進項目鍵（`detail3:<rev>`、`list3:<rev>`）；學校表一變，所有課程快取自動換鍵，舊項目等 TTL 過期。`GET /periods` 的 Edge 快取鍵同樣含此版本。
+- **版本號在 D1 `cache_versions`**（`ns` → 整數，沒有列＝0）。`bumpVersions(env, [...])` 不論幾個 namespace 都是一句 upsert（每 500 個一句），所以名單匯入 1000 位學生、或課程異動要讓所有成員的「我的課程」失效，都只寫一次；不再每人一次 KV 寫入（KV 免費額度一天 1000 次寫入，一次匯入就用完）。
+- **項目在 Cache API**（`caches.default`，每個資料中心各一份，沒有寫入額度），鍵 `<internal origin>/rt/<ns>/<版本>/<key>`，`max-age` 即 TTL。版本一變，所有資料中心的鍵都換掉，舊項目等 TTL 過期。結果為 null（找不到）不快取。
+- 版本號在 isolate 內記憶 30 秒；本 isolate 的 bump 立刻清掉記憶。D1 或 Cache API 失敗都退回直接計算。
+- FCM OAuth access token 仍快取於 KV（約 1 小時寫一次，見 §16）。
+- **學校節次表版本當鍵的一部分**：課程詳情與我的課程清單的項目帶「由節次表推導的時間」，而學校預設表影響所有沿用它的課程。不逐一刪除，改把 `school-periods` 的版本號放進項目鍵（`detail5:<rev>`、`list6:<rev>`）；學校表一變，所有課程快取自動換鍵，舊項目等 TTL 過期。`GET /periods` 的 Edge 快取鍵同樣含此版本。
 - **不快取**：任何含作答內容、正解（學生視角）、點名紀錄的回應；權限判斷永遠先於快取查詢。
 - 成績統計（D-16）不在本表，見 12.2（Cache API＋D1 `courses.stats_rev` 版本鍵）。
 
@@ -1774,7 +1775,7 @@ stateDiagram-v2
 
 ### 12.4 其他
 
-- `afterResponse`（`waitUntil`）：audit 以外的 Analytics Engine 寫入、KV 版本 bump、Cache API `put`。
+- `afterResponse`（`waitUntil`）：audit 以外的 Analytics Engine 寫入、Cache API `put`。
 - cron 每次處理上限 `CRON_BATCH_LIMIT`（200），多撈一筆判斷是否還有積壓（承襲）。
 
 ### 12.5 政策值表
@@ -2531,7 +2532,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 }
 ```
 
-- 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheets`、`openActivities`、`studentTodo`、`staffTodo`、`latestAcross`、`unreadAcross`，皆為 drizzle 查詢），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
+- 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與讀穿快取（12.1）；各清單的查詢放在各自的 service（`openSheets`、`openActivities`、`studentTodo`、`staffTodo`、`latestAcross`、`unreadAcross`，皆為 drizzle 查詢），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
 - `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0001：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
 - `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
 - `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。
@@ -3784,7 +3785,7 @@ App：
 - 先讀取並決定要刪哪些列，再以**一個 D1 batch（單一交易）**寫入：刪除落敗列 → 改 key → 重算計數 → 停用舊帳號 → `stats_rev` +1。敘述以 JSON 參數整批處理，數量隨資料表與共同課程數成長，不隨紀錄數成長。中途任何一步失敗，兩個帳號完全不變。
 - batch 第一句寫稽核，並要求被併入帳號尚未停用；兩次併發投遞時後到的整批失敗。讀取後才出現的新列會撞唯一索引而整批回滾；點名列刪除時比對 `rev`。
 - 佇列重送：成功後舊帳號已停用，`mergeFromEvent` 直接 `ackMerge(ok)`，不再寫任何資料。
-- 快取：成績與統計以 `courses.stats_rev` 為版本，在 batch 內失效。KV 的課程清單版本在 batch 之後更新。
+- 快取：成績與統計以 `courses.stats_rev` 為版本，在 batch 內失效。課程清單的快取版本（12.1）在 batch 之後更新。
 
 #### 22.40.5 稽核
 

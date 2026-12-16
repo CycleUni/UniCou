@@ -30,7 +30,7 @@ import {
 } from '../../db';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
@@ -127,7 +127,7 @@ export async function deleteAccount(
       .where(and(eq(users.id, userId), isNull(users.deletedAt))),
   ]);
   await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'delete', actorId: userId });
-  await Promise.all([bumpVersion(env, userCoursesNs(userId)), ...memberships.map((cid) => bumpVersion(env, courseNs(cid)))]);
+  await bumpVersions(env, [userCoursesNs(userId), ...memberships.map(courseNs)]);
   await audit(env, {
     actorId: userId,
     action: 'account.delete',
