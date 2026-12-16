@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -76,17 +76,14 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -18133,6 +18130,192 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'排序題只供課堂診斷、不計分，不能放進考卷'**
   String get v_exam_validation_orderingNotInExam;
+
+  /// No description provided for @safetyReport.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉'**
+  String get safetyReport;
+
+  /// No description provided for @safetyReportReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉這則留言'**
+  String get safetyReportReply;
+
+  /// No description provided for @safetyReportQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉這個提問'**
+  String get safetyReportQuestion;
+
+  /// No description provided for @safetyReportUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉這個人'**
+  String get safetyReportUser;
+
+  /// No description provided for @safetyReportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師和 UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。'**
+  String get safetyReportHint;
+
+  /// No description provided for @safetyReportUserHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。'**
+  String get safetyReportUserHint;
+
+  /// No description provided for @safetyReasonSpam.
+  ///
+  /// In zh, this message translates to:
+  /// **'垃圾訊息或廣告'**
+  String get safetyReasonSpam;
+
+  /// No description provided for @safetyReasonHarassment.
+  ///
+  /// In zh, this message translates to:
+  /// **'騷擾或霸凌'**
+  String get safetyReasonHarassment;
+
+  /// No description provided for @safetyReasonInappropriate.
+  ///
+  /// In zh, this message translates to:
+  /// **'不當內容'**
+  String get safetyReasonInappropriate;
+
+  /// No description provided for @safetyReasonOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get safetyReasonOther;
+
+  /// No description provided for @safetyReportNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'補充說明（選填）'**
+  String get safetyReportNote;
+
+  /// No description provided for @safetyReportSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出檢舉'**
+  String get safetyReportSend;
+
+  /// No description provided for @safetyReportSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出檢舉，謝謝你告訴我們'**
+  String get safetyReportSent;
+
+  /// No description provided for @safetyBlock.
+  ///
+  /// In zh, this message translates to:
+  /// **'封鎖'**
+  String get safetyBlock;
+
+  /// No description provided for @safetyBlockConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'封鎖後，「{name}」不能再加你好友、看不到你的個人頁，你也不會再看到對方在課程討論的留言。對方不會收到通知。'**
+  String safetyBlockConfirm(String name);
+
+  /// No description provided for @safetyBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已封鎖「{name}」'**
+  String safetyBlocked(String name);
+
+  /// No description provided for @safetyUnblock.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除封鎖'**
+  String get safetyUnblock;
+
+  /// No description provided for @safetyUnblocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已解除封鎖「{name}」'**
+  String safetyUnblocked(String name);
+
+  /// No description provided for @safetyYouBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已封鎖這個人'**
+  String get safetyYouBlocked;
+
+  /// No description provided for @safetyBlockedListTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已封鎖的人'**
+  String get safetyBlockedListTitle;
+
+  /// No description provided for @safetyBlockedListHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'封鎖的人不能加你好友或看你的個人頁'**
+  String get safetyBlockedListHint;
+
+  /// No description provided for @safetyBlockedEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'你沒有封鎖任何人'**
+  String get safetyBlockedEmpty;
+
+  /// No description provided for @safetyCourseReports.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉'**
+  String get safetyCourseReports;
+
+  /// No description provided for @safetyCourseReportsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生的檢舉'**
+  String get safetyCourseReportsTitle;
+
+  /// No description provided for @safetyCourseReportsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有待處理的檢舉'**
+  String get safetyCourseReportsEmpty;
+
+  /// No description provided for @safetyResolve.
+  ///
+  /// In zh, this message translates to:
+  /// **'已處理'**
+  String get safetyResolve;
+
+  /// No description provided for @safetyReportOfReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論留言'**
+  String get safetyReportOfReply;
+
+  /// No description provided for @safetyReportOfQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂問答的提問，請到課堂問答查看並隱藏'**
+  String get safetyReportOfQuestion;
+
+  /// No description provided for @safetyReportOfUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者'**
+  String get safetyReportOfUser;
+
+  /// No description provided for @safetyReplyRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'這則留言已刪除'**
+  String get safetyReplyRemoved;
+
+  /// No description provided for @safetyOpenTopic.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往討論'**
+  String get safetyOpenTopic;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
