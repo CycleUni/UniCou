@@ -14,6 +14,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../question_types/hotspot_view.dart';
+import '../question_types/ordering_results.dart';
 import 'activity_actions.dart';
 import 'other_texts.dart';
 import 'vote_bars.dart';
@@ -268,6 +269,8 @@ class _ReviewItem extends StatelessWidget {
           const SizedBox(height: 8),
           if (item.isHotspot && item.mediaFileId != null)
             HotspotImage(fileId: item.mediaFileId!, regions: item.hotspot?.regions ?? const [], points: s?.points ?? const [])
+          else if (item.isOrdering && item.ordering != null && s?.ordering != null)
+            OrderingDiagnosisView(spec: item.ordering!, diagnosis: s!.ordering!)
           else if (item.isChoice) ...[
             VoteBars(
               options: item.options,

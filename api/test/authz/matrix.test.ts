@@ -142,7 +142,7 @@ export const ROUTES: Row[] = [
     method: 'POST',
     path: '/api/v1/me/teacher-application',
     expect: teacherApply,
-    body: () => ({ school_id: null, unit_title: 'Lecturer' }),
+    body: () => ({ school_id: null }),
   },
   { method: 'DELETE', path: '/api/v1/me/teacher-application', expect: teacherWithdraw },
   // terms consent (migration 0001)
@@ -418,6 +418,23 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/activities/:aid/schedule', expect: staff, activity: 'ready' },
   { method: 'POST', path: '/api/v1/activities/:aid/close', expect: staff },
   { method: 'PATCH', path: '/api/v1/activities/:aid/live', expect: staff, body: () => ({ revealed: true }) },
+  // Lock-screen pilot: only the course student's own device token; DELETE is idempotent.
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/live-activity/:device_token',
+    expect: courseStudentOnly,
+    body: async (f) => {
+      const t = Date.now();
+      await env.UNICOU_DB.prepare(
+        `INSERT OR IGNORE INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'android', ?, ?)`,
+      )
+        .bind(matrixLiveToken(f), f.users.cstudent.id, t, t)
+        .run();
+      const run = await env.UNICOU_DB.prepare('SELECT run_no FROM activities WHERE id = ?').bind(f.ids.openAid).first<{ run_no: number }>();
+      return { run_no: run?.run_no ?? 1 };
+    },
+  },
+  { method: 'DELETE', path: '/api/v1/activities/:aid/live-activity/:device_token', expect: courseStudentOnly },
   { method: 'PATCH', path: '/api/v1/activities/:aid/public', expect: staff, body: () => ({ enabled: false }) },
   {
     method: 'POST',
@@ -642,6 +659,17 @@ export const ROUTES: Row[] = [
     expect: { ...staff, ta: 404, owner: 404 },
     body: () => ({ message: 'hi' }),
   },
+  // early-warning draft (SDD §22.60). The target student has no reason and nobody is confirmed (409 for staff, after
+  // authorisation): the working cases are in test/routes/earlyWarning.test.ts.
+  { method: 'GET', path: '/api/v1/courses/:cid/early-warning', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/early-warning/:uid',
+    uid: 'targetStudent',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ decision: 'confirmed' }),
+  },
+  { method: 'POST', path: '/api/v1/courses/:cid/early-warning/handoff', expect: { ...staff, ta: 409, owner: 409 } },
   // Hidden by default (grades.errHidden): the visible case is in test/routes/grades.test.ts.
   { method: 'GET', path: '/api/v1/courses/:cid/me/grade', expect: { ...courseStudentOnly, cstudent: 403 } },
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
@@ -687,6 +715,30 @@ export const ROUTES: Row[] = [
     expect: staff,
     uid: 'cstudent',
     body: () => ({ score: null, feedback: 'Good' }),
+  },
+  // 回饋先行 (SDD §22.61): the fixture assignment is still open and has not got it on.
+  { method: 'GET', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/feedback-first',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ until: Date.now() + 86_400_000 }),
+  },
+  { method: 'DELETE', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
+  { method: 'POST', path: '/api/v1/assignments/:hid/feedback-first/remind', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/feedback-first/replies/:uid',
+    expect: { ...staff, ta: 409, owner: 409 },
+    uid: 'cstudent',
+    body: () => ({ result: 'accepted' }),
+  },
+  { method: 'PUT', path: '/api/v1/assignments/:hid/my-feedback/open', expect: { ...courseStudentOnly, cstudent: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/my-feedback/response',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: () => ({ point: 'x', note: 'y' }),
   },
   // announcements (M5-B10)
   { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
@@ -984,7 +1036,7 @@ async function fixture(): Promise<Fixture> {
   // `user` has a pending teacher application naming no school (schoolAdminFixture moves it to the home school).
   const appId = uuidv7();
   await env.UNICOU_DB.prepare(
-    `INSERT INTO teacher_applications (id, user_id, unit_title, status, created_at, updated_at) VALUES (?, ?, 'Lecturer', 'pending', ?, ?)`,
+    `INSERT INTO teacher_applications (id, user_id, status, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?)`,
   )
     .bind(appId, users.user.id, t, t)
     .run();
@@ -1087,11 +1139,17 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':did', f.ids.did)
     .replace(':rid', f.ids.rid)
     .replace(':qid', f.ids.qid ?? '')
+    .replace(':device_token', matrixLiveToken(f))
     .replace(':token', `matrix-device-token-${uuidv7()}`)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
     .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : row.activity === 'peer' ? (f.ids.peerAid ?? '') : f.ids.openAid)
     .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : row.uid === 'ta' ? f.users.ta.id : f.ids[row.uid ?? 'targetStudent']);
+}
+
+/** The course student's push token for the lock-screen rows (see the PUT row's body). */
+function matrixLiveToken(f: Fixture): string {
+  return `matrix-live-token-${f.users.cstudent.id}`;
 }
 
 describe('route table coverage', () => {

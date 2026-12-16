@@ -8,6 +8,7 @@ import '../../shared/ui/ui.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../question_types/numeric.dart';
+import '../question_types/ordering.dart';
 
 /// Horizontal vote chart for a choice item (T-LIVE-04/05): one bar per option, count and share of the
 /// people who answered the item. Correct options are marked only when [showCorrect] (T-LIVE-07).
@@ -199,6 +200,10 @@ class VoteBars extends StatelessWidget {
 String answerSummary(Answer a, ActivityItem? item, {String Function(String text)? otherText}) {
   if (a.text != null) return a.text!;
   if (a.number case final n?) return numberSummary(n, a.vars);
+  if (a.order case final order?) {
+    final text = {for (final c in item?.cards ?? const <OrderingStep>[]) c.id: c.text};
+    return [for (final id in order) text[id] ?? item?.ordering?.textOf(id) ?? '?'].join(' → ');
+  }
   if (a.point case final p?) return '(${(p.x * 100).round()}%, ${(p.y * 100).round()}%)';
   if (a.other != null) return otherText?.call(a.other!) ?? 'Other: ${a.other}';
   final opts = item?.options ?? const <ActivityOption>[];

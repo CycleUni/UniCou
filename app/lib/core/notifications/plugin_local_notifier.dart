@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../theme/app_theme.dart';
 import 'local_notifier.dart';
 
 /// Asia/Taipei: course meeting times are wall-clock times there (SDD §22.10), whatever zone the phone is in.
@@ -41,7 +42,7 @@ class PluginLocalNotifier implements LocalNotifier {
       tzdata.initializeTimeZones();
       await _plugin.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: AndroidInitializationSettings('@drawable/$androidNotificationIcon'),
           // Permission is asked when the user turns reminders on, not at launch.
           iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
         ),
@@ -151,6 +152,7 @@ class PluginLocalNotifier implements LocalNotifier {
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.reminder,
+          color: AppTheme.seed, // as `notification_color` in res/values/colors.xml
         ),
         iOS: const DarwinNotificationDetails(),
       ),

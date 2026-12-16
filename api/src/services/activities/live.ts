@@ -3,6 +3,7 @@
  * reads route by D1 status: live → DO, `closed` → D1, draft/ready → empty. D1 is never consulted to
  * decide whether an answer is accepted.
  */
+import { assertOrderingEnabled } from './ordering';
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import {
@@ -195,6 +196,7 @@ export async function openActivity(
     stored: true,
   });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
+  assertOrderingEnabled(env, a.items);
   const groups = r.answer_mode === 'group' || r.kind === 'peer' ? await groupsForPlay(env, a) : [];
   // A group activity without any (non-empty) group could never be answered.
   if (r.answer_mode === 'group' && groups.length === 0)
@@ -531,7 +533,10 @@ export async function activityStats(
   }
   if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled') return { source: 'none', phase: r.status, stats: null };
   const roster = await respondentPool(env, a);
-  const stats = computeStats(statsConfig(a, roster), await d1Answers(env, id, r.run_no), { includeUsers: viewer.staff });
+  const stats = computeStats(statsConfig(a, roster), await d1Answers(env, id, r.run_no), {
+    includeUsers: viewer.staff,
+    diagnose: r.status === 'closed',
+  });
   // T-EXAM-13: a student never sees the items (options, keys) of the pool that were not drawn for them.
   if (!viewer.staff && viewer.userId !== undefined) {
     const mine = await myAssigned(env, a, viewer.userId);

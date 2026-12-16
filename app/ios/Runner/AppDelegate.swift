@@ -4,6 +4,9 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  /// Lock-screen "question open" pilot; kept alive with the engine.
+  private var questionLiveActivity: QuestionLiveActivity?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -27,6 +30,9 @@ import UserNotifications
           result(FlutterMethodNotImplemented)
         }
       }
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UniCouQuestionLive") {
+      questionLiveActivity = QuestionLiveActivity(messenger: registrar.messenger())
     }
   }
 }

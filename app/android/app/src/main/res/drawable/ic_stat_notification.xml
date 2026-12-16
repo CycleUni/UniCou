@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small icon of every notification (pushes and class reminders). Android draws only the alpha channel, so this is
+     the U of UniCouMark (lib/shared/brand/unicou_mark.dart, same 120-unit geometry) in plain white, cropped to an
+     80-unit box so the U fills about two thirds of the 24dp icon as the platform guidance asks. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="80"
+    android:viewportHeight="80">
+    <group android:translateX="-20" android:translateY="-20">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M28,34 A8,8 0 0,1 36,26 H42 A8,8 0 0,1 50,34 V62 A10,10 0 0,0 70,62 V34 A8,8 0 0,1 78,26 H84 A8,8 0 0,1 92,34 V62 A32,32 0 0,1 28,62 Z" />
+    </group>
+</vector>
