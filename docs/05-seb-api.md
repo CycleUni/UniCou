@@ -84,8 +84,8 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 
 - **HEAD 與 GET 相同**：`HEAD /activities/{aid}` 等由 GET 處理器回應，所以一樣經過閘門。
 - **只算 `required` 的方式**：SEB 與 Take a Test 任一設為 `required` 時，只有設為 `required` 的方式能讓學生通過；只記錄（`record`）的方式不算。例如 SEB 必須、Take a Test 只記錄時，`X-UniCou-Tat: secure` 不能代替 SEB。`status` 的 `methods` 也只列算數的方式。
-- **首次通過方式**：學生第一次通過時在 `seb_events` 寫一筆 `reason = pass.<方式>`（`config_key`、`browser_exam_key`、`both`、`take_a_test`），`enforced = 0`。這一列的 id 固定為 `pass:<活動>:<學生>`，以 `INSERT OR IGNORE` 寫入，每個 isolate 記得已寫過，所以之後的請求不再寫、也不再查；教師在設定頁的紀錄列表看得到每位學生用什麼方式進來。
-- **可疑 User-Agent**：金鑰通過、但 `User-Agent` 沒有 SEB 標記（`SEB` 或 `SafeExamBrowser`）時，記一筆 `seb.userAgent`（`enforced = 0`，id 固定為 `ua:<活動>:<學生>`，每位學生每份考試最多一筆），不擋。SEB 預設在 User-Agent 後加上 `SEB/<版本>`；教師改過 User-Agent 設定或學生偽造標頭時這個提示不準。
+- **首次通過方式**：學生第一次通過時在 `seb_events` 寫一筆 `reason = pass.<方式>`（`config_key`、`browser_exam_key`、`both`、`take_a_test`），`enforced = 0`。這一列的 id 固定（由 `pass:<活動>:<學生>` 的雜湊做成 UUID 格式，因為紀錄列表的游標只收 UUID），以 `INSERT OR IGNORE` 寫入，每個 isolate 記得已寫過，所以之後的請求不再寫、也不再查；教師在設定頁的紀錄列表看得到每位學生用什麼方式進來。
+- **可疑 User-Agent**：金鑰通過、但 `User-Agent` 沒有 SEB 標記（`SEB` 或 `SafeExamBrowser`）時，記一筆 `seb.userAgent`（`enforced = 0`，id 同樣由 `ua:<活動>:<學生>` 的雜湊固定，每位學生每份考試最多一筆），不擋。SEB 預設在 User-Agent 後加上 `SEB/<版本>`；教師改過 User-Agent 設定或學生偽造標頭時這個提示不準。
 - **status 不是免費的驗證器**：`GET …/seb/status` 對學生和受保護請求走同一個判斷（同樣的金鑰、IP 範圍），失敗一樣寫進 `seb_events`，並共用失敗額度：每位學生每份考試 10 分鐘內 30 次「帶了 SEB 金鑰但不對」（`seb.invalid`、`seb.nonce`，`POLICY.SEB_CHECK_FAIL_LIMIT`），超過後兩者都回 429。
   - **先判斷、後扣額度**：金鑰正確的請求一律放行，不查也不寫額度（沒有 Durable Object 呼叫），所以額度用完的學生重新啟動、拿到正確的檔案後立刻能進。
   - **只有 `required` 才計**：`record` 模式只記錄，不計額度、**永遠不回 429**（與 §3 一致）。完全沒帶 SEB 金鑰的請求（一般瀏覽器）、`seb.required`、`seb.network` 不計。
