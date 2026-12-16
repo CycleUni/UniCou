@@ -10,7 +10,7 @@
  *     A failed teardown is logged; the live sweeper retries teardown for deleted courses with live units.
  *  3. Cache invalidation for the course and every member's "my courses" list.
  */
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { activities, attendanceSessions, courses, createDb } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
@@ -102,7 +102,13 @@ export async function setCourseArchived(env: Env, cid: string, role: CourseRole,
   }
   const archive = db
     .update(courses)
-    .set({ archivedAt: archived ? t : null, updatedAt: t, rev: sql`${courses.rev} + 1` })
+    .set({
+      archivedAt: archived ? t : null,
+      // SDD §22.62: taken out of the archive after its term ended, the course stays out until it moves to a new term.
+      ...(archived ? {} : { autoArchive: sql`CASE WHEN ${courses.termEndsAt} <= ${t} THEN 0 ELSE ${courses.autoArchive} END` }),
+      updatedAt: t,
+      rev: sql`${courses.rev} + 1`,
+    })
     .where(and(eq(courses.id, cid), isNull(courses.deletedAt), archived ? isNull(courses.archivedAt) : isNotNull(courses.archivedAt)));
   // Guarded on this request having archived the course, so an idempotent repeat changes nothing.
   const [upd] = archived
@@ -148,6 +154,66 @@ export async function setCourseArchived(env: Env, cid: string, role: CourseRole,
   const view = await loadCourseView(env, cid);
   if (view === null) throw new AppError('common.errNotFound');
   return toCourseJson(view.row, role, view);
+}
+
+/**
+ * SDD §22.62: a course whose term has ended is archived the first time anyone reaches it afterwards (requireCourseRole,
+ * the course lists), so no cron runs for it and nothing is written for a course nobody opens. Same effects as the
+ * owner's archive (scheduled attendance cancelled, live units closed, caches bumped), audited with no actor; the DO is
+ * only called when D1 says it has open units. Guarded on the term having ended and the course not being kept open, so a
+ * repeat (or a race with the owner) changes nothing. True when this call archived it.
+ */
+export async function archiveEndedTerm(env: Env, cid: string): Promise<boolean> {
+  const t = now();
+  const db = createDb(env.UNICOU_DB);
+  const [upd] = await db.batch([
+    db
+      .update(courses)
+      .set({ archivedAt: t, updatedAt: t, rev: sql`${courses.rev} + 1` })
+      .where(
+        and(
+          eq(courses.id, cid),
+          isNull(courses.deletedAt),
+          isNull(courses.archivedAt),
+          eq(courses.autoArchive, true),
+          lte(courses.termEndsAt, t),
+        ),
+      ),
+    db
+      .update(attendanceSessions)
+      .set({ status: 'cancelled', statusChangedAt: t })
+      .where(
+        and(
+          eq(attendanceSessions.courseId, cid),
+          eq(attendanceSessions.status, 'scheduled'),
+          sql`(SELECT ${courses.archivedAt} FROM ${courses} WHERE ${courses.id} = ${cid}) = ${t}`,
+        ),
+      ),
+  ]);
+  if (upd.meta.changes === 0) return false;
+  await auditInsert(db, {
+    actorId: null,
+    courseId: cid,
+    action: 'course.archive',
+    targetType: 'course',
+    targetId: cid,
+    details: { reason: 'term_ended' },
+  });
+  try {
+    const units = await liveUnits(env, cid);
+    if (units.length > 0) await teardownCourseLive(env, cid, 'archive');
+  } catch (e) {
+    log('error', { msg: 'course.archive_teardown_failed', course_id: cid, err: e instanceof Error ? e.message : String(e) });
+  }
+  // One KV write for the course itself. Members' course lists are not bumped (up to 1000 writes a course, all on the
+  // same day at the end of a term, past the free tier's ~1000 a day): their active list already leaves out a course
+  // whose term is over, and the archived list catches up within the 5-minute cache.
+  try {
+    await bumpVersion(env, courseNs(cid));
+  } catch (e) {
+    log('warn', { msg: 'course.archive_cache_bump_failed', course_id: cid, err: String(e) });
+  }
+  return true;
 }
 
 /**

@@ -121,7 +121,7 @@ describe('POST /courses/{cid}/copy', () => {
   it('copies the teaching content and nothing about people, answers or dates', async () => {
     const w = await world();
     // The tests' clock runs a year ahead (helpers/live.ts): the next term is the server's.
-    const NEXT = selectableTerms(now()).next;
+    const NEXT = selectableTerms('tw', now()).next.code;
     const done = await ok<Done>(await copy(w.cid, w.h, crypto.randomUUID(), { title: 'Spring', semester: NEXT }), 201);
     expect(done.copied).toEqual({ folders: 1, activities: 3, assignments: 1, files: 3, files_missing: 0 });
     expect(done.course).toMatchObject({ title: 'Spring', semester: NEXT, description: 'About', meetings: [] });

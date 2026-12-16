@@ -28,8 +28,9 @@ class _CourseFormDialog extends ConsumerStatefulWidget {
 class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
   late final _title = TextEditingController(text: widget.existing?.title);
 
-  /// null = the current term (a new course) / the course's own term (editing).
-  late String? _semester = widget.existing?.semester;
+  /// null = the teacher's calendar and its current term (a new course) / the course's own (editing).
+  String? _region;
+  String? _semester;
   late final _description = TextEditingController(text: widget.existing?.description);
   bool _busy = false;
   Object? _error;
@@ -52,13 +53,14 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
     try {
       final existing = widget.existing;
       final saved = existing == null
-          ? await repo.create(title: _title.text.trim(), semester: _semester, description: _description.text)
+          ? await repo.create(title: _title.text.trim(), region: _region, semester: _semester, description: _description.text)
           : await repo.update(
               existing.id,
               rev: existing.rev,
               title: _title.text.trim(),
               // Sent only when moved: a course of an earlier term (or a school's) keeps its own.
-              semester: _semester == existing.semester ? null : _semester,
+              region: _region == existing.region ? null : _region,
+              semester: _region == existing.region && _semester == existing.semester ? null : _semester,
               description: _description.text,
             );
       if (mounted) Navigator.of(context).pop(saved);
@@ -90,10 +92,18 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
                 label: l10n.courseFieldTitle,
                 error: err('title'),
               ),
-              CourseTermSelect(
-                value: _semester,
+              CourseTermFields(
+                region: _region,
+                semester: _semester,
+                ownRegion: widget.existing?.region,
                 own: widget.existing?.semester,
-                onChanged: _busy ? null : (t) => setState(() => _semester = t),
+                onChanged: _busy
+                    ? null
+                    : (r, t) => setState(() {
+                        _region = r;
+                        _semester = t;
+                      }),
+                regionError: err('region'),
                 error: err('semester'),
               ),
               UTextField(

@@ -331,6 +331,7 @@ String? validationMessageFor(AppLocalizations l, String key) => switch (key) {
   'v_courses_validation_periodsMeetingOutOfRange' => l.v_courses_validation_periodsMeetingOutOfRange,
   'v_courses_validation_pickItemNotFound' => l.v_courses_validation_pickItemNotFound,
   'v_courses_validation_pickSameCourse' => l.v_courses_validation_pickSameCourse,
+  'v_courses_validation_regionInvalid' => l.v_courses_validation_regionInvalid,
   'v_courses_validation_semesterInvalid' => l.v_courses_validation_semesterInvalid,
   'v_courses_validation_semesterNotSelectable' => l.v_courses_validation_semesterNotSelectable,
   'v_courses_validation_studentNoRequired' => l.v_courses_validation_studentNoRequired,

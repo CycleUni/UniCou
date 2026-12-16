@@ -11,7 +11,10 @@ type Course = { id: string; title: string; role: string; rev: number; join_code:
 
 async function teacherWithCourse(title = 'Calculus') {
   const t = await createUser({ role: 'teacher' });
-  const res = await call('POST', '/courses', { body: { title, semester: selectableTerms(now()).current }, headers: await bearer(t) });
+  const res = await call('POST', '/courses', {
+    body: { title, semester: selectableTerms('tw', now()).current.code },
+    headers: await bearer(t),
+  });
   expect(res.status).toBe(201);
   return { t, course: await res.json<Course>() };
 }

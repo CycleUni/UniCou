@@ -926,6 +926,12 @@ abstract class AppLocalizations {
   /// **'只能選這學期或下學期'**
   String get v_courses_validation_semesterNotSelectable;
 
+  /// No description provided for @v_courses_validation_regionInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期制不正確'**
+  String get v_courses_validation_regionInvalid;
+
   /// No description provided for @v_hw_validation_titleRequired.
   ///
   /// In zh, this message translates to:
@@ -1501,6 +1507,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'下學期的課程要到該學期開始才會出現在課表上'**
   String get courseTermNextHint;
+
+  /// No description provided for @courseTermNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分學期'**
+  String get courseTermNone;
+
+  /// No description provided for @courseFieldRegion.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期制'**
+  String get courseFieldRegion;
+
+  /// A term calendar in the region picker, with the current term written its way.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}（{code}）'**
+  String courseRegionOption(String name, String code);
+
+  /// No description provided for @courseRegionTw.
+  ///
+  /// In zh, this message translates to:
+  /// **'台灣'**
+  String get courseRegionTw;
+
+  /// No description provided for @courseRegionHk.
+  ///
+  /// In zh, this message translates to:
+  /// **'香港'**
+  String get courseRegionHk;
+
+  /// No description provided for @courseRegionCn.
+  ///
+  /// In zh, this message translates to:
+  /// **'中國大陸'**
+  String get courseRegionCn;
+
+  /// No description provided for @courseRegionJp.
+  ///
+  /// In zh, this message translates to:
+  /// **'日本'**
+  String get courseRegionJp;
+
+  /// No description provided for @courseRegionKr.
+  ///
+  /// In zh, this message translates to:
+  /// **'韓國'**
+  String get courseRegionKr;
+
+  /// No description provided for @courseRegionUs.
+  ///
+  /// In zh, this message translates to:
+  /// **'美國'**
+  String get courseRegionUs;
+
+  /// No description provided for @courseRegionAu.
+  ///
+  /// In zh, this message translates to:
+  /// **'澳洲'**
+  String get courseRegionAu;
+
+  /// No description provided for @courseRegionUk.
+  ///
+  /// In zh, this message translates to:
+  /// **'英國'**
+  String get courseRegionUk;
 
   /// No description provided for @courseFieldDescription.
   ///

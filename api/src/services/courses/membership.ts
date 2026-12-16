@@ -3,6 +3,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { activities, courseMembers, courses, createDb, folders, rosterImports } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
+import { now } from '../../lib/time';
+import { archiveEndedTerm } from './lifecycle';
 
 export type CourseRole = 'owner' | 'ta' | 'student';
 
@@ -28,6 +30,8 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
         student_history_enabled: boolean;
         archived_at: number | null;
         owner_id: string;
+        term_ends_at: number | null;
+        auto_archive: boolean;
       }
     | undefined;
   try {
@@ -39,6 +43,8 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
         student_history_enabled: courses.studentHistoryEnabled,
         archived_at: courses.archivedAt,
         owner_id: courses.ownerId,
+        term_ends_at: courses.termEndsAt,
+        auto_archive: courses.autoArchive,
       })
       .from(courseMembers)
       .innerJoin(courses, eq(courses.id, courseMembers.courseId))
@@ -55,13 +61,19 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
     throw new AppError('common.errUnavailable', { cause: e });
   }
   if (!row) return null;
+  // SDD §22.62: the first request after the course's term ended archives it (once; no cron).
+  let archived = row.archived_at !== null;
+  if (!archived && row.auto_archive && row.term_ends_at !== null && row.term_ends_at <= now()) {
+    await archiveEndedTerm(env, courseId);
+    archived = true;
+  }
   return {
     courseId,
     role: row.course_role,
     statsRev: row.stats_rev,
     visibleToStudents: row.visible_to_students,
     studentHistory: row.student_history_enabled,
-    archived: row.archived_at !== null,
+    archived,
     primary: row.owner_id === userId,
   };
 }

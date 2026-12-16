@@ -102,6 +102,7 @@
     "courses.validation.meetingsOverlap",
     "courses.validation.meetingsTooMany",
     "courses.validation.periodsMeetingOutOfRange",
+    "courses.validation.regionInvalid",
     "courses.validation.semesterInvalid",
     "courses.validation.semesterNotSelectable",
     "courses.validation.studentNoRequired",

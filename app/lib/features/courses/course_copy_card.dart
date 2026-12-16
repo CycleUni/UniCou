@@ -9,7 +9,6 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -77,7 +76,7 @@ class _CopyCourseDialog extends ConsumerStatefulWidget {
 class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   late final _title = TextEditingController(text: widget.course.title);
 
-  /// null = the current term.
+  /// null = the current term of the course's calendar (the server picks it).
   String? _semester;
 
   @override
@@ -91,9 +90,7 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   void _start() {
     final title = _title.text.trim();
     if (title.isEmpty) return;
-    unawaited(
-      _controller.start(title: title, semester: _semester ?? CourseTerms.at(ref.read(clockProvider)().millisecondsSinceEpoch).current),
-    );
+    unawaited(_controller.start(title: title, semester: _semester ?? ''));
   }
 
   void _close() => Navigator.of(context).pop();
@@ -176,10 +173,14 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
           label: l10n.courseCopyNewTitle,
           error: err('title'),
         ),
-        CourseTermSelect(
+        // The copy keeps the course's calendar (SDD §22.62).
+        CourseTermFields(
           key: const ValueKey('copy-semester'),
-          value: _semester,
-          onChanged: (t) => setState(() => _semester = t),
+          region: null,
+          semester: _semester,
+          ownRegion: widget.course.region,
+          showRegion: false,
+          onChanged: (_, t) => setState(() => _semester = t),
           error: err('semester'),
         ),
         _List(

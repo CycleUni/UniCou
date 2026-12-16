@@ -19,6 +19,30 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets("create in another region's term calendar: the term moves to that calendar's current term", (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses': (o) async {
+        sent = bodyOf(o);
+        return json(courseDetail(), 201);
+      },
+    });
+    await bootApp(tester, api, location: '/courses');
+    await tester.tap(find.text('建立第一門課'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('course-title')), 'Calculus');
+    expect(find.text('台灣（115-1）'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('course-region')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('美國（Fall 2026）').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Fall 2026（本學期）'), findsOneWidget);
+    await tester.tap(find.text('儲存'));
+    await pumpFrames(tester);
+    expect(sent, {'title': 'Calculus', 'region': 'us', 'semester': 'Fall 2026'});
+  });
+
   testWidgets('empty teacher: "create the first course"; create → setup steps → the new course', (tester) async {
     Map<String, dynamic>? sent;
     final api = await signedInApi({

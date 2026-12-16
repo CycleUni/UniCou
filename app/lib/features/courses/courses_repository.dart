@@ -9,6 +9,7 @@ import '../activities/activity_models.dart';
 import '../periods/period_models.dart';
 import 'course_copy.dart';
 import 'course_models.dart';
+import 'course_terms.dart';
 
 class CoursesRepository {
   CoursesRepository(this._api);
@@ -35,11 +36,19 @@ class CoursesRepository {
     return CourseDetail.fromJson(res.data!);
   });
 
-  Future<CourseDetail> create({required String title, String? semester, String? description}) => apiCall(() async {
+  /// SDD §22.62: the preset term calendars and the one a new course starts in.
+  Future<TermChoices> termChoices() => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/terms');
+    return TermChoices.fromJson(res.data!);
+  });
+
+  /// [region]/[semester] null = the server's default (the teacher's calendar and its current term).
+  Future<CourseDetail> create({required String title, String? region, String? semester, String? description}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses',
       data: {
         'title': title,
+        'region': ?region,
         if (semester != null && semester.isNotEmpty) 'semester': semester,
         if (description != null && description.isNotEmpty) 'description': description,
       },
@@ -59,20 +68,27 @@ class CoursesRepository {
   });
 
   /// PATCH with the `rev` that was loaded; a concurrent edit answers 409 `common.errConflict`.
-  Future<CourseDetail> update(String cid, {required int rev, required String title, String? semester, String? description}) =>
-      apiCall(() async {
-        final res = await _api.dio.patch<Map<String, dynamic>>(
-          '/courses/$cid',
-          data: {
-            'rev': rev,
-            'title': title,
-            // SDD §22.62: only a move to another term is sent; the course's own term stays as it is.
-            if (semester != null && semester.isNotEmpty) 'semester': semester,
-            'description': (description == null || description.isEmpty) ? null : description,
-          },
-        );
-        return CourseDetail.fromJson(res.data!);
-      });
+  Future<CourseDetail> update(
+    String cid, {
+    required int rev,
+    required String title,
+    String? region,
+    String? semester,
+    String? description,
+  }) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>(
+      '/courses/$cid',
+      data: {
+        'rev': rev,
+        'title': title,
+        // SDD §22.62: only a move to another term or calendar is sent; the course's own term stays as it is.
+        'region': ?region,
+        if (semester != null && semester.isNotEmpty) 'semester': semester,
+        'description': (description == null || description.isEmpty) ? null : description,
+      },
+    );
+    return CourseDetail.fromJson(res.data!);
+  });
 
   /// T-CRS-06 / T-CRS-08: the two switches, guarded by `rev` like the details.
   Future<CourseDetail> updateSwitches(String cid, {required int rev, bool? visibleToStudents, bool? studentHistoryEnabled}) =>

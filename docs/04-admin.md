@@ -31,7 +31,7 @@
 | 修改自己 | ✗ | ✗ | 沿用 `admin.errSelfModify` |
 | 課程列表／詳情 | ✓ | ✓（僅自己學校的課程） | 唯讀資訊：擁有者、人數、活動數、封存狀態；課程依開課教師的學校歸校，他校課程 404 |
 | 封存／取消封存課程 | ✓ | ✓（僅自己學校的課程） | 稽核 `course.archive`／`course.unarchive` |
-| 學校管理（新增／改名／刪除） | ✓ | ✗ | 平台層級；有成員的學校不能刪 |
+| 學校管理（新增／改名／學期制／刪除） | ✓ | ✗ | 平台層級；有成員的學校不能刪 |
 | 學校節次表 | ✓（任一間學校） | ✓（僅自己的學校） | `/admin/schools/{id}/periods`；未綁學校的 school_admin 得 `admin.errNoSchool` |
 | 平台預設節次表 | ✓ | ✗ | `/admin/settings/periods`；學校沒設自己的表時沿用它 |
 | 指派使用者所屬學校 | ✓ | ✗ | 使用者也可自己在 App 選學校（`PATCH /me`） |
@@ -55,7 +55,7 @@
 | `/users/` | 使用者 | 搜尋（姓名／Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色。SA 只列自己學校，不顯示學校篩選與學校欄 | A、SA |
 | `/courses/` | 課程 | 搜尋、學期、封存篩選、分頁；欄位：標題、學期、擁有者、成員數、活動數、建立時間、狀態。SA 只列自己學校 | A、SA |
 | `/courses/detail/?id=` | 課程詳情 | 基本資料、擁有者、成員數（student／ta）、活動／點名／作業數量、封存切換 | A、SA |
-| `/schools/` | 學校 | 學校清單（成員數、是否有自己的節次表）、新增／改名／刪除 | A |
+| `/schools/` | 學校 | 學校清單（成員數、是否有自己的節次表、學期制）、新增／改名／設定學期制／刪除 | A |
 | `/settings/periods/` | 節次表 | 頂端選擇對象：A 可選「平台預設」或任一學校；SA 固定為自己的學校。編輯節次、還原（學校 → 改用平台預設；平台預設 → 內建） | A、SA |
 | `/audit/` | 稽核 | 依操作者、課程篩選，展開 details | A |
 
@@ -118,7 +118,7 @@
 | PATCH | `/admin/courses/{cid}` | A、SA＋近期登入 | body `{archived: boolean}`；稽核 `course.archive`／`course.unarchive`；SA 對他校課程得 404 |
 | GET | `/admin/audit` | A | 既有，改為僅 admin |
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
-| POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
+| POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
 | GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校） | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
 | GET/PUT/DELETE | `/admin/settings/periods` | A | 平台預設節次表；改為僅平台管理員（原本兩種 scope 都可） |
 | GET | `/periods?school_id=` | 公開 | 不帶參數＝平台預設；帶 `school_id`＝該校的學校層表（自己的 → 平台預設 → 內建），未知學校 404、格式錯 400。App 的「從學校帶入」使用 |

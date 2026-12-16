@@ -427,6 +427,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_courses_validation_semesterNotSelectable => '只能選這學期或下學期';
 
   @override
+  String get v_courses_validation_regionInvalid => '學期制不正確';
+
+  @override
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
 
   @override
@@ -725,6 +728,41 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get courseTermNextHint => '下學期的課程要到該學期開始才會出現在課表上';
+
+  @override
+  String get courseTermNone => '未分學期';
+
+  @override
+  String get courseFieldRegion => '學期制';
+
+  @override
+  String courseRegionOption(String name, String code) {
+    return '$name（$code）';
+  }
+
+  @override
+  String get courseRegionTw => '台灣';
+
+  @override
+  String get courseRegionHk => '香港';
+
+  @override
+  String get courseRegionCn => '中國大陸';
+
+  @override
+  String get courseRegionJp => '日本';
+
+  @override
+  String get courseRegionKr => '韓國';
+
+  @override
+  String get courseRegionUs => '美國';
+
+  @override
+  String get courseRegionAu => '澳洲';
+
+  @override
+  String get courseRegionUk => '英國';
 
   @override
   String get courseFieldDescription => '課程說明';

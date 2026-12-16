@@ -428,6 +428,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_courses_validation_semesterNotSelectable => 'Pick this term or the next one';
 
   @override
+  String get v_courses_validation_regionInvalid => 'Not a valid term calendar';
+
+  @override
   String get v_hw_validation_titleRequired => 'Enter an assignment title';
 
   @override
@@ -735,6 +738,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get courseTermNextHint => 'Courses of the next term show on the timetable once that term begins';
+
+  @override
+  String get courseTermNone => 'No term';
+
+  @override
+  String get courseFieldRegion => 'Term calendar';
+
+  @override
+  String courseRegionOption(String name, String code) {
+    return '$name ($code)';
+  }
+
+  @override
+  String get courseRegionTw => 'Taiwan';
+
+  @override
+  String get courseRegionHk => 'Hong Kong';
+
+  @override
+  String get courseRegionCn => 'Mainland China';
+
+  @override
+  String get courseRegionJp => 'Japan';
+
+  @override
+  String get courseRegionKr => 'South Korea';
+
+  @override
+  String get courseRegionUs => 'United States';
+
+  @override
+  String get courseRegionAu => 'Australia';
+
+  @override
+  String get courseRegionUk => 'United Kingdom';
 
   @override
   String get courseFieldDescription => 'Description';

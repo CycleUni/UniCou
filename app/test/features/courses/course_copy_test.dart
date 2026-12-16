@@ -92,8 +92,8 @@ void main() {
     final api = await teacher((o) async => json(doneJson(seb: 2, missing: 1), 201));
     await openDialog(tester, api);
     await tapKey(tester, 'copy-start');
-    // Untouched, the term is the current one (SDD §22.62).
-    expect(bodyOf(api.calls('POST', '/courses/c1/copy').single), {'title': '微積分', 'semester': '115-1'});
+    // Untouched, the server puts the copy in the current term of the course's calendar (SDD §22.62).
+    expect(bodyOf(api.calls('POST', '/courses/c1/copy').single), {'title': '微積分'});
     expect(find.textContaining('2 個活動原本設有考試安全設定'), findsOneWidget);
     expect(find.textContaining('1 個檔案'), findsOneWidget);
   });
