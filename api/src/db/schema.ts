@@ -566,6 +566,12 @@ export const auditEvents = sqliteTable('audit_events', {
   createdAt: integer('created_at').notNull(),
 });
 
+// ── read-through cache versions（0150）──────────────────────
+export const cacheVersions = sqliteTable('cache_versions', {
+  ns: text('ns').primaryKey(),
+  version: integer('version').notNull().default(0),
+});
+
 export const queueDedupe = sqliteTable('queue_dedupe', {
   key: text('key').primaryKey(),
   createdAt: integer('created_at').notNull(),
