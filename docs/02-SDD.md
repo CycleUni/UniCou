@@ -163,7 +163,8 @@ flowchart LR
 | R2 | `UNICOU_R2_EXPORTS` | `unicou-exports` | 匯出檔，lifecycle 規則到期刪除 |
 | Durable Objects | `UNICOU_COURSE_LIVE` | class `CourseLive` | 每課程即時互動、結束判定與轉存 |
 | Durable Objects | `UNICOU_RATE_LIMITER` | class `RateLimiter` | 固定窗計數（小時／日級、登入類） |
-| Durable Objects | `UNICOU_JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，含 live sweeper）、匯入名單 mutex |
+| Durable Objects | `UNICOU_JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，每小時與每日工作）、匯入名單 mutex |
+| Durable Objects | `UNICOU_JOB_ALARM` | class `JobAlarm` | 時間驅動工作的計時器：DO alarm 設在下次到期時間，沒事就不設，取代每分鐘 cron（10.3.6） |
 | Queues（producer） | `UNICOU_PUSH_QUEUE` | `unicou-push`（DLQ `unicou-push-dlq`） | FCM 推播（v1.1） |
 | Queues（producer） | `UNICOU_EXPORT_QUEUE` | `unicou-export`（DLQ `unicou-export-dlq`） | CSV／xlsx 產生、作業打包（v2） |
 | Rate Limiting | `UNICOU_API_READ_LIMIT` | namespace 2001 | 全域讀取，未登入（或 token 無法歸屬）per IP |
@@ -180,7 +181,7 @@ flowchart LR
 | Static Assets | `UNICOU_ASSETS` | `../build/site` | Flutter Web（`/`）與管理後台（`/admin/`），`run_worker_first: ["/api/*"]` |
 | Version metadata | `UNICOU_VERSION_METADATA` | — | `/health` 與 Sentry release 的版本 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
-| Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
+| DO alarm | `UNICOU_JOB_ALARM` | 到期時才觸發，無固定週期 | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6）；`17 * * * *` 每小時對帳一次 |
 | Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動／課程留下的紀錄（12.5「資料保存」） |
 | Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
@@ -547,7 +548,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 ### 7.1 Flutter Web 的 CSP
 
-Flutter Web 以 `flutter build web --wasm --no-web-resources-cdn` 建置，CanvasKit／skwasm 與字型全部自帶，不連 gstatic。CSP 與文件層安全標頭由 Static Assets 的 `_headers` 提供（靜態檔不經 Worker）；App 的規則由 `tool/gen_headers.dart` 產生，與環境無關：
+Flutter Web 以 `flutter build web --wasm --no-web-resources-cdn` 建置，CanvasKit／skwasm 與字型全部自帶，不連 gstatic（中文字型 NotoSansTC 只隨 Web 版打包，原生 App 用系統字型，見 22.64）。CSP 與文件層安全標頭由 Static Assets 的 `_headers` 提供（靜態檔不經 Worker）；App 的規則由 `tool/gen_headers.dart` 產生，與環境無關：
 
 ```
 Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com;
@@ -1443,7 +1444,8 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 - **退避**：轉存或驗證失敗 → `next_retry_at = now + min(LIVE_FLUSH_BACKOFF_MAX, 1 秒 × 2^attempts) ± 20%`（1、2、4…上限 5 分鐘），掛在 alarm 多工表（10.5）。自封存起超過 `LIVE_FLUSH_FAILED_AFTER`（5 分鐘）→ `flush_failed`、Sentry、`LIVE_METRICS` 告警、推送 `activity.settle_delayed` 給 staff；重試永不停止。
 - **status outbox**：每次轉移在同一個 DO 交易內寫入 `status_outbox`（目標狀態與允許的前一狀態），再嘗試 `UPDATE … SET status=? , status_changed_at=? WHERE id=? AND status IN (<前一狀態>)`；成功、或 D1 已在目標或更後的狀態 → 刪除該筆；失敗 → 下次 alarm 重試。D1 狀態因此可能短暫落後 DO，但不會超前（`closed` 例外：它只能由驗證語句寫入）。
 - **開放是同步的**：`openActivity` 先在 DO 寫入 `open`，再以條件式 UPDATE 寫 D1（`ready/scheduled/closed → open`，同時寫 `opened_at`、`ends_at`、`hard_close_at`）；D1 失敗 → DO 撤回本地 `open` 並回 503，教師可重試；成功才推送 `activity.opened`。DO 在兩步之間重啟 → 本地已是 `open`，由 outbox 補寫 D1。
-- **Cron sweeper**（`jobs/liveSweeper.ts`，`* * * * *`，`runAlone('live-sweeper')` 以 JobLock 互斥，每次最多 `CRON_BATCH_LIMIT`）：
+- **時間驅動工作的計時器**（`durable-objects/JobAlarm.ts`）：sweeper、排程點名、排程活動不再掛每分鐘 cron，改由單例 DO 的 alarm 執行。alarm 設在下次可能有事的時間（`jobs/nextDue.ts` 一次查詢），沒有到期工作就不設 alarm（閒置時 0 請求、0 寫入、0 查詢）。alarm 觸發時先查下次到期；還沒到就只重設 alarm，到了才跑三個工作，跑完再查一次並重設。工作留下待辦（積壓、失敗、等待中的點名單）→ 一分鐘後再跑。平台對同一個 DO 一次只跑一個 alarm，因此三個工作不需 JobLock。會產生到期工作的寫入要喚醒它（只在把 alarm 提前時寫入）：CourseLive 的開放、關閉、改期限類 RPC 由 `services/live/liveClient.ts` 統一喚醒；排程、補考時段、課程刪除與封存由 `middleware/jobsWake.ts` 在路由後喚醒。執行中收到的喚醒先記在記憶體，重設時套用。每小時 `17 * * * *` cron 重算一次當保險（遺失的喚醒、平台放棄重試的 alarm）。
+- **Sweeper**（`jobs/liveSweeper.ts`，由 JobAlarm 在到期時執行，每次最多 `CRON_BATCH_LIMIT`）：
   1. `ix_act_unsettled`／`ix_att_unsettled`：`closing`／`flushing`／`flush_failed` 且 `status_changed_at < now − LIVE_SWEEP_STUCK_AFTER`（2 分鐘）。
   2. `ix_act_hard_cap`：`open` 且 `hard_close_at < now`（D1 的閒置期限可能落後：DO 若仍未到期，settle 回傳目前期限，sweeper 寫回 D1，之後不再重複喚醒）；以及 `open` 且 `ends_at + LIVE_SUBMIT_GRACE_MS + LIVE_SWEEP_STUCK_AFTER < now`；點名單 `open` 且 `closes_at` 同理。
   3. `class_sessions` 進行中且 `started_at` 已滿 12 小時。
@@ -2283,7 +2285,7 @@ npm run deploy         # 之後：build:site → migrate:remote（先 migrate，
 
 build:site     = scripts/build-site.sh production（Flutter Web 讀 wrangler.jsonc vars，API_BASE 為空；Astro 以 /api/v1）
 migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
-原生 App：dart run tool/defines.dart --production → flutter build appbundle / ipa → 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
+原生 App：tool/build_native.sh android|ios（defines.dart --production → 混淆、分離除錯符號的 appbundle / ipa）→ 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
 ```
 
 - Worker secrets（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）以 `wrangler secret put` 預先設定。
@@ -4765,6 +4767,88 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：`api/test/routes/feedbackFirst.test.ts`（開啟條件、揭曉、一次回應、修訂檔、鎖重繳、提醒、採納、資料下載）、授權矩陣；App `test/features/assignments/feedback_first_test.dart`。**沒有做**：試點量測（開啟率、閉環完成率、教師結案時間）。
 
+### 22.62 數量上限、地區學期制與自動封存（migration 0147）
+
+**地區學期制**（`services/courses/terms.ts`）：各國學期不同，先預建 8 種，學期字串照當地習慣寫、原樣顯示，App 只翻譯地區名稱。
+
+| id | 時區 | 學期起始 | 學期字串 |
+|---|---|---|---|
+| `tw` 台灣（預設） | Asia/Taipei | 8/1、2/1 | `115-1`、`115-2`（學校同步的 `1151` 也看得懂） |
+| `hk` 香港 | Asia/Hong_Kong | 8/1、1/1 | `2026-27 S1`、`2026-27 S2` |
+| `cn` 中國大陸 | Asia/Shanghai | 8/1、2/1 | `2026-2027-1`、`2026-2027-2` |
+| `jp` 日本 | Asia/Tokyo | 4/1、9/1 | `2026-1`、`2026-2` |
+| `kr` 韓國 | Asia/Seoul | 2/1、8/1 | `2026-1`、`2026-2` |
+| `us` 美國 | America/New_York | 8/1 Fall、1/1 Spring | `Fall 2026`、`Spring 2027` |
+| `au` 澳洲 | Australia/Sydney | 1/1、7/1 | `2026 S1`、`2026 S2` |
+| `uk` 英國 | Europe/London | 9/1 Autumn、1/1 Spring、4/1 Summer | `Autumn 2026`、`Spring 2027`、`Summer 2027` |
+
+每學期從起始日的當地午夜到下一學期起始日（不含）。學年中的寒暑假算在前一學期內，所以任何時間點都恰好落在一個學期。
+
+**地區怎麼決定**：每門課自己記一份（`courses.term_region`），之後改學校或老師的設定不會動到已經存在的課。
+
+1. 新課程：建立時選的地區。
+2. 沒選：老師上次選的（`users.term_region`；建立時選了和原本不同的地區就記下來）。
+3. 老師沒選過：學校的（`schools.term_region`，平台管理員在管理後台「學校」頁設定，`PATCH /admin/schools/{id}` 的 `term_region`，可設 null）。
+4. 都沒有：`tw`。
+
+其他規則：
+
+- 複製課程沿用原課程的地區。
+- 學校管理（名冊同步）的課程沿用學校給的字串，用學校的地區解析；解析不了時學期邊界為 null，不會被隱藏，也不會自動封存。
+- `GET /courses/terms` 回 `{region, regions: [{id, current, next}]}`，每個學期是 `{code, starts_at, ends_at}`。`region` 是這位老師新課程預設的地區。App 的地區與學期選單只用這支 API，不在 App 重算一份規則。
+
+**選學期**：建立、複製、編輯時只能選該地區的「本學期」或「下學期」，沒給就用本學期。
+
+- 字串不是該地區的寫法：`courses.validation.semesterInvalid`。
+- 其他學期：`courses.validation.semesterNotSelectable`（`extra: {current, next}`）。
+- 地區不在清單內：`courses.validation.regionInvalid`。
+- 編輯時沒改地區和學期就不檢查，舊值保留；改了才套同一條規則。
+- 課程存下學期的起訖（`courses.term_starts_at`、`term_ends_at`），課程 JSON 多 `region`、`starts_at`、`ends_at`。
+- 課表、今日課程、行事曆訂閱與好友週課表只放學期期間內的課：`starts_at` 還沒到或 `ends_at` 已過的課不出現，課程列表照常顯示。這是讀取時即時判斷，不寫資料庫。App 的課表與上課提醒用同樣的欄位過濾。
+
+**學期結束自動封存（每日排程）**：分成兩種處理。
+
+- 即時：課表類的顯示在讀取時就排除已結束的學期（上一點），不需要等封存，也不寫資料。
+- 排程：真正的封存放在每天 03:00（台北）那一輪 cron（`0 19 * * *`，和資料一致性檢查同一輪），由 `lifecycle.archiveEndedTerms` 一次封存所有學期已結束、`auto_archive` 開著、還沒封存的課。沒有人打開的課也會封存。之後和手動封存一樣唯讀（§22.11）。
+
+封存怎麼做：
+
+- 整批處理，不逐門課寫。每批最多 500 門：一次 SELECT 取 id，再一個批次做三件事：封存、取消排定的點名、每門課寫一筆 `actor_id` 為 null、`details: {"reason":"term_ended"}` 的稽核。一次最多 10 批，在 Free 方案每次 50 次 D1 呼叫之內；剩下的隔天繼續。
+- 不寫 KV，也不呼叫 Durable Object。課程與課程列表的快取最多 5 分鐘後跟上。還開著的直播單元由 live sweeper 照封存課程的規則收掉。
+- 學期結束到下一次 03:00 之間，課程還沒封存，但已經不在課表上。
+- 老師解除封存（`setCourseArchived`）時，如果學期已經結束就把 `auto_archive` 設 0，之後的每日排程不會再封存它。改到新學期時 `auto_archive` 回到 1。
+- 學期結束到下一次 03:00 之間的排程工作：JobAlarm 每次執行排程工作前，先用同樣的整批封存處理學期已結束、而且有到期排程（點名、活動播放、考試補考）的課（`archiveEndedTermsWithDueWork`，每次最多 `CRON_BATCH_LIMIT` 門），之後排程工作照封存課程的規則放棄這些工作，不會開啟。
+
+**封存列表依學期排列**：`GET /courses?archived=true` 依學期開始時間新到舊，同學期再依封存時間新到舊。App 的封存頁在學期改變處加一個學期標題，沒有學期的歸在「未分學期」。
+
+**快取**：改學期不會清所有成員的課程列表快取，最多 5 分鐘後生效，和改課名一樣。
+
+**Migration 0147**：只用 `ALTER TABLE … ADD COLUMN`，搬到 Postgres 時照抄即可。
+
+- `schools.term_region`、`users.term_region`、`courses.term_region`：TEXT。
+- `courses.term_starts_at`、`term_ends_at`：INTEGER，epoch ms。
+- `courses.auto_archive`：INTEGER NOT NULL DEFAULT 1。
+
+**上限**（`POLICY`，`GET /config` 會公開給 App）：
+
+| 項目 | 值 | 說明 |
+|---|---|---|
+| `COURSES_PER_TERM_MAX` | 1000 | 同一位老師同一學期自己建立的課程數，已刪除的也算；學校管理的不算。超過回 409 `courses.errTermCourseLimit`。檢查是一次 `COUNT(*)`，不多寫任何資料。 |
+| `ROSTER_MAX` | 1000（原 500） | 每門課學生數；手動、加入碼、匯入、學校同步都走同一個檢查。 |
+| `GRADES_BULK_MAX` | 1000（原 500） | 跟著名單上限，一次批次給分可以涵蓋全班。 |
+| `ASSIGNMENT_ATTACH_MAX` | 20（原 App 寫死 5） | 作業說明的附件數；後端 zod 驗證 `hw.validation.tooManyAttachments`。學生繳交仍是每份作業一個檔案。 |
+| `HOMEWORK_MAX_BYTES` | 95 MiB（原 100 MiB） | 檔案經 Worker 串流上傳到 R2，受 Cloudflare 請求內容上限限制：Free 與 Pro 方案 100 MB，超過回 413，上限依 zone 方案而不是 Workers 方案。留一點餘裕，不論 100 MB 指 10^8 還是 100 × 2^20 位元組都不會碰到。 |
+
+來源（2026-12-15 查閱）：
+
+- Workers 限制：https://developers.cloudflare.com/workers/platform/limits/ （請求內容 Free/Pro 100 MB、Business 200 MB；Free 方案 CPU 10 ms、子請求 50 個）。
+- R2 計價：https://developers.cloudflare.com/r2/pricing/ （免費 10 GB-月儲存、每月 100 萬次 A 類與 1000 萬次 B 類操作，流量免費）。R2 單次上傳上限 5 GiB：https://developers.cloudflare.com/r2/platform/limits/
+- D1 限制：https://developers.cloudflare.com/d1/platform/limits/ （Free 每個資料庫 500 MB、每帳號 5 GB）。
+
+**還沒有上限、留給使用者決定的數量**：每門課的活動數、作業數、公告數、討論主題與回覆數、助教數、資料夾數、點名場次與排程數、一位學生可加入的課程數、每門課或每校的檔案總容量（R2 免費只有 10 GB）、待完成的上傳數（目前只有頻率限制）、`EXAM_WINDOWS_BULK_MAX`（200，小於 1000 人名單）。
+
+**測試**：`api/test/routes/courseTerms.test.ts`（8 種地區的學期換算與日光節約午夜、預設與可選學期、地區的記憶與學校設定、編輯、配額、今日課程過濾、每日封存與解除封存、封存列表排序）、`assignmentAttachLimit.test.ts`、`rosterImport`／`settle.flush` 改用新的名單上限；App `test/features/courses/course_terms_test.dart`、`course_list_test.dart`、`course_copy_test.dart`、`course_archive_test.dart`、`timetable/timetable_test.dart`。
+
 ### 22.63 檢舉與封鎖（App Store Guideline 1.2；migration 0152）
 
 使用者會在課程討論、課堂問答與個人頁看到別人寫的內容，所以上架前要有檢舉、封鎖與聯絡方式（聯絡方式已有 support 信箱與意見回饋）。
@@ -4785,7 +4869,21 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **測試**：`api/test/routes/safety.test.ts`、`api/test/authz/matrix.test.ts`（新路由）、`app/test/features/safety/safety_test.dart`。
 
-### 22.64 Edge 入口與未登入流量的限流（上線前審查）
+### 22.64 上架打包與安裝大小（不需 migration）
+
+依 2026-12-14 的上架與打包檢查修正；尚未部署，不考慮舊設定。
+
+- **Android 簽章**：release 一律用 `android/key.properties` 指定的上傳金鑰（金鑰與密碼由擁有者自備、不進版控）；設 `UNICOU_STORE_BUILD=1`（`tool/build_native.sh`）時，缺金鑰或 `google-services.json` 直接停止。沒有 `key.properties` 的本機 release 才退回 debug 金鑰。
+- **Android 備份**：`allowBackup="false"` 加 `dataExtractionRules`，雲端備份與換機轉移都不帶 App 資料；否則 `uc_device_id`（點名的裝置 id）會被複製到新手機，安全儲存的權杖在新機也解不開。另開 `enableOnBackInvokedCallback`（預測返回），投影頁離開全螢幕改回 edge-to-edge。
+- **ML Kit**：`mobile_scanner` 改用不內建模型（`useUnbundled`），安裝檔小 3～10 MB；第一次掃描由 Play 服務下載模型，沒有 Play 服務的手機不能在 App 內掃好友條碼（仍可用使用者名稱加好友）。
+- **iOS**：權限說明改為 `en`／`zh-Hant` 的 `InfoPlist.strings`、`CFBundleLocalizations`；`ITSAppUsesNonExemptEncryption=false`；Google 登入的反轉 client id 由建置步驟從 `GOOGLE_IOS_CLIENT_ID` 加入 `CFBundleURLTypes`（沒設就不加、按鈕也不顯示）；Release 缺 `GoogleService-Info.plist` 直接停止。geolocator 的 `BYPASS_PERMISSION_LOCATION_ALWAYS=1` 由 `tool/build_native.sh ios` 設定（Swift Package Manager 只在命令列建置時讀這個變數），打包後檢查 archive 裡沒有 `requestAlwaysAuthorization`（ITMS-90683）。
+- **中文字型只給 Web**：NotoSansTC（Regular 5.68 MB＋Bold 子集 1.37 MB）改為 `platforms: [web]` 的 assets，由 `lib/core/theme/web_fonts.dart` 在 `runApp` 前以 `FontLoader` 註冊（與設定檔同時下載，失敗時照常啟動），`web/index.html` 先 preload。Android／iOS 每次安裝少約 7 MB，中文改用系統字型（PingFang TC／Noto Sans CJK，依 App 語系挑字形）；`fontFamilyFallback` 仍寫 `NotoSansTC`，原生找不到這個 family 就交給系統。標題的 NotoSerifTC 子集仍在所有平台。Golden 圖不受影響（差異與改動前逐一相同）。
+- **Play 正式版存取權**：Play Console 是個人開發者帳號，正式版前要先有封閉測試（至少 12 位測試人員連續加入 14 天，內部測試不算），期滿才能申請 production；步驟見 `app/README.md`「Play 正式版前的封閉測試」。A-19 的 Play 內測若要算進這 14 天，要用封閉測試軌道。
+- **原生打包腳本** `tool/build_native.sh`：`--obfuscate --split-debug-info=symbols/<平台>/<版本> --tree-shake-icons`，符號不進安裝檔、留在本機供 `flutter symbolize`；Android 的 R8 `mapping.txt` 要上傳 Play Console。
+- **Web 輸出瘦身**（`tool/build_web.sh`）：刪掉瀏覽器從不下載的檔案——所有 renderer 的 `*.js.symbols`、實驗性 renderer `wimp.*` 與 `canvaskit/webparagraph/`（只在 loader 選項 `enableWimp`／`preferWebParagraph` 時載入，預設 bootstrap 沒有設）、`flutter.js` 與 `flutter.js.map`（`index.html` 只載 `flutter_bootstrap.js`，它已內含 loader）及 bootstrap 裡的 `sourceMappingURL` 註解、`.last_build_id`。實測 `build/web` 61.7 MB → 45.5 MB；瀏覽器實際下載的內容不變。`NOTICES`（授權聲明）保留。
+- **其他檢查**：pubspec 的 assets 只剩字型（品牌 SVG、測試圖檔不打包）；KaTeX 字型（約 640 KB）公式需要；`flutter_local_notifications_web` 的 3.4 KB service worker 與 `sign_in_with_apple` 的 Android 模組（Android 不提供 Apple 登入）會進原生安裝檔，但都很小，而且是套件自己宣告的，不值得為此 fork。
+
+### 22.65 Edge 入口與未登入流量的限流（上線前審查）
 
 **入口**：`api/wrangler.jsonc` 的 `workers_dev`、`preview_urls` 改為 `false`，只有 `unicou.app` 進得來，WAF 規則才擋得到全部流量。Edge 規則（一條速率限制規則、不開 Bot Fight Mode）與用量、帳單告警在 Cloudflare 後台設定，步驟見 runbook §3、§7。
 

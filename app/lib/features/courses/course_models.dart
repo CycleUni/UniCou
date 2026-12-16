@@ -96,6 +96,9 @@ class CourseSummary {
     this.archivedAt,
     this.ownerName,
     this.isSample = false,
+    this.startsAt,
+    this.endsAt,
+    this.region,
   });
 
   factory CourseSummary.fromJson(Map<String, dynamic> j) => CourseSummary(
@@ -110,6 +113,9 @@ class CourseSummary {
     archivedAt: (j['archived_at'] as num?)?.toInt(),
     ownerName: j['owner_name'] as String?,
     isSample: j['is_sample'] as bool? ?? false,
+    startsAt: (j['starts_at'] as num?)?.toInt(),
+    endsAt: (j['ends_at'] as num?)?.toInt(),
+    region: j['region'] as String?,
   );
 
   final String id;
@@ -117,6 +123,17 @@ class CourseSummary {
   final String? semester;
   final CourseRole role;
   final int createdAt;
+
+  /// SDD §22.62: when the course's term begins and ends (ms); null = its semester names no term.
+  final int? startsAt;
+  final int? endsAt;
+
+  /// SDD §22.62: the term calendar its semester is written in (tw, us, …); null = none.
+  final String? region;
+
+  /// Whether the course is on the timetable at [nowMs]: only inside its term (one that has not begun, or has ended, is
+  /// left out; the daily run archives an ended one).
+  bool onTimetable(int nowMs) => (startsAt == null || startsAt! <= nowMs) && (endsAt == null || nowMs < endsAt!);
 
   /// When the owner archived the course (ms); null = active.
   final int? archivedAt;
@@ -158,12 +175,14 @@ class CourseDetail {
     this.studentCount,
     this.isPrimary = false,
     this.isSample = false,
+    this.region,
   });
 
   factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
     id: j['id'] as String,
     title: j['title'] as String,
     semester: j['semester'] as String?,
+    region: j['region'] as String?,
     description: j['description'] as String?,
     role: courseRoleFromWire(j['role'] as String?),
     rev: (j['rev'] as num?)?.toInt() ?? 0,
@@ -184,6 +203,9 @@ class CourseDetail {
   final String id;
   final String title;
   final String? semester;
+
+  /// SDD §22.62: the term calendar its semester is written in; null = none.
+  final String? region;
   final String? description;
   final CourseRole role;
   final int rev;

@@ -2,13 +2,13 @@
 import { env } from 'cloudflare:workers';
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { liveStub } from '../../src/services/live/liveClient';
+import { rawLiveStub } from '../../src/services/live/liveClient';
 import { call } from '../helpers/app';
 import { advance, bulkStudents, checkIn, clock, d1Sheet, drainAlarms, evictDurableObject, liveCourse, openSheet } from '../helpers/live';
 
 async function evict(cid: string) {
   try {
-    await evictDurableObject(liveStub(env, cid));
+    await evictDurableObject(rawLiveStub(env, cid));
   } catch {
     // not running right now — equivalent to having been evicted
   }
@@ -23,7 +23,7 @@ describe('restart injection', () => {
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
     for (let i = 0; i < 30; i++) {
       await evict(lc.cid);
-      const stub = liveStub(env, lc.cid);
+      const stub = rawLiveStub(env, lc.cid);
       const at = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
       if (at === null) break;
       if (at > clock()) advance(at - clock());
@@ -47,9 +47,9 @@ describe('restart injection', () => {
       );
     });
     await evict(lc.cid);
-    await runDurableObjectAlarm(liveStub(env, lc.cid));
+    await runDurableObjectAlarm(rawLiveStub(env, lc.cid));
     const phase = await runInDurableObject(
-      liveStub(env, lc.cid),
+      rawLiveStub(env, lc.cid),
       (_i, state) => state.storage.sql.exec<{ p: string }>(`SELECT phase AS p FROM live_units WHERE unit_id = ?`, s.id).one().p,
     );
     expect(phase).toBe('closed');
@@ -76,7 +76,7 @@ describe('restart injection', () => {
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
     for (let i = 0; i < 30; i++) {
       await evict(lc.cid);
-      const stub = liveStub(env, lc.cid);
+      const stub = rawLiveStub(env, lc.cid);
       const at = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
       if (at === null || at > clock() + 3_600_000) break;
       if (at > clock()) advance(at - clock());

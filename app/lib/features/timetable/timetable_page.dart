@@ -183,7 +183,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final courses = ref.watch(coursesProvider);
     // Hand-added classes; their failure never hides the courses.
     final personal = ref.watch(personalTimetableProvider).value ?? const <PersonalEntry>[];
-    final now = taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch);
+    final nowMs = ref.watch(clockProvider)().millisecondsSinceEpoch;
+    final now = taipeiTime(nowMs);
+    // SDD §22.62: a course of a term that has not begun stays off the week until it does.
+    List<CourseSummary> onWeek(List<CourseSummary> list) => [
+      for (final c in list)
+        if (c.onTimetable(nowMs)) c,
+    ];
     final me = ref.watch(authStateProvider);
     final staffish = (me is SignedIn && me.canCreateCourses) || (courses.value?.any((c) => c.role.isStaff) ?? false);
     final compact = !WindowSize.of(context).showsTwoPanes;
@@ -244,14 +250,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                       loading: const SkeletonList(),
                       onRetry: () => ref.invalidate(coursesProvider),
                       describeError: ErrorCodeMapper.describe,
-                      isEmpty: (list) => personal.isEmpty && list.every((c) => c.meetings.isEmpty),
+                      isEmpty: (list) => personal.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
                       empty: EmptyView(
                         key: const ValueKey('timetable-empty'),
                         icon: AppIcons.calendarDays,
                         message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
                       ),
                       data: (list) {
-                        final entries = timetableEntries(list, personal);
+                        final entries = timetableEntries(onWeek(list), personal);
                         if (!compact || !_dayView) return _WeekGrid(entries: entries, periods: periods, now: now, compact: compact);
                         final day = _day ?? backendWeekday(now);
                         return _DayList(entries: entries, day: day, now: now, onDay: (d) => setState(() => _day = d));

@@ -150,19 +150,25 @@ describe('roster import (T-ROS-02)', () => {
     expect(await errCode(await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h }))).toBe('roster.errImportNotPending');
   });
 
-  it('a 500-row import commits in one batch with contiguous seats', async () => {
+  it('a full-roster import (ROSTER_MAX rows) commits in one batch with contiguous seats', async () => {
     const { cid, h } = await setup();
     const tag = crypto.randomUUID().slice(0, 8);
     const csv = ['email,學號', ...Array.from({ length: POLICY.ROSTER_MAX }, (_, i) => `bulk${i}-${tag}@school.edu,S${tag}${i}`)].join('\n');
     const p = await (await preview(cid, h, csv)).json<Preview>();
     expect(p.summary.new_accounts).toBe(POLICY.ROSTER_MAX);
     const res = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
-    expect(await res.json()).toEqual({ created_accounts: 500, added: 500, pending_invitations: 500, grouped: 0, promoted: 0 });
+    expect(await res.json()).toEqual({
+      created_accounts: POLICY.ROSTER_MAX,
+      added: POLICY.ROSTER_MAX,
+      pending_invitations: POLICY.ROSTER_MAX,
+      grouped: 0,
+      promoted: 0,
+    });
     const seats = await env.UNICOU_DB.prepare(
       `SELECT MIN(seat_no) AS lo, MAX(seat_no) AS hi, COUNT(DISTINCT seat_no) AS n FROM course_members WHERE course_id = ? AND course_role = 'student'`,
     )
       .bind(cid)
       .first();
-    expect(seats).toEqual({ lo: 1, hi: 500, n: 500 });
+    expect(seats).toEqual({ lo: 1, hi: POLICY.ROSTER_MAX, n: POLICY.ROSTER_MAX });
   });
 });

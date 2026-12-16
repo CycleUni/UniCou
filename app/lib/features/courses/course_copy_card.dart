@@ -14,6 +14,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import 'course_copy.dart';
 import 'course_models.dart';
+import 'course_terms.dart';
 
 /// Settings card: copy the whole course into a new term (SDD §22.34). Only for the course's primary teacher
 /// with a teacher account; anyone else sees nothing. Works on archived courses too.
@@ -74,12 +75,13 @@ class _CopyCourseDialog extends ConsumerStatefulWidget {
 
 class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   late final _title = TextEditingController(text: widget.course.title);
-  final _semester = TextEditingController();
+
+  /// null = the current term of the course's calendar (the server picks it).
+  String? _semester;
 
   @override
   void dispose() {
     _title.dispose();
-    _semester.dispose();
     super.dispose();
   }
 
@@ -88,7 +90,7 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
   void _start() {
     final title = _title.text.trim();
     if (title.isEmpty) return;
-    unawaited(_controller.start(title: title, semester: _semester.text.trim()));
+    unawaited(_controller.start(title: title, semester: _semester ?? ''));
   }
 
   void _close() => Navigator.of(context).pop();
@@ -171,12 +173,14 @@ class _CopyCourseDialogState extends ConsumerState<_CopyCourseDialog> {
           label: l10n.courseCopyNewTitle,
           error: err('title'),
         ),
-        UTextField(
+        // The copy keeps the course's calendar (SDD §22.62).
+        CourseTermFields(
           key: const ValueKey('copy-semester'),
-          controller: _semester,
-          maxLength: 20,
-          label: l10n.courseFieldSemester,
-          hint: l10n.courseSemesterHint,
+          region: null,
+          semester: _semester,
+          ownRegion: widget.course.region,
+          showRegion: false,
+          onChanged: (_, t) => setState(() => _semester = t),
           error: err('semester'),
         ),
         _List(

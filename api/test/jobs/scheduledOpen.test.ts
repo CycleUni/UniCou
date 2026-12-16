@@ -4,7 +4,8 @@
  */
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CRON_JOBS, runCron } from '../../src/jobs';
+import { DUE_JOBS } from '../../src/jobs';
+import { jobAlarmStub } from '../../src/lib/jobAlarm';
 import { scheduledAttendanceOpen } from '../../src/jobs/scheduledAttendance';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
@@ -76,8 +77,8 @@ async function withPolicy(key: keyof typeof POLICY, value: number, fn: () => Pro
 }
 
 describe('scheduled attendance open (cron)', () => {
-  it('is registered on the per-minute cron', () => {
-    expect(CRON_JOBS['* * * * *']?.map((j) => j.name)).toContain('scheduled-attendance');
+  it('is one of the jobs the JobAlarm runs', () => {
+    expect(DUE_JOBS.map((j) => j.name)).toContain('scheduled-attendance');
   });
 
   it('leaves sheets alone until due, then opens them via the DO with the roster as of open time', async () => {
@@ -156,11 +157,11 @@ describe('scheduled attendance open (cron)', () => {
     expect(await unitPhase(lc.stub, missed.atid)).toBeNull();
   });
 
-  it('runs from the per-minute cron entry point', async () => {
+  it('runs from the JobAlarm entry point', async () => {
     const lc = await liveCourse(1);
     const { atid, at } = await schedule(lc);
     advance(at - clock() + 5_000);
-    expect(await runCron('* * * * *', env)).toContainEqual({ name: 'scheduled-attendance', ran: true });
+    expect((await jobAlarmStub(env).runNow()).outcome).toContainEqual({ name: 'scheduled-attendance', ran: true });
     expect((await d1Sheet(atid))?.status).toBe('open');
     expect(await unitPhase(lc.stub, atid)).toBe('open');
   });
