@@ -53,13 +53,15 @@ import { approveTeacherApplication, listTeacherApplications, rejectTeacherApplic
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { localAccountsOnly, sharedAccountsOnly } from '../middleware/localAccounts';
 import { linkSchool, syncSchoolRegistry } from '../services/schools/registry';
-import { createSchool, deleteSchool, getAdminSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
+import { createSchool, deleteSchool, getAdminSchool, listAdminSchools, updateSchool } from '../services/schools/schools';
 import { setTeacherRules } from '../services/schools/staffRules';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
 import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
 import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
+import { listAllReports, resolveReport } from '../services/safety/safety';
+import { reportParam } from '../schemas/safety';
 
 /** A school admin without a school has no data to see: refuse every /admin/* request (403 admin.errNoSchool). */
 function requireAdminSchool(): MiddlewareHandler<AppEnv> {
@@ -265,6 +267,22 @@ export const adminRoutes = new Hono<AppEnv>()
       'Cache-Control': 'private, no-store',
     });
   })
+  // Reports of content and people (SDD §22.63): every open report, for platform admins.
+  .get('/reports', requirePlatformAdmin(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listAllReports(c.env));
+  })
+  .post(
+    '/reports/:rid/resolve',
+    requirePlatformAdmin(),
+    validate('param', reportParam),
+    platformRateLimit('admin-users', '30/min'),
+    noBody(),
+    async (c) => {
+      await resolveReport(c.env, c.req.valid('param').rid, getAuth(c).userId, null, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
   .get('/audit', requirePlatformAdmin(), validate('query', auditQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listAudit(c.env, c.req.valid('query')));
@@ -353,8 +371,7 @@ export const adminRoutes = new Hono<AppEnv>()
     requireRecentSignIn(),
     platformRateLimit('admin-settings', '30/min'),
     validate('json', updateSchoolBody),
-    async (c) =>
-      c.json(await renameSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, c.req.valid('json').name, requestMeta(c))),
+    async (c) => c.json(await updateSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, c.req.valid('json'), requestMeta(c))),
   )
   .delete(
     '/schools/:schoolId',

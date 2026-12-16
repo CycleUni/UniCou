@@ -26,7 +26,7 @@ const leaveEvent = z
   .strict()
   .refine((e) => e.returned_at >= e.left_at, V);
 /**
- * Something other than a leave (migration 0146): clipboard use on the paper's page (with its action), leaving the full
+ * Something other than a leave (migration 0154): clipboard use on the paper's page (with its action), leaving the full
  * screen the exam asked for, a blurred window, and the native App's split screen / screenshot / recording. `count`: the
  * App folds the repeats of one kind and action within five minutes into one event.
  */

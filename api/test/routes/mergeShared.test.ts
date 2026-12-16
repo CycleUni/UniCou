@@ -324,6 +324,20 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
     await alert(t.school, 'grade', 10);
     await alert(t.personal, 'grade', 20);
     await alert(t.personal, 'answer_rate', 30);
+    for (const [u, note] of [
+      [t.school, 'school'],
+      [t.personal, 'personal'],
+    ] as const)
+      await insert('early_warning_reviews', {
+        id: id(),
+        course_id: t.cid,
+        user_id: u.id,
+        decision: 'confirmed',
+        reasons_json: '[]',
+        note,
+        decided_by: t.teacher.id,
+        decided_at: T,
+      });
 
     const { keep, drop } = await go(t);
     expect(await rows('SELECT user_id, score FROM assignment_submissions WHERE assignment_id = ?', both)).toEqual([
@@ -359,6 +373,9 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
       { rule: 'answer_rate', value: 30, user_id: keep.id },
       { rule: 'grade', value: 10, user_id: keep.id },
     ]);
+    expect(await rows('SELECT note, user_id FROM early_warning_reviews WHERE course_id = ?', t.cid)).toEqual([
+      { note: 'school', user_id: keep.id },
+    ]);
     const [log] = await audits(drop.id);
     expect(new Set(log?.overridden.map((o) => o.table))).toEqual(
       new Set([
@@ -370,6 +387,7 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
         'exam_monitor_events',
         'exam_monitor_signals',
         'learning_alerts',
+        'early_warning_reviews',
       ]),
     );
     expect(log?.overridden.every((o) => o.dropped === t.personal.id)).toBe(true);

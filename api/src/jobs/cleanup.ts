@@ -18,6 +18,7 @@ import {
   guests,
   learningAlerts,
   mergeRefusals,
+  contentReports,
   oneTimeTokens,
   queueDedupe,
   questionImportKeys,
@@ -33,6 +34,7 @@ import {
   webauthnChallenges,
   type Database,
 } from '../db';
+import { earlyWarningReviews } from '../db/earlyWarning';
 import type { Env } from '../env';
 import { log } from '../lib/log';
 import { POLICY } from '../lib/policy';
@@ -72,6 +74,8 @@ export interface CleanupReport {
   teacherApplications: number;
   /** Refused account merges past MERGE_REFUSAL_RETENTION. */
   mergeRefusals: number;
+  /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
+  reports: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
@@ -86,7 +90,7 @@ export interface CleanupReport {
   guestsDeleted: number;
   /** Exam monitor events of deleted activities / courses. */
   monitorEventsDeleted: number;
-  /** Exam monitor signals (0146: clipboard, full screen, blur, native) of deleted activities / courses. */
+  /** Exam monitor signals (0154: clipboard, full screen, blur, native) of deleted activities / courses. */
   monitorSignalsDeleted: number;
   /** SEB page events (blocked attempts, ways in, the retired browser reports) of deleted activities / courses. */
   sebEventsDeleted: number;
@@ -251,6 +255,11 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     ),
   );
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
+  const reports = await purge(
+    'reports',
+    contentReports,
+    and(eq(contentReports.status, 'resolved'), lt(contentReports.resolvedAt, t - POLICY.REPORT_RETENTION)),
+  );
   // Before the purge, so a course that just started teaching again keeps its invitations.
   const renewals = await safe('inviteRenewal', () => renewActiveCourseInvitations(env), { renewed: 0, backlog: false });
   if (renewals.backlog) backlog = true;
@@ -280,7 +289,9 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const sebEventsN = await purge('sebEvents', sebEvents, inArray(sebEvents.activityId, deletedActivityIds(db)));
   const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
   if (deletedGuests.more) backlog = true;
-  const courseAlerts = await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)));
+  const courseAlerts =
+    (await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)))) +
+    (await purge('earlyWarningReviews', earlyWarningReviews, inArray(earlyWarningReviews.courseId, deletedCourseIds(db))));
   const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
   const resealed = await safe('reseal', () => resealSecrets(env), 0);
   return {
@@ -297,6 +308,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     courseCopies: copies,
     teacherApplications: teacherApps,
     mergeRefusals: refusals,
+    reports,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,
     passkeyRows: challenges + factors,

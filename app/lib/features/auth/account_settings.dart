@@ -4,19 +4,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
+import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/auth/account_pages.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../friends/friends_repository.dart';
 import '../friends/site_base.dart';
+import '../safety/safety_widgets.dart';
 import 'data_export.dart';
 
-/// S-AUTH-02: display name and (students) the default student number, saved with `PATCH /me`.
+/// S-AUTH-02: display name and (students) the default student number, saved with `PATCH /me`. With UniAuth accounts
+/// (an account center in `GET /config`) the name is changed there: the field is read-only and links to it.
 class ProfileSettings extends ConsumerStatefulWidget {
   const ProfileSettings({super.key, required this.me, this.showTitle = true});
   final SignedIn me;
@@ -34,6 +38,9 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
   bool _busy = false;
   Object? _error;
 
+  /// The account centre (`GET /config`), as last built; empty when the name is changed here.
+  String _center = '';
+
   bool get _showStudentNo => widget.me.canJoinCourses;
 
   @override
@@ -47,7 +54,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
     final me = widget.me;
     final name = _name.text.trim();
     final no = _studentNo.text.trim();
-    final nameChanged = name != me.displayName;
+    final nameChanged = _center.isEmpty && name != me.displayName;
     final noChanged = _showStudentNo && no != (me.defaultStudentNo ?? '');
     if (!nameChanged && !noChanged) {
       showToast(context, AppLocalizations.of(context).profileSaved);
@@ -75,6 +82,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final center = _center = ref.watch(appConfigProvider).accountCenterUrl;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(
@@ -85,10 +93,22 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
             key: const ValueKey('profile-name'),
             controller: _name,
             enabled: !_busy,
+            readOnly: center.isNotEmpty,
             autofillHints: const [AutofillHints.name],
             label: l10n.fieldDisplayName,
+            helper: center.isEmpty ? null : l10n.profileNameInAccountCenter,
             error: ErrorCodeMapper.fieldError(l10n, _error, 'display_name'),
           ),
+          if (center.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: UButton.quiet(
+                key: const ValueKey('profile-name-center'),
+                label: Text(l10n.accountCenterManage),
+                compact: true,
+                onPressed: () => openAccountPage(context, ref, center),
+              ),
+            ),
           if (_showStudentNo) ...[
             const SizedBox(height: 8),
             UTextField(
@@ -379,6 +399,7 @@ class _PrivacySettingsState extends ConsumerState<PrivacySettings> {
           onChanged: saving ? null : (v) => _save(open: v),
         ),
         const RuleDivider(height: 16),
+        const BlockedUsersRow(),
         const DataExportRow(),
       ],
     );

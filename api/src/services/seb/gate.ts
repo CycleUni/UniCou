@@ -4,7 +4,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { Env } from '../../env';
 import { sebDb, sebExemptions } from '../../db/seb';
-import { timingSafeEqual } from '../../lib/crypto';
+import { sha256Hex, timingSafeEqual } from '../../lib/crypto';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { requestHash } from './keys';
@@ -181,25 +181,34 @@ export async function recordBlock(
 
 /**
  * A note kept once per student and exam (`pass.<method>`, the first way in that worked; `seb.userAgent`): staff see how
- * each student got in next to the blocked attempts. The row's id is fixed (`<kind>:<activity>:<user>`), so the write is a
- * primary-key INSERT OR IGNORE, and each isolate remembers what it has written so a later request writes nothing.
+ * each student got in next to the blocked attempts. The row's id is fixed per kind, exam and student, so the write is a
+ * primary-key INSERT OR IGNORE, and each isolate remembers what it has written so a later request writes nothing. The
+ * id is UUID-shaped (version 8, from a hash of `<kind>:<activity>:<user>`) like every other row's, because the events
+ * list's cursor carries a row id and accepts only UUIDs.
  */
 const noted = new Set<string>();
+
+async function noteId(name: string): Promise<string> {
+  const h = await sha256Hex(name);
+  const variant = ((parseInt(h.charAt(16), 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 
 async function noteOnce(
   env: Env,
   kind: 'pass' | 'ua',
   e: { activityId: string; userId: string; reason: string; userAgent: string | undefined },
 ): Promise<void> {
-  const id = `${kind}:${e.activityId}:${e.userId}`;
-  if (noted.has(id)) return;
+  const name = `${kind}:${e.activityId}:${e.userId}`;
+  if (noted.has(name)) return;
+  const id = await noteId(name);
   await env.UNICOU_DB.prepare(
     `INSERT OR IGNORE INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)`,
   )
     .bind(id, e.activityId, e.userId, e.reason, e.userAgent?.slice(0, 300) ?? null, now())
     .run();
   if (noted.size > 5000) noted.clear();
-  noted.add(id);
+  noted.add(name);
 }
 
 export const recordPass = (env: Env, e: { activityId: string; userId: string; method: string; userAgent: string | undefined }) =>

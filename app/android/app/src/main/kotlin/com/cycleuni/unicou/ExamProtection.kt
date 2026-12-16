@@ -9,7 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.function.Consumer
 
 /**
- * SDD §22.60: native protections while an exam paper can be answered (lib/features/exam/exam_native_protection.dart).
+ * SDD §22.66: native protections while an exam paper can be answered (lib/features/exam/exam_native_protection.dart).
  * FLAG_SECURE keeps the paper out of screenshots, recordings, casting and the Recents thumbnail; split screen,
  * screenshots (Android 14+) and screen recording (Android 15+) are reported to Dart as "multi_window",
  * "screenshot" and "recording". Record only: nothing here blocks the student beyond FLAG_SECURE.

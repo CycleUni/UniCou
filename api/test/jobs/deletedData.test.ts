@@ -54,7 +54,7 @@ async function monitorEvent(q: Question, userId: string) {
     )
     .bind(crypto.randomUUID(), q.id, userId, crypto.randomUUID(), Date.now())
     .run();
-  // A signal (0146) and an SEB page event of the same exam go with it.
+  // A signal (0154) and an SEB page event of the same exam go with it.
   await db
     .prepare(
       `INSERT INTO exam_monitor_signals (activity_id, run_no, user_id, kind, action, client_id, received_at) VALUES (?, 1, ?, 'clipboard', 'paste', ?, ?)`,

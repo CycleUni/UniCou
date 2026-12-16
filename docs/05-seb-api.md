@@ -84,8 +84,8 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 
 - **HEAD 與 GET 相同**：`HEAD /activities/{aid}` 等由 GET 處理器回應，所以一樣經過閘門。
 - **只算 `required` 的方式**：SEB 與 Take a Test 任一設為 `required` 時，只有設為 `required` 的方式能讓學生通過；只記錄（`record`）的方式不算。例如 SEB 必須、Take a Test 只記錄時，`X-UniCou-Tat: secure` 不能代替 SEB。`status` 的 `methods` 也只列算數的方式。
-- **首次通過方式**：學生第一次通過時在 `seb_events` 寫一筆 `reason = pass.<方式>`（`config_key`、`browser_exam_key`、`both`、`take_a_test`），`enforced = 0`。這一列的 id 固定為 `pass:<活動>:<學生>`，以 `INSERT OR IGNORE` 寫入，每個 isolate 記得已寫過，所以之後的請求不再寫、也不再查；教師在設定頁的紀錄列表看得到每位學生用什麼方式進來。
-- **可疑 User-Agent**：金鑰通過、但 `User-Agent` 沒有 SEB 標記（`SEB` 或 `SafeExamBrowser`）時，記一筆 `seb.userAgent`（`enforced = 0`，id 固定為 `ua:<活動>:<學生>`，每位學生每份考試最多一筆），不擋。SEB 預設在 User-Agent 後加上 `SEB/<版本>`；教師改過 User-Agent 設定或學生偽造標頭時這個提示不準。
+- **首次通過方式**：學生第一次通過時在 `seb_events` 寫一筆 `reason = pass.<方式>`（`config_key`、`browser_exam_key`、`both`、`take_a_test`），`enforced = 0`。這一列的 id 固定（由 `pass:<活動>:<學生>` 的雜湊做成 UUID 格式，因為紀錄列表的游標只收 UUID），以 `INSERT OR IGNORE` 寫入，每個 isolate 記得已寫過，所以之後的請求不再寫、也不再查；教師在設定頁的紀錄列表看得到每位學生用什麼方式進來。
+- **可疑 User-Agent**：金鑰通過、但 `User-Agent` 沒有 SEB 標記（`SEB` 或 `SafeExamBrowser`）時，記一筆 `seb.userAgent`（`enforced = 0`，id 同樣由 `ua:<活動>:<學生>` 的雜湊固定，每位學生每份考試最多一筆），不擋。SEB 預設在 User-Agent 後加上 `SEB/<版本>`；教師改過 User-Agent 設定或學生偽造標頭時這個提示不準。
 - **status 不是免費的驗證器**：`GET …/seb/status` 對學生和受保護請求走同一個判斷（同樣的金鑰、IP 範圍），失敗一樣寫進 `seb_events`，並共用失敗額度：每位學生每份考試 10 分鐘內 30 次「帶了 SEB 金鑰但不對」（`seb.invalid`、`seb.nonce`，`POLICY.SEB_CHECK_FAIL_LIMIT`），超過後兩者都回 429。
   - **先判斷、後扣額度**：金鑰正確的請求一律放行，不查也不寫額度（沒有 Durable Object 呼叫），所以額度用完的學生重新啟動、拿到正確的檔案後立刻能進。
   - **只有 `required` 才計**：`record` 模式只記錄，不計額度、**永遠不回 429**（與 §3 一致）。完全沒帶 SEB 金鑰的請求（一般瀏覽器）、`seb.required`、`seb.network` 不計。
@@ -140,7 +140,7 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `proctor_password`（§5.2） | 無 | 要老師訂、由監考人員在現場輸入；有密碼時每個 isolate 多兩次 PBKDF2，不多寫 |
 | `narrow_url_filter`（§5.3） | 關 | 不多讀寫、不多請求，但還沒在實機 SEB 走過 §5.3 的檢查清單；走過、都沒被擋之後可改成預設開 |
 | `open_book`（§7.1） | 關 | 這是放寬（多開放課程公告），不是保護 |
-| 作答監控（`monitor`，§9；考卷的 `settings_json.monitor`） | 關；設定頁選了安全等級就開 | 學生要先看到告知卡；App 把訊號依種類合併 5 分鐘才送（每位學生每 5 分鐘最多 8 則、一個請求，訊號不推播、不寫 Durable Object），離開事件回來時才送一則（SDD §22.28／§22.60） |
+| 作答監控（`monitor`，§9；考卷的 `settings_json.monitor`） | 關；設定頁選了安全等級就開 | 學生要先看到告知卡；App 把訊號依種類合併 5 分鐘才送（每位學生每 5 分鐘最多 8 則、一個請求，訊號不推播、不寫 Durable Object），離開事件回來時才送一則（SDD §22.28／§22.66） |
 | 網頁全螢幕（`monitor.fullscreen`，§9） | 關；嚴格等級開 | 不多讀寫；iPhone 的 Safari 沒有全螢幕，要求了也只是記不到；學生在告知卡按開始時才能進入 |
 
 ## 3. 保護範圍
@@ -303,12 +303,12 @@ Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessme
 
 Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間允許哪些網站（例如單一登入的外部網站）、學生以 Ctrl+Alt+Delete 離開時是否通知網站。微軟在 2026 年 10 月結束支援的是 **Windows 11 SE**（教育版作業系統），不是 Take a Test；Take a Test 文件沒有任何淘汰或停止支援的說明，一般 Windows 10／11 仍可使用。學校若還在用 Windows 11 SE 的裝置，問題在作業系統本身不再更新。
 
-## 9. 標準等級＝作答監控（migration 0146）
+## 9. 標準等級＝作答監控（migration 0154）
 
-標準等級不再有 SEB 頁自己的「瀏覽器行為記錄」：它就是 UniCou 的作答監控（SDD §22.28／§22.30／§22.60），網頁、Android 與 iOS App 都適用，不需安裝任何程式，與考試編輯頁的「作答監控」是同一個開關、同一張告知卡、同一個儀表板與匯出欄位。原本的 `browser_checks`、`seb_settings.browser_json`、`POST /activities/{aid}/seb/browser-events` 與 `seb_events` 的 `browser.*` 原因都已移除（尚未部署，不保留相容）；伺服器不讀也不存 User-Agent 作為監控資料。
+標準等級不再有 SEB 頁自己的「瀏覽器行為記錄」：它就是 UniCou 的作答監控（SDD §22.28／§22.30／§22.66），網頁、Android 與 iOS App 都適用，不需安裝任何程式，與考試編輯頁的「作答監控」是同一個開關、同一張告知卡、同一個儀表板與匯出欄位。原本的 `browser_checks`、`seb_settings.browser_json`、`POST /activities/{aid}/seb/browser-events` 與 `seb_events` 的 `browser.*` 原因都已移除（尚未部署，不保留相容）；伺服器不讀也不存 User-Agent 作為監控資料。
 
 - **設定**：`PUT /activities/{aid}/seb/settings` 的 `monitor: { enabled, fullscreen }`（選填；沒給就不動）寫入考卷的 `settings_json.monitor` 與 `monitor_fullscreen`（`fullscreen` 只在 `enabled` 時為真）。只在考卷 `draft`／`ready` 時寫入（與考試編輯頁相同的鎖定）；考卷開放後不改監控，SEB 的其他設定照常儲存。寫入時考卷 `rev + 1`，考試編輯頁下次儲存會看到新版本。`GET …/seb/settings` 回 `monitor: { enabled, fullscreen, locked }`（不是考卷時為 `null`）。`GET …/seb/status` 不再帶監控資訊，考卷頁從考卷本身的 `exam.monitor`／`exam.monitor_fullscreen` 得知。
-- **記錄什麼**：見 SDD §22.60（離開作答畫面、多裝置、裝置類型；網頁的貼上／複製／剪下、視窗失焦、離開全螢幕；App 的分割畫面、截圖、螢幕錄影或投放）。豁免名單只影響 SEB 的金鑰檢查，不影響作答監控。
+- **記錄什麼**：見 SDD §22.66（離開作答畫面、多裝置、裝置類型；網頁的貼上／複製／剪下、視窗失焦、離開全螢幕；App 的分割畫面、截圖、螢幕錄影或投放）。豁免名單只影響 SEB 的金鑰檢查，不影響作答監控。
 - **App 設定頁**：等級選「標準」以上時顯示「作答監控」一節（說明與「網頁作答時要求全螢幕」開關）；考卷已開放時開關停用並說明。等級是 App 的預設組合（見下），由 `monitor.enabled` 與 SEB／Take a Test 的模式推回。
 
 限制：所有紀錄來自學生自己的裝置，修改過的用戶端可以不送、少送或偽造，所以只是供教師參考的紀錄，不阻擋作答，也不構成證明；第二台裝置、用手機拍螢幕、旁邊有人都偵測不到。

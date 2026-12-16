@@ -14,7 +14,8 @@ class AppConfig {
     this.minAppVersion,
     this.examMinAppVersion,
     this.joinCodeLength = 6,
-    this.rosterMax = 300,
+    this.rosterMax = 1000,
+    this.assignmentAttachMax = 20,
     this.attOnTimeMinDefault = 3,
     this.attLateMinDefault = 5,
     this.attWindowMaxMin = 180,
@@ -24,7 +25,7 @@ class AppConfig {
     this.attCodeDigits = 6,
     this.imageTypes = const ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
     this.imageMaxBytes = 10 * 1024 * 1024,
-    this.homeworkMaxBytes = 100 * 1024 * 1024,
+    this.homeworkMaxBytes = 95 * 1024 * 1024,
     this.courseMeetingsMax = 14,
     this.periodsMax = 20,
     this.periodLabelMax = 8,
@@ -36,6 +37,7 @@ class AppConfig {
     this.passwordResetUrl = '',
     this.supportEmail = '',
     this.slidesEnabled = false,
+    this.orderingEnabled = false,
     this.decisionCardEnabled = false,
   });
 
@@ -54,7 +56,8 @@ class AppConfig {
           ? j['exam_min_app_version'] as String
           : null,
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
-      rosterMax: policyInt('ROSTER_MAX', 300),
+      rosterMax: policyInt('ROSTER_MAX', 1000),
+      assignmentAttachMax: policyInt('ASSIGNMENT_ATTACH_MAX', 20),
       attOnTimeMinDefault: policyInt('ATT_ON_TIME_MIN_DEFAULT', 3),
       attLateMinDefault: policyInt('ATT_LATE_MIN_DEFAULT', 5),
       attWindowMaxMin: policyInt('ATT_WINDOW_MAX_MIN', 180),
@@ -64,7 +67,7 @@ class AppConfig {
       attCodeDigits: policyInt('ATT_CODE_DIGITS', 6),
       imageTypes: policy['IMAGE_TYPES'] is List ? [for (final t in policy['IMAGE_TYPES'] as List) '$t'] : fallback.imageTypes,
       imageMaxBytes: policyInt('IMAGE_MAX_BYTES', 10 * 1024 * 1024),
-      homeworkMaxBytes: policyInt('HOMEWORK_MAX_BYTES', 100 * 1024 * 1024),
+      homeworkMaxBytes: policyInt('HOMEWORK_MAX_BYTES', 95 * 1024 * 1024),
       courseMeetingsMax: policyInt('COURSE_MEETINGS_MAX', 14),
       periodsMax: policyInt('PERIODS_MAX', 20),
       periodLabelMax: policyInt('PERIOD_LABEL_MAX', 8),
@@ -76,6 +79,7 @@ class AppConfig {
       passwordResetUrl: j['password_reset_url'] is String ? j['password_reset_url'] as String : '',
       supportEmail: j['support_email'] is String ? j['support_email'] as String : '',
       slidesEnabled: j['slides_enabled'] == true,
+      orderingEnabled: j['ordering_enabled'] == true,
       decisionCardEnabled: j['decision_card_enabled'] == true,
     );
   }
@@ -102,6 +106,9 @@ class AppConfig {
   final String? examMinAppVersion;
   final int joinCodeLength;
   final int rosterMax;
+
+  /// Brief attachments of one assignment (SDD §22.62).
+  final int assignmentAttachMax;
 
   /// D-09 time window defaults and the GPS radius range (D-03), from the backend policy.
   final int attOnTimeMinDefault;
@@ -145,6 +152,9 @@ class AppConfig {
 
   /// SDD §22.51.3: the backend has slides with live questions switched on.
   final bool slidesEnabled;
+
+  /// SDD §22.59.4: the backend takes new ordering questions.
+  final bool orderingEnabled;
 
   /// SDD §22.57.2: the decision card after a choice question is switched on.
   final bool decisionCardEnabled;

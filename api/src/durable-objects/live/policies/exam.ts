@@ -15,7 +15,7 @@ export interface ExamSettings {
   multi_scoring: MultiScoring;
   /** T-EXAM-11 防作弊設定: proctoring (T-EXAM-09 / S-EXAM-03) on for this exam. Off by default (SDD §22.30). */
   monitor: boolean;
-  /** 0146 (SDD §22.30): with the monitor on, the Web asks for full screen on 開始作答 and records leaving it. Off by default. */
+  /** 0154 (SDD §22.30): with the monitor on, the Web asks for full screen on 開始作答 and records leaving it. Off by default. */
   monitor_fullscreen: boolean;
   /** T-EXAM-13 每人抽題 (SDD §22.32.2): each student draws `pick` items of every group; [] = everyone gets every item. */
   draw_groups: DrawGroup[];

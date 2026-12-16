@@ -44,9 +44,10 @@ import {
   users,
 } from '../../db';
 import { scoreCorrectionChanges } from '../../db/regrade';
+import { assignmentRevealReplies } from '../../db/reveal';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList } from '../../lib/sql';
@@ -330,6 +331,7 @@ export async function mergeData(
       .set({ respondentKey: uKey(me) })
       .where(eq(responses.respondentKey, uKey(other))),
     db.update(assignmentSubmissions).set({ userId: me }).where(eq(assignmentSubmissions.userId, other)),
+    db.update(assignmentRevealReplies).set({ userId: me }).where(eq(assignmentRevealReplies.userId, other)),
     db.update(examMonitorEvents).set({ userId: me }).where(eq(examMonitorEvents.userId, other)),
     db.update(examMonitorSignals).set({ userId: me }).where(eq(examMonitorSignals.userId, other)),
     // T-EXAM-13 / 14: drawn items and windows follow the paper (`submissions.assigned_json` moves with its row).
@@ -398,10 +400,6 @@ export async function mergeData(
       return env.UNICOU_DB.prepare(q.sql).bind(...q.params);
     }),
   );
-  await Promise.all([
-    bumpVersion(env, userCoursesNs(me)),
-    bumpVersion(env, userCoursesNs(other)),
-    ...theirCourses.map((cid) => bumpVersion(env, courseNs(cid))),
-  ]);
+  await bumpVersions(env, [userCoursesNs(me), userCoursesNs(other), ...theirCourses.map(courseNs)]);
   return { moved_courses: theirCourses.length };
 }

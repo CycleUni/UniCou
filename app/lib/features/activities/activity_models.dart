@@ -1,6 +1,7 @@
 import '../peer/peer_models.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/item_types.dart';
+import '../question_types/ordering.dart';
 
 int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
@@ -62,6 +63,8 @@ class ActivityItem {
     this.numeric,
     this.expected,
     this.pendingValues = false,
+    this.cards = const [],
+    this.ordering,
   });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
@@ -81,6 +84,8 @@ class ActivityItem {
     numeric: j['numeric'] as Map<String, dynamic>?,
     expected: _doubleOrNull(j['expected']),
     pendingValues: j['pending_values'] == true,
+    cards: OrderingStep.listFromJson(j['cards']),
+    ordering: OrderingSpec.fromJson(j['ordering']),
   );
 
   final String? id;
@@ -126,6 +131,11 @@ class ActivityItem {
   final bool pendingValues;
   bool get isNumeric => type == 'numeric';
 
+  /// P1-31: the shuffled cards everyone sees, and the correct order (null for students before reveal).
+  final List<OrderingStep> cards;
+  final OrderingSpec? ordering;
+  bool get isOrdering => type == 'ordering';
+
   /// A type added after this App was built.
   bool get isUnsupported => !knownItemTypes.contains(type);
 
@@ -159,6 +169,7 @@ class ActivityItem {
     'draw_group': ?drawGroup,
     if (isHotspot) 'hotspot': ?hotspot?.toJson(),
     if (isNumeric) 'numeric': ?numeric,
+    if (isOrdering) 'ordering': ?ordering?.toJson(),
   };
 }
 
@@ -494,6 +505,7 @@ class ItemStats {
     this.answeredUserIds,
     this.answeredGroupIds,
     this.points = const [],
+    this.ordering,
   });
 
   factory ItemStats.fromJson(Map<String, dynamic> j) => ItemStats(
@@ -509,6 +521,7 @@ class ItemStats {
       for (final p in (j['points'] is List ? j['points'] as List<dynamic> : const <dynamic>[]))
         if (p is List && p.length == 2) (x: (p[0] as num).toDouble(), y: (p[1] as num).toDouble()),
     ],
+    ordering: OrderingDiagnosis.fromJson(j['ordering']),
   );
 
   final String itemId;
@@ -528,6 +541,9 @@ class ItemStats {
 
   /// P1-5: where people tapped on a hotspot item (no names).
   final List<TapPoint> points;
+
+  /// P1-31: the class's diagnosis, once answering has stopped.
+  final OrderingDiagnosis? ordering;
 }
 
 class ActivityStats {
@@ -565,6 +581,8 @@ class Answer {
     this.point,
     this.number,
     this.vars = const {},
+    this.order,
+    this.unsure,
   });
 
   factory Answer.fromJson(Object? v) {
@@ -578,6 +596,8 @@ class Answer {
       other: j['other'] as String?,
       number: _doubleOrNull(j['number']),
       vars: j['vars'] is Map ? Map<String, num>.from(j['vars'] as Map) : const {},
+      order: j['order'] is List ? (j['order'] as List<dynamic>).cast<String>() : null,
+      unsure: j['unsure'] as String?,
       point: switch (j['point']) {
         {'x': final num x, 'y': final num y} => (x: x.toDouble(), y: y.toDouble()),
         _ => null,
@@ -606,7 +626,12 @@ class Answer {
   final double? number;
   final Map<String, num> vars;
 
+  /// P1-31: the step ids in the student's order, and the one they are least sure about.
+  final List<String>? order;
+  final String? unsure;
+
   Map<String, Object> toJson() {
+    if (order != null) return {'order': order!, 'unsure': ?unsure};
     if (number != null) return {'number': number!};
     if (point != null) {
       return {

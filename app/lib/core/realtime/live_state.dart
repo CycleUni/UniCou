@@ -618,7 +618,7 @@ class MonitorEvent {
 
   final String id;
 
-  /// `leave`, `multi_device`, or a signal (migration 0146): `clipboard`, `fullscreen_exit`, `blur`, `multi_window`,
+  /// `leave`, `multi_device`, or a signal (migration 0154): `clipboard`, `fullscreen_exit`, `blur`, `multi_window`,
   /// `screenshot`, `recording`.
   final String kind;
   final String userId;

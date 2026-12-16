@@ -161,7 +161,17 @@ export const POLICY = {
   JSON_BODY_MAX: 64 * KB,
   SUBMISSION_BODY_MAX: 256 * KB,
   ROSTER_IMPORT_BODY_MAX: 1 * MB,
-  ROSTER_MAX: 500,
+  /**
+   * Active students per course (join code, manual add, roster import, school sync; SDD §22.62). A roster import
+   * row is well under 1 KB, so a full class fits ROSTER_IMPORT_BODY_MAX.
+   */
+  ROSTER_MAX: 1000,
+  /**
+   * Courses one teacher may create per term (SDD §22.62), counting deleted ones too (a deleted course only hides,
+   * its rows stay), so create–delete loops cannot grow the database without bound. School-managed courses (roster
+   * sync) are not counted.
+   */
+  COURSES_PER_TERM_MAX: 1000,
   /** Weekly meeting times per course (timetable, SDD §22.10; 建議). */
   COURSE_MEETINGS_MAX: 14,
   /** Hand-added classes in one user's timetable (SDD §22.10). */
@@ -193,6 +203,10 @@ export const POLICY = {
   HOTSPOT_REGIONS_MAX: 10,
   HOTSPOT_MIN_SIZE: 0.005,
   HOTSPOT_TOLERANCE_MAX: 0.1,
+  /** P1-31 (SDD §22.59): ordering items. Six steps of this length fit spec_json (8000). */
+  ORDERING_STEPS_MIN: 4,
+  ORDERING_STEPS_MAX: 6,
+  ORDERING_STEP_MAX_CHARS: 200,
   /** P1-6 (SDD §22.53.3): parametric numeric items. */
   NUMERIC_VARIABLES_MAX: 8,
   NUMERIC_CHOICES_MAX: 100_000,
@@ -426,7 +440,7 @@ export const POLICY = {
   /** M5-B06: upper bound of one exam item's points (T-EXAM-01, decimals allowed). */
   EXAM_POINTS_MAX: 1000,
   /** M5-B06: grades per POST /activities/{aid}/grades:bulk (one item, whole class ≤ ROSTER_MAX). */
-  GRADES_BULK_MAX: 500,
+  GRADES_BULK_MAX: 1000,
   PEER_MAX_SCORE_MIN: 1,
   PEER_MAX_SCORE_MAX: 30,
   PEER_MAX_SCORE_DEFAULT: 10,
@@ -441,9 +455,17 @@ export const POLICY = {
   AUDIO_MAX_BYTES: 20 * MB,
   DOC_TYPES: ['application/pdf'],
   DOC_MAX_BYTES: 20 * MB,
-  HOMEWORK_MAX_BYTES: 100 * MB,
+  /**
+   * One homework file (brief or submission). PUT /uploads/{fid} streams the file through the Worker, and Cloudflare
+   * refuses request bodies over 100 MB on the Free and Pro plans with 413 (developers.cloudflare.com/workers/platform/limits,
+   * "Request body size"; it follows the zone's plan, not the Workers plan). 95 MiB stays under that whether the
+   * docs mean 10^8 or 2^20 × 100 bytes. On a Business zone (200 MB) this can be raised.
+   */
+  HOMEWORK_MAX_BYTES: 95 * MB,
   HOMEWORK_LATE: 'reject',
   ANNOUNCEMENT_ATTACH_MAX: 5,
+  /** Brief attachments of one assignment (SDD §22.62). */
+  ASSIGNMENT_ATTACH_MAX: 20,
   PENDING_UPLOAD_TTL: 24 * HOUR,
   /** Roster import preview lifetime (建議; SDD leaves it open). */
   ROSTER_IMPORT_PREVIEW_TTL: 1 * HOUR,
@@ -461,6 +483,10 @@ export const POLICY = {
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
+  /** Open reports one list shows (course staff, platform admins). */
+  REPORTS_LIST_MAX: 200,
+  /** Handled reports are deleted after this. */
+  REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
   /**
@@ -524,6 +550,8 @@ export const PUBLIC_POLICY = {
   QUESTION_IMPORT_BODY_MAX: POLICY.QUESTION_IMPORT_BODY_MAX,
   QTI_IMPORT_BODY_MAX: POLICY.QTI_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
+  COURSES_PER_TERM_MAX: POLICY.COURSES_PER_TERM_MAX,
+  ASSIGNMENT_ATTACH_MAX: POLICY.ASSIGNMENT_ATTACH_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
   PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,
   PERIODS_MAX: POLICY.PERIODS_MAX,

@@ -35,7 +35,9 @@ void main() {
     expect(currentPath(c), '/courses/archived');
     expect(find.text('封存的課程'), findsOneWidget);
     expect(find.text('微積分'), findsOneWidget);
-    expect(find.textContaining('114-1'), findsOneWidget);
+    // The term's heading, and the course's own line.
+    expect(find.byKey(const ValueKey('archived-term-114-1')), findsOneWidget);
+    expect(find.textContaining('114-1'), findsNWidgets(2));
     expect(find.textContaining('封存於 2025/6/30'), findsOneWidget);
     expect(api.requests.where((r) => r.path == '/courses' && r.queryParameters['archived'] == 'true'), hasLength(1));
 
@@ -43,6 +45,33 @@ void main() {
     await pumpFrames(tester);
     expect(currentPath(c), startsWith('/courses/c1/'));
     expect(find.byKey(const ValueKey('archived-banner')), findsOneWidget);
+  });
+
+  testWidgets('archived page: one heading per term, in the order the server sends (newest term first)', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses': (o) async => json({
+        'results': [
+          {...courseSummary('a', '微積分', semester: '115-1'), 'archived_at': archivedAt},
+          {...courseSummary('b', '線性代數', semester: '115-1'), 'archived_at': archivedAt},
+          {...courseSummary('c', '統計', semester: '114-2'), 'archived_at': archivedAt},
+          {...courseSummary('d', '讀書會', semester: null), 'archived_at': archivedAt},
+        ],
+      }),
+    });
+    await bootApp(tester, api, location: '/courses/archived', size: tall);
+    final headings = [
+      for (final t in ['115-1', '114-2', '']) find.byKey(ValueKey('archived-term-$t')),
+    ];
+    for (final h in headings) {
+      expect(h, findsOneWidget);
+    }
+    expect(find.text('未分學期'), findsOneWidget);
+    double y(Finder f) => tester.getTopLeft(f).dy;
+    expect(y(headings[0]), lessThan(y(find.byKey(const ValueKey('archived-b')))));
+    expect(y(find.byKey(const ValueKey('archived-b'))), lessThan(y(headings[1])));
+    expect(y(headings[1]), lessThan(y(find.byKey(const ValueKey('archived-c')))));
+    expect(y(find.byKey(const ValueKey('archived-c'))), lessThan(y(headings[2])));
   });
 
   testWidgets('archived page: deep link and empty state', (tester) async {

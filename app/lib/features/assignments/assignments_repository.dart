@@ -89,6 +89,50 @@ class AssignmentsRepository {
     final d = res.data!;
     return (score: (d['score'] as num?)?.toDouble(), feedback: d['feedback'] as String? ?? '', gradedAt: (d['graded_at'] as num?)?.toInt());
   });
+
+  // ── 回饋先行 (SDD §22.61) ──
+
+  Future<RevealOverview> revealOverview(String hid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/assignments/$hid/feedback-first');
+    return RevealOverview.fromJson(res.data!);
+  });
+
+  /// Switch on, or change the deadline (epoch ms, at most 60 days ahead).
+  Future<RevealOverview> setReveal(String hid, {required int until, required bool allowRevision}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/assignments/$hid/feedback-first',
+      data: {'until': until, 'allow_revision': allowRevision},
+    );
+    return RevealOverview.fromJson(res.data!);
+  });
+
+  /// Back to the ordinary release switch; responses are kept.
+  Future<void> removeReveal(String hid) => apiCall(() => _api.dio.delete<void>('/assignments/$hid/feedback-first'));
+
+  /// Push the students who have not answered yet (once per six hours); answers how many were waiting.
+  Future<int> remindReveal(String hid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/assignments/$hid/feedback-first/remind');
+    return (res.data!['students'] as num?)?.toInt() ?? 0;
+  });
+
+  /// The teacher's decision on one response: `accepted` or `rejected`.
+  Future<void> resolveReveal(String hid, String uid, String result) =>
+      apiCall(() => _api.dio.put<Map<String, dynamic>>('/assignments/$hid/feedback-first/replies/$uid', data: {'result': result}));
+
+  /// The student opens the feedback (the first time is recorded).
+  Future<RevealView> openFeedback(String hid) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>('/assignments/$hid/my-feedback/open');
+    return RevealView.fromJson(res.data!);
+  });
+
+  /// The one response: a line of the feedback, plus a note or a revised file.
+  Future<RevealView> respondToFeedback(String hid, {required String point, required String note, String? fileId}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/assignments/$hid/my-feedback/response',
+      data: {'point': point, 'note': note.trim(), 'file_id': ?fileId},
+    );
+    return RevealView.fromJson(res.data!);
+  });
 }
 
 final assignmentsRepositoryProvider = Provider<AssignmentsRepository>((ref) => AssignmentsRepository(ref.watch(apiClientProvider)));

@@ -31,7 +31,7 @@
 | 修改自己 | ✗ | ✗ | 沿用 `admin.errSelfModify` |
 | 課程列表／詳情 | ✓ | ✓（僅自己學校的課程） | 唯讀資訊：擁有者、人數、活動數、封存狀態；課程依開課教師的學校歸校，他校課程 404 |
 | 封存／取消封存課程 | ✓ | ✓（僅自己學校的課程） | 稽核 `course.archive`／`course.unarchive` |
-| 學校管理（新增／改名／刪除） | ✓ | ✗ | 平台層級；有成員的學校不能刪 |
+| 學校管理（新增／改名／學期制／刪除） | ✓ | ✗ | 平台層級；有成員的學校不能刪 |
 | 學校節次表 | ✓（任一間學校） | ✓（僅自己的學校） | `/admin/schools/{id}/periods`；未綁學校的 school_admin 得 `admin.errNoSchool` |
 | 平台預設節次表 | ✓ | ✗ | `/admin/settings/periods`；學校沒設自己的表時沿用它 |
 | 指派使用者所屬學校 | ✓ | ✗ | 使用者也可自己在 App 選學校（`PATCH /me`） |
@@ -49,13 +49,13 @@
 |---|---|---|---|
 | `/login/` | 登入 | Email、密碼、Turnstile；或「使用 Google 帳號登入」（設定 `GOOGLE_CLIENT_ID` 才出現，只登入既有帳號）；成功後依角色導向 `/` | 公開 |
 | `/` | 總覽 | 使用者數（依角色）、待審教師申請數（點擊進教師審核）、課程數（使用中／封存）、近 7 日開課活動與點名數；SA 只算自己的學校 | A、SA |
-| `/teachers/` | 教師審核 | 教師申請列表（預設待審），篩選狀態、學校（A；含「未選學校」）、搜尋申請人；每列：申請人、Email、目前角色與學校、申請學校、單位／職稱、備註、送出時間；動作：核准（確認）、退回（必填理由 1–500 字）；已結案顯示結果、理由、審核者與結案來源（§4.5） | A、SA |
+| `/teachers/` | 教師審核 | 教師申請列表（預設待審），篩選狀態、學校（A；含「未選學校」）、搜尋申請人；每列：申請人、Email、目前角色與學校、申請學校、送出時間；動作：核准（確認）、退回（必填理由 1–500 字）；已結案顯示結果、理由、審核者與結案來源（§4.5） | A、SA |
 | `/alerts/` | 學習預警 | 依系所／課程彙總期間內的學習預警（預警學生、各規則次數、已關懷／已處理比例），匯出 CSV／Excel，對應高教深耕「學習預警與輔導」（SDD 22.23）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
 | `/stats/` | 統計 | 活躍使用者（DAU／MAU／7・30 日活躍／黏著度）、使用趨勢、教學參與、學期留存（見 §4.4）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
 | `/users/` | 使用者 | 搜尋（姓名／Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色。SA 只列自己學校，不顯示學校篩選與學校欄 | A、SA |
 | `/courses/` | 課程 | 搜尋、學期、封存篩選、分頁；欄位：標題、學期、擁有者、成員數、活動數、建立時間、狀態。SA 只列自己學校 | A、SA |
 | `/courses/detail/?id=` | 課程詳情 | 基本資料、擁有者、成員數（student／ta）、活動／點名／作業數量、封存切換 | A、SA |
-| `/schools/` | 學校 | 學校清單（成員數、是否有自己的節次表）、新增／改名／刪除 | A |
+| `/schools/` | 學校 | 學校清單（成員數、是否有自己的節次表、學期制）、新增／改名／設定學期制／刪除 | A |
 | `/settings/periods/` | 節次表 | 頂端選擇對象：A 可選「平台預設」或任一學校；SA 固定為自己的學校。編輯節次、還原（學校 → 改用平台預設；平台預設 → 內建） | A、SA |
 | `/audit/` | 稽核 | 依操作者、課程篩選，展開 details | A |
 
@@ -118,7 +118,7 @@
 | PATCH | `/admin/courses/{cid}` | A、SA＋近期登入 | body `{archived: boolean}`；稽核 `course.archive`／`course.unarchive`；SA 對他校課程得 404 |
 | GET | `/admin/audit` | A | 既有，改為僅 admin |
 | GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
-| POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
+| POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名或設定學期制（PATCH 的 `name`、`term_region`，至少一個；學期制見 SDD §22.62）、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
 | GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校） | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
 | GET/PUT/DELETE | `/admin/settings/periods` | A | 平台預設節次表；改為僅平台管理員（原本兩種 scope 都可） |
 | GET | `/periods?school_id=` | 公開 | 不帶參數＝平台預設；帶 `school_id`＝該校的學校層表（自己的 → 平台預設 → 內建），未知學校 404、格式錯 400。App 的「從學校帶入」使用 |
@@ -153,12 +153,12 @@
 
 - **誰要審**：只有自行申請（App 首次登入勾「我是教師」，或學生在設定中申請）。學校帳號登入帶教師身分、校方選課名單列為授課教師、管理員在使用者頁改角色都直接成為教師，並自動關閉該人的待審申請（結案來源 `sso`／`roster`／`admin`），不會出現在待審列表。
 - **誰審**：申請時選的學校的 SA，以及 A；申請選「不在清單」（`school_id = null`）或學校被刪除者只有 A 審。與申請人帳號上的學校無關；核准也不改帳號的學校（沒有學校的仍沒有）。
-- **列表**：`GET /admin/teacher-applications`，`status`（`pending` 預設｜`approved`｜`rejected`｜`withdrawn`｜`all`）、`school_id`（A）、`no_school=true`（A，只看未選學校）、`q`（申請人 Email／姓名）、游標分頁，新到舊。每筆：`id`、`school`（申請選的學校或 null）、`unit_title`、`note`、`status`、`reject_reason`、`closed_via`、`created_at`、`reviewed_at`、`updated_at`、`user {id, email, display_name, role, school}`、`reviewed_by {id, display_name} | null`。
+- **列表**：`GET /admin/teacher-applications`，`status`（`pending` 預設｜`approved`｜`rejected`｜`withdrawn`｜`all`）、`school_id`（A）、`no_school=true`（A，只看未選學校）、`q`（申請人 Email／姓名）、游標分頁，新到舊。每筆：`id`、`school`（申請選的學校或 null）、`status`、`reject_reason`、`closed_via`、`created_at`、`reviewed_at`、`updated_at`、`user {id, email, display_name, role, school}`、`reviewed_by {id, display_name} | null`。
 - **核准**：申請人若是 student 就改為 teacher（同一筆交易），App 下一個請求即可開課，不用重新登入；回應含 `promoted`。**退回**：理由必填，申請人在 App 看得到，可修改後重新申請。兩者都要近期登入，與使用者編輯共用 30/min 限流，結果以推播通知申請人（可在 App 關閉）；不寄信。
 - **衝突**：同一筆被別人先處理、或申請人已撤回／被停權（停權、停用會自動關閉申請）→ 409 `admin.errApplicationClosed`，前端提示後重新整理列表。
 - **稽核**：`teacher_application.approve`／`.reject`（`details {user_id, school_id}`，不放理由文字）；申請人的 `teacher_application.submit`／`.withdraw` 與自動關閉 `teacher_application.close` 也在稽核頁可查（A）。
 - **保存期限**：已結案的申請（核准、退回、撤回、自動結案）在結案滿 183 天（`TEACHER_APPLICATION_RETENTION`）後由每小時清理刪除，列表「已核准／已退回／已撤回／全部」只看得到近半年結案的；待審不刪。審核決定仍留在稽核紀錄（保存 365 天，`AUDIT_RETENTION_DAYS`），但不含申請內容與退回理由（SDD §22.33「資料保存」）。
-- **前端（已實作）**：`admin/src/pages/teachers.astro`。篩選：狀態（預設待審）、申請學校（僅 A：全部／未選學校 → `no_school=true`／各校）、搜尋；欄位：姓名（下方附目前角色與帳號學校）、Email、申請學校、單位／職稱、備註、申請時間、狀態（已結案附結案方式、審核者與時間、退回理由）。核准先確認；退回開對話框填理由（必填、1–500 字，申請人會看到）。409／404 時提示並重新整理列表與待審數。導覽列「教師審核」旁的待審數取自總覽 `pending_teachers`（快取 5 分鐘，核准／退回後立即重讀）；總覽有「待審教師申請」卡與「前往審核」待辦。
+- **前端（已實作）**：`admin/src/pages/teachers.astro`。篩選：狀態（預設待審）、申請學校（僅 A：全部／未選學校 → `no_school=true`／各校）、搜尋；欄位：姓名（下方附目前角色與帳號學校）、Email、申請學校、申請時間、狀態（已結案附結案方式、審核者與時間、退回理由）。核准先確認；退回開對話框填理由（必填、1–500 字，申請人會看到）。409／404 時提示並重新整理列表與待審數。導覽列「教師審核」旁的待審數取自總覽 `pending_teachers`（快取 5 分鐘，核准／退回後立即重讀）；總覽有「待審教師申請」卡與「前往審核」待辦。
 - **本機測試帳號**：`pending@unicou.test`（待審，申請示範大學），可用 `school@unicou.test`（示範大學 SA）或 `admin@unicou.test` 審核（`api/scripts/seed-local.mjs`）。
 
 ## 5. 前端（admin/）

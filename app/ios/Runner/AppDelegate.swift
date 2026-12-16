@@ -5,6 +5,8 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var examProtection: ExamProtection?
+  /// Lock-screen "question open" pilot; kept alive with the engine.
+  private var questionLiveActivity: QuestionLiveActivity?
 
   override func application(
     _ application: UIApplication,
@@ -30,14 +32,17 @@ import UserNotifications
         }
       }
     }
-    // Exam papers: the app-switcher cover and screenshot / recording reports (SDD §22.60).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UniCouQuestionLive") {
+      questionLiveActivity = QuestionLiveActivity(messenger: registrar.messenger())
+    }
+    // Exam papers: the app-switcher cover and screenshot / recording reports (SDD §22.66).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UniCouExamProtection") {
       examProtection = ExamProtection(messenger: registrar.messenger())
     }
   }
 }
 
-/// SDD §22.60: native protections while an exam paper can be answered (lib/features/exam/exam_native_protection.dart).
+/// SDD §22.66: native protections while an exam paper can be answered (lib/features/exam/exam_native_protection.dart).
 /// The launch screen covers the window while the scene is not active, so the app switcher shows no paper; screenshots
 /// and recording or mirroring are reported to Dart as "screenshot" and "recording". Record only. Split View on an iPad
 /// is noticed in Dart from the window size.

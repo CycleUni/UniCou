@@ -43,6 +43,8 @@ export const users = sqliteTable(
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
     /** Default of attendance "show on students' Home" (migration 0001): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
+    /** The teacher's last term calendar pick for a new course (SDD §22.62, migration 0147); NULL = their school's. */
+    termRegion: text('term_region'),
     /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0001). */
     inviteExpiresAt: integer('invite_expires_at'),
     /** Public handle (SDD §22.13, migration 0001), stored lowercase; NULL = not chosen. Replaces the friend code. */
@@ -58,6 +60,8 @@ export const users = sqliteTable(
     /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
+    /** SDD §22.10: a Home live socket may be open until then (0151); CourseLive nudges only these members. Last, as in D1. */
+    homeLiveUntil: integer('home_live_until'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
@@ -144,6 +148,12 @@ export const courses = sqliteTable('courses', {
   ...timestamps,
   /** The primary teacher deleted their account (migration 0119, SDD §22.39): archived until a new one is assigned. */
   ownerDeletedAt: integer('owner_deleted_at'),
+  /** SDD §22.62 (migration 0147): the term calendar `semester` is written in, and that term's bounds (NULL: names no term). */
+  termRegion: text('term_region'),
+  termStartsAt: integer('term_starts_at'),
+  termEndsAt: integer('term_ends_at'),
+  /** Archived by the daily job once its term has ended (lifecycle.archiveEndedTerms); false after the teacher unarchived it past the end. */
+  autoArchive: integer('auto_archive', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const courseMembers = sqliteTable(
@@ -409,6 +419,8 @@ export const schools = sqliteTable(
     /** UniCou's own: affiliation values that mean staff (NULL = built-in list). */
     staffAffiliationsJson: text('staff_affiliations_json'),
     autoApproveStaffDomain: integer('auto_approve_staff_domain', { mode: 'boolean' }).notNull().default(false),
+    /** The school's term calendar (SDD §22.62, migration 0147); NULL = the platform default (tw). */
+    termRegion: text('term_region'),
   },
   (t) => [
     uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`),
@@ -431,7 +443,7 @@ export const userSchoolIdentities = sqliteTable('user_school_identities', {
   autoTeacherBlockedAt: integer('auto_teacher_blocked_at'),
 });
 
-/** Teacher applications (A-07, SDD §22.33, migration 0010): at most one pending row per user. */
+/** Teacher applications (A-07, SDD §22.33, migration 0010; 0142 dropped unit_title / note): at most one pending row per user. */
 export const teacherApplications = sqliteTable(
   'teacher_applications',
   {
@@ -441,8 +453,6 @@ export const teacherApplications = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** Whose admins review it; NULL = the platform admins. */
     schoolId: text('school_id').references(() => schools.id),
-    unitTitle: text('unit_title').notNull(),
-    note: text('note'),
     status: text('status', { enum: ['pending', 'approved', 'rejected', 'withdrawn'] })
       .notNull()
       .default('pending'),
@@ -566,6 +576,47 @@ export const auditEvents = sqliteTable('audit_events', {
   ip: text('ip'),
   ua: text('ua'),
   createdAt: integer('created_at').notNull(),
+});
+
+// ── 檢舉與封鎖（0152，SDD §22.63）──────────────────────────
+export const userBlocks = sqliteTable(
+  'user_blocks',
+  {
+    blockerId: text('blocker_id').notNull(),
+    blockedId: text('blocked_id').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index('ix_user_blocks_blocked').on(t.blockedId)],
+);
+
+export const contentReports = sqliteTable(
+  'content_reports',
+  {
+    id: text('id').primaryKey(),
+    reporterId: text('reporter_id').notNull(),
+    kind: text('kind', { enum: ['reply', 'question', 'user'] }).notNull(),
+    targetId: text('target_id').notNull(),
+    courseId: text('course_id'),
+    reason: text('reason', { enum: ['spam', 'harassment', 'inappropriate', 'other'] }).notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['open', 'resolved'] })
+      .notNull()
+      .default('open'),
+    resolvedBy: text('resolved_by'),
+    resolvedAt: integer('resolved_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('ux_content_reports_once').on(t.reporterId, t.kind, t.targetId),
+    index('ix_content_reports_course').on(t.courseId, t.status, t.createdAt),
+    index('ix_content_reports_status').on(t.status, t.createdAt),
+  ],
+);
+
+// ── read-through cache versions（0150）──────────────────────
+export const cacheVersions = sqliteTable('cache_versions', {
+  ns: text('ns').primaryKey(),
+  version: integer('version').notNull().default(0),
 });
 
 export const queueDedupe = sqliteTable('queue_dedupe', {
@@ -776,6 +827,8 @@ export const activityItems = sqliteTable('activity_items', {
   specJson: text('spec_json'),
   /** 0137 (SDD §22.58): the run in which everyone gets this item's full points (NULL = scored by its key). */
   fullCreditRun: integer('full_credit_run'),
+  /** 0138 (SDD §22.59): a question type added after those in `extType`; `type` is then 'text'. */
+  extKind: text('ext_kind', { enum: ['ordering'] }),
 });
 
 export const itemOptions = sqliteTable('item_options', {
@@ -1212,7 +1265,7 @@ export const examMonitorEvents = sqliteTable(
     /** 0007 (T-EXAM-12): device type as families only, never the user agent. */
     os: text('os', { enum: ['windows', 'macos', 'linux', 'chromeos', 'ios', 'android', 'other'] }),
     browser: text('browser', { enum: ['chrome', 'edge', 'firefox', 'safari', 'opera', 'samsung', 'other'] }),
-    /** 0146: a leave that began while UniCou's own picker was open and outlasted its allowance (1, else null). */
+    /** 0154: a leave that began while UniCou's own picker was open and outlasted its allowance (1, else null). */
     picker: integer('picker'),
   },
   (t) => [
@@ -1221,7 +1274,7 @@ export const examMonitorEvents = sqliteTable(
   ],
 );
 
-/** 0146 (SDD §22.28): proctoring signals that are not a leave — clipboard, full screen, blur and the native App's. */
+/** 0154 (SDD §22.28): proctoring signals that are not a leave — clipboard, full screen, blur and the native App's. */
 export const MONITOR_SIGNAL_KINDS = ['clipboard', 'fullscreen_exit', 'blur', 'multi_window', 'screenshot', 'recording'] as const;
 export const MONITOR_CLIPBOARD_ACTIONS = ['paste', 'copy', 'cut'] as const;
 
@@ -1254,6 +1307,24 @@ export const deviceTokens = sqliteTable('device_tokens', {
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
+
+/**
+ * Lock-screen "question open" pilot (migration 0141): a device showing one run of an activity as an iOS Live Activity
+ * or an Android Live Update, so closing the question can end it there. Removed on close, on answering, and with the
+ * device token.
+ */
+export const liveActivityDevices = sqliteTable(
+  'live_activity_devices',
+  {
+    deviceToken: text('device_token').notNull(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    apnsToken: text('apns_token'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceToken, t.activityId] }), index('ix_live_activity_devices_activity').on(t.activityId, t.runNo)],
+);
 
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
 // ── 匯入題目的冪等鍵（0008）────────────────────────────
@@ -1362,6 +1433,7 @@ export const allTables = {
   examMonitorEvents,
   examMonitorSignals,
   deviceTokens,
+  liveActivityDevices,
   calendarFeeds,
   courseCopies,
   userConsents,

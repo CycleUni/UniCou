@@ -14,7 +14,8 @@ export interface UniAuthUser {
   givenName: string | null;
   familyName: string | null;
   avatarUrl: string | null;
-  locale: 'zh-TW' | 'en';
+  /** UniAuth's own set; UniCou has no Hong Kong Chinese, so `localeHere` maps it before anything is stored. */
+  locale: 'zh-TW' | 'zh-HK' | 'en';
   tokenVersion: number;
   profileVersion: number;
   hasPassword: boolean;
@@ -33,6 +34,12 @@ export interface UniAuthSchool {
   isActive: boolean;
 }
 
+/** UniAuth's SetLocaleResult (scripts/check-contract.mjs there compares this copy). */
+export interface UniAuthSetLocaleResult {
+  locale: 'zh-TW' | 'zh-HK' | 'en';
+  profileVersion: number;
+}
+
 export interface UniAuthSessionCheck {
   status: 'ok' | 'locked' | 'deleted' | 'not_found';
   tokenVersion: number;
@@ -45,8 +52,9 @@ export interface UniAuthExchange {
   /** Documents the person still has to accept for this product (empty: all accepted at their current versions). */
   consentsRequired?: string[];
   /**
-   * Evidence of this sign-in. `passkeyAt` (ms) is there only when a passkey was used, `schoolId` / `schoolClaims` only
-   * after a school sign-in (both `exchangeCode` only). `affiliation` is the school's own wording, ";"-joined if several.
+   * Evidence of this sign-in. A passkey shows as "passkey" in `amr` (UniAuth sends no `passkeyAt` today; UniCou then
+   * takes `authTime`). `schoolId` / `schoolClaims` only after a school sign-in (`exchangeCode` only). `affiliation` is the
+   * school's own wording, ";"-joined if several; UniAuth never sends `studentNo` (it keeps student numbers to itself).
    */
   ctx?: {
     authTime: number;
@@ -57,6 +65,9 @@ export interface UniAuthExchange {
   };
   [key: string]: unknown;
 }
+
+/** UniCou's language for a UniAuth one: zh-HK is shown as UniCou's Traditional Chinese. */
+export const localeHere = (l: UniAuthUser['locale']): 'zh-TW' | 'en' => (l === 'en' ? 'en' : 'zh-TW');
 
 export interface UniAuthRpc {
   ping(): UniAuthResult<{ client: string; env: string }>;
@@ -87,11 +98,8 @@ export interface UniAuthRpc {
     userId: string;
     proof: { type: 'password'; password: string } | { type: 'google' | 'apple'; credential: string; nonce?: string | undefined };
   }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
-  updateProfile(input: {
-    userId: string;
-    displayName?: string | undefined;
-    locale?: 'zh-TW' | 'en' | undefined;
-  }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
+  /** The account's language; the name and the rest of the profile are changed in the account centre only. */
+  setLocale(input: { userId: string; locale: 'zh-TW' | 'zh-HK' | 'en' }): Promise<UniAuthResult<UniAuthSetLocaleResult>>;
   getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
   getTerms(): Promise<UniAuthResult<{ documents: { document: string; version: string }[] }>>;
   acceptConsents(input: {

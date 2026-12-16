@@ -42,6 +42,7 @@ import {
   users,
 } from '../../db';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
+import { myReveals } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
@@ -100,8 +101,6 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .where(eq(calendarFeeds.userId, userId)),
     db
       .select({
-        unit_title: teacherApplications.unitTitle,
-        note: teacherApplications.note,
         status: teacherApplications.status,
         reject_reason: teacherApplications.rejectReason,
         school_email: teacherApplications.schoolEmail,
@@ -342,7 +341,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       )
       .where(and(inList(activities.courseId, courseIds), exportable)),
   ]);
-  // 0146: the monitor's other signals, and what the SEB page kept (blocked attempts, ways in, the old browser reports).
+  // 0154: the monitor's other signals, and what the SEB page kept (blocked attempts, ways in, the old browser reports).
   const [signals, seb] = await db.batch([
     db
       .select({
@@ -442,6 +441,9 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     ...(revealed ? { is_correct, score } : {}),
   }));
 
+  const homeworkIds = homework.map((h) => h.assignment_id);
+  const reveal = await myReveals(db, userId, homeworkIds, homeworkIds);
+
   const data = {
     format: 'unicou.my-data',
     version: 1,
@@ -484,11 +486,18 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     submissions: papers.map(({ revealed, total_score, ...p }) => ({ ...p, ...(revealed ? { total_score } : {}) })),
     answers,
     score_corrections: corrections,
-    assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, ...h }) => ({
-      ...h,
-      max_score,
-      ...(released && graded_at !== null ? { score: max_score === null ? null : score, feedback, graded_at } : {}),
-    })),
+    assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, ...h }) => {
+      const reply = reveal.replies.get(h.assignment_id);
+      return {
+        ...h,
+        max_score,
+        ...(reveal.visible(h.assignment_id, released) && graded_at !== null
+          ? { score: max_score === null ? null : score, feedback, graded_at }
+          : {}),
+        // 回饋先行 (§22.61): what the student did with the feedback.
+        ...(reply ? { feedback_response: reply } : {}),
+      };
+    }),
     peer_reviews_written: reviews,
     discussion_topics: topics,
     discussion_replies: replies,

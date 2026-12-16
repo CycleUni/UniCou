@@ -9,6 +9,7 @@ import type { Phase } from './checkIn';
 import { choiceCorrectness } from './choice';
 import { matchTextKey } from './exam';
 import { drawValues, itemSeed } from './numeric';
+import { checkOrder } from './ordering';
 import { markSpecAnswer } from './questionTypes';
 
 export { choiceCorrectness };
@@ -19,7 +20,8 @@ export type Answer =
   | { file_id: string; note?: string | undefined }
   | { other: string }
   | { point: { x: number; y: number } }
-  | { number: number };
+  | { number: number }
+  | { order: string[]; unsure?: string | undefined };
 
 export type Verdict =
   | { ok: true; answerJson: string; isCorrect: number | null }
@@ -116,6 +118,13 @@ export function acceptAnswer(input: {
     const vars = drawValues(item.numeric, itemSeed(input.seed, item.id));
     const answerJson = JSON.stringify({ number: input.answer.number, vars });
     return { ok: true, answerJson, isCorrect: Number(markSpecAnswer(item, answerJson)) };
+  }
+  if (item.type === 'ordering') {
+    if ('text' in input.answer) return { ok: false, code: 'exam.errAppUpdateRequired' };
+    const order = 'order' in input.answer && item.ordering != null ? checkOrder(item.ordering, input.answer) : null;
+    if (order === null) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
+    // Formative only (SDD §22.59): never right or wrong, so it reaches no correct rate, grade book or review.
+    return { ok: true, answerJson: JSON.stringify(order), isCorrect: null };
   }
   if (item.type === 'text') {
     if (!('text' in input.answer)) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };

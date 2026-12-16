@@ -1,5 +1,5 @@
 /**
- * Proctoring signals other than a leave (migration 0146; SDD §22.28 / §22.30): clipboard use, leaving the full screen,
+ * Proctoring signals other than a leave (migration 0154; SDD §22.28 / §22.30): clipboard use, leaving the full screen,
  * a blurred window and the native App's split screen / screenshot / recording. They go through the monitor's one
  * endpoint (batched and folded by the App, idempotent, only while the paper is open), are never pushed live (no Durable
  * Object write: staff see them on their next reload), and the SEB page's 標準 level is the monitor's switch.
@@ -40,7 +40,7 @@ interface Feed {
 const view = async (lc: LiveCourse, aid: string) =>
   (await call('GET', `/activities/${aid}/monitor`, { headers: lc.staffHeaders })).json<Feed>();
 
-describe('proctoring signals (0146)', () => {
+describe('proctoring signals (0154)', () => {
   it('stores each kind once per client id, marks only paste / full screen / native kinds suspicious, pushes none', async () => {
     const lc = await liveCourse(1);
     const [s1 = lc.teacher] = lc.students;
@@ -150,7 +150,7 @@ describe('proctoring signals (0146)', () => {
   });
 });
 
-describe('a student’s data export (0146)', () => {
+describe('a student’s data export (0154)', () => {
   it('carries their own signals and SEB page events of a closed exam', async () => {
     const lc = await liveCourse(2);
     const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
@@ -172,7 +172,7 @@ describe('a student’s data export (0146)', () => {
   });
 });
 
-describe('the SEB page’s 標準 level is the monitor (0146)', () => {
+describe('the SEB page’s 標準 level is the monitor (0154)', () => {
   const seb = (aid: string, lc: LiveCourse, monitor?: Record<string, unknown>) =>
     call('PUT', `/activities/${aid}/seb/settings`, { body: { mode: 'off', ...(monitor ? { monitor } : {}) }, headers: lc.staffHeaders });
 

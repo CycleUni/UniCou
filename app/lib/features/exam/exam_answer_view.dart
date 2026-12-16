@@ -783,7 +783,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // SDD §22.60: FLAG_SECURE, the app-switcher cover and the native reports while the paper can be answered.
+              // SDD §22.66: FLAG_SECURE, the app-switcher cover and the native reports while the paper can be answered.
               NativeExamGuard(active: canEdit && !gate),
               Text(a.title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),

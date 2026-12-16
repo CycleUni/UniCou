@@ -3,6 +3,7 @@
  * by seat number, including only `closed` units. Anonymous activities never carry identities.
  */
 import { itemType } from '../../db/itemType';
+import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 import {
   activities,
@@ -243,7 +244,14 @@ export function answerCell(answerJson: string, labels: ReadonlyMap<string, strin
     point?: { x: number; y: number };
     number?: number;
     vars?: Record<string, number>;
+    order?: string[];
+    unsure?: string;
   };
+  // P1-31: the steps in the order given (`labels` holds their text).
+  if (a.order !== undefined) {
+    const text = (id: string) => labels.get(id) ?? id;
+    return `${a.order.map(text).join(' → ')}${a.unsure === undefined ? '' : `（最不確定：${text(a.unsure)}）`}`;
+  }
   // P1-6: the answer with the values that student was given.
   if (a.number !== undefined) {
     const vars = Object.entries(a.vars ?? {}).map(([k, v]) => `${k}=${v}`);
@@ -267,15 +275,20 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
   const anonymous = act.anonymous;
   // Group activities (T-QST-09) name the answering group; never for anonymous ones (D-05).
   const group = act.answer_mode === 'group' && !anonymous;
-  const labels = new Map(
-    (
-      await db
-        .select({ id: itemOptions.id, label: itemOptions.label })
-        .from(itemOptions)
-        .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
-        .where(eq(activityItems.activityId, activityId))
-    ).map((o) => [o.id, o.label]),
-  );
+  const [options, specs] = await db.batch([
+    db
+      .select({ id: itemOptions.id, label: itemOptions.label })
+      .from(itemOptions)
+      .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+      .where(eq(activityItems.activityId, activityId)),
+    // P1-31: an ordering answer names steps, which live in the item's definition.
+    db
+      .select({ spec_json: activityItems.specJson })
+      .from(activityItems)
+      .where(and(eq(activityItems.activityId, activityId), eq(activityItems.extKind, 'ordering'))),
+  ]);
+  const labels = new Map(options.map((o) => [o.id, o.label]));
+  for (const s of specs) for (const step of specFields('ordering', s.spec_json).ordering?.steps ?? []) labels.set(step.id, step.text);
   yield [
     anonymous
       ? ['題目', '回答', '是否正確', '送出時間']
@@ -501,7 +514,7 @@ function windowLabel(w: WindowRecord | undefined): string {
   return parts.join('／');
 }
 
-/** 其他紀錄 (migration 0146): the signals by kind with their repeats, e.g. 「貼上 2、離開全螢幕 1、失焦 1」. */
+/** 其他紀錄 (migration 0154): the signals by kind with their repeats, e.g. 「貼上 2、離開全螢幕 1、失焦 1」. */
 const SIGNAL_LABELS: Record<string, string> = {
   'clipboard:paste': '貼上',
   'clipboard:copy': '複製',

@@ -16,7 +16,7 @@
  * - A device is recorded once (`device:<device_id>`). A `multi_device` event (suspicious) is added in the same
  *   D1 batch when that insert brought the student's distinct devices to two or more, so two devices opening at
  *   the same moment cannot both miss it.
- * - Signals that are not a leave (migration 0146: clipboard, fullscreen_exit, blur and the native App's multi_window /
+ * - Signals that are not a leave (migration 0154: clipboard, fullscreen_exit, blur and the native App's multi_window /
  *   screenshot / recording) go to exam_monitor_signals, folded by the App (`count`). A paste, leaving full screen and
  *   the native kinds are suspicious; copy, cut and a blurred window are recorded only. None is pushed: a push is a Durable
  *   Object write, and staff re-read the whole log on the next push of any student (or their refresh), which shows them.
@@ -90,7 +90,7 @@ export interface MonitorStudentJson extends MonitorStudentRef {
   last_event_at: number | null;
   /** Not (any more) an active student of the course, but has a paper or events in this run. */
   removed: boolean;
-  /** Signals stored (0146): clipboard, full screen, blur, native; the suspicious ones are in suspicious_count. */
+  /** Signals stored (0154): clipboard, full screen, blur, native; the suspicious ones are in suspicious_count. */
   signal_count: number;
 }
 

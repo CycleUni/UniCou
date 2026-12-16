@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { hasScorePrecision, normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
+import { isNewItemType } from '../durable-objects/live/policies/questionTypes';
 import { POLICY } from '../lib/policy';
 import { REASON_MAX_CHARS } from '../durable-objects/live/units/explain';
 import { CONFIDENCE_LEVELS } from '../durable-objects/live/units/learning';
 import { uuid } from './common';
 import { peerSettingsInput, type PeerSettingsInput } from './peer';
-import { hotspotInput, numberAnswer, numericInput, unknownPlaceholder, pointAnswer } from './questionTypes';
+import { hotspotInput, numberAnswer, numericInput, orderAnswer, orderingInput, unknownPlaceholder, pointAnswer } from './questionTypes';
 
 /** T-EXAM-13: a draw group key (stored on items, copied as is). */
 export const DRAW_KEY_RE = /^[a-z0-9_-]{1,16}$/;
@@ -26,7 +27,7 @@ export const examSettingsInput = z
     multi_scoring: z.enum(['all_or_nothing', 'per_option'], 'exam.validation.multiScoring').default('all_or_nothing'),
     /** T-EXAM-11 (SDD §22.30): proctoring on; off by default, frozen once the exam is played (draft / ready only). */
     monitor: z.boolean('exam.validation.monitor').default(false),
-    /** 0146: the Web asks for full screen when the paper starts and records leaving it (with the monitor on). */
+    /** 0154: the Web asks for full screen when the paper starts and records leaving it (with the monitor on). */
     monitor_fullscreen: z.boolean('exam.validation.monitor').default(false),
     /**
      * T-EXAM-13 (SDD §22.32.2): draw groups — each student gets `pick` items of the group's items (`items[].draw_group`).
@@ -72,7 +73,9 @@ export const IMAGE_ITEM_TYPES = ['text', 'image'] as const;
 export const itemInput = z
   .object({
     // `image` = image answer item (always requires an image); `text` + require_image is the same answer shape.
-    type: z.enum(['single', 'multi', 'text', 'image', 'hotspot', 'numeric'], 'activities.validation.itemType'),
+    type: z.enum(['single', 'multi', 'text', 'image', 'hotspot', 'numeric', 'ordering'], 'activities.validation.itemType'),
+    /** P1-31 (SDD §22.59): the steps of an `ordering` item, in their correct order. */
+    ordering: orderingInput.nullable().optional(),
     /** P1-6 (SDD §22.53.3): variables, answer formula and tolerance of a `numeric` item. */
     numeric: numericInput.nullable().optional(),
     /** P1-5 (SDD §22.53.2): the correct regions of a `hotspot` item (its image is `media_file_id`). */
@@ -118,7 +121,12 @@ export const itemInput = z
       ctx.addIssue({ code: 'custom', path: ['numeric'], message: 'activities.validation.numericType' });
     if (it.numeric != null && unknownPlaceholder(it.prompt, it.numeric))
       ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'activities.validation.numericPlaceholder' });
-    if ((it.type === 'hotspot' || it.type === 'numeric') && it.options.length > 0)
+    // Drafts too: an older App's editor sends the type without the steps, and saving that would wipe them.
+    if (it.type === 'ordering' && it.ordering == null)
+      ctx.addIssue({ code: 'custom', path: ['ordering'], message: 'activities.validation.orderingRequired' });
+    if (it.ordering != null && it.type !== 'ordering')
+      ctx.addIssue({ code: 'custom', path: ['ordering'], message: 'activities.validation.orderingType' });
+    if (isNewItemType(it.type) && it.options.length > 0)
       ctx.addIssue({ code: 'custom', path: ['options'], message: 'activities.validation.textHasNoOptions' });
     if (it.allow_other && it.type !== 'single')
       ctx.addIssue({ code: 'custom', path: ['allow_other'], message: 'activities.validation.allowOtherType' });
@@ -333,6 +341,7 @@ export const answerBody = z.object({
       // P1-5: where the student tapped on the image.
       pointAnswer,
       numberAnswer,
+      orderAnswer,
     ],
     'live.validation.answerShape',
   ),

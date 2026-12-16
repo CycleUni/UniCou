@@ -1,6 +1,6 @@
 import 'dart:async';
 
-/// Things the device noticed during an exam besides leaving the page (SDD §22.28 / §22.60), as the exam monitor sends
+/// Things the device noticed during an exam besides leaving the page (SDD §22.28 / §22.66), as the exam monitor sends
 /// them (`kind`, and `action` for the clipboard): paste / copy / cut and leaving the full screen the exam asked for on
 /// the Web, a blurred browser window, and in the App the paper shown beside another app (split screen, Split View,
 /// Slide Over, Stage Manager), a screenshot, a screen recording or mirroring. The browser checks and the native
@@ -34,7 +34,7 @@ Stream<MonitorSignal> get monitorSignals => _signals.stream;
 void report(MonitorSignal s) => _signals.add(s);
 
 /// How long UniCou's own camera, photo or file picker may keep the paper off the screen before it counts as leaving
-/// after all (SDD §22.60): a longer one is still recorded, marked as having begun in the picker.
+/// after all (SDD §22.66): a longer one is still recorded, marked as having begun in the picker.
 const ownPickerAllowance = Duration(minutes: 2);
 
 int _pickers = 0;
