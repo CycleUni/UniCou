@@ -27,7 +27,6 @@ import {
   type Database,
 } from '../../db';
 import type { Env } from '../../env';
-import { attendCode, codeExpiresInMs, codeStep } from '../../lib/attendCode';
 import { dbOf } from '../../lib/faults';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
@@ -2182,7 +2181,6 @@ export class CourseLive extends DurableObject<Env> {
       this.evaluateFeedback(t);
       this.evaluatePulse(t);
       this.evaluateQa(t);
-      await this.pushCodes(t);
       await this.processOutbox(t);
       this.expireSockets(t);
       await this.scheduleAlarm();
@@ -2527,36 +2525,14 @@ export class CourseLive extends DurableObject<Env> {
     };
   }
 
-  private async pushCodes(t: number): Promise<void> {
-    const projectors = this.sockets().some(({ att }) => att.staff && att.view === 'projector');
-    if (!projectors) return;
-    for (const u of this.store.units()) {
-      if (u.kind !== 'attendance' || u.phase !== 'open' || !attCfg(u).code_required) continue;
-      const step = String(codeStep(t));
-      if (this.store.meta(`code_step:${u.unit_id}`) === step) continue;
-      this.store.setMeta(`code_step:${u.unit_id}`, step);
-      this.push(
-        'attendance.code',
-        {
-          attendance_id: u.unit_id,
-          code: await attendCode(this.env.SECRET_KEY, u.unit_id, codeStep(t)),
-          expires_in_ms: codeExpiresInMs(t),
-        },
-        'projector',
-      );
-    }
-  }
-
   /** Arms the alarm for the earliest due work; `notBefore` delays it (backoff after a failed alarm). */
   private async scheduleAlarm(notBefore = 0): Promise<void> {
     const t = clockNow();
     const candidates: number[] = [];
-    let codeUnits = false;
     for (const u of this.store.units()) {
       if (u.phase === 'open' && isExamUnit(u)) candidates.push(this.examDeadline(u, actCfg(u), t).at);
       else if (u.phase === 'open') {
         candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
-        if (u.kind === 'attendance' && attCfg(u).code_required) codeUnits = true;
       } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS);
       else if ((u.phase === 'flushing' || u.phase === 'flush_failed') && u.next_retry_at !== null) candidates.push(u.next_retry_at);
       else if (u.phase === 'closed' && u.purge_after !== null) candidates.push(u.purge_after);
@@ -2583,7 +2559,6 @@ export class CourseLive extends DurableObject<Env> {
     }
     const socks = this.sockets();
     for (const { att } of socks) candidates.push(att.expiresAt);
-    if (codeUnits && socks.some(({ att }) => att.view === 'projector')) candidates.push((codeStep(t) + 1) * POLICY.ATT_CODE_STEP);
     const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t, notBefore));
     else await this.ctx.storage.deleteAlarm();
@@ -3648,7 +3623,6 @@ export class CourseLive extends DurableObject<Env> {
         if (att.staff && (data.mode === 'console' || data.mode === 'projector')) {
           att.view = data.mode;
           ws.serializeAttachment(att);
-          if (att.view === 'projector') await this.sendCurrentCodes(ws, t);
           await this.scheduleAlarm();
         } else ws.serializeAttachment(att);
         return;
@@ -3678,18 +3652,6 @@ export class CourseLive extends DurableObject<Env> {
     }
     const snap = this.buildSnapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });
     this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: snap.ok ? snap.value : {} }));
-  }
-
-  private async sendCurrentCodes(ws: WebSocket, t: number): Promise<void> {
-    for (const u of this.store.units()) {
-      if (u.kind !== 'attendance' || u.phase !== 'open' || !attCfg(u).code_required) continue;
-      const data = {
-        attendance_id: u.unit_id,
-        code: await attendCode(this.env.SECRET_KEY, u.unit_id, codeStep(t)),
-        expires_in_ms: codeExpiresInMs(t),
-      };
-      this.send(ws, JSON.stringify({ v: 1, type: 'attendance.code', seq: 0, ts: t, data }));
-    }
   }
 
   private expireSockets(t: number): void {

@@ -4,6 +4,7 @@ import { createDb, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
+import { effectiveAttendanceDefaults } from './prefs';
 import { effectiveTermsVersion } from './termsVersion';
 import { teacherApplicationState } from './teacherApplications';
 
@@ -79,6 +80,8 @@ export interface UserRow {
   school_id: string | null;
   google_id: string | null;
   attendance_show_on_home: boolean;
+  /** Migration 0153: the teacher's remembered attendance settings (canonical JSON); NULL = never chose. */
+  attendance_defaults_json: string | null;
   /** SDD §22.13 (migration 0001). */
   username: string | null;
   timetable_visibility: TimetableVisibility;
@@ -117,6 +120,7 @@ export const userRowCols = {
   // The linked Google identity (user_identities, SDD §22.15); NULL = none.
   google_id: sql<string | null>`(SELECT subject FROM user_identities WHERE user_id = ${users.id} AND provider = 'google')`,
   attendance_show_on_home: users.attendanceShowOnHome,
+  attendance_defaults_json: users.attendanceDefaultsJson,
   username: users.username,
   timetable_visibility: users.timetableVisibility,
   friend_requests_open: users.friendRequestsOpen,
@@ -205,6 +209,8 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
     /** Default of the attendance "show on students' Home" switch: the user's last choice (migration 0001). */
     attendance_show_on_home: u.attendance_show_on_home,
+    /** What a new attendance sheet or schedule starts from: the teacher's last choices, POLICY for the rest (SDD §11.2). */
+    attendance_defaults: effectiveAttendanceDefaults(u.attendance_defaults_json),
     school: u.school_id === null ? null : { id: u.school_id, name: schoolName ?? '' },
     periods: resolvePeriods(parsePeriods(u.periods_json), 'user', schoolTable),
     /** Terms of Service / Privacy Policy: the current version, and when this user accepted it (null = must accept). */

@@ -35,7 +35,7 @@ import {
   updateAttendance,
 } from '../services/attendance/attendance';
 import { createSchedule, deleteSchedule, listSchedules, scheduleCourseId, updateSchedule } from '../services/attendance/schedules';
-import { attendanceShowOnHome, rememberAttendanceShowOnHome } from '../services/accounts/prefs';
+import { rememberAttendanceShowOnHome, resolveAttendanceSettings } from '../services/accounts/prefs';
 import { attendanceCsv, attendanceSummary } from '../services/attendance/summary';
 import { requestMeta } from './helpers';
 import type { Actor } from '../durable-objects/live/protocol';
@@ -70,8 +70,9 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     async (c) => {
       const uid = getAuth(c).userId;
       const body = c.req.valid('json');
-      const show_on_home = await attendanceShowOnHome(c.env, uid, body.show_on_home);
-      return c.json(await createAttendance(c.env, getCourse(c).courseId, uid, { ...body, show_on_home }, requestMeta(c)), 201);
+      // Left-out settings are the teacher's last choice; given ones become it (one users read, a write only on change).
+      const settings = await resolveAttendanceSettings(c.env, uid, body, { remember: body.mode !== 'manual' });
+      return c.json(await createAttendance(c.env, getCourse(c).courseId, uid, { ...body, ...settings }, requestMeta(c)), 201);
     },
   )
   .get(
@@ -96,8 +97,8 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     async (c) => {
       const uid = getAuth(c).userId;
       const body = c.req.valid('json');
-      const show_on_home = await attendanceShowOnHome(c.env, uid, body.show_on_home);
-      return c.json(await createSchedule(c.env, getCourse(c).courseId, uid, { ...body, show_on_home }, requestMeta(c)), 201);
+      const settings = await resolveAttendanceSettings(c.env, uid, body);
+      return c.json(await createSchedule(c.env, getCourse(c).courseId, uid, { ...body, ...settings }, requestMeta(c)), 201);
     },
   )
   .get(

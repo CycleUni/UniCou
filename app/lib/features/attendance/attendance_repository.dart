@@ -121,10 +121,12 @@ class AttendanceRepository {
     return CheckInResult.fromJson(res.data!);
   });
 
-  /// Projector code (A-04).
-  Future<({String code, int expiresInMs})> code(String atid) => apiCall(() async {
+  /// Projector codes (A-04, SDD §10.11): the current code and the next few, with the server clock. [sentAt] and the
+  /// arrival time give the round trip, whose midpoint pins the server clock without relying on the socket.
+  Future<AttendanceCodeBatch> code(String atid) => apiCall(() async {
+    final sentAt = DateTime.now().millisecondsSinceEpoch;
     final res = await _api.dio.get<Map<String, dynamic>>('/attendance/$atid/code');
-    return (code: res.data!['code'] as String, expiresInMs: (res.data!['expires_in_ms'] as num).toInt());
+    return AttendanceCodeBatch.fromJson(res.data!, sentAt: sentAt, receivedAt: DateTime.now().millisecondsSinceEpoch);
   });
 
   Future<AttendanceSummary> summary(String cid) => apiCall(() async {
@@ -143,6 +145,58 @@ class AttendanceRepository {
   });
 }
 
+/// One code of a projector batch: shown from [startsAt] to [endsAt] (server ms).
+class AttendanceCodeSlot {
+  const AttendanceCodeSlot({required this.code, required this.startsAt, required this.endsAt});
+  final String code;
+  final int startsAt;
+  final int endsAt;
+}
+
+/// `GET /attendance/{id}/code` (SDD §10.11). [offsetMs] = server clock − this device's clock, from the round trip's
+/// midpoint (good to half the round trip; the server takes the next code a second early and the last one five
+/// seconds late, so that is enough).
+class AttendanceCodeBatch {
+  const AttendanceCodeBatch({required this.slots, required this.offsetMs, required this.graceMs, required this.stepMs});
+
+  factory AttendanceCodeBatch.fromJson(Map<String, dynamic> j, {required int sentAt, required int receivedAt}) {
+    final mid = sentAt + (receivedAt - sentAt) ~/ 2;
+    return AttendanceCodeBatch(
+      slots: [
+        for (final r in j['codes'] as List<dynamic>)
+          AttendanceCodeSlot(
+            code: (r as Map)['code'] as String,
+            startsAt: (r['starts_at'] as num).toInt(),
+            endsAt: (r['ends_at'] as num).toInt(),
+          ),
+      ],
+      offsetMs: (j['server_now'] as num).toInt() - mid,
+      graceMs: (j['grace_ms'] as num).toInt(),
+      stepMs: (j['step_ms'] as num).toInt(),
+    );
+  }
+
+  final List<AttendanceCodeSlot> slots;
+  final int offsetMs;
+  final int graceMs;
+  final int stepMs;
+
+  /// The slot to show at server time [serverNow]; null once the batch has run out.
+  AttendanceCodeSlot? at(int serverNow) {
+    for (final s in slots) {
+      if (serverNow >= s.startsAt && serverNow < s.endsAt) return s;
+    }
+    return null;
+  }
+
+  /// When the screen should ask for the next batch (server ms): 15 s before the last slot ends, or halfway through a
+  /// short batch (the sheet closes soon).
+  int get refreshAt {
+    final span = slots.last.endsAt - slots.first.startsAt;
+    return slots.last.endsAt - (span ~/ 2 < 15000 ? span ~/ 2 : 15000);
+  }
+}
+
 /// T-ATT-09 schedule input. [weekdays] use 0 = Sunday … 6 = Saturday; dates are `YYYY-MM-DD`.
 class ScheduleInput {
   const ScheduleInput({
@@ -154,6 +208,7 @@ class ScheduleInput {
     required this.onTimeMin,
     required this.lateMin,
     this.recordLate = true,
+    this.codeRequired = false,
     this.radiusM,
     this.center,
     this.showOnHome = true,
@@ -168,6 +223,9 @@ class ScheduleInput {
   final int onTimeMin;
   final int lateMin;
   final bool recordLate;
+
+  /// Every expanded sheet asks for the rotating code (SDD §10.11): someone projects it when the sheet opens.
+  final bool codeRequired;
   final int? radiusM;
   final GeoPoint? center;
   final bool showOnHome;
@@ -183,6 +241,7 @@ class ScheduleInput {
     'on_time_min': onTimeMin,
     'late_min': lateMin,
     'record_late': recordLate,
+    'code_required': codeRequired,
     'radius_m': ?radiusM,
     'center': ?center?.toJson(),
     'show_on_home': showOnHome,

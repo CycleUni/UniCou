@@ -14,6 +14,7 @@ import { createActivityBody } from '../../schemas/activities';
 import { createAttendanceBody } from '../../schemas/attendance';
 import type { RequestMeta } from '../admin/audit';
 import { createActivity } from '../activities/activities';
+import { effectiveAttendanceDefaults } from '../accounts/prefs';
 import { createAttendance } from '../attendance/attendance';
 import { createCourse, loadCourseView, toCourseJson, userCoursesNs } from './courses';
 import { deleteCourse } from './lifecycle';
@@ -84,7 +85,13 @@ export async function createSampleCourse(env: Env, ownerId: string, meta: Reques
 
   // A manual sheet is closed from the start: it never opens, and with no students it holds no record.
   const sheet = createAttendanceBody.parse({ mode: 'manual', title: text.attendance, show_on_home: false });
-  await createAttendance(env, id, ownerId, { ...sheet, show_on_home: false }, meta);
+  await createAttendance(
+    env,
+    id,
+    ownerId,
+    { ...sheet, ...effectiveAttendanceDefaults(null), code_required: false, show_on_home: false },
+    meta,
+  );
   const activities = [
     {
       kind: 'question',

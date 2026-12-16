@@ -27,11 +27,13 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/courses_repository.dart';
+import '../friends/friend_scanner.dart';
 import '../outbox/outbox.dart';
 import '../outbox/outbox_notices.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
+import 'attendance_scan.dart';
 import 'live_banner.dart';
 import 'location_problem_text.dart';
 
@@ -176,6 +178,9 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   /// The QR's code was already too old when the page opened (a slow load or sign-in): say so, type the new one.
   bool _linkExpired = false;
 
+  /// Why the last in-app scan gave no code for this sheet; cleared by the next scan.
+  String? _scanProblem;
+
   /// One key (and the position it was sent with) per check-in attempt, reused on every retry so a resend
   /// can never record twice or mismatch its body hash.
   String? _key;
@@ -218,6 +223,28 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
       if (!full && _error is AppError && (_error! as AppError).code == _codeInvalid) _error = null;
     });
     if (full && !_busy && (ref.read(onlineProvider).value ?? true)) _submit();
+  }
+
+  /// T-ATT-05: read the projector's QR in the app; a code for this sheet fills the cells and sends itself.
+  Future<void> _scan() async {
+    final raw = await ref.read(attendanceScannerProvider)(context);
+    if (raw == null || !mounted) return;
+    final l10n = AppLocalizations.of(context);
+    final r = parseAttendanceScan(raw, courseId: widget.courseId, sheetId: widget.sheet.id, digits: _digits);
+    setState(() {
+      _linkExpired = false;
+      _scanProblem = switch (r) {
+        ScannedOtherSheet() => l10n.attScanOtherSheet,
+        ScannedNotCheckIn() => l10n.attScanNotCheckIn,
+        // An expired code is not sent: it would only count against the student's failed tries.
+        ScannedCode(:final expiresAt) when DateTime.now().millisecondsSinceEpoch + widget.offsetMs >= expiresAt => l10n.qrCodeExpired,
+        ScannedCode() => null,
+      };
+    });
+    if (r is ScannedCode && _scanProblem == null) {
+      _code.text = r.code;
+      if (!_busy && (ref.read(onlineProvider).value ?? true)) await _submit();
+    }
   }
 
   Future<void> _submit() async {
@@ -381,6 +408,24 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                   ),
                   const SizedBox(height: 4),
                   _CodeBoxes(controller: _code, focusNode: _codeFocus, length: digits, locked: _busy, onChanged: _onCodeChanged),
+                  if (ref.watch(scanAvailableProvider)) ...[
+                    const SizedBox(height: 12),
+                    UButton.secondary(
+                      key: const ValueKey('att-scan'),
+                      onPressed: _busy ? null : _scan,
+                      icon: AppIcons.scanQrCode,
+                      label: Text(l10n.attScanButton),
+                    ),
+                  ],
+                  if (_scanProblem != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _scanProblem!,
+                        key: const ValueKey('att-scan-problem'),
+                        style: TextStyle(color: c.onCautionContainer),
+                      ),
+                    ),
                   if (fieldError != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),

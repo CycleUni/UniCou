@@ -103,6 +103,55 @@ describe('create / open / close (T-ATT-01, T-ATT-03)', () => {
     expect(await me()).toBe(true);
   });
 
+  it("timing and the code: the teacher's last choice is what the next sheet starts from, in every course (SDD §11.2)", async () => {
+    const lc = await liveCourse(1);
+    const h = lc.staffHeaders;
+    type Defaults = { on_time_min: number; late_min: number; record_late: boolean; code_required: boolean };
+    const me = async () => (await (await call('GET', '/me', { headers: h })).json<{ attendance_defaults: Defaults }>()).attendance_defaults;
+    expect(await me()).toEqual({ on_time_min: 3, late_min: 5, record_late: true, code_required: false });
+    const first = await openSheet(lc, { on_time_min: 10, late_min: 15, record_late: false, code_required: true });
+    expect(first).toMatchObject({ on_time_min: 10, late_min: 15, record_late: false, code_required: true });
+    expect(await me()).toEqual({ on_time_min: 10, late_min: 15, record_late: false, code_required: true });
+    await closeAndSettle(lc, first.id);
+    // Another course, nothing given: every setting is the last choice.
+    const other = await createCourse(lc.teacher);
+    const res = await call('POST', `/courses/${other}/attendance`, { body: { mode: 'quick' }, headers: h });
+    expect(await res.json()).toMatchObject({ on_time_min: 10, late_min: 15, record_late: false, code_required: true });
+  });
+
+  it('a partial choice merges with the remembered one; an unchanged choice writes nothing', async () => {
+    const lc = await liveCourse(0);
+    const h = lc.staffHeaders;
+    const read = () =>
+      env.UNICOU_DB.prepare(`SELECT attendance_defaults_json AS j FROM users WHERE id = ?`)
+        .bind(lc.teacher.id)
+        .first<{ j: string | null }>();
+    expect((await read())?.j).toBeNull();
+    const a = await openSheet(lc, { open: false, late_min: 20 });
+    expect(a).toMatchObject({ on_time_min: 3, late_min: 20 });
+    expect((await read())?.j).toBe('{"late_min":20}');
+    const b = await openSheet(lc, { open: false, on_time_min: 7 });
+    expect(b).toMatchObject({ on_time_min: 7, late_min: 20 });
+    expect((await read())?.j).toBe('{"late_min":20,"on_time_min":7}');
+    // A merged window past the maximum is the same 422 as a body that said so.
+    const tooLong = await call('POST', `/courses/${lc.cid}/attendance`, {
+      body: { mode: 'quick', open: false, on_time_min: POLICY.ATT_WINDOW_MAX_MIN },
+      headers: h,
+    });
+    expect(await tooLong.json()).toMatchObject({
+      error: { code: 'common.errValidation', fields: { late_min: 'attendance.validation.windowRange' } },
+    });
+    expect((await read())?.j).toBe('{"late_min":20,"on_time_min":7}');
+  });
+
+  it("manual sheets use the body's values but do not change the remembered ones", async () => {
+    const lc = await liveCourse(0);
+    await openSheet(lc, { open: false, on_time_min: 4, late_min: 6 });
+    await openSheet(lc, { mode: 'manual', on_time_min: 1, late_min: 1, code_required: true });
+    const me = await (await call('GET', '/me', { headers: lc.staffHeaders })).json<{ attendance_defaults: Record<string, unknown> }>();
+    expect(me.attendance_defaults).toMatchObject({ on_time_min: 4, late_min: 6, code_required: false });
+  });
+
   it('close → closing → … → closed with record_count, and close is idempotent', async () => {
     const lc = await liveCourse(3);
     const s = await openSheet(lc);
