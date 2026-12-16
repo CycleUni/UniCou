@@ -16,6 +16,8 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
+import '../safety/safety_repository.dart';
+import '../safety/safety_widgets.dart';
 
 /// Longest question (POLICY.LIVE_QA_MAX_CHARS on the server).
 const qaMaxChars = 200;
@@ -342,6 +344,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
                         }),
                         onModerate: (answered, pinned, hidden) =>
                             _on(q, () => _repo.moderate(cid, q.id, answered: answered, pinned: pinned, hidden: hidden)),
+                        onReport: () => showReportDialog(context, kind: ReportKind.question, targetId: q.id, courseId: cid),
                       );
                     },
                   ),
@@ -405,6 +408,7 @@ class QaQuestionTile extends StatelessWidget {
     required this.onVote,
     required this.onWithdraw,
     required this.onModerate,
+    this.onReport,
   });
 
   final QaQuestion question;
@@ -417,6 +421,9 @@ class QaQuestionTile extends StatelessWidget {
   final VoidCallback onVote;
   final VoidCallback onWithdraw;
   final void Function(bool? answered, bool? pinned, bool? hidden) onModerate;
+
+  /// A student reports a classmate's question (SDD §22.63).
+  final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -507,6 +514,14 @@ class QaQuestionTile extends StatelessWidget {
                 icon: AppIcons.trash2,
                 color: c.muted,
                 onPressed: busy ? null : onWithdraw,
+              )
+            else if (!staff && !q.mine && onReport != null)
+              UIconButton(
+                key: ValueKey('qa-report-${q.id}'),
+                tooltip: l10n.safetyReportQuestion,
+                icon: AppIcons.flag,
+                color: c.muted,
+                onPressed: onReport,
               ),
           ],
         ),

@@ -8,6 +8,7 @@
  * is never deleted here.
  */
 import { and, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { assignmentRevealReplies } from '../../db/reveal';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   announcementReads,
@@ -33,7 +34,7 @@ import {
   webauthnChallenges,
 } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -156,6 +157,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     db.delete(submissions).where(and(eq(submissions.userId, userId), guard)),
     db.delete(responses).where(and(eq(responses.userId, userId), guard)),
     db.delete(assignmentSubmissions).where(and(eq(assignmentSubmissions.userId, userId), guard)),
+    db.delete(assignmentRevealReplies).where(and(eq(assignmentRevealReplies.userId, userId), guard)),
     db.delete(peerReviews).where(and(or(eq(peerReviews.reviewerId, userId), eq(peerReviews.targetUserId, userId)), guard)),
     db.delete(announcementReads).where(and(eq(announcementReads.userId, userId), guard)),
     db.delete(groupMembers).where(and(eq(groupMembers.userId, userId), guard)),
@@ -200,7 +202,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
   }
   const last = results[results.length - 1] as D1Result | undefined;
   if ((last?.meta.changes ?? 0) === 0) return 'kept';
-  await Promise.all(memberships.map((cid) => bumpVersion(env, courseNs(cid))));
+  await bumpVersions(env, memberships.map(courseNs));
   await audit(env, {
     actorId: null,
     action: 'account.invite_expired',

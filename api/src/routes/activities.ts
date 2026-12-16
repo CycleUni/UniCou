@@ -62,11 +62,25 @@ import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet }
 import { activityCourseId } from '../services/courses/membership';
 import { commitQuestionImport, previewQuestionImport, questionTemplate, type ImportFormat } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
+import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
 import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
 import { ITEM_TYPES_HEADER } from '../services/exams/itemTypeSupport';
 
 const aidParam = z.object({ aid: uuid });
+const lockScreenParam = z.object({
+  aid: uuid,
+  /** The FCM registration token of this device (as PUT /me/push-tokens/{token}). */
+  device_token: z.string().regex(/^[A-Za-z0-9_:.-]{20,4096}$/, 'push.validation.tokenInvalid'),
+});
+const lockScreenBody = z.object({
+  run_no: z.number().int().min(1),
+  /** iOS only: the Live Activity's ActivityKit push token (hex). */
+  apns_token: z
+    .string()
+    .regex(/^[0-9a-fA-F]{32,512}$/, 'push.validation.tokenInvalid')
+    .optional(),
+});
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const viewOf = (c: Context<AppEnv>) => {
@@ -418,6 +432,32 @@ export const activityRoutes = new Hono<AppEnv>()
     validate('json', activityExportBody, { optional: true }),
     async (c) =>
       c.json(await exportActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json').format, requestMeta(c)), 202),
+  )
+  // Lock-screen "question open" pilot: this device shows the question (and, on iOS, its Live Activity's push token).
+  .put(
+    '/:aid/live-activity/:device_token',
+    requireAuth(),
+    validate('param', lockScreenParam),
+    byActivity(['student']),
+    platformRateLimit('live-activity', '30/min'),
+    validate('json', lockScreenBody),
+    async (c) => {
+      const { aid, device_token } = c.req.valid('param');
+      return c.json(await registerLiveActivity(c.env, getAuth(c).userId, aid, device_token, c.req.valid('json')));
+    },
+  )
+  .delete(
+    '/:aid/live-activity/:device_token',
+    requireAuth(),
+    validate('param', lockScreenParam),
+    byActivity(['student']),
+    platformRateLimit('live-activity', '30/min'),
+    noBody(),
+    async (c) => {
+      const { aid, device_token } = c.req.valid('param');
+      await unregisterLiveActivity(c.env, getAuth(c).userId, aid, device_token);
+      return c.body(null, 204);
+    },
   )
   .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
     c.header('Cache-Control', 'private, no-store');

@@ -93,3 +93,48 @@ export const numericPreviewBody = z.strictObject({
   numeric: numericInput,
 });
 export type NumericPreviewInput = z.output<typeof numericPreviewBody>;
+
+// ── ordering (P1-31, SDD §22.59) ────────────────────────
+const BAD_STEP = 'activities.validation.orderingStep';
+const STEP_COUNT = 'activities.validation.orderingStepCount';
+const BAD_GROUP = 'activities.validation.orderingInterchangeable';
+
+export const orderingInput = z
+  .strictObject(
+    {
+      steps: z
+        .array(
+          z.strictObject(
+            {
+              // Sent back by an editor that read the item (as is `shown`); the server gives new ones.
+              id: z.string(BAD_STEP).max(16, BAD_STEP).optional(),
+              text: z.string(BAD_STEP).trim().min(1, BAD_STEP).max(POLICY.ORDERING_STEP_MAX_CHARS, BAD_STEP),
+            },
+            BAD_STEP,
+          ),
+          STEP_COUNT,
+        )
+        .min(POLICY.ORDERING_STEPS_MIN, STEP_COUNT)
+        .max(POLICY.ORDERING_STEPS_MAX, STEP_COUNT)
+        // Two cards reading the same could not be told apart, yet only one of them would be in the right place.
+        .refine((v) => new Set(v.map((x) => x.text)).size === v.length, 'activities.validation.orderingDuplicate'),
+      interchangeable: z.array(z.number(BAD_GROUP).int(BAD_GROUP).min(0, BAD_GROUP), BAD_GROUP).default([]),
+      shown: z.array(z.string().max(16)).max(POLICY.ORDERING_STEPS_MAX).optional(),
+    },
+    STEP_COUNT,
+  )
+  .refine(
+    ({ steps, interchangeable: g }) => {
+      if (g.length === 0) return true;
+      const sorted = [...g].sort((a, b) => a - b);
+      // One group: two or more neighbouring steps, never all of them (every order would then be right).
+      return g.length >= 2 && g.length < steps.length && sorted.every((n, i) => n < steps.length && n === (sorted[0] as number) + i);
+    },
+    { error: BAD_GROUP, path: ['interchangeable'] },
+  );
+
+/** The student's order of the step ids, and the one they are least sure about. */
+export const orderAnswer = z.strictObject({
+  order: z.array(z.string().max(16)).min(1).max(POLICY.ORDERING_STEPS_MAX),
+  unsure: z.string().max(16).optional(),
+});

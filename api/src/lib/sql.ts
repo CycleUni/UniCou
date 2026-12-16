@@ -10,6 +10,11 @@ export function inList(column: SQLWrapper, values: readonly (string | number)[])
   return sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
 }
 
+/** A FROM item with one row per list value, in a column named `value`, from a single bound parameter (INSERT … SELECT). */
+export function listTable(values: readonly (string | number)[]): SQL {
+  return sql`json_each(${JSON.stringify(values)})`;
+}
+
 /** `col NOT IN (…values)`; an empty list matches everything. */
 export function notInList(column: SQLWrapper, values: readonly (string | number)[]): SQL {
   if (values.length === 0) return sql`1`;

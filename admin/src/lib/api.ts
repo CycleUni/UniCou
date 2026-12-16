@@ -262,8 +262,6 @@ export interface AdminTeacherApplication {
   id: string;
   /** The school named on the application (decides who reviews it); null = not in the list (platform admins). */
   school: School | null;
-  unit_title: string;
-  note: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
   reject_reason: string | null;
   closed_via: 'self' | 'admin' | 'sso' | 'roster' | 'merge' | 'ban' | 'delete' | null;

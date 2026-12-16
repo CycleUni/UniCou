@@ -60,6 +60,8 @@ import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } f
 import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
 import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
+import { listAllReports, resolveReport } from '../services/safety/safety';
+import { reportParam } from '../schemas/safety';
 
 /** A school admin without a school has no data to see: refuse every /admin/* request (403 admin.errNoSchool). */
 function requireAdminSchool(): MiddlewareHandler<AppEnv> {
@@ -265,6 +267,22 @@ export const adminRoutes = new Hono<AppEnv>()
       'Cache-Control': 'private, no-store',
     });
   })
+  // Reports of content and people (SDD §22.63): every open report, for platform admins.
+  .get('/reports', requirePlatformAdmin(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listAllReports(c.env));
+  })
+  .post(
+    '/reports/:rid/resolve',
+    requirePlatformAdmin(),
+    validate('param', reportParam),
+    platformRateLimit('admin-users', '30/min'),
+    noBody(),
+    async (c) => {
+      await resolveReport(c.env, c.req.valid('param').rid, getAuth(c).userId, null, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
   .get('/audit', requirePlatformAdmin(), validate('query', auditQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listAudit(c.env, c.req.valid('query')));

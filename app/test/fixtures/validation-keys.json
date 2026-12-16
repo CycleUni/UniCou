@@ -5,6 +5,14 @@
     "activities.validation.duplicateLabel",
     "activities.validation.durationTooLong",
     "activities.validation.folderNotFound",
+    "activities.validation.orderingDisabled",
+    "activities.validation.orderingDuplicate",
+    "activities.validation.orderingInterchangeable",
+    "activities.validation.orderingRequired",
+    "activities.validation.orderingStep",
+    "activities.validation.orderingStepCount",
+    "activities.validation.orderingType",
+    "exam.validation.orderingNotInExam",
     "activities.validation.hotspotRegion",
     "activities.validation.hotspotTolerance",
     "activities.validation.hotspotTooManyRegions",
@@ -46,6 +54,7 @@
     "alerts.validation.messageLength",
     "alerts.validation.noteTooLong",
     "alerts.validation.thresholdRange",
+    "earlyWarning.validation.noteTooLong",
     "announce.validation.bodyTooLong",
     "announce.validation.titleRequired",
     "announce.validation.titleTooLong",
@@ -327,6 +336,9 @@
     "qimport.validation.qtiMultipleInteractions",
     "qimport.validation.qtiUnsupportedType",
     "qimport.validation.qtiEmptyOption",
-    "qimport.validation.qtiFormula"
+    "qimport.validation.qtiFormula",
+    "hw.validation.revealNote",
+    "hw.validation.revealPoint",
+    "hw.validation.revealUntil"
   ]
 }

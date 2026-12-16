@@ -60,6 +60,8 @@ export const users = sqliteTable(
     /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
+    /** SDD §22.10: a Home live socket may be open until then (0151); CourseLive nudges only these members. Last, as in D1. */
+    homeLiveUntil: integer('home_live_until'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
@@ -439,7 +441,7 @@ export const userSchoolIdentities = sqliteTable('user_school_identities', {
   autoTeacherBlockedAt: integer('auto_teacher_blocked_at'),
 });
 
-/** Teacher applications (A-07, SDD §22.33, migration 0010): at most one pending row per user. */
+/** Teacher applications (A-07, SDD §22.33, migration 0010; 0142 dropped unit_title / note): at most one pending row per user. */
 export const teacherApplications = sqliteTable(
   'teacher_applications',
   {
@@ -449,8 +451,6 @@ export const teacherApplications = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** Whose admins review it; NULL = the platform admins. */
     schoolId: text('school_id').references(() => schools.id),
-    unitTitle: text('unit_title').notNull(),
-    note: text('note'),
     status: text('status', { enum: ['pending', 'approved', 'rejected', 'withdrawn'] })
       .notNull()
       .default('pending'),
@@ -574,6 +574,47 @@ export const auditEvents = sqliteTable('audit_events', {
   ip: text('ip'),
   ua: text('ua'),
   createdAt: integer('created_at').notNull(),
+});
+
+// ── 檢舉與封鎖（0152，SDD §22.63）──────────────────────────
+export const userBlocks = sqliteTable(
+  'user_blocks',
+  {
+    blockerId: text('blocker_id').notNull(),
+    blockedId: text('blocked_id').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index('ix_user_blocks_blocked').on(t.blockedId)],
+);
+
+export const contentReports = sqliteTable(
+  'content_reports',
+  {
+    id: text('id').primaryKey(),
+    reporterId: text('reporter_id').notNull(),
+    kind: text('kind', { enum: ['reply', 'question', 'user'] }).notNull(),
+    targetId: text('target_id').notNull(),
+    courseId: text('course_id'),
+    reason: text('reason', { enum: ['spam', 'harassment', 'inappropriate', 'other'] }).notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['open', 'resolved'] })
+      .notNull()
+      .default('open'),
+    resolvedBy: text('resolved_by'),
+    resolvedAt: integer('resolved_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('ux_content_reports_once').on(t.reporterId, t.kind, t.targetId),
+    index('ix_content_reports_course').on(t.courseId, t.status, t.createdAt),
+    index('ix_content_reports_status').on(t.status, t.createdAt),
+  ],
+);
+
+// ── read-through cache versions（0150）──────────────────────
+export const cacheVersions = sqliteTable('cache_versions', {
+  ns: text('ns').primaryKey(),
+  version: integer('version').notNull().default(0),
 });
 
 export const queueDedupe = sqliteTable('queue_dedupe', {
@@ -784,6 +825,8 @@ export const activityItems = sqliteTable('activity_items', {
   specJson: text('spec_json'),
   /** 0137 (SDD §22.58): the run in which everyone gets this item's full points (NULL = scored by its key). */
   fullCreditRun: integer('full_credit_run'),
+  /** 0138 (SDD §22.59): a question type added after those in `extType`; `type` is then 'text'. */
+  extKind: text('ext_kind', { enum: ['ordering'] }),
 });
 
 export const itemOptions = sqliteTable('item_options', {
@@ -1236,6 +1279,24 @@ export const deviceTokens = sqliteTable('device_tokens', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+/**
+ * Lock-screen "question open" pilot (migration 0141): a device showing one run of an activity as an iOS Live Activity
+ * or an Android Live Update, so closing the question can end it there. Removed on close, on answering, and with the
+ * device token.
+ */
+export const liveActivityDevices = sqliteTable(
+  'live_activity_devices',
+  {
+    deviceToken: text('device_token').notNull(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    apnsToken: text('apns_token'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceToken, t.activityId] }), index('ix_live_activity_devices_activity').on(t.activityId, t.runNo)],
+);
+
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
 // ── 匯入題目的冪等鍵（0008）────────────────────────────
 /** Question import Idempotency-Key (SDD §22.27): the result of a committed import, kept IDEMPOTENCY_TTL. */
@@ -1342,6 +1403,7 @@ export const allTables = {
   courseMessages,
   examMonitorEvents,
   deviceTokens,
+  liveActivityDevices,
   calendarFeeds,
   courseCopies,
   userConsents,

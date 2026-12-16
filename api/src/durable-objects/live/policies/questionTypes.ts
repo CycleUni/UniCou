@@ -3,9 +3,10 @@
  * "spec") holds the answer key, so it only ever leaves the server for staff or after reveal.
  */
 import { expectedAnswer, isWithin, type NumericSpec, type Values } from './numeric';
+import { storedOrdering, type OrderingDraft, type OrderingSpec } from './ordering';
 
 /** Types added after the first release. An App that does not say it knows them cannot show them. */
-export const NEW_ITEM_TYPES = ['hotspot', 'numeric'] as const;
+export const NEW_ITEM_TYPES = ['hotspot', 'numeric', 'ordering'] as const;
 export type NewItemType = (typeof NEW_ITEM_TYPES)[number];
 export type ItemType = 'single' | 'multi' | 'text' | 'image' | NewItemType;
 
@@ -45,25 +46,35 @@ export interface SpecItem {
   type: string;
   hotspot?: HotspotSpec | null | undefined;
   numeric?: NumericSpec | null | undefined;
+  ordering?: OrderingDraft | null | undefined;
 }
 
 /** The spec fields of a stored item, to spread into its in-memory form. */
-export function specFields(type: string, specJson: string | null | undefined): { hotspot?: HotspotSpec; numeric?: NumericSpec } {
+export function specFields(
+  type: string,
+  specJson: string | null | undefined,
+): { hotspot?: HotspotSpec; numeric?: NumericSpec; ordering?: OrderingSpec } {
   if (specJson === null || specJson === undefined) return {};
   if (type === 'hotspot') return { hotspot: JSON.parse(specJson) as HotspotSpec };
   if (type === 'numeric') return { numeric: JSON.parse(specJson) as NumericSpec };
+  if (type === 'ordering') return { ordering: JSON.parse(specJson) as OrderingSpec };
   return {};
 }
 
 /** What activity_items stores for an item: the legacy `type`, and the newer one beside it. */
 export function storedType(item: SpecItem): {
   type: 'single' | 'multi' | 'text' | 'image';
-  extType: NewItemType | null;
+  extType: 'hotspot' | 'numeric' | null;
+  /** Types after those two (migration 0138). */
+  extKind: 'ordering' | null;
   specJson: string | null;
 } {
-  if (!isNewItemType(item.type)) return { type: item.type as 'single' | 'multi' | 'text' | 'image', extType: null, specJson: null };
-  const spec = item.type === 'hotspot' ? item.hotspot : item.numeric;
-  return { type: 'text', extType: item.type, specJson: spec ? JSON.stringify(spec) : null };
+  const { type } = item;
+  if (!isNewItemType(type)) return { type: type as 'single' | 'multi' | 'text' | 'image', extType: null, extKind: null, specJson: null };
+  if (type === 'ordering')
+    return { type: 'text', extType: null, extKind: type, specJson: item.ordering ? JSON.stringify(storedOrdering(item.ordering)) : null };
+  const spec = type === 'hotspot' ? item.hotspot : item.numeric;
+  return { type: 'text', extType: type, extKind: null, specJson: spec ? JSON.stringify(spec) : null };
 }
 
 /** Whether a newer-type item has an answer key (so answers are right or wrong, and scored). */

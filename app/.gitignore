@@ -55,3 +55,6 @@ node_modules/
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
 lib/firebase_options.dart
+
+# Golden test failure images (flutter test writes them next to the test).
+**/test/**/failures/
