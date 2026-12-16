@@ -1,8 +1,9 @@
 /**
  * Teacher applications (A-07, SDD §22.33; migration 0010).
  *
- * Self-service is reviewed: a student submits {school, unit / title, note}; the admins of that school (or the platform
- * admins when no school is named) approve or reject it, with a reason the applicant sees. While it waits the account is
+ * Self-service is reviewed: a student submits only the school (migration 0142: no unit / title or note any more — the
+ * reviewer sees the account's own name and email); the admins of that school (or the platform admins when no school is
+ * named) approve or reject it, with a reason the applicant sees. While it waits the account is
  * an ordinary student. Approval makes a student a teacher in the same D1 batch; auth re-reads the role on every request
  * (middleware/auth.ts), so the very next request may create courses — no token change, no sign-out.
  *
@@ -38,8 +39,6 @@ const appCols = {
   user_id: teacherApplications.userId,
   school_id: teacherApplications.schoolId,
   school_name: schools.name,
-  unit_title: teacherApplications.unitTitle,
-  note: teacherApplications.note,
   status: teacherApplications.status,
   reject_reason: teacherApplications.rejectReason,
   reviewed_by: teacherApplications.reviewedBy,
@@ -54,8 +53,6 @@ type AppRow = {
   user_id: string;
   school_id: string | null;
   school_name: string | null;
-  unit_title: string;
-  note: string | null;
   status: ApplicationStatus;
   reject_reason: string | null;
   reviewed_by: string | null;
@@ -70,8 +67,6 @@ export function applicationJson(r: AppRow) {
   return {
     id: r.id,
     school: r.school_id === null ? null : { id: r.school_id, name: r.school_name ?? '' },
-    unit_title: r.unit_title,
-    note: r.note,
     status: r.status,
     reject_reason: r.reject_reason,
     closed_via: r.closed_via,
@@ -162,12 +157,7 @@ export async function pendingIdsForMerge(env: Env, me: string, other: string) {
 }
 
 // ── the applicant ───────────────────────────────────────
-export async function submitTeacherApplication(
-  env: Env,
-  userId: string,
-  input: { school_id: string | null; unit_title: string; note: string | null },
-  meta: RequestMeta,
-) {
+export async function submitTeacherApplication(env: Env, userId: string, input: { school_id: string | null }, meta: RequestMeta) {
   const user = await findUserById(env, userId);
   if (user === null) throw new AppError('common.errUnauthorized');
   if (user.role === 'teacher') throw new AppError('users.errAlreadyTeacher');
@@ -189,8 +179,6 @@ export async function submitTeacherApplication(
         id,
         userId,
         schoolId: input.school_id,
-        unitTitle: input.unit_title,
-        note: input.note,
         status: 'pending',
         schoolEmail,
         createdAt: t,

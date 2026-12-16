@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -76,17 +76,14 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -434,6 +431,12 @@ abstract class AppLocalizations {
   /// **'課程人數已達上限'**
   String get err_courses_errRosterFull;
 
+  /// No description provided for @err_courses_errTermCourseLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'這學期可建立的課程數已達上限'**
+  String get err_courses_errTermCourseLimit;
+
   /// No description provided for @err_export_errExpired.
   ///
   /// In zh, this message translates to:
@@ -475,6 +478,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'學生還沒繳交，不能評分'**
   String get err_hw_errNotSubmitted;
+
+  /// No description provided for @err_hw_errRevealClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'回應期限已過，分數已自動顯示，重新整理即可看到'**
+  String get err_hw_errRevealClosed;
+
+  /// No description provided for @err_hw_errRevealLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業已開啟回饋先行，不能再重新繳交'**
+  String get err_hw_errRevealLocked;
+
+  /// No description provided for @err_hw_errRevealNoResponse.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位學生還沒回應，沒有可以確認的內容'**
+  String get err_hw_errRevealNoResponse;
+
+  /// No description provided for @err_hw_errRevealNoRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業不收修訂版'**
+  String get err_hw_errRevealNoRevision;
+
+  /// No description provided for @err_hw_errRevealNotGraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師還沒評完你的作業'**
+  String get err_hw_errRevealNotGraded;
+
+  /// No description provided for @err_hw_errRevealOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業沒有開啟回饋先行'**
+  String get err_hw_errRevealOff;
+
+  /// No description provided for @err_hw_errRevealReleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績已公布，不需要回饋先行'**
+  String get err_hw_errRevealReleased;
+
+  /// No description provided for @err_hw_errRevealRemindedRecently.
+  ///
+  /// In zh, this message translates to:
+  /// **'剛提醒過，六小時內只能提醒一次'**
+  String get err_hw_errRevealRemindedRecently;
+
+  /// No description provided for @err_hw_errRevealResponded.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已經回應過了，每份作業只能回應一次'**
+  String get err_hw_errRevealResponded;
+
+  /// No description provided for @err_hw_errRevealStillOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業還在收件，截止或關閉後才能開啟回饋先行'**
+  String get err_hw_errRevealStillOpen;
+
+  /// No description provided for @err_hw_errRevealUngraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有已繳交的作業沒有分數或文字評語，全部評完才能開啟回饋先行'**
+  String get err_hw_errRevealUngraded;
 
   /// No description provided for @err_live_errAlreadyAnswered.
   ///
@@ -878,12 +947,6 @@ abstract class AppLocalizations {
   /// **'請輸入學號'**
   String get v_courses_validation_studentNoRequired;
 
-  /// No description provided for @v_courses_validation_semesterTooLong.
-  ///
-  /// In zh, this message translates to:
-  /// **'學期最多 20 字'**
-  String get v_courses_validation_semesterTooLong;
-
   /// No description provided for @v_courses_validation_titleRequired.
   ///
   /// In zh, this message translates to:
@@ -914,17 +977,59 @@ abstract class AppLocalizations {
   /// **'章節名稱最多 50 字'**
   String get v_folders_validation_nameTooLong;
 
+  /// No description provided for @v_courses_validation_semesterInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期格式不正確'**
+  String get v_courses_validation_semesterInvalid;
+
+  /// No description provided for @v_courses_validation_semesterNotSelectable.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能選這學期或下學期'**
+  String get v_courses_validation_semesterNotSelectable;
+
+  /// No description provided for @v_courses_validation_regionInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期制不正確'**
+  String get v_courses_validation_regionInvalid;
+
   /// No description provided for @v_hw_validation_titleRequired.
   ///
   /// In zh, this message translates to:
   /// **'請輸入作業名稱'**
   String get v_hw_validation_titleRequired;
 
+  /// No description provided for @v_hw_validation_tooManyAttachments.
+  ///
+  /// In zh, this message translates to:
+  /// **'附件數量超過上限'**
+  String get v_hw_validation_tooManyAttachments;
+
   /// No description provided for @v_hw_validation_maxScoreRange.
   ///
   /// In zh, this message translates to:
   /// **'滿分需大於 0、最多 1000，最多兩位小數'**
   String get v_hw_validation_maxScoreRange;
+
+  /// No description provided for @v_hw_validation_revealUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'回應期限要在現在之後、60 天以內'**
+  String get v_hw_validation_revealUntil;
+
+  /// No description provided for @v_hw_validation_revealPoint.
+  ///
+  /// In zh, this message translates to:
+  /// **'請從評語中選一點'**
+  String get v_hw_validation_revealPoint;
+
+  /// No description provided for @v_hw_validation_revealNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明要 20 到 200 字；上傳修訂版時可以不填'**
+  String get v_hw_validation_revealNote;
 
   /// No description provided for @v_hw_validation_scoreRange.
   ///
@@ -1466,11 +1571,89 @@ abstract class AppLocalizations {
   /// **'學期'**
   String get courseFieldSemester;
 
-  /// No description provided for @courseSemesterHint.
+  /// No description provided for @courseTermCurrent.
   ///
   /// In zh, this message translates to:
-  /// **'例如 114-1'**
-  String get courseSemesterHint;
+  /// **'{term}（本學期）'**
+  String courseTermCurrent(String term);
+
+  /// No description provided for @courseTermNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'{term}（下學期）'**
+  String courseTermNext(String term);
+
+  /// No description provided for @courseTermNextHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下學期的課程要到該學期開始才會出現在課表上'**
+  String get courseTermNextHint;
+
+  /// No description provided for @courseTermNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分學期'**
+  String get courseTermNone;
+
+  /// No description provided for @courseFieldRegion.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期制'**
+  String get courseFieldRegion;
+
+  /// A term calendar in the region picker, with the current term written its way.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}（{code}）'**
+  String courseRegionOption(String name, String code);
+
+  /// No description provided for @courseRegionTw.
+  ///
+  /// In zh, this message translates to:
+  /// **'台灣'**
+  String get courseRegionTw;
+
+  /// No description provided for @courseRegionHk.
+  ///
+  /// In zh, this message translates to:
+  /// **'香港'**
+  String get courseRegionHk;
+
+  /// No description provided for @courseRegionCn.
+  ///
+  /// In zh, this message translates to:
+  /// **'中國大陸'**
+  String get courseRegionCn;
+
+  /// No description provided for @courseRegionJp.
+  ///
+  /// In zh, this message translates to:
+  /// **'日本'**
+  String get courseRegionJp;
+
+  /// No description provided for @courseRegionKr.
+  ///
+  /// In zh, this message translates to:
+  /// **'韓國'**
+  String get courseRegionKr;
+
+  /// No description provided for @courseRegionUs.
+  ///
+  /// In zh, this message translates to:
+  /// **'美國'**
+  String get courseRegionUs;
+
+  /// No description provided for @courseRegionAu.
+  ///
+  /// In zh, this message translates to:
+  /// **'澳洲'**
+  String get courseRegionAu;
+
+  /// No description provided for @courseRegionUk.
+  ///
+  /// In zh, this message translates to:
+  /// **'英國'**
+  String get courseRegionUk;
 
   /// No description provided for @courseFieldDescription.
   ///
@@ -3799,6 +3982,234 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此成績對應前一版繳交，老師尚未依新版本重新評分'**
   String get hwGradeForPrevious;
+
+  /// No description provided for @hwFfTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'回饋先行'**
+  String get hwFfTitle;
+
+  /// No description provided for @hwFfOnLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'回饋先行進行中'**
+  String get hwFfOnLabel;
+
+  /// No description provided for @hwFfIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟後，學生要先讀評語，選一點說明接下來怎麼改（或上傳一次修訂版），才看得到分數。期限一到，所有人的分數會自動顯示；你也隨時可以直接公布成績。平時成績仍在公布後才計入。'**
+  String get hwFfIntro;
+
+  /// No description provided for @hwFfOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業還沒開啟回饋先行'**
+  String get hwFfOff;
+
+  /// No description provided for @hwFfUngraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {n} 份已繳交但沒有分數或文字評語，全部評完才能開啟'**
+  String hwFfUngraded(int n);
+
+  /// No description provided for @hwFfEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟回饋先行'**
+  String get hwFfEnable;
+
+  /// No description provided for @hwFfEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'調整期限'**
+  String get hwFfEdit;
+
+  /// No description provided for @hwFfDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'回應期限'**
+  String get hwFfDays;
+
+  /// No description provided for @hwFfDaysN.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 天'**
+  String hwFfDaysN(int n);
+
+  /// No description provided for @hwFfAllowRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許上傳一次修訂版'**
+  String get hwFfAllowRevision;
+
+  /// No description provided for @hwFfAllowRevisionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'原本的繳交會保留，修訂版另外存'**
+  String get hwFfAllowRevisionHint;
+
+  /// No description provided for @hwFfUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'回應期限：{date}'**
+  String hwFfUntil(String date);
+
+  /// No description provided for @hwFfRevisionOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'收修訂版'**
+  String get hwFfRevisionOn;
+
+  /// No description provided for @hwFfRevisionOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'不收修訂版'**
+  String get hwFfRevisionOff;
+
+  /// No description provided for @hwFfCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {students} 人：未開啟 {notOpened}、看過未回應 {opened}、已回應 {responded}（待確認 {toReview}）'**
+  String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview);
+
+  /// No description provided for @hwFfRemind.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒未回應的學生'**
+  String get hwFfRemind;
+
+  /// No description provided for @hwFfReminded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已提醒 {n} 位學生'**
+  String hwFfReminded(int n);
+
+  /// No description provided for @hwFfRemindNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'大家都回應了，不需要提醒'**
+  String get hwFfRemindNone;
+
+  /// No description provided for @hwFfTurnOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉回饋先行'**
+  String get hwFfTurnOff;
+
+  /// No description provided for @hwFfTurnOffConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉後回到一般的公布成績方式：還沒回應的學生會看不到分數，已回應的學生照樣看得到，回應會保留。確定關閉嗎？'**
+  String get hwFfTurnOffConfirm;
+
+  /// No description provided for @hwFfStateNotOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒看評語'**
+  String get hwFfStateNotOpened;
+
+  /// No description provided for @hwFfStateOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'看過評語，還沒回應'**
+  String get hwFfStateOpened;
+
+  /// No description provided for @hwFfStateResponded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已回應'**
+  String get hwFfStateResponded;
+
+  /// No description provided for @hwFfPoint.
+  ///
+  /// In zh, this message translates to:
+  /// **'要改的地方：{text}'**
+  String hwFfPoint(String text);
+
+  /// No description provided for @hwFfRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'修訂版'**
+  String get hwFfRevision;
+
+  /// No description provided for @hwFfAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'採納'**
+  String get hwFfAccept;
+
+  /// No description provided for @hwFfReject.
+  ///
+  /// In zh, this message translates to:
+  /// **'不採納'**
+  String get hwFfReject;
+
+  /// No description provided for @hwFfAccepted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已採納'**
+  String get hwFfAccepted;
+
+  /// No description provided for @hwFfRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'未採納'**
+  String get hwFfRejected;
+
+  /// No description provided for @hwFfLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師開啟了回饋先行：先讀評語、說明你接下來要怎麼改，就能看到分數。{date} 之後分數會自動顯示。'**
+  String hwFfLocked(String date);
+
+  /// No description provided for @hwFfOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看評語'**
+  String get hwFfOpen;
+
+  /// No description provided for @hwFfPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'選一點你接下來要改的地方'**
+  String get hwFfPick;
+
+  /// No description provided for @hwFfNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'你打算怎麼改（20 到 200 字）'**
+  String get hwFfNote;
+
+  /// No description provided for @hwFfNoteOptional.
+  ///
+  /// In zh, this message translates to:
+  /// **'你打算怎麼改（20 到 200 字；上傳修訂版時可不填）'**
+  String get hwFfNoteOptional;
+
+  /// No description provided for @hwFfRevise.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳修訂版'**
+  String get hwFfRevise;
+
+  /// No description provided for @hwFfReviseHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能上傳一次，原本的繳交會保留'**
+  String get hwFfReviseHint;
+
+  /// No description provided for @hwFfSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出回應'**
+  String get hwFfSubmit;
+
+  /// No description provided for @hwFfOnce.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能回應一次，期限是 {date}'**
+  String hwFfOnce(String date);
 
   /// No description provided for @hwFeedbackLine.
   ///
@@ -8624,6 +9035,12 @@ abstract class AppLocalizations {
   /// **'在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。'**
   String get accountCenterDeleteHint;
 
+  /// No description provided for @profileNameInAccountCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字請到 CycleUni 帳號中心修改。'**
+  String get profileNameInAccountCenter;
+
   /// No description provided for @err_auth_errManagedByAccountCenter.
   ///
   /// In zh, this message translates to:
@@ -12085,36 +12502,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'請選擇學校，或選「不在清單中」'**
   String get teacherApplySchoolRequired;
-
-  /// No description provided for @teacherApplyUnitTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'單位／職稱'**
-  String get teacherApplyUnitTitle;
-
-  /// No description provided for @teacherApplyUnitTitleHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'例如：資訊工程系 助理教授'**
-  String get teacherApplyUnitTitleHint;
-
-  /// No description provided for @teacherApplyUnitTitleRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'請填寫單位／職稱'**
-  String get teacherApplyUnitTitleRequired;
-
-  /// No description provided for @teacherApplyNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'備註（選填）'**
-  String get teacherApplyNote;
-
-  /// No description provided for @teacherApplyNoteHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'例如想開設的課程'**
-  String get teacherApplyNoteHint;
 
   /// No description provided for @teacherApplySubmit.
   ///
@@ -17419,6 +17806,618 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'請檢查這一題'**
   String get qchkOther;
+
+  /// No description provided for @err_earlyWarning_errNotListed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位學生目前沒有可確認的原因，請重新整理名單'**
+  String get err_earlyWarning_errNotListed;
+
+  /// No description provided for @err_earlyWarning_errNothingConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有已確認的學生可以交接'**
+  String get err_earlyWarning_errNothingConfirmed;
+
+  /// No description provided for @v_earlyWarning_validation_noteTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明最多 500 字'**
+  String get v_earlyWarning_validation_noteTooLong;
+
+  /// No description provided for @ewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 4 週預警草稿'**
+  String get ewTitle;
+
+  /// No description provided for @ewIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是依出席、作答、答對與繳交紀錄列出的草稿。系統不會通知任何人，也不影響成績；只有你確認的學生會列入給導師的交接單。'**
+  String get ewIntro;
+
+  /// No description provided for @ewWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'從這門課最早的紀錄算起，目前是第 {week} 週。'**
+  String ewWeek(int week);
+
+  /// No description provided for @ewWeekEarly.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前是第 {week} 週（從最早的紀錄算起），紀錄還少，建議第 4 週後再看。'**
+  String ewWeekEarly(int week);
+
+  /// No description provided for @ewNoData.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課還沒有可判斷的紀錄。'**
+  String get ewNoData;
+
+  /// No description provided for @ewTabPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待確認 {n}'**
+  String ewTabPending(int n);
+
+  /// No description provided for @ewTabConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n}'**
+  String ewTabConfirmed(int n);
+
+  /// No description provided for @ewTabExcluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已排除 {n}'**
+  String ewTabExcluded(int n);
+
+  /// No description provided for @ewEmptyPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有待確認的學生'**
+  String get ewEmptyPending;
+
+  /// No description provided for @ewEmptyConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有確認任何學生'**
+  String get ewEmptyConfirmed;
+
+  /// No description provided for @ewEmptyExcluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有排除任何學生'**
+  String get ewEmptyExcluded;
+
+  /// No description provided for @ewConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認'**
+  String get ewConfirm;
+
+  /// No description provided for @ewExclude.
+  ///
+  /// In zh, this message translates to:
+  /// **'排除'**
+  String get ewExclude;
+
+  /// No description provided for @ewUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'改回待確認'**
+  String get ewUndo;
+
+  /// No description provided for @ewConfirmWithNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認並加上說明'**
+  String get ewConfirmWithNote;
+
+  /// No description provided for @ewEditNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯說明'**
+  String get ewEditNote;
+
+  /// No description provided for @ewNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'給導師的說明'**
+  String get ewNote;
+
+  /// No description provided for @ewNoteHelper.
+  ///
+  /// In zh, this message translates to:
+  /// **'會原樣印在交接單上，只寫導師需要知道的事。'**
+  String get ewNoteHelper;
+
+  /// No description provided for @ewRuleCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對率過低'**
+  String get ewRuleCorrectRate;
+
+  /// No description provided for @ewValueCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近答對率 {value}%（門檻 {threshold}%）'**
+  String ewValueCorrectRate(String value, String threshold);
+
+  /// No description provided for @ewRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'依據 {n} 筆紀錄'**
+  String ewRecords(int n);
+
+  /// No description provided for @ewMoreRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'另有 {n} 筆較早的紀錄'**
+  String ewMoreRecords(int n);
+
+  /// No description provided for @ewRecordAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名'**
+  String get ewRecordAttendance;
+
+  /// No description provided for @ewRecordActivity.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get ewRecordActivity;
+
+  /// No description provided for @ewRecordAssignment.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業'**
+  String get ewRecordAssignment;
+
+  /// No description provided for @ewListSeparator.
+  ///
+  /// In zh, this message translates to:
+  /// **'、'**
+  String get ewListSeparator;
+
+  /// No description provided for @ewDecidedBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} 於 {date} 決定'**
+  String ewDecidedBy(String name, String date);
+
+  /// No description provided for @ewNewRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'決定之後又出現：{rules}'**
+  String ewNewRules(String rules);
+
+  /// No description provided for @ewExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載導師交接單（CSV）'**
+  String get ewExport;
+
+  /// No description provided for @ewExportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只含已確認的學生：學號、姓名、原因、你的說明、確認日期與確認教師。下載會留下紀錄，請只交給該生的導師。'**
+  String get ewExportHint;
+
+  /// No description provided for @ewExported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下載交接單'**
+  String get ewExported;
+
+  /// No description provided for @actTypeOrdering.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序'**
+  String get actTypeOrdering;
+
+  /// No description provided for @orderingEditorHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'依「正確順序」輸入 4–6 個步驟；學生看到的是打亂的卡片。僅供課堂診斷，不計分。'**
+  String get orderingEditorHint;
+
+  /// No description provided for @orderingStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'步驟 {n}'**
+  String orderingStep(int n);
+
+  /// No description provided for @orderingStepUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'步驟 {n} 上移'**
+  String orderingStepUp(int n);
+
+  /// No description provided for @orderingStepDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'步驟 {n} 下移'**
+  String orderingStepDown(int n);
+
+  /// No description provided for @orderingRemoveStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除步驟 {n}'**
+  String orderingRemoveStep(int n);
+
+  /// No description provided for @orderingAddStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增步驟'**
+  String get orderingAddStep;
+
+  /// No description provided for @orderingInterchangeable.
+  ///
+  /// In zh, this message translates to:
+  /// **'順序可互換'**
+  String get orderingInterchangeable;
+
+  /// No description provided for @orderingInterchangeableHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'先後都算對的步驟請勾選「順序可互換」：限一組，而且要相鄰。'**
+  String get orderingInterchangeableHint;
+
+  /// No description provided for @orderingAnswerHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖曳卡片或用上下按鈕排出順序，移動過卡片後即可送出。可以標記一個最不確定的步驟。'**
+  String get orderingAnswerHint;
+
+  /// No description provided for @orderingDrag.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖曳「{step}」'**
+  String orderingDrag(String step);
+
+  /// No description provided for @orderingMoveUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'把「{step}」上移'**
+  String orderingMoveUp(String step);
+
+  /// No description provided for @orderingMoveDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'把「{step}」下移'**
+  String orderingMoveDown(String step);
+
+  /// No description provided for @orderingUnsure.
+  ///
+  /// In zh, this message translates to:
+  /// **'最不確定'**
+  String get orderingUnsure;
+
+  /// No description provided for @orderingCorrectOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確順序'**
+  String get orderingCorrectOrder;
+
+  /// No description provided for @orderingAfterClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止作答後顯示診斷。'**
+  String get orderingAfterClose;
+
+  /// No description provided for @orderingAfterReveal.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布後顯示診斷。'**
+  String get orderingAfterReveal;
+
+  /// No description provided for @orderingReversedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最常被顛倒的相鄰步驟'**
+  String get orderingReversedTitle;
+
+  /// No description provided for @orderingReversedPair.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{first}」應排在「{second}」之前'**
+  String orderingReversedPair(String first, String second);
+
+  /// No description provided for @orderingNoReversed.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有人把相鄰的步驟排反。'**
+  String get orderingNoReversed;
+
+  /// No description provided for @orderingStepRateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每一步放對位置的比例'**
+  String get orderingStepRateTitle;
+
+  /// No description provided for @orderingDistanceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'和正確順序差多少'**
+  String get orderingDistanceTitle;
+
+  /// No description provided for @orderingDistanceZero.
+  ///
+  /// In zh, this message translates to:
+  /// **'完全正確'**
+  String get orderingDistanceZero;
+
+  /// No description provided for @orderingDistanceNear.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 1–2 對順序相反'**
+  String get orderingDistanceNear;
+
+  /// No description provided for @orderingDistanceFar.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 3 對以上順序相反'**
+  String get orderingDistanceFar;
+
+  /// No description provided for @orderingPeople.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人（{percent}%）'**
+  String orderingPeople(int n, int percent);
+
+  /// No description provided for @orderingUnsureCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人最不確定'**
+  String orderingUnsureCount(int n);
+
+  /// No description provided for @orderingPartialPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分給分預覽：全班平均 {percent}%（只供參考，不計分）'**
+  String orderingPartialPreview(int percent);
+
+  /// No description provided for @orderingRerun.
+  ///
+  /// In zh, this message translates to:
+  /// **'同題重排'**
+  String get orderingRerun;
+
+  /// No description provided for @v_activities_validation_orderingDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前未開放排序題'**
+  String get v_activities_validation_orderingDisabled;
+
+  /// No description provided for @v_activities_validation_orderingDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'步驟不能重複'**
+  String get v_activities_validation_orderingDuplicate;
+
+  /// No description provided for @v_activities_validation_orderingInterchangeable.
+  ///
+  /// In zh, this message translates to:
+  /// **'可互換的步驟要是一組相鄰的步驟（至少兩個，且不能是全部）'**
+  String get v_activities_validation_orderingInterchangeable;
+
+  /// No description provided for @v_activities_validation_orderingRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入排序步驟'**
+  String get v_activities_validation_orderingRequired;
+
+  /// No description provided for @v_activities_validation_orderingStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個步驟都要填寫，最多 200 字'**
+  String get v_activities_validation_orderingStep;
+
+  /// No description provided for @v_activities_validation_orderingStepCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序題需要 4 到 6 個步驟'**
+  String get v_activities_validation_orderingStepCount;
+
+  /// No description provided for @v_activities_validation_orderingType.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有排序題可以設定步驟'**
+  String get v_activities_validation_orderingType;
+
+  /// No description provided for @v_exam_validation_orderingNotInExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序題只供課堂診斷、不計分，不能放進考卷'**
+  String get v_exam_validation_orderingNotInExam;
+
+  /// No description provided for @safetyReport.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉'**
+  String get safetyReport;
+
+  /// No description provided for @safetyReportReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉這則留言'**
+  String get safetyReportReply;
+
+  /// No description provided for @safetyReportQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉這個提問'**
+  String get safetyReportQuestion;
+
+  /// No description provided for @safetyReportUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉這個人'**
+  String get safetyReportUser;
+
+  /// No description provided for @safetyReportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師和 UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。'**
+  String get safetyReportHint;
+
+  /// No description provided for @safetyReportUserHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。'**
+  String get safetyReportUserHint;
+
+  /// No description provided for @safetyReasonSpam.
+  ///
+  /// In zh, this message translates to:
+  /// **'垃圾訊息或廣告'**
+  String get safetyReasonSpam;
+
+  /// No description provided for @safetyReasonHarassment.
+  ///
+  /// In zh, this message translates to:
+  /// **'騷擾或霸凌'**
+  String get safetyReasonHarassment;
+
+  /// No description provided for @safetyReasonInappropriate.
+  ///
+  /// In zh, this message translates to:
+  /// **'不當內容'**
+  String get safetyReasonInappropriate;
+
+  /// No description provided for @safetyReasonOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get safetyReasonOther;
+
+  /// No description provided for @safetyReportNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'補充說明（選填）'**
+  String get safetyReportNote;
+
+  /// No description provided for @safetyReportSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出檢舉'**
+  String get safetyReportSend;
+
+  /// No description provided for @safetyReportSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出檢舉，謝謝你告訴我們'**
+  String get safetyReportSent;
+
+  /// No description provided for @safetyBlock.
+  ///
+  /// In zh, this message translates to:
+  /// **'封鎖'**
+  String get safetyBlock;
+
+  /// No description provided for @safetyBlockConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'封鎖後，「{name}」不能再加你好友、看不到你的個人頁，你也不會再看到對方在課程討論的留言。對方不會收到通知。'**
+  String safetyBlockConfirm(String name);
+
+  /// No description provided for @safetyBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已封鎖「{name}」'**
+  String safetyBlocked(String name);
+
+  /// No description provided for @safetyUnblock.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除封鎖'**
+  String get safetyUnblock;
+
+  /// No description provided for @safetyUnblocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已解除封鎖「{name}」'**
+  String safetyUnblocked(String name);
+
+  /// No description provided for @safetyYouBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已封鎖這個人'**
+  String get safetyYouBlocked;
+
+  /// No description provided for @safetyBlockedListTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已封鎖的人'**
+  String get safetyBlockedListTitle;
+
+  /// No description provided for @safetyBlockedListHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'封鎖的人不能加你好友或看你的個人頁'**
+  String get safetyBlockedListHint;
+
+  /// No description provided for @safetyBlockedEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'你沒有封鎖任何人'**
+  String get safetyBlockedEmpty;
+
+  /// No description provided for @safetyCourseReports.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢舉'**
+  String get safetyCourseReports;
+
+  /// No description provided for @safetyCourseReportsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生的檢舉'**
+  String get safetyCourseReportsTitle;
+
+  /// No description provided for @safetyCourseReportsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有待處理的檢舉'**
+  String get safetyCourseReportsEmpty;
+
+  /// No description provided for @safetyResolve.
+  ///
+  /// In zh, this message translates to:
+  /// **'已處理'**
+  String get safetyResolve;
+
+  /// No description provided for @safetyReportOfReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論留言'**
+  String get safetyReportOfReply;
+
+  /// No description provided for @safetyReportOfQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂問答的提問，請到課堂問答查看並隱藏'**
+  String get safetyReportOfQuestion;
+
+  /// No description provided for @safetyReportOfUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者'**
+  String get safetyReportOfUser;
+
+  /// No description provided for @safetyReplyRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'這則留言已刪除'**
+  String get safetyReplyRemoved;
+
+  /// No description provided for @safetyOpenTopic.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往討論'**
+  String get safetyOpenTopic;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

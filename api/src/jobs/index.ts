@@ -13,6 +13,7 @@ import { POLICY } from '../lib/policy';
 import { MINUTE, now } from '../lib/time';
 import { cleanup } from './cleanup';
 import { consistencyCheck } from './consistency';
+import { archiveEndedTerms } from '../services/courses/lifecycle';
 import { learningAlerts } from './learningAlerts';
 import { liveSweeper } from './liveSweeper';
 import { nextDueAt } from './nextDue';
@@ -53,8 +54,11 @@ export const CRON_JOBS: Record<string, Job[]> = {
       ttlMs: POLICY.HOURLY_JOB_LOCK_TTL,
     },
   ],
-  // Daily at 03:00 Taipei.
-  '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],
+  // Daily at 03:00 Taipei; with it the archive of courses whose term has ended (SDD §22.62).
+  '0 19 * * *': [
+    { name: 'consistency', run: consistencyCheck },
+    { name: 'term-archive', run: (env) => archiveEndedTerms(env, now()) },
+  ],
   // Daily at 07:00 Taipei: learning alerts, so the staff's push arrives in the morning (SDD §22.23).
   '0 23 * * *': [{ name: 'learning-alerts', run: learningAlerts }],
 };

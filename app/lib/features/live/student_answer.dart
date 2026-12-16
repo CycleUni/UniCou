@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/lock_screen/lock_screen_questions.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -31,6 +32,7 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
+import '../courses/courses_repository.dart' show courseProvider;
 import '../exam/exam_answer_view.dart';
 import '../exam/exam_draft_store.dart';
 import '../exam/exam_list.dart';
@@ -43,6 +45,7 @@ import '../question_types/hotspot.dart';
 import '../question_types/hotspot_view.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
+import '../question_types/ordering_answer.dart';
 import '../question_types/update_needed.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
@@ -68,6 +71,19 @@ class StudentLivePage extends ConsumerStatefulWidget {
 
 class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   String? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pilot: an open question the student has not answered also shows on the lock screen, so leaving the app (or
+    // locking the phone) does not lose it; it goes when they answer or it closes.
+    if (lockScreenQuestionEnabled) {
+      ref.listenManual<LiveState>(liveProvider(widget.courseId), (_, next) {
+        final title = ref.read(courseProvider(widget.courseId)).value?.title ?? '';
+        unawaited(ref.read(lockScreenQuestionsProvider).sync(widget.courseId, next, courseTitle: title));
+      }, fireImmediately: true);
+    }
+  }
 
   /// Peer reviews seen live (M5-F05), so the view stays a peer view after the DO lets go.
   final Set<String> _peer = {};
@@ -139,6 +155,10 @@ class _ItemInput {
   /// P1-5: where the picture was tapped.
   TapPoint? point;
 
+  /// P1-31: the cards as sorted (null until one is moved) and the step least sure about.
+  List<String>? order;
+  String? unsure;
+
   /// T-QST-13: "Other" is chosen on a single-choice item; [otherText] holds the student's own answer.
   bool other = false;
   final TextEditingController otherText = TextEditingController();
@@ -149,6 +169,8 @@ class _ItemInput {
     note.clear();
     fileId = null;
     point = null;
+    order = null;
+    unsure = null;
     other = false;
     otherText.clear();
   }
@@ -161,6 +183,8 @@ class _ItemInput {
     note.text = a.note ?? '';
     fileId = a.fileId;
     point = a.point;
+    order = a.order;
+    unsure = a.unsure;
     if (a.number case final n?) text.text = formatNumber(n);
     other = a.isOther;
     otherText.text = a.other ?? '';
@@ -169,6 +193,7 @@ class _ItemInput {
   Answer answerFor(ActivityItem item) {
     if (item.isHotspot) return Answer(point: point);
     if (item.isNumeric) return Answer(number: parseNumber(text.text));
+    if (item.isOrdering) return Answer(order: order, unsure: unsure);
     if (item.isImage) {
       final n = note.text.trim();
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
@@ -182,6 +207,7 @@ class _ItemInput {
   bool touched(ActivityItem item) {
     if (item.isHotspot) return point != null;
     if (item.isNumeric) return text.text.trim().isNotEmpty;
+    if (item.isOrdering) return order != null;
     return item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty || other);
   }
 
@@ -190,6 +216,7 @@ class _ItemInput {
     if (item.isUnsupported) return false;
     if (item.isHotspot) return point != null;
     if (item.isNumeric) return parseNumber(text.text) != null;
+    if (item.isOrdering) return order != null;
     if (item.isImage) return fileId != null && note.text.trim().runes.length <= max;
     if (item.type == 'text') return text.text.trim().isNotEmpty && text.text.trim().runes.length <= max;
     if (item.type == 'single' && item.allowOther && other) {
@@ -603,6 +630,21 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             expected: revealed ? item.expected : null,
             error: fieldError,
             onChanged: () => _changed(() {}),
+          )
+        else if (item.isOrdering)
+          OrderingAnswer(
+            key: ValueKey(_k(index, 'answer-order')),
+            cards: item.cards,
+            order: canEdit ? input.order : mine?.answer.order,
+            unsure: canEdit ? input.unsure : mine?.answer.unsure,
+            correct: revealed ? item.ordering : null,
+            error: fieldError,
+            onChanged: canEdit && !_busy
+                ? (order, unsure) => _changed(() {
+                    input.order = order;
+                    input.unsure = unsure;
+                  })
+                : null,
           )
         else if (item.isHotspot && item.mediaFileId != null) ...[
           if (canEdit) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l10n.hotspotTapHint)),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/activity/activity_monitor.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
@@ -116,7 +117,11 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
       final job = await (widget.start?.call(_format) ?? ref.read(activitiesRepositoryProvider).export(widget.activityId, format: _format));
       if (!mounted) return;
       setState(() => _job = job);
-      if (job.isPending) _poll = Timer.periodic(exportPollInterval, (_) => _refresh());
+      if (job.isPending) {
+        _poll = Timer.periodic(exportPollInterval, (_) {
+          if (ref.read(activityMonitorProvider).active.value) _refresh();
+        });
+      }
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {

@@ -41,6 +41,7 @@ import {
   replaceMeetings,
   resetJoinCode,
   setCoursePeriods,
+  termChoices,
   updateCourse,
   updateFolder,
 } from '../services/courses/courses';
@@ -55,6 +56,9 @@ export const courseRoutes = new Hono<AppEnv>()
   .get('/', requireAuth(), validate('query', listCoursesQuery), async (c) =>
     c.json({ results: await listMyCourses(c.env, getAuth(c).userId, { archived: c.req.valid('query').archived }) }),
   )
+
+  // SDD §22.62: the caller's term calendar and each region's current and next term, for the course form's pickers.
+  .get('/terms', requireAuth(), async (c) => c.json(await termChoices(c.env, getAuth(c).userId)))
 
   .post(
     '/',

@@ -14,6 +14,7 @@ import '../../core/notifications/local_notifier.dart';
 import '../../core/push/push_service.dart';
 import '../../core/routing/router.dart';
 import '../../core/routing/routes.dart';
+import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../courses/courses_repository.dart';
@@ -245,7 +246,13 @@ final classReminderPlanProvider = FutureProvider<List<WeeklyNotification>>((ref)
   } on Object {
     personal = const []; // Their failure never drops the courses' reminders.
   }
-  return planClassReminders(timetableEntries(courses, personal), settings.leadMinutes, lookupAppLocalizations(locale));
+  // SDD §22.62: no reminders for a course of a term that has not begun (the plan is made again on every start).
+  final nowMs = ref.read(clockProvider)().millisecondsSinceEpoch;
+  final onWeek = [
+    for (final c in courses)
+      if (c.onTimetable(nowMs)) c,
+  ];
+  return planClassReminders(timetableEntries(onWeek, personal), settings.leadMinutes, lookupAppLocalizations(locale));
 });
 
 /// Only in-app pages a reminder may open.

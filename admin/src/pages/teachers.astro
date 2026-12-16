@@ -4,7 +4,7 @@ import Layout from '../layouts/Layout.astro';
 
 <Layout title="教師審核">
   <p class="muted">學生在 App 申請教師帳號，由申請時選的學校的校方或平台管理員審核；學校不在清單中的申請只有平台管理員審核。核准後對方立即可以開課，退回時對方會在 App 看到理由並可修改後重新申請。</p>
-  <p id="school-email-hint" class="muted" hidden>「學校信箱」表示申請人的 Email 是所選學校的網域，可作為快速核准的參考；學生也可能使用同一個網域，核准前請看單位／職稱。</p>
+  <p id="school-email-hint" class="muted" hidden>「學校信箱」表示申請人的 Email 是所選學校的網域，可作為快速核准的參考；學生也可能使用同一個網域，核准前請確認對方的任教身分。</p>
   <form id="filters" class="filters">
     <label class="f">狀態
       <select name="status">
@@ -27,7 +27,7 @@ import Layout from '../layouts/Layout.astro';
   <div class="table-wrap">
     <table class="applications">
       <caption class="sr-only">教師申請清單</caption>
-      <thead><tr><th scope="col">姓名</th><th scope="col">Email</th><th scope="col">申請學校</th><th scope="col">單位／職稱</th><th scope="col">備註</th><th scope="col">申請時間</th><th scope="col">狀態</th><th scope="col"></th></tr></thead>
+      <thead><tr><th scope="col">姓名</th><th scope="col">Email</th><th scope="col">申請學校</th><th scope="col">申請時間</th><th scope="col">狀態</th><th scope="col"></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div id="empty" class="empty" hidden>沒有符合的申請</div>
@@ -134,7 +134,7 @@ import Layout from '../layouts/Layout.astro';
   function askReason(a: App): Promise<string | null> {
     return new Promise((resolve) => {
       const dlg = h('dialog', { class: 'dlg' });
-      const input = h('textarea', { maxlength: REASON_MAX, required: true, placeholder: t('例如：請附上任教單位的證明或完整職稱') }) as HTMLTextAreaElement;
+      const input = h('textarea', { maxlength: REASON_MAX, required: true, placeholder: t('例如：無法確認任教身分') }) as HTMLTextAreaElement;
       const error = h('div', { class: 'error', role: 'alert' });
       const count = h('div', { class: 'muted', style: 'font-size:12px;text-align:right' }, `0 / ${REASON_MAX}`);
       input.addEventListener('input', () => {
@@ -204,8 +204,6 @@ import Layout from '../layouts/Layout.astro';
             applicant(a),
             h('td', {}, a.user.email, a.school_email ? h('div', {}, badge(t('學校信箱'), 'success')) : null),
             h('td', {}, a.school?.name ?? t('未選學校（不在清單中）')),
-            h('td', { class: 'note' }, a.unit_title),
-            h('td', { class: 'note' }, a.note ?? '—'),
             h('td', {}, fmtTime(a.created_at)),
             outcome(a),
             h(

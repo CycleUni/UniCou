@@ -1,7 +1,8 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
  * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable and export layouts, devices,
- * links and sessions, and the e-mail and student number kept in roster difference reports. Course records
+ * links and sessions, the e-mail and student number kept in roster difference reports, and the early-warning
+ * decisions about them with the teacher's note (§22.60). Course records
  * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
  * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
  * account deleted at the account centre, which cannot be refused: its courses are archived first (SDD §22.39).
@@ -15,22 +16,24 @@ import {
   deviceTokens,
   exportLayouts,
   friendships,
+  userBlocks,
+  contentReports,
   oneTimeTokens,
   personalTimetableEntries,
   refreshTokens,
   rosterDiffs,
   sessionSecondFactors,
   ssoHandoffs,
-  teacherApplications,
   userSchoolIdentities,
   userIdentities,
   userPasskeys,
   users,
   webauthnChallenges,
 } from '../../db';
+import { earlyWarningReviews } from '../../db/earlyWarning';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
@@ -90,6 +93,11 @@ export async function deleteAccount(
       .where(and(eq(courseMembers.userId, userId), eq(courseMembers.status, 'active'))),
     db.delete(userIdentities).where(eq(userIdentities.userId, userId)),
     db.delete(friendships).where(or(eq(friendships.userLo, userId), eq(friendships.userHi, userId))),
+    db.delete(userBlocks).where(or(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, userId))),
+    // The reports they made, and reports of them as a person (moot once the account is gone).
+    db
+      .delete(contentReports)
+      .where(or(eq(contentReports.reporterId, userId), and(eq(contentReports.kind, 'user'), eq(contentReports.targetId, userId)))),
     db.delete(personalTimetableEntries).where(eq(personalTimetableEntries.userId, userId)),
     db.delete(reviewStates).where(eq(reviewStates.userId, userId)),
     db.delete(studyReminders).where(eq(studyReminders.userId, userId)),
@@ -104,9 +112,9 @@ export async function deleteAccount(
     db.delete(ssoHandoffs).where(eq(ssoHandoffs.userId, userId)),
     // Only their own layouts; the course's shared one has user_id ''.
     db.delete(exportLayouts).where(eq(exportLayouts.userId, userId)),
-    // Teacher applications (SDD §22.33): the free-text note is personal; the pending one is closed below.
-    db.update(teacherApplications).set({ note: null }).where(eq(teacherApplications.userId, userId)),
     ...forgetDiffs,
+    // The early-warning decisions about them, the teacher's note for the tutor included (SDD §22.60).
+    db.delete(earlyWarningReviews).where(eq(earlyWarningReviews.userId, userId)),
     // Student number and affiliation from a school sign-in (SDD §22.42).
     db.delete(userSchoolIdentities).where(eq(userSchoolIdentities.userId, userId)),
     db
@@ -127,7 +135,7 @@ export async function deleteAccount(
       .where(and(eq(users.id, userId), isNull(users.deletedAt))),
   ]);
   await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'delete', actorId: userId });
-  await Promise.all([bumpVersion(env, userCoursesNs(userId)), ...memberships.map((cid) => bumpVersion(env, courseNs(cid)))]);
+  await bumpVersions(env, [userCoursesNs(userId), ...memberships.map(courseNs)]);
   await audit(env, {
     actorId: userId,
     action: 'account.delete',

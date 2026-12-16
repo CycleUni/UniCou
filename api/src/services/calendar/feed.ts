@@ -15,6 +15,7 @@ import { AppError } from '../../lib/errors';
 import { DAY, MINUTE, now } from '../../lib/time';
 import { termIndex, termStart } from '../admin/statsTime';
 import { listMyCourses } from '../courses/courses';
+import { onTimetable } from '../courses/terms';
 import { listPersonalEntries } from '../timetable/personal';
 import { buildCalendar, type CalendarEvent } from './ics';
 
@@ -134,7 +135,8 @@ export async function renderFeed(env: Env, token: string): Promise<{ body: strin
   const term = currentTerm(t);
   const [courses, personal] = await Promise.all([listMyCourses(env, row.userId), listPersonalEntries(env, row.userId)]);
   const events: CalendarEvent[] = [];
-  for (const c of courses) {
+  // A course of a term that has not begun joins the feed once it does (SDD §22.62).
+  for (const c of courses.filter((x) => onTimetable(x, t))) {
     for (const m of c.meetings) {
       events.push({
         kind: 'weekly',

@@ -20,6 +20,7 @@ Map<String, dynamic> courseDetail({
   'id': id,
   'title': title,
   'semester': '114-1',
+  'region': 'tw',
   'description': '每週二',
   'role': role,
   'visible_to_students': true,
@@ -27,6 +28,17 @@ Map<String, dynamic> courseDetail({
   'created_at': 1,
   if (role != 'student') ...{'rev': rev, 'join_code': enabled ? joinCode : null, 'join_code_enabled': enabled, 'updated_at': 1},
 };
+
+/// `GET /courses/terms` as of 2026-12-15 (SDD §22.62): Taiwan's, the United States' and Japan's calendars;
+/// [region] is the one a new course starts in.
+Map<String, dynamic> termChoicesJson({String region = 'tw'}) {
+  Map<String, Object> term(String code) => {'code': code, 'starts_at': 0, 'ends_at': 1};
+  Map<String, Object> r(String id, String current, String next) => {'id': id, 'current': term(current), 'next': term(next)};
+  return {
+    'region': region,
+    'regions': [r('tw', '115-1', '115-2'), r('us', 'Fall 2026', 'Spring 2027'), r('jp', '2026-2', '2027-1')],
+  };
+}
 
 /// An empty `GET /me/home` (the signed-in landing page).
 Map<String, dynamic> homeJson({
@@ -43,6 +55,7 @@ Map<String, dynamic> homeJson({
 Routes courseRoutes({List<Map<String, dynamic>> list = const [], Map<String, dynamic>? detail}) => {
   'GET /me/home': (o) async => json(homeJson()),
   'GET /courses': (o) async => json({'results': list}),
+  'GET /courses/terms': (o) async => json(termChoicesJson()),
   'GET /courses/c1': (o) async => json(detail ?? courseDetail()),
   'GET /courses/c1/folders': (o) async => json({'results': <Object>[]}),
 };

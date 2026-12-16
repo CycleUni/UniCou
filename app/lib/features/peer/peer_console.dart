@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/activity/activity_monitor.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -63,6 +64,8 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     super.initState();
     _loadResults();
     _poll = Timer.periodic(peerResultsPollInterval, (_) {
+      // Nobody looking (background, idle, offline): skip; the next tick after they come back catches up.
+      if (!ref.read(activityMonitorProvider).active.value) return;
       final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
       if (live?.isOpen ?? false) _loadResults();
     });
