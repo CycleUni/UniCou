@@ -44,6 +44,7 @@ import { projectorRoutes } from './routes/projector';
 import { courseSlideRoutes, slideFileRoutes } from './routes/slides';
 import { liveRoutes, userLiveRoutes } from './routes/live';
 import { friendRoutes } from './routes/friends';
+import { blockRoutes, courseReportRoutes, reportRoutes } from './routes/safety';
 import { userRoutes } from './routes/users';
 import { identityRoutes } from './routes/identities';
 import { passkeyRoutes } from './routes/passkeys';
@@ -83,6 +84,9 @@ export function createApp(): Hono<AppEnv> {
   api.route('/calendar', calendarFeedRoutes);
   api.route('/me/live', userLiveRoutes);
   api.route('/me/friends', friendRoutes);
+  api.route('/me/blocks', blockRoutes);
+  api.route('/reports', reportRoutes);
+  api.route('/courses', courseReportRoutes);
   api.route('/users', userRoutes);
   api.route('/me', identityRoutes);
   api.route('/me', passkeyRoutes);

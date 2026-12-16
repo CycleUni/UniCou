@@ -10176,4 +10176,103 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_exam_validation_orderingNotInExam => 'Ordering questions are never scored, so an exam cannot include one';
+
+  @override
+  String get safetyReport => 'Report';
+
+  @override
+  String get safetyReportReply => 'Report this reply';
+
+  @override
+  String get safetyReportQuestion => 'Report this question';
+
+  @override
+  String get safetyReportUser => 'Report this person';
+
+  @override
+  String get safetyReportHint => 'The teacher and the UniCou team will see this report. The other person won\'t know who reported it.';
+
+  @override
+  String get safetyReportUserHint => 'The UniCou team will see this report. The other person won\'t know who reported it.';
+
+  @override
+  String get safetyReasonSpam => 'Spam or ads';
+
+  @override
+  String get safetyReasonHarassment => 'Harassment or bullying';
+
+  @override
+  String get safetyReasonInappropriate => 'Inappropriate content';
+
+  @override
+  String get safetyReasonOther => 'Other';
+
+  @override
+  String get safetyReportNote => 'Details (optional)';
+
+  @override
+  String get safetyReportSend => 'Send report';
+
+  @override
+  String get safetyReportSent => 'Report sent. Thanks for letting us know.';
+
+  @override
+  String get safetyBlock => 'Block';
+
+  @override
+  String safetyBlockConfirm(String name) {
+    return 'After you block $name, they can\'t add you as a friend or see your profile, and you won\'t see their replies in course discussions. They won\'t be told.';
+  }
+
+  @override
+  String safetyBlocked(String name) {
+    return 'Blocked $name';
+  }
+
+  @override
+  String get safetyUnblock => 'Unblock';
+
+  @override
+  String safetyUnblocked(String name) {
+    return 'Unblocked $name';
+  }
+
+  @override
+  String get safetyYouBlocked => 'You blocked this person';
+
+  @override
+  String get safetyBlockedListTitle => 'Blocked people';
+
+  @override
+  String get safetyBlockedListHint => 'People you blocked can\'t add you as a friend or see your profile';
+
+  @override
+  String get safetyBlockedEmpty => 'You haven\'t blocked anyone';
+
+  @override
+  String get safetyCourseReports => 'Reports';
+
+  @override
+  String get safetyCourseReportsTitle => 'Reports from students';
+
+  @override
+  String get safetyCourseReportsEmpty => 'No reports to handle';
+
+  @override
+  String get safetyResolve => 'Mark handled';
+
+  @override
+  String get safetyReportOfReply => 'Discussion reply';
+
+  @override
+  String get safetyReportOfQuestion => 'A class Q&A question. Open the Q&A wall to see and hide it.';
+
+  @override
+  String get safetyReportOfUser => 'A person';
+
+  @override
+  String get safetyReplyRemoved => 'This reply was deleted';
+
+  @override
+  String get safetyOpenTopic => 'Open discussion';
 }
