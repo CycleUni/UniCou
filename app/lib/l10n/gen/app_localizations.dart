@@ -254,37 +254,37 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errPasskeyChallenge.
   ///
   /// In zh, this message translates to:
-  /// **'通行金鑰驗證已逾時，請再試一次'**
+  /// **'通行密鑰驗證已逾時，請再試一次'**
   String get err_auth_errPasskeyChallenge;
 
   /// No description provided for @err_auth_errPasskeyInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'通行金鑰驗證失敗'**
+  /// **'通行密鑰驗證失敗'**
   String get err_auth_errPasskeyInvalid;
 
   /// No description provided for @err_auth_errPasskeyLast.
   ///
   /// In zh, this message translates to:
-  /// **'管理員須至少保留一把通行金鑰'**
+  /// **'管理員須至少保留一把通行密鑰'**
   String get err_auth_errPasskeyLast;
 
   /// No description provided for @err_auth_errPasskeyLimit.
   ///
   /// In zh, this message translates to:
-  /// **'通行金鑰數量已達上限'**
+  /// **'通行密鑰數量已達上限'**
   String get err_auth_errPasskeyLimit;
 
   /// No description provided for @err_auth_errSecondFactorRequired.
   ///
   /// In zh, this message translates to:
-  /// **'請先以通行金鑰完成驗證'**
+  /// **'請先以通行密鑰完成驗證'**
   String get err_auth_errSecondFactorRequired;
 
   /// No description provided for @err_auth_errSecondFactorEnrolRequired.
   ///
   /// In zh, this message translates to:
-  /// **'請先註冊通行金鑰'**
+  /// **'請先註冊通行密鑰'**
   String get err_auth_errSecondFactorEnrolRequired;
 
   /// No description provided for @err_auth_errSessionExpired.
@@ -1400,7 +1400,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountTitle.
   ///
   /// In zh, this message translates to:
-  /// **'個人設定'**
+  /// **'帳號'**
   String get accountTitle;
 
   /// No description provided for @accountGroupAccount.
@@ -1964,13 +1964,13 @@ abstract class AppLocalizations {
   /// No description provided for @hubQuestionBank.
   ///
   /// In zh, this message translates to:
-  /// **'題庫'**
+  /// **'題目'**
   String get hubQuestionBank;
 
   /// No description provided for @hubRoster.
   ///
   /// In zh, this message translates to:
-  /// **'成員'**
+  /// **'名單'**
   String get hubRoster;
 
   /// No description provided for @hubStats.
@@ -6857,6 +6857,36 @@ abstract class AppLocalizations {
   /// **'已交卷'**
   String get examStatusSubmitted;
 
+  /// No description provided for @examHandedInNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案已送出，以下是你交出的內容。'**
+  String get examHandedInNote;
+
+  /// No description provided for @examTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘時間'**
+  String get examTimeLeft;
+
+  /// No description provided for @examAnswerProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答進度 {answered} / {total} 題'**
+  String examAnswerProgress(int answered, int total);
+
+  /// No description provided for @liveAnsweredNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案已送出。'**
+  String get liveAnsweredNote;
+
+  /// No description provided for @answerNotAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'（未作答）'**
+  String get answerNotAnswered;
+
   /// No description provided for @examStatusGraded.
   ///
   /// In zh, this message translates to:
@@ -7832,7 +7862,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataExportHint.
   ///
   /// In zh, this message translates to:
-  /// **'把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考試題目、進行中的活動，以及密碼等登入資料。'**
+  /// **'把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考卷題目、進行中的活動，以及密碼等登入資料。'**
   String get dataExportHint;
 
   /// No description provided for @usernameTitle.
@@ -13430,7 +13460,7 @@ abstract class AppLocalizations {
   /// No description provided for @examPageTitle.
   ///
   /// In zh, this message translates to:
-  /// **'考試'**
+  /// **'測驗'**
   String get examPageTitle;
 
   /// No description provided for @liveExamInProgress.
@@ -13460,7 +13490,7 @@ abstract class AppLocalizations {
   /// No description provided for @examsToday.
   ///
   /// In zh, this message translates to:
-  /// **'今天的考試'**
+  /// **'今天的測驗'**
   String get examsToday;
 
   /// No description provided for @examsView.
@@ -14846,7 +14876,7 @@ abstract class AppLocalizations {
   /// No description provided for @gbSourceExam.
   ///
   /// In zh, this message translates to:
-  /// **'考試：{title}'**
+  /// **'考卷：{title}'**
   String gbSourceExam(String title);
 
   /// No description provided for @gbSourceHomework.
@@ -17282,7 +17312,7 @@ abstract class AppLocalizations {
   /// No description provided for @notifyScoreChange.
   ///
   /// In zh, this message translates to:
-  /// **'考試成績更正'**
+  /// **'考卷成績更正'**
   String get notifyScoreChange;
 
   /// No description provided for @corrTitle.

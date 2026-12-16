@@ -2133,7 +2133,7 @@ app/
 
 | 類別 | 寬度 | 典型裝置 | 導覽 | 版面 |
 |---|---|---|---|---|
-| compact | < 600 dp | 手機 | 底部 NavigationBar（課程內分頁） | 單欄；清單 → 推入詳情頁 |
+| compact | < 600 dp | 手機 | 底部導覽列（貼底、滿寬、上緣 1px 線，無陰影、無膠囊；課程內分頁為標題下的分頁列，高 48 dp，選中分頁自動捲入畫面） | 單欄；清單 → 推入詳情頁 |
 | medium | 600～839 dp | 直向平板、展開的摺疊機、小視窗 | NavigationRail | 單欄加寬；表單兩欄；list-detail 雙欄（清單最多佔 40%） |
 | expanded | 840～1199 dp | 橫向平板、筆電 | NavigationRail（展開標籤） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
 | large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」 |
@@ -2187,6 +2187,12 @@ dio
 - 後端錯誤碼 `attendance.errClosed` → ARB key `err_attendance_errClosed`（`.` 轉 `_`，前綴 `err_`），由 `ErrorCodeMapper` 查表；未知碼顯示通用訊息。
 - 後端 `scripts/export-error-codes.ts` 產生 `error-codes.json`（隨 `/error-codes` 提供，也作為 CI artifact）；前端 CI 的 `tool/check_error_codes.dart` 比對 ARB，缺任何一個翻譯即失敗。
 - zod issue message 也是 i18n key，`fields` 內的值同樣映射到表單欄位錯誤。
+- **用詞**（一個概念一個詞，中英文都一樣）：
+  - 「測驗」是課程裡的區塊（分頁、清單、作答頁標題、統計）；「考卷」是老師出的一份、學生開啟與交出的那一份（題數、配分、成績來源）；「考試」只指應考這件事本身（考試時段、考試防護與 SEB／Take a Test 的提示），以及學習計畫裡學生自己記的考試日期。英文一律 exam。
+  - 同一個目的地同一個名稱：課程的「題目」（手機「管理」頁也叫題目，不叫題庫）、「名單」（不叫成員）、「帳號」（底部導覽與頁面標題一致）。
+  - 「發布」是讓作業、公告出現（英文 publish／post）；「公布」是讓正解、結果、成績給學生看（英文 reveal／release）。
+  - passkey 一律「通行密鑰」（與管理後台一致）。
+  - 電子郵件地址目前仍寫「Email」，與「學校信箱」並存；統一為「信箱」待既有測試更新後再改。
 
 ### 16.10 主要畫面 UI 狀態
 
@@ -2204,9 +2210,9 @@ dio
 | 出題編輯器（T-QST-02～11） | 載入題目 | — | 欄位驗證、`rev` 衝突（「題目已被其他人修改，重新載入」） | 儲存成功提示；可直接播放 |
 | 即時控制台（T-LIVE-01～10） | 連線中 | 無開放中題目：「選擇題目播放」 | WS 中斷橫幅（重連中；暫停自動重試時才有「立即重連」）、開放失敗 | 倒數、作答人數／名單、圖表、公布正解、抽點 |
 | 投影模式（T-LIVE-09） | 大字「連線中」 | 「等待題目」 | 小型角落提示，不遮擋 | 大字圖表；姓名預設隱藏（D-21） |
-| 學生作答（S-LIVE-01～08） | 題目載入、送出中（按鈕鎖定防連點） | 「目前沒有進行中的題目」 | 已關閉、時間到、已作答不可修改、上傳失敗重試 | 「已作答」狀態；開放修改時可再編輯；公布後顯示正解（S-LIVE-09） |
+| 學生作答（S-LIVE-01～08） | 題目載入、送出中（按鈕鎖定防連點） | 「目前沒有進行中的題目」 | 已關閉、時間到、已作答不可修改、上傳失敗重試 | 題目頂端對齊；作答後頂部顯示 success 色回條「已作答 時間」，文字答案改為唯讀引文；開放修改時可再編輯；公布後顯示正解（S-LIVE-09） |
 | 檢討頁（T-LIVE-11） | 圖表骨架 | 無人作答 | 重試 | 分布圖、作答名單（匿名去識別）、開放式回答牆 |
-| 計分考卷作答（S-EXAM-01） | 題目載入 | — | 時間到自動交卷失敗 → 保留草稿並重試 | 交卷確認頁、得分（公布後，S-EXAM-02） |
+| 計分考卷作答（S-EXAM-01） | 題目載入 | — | 時間到自動交卷失敗 → 保留草稿並重試 | 作答中：剩餘時間與「作答進度 x / y 題」固定在頁首（最後 5 分鐘倒數轉磚紅），考卷頂端對齊；交卷確認頁；交卷後頂部顯示 success 色回條「已於 時間 交卷」，答案改為唯讀；得分（公布後，S-EXAM-02） |
 | 批改（T-EXAM-05） | 逐題載入 | 無問答題需批改 | 分數超過配分、`rev` 衝突 | 進度條（已批／總數） |
 | 統計（T-GRD-01～04） | 表格骨架 | 尚無活動或點名 | 重試；大型課程 202「計算中」 | 表格＋排序；可匯出 |
 | 匯出與下載紀錄（T-GRD-05～07） | 建立中 | 尚無匯出紀錄 | 失敗原因（error_code） | 狀態輪詢 queued → done，下載按鈕 |
@@ -3725,7 +3731,7 @@ App：
 - **`GET /config`**：`account_center_url`（`ACCOUNT_CENTER_URL`，例 `https://cycleuni.com/account/`）、`register_url`（`…/account/register`）、`password_reset_url`（`…/account/forgot-password`）。後兩者由前者推導（結尾斜線不拘）。`local` 模式或未設定時三者皆為空字串。`signup_enabled` ＝ `register_url` 非空。
 - **註冊與忘記密碼**：一律在 UniAuth 的託管頁完成，UniCou 不提供對應 API。登入頁（App／Web）有 `register_url` 時顯示「建立 CycleUni 帳號」，Email／密碼表單內有 `password_reset_url` 時顯示「忘記密碼？」，以外部瀏覽器開啟（只允許 https）。管理後台登入頁只顯示「忘記密碼？」。託管頁目前沒有「返回 UniCou」：使用者完成後自行回到 UniCou 用 Email 與密碼登入（頁面上有說明）。
 - **本地帳號管理停用**：`POST /me/identities/google|apple|sso`、`DELETE /me/identities/{provider}`、`POST /me/merge`、`DELETE /me` 回 409 `auth.errManagedByAccountCenter`（在近期登入檢查之前）。App 的「登入與安全」改為帳號中心連結（管理、刪除帳號）。在 UniAuth 刪除帳號後由 `account.deleted` 事件匿名化 UniCou 資料。
-- **仍由 UniCou 處理**：`POST /auth/logout-all`（撤銷的是 UniCou 自己的工作階段）。工作階段查核、重新驗證身分與通行金鑰見 22.39。
+- **仍由 UniCou 處理**：`POST /auth/logout-all`（撤銷的是 UniCou 自己的工作階段）。工作階段查核、重新驗證身分與通行密鑰見 22.39。
 
 **測試**：`api/test/routes/uniauthAccount.test.ts`、`api/test/routes/uniauthInviteExpiry.test.ts`、`app/test/features/auth/uniauth_account_test.dart`。
 
@@ -3739,9 +3745,9 @@ App：
 - **Email 必須已確認**：UniAuth 允許未確認的帳號登入，任何人都能先用別人的信箱註冊。UniCou 在建立或認領鏡像列之前拒絕 `emailVerified=false`（403 `auth.errEmailNotVerified`）：登入、Google／Apple、換綁、重新驗證、授權碼交換。
 - **refresh 查核**：每次輪替呼叫 `checkSession`（逾時 5 秒）。`locked`、`deleted`、`not_found`、`emailVerified=false`、`tokenVersion` 與該 session 開始時不同（改密碼、重設密碼、信箱主人確認接管）→ 撤銷整個 refresh family（稽核 `auth.refresh_uniauth_revoked`）。版本記在 `refresh_tokens.auth_token_version`（每個 session 各自記，不是使用者列）。學校 SSO 帳號 UniAuth 不認得且從未記錄版本者照常。查核成功時順便更新鏡像的姓名、Email、語言（UniAuth 的語言多一個 `zh-HK`，UniCou 沒有港式中文，鏡像存成 `zh-TW`，見 `lib/uniauth.ts` 的 `localeHere`；登入、`PATCH /me` 同樣處理）；`consentsOutdated` 時刪掉本地同意紀錄。
 - **UniAuth 連不上**：fail-open，自 `auth_checked_at`（上次成功查核）起 `UNIAUTH_CHECK_GRACE_HOURS`（預設 6）內照常輪替；超過回 401 `auth.errSessionExpired`。
-- **重新驗證身分**：`POST /auth/reauth` 改由 UniAuth `reauthProof` 驗證（請求格式不變），成功後新 session 沿用原本的通行金鑰紀錄。`GET /me/identities` 回 UniAuth 的登入方式（`getAuthState`），格式不變。開啟「一定要通行金鑰」的帳號回 403 `auth.errSecondFactorRequired`。
+- **重新驗證身分**：`POST /auth/reauth` 改由 UniAuth `reauthProof` 驗證（請求格式不變），成功後新 session 沿用原本的通行密鑰紀錄。`GET /me/identities` 回 UniAuth 的登入方式（`getAuthState`），格式不變。開啟「一定要通行密鑰」的帳號回 403 `auth.errSecondFactorRequired`。
 - **授權碼登入**：`POST /auth/uniauth/exchange {code, code_verifier, redirect_uri, client, device_label?}`，回應同登入（新帳號 201）；`local` 模式 404；授權碼無效 400 `auth.errSignInCodeInvalid`。管理後台登入頁的「用 CycleUni 帳號登入」走 `<account_center_url>authorize`（PKCE、`prompt=login`）再呼叫它。
-- **管理員第二道驗證**（修訂 22.16）：`ADMIN_PASSKEY_REQUIRED="1"` 時，session 必須來自用過通行金鑰的 CycleUni 登入（`exchangeCode` 的 `ctx.amr` 含 `passkey`，以 `ctx.authTime` 為通行金鑰時間，12 小時內），否則 403 `auth.errSecondFactorRequired`＋`via: "account_center"`；`"0"` 時不要求。UniCou 本地 passkey 不看，`POST /me/passkeys/register/*`、`DELETE /me/passkeys/{id}`、`/me/second-factor/*` 回 409 `auth.errManagedByAccountCenter`。上線順序與緊急解除見 `runbook-launch.md` §10。
+- **管理員第二道驗證**（修訂 22.16）：`ADMIN_PASSKEY_REQUIRED="1"` 時，session 必須來自用過通行密鑰的 CycleUni 登入（`exchangeCode` 的 `ctx.amr` 含 `passkey`，以 `ctx.authTime` 為通行密鑰時間，12 小時內），否則 403 `auth.errSecondFactorRequired`＋`via: "account_center"`；`"0"` 時不要求。UniCou 本地 passkey 不看，`POST /me/passkeys/register/*`、`DELETE /me/passkeys/{id}`、`/me/second-factor/*` 回 409 `auth.errManagedByAccountCenter`。上線順序與緊急解除見 `runbook-launch.md` §10。
 - **姓名與語言以 UniAuth 為準**：`PATCH /me` 的 `locale` 先呼叫 UniAuth 的 `setLocale`，成功才以回傳值寫入鏡像（UniAuth 的 zh-HK 存成 zh-TW）；`display_name` 只能在帳號中心修改，送來新的名字回 409 `auth.errManagedByAccountCenter`，送來原本的名字視為沒改、其餘欄位照常儲存。UniAuth 不認得的帳號（`checkSession` 回 not_found、`setLocale` 回 errNotFound）兩者都只改本地。其他個人設定仍屬 UniCou；`username` 目前仍是各自一份。
 - **條款版本**：收到 `consent.changed`（document `cycleuni` 或 `unicou`）寫入 `uniauth_terms`；有效版本＝`TERMS_VERSION+<最後變更時間>`，所以先前的同意全部失效，使用者照既有流程（403 `auth.errTermsRequired` → `POST /me/terms`，UniCou 轉記到 UniAuth）重新同意。同一版本重送無作用。
 - **主授教師刪除 CycleUni 帳號**（`account.deleted`）：其所有課程封存並記 `courses.owner_deleted_at`，教師資料照常匿名化；共同教師保留身分但不接手。封存課程唯讀、學生仍看得到成績。解除封存回 409 `courses.errOwnerDeleted`。`local` 模式的 `DELETE /me` 照舊要求先處理課程。
