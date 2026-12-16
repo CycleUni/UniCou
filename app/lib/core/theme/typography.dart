@@ -1,19 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'tokens.dart';
+import 'web_fonts.dart';
 
 /// Serif headings (Noto Serif TC Bold) over a sans body (Noto Sans TC). Tabular figures everywhere so
 /// digits never jitter. Scale: headings 22-28, section titles 16-18, body 14, captions 12.
 class AppTypography {
   const AppTypography._();
 
-  /// Bundled CJK glyphs (assets/fonts, SIL OFL). SDD §7.1: the web build never fetches fonts from gstatic,
-  /// so Chinese text needs a font shipped with the app. Regular (full) plus a Bold subset (~5.4k common
-  /// characters); characters outside the Bold subset fall back to a missing glyph in bold text.
-  static const cjkFallback = ['NotoSansTC'];
+  /// CJK glyphs on the web (assets/fonts, SIL OFL, loaded by [loadWebCjkFont]). SDD §7.1: the web build never
+  /// fetches fonts from gstatic, so Chinese text needs a font shipped with the app. Regular (full) plus a Bold
+  /// subset (~5.4k common characters); characters outside the Bold subset fall back to a missing glyph in bold
+  /// text. iOS and Android do not ship it: the family is unknown there and the system CJK font takes over.
+  static const cjkFallback = [webCjkFontFamily];
 
-  /// Heading family: Noto Serif TC Bold subset (~4.8k glyphs). Characters outside it fall back to
-  /// NotoSansTC, so a rare character in a heading renders sans rather than as tofu.
+  /// Heading family: Noto Serif TC Bold subset (~4.8k glyphs), on every platform. Characters outside it fall
+  /// back to the CJK fallback, so a rare character in a heading renders sans rather than as tofu.
   static const serif = 'NotoSerifTC';
 
   static const _tabular = [FontFeature.tabularFigures()];

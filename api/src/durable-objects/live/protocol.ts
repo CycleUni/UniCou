@@ -11,6 +11,15 @@ export const CLOSE = {
   COURSE_ENDED: 4010,
 } as const;
 
+/**
+ * Make room for one more socket of a person: close their oldest open ones (4009 replaced, which the app does not
+ * redial) so at most `max - 1` stay open. `sockets` are that person's sockets on this DO.
+ */
+export function makeRoomForSocket(sockets: WebSocket[], connectedAt: (ws: WebSocket) => number, max: number): void {
+  const open = sockets.filter((ws) => ws.readyState === WebSocket.OPEN).sort((a, b) => connectedAt(a) - connectedAt(b));
+  for (const ws of open.slice(0, Math.max(0, open.length - max + 1))) ws.close(CLOSE.REPLACED, 'replaced');
+}
+
 export type CourseRole = 'owner' | 'ta' | 'student';
 
 /** Built by the Worker after authentication; the DO never trusts client-supplied identity. */

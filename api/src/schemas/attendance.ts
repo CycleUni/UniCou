@@ -12,8 +12,13 @@ const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
 export const center = z.object({ lat, lng, accuracy_m: z.number().min(0).max(100_000) });
 
+/**
+ * Both minutes given: their sum is checked here. One left out: the other comes from the stored sheet or the
+ * teacher's remembered choice, so the service checks the merged pair (same field and key).
+ */
 const windowOk = (b: { on_time_min?: number | undefined; late_min?: number | undefined }) => {
-  const total = (b.on_time_min ?? POLICY.ATT_ON_TIME_MIN_DEFAULT) + (b.late_min ?? POLICY.ATT_LATE_MIN_DEFAULT);
+  if (b.on_time_min === undefined || b.late_min === undefined) return true;
+  const total = b.on_time_min + b.late_min;
   return total >= 1 && total <= POLICY.ATT_WINDOW_MAX_MIN;
 };
 
@@ -21,10 +26,11 @@ export const createAttendanceBody = z
   .object({
     mode: z.enum(['manual', 'quick', 'gps']),
     title: z.string().trim().min(1).max(100).optional(),
-    on_time_min: minutes.default(POLICY.ATT_ON_TIME_MIN_DEFAULT),
-    late_min: minutes.default(POLICY.ATT_LATE_MIN_DEFAULT),
-    record_late: z.boolean().default(true),
-    code_required: z.boolean().default(false),
+    /** Omitted = the teacher's last choice (then 3 / 5 / true / false); a given value becomes that choice (SDD §11.2). */
+    on_time_min: minutes.optional(),
+    late_min: minutes.optional(),
+    record_late: z.boolean().optional(),
+    code_required: z.boolean().optional(),
     radius_m: radius.optional(),
     center: center.optional(),
     /** quick/gps open immediately unless false (SDD §11.2). */
@@ -123,9 +129,12 @@ export const createScheduleBody = z
       .max(64)
       .refine((tz) => isTimeZone(tz), { error: 'attendance.validation.timezone' })
       .default('Asia/Taipei'),
-    on_time_min: minutes.default(POLICY.ATT_ON_TIME_MIN_DEFAULT),
-    late_min: minutes.default(POLICY.ATT_LATE_MIN_DEFAULT),
-    record_late: z.boolean().default(true),
+    /** Omitted = the teacher's last choice, as for a sheet. */
+    on_time_min: minutes.optional(),
+    late_min: minutes.optional(),
+    record_late: z.boolean().optional(),
+    /** Every expanded sheet asks for the rotating code (SDD §10.11): someone must project it when the sheet opens. */
+    code_required: z.boolean().optional(),
     radius_m: radius.optional(),
     /** Required for GPS: unattended sheets have no teacher device at open time. */
     center: center.optional(),

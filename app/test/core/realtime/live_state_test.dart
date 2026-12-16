@@ -71,13 +71,6 @@ void main() {
     expect(s.settledRevision, 2);
   });
 
-  test('attendance.code carries an absolute expiry from the server ts', () {
-    var s = reduceLive(const LiveState(), ev('attendance.opened', att));
-    s = reduceLive(s, ev('attendance.code', {'attendance_id': 'a1', 'code': '042137', 'expires_in_ms': 12000}, 100000));
-    expect(s.attendance['a1']!.code, '042137');
-    expect(s.attendance['a1']!.codeExpiresAt, 112000);
-  });
-
   test('activity: opened, extended, revealed with items, stats, my answer, reset, settled', () {
     var s = reduceLive(
       const LiveState(),

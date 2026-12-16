@@ -1,8 +1,25 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Store builds (tool/build_native.sh sets UNICOU_STORE_BUILD=1) must be signed with the upload key and ship with
+// Firebase; a plain local `flutter build` keeps the debug-key / no-push fallbacks.
+val storeBuild = System.getenv("UNICOU_STORE_BUILD") == "1"
+
+// Upload key (app/README.md, 上架打包): android/key.properties, gitignored, names the keystore and its passwords.
+val keystoreProperties = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) FileInputStream(f).use { load(it) }
+}
+
+fun keystoreProperty(name: String): String =
+    keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: throw GradleException("android/key.properties has no $name (see app/README.md, 上架打包)")
 
 android {
     namespace = "com.cycleuni.unicou"
@@ -31,11 +48,29 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!keystoreProperties.isEmpty()) {
+            create("release") {
+                // A relative storeFile is resolved from android/app.
+                storeFile = file(keystoreProperty("storeFile"))
+                storePassword = keystoreProperty("storePassword")
+                keyAlias = keystoreProperty("keyAlias")
+                keyPassword = keystoreProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = when {
+                !keystoreProperties.isEmpty() -> signingConfigs.getByName("release")
+                storeBuild -> throw GradleException(
+                    "UNICOU_STORE_BUILD=1 but android/key.properties is missing: a store build must be signed with " +
+                        "the upload key (see app/README.md, 上架打包).",
+                )
+                // Local release builds only (`flutter run --release`): Play rejects debug-signed bundles.
+                else -> signingConfigs.getByName("debug")
+            }
         }
     }
 }
@@ -56,7 +91,12 @@ dependencies {
 
 // Push (C-FBK-01, docs/runbook-push.md): the Google Services plugin turns android/app/google-services.json into the
 // resources Firebase.initializeApp() reads. The file is per deployment and never committed (.gitignore); without
-// it the app builds and runs with push switched off.
+// it a local build runs with push switched off; a store build (UNICOU_STORE_BUILD=1) stops.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+} else if (storeBuild) {
+    throw GradleException(
+        "UNICOU_STORE_BUILD=1 but android/app/google-services.json is missing: the store build would ship with push " +
+            "off (docs/runbook-push.md).",
+    )
 }

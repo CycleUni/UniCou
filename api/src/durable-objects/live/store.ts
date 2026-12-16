@@ -286,7 +286,7 @@ export class Store {
     this.deleteUnitData(id);
     this.sql.exec(`DELETE FROM idem WHERE unit_id = ?`, id);
     this.sql.exec(`DELETE FROM status_outbox WHERE unit_id = ?`, id);
-    this.sql.exec(`DELETE FROM meta WHERE k IN (?, ?)`, `stats_due:${id}`, `code_step:${id}`);
+    this.sql.exec(`DELETE FROM meta WHERE k = ?`, `stats_due:${id}`);
     this.sql.exec(`DELETE FROM live_units WHERE unit_id = ?`, id);
   }
 

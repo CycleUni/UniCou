@@ -1,4 +1,5 @@
 /** Bindings, vars and secrets of the API Worker (SDD §4.2, §4.3). */
+import type { JobAlarm } from './durable-objects/JobAlarm';
 import type { JobLock } from './durable-objects/JobLock';
 import type { CourseLive } from './durable-objects/live/CourseLive';
 import type { UserLive } from './durable-objects/live/UserLive';
@@ -21,6 +22,8 @@ export interface Env {
   UNICOU_USER_LIVE: DurableObjectNamespace<UserLive>;
   UNICOU_RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   UNICOU_JOB_LOCK: DurableObjectNamespace<JobLock>;
+  /** One instance: the alarm that runs the time-driven jobs when something is due (durable-objects/JobAlarm.ts). */
+  UNICOU_JOB_ALARM: DurableObjectNamespace<JobAlarm>;
 
   /** UniAuth RPC (UniCouClient entrypoint). See src/lib/uniauth.ts. */
   UNICOU_AUTH: UniAuthRpc;
@@ -39,6 +42,8 @@ export interface Env {
   UNICOU_LIMIT_30_PER_MIN: RateLimit;
   UNICOU_LIMIT_60_PER_MIN: RateLimit;
   UNICOU_LIMIT_120_PER_MIN: RateLimit;
+  UNICOU_LIMIT_300_PER_MIN: RateLimit;
+  UNICOU_LIMIT_6000_PER_MIN: RateLimit;
 
   // Analytics Engine
   UNICOU_API_METRICS: AnalyticsEngineDataset;

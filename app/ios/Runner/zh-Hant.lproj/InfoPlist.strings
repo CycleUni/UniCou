@@ -1,0 +1,4 @@
+/* Permission prompts (Info.plist usage descriptions), Traditional Chinese. */
+"NSLocationWhenInUseUsageDescription" = "GPS 點名時用來確認你在教室附近（只在簽到當下讀取一次）。";
+"NSPhotoLibraryUsageDescription" = "選擇照片上傳到課程（例如作答圖片或作業）。";
+"NSCameraUsageDescription" = "拍照上傳到課程（例如作答圖片或作業），以及掃描好友條碼。";

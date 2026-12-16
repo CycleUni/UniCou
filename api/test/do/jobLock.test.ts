@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { createScheduledController, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import worker from '../../src/index';
-import { CRON_JOBS, runCron } from '../../src/jobs';
+import { CRON_JOBS, DUE_JOBS, runCron } from '../../src/jobs';
 import { lockStub, runAlone } from '../../src/lib/jobLock';
 
 const T0 = 1_790_000_000_000;
@@ -67,8 +67,9 @@ describe('runAlone', () => {
 
 describe('cron dispatch', () => {
   it('declares a job list for every cron trigger in wrangler.jsonc', () => {
-    expect(Object.keys(CRON_JOBS).sort()).toEqual(['* * * * *', '0 19 * * *', '0 23 * * *', '17 * * * *'].sort());
-    expect(CRON_JOBS['* * * * *']?.map((j) => j.name)).toEqual(['live-sweeper', 'scheduled-attendance', 'scheduled-activities']);
+    expect(Object.keys(CRON_JOBS).sort()).toEqual(['0 19 * * *', '0 23 * * *', '17 * * * *'].sort());
+    // The time-driven jobs have no cron: the JobAlarm DO runs them when something is due.
+    expect(DUE_JOBS.map((j) => j.name)).toEqual(['live-sweeper', 'scheduled-attendance', 'scheduled-activities']);
   });
 
   it('runs the hourly cleanup through the scheduled handler', async () => {
@@ -76,6 +77,7 @@ describe('cron dispatch', () => {
     worker.scheduled(createScheduledController({ cron: '17 * * * *', scheduledTime: Date.now() }), env, ctx);
     await waitOnExecutionContext(ctx);
     expect(await runCron('17 * * * *', env)).toEqual([
+      { name: 'job-alarm-reconcile', ran: true },
       { name: 'cleanup', ran: true },
       { name: 'study-reminders', ran: true },
       { name: 'roster-sources', ran: true },

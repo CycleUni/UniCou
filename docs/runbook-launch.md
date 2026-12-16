@@ -12,6 +12,8 @@
 - [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
+- [ ] 原生 App 上架：準備 Android 上傳金鑰與 `app/android/key.properties`、兩個 Firebase 設定檔，以 `app/tool/build_native.sh android|ios` 打包，並保留每個版本的 `app/symbols/`（清單見 `app/README.md`「上架打包」）
+- [ ] Play 正式版：個人開發者帳號要先跑封閉測試，**至少 12 位測試人員連續 14 天**保持加入，期滿才能申請正式版存取權（內部測試不算；見 `app/README.md`「Play 正式版前的封閉測試」），時程至少預留兩週加審核
 
 ## 2. Secrets
 
@@ -23,13 +25,20 @@ npx wrangler secret put SECRET_KEY
 - [ ] `TURNSTILE_SECRET`（正式 key）
 - [ ] `SENTRY_DSN`
 - [ ] `CF_ANALYTICS_TOKEN`（選填，Account Analytics: Read；搭配 vars `CF_ACCOUNT_ID`，管理後台才有活躍使用者統計）
-- [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID` 並在 `Info.plist` 加上反轉後的 URL scheme；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client
+- [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID`（反轉後的 URL scheme 由建置步驟自動加入 Info.plist）；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client（Play 應用程式簽署金鑰的 SHA-1，見 `app/README.md`「上架打包」）
 - [ ] `SECRET_KEY` 一經使用不要隨意更換，遺失與輪替的處置見 §8
 - [ ] 學校帳號登入（每校，選填）：在學校的登入系統登記回呼網址 `https://<站台>/api/v1/auth/sso/callback`，scope 至少 `openid email profile`；把 Client ID／Secret 與學校 Email 網域填入管理後台「校務系統串接」，先以測試帳號登入確認身分欄位與教師值，再啟用
 - [ ] 選課 API（每校，選填）：學校依 SDD §22.20 的介面提供 https 端點與權杖；在管理後台按「立即同步」確認結果後再啟用每日同步
 - [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity），只影響 Web App 的建置與 CSP
 
 ## 3. WAF 與限流（SDD §10.9、R-01）
+
+程式內的限流擋的是單一帳號或單一 IP 的濫用；請求一進到 Worker 就已經算一次 Workers 請求（免費方案每天 10 萬次），所以分散式的洪水只能在 Edge 擋。下面這些在 Cloudflare 後台設定，程式裡沒有：
+
+- [ ] **`workers.dev` 與預覽網址已關閉**：`api/wrangler.jsonc` 的 `workers_dev`、`preview_urls` 都是 `false`，只有 `unicou.app` 進得來，Edge 規則才擋得到全部流量。部署後到 Workers & Pages → `unicou` → Settings → Domains & Routes 確認 `workers.dev` 那一列是停用
+- [ ] **一條速率限制規則**（Security → WAF → Rate limiting rules；免費方案只有 1 條、只能以 IP 計數、10 秒為一期、擋 10 秒）：只管登入入口，運算式 `starts_with(http.request.uri.path, "/api/v1/auth/") and http.request.uri.path ne "/api/v1/auth/refresh"`（`/auth/refresh` 在 08:10 會整個校園同時送，不要算進來），每 IP 每 10 秒超過 **2,000** 次就封鎖。門檻要高於 Worker 內的 `LOGIN_IP_LIMIT`（6,000／分，約每 10 秒 1,000 次），校園 NAT 的正常尖峰才會先碰到程式內限流（回 429 說明），只有異常的單一 IP 洪水在 Edge 就被擋掉、不算 Workers 請求
+- [ ] **不要開 Bot Fight Mode**：免費方案的 Bot Fight Mode 不能用規則略過，會挑戰 App 的 API 呼叫和行事曆服務抓 `.ics`（都不是瀏覽器），學生會登不進去。要擋機器人等升級後用 Super Bot Fight Mode 並把 `/api/` 排除
+- [ ] **DDoS**：Cloudflare 的 HTTP DDoS 防護所有方案都預設開著，不用設定；開學第一週到 Security → Events 看有沒有誤擋
 
 - [ ] 若有啟用 Cloudflare WAF 的 IP 速率規則：`/api/v1/activities/*/responses`、`/api/v1/attendance/*/check-in`（以及 `/api/v1/auth/*`）要豁免，否則全校共用少數出口 IP 會被 Edge 擋下。**注意：WAF 豁免只管 Edge 的 WAF 規則，對 Worker 內的 `apiThrottle`／`rateLimit` 沒有作用**；Worker 內的 per-IP 問題已改為程式內處理（見下一項）
 - [ ] `apiThrottle` 額度與 `wrangler.jsonc`、`test/security/launch.test.ts` 一致：已登入（access token 簽章正確）per user 讀 1200／寫 300；未登入 per IP 讀 15000／寫 15000（每 60 秒）
@@ -58,21 +67,20 @@ npx wrangler secret put SECRET_KEY
 
 ## 6. 管理員 passkey 與 workers.dev
 
-本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行金鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 要通行金鑰），認的金鑰不同（判斷只在 `api/src/middleware/secondFactor.ts`）。
+本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 要通行密鑰），認的金鑰不同（判斷只在 `api/src/middleware/secondFactor.ts`）。
 
 `ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 預設為 `"1"`（正式環境）；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），強制開啟的行為由 `passkeys.test.ts` 測試。
 
 - [ ] 第一位管理員：先以密碼／SSO 登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時最後一把刪不掉，但裝置遺失仍會鎖死
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `npx wrangler d1 execute UNICOU_DB --remote --command "DELETE FROM user_passkeys WHERE user_id = '<id>'"` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
-- [ ] 站台網域（Custom Domain）上線後：`wrangler.jsonc` 的 `workers_dev` 改 `false` 並重新部署，關閉 `*.workers.dev` 入口（它不經過 WAF／Edge 快取，且 passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊）
+- [ ] `wrangler.jsonc` 的 `workers_dev` 已是 `false`（`*.workers.dev` 不經過 WAF／Edge 快取），所以管理員 passkey 一律在 `unicou.app` 註冊；passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊
 
 ### passkey 的 RP ID 策略
 
 passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有設定可改）。換網域後舊的 passkey 一律無法使用，沒有搬移方法。
 
 - 正式網域定案並設好 `routes` 之前，不要請教師或一般管理員註冊 passkey；只在需要時讓部署者本人註冊，並預期換網域時重來
-- 切換網域的順序：先把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 部署 → 加上 Custom Domain → 在新網域登入並重新註冊（至少兩把）→ 改回 `"1"` → 關閉 `workers_dev`
-- 程式沒有擋 workers.dev 上的註冊，也沒有在註冊時提示，靠這份清單執行
+- 之後若要換網域：先把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 部署 → 加上新的 Custom Domain → 在新網域登入並重新註冊（至少兩把）→ 改回 `"1"`
 
 ## 7. 監控與告警
 
@@ -88,6 +96,12 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 | D1 容量／讀寫量 | Cloudflare 儀表板 | 待填 | 待填 | 待填 |
 | `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`） | 待填 | 待填 | 待填 |
 | 帳單／用量異常 | Cloudflare 帳單通知 | 待填 | 待填 | 待填 |
+
+用量與帳單告警（免費方案超過每日額度時不收費，是請求開始失敗；升級到付費方案的當天要設好）：
+
+- [ ] **付費方案的花費上限**：Billing → Spend Management，Workers 與 Durable Objects 各設一個每月美元上限（到了就停用該產品到下個帳單週期或改上限為止）。後台建立的上限預設沒有收件人，要用 cf CLI 設 `notification_email`，才會在 80%／100% 收到信
+- [ ] **付費方案的預算告警**：Billing → Billable Usage → Create budget alert，設全帳號用量費用門檻與收件人（只通知、不擋）
+- [ ] **免費方案期間**：每天看一次 Workers & Pages 的用量（請求數、DO rows written），接近每日上限時考慮升級；`unicou_api` 的 429 數量也可以看出是否有人在打
 
 - [ ] 上表每一列都填完，並實際觸發一次測試告警確認通知送得到
 
@@ -119,7 +133,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 回滾後的 Durable Object 與 Queue
 
 - `wrangler rollback` 只切換 Worker 程式版本：**不會回滾 D1、Durable Object 儲存內容、Queue 內的訊息或 R2 物件**
-- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**
+- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`、`JobAlarm`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**
 - 進行中的即時課堂（`CourseLive`／`UserLive`）在回滾或部署時連線會被切斷，客戶端會重連；避開上課時段
 - Queue：回滾後舊版 consumer 會處理新版已送出的訊息，訊息格式若有變動可能解析失敗並進 DLQ（`unicou-push-dlq`、`unicou-export-dlq`）。回滾後檢查 DLQ 深度；問題修好後再重送。DLQ 訊息的保留期待確認（Cloudflare Queues 有保留期上限）
 - cron 在回滾後以舊版程式執行；`JobLock` 鎖由 Durable Object 持有，回滾不影響鎖狀態
@@ -143,7 +157,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 前置條件
 
 - [ ] **既有帳號**：UniCou 本地帳號的 id 不在 UniAuth 裡，同一個 Email 從 UniAuth 登入會得到 409 `common.errConflict`，且目前**沒有** UniCou → UniAuth 的帳號搬移工具。所以切換只適用於還沒有真實使用者（含管理員列）的資料庫；已有使用者時要先完成搬移（待開發）
-- [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`，且 `exchangeCode` 回傳 `ctx.amr`、`ctx.authTime` 的版本；用過通行金鑰時 `amr` 含 `passkey`）
+- [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`，且 `exchangeCode` 回傳 `ctx.amr`、`ctx.authTime` 的版本；用過通行密鑰時 `amr` 含 `passkey`）
 - [ ] UniAuth 管理 API 為 client `unicou` 登記 `redirect_uris`（`PATCH /admin/clients/unicou`）：`https://<UniCou 站台>/admin/login/`（精確比對，含結尾斜線）
 - [ ] UniCou migration `0119`、`0122` 已套用（`npm run deploy` 會做）；queue `uniauth-events-unicou` 與 DLQ 已建立
 - [ ] 學校主檔已匯入 UniAuth（`POST /account/api/admin/schools/import`）。學生有專用信箱網域的學校要填 `student_email_domain`
@@ -154,23 +168,23 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 1. 以 `AUTH_BACKEND="uniauth"`、**`ADMIN_PASSKEY_REQUIRED="0"`** 部署
 2. 每位管理員在 UniAuth 完成 Email 確認（未確認的帳號 UniCou 一律拒絕登入），登入 UniCou 一次產生鏡像列，再把該列設為管理員：`npx wrangler d1 execute UNICOU_DB --remote --command "UPDATE users SET role = 'admin', admin_scope = 'platform' WHERE email = '<email>'"`
-3. 每位管理員到帳號中心新增**至少兩把**通行金鑰
-4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行金鑰登入，確認進得了後台
+3. 每位管理員到帳號中心新增**至少兩把**通行密鑰
+4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行密鑰登入，確認進得了後台
 5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
 6. 後台「學校」頁按「立即從 CycleUni 同步」，檢查既有學校是否對到正確的主檔代碼（沒對到的會多出一列，用「主檔與教師規則」更正）。需要時逐校設定教職員身分值或網域自動核准
 
-注意：在帳號中心開啟「登入一定要通行金鑰」的帳號，App 內的 Email／密碼與 Google／Apple 登入、以及確認身分視窗都會被拒絕（`auth.errSecondFactorRequired`），只能走後台的 CycleUni 登入。管理員若也用 App，不要開這個選項。
+注意：在帳號中心開啟「登入一定要通行密鑰」的帳號，App 內的 Email／密碼與 Google／Apple 登入、以及確認身分視窗都會被拒絕（`auth.errSecondFactorRequired`），只能走後台的 CycleUni 登入。管理員若也用 App，不要開這個選項。
 
 ### 緊急解除
 
-- 管理員進不了後台（通行金鑰遺失、帳號中心的通行金鑰壞掉、回呼網址設錯）：把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署，管理員用 Email／密碼或 Google 登入後台；修好後改回 `"1"`
+- 管理員進不了後台（通行密鑰遺失、帳號中心的通行密鑰壞掉、回呼網址設錯）：把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署，管理員用 Email／密碼或 Google 登入後台；修好後改回 `"1"`
 - UniAuth 整個連不上：已登入的 session 在 `UNIAUTH_CHECK_GRACE_HOURS` 內照常運作，**新的登入一律失敗**。預期很快恢復就把寬限時數調大並重新部署；否則依下節回滾
 
 ## 11. 從 UniAuth 回滾到 `local`
 
 **什麼時候回滾**：UniAuth 長時間無法恢復（超過可接受的寬限時數，沒有人能重新登入），或切換後大量使用者無法登入且短時間修不好。只是短暫故障時先調大 `UNIAUTH_CHECK_GRACE_HOURS`。
 
-**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行金鑰時），重新部署；管理員註冊本地通行金鑰後再改回 `"1"`。D1 不需要回滾（0119 只新增欄位與資料表，舊版 Worker 也能執行）。
+**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行密鑰時），重新部署；管理員註冊本地通行密鑰後再改回 `"1"`。D1 不需要回滾（0119 只新增欄位與資料表，舊版 Worker 也能執行）。
 
 **資料影響**：
 

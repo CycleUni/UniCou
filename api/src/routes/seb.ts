@@ -8,7 +8,7 @@ import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
-import { clientIp, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { browserEventBody } from '../services/seb/browser';
 import { sebExemptBody, sebSettingsBody, sebTemplateBody } from '../schemas/seb';
@@ -30,7 +30,6 @@ import {
 } from '../services/seb/staff';
 import { assertClientAllowed, requestMeta, sessionResponse } from './helpers';
 import { exchangeLogin } from '../services/seb/login';
-import { POLICY } from '../lib/policy';
 
 const aidParam = z.object({ aid: uuid });
 const userParam = z.object({ aid: uuid, uid: uuid });
@@ -40,7 +39,6 @@ const tokenParam = z.object({ token: z.string().regex(/^[A-Za-z0-9._-]{20,400}$/
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const originOf = (c: Context<AppEnv>) => new URL(c.req.url).origin;
-const byIp = (c: Context<AppEnv>) => `ip:${clientIp(c)}`;
 
 function sebFile(c: Context<AppEnv>, bytes: Uint8Array, name: string): Response {
   return c.body(bytes as unknown as ArrayBuffer, 200, {
@@ -168,7 +166,7 @@ export const sebConfigRoutes = new Hono<AppEnv>()
   .get('/config/:token', platformRateLimit('seb-config-token', '120/min'), validate('param', tokenParam), async (c) =>
     sebFile(c, await configFileByToken(c.env, c.req.valid('param').token, originOf(c)), 'exam'),
   )
-  .post('/login', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', loginBody), async (c) => {
+  .post('/login', ipRateLimit('login', '6000/min'), validate('json', loginBody), async (c) => {
     const body = c.req.valid('json');
     assertClientAllowed(c, body.client);
     const { session, user } = await exchangeLogin(

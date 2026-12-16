@@ -1,7 +1,7 @@
 /**
- * Live sweeper (cron `* * * * *`, SDD §10.3.6). Finds live units whose D1 state says they should have
+ * Live sweeper (JobAlarm, SDD §10.3.6). Finds live units whose D1 state says they should have
  * moved on and asks their course DO to re-evaluate via settle(). It NEVER writes unit status itself:
- * the DO is the only owner of `open`…`closed` transitions.
+ * the DO is the only owner of `open`…`closed` transitions. It runs when the JobAlarm finds it due (jobs/nextDue.ts).
  */
 import { and, eq, exists, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { union } from 'drizzle-orm/sqlite-core';

@@ -4,12 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// mm:ss until [endsAt] (server ms), using the live clock offset (C-SYS-03). Shows 00:00 when past.
 class Countdown extends StatefulWidget {
-  const Countdown({super.key, required this.endsAt, required this.offsetMs, this.style, this.onDone});
+  const Countdown({super.key, required this.endsAt, required this.offsetMs, this.style, this.onDone, this.urgentWithin, this.urgentColor});
 
   final int endsAt;
   final int offsetMs;
   final TextStyle? style;
   final VoidCallback? onDone;
+
+  /// Within this much of the end the digits take [urgentColor] (brick: "what is happening now").
+  final Duration? urgentWithin;
+  final Color? urgentColor;
 
   static String format(int ms) {
     final s = (ms / 1000).ceil().clamp(0, 359999);
@@ -47,5 +51,14 @@ class _CountdownState extends State<Countdown> {
   }
 
   @override
-  Widget build(BuildContext context) => Text(Countdown.format(_left), key: const ValueKey('countdown'), style: widget.style);
+  Widget build(BuildContext context) {
+    final left = _left;
+    final within = widget.urgentWithin;
+    final urgent = within != null && widget.urgentColor != null && left <= within.inMilliseconds;
+    return Text(
+      Countdown.format(left),
+      key: const ValueKey('countdown'),
+      style: urgent ? (widget.style ?? const TextStyle()).copyWith(color: widget.urgentColor) : widget.style,
+    );
+  }
 }

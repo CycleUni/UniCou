@@ -6,7 +6,7 @@ import { env } from 'cloudflare:workers';
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { processExport } from '../../src/services/exports/exports';
-import { liveStub } from '../../src/services/live/liveClient';
+import { rawLiveStub } from '../../src/services/live/liveClient';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import {
@@ -204,7 +204,7 @@ describe('question sets (T-QST-11, D-20)', () => {
     for (const s of lc.students) expect((await submit(s, q, allRight(q))).status).toBe(200);
     const evict = async () => {
       try {
-        await evictDurableObject(liveStub(env, lc.cid));
+        await evictDurableObject(rawLiveStub(env, lc.cid));
       } catch {
         // not running
       }
@@ -213,7 +213,7 @@ describe('question sets (T-QST-11, D-20)', () => {
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     for (let i = 0; i < 40; i++) {
       await evict();
-      const stub = liveStub(env, lc.cid);
+      const stub = rawLiveStub(env, lc.cid);
       const at = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
       if (at === null) break;
       if (at > clock() + 60 * 60_000) break; // only the purge remains
