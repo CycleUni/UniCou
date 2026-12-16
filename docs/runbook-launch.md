@@ -57,7 +57,7 @@ npx wrangler secret put SECRET_KEY
 
 ## 6. 管理員 passkey 與 workers.dev
 
-本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行金鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 要通行金鑰），認的金鑰不同（判斷只在 `api/src/middleware/secondFactor.ts`）。
+本節適用 `AUTH_BACKEND="local"`。`"uniauth"` 時管理員的通行密鑰在 CycleUni 帳號中心，UniCou 本地的 passkey 不看也不能增刪，上線順序見 §10。`ADMIN_PASSKEY_REQUIRED` 兩種模式的意思相同（`"1"`＝管理 API 要通行密鑰），認的金鑰不同（判斷只在 `api/src/middleware/secondFactor.ts`）。
 
 `ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 預設為 `"1"`（正式環境）；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），強制開啟的行為由 `passkeys.test.ts` 測試。
 
@@ -153,23 +153,23 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 1. 以 `AUTH_BACKEND="uniauth"`、**`ADMIN_PASSKEY_REQUIRED="0"`** 部署
 2. 每位管理員在 UniAuth 完成 Email 確認（未確認的帳號 UniCou 一律拒絕登入），登入 UniCou 一次產生鏡像列，再把該列設為管理員：`npx wrangler d1 execute UNICOU_DB --remote --command "UPDATE users SET role = 'admin', admin_scope = 'platform' WHERE email = '<email>'"`
-3. 每位管理員到帳號中心新增**至少兩把**通行金鑰
-4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行金鑰登入，確認進得了後台
+3. 每位管理員到帳號中心新增**至少兩把**通行密鑰
+4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行密鑰登入，確認進得了後台
 5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
 6. 後台「學校」頁按「立即從 CycleUni 同步」，檢查既有學校是否對到正確的主檔代碼（沒對到的會多出一列，用「主檔與教師規則」更正）。需要時逐校設定教職員身分值或網域自動核准
 
-注意：在帳號中心開啟「登入一定要通行金鑰」的帳號，App 內的 Email／密碼與 Google／Apple 登入、以及確認身分視窗都會被拒絕（`auth.errSecondFactorRequired`），只能走後台的 CycleUni 登入。管理員若也用 App，不要開這個選項。
+注意：在帳號中心開啟「登入一定要通行密鑰」的帳號，App 內的 Email／密碼與 Google／Apple 登入、以及確認身分視窗都會被拒絕（`auth.errSecondFactorRequired`），只能走後台的 CycleUni 登入。管理員若也用 App，不要開這個選項。
 
 ### 緊急解除
 
-- 管理員進不了後台（通行金鑰遺失、帳號中心的通行金鑰壞掉、回呼網址設錯）：把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署，管理員用 Email／密碼或 Google 登入後台；修好後改回 `"1"`
+- 管理員進不了後台（通行密鑰遺失、帳號中心的通行密鑰壞掉、回呼網址設錯）：把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署，管理員用 Email／密碼或 Google 登入後台；修好後改回 `"1"`
 - UniAuth 整個連不上：已登入的 session 在 `UNIAUTH_CHECK_GRACE_HOURS` 內照常運作，**新的登入一律失敗**。預期很快恢復就把寬限時數調大並重新部署；否則依下節回滾
 
 ## 11. 從 UniAuth 回滾到 `local`
 
 **什麼時候回滾**：UniAuth 長時間無法恢復（超過可接受的寬限時數，沒有人能重新登入），或切換後大量使用者無法登入且短時間修不好。只是短暫故障時先調大 `UNIAUTH_CHECK_GRACE_HOURS`。
 
-**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行金鑰時），重新部署；管理員註冊本地通行金鑰後再改回 `"1"`。D1 不需要回滾（0119 只新增欄位與資料表，舊版 Worker 也能執行）。
+**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行密鑰時），重新部署；管理員註冊本地通行密鑰後再改回 `"1"`。D1 不需要回滾（0119 只新增欄位與資料表，舊版 Worker 也能執行）。
 
 **資料影響**：
 
