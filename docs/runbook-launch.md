@@ -12,6 +12,8 @@
 - [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
+- [ ] 原生 App 上架：準備 Android 上傳金鑰與 `app/android/key.properties`、兩個 Firebase 設定檔，以 `app/tool/build_native.sh android|ios` 打包，並保留每個版本的 `app/symbols/`（清單見 `app/README.md`「上架打包」）
+- [ ] Play 正式版：個人開發者帳號要先跑封閉測試，**至少 12 位測試人員連續 14 天**保持加入，期滿才能申請正式版存取權（內部測試不算；見 `app/README.md`「Play 正式版前的封閉測試」），時程至少預留兩週加審核
 
 ## 2. Secrets
 
@@ -23,7 +25,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] `TURNSTILE_SECRET`（正式 key）
 - [ ] `SENTRY_DSN`
 - [ ] `CF_ANALYTICS_TOKEN`（選填，Account Analytics: Read；搭配 vars `CF_ACCOUNT_ID`，管理後台才有活躍使用者統計）
-- [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID` 並在 `Info.plist` 加上反轉後的 URL scheme；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client
+- [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID`（反轉後的 URL scheme 由建置步驟自動加入 Info.plist）；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client（Play 應用程式簽署金鑰的 SHA-1，見 `app/README.md`「上架打包」）
 - [ ] `SECRET_KEY` 一經使用不要隨意更換，遺失與輪替的處置見 §8
 - [ ] 學校帳號登入（每校，選填）：在學校的登入系統登記回呼網址 `https://<站台>/api/v1/auth/sso/callback`，scope 至少 `openid email profile`；把 Client ID／Secret 與學校 Email 網域填入管理後台「校務系統串接」，先以測試帳號登入確認身分欄位與教師值，再啟用
 - [ ] 選課 API（每校，選填）：學校依 SDD §22.20 的介面提供 https 端點與權杖；在管理後台按「立即同步」確認結果後再啟用每日同步
