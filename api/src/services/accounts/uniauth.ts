@@ -15,7 +15,7 @@ import { createDb, mergeRefusals, userConsents, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import type { UniAuthResult, UniAuthUser } from '../../lib/uniauth';
+import { localeHere, type UniAuthResult, type UniAuthUser } from '../../lib/uniauth';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { currentTermsVersion } from './termsVersion';
@@ -29,6 +29,10 @@ export const uniauthEnabled = (env: Env): boolean => env.AUTH_BACKEND === 'uniau
 const ALIASES: Record<string, ErrorCode> = {
   'auth.errIdTokenInvalid': 'auth.errInvalidCredentials',
   'auth.errInvalidCode': 'auth.errSignInCodeInvalid',
+  // A sanction in force at UniAuth (extra: kind, reasonCode, publicNote, expiresAt, appealUrl).
+  'auth.errAccountRestricted': 'auth.errAccountDisabled',
+  // A Google / Apple token whose address the provider has not confirmed.
+  'auth.errEmailUnverified': 'auth.errEmailNotVerified',
 };
 
 /** The data of a successful RPC, or the AppError for its error code (unknown codes: 503 unavailable). */
@@ -48,11 +52,12 @@ export function assertEmailVerified(au: UniAuthUser): void {
 /** Copy UniAuth's name, address and language onto the mirror row, when they differ. */
 export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser): Promise<void> {
   const email = normaliseEmail(au.email);
-  if (existing.email === email && existing.display_name === au.displayName && existing.locale === au.locale) return;
+  const locale = localeHere(au.locale);
+  if (existing.email === email && existing.display_name === au.displayName && existing.locale === locale) return;
   try {
     await createDb(env.UNICOU_DB)
       .update(users)
-      .set({ email, displayName: au.displayName, locale: au.locale, updatedAt: now() })
+      .set({ email, displayName: au.displayName, locale, updatedAt: now() })
       .where(eq(users.id, au.id));
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
@@ -83,7 +88,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
       passwordHash: null,
       passwordParams: null,
       displayName: au.displayName,
-      locale: au.locale,
+      locale: localeHere(au.locale),
       role: 'student',
       emailVerifiedAt: t,
       activatedAt: t,
@@ -203,18 +208,28 @@ export async function acceptInUniauth(env: Env, userId: string): Promise<void> {
 }
 
 /**
- * PATCH /me name and language: UniAuth owns them, so it is changed first and UniCou stores what it answers. An account
- * UniAuth does not have (a UniCou school sign-in) keeps the local edit.
+ * PATCH /me name and language with UniAuth accounts. The language is set there first (setLocale) and stored as it
+ * answers. A new name belongs to the account centre (409 auth.errManagedByAccountCenter); the name as it is passes, so a
+ * form that sends every field still saves the rest. An account UniAuth does not have (a UniCou school sign-in from
+ * before the switch) keeps both edits here.
  */
 export async function pushProfile(
   env: Env,
-  userId: string,
+  user: { id: string; display_name: string },
   patch: { displayName?: string | undefined; locale?: 'zh-TW' | 'en' | undefined },
 ): Promise<{ displayName?: string | undefined; locale?: 'zh-TW' | 'en' | undefined }> {
-  const r = await env.UNICOU_AUTH.updateProfile({ userId, ...patch });
-  if (!r.ok && r.code === 'common.errNotFound') return patch;
-  const { user } = unwrapAuth(r);
-  return { displayName: user.displayName, locale: user.locale };
+  const out = { ...patch };
+  if (patch.displayName !== undefined && patch.displayName !== user.display_name) {
+    const { status } = unwrapAuth(await env.UNICOU_AUTH.checkSession({ userId: user.id }));
+    if (status !== 'not_found') throw new AppError('auth.errManagedByAccountCenter');
+  }
+  if (patch.locale !== undefined) {
+    const r = await env.UNICOU_AUTH.setLocale({ userId: user.id, locale: patch.locale });
+    // An account UniAuth does not have keeps the language here only.
+    if (!r.ok && r.code === 'common.errNotFound') return out;
+    out.locale = localeHere(unwrapAuth(r).locale);
+  }
+  return out;
 }
 
 /** GET /me/identities: how this person can confirm themselves, as UniAuth knows it (the mirror row has none). */

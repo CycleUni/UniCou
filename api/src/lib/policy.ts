@@ -182,6 +182,10 @@ export const POLICY = {
   HOTSPOT_REGIONS_MAX: 10,
   HOTSPOT_MIN_SIZE: 0.005,
   HOTSPOT_TOLERANCE_MAX: 0.1,
+  /** P1-31 (SDD §22.59): ordering items. Six steps of this length fit spec_json (8000). */
+  ORDERING_STEPS_MIN: 4,
+  ORDERING_STEPS_MAX: 6,
+  ORDERING_STEP_MAX_CHARS: 200,
   /** P1-6 (SDD §22.53.3): parametric numeric items. */
   NUMERIC_VARIABLES_MAX: 8,
   NUMERIC_CHOICES_MAX: 100_000,
@@ -458,6 +462,10 @@ export const POLICY = {
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
+  /** Open reports one list shows (course staff, platform admins). */
+  REPORTS_LIST_MAX: 200,
+  /** Handled reports are deleted after this. */
+  REPORT_RETENTION: 180 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
   /**

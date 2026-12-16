@@ -394,6 +394,14 @@
       "status": 409
     },
     {
+      "code": "earlyWarning.errNothingConfirmed",
+      "status": 409
+    },
+    {
+      "code": "earlyWarning.errNotListed",
+      "status": 409
+    },
+    {
       "code": "exam.errAlreadySubmitted",
       "status": 409
     },
@@ -560,6 +568,50 @@
     {
       "code": "hw.errPastDue",
       "status": 403
+    },
+    {
+      "code": "hw.errRevealClosed",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealLocked",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNoResponse",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNoRevision",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealNotGraded",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealOff",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealReleased",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealRemindedRecently",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealResponded",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealStillOpen",
+      "status": 409
+    },
+    {
+      "code": "hw.errRevealUngraded",
+      "status": 409
     },
     {
       "code": "learning.errNoCard",

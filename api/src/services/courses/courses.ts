@@ -2,7 +2,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion, cached } from '../../lib/cache';
+import { bumpVersion, bumpVersions, cached } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -16,7 +16,7 @@ import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import type { CourseRole } from './membership';
-import { jsonCol, jsonRows } from '../../lib/sql';
+import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { DEFAULT_REGION, REGION_IDS, isRegion, isTermCode, selectableTerms, termOf, type RegionId, type Term } from './terms';
 
 export const courseNs = (cid: string) => `course:${cid}`;
@@ -637,17 +637,27 @@ export async function setCoursePeriods(
   return readTimetable(env, cid);
 }
 
-/** Invalidate the "my courses" cache of a course's active members (all, or one course role). Best effort. */
-export async function bumpMemberCourseLists(env: Env, cid: string, role?: CourseRole): Promise<void> {
-  const results = await createDb(env.UNICOU_DB)
-    .select({ user_id: courseMembers.userId })
-    .from(courseMembers)
-    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), role ? eq(courseMembers.courseRole, role) : undefined));
-  for (let i = 0; i < results.length; i += 50) {
-    const settled = await Promise.allSettled(results.slice(i, i + 50).map((r) => bumpVersion(env, userCoursesNs(r.user_id))));
-    for (const s of settled)
-      if (s.status === 'rejected')
-        console.warn(JSON.stringify({ level: 'warn', msg: 'kv version bump failed', course_id: cid, err: String(s.reason) }));
+/** Invalidate the "my courses" cache of the active members (all, or one course role) of one or more courses. Best effort. */
+export async function bumpMemberCourseLists(env: Env, cid: string | readonly string[], role?: CourseRole): Promise<void> {
+  const cids = typeof cid === 'string' ? [cid] : cid;
+  if (cids.length === 0) return;
+  try {
+    const results = await createDb(env.UNICOU_DB)
+      .selectDistinct({ user_id: courseMembers.userId })
+      .from(courseMembers)
+      .where(
+        and(
+          inList(courseMembers.courseId, cids),
+          eq(courseMembers.status, 'active'),
+          role ? eq(courseMembers.courseRole, role) : undefined,
+        ),
+      );
+    await bumpVersions(
+      env,
+      results.map((r) => userCoursesNs(r.user_id)),
+    );
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'cache version bump failed', course_ids: cids, err: String(e) }));
   }
 }
 
@@ -770,7 +780,7 @@ export async function joinByCode(
   // two members when the number was taken.
   if (input.studentNo !== undefined && (profile?.default_student_no ?? null) === null)
     await db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id));
-  await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(course.id)), notifyRosterChanged(env, course.id)]);
+  await Promise.all([bumpVersions(env, [userCoursesNs(user.id), courseNs(course.id)]), notifyRosterChanged(env, course.id)]);
   return { course_id: course.id, already_member: false };
 }
 

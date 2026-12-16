@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/realtime/live_controller.dart';
@@ -64,7 +63,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   }
 
   Future<void> _open(String id) async {
-    if (WindowSize.of(context).showsTwoPanes) {
+    if (ListDetail.isSideBySide(context)) {
       if (id == _selected) return;
       // Picking another question (or a new one) would drop the edits: ask first.
       if (_editorDirty) {

@@ -16,6 +16,7 @@
  * minutes. https://developers.cloudflare.com/analytics/analytics-engine/sql-reference/
  */
 import type { Env } from '../../env';
+import { INTERNAL_CACHE_ORIGIN } from '../../lib/edgeCache';
 import { fetchWithTimeout } from '../../lib/http';
 import { calendarMonthBounds, periodStart, ratio, SeriesBuckets, STATS_TZ, type Bucket } from './statsTime';
 
@@ -98,17 +99,24 @@ export const rollingActiveSql = (start: number, end: number, schoolId: string | 
 export const roleActiveSql = (start: number, end: number, schoolId: string | null) =>
   `SELECT blob3 AS role, COUNT(DISTINCT blob2) AS active_users FROM ${ACTIVITY_DATASET} WHERE ${where(start, end, schoolId)} GROUP BY role FORMAT JSON`;
 
-async function cachedJson<T>(env: Env, key: string, load: () => Promise<T | undefined>): Promise<T | undefined> {
+/** Cache API (per data centre, no write quota), not KV: an admin opening the stats page should not spend KV writes. */
+async function cachedJson<T>(key: string, load: () => Promise<T | undefined>): Promise<T | undefined> {
+  const req = new Request(`${INTERNAL_CACHE_ORIGIN}/admin/${encodeURIComponent(key)}`);
   try {
-    const hit = await env.UNICOU_KV.get<T>(key, 'json');
-    if (hit !== null) return hit;
+    const hit = await caches.default.match(req);
+    if (hit) return await hit.json();
   } catch {
     // fall through to load
   }
   const value = await load();
   if (value !== undefined) {
     try {
-      await env.UNICOU_KV.put(key, JSON.stringify(value), { expirationTtl: CACHE_TTL_SECONDS });
+      await caches.default.put(
+        req,
+        new Response(JSON.stringify(value), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${CACHE_TTL_SECONDS}` },
+        }),
+      );
     } catch {
       // uncached is fine
     }
@@ -127,7 +135,7 @@ export async function activeUserAnalytics(
   const schoolId = opts.schoolId;
   const key = `stats:active-users:${schoolId ?? 'all'}:${days}`;
 
-  const result = await cachedJson<ActiveUserCounts>(env, key, async () => {
+  const result = await cachedJson<ActiveUserCounts>(key, async () => {
     // days=1 would give hourly buckets; DAU always wants days (today alone for days=1).
     const dayBounds = new SeriesBuckets(Math.max(days, 2), now).buckets.slice(days === 1 ? -1 : 0);
     const monthBounds = calendarMonthBounds(3, now);

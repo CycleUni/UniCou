@@ -1,19 +1,24 @@
 /**
- * KV versioned read-through cache (SDD §12.1, 承襲 UniBooks). Only for course detail (`course:<cid>`)
- * and my-courses (`user-courses:<uid>`); never for answers, correct answers (student view) or attendance.
- *  - Entry key   `c:<ns>:<version>:<key>`; version key `v:<ns>`.
- *  - Versions are memoised in-isolate for 30 s; a bump in this isolate updates the memo at once.
- *  - KV failure never fails the request: fall back to computing.
+ * Versioned read-through cache (SDD §12.1). Only for course detail (`course:<cid>`), my-courses
+ * (`user-courses:<uid>`) and the school period tables; never for answers, correct answers (student view) or attendance.
+ *  - Versions live in the cache_versions table (no row = 0); a bump is ONE upsert for any number of namespaces,
+ *    so invalidating every member of a course costs one statement, not a KV write per member (KV allows 1000 a day).
+ *  - Entries live in the Cache API (caches.default, per data centre, no write quota) under
+ *    `<internal origin>/rt/<ns>/<version>/<key>`; a bump makes every data centre miss, since the key changes.
+ *  - Versions are memoised in-isolate for 30 s; a bump in this isolate drops the memo at once.
+ *  - A cache or version failure never fails the request: fall back to computing.
  *  - Authorisation must happen BEFORE calling cached().
  */
-import type { Context, MiddlewareHandler } from 'hono';
-import type { AppEnv, Env } from '../env';
-import { uuidv7 } from './ids';
+import { inArray, sql } from 'drizzle-orm';
+import { cacheVersions, createDb } from '../db';
+import type { Env } from '../env';
+import { INTERNAL_CACHE_ORIGIN } from './edgeCache';
+import { listTable } from './sql';
 import { now, SECOND } from './time';
 
 export const VERSION_MEMO_MS = 30 * SECOND;
-/** KV's minimum expirationTtl. */
-const KV_MIN_TTL_SECONDS = 60;
+/** Namespaces per upsert: keeps one statement well under D1's statement size limit. */
+const BUMP_CHUNK = 500;
 
 const memo = new Map<string, { version: string; until: number }>();
 
@@ -25,57 +30,59 @@ export async function getVersion(env: Env, ns: string): Promise<string> {
   const hit = memo.get(ns);
   const t = now();
   if (hit && hit.until > t) return hit.version;
-  const version = (await env.UNICOU_KV.get(`v:${ns}`)) ?? '0';
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ version: cacheVersions.version })
+    .from(cacheVersions)
+    .where(inArray(cacheVersions.ns, [ns]))
+    .limit(1);
+  const version = String(row?.version ?? 0);
   memo.set(ns, { version, until: t + VERSION_MEMO_MS });
   return version;
 }
 
-/** New version string; time-ordered so concurrent bumps never resurrect an older value. */
-export async function bumpVersion(env: Env, ns: string): Promise<string> {
-  const version = uuidv7();
-  memo.set(ns, { version, until: now() + VERSION_MEMO_MS });
-  await env.UNICOU_KV.put(`v:${ns}`, version);
-  return version;
+/** Bump every namespace in `namespaces` (duplicates are fine). Empty = nothing to do. */
+export async function bumpVersions(env: Env, namespaces: readonly string[]): Promise<void> {
+  const list = [...new Set(namespaces)];
+  if (list.length === 0) return;
+  const db = createDb(env.UNICOU_DB);
+  for (let i = 0; i < list.length; i += BUMP_CHUNK) {
+    const chunk = list.slice(i, i + BUMP_CHUNK);
+    // `WHERE true` keeps SQLite from reading ON CONFLICT as part of the SELECT's join.
+    await db.run(
+      sql`INSERT INTO cache_versions (ns, version) SELECT value, 1 FROM ${listTable(chunk)} WHERE true ON CONFLICT (ns) DO UPDATE SET version = cache_versions.version + 1`,
+    );
+  }
+  for (const ns of list) memo.delete(ns);
+}
+
+export const bumpVersion = (env: Env, ns: string): Promise<void> => bumpVersions(env, [ns]);
+
+function entryRequest(ns: string, version: string, key: string): Request {
+  return new Request(`${INTERNAL_CACHE_ORIGIN}/rt/${encodeURIComponent(ns)}/${version}/${encodeURIComponent(key)}`);
 }
 
 export async function cached<T>(env: Env, ns: string, key: string, ttlSeconds: number, compute: () => Promise<T>): Promise<T> {
-  let entryKey: string;
+  let entry: Request;
+  let cache: Cache;
   try {
-    entryKey = `c:${ns}:${await getVersion(env, ns)}:${key}`;
-    const hit = await env.UNICOU_KV.get<T>(entryKey, 'json');
-    if (hit !== null) return hit;
+    entry = entryRequest(ns, await getVersion(env, ns), key);
+    cache = caches.default;
+    const hit = await cache.match(entry);
+    if (hit) return await hit.json();
   } catch (e) {
-    console.warn(JSON.stringify({ level: 'warn', msg: 'kv cache read failed', ns, err: String(e) }));
+    console.warn(JSON.stringify({ level: 'warn', msg: 'cache read failed', ns, err: String(e) }));
     return compute();
   }
   const value = await compute();
+  if (value === null || value === undefined) return value; // a miss stays a miss
   try {
-    await env.UNICOU_KV.put(entryKey, JSON.stringify(value), { expirationTtl: Math.max(ttlSeconds, KV_MIN_TTL_SECONDS) });
+    const body = JSON.stringify(value);
+    await cache.put(
+      entry,
+      new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ttlSeconds}` } }),
+    );
   } catch (e) {
-    console.warn(JSON.stringify({ level: 'warn', msg: 'kv cache write failed', ns, err: String(e) }));
+    console.warn(JSON.stringify({ level: 'warn', msg: 'cache write failed', ns, err: String(e) }));
   }
   return value;
 }
-
-export const CACHE_VERSION_HEADER = 'X-Cache-Version';
-
-/**
- * Route middleware for writes: after a 2xx response, bump the given namespaces and expose the new
- * version as X-Cache-Version. A failed bump is logged, not surfaced (the data write already succeeded).
- */
-export const invalidates =
-  (namespaces: (c: Context<AppEnv>) => string | string[]): MiddlewareHandler<AppEnv> =>
-  async (c, next) => {
-    await next();
-    if (c.res.status < 200 || c.res.status >= 300) return;
-    const list = [namespaces(c)].flat();
-    let last = '';
-    for (const ns of list) {
-      try {
-        last = await bumpVersion(c.env, ns);
-      } catch (e) {
-        console.error(JSON.stringify({ level: 'error', msg: 'kv version bump failed', ns, err: String(e) }));
-      }
-    }
-    if (last !== '') c.res.headers.set(CACHE_VERSION_HEADER, last);
-  };

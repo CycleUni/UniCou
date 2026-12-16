@@ -16,8 +16,6 @@ class TeacherApplication {
   const TeacherApplication({
     required this.id,
     required this.school,
-    required this.unitTitle,
-    required this.note,
     required this.status,
     required this.rejectReason,
     required this.createdAt,
@@ -27,8 +25,6 @@ class TeacherApplication {
   factory TeacherApplication.fromJson(Map<String, dynamic> j) => TeacherApplication(
     id: j['id'] as String,
     school: j['school'] is Map ? SchoolRef.fromJson(Map<String, dynamic>.from(j['school'] as Map)) : null,
-    unitTitle: j['unit_title'] as String? ?? '',
-    note: j['note'] as String?,
     status: j['status'] as String? ?? 'pending',
     rejectReason: j['reject_reason'] as String?,
     createdAt: DateTime.fromMillisecondsSinceEpoch((j['created_at'] as num?)?.toInt() ?? 0),
@@ -39,8 +35,6 @@ class TeacherApplication {
 
   /// The school named on the application (it decides who reviews it); null = not in the list (platform admins review).
   final SchoolRef? school;
-  final String unitTitle;
-  final String? note;
 
   /// pending | approved | rejected | withdrawn.
   final String status;

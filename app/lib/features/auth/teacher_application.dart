@@ -18,8 +18,9 @@ import '../courses/courses_repository.dart';
 import '../home/home_repository.dart';
 import '../schools/schools_repository.dart';
 
-/// Teacher accounts need approval (SDD §22.33): a student applies with a school, a department / title and an optional
-/// note; the school's admins (or the platform's, for a school not in the list) approve or turn it down with a reason.
+/// Teacher accounts need approval (SDD §22.33): a student applies with a school only (the reviewer sees the account's own
+/// name and email); the school's admins (or the platform's, for a school not in the list) approve or turn it down with
+/// a reason.
 
 /// Keeps a waiting application current (watched by the root widget): coming back to the app re-reads `GET /me` while
 /// a student's application waits (a push re-reads it too, see PushService), and an approval reloads the course list
@@ -47,12 +48,8 @@ final teacherApplicationSyncProvider = Provider<void>((ref) {
 /// The school select's value for "not in the list" (sent as `school_id: null`); a null value is "nothing picked yet".
 const _notListed = '';
 
-/// Limits of `POST /me/teacher-application`.
-const _unitTitleMax = 100;
-const _noteMax = 500;
-
-/// The application form: school (or "not in the list"), department / title (1–100), note (≤ 500). [initial] pre-fills
-/// it (applying again after a rejection). Calls [onSubmitted] once the application is in.
+/// The application form: the school (or "not in the list"), nothing else. [initial] pre-fills it (applying again after
+/// a rejection). Calls [onSubmitted] once the application is in.
 class TeacherApplicationForm extends ConsumerStatefulWidget {
   const TeacherApplicationForm({super.key, required this.me, this.initial, this.onSubmitted, this.onCancel});
   final SignedIn me;
@@ -68,31 +65,12 @@ class TeacherApplicationForm extends ConsumerStatefulWidget {
 
 class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm> {
   late String? _school = widget.initial != null ? (widget.initial!.school?.id ?? _notListed) : widget.me.school?.id;
-  late final _unit = TextEditingController(text: widget.initial?.unitTitle ?? '');
-  late final _note = TextEditingController(text: widget.initial?.note ?? '');
   bool _checked = false;
   bool _busy = false;
   Object? _error;
 
-  @override
-  void dispose() {
-    _unit.dispose();
-    _note.dispose();
-    super.dispose();
-  }
-
   String? _schoolError(AppLocalizations l10n) =>
       ErrorCodeMapper.fieldError(l10n, _error, 'school_id') ?? (_checked && _school == null ? l10n.teacherApplySchoolRequired : null);
-
-  String? _unitError(AppLocalizations l10n) {
-    final server = ErrorCodeMapper.fieldError(l10n, _error, 'unit_title');
-    if (server != null) return server;
-    if (!_checked) return null;
-    // The fields' maxLength keeps both within the server's limits.
-    return _unit.text.trim().isEmpty ? l10n.teacherApplyUnitTitleRequired : null;
-  }
-
-  String? _noteError(AppLocalizations l10n) => ErrorCodeMapper.fieldError(l10n, _error, 'note');
 
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
@@ -100,15 +78,13 @@ class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm>
       _checked = true;
       _error = null;
     });
-    if (_schoolError(l10n) != null || _unitError(l10n) != null || _noteError(l10n) != null) return;
+    if (_schoolError(l10n) != null) return;
     final toast = UToaster.of(context);
     setState(() => _busy = true);
     try {
       // Read before the call: an approval on the spot changes the account and may remove this form.
       final onSubmitted = widget.onSubmitted;
-      final approved = await ref
-          .read(sessionProvider)
-          .applyForTeacher(schoolId: _school == _notListed ? null : _school, unitTitle: _unit.text.trim(), note: _note.text.trim());
+      final approved = await ref.read(sessionProvider).applyForTeacher(schoolId: _school == _notListed ? null : _school);
       toast.show(approved ? l10n.teacherApplyApproved : l10n.teacherApplySubmitted);
       onSubmitted?.call();
     } on Object catch (e) {
@@ -123,7 +99,7 @@ class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm>
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final schools = ref.watch(schoolsProvider);
-    final hasFieldError = ['school_id', 'unit_title', 'note'].any((f) => ErrorCodeMapper.fieldError(l10n, _error, f) != null);
+    final hasFieldError = ErrorCodeMapper.fieldError(l10n, _error, 'school_id') != null;
     return Column(
       key: const ValueKey('teacher-apply-form'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,31 +129,6 @@ class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm>
               onChanged: _busy ? null : (v) => setState(() => _school = v),
             );
           },
-        ),
-        const SizedBox(height: 12),
-        UTextField(
-          key: const ValueKey('teacher-apply-unit'),
-          controller: _unit,
-          label: l10n.teacherApplyUnitTitle,
-          hint: l10n.teacherApplyUnitTitleHint,
-          maxLength: _unitTitleMax,
-          error: _unitError(l10n),
-          enabled: !_busy,
-          textInputAction: TextInputAction.next,
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 12),
-        UTextField(
-          key: const ValueKey('teacher-apply-note'),
-          controller: _note,
-          label: l10n.teacherApplyNote,
-          hint: l10n.teacherApplyNoteHint,
-          maxLength: _noteMax,
-          minLines: 2,
-          maxLines: 5,
-          error: _noteError(l10n),
-          enabled: !_busy,
-          onChanged: (_) => setState(() {}),
         ),
         if (!hasFieldError) ErrorBanner(error: _error),
         const SizedBox(height: 12),
@@ -335,7 +286,7 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
   }
 }
 
-/// What was sent: when, the school, department / title and note.
+/// What was sent: when, and the school.
 class _Details extends StatelessWidget {
   const _Details({required this.app});
   final TeacherApplication app;
@@ -368,8 +319,6 @@ class _Details extends StatelessWidget {
           Text(l10n.teacherApplySentAt(dateTimeText(l10n, app.createdAt)), style: theme.textTheme.bodySmall),
           const SizedBox(height: 4),
           line(l10n.teacherApplySchool, app.school?.name ?? l10n.teacherApplyNoSchool),
-          line(l10n.teacherApplyUnitTitle, app.unitTitle),
-          if (app.note != null && app.note!.isNotEmpty) line(l10n.teacherApplyNote, app.note!),
         ],
       ),
     );
