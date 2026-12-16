@@ -59,6 +59,7 @@ describe('queue dispatch', () => {
     expect(queueFamily('unicou-email')).toBeNull(); // e-mail was removed
     expect(queueFamily('unicou-push-staging')).toBe('push');
     expect(queueFamily('unicou-export-dlq')).toBeNull();
+    expect(queueFamily('unicou-push-dlq')).toBe('push-dlq');
     expect(queueFamily('other')).toBeNull();
   });
 

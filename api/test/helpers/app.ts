@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import type { Env } from '../../src/env';
+import type { DeliverItem } from '../../src/services/notify/push';
 
 export const API = 'http://localhost:8787';
 export const APP_ORIGIN = 'http://localhost:8080';
@@ -42,6 +43,19 @@ export async function errCode(res: Response): Promise<string> {
 }
 
 /** A fake Queue producer that records messages. */
+/**
+ * What producers queued for push, one entry per recipient: each `deliver` message's items (with `kind: 'deliver'`),
+ * other messages as they are.
+ */
+export function pushItems(sent: readonly unknown[]): (DeliverItem & { kind: string })[] {
+  return sent.flatMap((m) => {
+    const d = m as { kind?: string; items?: DeliverItem[] };
+    return d.kind === 'deliver' && d.items !== undefined
+      ? d.items.map((i) => ({ kind: 'deliver', ...i }))
+      : [m as DeliverItem & { kind: string }];
+  });
+}
+
 export function fakeQueue() {
   const sent: unknown[] = [];
   const queue = {

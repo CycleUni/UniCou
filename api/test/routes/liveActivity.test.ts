@@ -9,6 +9,7 @@ import worker from '../../src/index';
 import type { Env } from '../../src/env';
 import { FCM_SEND_BASE, FCM_TOKEN_KV_KEY, GOOGLE_TOKEN_URI } from '../../src/services/notify/fcm';
 import { enqueueLiveEnd, liveEndFcmMessage } from '../../src/services/notify/liveActivities';
+import { PUSH_SENDS_PER_INVOCATION } from '../../src/services/notify/push';
 import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createUser, type TestUser } from '../helpers/fixtures';
 import { createQuestion, liveCourse, playQuestion, type LiveCourse } from '../helpers/live';
@@ -191,7 +192,7 @@ describe('live_end → FCM', () => {
     expect(await rows(aid)).toEqual([]);
   });
 
-  it('an older run is left alone; a busy FCM retries and keeps the rows', async () => {
+  it('an older run is left alone; a busy FCM is tried again later and keeps the rows', async () => {
     const { lc, aid, run: runNo } = await openQuestion();
     const s = lc.students[0] as TestUser;
     const android = await addToken(s.id, 'android');
@@ -201,9 +202,41 @@ describe('live_end → FCM', () => {
       (await run(configured(), { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo + 1 })).explicitAcks,
     ).toHaveLength(1);
     expect(sends).toHaveLength(0);
-    const r = await run(configured(), { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo });
-    expect(r.retryMessages).toHaveLength(1);
+    const q = fakeQueue();
+    const m = { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo } as const;
+    const r = await run(configured({ UNICOU_PUSH_QUEUE: q.queue }), m);
+    // acked, and a follow-up after the backoff tries again; the row stays for it
+    expect(r.explicitAcks).toHaveLength(1);
+    expect(q.sent).toEqual([{ ...m, attempt: 2 }]);
     expect(await rows(aid)).toHaveLength(1);
+    // the last attempt gives up
+    const q2 = fakeQueue();
+    await run(configured({ UNICOU_PUSH_QUEUE: q2.queue }), { ...m, attempt: 5 });
+    expect(q2.sent).toEqual([]);
+  });
+
+  it("ends at most a run's budget of devices at once; the rest go on in a follow-up right away", async () => {
+    const { lc, aid, run: runNo } = await openQuestion();
+    const s = lc.students[0] as TestUser;
+    const t = Date.now();
+    for (let i = 0; i < 45; i++) {
+      const token = await addToken(s.id, 'android');
+      await env.UNICOU_DB.prepare(
+        `INSERT INTO live_activity_devices (device_token, activity_id, run_no, user_id, apns_token, created_at) VALUES (?, ?, ?, ?, NULL, ?)`,
+      )
+        .bind(token, aid, runNo, s.id, t)
+        .run();
+    }
+    const sends = google();
+    const q = fakeQueue();
+    const m = { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo } as const;
+    await run(configured({ UNICOU_PUSH_QUEUE: q.queue }), m);
+    expect(sends).toHaveLength(PUSH_SENDS_PER_INVOCATION);
+    expect(await rows(aid)).toHaveLength(45 - PUSH_SENDS_PER_INVOCATION);
+    expect(q.sent).toEqual([{ ...m, attempt: 1 }]);
+    await run(configured({ UNICOU_PUSH_QUEUE: q.queue }), q.sent[0]);
+    expect(await rows(aid)).toEqual([]);
+    expect(q.sent).toHaveLength(1);
   });
 
   it("a device that registers for the next run meanwhile keeps that run's row", async () => {

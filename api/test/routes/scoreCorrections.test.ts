@@ -6,7 +6,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { processExport } from '../../src/services/exports/exports';
-import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { addMember, bearer, createUser, type TestUser } from '../helpers/fixtures';
 import { drainAlarms, liveCourse, playQuestion, uploadFile, type LiveCourse, type Question } from '../helpers/live';
 
@@ -561,7 +561,7 @@ describe('who sees it', () => {
       expect((await send(lc, q, 0, body, key, withPush)).status).toBe(200);
       // A resend does not tell anyone again.
       expect((await send(lc, q, 0, body, key, withPush)).status).toBe(200);
-      return queue.sent as { event: string; user_id: string; course_id: string; ref_id: string }[];
+      return pushItems(queue.sent) as { event: string; user_id: string; course_id: string; ref_id: string }[];
     };
     // Not revealed yet: students cannot see the score, so nobody is told.
     expect(await run({ op: 'add_accepted', option_ids: opts(q, 0, 'B') })).toEqual([]);

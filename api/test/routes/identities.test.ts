@@ -218,7 +218,11 @@ describe('/me/identities', () => {
       body: { credential: await googleToken(`g-${uniq()}`, a.email) },
       env: genv(),
     });
+    await env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
+      .bind(`dev-${a.id}`, a.id)
+      .run();
     expect((await call('DELETE', '/me/identities/sso', { headers: h })).status).toBe(204);
+    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(a.id).first()).toBeNull();
     // Password gone and every session ended (token_version bumped).
     const row = await env.UNICOU_DB.prepare('SELECT password_hash FROM users WHERE id = ?')
       .bind(a.id)

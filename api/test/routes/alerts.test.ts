@@ -7,7 +7,7 @@ import { CRON_JOBS } from '../../src/jobs';
 import { learningAlerts } from '../../src/jobs/learningAlerts';
 import { DEFAULT_ALERT_CONFIG } from '../../src/schemas/alerts';
 import { attendanceCandidates, evaluateCourse } from '../../src/services/alerts/alerts';
-import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 import { liveCourse, type LiveCourse } from '../helpers/live';
 
@@ -270,7 +270,7 @@ describe('daily evaluation', () => {
     const p = pushEnv();
     const report = await learningAlerts(p.env);
     expect(report.failed).toBe(0);
-    const mine = p.sent.filter((m) => (m as { course_id: string }).course_id === lc.cid);
+    const mine = pushItems(p.sent).filter((m) => (m as { course_id: string }).course_id === lc.cid);
     expect(mine).toEqual([expect.objectContaining({ kind: 'deliver', event: 'alert', user_id: lc.teacher.id, count: 2, ref_id: lc.cid })]);
     // Students never receive the alert push.
     expect(mine.some((m) => lc.students.some((s) => s.id === (m as { user_id: string }).user_id))).toBe(false);
@@ -332,7 +332,9 @@ describe('staff handling', () => {
     const ok = await call('POST', path, { body: { message: '最近還好嗎？' }, headers: lc.staffHeaders, env: p.env });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ status: 'cared', care_sent_at: expect.any(Number) as unknown });
-    expect(p.sent).toEqual([expect.objectContaining({ kind: 'deliver', event: 'care', user_id: student, ref_title: '最近還好嗎？' })]);
+    expect(pushItems(p.sent)).toEqual([
+      expect.objectContaining({ kind: 'deliver', event: 'care', user_id: student, ref_title: '最近還好嗎？' }),
+    ]);
     expect(JSON.stringify(p.sent)).not.toContain('預警');
 
     const again = await call('POST', path, { body: { message: '再問一次' }, headers: lc.staffHeaders, env: p.env });

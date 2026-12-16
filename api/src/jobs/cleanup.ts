@@ -12,6 +12,7 @@ import {
   courseCopies,
   courseMessages,
   createDb,
+  deviceTokens,
   examMonitorEvents,
   exportJobs,
   guests,
@@ -40,6 +41,7 @@ import { POLICY } from '../lib/policy';
 import { captureError } from '../lib/sentry';
 import { inList } from '../lib/sql';
 import { DAY, now } from '../lib/time';
+import { PUSH_TOKEN_STALE } from '../services/notify/push';
 import { purgeExpiredInvitations, renewActiveCourseInvitations } from '../services/accounts/invitations';
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
@@ -56,6 +58,8 @@ export interface CleanupReport {
   coordsPurged: number;
   /** Expired refresh tokens (each refresh rotates, so a live session leaves ~one row per access TTL). */
   refreshTokens: number;
+  /** Push device tokens the app has not registered again for PUSH_TOKEN_STALE (docs/runbook-push.md §7). */
+  staleDeviceTokens: number;
   /** Expired one-time tokens (legacy activation / verify-email / reset links; no new ones are issued). */
   oneTimeTokens: number;
   /** Expired school sign-in flows and native hand-off codes (SDD §22.20). */
@@ -230,6 +234,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const t = now();
   // A rotated or revoked row is still needed for replay detection until the token itself expires.
   const refresh = await purge('refreshTokens', refreshTokens, lt(refreshTokens.expiresAt, t));
+  // iOS never expires an unused push token and Android only after 270 days; the app re-registers weekly while used.
+  const staleDevices = await purge('deviceTokens', deviceTokens, lt(deviceTokens.updatedAt, t - PUSH_TOKEN_STALE));
   const ott = await purge('oneTimeTokens', oneTimeTokens, lt(oneTimeTokens.expiresAt, t));
   // School sign-ins in flight live ≤ 10 minutes, used or not (services/accounts/schoolSso.ts).
   const flows = await purge('ssoFlows', ssoFlows, lt(ssoFlows.expiresAt, t));
@@ -292,6 +298,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     filesDeleted: files.pending + files.orphaned,
     coordsPurged: coords.sheets,
     refreshTokens: refresh,
+    staleDeviceTokens: staleDevices,
     oneTimeTokens: ott,
     ssoFlows: flows + handoffs,
     rosterImports: imports,

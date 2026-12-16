@@ -20,12 +20,18 @@ describe('UniAuth events', () => {
     expect(queueFamily('uniauth-events-unicou-dlq')).toBeNull();
   });
 
-  it('account.locked bumps the token version so every session ends', async () => {
+  it('account.locked bumps the token version so every session ends, and the devices get no more pushes', async () => {
     const u = await createUser();
+    await env.UNICOU_DB.prepare(
+      `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'android', 1, 1)`,
+    )
+      .bind(`dev-${u.id}`, u.id)
+      .run();
     const { b, acked } = batch(ev({ type: 'account.locked', userId: u.id }));
     await handleUniAuthEvents(b, env);
     expect(acked).toHaveLength(1);
     expect(await env.UNICOU_DB.prepare('SELECT token_version FROM users WHERE id = ?').bind(u.id).first()).toEqual({ token_version: 1 });
+    expect(await env.UNICOU_DB.prepare('SELECT 1 FROM device_tokens WHERE user_id = ?').bind(u.id).first()).toBeNull();
   });
 
   it('account.deleted is handled once even when delivered twice', async () => {

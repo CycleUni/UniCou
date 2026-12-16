@@ -18,6 +18,7 @@ import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
 import { checkUniauthSession, type SessionStamp } from './uniauthSession';
 import { findUserById, loadAuthUser } from './users';
@@ -165,7 +166,10 @@ export async function isFamilyRevoked(env: Env, familyId: string): Promise<boole
   return row !== undefined;
 }
 
-/** Bump token_version and revoke every live refresh row (spread into db.batch). */
+/**
+ * Bump token_version, revoke every live refresh row and forget the user's devices, so no push reaches a device that is
+ * signed out (spread into db.batch).
+ */
 export function revokeAllForUser(db: Database, userId: string) {
   return [
     db
@@ -176,6 +180,7 @@ export function revokeAllForUser(db: Database, userId: string) {
       .update(refreshTokens)
       .set({ revokedAt: now() })
       .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt))),
+    deleteUserTokens(db, userId),
   ] as const;
 }
 

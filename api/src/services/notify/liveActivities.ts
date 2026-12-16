@@ -4,11 +4,12 @@
  * The App starts it on the device itself, when a student sees an open question they have not answered, and tells the
  * server which device shows it (PUT /activities/{aid}/live-activity/{device_token}; on iOS with the Live Activity's own
  * ActivityKit push token). When the question closes — by the teacher, the timer or the end of class — CourseLive enqueues
- * one `live_end` message; the push consumer ends it on every such device through FCM (iOS: `apns.live_activity_token`
+ * one `live_end` message; the push consumer ends it on every such device through FCM (PUSH_SENDS_PER_INVOCATION per
+ * run, the rest in a follow-up message; a busy FCM is tried again after a backoff) (iOS: `apns.live_activity_token`
  * with `event: end`; Android: a data-only `activity_end` message the App's messaging service turns into a cancel) and
  * drops the rows. Answering ends it on the device, which removes its row. Rows are for ids only: never answers.
  */
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { createDb, deviceTokens, liveActivityDevices } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -109,13 +110,14 @@ export async function liveEndTargets(env: Env, m: LiveEndMessage): Promise<LiveE
     .where(and(eq(liveActivityDevices.activityId, m.activity_id), eq(liveActivityDevices.runNo, m.run)));
 }
 
-/** This run's row only: the device may have registered the next run of the question meanwhile. */
-export async function dropLiveActivityRow(env: Env, deviceToken: string, m: LiveEndMessage): Promise<void> {
+/** This run's rows only, in one statement: a device may have registered the next run of the question meanwhile. */
+export async function dropLiveActivityRows(env: Env, tokens: readonly string[], m: LiveEndMessage): Promise<void> {
+  if (tokens.length === 0) return;
   await createDb(env.UNICOU_DB)
     .delete(liveActivityDevices)
     .where(
       and(
-        eq(liveActivityDevices.deviceToken, deviceToken),
+        inArray(liveActivityDevices.deviceToken, [...tokens]),
         eq(liveActivityDevices.activityId, m.activity_id),
         eq(liveActivityDevices.runNo, m.run),
       ),

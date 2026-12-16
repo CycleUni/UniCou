@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { studyRemindersJob } from '../../src/jobs/studyReminders';
 import { now } from '../../src/lib/time';
 import { planSessions } from '../../src/services/learning/plan';
-import { pushContent, type DeliverMessage } from '../../src/services/notify/push';
-import { call, fakeQueue, testEnv } from '../helpers/app';
+import { pushContent, type DeliverItem } from '../../src/services/notify/push';
+import { call, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import { liveCourse } from '../helpers/live';
 
@@ -111,7 +111,7 @@ describe('study plan', () => {
     const run = async () => {
       const q = fakeQueue();
       await studyRemindersJob(testEnv({ FCM_SERVICE_ACCOUNT: '{}', UNICOU_PUSH_QUEUE: q.queue }));
-      return q.sent as DeliverMessage[];
+      return pushItems(q.sent);
     };
     const set = async (enabled: boolean) => call('PUT', '/me/study-reminder', { body: { enabled, hour }, headers: await bearer(s) });
     await set(false);
@@ -119,6 +119,6 @@ describe('study plan', () => {
     await set(true);
     const sent = await run();
     expect(sent).toHaveLength(1);
-    expect(pushContent(sent[0] as DeliverMessage).body).toContain('「普物期中」還有 7 天');
+    expect(pushContent(sent[0] as DeliverItem).body).toContain('「普物期中」還有 7 天');
   });
 });
