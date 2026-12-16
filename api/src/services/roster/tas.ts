@@ -12,7 +12,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { courseMembers, createDb, type Database, users } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { activateInvited, inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
@@ -133,7 +133,7 @@ export async function addTa(
         ...meta,
       }),
     ]);
-    await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(cid))]);
+    await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);
   }
   // A pending invitation (new or never activated) runs INVITE_TTL from every invite; nothing is mailed.
   if (user.activated_at === null) await renewInvitesQuietly(env, [user.id]);
@@ -165,7 +165,7 @@ export async function removeTa(env: Env, cid: string, actorId: string, userId: s
       ),
     auditInsert(db, { actorId, courseId: cid, action: 'course.ta_remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
-  await Promise.all([bumpVersion(env, userCoursesNs(userId)), bumpVersion(env, courseNs(cid))]);
+  await bumpVersions(env, [userCoursesNs(userId), courseNs(cid)]);
   try {
     await liveStub(env, cid).kick({ userId, code: 4003 });
   } catch (e) {

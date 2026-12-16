@@ -38,6 +38,29 @@ describe('GET /me/live/ws', () => {
     await expect(o.next('home.changed', 800)).rejects.toThrow(/timeout/);
   });
 
+  it('nudges only members whose Home socket may be open (home_live_until), and renews that mark at most once per half lifetime', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0];
+    if (!student) throw new Error('student');
+    const until = () =>
+      env.UNICOU_DB.prepare('SELECT home_live_until AS u FROM users WHERE id = ?')
+        .bind(student.id)
+        .first<{ u: number | null }>()
+        .then((r) => r?.u ?? null);
+    expect(await until()).toBeNull();
+    const s = (await homeSocket(student)).socket;
+    if (!s) throw new Error('socket');
+    const first = await until();
+    expect(first).toBeGreaterThan(Date.now());
+    await homeSocket(student); // a reconnect soon after writes nothing
+    expect(await until()).toBe(first);
+
+    // The mark ran out (say the App went away without closing): no Durable Object call for this member any more.
+    await env.UNICOU_DB.prepare('UPDATE users SET home_live_until = 1 WHERE id = ?').bind(student.id).run();
+    await openSheet(lc);
+    await expect(s.next('home.changed', 800)).rejects.toThrow(/timeout/);
+  });
+
   it('home and course tickets are not interchangeable', async () => {
     const lc = await liveCourse(1);
     const { ticket } = await homeSocket(lc.teacher);

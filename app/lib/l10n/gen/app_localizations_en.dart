@@ -203,6 +203,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_hw_errNotSubmitted => 'The student has not handed it in yet';
 
   @override
+  String get err_hw_errRevealClosed => 'The response deadline has passed; your score now shows. Refresh to see it';
+
+  @override
+  String get err_hw_errRevealLocked => 'Feedback first is on for this assignment, so it can no longer be resubmitted';
+
+  @override
+  String get err_hw_errRevealNoResponse => 'This student has not responded yet';
+
+  @override
+  String get err_hw_errRevealNoRevision => 'This assignment does not take a revised file';
+
+  @override
+  String get err_hw_errRevealNotGraded => 'Your teacher has not graded your work yet';
+
+  @override
+  String get err_hw_errRevealOff => 'Feedback first is not on for this assignment';
+
+  @override
+  String get err_hw_errRevealReleased => 'Scores are already released, so feedback first is not needed';
+
+  @override
+  String get err_hw_errRevealRemindedRecently => 'You reminded the class recently; one reminder per six hours';
+
+  @override
+  String get err_hw_errRevealResponded => 'You have already responded; there is one response per assignment';
+
+  @override
+  String get err_hw_errRevealStillOpen => 'The assignment still takes submissions; close it first';
+
+  @override
+  String get err_hw_errRevealUngraded => 'Some submissions have no score or written feedback yet; grade them all first';
+
+  @override
   String get err_live_errAlreadyAnswered => 'You\'ve already answered; this question doesn\'t allow changes';
 
   @override
@@ -426,6 +459,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000, with at most two decimals';
+
+  @override
+  String get v_hw_validation_revealUntil => 'The response deadline must be in the future and within 60 days';
+
+  @override
+  String get v_hw_validation_revealPoint => 'Pick one point of the feedback';
+
+  @override
+  String get v_hw_validation_revealNote => 'Write 20 to 200 characters, or upload a revised file instead';
 
   @override
   String get v_hw_validation_scoreRange => 'The score must be between 0 and the full marks';
@@ -2011,6 +2053,138 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwGradeForPrevious => 'This grade is for an earlier submission; your teacher has not regraded the new one yet';
+
+  @override
+  String get hwFfTitle => 'Feedback first';
+
+  @override
+  String get hwFfOnLabel => 'Feedback first is on';
+
+  @override
+  String get hwFfIntro =>
+      'Once on, students read the feedback first and say what they will change (or upload one revised file) before they see the score. At the deadline every score shows by itself, and you can release scores at any time. Coursework grades still count only after release.';
+
+  @override
+  String get hwFfOff => 'Feedback first is off for this assignment';
+
+  @override
+  String hwFfUngraded(int n) {
+    return '$n submissions have no score or written feedback yet; grade them all first';
+  }
+
+  @override
+  String get hwFfEnable => 'Turn on feedback first';
+
+  @override
+  String get hwFfEdit => 'Change deadline';
+
+  @override
+  String get hwFfDays => 'Response deadline';
+
+  @override
+  String hwFfDaysN(int n) {
+    return '$n days';
+  }
+
+  @override
+  String get hwFfAllowRevision => 'Allow one revised file';
+
+  @override
+  String get hwFfAllowRevisionHint => 'The original submission is kept; the revision is stored beside it';
+
+  @override
+  String hwFfUntil(String date) {
+    return 'Respond by $date';
+  }
+
+  @override
+  String get hwFfRevisionOn => 'Revised files allowed';
+
+  @override
+  String get hwFfRevisionOff => 'No revised files';
+
+  @override
+  String hwFfCounts(int students, int notOpened, int opened, int responded, int toReview) {
+    return '$students students: $notOpened not opened, $opened opened, $responded responded ($toReview to review)';
+  }
+
+  @override
+  String get hwFfRemind => 'Remind those who have not responded';
+
+  @override
+  String hwFfReminded(int n) {
+    return 'Reminded $n students';
+  }
+
+  @override
+  String get hwFfRemindNone => 'Everyone has responded';
+
+  @override
+  String get hwFfTurnOff => 'Turn off feedback first';
+
+  @override
+  String get hwFfTurnOffConfirm =>
+      'Scores go back to the ordinary release switch: students who have not responded will not see theirs, those who have still will, and their responses are kept. Turn it off?';
+
+  @override
+  String get hwFfStateNotOpened => 'Not opened';
+
+  @override
+  String get hwFfStateOpened => 'Opened, no response yet';
+
+  @override
+  String get hwFfStateResponded => 'Responded';
+
+  @override
+  String hwFfPoint(String text) {
+    return 'To work on: $text';
+  }
+
+  @override
+  String get hwFfRevision => 'Revised file';
+
+  @override
+  String get hwFfAccept => 'Accept';
+
+  @override
+  String get hwFfReject => 'Reject';
+
+  @override
+  String get hwFfAccepted => 'Accepted';
+
+  @override
+  String get hwFfRejected => 'Rejected';
+
+  @override
+  String hwFfLocked(String date) {
+    return 'Your teacher turned on feedback first: read the feedback and say what you will change to see your score. It shows by itself after $date.';
+  }
+
+  @override
+  String get hwFfOpen => 'Read the feedback';
+
+  @override
+  String get hwFfPick => 'Pick one point you will work on';
+
+  @override
+  String get hwFfNote => 'How you will change it (20 to 200 characters)';
+
+  @override
+  String get hwFfNoteOptional => 'How you will change it (20 to 200 characters, or upload a revised file)';
+
+  @override
+  String get hwFfRevise => 'Upload a revised file';
+
+  @override
+  String get hwFfReviseHint => 'One upload only; your original submission is kept';
+
+  @override
+  String get hwFfSubmit => 'Send response';
+
+  @override
+  String hwFfOnce(String date) {
+    return 'One response only, by $date';
+  }
 
   @override
   String hwFeedbackLine(String text) {
@@ -4758,6 +4932,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.';
 
   @override
+  String get profileNameInAccountCenter => 'Change your name in the CycleUni account center.';
+
+  @override
   String get err_auth_errManagedByAccountCenter => 'Do this in the CycleUni account center';
 
   @override
@@ -6717,21 +6894,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get teacherApplySchoolRequired => 'Pick a school, or “Not in the list”';
-
-  @override
-  String get teacherApplyUnitTitle => 'Department / title';
-
-  @override
-  String get teacherApplyUnitTitleHint => 'e.g. Computer Science, Assistant Professor';
-
-  @override
-  String get teacherApplyUnitTitleRequired => 'Enter your department and title';
-
-  @override
-  String get teacherApplyNote => 'Note (optional)';
-
-  @override
-  String get teacherApplyNoteHint => 'e.g. the courses you plan to teach';
 
   @override
   String get teacherApplySubmit => 'Submit application';
@@ -9770,4 +9932,265 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qchkOther => 'Check this question';
+
+  @override
+  String get err_earlyWarning_errNotListed => 'This student has nothing to confirm right now; refresh the list';
+
+  @override
+  String get err_earlyWarning_errNothingConfirmed => 'There is no confirmed student to hand over yet';
+
+  @override
+  String get v_earlyWarning_validation_noteTooLong => 'The note can be at most 500 characters';
+
+  @override
+  String get ewTitle => 'Week-4 warning draft';
+
+  @override
+  String get ewIntro =>
+      'A draft from attendance, answers, correct answers and hand-ins. Nobody is notified and no grade changes; only the students you confirm go on the sheet for their tutor.';
+
+  @override
+  String ewWeek(int week) {
+    return 'Week $week, counted from the first record of this course.';
+  }
+
+  @override
+  String ewWeekEarly(int week) {
+    return 'Week $week since the first record. There is little to go on yet; look again from week 4.';
+  }
+
+  @override
+  String get ewNoData => 'This course has no records to judge yet.';
+
+  @override
+  String ewTabPending(int n) {
+    return 'To review $n';
+  }
+
+  @override
+  String ewTabConfirmed(int n) {
+    return 'Confirmed $n';
+  }
+
+  @override
+  String ewTabExcluded(int n) {
+    return 'Excluded $n';
+  }
+
+  @override
+  String get ewEmptyPending => 'Nobody is waiting for review';
+
+  @override
+  String get ewEmptyConfirmed => 'Nobody is confirmed yet';
+
+  @override
+  String get ewEmptyExcluded => 'Nobody is excluded';
+
+  @override
+  String get ewConfirm => 'Confirm';
+
+  @override
+  String get ewExclude => 'Exclude';
+
+  @override
+  String get ewUndo => 'Back to review';
+
+  @override
+  String get ewConfirmWithNote => 'Confirm with a note';
+
+  @override
+  String get ewEditNote => 'Edit note';
+
+  @override
+  String get ewNote => 'Note for the tutor';
+
+  @override
+  String get ewNoteHelper => 'Printed on the sheet as written. Put only what the tutor needs to know.';
+
+  @override
+  String get ewRuleCorrectRate => 'Low correct rate';
+
+  @override
+  String ewValueCorrectRate(String value, String threshold) {
+    return 'Recent correct rate $value% (threshold $threshold%)';
+  }
+
+  @override
+  String ewRecords(int n) {
+    return 'Based on $n records';
+  }
+
+  @override
+  String ewMoreRecords(int n) {
+    return '$n earlier records not shown';
+  }
+
+  @override
+  String get ewRecordAttendance => 'Attendance';
+
+  @override
+  String get ewRecordActivity => 'Question';
+
+  @override
+  String get ewRecordAssignment => 'Assignment';
+
+  @override
+  String get ewListSeparator => ', ';
+
+  @override
+  String ewDecidedBy(String name, String date) {
+    return 'Decided by $name on $date';
+  }
+
+  @override
+  String ewNewRules(String rules) {
+    return 'New since you decided: $rules';
+  }
+
+  @override
+  String get ewExport => 'Download the tutor sheet (CSV)';
+
+  @override
+  String get ewExportHint =>
+      'Confirmed students only: student number, name, reasons, your note, and who confirmed it when. Downloads are logged; give it only to the students’ tutor.';
+
+  @override
+  String get ewExported => 'Sheet downloaded';
+
+  @override
+  String get actTypeOrdering => 'Ordering';
+
+  @override
+  String get orderingEditorHint =>
+      'Type 4–6 steps in the correct order; students get them shuffled. For finding misunderstandings only: it is never scored.';
+
+  @override
+  String orderingStep(int n) {
+    return 'Step $n';
+  }
+
+  @override
+  String orderingStepUp(int n) {
+    return 'Move step $n up';
+  }
+
+  @override
+  String orderingStepDown(int n) {
+    return 'Move step $n down';
+  }
+
+  @override
+  String orderingRemoveStep(int n) {
+    return 'Remove step $n';
+  }
+
+  @override
+  String get orderingAddStep => 'Add a step';
+
+  @override
+  String get orderingInterchangeable => 'Interchangeable';
+
+  @override
+  String get orderingInterchangeableHint =>
+      'Mark steps that may come in either order as interchangeable: one group, of neighbouring steps.';
+
+  @override
+  String get orderingAnswerHint =>
+      'Drag the cards or use the arrows. You can send once you have moved one, and mark the step you are least sure about.';
+
+  @override
+  String orderingDrag(String step) {
+    return 'Drag “$step”';
+  }
+
+  @override
+  String orderingMoveUp(String step) {
+    return 'Move “$step” up';
+  }
+
+  @override
+  String orderingMoveDown(String step) {
+    return 'Move “$step” down';
+  }
+
+  @override
+  String get orderingUnsure => 'Least sure';
+
+  @override
+  String get orderingCorrectOrder => 'Correct order';
+
+  @override
+  String get orderingAfterClose => 'The diagnosis appears once answering stops.';
+
+  @override
+  String get orderingAfterReveal => 'The diagnosis appears after the reveal.';
+
+  @override
+  String get orderingReversedTitle => 'Neighbouring steps most often swapped';
+
+  @override
+  String orderingReversedPair(String first, String second) {
+    return '“$first” belongs before “$second”';
+  }
+
+  @override
+  String get orderingNoReversed => 'Nobody swapped neighbouring steps.';
+
+  @override
+  String get orderingStepRateTitle => 'Each step in its right place';
+
+  @override
+  String get orderingDistanceTitle => 'How far from the correct order';
+
+  @override
+  String get orderingDistanceZero => 'Exactly right';
+
+  @override
+  String get orderingDistanceNear => '1–2 pairs the wrong way round';
+
+  @override
+  String get orderingDistanceFar => '3 or more pairs the wrong way round';
+
+  @override
+  String orderingPeople(int n, int percent) {
+    return '$n ($percent%)';
+  }
+
+  @override
+  String orderingUnsureCount(int n) {
+    return '$n least sure';
+  }
+
+  @override
+  String orderingPartialPreview(int percent) {
+    return 'Partial-credit preview: class average $percent% (for reference only, not a score)';
+  }
+
+  @override
+  String get orderingRerun => 'Sort again';
+
+  @override
+  String get v_activities_validation_orderingDisabled => 'Ordering questions are not available at the moment';
+
+  @override
+  String get v_activities_validation_orderingDuplicate => 'Two steps cannot be the same';
+
+  @override
+  String get v_activities_validation_orderingInterchangeable =>
+      'Interchangeable steps must be one run of neighbouring steps (at least two, not all of them)';
+
+  @override
+  String get v_activities_validation_orderingRequired => 'Add the steps to sort';
+
+  @override
+  String get v_activities_validation_orderingStep => 'Fill in every step, up to 200 characters';
+
+  @override
+  String get v_activities_validation_orderingStepCount => 'An ordering question needs 4 to 6 steps';
+
+  @override
+  String get v_activities_validation_orderingType => 'Only ordering questions have steps';
+
+  @override
+  String get v_exam_validation_orderingNotInExam => 'Ordering questions are never scored, so an exam cannot include one';
 }

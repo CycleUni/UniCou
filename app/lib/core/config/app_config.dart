@@ -36,6 +36,7 @@ class AppConfig {
     this.passwordResetUrl = '',
     this.supportEmail = '',
     this.slidesEnabled = false,
+    this.orderingEnabled = false,
     this.decisionCardEnabled = false,
   });
 
@@ -76,6 +77,7 @@ class AppConfig {
       passwordResetUrl: j['password_reset_url'] is String ? j['password_reset_url'] as String : '',
       supportEmail: j['support_email'] is String ? j['support_email'] as String : '',
       slidesEnabled: j['slides_enabled'] == true,
+      orderingEnabled: j['ordering_enabled'] == true,
       decisionCardEnabled: j['decision_card_enabled'] == true,
     );
   }
@@ -145,6 +147,9 @@ class AppConfig {
 
   /// SDD §22.51.3: the backend has slides with live questions switched on.
   final bool slidesEnabled;
+
+  /// SDD §22.59.4: the backend takes new ordering questions.
+  final bool orderingEnabled;
 
   /// SDD §22.57.2: the decision card after a choice question is switched on.
   final bool decisionCardEnabled;

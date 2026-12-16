@@ -97,6 +97,31 @@ void main() {
     expect(opened, [uniauth.accountCenterUrl, uniauth.accountCenterUrl]);
   });
 
+  testWidgets('profile: the name is changed in the account center; the student number is still saved here', (tester) async {
+    final opened = <String>[];
+    final me = {...meJson(role: 'student', name: '林同學'), 'default_student_no': 'B11001'};
+    final sent = <Map<String, dynamic>>[];
+    final api = await signedInApi({
+      'PATCH /me': (o) async {
+        sent.add(bodyOf(o));
+        return json({...me, ...bodyOf(o)});
+      },
+    }, me: me);
+    await bootApp(tester, api, location: '/me/profile', config: uniauth, extra: [recordInto(opened)]);
+    final name = tester.widget<TextField>(
+      find.descendant(of: find.byKey(const ValueKey('profile-name')), matching: find.byType(TextField)),
+    );
+    expect(name.readOnly, isTrue);
+    expect(find.text('名字請到 CycleUni 帳號中心修改。'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('profile-name-center')));
+    await tester.pumpAndSettle();
+    expect(opened, [uniauth.accountCenterUrl]);
+    await tester.enterText(find.byKey(const ValueKey('profile-student-no')), 'B11002');
+    await tester.tap(find.byKey(const ValueKey('profile-save')));
+    await tester.pumpAndSettle();
+    expect(sent.single, {'default_student_no': 'B11002'});
+  });
+
   testWidgets('security settings with local accounts are unchanged', (tester) async {
     final api = await signedInApi({
       'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
