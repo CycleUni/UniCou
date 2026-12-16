@@ -44,11 +44,13 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { copyPeerCriteria } from '../peer/peer';
 import { isUniqueViolation } from '../roster/members';
 import { activityCopyStatements } from './copy';
-import { generateJoinCode, loadCourseView, toCourseJson, userCoursesNs } from './courses';
+import { generateJoinCode, loadCourseView, newCourseTerm, rememberRegion, termColumns, toCourseJson, userCoursesNs } from './courses';
+import { isRegion, type RegionId } from './terms';
 import { copyFileObjects, QUESTION_FILE_PURPOSES, usableFiles, type SourceFile } from './mediaCopy';
 
 export interface CopyCourseInput {
   title: string;
+  region?: RegionId | undefined;
   semester?: string | undefined;
   description?: string | undefined;
 }
@@ -145,7 +147,7 @@ function nextStep(todo: readonly SourceFile[]): SourceFile[] {
 
 export async function copyCourse(env: Env, cid: string, actorId: string, key: string, input: CopyCourseInput, meta: RequestMeta) {
   const db = createDb(env.UNICOU_DB);
-  const hash = await sha256Hex(JSON.stringify([cid, input.title, input.semester ?? null, input.description ?? null]));
+  const hash = await sha256Hex(JSON.stringify([cid, input.title, input.semester ?? null, input.description ?? null, input.region ?? null]));
   let job = await loadJob(db, actorId, key);
   if (job === null) {
     await db
@@ -164,6 +166,15 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
   // The new course belongs to the actor's school; content stays inside one school (as for copy-activities).
   const [actor] = await db.select({ school: users.schoolId }).from(users).where(eq(users.id, actorId)).limit(1);
   if (src.course.schoolId !== null && src.course.schoolId !== (actor?.school ?? null)) throw new AppError('courses.errCrossSchool');
+  // SDD §22.62: the new course's region (the source's unless another is picked), term (current unless the next is picked)
+  // and quota, before any file is copied.
+  const srcRegion = src.course.termRegion;
+  const picked = await newCourseTerm(
+    env,
+    actorId,
+    { region: input.region ?? (isRegion(srcRegion) ? srcRegion : undefined), semester: input.semester },
+    now(),
+  );
 
   // ── files first ──
   const sources = src.fileIds.length === 0 ? [] : await usableFiles(db, cid, src.fileIds, COPY_PURPOSES);
@@ -255,7 +266,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
       id: newCid,
       ownerId: actorId,
       title: input.title,
-      semester: input.semester ?? null,
+      ...termColumns(picked.region, picked.term),
       description: input.description ?? c.description,
       joinCode,
       visibleToStudents: c.visibleToStudents,
@@ -268,6 +279,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
       updatedAt: t,
     }),
     db.insert(courseMembers).values({ courseId: newCid, userId: actorId, courseRole: 'owner', joinedVia: 'owner', createdAt: t }),
+    ...(input.region !== undefined && picked.remember ? [rememberRegion(db, actorId, picked.region)] : []),
     // Columns in table order: id, course_id, name, sort, auto_date, created_at, deleted_at.
     db.insert(folders).select(
       sql`SELECT ${jsonCol('m', 'n')}, ${newCid}, f.name, f.sort, NULL, ${t}, NULL

@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { courseCandidates } from '../../src/services/alerts/alerts';
 import { DEFAULT_ALERT_CONFIG } from '../../src/schemas/alerts';
 import { rowsFor } from '../../src/services/exports/generators';
+import { selectableTerms } from '../../src/services/courses/terms';
 import { syncRoster, type SyncRow } from '../../src/services/schools/rosterSync';
+import { now } from '../../src/lib/time';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser, type TestUser } from '../helpers/fixtures';
 import { drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
@@ -236,7 +238,13 @@ describe('difference reports', () => {
     const sync = (students: SyncRow[]) =>
       syncRoster(
         testEnv(),
-        { schoolId, term: '1151', source: 'upload', actorId: teacher.id, rows: [row('teacher', teacher.email), ...students] },
+        {
+          schoolId,
+          term: selectableTerms('tw', now()).current.code,
+          source: 'upload',
+          actorId: teacher.id,
+          rows: [row('teacher', teacher.email), ...students],
+        },
         {},
       );
     const first = await sync([row('student', 'a@example.edu', 'A1'), row('student', 'b@example.edu', 'B1')]);

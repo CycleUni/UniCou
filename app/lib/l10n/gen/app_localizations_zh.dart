@@ -181,6 +181,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errRosterFull => '課程人數已達上限';
 
   @override
+  String get err_courses_errTermCourseLimit => '這學期可建立的課程數已達上限';
+
+  @override
   String get err_export_errExpired => '匯出檔已過期，請重新匯出';
 
   @override
@@ -436,9 +439,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_courses_validation_studentNoRequired => '請輸入學號';
 
   @override
-  String get v_courses_validation_semesterTooLong => '學期最多 20 字';
-
-  @override
   String get v_courses_validation_titleRequired => '請輸入課程名稱';
 
   @override
@@ -454,7 +454,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_folders_validation_nameTooLong => '章節名稱最多 50 字';
 
   @override
+  String get v_courses_validation_semesterInvalid => '學期格式不正確';
+
+  @override
+  String get v_courses_validation_semesterNotSelectable => '只能選這學期或下學期';
+
+  @override
+  String get v_courses_validation_regionInvalid => '學期制不正確';
+
+  @override
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
+
+  @override
+  String get v_hw_validation_tooManyAttachments => '附件數量超過上限';
 
   @override
   String get v_hw_validation_maxScoreRange => '滿分需大於 0、最多 1000，最多兩位小數';
@@ -747,7 +759,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseFieldSemester => '學期';
 
   @override
-  String get courseSemesterHint => '例如 114-1';
+  String courseTermCurrent(String term) {
+    return '$term（本學期）';
+  }
+
+  @override
+  String courseTermNext(String term) {
+    return '$term（下學期）';
+  }
+
+  @override
+  String get courseTermNextHint => '下學期的課程要到該學期開始才會出現在課表上';
+
+  @override
+  String get courseTermNone => '未分學期';
+
+  @override
+  String get courseFieldRegion => '學期制';
+
+  @override
+  String courseRegionOption(String name, String code) {
+    return '$name（$code）';
+  }
+
+  @override
+  String get courseRegionTw => '台灣';
+
+  @override
+  String get courseRegionHk => '香港';
+
+  @override
+  String get courseRegionCn => '中國大陸';
+
+  @override
+  String get courseRegionJp => '日本';
+
+  @override
+  String get courseRegionKr => '韓國';
+
+  @override
+  String get courseRegionUs => '美國';
+
+  @override
+  String get courseRegionAu => '澳洲';
+
+  @override
+  String get courseRegionUk => '英國';
 
   @override
   String get courseFieldDescription => '課程說明';
@@ -9970,6 +10027,105 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_exam_validation_orderingNotInExam => '排序題只供課堂診斷、不計分，不能放進考卷';
+
+  @override
+  String get safetyReport => '檢舉';
+
+  @override
+  String get safetyReportReply => '檢舉這則留言';
+
+  @override
+  String get safetyReportQuestion => '檢舉這個提問';
+
+  @override
+  String get safetyReportUser => '檢舉這個人';
+
+  @override
+  String get safetyReportHint => '老師和 UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。';
+
+  @override
+  String get safetyReportUserHint => 'UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。';
+
+  @override
+  String get safetyReasonSpam => '垃圾訊息或廣告';
+
+  @override
+  String get safetyReasonHarassment => '騷擾或霸凌';
+
+  @override
+  String get safetyReasonInappropriate => '不當內容';
+
+  @override
+  String get safetyReasonOther => '其他';
+
+  @override
+  String get safetyReportNote => '補充說明（選填）';
+
+  @override
+  String get safetyReportSend => '送出檢舉';
+
+  @override
+  String get safetyReportSent => '已送出檢舉，謝謝你告訴我們';
+
+  @override
+  String get safetyBlock => '封鎖';
+
+  @override
+  String safetyBlockConfirm(String name) {
+    return '封鎖後，「$name」不能再加你好友、看不到你的個人頁，你也不會再看到對方在課程討論的留言。對方不會收到通知。';
+  }
+
+  @override
+  String safetyBlocked(String name) {
+    return '已封鎖「$name」';
+  }
+
+  @override
+  String get safetyUnblock => '解除封鎖';
+
+  @override
+  String safetyUnblocked(String name) {
+    return '已解除封鎖「$name」';
+  }
+
+  @override
+  String get safetyYouBlocked => '你已封鎖這個人';
+
+  @override
+  String get safetyBlockedListTitle => '已封鎖的人';
+
+  @override
+  String get safetyBlockedListHint => '封鎖的人不能加你好友或看你的個人頁';
+
+  @override
+  String get safetyBlockedEmpty => '你沒有封鎖任何人';
+
+  @override
+  String get safetyCourseReports => '檢舉';
+
+  @override
+  String get safetyCourseReportsTitle => '學生的檢舉';
+
+  @override
+  String get safetyCourseReportsEmpty => '目前沒有待處理的檢舉';
+
+  @override
+  String get safetyResolve => '已處理';
+
+  @override
+  String get safetyReportOfReply => '討論留言';
+
+  @override
+  String get safetyReportOfQuestion => '課堂問答的提問，請到課堂問答查看並隱藏';
+
+  @override
+  String get safetyReportOfUser => '使用者';
+
+  @override
+  String get safetyReplyRemoved => '這則留言已刪除';
+
+  @override
+  String get safetyOpenTopic => '前往討論';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

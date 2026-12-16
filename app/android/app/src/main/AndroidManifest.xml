@@ -11,7 +11,14 @@
     <application
         android:label="UniCou"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true">
+        <!-- No backup or device transfer (res/xml/data_extraction_rules.xml): uc_device_id must stay per phone, and the
+             secure-storage tokens are encrypted with a Keystore key that never leaves the phone, so a restored copy
+             could not be read. allowBackup="false" covers Android 11 and lower and the cloud backup; the rules file
+             covers the device-to-device transfer, which some Android 12+ phones still do despite allowBackup. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

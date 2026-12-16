@@ -16,6 +16,8 @@ import {
   deviceTokens,
   exportLayouts,
   friendships,
+  userBlocks,
+  contentReports,
   oneTimeTokens,
   personalTimetableEntries,
   refreshTokens,
@@ -91,6 +93,11 @@ export async function deleteAccount(
       .where(and(eq(courseMembers.userId, userId), eq(courseMembers.status, 'active'))),
     db.delete(userIdentities).where(eq(userIdentities.userId, userId)),
     db.delete(friendships).where(or(eq(friendships.userLo, userId), eq(friendships.userHi, userId))),
+    db.delete(userBlocks).where(or(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, userId))),
+    // The reports they made, and reports of them as a person (moot once the account is gone).
+    db
+      .delete(contentReports)
+      .where(or(eq(contentReports.reporterId, userId), and(eq(contentReports.kind, 'user'), eq(contentReports.targetId, userId)))),
     db.delete(personalTimetableEntries).where(eq(personalTimetableEntries.userId, userId)),
     db.delete(reviewStates).where(eq(reviewStates.userId, userId)),
     db.delete(studyReminders).where(eq(studyReminders.userId, userId)),

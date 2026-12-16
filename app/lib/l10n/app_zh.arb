@@ -60,6 +60,7 @@
   "err_roster_errInviteNotPending": "此成員沒有待認領的邀請，不需要續期",
   "err_courses_errNotStudentAccount": "這個帳號無法以學生身分加入課程",
   "err_courses_errRosterFull": "課程人數已達上限",
+  "err_courses_errTermCourseLimit": "這學期可建立的課程數已達上限",
   "err_export_errExpired": "匯出檔已過期，請重新匯出",
   "err_export_errNotReady": "匯出檔尚未完成",
   "err_hw_errFileInvalid": "檔案無效，請重新上傳",
@@ -145,13 +146,16 @@
   "v_courses_validation_descriptionTooLong": "課程說明最多 2000 字",
   "v_courses_validation_joinCodeFormat": "加課碼為 6 碼英數字",
   "v_courses_validation_studentNoRequired": "請輸入學號",
-  "v_courses_validation_semesterTooLong": "學期最多 20 字",
   "v_courses_validation_titleRequired": "請輸入課程名稱",
   "v_courses_validation_titleTooLong": "課程名稱最多 100 字",
   "v_exports_validation_activityRequired": "請選擇活動",
   "v_folders_validation_nameRequired": "請輸入章節名稱",
   "v_folders_validation_nameTooLong": "章節名稱最多 50 字",
+  "v_courses_validation_semesterInvalid": "學期格式不正確",
+  "v_courses_validation_semesterNotSelectable": "只能選這學期或下學期",
+  "v_courses_validation_regionInvalid": "學期制不正確",
   "v_hw_validation_titleRequired": "請輸入作業名稱",
+  "v_hw_validation_tooManyAttachments": "附件數量超過上限",
   "v_hw_validation_maxScoreRange": "滿分需大於 0、最多 1000，最多兩位小數",
   "v_hw_validation_revealUntil": "回應期限要在現在之後、60 天以內",
   "v_hw_validation_revealPoint": "請從評語中選一點",
@@ -256,7 +260,41 @@
   "courseInfo": "課程資訊",
   "courseFieldTitle": "課程名稱",
   "courseFieldSemester": "學期",
-  "courseSemesterHint": "例如 114-1",
+  "courseTermCurrent": "{term}（本學期）",
+  "@courseTermCurrent": {
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "courseTermNext": "{term}（下學期）",
+  "@courseTermNext": {
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "courseTermNextHint": "下學期的課程要到該學期開始才會出現在課表上",
+  "courseTermNone": "未分學期",
+  "courseFieldRegion": "學期制",
+  "courseRegionOption": "{name}（{code}）",
+  "@courseRegionOption": {
+    "description": "A term calendar in the region picker, with the current term written its way.",
+    "placeholders": {
+      "name": {"type": "String"},
+      "code": {"type": "String"}
+    }
+  },
+  "courseRegionTw": "台灣",
+  "courseRegionHk": "香港",
+  "courseRegionCn": "中國大陸",
+  "courseRegionJp": "日本",
+  "courseRegionKr": "韓國",
+  "courseRegionUs": "美國",
+  "courseRegionAu": "澳洲",
+  "courseRegionUk": "英國",
   "courseFieldDescription": "課程說明",
   "courseFieldRole": "身分",
   "courseRoleOwner": "教師",
@@ -4907,5 +4945,39 @@
   "v_activities_validation_orderingStep": "每個步驟都要填寫，最多 200 字",
   "v_activities_validation_orderingStepCount": "排序題需要 4 到 6 個步驟",
   "v_activities_validation_orderingType": "只有排序題可以設定步驟",
-  "v_exam_validation_orderingNotInExam": "排序題只供課堂診斷、不計分，不能放進考卷"
+  "v_exam_validation_orderingNotInExam": "排序題只供課堂診斷、不計分，不能放進考卷",
+  "safetyReport": "檢舉",
+  "safetyReportReply": "檢舉這則留言",
+  "safetyReportQuestion": "檢舉這個提問",
+  "safetyReportUser": "檢舉這個人",
+  "safetyReportHint": "老師和 UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。",
+  "safetyReportUserHint": "UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。",
+  "safetyReasonSpam": "垃圾訊息或廣告",
+  "safetyReasonHarassment": "騷擾或霸凌",
+  "safetyReasonInappropriate": "不當內容",
+  "safetyReasonOther": "其他",
+  "safetyReportNote": "補充說明（選填）",
+  "safetyReportSend": "送出檢舉",
+  "safetyReportSent": "已送出檢舉，謝謝你告訴我們",
+  "safetyBlock": "封鎖",
+  "safetyBlockConfirm": "封鎖後，「{name}」不能再加你好友、看不到你的個人頁，你也不會再看到對方在課程討論的留言。對方不會收到通知。",
+  "@safetyBlockConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "safetyBlocked": "已封鎖「{name}」",
+  "@safetyBlocked": {"placeholders": {"name": {"type": "String"}}},
+  "safetyUnblock": "解除封鎖",
+  "safetyUnblocked": "已解除封鎖「{name}」",
+  "@safetyUnblocked": {"placeholders": {"name": {"type": "String"}}},
+  "safetyYouBlocked": "你已封鎖這個人",
+  "safetyBlockedListTitle": "已封鎖的人",
+  "safetyBlockedListHint": "封鎖的人不能加你好友或看你的個人頁",
+  "safetyBlockedEmpty": "你沒有封鎖任何人",
+  "safetyCourseReports": "檢舉",
+  "safetyCourseReportsTitle": "學生的檢舉",
+  "safetyCourseReportsEmpty": "目前沒有待處理的檢舉",
+  "safetyResolve": "已處理",
+  "safetyReportOfReply": "討論留言",
+  "safetyReportOfQuestion": "課堂問答的提問，請到課堂問答查看並隱藏",
+  "safetyReportOfUser": "使用者",
+  "safetyReplyRemoved": "這則留言已刪除",
+  "safetyOpenTopic": "前往討論"
 }

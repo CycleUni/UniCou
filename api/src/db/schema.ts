@@ -43,6 +43,8 @@ export const users = sqliteTable(
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
     /** Default of attendance "show on students' Home" (migration 0001): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
+    /** The teacher's last term calendar pick for a new course (SDD §22.62, migration 0147); NULL = their school's. */
+    termRegion: text('term_region'),
     /**
      * The teacher's last explicit on-time / late minutes, record-late and code-required for a new attendance sheet or
      * schedule, in every course (migration 0153; canonical JSON, see services/accounts/prefs.ts). NULL = POLICY defaults.
@@ -149,6 +151,12 @@ export const courses = sqliteTable('courses', {
   ...timestamps,
   /** The primary teacher deleted their account (migration 0119, SDD §22.39): archived until a new one is assigned. */
   ownerDeletedAt: integer('owner_deleted_at'),
+  /** SDD §22.62 (migration 0147): the term calendar `semester` is written in, and that term's bounds (NULL: names no term). */
+  termRegion: text('term_region'),
+  termStartsAt: integer('term_starts_at'),
+  termEndsAt: integer('term_ends_at'),
+  /** Archived by the daily job once its term has ended (lifecycle.archiveEndedTerms); false after the teacher unarchived it past the end. */
+  autoArchive: integer('auto_archive', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const courseMembers = sqliteTable(
@@ -414,6 +422,8 @@ export const schools = sqliteTable(
     /** UniCou's own: affiliation values that mean staff (NULL = built-in list). */
     staffAffiliationsJson: text('staff_affiliations_json'),
     autoApproveStaffDomain: integer('auto_approve_staff_domain', { mode: 'boolean' }).notNull().default(false),
+    /** The school's term calendar (SDD §22.62, migration 0147); NULL = the platform default (tw). */
+    termRegion: text('term_region'),
   },
   (t) => [
     uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`),
@@ -570,6 +580,41 @@ export const auditEvents = sqliteTable('audit_events', {
   ua: text('ua'),
   createdAt: integer('created_at').notNull(),
 });
+
+// ── 檢舉與封鎖（0152，SDD §22.63）──────────────────────────
+export const userBlocks = sqliteTable(
+  'user_blocks',
+  {
+    blockerId: text('blocker_id').notNull(),
+    blockedId: text('blocked_id').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index('ix_user_blocks_blocked').on(t.blockedId)],
+);
+
+export const contentReports = sqliteTable(
+  'content_reports',
+  {
+    id: text('id').primaryKey(),
+    reporterId: text('reporter_id').notNull(),
+    kind: text('kind', { enum: ['reply', 'question', 'user'] }).notNull(),
+    targetId: text('target_id').notNull(),
+    courseId: text('course_id'),
+    reason: text('reason', { enum: ['spam', 'harassment', 'inappropriate', 'other'] }).notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['open', 'resolved'] })
+      .notNull()
+      .default('open'),
+    resolvedBy: text('resolved_by'),
+    resolvedAt: integer('resolved_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('ux_content_reports_once').on(t.reporterId, t.kind, t.targetId),
+    index('ix_content_reports_course').on(t.courseId, t.status, t.createdAt),
+    index('ix_content_reports_status').on(t.status, t.createdAt),
+  ],
+);
 
 // ── read-through cache versions（0150）──────────────────────
 export const cacheVersions = sqliteTable('cache_versions', {

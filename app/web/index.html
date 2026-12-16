@@ -38,6 +38,12 @@
   <meta name="apple-mobile-web-app-title" content="UniCou">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
+  <!-- The Chinese font (lib/core/theme/web_fonts.dart) is fetched by the app before its first frame; preloading
+       starts the ~7 MB download with the page instead of after the engine has started. `crossorigin` makes the
+       preload match the app's fetch(), so the file is downloaded once. -->
+  <link rel="preload" href="assets/assets/fonts/NotoSansTC-Regular.otf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/NotoSansTC-Bold.otf" as="fetch" crossorigin>
+
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 

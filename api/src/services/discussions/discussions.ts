@@ -9,8 +9,8 @@
  * the course's `messages_open` is on; staff may always reply. A thread "awaits a reply" while its last message is the
  * student's. No push (D-18).
  */
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
-import { courseMembers, courseMessages, courses, createDb, discussionReplies, discussionTopics, users } from '../../db';
+import { and, asc, desc, eq, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm';
+import { courseMembers, courseMessages, courses, createDb, discussionReplies, discussionTopics, userBlocks, users } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -196,8 +196,21 @@ function replyJson(row: ReplyRow, viewer: Viewer) {
 }
 export type ReplyJson = ReturnType<typeof replyJson>;
 
+/**
+ * A member who blocked someone no longer sees that person's replies; staff see every reply, since they moderate
+ * the course.
+ */
 async function repliesOf(env: Env, topic: TopicRow, viewer: Viewer, only?: string): Promise<ReplyJson[]> {
-  const rows = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const notBlocked = viewer.staff
+    ? undefined
+    : notExists(
+        db
+          .select({ one: sql`1` })
+          .from(userBlocks)
+          .where(and(eq(userBlocks.blockerId, viewer.userId), eq(userBlocks.blockedId, r.authorId))),
+      );
+  const rows = await db
     .select({
       id: r.id,
       body: r.body,
@@ -210,7 +223,7 @@ async function repliesOf(env: Env, topic: TopicRow, viewer: Viewer, only?: strin
     .from(r)
     .leftJoin(users, eq(users.id, r.authorId))
     .leftJoin(courseMembers, and(eq(courseMembers.courseId, topic.course_id), eq(courseMembers.userId, r.authorId)))
-    .where(and(eq(r.topicId, topic.id), isNull(r.deletedAt), only === undefined ? undefined : eq(r.id, only)))
+    .where(and(eq(r.topicId, topic.id), isNull(r.deletedAt), only === undefined ? undefined : eq(r.id, only), notBlocked))
     .orderBy(asc(r.createdAt), asc(r.id));
   return rows.map((x) => replyJson(x, viewer));
 }

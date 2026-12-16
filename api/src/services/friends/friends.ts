@@ -12,7 +12,9 @@ import { AppError } from '../../lib/errors';
 import { issueFriendPass, verifyFriendPass } from '../../lib/friendPass';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { blockedEitherWay, blockState } from '../safety/safety';
 import { listMyCourses } from '../courses/courses';
+import { onTimetable } from '../courses/terms';
 import { listPersonalEntries } from '../timetable/personal';
 import type { TimetableVisibility } from '../accounts/users';
 
@@ -113,6 +115,10 @@ export async function requestFriend(
     if (!check.valid && !target.open) throw new AppError('friends.errPassExpired');
   }
   if (target.id === userId) throw new AppError('friends.errSelf');
+  // A block either way reads as no such person, so the blocked side learns nothing.
+  if (await blockedEitherWay(env, userId, target.id)) {
+    throw new AppError(input.username !== undefined ? 'friends.errUserNotFound' : 'friends.errPassInvalid');
+  }
   const user = { user_id: target.id, username: target.username, display_name: target.name };
   const [existing] = await db.select().from(f).where(pairWhere(userId, target.id)).limit(1);
   const t = now();
@@ -177,7 +183,7 @@ async function weekOf(env: Env, user: { id: string; name: string }) {
     display_name: user.name,
     periods: personal.periods,
     courses: courses
-      .filter((c) => c.meetings.length > 0)
+      .filter((c) => c.meetings.length > 0 && onTimetable(c, now()))
       .map((c) => ({ id: c.id, title: c.title, owner_name: c.owner_name, periods: c.periods, meetings: c.meetings })),
     entries: personal.entries,
   };
@@ -213,6 +219,10 @@ export async function publicProfile(env: Env, viewerId: string | null, username:
     .where(and(eq(users.username, username), reachable))
     .limit(1);
   if (u === undefined || u.username === null) throw new AppError('common.errNotFound');
+  // Someone who blocked the viewer is not there for them; someone the viewer blocked shows without their week.
+  const block = viewerId === null || viewerId === u.id ? null : await blockState(env, viewerId, u.id);
+  if (block?.byOther === true) throw new AppError('common.errNotFound');
+  const blocked = block?.byViewer === true;
   const relationship = viewerId === null ? null : await relationshipOf(env, viewerId, u.id);
   return {
     user_id: u.id,
@@ -220,6 +230,7 @@ export async function publicProfile(env: Env, viewerId: string | null, username:
     display_name: u.name,
     friend_requests_open: u.open,
     relationship,
-    timetable: timetableVisibleTo(u.visibility, relationship) ? await weekOf(env, { id: u.id, name: u.name }) : null,
+    blocked,
+    timetable: !blocked && timetableVisibleTo(u.visibility, relationship) ? await weekOf(env, { id: u.id, name: u.name }) : null,
   };
 }

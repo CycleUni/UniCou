@@ -182,6 +182,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errRosterFull => 'The course is full';
 
   @override
+  String get err_courses_errTermCourseLimit => 'You have created as many courses as a term allows';
+
+  @override
   String get err_export_errExpired => 'The export has expired. Please export again.';
 
   @override
@@ -437,9 +440,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_courses_validation_studentNoRequired => 'Enter your student number';
 
   @override
-  String get v_courses_validation_semesterTooLong => 'Semesters can be at most 20 characters';
-
-  @override
   String get v_courses_validation_titleRequired => 'Enter a course name';
 
   @override
@@ -455,7 +455,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_folders_validation_nameTooLong => 'Chapter names can be at most 50 characters';
 
   @override
+  String get v_courses_validation_semesterInvalid => 'Not a valid term';
+
+  @override
+  String get v_courses_validation_semesterNotSelectable => 'Pick this term or the next one';
+
+  @override
+  String get v_courses_validation_regionInvalid => 'Not a valid term calendar';
+
+  @override
   String get v_hw_validation_titleRequired => 'Enter an assignment title';
+
+  @override
+  String get v_hw_validation_tooManyAttachments => 'Too many attachments';
 
   @override
   String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000, with at most two decimals';
@@ -757,7 +769,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseFieldSemester => 'Semester';
 
   @override
-  String get courseSemesterHint => 'e.g. 114-1';
+  String courseTermCurrent(String term) {
+    return '$term (this term)';
+  }
+
+  @override
+  String courseTermNext(String term) {
+    return '$term (next term)';
+  }
+
+  @override
+  String get courseTermNextHint => 'Courses of the next term show on the timetable once that term begins';
+
+  @override
+  String get courseTermNone => 'No term';
+
+  @override
+  String get courseFieldRegion => 'Term calendar';
+
+  @override
+  String courseRegionOption(String name, String code) {
+    return '$name ($code)';
+  }
+
+  @override
+  String get courseRegionTw => 'Taiwan';
+
+  @override
+  String get courseRegionHk => 'Hong Kong';
+
+  @override
+  String get courseRegionCn => 'Mainland China';
+
+  @override
+  String get courseRegionJp => 'Japan';
+
+  @override
+  String get courseRegionKr => 'South Korea';
+
+  @override
+  String get courseRegionUs => 'United States';
+
+  @override
+  String get courseRegionAu => 'Australia';
+
+  @override
+  String get courseRegionUk => 'United Kingdom';
 
   @override
   String get courseFieldDescription => 'Description';
@@ -10194,4 +10251,103 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_exam_validation_orderingNotInExam => 'Ordering questions are never scored, so an exam cannot include one';
+
+  @override
+  String get safetyReport => 'Report';
+
+  @override
+  String get safetyReportReply => 'Report this reply';
+
+  @override
+  String get safetyReportQuestion => 'Report this question';
+
+  @override
+  String get safetyReportUser => 'Report this person';
+
+  @override
+  String get safetyReportHint => 'The teacher and the UniCou team will see this report. The other person won\'t know who reported it.';
+
+  @override
+  String get safetyReportUserHint => 'The UniCou team will see this report. The other person won\'t know who reported it.';
+
+  @override
+  String get safetyReasonSpam => 'Spam or ads';
+
+  @override
+  String get safetyReasonHarassment => 'Harassment or bullying';
+
+  @override
+  String get safetyReasonInappropriate => 'Inappropriate content';
+
+  @override
+  String get safetyReasonOther => 'Other';
+
+  @override
+  String get safetyReportNote => 'Details (optional)';
+
+  @override
+  String get safetyReportSend => 'Send report';
+
+  @override
+  String get safetyReportSent => 'Report sent. Thanks for letting us know.';
+
+  @override
+  String get safetyBlock => 'Block';
+
+  @override
+  String safetyBlockConfirm(String name) {
+    return 'After you block $name, they can\'t add you as a friend or see your profile, and you won\'t see their replies in course discussions. They won\'t be told.';
+  }
+
+  @override
+  String safetyBlocked(String name) {
+    return 'Blocked $name';
+  }
+
+  @override
+  String get safetyUnblock => 'Unblock';
+
+  @override
+  String safetyUnblocked(String name) {
+    return 'Unblocked $name';
+  }
+
+  @override
+  String get safetyYouBlocked => 'You blocked this person';
+
+  @override
+  String get safetyBlockedListTitle => 'Blocked people';
+
+  @override
+  String get safetyBlockedListHint => 'People you blocked can\'t add you as a friend or see your profile';
+
+  @override
+  String get safetyBlockedEmpty => 'You haven\'t blocked anyone';
+
+  @override
+  String get safetyCourseReports => 'Reports';
+
+  @override
+  String get safetyCourseReportsTitle => 'Reports from students';
+
+  @override
+  String get safetyCourseReportsEmpty => 'No reports to handle';
+
+  @override
+  String get safetyResolve => 'Mark handled';
+
+  @override
+  String get safetyReportOfReply => 'Discussion reply';
+
+  @override
+  String get safetyReportOfQuestion => 'A class Q&A question. Open the Q&A wall to see and hide it.';
+
+  @override
+  String get safetyReportOfUser => 'A person';
+
+  @override
+  String get safetyReplyRemoved => 'This reply was deleted';
+
+  @override
+  String get safetyOpenTopic => 'Open discussion';
 }

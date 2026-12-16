@@ -44,6 +44,7 @@ import { projectorRoutes } from './routes/projector';
 import { courseSlideRoutes, slideFileRoutes } from './routes/slides';
 import { liveRoutes, userLiveRoutes } from './routes/live';
 import { friendRoutes } from './routes/friends';
+import { blockRoutes, courseReportRoutes, reportRoutes } from './routes/safety';
 import { userRoutes } from './routes/users';
 import { identityRoutes } from './routes/identities';
 import { passkeyRoutes } from './routes/passkeys';
@@ -56,6 +57,7 @@ import { taRoutes } from './routes/tas';
 import { meRoutes } from './routes/me';
 import { groupRoutes, memberRoutes, rosterImportRoutes } from './routes/members';
 import { systemRoutes } from './routes/system';
+import { JOB_WAKE_ROUTES, jobsWake } from './middleware/jobsWake';
 
 export const API_PREFIX = '/api/v1';
 
@@ -74,6 +76,8 @@ export function createApp(): Hono<AppEnv> {
   const api = new Hono<AppEnv>();
   // Safe Exam Browser: students need SEB for an exam that asks for it (a guard in front of the activity routes).
   api.use('/activities/*', sebGate());
+  // The time-driven jobs sleep until something is due: these writes tell them (middleware/jobsWake.ts).
+  for (const [method, path] of JOB_WAKE_ROUTES) api.on(method, path, jobsWake());
   api.route('/', systemRoutes);
   api.route('/auth', authRoutes);
   api.route('/auth/sso', schoolSsoRoutes);
@@ -83,6 +87,9 @@ export function createApp(): Hono<AppEnv> {
   api.route('/calendar', calendarFeedRoutes);
   api.route('/me/live', userLiveRoutes);
   api.route('/me/friends', friendRoutes);
+  api.route('/me/blocks', blockRoutes);
+  api.route('/reports', reportRoutes);
+  api.route('/courses', courseReportRoutes);
   api.route('/users', userRoutes);
   api.route('/me', identityRoutes);
   api.route('/me', passkeyRoutes);
