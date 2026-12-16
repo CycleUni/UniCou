@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -18,6 +19,30 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets("create in another region's term calendar: the term moves to that calendar's current term", (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'POST /courses': (o) async {
+        sent = bodyOf(o);
+        return json(courseDetail(), 201);
+      },
+    });
+    await bootApp(tester, api, location: '/courses');
+    await tester.tap(find.text('建立第一門課'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('course-title')), 'Calculus');
+    expect(find.text('台灣（115-1）'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('course-region')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('美國（Fall 2026）').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Fall 2026（本學期）'), findsOneWidget);
+    await tester.tap(find.text('儲存'));
+    await pumpFrames(tester);
+    expect(sent, {'title': 'Calculus', 'region': 'us', 'semester': 'Fall 2026'});
+  });
+
   testWidgets('empty teacher: "create the first course"; create → setup steps → the new course', (tester) async {
     Map<String, dynamic>? sent;
     final api = await signedInApi({
@@ -27,15 +52,27 @@ void main() {
         return json(courseDetail(), 201);
       },
     });
-    final c = await bootApp(tester, api, location: '/courses');
+    // 2026-12-15 in Taipei: this term is 115-1, the next 115-2 (SDD §22.62).
+    final c = await bootApp(
+      tester,
+      api,
+      location: '/courses',
+      extra: [clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 15, 4))],
+    );
     expect(find.text('尚無課程，請建立第一門課程'), findsOneWidget);
     await tester.tap(find.text('建立第一門課'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('course-title')), '微積分');
-    await tester.enterText(find.byKey(const ValueKey('course-semester')), '114-1');
+    expect(find.text('115-1（本學期）'), findsOneWidget);
+    expect(find.text('下學期的課程要到該學期開始才會出現在課表上'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('course-semester')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('115-2（下學期）').last);
+    await tester.pumpAndSettle();
+    expect(find.text('下學期的課程要到該學期開始才會出現在課表上'), findsOneWidget);
     await tester.tap(find.text('儲存'));
     await pumpFrames(tester);
-    expect(sent, {'title': '微積分', 'semester': '114-1'});
+    expect(sent, {'title': '微積分', 'semester': '115-2'});
     expect(currentPath(c), '/courses/c1/setup');
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('course-setup')), findsOneWidget);

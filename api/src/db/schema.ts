@@ -43,6 +43,8 @@ export const users = sqliteTable(
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
     /** Default of attendance "show on students' Home" (migration 0001): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
+    /** The teacher's last term calendar pick for a new course (SDD §22.62, migration 0147); NULL = their school's. */
+    termRegion: text('term_region'),
     /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0001). */
     inviteExpiresAt: integer('invite_expires_at'),
     /** Public handle (SDD §22.13, migration 0001), stored lowercase; NULL = not chosen. Replaces the friend code. */
@@ -142,6 +144,12 @@ export const courses = sqliteTable('courses', {
   ...timestamps,
   /** The primary teacher deleted their account (migration 0119, SDD §22.39): archived until a new one is assigned. */
   ownerDeletedAt: integer('owner_deleted_at'),
+  /** SDD §22.62 (migration 0147): the term calendar `semester` is written in, and that term's bounds (NULL: names no term). */
+  termRegion: text('term_region'),
+  termStartsAt: integer('term_starts_at'),
+  termEndsAt: integer('term_ends_at'),
+  /** Archived once its term has ended (lifecycle.archiveEndedTerm); false after the teacher unarchived it past the end. */
+  autoArchive: integer('auto_archive', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const courseMembers = sqliteTable(
@@ -407,6 +415,8 @@ export const schools = sqliteTable(
     /** UniCou's own: affiliation values that mean staff (NULL = built-in list). */
     staffAffiliationsJson: text('staff_affiliations_json'),
     autoApproveStaffDomain: integer('auto_approve_staff_domain', { mode: 'boolean' }).notNull().default(false),
+    /** The school's term calendar (SDD §22.62, migration 0147); NULL = the platform default (tw). */
+    termRegion: text('term_region'),
   },
   (t) => [
     uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`),

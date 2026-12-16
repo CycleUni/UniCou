@@ -581,7 +581,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hw-h1')));
       await tester.pumpAndSettle();
       expect(find.text('上傳作業'), findsOneWidget);
-      expect(find.text('單檔上限 100 MB'), findsOneWidget);
+      expect(find.text('單檔上限 95 MB'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
       expect(tickets.single, {

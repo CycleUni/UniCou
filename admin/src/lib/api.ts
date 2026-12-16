@@ -205,6 +205,8 @@ export interface AdminSchool extends School {
   member_count: number;
   /** true = has its own period table, false = inherits the platform default. */
   has_periods: boolean;
+  /** SDD §22.62: the school's term calendar (tw, hk, cn, jp, kr, us, au, uk); null = the platform default (tw). */
+  term_region: string | null;
   created_at: number;
   updated_at: number;
   /** Shared CycleUni accounts only (SDD §22.42): the school in the shared registry; null = only UniCou knows it. */

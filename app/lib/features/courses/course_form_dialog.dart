@@ -8,6 +8,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
 import 'course_models.dart';
+import 'course_terms.dart';
 import 'courses_repository.dart';
 
 /// Create (no [existing]) or edit a course (T-CRS-01/02). Resolves to the saved course, or null if cancelled.
@@ -26,7 +27,10 @@ class _CourseFormDialog extends ConsumerStatefulWidget {
 
 class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
   late final _title = TextEditingController(text: widget.existing?.title);
-  late final _semester = TextEditingController(text: widget.existing?.semester);
+
+  /// null = the teacher's calendar and its current term (a new course) / the course's own (editing).
+  String? _region;
+  String? _semester;
   late final _description = TextEditingController(text: widget.existing?.description);
   bool _busy = false;
   Object? _error;
@@ -34,7 +38,6 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
   @override
   void dispose() {
     _title.dispose();
-    _semester.dispose();
     _description.dispose();
     super.dispose();
   }
@@ -50,12 +53,14 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
     try {
       final existing = widget.existing;
       final saved = existing == null
-          ? await repo.create(title: _title.text.trim(), semester: _semester.text.trim(), description: _description.text)
+          ? await repo.create(title: _title.text.trim(), region: _region, semester: _semester, description: _description.text)
           : await repo.update(
               existing.id,
               rev: existing.rev,
               title: _title.text.trim(),
-              semester: _semester.text.trim(),
+              // Sent only when moved: a course of an earlier term (or a school's) keeps its own.
+              region: _region == existing.region ? null : _region,
+              semester: _region == existing.region && _semester == existing.semester ? null : _semester,
               description: _description.text,
             );
       if (mounted) Navigator.of(context).pop(saved);
@@ -87,13 +92,18 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
                 label: l10n.courseFieldTitle,
                 error: err('title'),
               ),
-              UTextField(
-                key: const ValueKey('course-semester'),
-                controller: _semester,
-                enabled: !_busy,
-                maxLength: 20,
-                label: l10n.courseFieldSemester,
-                hint: l10n.courseSemesterHint,
+              CourseTermFields(
+                region: _region,
+                semester: _semester,
+                ownRegion: widget.existing?.region,
+                own: widget.existing?.semester,
+                onChanged: _busy
+                    ? null
+                    : (r, t) => setState(() {
+                        _region = r;
+                        _semester = t;
+                      }),
+                regionError: err('region'),
                 error: err('semester'),
               ),
               UTextField(

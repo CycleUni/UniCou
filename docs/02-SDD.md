@@ -4638,3 +4638,79 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **畫面**：控制台題目上方一個「收答，看建議」按鈕；卡片是一句建議（大字）、一句理由、三個直排按鈕（建議的那個是主按鈕）、一個略過。投影：作答中只顯示「作答中」與已作答人數，held 時顯示「老師確認中」。學生端 held 時顯示「作答已結束，老師確認中」。
 
 **測試**：`api/test/services/decision.test.ts`（D1 全部邊界與影子計算）、`api/test/routes/decision.test.ts`（流程、驗證與修復、倒數結束、匿名、旗標關閉、300 筆作答出卡 < 1 秒）、授權矩陣；App `test/features/learning/decision_card_test.dart`。**沒有做**：真實部署環境的 300 人壓測與開／關 p95 對照、試點指標（接受率、綁定時間）。
+
+### 22.62 數量上限、地區學期制與自動封存（migration 0147）
+
+**地區學期制**（`services/courses/terms.ts`）：各國學期不同，先預建 8 種，學期字串照當地習慣寫、原樣顯示，App 只翻譯地區名稱。
+
+| id | 時區 | 學期起始 | 學期字串 |
+|---|---|---|---|
+| `tw` 台灣（預設） | Asia/Taipei | 8/1、2/1 | `115-1`、`115-2`（學校同步的 `1151` 也看得懂） |
+| `hk` 香港 | Asia/Hong_Kong | 8/1、1/1 | `2026-27 S1`、`2026-27 S2` |
+| `cn` 中國大陸 | Asia/Shanghai | 8/1、2/1 | `2026-2027-1`、`2026-2027-2` |
+| `jp` 日本 | Asia/Tokyo | 4/1、9/1 | `2026-1`、`2026-2` |
+| `kr` 韓國 | Asia/Seoul | 2/1、8/1 | `2026-1`、`2026-2` |
+| `us` 美國 | America/New_York | 8/1 Fall、1/1 Spring | `Fall 2026`、`Spring 2027` |
+| `au` 澳洲 | Australia/Sydney | 1/1、7/1 | `2026 S1`、`2026 S2` |
+| `uk` 英國 | Europe/London | 9/1 Autumn、1/1 Spring、4/1 Summer | `Autumn 2026`、`Spring 2027`、`Summer 2027` |
+
+每學期從起始日的當地午夜到下一學期起始日（不含）。學年中的寒暑假算在前一學期內，所以任何時間點都恰好落在一個學期。
+
+**地區怎麼決定**：每門課自己記一份（`courses.term_region`），之後改學校或老師的設定不會動到已經存在的課。
+
+1. 新課程：建立時選的地區。
+2. 沒選：老師上次選的（`users.term_region`；建立時選了和原本不同的地區就記下來）。
+3. 老師沒選過：學校的（`schools.term_region`，平台管理員在管理後台「學校」頁設定，`PATCH /admin/schools/{id}` 的 `term_region`，可設 null）。
+4. 都沒有：`tw`。
+
+其他規則：
+
+- 複製課程沿用原課程的地區。
+- 學校管理（名冊同步）的課程沿用學校給的字串，用學校的地區解析；解析不了時學期邊界為 null，不會被隱藏，也不會自動封存。
+- `GET /courses/terms` 回 `{region, regions: [{id, current, next}]}`，每個學期是 `{code, starts_at, ends_at}`。`region` 是這位老師新課程預設的地區。App 的地區與學期選單只用這支 API，不在 App 重算一份規則。
+
+**選學期**：建立、複製、編輯時只能選該地區的「本學期」或「下學期」，沒給就用本學期。
+
+- 字串不是該地區的寫法：`courses.validation.semesterInvalid`。
+- 其他學期：`courses.validation.semesterNotSelectable`（`extra: {current, next}`）。
+- 地區不在清單內：`courses.validation.regionInvalid`。
+- 編輯時沒改地區和學期就不檢查，舊值保留；改了才套同一條規則。
+- 課程存下學期的起訖（`courses.term_starts_at`、`term_ends_at`），課程 JSON 多 `region`、`starts_at`、`ends_at`。
+- `starts_at` 還沒到的課不出現在課表、今日課程、行事曆訂閱與好友週課表，課程列表照常顯示。App 的課表與上課提醒用同一個欄位過濾。
+
+**學期結束自動封存（不靠排程）**：學期結束（`term_ends_at`）後第一個碰到這門課的請求會封存它，之後就和手動封存一樣唯讀（§22.11）。「碰到」指成員打開課程（`loadCourseAccess`）或載入課程列表（`listMyCourses`）。
+
+- 每門課只寫一次。封存是一個有條件的 UPDATE（還沒封存、`auto_archive` 開著、學期已結束），同一批次取消排定的點名，再寫一筆 `actor_id` 為 null、`details: {"reason":"term_ended"}` 的稽核。只有 D1 顯示有進行中的直播單元時才呼叫 Durable Object。
+- 只更新課程本身的快取版本（一次 KV 寫入），不逐一更新成員的課程列表快取。1000 人的課會是 1000 次寫入，而且學期結束那天會一起發生，超過免費額度每天約 1000 次。成員的課程列表本來就會濾掉學期已結束的課，封存列表最多 5 分鐘後跟上。
+- 老師解除封存（`setCourseArchived`）時，如果學期已經結束就把 `auto_archive` 設 0，課程保持開放，不會被下一個請求又封存。改到新學期時 `auto_archive` 回到 1。
+- 已知限制：學期結束後沒有人打開的課，排定的點名或活動排程還是可能照跑，因為排程在 #34（Durable Object alarm）的檔案裡。建議 #34 的 alarm 執行前也檢查 `term_ends_at`。
+
+**封存列表依學期排列**：`GET /courses?archived=true` 依學期開始時間新到舊，同學期再依封存時間新到舊。App 的封存頁在學期改變處加一個學期標題，沒有學期的歸在「未分學期」。
+
+**快取**：改學期不會清所有成員的課程列表快取，最多 5 分鐘後生效，和改課名一樣。
+
+**Migration 0147**：只用 `ALTER TABLE … ADD COLUMN`，搬到 Postgres 時照抄即可。
+
+- `schools.term_region`、`users.term_region`、`courses.term_region`：TEXT。
+- `courses.term_starts_at`、`term_ends_at`：INTEGER，epoch ms。
+- `courses.auto_archive`：INTEGER NOT NULL DEFAULT 1。
+
+**上限**（`POLICY`，`GET /config` 會公開給 App）：
+
+| 項目 | 值 | 說明 |
+|---|---|---|
+| `COURSES_PER_TERM_MAX` | 1000 | 同一位老師同一學期自己建立的課程數，已刪除的也算；學校管理的不算。超過回 409 `courses.errTermCourseLimit`。檢查是一次 `COUNT(*)`，不多寫任何資料。 |
+| `ROSTER_MAX` | 1000（原 500） | 每門課學生數；手動、加入碼、匯入、學校同步都走同一個檢查。 |
+| `GRADES_BULK_MAX` | 1000（原 500） | 跟著名單上限，一次批次給分可以涵蓋全班。 |
+| `ASSIGNMENT_ATTACH_MAX` | 20（原 App 寫死 5） | 作業說明的附件數；後端 zod 驗證 `hw.validation.tooManyAttachments`。學生繳交仍是每份作業一個檔案。 |
+| `HOMEWORK_MAX_BYTES` | 95 MiB（原 100 MiB） | 檔案經 Worker 串流上傳到 R2，受 Cloudflare 請求內容上限限制：Free 與 Pro 方案 100 MB，超過回 413，上限依 zone 方案而不是 Workers 方案。留一點餘裕，不論 100 MB 指 10^8 還是 100 × 2^20 位元組都不會碰到。 |
+
+來源（2026-12-15 查閱）：
+
+- Workers 限制：https://developers.cloudflare.com/workers/platform/limits/ （請求內容 Free/Pro 100 MB、Business 200 MB；Free 方案 CPU 10 ms、子請求 50 個）。
+- R2 計價：https://developers.cloudflare.com/r2/pricing/ （免費 10 GB-月儲存、每月 100 萬次 A 類與 1000 萬次 B 類操作，流量免費）。R2 單次上傳上限 5 GiB：https://developers.cloudflare.com/r2/platform/limits/
+- D1 限制：https://developers.cloudflare.com/d1/platform/limits/ （Free 每個資料庫 500 MB、每帳號 5 GB）。
+
+**還沒有上限、留給使用者決定的數量**：每門課的活動數、作業數、公告數、討論主題與回覆數、助教數、資料夾數、點名場次與排程數、一位學生可加入的課程數、每門課或每校的檔案總容量（R2 免費只有 10 GB）、待完成的上傳數（目前只有頻率限制）、`EXAM_WINDOWS_BULK_MAX`（200，小於 1000 人名單）。
+
+**測試**：`api/test/routes/courseTerms.test.ts`（8 種地區的學期換算與日光節約午夜、預設與可選學期、地區的記憶與學校設定、編輯、配額、今日課程過濾、自動封存與解除封存、封存列表排序）、`assignmentAttachLimit.test.ts`、`rosterImport`／`settle.flush` 改用新的名單上限；App `test/features/courses/course_terms_test.dart`、`course_list_test.dart`、`course_copy_test.dart`、`course_archive_test.dart`、`timetable/timetable_test.dart`。
