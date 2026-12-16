@@ -122,7 +122,8 @@ class AppTokens {
     raised: Color(0xFFFFFFFF),
     ink: Color(0xFF1F2933),
     inkSoft: Color(0xFF4A555F),
-    muted: Color(0xFF647079),
+    // >= 4.5:1 on accentSoft and brickSoft too: captions inside a selected row or an in-progress card.
+    muted: Color(0xFF5C6770),
     line: Color(0xFFD9D4CB),
     lineStrong: Color(0xFF948A76),
     rule: Color(0xFFD9D4CB),

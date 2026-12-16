@@ -56,6 +56,12 @@ void main() {
       expect(digit.style!.fontSize, greaterThanOrEqualTo(11));
     });
 
+    test('$name: captions (muted) stay AA on the selected-row and in-progress grounds', () {
+      final p = _palettes[name]!;
+      expect(contrast(p.muted, p.accentSoft), greaterThanOrEqualTo(4.5), reason: 'muted on accentSoft (selected row)');
+      expect(contrast(p.muted, p.brickSoft), greaterThanOrEqualTo(4.5), reason: 'muted on brickSoft (in progress)');
+    });
+
     test('$name: selected text stays readable (4.5:1) and the selection shows on paper and card', () {
       final p = _palettes[name]!;
       final selection = theme.textSelectionTheme.selectionColor;

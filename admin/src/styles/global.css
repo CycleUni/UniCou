@@ -10,7 +10,7 @@
 :root {
   /* palette (AppTokens.light / AppColors.light) */
   --paper: #f7f5f0; --card: #fff; --raised: #fff;
-  --ink: #1f2933; --ink-soft: #4a555f; --muted: #647079;
+  --ink: #1f2933; --ink-soft: #4a555f; --muted: #5c6770;
   --line: #d9d4cb; --line-strong: #948a76;
   --accent: #264a7a; --accent-ink: #1b3659; --accent-soft: #e6ecf4; --on-accent: #fff;
   --brick: #a34a2a; --brick-soft: #fbefe4; --on-brick-soft: #7e3519;
