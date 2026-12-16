@@ -13,7 +13,7 @@ import { POLICY } from '../lib/policy';
 import { MINUTE, now } from '../lib/time';
 import { cleanup } from './cleanup';
 import { consistencyCheck } from './consistency';
-import { archiveEndedTerms } from '../services/courses/lifecycle';
+import { archiveEndedTerms, archiveEndedTermsWithDueWork } from '../services/courses/lifecycle';
 import { learningAlerts } from './learningAlerts';
 import { liveSweeper } from './liveSweeper';
 import { nextDueAt } from './nextDue';
@@ -96,6 +96,13 @@ export async function runDueJobs(env: Env): Promise<DueRun> {
     console.error(JSON.stringify({ level: 'error', msg: 'jobs.next_due_failed', err: String(e) }));
   }
   if (due > t) return { outcome: DUE_JOBS.map((j) => ({ name: j.name, ran: false })), next: due, queriedAt: t };
+  // A course whose term is over is archived first (SDD §22.62), so the jobs give up its scheduled work.
+  try {
+    const archived = await archiveEndedTermsWithDueWork(quietEnv(env), t);
+    if (archived > 0) console.log(JSON.stringify({ level: 'info', msg: 'jobs.term_ended_archived', courses: archived }));
+  } catch (e) {
+    console.error(JSON.stringify({ level: 'error', msg: 'jobs.term_end_archive_failed', err: String(e) }));
+  }
   // Their own opens and closes need no wake: the next due time is computed below, after all of them.
   const { outcome, reports } = await runJobsWithReports('alarm', quietEnv(env), DUE_JOBS, 'unlocked');
   const queriedAt = now();

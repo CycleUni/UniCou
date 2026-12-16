@@ -6,7 +6,7 @@ import { AppError } from '../lib/errors';
 import { JwtError, signJwt, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
-import { clientIp, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { z } from 'zod';
 import { uuid } from '../schemas/common';
@@ -19,7 +19,6 @@ import { parseSubprotocols } from './live';
 export const GUEST_TOKEN_HEADER = 'X-Guest-Token';
 
 const aidParam = z.object({ aid: uuid });
-const byIp = (c: Parameters<typeof clientIp>[0]) => `ip:${clientIp(c)}`;
 
 /**
  * Resolve the guest of `:aid` before any per-subject limit, so limits count per guest (`u:<guest id>`),
@@ -44,7 +43,7 @@ const currentGuest = (c: { get: (k: 'guest') => AppEnv['Variables']['guest'] }) 
 };
 
 export const publicRoutes = new Hono<AppEnv>()
-  .post('/join', rateLimit('public-join', POLICY.PUBLIC_JOIN_LIMIT, byIp), validate('json', publicJoinBody), async (c) =>
+  .post('/join', ipRateLimit('public-join', '300/min'), validate('json', publicJoinBody), async (c) =>
     c.json(await joinPublic(c.env, c.req.valid('json'), c.req.header('CF-Connecting-IP'))),
   )
   .get('/activities/:aid', validate('param', aidParam), guestAuth(), platformRateLimit('public-read', '120/min'), async (c) => {

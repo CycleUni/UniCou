@@ -1,6 +1,7 @@
 /** Home live channel (UserLive): one socket per user, nudged when a course opens or closes something. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
 import { closeAndSettle, liveCourse, openSheet, openSocket } from '../helpers/live';
@@ -27,6 +28,29 @@ describe('GET /me/live/ws', () => {
     for (const ws of [s, t]) expect((await ws.next('home.changed')).data).toEqual({ course_id: lc.cid, kind: 'attendance' });
     await closeAndSettle(lc, sheet.id);
     expect((await s.next('home.changed')).data).toMatchObject({ kind: 'attendance' });
+  });
+
+  it('a person holds at most LIVE_CONN_PER_USER Home sockets: a new one past the cap replaces the oldest (4009)', async () => {
+    const user = await createUser();
+    const sockets = [];
+    for (let i = 0; i < POLICY.LIVE_CONN_PER_USER; i++) {
+      const s = (await homeSocket(user)).socket;
+      s?.send('hello', {});
+      await s?.next('snapshot');
+      if (!s) throw new Error('socket');
+      sockets.push(s);
+    }
+    const extra = (await homeSocket(user)).socket;
+    // Exactly one of the earlier sockets is replaced (the test clock is frozen, so all share one connectedAt).
+    const replaced = await Promise.race(sockets.map((s, i) => s.closed.then((c) => ({ i, code: c.code }))));
+    expect(replaced.code).toBe(4009);
+    extra?.send('hello', {});
+    expect((await extra?.next('snapshot'))?.type).toBe('snapshot');
+    for (const [i, s] of sockets.entries()) {
+      if (i === replaced.i) continue;
+      s.send('hello', {});
+      expect((await s.next('snapshot')).type).toBe('snapshot'); // the rest stay open
+    }
   });
 
   it('does not nudge people outside the course', async () => {

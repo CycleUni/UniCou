@@ -98,7 +98,8 @@ export const POLICY = {
    * Sign-in endpoints see only the client IP, and a campus egresses through ~4. Sized for the first morning of
    * term, when every student signs in fresh: ~5,000 per IP (see API_READ_LIMIT) within a minute or so. The real
    * per-identity guards are LOGIN_ACCOUNT_LIMIT / LOGIN_FAIL_LIMIT (per e-mail), Turnstile, and Google / Apple's
-   * signed ID tokens.
+   * signed ID tokens. Both are Rate Limiting bindings (UNICOU_LIMIT_6000_PER_MIN / _10_PER_MIN), checked before
+   * Turnstile, so a sign-in flood never reaches a Durable Object (each DO hit writes a row).
    */
   LOGIN_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
@@ -107,11 +108,11 @@ export const POLICY = {
    * routes/auth.ts) — one device refreshes once per ACCESS_TTL, plus replays and parallel tabs. This per-IP
    * ceiling only covers tokens we cannot attribute (forged, malformed, signed with a rotated SECRET_KEY); those
    * are refused before any D1 read, so it is sized like LOGIN_IP_LIMIT so a SECRET_KEY rotation turns into 401s
-   * (→ sign in again), not a campus-wide 429 storm.
+   * (→ sign in again), not a campus-wide 429 storm. A binding (UNICOU_LIMIT_6000_PER_MIN), like LOGIN_IP_LIMIT.
    */
   AUTH_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
-  /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
-  PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
+  /** Public play joins per IP (a lecture hall shares one NAT, so generous); Turnstile does the rest. Binding. */
+  PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
@@ -125,7 +126,7 @@ export const POLICY = {
   CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },
   ATTEND_CODE_FAIL_LIMIT: { limit: 10, windowMs: 10 * MINUTE },
   /**
-   * /calendar/{token}.ics: DO fail:120/分 per IP, counting only links that are not found (404); once spent, only
+   * /calendar/{token}.ics: 120/分 per IP on a binding (UNICOU_LIMIT_120_PER_MIN), counting only links that are not found (404); once spent, only
    * not-found requests from that IP get 429. Calendar services poll from shared addresses, so working links are
    * limited per link only and are never refused by it.
    */
@@ -322,7 +323,14 @@ export const POLICY = {
   ATT_GPS_RADIUS_MAX_M: 500,
   ATT_GPS_MAX_ACCURACY_M: 200,
   ATT_GPS_RETENTION_DAYS: 30,
-  ATT_CODE_STEP: 15 * SECOND,
+  /** Rotating attendance code (SDD §10.11): a new code every step; the projector fetches ATT_CODE_BATCH at a time. */
+  ATT_CODE_STEP: 10 * SECOND,
+  /** The previous code still counts this long after the switch (scan and upload in flight). */
+  ATT_CODE_GRACE_MS: 5 * SECOND,
+  /** The next code counts this long before its step (a projector clock slightly ahead of the server). */
+  ATT_CODE_LEAD_MS: 1 * SECOND,
+  /** Codes per projector fetch: the current one and the next five, one request per minute instead of per step. */
+  ATT_CODE_BATCH: 6,
   ATT_CODE_DIGITS: 6,
   ATT_SCHEDULE_MAX_SESSIONS: 120,
   /**
@@ -408,6 +416,12 @@ export const POLICY = {
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
   LIVE_CONN_AGE_JITTER: 10 * MINUTE,
+  /**
+   * Live sockets one person may hold on one course's CourseLive (and on their own UserLive): a phone, a laptop and a
+   * few tabs. A new one past the cap replaces that person's oldest (close 4009), so a reconnect after a dropped
+   * network never locks anyone out, and one account cannot pile sockets onto a busy course.
+   */
+  LIVE_CONN_PER_USER: 5,
   LIVE_DURATION_MAX: 3 * HOUR,
   IDEMPOTENCY_TTL: 24 * HOUR,
   WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 0.3 },
@@ -543,6 +557,8 @@ export const PUBLIC_POLICY = {
   ATT_GPS_RADIUS_MIN_M: POLICY.ATT_GPS_RADIUS_MIN_M,
   ATT_GPS_RADIUS_MAX_M: POLICY.ATT_GPS_RADIUS_MAX_M,
   ATT_CODE_DIGITS: POLICY.ATT_CODE_DIGITS,
+  ATT_CODE_STEP: POLICY.ATT_CODE_STEP,
+  ATT_CODE_GRACE_MS: POLICY.ATT_CODE_GRACE_MS,
   LIVE_DURATION_MAX: POLICY.LIVE_DURATION_MAX,
   WS_RECONNECT_BACKOFF: POLICY.WS_RECONNECT_BACKOFF,
   LIVE_POLL_FALLBACK: POLICY.LIVE_POLL_FALLBACK,

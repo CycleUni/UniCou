@@ -3,8 +3,11 @@
  *  1. apiThrottle        — Rate Limiting binding per user when the request carries a genuine access token
  *                          (UNICOU_API_USER_READ_LIMIT / UNICOU_API_USER_WRITE_LIMIT), else per IP
  *                          (UNICOU_API_READ_LIMIT / UNICOU_API_WRITE_LIMIT); `?v=` → UNICOU_CACHE_BYPASS_LIMIT.
- *  2. platformRateLimit  — Rate Limiting binding per `scope:user|ip` (LIMIT_N_PER_MIN).
+ *  2. platformRateLimit / ipRateLimit — Rate Limiting binding per `scope:user|ip` / `scope:ip` (LIMIT_N_PER_MIN).
  *  3. rateLimit / outcomeLimit — RateLimiter DO fixed windows; outcomeLimit counts only failures.
+ * Signed-out paths (sign-in, refresh, public join, calendar misses) are counted on bindings only, and anything that
+ * still reaches a DO counter does so after Turnstile or a signature check: each DO hit writes a row, and the free
+ * plan's rows-written budget must not be what a flood of anonymous requests spends.
  * Keys use the user id when known, else CF-Connecting-IP (never X-Forwarded-For).
  * 429 body: { error: { code: 'common.errThrottled', wait } } + Retry-After (seconds).
  * Skipped under ENVIRONMENT=test unless RATE_LIMIT_IN_TEST=1.
@@ -87,13 +90,15 @@ export const apiThrottle = (): MiddlewareHandler<AppEnv> => async (c, next) => {
 };
 
 // ── 第 2 層 ────────────────────────────────────────────
-export type PerMinute = '10/min' | '30/min' | '60/min' | '120/min';
+export type PerMinute = '10/min' | '30/min' | '60/min' | '120/min' | '300/min' | '6000/min';
 
 const PER_MINUTE_BINDING = {
   '10/min': 'UNICOU_LIMIT_10_PER_MIN',
   '30/min': 'UNICOU_LIMIT_30_PER_MIN',
   '60/min': 'UNICOU_LIMIT_60_PER_MIN',
   '120/min': 'UNICOU_LIMIT_120_PER_MIN',
+  '300/min': 'UNICOU_LIMIT_300_PER_MIN',
+  '6000/min': 'UNICOU_LIMIT_6000_PER_MIN',
 } as const satisfies Record<PerMinute, keyof Env>;
 
 /** One hit on a per-minute Rate Limiting binding under an explicit key (for keys known only inside a handler). */
@@ -108,6 +113,14 @@ export const platformRateLimit =
   (scope: string, rate: PerMinute): MiddlewareHandler<AppEnv> =>
   async (c, next) => {
     await bindingLimit(c.env, rate, `${scope}:${subjectKey(c)}`);
+    await next();
+  };
+
+/** Route-level limit keyed by the client IP alone (`scope:ip:<ip>`), for signed-out routes that run before auth. */
+export const ipRateLimit =
+  (scope: string, rate: PerMinute): MiddlewareHandler<AppEnv> =>
+  async (c, next) => {
+    await bindingLimit(c.env, rate, `${scope}:ip:${clientIp(c)}`);
     await next();
   };
 

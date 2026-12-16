@@ -975,7 +975,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hubMyAttendance => 'My attendance';
 
   @override
-  String get hubQuestionBank => 'Question bank';
+  String get hubQuestionBank => 'Questions';
 
   @override
   String get hubRoster => 'Roster';
@@ -1207,7 +1207,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attCodeRequired => 'Require a code';
 
   @override
-  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 15 s)';
+  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 10 s)';
+
+  @override
+  String get attScanButton => 'Scan the projector QR';
+
+  @override
+  String get attScanTitle => 'Scan the roll-call QR';
+
+  @override
+  String get attScanHint => 'Point the camera at the QR on the projector';
+
+  @override
+  String get attScanOtherSheet => 'This QR is for another roll call. Scan the one on the projector now.';
+
+  @override
+  String get attScanNotCheckIn => 'This is not a UniCou roll-call QR';
+
+  @override
+  String get attProjectorClosed => 'Roll call closed';
 
   @override
   String attRadius(int n) {
@@ -3688,7 +3706,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examDraftRestored => 'Restored your unsubmitted answers';
 
   @override
-  String get examAwaitReveal => 'Handed in. Your score and explanations appear once the teacher publishes them';
+  String get examAwaitReveal => 'Handed in. Your score and explanations appear once the teacher reveals them';
 
   @override
   String get examNotHandedIn => 'The exam has ended; not handed in';
@@ -3714,6 +3732,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examStatusSubmitted => 'Handed in';
+
+  @override
+  String get examHandedInNote => 'Your answers were sent. This is what you handed in.';
+
+  @override
+  String get examTimeLeft => 'Time left';
+
+  @override
+  String examAnswerProgress(int answered, int total) {
+    return 'Progress $answered / $total';
+  }
+
+  @override
+  String get liveAnsweredNote => 'Your answer was sent.';
+
+  @override
+  String get answerNotAnswered => '(Not answered)';
 
   @override
   String get examStatusGraded => 'Graded';
@@ -6623,7 +6658,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examTimeUpTitle => 'Your time is up';
 
   @override
-  String get examTimeUpNotHandedIn => 'You did not hand in within the time. Results will show here once published.';
+  String get examTimeUpNotHandedIn => 'You did not hand in within the time. Results will show here once revealed.';
 
   @override
   String get examWindowsTitle => 'Individual time';
@@ -6876,10 +6911,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examResetWindows => 'These students still have extra time or a make-up to come. Reset anyway?';
 
   @override
-  String get examRevealPendingTitle => 'Cannot publish yet';
+  String get examRevealPendingTitle => 'Cannot reveal yet';
 
   @override
-  String get examRevealPending => 'These students still have extra time or a make-up to come; publish once they finish:';
+  String get examRevealPending => 'These students still have extra time or a make-up to come; reveal once they finish:';
 
   @override
   String examConsoleExtended(int count) {
@@ -8485,7 +8520,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqProxyA =>
-      'A quick roll call can require a code that changes every 15 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
+      'A quick roll call can require a code that changes every 10 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
 
   @override
   String get faqGpsQ => 'How long are students\' locations kept?';

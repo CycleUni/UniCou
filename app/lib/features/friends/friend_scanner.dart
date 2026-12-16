@@ -18,11 +18,25 @@ final scanAvailableProvider = Provider<bool>(
   (ref) => !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android),
 );
 
-Future<String?> _openScanner(BuildContext context) =>
-    Navigator.of(context, rootNavigator: true).push<String>(PageRouteBuilder(pageBuilder: (_, _, _) => const _ScannerPage()));
+Future<String?> _openScanner(BuildContext context) {
+  final l10n = AppLocalizations.of(context);
+  return openQrScanner(context, title: l10n.friendsScan, hint: l10n.friendsScanHint);
+}
+
+/// The full-screen camera with an aiming square, [title] on top and [hint] under the square; returns the first QR
+/// code's text, or null when closed. Shared by the friend pass and the attendance code scanners.
+Future<String?> openQrScanner(BuildContext context, {required String title, required String hint}) =>
+    Navigator.of(context, rootNavigator: true).push<String>(
+      PageRouteBuilder(
+        pageBuilder: (_, _, _) => _ScannerPage(title: title, hint: hint),
+      ),
+    );
 
 class _ScannerPage extends StatefulWidget {
-  const _ScannerPage();
+  const _ScannerPage({required this.title, required this.hint});
+
+  final String title;
+  final String hint;
 
   @override
   State<_ScannerPage> createState() => _ScannerPageState();
@@ -51,7 +65,7 @@ class _ScannerPageState extends State<_ScannerPage> {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
     return UPage(
-      title: Text(l10n.friendsScan),
+      title: Text(widget.title),
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -91,7 +105,7 @@ class _ScannerPageState extends State<_ScannerPage> {
             right: 16,
             bottom: 32,
             child: Text(
-              l10n.friendsScanHint,
+              widget.hint,
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4)]),
             ),
