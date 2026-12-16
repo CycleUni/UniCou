@@ -10,6 +10,7 @@ String actTypeLabel(AppLocalizations l, String? t) => switch (t) {
   'image' => l.actTypeImage,
   'hotspot' => l.actTypeHotspot,
   'numeric' => l.actTypeNumeric,
+  'ordering' => l.actTypeOrdering,
   'single' || null => l.actTypeSingle,
   _ => l.actTypeUnknown,
 };
@@ -34,6 +35,7 @@ IconData actTypeIcon(String? t) => switch (t) {
   'image' => AppIcons.image,
   'hotspot' => AppIcons.mapPin,
   'numeric' => AppIcons.hash,
+  'ordering' => AppIcons.arrowUpDown,
   'set' => AppIcons.library,
   'peer' => AppIcons.messageSquareText,
   'exam' => AppIcons.clipboardList,

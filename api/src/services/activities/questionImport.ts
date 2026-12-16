@@ -27,7 +27,11 @@ export type ImportFormat = 'sheet' | 'qti';
 
 export type ImportType = 'single' | 'multi' | 'text';
 
-const EDITOR_ONLY = new Set(['hotspot', '熱點', '熱點題', '圖片熱點', '圖片熱點題', 'numeric', '數值', '數值題', '參數題']);
+const EDITOR_ONLY = new Set([
+  ...['hotspot', '熱點', '熱點題', '圖片熱點', '圖片熱點題'],
+  ...['numeric', '數值', '數值題', '參數題'],
+  ...['ordering', '排序', '排序題', '步驟排序'],
+]);
 
 export interface ImportedQuestion {
   /** Row number in the file (1 = the first line / spreadsheet row 1). */
@@ -509,10 +513,10 @@ export async function commitQuestionImport(
                 FROM ${jsonRows(JSON.stringify(part))}`,
       ),
     ),
-    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json
+    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind
     ...chunks(items, CHUNK).map((part) =>
       db.insert(activityItems).select(
-        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL
+        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL
                 FROM ${jsonRows(JSON.stringify(part))}`,
       ),
     ),

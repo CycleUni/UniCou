@@ -9659,6 +9659,139 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ewExported => '已下載交接單';
+
+  @override
+  String get actTypeOrdering => '排序';
+
+  @override
+  String get orderingEditorHint => '依「正確順序」輸入 4–6 個步驟；學生看到的是打亂的卡片。僅供課堂診斷，不計分。';
+
+  @override
+  String orderingStep(int n) {
+    return '步驟 $n';
+  }
+
+  @override
+  String orderingStepUp(int n) {
+    return '步驟 $n 上移';
+  }
+
+  @override
+  String orderingStepDown(int n) {
+    return '步驟 $n 下移';
+  }
+
+  @override
+  String orderingRemoveStep(int n) {
+    return '刪除步驟 $n';
+  }
+
+  @override
+  String get orderingAddStep => '新增步驟';
+
+  @override
+  String get orderingInterchangeable => '順序可互換';
+
+  @override
+  String get orderingInterchangeableHint => '先後都算對的步驟請勾選「順序可互換」：限一組，而且要相鄰。';
+
+  @override
+  String get orderingAnswerHint => '拖曳卡片或用上下按鈕排出順序，移動過卡片後即可送出。可以標記一個最不確定的步驟。';
+
+  @override
+  String orderingDrag(String step) {
+    return '拖曳「$step」';
+  }
+
+  @override
+  String orderingMoveUp(String step) {
+    return '把「$step」上移';
+  }
+
+  @override
+  String orderingMoveDown(String step) {
+    return '把「$step」下移';
+  }
+
+  @override
+  String get orderingUnsure => '最不確定';
+
+  @override
+  String get orderingCorrectOrder => '正確順序';
+
+  @override
+  String get orderingAfterClose => '停止作答後顯示診斷。';
+
+  @override
+  String get orderingAfterReveal => '公布後顯示診斷。';
+
+  @override
+  String get orderingReversedTitle => '最常被顛倒的相鄰步驟';
+
+  @override
+  String orderingReversedPair(String first, String second) {
+    return '「$first」應排在「$second」之前';
+  }
+
+  @override
+  String get orderingNoReversed => '沒有人把相鄰的步驟排反。';
+
+  @override
+  String get orderingStepRateTitle => '每一步放對位置的比例';
+
+  @override
+  String get orderingDistanceTitle => '和正確順序差多少';
+
+  @override
+  String get orderingDistanceZero => '完全正確';
+
+  @override
+  String get orderingDistanceNear => '有 1–2 對順序相反';
+
+  @override
+  String get orderingDistanceFar => '有 3 對以上順序相反';
+
+  @override
+  String orderingPeople(int n, int percent) {
+    return '$n 人（$percent%）';
+  }
+
+  @override
+  String orderingUnsureCount(int n) {
+    return '$n 人最不確定';
+  }
+
+  @override
+  String orderingPartialPreview(int percent) {
+    return '部分給分預覽：全班平均 $percent%（只供參考，不計分）';
+  }
+
+  @override
+  String get orderingRerun => '同題重排';
+
+  @override
+  String get v_activities_validation_orderingDisabled => '目前未開放排序題';
+
+  @override
+  String get v_activities_validation_orderingDuplicate => '步驟不能重複';
+
+  @override
+  String get v_activities_validation_orderingInterchangeable => '可互換的步驟要是一組相鄰的步驟（至少兩個，且不能是全部）';
+
+  @override
+  String get v_activities_validation_orderingRequired => '請輸入排序步驟';
+
+  @override
+  String get v_activities_validation_orderingStep => '每個步驟都要填寫，最多 200 字';
+
+  @override
+  String get v_activities_validation_orderingStepCount => '排序題需要 4 到 6 個步驟';
+
+  @override
+  String get v_activities_validation_orderingType => '只有排序題可以設定步驟';
+
+  @override
+  String get v_exam_validation_orderingNotInExam => '排序題只供課堂診斷、不計分，不能放進考卷';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
