@@ -6,6 +6,7 @@ import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
 import '../../features/activities/question_import_page.dart';
 import '../../features/alerts/alerts_page.dart';
+import '../../features/alerts/early_warning_page.dart';
 import '../../features/announcements/announcement_detail.dart';
 import '../../features/announcements/announcement_editor_page.dart';
 import '../../features/announcements/announcements_tab.dart';
@@ -72,7 +73,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/deferred_part.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
-import '../layout/breakpoints.dart';
+import '../layout/list_detail.dart';
 import 'app_shell.dart';
 import 'guards.dart';
 import 'placeholder_page.dart';
@@ -420,6 +421,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         path: 'alerts',
                                         builder: (_, state) => AlertsPage(courseId: state.pathParameters['cid']!),
                                       ),
+                                      // Early-warning draft (SDD §22.60), staff only; opened from the alerts page.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'early-warning',
+                                        builder: (_, state) => EarlyWarningPage(courseId: state.pathParameters['cid']!),
+                                      ),
                                       // After-class report (SDD §22.52.4), staff only.
                                       GoRoute(
                                         parentNavigatorKey: rootNavigatorKey,
@@ -587,7 +594,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     // Wide windows show the menu beside the section: switching sections swaps the page in place.
                     pageBuilder: (context, state) {
                       final page = AccountPage(section: AccountSection.byPath(state.pathParameters['section']));
-                      return WindowSize.of(context).showsTwoPanes
+                      return ListDetail.isSideBySide(context)
                           ? NoTransitionPage(key: state.pageKey, child: page)
                           : MaterialPage(key: state.pageKey, child: page);
                     },

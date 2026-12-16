@@ -390,6 +390,14 @@
       "status": 409
     },
     {
+      "code": "earlyWarning.errNothingConfirmed",
+      "status": 409
+    },
+    {
+      "code": "earlyWarning.errNotListed",
+      "status": 409
+    },
+    {
       "code": "exam.errAlreadySubmitted",
       "status": 409
     },

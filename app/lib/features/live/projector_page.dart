@@ -24,6 +24,7 @@ import '../learning/rounds_chart.dart';
 import '../question_types/hotspot_view.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
+import '../question_types/ordering_results.dart';
 import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
@@ -101,7 +102,10 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// The item whose answers the wall shows: sets and exams ask for one item, a question for all.
   String? get _wallItem => (_activity?.isMultiItem ?? false) ? _current?.id : null;
 
-  bool get _currentIsOpenText => !(_current?.isChoice ?? true) && !(_current?.isHotspot ?? false) && !(_current?.isNumeric ?? false);
+  bool get _currentIsOpenText {
+    final i = _current;
+    return i != null && !i.isChoice && !i.isHotspot && !i.isNumeric && !i.isOrdering;
+  }
 
   /// Answers are listed for open questions.
   bool get _currentNeedsWall => _currentIsOpenText;
@@ -289,6 +293,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     required bool hidden,
     required bool examOpen,
     required bool revealed,
+    required bool closed,
   }) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
@@ -298,6 +303,18 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         examOpen ? l10n.liveExamResultsLater : l10n.examProjectorPending,
         key: ValueKey(examOpen ? 'projector-exam-later' : 'projector-exam-pending'),
         style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
+      );
+    }
+    if (item.isOrdering) {
+      return OrderingResults(
+        key: ValueKey('projector-order-${item.id}'),
+        activityId: widget.activityId,
+        item: item,
+        stats: itemStats,
+        closed: closed,
+        revealed: revealed,
+        projector: true,
+        countKey: const ValueKey('projector-order-count'),
       );
     }
     if (item.isNumeric) {
@@ -541,6 +558,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                             hidden: examOpen || windowsPending,
                                             examOpen: examOpen,
                                             revealed: liveAct?.revealed ?? a!.revealed,
+                                            closed: phase == 'closed',
                                           ),
                                   ),
                                   if (peerQuestion && revealedNow)

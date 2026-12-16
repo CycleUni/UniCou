@@ -17731,6 +17731,432 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'請檢查這一題'**
   String get qchkOther;
+
+  /// No description provided for @err_earlyWarning_errNotListed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位學生目前沒有可確認的原因，請重新整理名單'**
+  String get err_earlyWarning_errNotListed;
+
+  /// No description provided for @err_earlyWarning_errNothingConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有已確認的學生可以交接'**
+  String get err_earlyWarning_errNothingConfirmed;
+
+  /// No description provided for @v_earlyWarning_validation_noteTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明最多 500 字'**
+  String get v_earlyWarning_validation_noteTooLong;
+
+  /// No description provided for @ewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 4 週預警草稿'**
+  String get ewTitle;
+
+  /// No description provided for @ewIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是依出席、作答、答對與繳交紀錄列出的草稿。系統不會通知任何人，也不影響成績；只有你確認的學生會列入給導師的交接單。'**
+  String get ewIntro;
+
+  /// No description provided for @ewWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'從這門課最早的紀錄算起，目前是第 {week} 週。'**
+  String ewWeek(int week);
+
+  /// No description provided for @ewWeekEarly.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前是第 {week} 週（從最早的紀錄算起），紀錄還少，建議第 4 週後再看。'**
+  String ewWeekEarly(int week);
+
+  /// No description provided for @ewNoData.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課還沒有可判斷的紀錄。'**
+  String get ewNoData;
+
+  /// No description provided for @ewTabPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待確認 {n}'**
+  String ewTabPending(int n);
+
+  /// No description provided for @ewTabConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已確認 {n}'**
+  String ewTabConfirmed(int n);
+
+  /// No description provided for @ewTabExcluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已排除 {n}'**
+  String ewTabExcluded(int n);
+
+  /// No description provided for @ewEmptyPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有待確認的學生'**
+  String get ewEmptyPending;
+
+  /// No description provided for @ewEmptyConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有確認任何學生'**
+  String get ewEmptyConfirmed;
+
+  /// No description provided for @ewEmptyExcluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有排除任何學生'**
+  String get ewEmptyExcluded;
+
+  /// No description provided for @ewConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認'**
+  String get ewConfirm;
+
+  /// No description provided for @ewExclude.
+  ///
+  /// In zh, this message translates to:
+  /// **'排除'**
+  String get ewExclude;
+
+  /// No description provided for @ewUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'改回待確認'**
+  String get ewUndo;
+
+  /// No description provided for @ewConfirmWithNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認並加上說明'**
+  String get ewConfirmWithNote;
+
+  /// No description provided for @ewEditNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯說明'**
+  String get ewEditNote;
+
+  /// No description provided for @ewNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'給導師的說明'**
+  String get ewNote;
+
+  /// No description provided for @ewNoteHelper.
+  ///
+  /// In zh, this message translates to:
+  /// **'會原樣印在交接單上，只寫導師需要知道的事。'**
+  String get ewNoteHelper;
+
+  /// No description provided for @ewRuleCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對率過低'**
+  String get ewRuleCorrectRate;
+
+  /// No description provided for @ewValueCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近答對率 {value}%（門檻 {threshold}%）'**
+  String ewValueCorrectRate(String value, String threshold);
+
+  /// No description provided for @ewRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'依據 {n} 筆紀錄'**
+  String ewRecords(int n);
+
+  /// No description provided for @ewMoreRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'另有 {n} 筆較早的紀錄'**
+  String ewMoreRecords(int n);
+
+  /// No description provided for @ewRecordAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名'**
+  String get ewRecordAttendance;
+
+  /// No description provided for @ewRecordActivity.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get ewRecordActivity;
+
+  /// No description provided for @ewRecordAssignment.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業'**
+  String get ewRecordAssignment;
+
+  /// No description provided for @ewListSeparator.
+  ///
+  /// In zh, this message translates to:
+  /// **'、'**
+  String get ewListSeparator;
+
+  /// No description provided for @ewDecidedBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} 於 {date} 決定'**
+  String ewDecidedBy(String name, String date);
+
+  /// No description provided for @ewNewRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'決定之後又出現：{rules}'**
+  String ewNewRules(String rules);
+
+  /// No description provided for @ewExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載導師交接單（CSV）'**
+  String get ewExport;
+
+  /// No description provided for @ewExportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只含已確認的學生：學號、姓名、原因、你的說明、確認日期與確認教師。下載會留下紀錄，請只交給該生的導師。'**
+  String get ewExportHint;
+
+  /// No description provided for @ewExported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下載交接單'**
+  String get ewExported;
+
+  /// No description provided for @actTypeOrdering.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序'**
+  String get actTypeOrdering;
+
+  /// No description provided for @orderingEditorHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'依「正確順序」輸入 4–6 個步驟；學生看到的是打亂的卡片。僅供課堂診斷，不計分。'**
+  String get orderingEditorHint;
+
+  /// No description provided for @orderingStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'步驟 {n}'**
+  String orderingStep(int n);
+
+  /// No description provided for @orderingStepUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'步驟 {n} 上移'**
+  String orderingStepUp(int n);
+
+  /// No description provided for @orderingStepDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'步驟 {n} 下移'**
+  String orderingStepDown(int n);
+
+  /// No description provided for @orderingRemoveStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除步驟 {n}'**
+  String orderingRemoveStep(int n);
+
+  /// No description provided for @orderingAddStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增步驟'**
+  String get orderingAddStep;
+
+  /// No description provided for @orderingInterchangeable.
+  ///
+  /// In zh, this message translates to:
+  /// **'順序可互換'**
+  String get orderingInterchangeable;
+
+  /// No description provided for @orderingInterchangeableHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'先後都算對的步驟請勾選「順序可互換」：限一組，而且要相鄰。'**
+  String get orderingInterchangeableHint;
+
+  /// No description provided for @orderingAnswerHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖曳卡片或用上下按鈕排出順序，移動過卡片後即可送出。可以標記一個最不確定的步驟。'**
+  String get orderingAnswerHint;
+
+  /// No description provided for @orderingDrag.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖曳「{step}」'**
+  String orderingDrag(String step);
+
+  /// No description provided for @orderingMoveUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'把「{step}」上移'**
+  String orderingMoveUp(String step);
+
+  /// No description provided for @orderingMoveDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'把「{step}」下移'**
+  String orderingMoveDown(String step);
+
+  /// No description provided for @orderingUnsure.
+  ///
+  /// In zh, this message translates to:
+  /// **'最不確定'**
+  String get orderingUnsure;
+
+  /// No description provided for @orderingCorrectOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確順序'**
+  String get orderingCorrectOrder;
+
+  /// No description provided for @orderingAfterClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止作答後顯示診斷。'**
+  String get orderingAfterClose;
+
+  /// No description provided for @orderingAfterReveal.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布後顯示診斷。'**
+  String get orderingAfterReveal;
+
+  /// No description provided for @orderingReversedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最常被顛倒的相鄰步驟'**
+  String get orderingReversedTitle;
+
+  /// No description provided for @orderingReversedPair.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{first}」應排在「{second}」之前'**
+  String orderingReversedPair(String first, String second);
+
+  /// No description provided for @orderingNoReversed.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有人把相鄰的步驟排反。'**
+  String get orderingNoReversed;
+
+  /// No description provided for @orderingStepRateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每一步放對位置的比例'**
+  String get orderingStepRateTitle;
+
+  /// No description provided for @orderingDistanceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'和正確順序差多少'**
+  String get orderingDistanceTitle;
+
+  /// No description provided for @orderingDistanceZero.
+  ///
+  /// In zh, this message translates to:
+  /// **'完全正確'**
+  String get orderingDistanceZero;
+
+  /// No description provided for @orderingDistanceNear.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 1–2 對順序相反'**
+  String get orderingDistanceNear;
+
+  /// No description provided for @orderingDistanceFar.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 3 對以上順序相反'**
+  String get orderingDistanceFar;
+
+  /// No description provided for @orderingPeople.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人（{percent}%）'**
+  String orderingPeople(int n, int percent);
+
+  /// No description provided for @orderingUnsureCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人最不確定'**
+  String orderingUnsureCount(int n);
+
+  /// No description provided for @orderingPartialPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分給分預覽：全班平均 {percent}%（只供參考，不計分）'**
+  String orderingPartialPreview(int percent);
+
+  /// No description provided for @orderingRerun.
+  ///
+  /// In zh, this message translates to:
+  /// **'同題重排'**
+  String get orderingRerun;
+
+  /// No description provided for @v_activities_validation_orderingDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前未開放排序題'**
+  String get v_activities_validation_orderingDisabled;
+
+  /// No description provided for @v_activities_validation_orderingDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'步驟不能重複'**
+  String get v_activities_validation_orderingDuplicate;
+
+  /// No description provided for @v_activities_validation_orderingInterchangeable.
+  ///
+  /// In zh, this message translates to:
+  /// **'可互換的步驟要是一組相鄰的步驟（至少兩個，且不能是全部）'**
+  String get v_activities_validation_orderingInterchangeable;
+
+  /// No description provided for @v_activities_validation_orderingRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入排序步驟'**
+  String get v_activities_validation_orderingRequired;
+
+  /// No description provided for @v_activities_validation_orderingStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個步驟都要填寫，最多 200 字'**
+  String get v_activities_validation_orderingStep;
+
+  /// No description provided for @v_activities_validation_orderingStepCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序題需要 4 到 6 個步驟'**
+  String get v_activities_validation_orderingStepCount;
+
+  /// No description provided for @v_activities_validation_orderingType.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有排序題可以設定步驟'**
+  String get v_activities_validation_orderingType;
+
+  /// No description provided for @v_exam_validation_orderingNotInExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序題只供課堂診斷、不計分，不能放進考卷'**
+  String get v_exam_validation_orderingNotInExam;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

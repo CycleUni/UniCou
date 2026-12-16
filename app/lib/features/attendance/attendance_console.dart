@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -46,7 +45,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
   String? _selectedMode;
 
   void _openSheet(AttendanceSheet s) {
-    if (WindowSize.of(context).showsTwoPanes) {
+    if (ListDetail.isSideBySide(context)) {
       setState(() {
         _selectedId = s.id;
         _selectedMode = s.mode;
@@ -78,7 +77,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     if (!mounted) return;
     // Manual sheets are marked by hand on their records page; live ones appear via `attendance.opened`.
     if (sheet.mode == 'manual') {
-      if (WindowSize.of(context).showsTwoPanes) {
+      if (ListDetail.isSideBySide(context)) {
         setState(() {
           _selectedId = sheet.id;
           _selectedMode = sheet.mode;
@@ -99,7 +98,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     final current = live.openAttendance;
     // Archived: read-only, nothing new can be opened (the server answers 409 `courses.errArchived`).
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
-    final twoPanes = WindowSize.of(context).showsTwoPanes;
+    final twoPanes = ListDetail.isSideBySide(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -41,7 +40,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
   }
 
   void _open(Assignment a) {
-    if (WindowSize.of(context).showsTwoPanes) {
+    if (ListDetail.isSideBySide(context)) {
       setState(() => _selectedId = a.id);
     } else {
       _push('/courses/$_cid/assignments/${a.id}');
@@ -55,7 +54,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     final list = ref.watch(assignmentsProvider(_cid));
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(_cid));
-    final twoPanes = WindowSize.of(context).showsTwoPanes;
+    final twoPanes = ListDetail.isSideBySide(context);
     final now = DateTime.now();
 
     final listPane = Column(

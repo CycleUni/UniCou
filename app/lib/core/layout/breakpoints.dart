@@ -18,6 +18,9 @@ enum WindowSize {
 
   bool get isCompact => this == compact;
 
-  /// list-detail side by side from `expanded` up.
+  /// Two panes side by side from `expanded` up (home, timetable, consoles…).
   bool get showsTwoPanes => index >= expanded.index;
+
+  /// List + detail (core/layout/list_detail.dart) side by side from `medium` up: a foldable opened, a tablet upright.
+  bool get showsListDetail => index >= medium.index;
 }
