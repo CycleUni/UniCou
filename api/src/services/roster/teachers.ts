@@ -10,7 +10,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { courseMembers, courses, createDb, users } from '../../db';
 import type { Env } from '../../env';
-import { bumpVersion } from '../../lib/cache';
+import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
@@ -86,7 +86,7 @@ export async function addTeacher(
         }),
       auditInsert(db, { actorId, courseId: cid, action: 'course.teacher_add', targetType: 'user', targetId: user.id, ...meta }),
     ]);
-    await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(cid))]);
+    await bumpVersions(env, [userCoursesNs(user.id), courseNs(cid)]);
     // A promoted TA's open sockets still carry the TA role: make them reconnect as a teacher.
     if (existing?.course_role === 'ta') await kickMember(env, cid, user.id, 4001);
   }
@@ -121,7 +121,7 @@ export async function removeTeacher(
       .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId), eq(courseMembers.courseRole, 'owner'))),
     auditInsert(db, { actorId: actor.id, courseId: cid, action: 'course.teacher_remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
-  await Promise.all([bumpVersion(env, userCoursesNs(userId)), bumpVersion(env, courseNs(cid))]);
+  await bumpVersions(env, [userCoursesNs(userId), courseNs(cid)]);
   await kickMember(env, cid, userId, 4003);
 }
 

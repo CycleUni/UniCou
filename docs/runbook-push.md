@@ -128,6 +128,8 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 
 ## 7. 上線後
 
+- [ ] 鎖定畫面「題目開放中」試做（`LOCK_SCREEN_QUESTION`）開啟後：題目關閉約 10 秒後應看到 `push.live_end`（`devices` 為結束的裝置數）；`push.live_end_rejected` 表示 FCM 拒收這則結束訊息（列照樣刪除）
+
 - [ ] 每週看一次 `unicou-push-dlq` 與 `push.rejected` 記錄
 - [ ] APNs `.p8` 金鑰不會過期，但撤銷 Apple 金鑰或更換 Team 時要重新上傳到 Firebase
 - [ ] 更換服務帳戶金鑰：產生新金鑰 → `wrangler secret put FCM_SERVICE_ACCOUNT` → 確認 `push.sent` → 在 GCP 停用舊金鑰（KV 中快取的 access token 最多 50 分鐘後失效）

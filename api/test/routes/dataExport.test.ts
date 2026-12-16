@@ -365,4 +365,21 @@ describe('POST /me/data-export: study data, school identity and saved layouts', 
     const body = await (await download(me)).json<{ answers: { activity_title: string; answer: unknown }[] }>();
     expect(body.answers.find((x) => x.activity_title === 'sure')?.answer).toEqual({ text: 'x', confidence: 'sure' });
   });
+
+  it('lists the teacher application without anything the applicant typed in (SDD §22.33)', async () => {
+    const me = await createUser();
+    const h = await bearer(me);
+    const res = await call('POST', '/me/teacher-application', {
+      headers: h,
+      body: { school_id: null, unit_title: 'OLD-TITLE', note: 'OLD-NOTE' },
+    });
+    expect(res.status).toBe(201);
+    const text = await (await download(me)).text();
+    const apps = (JSON.parse(text) as { teacher_applications: Record<string, unknown>[] }).teacher_applications;
+    expect(apps).toEqual([expect.objectContaining({ status: 'pending', school_email: false, auto_rule: null })]);
+    expect(apps[0]).not.toHaveProperty('unit_title');
+    expect(apps[0]).not.toHaveProperty('note');
+    expect(text).not.toContain('OLD-TITLE');
+    expect(text).not.toContain('OLD-NOTE');
+  });
 });

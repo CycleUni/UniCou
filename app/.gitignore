@@ -58,3 +58,6 @@ lib/firebase_options.dart
 
 # Dart symbols of store builds (tool/build_native.sh): kept locally for flutter symbolize, never committed
 /symbols/
+
+# Golden test failure images (flutter test writes them next to the test).
+**/test/**/failures/

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/activity/activity_monitor.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
@@ -80,7 +81,9 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   void _syncPolling() {
     if (_anyPending) {
-      _poll ??= Timer.periodic(exportPollInterval, (_) => _refreshStatuses());
+      _poll ??= Timer.periodic(exportPollInterval, (_) {
+        if (ref.read(activityMonitorProvider).active.value) _refreshStatuses();
+      });
     } else {
       _poll?.cancel();
       _poll = null;

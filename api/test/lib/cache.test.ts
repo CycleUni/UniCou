@@ -2,7 +2,7 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppEnv, Env } from '../../src/env';
-import { _resetCacheMemo, bumpVersion, cached, getVersion, invalidates, VERSION_MEMO_MS } from '../../src/lib/cache';
+import { _resetCacheMemo, bumpVersion, bumpVersions, cached, getVersion, VERSION_MEMO_MS } from '../../src/lib/cache';
 import { edgeCached, internalCacheKey } from '../../src/lib/edgeCache';
 import { setClock } from '../../src/lib/time';
 import { testEnv } from '../helpers/app';
@@ -19,8 +19,8 @@ afterEach(() => {
 
 const ns = () => `course:${crypto.randomUUID()}`;
 
-describe('KV versioned read-through cache (SDD §12.1)', () => {
-  it('computes once, then serves from KV until the namespace is bumped', async () => {
+describe('versioned read-through cache (SDD §12.1)', () => {
+  it('computes once, then serves from the Cache API until the namespace is bumped', async () => {
     const env = testEnv();
     const n = ns();
     let calls = 0;
@@ -35,45 +35,50 @@ describe('KV versioned read-through cache (SDD §12.1)', () => {
     const env = testEnv();
     const n = ns();
     expect(await getVersion(env, n)).toBe('0');
-    await env.UNICOU_KV.put(`v:${n}`, 'other-isolate'); // simulate a bump elsewhere
+    // Another isolate bumps: the row changes, this isolate's memo does not.
+    await env.UNICOU_DB.prepare('INSERT INTO cache_versions (ns, version) VALUES (?, 7)').bind(n).run();
     expect(await getVersion(env, n)).toBe('0');
     t += VERSION_MEMO_MS + 1;
-    expect(await getVersion(env, n)).toBe('other-isolate');
+    expect(await getVersion(env, n)).toBe('7');
   });
 
-  it('falls back to computing when KV throws', async () => {
-    const broken = {
-      get: () => Promise.reject(new Error('kv down')),
-      put: () => Promise.reject(new Error('kv down')),
-    } as unknown as KVNamespace;
-    const env = testEnv({ UNICOU_KV: broken });
-    expect(await cached(env, ns(), 'k', 60, () => Promise.resolve('fresh'))).toBe('fresh');
+  it('bumps any number of namespaces in one go, each by one', async () => {
+    const env = testEnv();
+    const many = Array.from({ length: 1200 }, () => ns());
+    await bumpVersions(env, [...many, many[0] as string]);
+    await bumpVersions(env, many.slice(0, 2));
+    _resetCacheMemo();
+    expect(await getVersion(env, many[0] as string)).toBe('2');
+    expect(await getVersion(env, many[1] as string)).toBe('2');
+    expect(await getVersion(env, many[1199] as string)).toBe('1');
+    await bumpVersions(env, []);
   });
 
-  it('invalidates() bumps on 2xx and exposes X-Cache-Version; skips on errors', async () => {
+  it('a bump in this isolate is seen at once', async () => {
     const env = testEnv();
     const n = ns();
-    const h = new Hono<AppEnv>()
-      .post(
-        '/ok',
-        invalidates(() => n),
-        (c) => c.json({ ok: true }),
-      )
-      .post(
-        '/fail',
-        invalidates(() => n),
-        (c) => c.json({ ok: false }, 409),
-      );
-    const before = await getVersion(env, n);
-    const fail = await h.request('/fail', { method: 'POST' }, env);
-    expect(fail.headers.get('X-Cache-Version')).toBeNull();
-    expect(await getVersion(env, n)).toBe(before);
+    expect(await getVersion(env, n)).toBe('0');
+    await bumpVersion(env, n);
+    expect(await getVersion(env, n)).toBe('1');
+  });
 
-    const ok = await h.request('/ok', { method: 'POST' }, env);
-    const v = ok.headers.get('X-Cache-Version');
-    expect(v).not.toBeNull();
-    _resetCacheMemo();
-    expect(await getVersion(env, n)).toBe(v);
+  it('does not cache a miss', async () => {
+    const env = testEnv();
+    const n = ns();
+    let calls = 0;
+    const compute = () => Promise.resolve(++calls > 1 ? 'found' : null);
+    expect(await cached(env, n, 'k', 300, compute)).toBeNull();
+    expect(await cached(env, n, 'k', 300, compute)).toBe('found');
+  });
+
+  it('falls back to computing when the version cannot be read', async () => {
+    const broken = {
+      prepare: () => {
+        throw new Error('db down');
+      },
+    } as unknown as D1Database;
+    const env = testEnv({ UNICOU_DB: broken });
+    expect(await cached(env, ns(), 'k', 60, () => Promise.resolve('fresh'))).toBe('fresh');
   });
 });
 

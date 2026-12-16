@@ -4,11 +4,11 @@
 
 ## 1. 佔位值與資源（A-08）
 
-- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值；有網域時在 `routes` 加 Custom Domain
+- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值
 - [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`）：`vars` 仍有 `TODO_`，或下一項的必填值缺少就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
-- [ ] `api/wrangler.jsonc`：填 `SITE_ORIGIN`（原生 App 呼叫的網址：workers.dev 或 Custom Domain）
-- [ ] `api/wrangler.jsonc`：填 `PRIVACY_URL`、`TERMS_URL`（已發布的隱私權政策與服務條款）與 `ABOUT_BASE`（說明中心 UniCou-About 的網址，不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
-- [ ] `api/wrangler.jsonc`：填 `SUPPORT_EMAIL`（同意條款頁「打不開文件？」會顯示它）
+- [x] `api/wrangler.jsonc`：`routes` 是 Custom Domain `unicou.app`，`SITE_ORIGIN` 是 https://unicou.app（原生 App 呼叫的網址）。說明中心是另一個 Worker，掛在 Workers Route `unicou.app/about*`，同一主機名稱上 Route 先於 Custom Domain 執行；部署後實際打開 https://unicou.app/about/ 與 https://unicou.app/robots.txt 確認各自由正確的 Worker 回應
+- [x] `api/wrangler.jsonc`：`PRIVACY_URL`、`TERMS_URL` 是 https://unicou.app/about/privacy 與 /terms，`ABOUT_BASE` 是 https://unicou.app/about（不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
+- [ ] `api/wrangler.jsonc`：`SUPPORT_EMAIL` 已填 support@unicou.app（同意條款頁「打不開文件？」會顯示它），上線前確認這個信箱收得到信
 - [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
@@ -43,6 +43,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] migration 一律向後相容（先 migrate 再 deploy），所以回滾 Worker 不需要回滾 D1
 - [ ] **migration 0113（`ix_guests_created`，只新增索引）必須先 migrate 再 deploy**：`npm run deploy` 已依序執行（建置 → `migrate:remote` → `wrangler deploy`）；若改手動分步部署，先 `npx wrangler d1 migrations apply UNICOU_DB --remote`，再 `wrangler deploy`。新版 Worker 的清理工作（`jobs/cleanup.ts`）依賴這個索引掃描訪客，沒有索引仍可運作但會全表掃描
+- [ ] **migration 0142（刪除 `teacher_applications.unit_title`／`note`）不向後相容**：舊版 Worker 讀不到這兩欄，`GET /me` 與教師申請端點會失敗。用 `npm run deploy`（migrate 後立即 deploy）；部署之後不可 `wrangler rollback` 到 0142 之前的版本，要退版只能再發一版
 - [ ] D1 Time Travel：保留期依 Cloudflare 方案而定（官方文件寫付費方案 30 天、免費方案 7 天，**以帳號實際方案與官方文件為準，待確認**）。還原會覆寫現有資料庫，先 `time-travel info` 記下目前書籤，演練請還原到**另一個**資料庫或在非正式環境進行
 - [ ] 還原演練紀錄（每次演練填一列；上線前至少一次）：
 
@@ -143,7 +144,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 前置條件
 
 - [ ] **既有帳號**：UniCou 本地帳號的 id 不在 UniAuth 裡，同一個 Email 從 UniAuth 登入會得到 409 `common.errConflict`，且目前**沒有** UniCou → UniAuth 的帳號搬移工具。所以切換只適用於還沒有真實使用者（含管理員列）的資料庫；已有使用者時要先完成搬移（待開發）
-- [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`updateProfile`、`exchangeCode` 的 `ctx.passkeyAt` 的版本）
+- [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`，且 `exchangeCode` 回傳 `ctx.amr`、`ctx.authTime` 的版本；用過通行金鑰時 `amr` 含 `passkey`）
 - [ ] UniAuth 管理 API 為 client `unicou` 登記 `redirect_uris`（`PATCH /admin/clients/unicou`）：`https://<UniCou 站台>/admin/login/`（精確比對，含結尾斜線）
 - [ ] UniCou migration `0119`、`0122` 已套用（`npm run deploy` 會做）；queue `uniauth-events-unicou` 與 DLQ 已建立
 - [ ] 學校主檔已匯入 UniAuth（`POST /account/api/admin/schools/import`）。學生有專用信箱網域的學校要填 `student_email_domain`

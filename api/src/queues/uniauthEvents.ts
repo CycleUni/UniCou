@@ -1,6 +1,6 @@
 /**
  * Events from UniAuth (the uniauth-events-unicou queue; UniAuth docs/02-rpc-api.md §5). At-least-once, so each eventId is
- * handled once (KV mark, 2 days); a failure retries and the mark is written only after success.
+ * handled once (queue_dedupe, SDD §14.3); a failure retries and the mark is written only after success.
  *   account.deleted : the person deleted the CycleUni account → delete it here too. Courses they are the primary
  *                     teacher of are archived first (read-only, students keep their grades) until a platform admin
  *                     assigns a new teacher; co-teachers do not take over by themselves (SDD §22.39).
@@ -11,6 +11,7 @@
  */
 import { createDb } from '../db';
 import type { Env } from '../env';
+import { processOnce } from './dedupe';
 import { deleteAccount } from '../services/accounts/deletion';
 import { revokeAllForUser } from '../services/accounts/sessions';
 import { recordTermsVersion } from '../services/accounts/termsVersion';
@@ -30,14 +31,8 @@ export type UniAuthEventMessage = UniAuthEvent & { eventId: string; at: number }
 export async function handleUniAuthEvents(batch: MessageBatch, env: Env): Promise<void> {
   for (const msg of batch.messages) {
     const event = msg.body as UniAuthEventMessage;
-    const mark = `uniauth-event:${event.eventId}`;
     try {
-      if ((await env.UNICOU_KV.get(mark)) !== null) {
-        msg.ack();
-        continue;
-      }
-      await apply(env, event);
-      await env.UNICOU_KV.put(mark, '1', { expirationTtl: 2 * 24 * 3600 });
+      await processOnce(env, `uniauth-event:${event.eventId}`, () => apply(env, event));
       msg.ack();
     } catch (e) {
       console.error(

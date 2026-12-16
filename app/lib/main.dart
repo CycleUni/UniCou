@@ -10,6 +10,8 @@ import 'core/config/app_config.dart';
 import 'core/config/app_version.dart';
 import 'core/config/env.dart';
 import 'core/l10n/locale.dart';
+import 'core/lock_screen/lock_screen_platform.dart';
+import 'core/lock_screen/lock_screen_questions.dart';
 import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
 import 'core/notifications/local_notifier.dart';
@@ -51,6 +53,8 @@ Future<void> main() async {
         if (!kIsWeb) pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
         // C-FBK-02: class reminders as local notifications (iOS / Android). The web has none.
         if (!kIsWeb) localNotifierProvider.overrideWithValue(PluginLocalNotifier()),
+        // Pilot: an open question on the lock screen (iOS Live Activity / Android Live Update), off unless built with it.
+        if (!kIsWeb && lockScreenQuestionEnabled) lockScreenPlatformProvider.overrideWithValue(MethodChannelLockScreen()),
       ],
       child: const UniCouApp(),
     ),

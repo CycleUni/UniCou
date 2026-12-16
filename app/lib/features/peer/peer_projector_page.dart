@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/activity/activity_monitor.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
@@ -49,6 +50,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
     });
     _refresh();
     _poll = Timer.periodic(peerResultsPollInterval, (_) {
+      if (!ref.read(activityMonitorProvider).active.value) return;
       if (ref.read(liveProvider(widget.courseId)).activities[widget.activityId]?.isOpen ?? false) _refresh();
     });
   }

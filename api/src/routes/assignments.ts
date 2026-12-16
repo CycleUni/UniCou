@@ -54,15 +54,16 @@ const updateBody = z
     scores_released: z.boolean().optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { error: 'common.validation.nothingToUpdate' });
-const hidParam = z.object({ hid: uuid });
-const gradeParam = z.object({ hid: uuid, uid: uuid });
+export const hidParam = z.object({ hid: uuid });
+/** One student's submission of the assignment. */
+export const submissionParam = z.object({ hid: uuid, uid: uuid });
 const gradeBody = z
   .object({
     score: z.number('hw.validation.scoreRange').min(0, 'hw.validation.scoreRange').max(1000, 'hw.validation.scoreRange').nullable(),
     feedback: z.string().trim().max(2000).default(''),
   })
   .strict();
-const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
+export const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => assignmentCourseId(c.env, c.req.param('hid') ?? ''));
 
 export const courseAssignmentRoutes = new Hono<AppEnv>()
@@ -120,7 +121,7 @@ export const assignmentRoutes = new Hono<AppEnv>()
   .put(
     '/:hid/submissions/:uid/grade',
     requireAuth(),
-    validate('param', gradeParam),
+    validate('param', submissionParam),
     byAssignment(STAFF),
     // Grading stays allowed in an archived course (SDD §22.11, like exam grading).
     platformRateLimit('hw-grade', '120/min'),

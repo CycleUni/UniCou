@@ -63,6 +63,9 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- Lock-screen "question open" pilot (Runner/QuestionLiveActivity.swift): lets the app start Live Activities. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<!-- Push (C-FBK-01): lets FCM wake the app for notification taps and token refreshes. -->
 	<key>UIBackgroundModes</key>
 	<array>
