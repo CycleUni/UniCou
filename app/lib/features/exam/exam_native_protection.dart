@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'monitor_signals.dart';
 
-/// SDD §22.66: what the App's runner does while an exam paper can be answered, invisible to an honest student.
+/// SDD §22.68: what the App's runner does while an exam paper can be answered, invisible to an honest student.
 /// Android: `FLAG_SECURE` (no screenshots or recordings of the paper, a blank card in Recents) and reports of split
 /// screen (Android 7+), screenshots (Android 14+) and screen recording (Android 15+). iOS: the launch screen over
 /// the paper in the app switcher and reports of screenshots and recording or mirroring; split view on an iPad is

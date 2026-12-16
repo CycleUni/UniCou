@@ -97,22 +97,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errRecentSignInRequired => '此操作需要先確認身分';
 
   @override
-  String get err_auth_errPasskeyChallenge => '通行金鑰驗證已逾時，請再試一次';
+  String get err_auth_errPasskeyChallenge => '通行密鑰驗證已逾時，請再試一次';
 
   @override
-  String get err_auth_errPasskeyInvalid => '通行金鑰驗證失敗';
+  String get err_auth_errPasskeyInvalid => '通行密鑰驗證失敗';
 
   @override
-  String get err_auth_errPasskeyLast => '管理員須至少保留一把通行金鑰';
+  String get err_auth_errPasskeyLast => '管理員須至少保留一把通行密鑰';
 
   @override
-  String get err_auth_errPasskeyLimit => '通行金鑰數量已達上限';
+  String get err_auth_errPasskeyLimit => '通行密鑰數量已達上限';
 
   @override
-  String get err_auth_errSecondFactorRequired => '請先以通行金鑰完成驗證';
+  String get err_auth_errSecondFactorRequired => '請先以通行密鑰完成驗證';
 
   @override
-  String get err_auth_errSecondFactorEnrolRequired => '請先註冊通行金鑰';
+  String get err_auth_errSecondFactorEnrolRequired => '請先註冊通行密鑰';
 
   @override
   String get err_auth_errSessionExpired => '登入已逾時，請重新登入';
@@ -678,7 +678,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fieldDisplayName => '姓名';
 
   @override
-  String get accountTitle => '個人設定';
+  String get accountTitle => '帳號';
 
   @override
   String get accountGroupAccount => '我的';
@@ -970,10 +970,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hubMyAttendance => '我的出席紀錄';
 
   @override
-  String get hubQuestionBank => '題庫';
+  String get hubQuestionBank => '題目';
 
   @override
-  String get hubRoster => '成員';
+  String get hubRoster => '名單';
 
   @override
   String get hubStats => '統計';
@@ -1195,7 +1195,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attCodeRequired => '需要點名碼';
 
   @override
-  String get attCodeRequiredHint => '學生須輸入投影上每 15 秒更新的 6 位數碼';
+  String get attCodeRequiredHint => '學生須輸入投影上每 10 秒更新的 6 位數碼';
+
+  @override
+  String get attScanButton => '掃描投影 QR';
+
+  @override
+  String get attScanTitle => '掃描點名 QR';
+
+  @override
+  String get attScanHint => '將投影上的 QR 對準方框';
+
+  @override
+  String get attScanOtherSheet => '這不是這張點名單的 QR，請掃描投影上現在的 QR';
+
+  @override
+  String get attScanNotCheckIn => '這不是 UniCou 的點名 QR';
+
+  @override
+  String get attProjectorClosed => '點名已截止';
 
   @override
   String attRadius(int n) {
@@ -3652,6 +3670,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examStatusSubmitted => '已交卷';
 
   @override
+  String get examHandedInNote => '答案已送出，以下是你交出的內容。';
+
+  @override
+  String get examTimeLeft => '剩餘時間';
+
+  @override
+  String examAnswerProgress(int answered, int total) {
+    return '作答進度 $answered / $total 題';
+  }
+
+  @override
+  String get liveAnsweredNote => '答案已送出。';
+
+  @override
+  String get answerNotAnswered => '（未作答）';
+
+  @override
   String get examStatusGraded => '已批改';
 
   @override
@@ -4194,7 +4229,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataExportTitle => '下載我的資料';
 
   @override
-  String get dataExportHint => '把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考試題目、進行中的活動，以及密碼等登入資料。';
+  String get dataExportHint => '把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考卷題目、進行中的活動，以及密碼等登入資料。';
 
   @override
   String get usernameTitle => '使用者名稱';
@@ -7433,7 +7468,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebOpenBookMaterials => '課程教材';
 
   @override
-  String get examPageTitle => '考試';
+  String get examPageTitle => '測驗';
 
   @override
   String get liveExamInProgress => '考試進行中';
@@ -7448,7 +7483,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveRetry => '重試';
 
   @override
-  String get examsToday => '今天的考試';
+  String get examsToday => '今天的測驗';
 
   @override
   String get examsView => '查看';
@@ -8262,7 +8297,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String gbSourceExam(String title) {
-    return '考試：$title';
+    return '考卷：$title';
   }
 
   @override
@@ -8492,7 +8527,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get faqProxyQ => '怎麼降低代簽？';
 
   @override
-  String get faqProxyA => '快速點名可以要求輸入每 15 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。';
+  String get faqProxyA => '快速點名可以要求輸入每 10 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。';
 
   @override
   String get faqGpsQ => '學生的定位資料會保存多久？';
@@ -9615,7 +9650,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_explain_validation_enabled => '設定值不正確';
 
   @override
-  String get notifyScoreChange => '考試成績更正';
+  String get notifyScoreChange => '考卷成績更正';
 
   @override
   String get corrTitle => '成績更正';

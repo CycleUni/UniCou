@@ -246,9 +246,9 @@ class SidebarItem extends StatelessWidget {
   }
 }
 
-/// Phone navigation: a capsule floating just above the home bar, raised paper in a hairline frame with a soft
-/// shadow. Small icon over the label; the selected one sits in an ink-blue-washed inner capsule, its icon and
-/// label in ink-blue and bold.
+/// Phone navigation: a full-width bar on the bottom edge, the page's paper under a 1px [AppPalette.lineStrong]
+/// top rule (tokens.dart: no shadows, no pills). Small icon over the label; the selected one is ink-blue and bold
+/// with a 2px ink-blue rule along its top edge, the same mark as the selected entry of [UContents].
 class UNavBar extends StatelessWidget {
   const UNavBar({super.key, required this.destinations, required this.selectedIndex, required this.onSelected});
 
@@ -256,86 +256,74 @@ class UNavBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  /// Height of the capsule.
-  static const height = 60.0;
+  /// Height of the bar above the home indicator.
+  static const height = 56.0;
 
   @override
   Widget build(BuildContext context) {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
     final lw = context.ui.lineWidth;
-    final animate = !MediaQuery.disableAnimationsOf(context);
-    // Sit close to the home bar rather than a full inset above it, as the system's floating bars do.
-    final bottom = (MediaQuery.paddingOf(context).bottom - 12).clamp(10.0, double.infinity);
-    return ColoredBox(
-      color: p.paper,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 6, 16, bottom),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.paper,
+        border: Border(
+          top: BorderSide(color: p.lineStrong, width: lw),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
         // Labels grow with the text size only so far (like the platform bars): the bar keeps its height.
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.3,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: p.raised,
-              borderRadius: BorderRadius.circular(height / 2),
-              border: Border.all(color: p.lineStrong, width: lw),
-              boxShadow: [BoxShadow(color: p.ink.withValues(alpha: 0.08), blurRadius: 16, offset: const Offset(0, 4))],
-            ),
-            child: SizedBox(
-              height: height,
-              child: Padding(
-                padding: const EdgeInsets.all(5),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < destinations.length; i++)
-                      Expanded(
-                        child: UTappable(
-                          key: ValueKey('nav-${destinations[i].label}'),
-                          onTap: () => onSelected(i),
-                          selected: i == selectedIndex,
-                          semanticLabel: destinations[i].label,
-                          excludeChildSemantics: true,
-                          builder: (context, st) {
-                            final on = i == selectedIndex;
-                            final pressed = st.contains(WidgetState.pressed);
-                            final color = on ? p.accent : p.inkSoft;
-                            return AnimatedContainer(
-                              duration: animate ? const Duration(milliseconds: 180) : Duration.zero,
-                              curve: Curves.easeOutCubic,
-                              decoration: BoxDecoration(
-                                color: on ? p.accentSoft : (pressed ? p.line.withValues(alpha: 0.4) : Colors.transparent),
-                                borderRadius: BorderRadius.circular((height - 10) / 2),
-                              ),
-                              child: Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconTheme(
-                                      data: IconThemeData(color: color, size: 20),
-                                      child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      destinations[i].label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: text.labelSmall!.copyWith(
-                                        fontSize: 11,
-                                        color: color,
-                                        fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
+          child: SizedBox(
+            height: height,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < destinations.length; i++)
+                  Expanded(
+                    child: UTappable(
+                      key: ValueKey('nav-${destinations[i].label}'),
+                      onTap: () => onSelected(i),
+                      selected: i == selectedIndex,
+                      semanticLabel: destinations[i].label,
+                      excludeChildSemantics: true,
+                      builder: (context, st) {
+                        final on = i == selectedIndex;
+                        final pressed = st.contains(WidgetState.pressed);
+                        final color = on ? p.accent : (pressed ? p.ink : p.inkSoft);
+                        return DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border(top: BorderSide(color: on ? p.accent : Colors.transparent, width: 2)),
+                          ),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconTheme(
+                                  data: IconThemeData(color: color, size: 20),
+                                  child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget,
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  destinations[i].label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.labelSmall!.copyWith(
+                                    fontSize: 12,
+                                    color: color,
+                                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -345,42 +333,107 @@ class UNavBar extends StatelessWidget {
 }
 
 /// A page's own sections as a line of text under its title (a table of contents): scrolls sideways when it
-/// does not fit, the selected entry ink-blue and underlined. Phones use it for a course's tabs.
-class UContents extends StatelessWidget implements PreferredSizeWidget {
+/// does not fit, the selected entry ink-blue and underlined. Phones use it for a course's tabs. An edge that has
+/// more entries beyond it fades out, and the selected entry scrolls into view when it changes.
+class UContents extends StatefulWidget implements PreferredSizeWidget {
   const UContents({super.key, required this.destinations, required this.selectedIndex, required this.onSelected});
 
   final List<AdaptiveDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  static const height = 44.0;
+  static const height = 48.0;
+
+  /// Width of the fade on an edge with more entries beyond it.
+  static const fade = 16.0;
 
   @override
   Size get preferredSize => const Size.fromHeight(height);
 
   @override
+  State<UContents> createState() => _UContentsState();
+}
+
+class _UContentsState extends State<UContents> {
+  final _scroll = ScrollController();
+  final _keys = <int, GlobalKey>{};
+  var _more = (start: false, end: false);
+
+  GlobalKey _key(int i) => _keys.putIfAbsent(i, GlobalKey.new);
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_measure);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(animate: false));
+  }
+
+  @override
+  void didUpdateWidget(UContents old) {
+    super.didUpdateWidget(old);
+    if (old.selectedIndex != widget.selectedIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(animate: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _reveal({required bool animate}) {
+    if (!mounted) return;
+    final target = _keys[widget.selectedIndex]?.currentContext;
+    final box = target?.findRenderObject();
+    // Not laid out while its route is offstage (a page under the one on top): nothing to reveal yet.
+    if (target != null && box is RenderBox && box.attached && box.hasSize) {
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.5,
+        duration: animate && !MediaQuery.disableAnimationsOf(context) ? const Duration(milliseconds: 200) : Duration.zero,
+      );
+    }
+    _measure();
+  }
+
+  void _measure() {
+    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) return;
+    final pos = _scroll.position;
+    final more = (start: pos.pixels > pos.minScrollExtent + 1, end: pos.pixels < pos.maxScrollExtent - 1);
+    if (more != _more) setState(() => _more = more);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
-    return SizedBox(
-      height: height,
-      child: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.3,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+    final destinations = widget.destinations;
+    Widget strip = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+        return false;
+      },
+      // Every entry is built (a handful of tabs), so the selected one can always be scrolled to.
+      child: SingleChildScrollView(
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var i = 0; i < destinations.length; i++)
               UTappable(
                 key: ValueKey('nav-${destinations[i].label}'),
-                onTap: () => onSelected(i),
-                selected: i == selectedIndex,
+                onTap: () => widget.onSelected(i),
+                selected: i == widget.selectedIndex,
                 semanticLabel: destinations[i].label,
                 excludeChildSemantics: true,
                 builder: (context, st) {
-                  final on = i == selectedIndex;
+                  final on = i == widget.selectedIndex;
                   final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || st.contains(WidgetState.pressed);
                   return ConstrainedBox(
+                    key: _key(i),
                     constraints: BoxConstraints(minWidth: context.ui.minTarget),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -401,6 +454,28 @@ class UContents extends StatelessWidget implements PreferredSizeWidget {
           ],
         ),
       ),
+    );
+    // A mask, not a painted gradient: the entries themselves thin out towards an edge that has more. Always in the
+    // tree (opaque when nothing is hidden), so the list keeps its scroll position when the fade comes and goes.
+    strip = ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (r) {
+        final f = (UContents.fade / r.width).clamp(0.0, 0.5);
+        return LinearGradient(
+          colors: [
+            _more.start ? Colors.transparent : Colors.black,
+            Colors.black,
+            Colors.black,
+            _more.end ? Colors.transparent : Colors.black,
+          ],
+          stops: [0, f, 1 - f, 1],
+        ).createShader(r);
+      },
+      child: strip,
+    );
+    return SizedBox(
+      height: UContents.height,
+      child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: strip),
     );
   }
 }

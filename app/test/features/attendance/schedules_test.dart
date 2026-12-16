@@ -106,6 +106,7 @@ void main() {
       'on_time_min': 3,
       'late_min': 10,
       'record_late': true,
+      'code_required': false,
       'show_on_home': true,
       'auto_open': false, // opt-in: off unless the teacher turns it on
     });

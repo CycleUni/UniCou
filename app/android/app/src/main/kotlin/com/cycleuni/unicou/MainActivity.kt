@@ -11,7 +11,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // Exam papers: FLAG_SECURE and split screen / screenshot / recording reports (SDD §22.66).
+        // Exam papers: FLAG_SECURE and split screen / screenshot / recording reports (SDD §22.68).
         examProtection = ExamProtection(this, flutterEngine.dartExecutor.binaryMessenger)
         // The projector pages keep the screen on while they are open (lib/shared/projector).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.cycleuni.unicou/projector")

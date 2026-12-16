@@ -19,6 +19,7 @@ import 'core/notifications/plugin_local_notifier.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
+import 'core/theme/web_fonts.dart';
 import 'features/seb/seb_lock.dart';
 
 Future<void> main() async {
@@ -27,6 +28,9 @@ Future<void> main() async {
   LucideIcons.forceCompileTimeTreeShaking();
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.
   usePathUrlStrategy();
+  // Web only: the CJK font is an asset there (SDD §7.1), fetched alongside the config and registered before the
+  // first frame.
+  final cjkFont = kIsWeb ? loadWebCjkFont() : null;
   final languageStore = SharedPrefsLanguageStore();
   final (config, language, deviceId, appHeader) = (
     await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
@@ -34,6 +38,7 @@ Future<void> main() async {
     await loadDeviceId(),
     await loadAppHeader(),
   );
+  await cjkFont;
   runApp(
     ProviderScope(
       overrides: [

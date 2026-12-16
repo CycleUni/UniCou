@@ -23,8 +23,8 @@ export 'pending_send.dart';
 /// Waits between background resends (the last one repeats): well under the server's per-minute limits.
 const outboxRetryDelays = [Duration(seconds: 5), Duration(seconds: 10), Duration(seconds: 20), Duration(seconds: 30)];
 
-/// A rotating attendance code is only worth resending this long (POLICY.ATT_CODE_STEP). Past it the server would
-/// count a failed code against the student.
+/// A rotating attendance code is only worth resending this long (POLICY.ATT_CODE_STEP + ATT_CODE_GRACE_MS, SDD §10.11).
+/// Past it the server would count a failed code against the student.
 const outboxCodeLifetime = Duration(seconds: 15);
 
 /// Why a coded check-in was given up on (not a server code).

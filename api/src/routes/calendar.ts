@@ -12,10 +12,9 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { sha256Hex } from '../lib/crypto';
 import { AppError } from '../lib/errors';
-import { POLICY } from '../lib/policy';
 import { ConfigError, getOriginConfig, selfOrigin } from '../lib/origins';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { bindingLimit, clientIp, outcomeGuard, platformRateLimit } from '../middleware/rateLimit';
+import { bindingLimit, clientIp, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { createOrResetFeed, deleteFeed, FEED_TOKEN, getFeed, renderFeed, updateFeed } from '../services/calendar/feed';
 
@@ -52,10 +51,9 @@ export const calendarFeedRoutes = new Hono<AppEnv>().get('/:file', validate('par
   // Calendar services poll from shared addresses: a working link is limited per link only. Per IP only links that
   // are not found (guessing, or a link that was reset / turned off) count, and only they are refused once the
   // budget is spent, so stale subscriptions on a shared IP never throttle the working ones.
+  // The misses are counted on a binding (no Durable Object), so guessing links writes nothing.
   const notFound = async (): Promise<never> => {
-    const misses = outcomeGuard(c.env, 'calendar-ics-miss', POLICY.CALENDAR_ICS_MISS_LIMIT, `ip:${clientIp(c)}`);
-    await misses.check();
-    await misses.fail();
+    await bindingLimit(c.env, '120/min', `calendar-ics-miss:ip:${clientIp(c)}`);
     throw new AppError('calendar.errFeedNotFound');
   };
   const m = /^(.+)\.ics$/.exec(c.req.valid('param').file);

@@ -10,7 +10,7 @@
 :root {
   /* palette (AppTokens.light / AppColors.light) */
   --paper: #f7f5f0; --card: #fff; --raised: #fff;
-  --ink: #1f2933; --ink-soft: #4a555f; --muted: #647079;
+  --ink: #1f2933; --ink-soft: #4a555f; --muted: #5c6770;
   --line: #d9d4cb; --line-strong: #948a76;
   --accent: #264a7a; --accent-ink: #1b3659; --accent-soft: #e6ecf4; --on-accent: #fff;
   --brick: #a34a2a; --brick-soft: #fbefe4; --on-brick-soft: #7e3519;
@@ -106,7 +106,7 @@ nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bott
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .btn.danger:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }
 .btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
-.btn.small { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; }
 
 /* fields: underline-only by default (app InputDecorationTheme: 1px lineStrong, focus 2px accent); boxed inside dialogs and
    inline editors (BoxedFields / boxedInputDecorationTheme) */
@@ -116,6 +116,8 @@ label.f:focus-within { color: var(--accent); }
 .dlg input, .dlg select, .periods input { min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-input); background: var(--card); }
 .dlg input:focus, .dlg select:focus, .periods input:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 input[type='checkbox'] { min-height: 0; width: 16px; height: 16px; accent-color: var(--accent); padding: 0; border: 0; }
+/* the box is small; its label is the target (every checkbox sits in one) */
+label:has(> input[type='checkbox']) { min-height: 44px; cursor: pointer; }
 label.f { display: grid; gap: 4px; font-size: 13px; color: var(--ink-soft); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; }
@@ -160,6 +162,7 @@ dl.kv { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 
 dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; }
 @media (max-width: 640px) {
+  .btn.small { min-height: 44px; }
   /* tables become card rows: header text is shown per cell via data-label (set in shell.ts) */
   .table-wrap:has(table:not(.periods):not(.cohorts)) { background: none; border: 0; overflow: visible; }
   table:not(.periods):not(.cohorts), table:not(.periods):not(.cohorts) tbody { display: block; }

@@ -45,6 +45,11 @@ export const users = sqliteTable(
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
     /** The teacher's last term calendar pick for a new course (SDD §22.62, migration 0147); NULL = their school's. */
     termRegion: text('term_region'),
+    /**
+     * The teacher's last explicit on-time / late minutes, record-late and code-required for a new attendance sheet or
+     * schedule, in every course (migration 0153; canonical JSON, see services/accounts/prefs.ts). NULL = POLICY defaults.
+     */
+    attendanceDefaultsJson: text('attendance_defaults_json'),
     /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0001). */
     inviteExpiresAt: integer('invite_expires_at'),
     /** Public handle (SDD §22.13, migration 0001), stored lowercase; NULL = not chosen. Replaces the friend code. */
@@ -663,6 +668,8 @@ export const attendanceSchedules = sqliteTable('attendance_schedules', {
   showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
   // 0012: opt-in — the cron opens the schedule's sheets only while this is on (off by default).
   autoOpen: integer('auto_open', { mode: 'boolean' }).notNull().default(false),
+  // 0153: sheets expanded from the schedule inherit it.
+  codeRequired: integer('code_required', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const ATTENDANCE_STATUSES = ['scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed', 'cancelled'] as const;

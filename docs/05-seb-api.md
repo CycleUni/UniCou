@@ -140,7 +140,7 @@ SEB 是**提高作弊成本、留下紀錄**，不是保證。Config Key 與 Bro
 | `proctor_password`（§5.2） | 無 | 要老師訂、由監考人員在現場輸入；有密碼時每個 isolate 多兩次 PBKDF2，不多寫 |
 | `narrow_url_filter`（§5.3） | 關 | 不多讀寫、不多請求，但還沒在實機 SEB 走過 §5.3 的檢查清單；走過、都沒被擋之後可改成預設開 |
 | `open_book`（§7.1） | 關 | 這是放寬（多開放課程公告），不是保護 |
-| 作答監控（`monitor`，§9；考卷的 `settings_json.monitor`） | 關；設定頁選了安全等級就開 | 學生要先看到告知卡；App 把訊號依種類合併 5 分鐘才送（每位學生每 5 分鐘最多 8 則、一個請求，訊號不推播、不寫 Durable Object），離開事件回來時才送一則（SDD §22.28／§22.66） |
+| 作答監控（`monitor`，§9；考卷的 `settings_json.monitor`） | 關；設定頁選了安全等級就開 | 學生要先看到告知卡；App 把訊號依種類合併 5 分鐘才送（每位學生每 5 分鐘最多 8 則、一個請求，訊號不推播、不寫 Durable Object），離開事件回來時才送一則（SDD §22.28／§22.68） |
 | 網頁全螢幕（`monitor.fullscreen`，§9） | 關；嚴格等級開 | 不多讀寫；iPhone 的 Safari 沒有全螢幕，要求了也只是記不到；學生在告知卡按開始時才能進入 |
 
 ## 3. 保護範圍
@@ -305,10 +305,10 @@ Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間�
 
 ## 9. 標準等級＝作答監控（migration 0154）
 
-標準等級不再有 SEB 頁自己的「瀏覽器行為記錄」：它就是 UniCou 的作答監控（SDD §22.28／§22.30／§22.66），網頁、Android 與 iOS App 都適用，不需安裝任何程式，與考試編輯頁的「作答監控」是同一個開關、同一張告知卡、同一個儀表板與匯出欄位。原本的 `browser_checks`、`seb_settings.browser_json`、`POST /activities/{aid}/seb/browser-events` 與 `seb_events` 的 `browser.*` 原因都已移除（尚未部署，不保留相容）；伺服器不讀也不存 User-Agent 作為監控資料。
+標準等級不再有 SEB 頁自己的「瀏覽器行為記錄」：它就是 UniCou 的作答監控（SDD §22.28／§22.30／§22.68），網頁、Android 與 iOS App 都適用，不需安裝任何程式，與考試編輯頁的「作答監控」是同一個開關、同一張告知卡、同一個儀表板與匯出欄位。原本的 `browser_checks`、`seb_settings.browser_json`、`POST /activities/{aid}/seb/browser-events` 與 `seb_events` 的 `browser.*` 原因都已移除（尚未部署，不保留相容）；伺服器不讀也不存 User-Agent 作為監控資料。
 
 - **設定**：`PUT /activities/{aid}/seb/settings` 的 `monitor: { enabled, fullscreen }`（選填；沒給就不動）寫入考卷的 `settings_json.monitor` 與 `monitor_fullscreen`（`fullscreen` 只在 `enabled` 時為真）。只在考卷 `draft`／`ready` 時寫入（與考試編輯頁相同的鎖定）；考卷開放後不改監控，SEB 的其他設定照常儲存。寫入時考卷 `rev + 1`，考試編輯頁下次儲存會看到新版本。`GET …/seb/settings` 回 `monitor: { enabled, fullscreen, locked }`（不是考卷時為 `null`）。`GET …/seb/status` 不再帶監控資訊，考卷頁從考卷本身的 `exam.monitor`／`exam.monitor_fullscreen` 得知。
-- **記錄什麼**：見 SDD §22.66（離開作答畫面、多裝置、裝置類型；網頁的貼上／複製／剪下、視窗失焦、離開全螢幕；App 的分割畫面、截圖、螢幕錄影或投放）。豁免名單只影響 SEB 的金鑰檢查，不影響作答監控。
+- **記錄什麼**：見 SDD §22.68（離開作答畫面、多裝置、裝置類型；網頁的貼上／複製／剪下、視窗失焦、離開全螢幕；App 的分割畫面、截圖、螢幕錄影或投放）。豁免名單只影響 SEB 的金鑰檢查，不影響作答監控。
 - **App 設定頁**：等級選「標準」以上時顯示「作答監控」一節（說明與「網頁作答時要求全螢幕」開關）；考卷已開放時開關停用並說明。等級是 App 的預設組合（見下），由 `monitor.enabled` 與 SEB／Take a Test 的模式推回。
 
 限制：所有紀錄來自學生自己的裝置，修改過的用戶端可以不送、少送或偽造，所以只是供教師參考的紀錄，不阻擋作答，也不構成證明；第二台裝置、用手機拍螢幕、旁邊有人都偵測不到。

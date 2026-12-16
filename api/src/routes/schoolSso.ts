@@ -13,7 +13,7 @@ import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { getOriginConfig, selfOrigin } from '../lib/origins';
 import { setWebSession } from '../lib/session';
-import { clientIp, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import { ssoCallbackQuery, ssoExchangeBody, ssoStartQuery } from '../schemas/schools';
@@ -24,7 +24,6 @@ import {
   SchoolSignInError,
   startSchoolSignIn,
 } from '../services/accounts/schoolSso';
-import { POLICY } from '../lib/policy';
 import { uniauthEnabled } from '../services/accounts/uniauth';
 import { uniauthSsoSchools } from '../services/schools/registry';
 import { listSsoSchools } from '../services/schools/sso';
@@ -44,7 +43,6 @@ function origin(c: Context<AppEnv>): string {
 function noStore(c: Context<AppEnv>): void {
   c.header('Cache-Control', 'no-store');
 }
-const byIp = (c: Context<AppEnv>) => `ip:${clientIp(c)}`;
 
 export const schoolSsoRoutes = new Hono<AppEnv>()
   .get('/schools', platformRateLimit('public-read', '120/min'), async (c) => {
@@ -59,7 +57,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
     return c.json({ results });
   })
 
-  .get('/callback', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('query', ssoCallbackQuery), async (c) => {
+  .get('/callback', ipRateLimit('login', '6000/min'), validate('query', ssoCallbackQuery), async (c) => {
     noStore(c);
     const q = c.req.valid('query');
     const binding = getCookie(c, COOKIE_BINDING);
@@ -86,7 +84,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
     }
   })
 
-  .post('/exchange', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', ssoExchangeBody), async (c) => {
+  .post('/exchange', ipRateLimit('login', '6000/min'), validate('json', ssoExchangeBody), async (c) => {
     const body = c.req.valid('json');
     const { session, user, created } = await exchangeSchoolHandoff(
       c.env,
@@ -98,7 +96,7 @@ export const schoolSsoRoutes = new Hono<AppEnv>()
 
   .get(
     '/:schoolId/start',
-    rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp),
+    ipRateLimit('login', '6000/min'),
     validate('param', params.schoolId),
     validate('query', ssoStartQuery),
     async (c) => {

@@ -46,7 +46,7 @@ Future<PickedFile?> _pick(PickSource source, {bool imagesOnly = false}) async {
   }
 }
 
-/// UniCou's own picker: the exam monitor does not take it for leaving the paper (SDD §22.66, capped at two minutes).
+/// UniCou's own picker: the exam monitor does not take it for leaving the paper (SDD §22.68, capped at two minutes).
 final filePickerFnProvider = Provider<FilePickFn>(
   (ref) =>
       (source, {imagesOnly = false}) => whileOwnPicker(() => _pick(source, imagesOnly: imagesOnly)),

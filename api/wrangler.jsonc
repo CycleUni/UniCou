@@ -16,7 +16,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
+  "workers_dev": false,
+  "preview_urls": false,
   // Custom Domain: Cloudflare creates the DNS record and certificate on the next deploy. The help centre
   // (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and unicou.app/about/*; a
   // route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
@@ -120,6 +122,7 @@
       { "name": "UNICOU_USER_LIVE", "class_name": "UserLive" },
       { "name": "UNICOU_RATE_LIMITER", "class_name": "RateLimiter" },
       { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
+      { "name": "UNICOU_JOB_ALARM", "class_name": "JobAlarm" },
     ],
   },
   // UniAuth (the CycleUni account, ../UniAuth): Service Binding RPC to its UniCouClient entrypoint, typed in
@@ -148,6 +151,11 @@
     { "name": "UNICOU_LIMIT_30_PER_MIN", "namespace_id": "2005", "simple": { "limit": 30, "period": 60 } },
     { "name": "UNICOU_LIMIT_60_PER_MIN", "namespace_id": "2006", "simple": { "limit": 60, "period": 60 } },
     { "name": "UNICOU_LIMIT_120_PER_MIN", "namespace_id": "2007", "simple": { "limit": 120, "period": 60 } },
+    // Public play joins per IP (POLICY.PUBLIC_JOIN_LIMIT): a lecture hall shares one NAT.
+    { "name": "UNICOU_LIMIT_300_PER_MIN", "namespace_id": "2011", "simple": { "limit": 300, "period": 60 } },
+    // Signed-out sign-in and refresh ceilings per IP (POLICY.LOGIN_IP_LIMIT / AUTH_IP_LIMIT): counted here, before
+    // any Durable Object, so a flood of sign-ins writes no DO rows.
+    { "name": "UNICOU_LIMIT_6000_PER_MIN", "namespace_id": "2010", "simple": { "limit": 6000, "period": 60 } },
   ],
   "version_metadata": { "binding": "UNICOU_VERSION_METADATA" },
   "analytics_engine_datasets": [
@@ -156,10 +164,10 @@
     // Active users (DAU / MAU) for the admin statistics, like UniBooks' unibooks_activity.
     { "binding": "UNICOU_ACTIVITY_EVENTS", "dataset": "unicou_activity" },
   ],
-  "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *", "0 23 * * *"] },
+  "triggers": { "crons": ["17 * * * *", "0 19 * * *", "0 23 * * *"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"] },
+    { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock", "JobAlarm"] },
     { "tag": "v2", "new_sqlite_classes": ["UserLive"] },
   ],
 }

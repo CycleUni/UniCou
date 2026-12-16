@@ -155,7 +155,7 @@ App 沒有自己的設定檔。`app/tool/defines.dart` 從 `api/wrangler.jsonc` 
 ```bash
 cd app
 dart run tool/defines.dart && flutter run --dart-define-from-file=build/dart-defines.json   # 本機開發
-dart run tool/defines.dart --production && flutter build appbundle --dart-define-from-file=build/dart-defines.json   # 原生正式版（iOS 用 flutter build ipa）
+tool/build_native.sh android   # 原生正式版（iOS：tool/build_native.sh ios）；要準備的金鑰與設定檔見 app/README.md「上架打包」
 ```
 
 Web 建置不用自己跑：`scripts/build-site.sh local|production`（`npm start`／`npm run deploy` 會呼叫）會用 `--web` 產生同源設定。

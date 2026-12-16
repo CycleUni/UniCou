@@ -141,6 +141,13 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     textTheme: text,
     primaryTextTheme: text,
     pageTransitionsTheme: appPageTransitions,
+    // Blue ink at 28 %: the ink text on it keeps >= 6.5:1 in every palette and the selection still shows on paper
+    // and card (>= 1.6:1). Material's default (primary at 40 %) is darker than needed in light mode.
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: p.accent,
+      selectionColor: p.accent.withValues(alpha: 0.28),
+      selectionHandleColor: p.accent,
+    ),
     extensions: [
       c,
       UiMetrics(lineWidth: lineWidth, minTarget: minTarget ?? 48),

@@ -103,8 +103,7 @@ void main() {
       expect(log, ['keepAwake:true', 'ui:SystemUiMode.immersiveSticky']);
       log.clear();
       await p.exit();
-      expect(log.last, 'keepAwake:false');
-      expect(log.first, startsWith('overlays:'), reason: 'manual mode with every overlay visible again');
+      expect(log, ['ui:SystemUiMode.edgeToEdge', 'keepAwake:false'], reason: 'bars back, drawn over by the app as before');
     });
 
     test('toggling flips between immersive and normal', () async {
@@ -112,7 +111,7 @@ void main() {
       await p.enter();
       log.clear();
       await p.toggleFullscreen();
-      expect(log.single, startsWith('overlays:'));
+      expect(log.single, 'ui:SystemUiMode.edgeToEdge');
       await p.toggleFullscreen();
       expect(log.last, 'ui:SystemUiMode.immersiveSticky');
     });

@@ -84,7 +84,7 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
           URow(
             key: const ValueKey('school-tile'),
             padding: EdgeInsets.zero,
-            leading: const Icon(AppIcons.graduationCap),
+            leading: const Icon(AppIcons.landmark),
             title: Text(widget.me.school?.name ?? l10n.schoolNone),
             trailing: _busy ? const USpinner(size: 20, strokeWidth: 2) : const Icon(AppIcons.chevronRight),
             enabled: !_busy,

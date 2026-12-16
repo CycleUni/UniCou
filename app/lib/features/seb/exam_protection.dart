@@ -17,7 +17,7 @@ class ExamProtectionScope extends InheritedWidget {
   bool updateShouldNotify(ExamProtectionScope old) => old.status != status;
 }
 
-/// What the exam monitor records on this device (SDD §22.28 / §22.66), as the notice before the paper and the protection
+/// What the exam monitor records on this device (SDD §22.28 / §22.68), as the notice before the paper and the protection
 /// dialog list it: the Web's clipboard, blurred window and (when the exam asks for it) full screen, the App's split screen,
 /// screenshots and recording.
 List<String> examMonitorLines(AppLocalizations l10n, {required bool fullscreen, bool? web}) {
