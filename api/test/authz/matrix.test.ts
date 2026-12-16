@@ -187,6 +187,19 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/friends/:uid/accept', expect: { ...all(404), anon: 401 } },
   { method: 'DELETE', path: '/api/v1/me/friends/:uid', expect: authed },
   { method: 'GET', path: '/api/v1/me/friends/:uid/timetable', expect: { ...all(403), anon: 401 } },
+  { method: 'GET', path: '/api/v1/me/blocks', expect: authed },
+  // Blocking a real persona would change other rows, so the target is no one (404 past auth).
+  { method: 'POST', path: '/api/v1/me/blocks', expect: { ...all(404), anon: 401 }, body: () => ({ user_id: uuidv7() }) },
+  { method: 'DELETE', path: '/api/v1/me/blocks/:uid', expect: authed },
+  {
+    method: 'POST',
+    path: '/api/v1/reports',
+    expect: member,
+    body: (f) => ({ kind: 'question', target_id: uuidv7(), course_id: f.ids.cid, reason: 'spam' }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/reports', expect: staff },
+  // :rid is no report of this course: staff get past the role check and find nothing.
+  { method: 'POST', path: '/api/v1/courses/:cid/reports/:rid/resolve', expect: { ...staff, ta: 404, owner: 404 } },
   { method: 'PUT', path: '/api/v1/me/timetable', expect: authed, body: () => ({ entries: [] }) },
   { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
   // Public profile by username, optional sign-in (SDD §22.13): behaviour in test/routes/friends.test.ts.
@@ -778,6 +791,8 @@ export const ROUTES: Row[] = [
     uid: 'adminTarget',
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
+  { method: 'GET', path: '/api/v1/admin/reports', expect: adminOnly },
+  { method: 'POST', path: '/api/v1/admin/reports/:rid/resolve', expect: { ...adminOnly, admin: 404 } },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
   // site notice (SDD §22.50.2): behaviour in test/routes/siteNotice.test.ts
   { method: 'GET', path: '/api/v1/admin/site-notice', expect: adminOnly },
@@ -864,6 +879,17 @@ export const ROUTES: Row[] = [
 
 let pwCache: Promise<{ hash: string; params: string }> | undefined;
 
+// Every cell's fixture() writes into one D1 that the whole file shares, and courses.join_code is
+// UNIQUE. Random 6-letter codes collided now and then across ~2000 fixtures, so count instead.
+const JOIN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+let joinSeq = 0;
+function nextJoinCode(): string {
+  let n = joinSeq++;
+  let code = '';
+  for (let i = 0; i < 6; i++, n = Math.floor(n / 32)) code = JOIN_ALPHABET.charAt(n % 32) + code;
+  return code;
+}
+
 async function fixture(): Promise<Fixture> {
   const pw = await (pwCache ??= hashPassword(PW));
   const t = Date.now();
@@ -881,7 +907,7 @@ async function fixture(): Promise<Fixture> {
   const cid = uuidv7();
   const otherCid = uuidv7();
   const fid = uuidv7();
-  const joinCode = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const joinCode = nextJoinCode();
   const insUser = (u: { id: string; role: string }) =>
     env.UNICOU_DB.prepare(
       `INSERT INTO users (id, email, display_name, role, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?)`,
@@ -1217,6 +1243,8 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
   'POST /api/v1/admin/courses/:cid/teacher': platformOnly,
+  'GET /api/v1/admin/reports': platformOnly,
+  'POST /api/v1/admin/reports/:rid/resolve': platformOnly,
   'GET /api/v1/admin/audit': platformOnly,
   'GET /api/v1/admin/site-notice': platformOnly,
   'PUT /api/v1/admin/site-notice': platformOnly,

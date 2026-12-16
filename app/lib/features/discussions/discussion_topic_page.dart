@@ -12,6 +12,8 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
+import '../safety/safety_repository.dart';
+import '../safety/safety_widgets.dart';
 import 'discussion_models.dart';
 import 'discussion_widgets.dart';
 import 'discussions_repository.dart';
@@ -69,6 +71,14 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
           UToaster.of(context).show(l10n.discDeleted);
           context.pop();
         }
+    }
+  }
+
+  Future<void> _blockAuthor(DiscussionReply r) async {
+    final id = r.authorId;
+    if (id == null) return;
+    if (await blockWithConfirm(context, ref, userId: id, name: r.authorName ?? '')) {
+      ref.invalidate(discussionTopicProvider(widget.topicId));
     }
   }
 
@@ -152,7 +162,14 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                         ),
                       ),
                     for (final r in t.replies)
-                      _ReplyRow(reply: r, showStudentNo: staff, onDelete: !archived && (r.mine || staff) ? () => _deleteReply(r) : null),
+                      _ReplyRow(
+                        reply: r,
+                        showStudentNo: staff,
+                        onDelete: !archived && (r.mine || staff) ? () => _deleteReply(r) : null,
+                        // Staff moderate by deleting; everyone else can report a classmate's reply or block its author.
+                        onReport: staff || r.mine ? null : () => showReportDialog(context, kind: ReportKind.reply, targetId: r.id),
+                        onBlock: staff || r.mine || r.authorId == null || r.authorIsStaff ? null : () => _blockAuthor(r),
+                      ),
                   ],
                 ),
               ),
@@ -206,11 +223,15 @@ class _TopicHead extends StatelessWidget {
   }
 }
 
+enum _ReplyAction { report, block }
+
 class _ReplyRow extends StatelessWidget {
-  const _ReplyRow({required this.reply, required this.showStudentNo, this.onDelete});
+  const _ReplyRow({required this.reply, required this.showStudentNo, this.onDelete, this.onReport, this.onBlock});
   final DiscussionReply reply;
   final bool showStudentNo;
   final VoidCallback? onDelete;
+  final VoidCallback? onReport;
+  final VoidCallback? onBlock;
 
   @override
   Widget build(BuildContext context) {
@@ -230,7 +251,7 @@ class _ReplyRow extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 12, onDelete == null ? 20 : 4, 12),
+        padding: EdgeInsets.fromLTRB(20, 12, onDelete == null && onReport == null ? 20 : 4, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -258,6 +279,27 @@ class _ReplyRow extends StatelessWidget {
                 tooltip: l10n.discDeleteReply,
                 icon: AppIcons.trash2,
                 onPressed: onDelete,
+              ),
+            if (onReport != null)
+              UMenuButton<_ReplyAction>(
+                key: ValueKey('disc-reply-menu-${r.id}'),
+                items: [
+                  UMenuItem(
+                    value: _ReplyAction.report,
+                    label: l10n.safetyReportReply,
+                    icon: AppIcons.flag,
+                    key: ValueKey('disc-reply-report-${r.id}'),
+                  ),
+                  if (onBlock != null)
+                    UMenuItem(
+                      value: _ReplyAction.block,
+                      label: l10n.safetyBlock,
+                      icon: AppIcons.ban,
+                      destructive: true,
+                      key: ValueKey('disc-reply-block-${r.id}'),
+                    ),
+                ],
+                onSelected: (a) => (a == _ReplyAction.report ? onReport : onBlock)?.call(),
               ),
           ],
         ),

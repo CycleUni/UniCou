@@ -15,6 +15,7 @@ import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
+import '../safety/safety_widgets.dart';
 import 'discussion_models.dart';
 import 'discussions_repository.dart';
 import 'message_thread.dart';
@@ -133,7 +134,14 @@ class _TopicListState extends ConsumerState<_TopicList> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
+                  CourseReportsButton(courseId: widget.courseId),
+                ],
+              ),
             ),
           ),
         Expanded(

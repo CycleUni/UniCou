@@ -4797,3 +4797,22 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **預設**：`config_key`（BEK 要老師從固定檔案貼上，且隨 SEB 版本與平台不同；BEK 模式的檔案也帶不了登入碼）；`both` 在設定頁標為「高風險考試」選項。
 - **待實機確認**：SEB 的使用者代理是否帶 `SEB/`（Windows、macOS、iOS 各版）、`quitURL` 從頁面導向是否確實關閉 SEB、Take a Test 內的短碼輸入。
 
+### 22.63 檢舉與封鎖（App Store Guideline 1.2；migration 0152）
+
+使用者會在課程討論、課堂問答與個人頁看到別人寫的內容，所以上架前要有檢舉、封鎖與聯絡方式（聯絡方式已有 support 信箱與意見回饋）。
+
+**封鎖**（`user_blocks`，封鎖者 × 被封鎖者）：`POST /me/blocks {user_id}`、`DELETE /me/blocks/{uid}`、`GET /me/blocks`。封鎖時同一批寫入刪掉兩人的好友關係（含待回覆的請求）。之後：
+- 任一方向有封鎖，加好友一律回「找不到使用者」（用連結時 `friends.errUserNotFound`，用好友 QR 時 `friends.errPassInvalid`），被封鎖的人看不出差別。
+- 被封鎖的人打開封鎖者的個人頁是 404；封鎖者打開對方的個人頁會看到 `blocked: true`、沒有課表。未登入的訪客照舊。
+- 課程討論：一般成員看不到自己封鎖的人的留言（同一個查詢用 NOT EXISTS 濾掉，不多一次讀取）；老師與助教看得到全部，因為他們負責管理課程。
+- 對方不會收到通知。
+
+**檢舉**（`content_reports`）：`POST /reports {kind, target_id, course_id?, reason, note?}`，`kind` 是 `reply`（討論留言）、`question`（課堂問答提問，要帶 `course_id`）或 `user`（個人）。理由四選一：垃圾訊息、騷擾、不當內容、其他；補充說明最多 500 字。只能檢舉自己看得到的內容（討論留言與提問要是該課程成員），同一人對同一內容只記一次，每人每分鐘 10 次。
+- 課程內容的檢舉給該課程的老師與助教：`GET /courses/{cid}/reports`（未處理的，最新在前，附留言內容與作者；不顯示檢舉人）、`POST /courses/{cid}/reports/{rid}/resolve`（同一內容的未處理檢舉一起標為已處理，寫稽核紀錄 `report.resolve`）。刪除內容沿用原本的刪留言、隱藏提問。
+- 平台管理者看全部，包含檢舉個人：`GET /admin/reports`、`POST /admin/reports/{rid}/resolve`（只限平台管理者）。
+- 已處理的檢舉在 `REPORT_RETENTION`（180 天）後由每日清理刪除；未處理的保留。
+- 刪除帳號時刪掉他的封鎖（兩個方向）、他送出的檢舉，以及別人對他個人的檢舉。
+
+**App**：討論留言（別人的、非老師）右側選單「檢舉這則留言」「封鎖」；課堂問答別人的提問有檢舉按鈕；個人頁右上選單「檢舉這個人」「封鎖」，封鎖後顯示「你已封鎖這個人」與「解除封鎖」；隱私設定有「已封鎖的人」清單；課程討論分頁（老師與助教）有「檢舉」按鈕，打開時才讀取，不增加分頁本身的請求。
+
+**測試**：`api/test/routes/safety.test.ts`、`api/test/authz/matrix.test.ts`（新路由）、`app/test/features/safety/safety_test.dart`。
