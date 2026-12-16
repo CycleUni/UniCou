@@ -17,10 +17,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  // Custom Domain (optional): empty = the site is only on unicou.<account>.workers.dev. Once a domain is in this
-  // Cloudflare account, add it here; Cloudflare creates the DNS record and certificate on the next deploy:
-  //   "routes": [{ "pattern": "unicou.tw", "custom_domain": true }],
-  "routes": [],
+  // Custom Domain: Cloudflare creates the DNS record and certificate on the next deploy. The help centre
+  // (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and unicou.app/about/*; a
+  // route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
+  "routes": [{ "pattern": "unicou.app", "custom_domain": true }],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks.
   "dev": { "port": 8787, "host": "localhost:8787" },
@@ -36,9 +36,8 @@
   "vars": {
     "ENVIRONMENT": "production",
     // The site's public origin. Only native app builds use it (their API base, since a phone app has no page
-    // origin); the Worker itself takes its origin from each request. Fill in once known:
-    // https://unicou.<account>.workers.dev now, the Custom Domain later. Empty: native builds refuse to start.
-    "SITE_ORIGIN": "",
+    // origin); the Worker itself takes its origin from each request. Empty: native builds refuse to start.
+    "SITE_ORIGIN": "https://unicou.app",
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "0",
@@ -96,18 +95,18 @@
     "CF_ACCOUNT_ID": "",
     // SDD §22.44: shown on the public page /welcome/ (written in at build time, scripts/build-welcome.mjs), in the App's
     // teacher FAQ (GET /config) and in the school review pack. Empty = these places say it is not filled in yet.
-    "SUPPORT_EMAIL": "",
+    "SUPPORT_EMAIL": "support@unicou.app",
     // Price / trial wording on /welcome/. Empty = "尚未公告".
     "PRICING_NOTE": "",
     // Public URLs of the Privacy Policy and the Terms of Service (published separately; store review needs them).
     // Served by GET /config: the App links them on the sign-in, consent and account pages. Empty = no link. Bump
     // TERMS_VERSION in src/lib/policy.ts when either document changes materially (everyone accepts again).
-    "PRIVACY_URL": "",
-    "TERMS_URL": "",
-    // The help centre (UniCou-About) as the App links it, e.g. "https://cycleuni.com/about" (no trailing slash): its
+    "PRIVACY_URL": "https://unicou.app/about/privacy",
+    "TERMS_URL": "https://unicou.app/about/terms",
+    // The help centre (UniCou-About) as the App links it, no trailing slash: its
     // About page, and the documents when the two URLs above are empty. Only the Flutter build reads it.
     // A real deploy needs SITE_ORIGIN, TURNSTILE_SITE_KEY and these three (npm run deploy:check).
-    "ABOUT_BASE": "",
+    "ABOUT_BASE": "https://unicou.app/about",
   },
   "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou", "migrations_dir": "src/db/migrations" }],
   "kv_namespaces": [{ "binding": "UNICOU_KV" }],

@@ -1,0 +1,11 @@
+# UniCou (https://unicou.app). The App behind sign-in is not for search results; the public pages are.
+# The help centre /about/ is a separate Worker (CycleUni/UniCou-About) with its own sitemap.
+User-agent: *
+Allow: /$
+Allow: /welcome/
+Allow: /status/
+Allow: /about/
+Allow: /about$
+Disallow: /
+
+Sitemap: https://unicou.app/about/sitemap.xml

@@ -45,7 +45,7 @@ jobs:
         with:
           args: -color
 
-  # Leaked credentials in any commit fail the build. .gitleaks.toml allowlists the api unit-test fixtures only.
+  # Leaked credentials in any commit fail the build. .gitleaks.toml allowlists the api unit-test fixtures and one public link in docs/research.
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10
