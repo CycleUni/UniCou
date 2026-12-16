@@ -431,7 +431,7 @@ export const userSchoolIdentities = sqliteTable('user_school_identities', {
   autoTeacherBlockedAt: integer('auto_teacher_blocked_at'),
 });
 
-/** Teacher applications (A-07, SDD §22.33, migration 0010): at most one pending row per user. */
+/** Teacher applications (A-07, SDD §22.33, migration 0010; 0142 dropped unit_title / note): at most one pending row per user. */
 export const teacherApplications = sqliteTable(
   'teacher_applications',
   {
@@ -441,8 +441,6 @@ export const teacherApplications = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** Whose admins review it; NULL = the platform admins. */
     schoolId: text('school_id').references(() => schools.id),
-    unitTitle: text('unit_title').notNull(),
-    note: text('note'),
     status: text('status', { enum: ['pending', 'approved', 'rejected', 'withdrawn'] })
       .notNull()
       .default('pending'),

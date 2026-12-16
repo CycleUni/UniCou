@@ -42,6 +42,7 @@ npx wrangler secret put SECRET_KEY
 - [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] migration 一律向後相容（先 migrate 再 deploy），所以回滾 Worker 不需要回滾 D1
 - [ ] **migration 0113（`ix_guests_created`，只新增索引）必須先 migrate 再 deploy**：`npm run deploy` 已依序執行（建置 → `migrate:remote` → `wrangler deploy`）；若改手動分步部署，先 `npx wrangler d1 migrations apply UNICOU_DB --remote`，再 `wrangler deploy`。新版 Worker 的清理工作（`jobs/cleanup.ts`）依賴這個索引掃描訪客，沒有索引仍可運作但會全表掃描
+- [ ] **migration 0142（刪除 `teacher_applications.unit_title`／`note`）不向後相容**：舊版 Worker 讀不到這兩欄，`GET /me` 與教師申請端點會失敗。用 `npm run deploy`（migrate 後立即 deploy）；部署之後不可 `wrangler rollback` 到 0142 之前的版本，要退版只能再發一版
 - [ ] D1 Time Travel：保留期依 Cloudflare 方案而定（官方文件寫付費方案 30 天、免費方案 7 天，**以帳號實際方案與官方文件為準，待確認**）。還原會覆寫現有資料庫，先 `time-travel info` 記下目前書籤，演練請還原到**另一個**資料庫或在非正式環境進行
 - [ ] 還原演練紀錄（每次演練填一列；上線前至少一次）：
 
