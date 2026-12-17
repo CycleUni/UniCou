@@ -192,4 +192,43 @@ describe('re-joining keeps the state of an unchanged number', () => {
     expect((await call('POST', '/courses/join', { body: { code }, headers: await bearer(a) })).status).toBe(201);
     expect(await row(cid, a.id)).toMatchObject({ student_no: 'S950', student_no_state: 'confirmed', status: 'active' });
   });
+
+  it('a number given to someone else while the student was away does not block the rejoin', async () => {
+    const { cid, code, h } = await setup();
+    const a = await joiner(code, 'S960');
+    expect((await call('POST', `/courses/${cid}/leave`, { headers: await bearer(a) })).status).toBe(204);
+    const b = await createUser();
+    const commit = (await importCsv(cid, h, `name,email,student_no\nB,${b.email},S960`)).commit;
+    expect(commit.status).toBe(200);
+    // Joining again: S960 is B's now, so A comes back without a number instead of failing.
+    expect((await call('POST', '/courses/join', { body: { code }, headers: await bearer(a) })).status).toBe(201);
+    expect(await row(cid, a.id)).toMatchObject({ student_no: null, student_no_state: null, status: 'active' });
+    expect(await row(cid, b.id)).toMatchObject({ student_no: 'S960', student_no_state: 'confirmed' });
+  });
+});
+
+describe('a number in conflict gets no third holder', () => {
+  it('manual add with a number two rows share in conflict is refused', async () => {
+    const { cid, code, h } = await setup();
+    await joiner(code, 'S970');
+    expect((await importCsv(cid, h, `name,email,student_no\nReal,${fresh()},S970`)).commit.status).toBe(200);
+    const res = await call('POST', `/courses/${cid}/members`, { body: { email: fresh(), student_no: 'S970' }, headers: h });
+    expect(res.status).toBe(400);
+    expect(await errCode(res)).toBe('common.errValidation');
+  });
+
+  it('only the first page carries the conflict count', async () => {
+    const { cid, code, h } = await setup();
+    await joiner(code, 'S980');
+    await joiner(code, 'S981');
+    expect((await importCsv(cid, h, `name,email,student_no\nX,${fresh()},S980`)).commit.status).toBe(200);
+    const first = await (
+      await call('GET', `/courses/${cid}/members?limit=1`, { headers: h })
+    ).json<{ next_cursor: string; student_no_conflicts: number }>();
+    expect(first.student_no_conflicts).toBe(2);
+    const next = await (
+      await call('GET', `/courses/${cid}/members?limit=1&cursor=${encodeURIComponent(first.next_cursor)}`, { headers: h })
+    ).json<{ student_no_conflicts: number }>();
+    expect(next.student_no_conflicts).toBe(0);
+  });
 });

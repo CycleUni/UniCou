@@ -38,10 +38,13 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         seatNo: sql`excluded.seat_no`,
         joinedVia: sql`excluded.joined_via`,
         auditing: sql`excluded.auditing`,
-        studentNo: sql`COALESCE(excluded.student_no, ${courseMembers.studentNo})`,
-        // Re-joining with the number already on the row keeps its state (a confirmed number does not fall back to a claim).
-        studentNoState: sql`CASE WHEN excluded.student_no IS NULL OR (excluded.student_no_state = 'claimed' AND excluded.student_no IS ${courseMembers.studentNo})
-                                 THEN ${courseMembers.studentNoState} ELSE excluded.student_no_state END`,
+        // A returning student takes the number given now (or none); the one left on the removed row is not revived, so a
+        // number given to someone else meanwhile cannot block the rejoin. Re-joining with the same confirmed number keeps it
+        // confirmed (SDD §22.69).
+        studentNo: sql`excluded.student_no`,
+        studentNoState: sql`CASE WHEN excluded.student_no_state = 'claimed' AND ${courseMembers.studentNoState} = 'confirmed'
+                                      AND excluded.student_no IS ${courseMembers.studentNo}
+                                 THEN 'confirmed' ELSE excluded.student_no_state END`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
     });

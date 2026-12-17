@@ -37,9 +37,9 @@ class PagedController<T> extends ChangeNotifier {
   bool get isInitialLoad => !_started || (items.isEmpty && loading);
 
   /// Swap the query (e.g. a filter changed) and start over.
-  void setFetcher(PageFetcher<T> fetch) {
+  Future<void> setFetcher(PageFetcher<T> fetch) {
     _fetch = fetch;
-    reload();
+    return reload();
   }
 
   Future<void> reload() {
@@ -49,11 +49,20 @@ class PagedController<T> extends ChangeNotifier {
     _started = false;
     error = null;
     loading = false;
+    _inFlight = null;
     return loadMore();
   }
 
-  Future<void> loadMore() async {
-    if (loading || done) return;
+  /// The page being fetched: a second caller waits for it (a loop such as [loadAll] would otherwise spin).
+  Future<void>? _inFlight;
+
+  Future<void> loadMore() {
+    if (done) return Future.value();
+    if (loading) return _inFlight ?? Future.value();
+    return _inFlight = _load();
+  }
+
+  Future<void> _load() async {
     final gen = _generation;
     loading = true;
     error = null;

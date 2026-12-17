@@ -119,7 +119,8 @@ export async function listMembers(
       page.results.map((m) => m.user_id),
     ),
     inviteSummary(env, cid),
-    isStudent ? studentNoConflicts(env, cid) : 0,
+    // Read once per listing (the first page); later pages carry 0.
+    isStudent && q.cursor === undefined ? studentNoConflicts(env, cid) : 0,
   ]);
   return {
     ...page,
@@ -187,6 +188,9 @@ export async function invalidateCourse(env: Env, cid: string, userIds: readonly 
 }
 
 // ── single add (T-ROS-01) ───────────────────────────────
+const studentNoTaken = () =>
+  new AppError('common.errValidation', { extra: { fields: { student_no: 'roster.validation.studentNoTaken' } } });
+
 export async function addMember(
   env: Env,
   cid: string,
@@ -218,6 +222,8 @@ export async function addMember(
     return { user_id: user.id, created_account: false, already_member: true };
   }
   if ((await activeStudentCount(env, cid)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
+  // Two rows in conflict share a number the unique index skips; a third holder would leave neither confirmable (SDD §22.69).
+  if (input.student_no !== undefined && (await studentNoHeld(env, cid, input.student_no))) throw studentNoTaken();
   try {
     await db.batch([
       upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', input.auditing === true),
@@ -233,8 +239,7 @@ export async function addMember(
       }),
     ]);
   } catch (e) {
-    if (isUniqueViolation(e, 'student_no'))
-      throw new AppError('common.errValidation', { extra: { fields: { student_no: 'roster.validation.studentNoTaken' } } });
+    if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
   }
   // A still-pending invitation runs INVITE_TTL from this (re-)invite; nothing is mailed.
@@ -285,8 +290,6 @@ async function markRemoved(
 }
 
 // ── student-number trust (SDD §22.69) ───────────────────
-const studentNoTaken = () =>
-  new AppError('common.errValidation', { extra: { fields: { student_no: 'roster.validation.studentNoTaken' } } });
 
 /**
  * Staff settle a member's student number. `student_no` omitted: confirm the number the member holds (a claim, or one in
@@ -352,7 +355,7 @@ export async function setMemberStudentNo(
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
   }
-  await invalidateCourse(env, cid, [userId]);
+  // No cache bump or roster push: no cached view or live session shows the number; stats_rev above covers stats and exports.
   return { user_id: userId, student_no: target, student_no_state: state };
 }
 
@@ -597,7 +600,10 @@ export async function commitImport(
         .where(
           and(
             claimedHere,
-            sql`${courseMembers.studentNo} IN (SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload)} WHERE ${jsonCol('j', 'student_no')} IS NOT NULL)`,
+            // Never against the person the file row is for (they may have joined by code after the preview); a new account has no
+            // users row yet, hence LEFT JOIN.
+            sql`${courseMembers.studentNo} IN (SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload)} LEFT JOIN ${users} u ON u.email = ${jsonCol('j', 'email')}
+                                               WHERE ${jsonCol('j', 'student_no')} IS NOT NULL AND u.id IS NOT ${courseMembers.userId})`,
           ),
         ),
       // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
@@ -635,8 +641,9 @@ export async function commitImport(
             seatNo: sql`excluded.seat_no`,
             joinedVia: 'import',
             auditing: sql`excluded.auditing`,
-            studentNo: sql`COALESCE(excluded.student_no, ${courseMembers.studentNo})`,
-            studentNoState: sql`CASE WHEN excluded.student_no IS NULL THEN ${courseMembers.studentNoState} ELSE excluded.student_no_state END`,
+            // A returning student takes the file's number (or none): the one left on the removed row is not revived (SDD §22.69).
+            studentNo: sql`excluded.student_no`,
+            studentNoState: sql`excluded.student_no_state`,
           },
           setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
         }),

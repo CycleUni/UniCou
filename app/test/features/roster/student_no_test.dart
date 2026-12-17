@@ -72,6 +72,19 @@ void main() {
     expect(find.text('學生2'), findsOneWidget);
   });
 
+  testWidgets('seat order started while only conflicts show lists every student', (tester) async {
+    final api = await signedInApi(membersRoutes([person(1, 'conflict'), person(2, 'confirmed', no: 'B2')]));
+    await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(1280, 900));
+    await tester.tap(find.byKey(const ValueKey('student-no-conflicts-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('學生2'), findsNothing);
+    await openMenu(tester, 'roster-more');
+    await tester.tap(find.byKey(const ValueKey('reorder-seats')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('seat-u1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('seat-u2')), findsOneWidget);
+  });
+
   testWidgets('confirm asks first and sends an empty body; the notice goes once nothing conflicts', (tester) async {
     final all = [person(1, 'conflict'), person(2, 'conflict')];
     Map<String, dynamic>? sent;

@@ -5009,20 +5009,21 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 - `claimed`：學生用加課碼加入時自己填的（含個人預設學號）。教師手動加入、名單匯入帶的學號直接是 `confirmed`。
 - 同一個學號已有人用（任何狀態，含衝突中的）：加課照舊以空學號加入，不回錯誤（22.37）。
-- 重新加課帶同一個學號，保留原狀態；已確認的不會退回 `claimed`。
+- 退選後重新加入（加課碼或匯入）：用這次給的學號，沒給就沒有；不帶回舊列上的學號，以免其間已給了別人而加不回來。加課碼帶的正是原本已確認的學號時仍是確認，不退回 `claimed`。
+- 教師手動加入的學號已有人持有（任何狀態，含衝突中的）：回 400 `fields.student_no = roster.validation.studentNoTaken`，避免衝突中的學號出現第三個人。
 
 **匯入時遇到自填學號**
 
 - 預覽：學號與已確認的成員相同仍是錯誤列；與自填（或衝突中）的相同則照常匯入，該列帶 `claim_conflict: {user_id, display_name}`，`summary.claim_conflicts` 計數。App 在預覽標示「學號衝突」與「與「某某」自填的學號相同」。
-- 確認匯入（同一個 batch）：檔案裡就是本人、學號也相同的自填改為 `confirmed`；其他人自填的學號出現在檔案裡，雙方都標為 `conflict`，由教師決定。
+- 確認匯入（同一個 batch）：檔案裡就是本人、學號也相同的自填改為 `confirmed`；其他人自填的學號出現在檔案裡，雙方都標為 `conflict`，由教師決定（不會把檔案列本人的自填標成衝突）。
 
 **教師處理**（`PATCH /courses/{cid}/members/{uid}/student-no`，教師與助教、課程未封存、60/分）
 
 - 不帶 `student_no`：確認這位成員目前的學號；其他以 `claimed`／`conflict` 持有同一學號的人學號清除（已確認的不受影響）。
 - `student_no` 為字串：改成這個學號並標為確認；已有人持有則回 400 `fields.student_no = roster.validation.studentNoTaken`。
 - `student_no: null`：清除。
-- 一個 batch：成員更新、`stats_rev` +1、稽核 `roster.student_no`（只記結果 `confirmed`／`cleared`，不記學號）。不推播、不寫 DO。
-- 名單（`GET /members?role=student`）每列多 `student_no_state`，回應多 `student_no_conflicts`（全課程衝突人數，一次 COUNT）；`student_no_state=claimed|conflict` 可篩選。App：自填顯示「自填學號，待確認」、衝突顯示「學號衝突」（文字與圖示，不只靠顏色）；有衝突時名單上方提示並可「只看學號衝突」；這兩種列的「更多」選單有確認、改成其他學號、清除。封存的課程只顯示，不能處理。
+- 一個 batch：成員更新、`stats_rev` +1、稽核 `roster.student_no`（只記結果 `confirmed`／`cleared`，不記學號）。不推播、不呼叫 DO、不遞增快取版本（沒有快取的畫面顯示學號）。
+- 名單（`GET /members?role=student`）每列多 `student_no_state`，第一頁多 `student_no_conflicts`（全課程衝突人數，一次 COUNT；之後的頁為 0）；`student_no_state=claimed|conflict` 可篩選。App：自填顯示「自填學號，待確認」、衝突顯示「學號衝突」（文字與圖示，不只靠顏色）；有衝突時名單上方提示並可「只看學號衝突」；這兩種列的「更多」選單有確認、改成其他學號、清除。封存的課程只顯示，不能處理。
 
 **保留期限**（每日清理，`STUDENT_NO_*_RETENTION`）
 

@@ -123,7 +123,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       _reordering = true;
       _seats = null;
     });
-    if (_conflictsOnly) _showConflicts(false);
+    if (_conflictsOnly) await _showConflicts(false);
     await _paged.loadAll();
     if (!mounted) return;
     if (_paged.error != null) {
@@ -266,9 +266,9 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     await _reload();
   }
 
-  void _showConflicts(bool only) {
+  Future<void> _showConflicts(bool only) {
     setState(() => _conflictsOnly = only);
-    _paged.setFetcher(_fetcher());
+    return _paged.setFetcher(_fetcher());
   }
 
   Future<void> _settleNo(Member m, StudentNoAction action) async {
