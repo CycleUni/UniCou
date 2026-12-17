@@ -17,7 +17,7 @@ import {
 import { markSpecAnswer } from '../../src/durable-objects/live/policies/questionTypes';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { answer, createQuestion, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { answer, connect, createQuestion, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
 const SPEC: NumericSpec = {
   variables: [
@@ -170,6 +170,7 @@ describe('live', () => {
     const lc = await liveCourse(2);
     const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
     const q = await numericQuestion(lc);
+    const { socket } = await connect(lc, s2);
     await playQuestion(lc, q);
 
     const text1 = await (await get(q.id, s1)).text();
@@ -184,10 +185,21 @@ describe('live', () => {
     const item1 = (JSON.parse(text1) as Activity).items[0];
     expect(item1?.prompt).toBe(fillPrompt(PROMPT, SPEC, valuesOf(q, s1)));
     expect((JSON.parse(text2) as Activity).items[0]?.prompt).not.toBe(item1?.prompt);
-    // The push everybody shares carries the template only.
+    // Each student's copy of the push carries their own numbers too (the event and the snapshot), so a class opening
+    // the question reads nothing over REST; never the formula, the ranges or the key.
+    const opened = await socket?.next('activity.opened');
+    const pushed = JSON.stringify(opened?.data);
+    expect((opened?.data.items as Item[] | undefined)?.[0]?.prompt).toBe(fillPrompt(PROMPT, SPEC, valuesOf(q, s2)));
     const snapshot = await (await call('GET', `/courses/${lc.cid}/live`, { headers: await bearer(s1) })).text();
-    expect(snapshot).toContain('"pending_values":true');
-    expect(snapshot).not.toContain('formula');
+    expect(snapshot).toContain(JSON.stringify(item1?.prompt));
+    for (const t of [pushed, snapshot]) {
+      expect(t).not.toContain('pending_values');
+      expect(t).not.toContain('formula');
+      expect(t).not.toContain('7777');
+      expect(t).not.toContain('"expected"');
+      expect(t).not.toContain('{{');
+    }
+    socket?.ws.close(1000);
 
     expect(await errCode(await send(s1, q, { text: '12' }))).toBe('exam.errAppUpdateRequired');
     expect(await errCode(await send(s1, q, { options: [crypto.randomUUID()] }))).toBe('live.errInvalidAnswer');
@@ -232,6 +244,9 @@ describe('group answering', () => {
     const values = drawValues(SPEC, itemSeed(valueSeed(q.id, 1, `g:${groupId}`), q.items[0]?.id ?? ''));
     expect(await prompt(s1)).toBe(fillPrompt(PROMPT, SPEC, values));
     expect(await prompt(s2)).toBe(await prompt(s1));
+    // The live copy of each member carries the group's numbers as well.
+    const live = await (await call('GET', `/courses/${lc.cid}/live`, { headers: await bearer(s2) })).text();
+    expect(live).toContain(JSON.stringify(fillPrompt(PROMPT, SPEC, values)));
     expect((await send(s2, q, { number: expectedAnswer(SPEC, values) })).status).toBe(200);
     await settle(lc, q);
     const row = await env.UNICOU_DB.prepare(`SELECT is_correct FROM responses WHERE activity_id = ?`).bind(q.id).first();

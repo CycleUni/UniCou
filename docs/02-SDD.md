@@ -1038,7 +1038,7 @@ erDiagram
 |---|---|---|---|---|---|
 | GET | `/courses?archived=` | auth | R | — | S-CRS-02（每列含 `periods`、`meetings`，22.10；`owner_name`，22.12；`archived_at`，預設只列使用中課程，`archived=true` 只列封存課程，22.11） |
 | POST | `/courses` | T | 30/min | — | T-CRS-01 |
-| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10；`owner_name`，22.12） |
+| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10；`owner_name`，22.12）。`?open=true`（App 開啟課程頁時）另回 `badges`（同 `/courses/{cid}/badges`）與 `live_ticket`（同 `POST /courses/{cid}/live/ticket`），進課程一個請求即可，`Cache-Control: private, no-store` |
 | PUT | `/courses/{cid}/meetings` | S（body: `meetings[]`，節次範圍，整批取代） | 60/min | 天然冪等（PUT 覆蓋） | 課表（22.10） |
 | PUT | `/courses/{cid}/periods` | S（body `{periods, meetings?}`） | 60/min | 天然冪等（PUT 覆蓋） | 課程節次表（22.10） |
 | DELETE | `/courses/{cid}/periods` | S | 60/min | 天然冪等 | 清除課程節次表，回落學校預設→內建（22.10） |
@@ -4433,7 +4433,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - **誤差**：`abs` 為 |作答 − 正解| ≤ value；`rel` 為 ≤ value × |正解|（0.01 = 1%），正解為 0 時等同要求剛好 0。正解取 12 位有效數字。
 - **每人的數值**：由 `活動 id : run_no : 作答者（u:使用者 或 g:小組）: 題目 id : 變數名` 的雜湊決定，不需另存即可重現；重新開放（新 run）會換一組。題目開始後內容鎖定，所以不會中途改變。
 - **稽核與重算**：接受作答時把當時的數值寫進 `answer_json = {number, vars}`；判分只看這份紀錄與題目公式，任何時候重算結果相同。學生送出的 `vars` 會被拒絕。
-- **學生端看得到什麼**：只有代入自己數值的題幹（`GET /activities/{aid}`，沿用 SEB 與考卷的所有限制）；公布後多一個 `expected`（自己這組的正解）。變數範圍、公式、容許誤差永遠不送到學生端。即時推播與快照是全班共用的，只帶樣板與 `pending_values: true`，App 看到後改走 REST。活動標題裡的 `{{…}}` 對學生顯示為 `?`。
+- **學生端看得到什麼**：只有代入自己數值的題幹（`GET /activities/{aid}`，沿用 SEB 與考卷的所有限制）；公布後多一個 `expected`（自己這組的正解）。變數範圍、公式、容許誤差永遠不送到學生端。即時推播與快照送到每位學生的那一份，也已代入他（分組作答時是他那組）自己的數值，鑰匙到他手上時同樣多一個 `expected`，所以全班開題不必再走 REST；只有分組作答但還沒有組的學生仍拿到樣板與 `pending_values: true`，App 看到後改走 REST。教職員的推播仍是樣板。活動標題裡的 `{{…}}` 對學生顯示為 `?`。
 - **限制**：不可匿名（數值會認出作答者，`activities.validation.numericNotAnonymous`）；公開試玩、CSV 匯入不支援；統計只有作答數與答對數（各人題目不同，答案分布沒有意義）。考試結束後不支援修改公式重算（既有的「改正解」只支援考卷文字題）。
 - **預覽**：`POST /courses/{cid}/numeric-preview`（課程教師／助教）`{prompt, numeric}` → `{samples:[{values, prompt, answer}]}` 三組，不寫入任何資料。
 

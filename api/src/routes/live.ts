@@ -29,7 +29,35 @@ interface TicketExtra {
   tv: number;
 }
 
+interface HomeTicketExtra {
+  scope: 'home';
+  tv: number;
+}
+
 const TICKET_PREFIX = 'ticket.';
+
+/** A socket ticket: the protocols to dial with, good for `expires_in` seconds. */
+export interface LiveTicket {
+  ticket: string;
+  expires_in: number;
+  protocols: string[];
+}
+
+async function liveTicket(c: Context<AppEnv>, extra: TicketExtra | HomeTicketExtra): Promise<LiveTicket> {
+  const ttl = POLICY.WS_TICKET_TTL / 1000;
+  const ticket = await signJwt(c.env.SECRET_KEY, 'ws', getAuth(c).userId, extra, { ttlSeconds: ttl });
+  return { ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] };
+}
+
+/** A course socket ticket for the signed-in member. Opening a course (`GET /courses/{cid}?open=true`) hands one out too. */
+export function courseTicket(c: Context<AppEnv>, cid: string): Promise<LiveTicket> {
+  return liveTicket(c, { cid, tv: getAuth(c).tokenVersion });
+}
+
+/** A home socket ticket for the signed-in user. GET /me/home hands one out too, so opening Home costs no extra request. */
+export function homeTicket(c: Context<AppEnv>): Promise<LiveTicket> {
+  return liveTicket(c, { scope: 'home', tv: getAuth(c).tokenVersion });
+}
 
 export function parseSubprotocols(header: string | undefined): { hasV1: boolean; ticket: string | null } {
   const parts = (header ?? '')
@@ -55,19 +83,7 @@ export const liveRoutes = new Hono<AppEnv>()
     requireCourseRole(MEMBER),
     platformRateLimit('live-ticket', '30/min'),
     noBody(),
-    async (c) => {
-      const ttl = POLICY.WS_TICKET_TTL / 1000;
-      const ticket = await signJwt(
-        c.env.SECRET_KEY,
-        'ws',
-        getAuth(c).userId,
-        { cid: getCourse(c).courseId, tv: getAuth(c).tokenVersion } satisfies TicketExtra,
-        {
-          ttlSeconds: ttl,
-        },
-      );
-      return c.json({ ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] });
-    },
+    async (c) => c.json(await courseTicket(c, getCourse(c).courseId)),
   )
 
   .get('/:cid/live/ws', validate('param', z.object({ cid: params.cid.shape.cid })), async (c) => {
@@ -99,27 +115,6 @@ export const liveRoutes = new Hono<AppEnv>()
     // secure headers, CORS) must still decorate it.
     return new Response(null, { status: upgraded.status, webSocket: upgraded.webSocket, headers: new Headers(upgraded.headers) });
   });
-
-interface HomeTicketExtra {
-  scope: 'home';
-  tv: number;
-}
-
-export interface HomeTicket {
-  ticket: string;
-  expires_in: number;
-  protocols: string[];
-}
-
-/** A home socket ticket for the signed-in user. GET /me/home hands one out too, so opening Home costs no extra request. */
-export async function homeTicket(c: Context<AppEnv>): Promise<HomeTicket> {
-  const ttl = POLICY.WS_TICKET_TTL / 1000;
-  const auth = getAuth(c);
-  const ticket = await signJwt(c.env.SECRET_KEY, 'ws', auth.userId, { scope: 'home', tv: auth.tokenVersion } satisfies HomeTicketExtra, {
-    ttlSeconds: ttl,
-  });
-  return { ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] };
-}
 
 /**
  * /api/v1/me/live* — the Home page's channel (one UserLive per user, SDD §22.10). Same ticket scheme as the

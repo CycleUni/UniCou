@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../courses/course_badges.dart';
 import 'announcement_models.dart';
 
 /// Backend limits (SDD §9.2 公告; `POLICY.ANNOUNCEMENT_*`).
@@ -54,9 +55,9 @@ class AnnouncementsRepository {
 
 final announcementsRepositoryProvider = Provider<AnnouncementsRepository>((ref) => AnnouncementsRepository(ref.watch(apiClientProvider)));
 
-/// Unread announcements of a course for the tab badge (S-FBK-01). Loaded with a one-row page and kept
-/// in step by the announcements tab (every list page carries the count; reading lowers it). null =
-/// unknown (not loaded yet, or the request failed — no badge then).
+/// Unread announcements of a course for the tab badge (S-FBK-01). Taken from the course's tab counts (read as the
+/// course opens and again on tab switches) and kept in step by the announcements tab (every list page carries the
+/// count; reading lowers it). null = unknown (not loaded yet, or the request failed — no badge then).
 final announcementUnreadProvider = NotifierProvider.autoDispose.family<AnnouncementUnread, int?, String>(AnnouncementUnread.new);
 
 class AnnouncementUnread extends Notifier<int?> {
@@ -65,17 +66,10 @@ class AnnouncementUnread extends Notifier<int?> {
 
   @override
   int? build() {
-    _load();
-    return null;
-  }
-
-  Future<void> _load() async {
-    try {
-      final p = await ref.read(announcementsRepositoryProvider).list(courseId, limit: 1);
-      if (ref.mounted) state = p.unreadCount;
-    } on Object {
-      // No badge; the tab shows the real error when opened.
-    }
+    ref.listen(courseBadgesProvider(courseId).select((b) => b?.announcements), (_, n) {
+      if (n != null) state = n;
+    });
+    return ref.read(courseBadgesProvider(courseId))?.announcements;
   }
 
   void set(int n) => state = n < 0 ? 0 : n;
@@ -84,6 +78,4 @@ class AnnouncementUnread extends Notifier<int?> {
     final s = state;
     if (s != null && s > 0) state = s - 1;
   }
-
-  Future<void> refresh() => _load();
 }

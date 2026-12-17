@@ -34,7 +34,7 @@ import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
 import { homeNudgesFor, homeUnitId, type HomeChange, type HomeNudgeInput } from './homeNudge';
-import { valueSeed } from './policies/numeric';
+import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from './policies/numeric';
 import { shownCards, type OrderingSpec, type OrderingStep } from './policies/ordering';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
@@ -531,7 +531,7 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     ...(withCorrect && i.hotspot !== undefined ? { hotspot: i.hotspot } : {}),
     ...(i.ordering !== undefined ? { cards: shownCards(i.ordering) } : {}),
     ...(withCorrect && i.ordering !== undefined ? { ordering: i.ordering } : {}),
-    // P1-6: one message goes to everybody, so the prompt is the template; each student reads their own over REST.
+    // P1-6: the class's copy holds the template; each student's copy gets their own numbers (ownNumbers).
     ...(i.type === 'numeric' ? { pending_values: true as const } : {}),
     options: i.options.map((o) => ({
       id: o.id,
@@ -540,6 +540,27 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
       ...(withCorrect ? { is_correct: o.is_correct } : {}),
     })),
   }));
+}
+
+/**
+ * P1-6: numeric items as one respondent sees them, as `GET /activities/{aid}` gives them: the prompt with their own
+ * numbers and, with the key, their own answer (`expected`); never the ranges or the formula. So a class opening a
+ * numeric question reads nothing over REST. Without a respondent (no group yet) an item stays `pending_values`.
+ */
+function ownNumbers<T extends { id: string; prompt: string; pending_values?: true }>(
+  c: ActivityConfig,
+  items: T[],
+  seed: string | null,
+  withKey: boolean,
+): T[] {
+  if (seed === null || !items.some((i) => i.pending_values)) return items;
+  return items.map((i) => {
+    const spec = c.items.find((x) => x.id === i.id)?.numeric;
+    if (!i.pending_values || spec === undefined) return i;
+    const { pending_values: _p, ...rest } = i;
+    const values = drawValues(spec, itemSeed(seed, i.id));
+    return { ...rest, prompt: fillPrompt(i.prompt, spec, values), ...(withKey ? { expected: expectedAnswer(spec, values) } : {}) } as T;
+  });
 }
 
 const answerModeOf = (c: ActivityConfig): 'individual' | 'group' => c.answer_mode ?? 'individual';
@@ -753,9 +774,32 @@ export class CourseLive extends DurableObject<Env> {
       // A settled exam's event is the bare settlement (settledView): no paper, no window to fill in.
       if (type !== 'activity.settled') d = this.examFrame(d, att.uid);
       d = this.sebFrame(d, att.uid);
+      d = this.numbersFrame(d, att.uid);
       d = this.marksFrame(type, d, att.uid);
     }
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
+  }
+
+  /** A snapshot's items for one viewer: the key once it reaches them, a drawn paper's own items, their own numbers. */
+  private snapshotItems(u: UnitRow, c: ActivityConfig, uid: string, staff: boolean, mine: Set<string> | null): PublicItem[] {
+    const withKey = staff || (c.revealed && !this.keyLocked(u.unit_id, uid));
+    const items = publicItems(c, withKey).filter((i) => mine === null || mine.has(i.id));
+    if (staff) return items;
+    const who = respondentOf(c, uid);
+    return ownNumbers(c, items, who === null ? null : valueSeed(u.unit_id, u.run_no, who.key), withKey);
+  }
+
+  /** A student's copy of an event's numeric items: their own numbers (ownNumbers), the key only if this copy has it. */
+  private numbersFrame(data: unknown, uid: string): unknown {
+    const d = data as { activity_id?: unknown; items?: { id: string; prompt: string; pending_values?: true }[] } | null;
+    if (typeof d?.activity_id !== 'string' || d.items === undefined) return data;
+    const u = this.store.unit(d.activity_id);
+    if (u === null || u.kind !== 'activity') return data;
+    const c = actCfg(u);
+    const who = respondentOf(c, uid);
+    const seed = who === null ? null : valueSeed(u.unit_id, u.run_no, who.key);
+    const items = ownNumbers(c, d.items, seed, c.revealed && !this.keyLocked(u.unit_id, uid));
+    return items === d.items ? data : { ...d, items };
   }
 
   /**
@@ -2177,11 +2221,7 @@ export class CourseLive extends DurableObject<Env> {
           ...learningState(c),
           ...(!staff && this.sebWithholds(u.unit_id, actor.userId)
             ? WITHHELD
-            : {
-                items: publicItems(c, staff || (c.revealed && !this.keyLocked(u.unit_id, actor.userId))).filter(
-                  (i) => mine === null || mine.has(i.id),
-                ),
-              }),
+            : { items: this.snapshotItems(u, c, actor.userId, staff, mine) }),
           ...(acc !== null ? { my_window: { state: acc.state, ends_at: acc.ends_at }, my_ends_at: acc.ends_at } : {}),
           ...(staff
             ? { answered_count: new Set(answers.map((a) => a.respondent_key)).size }

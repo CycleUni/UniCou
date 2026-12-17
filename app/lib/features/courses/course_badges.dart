@@ -1,30 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import 'course_models.dart';
+import 'courses_repository.dart';
 
-/// Counts on a course's tabs (`GET /courses/{cid}/badges`): assignments still to hand in (students; null for staff)
-/// and discussion posts by others since 討論 was last opened. Announcements keep their own unread provider; exams
-/// are counted from the live channel. [invitesExpiring] (staff) is the reminder on 名單.
-class CourseBadges {
-  const CourseBadges({this.assignments, this.discussions = 0, this.invitesExpiring});
-  final int? assignments;
-  final int discussions;
-
-  /// Unclaimed invitations about to expire; null for students.
-  final int? invitesExpiring;
-
-  factory CourseBadges.fromJson(Map<String, dynamic> j) => CourseBadges(
-    assignments: (j['assignments'] as num?)?.toInt(),
-    discussions: (j['discussions'] as num?)?.toInt() ?? 0,
-    invitesExpiring: (j['invites_expiring'] as num?)?.toInt(),
-  );
-
-  CourseBadges copyWith({int? discussions}) =>
-      CourseBadges(assignments: assignments, discussions: discussions ?? this.discussions, invitesExpiring: invitesExpiring);
-}
+export 'course_models.dart' show CourseBadges;
 
 final courseBadgesProvider = NotifierProvider.autoDispose.family<CourseBadgesNotifier, CourseBadges?, String>(CourseBadgesNotifier.new);
+
+/// The course details whose brought-along counts were used: they are fresh only as the page opens.
+final _usedBadges = Expando<bool>();
 
 class CourseBadgesNotifier extends Notifier<CourseBadges?> {
   CourseBadgesNotifier(this.courseId);
@@ -32,11 +20,33 @@ class CourseBadgesNotifier extends Notifier<CourseBadges?> {
 
   @override
   CourseBadges? build() {
-    refresh();
+    unawaited(_first());
     return null;
   }
 
-  /// Read again: when the course opens, on a tab switch and after the member acts (hands in work).
+  /// The course page opening reads the course with its counts (`open=true`): those are used, once, instead of a
+  /// request of their own.
+  Future<void> _first() async {
+    final opened = await _openedBadges();
+    if (opened == null) return refresh();
+    if (ref.mounted) state = opened;
+  }
+
+  Future<CourseBadges?> _openedBadges() async {
+    try {
+      // Only a course already being read: this never starts a read of the course just for its counts.
+      // ignore: deprecated_member_use
+      if (!ref.exists(courseProvider(courseId))) return null;
+      final detail = await ref.read(courseProvider(courseId).future);
+      if (detail.badges == null || _usedBadges[detail] == true) return null;
+      _usedBadges[detail] = true;
+      return detail.badges;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Read again: on a tab switch and after the member acts (hands in work).
   Future<void> refresh() async {
     try {
       final api = ref.read(apiClientProvider);

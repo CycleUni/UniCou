@@ -5,15 +5,18 @@ import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart';
 import '../../core/network/providers.dart';
+import '../../core/time/clock.dart';
 import '../activities/activity_models.dart';
 import '../periods/period_models.dart';
+import 'course_badges.dart';
 import 'course_copy.dart';
 import 'course_models.dart';
 import 'course_terms.dart';
 
 class CoursesRepository {
-  CoursesRepository(this._api);
+  CoursesRepository(this._api, [this._clock = DateTime.now]);
   final ApiClient _api;
+  final DateTime Function() _clock;
 
   List<Map<String, dynamic>> _results(Map<String, dynamic>? body) => [
     for (final r in (body?['results'] as List<dynamic>? ?? const [])) Map<String, dynamic>.from(r as Map),
@@ -31,9 +34,10 @@ class CoursesRepository {
     return _results(res.data).map(CourseSummary.fromJson).toList();
   });
 
-  Future<CourseDetail> get(String cid) => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid');
-    return CourseDetail.fromJson(res.data!);
+  /// [open]: the course page is opening, so its tab counts and a socket ticket come along (one request, not four).
+  Future<CourseDetail> get(String cid, {bool open = false}) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid', queryParameters: open ? const {'open': 'true'} : null);
+    return CourseDetail.fromJson(res.data!, receivedAt: _clock().millisecondsSinceEpoch);
   });
 
   /// SDD §22.62: the preset term calendars and the one a new course starts in.
@@ -225,7 +229,9 @@ class CoursesRepository {
   Future<void> deleteFolder(String fid) => apiCall(() => _api.dio.delete<void>('/folders/$fid'));
 }
 
-final coursesRepositoryProvider = Provider<CoursesRepository>((ref) => CoursesRepository(ref.watch(apiClientProvider)));
+final coursesRepositoryProvider = Provider<CoursesRepository>(
+  (ref) => CoursesRepository(ref.watch(apiClientProvider), ref.watch(clockProvider)),
+);
 
 /// My courses; refetched when the signed-in account changes (another account's list is never reused).
 final coursesProvider = FutureProvider<List<CourseSummary>>((ref) {
@@ -240,8 +246,11 @@ final archivedCoursesProvider = FutureProvider<List<CourseSummary>>(
   retry: noRetry,
 );
 
+/// One course. Its first read, as the course page opens (no tab counts read yet), brings the counts and a socket
+/// ticket along; a reload while the page is open (after an edit) is the detail alone.
 final courseProvider = FutureProvider.family<CourseDetail, String>(
-  (ref, cid) => ref.watch(coursesRepositoryProvider).get(cid),
+  // ignore: deprecated_member_use
+  (ref, cid) => ref.watch(coursesRepositoryProvider).get(cid, open: !ref.exists(courseBadgesProvider(cid))),
   retry: noRetry,
 );
 

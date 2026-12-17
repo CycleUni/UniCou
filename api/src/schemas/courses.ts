@@ -151,3 +151,11 @@ export const listCoursesQuery = z.object({
     .optional()
     .transform((v) => v === 'true'),
 });
+
+/** GET /courses/{cid} — `open=true` (the course page opening) also brings the tab counts and a socket ticket. */
+export const courseDetailQuery = z.object({
+  open: z
+    .enum(['true', 'false'], 'common.errValidation')
+    .optional()
+    .transform((v) => v === 'true'),
+});

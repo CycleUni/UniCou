@@ -1,3 +1,4 @@
+import '../../core/realtime/live_ticket.dart';
 import '../courses/course_models.dart';
 
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
@@ -185,7 +186,6 @@ class HomeSummary {
       for (final r in (j[key] as List<dynamic>? ?? const [])) f(Map<String, dynamic>.from(r as Map)),
     ];
     final serverNow = _intOrNull(j['server_now']) ?? receivedAt;
-    final ticket = j['live_ticket'];
     return HomeSummary(
       serverNow: serverNow,
       offsetMs: serverNow - receivedAt,
@@ -195,7 +195,7 @@ class HomeSummary {
       announcements: list('announcements', HomeAnnouncement.fromJson),
       unreadCount: _intOrNull(j['unread_count']) ?? 0,
       friendRequests: _intOrNull(j['friend_requests']) ?? 0,
-      liveTicket: ticket is Map ? HomeLiveTicket.fromJson(Map<String, dynamic>.from(ticket), receivedAt: receivedAt) : null,
+      liveTicket: LiveTicket.of(j, 'live_ticket', receivedAt: receivedAt),
     );
   }
 
@@ -235,23 +235,5 @@ class HomeSummary {
   final int friendRequests;
 
   /// A Home socket ticket handed out with the summary: the first connect needs no `POST /me/live/ticket`.
-  final HomeLiveTicket? liveTicket;
-}
-
-/// `GET /me/home` `live_ticket`: subprotocols that open `GET /me/live/ws`, good for `expires_in` seconds.
-class HomeLiveTicket {
-  const HomeLiveTicket({required this.protocols, required this.expiresAt});
-
-  factory HomeLiveTicket.fromJson(Map<String, dynamic> j, {required int receivedAt}) => HomeLiveTicket(
-    protocols: [for (final p in (j['protocols'] as List<dynamic>? ?? const [])) p as String],
-    expiresAt: receivedAt + (_intOrNull(j['expires_in']) ?? 0) * 1000,
-  );
-
-  final List<String> protocols;
-
-  /// Local ms.
-  final int expiresAt;
-
-  /// Still usable at local [nowMs], with room for the connect itself.
-  bool freshAt(int nowMs) => protocols.isNotEmpty && nowMs < expiresAt - 10000;
+  final LiveTicket? liveTicket;
 }

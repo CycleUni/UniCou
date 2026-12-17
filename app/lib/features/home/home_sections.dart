@@ -14,6 +14,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../announcements/announcements_repository.dart';
+import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
 import '../periods/period_models.dart' show minuteOfDay, periodRangeName;
 import '../timetable/course_colors.dart';
@@ -629,7 +630,7 @@ class _HomeAnnouncementsSectionState extends ConsumerState<HomeAnnouncementsSect
       final repo = ref.read(announcementsRepositoryProvider);
       for (final cid in courses) {
         await repo.markAllRead(cid);
-        container.invalidate(announcementUnreadProvider(cid));
+        container.invalidate(courseBadgesProvider(cid));
       }
     } on Object catch (e) {
       if (mounted) toast.show(describe(context, e));

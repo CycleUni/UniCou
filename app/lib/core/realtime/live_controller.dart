@@ -6,12 +6,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/courses/courses_repository.dart' show courseProvider;
 import '../activity/activity_monitor.dart';
 import '../config/env.dart';
 import '../network/api_base.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../platform/device_id.dart';
+import '../time/clock.dart';
 import 'live_connection.dart';
 import 'live_socket.dart';
 import 'live_state.dart';
@@ -40,6 +42,9 @@ const liveLinger = Duration(minutes: 2);
 const liveFetchSpread = Duration(seconds: 3);
 
 final _spreadRandom = math.Random();
+
+/// Course details whose brought-along socket ticket was used (each opens one socket).
+final _usedTickets = Expando<bool>();
 
 /// The wait before such a read; tests set it to zero (flutter_test_config.dart), so the read happens at once.
 @visibleForTesting
@@ -124,10 +129,32 @@ class LiveController extends Notifier<LiveState> {
     return const LiveState(status: LiveStatus.connecting);
   }
 
-  Future<List<String>> _fetchProtocols() => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$courseId/live/ticket', data: const <String, Object?>{});
-    return (res.data!['protocols'] as List<dynamic>).cast<String>();
-  });
+  Future<List<String>> _fetchProtocols() async {
+    final opened = await _openedTicket();
+    if (opened != null) return opened;
+    return apiCall(() async {
+      final res = await _api.dio.post<Map<String, dynamic>>('/courses/$courseId/live/ticket', data: const <String, Object?>{});
+      return (res.data!['protocols'] as List<dynamic>).cast<String>();
+    });
+  }
+
+  /// The ticket the course read brought as the course page opened (courseProvider), while unused and fresh. The first
+  /// connect waits for that read (started at the same moment) rather than asking for a ticket of its own.
+  Future<List<String>?> _openedTicket() async {
+    try {
+      // Only a course already being read: a socket alone never starts a read of the course.
+      // ignore: deprecated_member_use
+      if (!ref.exists(courseProvider(courseId))) return null;
+      final detail = await ref.read(courseProvider(courseId).future).timeout(const Duration(seconds: 10));
+      final ticket = detail.liveTicket;
+      if (ticket == null || _usedTickets[detail] == true || !ref.mounted) return null;
+      if (!ticket.freshAt(ref.read(clockProvider)().millisecondsSinceEpoch)) return null;
+      _usedTickets[detail] = true;
+      return ticket.protocols;
+    } on Object {
+      return null;
+    }
+  }
 
   /// The student's own check-in succeeded: no event carries it back, so fold it in here (the course
   /// "attendance" dot and the Live prompt go away at once).
