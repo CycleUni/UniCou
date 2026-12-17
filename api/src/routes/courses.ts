@@ -98,12 +98,11 @@ export const courseRoutes = new Hono<AppEnv>()
     async (c) => {
       const course = getCourse(c);
       const student = course.role === 'student';
-      const [detail, opened] = await Promise.all([
-        getCourseDetail(c.env, course.courseId, course.role),
-        c.req.valid('query').open
-          ? Promise.all([courseBadges(c.env, course.courseId, getAuth(c).userId, student), courseTicket(c, course.courseId)])
-          : null,
-      ]);
+      // One after another: reads awaited together hang through Hyperdrive (see db/index.ts), which left this request pending until the App gave up.
+      const detail = await getCourseDetail(c.env, course.courseId, course.role);
+      const opened = c.req.valid('query').open
+        ? ([await courseBadges(c.env, course.courseId, getAuth(c).userId, student), await courseTicket(c, course.courseId)] as const)
+        : null;
       const body = student ? detail : { ...detail, is_primary: course.primary };
       if (opened === null) return c.json(body);
       c.header('Cache-Control', 'private, no-store');
