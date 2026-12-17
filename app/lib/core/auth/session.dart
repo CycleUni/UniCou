@@ -124,6 +124,11 @@ class SessionService {
   Future<void> schoolSignIn({required String code, required String verifier}) =>
       _startSession('/auth/sso/exchange', {'code': code, 'code_verifier': verifier}, withClient: false);
 
+  /// `POST /auth/uniauth/exchange` (AUTH_BACKEND=uniauth): the code CycleUni's sign-in page handed back, with this run's
+  /// PKCE verifier and the redirect URI the trip used.
+  Future<void> accountCenterSignIn({required String code, required String verifier, required String redirectUri}) =>
+      _startSession('/auth/uniauth/exchange', {'code': code, 'code_verifier': verifier, 'redirect_uri': redirectUri});
+
   /// `POST /auth/reauth`: prove this account again (`google` / `apple` + [credential], or `sso` + [password]); the
   /// answer is a new session with a fresh sign-in time that replaces this one. Errors are AppErrors for the dialog.
   Future<void> reauthenticate({required String provider, IdCredential? credential, String? password}) => _startSession('/auth/reauth', {
