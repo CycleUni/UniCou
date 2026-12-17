@@ -6,6 +6,7 @@
 //   APPLE_SERVICES_ID   Sign in with Apple JS (its popup is a window, not a frame; the script may frame appleid.apple.com)
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
 //   CLARITY_PROJECT_ID  Microsoft Clarity
+//   FCM_WEB_VAPID_KEY   Web push: Firebase's token endpoints (the SDK itself is self-hosted)
 // and the help centre (ABOUT_BASE; a local build falls back to Env's default), whose pages the App shows in an iframe.
 //
 //   dart run tool/gen_headers.dart --out build/site/_headers [--defines build/dart-defines.json]
@@ -21,6 +22,7 @@ List<String> cspFor(Map<String, Object?> defines) {
   final apple = on('APPLE_SERVICES_ID');
   final ga = on('GA_MEASUREMENT_ID');
   final clarity = on('CLARITY_PROJECT_ID');
+  final fcmWeb = on('FCM_WEB_VAPID_KEY');
   final about = defines['ABOUT_BASE'] as String? ?? (defines['ENV'] == 'production' ? '' : Env.aboutBase);
   String join(List<String> parts) => parts.join(' ');
   return [
@@ -45,6 +47,8 @@ List<String> cspFor(Map<String, Object?> defines) {
     ]),
     join([
       "connect-src 'self'",
+      // Web push: the self-hosted Firebase SDK (web/firebase/) talks to these two to get an FCM token.
+      if (fcmWeb) 'https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com',
       if (google) 'https://accounts.google.com/gsi/',
       if (ga) 'https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com',
       if (clarity) 'https://*.clarity.ms https://c.bing.com',

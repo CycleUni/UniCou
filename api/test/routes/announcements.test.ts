@@ -246,11 +246,19 @@ describe('device tokens (PUT/DELETE /me/push-tokens/{token})', () => {
     expect(await owner(t)).toBeNull();
   });
 
+  it('registers a browser (web) token', async () => {
+    const u = await createUser();
+    const t = tok();
+    const res = await call('PUT', `/me/push-tokens/${t}`, { headers: await bearer(u), body: { platform: 'web' } });
+    expect(res.status).toBe(200);
+    expect(await owner(t)).toEqual({ user_id: u.id, platform: 'web', app_version: null });
+  });
+
   it('validates the token and platform; keeps at most 10 tokens per user', async () => {
     const u = await createUser();
     const h = await bearer(u);
     expect((await call('PUT', `/me/push-tokens/short`, { headers: h, body: { platform: 'ios' } })).status).toBe(404); // bad path param (SDD §9.1)
-    expect((await call('PUT', `/me/push-tokens/${tok()}`, { headers: h, body: { platform: 'web' } })).status).toBe(400);
+    expect((await call('PUT', `/me/push-tokens/${tok()}`, { headers: h, body: { platform: 'desktop' } })).status).toBe(400);
     expect((await call('PUT', `/me/push-tokens/${tok()}`, { body: { platform: 'ios' } })).status).toBe(401);
     for (let i = 0; i < 12; i++) await call('PUT', `/me/push-tokens/${tok()}`, { headers: h, body: { platform: 'ios' } });
     const n = await d1.prepare(`SELECT COUNT(*) AS n FROM device_tokens WHERE user_id = ?`).bind(u.id).first<{ n: number }>();

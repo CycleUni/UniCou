@@ -11807,6 +11807,42 @@ abstract class AppLocalizations {
   /// **'前往系統設定'**
   String get notifyOpenSettings;
 
+  /// No description provided for @webPushTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器通知'**
+  String get webPushTitle;
+
+  /// No description provided for @webPushHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告、題目開放等通知會送到這個瀏覽器（已安裝的網頁 App 也一樣）。每個瀏覽器要各自開啟。'**
+  String get webPushHelp;
+
+  /// No description provided for @webPushEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟通知'**
+  String get webPushEnable;
+
+  /// No description provided for @webPushOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個瀏覽器已開啟通知。'**
+  String get webPushOn;
+
+  /// No description provided for @webPushBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器已封鎖 UniCou 的通知。請在網址列旁的網站設定允許通知，再重新整理頁面。'**
+  String get webPushBlocked;
+
+  /// No description provided for @webPushFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有開啟通知，請稍後再試。'**
+  String get webPushFailed;
+
   /// No description provided for @calendarFeedTitle.
   ///
   /// In zh, this message translates to:

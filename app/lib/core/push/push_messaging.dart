@@ -17,9 +17,19 @@ class PushMessage {
   String? get route => data['route'];
 }
 
-/// The platform push channel (FCM on iOS / Android). Behind an interface so tests use a fake and the
-/// web build (no push, A-15) uses [NoPushMessaging].
+/// What the OS says about showing notifications.
+enum PushPermission { granted, denied, undetermined }
+
+/// The platform push channel (FCM on iOS / Android, and FCM web in a browser or an installed PWA). Behind an
+/// interface so tests use a fake and a build without push uses [NoPushMessaging].
 abstract class PushMessaging {
+  /// Asks for permission on its own after sign-in. false on the web: a browser asks only in answer to a click
+  /// (Safari and Firefox refuse otherwise, Chrome mutes the page), so [PushService.enableWeb] does it from a button.
+  bool get promptsOnSignIn;
+
+  /// Whether notifications may be shown, were refused, or have not been asked about yet.
+  Future<PushPermission> permissionState();
+
   /// Sets the channel up. false = push unavailable (web, Firebase not configured, init failed); the rest
   /// of the interface is then never used.
   Future<bool> init();
@@ -56,6 +66,10 @@ abstract class PushMessaging {
 class NoPushMessaging implements PushMessaging {
   const NoPushMessaging();
 
+  @override
+  bool get promptsOnSignIn => true;
+  @override
+  Future<PushPermission> permissionState() async => PushPermission.denied;
   @override
   Future<bool> init() async => false;
   @override

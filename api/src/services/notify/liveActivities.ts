@@ -9,7 +9,7 @@
  * with `event: end`; Android: a data-only `activity_end` message the App's messaging service turns into a cancel) and
  * drops the rows. Answering ends it on the device, which removes its row. Rows are for ids only: never answers.
  */
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, ne, sql } from 'drizzle-orm';
 import { createDb, deviceTokens, liveActivityDevices, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -60,6 +60,8 @@ export async function registerLiveActivity(
     .where(and(eq(deviceTokens.token, deviceToken), eq(deviceTokens.userId, userId)))
     .limit(1);
   if (!device) throw new AppError('common.errNotFound');
+  // The lock-screen question is an iOS Live Activity or an Android Live Update; a browser has neither.
+  if (device.platform === 'web') throw new AppError('common.errNotFound');
   const t = now();
   const apnsToken = device.platform === 'ios' ? (input.apns_token ?? null) : null;
   await runBatch(db, [
@@ -107,7 +109,9 @@ export async function liveEndTargets(env: Env, m: LiveEndMessage): Promise<LiveE
     .select({ deviceToken: liveActivityDevices.deviceToken, platform: deviceTokens.platform, apnsToken: liveActivityDevices.apnsToken })
     .from(liveActivityDevices)
     .innerJoin(deviceTokens, eq(deviceTokens.token, liveActivityDevices.deviceToken))
-    .where(and(eq(liveActivityDevices.activityId, m.activity_id), eq(liveActivityDevices.runNo, m.run)));
+    .where(and(eq(liveActivityDevices.activityId, m.activity_id), eq(liveActivityDevices.runNo, m.run), ne(deviceTokens.platform, 'web')))
+    // A browser never registers a Live Activity (registration refuses it), so the cast only narrows the type.
+    .then((rows) => rows as LiveEndTarget[]);
 }
 
 /** This run's rows only, in one statement: a device may have registered the next run of the question meanwhile. */

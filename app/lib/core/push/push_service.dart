@@ -95,6 +95,21 @@ class PushService {
   /// Push is set up and usable on this device.
   bool get available => _ready;
 
+  /// This is the Web App and the browser can show pushes: the notification settings offer a button for it.
+  bool get webPushAvailable => _ready && !_push.promptsOnSignIn;
+
+  Future<PushPermission> permissionState() => _push.permissionState();
+
+  /// The "turn on" button of the Web App: asks the browser (this must run inside the click), then registers the
+  /// token. true when notifications are now on.
+  Future<bool> enableWeb() async {
+    if (!webPushAvailable) return false;
+    final granted = await _push.requestPermission();
+    if (_disposed || !granted) return false;
+    await _sync();
+    return true;
+  }
+
   /// The token currently registered with the backend (tests, diagnostics).
   String? get registeredToken => _token;
 
@@ -149,8 +164,9 @@ class PushService {
     }
     if (auth is! SignedIn) return;
     // Asked once per launch (the OS prompts only the first time); later syncs (a resume) read the setting again.
+    // A browser is asked only from a button ([enableWeb]); until then this just reads what it has allowed.
     final bool permitted;
-    if (!_permissionAsked) {
+    if (!_permissionAsked && _push.promptsOnSignIn) {
       _permissionAsked = true;
       permitted = await _push.requestPermission();
     } else {

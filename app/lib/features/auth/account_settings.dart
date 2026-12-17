@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,8 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/push/push_messaging.dart';
+import '../../core/push/push_service.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/auth/account_pages.dart';
@@ -181,6 +185,7 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(l10n.notifyTitle, style: Theme.of(context).textTheme.titleMedium),
           ),
+        if (ref.watch(pushServiceProvider).webPushAvailable) const WebPushRow(),
         // The teacher application result only concerns students (a teacher has nothing to apply for).
         for (final key in NotifyPrefs.keys)
           if (key != 'teacher_application' || widget.me.role == GlobalRole.student)
@@ -191,6 +196,81 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
               onChanged: _pending == null ? (v) => _toggle(key, v) : null,
             ),
       ],
+    );
+  }
+}
+
+/// Web App only: turns on notifications for this browser. A browser asks for the permission only in answer to a click,
+/// so this button is where it happens (the phone apps ask right after sign-in); the token is registered right after.
+class WebPushRow extends ConsumerStatefulWidget {
+  const WebPushRow({super.key});
+
+  @override
+  ConsumerState<WebPushRow> createState() => _WebPushRowState();
+}
+
+class _WebPushRowState extends ConsumerState<WebPushRow> {
+  PushPermission? _state;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    final s = await ref.read(pushServiceProvider).permissionState();
+    if (mounted) setState(() => _state = s);
+  }
+
+  Future<void> _enable() async {
+    setState(() => _busy = true);
+    final ok = await ref.read(pushServiceProvider).enableWeb();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await _read();
+    if (!mounted) return;
+    if (!ok && _state != PushPermission.denied) showToast(context, AppLocalizations.of(context).webPushFailed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final state = _state;
+    if (state == null) return const SizedBox.shrink();
+    return Padding(
+      key: const ValueKey('web-push'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.webPushTitle, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          switch (state) {
+            PushPermission.granted => Text(l10n.webPushOn, key: const ValueKey('web-push-on'), style: theme.textTheme.bodySmall),
+            PushPermission.denied => Text(
+              l10n.webPushBlocked,
+              key: const ValueKey('web-push-blocked'),
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+            ),
+            PushPermission.undetermined => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.webPushHelp, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 8),
+                UButton.secondary(
+                  key: const ValueKey('web-push-enable'),
+                  compact: true,
+                  onPressed: _busy ? null : () => unawaited(_enable()),
+                  label: Text(l10n.webPushEnable),
+                ),
+              ],
+            ),
+          },
+        ],
+      ),
     );
   }
 }

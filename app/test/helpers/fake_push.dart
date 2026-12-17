@@ -23,6 +23,10 @@ class FakePushMessaging implements PushMessaging {
   final foreground = StreamController<PushMessage>.broadcast();
 
   @override
+  bool promptsOnSignIn = true;
+  @override
+  Future<PushPermission> permissionState() async => permitted ? PushPermission.granted : PushPermission.denied;
+  @override
   Future<bool> init() async => available;
   @override
   Future<bool> requestPermission() async {

@@ -33,6 +33,13 @@ void main() {
     expect(csp(const {'ENV': 'production'}), contains('frame-src https://challenges.cloudflare.com;'));
   });
 
+  test('FCM_WEB_VAPID_KEY allows only Firebase\'s two token endpoints; the SDK itself is self-hosted', () {
+    final c = csp(const {'FCM_WEB_VAPID_KEY': 'BKey'});
+    expect(c, contains("connect-src 'self' https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com"));
+    expect(c, isNot(contains('gstatic')));
+    expect(csp(const {}), isNot(contains('fcmregistrations')));
+  });
+
   test('GA and Clarity ids allow their tags and collectors', () {
     final c = csp(const {'GA_MEASUREMENT_ID': 'G-ABC', 'CLARITY_PROJECT_ID': 'abc12'});
     expect(c, contains('https://www.googletagmanager.com'));
