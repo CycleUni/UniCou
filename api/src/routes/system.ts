@@ -105,7 +105,7 @@ export const systemRoutes = new Hono<AppEnv>()
     const ok = d1 === 'ok' && kv === 'ok';
     c.header('Cache-Control', 'no-store');
     const auth = c.get('auth');
-    const detail = auth?.role === 'admin' && auth.adminScope === 'platform';
+    const detail = auth?.role === 'admin' && auth.adminScope !== 'school';
     const status = ok ? 'ok' : 'degraded';
     if (!detail) return c.json({ status }, ok ? 200 : 503);
     // Production settings that are missing or still placeholders (never their values); the key is absent when there are none.

@@ -14,16 +14,17 @@ export const patchUser = (u: AdminUser, body: Record<string, unknown>) =>
   api<AdminUser>('PATCH', `/admin/users/${u.id}`, { expected_updated_at: u.updated_at, ...body });
 
 /** School admins cannot touch any admin account (backend enforces it too). */
-export const canManage = (me: Me, u: AdminUser): boolean => u.id !== me.id && (me.admin_scope === 'platform' || u.role !== 'admin');
+export const canManage = (me: Me, u: AdminUser): boolean => u.id !== me.id && (me.admin_scope === 'super' || (me.admin_scope === 'platform' && u.admin_scope === 'school') || u.role !== 'admin');
 
 export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved: () => void): void {
-  const platform = me.admin_scope === 'platform';
+  const platform = me.admin_scope !== 'school';
+  const superAdmin = me.admin_scope === 'super';
   const dlg = h('dialog', { class: 'dlg' });
   const role = h('select', { name: 'role' }) as HTMLSelectElement;
   const roles: [string, string][] = [['student', t('學生')], ['ta', t('助教')], ['teacher', t('教師')], ...(platform ? ([['admin', t('管理員')]] as [string, string][]) : [])];
   for (const [v, l] of roles) role.append(h('option', { value: v }, l));
   role.value = u.role;
-  const scope = h('select', { name: 'scope' }, h('option', { value: 'platform' }, t('平台管理員（全部權限）')), h('option', { value: 'school' }, t('校方（限制權限）'))) as HTMLSelectElement;
+  const scope = h('select', { name: 'scope' }, ...(superAdmin ? [h('option', { value: 'super' }, t('超級管理員（最高權限）')), h('option', { value: 'platform' }, t('平台管理員（全部學校）'))] : []), h('option', { value: 'school' }, t('校方（限制權限）'))) as HTMLSelectElement;
   scope.value = u.admin_scope;
   const scopeRow = h('label', { class: 'f' }, t('管理員類型'), scope);
   const sync = () => (scopeRow.hidden = !platform || role.value !== 'admin');

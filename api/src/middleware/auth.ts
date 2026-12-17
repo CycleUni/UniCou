@@ -148,10 +148,17 @@ export const requireGlobalRole =
     await next();
   };
 
-/** Site owner / ops only (admin_scope = 'platform'); school staff are admins too but get 403 here. */
+/** Site owner / ops only (admin_scope 'super' or 'platform'); school staff are admins too but get 403 here. */
 export const requirePlatformAdmin = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const a = getAuth(c);
-  if (a.role !== 'admin' || a.adminScope !== 'platform') throw new AppError('common.errForbidden');
+  if (a.role !== 'admin' || a.adminScope === 'school') throw new AppError('common.errForbidden');
+  await next();
+};
+
+/** The super admin only (admin_scope = 'super'): platform settings and who may be a platform admin. */
+export const requireSuperAdmin = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  const a = getAuth(c);
+  if (a.role !== 'admin' || a.adminScope !== 'super') throw new AppError('common.errForbidden');
   await next();
 };
 

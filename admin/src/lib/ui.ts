@@ -96,7 +96,7 @@ export const fmtTime = (ms: number | null | undefined): string =>
 const ROLE_LABEL = { student: '學生', ta: '助教', teacher: '教師', admin: '管理員', school_admin: '校方' } as const;
 
 export function roleLabel(role: string, scope?: string): string {
-  if (role === 'admin') return t(scope === 'school' ? '校方' : '平台管理員');
+  if (role === 'admin') return t(scope === 'school' ? '校方' : scope === 'super' ? '超級管理員' : '平台管理員');
   return role in ROLE_LABEL ? t(ROLE_LABEL[role as keyof typeof ROLE_LABEL]) : role;
 }
 

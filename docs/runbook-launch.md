@@ -167,7 +167,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 上線順序（避免把管理員鎖在外面）
 
 1. 以 `AUTH_BACKEND="uniauth"`、**`ADMIN_PASSKEY_REQUIRED="0"`** 部署
-2. 每位管理員在 UniAuth 完成 Email 確認（未確認的帳號 UniCou 一律拒絕登入），登入 UniCou 一次產生鏡像列，再把該列設為管理員：`npx wrangler d1 execute UNICOU_DB --remote --command "UPDATE users SET role = 'admin', admin_scope = 'platform' WHERE email = '<email>'"`
+2. 每位管理員在 UniAuth 完成 Email 確認（未確認的帳號 UniCou 一律拒絕登入），登入 UniCou 一次產生鏡像列，再把該列設為管理員：`對 Neon 的 `unicou` 資料庫執行（直連字串，例如 `psql "$DATABASE_URL"`）：`UPDATE users SET role = 'admin', admin_scope = 'super' WHERE email = '<email>';`（第一位用 `super`；之後的平台管理員由超級管理員在後台授予）`
 3. 每位管理員到帳號中心新增**至少兩把**通行密鑰
 4. 每位管理員在 `/admin/login/` 按「用 CycleUni 帳號登入（通行密鑰）」，在 CycleUni 登入頁用通行密鑰登入，確認進得了後台
 5. 全部確認後把 `ADMIN_PASSKEY_REQUIRED` 改 `"1"` 重新部署。改完後再做一次第 4 步
