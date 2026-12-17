@@ -185,6 +185,37 @@ void main() {
     });
   });
 
+  test('at most liveLingerMax course channels linger: the one lingering longest closes first', () {
+    fakeAsync((t) {
+      final ids = [for (var i = 0; i <= liveLingerMax; i++) 'c$i'];
+      final api = FakeApi({
+        for (final id in ids) ...{
+          'POST /courses/$id/live/ticket': (o) async => json({
+            'ticket': 't',
+            'expires_in': 60,
+            'protocols': ['unicou.v1', 'ticket.t'],
+          }),
+          'GET /courses/$id/live': (o) async => json({'server_now': 0, 'attendance': <Object>[], 'activities': <Object>[]}),
+        },
+      });
+      final c = ProviderContainer(overrides: api.overrides());
+      for (final id in ids) {
+        final sub = c.listen(liveProvider(id), (_, _) {});
+        t.flushMicrotasks();
+        t.elapse(Duration.zero);
+        api.live.last.open();
+        t.flushMicrotasks();
+        sub.close();
+        t.elapse(const Duration(seconds: 1));
+      }
+      t.flushMicrotasks();
+      final conns = api.live.connections;
+      expect(conns.first.closedByClient, isTrue);
+      expect(conns.skip(1).every((x) => !x.closedByClient), isTrue);
+      c.dispose();
+    });
+  });
+
   test('LiveState.serverNow applies the clock offset', () {
     const s = LiveState(offsetMs: 1500);
     expect(s.serverNow(DateTime.fromMillisecondsSinceEpoch(1000)), 2500);

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/courses/courses_repository.dart' show courseProvider;
@@ -35,6 +36,26 @@ const liveBackgroundGrace = Duration(seconds: 30);
 /// between two) reuses the socket and resumes nothing: no ticket, no dial, no snapshot. One person may hold up to
 /// five sockets per course (LIVE_CONN_PER_USER, per course), so lingering ones never push out another course's.
 const liveLinger = Duration(minutes: 2);
+
+/// At most this many course channels linger at once (those no page watches); the one that has lingered longest
+/// closes first, so a device never holds more than the open course(s) plus this many sockets.
+const liveLingerMax = 2;
+
+/// The lingering course channels of one app, oldest first.
+class LingerPool {
+  final _entries = <KeepAliveLink>[];
+
+  void add(KeepAliveLink link) {
+    _entries.add(link);
+    while (_entries.length > liveLingerMax) {
+      _entries.removeAt(0).close();
+    }
+  }
+
+  void remove(KeepAliveLink link) => _entries.remove(link);
+}
+
+final lingerPoolProvider = Provider<LingerPool>((ref) => LingerPool());
 
 /// What every student of a class hears at the same moment (a question settles, the key is revealed, an activity
 /// opens) and then reads over REST waits a random 0..[liveFetchSpread] first, so a class of 1000 reaches the API
@@ -94,11 +115,16 @@ class LiveController extends Notifier<LiveState> {
   LiveState build() {
     // Linger: the last page leaving starts the clock, a page coming back stops it.
     final keep = ref.keepAlive();
+    final pool = ref.read(lingerPoolProvider);
     Timer? linger;
-    ref.onCancel(() => linger = Timer(liveLinger, keep.close));
+    ref.onCancel(() {
+      pool.add(keep);
+      linger = Timer(liveLinger, keep.close);
+    });
     ref.onResume(() {
       linger?.cancel();
       linger = null;
+      pool.remove(keep);
     });
     final activity = _activity = ref.watch(activityMonitorProvider);
     final socket = _socket = LiveSocket(
@@ -115,6 +141,7 @@ class LiveController extends Notifier<LiveState> {
     _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
     ref.onDispose(() {
       linger?.cancel();
+      pool.remove(keep);
       unawaited(sub.cancel());
       activity.active.removeListener(_onActivity);
       _poll?.cancel();
