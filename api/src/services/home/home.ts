@@ -143,7 +143,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
 
   if (courses.length === 0) {
     const [friends] = await incomingRequestCount(createDb(env.UNICOU_DB), userId);
-    return { server_now: t, live: [], today, todo: [], announcements: [], unread_count: 0, friend_requests: Number(friends?.n ?? 0) };
+    return { server_now: t, live: [], today, todo: [], announcements: [], unread_count: 0, friend_requests: friends?.n ?? 0 };
   }
 
   const ids = courses.map((c) => c.id);
@@ -253,6 +253,6 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     todo,
     announcements,
     unread_count: unread[0]?.n ?? 0,
-    friend_requests: Number(friends[0]?.n ?? 0),
+    friend_requests: friends[0]?.n ?? 0,
   };
 }

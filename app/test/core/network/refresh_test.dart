@@ -133,13 +133,11 @@ void main() {
       if (o.path == '/auth/refresh') {
         refreshes++;
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        return FakeResponse(200, {
-          'access_token': 'new',
-          'refresh_token': 'r2',
-          'access_expires_at': now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
-        });
+        final exp = now.add(const Duration(hours: 1)).millisecondsSinceEpoch;
+        return FakeResponse(200, {'access_token': 'new', 'refresh_token': 'r2', 'access_expires_at': exp});
       }
-      return o.headers['Authorization'] == 'Bearer new' ? const FakeResponse(200, {'ok': true}) : FakeResponse.error(401, 'auth.errTokenExpired');
+      final fresh = o.headers['Authorization'] == 'Bearer new';
+      return fresh ? const FakeResponse(200, {'ok': true}) : FakeResponse.error(401, 'auth.errTokenExpired');
     });
     final store = MemoryTokenStore();
     await store.save(SessionTokens(accessToken: 'old', refreshToken: 'r1', accessExpiresAt: now.subtract(const Duration(minutes: 5))));

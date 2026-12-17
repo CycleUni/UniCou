@@ -185,6 +185,7 @@ class HomeSummary {
       for (final r in (j[key] as List<dynamic>? ?? const [])) f(Map<String, dynamic>.from(r as Map)),
     ];
     final serverNow = _intOrNull(j['server_now']) ?? receivedAt;
+    final ticket = j['live_ticket'];
     return HomeSummary(
       serverNow: serverNow,
       offsetMs: serverNow - receivedAt,
@@ -194,7 +195,7 @@ class HomeSummary {
       announcements: list('announcements', HomeAnnouncement.fromJson),
       unreadCount: _intOrNull(j['unread_count']) ?? 0,
       friendRequests: _intOrNull(j['friend_requests']) ?? 0,
-      liveTicket: j['live_ticket'] is Map ? HomeLiveTicket.fromJson(Map<String, dynamic>.from(j['live_ticket'] as Map), receivedAt: receivedAt) : null,
+      liveTicket: ticket is Map ? HomeLiveTicket.fromJson(Map<String, dynamic>.from(ticket), receivedAt: receivedAt) : null,
     );
   }
 

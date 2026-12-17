@@ -701,9 +701,9 @@ export class CourseLive extends DurableObject<Env> {
           const input: HomeNudgeInput = {
             courseId,
             courseTitle: c.title,
-            visibleToStudents: Boolean(c.visible),
+            visibleToStudents: c.visible,
             changes,
-            sheets: new Map(sheets.map((r) => [r.id, { ...r, show_on_home: Boolean(r.show_on_home) }])),
+            sheets: new Map(sheets.map((r) => [r.id, r])),
             activities: new Map(acts.map((r) => [r.id, r])),
           };
           const ns = this.env.UNICOU_USER_LIVE;

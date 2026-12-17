@@ -36,7 +36,7 @@ describe('GET /me/live/ws', () => {
       course_id: lc.cid,
       kind: 'attendance',
       op: 'upsert',
-      item: expect.objectContaining({ course_id: lc.cid, kind: 'attendance', id: sheet.id, role, done: false, phase: 'open' }),
+      item: expect.objectContaining({ course_id: lc.cid, kind: 'attendance', id: sheet.id, role, done: false, phase: 'open' }) as unknown,
     });
     const toStudent = (await s.next('home.changed')).data as { item: unknown };
     expect(toStudent).toEqual(row('student'));
