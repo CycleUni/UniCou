@@ -1312,7 +1312,7 @@ export const examMonitorSignals = pgTable(
 export const deviceTokens = pgTable('device_tokens', {
   token: text('token').primaryKey(),
   userId: text('user_id').notNull(),
-  platform: text('platform', { enum: ['ios', 'android', 'web'] }).notNull(),
+  platform: text('platform', { enum: ['ios', 'android'] }).notNull(),
   appVersion: text('app_version'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
