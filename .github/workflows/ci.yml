@@ -24,7 +24,21 @@ env:
 jobs:
   api:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The suite runs on a real Postgres (test/setup-db.mjs: dev/dev on 5432); the full run takes ~20 minutes.
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: dev
+          POSTGRES_PASSWORD: dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: api
