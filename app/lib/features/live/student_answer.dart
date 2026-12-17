@@ -110,7 +110,12 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
         break;
       }
     }
-    current ??= others.containsKey(_last) ? _last : (others.isEmpty ? null : others.keys.first);
+    // A question that just settled stays with the key, counts and my marks its settlement brought, where the course keeps
+    // closed activities for students and nothing in it needs REST.
+    final done = live.settled[_last];
+    final history = ref.watch(courseProvider(widget.courseId)).value?.studentHistoryEnabled ?? false;
+    final kept = done != null && history && !done.needsRest && done.kind != 'peer';
+    current ??= others.containsKey(_last) || kept ? _last : (others.isEmpty ? null : others.keys.first);
     _last = current;
     if (live.activities[current]?.kind == 'peer') _peer.add(current!);
     return Column(
@@ -259,6 +264,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   /// REST copy, used once the DO no longer holds the activity.
   Activity? _rest;
+
+  /// The live copy as it settled (key, counts and my marks came with the settlement), used instead of [_rest].
+  LiveActivity? _settledLive;
   bool _restFailed = false;
   ActivityStats? _restStats;
 
@@ -309,11 +317,14 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   @override
   void initState() {
     super.initState();
-    final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
+    final state = ref.read(liveProvider(widget.courseId));
+    _settledLive = _usable(state.settled[_aid]);
+    final live = state.activities[_aid] ?? _settledLive;
     // An exam reads its paper in its own view; anything else that is SEB-locked reads its questions here.
     if (live == null || (live.needsRest && !live.isExam)) _fetchRest();
     if (live == null || live.mine.isNotEmpty || live.revealed || live.isGroup || live.submissionRev > 0) _fetchMine();
-    if (live?.revealed ?? false) _fetchStats();
+    // After the key shows, the counts come pushed (stats.update) to a connected page.
+    if ((live?.revealed ?? false) && live!.stats == null) _fetchStats();
   }
 
   @override
@@ -377,30 +388,70 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
   }
 
-  /// Settled, or the key revealed: every student hears it at once, so the re-read is spread (spreadFetch).
-  void _afterClassWide({bool rest = false, bool stats = false}) {
+  /// Settled, or the key revealed: every student hears it at once, so what the push can't carry is read again,
+  /// spread over the class (spreadFetch).
+  void _afterClassWide({bool rest = false}) {
     spreadFetch(() {
       if (!mounted) return;
       if (rest) _fetchRest();
       _fetchMine();
-      if (stats) _fetchStats();
     });
+  }
+
+  /// A settled copy this page can show as it is: the course keeps closed activities for students (else they leave
+  /// the page) and nothing in it needs REST. An exam settles bare and reads its own result.
+  LiveActivity? _usable(LiveActivity? done) {
+    final history = ref.read(courseProvider(widget.courseId)).value?.studentHistoryEnabled;
+    return done != null && history == true && !done.needsRest && !done.isExam ? done : null;
+  }
+
+  /// The push marks my answers once the key shows (`my_correct`), so my-response is read again only for an answer this
+  /// page doesn't hold yet (sent from another device or by a group mate).
+  void _markOrFetch(LiveActivity a) {
+    final marks = a.myCorrect;
+    if (marks == null) {
+      // Nothing of mine to mark: not answered, so no key either.
+      if (_mine.isNotEmpty || a.mine.isNotEmpty || a.submissionRev > 0) _afterClassWide();
+      return;
+    }
+    setState(() {
+      for (final e in marks.entries) {
+        if (_mine[e.key] case final m?) _mine[e.key] = m.marked(e.value);
+      }
+    });
+    if (marks.keys.any((id) => !_mine.containsKey(id))) _afterClassWide();
   }
 
   void _onLive(LiveActivity? prev, LiveActivity? next) {
     if (next == null) {
-      if (prev != null) _afterClassWide(rest: true);
+      if (prev == null) return;
+      final done = _usable(ref.read(liveProvider(widget.courseId)).settled[_aid]);
+      if (done != null) {
+        setState(() => _settledLive = done);
+        if (done.revealed) _markOrFetch(done);
+        return;
+      }
+      if (!prev.isExam && ref.read(courseProvider(widget.courseId)).value?.studentHistoryEnabled == false) {
+        // Closed activities are hidden from students here: REST would answer 404.
+        setState(() {
+          _rest = null;
+          _restFailed = true;
+        });
+        return;
+      }
+      _afterClassWide(rest: true);
       return;
     }
+    if (_settledLive != null) setState(() => _settledLive = null);
     // The push does not carry my questions, so a change (opened, key revealed, new run) is read over REST.
     if (next.needsRest && !next.isExam && (prev == null || !identical(next.items, prev.items) || next.runNo != prev.runNo)) {
       _fetchRest();
     }
     if (next.revealed && !(prev?.revealed ?? false)) {
-      _afterClassWide(stats: true); // is_correct appears only after reveal
+      _markOrFetch(next); // is_correct appears only after reveal
     } else if (next.revealed && prev != null && !identical(next.items, prev.items)) {
       // The teacher changed a quick question's key after revealing: the marks changed too.
-      _afterClassWide(stats: true);
+      _markOrFetch(next);
     }
     if (next.discussionEndsAt != null && prev != null && prev.discussionEndsAt == null) {
       // Peer instruction: the second vote is a new request, with a new "how sure".
@@ -804,7 +855,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
     ref.listen<SendState?>(outboxProvider.select((m) => m[_aid]?.state), _onSent);
-    final live = liveState.activities[_aid];
+    final live = liveState.activities[_aid] ?? _settledLive;
     final rest = _rest;
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
     _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);

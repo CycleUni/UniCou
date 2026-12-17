@@ -738,6 +738,19 @@ class MyAnswer {
 
   /// The one line I gave for it (SDD §22.54.3).
   final String? reason;
+
+  /// This answer marked as the live push marked it (once the key shows).
+  MyAnswer marked(bool? correct) => MyAnswer(
+    itemId: itemId,
+    answer: answer,
+    rev: rev,
+    submittedAt: submittedAt,
+    isCorrect: correct,
+    submittedByMe: submittedByMe,
+    score: score,
+    confidence: confidence,
+    reason: reason,
+  );
 }
 
 /// `GET /activities/{aid}/my-response`: my (or my group's) answers.

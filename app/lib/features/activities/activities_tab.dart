@@ -14,6 +14,7 @@ import '../live/student_answer.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
+import 'live_rows.dart';
 import 'question_bank_page.dart';
 
 /// Course "questions" tab: the question bank for staff, the list of played questions for students.
@@ -83,9 +84,8 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // Every student of the class hears an activity open or settle at once: spread the re-read (attendance is not
-    // listed here, so it re-reads nothing).
-    ref.listen(liveProvider(widget.courseId).select((s) => s.activityRevision + s.resyncRevision), (_, _) => _reload());
+    // Every student of the class hears an activity open or settle at once: the push patches the row.
+    listenLiveRows(ref, widget.courseId, _list, keeps: (k) => k != 'exam', reload: _reload);
     // Exams have their own tab (測驗); this list keeps questions, sets and peer reviews.
     return PagedListView<Activity>(
       controller: _list,

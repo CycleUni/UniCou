@@ -50,17 +50,74 @@ void main() {
     expect(s.activities['q1']!.runNo, 2);
   });
 
-  test('students\' lists follow activityRevision (activities only) and resyncRevision (a snapshot after the first)', () {
+  test('students\' lists patch from lastActivityChange (activities only); resyncRevision bumps on a later snapshot', () {
     var s = reduceLive(const LiveState(), ev('snapshot'));
     expect(s.resyncRevision, 0);
     s = reduceLive(s, ev('attendance.opened', att));
     s = reduceLive(s, ev('attendance.settled', {'attendance_id': 'a1', 'record_count': 30}));
-    expect([s.settledRevision, s.activityRevision], [2, 0]);
-    s = reduceLive(s, ev('activity.opened', {'activity_id': 'q1', 'run_no': 1, 'title': 'Q', 'items': <Object>[]}));
+    expect(s.settledRevision, 2);
+    expect(s.lastActivityChange, isNull);
+    final q1 = {'activity_id': 'q1', 'kind': 'question', 'run_no': 1, 'title': 'Q', 'items': <Object>[]};
+    s = reduceLive(s, ev('activity.opened', q1));
+    final opened = s.lastActivityChange!;
+    expect([opened.activityId, opened.opened, opened.title, opened.kind], ['q1', true, 'Q', 'question']);
     s = reduceLive(s, ev('activity.settled', {'activity_id': 'q1'}));
-    expect([s.settledRevision, s.activityRevision], [4, 2]);
+    final settled = s.lastActivityChange!;
+    expect([settled.activityId, settled.opened, settled.title, settled.serial > opened.serial], ['q1', false, 'Q', true]);
+    expect(s.settledRevision, 4);
     s = reduceLive(s, ev('snapshot'));
     expect(s.resyncRevision, 1);
+  });
+
+  test('a settlement keeps the closed copy with its key, counts and my marks; reopening drops it', () {
+    final item = {
+      'id': 'i1',
+      'type': 'single',
+      'prompt': 'p',
+      'options': [
+        {'id': 'o1', 'label': 'A'},
+      ],
+    };
+    final open = {
+      'activity_id': 'q1',
+      'kind': 'question',
+      'run_no': 1,
+      'title': 'Q',
+      'items': [item],
+    };
+    var s = reduceLive(const LiveState(), ev('activity.opened', open));
+    s = reduceLive(
+      s,
+      ev('activity.settled', {
+        'activity_id': 'q1',
+        'revealed': true,
+        'items': [
+          {
+            ...item,
+            'options': [
+              {'id': 'o1', 'label': 'A', 'is_correct': true},
+            ],
+          },
+        ],
+        'stats': {'activity_id': 'q1', 'answered_count': 1, 'roster_count': 3},
+        'my_correct': {'i1': true},
+      }),
+    );
+    expect(s.activities, isEmpty);
+    final done = s.settled['q1']!;
+    expect([done.phase, done.revealed, done.stats!['answered_count']], ['closed', true, 1]);
+    expect(done.myCorrect, {'i1': true});
+    expect(((done.items.first['options'] as List).first as Map)['is_correct'], isTrue);
+    s = reduceLive(s, ev('activity.opened', {...open, 'run_no': 2}));
+    expect(s.settled, isEmpty);
+  });
+
+  test('a mark rides on activity.updated once the key shows', () {
+    final q1 = {'activity_id': 'q1', 'run_no': 1, 'title': 'Q', 'items': <Object>[]};
+    var s = reduceLive(const LiveState(), ev('activity.opened', q1));
+    final marks = {'i1': false};
+    s = reduceLive(s, ev('activity.updated', {'activity_id': 'q1', 'revealed': true, 'items': <Object>[], 'my_correct': marks}));
+    expect(s.activities['q1']!.myCorrect, {'i1': false});
   });
 
   test('attendance lifecycle: opened → updated (counts + change) → closed → settled', () {

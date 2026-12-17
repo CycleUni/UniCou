@@ -215,25 +215,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('closed: no more answers; reveal shows the key, the distribution and my result', (tester) async {
-    var revealed = false;
+  testWidgets('closed: no more answers; the reveal push brings the key, the distribution and my result', (tester) async {
     final api = await studentApi({
       'POST /activities/q1/responses': (o) async => json(receipt()),
-      'GET /activities/q1/my-response': (o) async => json(
-        mine([
-          if (revealed)
-            {
-              'response_id': 'r1',
-              'item_id': 'i1',
-              'answer': {
-                'options': ['o1'],
-              },
-              'rev': 1,
-              'submitted_at': 0,
-              'is_correct': true,
-            },
-        ]),
-      ),
       'GET /activities/q1/stats': (o) async => json({'source': 'live', 'phase': 'closing', 'stats': statsJson(o1: 20, o2: 5)}),
     });
     await open(tester, api, [liveActivity()]);
@@ -246,7 +230,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('activity-closed')), findsOneWidget);
 
-    revealed = true;
+    final reads = api.calls('GET', '/activities/q1/my-response').length;
     api.live.last.push(
       'activity.updated',
       seq: 3,
@@ -259,14 +243,52 @@ void main() {
         'revealed': true,
         'show_names': false,
         'items': [itemJson()],
+        'my_correct': {'i1': true},
       },
     );
-    await tester.pumpAndSettle();
+    final counts = {'activity_id': 'q1', 'run_no': 1, 'audience': 'students', ...statsJson(o1: 20, o2: 5)};
+    api.live.last.push('stats.update', seq: 4, data: counts);
+    await tester.pumpAndSettle(const Duration(seconds: 4));
     expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
     expect(find.byKey(const ValueKey('correct-0')), findsOneWidget);
     expect(find.text('20 票 · 80%'), findsOneWidget);
     expect(find.text('你的選擇'), findsOneWidget);
     expect(find.byKey(const ValueKey('answer-correct')), findsOneWidget);
+    // Every student hears the reveal at once: nothing is read again.
+    expect(api.calls('GET', '/activities/q1/my-response'), hasLength(reads));
+    expect(api.calls('GET', '/activities/q1/stats'), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('settled after the reveal: the page keeps the pushed result and reads nothing again', (tester) async {
+    final api = await studentApi({'POST /activities/q1/responses': (o) async => json(receipt())});
+    await open(tester, api, [liveActivity()]);
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+
+    final reads = api.calls('GET', '/activities/q1/my-response').length;
+    api.live.last.push(
+      'activity.settled',
+      seq: 2,
+      data: {
+        'activity_id': 'q1',
+        'run_no': 1,
+        'response_count': 25,
+        'revealed': true,
+        'items': [itemJson()],
+        'stats': {'activity_id': 'q1', 'run_no': 1, 'audience': 'students', ...statsJson(o1: 20, o2: 5)},
+        'my_correct': {'i1': true},
+      },
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 4));
+    expect(find.byKey(const ValueKey('activity-closed')), findsOneWidget);
+    expect(find.text('20 票 · 80%'), findsOneWidget);
+    expect(find.byKey(const ValueKey('answer-correct')), findsOneWidget);
+    expect(api.calls('GET', '/activities/q1'), isEmpty);
+    expect(api.calls('GET', '/activities/q1/my-response'), hasLength(reads));
+    expect(api.calls('GET', '/activities/q1/stats'), isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 
