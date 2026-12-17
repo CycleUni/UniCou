@@ -121,7 +121,7 @@
       "localConnectionString": "postgres://dev:dev@127.0.0.1:5432/unicou_dev",
     },
   ],
-  "kv_namespaces": [{ "binding": "UNICOU_KV" }],
+  "kv_namespaces": [{ "binding": "UNICOU_KV", "id": "4bf8f1210e8e4459b27bc4989f70662e" }],
   "r2_buckets": [
     { "binding": "UNICOU_R2_FILES", "bucket_name": "unicou-files" },
     { "binding": "UNICOU_R2_EXPORTS", "bucket_name": "unicou-exports" },

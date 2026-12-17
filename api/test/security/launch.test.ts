@@ -93,7 +93,7 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(cfg.assets.run_worker_first).toEqual(['/api/*']);
   });
 
-  it('every binding is UNICOU_* and every resource unicou-* (datasets unicou_*), with no KV ids (a Hyperdrive config needs its id)', () => {
+  it('every binding is UNICOU_* and every resource unicou-* (datasets unicou_*), (KV and Hyperdrive are pinned by id: auto-provisioning would name the KV unicou-unicou-kv)', () => {
     const bindings = [
       ...cfg.hyperdrive,
       ...cfg.kv_namespaces,
@@ -114,7 +114,7 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     // The queue UniAuth owns (and its DLQ), which this Worker only consumes, keeps UniAuth's naming.
     for (const r of resources.filter((n) => !n.startsWith('uniauth-'))) expect(r).toMatch(/^unicou(-[a-z0-9-]+)?$/);
     for (const d of cfg.analytics_engine_datasets) expect(d.dataset).toMatch(/^unicou_/);
-    expect(JSON.stringify(cfg.kv_namespaces)).not.toMatch(/"id"/);
+    expect(JSON.stringify(cfg.kv_namespaces)).toMatch(/"id": ?"[0-9a-f]{32}"/);
   });
 
   it('push runs one message per invocation and its dead letters are consumed', () => {
