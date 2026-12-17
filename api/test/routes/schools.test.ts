@@ -23,7 +23,7 @@ function table(n: number, startHour = 8): P[] {
   });
 }
 
-const platform = async () => bearer(await createUser({ role: 'admin' }));
+const platform = async () => bearer(await createUser({ role: 'admin', adminScope: 'super' }));
 const schoolAdmin = async (schoolId: string | null) => {
   const u = await createUser({ role: 'admin', adminScope: 'school', schoolId });
   return { u, h: await bearer(u) };

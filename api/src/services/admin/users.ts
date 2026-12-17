@@ -116,6 +116,14 @@ export async function updateUser(
       throw new AppError('admin.errForbiddenTarget');
   }
 
+  // Platform and super admins are made and unmade by a super admin only (docs/04-admin.md §2): a platform admin neither
+  // touches such an account nor turns anyone into one (a role change to admin without a scope would default to platform).
+  if (actor.scope !== 'super') {
+    const top = (role: GlobalRole, scope: AdminScope) => role === 'admin' && scope !== 'school';
+    if (top(before.role, before.admin_scope) || top(input.role ?? before.role, input.admin_scope ?? before.admin_scope))
+      throw new AppError('admin.errForbiddenTarget');
+  }
+
   if (before.updated_at !== input.expected_updated_at)
     throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's table. Done before the

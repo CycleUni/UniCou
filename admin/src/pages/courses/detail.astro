@@ -50,8 +50,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     toggle.textContent = t(c.archived ? '取消封存' : '封存課程');
     toggle.hidden = c.owner.deleted;
     $('#ownerless').hidden = !c.owner.deleted;
-    assign.hidden = me.admin_scope !== 'platform';
-    $('#assign-note').hidden = me.admin_scope === 'platform';
+    assign.hidden = me.admin_scope === 'school';
+    $('#assign-note').hidden = me.admin_scope !== 'school';
     $('#box').hidden = false;
   }
   try {

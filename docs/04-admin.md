@@ -13,7 +13,8 @@
 
 | 使用者 | 全域角色 | 要解決的事 |
 |---|---|---|
-| 網站擁有者／平台維運 | `admin`＋`admin_scope=platform` | 帳號與權限、教師開通、停權、稽核查詢、系統設定；可授予或收回 `school_admin` |
+| 超級管理員（網站擁有者） | `admin`＋`admin_scope=super` | 平台管理員的全部權限，另外獨有：授予或收回平台管理員與超級管理員、全站預設節次表（`/admin/settings/periods`）（migration 0002） |
+| 平台維運 | `admin`＋`admin_scope=platform` | 帳號與權限、教師開通、停權、稽核查詢；可授予或收回 `school_admin`；不能授予、收回或修改平台／超級管理員，也不能改全站預設節次表 |
 | 校方（教務、教發、資圖、電算） | `admin`＋`admin_scope=school`（下稱 school_admin），並綁定一間學校（`users.school_id`） | 看使用概況、審核申請自己學校的教師、管理課程（含封存）、維護**自己學校**的節次表、處理學生／教師帳號停用 |
 
 不做（維持 SDD 排除項）：社群、點數、PPT 套件、題庫審閱。**admin 與 school_admin 都不自動取得課程內權限**，也看不到任何學生作答內容（匿名承諾，R-15）。
@@ -81,7 +82,8 @@
 
 ### 4.1 角色
 
-- `users.role` 維持四值；新增欄位 `users.admin_scope`（`platform`｜`school`，預設 `platform`，migration 0001），只在 `role='admin'` 時有意義。
+- `users.role` 維持四值；新增欄位 `users.admin_scope`（`super`｜`platform`｜`school`，預設 `platform`，migration 0001、0002 加 `super`），只在 `role='admin'` 時有意義。`super` 以上的層級不存在；`super`、`platform` 都看得到所有學校（程式碼用 `adminScope !== 'school'`）。
+- 只有 `super` 能授予、收回或修改 `platform`／`super` 管理員（`updateUser`：平台管理員要把某人升成 admin 時必須明確給 `admin_scope=school`，否則 403 `admin.errForbiddenTarget`）；`requireSuperAdmin()` 掛在 `/admin/settings/periods`。第一位超級管理員用 SQL 設定（runbook-launch §10）。
 - 為什麼不是新的 `role` 值：改 CHECK 要重建 `users` 表，`DROP TABLE users` 的隱含 DELETE 會觸發子表的 `ON DELETE CASCADE`，有資料遺失風險。欄位新增則零風險，既有 admin 自動是 platform。
 - `/me` 回傳新增 `admin_scope`；前端以 `role==='admin'` 且 `admin_scope` 決定導覽。
 - `/admin/*` 以 `requireGlobalRole('admin')` 把關（兩種 scope 都進得來）；僅平台層的路由（稽核）再掛 `requirePlatformAdmin()`。

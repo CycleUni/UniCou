@@ -81,6 +81,8 @@ const all = (e: Expect): Record<Persona, Expect> => Object.fromEntries(PERSONAS.
 const authed = { ...all('allow'), anon: 401 } as const;
 const member = { anon: 401, user: 404, cstudent: 'allow', ta: 'allow', owner: 'allow', otherOwner: 404, admin: 404 } as const;
 const staff = { ...member, cstudent: 403 } as const;
+// The platform default class periods are the super admin's; the admin persona is a platform admin.
+const superOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
 const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
 const GRADEBOOK = xlsxBase64([['學號', '成績'], ['B001']]);
 const MAPPING = { sheet: 'Sheet1', header_row: 1, id_column: 'A', fills: [{ column: 'B', source: 'total' }] };
@@ -881,9 +883,9 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },
   // platform default class-period table (SDD §22.10)
-  { method: 'GET', path: '/api/v1/admin/settings/periods', expect: adminOnly },
-  { method: 'PUT', path: '/api/v1/admin/settings/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
-  { method: 'DELETE', path: '/api/v1/admin/settings/periods', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/settings/periods', expect: superOnly },
+  { method: 'PUT', path: '/api/v1/admin/settings/periods', expect: superOnly, body: () => ({ periods: PERIODS }) },
+  { method: 'DELETE', path: '/api/v1/admin/settings/periods', expect: superOnly },
 ];
 
 let pwCache: Promise<{ hash: string; params: string }> | undefined;

@@ -194,7 +194,7 @@ export interface Page<T> {
 }
 
 export type Role = 'student' | 'ta' | 'teacher' | 'admin';
-export type AdminScope = 'platform' | 'school';
+export type AdminScope = 'super' | 'platform' | 'school';
 
 export interface School {
   id: string;
