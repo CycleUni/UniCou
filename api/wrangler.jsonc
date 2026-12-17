@@ -19,10 +19,10 @@
   // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
   "workers_dev": false,
   "preview_urls": false,
-  // A Workers Route on the zone's proxied unicou.app record (a Custom Domain would not deploy: the record already exists).
-  // The help centre (CycleUni/UniCou-About) is a separate Worker on the more specific routes unicou.app/about and
-  // unicou.app/about/*, which win, so /about* goes there and everything else comes here.
-  "routes": [{ "pattern": "unicou.app/*", "zone_name": "unicou.app" }],
+  // Custom Domain: Cloudflare creates the proxied DNS record and the certificate on deploy (the zone must hold no A/AAAA/CNAME for
+  // the name). The help centre (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and
+  // unicou.app/about/*; a route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
+  "routes": [{ "pattern": "unicou.app", "custom_domain": true }],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks.
   "dev": { "port": 8787, "host": "localhost:8787" },

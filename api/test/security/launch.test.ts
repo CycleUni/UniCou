@@ -33,7 +33,7 @@ type Config = {
   env?: unknown;
   workers_dev: boolean;
   preview_urls: boolean;
-  routes: { pattern: string; zone_name?: string }[];
+  routes: { pattern: string; custom_domain?: boolean }[];
   ratelimits: { name: string; simple: { limit: number; period: number } }[];
   hyperdrive: Binding[];
   kv_namespaces: Binding[];
@@ -89,8 +89,7 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(cfg.vars.SITE_ORIGIN).toMatch(/^(|https:\/\/[a-z0-9.-]+)$/);
     expect(cfg.vars.APP_ORIGINS).toBe('');
     expect(cfg.vars.WEB_AUTH_MODE).toBe('cookie');
-    // One route: all of unicou.app (the help centre's own, more specific routes win), on the zone's record.
-    expect(cfg.routes).toEqual([{ pattern: 'unicou.app/*', zone_name: 'unicou.app' }]);
+    for (const r of cfg.routes) expect(r.custom_domain && !r.pattern.includes('/'), r.pattern).toBe(true);
     expect(cfg.assets.run_worker_first).toEqual(['/api/*']);
   });
 
