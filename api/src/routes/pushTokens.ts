@@ -1,4 +1,4 @@
-/** /api/v1/me/push-tokens/{token} (SDD §9.2 帳號; C-FBK-01). Native apps only; Web has no push (A-15). */
+/** /api/v1/me/push-tokens/{token} (SDD §9.2 帳號; C-FBK-01). iOS, Android and the Web App (FCM web, a browser or an installed PWA). */
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
@@ -12,7 +12,7 @@ const tokenParam = z.object({
   token: z.string().regex(/^[A-Za-z0-9_:.-]{20,4096}$/, 'push.validation.tokenInvalid'),
 });
 const registerBody = z.object({
-  platform: z.enum(['ios', 'android'], 'push.validation.platformInvalid'),
+  platform: z.enum(['ios', 'android', 'web'], 'push.validation.platformInvalid'),
   app_version: z.string().trim().min(1).max(40, 'push.validation.appVersionInvalid').optional(),
 });
 

@@ -55,8 +55,8 @@ object QuestionLiveUpdate {
             .setAutoCancel(false)
             .setContentIntent(open)
             .addExtras(Bundle().apply { putString(EXTRA_ACTIVITY_ID, activityId) })
-        // Shown while the student is in the app (the "question open" push skips them then): no second sound.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setSilent(true)
+        // Shown while the student is in the app (the "question open" push skips them then): setOnlyAlertOnce keeps it from sounding
+        // again on each update. (The framework Notification.Builder has no setSilent; only NotificationCompat does.)
         val now = System.currentTimeMillis()
         if (endsAt != null && endsAt > now) {
             builder.setWhen(endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
