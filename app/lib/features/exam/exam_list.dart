@@ -14,6 +14,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
+import '../activities/live_rows.dart';
 
 /// Local midnight: "today" as the student sees it.
 int _startOfToday() {
@@ -204,9 +205,8 @@ class _ExamsTabState extends ConsumerState<ExamsTab> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // Every student of the class hears an activity open or settle at once: spread the re-read (attendance is not
-    // listed here, so it re-reads nothing).
-    ref.listen(liveProvider(widget.courseId).select((s) => s.activityRevision + s.resyncRevision), (_, _) => _reload());
+    // Every student of the class hears an activity open or settle at once: the push patches the row.
+    listenLiveRows(ref, widget.courseId, _list, keeps: (k) => k == 'exam', reload: _reload);
     return KeyedSubtree(
       key: const ValueKey('exams-tab'),
       child: PagedListView<Activity>(

@@ -141,8 +141,11 @@ const HOME_EVENTS = new Map<string, 'attendance' | 'activity'>([
 const HOME_NUDGE_DELAY_MS = 250;
 const HOME_NUDGE_BATCH = 50;
 
-/** Events whose items may carry a revealed key: a student who has not answered yet gets them without it. */
-const KEY_EVENTS = new Set(['activity.opened', 'activity.updated']);
+/**
+ * Events whose items may carry a revealed key: a student who has not answered yet gets them without it. A student's
+ * copy of the revealed ones also carries their own marks (`my_correct`), so nobody re-reads their answers over REST.
+ */
+const KEY_EVENTS = new Set(['activity.opened', 'activity.updated', 'activity.settled']);
 
 /** meta key of an activity's copy of the SEB lock (SDD §22.45). */
 const sebKey = (activityId: string) => `seb:${activityId}`;
@@ -747,10 +750,35 @@ export class CourseLive extends DurableObject<Env> {
     let d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
     if (KEY_EVENTS.has(type) && !att.staff) {
       d = this.keyLocked((data as { activity_id?: unknown }).activity_id, att.uid) ? withoutKey(data) : data;
-      d = this.examFrame(d, att.uid);
+      // A settled exam's event is the bare settlement (settledView): no paper, no window to fill in.
+      if (type !== 'activity.settled') d = this.examFrame(d, att.uid);
       d = this.sebFrame(d, att.uid);
+      d = this.marksFrame(type, d, att.uid);
     }
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
+  }
+
+  /**
+   * A student's marks, once the key reaches them (revealed, settled or a changed key): item id → is_correct of their
+   * (group's) answers. One indexed read per item, sent with the class's event, so a class does not re-read
+   * `GET …/responses/me` the moment a teacher reveals. Never for exams or peer reviews (their results stay on REST),
+   * nor in a copy without the key. A replay after the run left DO storage carries none: the client reads REST then.
+   */
+  private marksFrame(type: string, data: unknown, uid: string): unknown {
+    const d = data as { activity_id?: unknown; items?: unknown } | null;
+    if (typeof d?.activity_id !== 'string' || (type !== 'activity.settled' && d.items === undefined)) return data;
+    const u = this.store.unit(d.activity_id);
+    if (u === null || u.kind !== 'activity') return data;
+    const c = actCfg(u);
+    if (!c.revealed || c.kind === 'exam' || c.kind === 'peer' || this.keyLocked(u.unit_id, uid)) return data;
+    const who = respondentOf(c, uid);
+    if (who === null) return data;
+    const marks: Record<string, boolean | null> = {};
+    for (const i of c.items) {
+      const a = this.store.answer(i.id, u.run_no, who.key);
+      if (a !== null) marks[i.id] = a.is_correct === null ? null : a.is_correct === 1;
+    }
+    return { ...d, my_correct: marks };
   }
 
   /**
@@ -2363,9 +2391,27 @@ export class CourseLive extends DurableObject<Env> {
       // `closed` was written by the verify statement; pending transitions are moot now.
       for (const o of this.store.outbox()) if (o.unit_id === u.unit_id) this.store.deleteOutbox(o.id);
     });
-    // Attendance results are staff-only; activity settlement tells everyone to re-read from D1 (SDD §9.4).
+    // Attendance results are staff-only (SDD §9.4).
     if (u.kind === 'attendance') this.push(`${adapterOf(u).events}.settled`, adapterOf(u).settledData(u), 'staff');
-    else this.pushTo(`${adapterOf(u).events}.settled`, adapterOf(u).settledData(u), this.makeupUsers(u));
+    else this.pushTo(`${adapterOf(u).events}.settled`, { ...adapterOf(u).settledData(u), ...this.settledView(u) }, this.makeupUsers(u));
+  }
+
+  /**
+   * What a student's page shows once an activity settled, in the event itself: whether the key is out and, if it is,
+   * the items with it and the class's final counts (one read of the run's answers, for the whole class). Students
+   * keep the question they were looking at instead of every one of them re-reading it over REST at once.
+   * Exams and peer reviews carry nothing more: a paper's results and a review's outcome stay on REST.
+   */
+  private settledView(u: UnitRow): Record<string, unknown> {
+    const c = actCfg(u);
+    if (c.kind === 'exam' || c.kind === 'peer') return {};
+    if (!c.revealed) return { revealed: false };
+    const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
+    return {
+      revealed: true,
+      items: publicItems(c, true),
+      stats: { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
+    };
   }
 
   private async processOutbox(t: number): Promise<void> {

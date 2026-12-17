@@ -5,6 +5,18 @@ int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
 Map<String, int> _counts(Object? v) => v is Map ? {for (final e in v.entries) '${e.key}': _int(e.value)} : const {};
 Map<String, dynamic> _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : const {};
 
+/// How many settled activities a course's state keeps (pages left open on them).
+const _settledKept = 10;
+
+/// [m] with [a] as its newest entry, the oldest dropped past [_settledKept].
+Map<String, LiveActivity> _keepNewest(Map<String, LiveActivity> m, String id, LiveActivity a) {
+  m[id] = a;
+  while (m.length > _settledKept) {
+    m.remove(m.keys.first);
+  }
+  return m;
+}
+
 /// My own check-in on an open sheet (student view of the snapshot).
 class MyCheckIn {
   const MyCheckIn({required this.status, this.checkedInAt, this.gpsFlag = 'none'});
@@ -112,6 +124,7 @@ class LiveActivity {
     this.discussionEndsAt,
     this.revoted = false,
     this.held = false,
+    this.myCorrect,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -145,7 +158,11 @@ class LiveActivity {
     discussionEndsAt: _discussionEnd(j),
     held: j['held'] == true,
     revoted: (j['mine'] as List<dynamic>? ?? const []).any((m) => m is Map && m['revoted'] == true),
+    myCorrect: _marks(j['my_correct']),
   );
+
+  /// `my_correct` (item id → mark, null = not markable), or null when the event carried none.
+  static Map<String, bool?>? _marks(Object? v) => v is Map ? {for (final e in v.entries) '${e.key}': e.value as bool?} : null;
 
   static int? _discussionEnd(Map<String, dynamic> j) =>
       j['two_round'] is Map ? _intOrNull((j['two_round'] as Map)['discussion_ends_at']) : null;
@@ -219,6 +236,10 @@ class LiveActivity {
   /// SDD §22.57.2: the teacher stopped taking answers to decide what to do next; the question is still up.
   final bool held;
 
+  /// Student copy: my (group's) marks by item id, sent with the key (reveal, a changed key, settlement); null when the
+  /// latest such event carried none (not answered yet, an exam, a replay after the run left the live store).
+  final Map<String, bool?>? myCorrect;
+
   /// My deadline: `my_ends_at` once the server sent my window, else the class's.
   int? get studentEndsAt => myWindowState != null ? myEndsAt : endsAt;
 
@@ -254,6 +275,7 @@ class LiveActivity {
     bool? revoted,
     bool? held,
     bool clearEndsAt = false,
+    Map<String, bool?>? myCorrect,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -284,7 +306,23 @@ class LiveActivity {
     discussionEndsAt: discussionEndsAt ?? this.discussionEndsAt,
     held: held ?? this.held,
     revoted: revoted ?? this.revoted,
+    myCorrect: myCorrect ?? this.myCorrect,
   );
+}
+
+/// The latest activity that opened or settled, so a student's list can patch its row instead of re-reading the
+/// list: every student of a class hears it at the same moment. [serial] grows with every event.
+class ActivityChange {
+  const ActivityChange({required this.activityId, required this.opened, required this.serial, this.title, this.kind});
+  final String activityId;
+
+  /// Opened (else settled).
+  final bool opened;
+
+  /// From the live copy; null when this device never had it (settled before it connected).
+  final String? title;
+  final String? kind;
+  final int serial;
 }
 
 /// The latest `exam.window` (T-EXAM-14, SDD §22.32.12): a student's window changed or a make-up began. Staff get every
@@ -663,7 +701,8 @@ class LiveState {
     this.activities = const {},
     this.lastChange,
     this.settledRevision = 0,
-    this.activityRevision = 0,
+    this.lastActivityChange,
+    this.settled = const {},
     this.resyncRevision = 0,
     this.rosterRevision = 0,
     this.lastDraw,
@@ -695,9 +734,12 @@ class LiveState {
   /// Bumped on `*.settled` / `*.opened`: lists read from D1 should refetch (staff pages).
   final int settledRevision;
 
-  /// Bumped when an activity (not attendance) opens or settles. Students' lists follow this one, and spread
-  /// their re-read (spreadFetch): every student of the class hears it at the same moment.
-  final int activityRevision;
+  /// The latest activity (not attendance) to open or settle: students' lists patch their row from it.
+  final ActivityChange? lastActivityChange;
+
+  /// Activities that settled while this device watched them, as last seen with the settlement's key, counts and
+  /// marks (phase `closed`): a student's page stays on the question instead of re-reading it. The newest few only.
+  final Map<String, LiveActivity> settled;
 
   /// Bumped by a snapshot after the first: the socket came back from a gap too long to replay, so what lists read
   /// from D1 may have changed meanwhile.
@@ -745,7 +787,8 @@ class LiveState {
     Map<String, LiveActivity>? activities,
     AttendanceChange? lastChange,
     int? settledRevision,
-    int? activityRevision,
+    ActivityChange? lastActivityChange,
+    Map<String, LiveActivity>? settled,
     int? resyncRevision,
     int? rosterRevision,
     LiveDraw? lastDraw,
@@ -765,7 +808,8 @@ class LiveState {
     activities: activities ?? this.activities,
     lastChange: lastChange ?? this.lastChange,
     settledRevision: settledRevision ?? this.settledRevision,
-    activityRevision: activityRevision ?? this.activityRevision,
+    lastActivityChange: lastActivityChange ?? this.lastActivityChange,
+    settled: settled ?? this.settled,
     resyncRevision: resyncRevision ?? this.resyncRevision,
     rosterRevision: rosterRevision ?? this.rosterRevision,
     lastDraw: lastDraw ?? this.lastDraw,
@@ -837,10 +881,18 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
     case 'attendance.settled' when attId != null:
       return s.copyWith(attendance: att((m) => m.remove(attId)), settledRevision: s.settledRevision + 1);
     case 'activity.opened' when actId != null:
+      final opened = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open');
       return s.copyWith(
-        activities: act((m) => m[actId] = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open')),
+        activities: act((m) => m[actId] = opened),
         settledRevision: s.settledRevision + 1,
-        activityRevision: s.activityRevision + 1,
+        lastActivityChange: ActivityChange(
+          activityId: actId,
+          opened: true,
+          title: opened.title,
+          kind: opened.kind,
+          serial: (s.lastActivityChange?.serial ?? 0) + 1,
+        ),
+        settled: s.settled.containsKey(actId) ? ({...s.settled}..remove(actId)) : null,
       );
     case 'activity.updated' when actId != null:
       final cur = s.activities[actId];
@@ -870,6 +922,7 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             discussionEndsAt: LiveActivity._discussionEnd(d),
             held: d.containsKey('allow_revise') ? d['held'] == true : null,
             clearEndsAt: (d['two_round'] is Map || d['held'] == true) && d['ends_at'] == null,
+            myCorrect: LiveActivity._marks(d['my_correct']),
           ),
         ),
       );
@@ -877,10 +930,27 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       final cur = s.activities[actId];
       return cur == null ? s : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(phase: 'closing')));
     case 'activity.settled' when actId != null:
+      final cur = s.activities[actId];
+      final items = d['items'] is List ? [for (final i in d['items'] as List<dynamic>) _map(i)] : null;
+      final last = cur?.copyWith(
+        phase: 'closed',
+        revealed: d['revealed'] as bool?,
+        items: items,
+        sebLocked: items != null ? d['seb_locked'] == true : null,
+        stats: d['stats'] is Map ? _map(d['stats']) : null,
+        myCorrect: LiveActivity._marks(d['my_correct']),
+      );
       return s.copyWith(
         activities: act((m) => m.remove(actId)),
         settledRevision: s.settledRevision + 1,
-        activityRevision: s.activityRevision + 1,
+        lastActivityChange: ActivityChange(
+          activityId: actId,
+          opened: false,
+          title: cur?.title,
+          kind: cur?.kind,
+          serial: (s.lastActivityChange?.serial ?? 0) + 1,
+        ),
+        settled: last == null ? null : _keepNewest({...s.settled}..remove(actId), actId, last),
       );
     case 'activity.reset' when actId != null:
       final cur = s.activities[actId];

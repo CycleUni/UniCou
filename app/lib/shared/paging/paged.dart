@@ -94,6 +94,12 @@ class PagedController<T> extends ChangeNotifier {
     items.removeWhere(test);
     notifyListeners();
   }
+
+  /// Add a row that a push announced (e.g. an activity that just opened) at [index].
+  void insert(int index, T value) {
+    items.insert(index, value);
+    notifyListeners();
+  }
 }
 
 /// Infinite-scroll list over a [PagedController]: skeleton, empty, error (first page: full ErrorView;
