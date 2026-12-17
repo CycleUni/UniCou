@@ -124,7 +124,7 @@ void main() {
       expect(find.byKey(const ValueKey('reauth-password')), findsOneWidget);
     });
 
-    testWidgets('Apple (iOS): 透過 Apple 繼續 sends the identity token with its nonce, no name', (tester) async {
+    testWidgets('Apple (iOS): 透過 Apple 登入 sends the identity token with its nonce, no name', (tester) async {
       final api = await staleApi(
         google: false,
         sso: false,
@@ -140,7 +140,7 @@ void main() {
         config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', appleEnabled: true),
       );
       expect(find.byKey(const ValueKey('reauth-none')), findsNothing);
-      expect(find.text('透過 Apple 繼續'), findsOneWidget);
+      expect(find.text('透過 Apple 登入'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('reauth-apple')));
       await tester.pumpAndSettle();
       expect(c.read(authStateProvider), isA<SignedOut>());

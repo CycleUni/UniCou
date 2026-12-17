@@ -6,10 +6,10 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/router.dart';
-import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/apple/apple_sign_in.dart';
 import '../../shared/auth/id_credential.dart';
+import '../../shared/auth/sign_in_widgets.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/ui/ui.dart';
@@ -132,42 +132,24 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
             else if (!apple && !google && !sso)
               Text(key: const ValueKey('reauth-none'), l10n.reauthNoMethod, style: theme.textTheme.bodySmall)
             else ...[
-              if (apple)
-                AppleSignInButton(
-                  key: const ValueKey('reauth-apple'),
-                  label: l10n.appleContinue,
-                  width: double.infinity,
-                  onPressed: _busy ? null : _apple,
-                ),
-              if (apple && (google || sso)) const SizedBox(height: 12),
-              if (google)
-                googleCredentialInline
-                    ? UButton.secondary(
-                        key: const ValueKey('reauth-google'),
-                        onPressed: _busy ? null : _googleInline,
-                        icon: AppIcons.google,
-                        label: Text(l10n.reauthWithGoogle),
-                        expand: true,
-                      )
-                    : GoogleSignInSection(divider: false, busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e)),
-              if (google && sso) const SizedBox(height: 16),
+              ProviderSignInButtons(
+                apple: apple,
+                google: google,
+                busy: _busy,
+                appleKey: const ValueKey('reauth-apple'),
+                googleKey: const ValueKey('reauth-google'),
+                onApple: _apple,
+                onGoogleTap: googleCredentialInline ? _googleInline : null,
+                onGoogleCredential: _google,
+                onError: (e) => setState(() => _error = e),
+              ),
+              if ((apple || google) && sso) const SizedBox(height: 16),
               if (sso) ...[
-                Row(
-                  children: [
-                    Icon(AppIcons.landmark, size: 18, color: theme.colorScheme.primary),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        // With shared accounts it is the CycleUni password, not a school one.
-                        config.accountCenterUrl.isEmpty ? l10n.ssoFormTitle : l10n.accountSignInTitle,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
+                // With shared accounts it is the CycleUni password, not a school one.
+                SsoFormHeading(title: config.accountCenterUrl.isEmpty ? l10n.ssoFormTitle : l10n.accountSignInTitle),
+                const SizedBox(height: 12),
                 Text(email, key: const ValueKey('reauth-email'), style: theme.textTheme.bodySmall),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 UTextField(
                   key: const ValueKey('reauth-password'),
                   controller: _password,

@@ -5,10 +5,10 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/apple/apple_sign_in.dart';
 import '../../shared/auth/id_credential.dart';
+import '../../shared/auth/sign_in_widgets.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/ui/ui.dart';
@@ -157,39 +157,21 @@ class _RebindDialogState extends ConsumerState<RebindDialog> {
               else ...[
                 Text(l10n.rebindVerifyIntro, style: theme.textTheme.bodySmall),
                 const SizedBox(height: 16),
-                if (apple)
-                  AppleSignInButton(
-                    key: const ValueKey('rebind-apple'),
-                    label: l10n.appleContinue,
-                    width: double.infinity,
-                    onPressed: _busy ? null : _apple,
-                  ),
-                if (apple && (google || sso)) const SizedBox(height: 12),
-                if (google)
-                  googleCredentialInline
-                      ? UButton.secondary(
-                          key: const ValueKey('rebind-google'),
-                          onPressed: _busy ? null : _googleInline,
-                          icon: AppIcons.google,
-                          label: Text(l10n.reauthWithGoogle),
-                          expand: true,
-                        )
-                      : GoogleSignInSection(
-                          divider: false,
-                          busy: _busy,
-                          onCredential: (c) => _rebind('google', credential: c),
-                          onError: (e) => setState(() => _error = e),
-                        ),
-                if (google && sso) const SizedBox(height: 16),
+                ProviderSignInButtons(
+                  apple: apple,
+                  google: google,
+                  busy: _busy,
+                  appleKey: const ValueKey('rebind-apple'),
+                  googleKey: const ValueKey('rebind-google'),
+                  onApple: _apple,
+                  onGoogleTap: googleCredentialInline ? _googleInline : null,
+                  onGoogleCredential: (c) => _rebind('google', credential: c),
+                  onError: (e) => setState(() => _error = e),
+                ),
+                if ((apple || google) && sso) const SizedBox(height: 16),
                 if (sso) ...[
-                  Row(
-                    children: [
-                      Icon(AppIcons.landmark, size: 18, color: theme.colorScheme.primary),
-                      const SizedBox(width: 8),
-                      Flexible(child: Text(l10n.ssoFormTitle, style: theme.textTheme.titleSmall)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
+                  SsoFormHeading(title: l10n.ssoFormTitle),
+                  const SizedBox(height: 12),
                   UTextField(
                     key: const ValueKey('rebind-password'),
                     controller: _password,

@@ -13,6 +13,7 @@ import '../../shared/account_center/account_center.dart';
 import '../../shared/apple/apple_sign_in.dart';
 import '../../shared/auth/account_pages.dart';
 import '../../shared/auth/id_credential.dart';
+import '../../shared/auth/sign_in_widgets.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
@@ -267,17 +268,16 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           const SizedBox(height: 12),
         ],
         // Apple and Google first when configured; without them the school SSO form is the only way and is open.
-        if (apple)
-          Center(
-            child: AppleSignInButton(
-              key: const ValueKey('apple-button'),
-              label: l10n.appleSignIn,
-              busy: _appleBusy,
-              onPressed: _busy ? null : _apple,
-            ),
-          ),
-        if (apple && google) const SizedBox(height: 12),
-        if (google) GoogleSignInSection(busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e), divider: false),
+        ProviderSignInButtons(
+          apple: apple,
+          google: google,
+          busy: _busy,
+          appleBusy: _appleBusy,
+          appleKey: const ValueKey('apple-button'),
+          onApple: _apple,
+          onGoogleCredential: _google,
+          onError: (e) => setState(() => _error = e),
+        ),
         for (final school in schools) ...[
           if (apple || google || school != schools.first) const SizedBox(height: 12),
           UButton.secondary(
@@ -312,13 +312,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
         ],
         if (ssoOpen) ...[
           if (thirdParty) const SizedBox(height: 16),
-          Row(
-            children: [
-              Icon(AppIcons.landmark, size: 20, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(width: 8),
-              Flexible(child: Text(shared ? l10n.accountSignInTitle : l10n.ssoFormTitle, style: Theme.of(context).textTheme.titleMedium)),
-            ],
-          ),
+          SsoFormHeading(title: shared ? l10n.accountSignInTitle : l10n.ssoFormTitle),
           const SizedBox(height: 12),
           AutofillGroup(
             child: Column(
