@@ -25,8 +25,8 @@ export const users = pgTable(
     role: text('role', { enum: ['student', 'ta', 'teacher', 'admin'] })
       .notNull()
       .default('student'),
-    /** Only meaningful for role 'admin' (migration 0001): 'platform' = site owner, 'school' = school staff. */
-    adminScope: text('admin_scope', { enum: ['platform', 'school'] })
+    /** Only meaningful for role 'admin' (migrations 0001, 0002): 'super' = owner above all, 'platform' = site ops, 'school' = school staff. */
+    adminScope: text('admin_scope', { enum: ['super', 'platform', 'school'] })
       .notNull()
       .default('platform'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),

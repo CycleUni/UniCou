@@ -37,7 +37,7 @@ function table(n: number, startHour = 8): P[] {
 }
 
 async function admin() {
-  return bearer(await createUser({ role: 'admin' }));
+  return bearer(await createUser({ role: 'admin', adminScope: 'super' }));
 }
 
 async function fields(res: Response): Promise<Record<string, string>> {

@@ -6,7 +6,15 @@
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
-import { type AuthContext, getAuth, requireAuth, requireGlobalRole, requirePlatformAdmin, requireRecentSignIn } from '../middleware/auth';
+import {
+  type AuthContext,
+  getAuth,
+  requireAuth,
+  requireGlobalRole,
+  requirePlatformAdmin,
+  requireRecentSignIn,
+  requireSuperAdmin,
+} from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import {
@@ -74,21 +82,21 @@ function requireAdminSchool(): MiddlewareHandler<AppEnv> {
 
 /** The school an admin's reads and writes are confined to: null (every school) for platform admins. */
 function adminSchool(auth: AuthContext): string | null {
-  if (auth.adminScope === 'platform') return null;
+  if (auth.adminScope !== 'school') return null;
   if (auth.schoolId === null) throw new AppError('admin.errNoSchool');
   return auth.schoolId;
 }
 
 /** Platform admins reach every school; a school admin only the one they belong to (403 admin.errNoSchool without one). */
 function assertSchoolAccess(auth: AuthContext, schoolId: string): void {
-  if (auth.adminScope === 'platform') return;
+  if (auth.adminScope !== 'school') return;
   if (auth.schoolId === null) throw new AppError('admin.errNoSchool');
   if (auth.schoolId !== schoolId) throw new AppError('admin.errForbiddenTarget');
 }
 
 /** Statistics scope: a school admin always sees their own school; a platform admin the platform or `school_id`. */
 function statsScope(auth: AuthContext, schoolId: string | undefined): StatsScope {
-  if (auth.adminScope === 'platform') return { schoolId: schoolId ?? null };
+  if (auth.adminScope !== 'school') return { schoolId: schoolId ?? null };
   if (auth.schoolId === null) throw new AppError('admin.errNoSchool');
   if (schoolId !== undefined && schoolId !== auth.schoolId) throw new AppError('admin.errForbiddenTarget');
   return { schoolId: auth.schoolId };
@@ -177,7 +185,7 @@ export const adminRoutes = new Hono<AppEnv>()
     const q = c.req.valid('query');
     const auth = getAuth(c);
     if (q.school_id !== undefined) assertSchoolAccess(auth, q.school_id);
-    if (q.no_school === true && auth.adminScope !== 'platform') throw new AppError('admin.errForbiddenTarget');
+    if (q.no_school === true && auth.adminScope === 'school') throw new AppError('admin.errForbiddenTarget');
     return c.json(await listTeacherApplications(c.env, q, adminSchool(auth)));
   })
   .post(
@@ -253,7 +261,7 @@ export const adminRoutes = new Hono<AppEnv>()
   .get('/trust-pack', platformRateLimit('trust-pack', '10/min'), validate('query', trustPackQuery), async (c) => {
     const auth = getAuth(c);
     const includeAudit = c.req.valid('query').include_audit ?? false;
-    if (includeAudit && auth.adminScope !== 'platform') throw new AppError('common.errForbidden');
+    if (includeAudit && auth.adminScope === 'school') throw new AppError('common.errForbidden');
     const zip = await reviewPackZip(c.env, { includeAudit });
     await audit(c.env, {
       actorId: auth.userId,
@@ -521,14 +529,14 @@ export const adminRoutes = new Hono<AppEnv>()
       return c.json(res);
     },
   )
-  // Platform default class-period table (SDD §22.10), platform admins only; DELETE falls back to the built-in table.
-  .get('/settings/periods', requirePlatformAdmin(), async (c) => {
+  // Platform default class-period table (SDD §22.10), super admin only; DELETE falls back to the built-in table.
+  .get('/settings/periods', requireSuperAdmin(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await getDefaultPeriods(c.env));
   })
   .put(
     '/settings/periods',
-    requirePlatformAdmin(),
+    requireSuperAdmin(),
     platformRateLimit('admin-settings', '30/min'),
     validate('json', putPeriodsBody),
     async (c) => {
@@ -536,7 +544,7 @@ export const adminRoutes = new Hono<AppEnv>()
       return c.json(await setDefaultPeriods(c.env, getAuth(c).userId, c.req.valid('json').periods, requestMeta(c)));
     },
   )
-  .delete('/settings/periods', requirePlatformAdmin(), platformRateLimit('admin-settings', '30/min'), noBody(), async (c) => {
+  .delete('/settings/periods', requireSuperAdmin(), platformRateLimit('admin-settings', '30/min'), noBody(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await setDefaultPeriods(c.env, getAuth(c).userId, null, requestMeta(c)));
   });

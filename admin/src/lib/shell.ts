@@ -43,7 +43,11 @@ export function languagePicker(signedIn: boolean): HTMLLabelElement {
   return h('label', { class: 'f' }, t('語言'), select);
 }
 
-export const isPlatform = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'platform';
+/** Reaches every school: platform and super admins. */
+export const isPlatform = (me: Me): boolean => me.role === 'admin' && me.admin_scope !== 'school';
+
+/** The top tier: platform settings, and who may be a platform admin. */
+export const isSuper = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'super';
 
 /** The menu's count of waiting teacher applications (`pending_teachers` of the overview); hidden at zero. */
 function showPendingTeachers(n: number): void {

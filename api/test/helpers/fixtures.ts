@@ -24,7 +24,7 @@ export async function createUser(
     active?: boolean;
     activated?: boolean;
     passwordHash?: string | null;
-    adminScope?: 'platform' | 'school';
+    adminScope?: 'super' | 'platform' | 'school';
     schoolId?: string | null;
     /** Accepted the current POLICY.TERMS_VERSION (default true; false = must accept before using the API). */
     termsAccepted?: boolean;

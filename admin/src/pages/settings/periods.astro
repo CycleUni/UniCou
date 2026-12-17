@@ -30,7 +30,7 @@ import Layout from '../../layouts/Layout.astro';
 <script>
   import { api, cachedGet, type AdminSchool } from '../../lib/api';
   import { t } from '../../lib/i18n';
-  import { bootstrap, isPlatform } from '../../lib/shell';
+  import { bootstrap, isPlatform, isSuper } from '../../lib/shell';
   import { $, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
 
   interface Period { label: string; start_time: string; end_time: string }
@@ -99,10 +99,11 @@ import Layout from '../../layouts/Layout.astro';
 
   // Who can pick what: platform admins the default or any school, school admins just their own school.
   if (platform) {
-    select.append(h('option', { value: '' }, t('平台預設')));
+    // The platform default table is the super admin's; platform admins pick a school.
+    if (isSuper(me)) select.append(h('option', { value: '' }, t('平台預設')));
     for (const s of schools) select.append(h('option', { value: s.id }, s.name));
     const wanted = new URLSearchParams(location.search).get('school');
-    target = wanted !== null && schools.some((s) => s.id === wanted) ? wanted : '';
+    target = wanted !== null && schools.some((s) => s.id === wanted) ? wanted : isSuper(me) ? '' : (schools[0]?.id ?? '');
     select.value = target;
     select.addEventListener('change', () => {
       target = select.value;

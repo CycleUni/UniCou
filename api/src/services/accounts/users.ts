@@ -10,7 +10,10 @@ import { teacherApplicationState } from './teacherApplications';
 
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
-export type AdminScope = 'platform' | 'school';
+export type AdminScope = 'super' | 'platform' | 'school';
+
+/** Reaches every school (super and platform admins), unlike a school admin. */
+export const reachesAllSchools = (scope: AdminScope): boolean => scope !== 'school';
 
 export type TimetableVisibility = 'private' | 'friends' | 'public';
 
