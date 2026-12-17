@@ -19,7 +19,7 @@ String _random(int bytes) {
   return base64Url.encode(List<int>.generate(bytes, (_) => rnd.nextInt(256))).replaceAll('=', '');
 }
 
-Future<void> goToAccountCenter(String center, {String? next}) async {
+Future<void> goToAccountCenter(String center, {String? method}) async {
   final verifier = _random(32);
   final state = _random(32);
   final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
@@ -32,6 +32,8 @@ Future<void> goToAccountCenter(String center, {String? next}) async {
       'state': state,
       'code_challenge': challenge,
       'code_challenge_method': 'S256',
+      // Which method CycleUni's login page puts first: apple | google | passkey (anything else: its normal order).
+      'method': ?method,
     },
   );
   web.window.location.assign(url.toString());
