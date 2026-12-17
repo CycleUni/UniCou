@@ -10,7 +10,7 @@
  *  - An exam-only family (exam_activity_id, docs/05-seb-api.md §4.2) stays one: each rotation copies the exam, judges
  *    again when it ends (seb/examSession.ts) and caps the access token there (the refresh token at EXAM_SESSION_MAX).
  */
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, refreshTokens, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -23,7 +23,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { deleteUserTokens } from '../notify/deviceTokens';
 import { forgetConsent, refreshMirror, uniauthEnabled } from './uniauth';
 import { checkUniauthSession, type SessionStamp } from './uniauthSession';
-import { findUserById, loadAuthUser } from './users';
+import { findUserById, type UserRow } from './users';
 import { examClaim, examSessionEnded, type ExamScope } from '../seb/examScope';
 import { examSessionScope } from '../seb/examSession';
 
@@ -71,7 +71,15 @@ interface RefreshRow {
   exam_activity_id: string | null;
 }
 
-const ACCESS_TTL_S = POLICY.ACCESS_TTL / 1000;
+/**
+ * Access-token lifetime. The App keeps its token on the device (secure storage), so a longer one lets a cold start
+ * skip the refresh; every request still re-reads the account and this device's refresh family, so a ban, sign-out or
+ * "log out everywhere" still ends it at once. What waits for the next refresh is a UniAuth-side change (password,
+ * lock): up to ACCESS_TTL_NATIVE for the App, ACCESS_TTL for the web.
+ */
+export function accessTtlSeconds(ck: ClientKind): number {
+  return (ck === 'native' ? POLICY.ACCESS_TTL_NATIVE : POLICY.ACCESS_TTL) / 1000;
+}
 
 function familyCapSeconds(ck: ClientKind, fst: number): number {
   return ck === 'web_bearer' ? fst + POLICY.REFRESH_TTL_WEB_BEARER / 1000 : Number.POSITIVE_INFINITY;
@@ -91,10 +99,11 @@ async function signAccess(
   tv: number,
   authTime: number,
   fam: string,
+  ck: ClientKind,
   iat: number,
   exam: ExamScope | null = null,
 ): Promise<{ token: string; exp: number }> {
-  const exp = Math.min(iat + ACCESS_TTL_S, exam === null ? Number.POSITIVE_INFINITY : Math.floor(exam.until / 1000));
+  const exp = Math.min(iat + accessTtlSeconds(ck), exam === null ? Number.POSITIVE_INFINITY : Math.floor(exam.until / 1000));
   const extra = { auth_time: authTime, fam, tv, ...(exam === null ? {} : { exam: examClaim(exam) }) };
   return { token: await signJwt(env.SECRET_KEY, 'access', userId, extra, { iat, exp }), exp };
 }
@@ -156,7 +165,7 @@ export async function issueSession(
         examActivityId: exam?.activityId ?? null,
       }),
   );
-  const access = await signAccess(env, userId, tokenVersion, authTime, familyId, iat, exam);
+  const access = await signAccess(env, userId, tokenVersion, authTime, familyId, clientKind, iat, exam);
   const refreshToken = await signRefreshForRow(env, row, {
     fam: familyId,
     ck: clientKind,
@@ -187,22 +196,6 @@ export function revokeFamilyUpdate(db: Database, familyId: string) {
 
 export async function revokeFamily(env: Env, familyId: string): Promise<void> {
   await d1(() => revokeFamilyUpdate(createDb(env.UNICOU_DB), familyId));
-}
-
-/**
- * True once any refresh row of the family carries revoked_at (logout, replay, channel mismatch, re-auth). Revocation always
- * stamps every live row, so this closes the access-token window after a single-device sign-out without touching token_version
- * (which would sign out every device). A family with no rows at all (e.g. already purged) is not treated as revoked.
- */
-export async function isFamilyRevoked(env: Env, familyId: string): Promise<boolean> {
-  const [row] = await d1(() =>
-    createDb(env.UNICOU_DB)
-      .select({ jti: refreshTokens.jti })
-      .from(refreshTokens)
-      .where(and(eq(refreshTokens.familyId, familyId), isNotNull(refreshTokens.revokedAt)))
-      .limit(1),
-  );
-  return row !== undefined;
 }
 
 /**
@@ -265,7 +258,12 @@ async function refreshRow(db: Database, jti: string): Promise<RefreshRow | null>
   return row ?? null;
 }
 
-export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): Promise<IssuedSession> {
+/** A rotation also hands back the account it read, so the route answers without reading it again. */
+export interface RotatedSession extends IssuedSession {
+  user: UserRow;
+}
+
+export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): Promise<RotatedSession> {
   let claims;
   try {
     claims = await verifyJwt<RefreshExtra>(env.SECRET_KEY, 'refresh', input.token);
@@ -296,13 +294,18 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   }
   if (row.client_kind === 'web_bearer' && !input.originAllowed) throw new AppError('auth.errClientMismatch');
 
-  const user = await loadAuthUser(env, row.user_id);
+  // The full account row: it is checked here and is also what the response's `user` is built from.
+  let user = await d1(() => findUserById(env, row.user_id));
   if (user === null) throw revoked();
-  if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
+  if (user.is_banned || !user.is_active) throw new AppError('auth.errAccountDisabled');
 
-  const stamp = uniauthEnabled(env)
-    ? await confirmWithUniauth(env, row, claims.fst * 1000, input.meta)
-    : { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at };
+  let stamp: SessionStamp = { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at };
+  if (uniauthEnabled(env)) {
+    const confirmed = await confirmWithUniauth(env, row, user, claims.fst * 1000, input.meta);
+    stamp = confirmed.stamp;
+    // UniAuth changed the name, address or terms: answer with the updated row.
+    if (confirmed.changed) user = (await d1(() => findUserById(env, row.user_id))) ?? user;
+  }
 
   const t = now();
   const extraBase = {
@@ -326,9 +329,10 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
       const succ = await refreshRow(db, row.replaced_by);
       if (succ !== null && succ.revoked_at === null) {
         const iat = nowSeconds();
-        const access = await signAccess(env, user.id, user.tokenVersion, claims.at, row.family_id, iat, exam);
+        const access = await signAccess(env, user.id, user.token_version, claims.at, row.family_id, row.client_kind, iat, exam);
         return {
           userId: user.id,
+          user,
           accessToken: access.token,
           refreshToken: await signRefreshForRow(env, succ, extraBase),
           accessExp: access.exp,
@@ -392,9 +396,10 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     if (depth > 0) throw revoked();
     return rotateRefresh(env, input, depth + 1);
   }
-  const access = await signAccess(env, user.id, user.tokenVersion, claims.at, row.family_id, iat, exam);
+  const access = await signAccess(env, user.id, user.token_version, claims.at, row.family_id, row.client_kind, iat, exam);
   return {
     userId: user.id,
+    user,
     accessToken: access.token,
     refreshToken: await signRefreshForRow(env, next, extraBase),
     accessExp: access.exp,
@@ -416,7 +421,13 @@ async function expiredError(env: Env, token: string): Promise<AppError> {
  * AUTH_BACKEND=uniauth, before a rotation: revoke the family when UniAuth says so, refuse it when UniAuth has been
  * silent too long, else answer what the next row records. A changed name, address or terms are picked up here too.
  */
-async function confirmWithUniauth(env: Env, row: RefreshRow, startedAt: number, meta: RequestMeta): Promise<SessionStamp> {
+async function confirmWithUniauth(
+  env: Env,
+  row: RefreshRow,
+  mirror: UserRow,
+  startedAt: number,
+  meta: RequestMeta,
+): Promise<{ stamp: SessionStamp; changed: boolean }> {
   const verdict = await checkUniauthSession(
     env,
     row.user_id,
@@ -442,17 +453,20 @@ async function confirmWithUniauth(env: Env, row: RefreshRow, startedAt: number, 
     throw verdict.reason === 'locked' ? new AppError('auth.errAccountDisabled') : revoked();
   }
   const check = verdict.check;
+  let changed = false;
   if (check?.user !== undefined) {
     // Best effort: a stale mirror must not end a session UniAuth just confirmed.
     try {
-      const mirror = await findUserById(env, row.user_id);
-      if (mirror !== null) await refreshMirror(env, mirror, check.user);
-      if (check.consentsOutdated) await forgetConsent(env, row.user_id);
+      changed = await refreshMirror(env, mirror, check.user);
+      if (check.consentsOutdated) {
+        await forgetConsent(env, row.user_id);
+        changed = true;
+      }
     } catch (e) {
       log('warn', { msg: 'uniauth.mirror_refresh_failed', err: e instanceof Error ? e.message : String(e) });
     }
   }
-  return verdict.stamp;
+  return { stamp: verdict.stamp, changed };
 }
 
 /** Revoke the family of a presented refresh token (native logout body). Invalid tokens are ignored. */

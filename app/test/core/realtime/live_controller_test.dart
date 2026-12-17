@@ -157,6 +157,34 @@ void main() {
     });
   });
 
+  test('a course channel lingers after its last page: back within liveLinger reuses the socket, later it closes', () {
+    fakeAsync((t) {
+      final api = FakeApi(liveTicketRoutes());
+      final c = ProviderContainer(overrides: api.overrides());
+      var sub = c.listen(liveProvider('c1'), (_, _) {});
+      t.flushMicrotasks();
+      t.elapse(Duration.zero);
+      api.live.last.open();
+      t.flushMicrotasks();
+
+      // Left the course and came back within liveLinger: the same socket, no new dial.
+      sub.close();
+      t.elapse(liveLinger - const Duration(seconds: 1));
+      expect(api.live.last.closedByClient, isFalse);
+      sub = c.listen(liveProvider('c1'), (_, _) {});
+      t.elapse(const Duration(seconds: 30));
+      expect(api.live.connections, hasLength(1));
+      expect(api.live.last.closedByClient, isFalse);
+
+      // Gone for longer: the socket closes.
+      sub.close();
+      t.elapse(liveLinger);
+      t.flushMicrotasks();
+      expect(api.live.last.closedByClient, isTrue);
+      c.dispose();
+    });
+  });
+
   test('LiveState.serverNow applies the clock offset', () {
     const s = LiveState(offsetMs: 1500);
     expect(s.serverNow(DateTime.fromMillisecondsSinceEpoch(1000)), 2500);

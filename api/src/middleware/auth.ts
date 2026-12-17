@@ -2,8 +2,9 @@
  * Authentication (SDD §6.2 #3, §6.6):
  *  - `Authorization: Bearer` present → only Bearer is used, cookies are ignored entirely.
  *  - otherwise `__Host-uc_at` cookie; neither → anonymous.
- *  - Every authenticated request re-reads role / is_active / is_banned / token_version from D1, so bans,
- *    demotions and "log out everywhere" take effect immediately. D1 failure → 503 (never a spurious 401).
+ *  - Every authenticated request re-reads role / is_active / is_banned / token_version and the refresh family's
+ *    revocation in one query, so bans, demotions, sign-out and "log out everywhere" take effect immediately.
+ *    D1 failure → 503 (never a spurious 401).
  *  - An exam-only session (docs/05-seb-api.md §4.2) gets 403 auth.errExamSessionScope outside its exam's calls.
  *  - Until the current POLICY.TERMS_VERSION is accepted (migration 0001), 403 auth.errTermsRequired except on
  *    routes that pass `pendingTerms` (GET /me, POST /me/terms, DELETE /me, sign-out, re-auth).
@@ -15,8 +16,7 @@ import { JwtError, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
 import { COOKIE_ACCESS, cookieValues } from '../lib/session';
 import { nowSeconds } from '../lib/time';
-import { type AdminScope, loadAuthUser, type GlobalRole } from '../services/accounts/users';
-import { isFamilyRevoked } from '../services/accounts/sessions';
+import { type AdminScope, type GlobalRole, loadAuthSession } from '../services/accounts/users';
 import { recordActivity } from '../services/admin/activity';
 import { examOfClaim, examScopeAllows, examScopeOpenBook, type ExamClaim, type ExamScope } from '../services/seb/examScope';
 import { loadSettings } from '../services/seb/settings';
@@ -87,11 +87,13 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     if (e instanceof JwtError) throw new AppError('common.errUnauthorized');
     throw e;
   }
-  const user = await loadAuthUser(c.env, claims.sub);
-  if (user === null) throw new AppError('common.errUnauthorized');
+  // One query: the user row and whether this device's refresh family was revoked.
+  const session = await loadAuthSession(c.env, claims.sub, claims.fam);
+  if (session === null) throw new AppError('common.errUnauthorized');
+  const { user } = session;
   if (user.tokenVersion !== claims.tv) throw new AppError('auth.errSessionRevoked');
   // Sign-out of this device (revoked refresh family) must end its access token too, not just after ACCESS_TTL.
-  if (await isFamilyRevoked(c.env, claims.fam)) throw new AppError('auth.errSessionRevoked');
+  if (session.familyRevoked) throw new AppError('auth.errSessionRevoked');
   if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
   const exam = claims.exam === undefined ? null : examOfClaim(claims.exam);
   if (exam !== null) {

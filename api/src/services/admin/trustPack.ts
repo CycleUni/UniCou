@@ -368,7 +368,7 @@ function sections(env: Env): { title: string; blocks: Block[] }[] {
               ],
               [
                 '識別與鑑別',
-                `密碼以 PBKDF2-SHA256（${POLICY.PBKDF2_ITERATIONS} 次）加鹽雜湊；同一帳號 ${minutes(POLICY.LOGIN_FAIL_LIMIT.windowMs)}內登入失敗 ${POLICY.LOGIN_FAIL_LIMIT.limit} 次即暫停；存取權杖 ${minutes(POLICY.ACCESS_TTL)}效期；管理者可要求 Passkey 第二道驗證（本站：${env.ADMIN_PASSKEY_REQUIRED === '1' ? '已強制' : '未強制'}）。`,
+                `密碼以 PBKDF2-SHA256（${POLICY.PBKDF2_ITERATIONS} 次）加鹽雜湊；同一帳號 ${minutes(POLICY.LOGIN_FAIL_LIMIT.windowMs)}內登入失敗 ${POLICY.LOGIN_FAIL_LIMIT.limit} 次即暫停；存取權杖網頁 ${minutes(POLICY.ACCESS_TTL)}、App ${minutes(POLICY.ACCESS_TTL_NATIVE)}效期（每次請求仍即時確認帳號與裝置是否已登出）；管理者可要求 Passkey 第二道驗證（本站：${env.ADMIN_PASSKEY_REQUIRED === '1' ? '已強制' : '未強制'}）。`,
                 '一般使用者沒有多因素驗證。啟用 UniAuth 時密碼政策以 UniAuth 為準。',
               ],
               ['系統與服務獲得', '型別檢查、靜態檢查與自動測試（package.json 的 check 指令）。', '沒有第三方弱點掃描或滲透測試報告。'],

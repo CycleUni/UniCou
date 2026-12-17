@@ -27,6 +27,8 @@ export interface Backoff {
 export const POLICY = {
   // ── 認證 ───────────────────────────────────────────────
   ACCESS_TTL: 15 * MINUTE,
+  /** The App's access token (kept in secure storage, so a cold start needs no refresh); see sessions.accessTtlSeconds. */
+  ACCESS_TTL_NATIVE: 60 * MINUTE,
   REFRESH_TTL: 14 * DAY,
   REFRESH_REPLAY_GRACE: 60 * SECOND,
   REFRESH_TTL_WEB_BEARER: 12 * HOUR,

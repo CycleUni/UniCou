@@ -6,8 +6,14 @@ import '../token_store.dart';
 
 /// 401 `auth.errTokenExpired` (or `common.errUnauthorized` with a session held) → one refresh shared by every concurrent caller → replay the request once
 /// (SDD §16.6). A failed refresh clears the store and reports [onSessionEnded].
+///
+/// Ahead of time too, for bearer clients (native, web_bearer): a request that leaves with a token already past its
+/// expiry (the App back from the background) first waits for that same single refresh, so the screens reloading at
+/// once cost one refresh instead of one 401 and one replay each. Cookie web cannot see its expiry and keeps the 401 path.
+/// Must sit before AuthInterceptor, which then sends the new token.
 class RefreshInterceptor extends Interceptor {
-  RefreshInterceptor({required this.store, required this.raw, required this.retry, this.onSessionEnded});
+  RefreshInterceptor({required this.store, required this.raw, required this.retry, this.onSessionEnded, DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   final TokenStore store;
 
@@ -17,15 +23,23 @@ class RefreshInterceptor extends Interceptor {
   /// Replays the original request (the full client, so auth headers are re-applied).
   final Future<Response<dynamic>> Function(RequestOptions) retry;
   final void Function()? onSessionEnded;
+  final DateTime Function() _clock;
 
   Future<bool>? _inflight;
 
+  /// The token a refresh ahead of time was last tried for: at most one try per token, so a server whose expiry the
+  /// local clock disagrees with costs one extra refresh, not one per request.
+  String? _earlyFor;
+
   static const _retried = 'refreshRetried';
+
+  /// Expiries before this are placeholders (a missing or fake expiry), not a real token's.
+  static final _plausible = DateTime.utc(2024);
 
   Future<bool> _refreshOnce() {
     return _inflight ??= () async {
       try {
-        final ok = await store.refresh(raw);
+        final ok = await store.refresh(raw) != null;
         if (!ok) {
           await store.clear();
           onSessionEnded?.call();
@@ -36,6 +50,32 @@ class RefreshInterceptor extends Interceptor {
         scheduleMicrotask(() => _inflight = null);
       }
     }();
+  }
+
+  @override
+  Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
+    final token = store.accessToken;
+    final exp = store.accessExpiresAt;
+    if (store.clientKind != ClientKind.web &&
+        token != null &&
+        exp != null &&
+        exp.isAfter(_plausible) &&
+        !exp.isAfter(_clock()) &&
+        options.path != '/auth/refresh' &&
+        options.extra[_retried] != true) {
+      try {
+        if (token != _earlyFor) {
+          _earlyFor = token;
+          await _refreshOnce();
+        } else {
+          // The refresh for this token is already under way (several screens reloading at once): wait for it.
+          await _inflight;
+        }
+      } on Object {
+        // An outage or a network error: send the request as it is; the 401 path still applies.
+      }
+    }
+    handler.next(options);
   }
 
   @override

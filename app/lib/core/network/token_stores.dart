@@ -28,11 +28,10 @@ class WebTokenStore implements TokenStore {
   Future<void> save(SessionTokens tokens) async => _expires = tokens.accessExpiresAt;
 
   @override
-  Future<bool> refresh(Dio raw) async {
+  Future<SessionTokens?> refresh(Dio raw) async {
     final t = await postRefresh(raw);
-    if (t == null) return false;
-    await save(t);
-    return true;
+    if (t != null) await save(t);
+    return t;
   }
 
   @override
@@ -65,12 +64,11 @@ class MemoryTokenStore implements TokenStore {
   }
 
   @override
-  Future<bool> refresh(Dio raw) async {
-    if (_refresh == null) return false;
+  Future<SessionTokens?> refresh(Dio raw) async {
+    if (_refresh == null) return null;
     final t = await postRefresh(raw, refreshToken: _refresh);
-    if (t == null) return false;
-    await save(t);
-    return true;
+    if (t != null) await save(t);
+    return t;
   }
 
   @override
@@ -103,13 +101,21 @@ class FlutterSecureKeyValue implements SecureKeyValue {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
-/// Native apps (SDD §6.1): access in memory, refresh in Keychain / Keystore.
+/// Native apps (SDD §6.1): access and refresh in Keychain / Keystore. The access token is kept too, so opening the
+/// App within its hour (ACCESS_TTL_NATIVE) goes straight to the API instead of refreshing first; an expired one is
+/// dropped on load. The server still checks the account and this device's session on every request.
 class NativeTokenStore implements TokenStore {
-  NativeTokenStore(this._kv);
+  NativeTokenStore(this._kv, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   static const refreshKey = 'uc_refresh';
+  static const accessKey = 'uc_access';
+  static const accessExpiresKey = 'uc_access_exp';
+
+  /// A stored access token this close to its expiry is not worth using: the first request would refresh anyway.
+  static const loadMargin = Duration(minutes: 1);
 
   final SecureKeyValue _kv;
+  final DateTime Function() _clock;
   String? _access;
   DateTime? _expires;
 
@@ -127,25 +133,45 @@ class NativeTokenStore implements TokenStore {
     _access = t.accessToken ?? _access;
     _expires = t.accessExpiresAt ?? _expires;
     if (t.refreshToken != null) await _kv.write(refreshKey, t.refreshToken!);
+    if (t.accessToken != null && t.accessExpiresAt != null) {
+      await _kv.write(accessKey, t.accessToken!);
+      await _kv.write(accessExpiresKey, '${t.accessExpiresAt!.millisecondsSinceEpoch}');
+    }
   }
 
   @override
-  Future<bool> refresh(Dio raw) async {
+  Future<SessionTokens?> refresh(Dio raw) async {
     final stored = await _kv.read(refreshKey);
-    if (stored == null) return false;
+    if (stored == null) return null;
     final t = await postRefresh(raw, refreshToken: stored);
-    if (t == null) return false;
-    await save(t);
+    if (t != null) await save(t);
+    return t;
+  }
+
+  /// Also loads a stored access token that is still good (app start calls this first).
+  @override
+  Future<bool> mayHaveSession() async {
+    if (await _kv.read(refreshKey) == null) return false;
+    if (_access == null) {
+      final access = await _kv.read(accessKey);
+      final exp = int.tryParse(await _kv.read(accessExpiresKey) ?? '');
+      if (access != null && exp != null && DateTime.fromMillisecondsSinceEpoch(exp).isAfter(_clock().add(loadMargin))) {
+        _access = access;
+        _expires = DateTime.fromMillisecondsSinceEpoch(exp);
+      } else if (access != null || exp != null) {
+        await _kv.delete(accessKey);
+        await _kv.delete(accessExpiresKey);
+      }
+    }
     return true;
   }
-
-  @override
-  Future<bool> mayHaveSession() async => await _kv.read(refreshKey) != null;
 
   @override
   Future<void> clear() async {
     _access = null;
     _expires = null;
     await _kv.delete(refreshKey);
+    await _kv.delete(accessKey);
+    await _kv.delete(accessExpiresKey);
   }
 }

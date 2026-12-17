@@ -432,7 +432,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 **守衛**
 
-- `requireAuth`：每請求從 D1 重讀 `role, is_active, is_banned, token_version`（承襲），停權、降級立即生效。
+- `requireAuth`：每請求從 D1 重讀 `role, is_active, is_banned, token_version`（承襲），並在同一個查詢以 `EXISTS` 確認該 access 的 refresh family 未被撤銷（單一裝置登出），停權、降級、登出立即生效；每個已登入請求只有這一次 D1 往返。
 - `requireGlobalRole('teacher')`：開課等。
 - `requireCourseRole(['owner','ta'])`：每請求查 `course_members`（主鍵查詢，單列），課程被刪除或成員被移除立即失效（新增）。結果放 `c.var.courseRole`。
 - `requireRecentSignIn`：`auth_time` 在 15 分鐘內（刪課、作廢全部 session、改密碼）。
@@ -1802,6 +1802,7 @@ stateDiagram-v2
 |---|---|---|
 | **認證** | | |
 | `ACCESS_TTL` | 15 分 | UniBooks |
+| `ACCESS_TTL_NATIVE` | 60 分（App 的存取權杖存在裝置安全儲存區，冷啟動一小時內免換發；每次請求仍即時確認帳號與該裝置的 refresh family，UniAuth 端改密碼／鎖帳號最晚在下次換發生效） | 建議 |
 | `REFRESH_TTL` | 14 天（每次旋轉重新起算） | UniBooks |
 | `REFRESH_REPLAY_GRACE` | 60 秒 | UniBooks |
 | `REFRESH_TTL_WEB_BEARER` | 12 小時（只在 bearer 後備模式，6.8.4） | 建議 |
@@ -2153,19 +2154,20 @@ app/
 ```
 dio
  ├─ IdempotencyInterceptor   對標記 idempotent 的請求附 Idempotency-Key（由呼叫端產生並在重試時沿用）
+ ├─ RefreshInterceptor       native／web_bearer：送出前若 access 已過期，先等同一個單飛 refresh（每個 token 最多試一次）；
+ │                           401 auth.errTokenExpired → 單飛（single-flight）refresh → 重送原請求一次
  ├─ AuthInterceptor          native／web_bearer：附 Bearer；web cookie 模式：不附，Web adapter 設 withCredentials=true（跨 origin 時 cookie 才會送出）
- ├─ RefreshInterceptor       401 auth.errTokenExpired → 單飛（single-flight）refresh → 重送原請求一次
  └─ ErrorInterceptor         DioException → AppError(code, retryAfter)
 ```
 
 - `TokenStore` 介面兩種實作，以條件 import 切換：
   - `WebTokenStore`（cookie 模式）：不存任何 token。同源（D 階段）時以 `uc_session`／`uc_access` 提示 cookie 判斷登入與是否先 refresh；跨 origin（W 階段）讀不到 API 主機的 cookie，改為啟動時直接 `GET /api/v1/me`，並以 login／refresh 回應的 `access_expires_at` 排程主動 refresh。兩種情況都以 401 單飛 refresh 作為最後防線。
   - `MemoryTokenStore`（bearer 後備，6.8.4）：access 與 refresh 只在記憶體，頁面重新整理即清空並導向登入。
-  - `NativeTokenStore`：access 只放記憶體；refresh 存 `flutter_secure_storage`（iOS `first_unlock_this_device`、Android `encryptedSharedPreferences`）；另存 `device_id`。
+  - `NativeTokenStore`：access（連同到期時間，`ACCESS_TTL_NATIVE`）與 refresh 都存 `flutter_secure_storage`（iOS `first_unlock_this_device`、Android `encryptedSharedPreferences`）；啟動時載入仍有效（離到期超過 1 分鐘）的 access，過期的刪除；另存 `device_id`。
 - 登入 body 帶 `client: kIsWeb ? (webAuthMode == bearer ? "web_bearer" : "web") : "native"`；`webAuthMode` 由 `/api/v1/config` 取得（後端 `WEB_AUTH_MODE`）。
 - `API_BASE` 與目前頁面不同 origin 時，dio 走 CORS；所有自訂標頭（`Idempotency-Key`）都已在後端預檢允許清單內（6.8.2）。
 - refresh 單飛：同時多個 401 只發一次 refresh，其餘等待結果；refresh 失敗（`auth.errSessionRevoked`）→ 清除 token、導回登入並顯示「已在其他裝置登出或工作階段失效」。
-- 原生 App 啟動：有 refresh → 先 refresh 再進首頁；Web 啟動：同源且無 `uc_session` → 直接顯示登入；其餘情況 `GET /me`（401 → 登入）。
+- 原生 App 啟動：有仍有效的 access → `GET /me`；否則有 refresh → refresh，回應的 `user`（與 `GET /me` 相同）直接當登入狀態，不再打 `/me`；Web 啟動：同源且無 `uc_session` → 直接顯示登入；其餘情況 `GET /me`（401 → 登入）。
 - 原生 App 不設 cookie jar，避免與 Bearer 混用（後端也會在有 Bearer 時忽略 cookie）。
 
 ### 16.7 WebSocket 重連
@@ -2535,7 +2537,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **資料**：新增 `platform_settings`、`courses.periods_json`、`users.periods_json`；以重建表的方式把 `course_meetings` 換成節次欄位。舊資料依內建表換算：`period_from`＝第一個「結束時間晚於 `start_time`」的節次（即包含開始時間的那一節，落在下課時間則取下一節；晚於全部節次取最後一節）；`period_to`＝最後一個「結束時間不晚於 `end_time`」的節次，且不小於 `period_from`。例：10:00–12:00 → 第 3 節（3–3）；13:00–15:00 → 第 5–6 節；09:05–09:30 → 第 2 節。換算後同一天可能出現重疊範圍（例如兩段短時段落在同一節），只在下次寫入時由驗證擋下。
 - **不另開 `GET /me/timetable`**：`GET /courses` 已含每門課的節次表與時段，App 直接組出週課表。
 
-**首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed {course_id, kind}`，App 去抖動後重讀 `GET /me/home`（可見性規則仍由該端點負責），重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。
+**首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed`：開啟時（`op: upsert`）直接帶上該成員在 `GET /me/home` 會看到的那一列 `item`（CourseLive 合併後讀一次 D1：課程、開啟中的點名單／活動，再依每位成員的角色與 `doneUnits` 組出；學生看不到的課程或 `show_on_home=0` 的點名單不送），關閉時（`op: remove`）只帶 `id`，App 直接改首頁不再重讀；學生的考卷（個人作答期間 T-EXAM-14 只有 `GET /me/home` 算得出）、重設與下課時是不帶列的 `{course_id, kind}`，App 去抖動並隨機錯開 0–3 秒後重讀 `GET /me/home`。重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。第一次連線用 `GET /me/home` 回應中的 `live_ticket`（與 `POST /me/live/ticket` 同格式），不另外要票。
 
 **首頁 `GET /me/home`**（auth；R＋120/min；`Cache-Control: private, no-store`）
 
@@ -2552,7 +2554,9 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
            { "kind": "review", "course_id", "course_title", "assignment_id", "title", "due_at",
              "submitted_count", "roster_count" }],                   // ≤ 10，截止早的在前、無期限最後
   "announcements": [{ "course_id", "course_title", "id", "title", "published_at", "is_read" }],  // ≤ 10，未讀在前再依新到舊
-  "unread_count": 0                                                  // 所有課程未讀公告總數
+  "unread_count": 0,                                                 // 所有課程未讀公告總數
+  "friend_requests": 0,                                              // 待回覆的好友邀請數（課表分頁的紅點，開 App 不必另讀 /me/friends）
+  "live_ticket": { "ticket", "expires_in", "protocols" }             // 首頁即時連線票（同 POST /me/live/ticket）
 }
 ```
 
@@ -4210,7 +4214,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 - **資料**：同一時間最多一則，存 `platform_settings` 鍵 `site.notice`：`{id, level: "info"|"warning", message_zh, message_en, published_at, ends_at}`。中文必填、英文選填（空白時顯示中文），各 300 字以內，純文字。每次發布換新 `id`。歷史只留在稽核（`site_notice.publish`、`site_notice.withdraw`）。
 - **管理**（僅平台管理員；寫入需近期登入）：`GET /admin/site-notice` → `{notice}`（含已到期的）；`PUT /admin/site-notice`（`ends_at` 選填，須是未來時間）→ `{notice}`；`DELETE /admin/site-notice` → 204。後台頁 `/admin/site-notice/`。
-- **公開**：`GET /status` → `{status: "ok"|"degraded", notice}`，不需登入，`Cache-Control: public, max-age=30`。只說正常與否，不含哪個依賴壞掉、版本或設定（那些在 `/health`，限平台管理員）。每次開 App 都會問，所以只做一次 D1 讀取（公告本身），讀得到就是 `ok`；KV 等其他依賴的檢查仍看 `/health`。
+- **公開**：`GET /status` → `{status: "ok"|"degraded", notice}`，不需登入，`Cache-Control: public, max-age=30`。只說正常與否，不含哪個依賴壞掉、版本或設定（那些在 `/health`，限平台管理員）。每次開 App 都會問，所以公告走讀穿快取（12.1，命名空間 `site-notice`，30 秒，發布／撤下時 bump）：每個 isolate 每 30 秒一次版本讀取，讀得到就是 `ok`；結束時間在每次讀取時判斷。KV 等其他依賴的檢查仍看`/health`。
 - **狀態頁**：`site/status/` 靜態頁，`scripts/build-site.sh` 放到 `/status/`。以 `credentials: 'omit'` 讀 `/api/v1/status`，每分鐘一次；連不上時顯示「目前連不上服務」。它和 API 部署在同一個 Worker，整個站台下線時這個頁面也打不開。
 - **App**：`features/notice/site_notice.dart`，掛在 `MaterialApp.builder`，所有頁面（含登入前）上方顯示橫幅。啟動與回到前景時讀取；關閉後記住該 `id`（`uc_notice_dismissed`）。讀不到就不顯示。
 - 不發推播。

@@ -663,6 +663,8 @@ class LiveState {
     this.activities = const {},
     this.lastChange,
     this.settledRevision = 0,
+    this.activityRevision = 0,
+    this.resyncRevision = 0,
     this.rosterRevision = 0,
     this.lastDraw,
     this.feedback = const LiveFeedback(),
@@ -690,8 +692,16 @@ class LiveState {
   final Map<String, LiveActivity> activities;
   final AttendanceChange? lastChange;
 
-  /// Bumped on `*.settled` / `*.opened`: lists read from D1 should refetch.
+  /// Bumped on `*.settled` / `*.opened`: lists read from D1 should refetch (staff pages).
   final int settledRevision;
+
+  /// Bumped when an activity (not attendance) opens or settles. Students' lists follow this one, and spread
+  /// their re-read (spreadFetch): every student of the class hears it at the same moment.
+  final int activityRevision;
+
+  /// Bumped by a snapshot after the first: the socket came back from a gap too long to replay, so what lists read
+  /// from D1 may have changed meanwhile.
+  final int resyncRevision;
   final int rosterRevision;
 
   /// Most recent draw pushed to this course.
@@ -735,6 +745,8 @@ class LiveState {
     Map<String, LiveActivity>? activities,
     AttendanceChange? lastChange,
     int? settledRevision,
+    int? activityRevision,
+    int? resyncRevision,
     int? rosterRevision,
     LiveDraw? lastDraw,
     LiveFeedback? feedback,
@@ -753,6 +765,8 @@ class LiveState {
     activities: activities ?? this.activities,
     lastChange: lastChange ?? this.lastChange,
     settledRevision: settledRevision ?? this.settledRevision,
+    activityRevision: activityRevision ?? this.activityRevision,
+    resyncRevision: resyncRevision ?? this.resyncRevision,
     rosterRevision: rosterRevision ?? this.rosterRevision,
     lastDraw: lastDraw ?? this.lastDraw,
     feedback: feedback ?? this.feedback,
@@ -784,6 +798,7 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
     case 'snapshot':
       return s.copyWith(
         synced: true,
+        resyncRevision: s.synced ? s.resyncRevision + 1 : null,
         attendance: {
           for (final a in (d['attendance'] as List<dynamic>? ?? const []))
             if (a is Map) (a['attendance_id'] as String): LiveAttendance.fromJson(_map(a)),
@@ -825,6 +840,7 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return s.copyWith(
         activities: act((m) => m[actId] = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open')),
         settledRevision: s.settledRevision + 1,
+        activityRevision: s.activityRevision + 1,
       );
     case 'activity.updated' when actId != null:
       final cur = s.activities[actId];
@@ -861,7 +877,11 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       final cur = s.activities[actId];
       return cur == null ? s : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(phase: 'closing')));
     case 'activity.settled' when actId != null:
-      return s.copyWith(activities: act((m) => m.remove(actId)), settledRevision: s.settledRevision + 1);
+      return s.copyWith(
+        activities: act((m) => m.remove(actId)),
+        settledRevision: s.settledRevision + 1,
+        activityRevision: s.activityRevision + 1,
+      );
     case 'activity.reset' when actId != null:
       final cur = s.activities[actId];
       return cur == null

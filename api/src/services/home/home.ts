@@ -11,7 +11,7 @@ import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { openActivities } from '../activities/activities';
-import { withStudentTitles } from '../activities/titles';
+import { studentTitle, withStudentTitles } from '../activities/titles';
 import { latestAcross, unreadAcross } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
@@ -21,6 +21,7 @@ import { onTimetable } from '../courses/terms';
 import { taipeiWeekday } from '../courses/meetings';
 import type { CourseRole } from '../courses/membership';
 import { doneUnitIds } from '../live/liveClient';
+import { incomingRequestCount } from '../friends/friends';
 import { listPersonalEntries } from '../timetable/personal';
 
 export interface HomeLive {
@@ -84,20 +85,23 @@ export interface Home {
   todo: HomeTodo[];
   announcements: HomeAnnouncement[];
   unread_count: number;
+  /** Friend requests waiting for this user's answer (the App's badge, SDD §22.13). */
+  friend_requests: number;
 }
 
 const isStaff = (r: CourseRole) => r !== 'student';
 
 export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const t = now();
-  const courses = await listMyCourses(env, userId);
+  // Independent reads: in parallel, not one after the other.
+  const [courses, personalAll] = await Promise.all([listMyCourses(env, userId), listPersonalEntries(env, userId)]);
   const byId = new Map<string, MyCourse>(courses.map((c) => [c.id, c]));
   const title = (cid: string) => byId.get(cid)?.title ?? '';
   const role = (cid: string): CourseRole => byId.get(cid)?.role ?? 'student';
 
   const weekday = taipeiWeekday(t);
   // Hand-added classes count as today's classes too (SDD §22.13).
-  const personal = (await listPersonalEntries(env, userId)).entries.filter((e) => e.weekday === weekday);
+  const personal = personalAll.entries.filter((e) => e.weekday === weekday);
   const today: HomeToday[] = [
     ...personal.map((e): HomeToday => ({
       course_id: '',
@@ -137,20 +141,24 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
       a.start_time.localeCompare(b.start_time) || a.end_time.localeCompare(b.end_time) || a.course_title.localeCompare(b.course_title),
   );
 
-  if (courses.length === 0) return { server_now: t, live: [], today, todo: [], announcements: [], unread_count: 0 };
+  if (courses.length === 0) {
+    const [friends] = await incomingRequestCount(createDb(env.UNICOU_DB), userId);
+    return { server_now: t, live: [], today, todo: [], announcements: [], unread_count: 0, friend_requests: friends?.n ?? 0 };
+  }
 
   const ids = courses.map((c) => c.id);
   const studentIds = courses.filter((c) => !isStaff(c.role)).map((c) => c.id);
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
   const db = createDb(env.UNICOU_DB);
-  const [sheets, acts, ann, unread, studentRows, staffRows] = await db.batch([
+  const [sheets, acts, ann, unread, studentRows, staffRows, friends] = await db.batch([
     openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
     openActivities(db, ids, POLICY.HOME_LIVE_MAX),
     latestAcross(db, ids, userId, N),
     unreadAcross(db, ids, userId),
     studentTodo(db, studentIds, userId, t, N),
     staffTodo(db, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
+    incomingRequestCount(db, userId),
   ]);
 
   // T-EXAM-14 (SDD §22.32.3): a student sees an open exam only while it is open for them (their own deadline);
@@ -159,7 +167,9 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const myWindows = await myWindowRows(env, studentExams, userId);
   const masked = new Map((await withStudentTitles(db, studentExams)).map((r) => [r.id, r.title]));
   const shown = acts.flatMap((r) => {
-    if (r.kind !== 'exam' || isStaff(role(r.course_id))) return [r];
+    if (isStaff(role(r.course_id))) return [r];
+    // Same title as the live channel sends a student (placeholders quoted, P1-6), so a nudged row and a re-read agree.
+    if (r.kind !== 'exam') return [{ ...r, title: studentTitle(r.kind, r.title, []) }];
     const v = studentExamStatus(r, myWindows.get(r.id) ?? null, t);
     return v === null || v.status !== 'open' ? [] : [{ ...r, title: masked.get(r.id) ?? r.title, ends_at: v.my_ends_at ?? r.ends_at }];
   });
@@ -243,5 +253,6 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     todo,
     announcements,
     unread_count: unread[0]?.n ?? 0,
+    friend_requests: friends[0]?.n ?? 0,
   };
 }

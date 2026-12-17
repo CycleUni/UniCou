@@ -21,6 +21,7 @@ import { setUserPeriods } from '../services/periods/periods';
 import { listPersonalEntries, putPersonalEntries } from '../services/timetable/personal';
 import { clearWebSession } from '../lib/session';
 import { requestMeta } from './helpers';
+import { homeTicket } from './live';
 import { examSessionJson } from '../services/seb/examScope';
 
 /** The account as GET /me answers it; an exam-only session (Safe Exam Browser sign-in) says which exam it is for. */
@@ -58,7 +59,9 @@ export const meRoutes = new Hono<AppEnv>()
   // Home page summary (SDD §22.10). Fans out to CourseLive for `done`, hence a per-user limit on top of R.
   .get('/home', requireAuth(), platformRateLimit('me-home', '120/min'), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await homeSummary(c.env, getAuth(c).userId));
+    // The home socket ticket rides along, so opening Home costs one request, not two.
+    const [summary, live_ticket] = await Promise.all([homeSummary(c.env, getAuth(c).userId), homeTicket(c)]);
+    return c.json({ ...summary, live_ticket });
   })
 
   // Personal class-period table (SDD §22.10): returns the effective table {periods, source}.

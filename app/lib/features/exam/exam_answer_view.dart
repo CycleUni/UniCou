@@ -222,6 +222,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     unawaited(m.start());
   }
 
+  /// A re-read after something the whole class hears at once (settled, results released), spread by [spreadFetch].
+  void _loadIfMounted() {
+    if (mounted) _load();
+  }
+
   Future<void> _load({bool initial = false}) async {
     try {
       final a = await _repo.get(_aid);
@@ -337,7 +342,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   void _onLive(LiveActivity? prev, LiveActivity? next) {
     if (next == null) {
-      if (prev != null) _load(); // settled: scores and the closed state come from D1
+      // Settled: scores and the closed state come from D1. The whole class hears it at once, so the read is spread.
+      if (prev != null) spreadFetch(_loadIfMounted);
       return;
     }
     if (prev != null && next.runNo != prev.runNo) {
@@ -361,7 +367,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     // T-EXAM-14: my time ran out while others still write (the server flips my copy to closed / time up), maybe before
     // my own countdown fired: hand in what is on the paper now, inside the grace period.
     if (prev?.phase == 'open' && next.phase != 'open' && next.endedReason == 'time_up') _timeUp();
-    if (next.revealed != (prev?.revealed ?? next.revealed)) _load();
+    if (next.revealed != (prev?.revealed ?? next.revealed)) spreadFetch(_loadIfMounted);
     // Handed in on another device.
     if (!_busy && next.submissionRev > (prev?.submissionRev ?? 0) && !(_submission?.handedIn ?? false)) _load();
   }

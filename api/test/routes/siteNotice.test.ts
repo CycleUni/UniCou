@@ -1,6 +1,7 @@
 /** 全站公告與公開狀態 (SDD §22.50.2). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { _resetCacheMemo, bumpVersion } from '../../src/lib/cache';
 import { nowSeconds } from '../../src/lib/time';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
@@ -49,6 +50,7 @@ describe('site notice', () => {
     await env.UNICOU_DB.prepare(
       `UPDATE platform_settings SET value_json = json_set(value_json, '$.ends_at', 1) WHERE key = 'site.notice'`,
     ).run();
+    await bumpVersion(env, 'site-notice'); // a raw UPDATE skips the cache bump that publish does
     expect((await status()).notice).toBeNull();
     // The admin still sees what is stored.
     expect((await (await call('GET', '/admin/site-notice', { headers })).json<{ notice: unknown }>()).notice).not.toBeNull();
@@ -62,6 +64,7 @@ describe('site notice', () => {
         },
       } as unknown as D1Database,
     });
+    _resetCacheMemo(); // as in an isolate whose copy ran out: the version check is what finds D1 down
     const res = await call('GET', '/status', { env: broken });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: 'degraded', notice: null });
