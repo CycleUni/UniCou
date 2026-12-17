@@ -181,12 +181,28 @@ class FriendsRepository {
 final friendsRepositoryProvider = Provider((ref) => FriendsRepository(ref.watch(apiClientProvider)));
 
 /// Reloaded when the app comes back to the foreground, so the request badge on 課表 picks up new requests.
-final friendsProvider = FutureProvider<FriendsState>((ref) {
+final friendsProvider = FutureProvider<FriendsState>((ref) async {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
   ref.onDispose(lifecycle.dispose);
-  return ref.watch(friendsRepositoryProvider).list();
+  final state = await ref.watch(friendsRepositoryProvider).list();
+  if (ref.mounted) ref.read(friendRequestsSeenProvider.notifier).seen(state.incomingCount);
+  return state;
 }, retry: noRetry);
+
+/// Requests waiting for an answer as the friends list last said (null until it has loaded this session). The shell
+/// badge takes it over the count `GET /me/home` brings, since the list is reloaded after every answer.
+final friendRequestsSeenProvider = NotifierProvider<FriendRequestsSeen, int?>(FriendRequestsSeen.new);
+
+class FriendRequestsSeen extends Notifier<int?> {
+  @override
+  int? build() {
+    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    return null;
+  }
+
+  void seen(int count) => state = count;
+}
 
 /// How long a friend's week stays cached after leaving it, so switching between friends doesn't refetch.
 /// Pull to refresh still reloads it.

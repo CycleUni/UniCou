@@ -13,7 +13,8 @@ import 'token_store.dart';
 
 export '../errors/app_error.dart';
 
-/// The single HTTP client (SDD §16.6): Idempotency → Auth → Refresh → Reauth → Error → terms-required hook.
+/// The single HTTP client (SDD §16.6): Idempotency → Refresh (ahead of an expired token) → Auth → Refresh (on 401) →
+/// Reauth → Error → terms-required hook.
 /// On Web, `withCredentials` makes the browser send the API host's cookies cross-origin (W phase).
 class ApiClient {
   ApiClient({
@@ -25,6 +26,7 @@ class ApiClient {
     void Function()? onTermsRequired,
     String? appHeader,
     void Function(String? minVersion)? onAppUpdateRequired,
+    DateTime Function()? clock,
   }) : dio = Dio(_options(baseUrl)),
        _raw = Dio(_options(baseUrl)) {
     if (adapter != null) {
@@ -46,8 +48,9 @@ class ApiClient {
       ?header,
       IdempotencyInterceptor(),
       SebInterceptor(retry: dio.fetch),
+      // Before Auth: a refresh ahead of an expired token must happen before the header is set.
+      RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded, clock: clock),
       AuthInterceptor(store),
-      RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded),
       ReauthInterceptor(prompt: onReauthRequired ?? () async => false, retry: dio.fetch),
       ErrorInterceptor(),
       // The terms changed mid-session: every call answers this until they are accepted again.
@@ -78,8 +81,9 @@ class ApiClient {
 
   /// One explicit refresh outside the 401 path — used by the session bootstrap, where the access token
   /// (native memory, or an expired web cookie) is simply absent and the API answers `common.errUnauthorized`.
-  /// False when the session is gone; network / 5xx errors propagate (they are not a logout).
-  Future<bool> refreshSession() => store.refresh(_raw);
+  /// Null when the session is gone, else the response (with the account in `user`); network / 5xx errors
+  /// propagate (they are not a logout).
+  Future<SessionTokens?> refreshSession() => store.refresh(_raw);
 
   /// Unwraps the AppError the ErrorInterceptor attached.
   static AppError errorOf(Object e) =>

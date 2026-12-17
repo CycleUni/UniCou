@@ -21,7 +21,7 @@ import {
 import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate, rebindIdentity, uniauthCodeSignIn } from '../services/accounts/auth';
 import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { uniauthEnabled } from '../services/accounts/uniauth';
-import { findUserById, normaliseEmail } from '../services/accounts/users';
+import { normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
 
 type Ctx = Parameters<typeof clientIp>[0];
@@ -164,9 +164,7 @@ export const authRoutes = new Hono<AppEnv>()
       if (bodyToken === undefined && e instanceof AppError && e.status === 401) clearWebSession(c);
       throw e;
     }
-    const user = await findUserById(c.env, session.userId);
-    if (user === null) throw new AppError('auth.errSessionRevoked');
-    return sessionResponse(c, session, user);
+    return sessionResponse(c, session, session.user);
   })
 
   .post(

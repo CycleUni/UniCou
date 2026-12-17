@@ -37,6 +37,13 @@ Future<ProviderContainer> bootAt(
 
 PaperTagVariant tagVariant(WidgetTester tester, Key key) => tester.widget<PaperTag>(find.byKey(key)).variant;
 
+class _FixedHome extends HomeController {
+  _FixedHome(this.summary);
+  final HomeSummary summary;
+  @override
+  Future<HomeSummary> build() async => summary;
+}
+
 class _SignedInAs extends AuthController {
   _SignedInAs(this.name);
   final String name;
@@ -189,7 +196,7 @@ void main() {
             size: Size(width, 2400),
             textScale: scale,
             overrides: [
-              homeProvider.overrideWith((ref) async => s),
+              homeProvider.overrideWith(() => _FixedHome(s)),
               clockProvider.overrideWithValue(() => mondayMorning),
               authStateProvider.overrideWith(() => _SignedInAs('王大明老師')),
             ],

@@ -1,6 +1,6 @@
 /** User lookups shared by auth middleware and account services. */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, users, type Database } from '../../db';
+import { createDb, refreshTokens, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
@@ -34,6 +34,26 @@ const termsAcceptedAt = sql<
 
 /** Per-request re-read (SDD §6.6). Soft-deleted users are treated as absent. D1 failure → 503. */
 export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | null> {
+  return (await readAuthUser(env, id, null))?.user ?? null;
+}
+
+/**
+ * The per-request re-read plus whether the access token's refresh family has been revoked (sign-out of this device),
+ * in ONE query: every authenticated request pays one database round trip, not two.
+ * A family is revoked once any of its refresh rows carries revoked_at; a family with no rows at all is not.
+ */
+export async function loadAuthSession(env: Env, id: string, familyId: string): Promise<{ user: AuthUser; familyRevoked: boolean } | null> {
+  const found = await readAuthUser(env, id, familyId);
+  return found === null ? null : { user: found.user, familyRevoked: found.familyRevoked };
+}
+
+async function readAuthUser(env: Env, id: string, familyId: string | null): Promise<{ user: AuthUser; familyRevoked: boolean } | null> {
+  const familyRevoked =
+    familyId === null
+      ? sql<boolean>`0`.mapWith(Boolean)
+      : sql<boolean>`EXISTS (SELECT 1 FROM ${refreshTokens} WHERE ${refreshTokens.familyId} = ${familyId} AND ${refreshTokens.revokedAt} IS NOT NULL)`.mapWith(
+          Boolean,
+        );
   let row;
   try {
     [row] = await createDb(env.UNICOU_DB)
@@ -46,6 +66,7 @@ export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | nul
         isBanned: users.isBanned,
         tokenVersion: users.tokenVersion,
         termsAcceptedAt,
+        familyRevoked,
       })
       .from(users)
       .where(and(eq(users.id, id), isNull(users.deletedAt)))
@@ -54,8 +75,8 @@ export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | nul
     throw new AppError('common.errUnavailable', { cause: e });
   }
   if (row === undefined) return null;
-  const { termsAcceptedAt: at, ...rest } = row;
-  return { ...rest, termsAccepted: at !== null };
+  const { termsAcceptedAt: at, familyRevoked: revoked, ...rest } = row;
+  return { user: { ...rest, termsAccepted: at !== null }, familyRevoked: revoked };
 }
 
 export interface UserRow {

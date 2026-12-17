@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { taipeiWeekday } from '../../src/services/courses/meetings';
 import { call } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser, type TestUser } from '../helpers/fixtures';
-import { answer, checkIn, clock, createQuestion, liveCourse, openSheet, opt, playQuestion, uploadFile } from '../helpers/live';
+import { answer, checkIn, clock, createQuestion, liveCourse, openSheet, openSocket, opt, playQuestion, uploadFile } from '../helpers/live';
 
 interface Home {
   server_now: number;
@@ -24,6 +24,8 @@ interface Home {
   todo: Record<string, unknown>[];
   announcements: { id: string; title: string; is_read: boolean; course_id: string }[];
   unread_count: number;
+  friend_requests: number;
+  live_ticket: { ticket: string; expires_in: number; protocols: string[] };
 }
 
 async function home(user: TestUser): Promise<Home> {
@@ -38,7 +40,38 @@ const DAY = 86_400_000;
 describe('GET /me/home', () => {
   it('a user without courses gets empty lists', async () => {
     const h = await home(await createUser());
-    expect(h).toEqual({ server_now: expect.any(Number), live: [], today: [], todo: [], announcements: [], unread_count: 0 });
+    expect(h).toEqual({
+      server_now: expect.any(Number),
+      live: [],
+      today: [],
+      todo: [],
+      announcements: [],
+      unread_count: 0,
+      friend_requests: 0,
+      live_ticket: { ticket: expect.any(String), expires_in: 60, protocols: expect.any(Array) },
+    });
+  });
+
+  it('counts incoming friend requests (the App badge), and hands out a home socket ticket that opens the socket', async () => {
+    const name = () => `h_${crypto.randomUUID().replace(/-/g, '').slice(-12)}`;
+    const me = await createUser();
+    const meName = name();
+    expect((await call('PATCH', '/me', { headers: await bearer(me), body: { username: meName } })).status).toBe(200);
+    for (let i = 0; i < 2; i++) {
+      const other = await createUser();
+      await call('POST', '/me/friends/requests', { headers: await bearer(other), body: { username: meName } });
+    }
+    const h = await home(me);
+    expect(h.friend_requests).toBe(2);
+    // My own outgoing request is not counted.
+    const target = await createUser();
+    const targetName = name();
+    await call('PATCH', '/me', { headers: await bearer(target), body: { username: targetName } });
+    await call('POST', '/me/friends/requests', { headers: await bearer(me), body: { username: targetName } });
+    expect((await home(me)).friend_requests).toBe(2);
+    expect((await home(target)).friend_requests).toBe(1);
+
+    expect((await openSocket('/me/live/ws', h.live_ticket.ticket)).socket).not.toBeNull();
   });
 
   it('401 without a session', async () => {

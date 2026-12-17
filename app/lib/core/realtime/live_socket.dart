@@ -53,6 +53,11 @@ Duration backoffDelay(int attempt, Random random) {
   return Duration(milliseconds: (base * jitter).round());
 }
 
+/// The first redial after an open socket drops waits a random 0..[dropSpread]. A deploy or a restarted object
+/// drops every socket of a class at the same moment; spread over this window their tickets, dials and replays
+/// reach the API over a few seconds instead of in a fraction of one. Later attempts follow [backoffDelay].
+const dropSpread = Duration(seconds: 2);
+
 /// Course live channel (SDD §10.8, §16.7): ticket → `unicou.v1` + `ticket.<jwt>` subprotocols →
 /// `hello{last_seq}` → replay or snapshot. Reconnects with backoff, honours the close codes, tracks the
 /// server clock offset, and reports [degraded] after 3 consecutive failures so callers can poll.
@@ -112,6 +117,9 @@ class LiveSocket {
   LiveConnection? _conn;
   StreamSubscription<Object?>? _sub;
   bool _stopped = false;
+
+  /// The socket that just ended had been open (see [dropSpread]).
+  bool _wasOpen = false;
 
   /// A reconnect was held back (nobody using the app, or [maxAttempts] reached); [resume] makes it.
   bool _owed = false;
@@ -192,6 +200,7 @@ class LiveSocket {
 
   Future<void> _connect() async {
     final gen = ++_generation;
+    _wasOpen = false;
     status.value = LiveStatus.connecting;
     final List<String> protocols;
     try {
@@ -215,6 +224,7 @@ class LiveSocket {
     }
     if (gen != _generation || _stopped) return;
     _failures = 0;
+    _wasOpen = true;
     degraded.value = false;
     status.value = LiveStatus.open;
     _send('hello', {'last_seq': lastSeq, ..._helloExtra()});
@@ -262,6 +272,8 @@ class LiveSocket {
     if (gen != _generation || _handled == gen) return;
     _handled = gen;
     _teardown(null);
+    final dropped = _wasOpen;
+    _wasOpen = false;
     if (_stopped) return;
     switch (code) {
       case LiveClose.normal:
@@ -285,7 +297,7 @@ class LiveSocket {
       _owed = true;
       return;
     }
-    var delay = backoffDelay(_failures, _random);
+    var delay = dropped ? Duration(milliseconds: _random.nextInt(dropSpread.inMilliseconds + 1)) : backoffDelay(_failures, _random);
     if (code == LiveClose.rate && delay < const Duration(seconds: 10)) delay = const Duration(seconds: 10);
     _retry = Timer(delay, _retryDue);
   }

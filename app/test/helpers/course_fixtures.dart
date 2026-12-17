@@ -48,7 +48,16 @@ Map<String, dynamic> homeJson({
   List<Object> todo = const [],
   List<Object> announcements = const [],
   int unread = 0,
-}) => {'server_now': serverNow, 'live': live, 'today': today, 'todo': todo, 'announcements': announcements, 'unread_count': unread};
+  int friendRequests = 0,
+}) => {
+  'server_now': serverNow,
+  'live': live,
+  'today': today,
+  'todo': todo,
+  'announcements': announcements,
+  'unread_count': unread,
+  'friend_requests': friendRequests,
+};
 
 /// Routes every course page needs: the list (parent route), the detail (shell) and the home summary
 /// (signed-in landing).

@@ -68,6 +68,12 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
     _list.loadMore();
   }
 
+  void _reload() => spreadFetch(_reloadNow);
+
+  void _reloadNow() {
+    if (mounted) _list.reload();
+  }
+
   @override
   void dispose() {
     _list.dispose();
@@ -77,7 +83,9 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
+    // Every student of the class hears an activity open or settle at once: spread the re-read (attendance is not
+    // listed here, so it re-reads nothing).
+    ref.listen(liveProvider(widget.courseId).select((s) => s.activityRevision + s.resyncRevision), (_, _) => _reload());
     // Exams have their own tab (測驗); this list keeps questions, sets and peer reviews.
     return PagedListView<Activity>(
       controller: _list,

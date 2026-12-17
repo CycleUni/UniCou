@@ -93,6 +93,10 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     super.dispose();
   }
 
+  void _fetchRestIfMounted() {
+    if (mounted) _fetchRest();
+  }
+
   Future<void> _fetchRest() async {
     try {
       final a = await ref.read(activitiesRepositoryProvider).get(_aid);
@@ -103,7 +107,8 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
   }
 
   void _onLive(LiveActivity? prev, LiveActivity? next) {
-    if (next == null && prev != null) _fetchRest();
+    // Settled: the whole class hears it at once, so the read is spread.
+    if (next == null && prev != null) spreadFetch(_fetchRestIfMounted);
     if (next != null && prev != null && next.runNo != prev.runNo) {
       setState(() {
         _rated.clear();

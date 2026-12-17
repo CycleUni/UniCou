@@ -12,23 +12,27 @@ enum ClientKind {
 
 /// What a sign-in / refresh response hands back.
 class SessionTokens {
-  const SessionTokens({this.accessToken, this.refreshToken, this.accessExpiresAt});
+  const SessionTokens({this.accessToken, this.refreshToken, this.accessExpiresAt, this.user});
 
   factory SessionTokens.fromJson(Map<String, dynamic> j) => SessionTokens(
     accessToken: j['access_token'] as String?,
     refreshToken: j['refresh_token'] as String?,
     accessExpiresAt: j['access_expires_at'] is int ? DateTime.fromMillisecondsSinceEpoch(j['access_expires_at'] as int) : null,
+    user: j['user'] is Map ? (j['user'] as Map).cast<String, dynamic>() : null,
   );
 
   final String? accessToken;
   final String? refreshToken;
   final DateTime? accessExpiresAt;
+
+  /// The account, as `GET /me` answers it: sign-in and refresh responses carry it, so app start needs no `/me`.
+  final Map<String, dynamic>? user;
 }
 
 /// Where credentials live. Three implementations (SDD §16.6):
 ///  - cookie web: nothing in Dart — HttpOnly cookies on the API host;
 ///  - bearer web fallback: access + refresh in memory only (reload = sign in again);
-///  - native: access in memory, refresh in the platform keystore.
+///  - native: access and refresh in the platform keystore (a cold start within the access token's hour needs no refresh).
 abstract class TokenStore {
   ClientKind get clientKind;
 
@@ -39,9 +43,9 @@ abstract class TokenStore {
 
   Future<void> save(SessionTokens tokens);
 
-  /// One refresh round trip on [raw] (a Dio without the refresh interceptor). Returns false when the
-  /// session is gone (revoked / expired), true when new tokens were stored.
-  Future<bool> refresh(Dio raw);
+  /// One refresh round trip on [raw] (a Dio without the refresh interceptor). Returns null when the
+  /// session is gone (revoked / expired), else what the server answered (already stored).
+  Future<SessionTokens?> refresh(Dio raw);
 
   /// Cheap pre-check for app start: could a session exist at all?
   Future<bool> mayHaveSession();

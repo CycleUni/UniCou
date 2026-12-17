@@ -1,6 +1,6 @@
 /**
  * Versioned read-through cache (SDD §12.1). Only for course detail (`course:<cid>`), my-courses
- * (`user-courses:<uid>`) and the school period tables; never for answers, correct answers (student view) or attendance.
+ * (`user-courses:<uid>`) and the school period tables and the site notice (`site-notice`); never for answers, correct answers (student view) or attendance.
  *  - Versions live in the cache_versions table (no row = 0); a bump is ONE upsert for any number of namespaces,
  *    so invalidating every member of a course costs one statement, not a KV write per member (KV allows 1000 a day).
  *  - Entries live in the Cache API (caches.default, per data centre, no write quota) under

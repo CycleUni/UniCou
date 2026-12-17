@@ -20,7 +20,37 @@ class HomeRepository {
 final homeRepositoryProvider = Provider<HomeRepository>((ref) => HomeRepository(ref.watch(apiClientProvider), ref.watch(clockProvider)));
 
 /// Home summary of the signed-in user; a different user (sign-out, sign-in) starts from scratch.
-final homeProvider = FutureProvider<HomeSummary>((ref) {
-  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-  return ref.watch(homeRepositoryProvider).get();
-}, retry: noRetry);
+final homeProvider = AsyncNotifierProvider<HomeController, HomeSummary>(HomeController.new, retry: noRetry);
+
+class HomeController extends AsyncNotifier<HomeSummary> {
+  @override
+  Future<HomeSummary> build() {
+    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    return ref.watch(homeRepositoryProvider).get();
+  }
+
+  /// A `home.changed` nudge that carries its row (`op: upsert` / `remove`, SDD §22.10): applied in place, no request.
+  /// False when it cannot be (a bare nudge, nothing loaded yet, a row that does not parse): the caller re-reads.
+  bool apply(Map<String, dynamic> nudge) {
+    final current = state.value;
+    if (current == null || state.isLoading) return false;
+    switch (nudge['op']) {
+      case 'upsert':
+        final item = nudge['item'];
+        if (item is! Map) return false;
+        try {
+          state = AsyncData(current.withLive(upsert: HomeLive.fromJson(Map<String, dynamic>.from(item))));
+        } on Object {
+          return false;
+        }
+        return true;
+      case 'remove':
+        final id = nudge['id'];
+        if (id is! String) return false;
+        state = AsyncData(current.withLive(removeId: id));
+        return true;
+      default:
+        return false;
+    }
+  }
+}

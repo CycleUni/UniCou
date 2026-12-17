@@ -54,14 +54,16 @@ class SessionService {
 
   /// App start. Throws (network / 5xx) so the splash can offer a retry — an outage is not a logout.
   ///  - nothing stored (native without refresh, same-origin web without `uc_session`, bearer reload) → login;
-  ///  - native / bearer without an access token → refresh first;
-  ///  - otherwise `GET /me`, with one refresh when the access cookie has already expired.
+  ///  - native / bearer without a usable access token → refresh, whose answer carries the account: no `/me`;
+  ///  - otherwise `GET /me`, with one refresh when the access token has already expired or been revoked.
   Future<void> bootstrap() async {
     if (await _examLogin()) return;
     if (!await _store.mayHaveSession()) return _signedOut();
     var refreshed = false;
     if (_store.clientKind != ClientKind.web && _store.accessToken == null) {
-      if (!await _api.refreshSession()) return _signedOut();
+      final t = await _api.refreshSession();
+      if (t == null) return _signedOut();
+      if (t.user != null) return _auth.set(SignedIn.fromJson(t.user!));
       refreshed = true;
     }
     while (true) {
@@ -80,7 +82,10 @@ class SessionService {
       } on DioException catch (e) {
         final err = ApiClient.errorOf(e);
         if (err.status != 401 && err.status != 403) rethrow;
-        if (refreshed || err.status == 403 || !await _api.refreshSession()) return _signedOut();
+        if (refreshed || err.status == 403) return _signedOut();
+        final t = await _api.refreshSession();
+        if (t == null) return _signedOut();
+        if (t.user != null) return _auth.set(SignedIn.fromJson(t.user!));
         refreshed = true;
       }
     }

@@ -29,6 +29,33 @@ const livePollDelays = [Duration(seconds: 5), Duration(seconds: 15), Duration(se
 /// Native apps drop the socket after this long in the background (SDD §16.7).
 const liveBackgroundGrace = Duration(seconds: 30);
 
+/// A course's channel stays open this long after its last page closes, so going back to the course (or hopping
+/// between two) reuses the socket and resumes nothing: no ticket, no dial, no snapshot. One person may hold up to
+/// five sockets per course (LIVE_CONN_PER_USER, per course), so lingering ones never push out another course's.
+const liveLinger = Duration(minutes: 2);
+
+/// What every student of a class hears at the same moment (a question settles, the key is revealed, an activity
+/// opens) and then reads over REST waits a random 0..[liveFetchSpread] first, so a class of 1000 reaches the API
+/// over a few seconds instead of in one. Staff pages read at once: there are few of them.
+const liveFetchSpread = Duration(seconds: 3);
+
+final _spreadRandom = math.Random();
+
+/// The wait before such a read; tests set it to zero (flutter_test_config.dart), so the read happens at once.
+@visibleForTesting
+Duration Function() liveFetchDelay = () => Duration(milliseconds: _spreadRandom.nextInt(liveFetchSpread.inMilliseconds + 1));
+
+/// Runs [read] after [liveFetchDelay], or at once when that is zero. [read] checks itself whether its page is
+/// still there.
+void spreadFetch(void Function() read) {
+  final wait = liveFetchDelay();
+  if (wait == Duration.zero) {
+    read();
+  } else {
+    Timer(wait, read);
+  }
+}
+
 String _clientName() => kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
 
 /// The latest course whose live channel ended because it was archived (`course.archived` + close 4010),
@@ -42,7 +69,7 @@ class CourseArchivedLive extends Notifier<({String courseId, int serial})?> {
 
 final courseArchivedLiveProvider = NotifierProvider<CourseArchivedLive, ({String courseId, int serial})?>(CourseArchivedLive.new);
 
-/// Live state of one course, kept while a course page watches it.
+/// Live state of one course, kept while a course page watches it and for [liveLinger] after.
 final liveProvider = NotifierProvider.autoDispose.family<LiveController, LiveState, String>(LiveController.new);
 
 class LiveController extends Notifier<LiveState> {
@@ -60,6 +87,14 @@ class LiveController extends Notifier<LiveState> {
 
   @override
   LiveState build() {
+    // Linger: the last page leaving starts the clock, a page coming back stops it.
+    final keep = ref.keepAlive();
+    Timer? linger;
+    ref.onCancel(() => linger = Timer(liveLinger, keep.close));
+    ref.onResume(() {
+      linger?.cancel();
+      linger = null;
+    });
     final activity = _activity = ref.watch(activityMonitorProvider);
     final socket = _socket = LiveSocket(
       uri: liveSocketUri(Env.apiBase, Uri.base, courseId),
@@ -74,6 +109,7 @@ class LiveController extends Notifier<LiveState> {
     activity.active.addListener(_onActivity);
     _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
     ref.onDispose(() {
+      linger?.cancel();
       unawaited(sub.cancel());
       activity.active.removeListener(_onActivity);
       _poll?.cancel();

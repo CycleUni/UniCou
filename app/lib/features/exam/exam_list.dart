@@ -43,18 +43,41 @@ class TodayExams extends ConsumerStatefulWidget {
 class _TodayExamsState extends ConsumerState<TodayExams> {
   List<Activity> _today = const [];
 
+  /// Exams seen open on the live channel since the list was read, by id: still listed (as ended) once they settle.
+  /// The channel says when one opens, ends and settles, so none of that re-reads the list: every student of a class
+  /// sits on this tab when the teacher opens attendance or a question.
+  final Map<String, String> _seen = {};
+
   @override
   void initState() {
     super.initState();
     _load();
+    ref.listenManual(liveProvider(widget.courseId).select((s) => s.activities), _seeOpen, fireImmediately: true);
+    // Back from a gap the channel could not replay: what ended meanwhile is only in D1.
+    ref.listenManual(liveProvider(widget.courseId).select((s) => s.resyncRevision), (_, _) => spreadFetch(_load));
+  }
+
+  void _seeOpen(Map<String, LiveActivity>? prev, Map<String, LiveActivity> acts) {
+    final open = {
+      for (final a in acts.values)
+        if (a.kind == 'exam' && a.isOpen) a.id: a.title,
+    };
+    if (open.keys.every(_seen.containsKey)) return;
+    // The first call comes from initState, before the first build.
+    if (prev == null) {
+      _seen.addAll(open);
+    } else if (mounted) {
+      setState(() => _seen.addAll(open));
+    }
   }
 
   Future<void> _load() async {
+    if (!mounted) return; // a spread re-read can come due after the tab closed
     try {
       final page = await ref.read(activitiesRepositoryProvider).list(widget.courseId, kind: 'exam', openedSince: _startOfToday());
       if (mounted) setState(() => _today = page.items);
     } on Object {
-      // The open ones still come from the live channel; the list is read again on the next change.
+      // The open ones still come from the live channel; the list is read again after the next gap.
     }
   }
 
@@ -62,13 +85,18 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _load());
     final live = ref.watch(liveProvider(widget.courseId));
-    final entries = <String, _ExamEntry>{
-      for (final a in _today) a.id: _ExamEntry(id: a.id, title: a.title, open: a.status == 'open', endsAt: a.myEndsAt ?? a.endsAt),
-      // The live channel knows first (an exam opened a second ago) and has the running state.
+    final open = {
       for (final LiveActivity a in live.activities.values)
-        if (a.kind == 'exam' && a.isOpen) a.id: _ExamEntry(id: a.id, title: a.title, open: true, endsAt: a.myEndsAt ?? a.endsAt),
+        if (a.kind == 'exam' && a.isOpen) a.id: a,
+    };
+    // Once the channel has its state it says which run; before that, D1's status stands.
+    bool isOpen(Activity a) => live.synced ? open.containsKey(a.id) : a.status == 'open';
+    final entries = <String, _ExamEntry>{
+      for (final e in _seen.entries) e.key: _ExamEntry(id: e.key, title: e.value, open: false),
+      for (final a in _today) a.id: _ExamEntry(id: a.id, title: a.title, open: isOpen(a), endsAt: a.myEndsAt ?? a.endsAt),
+      // The live channel knows first (an exam opened a second ago) and has the running state.
+      for (final a in open.values) a.id: _ExamEntry(id: a.id, title: a.title, open: true, endsAt: a.myEndsAt ?? a.endsAt),
     };
     if (entries.isEmpty) return const SizedBox.shrink();
     final list = entries.values.toList()..sort((a, b) => (a.open == b.open) ? 0 : (a.open ? -1 : 1));
@@ -161,6 +189,12 @@ class _ExamsTabState extends ConsumerState<ExamsTab> {
     _list.loadMore();
   }
 
+  void _reload() => spreadFetch(_reloadNow);
+
+  void _reloadNow() {
+    if (mounted) _list.reload();
+  }
+
   @override
   void dispose() {
     _list.dispose();
@@ -170,7 +204,9 @@ class _ExamsTabState extends ConsumerState<ExamsTab> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
+    // Every student of the class hears an activity open or settle at once: spread the re-read (attendance is not
+    // listed here, so it re-reads nothing).
+    ref.listen(liveProvider(widget.courseId).select((s) => s.activityRevision + s.resyncRevision), (_, _) => _reload());
     return KeyedSubtree(
       key: const ValueKey('exams-tab'),
       child: PagedListView<Activity>(
