@@ -1,0 +1,153 @@
+# Store builds of the native apps in the cloud (this Mac has no Xcode / Android SDK): run it by hand from the Actions tab.
+#   android -> app-release.aab + R8 mapping + Dart symbols (artifact), for Play Console
+#   ios     -> signed .ipa uploaded to App Store Connect (TestFlight), plus the Dart symbols (artifact)
+# Secrets (Settings > Secrets and variables > Actions), none of them in the repository: app/README.md, 上架打包.
+#   Android: ANDROID_KEYSTORE_BASE64 (base64 of the upload keystore), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+#            ANDROID_KEY_PASSWORD, GOOGLE_SERVICES_JSON_BASE64
+#   iOS:     GOOGLE_SERVICE_INFO_PLIST_BASE64, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (App Store Connect API key,
+#            role App Manager or Admin; signing is automatic through it, no certificate files to keep)
+# Keep the symbols artifact of every build you upload: it is the only way to read that build's crash stacks.
+name: release-native
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which store build
+        type: choice
+        options: [android, ios]
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.0'
+  APPLE_TEAM_ID: B77T3HT7Y9
+
+jobs:
+  android:
+    if: inputs.platform == 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Signing key and Firebase config
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          for v in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD SERVICES; do
+            [ -n "${!v}" ] || { echo "::error::secret for $v is not set"; exit 1; }
+          done
+          echo "$KEYSTORE" | base64 --decode > android/app/upload-keystore.jks
+          echo "$SERVICES" | base64 --decode > android/app/google-services.json
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
+      - run: flutter pub get
+      - run: tool/build_native.sh android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-release
+          path: |
+            app/build/app/outputs/bundle/release/app-release.aab
+            app/build/app/outputs/mapping/release/mapping.txt
+            app/symbols/android
+          if-no-files-found: error
+
+  ios:
+    if: inputs.platform == 'ios'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Firebase config and App Store Connect key
+        env:
+          PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          P8: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          for v in PLIST KEY_ID ISSUER P8; do
+            [ -n "${!v}" ] || { echo "::error::secret for $v is not set"; exit 1; }
+          done
+          echo "$PLIST" | base64 --decode > ios/Runner/GoogleService-Info.plist
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          echo "$P8" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
+      - run: flutter pub get
+      # Same flags as tool/build_native.sh ios, but signed by xcodebuild through the API key (flutter build ipa has no way to pass it).
+      - name: Archive
+        env:
+          UNICOU_STORE_BUILD: '1'
+          BYPASS_PERMISSION_LOCATION_ALWAYS: '1'
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          VERSION="$(sed -n 's/^version: *//p' pubspec.yaml)"
+          SYMBOLS="symbols/ios/$VERSION"
+          dart run tool/defines.dart --production
+          flutter build ios --release --no-codesign --obfuscate --split-debug-info="$SYMBOLS" --tree-shake-icons --dart-define-from-file=build/dart-defines.json
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -archivePath build/ios/archive/Runner.xcarchive archive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          # A package resolution cached from a build without the variable would keep the call (ITMS-90683): check the archive itself.
+          if grep -rqF requestAlwaysAuthorization build/ios/archive/Runner.xcarchive/Products/Applications; then
+            echo "::error::the archive still calls requestAlwaysAuthorization (ITMS-90683)"
+            exit 1
+          fi
+      - name: Export and upload to App Store Connect
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>destination</key><string>export</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/ios/archive/Runner.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist -exportPath build/ios/ipa \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          xcrun altool --upload-app --type ios --file build/ios/ipa/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-release
+          path: |
+            app/build/ios/ipa/*.ipa
+            app/symbols/ios
+          if-no-files-found: error
