@@ -47,7 +47,7 @@
     "AUTH_BACKEND": "local",
     // Only with "uniauth": hours a signed-in session keeps refreshing while UniAuth cannot be reached (SDD §22.39).
     "UNIAUTH_CHECK_GRACE_HOURS": "6",
-    "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGzpiF8cnnnGuCCL",
     "FCM_PROJECT_ID": "",
     "MIN_APP_VERSION": "0.0.0",
     // SDD §22.32.5: proctored exams, exams with draw groups and students with an individual window need at least this
@@ -63,13 +63,13 @@
     // Google sign-in (like UniBooks): the OAuth 2.0 *Web* client id from Google Cloud Console (public, not a secret).
     // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
     // builds pass it to google_sign_in as serverClientId, so their ID tokens carry the same audience. Empty = off.
-    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_CLIENT_ID": "357464662760-0hmus4jd5htv2f0q84kjr2i4ra6hsofh.apps.googleusercontent.com",
     // Sign in with Apple (SDD §22.15; public identifiers, not secrets). APPLE_CLIENT_IDS: the iOS bundle id
     // ("com.cycleuni.unicou") once the App ID has the Sign in with Apple capability. APPLE_SERVICES_ID: the web
     // Services ID (Apple JS on the Web App; also an accepted audience); its Return URLs must list the site origin
     // with a trailing slash. Both empty = Apple sign-in off. Fill in after the Apple Developer setup (see the PR).
-    "APPLE_CLIENT_IDS": "",
-    "APPLE_SERVICES_ID": "",
+    "APPLE_CLIENT_IDS": "com.cycleuni.unicou",
+    "APPLE_SERVICES_ID": "com.cycleuni.auth",
     // "1" = the admin API needs a passkey. With "local" accounts (SDD §22.16) every admin registers one in UniCou and
     // passes it once per sign-in; the enrol endpoints (/me/passkeys) are outside /admin, so a passkey-less admin can
     // always register the first one. With "uniauth" (SDD §22.39) the admin signs in to the console through CycleUni
@@ -86,12 +86,12 @@
     // projector hides the bars until answering stops. Off by default; off, answering and the projector behave as before.
     "DECISION_CARD_ENABLED": "0",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
-    "GOOGLE_IOS_CLIENT_ID": "",
+    "GOOGLE_IOS_CLIENT_ID": "357464662760-3t6quh8pseaglvhkju42m4mbaqvb9266.apps.googleusercontent.com",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart
     // passes them to the build, and the App's CSP then allows the tags): Google Analytics 4 measurement id (G-…) and
     // Microsoft Clarity project id. Empty = no tag is loaded.
-    "GA_MEASUREMENT_ID": "",
-    "CLARITY_PROJECT_ID": "",
+    "GA_MEASUREMENT_ID": "G-V15SSBK9G9",
+    "CLARITY_PROJECT_ID": "zud36z3mfu",
     // Admin statistics read active users back from Analytics Engine with this account id (not a secret) and the
     // CF_ANALYTICS_TOKEN secret ("Account Analytics: Read"). Either missing: the console shows no active-user figures.
     "CF_ACCOUNT_ID": "",
