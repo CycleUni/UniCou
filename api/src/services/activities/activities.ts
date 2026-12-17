@@ -10,7 +10,6 @@ import { assertOrderingEnabled } from './ordering';
 import { hasSpecKey, specFields, storedType, type ItemType } from '../../durable-objects/live/policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
 import {
   activities,
   activityGroupSnapshots,
@@ -21,6 +20,9 @@ import {
   folders,
   itemOptions,
   type Database,
+  runBatch,
+  writtenRows,
+  type Statement,
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
@@ -247,7 +249,7 @@ export async function getActivityRow(env: Env, id: string): Promise<ActivityRow 
 
 export async function loadActivity(env: Env, id: string): Promise<FullActivity> {
   const db = createDb(env.UNICOU_DB);
-  const [a, items, options] = await db.batch([
+  const [a, items, options] = await runBatch(db, [
     db.select(activityRowCols).from(activities).where(liveActivity(id)),
     db
       .select(itemRowCols)
@@ -590,8 +592,8 @@ function assertNoExamOrdering(kind: string, items: readonly { type: string }[] |
     throw new AppError('common.errValidation', { extra: { fields: { [`items.${i}.type`]: 'exam.validation.orderingNotInExam' } } });
 }
 
-function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]): BatchItem<'sqlite'>[] {
-  const stmts: BatchItem<'sqlite'>[] = [];
+function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]): Statement[] {
+  const stmts: Statement[] = [];
   items.forEach((it, i) => {
     const itemId = uuidv7();
     stmts.push(
@@ -627,7 +629,7 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
         db
           .insert(itemOptions)
           .select(
-            sql`SELECT ${jsonCol('j', 'id')}, ${itemId}, CAST(${jsonIndex()} AS INTEGER), ${jsonCol('j', 'label')}, ${jsonCol('j', 'm')}, ${jsonCol('j', 'ok')}, ${jsonCol('j', 'c')} FROM ${jsonRows(opts)}`,
+            sql`SELECT ${jsonCol('j', 'id')}, ${itemId}, CAST(${jsonIndex()} AS BIGINT), ${jsonCol('j', 'label')}, ${jsonCol('j', 'm')}, ${jsonCol('j', 'ok')}, ${jsonCol('j', 'c')} FROM ${jsonRows(opts, 'j', ['c', 'id', 'label', 'm', 'ok'])}`,
           ),
       );
     }
@@ -720,7 +722,7 @@ export async function createActivity(
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.insert(activities).values({
       id,
       courseId,
@@ -1012,7 +1014,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   const db = createDb(env.UNICOU_DB);
   const guard = { updatedAt: t, rev: input.rev + 1 };
   // A field left undefined is not SET (= the former COALESCE(NULL, col) / CASE WHEN 0 … ELSE col).
-  const queries: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+  const queries: [Statement, ...Statement[]] = [
     db
       .update(activities)
       .set({
@@ -1037,8 +1039,8 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
       : []),
     ...(editable && input.peer ? replacePeer(db, id, input.peer, guard) : []),
   ];
-  const res = await db.batch(queries);
-  if (((res[0] as D1Result | undefined)?.meta.changes ?? 0) === 0) {
+  const res = await runBatch(db, queries);
+  if (writtenRows(res[0]) === 0) {
     const cur = await getActivityRow(env, id);
     if (cur === null) throw new AppError('common.errNotFound');
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
@@ -1061,10 +1063,12 @@ export async function setMisconceptions(env: Env, id: string, input: Misconcepti
   const json = JSON.stringify(input.options.map((o) => ({ id: o.option_id, m: o.misconception })));
   const unchanged = and(eq(activities.id, id), eq(activities.rev, input.rev), isNull(activities.deletedAt));
   // One transaction: the tags are written only while `rev` is still the caller's, and then it moves on.
-  const res = await db.batch([
+  const res = await runBatch(db, [
     db
       .update(itemOptions)
-      .set({ misconception: sql`(SELECT ${jsonCol('j', 'm')} FROM ${jsonRows(json)} WHERE ${jsonCol('j', 'id')} = ${itemOptions.id})` })
+      .set({
+        misconception: sql`(SELECT ${jsonCol('j', 'm')} FROM ${jsonRows(json, 'j', ['c', 'id', 'label', 'm', 'ok'])} WHERE ${jsonCol('j', 'id')} = ${itemOptions.id})`,
+      })
       .where(
         and(
           inList(
@@ -1086,7 +1090,7 @@ export async function setMisconceptions(env: Env, id: string, input: Misconcepti
     // Item analysis is cached per stats_rev and shows the tags.
     bumpStatsRev(db, r.course_id),
   ]);
-  if (((res[1] as D1Result | undefined)?.meta.changes ?? 0) === 0) {
+  if (writtenRows(res[1]) === 0) {
     const cur = await getActivityRow(env, id);
     if (cur === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
@@ -1105,8 +1109,8 @@ export async function deleteActivity(env: Env, id: string, actorId: string, meta
     .set({ deletedAt: t, updatedAt: t })
     .where(and(eq(activities.id, id), eq(activities.status, r.status), isNull(activities.deletedAt)));
   const log = auditInsert(db, { actorId, courseId: r.course_id, action: 'activity.delete', targetType: 'activity', targetId: id, ...meta });
-  if (r.status === 'closed') await db.batch([del, bumpStatsRev(db, r.course_id), log]);
-  else await db.batch([del, log]);
+  if (r.status === 'closed') await runBatch(db, [del, bumpStatsRev(db, r.course_id), log]);
+  else await runBatch(db, [del, log]);
 }
 
 export async function duplicateActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {

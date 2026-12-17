@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Whole-course copy (SDD §22.34): what travels, what stays, resumption, idempotency, permissions, old-course deletion. */
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -29,7 +30,8 @@ async function ok<T>(res: Response, status: number): Promise<T> {
 
 const count = async (sql: string, ...args: unknown[]) =>
   (
-    await env.UNICOU_DB.prepare(sql)
+    await d1
+      .prepare(sql)
       .bind(...args)
       .first<{ n: number }>()
   )?.n ?? 0;
@@ -50,7 +52,7 @@ async function world() {
   const joinCode = generateJoinCode();
   const cid = await createCourse(teacher, { title: 'Autumn', joinCode });
   const h = await bearer(teacher);
-  await env.UNICOU_DB.prepare(`UPDATE courses SET description = 'About', semester = '115-1' WHERE id = ?`).bind(cid).run();
+  await d1.prepare(`UPDATE courses SET description = 'About', semester = '115-1' WHERE id = ?`).bind(cid).run();
   const student = await createUser();
   await addMember(cid, student, 'student', 1);
   const ta = await createUser({ role: 'ta' });
@@ -133,12 +135,13 @@ describe('POST /courses/{cid}/copy', () => {
     expect(await count(`SELECT COUNT(*) AS n FROM announcements WHERE course_id = ?`, n)).toBe(0);
     expect(await count(`SELECT COUNT(*) AS n FROM grade_schemes WHERE course_id = ?`, n)).toBe(1);
     expect(await count(`SELECT COUNT(*) AS n FROM alert_settings WHERE course_id = ?`, n)).toBe(1);
-    const hw = await env.UNICOU_DB.prepare(`SELECT status, due_at, max_score FROM assignments WHERE course_id = ?`).bind(n).first();
+    const hw = await d1.prepare(`SELECT status, due_at, max_score FROM assignments WHERE course_id = ?`).bind(n).first();
     expect(hw).toEqual({ status: 'draft', due_at: null, max_score: 10 });
-    const { results: acts } = await env.UNICOU_DB.prepare(
-      `SELECT a.kind, a.status, a.opened_at, a.tags_json, f.course_id AS folder_course FROM activities a
+    const { results: acts } = await d1
+      .prepare(
+        `SELECT a.kind, a.status, a.opened_at, a.tags_json, f.course_id AS folder_course FROM activities a
          LEFT JOIN folders f ON f.id = a.folder_id WHERE a.course_id = ? ORDER BY a.created_at, a.id`,
-    )
+      )
       .bind(n)
       .all<{ kind: string; status: string; opened_at: number | null; tags_json: string | null; folder_course: string | null }>();
     expect(acts.map((a) => [a.kind, a.status])).toEqual([
@@ -158,18 +161,20 @@ describe('POST /courses/{cid}/copy', () => {
     const n = done.course.id;
     expect((await call('DELETE', `/courses/${w.cid}`, { headers: await bearer(w.teacher) })).status).toBe(204);
     await cleanup(testEnv());
-    const { results } = await env.UNICOU_DB.prepare(
-      `SELECT media_file_id AS id FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?1 AND media_file_id IS NOT NULL
+    const { results } = await d1
+      .prepare(
+        `SELECT media_file_id AS id FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?1 AND media_file_id IS NOT NULL
        UNION ALL SELECT o.media_file_id FROM item_options o JOIN activity_items i ON i.id = o.item_id JOIN activities a ON a.id = i.activity_id
                   WHERE a.course_id = ?1 AND o.media_file_id IS NOT NULL
        UNION ALL SELECT t.file_id FROM attachments t JOIN assignments h ON h.id = t.owner_id WHERE h.course_id = ?1`,
-    )
+      )
       .bind(n)
       .all<{ id: string }>();
     expect(results).toHaveLength(3);
     for (const { id } of results) {
       expect(w.files).not.toContain(id);
-      const f = await env.UNICOU_DB.prepare(`SELECT course_id, status, r2_key FROM files WHERE id = ?`)
+      const f = await d1
+        .prepare(`SELECT course_id, status, r2_key FROM files WHERE id = ?`)
         .bind(id)
         .first<{ course_id: string; status: string; r2_key: string }>();
       expect(f).toMatchObject({ course_id: n, status: 'committed' });
@@ -219,9 +224,9 @@ describe('POST /courses/{cid}/copy', () => {
 
   it('a file whose object is gone is left out and counted; an archived course can be copied', async () => {
     const w = await world();
-    const row = await env.UNICOU_DB.prepare(`SELECT r2_key FROM files WHERE id = ?`).bind(w.files[2]).first<{ r2_key: string }>();
+    const row = await d1.prepare(`SELECT r2_key FROM files WHERE id = ?`).bind(w.files[2]).first<{ r2_key: string }>();
     await env.UNICOU_R2_FILES.delete(row?.r2_key ?? '');
-    await env.UNICOU_DB.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(w.cid).run();
+    await d1.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(w.cid).run();
     const done = await ok<Done>(await copy(w.cid, w.h), 201);
     expect(done.copied).toMatchObject({ files: 2, files_missing: 1 });
     expect(
@@ -232,9 +237,8 @@ describe('POST /courses/{cid}/copy', () => {
   it('primary teacher only, with an Idempotency-Key, inside one school', async () => {
     const w = await world();
     const coTeacher = await createUser({ role: 'teacher' });
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO course_members (course_id, user_id, course_role, joined_via, created_at) VALUES (?, ?, 'owner', 'manual', 1)`,
-    )
+    await d1
+      .prepare(`INSERT INTO course_members (course_id, user_id, course_role, joined_via, created_at) VALUES (?, ?, 'owner', 'manual', 1)`)
       .bind(w.cid, coTeacher.id)
       .run();
     expect(await errCode(await copy(w.cid, await bearer(coTeacher)))).toBe('courses.errPrimaryOnly');
@@ -243,7 +247,8 @@ describe('POST /courses/{cid}/copy', () => {
     expect(await errCode(await call('POST', `/courses/${w.cid}/copy`, { headers: w.h, body: { title: 'x' } }))).toBe(
       'common.errIdempotencyRequired',
     );
-    await env.UNICOU_DB.prepare(`UPDATE courses SET school_id = ? WHERE id = ?`)
+    await d1
+      .prepare(`UPDATE courses SET school_id = ? WHERE id = ?`)
       .bind(await createSchool(), w.cid)
       .run();
     expect(await errCode(await copy(w.cid, w.h))).toBe('courses.errCrossSchool');

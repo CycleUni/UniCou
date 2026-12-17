@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Course terms by region, the per-term course quota and the automatic archive of ended terms (SDD §22.62). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -94,7 +95,7 @@ async function teacher(schoolId?: string) {
 describe('GET /courses/terms', () => {
   it("gives the teacher's region (their pick, else their school's, else Taiwan) and every region's two terms", async () => {
     const school = await createSchool();
-    await env.UNICOU_DB.prepare(`UPDATE schools SET term_region = 'jp' WHERE id = ?`).bind(school).run();
+    await d1.prepare(`UPDATE schools SET term_region = 'jp' WHERE id = ?`).bind(school).run();
     const { h } = await teacher(school);
     const res = await (await call('GET', '/courses/terms', { headers: h })).json<{ region: string; regions: { id: string }[] }>();
     expect(res.region).toBe('jp');
@@ -124,7 +125,7 @@ describe('POST /courses: the region and the term', () => {
     const { t, h } = await teacher();
     const c = await (await call('POST', '/courses', { body: { title: 'US', region: 'us' }, headers: h })).json<Course>();
     expect(c).toMatchObject({ region: 'us', semester: us.current.code, starts_at: us.current.starts_at });
-    const row = await env.UNICOU_DB.prepare(`SELECT term_region FROM users WHERE id = ?`).bind(t.id).first();
+    const row = await d1.prepare(`SELECT term_region FROM users WHERE id = ?`).bind(t.id).first();
     expect(row).toEqual({ term_region: 'us' });
     const d = await (await call('POST', '/courses', { body: { title: 'again', semester: us.next.code }, headers: h })).json<Course>();
     expect(d).toMatchObject({ region: 'us', semester: us.next.code });
@@ -169,7 +170,7 @@ describe('PATCH /courses/{cid}: the term', () => {
     expect(await korea.json()).toMatchObject({ region: 'kr', semester: kr.current.code, ends_at: kr.current.ends_at, rev: 2 });
 
     // A course still in an earlier term (or a school's term string) keeps it when saved as it is.
-    await env.UNICOU_DB.prepare(`UPDATE courses SET semester = '1131', term_region = 'tw' WHERE id = ?`).bind(c.id).run();
+    await d1.prepare(`UPDATE courses SET semester = '1131', term_region = 'tw' WHERE id = ?`).bind(c.id).run();
     const same = await call('PATCH', `/courses/${c.id}`, { body: { rev: 2, semester: '1131', title: 'B' }, headers: h });
     expect(same.status).toBe(200);
     expect(await same.json()).toMatchObject({ semester: '1131', title: 'B' });
@@ -181,11 +182,12 @@ describe('per-term course quota', () => {
     const { current, next } = selectableTerms('tw', now());
     const { t, h } = await teacher();
     const fill = (n: number, extra: string) =>
-      env.UNICOU_DB.prepare(
-        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+      d1
+        .prepare(
+          `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
          INSERT INTO courses (id, owner_id, title, semester, term_region, created_at, updated_at, deleted_at, school_id, external_key)
          SELECT ? || '-' || i, ?, 'filler', ?, 'tw', 0, 0, ${extra} FROM n`,
-      )
+        )
         .bind(n, crypto.randomUUID(), t.id, current.code)
         .run();
     await fill(POLICY.COURSES_PER_TERM_MAX - 2, 'NULL, NULL, NULL');
@@ -225,12 +227,14 @@ describe('a course of the next term is on no timetable yet', () => {
 
 describe('the daily run archives the courses whose term has ended', () => {
   const endTerm = (cid: string, at: number) =>
-    env.UNICOU_DB.prepare(`UPDATE courses SET term_starts_at = ?, term_ends_at = ? WHERE id = ?`)
+    d1
+      .prepare(`UPDATE courses SET term_starts_at = ?, term_ends_at = ? WHERE id = ?`)
       .bind(at - 86_400_000, at, cid)
       .run();
   const daily = () => runCron('0 19 * * *', env);
   const row = (cid: string) =>
-    env.UNICOU_DB.prepare(`SELECT archived_at, auto_archive, rev FROM courses WHERE id = ?`)
+    d1
+      .prepare(`SELECT archived_at, auto_archive, rev FROM courses WHERE id = ?`)
       .bind(cid)
       .first<{ archived_at: number | null; auto_archive: number; rev: number }>();
 
@@ -251,9 +255,8 @@ describe('the daily run archives the courses whose term has ended', () => {
     expect((await row(keep.id))?.archived_at).toBeNull();
     const archived = await (await call('GET', '/courses?archived=true', { headers: h })).json<{ results: Course[] }>();
     expect(archived.results.map((c) => c.id)).toEqual([a.id, b.id]);
-    const audit = await env.UNICOU_DB.prepare(
-      `SELECT actor_id, details_json FROM audit_events WHERE target_id = ? AND action = 'course.archive'`,
-    )
+    const audit = await d1
+      .prepare(`SELECT actor_id, details_json FROM audit_events WHERE target_id = ? AND action = 'course.archive'`)
       .bind(a.id)
       .all();
     expect(audit.results).toEqual([{ actor_id: null, details_json: '{"reason":"term_ended"}' }]);
@@ -264,7 +267,8 @@ describe('the daily run archives the courses whose term has ended', () => {
     await daily();
     expect(
       (
-        await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE target_id = ? AND action = 'course.archive'`)
+        await d1
+          .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE target_id = ? AND action = 'course.archive'`)
           .bind(a.id)
           .first<{ n: number }>()
       )?.n,
@@ -291,9 +295,7 @@ describe('the daily run archives the courses whose term has ended', () => {
   it("a school's own term string the region doesn't read names no term: never hidden, never archived", async () => {
     const { h } = await teacher();
     const c = await (await call('POST', '/courses', { body: { title: 'A' }, headers: h })).json<Course>();
-    await env.UNICOU_DB.prepare(`UPDATE courses SET semester = '夏季班', term_starts_at = NULL, term_ends_at = NULL WHERE id = ?`)
-      .bind(c.id)
-      .run();
+    await d1.prepare(`UPDATE courses SET semester = '夏季班', term_starts_at = NULL, term_ends_at = NULL WHERE id = ?`).bind(c.id).run();
     await daily();
     const list = await (await call('GET', '/courses', { headers: h })).json<{ results: Course[] }>();
     expect(list.results.find((x) => x.id === c.id)).toMatchObject({

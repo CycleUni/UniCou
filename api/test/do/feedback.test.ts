@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Class feedback (SDD §22.18; T-FBK-03, S-FBK-02, D-17): DO-only votes, anonymous shares, trend, expiry, throttle. */
-import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { FeedbackMine, FeedbackStats } from '../../src/durable-objects/live/units/feedback';
@@ -71,7 +71,9 @@ describe('class feedback', () => {
     const lc = await liveCourse(2);
     const [a] = lc.students as [LiveCourse['students'][number]];
     await setSwitch(lc, true);
-    const before = await env.UNICOU_DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%feedback%'`).all();
+    const before = await d1
+      .prepare(`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE '%feedback%'`)
+      .all();
     expect(before.results).toEqual([]);
     await vote(lc, a, 'lost');
     expect((await setSwitch(lc, false)).status).toBe(200);

@@ -1,7 +1,8 @@
 /**
  * Does this request prove it comes from Safe Exam Browser started with this exam's settings (docs/05-seb-api.md §2)?
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import { createDb } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebExemptions } from '../../db/seb';
 import { sha256Hex, timingSafeEqual } from '../../lib/crypto';
@@ -158,31 +159,17 @@ export async function recordBlock(
   e: { activityId: string; userId: string; reason: string; enforced: boolean; userAgent: string | undefined; windowMs?: number },
 ): Promise<void> {
   const at = now();
-  await env.UNICOU_DB.prepare(
-    `INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at)
-     SELECT ?, ?, ?, ?, ?, ?, ?
-     WHERE NOT EXISTS (SELECT 1 FROM seb_events WHERE activity_id = ? AND user_id = ? AND reason = ? AND created_at > ?)`,
-  )
-    .bind(
-      uuidv7(at),
-      e.activityId,
-      e.userId,
-      e.reason,
-      e.enforced ? 1 : 0,
-      e.userAgent?.slice(0, 300) ?? null,
-      at,
-      e.activityId,
-      e.userId,
-      e.reason,
-      at - (e.windowMs ?? 60_000),
-    )
-    .run();
+  await createDb(env.UNICOU_DB).execute(
+    sql`INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at)
+     SELECT ${uuidv7(at)}, ${e.activityId}, ${e.userId}, ${e.reason}, ${e.enforced ? 1 : 0}, ${e.userAgent?.slice(0, 300) ?? null}, ${at}
+     WHERE NOT EXISTS (SELECT 1 FROM seb_events WHERE activity_id = ${e.activityId} AND user_id = ${e.userId} AND reason = ${e.reason} AND created_at > ${at - (e.windowMs ?? 60_000)})`,
+  );
 }
 
 /**
  * A note kept once per student and exam (`pass.<method>`, the first way in that worked; `seb.userAgent`): staff see how
  * each student got in next to the blocked attempts. The row's id is fixed per kind, exam and student, so the write is a
- * primary-key INSERT OR IGNORE, and each isolate remembers what it has written so a later request writes nothing. The
+ * primary-key INSERT … ON CONFLICT DO NOTHING, and each isolate remembers what it has written so a later request writes nothing. The
  * id is UUID-shaped (version 8, from a hash of `<kind>:<activity>:<user>`) like every other row's, because the events
  * list's cursor carries a row id and accepts only UUIDs.
  */
@@ -202,11 +189,11 @@ async function noteOnce(
   const name = `${kind}:${e.activityId}:${e.userId}`;
   if (noted.has(name)) return;
   const id = await noteId(name);
-  await env.UNICOU_DB.prepare(
-    `INSERT OR IGNORE INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)`,
-  )
-    .bind(id, e.activityId, e.userId, e.reason, e.userAgent?.slice(0, 300) ?? null, now())
-    .run();
+  await createDb(env.UNICOU_DB).execute(
+    sql`INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at)
+     VALUES (${id}, ${e.activityId}, ${e.userId}, ${e.reason}, 0, ${e.userAgent?.slice(0, 300) ?? null}, ${now()})
+     ON CONFLICT DO NOTHING`,
+  );
   if (noted.size > 5000) noted.clear();
   noted.add(name);
 }

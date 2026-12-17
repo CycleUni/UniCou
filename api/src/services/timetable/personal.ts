@@ -4,7 +4,7 @@
  * labels are derived on read, so changing that table moves the entries with it. Replaced as a whole.
  */
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import { createDb, personalTimetableEntries as pte, users } from '../../db';
+import { createDb, personalTimetableEntries as pte, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -69,7 +69,7 @@ export async function putPersonalEntries(env: Env, userId: string, entries: read
   const del = db.delete(pte).where(eq(pte.userId, userId));
   if (entries.length === 0) await del;
   else
-    await db.batch([
+    await runBatch(db, [
       del,
       db.insert(pte).values(
         entries.map((e, i) => ({

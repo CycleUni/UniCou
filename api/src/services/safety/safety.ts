@@ -8,7 +8,7 @@
  *    blocked person is not told.
  */
 import { and, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
-import { contentReports as cr, createDb, discussionReplies, discussionTopics, friendships, userBlocks, users } from '../../db';
+import { contentReports as cr, createDb, discussionReplies, discussionTopics, friendships, userBlocks, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -39,7 +39,7 @@ export async function blockUser(env: Env, userId: string, other: string): Promis
   if ((await reachableUser(env, other)) === null) throw new AppError('common.errNotFound');
   const db = createDb(env.UNICOU_DB);
   const [lo, hi] = userId < other ? [userId, other] : [other, userId];
-  await db.batch([
+  await runBatch(db, [
     db.insert(userBlocks).values({ blockerId: userId, blockedId: other, createdAt: now() }).onConflictDoNothing(),
     db.delete(friendships).where(and(eq(friendships.userLo, lo), eq(friendships.userHi, hi))),
   ]);

@@ -1,3 +1,4 @@
+import { runBatch } from '../../db';
 /**
  * Signing the student in inside Safe Exam Browser or Take a Test (docs/05-seb-api.md §4). Both start with an empty
  * cookie jar, so without this the student types their password again in the exam browser. Instead the student's
@@ -67,7 +68,7 @@ export async function createLogin(env: Env, s: SebSettings, userId: string, shor
   const id = uuidv7();
   const at = now();
   const db = sebDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(sebLogins)
       .set({ usedAt: at })
@@ -149,7 +150,7 @@ export async function launchKeys(env: Env, s: SebSettings, userId: string, fresh
         isNotNull(sebLogins.configKey),
       ),
     )
-    .orderBy(desc(sebLogins.createdAt), sql`rowid DESC`) // rowid: two launches in the same millisecond
+    .orderBy(desc(sebLogins.createdAt), desc(sebLogins.id)) // the id is time-ordered (uuidv7): two launches in the same millisecond
     .limit(1);
   const keys = rows.map((r) => r.k).filter((k): k is string => k !== null);
   if (keyCache.size > 500) keyCache.clear();

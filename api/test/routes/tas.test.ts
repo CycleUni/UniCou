@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** T-AUTH-02 (D-11): owner invites / removes TAs by e-mail; global `ta` accounts; staff access follows at once. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
@@ -27,9 +27,10 @@ describe('POST /courses/{cid}/tas', () => {
       already_member: false,
       ta: { email, display_name: '助教甲', global_role: 'ta', activated: false },
     });
-    const row = await env.UNICOU_DB.prepare(
-      `SELECT u.role, u.password_hash, u.invite_expires_at > unixepoch('now') * 1000 + 13 * 86400000 AS invite_14d, cm.course_role, cm.joined_via, cm.seat_no FROM users u JOIN course_members cm ON cm.user_id = u.id WHERE u.id = ? AND cm.course_id = ?`,
-    )
+    const row = await d1
+      .prepare(
+        `SELECT u.role, u.password_hash, u.invite_expires_at > extract(epoch FROM now())::bigint * 1000 + 13 * 86400000 AS invite_14d, cm.course_role, cm.joined_via, cm.seat_no FROM users u JOIN course_members cm ON cm.user_id = u.id WHERE u.id = ? AND cm.course_id = ?`,
+      )
       .bind(body.ta.user_id, cid)
       .first();
     expect(row).toEqual({ role: 'ta', password_hash: null, invite_14d: 1, course_role: 'ta', joined_via: 'invite', seat_no: null });
@@ -47,7 +48,7 @@ describe('POST /courses/{cid}/tas', () => {
     const teacher = await createUser({ role: 'teacher' });
     const { res } = invite(cid, headers, { email: teacher.email });
     expect((await res).status).toBe(201);
-    const row = await env.UNICOU_DB.prepare(`SELECT invite_expires_at FROM users WHERE id = ?`).bind(teacher.id).first();
+    const row = await d1.prepare(`SELECT invite_expires_at FROM users WHERE id = ?`).bind(teacher.id).first();
     expect(row).toEqual({ invite_expires_at: null });
     const detail = await call('GET', `/courses/${cid}`, { headers: await bearer(teacher) });
     expect(await detail.json()).toMatchObject({ role: 'ta' });
@@ -97,9 +98,8 @@ describe('DELETE /courses/{cid}/tas/{uid}', () => {
     const back = await invite(cid, headers, { email: ta.email }).res;
     expect(back.status).toBe(201);
     expect((await call('GET', `/courses/${cid}`, { headers: taHeaders })).status).toBe(200);
-    const audit = await env.UNICOU_DB.prepare(
-      `SELECT action FROM audit_events WHERE course_id = ? AND target_id = ? ORDER BY created_at, id`,
-    )
+    const audit = await d1
+      .prepare(`SELECT action FROM audit_events WHERE course_id = ? AND target_id = ? ORDER BY created_at, id`)
       .bind(cid, ta.id)
       .all<{ action: string }>();
     expect(audit.results.map((r) => r.action)).toEqual(['course.ta_add', 'course.ta_remove', 'course.ta_add']);

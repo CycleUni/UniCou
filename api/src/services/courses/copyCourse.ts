@@ -13,7 +13,6 @@
  * uploads: an abandoned copy is removed by the hourly cleanup.
  */
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
 import {
   activities,
   activityItems,
@@ -30,6 +29,8 @@ import {
   itemOptions,
   users,
   type Database,
+  runBatch,
+  type Statement,
 } from '../../db';
 import { sebSettings } from '../../db/seb';
 import type { Env } from '../../env';
@@ -38,7 +39,7 @@ import { sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { inList, jsonCol, jsonLookup, jsonRows } from '../../lib/sql';
+import { inList, jsonCol, jsonIndex, jsonLookup, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { copyPeerCriteria } from '../peer/peer';
@@ -84,7 +85,7 @@ async function done(env: Env, resultJson: string, status: 200 | 201) {
 async function loadSource(db: Database, cid: string) {
   const inCourse = and(eq(activities.courseId, cid), isNull(activities.deletedAt));
   const hwInCourse = and(eq(assignments.courseId, cid), isNull(assignments.deletedAt));
-  const [course, folderRows, acts, items, options, hw, hwFiles] = await db.batch([
+  const [course, folderRows, acts, items, options, hw, hwFiles] = await runBatch(db, [
     db
       .select()
       .from(courses)
@@ -261,7 +262,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
   const fileJson = JSON.stringify(Object.fromEntries(fileMap));
   const hwJson = JSON.stringify(hwMap);
   const peer = await copyPeerCriteria(db, actMap);
-  const statements = (joinCode: string): BatchItem<'sqlite'>[] => [
+  const statements = (joinCode: string): Statement[] => [
     db.insert(courses).values({
       id: newCid,
       ownerId: actorId,
@@ -283,8 +284,8 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
     // Columns in table order: id, course_id, name, sort, auto_date, created_at, deleted_at.
     db.insert(folders).select(
       sql`SELECT ${jsonCol('m', 'n')}, ${newCid}, f.name, f.sort, NULL, ${t}, NULL
-            FROM ${jsonRows(JSON.stringify(folderMap), 'm')} JOIN ${folders} f ON f.id = ${jsonCol('m', 'o')}
-           ORDER BY m.key`,
+            FROM ${jsonRows(JSON.stringify(folderMap), 'm', ['n', 'o'])} JOIN ${folders} f ON f.id = ${jsonCol('m', 'o')}
+           ORDER BY ${jsonIndex('m')}`,
     ),
     ...activityCopyStatements(db, {
       targetCid: newCid,
@@ -299,13 +300,13 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
     // id, course_id, title, body, due_at, status, rev, created_by, max_score, scores_released, created_at, updated_at, deleted_at.
     db.insert(assignments).select(
       sql`SELECT ${jsonCol('m', 'n')}, ${newCid}, a.title, a.body, NULL, 'draft', 0, ${actorId}, a.max_score, 0, ${t}, ${t}, NULL
-            FROM ${jsonRows(hwJson, 'm')} JOIN ${assignments} a ON a.id = ${jsonCol('m', 'o')}
-           ORDER BY m.key`,
+            FROM ${jsonRows(hwJson, 'm', ['n', 'o'])} JOIN ${assignments} a ON a.id = ${jsonCol('m', 'o')}
+           ORDER BY ${jsonIndex('m')}`,
     ),
     // owner_type, owner_id, file_id, sort; a file that could not be copied is left out.
     db.insert(attachments).select(
       sql`SELECT 'assignment', ${jsonCol('m', 'n')}, ${jsonLookup(fileJson, sql`t.file_id`)}, t.sort
-            FROM ${jsonRows(hwJson, 'm')} JOIN ${attachments} t ON t.owner_type = 'assignment' AND t.owner_id = ${jsonCol('m', 'o')}
+            FROM ${jsonRows(hwJson, 'm', ['n', 'o'])} JOIN ${attachments} t ON t.owner_type = 'assignment' AND t.owner_id = ${jsonCol('m', 'o')}
            WHERE ${jsonLookup(fileJson, sql`t.file_id`)} IS NOT NULL`,
     ),
     // course_id, config_json, visible_to_students, rev, updated_by, updated_at.
@@ -338,7 +339,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
   ];
   for (let attempt = 0; ; attempt++) {
     try {
-      await db.batch(statements(generateJoinCode()) as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+      await runBatch(db, statements(generateJoinCode()) as [Statement, ...Statement[]]);
       break;
     } catch (e) {
       // The same request running twice: the other one created the course (its id is the job's), this batch rolled back.

@@ -7,7 +7,7 @@
  * except the optional Idempotency-Key of a committed import (question_import_keys, kept IDEMPOTENCY_TTL).
  */
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, files, folders, itemOptions, questionImportKeys } from '../../db';
+import { activities, activityItems, createDb, files, folders, itemOptions, questionImportKeys, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { parseCsv, toCsv } from '../../lib/csv';
@@ -375,7 +375,7 @@ async function storeImages(
     .insert(files)
     .select(
       sql`SELECT ${j('id')}, ${actorId}, ${courseId}, ${j('p')}, ${j('key')}, ${j('ct')}, ${j('size')}, ${j('name')}, 'pending', ${t}, NULL
-            FROM ${jsonRows(json)}`,
+            FROM ${jsonRows(json, 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
     );
   for (const f of all) await env.UNICOU_R2_FILES.put(f.key, f.image.bytes, { httpMetadata: { contentType: f.image.type } });
   return new Map([...planned].map(([k, f]) => [k, f.id]));
@@ -500,7 +500,7 @@ export async function commitQuestionImport(
             sql`SELECT ${j('id')}, ${courseId}, ${j('name')},
                          (SELECT COALESCE(MAX(${folders.sort}), -1) + 1 FROM ${folders} WHERE ${folders.courseId} = ${courseId} AND ${folders.deletedAt} IS NULL) + ${jsonIndex()},
                          NULL, ${t}, NULL
-                    FROM ${jsonRows(JSON.stringify(newFolders))}`,
+                    FROM ${jsonRows(JSON.stringify(newFolders), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
           ),
         ]
       : []),
@@ -510,14 +510,14 @@ export async function commitQuestionImport(
         sql`SELECT ${j('id')}, ${courseId}, ${j('f')}, 'question', ${j('title')}, ${status}, 'individual', 0, 0,
                      0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
                      1, NULL, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL
-                FROM ${jsonRows(JSON.stringify(part))}`,
+                FROM ${jsonRows(JSON.stringify(part), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
       ),
     ),
     // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind
     ...chunks(items, CHUNK).map((part) =>
       db.insert(activityItems).select(
         sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL
-                FROM ${jsonRows(JSON.stringify(part))}`,
+                FROM ${jsonRows(JSON.stringify(part), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
       ),
     ),
     // item_options: id, item_id, sort, label, media_file_id, is_correct, misconception
@@ -525,7 +525,7 @@ export async function commitQuestionImport(
       db
         .insert(itemOptions)
         .select(
-          sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, ${j('m')}, ${j('ok')}, ${j('c')} FROM ${jsonRows(JSON.stringify(part))}`,
+          sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, ${j('m')}, ${j('ok')}, ${j('c')} FROM ${jsonRows(JSON.stringify(part), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
         ),
     ),
     ...(fileIds.size > 0
@@ -574,7 +574,7 @@ export async function commitQuestionImport(
           }),
         ];
   try {
-    await db.batch([...keyStmts, ...stmts] as unknown as Parameters<typeof db.batch>[0]);
+    await runBatch(db, [...keyStmts, ...stmts]);
   } catch (e) {
     // A concurrent request with the same key committed first (the whole batch rolled back here).
     if (idemKey !== undefined && hash !== null && isUniqueViolation(e, 'question_import_keys')) {

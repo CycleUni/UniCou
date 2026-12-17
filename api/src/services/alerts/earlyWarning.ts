@@ -10,7 +10,7 @@
  * the same attendance and answers counted again.
  */
 import { and, eq, sql } from 'drizzle-orm';
-import { courseMembers, courses, createDb, users, type Database } from '../../db';
+import { courseMembers, courses, createDb, users, type Database, runBatch } from '../../db';
 import { earlyWarningReviews } from '../../db/earlyWarning';
 import type { Env } from '../../env';
 import { toCsv } from '../../lib/csv';
@@ -64,7 +64,7 @@ const reason = (
 /** The activities among the answer-rate rule's recent questions (`set`) that each student left (partly) unanswered. */
 async function missedActivities(db: Database, courseId: string, set: RecentAnswerSet, userIds: string[]) {
   const where = sql`(${inList(sql.raw('i.id'), set.itemIds)} OR ${inList(sql.raw('a.id'), set.drawnUnitIds)})`;
-  const items = await db.all<{ item_id: string; id: string; title: string; at: number; per_student: number }>(sql`
+  const items = await db.execute<{ item_id: string; id: string; title: string; at: number; per_student: number }>(sql`
     SELECT i.id AS item_id, a.id AS id, a.title AS title, COALESCE(a.closed_at, a.status_changed_at) AS at,
            ${applicableItems(sql`a.id`)} AS per_student
     FROM activity_items i JOIN activities a ON a.id = i.activity_id
@@ -77,7 +77,7 @@ async function missedActivities(db: Database, courseId: string, set: RecentAnswe
     u.needed = drawn.has(i.id) ? i.per_student : u.needed + 1;
     units.set(i.id, u);
   }
-  const answered = await db.all<{ user_id: string; id: string; n: number }>(sql`
+  const answered = await db.execute<{ user_id: string; id: string; n: number }>(sql`
     SELECT u AS user_id, activity_id AS id, COUNT(DISTINCT item_id) AS n FROM (${attributedResponses(
       sql`r.item_id AS item_id, r.activity_id AS activity_id`,
       sql`${inList(sql.raw('r.item_id'), set.itemIds)} OR ${inList(sql.raw('r.activity_id'), set.drawnUnitIds)}`,
@@ -91,7 +91,7 @@ async function missedActivities(db: Database, courseId: string, set: RecentAnswe
 
 /** Students whose latest auto-marked answers are mostly wrong, with the activities they got wrong. */
 async function correctRateReasons(db: Database, courseId: string): Promise<Map<string, Reason>> {
-  const rows = await db.all<{ user_id: string; ok: number; id: string; title: string; at: number }>(sql`
+  const rows = await db.execute<{ user_id: string; ok: number; id: string; title: string; at: number }>(sql`
     WITH marked AS (${attributedResponses(
       sql`r.item_id AS item_id, r.is_correct AS ok, a.id AS id, a.title AS title, COALESCE(a.closed_at, a.status_changed_at) AS at`,
       sql`a.course_id = ${courseId} AND a.status = 'closed' AND a.deleted_at IS NULL AND a.anonymous = 0 AND a.kind <> 'peer'
@@ -235,7 +235,7 @@ function toStudent(row: StudentReview, current: readonly Reason[]): EarlyWarning
 
 /** When the course's first countable record happened: there is no term calendar, so weeks are counted from here. */
 async function firstRecordAt(db: Database, courseId: string, t: number): Promise<number | null> {
-  const [row] = await db.all<{ at: number | null }>(sql`
+  const [row] = await db.execute<{ at: number | null }>(sql`
     SELECT MIN(at) AS at FROM (
       SELECT MIN(COALESCE(opened_at, scheduled_open_at, created_at)) AS at FROM attendance_sessions
         WHERE course_id = ${courseId} AND status = 'closed' AND deleted_at IS NULL
@@ -307,16 +307,16 @@ export async function decideEarlyWarning(
   });
   const mine = and(eq(earlyWarningReviews.courseId, courseId), eq(earlyWarningReviews.userId, userId));
   if (input.decision === null) {
-    await db.batch([db.delete(earlyWarningReviews).where(mine), audit]);
+    await runBatch(db, [db.delete(earlyWarningReviews).where(mine), audit]);
   } else if (row.decision === input.decision) {
     // Same decision again (an edited note): what the teacher confirmed, and who and when, stay as they were.
-    if (note !== row.note) await db.batch([db.update(earlyWarningReviews).set({ note }).where(mine), audit]);
+    if (note !== row.note) await runBatch(db, [db.update(earlyWarningReviews).set({ note }).where(mine), audit]);
   } else {
     const current = (await currentReasons(env, courseId, await getAlertSettings(env, courseId), t)).get(userId) ?? [];
     if (current.length > 0) reasons = current;
     if (reasons.length === 0) throw new AppError('earlyWarning.errNotListed');
     const values = { decision: input.decision, reasonsJson: JSON.stringify(reasons), note, decidedBy: actorId, decidedAt: t };
-    await db.batch([
+    await runBatch(db, [
       db
         .insert(earlyWarningReviews)
         .values({ id: uuidv7(t), courseId, userId, ...values })

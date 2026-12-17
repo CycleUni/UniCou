@@ -1,9 +1,9 @@
+import { d1 } from '../pg';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- vitest asymmetric matchers (expect.any) are typed `any` */
 /**
  * Peer review over HTTP (M5-B07; T-PEER-01～04, S-PEER-01～02, D-01): definition (criteria, scale, mode),
  * presenting groups, inter / intra reviews with their rules, idempotency, results (live and after settle).
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
@@ -157,9 +157,7 @@ describe('peer definition (T-PEER-01/02, D-01)', () => {
     expect(up.status, await up.clone().text()).toBe(200);
     const updated = await up.json<PeerActivity>();
     expect(updated.peer).toMatchObject({ mode: 'intra', criteria: [{ name: '合作', max_score: 30 }] });
-    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM peer_criteria WHERE activity_id = ?`)
-      .bind(a.id)
-      .first<{ n: number }>();
+    const n = await d1.prepare(`SELECT COUNT(*) AS n FROM peer_criteria WHERE activity_id = ?`).bind(a.id).first<{ n: number }>();
     expect(n?.n).toBe(1);
 
     // Items cannot be added to a peer activity; peer settings cannot go on a question.
@@ -213,10 +211,11 @@ describe('peer definition (T-PEER-01/02, D-01)', () => {
       headers: other.staffHeaders,
     });
     expect(copy.status, await copy.clone().text()).toBe(201);
-    const copied = await env.UNICOU_DB.prepare(
-      `SELECT c.name, c.max_score, c.rating_enabled, c.comment_enabled FROM peer_criteria c JOIN activities a ON a.id = c.activity_id
+    const copied = await d1
+      .prepare(
+        `SELECT c.name, c.max_score, c.rating_enabled, c.comment_enabled FROM peer_criteria c JOIN activities a ON a.id = c.activity_id
         WHERE a.course_id = ? ORDER BY c.sort`,
-    )
+      )
       .bind(other.cid)
       .all<{ name: string; max_score: number }>();
     expect(copied.results.map((r) => [r.name, r.max_score])).toEqual([
@@ -351,20 +350,22 @@ describe('inter-group review (T-PEER-03, S-PEER-01)', () => {
     expect((await call('POST', `/activities/${a.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
     expect(await errCode(await targets(lc, a, [g1.id]))).toMatch(/live\.err(Settling|Closed)/);
     await drainAlarms(lc.stub);
-    const act = await env.UNICOU_DB.prepare(`SELECT status, response_count, submission_count FROM activities WHERE id = ?`)
+    const act = await d1
+      .prepare(`SELECT status, response_count, submission_count FROM activities WHERE id = ?`)
       .bind(a.id)
       .first<{ status: string; response_count: number; submission_count: number }>();
     expect(act).toEqual({ status: 'closed', response_count: 12, submission_count: 4 });
-    const hist = await env.UNICOU_DB.prepare(
-      `SELECT group_id, opened_at, closed_at FROM peer_targets WHERE activity_id = ? ORDER BY opened_at, group_id`,
-    )
+    const hist = await d1
+      .prepare(`SELECT group_id, opened_at, closed_at FROM peer_targets WHERE activity_id = ? ORDER BY opened_at, group_id`)
       .bind(a.id)
       .all<{ group_id: string; opened_at: number; closed_at: number | null }>();
     expect(hist.results.map((h) => h.group_id)).toEqual([g1.id, g2.id]);
     expect(hist.results.every((h) => h.closed_at !== null)).toBe(true);
-    const d1 = await results(lc, a);
-    expect(d1).toMatchObject({ source: 'd1', phase: 'closed', reviewer_count: 4, current_targets: [] });
-    expect(d1.targets.map((t) => [t.group_id, t.rank, t.total_avg])).toEqual(live.targets.map((t) => [t.group_id, t.rank, t.total_avg]));
+    const closed = await results(lc, a);
+    expect(closed).toMatchObject({ source: 'd1', phase: 'closed', reviewer_count: 4, current_targets: [] });
+    expect(closed.targets.map((t) => [t.group_id, t.rank, t.total_avg])).toEqual(
+      live.targets.map((t) => [t.group_id, t.rank, t.total_avg]),
+    );
     expect(await errCode(await targets(lc, a, [g1.id]))).toBe('live.errClosed');
   });
 
@@ -436,9 +437,10 @@ describe('intra-group review (S-PEER-02)', () => {
 
     await call('POST', `/activities/${a.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    const rows = await env.UNICOU_DB.prepare(
-      `SELECT reviewer_id, target_user_id, target_group_id FROM peer_reviews WHERE activity_id = ? AND run_no = 1 ORDER BY reviewer_id`,
-    )
+    const rows = await d1
+      .prepare(
+        `SELECT reviewer_id, target_user_id, target_group_id FROM peer_reviews WHERE activity_id = ? AND run_no = 1 ORDER BY reviewer_id`,
+      )
       .bind(a.id)
       .all<{ reviewer_id: string; target_user_id: string | null; target_group_id: string | null }>();
     expect(rows.results).toHaveLength(6);

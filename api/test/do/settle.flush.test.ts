@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** SDD §10.3.4–§10.3.6: chunked idempotent flush, verification, backoff, flush_failed, mismatch re-run. */
-import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { chunkRows } from '../../src/durable-objects/live/policies/chunk';
@@ -131,7 +131,8 @@ describe('flush', () => {
     advance(POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_FLUSH_JITTER_MS);
     await drainAlarms(lc.stub, { max: 2 }); // seal + records turn → step = verify
     // Corrupt D1 between flush and verify: one flushed row reverts to the rev-0 default.
-    await env.UNICOU_DB.prepare(`UPDATE attendance_records SET rev = 0, status = 'absent' WHERE attendance_id = ? AND user_id = ?`)
+    await d1
+      .prepare(`UPDATE attendance_records SET rev = 0, status = 'absent' WHERE attendance_id = ? AND user_id = ?`)
       .bind(s.id, lc.students[0]?.id ?? '')
       .run();
     await drainAlarms(lc.stub);
@@ -147,7 +148,7 @@ describe('flush', () => {
     advance(POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_FLUSH_JITTER_MS);
     await drainAlarms(lc.stub, { max: 2 });
     // Staff-only D1 edit can't happen yet, but simulate a newer D1 rev: it must not be overwritten by a re-run.
-    await env.UNICOU_DB.prepare(`UPDATE attendance_records SET rev = 5, status = 'late' WHERE attendance_id = ?`).bind(s.id).run();
+    await d1.prepare(`UPDATE attendance_records SET rev = 5, status = 'late' WHERE attendance_id = ?`).bind(s.id).run();
     await runInDurableObject(lc.stub, (_i, state) => {
       state.storage.sql.exec(`UPDATE live_units SET flush_step = 'records', flush_cursor = 0 WHERE unit_id = ?`, s.id);
     });

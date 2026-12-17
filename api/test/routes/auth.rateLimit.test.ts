@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Sign-in, /auth/refresh and /auth/reauth limits: bindings per IP / refresh family / user, no DO before Turnstile. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -69,9 +70,7 @@ describe('/auth/refresh limit', () => {
     const res = await refresh(e, a.refreshToken, ip);
     expect(res.status).toBe(429);
     expect(await errCode(res)).toBe('common.errThrottled');
-    const rows = await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE family_id = ?')
-      .bind(a.familyId)
-      .first<{ n: number }>();
+    const rows = await d1.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE family_id = ?').bind(a.familyId).first<{ n: number }>();
     expect(rows?.n).toBe(1); // not rotated
     expect((await refresh(e, b.refreshToken, ip)).status).toBe(200);
   });

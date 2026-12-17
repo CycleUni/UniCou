@@ -1,10 +1,11 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '../../src/lib/ids';
 import { createCourse, createUser } from '../helpers/fixtures';
 
 const run = (sql: string, ...args: unknown[]) =>
-  env.UNICOU_DB.prepare(sql)
+  d1
+    .prepare(sql)
     .bind(...args)
     .run();
 
@@ -31,7 +32,10 @@ async function activity(cid: string, owner: string, extra: Record<string, unknow
 }
 
 async function indexes(table: string) {
-  const { results } = await env.UNICOU_DB.prepare(`SELECT name, "unique" AS u, partial AS p FROM pragma_index_list(?)`)
+  const { results } = await d1
+    .prepare(
+      `SELECT c.relname AS name, CASE WHEN i.indisunique THEN 1 ELSE 0 END AS u, CASE WHEN i.indpred IS NOT NULL THEN 1 ELSE 0 END AS p FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'public' AND t.relname = ?`,
+    )
     .bind(table)
     .all<{ name: string; u: number; p: number }>();
   return new Map(results.map((r) => [r.name, { unique: r.u === 1, partial: r.p === 1 }]));
@@ -50,9 +54,9 @@ describe('baseline migration (activity tables)', () => {
   it('enforces closed ⇒ flushed_at, exam ⇒ not anonymous, live ⇒ hard_close_at', async () => {
     const t = await createUser({ role: 'teacher' });
     const cid = await createCourse(t);
-    await expect(activity(cid, t.id, { status: 'closed' })).rejects.toThrow(/CHECK/);
-    await expect(activity(cid, t.id, { kind: 'exam', anonymous: 1 })).rejects.toThrow(/CHECK/);
-    await expect(activity(cid, t.id, { status: 'open' })).rejects.toThrow(/CHECK/);
+    await expect(activity(cid, t.id, { status: 'closed' })).rejects.toThrow(/check constraint/i);
+    await expect(activity(cid, t.id, { kind: 'exam', anonymous: 1 })).rejects.toThrow(/check constraint/i);
+    await expect(activity(cid, t.id, { status: 'open' })).rejects.toThrow(/check constraint/i);
     await activity(cid, t.id, { status: 'open', hard_close_at: 99 });
   });
 
@@ -78,7 +82,7 @@ describe('baseline migration (activity tables)', () => {
         aid,
         s.id,
       ),
-    ).rejects.toThrow(/CHECK/);
+    ).rejects.toThrow(/check constraint/i);
     const resp = (id: string) =>
       run(
         `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, answer_json, submitted_at) VALUES (?, ?, ?, ?, 1, ?, ?, '{}', 1)`,
@@ -90,6 +94,6 @@ describe('baseline migration (activity tables)', () => {
         s.id,
       );
     await resp(uuidv7());
-    await expect(resp(uuidv7())).rejects.toThrow(/UNIQUE/);
+    await expect(resp(uuidv7())).rejects.toThrow(/unique/i);
   });
 });

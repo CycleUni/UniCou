@@ -8,7 +8,7 @@
  * the daily cleanup drops devices whose app has not registered again for PUSH_TOKEN_STALE.
  */
 import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
-import { createDb, deviceTokens, users, type Database } from '../../db';
+import { createDb, deviceTokens, users, type Database, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -23,7 +23,7 @@ export async function registerDeviceToken(
 ): Promise<{ platform: PushPlatform; app_version: string | null; updated_at: number }> {
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(deviceTokens)
       .values({ token, userId, platform: input.platform, appVersion: input.app_version ?? null, createdAt: t, updatedAt: t })

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): /me/calendar-feed and /calendar/{token}.ics. */
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,9 +50,10 @@ async function setup() {
 }
 
 async function assignment(cid: string, by: string, title: string, status: string, dueAt: number | null) {
-  await env.UNICOU_DB.prepare(
-    `INSERT INTO assignments (id, course_id, title, status, due_at, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
+  await d1
+    .prepare(
+      `INSERT INTO assignments (id, course_id, title, status, due_at, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
     .bind(uuidv7(), cid, title, status, dueAt, by, AT, AT)
     .run();
 }
@@ -142,7 +144,7 @@ describe('/me/calendar-feed', () => {
     expect((await call('GET', '/calendar/short.ics', { browser: false })).status).toBe(404);
     expect((await call('GET', `/calendar/${'a'.repeat(43)}.txt`, { browser: false })).status).toBe(404);
     const { url } = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
-    await env.UNICOU_DB.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(student.id).run();
+    await d1.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(student.id).run();
     expect((await call('GET', pathOf(url ?? ''), { browser: false })).status).toBe(404);
     expect((await call('GET', '/me/calendar-feed')).status).toBe(401);
   });

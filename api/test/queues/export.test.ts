@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** SDD §15: queued → running → done in R2; redelivery is a no-op; failures are classified. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch, getQueueResult } from 'cloudflare:test';
@@ -16,7 +17,8 @@ async function deliver(body: unknown) {
 }
 
 async function job(id: string) {
-  return env.UNICOU_DB.prepare(`SELECT * FROM export_jobs WHERE id = ?`)
+  return d1
+    .prepare(`SELECT * FROM export_jobs WHERE id = ?`)
     .bind(id)
     .first<{ status: string; r2_key: string; row_count: number; file_name: string; expires_at: number; error_code: string | null }>();
 }
@@ -75,9 +77,10 @@ describe('export consumer', () => {
   it('a job whose activity is gone fails without retrying', async () => {
     const lc = await liveCourse(0);
     const id = crypto.randomUUID();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, params_json, created_at) VALUES (?, ?, ?, 'activity_result', 'csv', ?, 1)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, params_json, created_at) VALUES (?, ?, ?, 'activity_result', 'csv', ?, 1)`,
+      )
       .bind(id, lc.cid, lc.teacher.id, JSON.stringify({ activity_id: crypto.randomUUID() }))
       .run();
     expect(await processExport(env, id, 1)).toBe('done');
@@ -87,18 +90,19 @@ describe('export consumer', () => {
   it('claims only queued jobs: a running one (another consumer, or a crashed one) is skipped, not run twice', async () => {
     const lc = await liveCourse(0);
     const id = crypto.randomUUID();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, attempts, created_at) VALUES (?, ?, ?, 'grade_summary', 'csv', 'running', 1, ?)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, attempts, created_at) VALUES (?, ?, ?, 'grade_summary', 'csv', 'running', 1, ?)`,
+      )
       .bind(id, lc.cid, lc.teacher.id, Date.now())
       .run();
     expect(await processExport(env, id, 1)).toBe('skip');
-    expect(await env.UNICOU_DB.prepare(`SELECT status, attempts FROM export_jobs WHERE id = ?`).bind(id).first()).toEqual({
+    expect(await d1.prepare(`SELECT status, attempts FROM export_jobs WHERE id = ?`).bind(id).first()).toEqual({
       status: 'running',
       attempts: 1,
     });
     // The queued one is claimed exactly once.
-    await env.UNICOU_DB.prepare(`UPDATE export_jobs SET status = 'queued' WHERE id = ?`).bind(id).run();
+    await d1.prepare(`UPDATE export_jobs SET status = 'queued' WHERE id = ?`).bind(id).run();
     expect(await processExport(env, id, 1)).toBe('done');
     expect((await job(id))?.status).toBe('done');
     expect(await processExport(env, id, 2)).toBe('skip');

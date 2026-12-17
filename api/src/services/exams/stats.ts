@@ -4,7 +4,7 @@
  * Edge-cached per stats_rev (grading, reset, re-open and settle bump it, SDD §12.2).
  */
 import { and, eq, sql } from 'drizzle-orm';
-import { courseMembers, createDb, responses, submissions, users } from '../../db';
+import { courseMembers, createDb, responses, submissions, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { examSettingsOf, isKeyedText, isManualType, roundScore } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
@@ -43,7 +43,7 @@ export async function examStats(env: Env, id: string) {
   if (r.status !== 'closed') throw new AppError('live.errNotClosed');
 
   const db = createDb(env.UNICOU_DB);
-  const [subs, resps, roster] = await db.batch([
+  const [subs, resps, roster] = await runBatch(db, [
     db
       .select({
         id: submissions.id,

@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** T-LIVE-01～03, 07, 08 and SDD §10.3.2 triggers for activities. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call, errCode } from '../helpers/app';
@@ -31,7 +31,8 @@ describe('play', () => {
     expect(row).toMatchObject({ status: 'open', hard_close_at: clock() + POLICY.LIVE_IDLE_CLOSE });
     expect(row?.folder_id).not.toBeNull();
     expect(row?.class_session_id).not.toBeNull();
-    const folder = await env.UNICOU_DB.prepare(`SELECT auto_date FROM folders WHERE id = ?`)
+    const folder = await d1
+      .prepare(`SELECT auto_date FROM folders WHERE id = ?`)
       .bind(row?.folder_id ?? '')
       .first<{ auto_date: string }>();
     expect(folder?.auto_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);

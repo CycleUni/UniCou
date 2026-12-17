@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** With AUTH_BACKEND=uniauth an invitation may be claimed at UniAuth before the person ever opens UniCou. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import { cleanup } from '../../src/jobs/cleanup';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
@@ -15,7 +15,8 @@ describe('expired invitations with UniAuth accounts', () => {
     let seat = 0;
     return async () => {
       const u = await createUser({ activated: false });
-      await env.UNICOU_DB.prepare('UPDATE users SET invite_expires_at = ? WHERE id = ?')
+      await d1
+        .prepare('UPDATE users SET invite_expires_at = ? WHERE id = ?')
         .bind(Date.now() - 1000, u.id)
         .run();
       await addMember(cid, u, 'student', ++seat);
@@ -23,11 +24,12 @@ describe('expired invitations with UniAuth accounts', () => {
     };
   }
   const row = (id: string) =>
-    env.UNICOU_DB.prepare('SELECT activated_at, invite_expires_at FROM users WHERE id = ?')
+    d1
+      .prepare('SELECT activated_at, invite_expires_at FROM users WHERE id = ?')
       .bind(id)
       .first<{ activated_at: number | null; invite_expires_at: number | null }>();
   const enrolments = async (id: string) =>
-    (await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM course_members WHERE user_id = ?').bind(id).first<{ n: number }>())?.n;
+    (await d1.prepare('SELECT COUNT(*) AS n FROM course_members WHERE user_id = ?').bind(id).first<{ n: number }>())?.n;
 
   it('keeps someone who claimed the account at UniAuth but has not opened UniCou yet', async () => {
     const invite = await lapsed();

@@ -1,7 +1,8 @@
 /** Drizzle table of migration 0139_early_warning.sql (SDD §22.60), kept out of schema.ts like the other independent modules. */
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { integer } from './columns';
 
-export const earlyWarningReviews = sqliteTable(
+export const earlyWarningReviews = pgTable(
   'early_warning_reviews',
   {
     id: text('id').primaryKey(),

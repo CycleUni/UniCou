@@ -48,7 +48,7 @@ export async function bumpVersions(env: Env, namespaces: readonly string[]): Pro
   for (let i = 0; i < list.length; i += BUMP_CHUNK) {
     const chunk = list.slice(i, i + BUMP_CHUNK);
     // `WHERE true` keeps SQLite from reading ON CONFLICT as part of the SELECT's join.
-    await db.run(
+    await db.execute(
       sql`INSERT INTO cache_versions (ns, version) SELECT value, 1 FROM ${listTable(chunk)} WHERE true ON CONFLICT (ns) DO UPDATE SET version = cache_versions.version + 1`,
     );
   }

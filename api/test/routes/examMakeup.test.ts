@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * T-EXAM-14 restricted make-up reopen (SDD §22.32.10 first batch): a make-up opens a closed exam again for its students only.
  * Other students' manual grades, the run number, the class-period columns and the class's notifications are left alone.
@@ -55,23 +56,24 @@ async function settle(lc: LiveCourse, q: { id: string }, body?: unknown) {
 }
 
 const d1Activity = (id: string) =>
-  env.UNICOU_DB.prepare(
-    `SELECT status, run_no, opened_at, ends_at, closed_at, close_reason, general_ended_at, first_revealed_at, makeup_base_json FROM activities WHERE id = ?`,
-  )
+  d1
+    .prepare(
+      `SELECT status, run_no, opened_at, ends_at, closed_at, close_reason, general_ended_at, first_revealed_at, makeup_base_json FROM activities WHERE id = ?`,
+    )
     .bind(id)
     .first<Record<string, number | string | null>>();
 
 const responseOf = (aid: string, uid: string, iid: string) =>
-  env.UNICOU_DB.prepare(
-    `SELECT id, score, is_correct, graded_by, graded_at, grade_rev, rev FROM responses WHERE activity_id = ? AND user_id = ? AND item_id = ?`,
-  )
+  d1
+    .prepare(
+      `SELECT id, score, is_correct, graded_by, graded_at, grade_rev, rev FROM responses WHERE activity_id = ? AND user_id = ? AND item_id = ?`,
+    )
     .bind(aid, uid, iid)
     .first<Record<string, number | string | null>>();
 
 const subOf = (aid: string, uid: string) =>
-  env.UNICOU_DB.prepare(
-    `SELECT status, auto_score, manual_score, total_score FROM submissions WHERE activity_id = ? AND respondent_key = ?`,
-  )
+  d1
+    .prepare(`SELECT status, auto_score, manual_score, total_score FROM submissions WHERE activity_id = ? AND respondent_key = ?`)
     .bind(aid, `u:${uid}`)
     .first<Record<string, number | string | null>>();
 

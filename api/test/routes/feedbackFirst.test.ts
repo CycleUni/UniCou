@@ -1,6 +1,6 @@
+import { d1 } from '../pg';
 /** 回饋先行揭曉與一次修訂重繳 (P1-26, SDD §22.61): the score must not leave by any student path before it is revealed. */
 import { describe, expect, it } from 'vitest';
-import { env } from 'cloudflare:workers';
 import { scoreVisible } from '../../src/services/assignments/reveal';
 import { call, errCode } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
@@ -278,7 +278,7 @@ describe('回饋先行', () => {
     expect((await submit(lc, hid, 0)).res.status).toBe(200);
     expect((await submit(lc, hid, 1)).res.status).toBe(200);
     const status = async (id: string | undefined) =>
-      (await env.UNICOU_DB.prepare('SELECT status FROM files WHERE id = ?').bind(id).first<{ status: string }>())?.status;
+      (await d1.prepare('SELECT status FROM files WHERE id = ?').bind(id).first<{ status: string }>())?.status;
     expect(await status(originals[0])).toBe('committed');
     expect(await status(revision)).toBe('committed');
     expect(await status(originals[1])).toBe('orphaned');
@@ -334,9 +334,9 @@ describe('回饋先行', () => {
     const { lc, hid } = await graded(1);
     await enable(lc, hid);
     const remind = () => call('POST', `/assignments/${hid}/feedback-first/remind`, { headers: lc.staffHeaders });
-    await env.UNICOU_DB.prepare('UPDATE courses SET visible_to_students = 0 WHERE id = ?').bind(lc.cid).run();
+    await d1.prepare('UPDATE courses SET visible_to_students = 0 WHERE id = ?').bind(lc.cid).run();
     expect(await (await remind()).json()).toEqual({ students: 1, pushed: false });
-    await env.UNICOU_DB.prepare('UPDATE courses SET visible_to_students = 1 WHERE id = ?').bind(lc.cid).run();
+    await d1.prepare('UPDATE courses SET visible_to_students = 1 WHERE id = ?').bind(lc.cid).run();
     expect((await remind()).status).toBe(200);
   });
 
@@ -348,9 +348,8 @@ describe('回饋先行', () => {
       respond(lc, hid, 0, { point: 'Second paragraph needs an example', note: NOTE }),
     ]);
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
-    const audits = await env.UNICOU_DB.prepare(
-      `SELECT COUNT(*) AS n FROM audit_events WHERE action = 'assignment.reveal_respond' AND target_id = ?`,
-    )
+    const audits = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'assignment.reveal_respond' AND target_id = ?`)
       .bind(hid)
       .first<{ n: number }>();
     expect(audits?.n).toBe(1);

@@ -5,7 +5,7 @@
  * first bytes, writes once (If-None-Match: *) and commits. Downloads use 5-minute download tokens.
  */
 import { and, eq, inArray, lt } from 'drizzle-orm';
-import { createDb, files } from '../../db';
+import { createDb, files, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -212,7 +212,7 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
   }
   if (stored === null) throw new AppError('upload.errAlreadyUploaded'); // replayed PUT (承襲: If-None-Match: *)
   const db = createDb(env.UNICOU_DB);
-  const [res] = await db.batch([
+  const [res] = await runBatch(db, [
     db
       .update(files)
       .set({ status: 'committed', committedAt: now(), sizeBytes: len })
@@ -227,7 +227,7 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
       ...meta,
     }),
   ]);
-  if (res.meta.changes === 0) throw new AppError('upload.errAlreadyUploaded');
+  if (writtenRows(res) === 0) throw new AppError('upload.errAlreadyUploaded');
   return { file_id: fid, size: len };
 }
 
@@ -309,7 +309,7 @@ export async function cleanupFiles(env: Env): Promise<{ pending: number; orphane
   const cutoff = now() - POLICY.PENDING_UPLOAD_TTL;
   const db = createDb(env.UNICOU_DB);
   const cols = { id: files.id, r2_key: files.r2Key };
-  const [pending, orphaned] = await db.batch([
+  const [pending, orphaned] = await runBatch(db, [
     db
       .select(cols)
       .from(files)

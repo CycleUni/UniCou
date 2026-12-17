@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node -e \"const f=require('fs');f.existsSync('.dev.vars')||f.copyFileSync('.dev.vars.example','.dev.vars')\" && wrangler d1 migrations apply UNICOU_DB --local",
+    "predev": "node -e \"const f=require('fs');f.existsSync('.dev.vars')||f.copyFileSync('.dev.vars.example','.dev.vars')\" && node --env-file=.dev.vars scripts/migrate.mjs",
     "dev": "wrangler dev",
     "start": "npm run build:site:local && npm run dev",
     "build:site": "bash ../scripts/build-site.sh production",
@@ -13,7 +13,8 @@
     "deploy:check": "node scripts/check-deploy-config.mjs",
     "deploy": "npm run deploy:check && npm run build:site && npm run migrate:remote && wrangler deploy",
     "deploy:first": "npm run deploy:check && npm run build:site && wrangler deploy && npm run migrate:remote",
-    "migrate:remote": "wrangler d1 migrations apply UNICOU_DB --remote",
+    "migrate": "node scripts/migrate.mjs",
+    "migrate:remote": "node --env-file=.dev.vars.neon scripts/migrate.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
@@ -33,6 +34,7 @@
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.4",
     "hono": "^5.0.2",
+    "postgres": "^3.4.11",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * T-ATT-09: the per-minute cron opens due scheduled sheets through the CourseLive DO (SDD §10.5, §11.2), only for
  * schedules with auto_open on (opt-in, SDD §22.17), in parallel, without letting waiting sheets take batch slots.
@@ -54,12 +55,13 @@ const GRACE = POLICY.ATT_SCHEDULE_LAG_GRACE;
 // D1 is shared by the tests of this file and every test's clock starts near the same instant, so sheets an earlier
 // test left `scheduled` would be due here too: retire them so each report counts only this test's sheets.
 beforeEach(async () => {
-  await env.UNICOU_DB.prepare(`UPDATE attendance_sessions SET status = 'cancelled' WHERE status = 'scheduled'`).run();
+  await d1.prepare(`UPDATE attendance_sessions SET status = 'cancelled' WHERE status = 'scheduled'`).run();
 });
 const MIN = 60_000;
 
 async function sheetTimes(atid: string) {
-  return env.UNICOU_DB.prepare(`SELECT status, opened_at, closes_at FROM attendance_sessions WHERE id = ?`)
+  return d1
+    .prepare(`SELECT status, opened_at, closes_at FROM attendance_sessions WHERE id = ?`)
     .bind(atid)
     .first<{ status: string; opened_at: number | null; closes_at: number | null }>();
 }
@@ -91,14 +93,16 @@ describe('scheduled attendance open (cron)', () => {
     const late = await createUser();
     await addMember(lc.cid, late, 'student', 10);
     const leaver = lc.students[1];
-    await env.UNICOU_DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+    await d1
+      .prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
       .bind(lc.cid, leaver?.id ?? '')
       .run();
 
     advance(at - clock() + 20_000); // the cron fires up to a minute late
     const report = await scheduledAttendanceOpen(env);
     expect(report).toMatchObject({ due: 1, opened: 1, failed: 0 });
-    const sheet = await env.UNICOU_DB.prepare(`SELECT status, opened_at, closes_at FROM attendance_sessions WHERE id = ?`)
+    const sheet = await d1
+      .prepare(`SELECT status, opened_at, closes_at FROM attendance_sessions WHERE id = ?`)
       .bind(atid)
       .first<{ status: string; opened_at: number; closes_at: number }>();
     expect(sheet?.status).toBe('open');
@@ -118,7 +122,8 @@ describe('scheduled attendance open (cron)', () => {
     const { atid, at } = await schedule(lc, { mode: 'gps', center: CENTER, radius_m: 200 });
     advance(at - clock());
     expect(await scheduledAttendanceOpen(env)).toMatchObject({ opened: 1 });
-    const row = await env.UNICOU_DB.prepare(`SELECT status, center_lat, center_lng, radius_m FROM attendance_sessions WHERE id = ?`)
+    const row = await d1
+      .prepare(`SELECT status, center_lat, center_lng, radius_m FROM attendance_sessions WHERE id = ?`)
       .bind(atid)
       .first();
     expect(row).toEqual({ status: 'open', center_lat: CENTER.lat, center_lng: CENTER.lng, radius_m: 200 });
@@ -223,9 +228,8 @@ describe('auto_open is opt-in (SDD §22.17)', () => {
       expect(
         (await call('PATCH', `/attendance-schedules/${scheduleId}`, { body: { auto_open: v }, headers: lc.staffHeaders })).status,
       ).toBe(200);
-    const audits = await env.UNICOU_DB.prepare(
-      `SELECT COUNT(*) AS n FROM audit_events WHERE action = 'attendance.schedule.update' AND target_id = ?`,
-    )
+    const audits = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'attendance.schedule.update' AND target_id = ?`)
       .bind(scheduleId)
       .first<{ n: number }>();
     expect(audits?.n).toBe(2);

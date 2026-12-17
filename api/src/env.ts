@@ -11,7 +11,7 @@ import type { Guest } from './services/public/public';
 
 export interface Env {
   // Storage
-  UNICOU_DB: D1Database;
+  UNICOU_DB: Hyperdrive;
   UNICOU_KV: KVNamespace;
   UNICOU_R2_FILES: R2Bucket;
   UNICOU_R2_EXPORTS: R2Bucket;

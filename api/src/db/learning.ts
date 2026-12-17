@@ -1,7 +1,8 @@
 /** Drizzle table of migration 0128_activity_learning.sql (SDD §22.49), kept out of schema.ts like the other independent modules. */
-import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { integer, real } from './columns';
 
-export const activityLearning = sqliteTable('activity_learning', {
+export const activityLearning = pgTable('activity_learning', {
   activityId: text('activity_id').primaryKey(),
   confidence: integer('confidence', { mode: 'boolean' }).notNull().default(false),
   transferActivityId: text('transfer_activity_id'),
@@ -9,7 +10,7 @@ export const activityLearning = sqliteTable('activity_learning', {
 });
 
 /** Drizzle table of migration 0136_decision_cards.sql (SDD §22.57.2). */
-export const decisionCards = sqliteTable(
+export const decisionCards = pgTable(
   'decision_cards',
   {
     activityId: text('activity_id').notNull(),

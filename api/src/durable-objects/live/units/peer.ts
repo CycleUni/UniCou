@@ -4,7 +4,7 @@
  * answers. Flush steps: peer_targets → peer_reviews → verify (counts + rev sum of the run's reviews).
  */
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
-import { activities, createDb, peerCriteria, peerReviews, peerTargets, type Database } from '../../../db';
+import { activities, createDb, peerCriteria, peerReviews, peerTargets, type Database, runBatch } from '../../../db';
 import { POLICY } from '../../../lib/policy';
 import type { Phase } from '../policies/checkIn';
 import type { Store, UnitRow } from '../store';
@@ -50,7 +50,7 @@ function targetsStmt(db: Database, unit: UnitRow, rows: readonly PeerTargetRow[]
     .insert(peerTargets)
     .select(
       sql`SELECT ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'g')}, ${jsonCol('j', 'o')}, COALESCE(${jsonCol('j', 'c')}, ${end})
-            FROM ${jsonRows(json)} WHERE true`,
+            FROM ${jsonRows(json, 'j', ['at', 'c:bigint', 'g', 'id', 'm', 'o', 'r', 'rev', 's', 'tg', 'tu'])} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [peerTargets.activityId, peerTargets.groupId, peerTargets.openedAt],
@@ -78,7 +78,7 @@ function reviewsStmt(db: Database, unit: UnitRow, rows: readonly PeerReviewRow[]
       sql`SELECT ${jsonCol('j', 'id')}, ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'r')}, ${jsonCol('j', 'tg')},
                  ${jsonCol('j', 'tu')}, ${jsonCol('j', 'c')}, ${jsonCol('j', 's')}, ${jsonCol('j', 'm')},
                  ${jsonCol('j', 'at')}, ${jsonCol('j', 'rev')}
-            FROM ${jsonRows(json)} WHERE true`,
+            FROM ${jsonRows(json, 'j', ['at', 'c:text', 'g', 'id', 'm', 'o', 'r', 'rev', 's', 'tg', 'tu'])} WHERE true`,
     )
     .onConflictDoUpdate({
       target: peerReviews.id,
@@ -265,7 +265,7 @@ export function targetsEvent(unit: UnitRow, c: ActivityConfig, open: readonly Pe
 }
 
 // ── D1 → DO (re-open hydrate, adopt) ──────────────────────
-export async function hydratePeerReviews(d1: D1Database, activityId: string, runNo: number): Promise<Omit<PeerReviewRow, 'lseq'>[]> {
+export async function hydratePeerReviews(d1: Hyperdrive, activityId: string, runNo: number): Promise<Omit<PeerReviewRow, 'lseq'>[]> {
   const db = createDb(d1);
   const out: Omit<PeerReviewRow, 'lseq'>[] = [];
   for (let after = ''; ;) {
@@ -296,9 +296,9 @@ export async function hydratePeerReviews(d1: D1Database, activityId: string, run
 }
 
 /** Criteria and mode of a peer activity from D1 (adopting a unit whose DO copy was lost). */
-export async function loadPeerConfig(d1: D1Database, activityId: string): Promise<PeerConfig> {
+export async function loadPeerConfig(d1: Hyperdrive, activityId: string): Promise<PeerConfig> {
   const db = createDb(d1);
-  const [crit, act] = await db.batch([
+  const [crit, act] = await runBatch(db, [
     db
       .select({
         id: peerCriteria.id,

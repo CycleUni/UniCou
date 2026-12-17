@@ -4,7 +4,7 @@
  * students have their own mail domain and whose platform admin switched it on, an address on a staff domain.
  */
 import { eq } from 'drizzle-orm';
-import { createDb, schools } from '../../db';
+import { createDb, schools, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
@@ -88,7 +88,7 @@ export async function setTeacherRules(env: Env, actorId: string, schoolId: strin
   if (!school) throw new AppError('common.errNotFound');
   if (rules.auto_approve_staff_domain && !canTellStaffByDomain(school))
     throw new AppError('common.errValidation', { extra: { fields: { auto_approve_staff_domain: 'schools.validation.noStudentDomain' } } });
-  await db.batch([
+  await runBatch(db, [
     db
       .update(schools)
       .set({

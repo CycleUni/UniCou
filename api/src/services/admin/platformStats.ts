@@ -5,7 +5,7 @@
  * Public-play guests are never people here.
  */
 import { sql, type SQL } from 'drizzle-orm';
-import { createDb, type Database } from '../../db';
+import { createDb, rowsOf, type Database } from '../../db';
 import type { Env } from '../../env';
 import { jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
 import { median, periodStart, ratio, roundHalfEven, SeriesBuckets, termIndex, termLabel, termStart } from './statsTime';
@@ -18,9 +18,9 @@ export interface StatsScope {
 const notGuest = (userCol: SQL) => sql`NOT EXISTS (SELECT 1 FROM guests g WHERE g.id = ${userCol})`;
 /** Course `c` is in scope: its owner belongs to the school. */
 const courseInScope = (s: StatsScope) =>
-  s.schoolId === null ? sql`1` : sql`EXISTS (SELECT 1 FROM users o WHERE o.id = c.owner_id AND o.school_id = ${s.schoolId})`;
+  s.schoolId === null ? sql`TRUE` : sql`EXISTS (SELECT 1 FROM users o WHERE o.id = c.owner_id AND o.school_id = ${s.schoolId})`;
 const userInScope = (s: StatsScope, col: SQL) =>
-  s.schoolId === null ? sql`1` : sql`EXISTS (SELECT 1 FROM users su WHERE su.id = ${col} AND su.school_id = ${s.schoolId})`;
+  s.schoolId === null ? sql`TRUE` : sql`EXISTS (SELECT 1 FROM users su WHERE su.id = ${col} AND su.school_id = ${s.schoolId})`;
 
 /**
  * Per bucket, how many rows of `rows` (a query yielding `at`, epoch ms) fall in it — counted in D1 against the
@@ -29,9 +29,9 @@ const userInScope = (s: StatsScope, col: SQL) =>
 async function bucketCounts(db: Database, buckets: SeriesBuckets, rows: SQL): Promise<Map<string, number>> {
   const bounds = buckets.buckets;
   const json = JSON.stringify(bounds.map((b) => ({ s: b.start, e: b.end })));
-  const out = await db.all<{ i: number; n: number }>(sql`
-    SELECT CAST(${jsonIndex('b')} AS INTEGER) AS i, COUNT(*) AS n
-    FROM ${jsonRows(json, 'b')}
+  const out = await db.execute<{ i: number; n: number }>(sql`
+    SELECT CAST(${jsonIndex('b')} AS BIGINT) AS i, COUNT(*) AS n
+    FROM ${jsonRows(json, 'b', ['e', 's'])}
     JOIN (${rows}) x ON x.at >= ${jsonCol('b', 's')} AND x.at < ${jsonCol('b', 'e')}
     GROUP BY i`);
   return new Map(out.map((r) => [bounds[r.i]?.label ?? '', r.n]));
@@ -47,7 +47,7 @@ export async function timeseries(env: Env, scope: StatsScope, days: number, now 
   const queries: Record<(typeof SERIES_KEYS)[number], SQL> = {
     new_users: sql`SELECT u.created_at AS at FROM users u
       WHERE u.deleted_at IS NULL AND u.created_at >= ${since} AND ${notGuest(sql`u.id`)}
-        AND ${scope.schoolId === null ? sql`1` : sql`u.school_id = ${scope.schoolId}`}`,
+        AND ${scope.schoolId === null ? sql`TRUE` : sql`u.school_id = ${scope.schoolId}`}`,
     new_courses: sql`SELECT c.created_at AS at FROM courses c WHERE c.deleted_at IS NULL AND c.created_at >= ${since} AND ${courseInScope(scope)}`,
     activities_run: sql`SELECT a.opened_at AS at FROM activities a JOIN courses c ON c.id = a.course_id
       WHERE a.deleted_at IS NULL AND a.opened_at >= ${since} AND ${courseInScope(scope)}`,
@@ -68,7 +68,7 @@ export async function timeseries(env: Env, scope: StatsScope, days: number, now 
   return { school_id: scope.schoolId, days, unit: buckets.unit, since, totals, series };
 }
 
-const one = async <T>(db: Database, q: SQL): Promise<T> => ((await db.all<T>(q))[0] ?? {}) as T;
+const one = async <T>(db: Database, q: SQL): Promise<T> => ((await rowsOf<T>(db, q))[0] ?? {}) as T;
 const n = (v: unknown) => Number(v ?? 0) || 0;
 
 /**
@@ -113,7 +113,7 @@ export async function engagement(env: Env, scope: StatsScope, days: number, now 
             COUNT(DISTINCT CASE WHEN k = 'h' THEN uid END) AS submitting
           FROM p WHERE NOT EXISTS (SELECT 1 FROM guests g WHERE g.id = p.uid)`,
     ),
-    db.all<{ status: string; n: number }>(
+    db.execute<{ status: string; n: number }>(
       sql`SELECT r.status AS status, COUNT(*) AS n FROM attendance_records r JOIN attendance_sessions t ON t.id = r.attendance_id
           JOIN courses c ON c.id = t.course_id
           WHERE t.deleted_at IS NULL AND t.status = 'closed' AND t.opened_at >= ${since} AND ${cs}
@@ -135,13 +135,13 @@ export async function engagement(env: Env, scope: StatsScope, days: number, now 
     one<{ submissions: number; on_time: number; with_due: number }>(
       db,
       sql`SELECT COUNT(*) AS submissions,
-            COALESCE(SUM(x.due_at IS NOT NULL AND m.submitted_at <= x.due_at), 0) AS on_time,
-            COALESCE(SUM(x.due_at IS NOT NULL), 0) AS with_due
+            COALESCE(SUM(CASE WHEN x.due_at IS NOT NULL AND m.submitted_at <= x.due_at THEN 1 ELSE 0 END), 0) AS on_time,
+            COALESCE(SUM(CASE WHEN x.due_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS with_due
           FROM assignment_submissions m JOIN assignments x ON x.id = m.assignment_id JOIN courses c ON c.id = x.course_id
           WHERE m.submitted_at >= ${since} AND ${cs}`,
     ),
     // Seconds from a run opening to each answer; capped sample so a year of data stays one bounded query.
-    db.all<{ sec: number }>(
+    db.execute<{ sec: number }>(
       sql`SELECT (s.submitted_at - a.opened_at) / 1000.0 AS sec FROM submissions s JOIN activities a ON a.id = s.activity_id
           JOIN courses c ON c.id = a.course_id
           WHERE s.submitted_at >= ${since} AND s.run_no = a.run_no AND a.opened_at IS NOT NULL AND s.submitted_at >= a.opened_at AND ${cs}
@@ -221,11 +221,11 @@ export async function retention(env: Env, scope: StatsScope, terms: number, role
 
   // Only people whose first activity ever is within the semesters shown can be in a cohort; each comes back once per
   // semester they were active in (k = offset from the first semester shown), never once per event.
-  const rows = await db.all<{ u: string; k: number }>(sql`
+  const rows = await db.execute<{ u: string; k: number }>(sql`
     WITH ev AS (${events}),
     newcomers AS (SELECT u FROM ev GROUP BY u HAVING MIN(at) >= ${firstStart})
-    SELECT DISTINCT ev.u AS u, CAST(${jsonIndex('b')} AS INTEGER) AS k
-    FROM ev JOIN ${jsonRows(JSON.stringify(bounds), 'b')} ON ev.at >= ${jsonCol('b', 's')} AND ev.at < ${jsonCol('b', 'e')}
+    SELECT DISTINCT ev.u AS u, CAST(${jsonIndex('b')} AS BIGINT) AS k
+    FROM ev JOIN ${jsonRows(JSON.stringify(bounds), 'b', ['e', 's'])} ON ev.at >= ${jsonCol('b', 's')} AND ev.at < ${jsonCol('b', 'e')}
     WHERE ev.u IN (SELECT u FROM newcomers) AND ${notGuest(sql`ev.u`)} AND ${userInScope(scope, sql`ev.u`)}`);
 
   const active = new Map<string, Set<number>>();

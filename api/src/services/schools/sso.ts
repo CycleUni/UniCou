@@ -5,7 +5,7 @@
  * sealed at rest and never returned.
  */
 import { eq, sql } from 'drizzle-orm';
-import { createDb, schools, schoolSso } from '../../db';
+import { createDb, schools, schoolSso, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { openSealed, requireSecret, sealSecret } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
@@ -142,7 +142,7 @@ export async function listSsoSchools(env: Env): Promise<{ id: string; name: stri
     .from(schoolSso)
     .innerJoin(schools, eq(schools.id, schoolSso.schoolId))
     .where(eq(schoolSso.enabled, true))
-    .orderBy(sql`${schools.name} COLLATE NOCASE`);
+    .orderBy(sql`lower(${schools.name})`);
 }
 
 export async function putSchoolSso(
@@ -178,7 +178,7 @@ export async function putSchoolSso(
     updatedAt: t,
     updatedBy: actorId,
   };
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(schoolSso)
       .values({ schoolId, ...values })
@@ -199,7 +199,7 @@ export async function putSchoolSso(
 
 export async function deleteSchoolSso(env: Env, actorId: string, schoolId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.delete(schoolSso).where(eq(schoolSso.schoolId, schoolId)),
     auditInsert(db, { actorId, action: 'school.sso_delete', targetType: 'school', targetId: schoolId, ...meta }),
   ]);

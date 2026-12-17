@@ -3,7 +3,7 @@
  * sheets count (SDD §10.6: live sheets are "in progress, counted when settled").
  */
 import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
-import { attendanceRecords, attendanceSessions, courseMembers, createDb, users } from '../../db';
+import { attendanceRecords, attendanceSessions, courseMembers, createDb, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { toCsv } from '../../lib/csv';
 import { countedStudents } from '../roster/counted';
@@ -26,8 +26,8 @@ export async function attendanceSummary(env: Env, courseId: string) {
   const ar = attendanceRecords;
   const cm = courseMembers;
   // Aliased: the four expressions render identically, and unnamed result columns with the same name collapse in D1 raw().
-  const tally = (status: string) => sql<number>`COALESCE(SUM(${ar.status} = ${status}), 0)`.as(status);
-  const [sessions, rows] = await db.batch([
+  const tally = (status: string) => sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = ${status} THEN 1 ELSE 0 END), 0)`.as(status);
+  const [sessions, rows] = await runBatch(db, [
     db.select({ n: count() }).from(s).where(closedOf(courseId)),
     db
       .select({
@@ -45,7 +45,7 @@ export async function attendanceSummary(env: Env, courseId: string) {
       .leftJoin(s, and(eq(s.courseId, cm.courseId), eq(s.status, 'closed'), isNull(s.deletedAt)))
       .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, cm.userId)))
       .where(countedStudents(courseId))
-      .groupBy(cm.userId)
+      .groupBy(cm.userId, users.displayName, cm.studentNo, cm.seatNo)
       .orderBy(seatKey, asc(cm.userId)),
   ]);
   return {
@@ -67,7 +67,7 @@ export async function attendanceRows(env: Env, courseId: string): Promise<unknow
   const s = attendanceSessions;
   const ar = attendanceRecords;
   const cm = courseMembers;
-  const [sessions, students, recordRows] = await db.batch([
+  const [sessions, students, recordRows] = await runBatch(db, [
     db
       .select({ id: s.id, title: s.title })
       .from(s)

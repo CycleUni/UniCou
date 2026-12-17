@@ -9,7 +9,6 @@
  */
 import { and, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { assignmentRevealReplies } from '../../db/reveal';
-import type { BatchItem } from 'drizzle-orm/batch';
 import {
   announcementReads,
   assignmentSubmissions,
@@ -32,6 +31,9 @@ import {
   userPasskeys,
   users,
   webauthnChallenges,
+  runBatch,
+  writtenRows,
+  type Statement,
 } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
@@ -62,7 +64,7 @@ async function extendLocal(env: Env, userIds: readonly string[], expiresAt: numb
   if (userIds.length === 0) return [];
   const rows = await createDb(env.UNICOU_DB)
     .update(users)
-    .set({ inviteExpiresAt: sql`MAX(COALESCE(${users.inviteExpiresAt}, 0), ${expiresAt})` })
+    .set({ inviteExpiresAt: sql`GREATEST(COALESCE(${users.inviteExpiresAt}, 0), ${expiresAt}::bigint)` })
     .where(and(inList(users.id, userIds), isNull(users.activatedAt), isNull(users.deletedAt)))
     .returning({ id: users.id });
   return rows.map((r) => r.id);
@@ -111,18 +113,16 @@ export async function renewActiveCourseInvitations(env: Env): Promise<{ renewed:
   const t = now();
   const since = t - POLICY.INVITE_ACTIVITY_WINDOW;
   const staleBefore = inviteExpiry(t) - POLICY.INVITE_RENEW_EVERY;
-  const { results } = await env.UNICOU_DB.prepare(
-    `SELECT u.id FROM users u
-      WHERE u.activated_at IS NULL AND u.deleted_at IS NULL AND u.invite_expires_at IS NOT NULL AND u.invite_expires_at < ?1
+  const results = await createDb(env.UNICOU_DB).execute<{ id: string }>(
+    sql`SELECT u.id FROM users u
+      WHERE u.activated_at IS NULL AND u.deleted_at IS NULL AND u.invite_expires_at IS NOT NULL AND u.invite_expires_at < ${staleBefore}
         AND EXISTS (SELECT 1 FROM course_members m JOIN courses c ON c.id = m.course_id
                      WHERE m.user_id = u.id AND m.status = 'active' AND c.deleted_at IS NULL AND c.archived_at IS NULL
-                       AND (EXISTS (SELECT 1 FROM activities a WHERE a.course_id = c.id AND a.opened_at >= ?2)
-                         OR EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.course_id = c.id AND s.opened_at >= ?2)))
+                       AND (EXISTS (SELECT 1 FROM activities a WHERE a.course_id = c.id AND a.opened_at >= ${since})
+                         OR EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.course_id = c.id AND s.opened_at >= ${since})))
       ORDER BY u.invite_expires_at
-      LIMIT ?3`,
-  )
-    .bind(staleBefore, since, POLICY.INVITE_RENEW_BATCH)
-    .all<{ id: string }>();
+      LIMIT ${POLICY.INVITE_RENEW_BATCH}`,
+  );
   if (results.length === 0) return { renewed: 0, backlog: false };
   const r = await renewInvites(
     env,
@@ -151,7 +151,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
   const memberships = (await db.select({ c: courseMembers.courseId }).from(courseMembers).where(eq(courseMembers.userId, userId))).map(
     (r) => r.c,
   );
-  const queries: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+  const queries: [Statement, ...Statement[]] = [
     // Course-side records of an account that never signed in (staff-made marks, group seats, enrolments).
     db.delete(attendanceRecords).where(and(eq(attendanceRecords.userId, userId), guard)),
     db.delete(submissions).where(and(eq(submissions.userId, userId), guard)),
@@ -189,7 +189,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
   ];
   let results: unknown[];
   try {
-    results = await db.batch(queries);
+    results = await runBatch(db, queries);
   } catch (e) {
     // Referenced elsewhere (e.g. it owns something): keep it rather than break the reference, stop its expiry so the
     // job does not retry it every hour, and log it for a look.
@@ -201,7 +201,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     return 'kept';
   }
   const last = results[results.length - 1] as D1Result | undefined;
-  if ((last?.meta.changes ?? 0) === 0) return 'kept';
+  if (writtenRows(last) === 0) return 'kept';
   await bumpVersions(env, memberships.map(courseNs));
   await audit(env, {
     actorId: null,

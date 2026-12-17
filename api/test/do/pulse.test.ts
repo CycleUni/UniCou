@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** The 30-second pulse (SDD §22.57; P1-19): one answer each, totals only after it ends, nothing ties them to a person. */
-import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import {
@@ -150,8 +150,10 @@ describe('class pulse', () => {
     expect(left.voters).toBe(0);
     expect(left.pulse).toEqual([{ salt: null }]);
     expect(JSON.stringify(left.events.filter((e) => e.type.startsWith('pulse.')))).not.toContain(student(lc).id);
-    const d1 = await env.UNICOU_DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%pulse%'`).all();
-    expect(d1.results).toEqual([]);
+    const pulseTables = await d1
+      .prepare(`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE '%pulse%'`)
+      .all();
+    expect(pulseTables.results).toEqual([]);
 
     const result = await staff.next('pulse.result');
     expect(JSON.stringify(result.data)).not.toContain(student(lc).id);

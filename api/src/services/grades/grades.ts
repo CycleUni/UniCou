@@ -31,6 +31,7 @@ import {
   peerReviews,
   responses,
   submissions,
+  runBatch,
 } from '../../db';
 import type { Env } from '../../env';
 import type { Cursor } from '../../lib/cursor';
@@ -157,7 +158,7 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
     and(eq(activities.courseId, courseId), eq(activities.kind, kind), eq(activities.status, 'closed'), isNull(activities.deletedAt));
   const ids = userIds.length === 0 ? [''] : [...userIds];
   const acts = attributedActs(db, courseId);
-  const [sheets, att, exams, hwList, hwSubs, keyed] = await db.batch([
+  const [sheets, att, exams, hwList, hwSubs, keyed] = await runBatch(db, [
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(s)
@@ -165,10 +166,10 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
     db
       .select({
         user_id: ar.userId,
-        on_time: sql<number>`SUM(${ar.status} = 'on_time')`.as('on_time'),
-        late: sql<number>`SUM(${ar.status} = 'late')`.as('late'),
-        absent: sql<number>`SUM(${ar.status} = 'absent')`.as('absent'),
-        leave: sql<number>`SUM(${ar.status} = 'leave')`.as('leave'),
+        on_time: sql<number>`SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END)`.as('on_time'),
+        late: sql<number>`SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END)`.as('late'),
+        absent: sql<number>`SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END)`.as('absent'),
+        leave: sql<number>`SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END)`.as('leave'),
       })
       .from(ar)
       .innerJoin(s, eq(s.id, ar.attendanceId))
@@ -232,7 +233,7 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
     .select({
       activity_id: pr.activityId,
       user_id: sql<string | null>`COALESCE(${pr.targetUserId}, ${snap.userId})`.as('target_user'),
-      frac: sql<number>`AVG(CAST(${pr.score} AS REAL) / ${peerCriteria.maxScore})`.as('frac'),
+      frac: sql<number>`AVG(CAST(${pr.score} AS DOUBLE PRECISION) / ${peerCriteria.maxScore})`.as('frac'),
     })
     .from(pr)
     .innerJoin(activities, and(eq(activities.id, pr.activityId), eq(activities.runNo, pr.runNo)))
@@ -362,7 +363,7 @@ export function homeworkFraction(a: Pick<HomeworkColumn, 'max_score'>, cell: Hom
 export async function homeworkColumns(env: Env, courseId: string, userIds: readonly string[]) {
   const db = createDb(env.UNICOU_DB);
   const ids = userIds.length === 0 ? [''] : [...userIds];
-  const [list, subs] = await db.batch([homeworkList(db, courseId), homeworkSubmissions(db, courseId, ids)]);
+  const [list, subs] = await runBatch(db, [homeworkList(db, courseId), homeworkSubmissions(db, courseId, ids)]);
   return homeworkTable(list, subs);
 }
 

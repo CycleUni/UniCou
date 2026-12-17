@@ -20,6 +20,7 @@ import {
   responses,
   users,
   type Database,
+  runBatch,
 } from '../../db';
 import type { Env } from '../../env';
 import type { ActivityLiveState, LiveAnswer, SubmitResult } from '../../durable-objects/live/CourseLive';
@@ -317,7 +318,7 @@ export async function patchLive(
       updatedAt: now(),
     })
     .where(eq(activities.id, id));
-  if (key !== undefined) await db.batch([mirror, optionKey(db, key)]);
+  if (key !== undefined) await runBatch(db, [mirror, optionKey(db, key)]);
   else await mirror;
   return state;
 }
@@ -358,12 +359,12 @@ async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>
     id: r.id,
     ok: choiceCorrectness((JSON.parse(r.answer_json) as { options?: string[] }).options ?? [], key.optionIds),
   }));
-  await db.batch([
+  await runBatch(db, [
     optionKey(db, key),
     db
       .update(responses)
       .set({
-        isCorrect: sql`(SELECT ${jsonCol('j', 'ok')} FROM ${jsonRows(JSON.stringify(marks))} WHERE ${jsonCol('j', 'id')} = ${outer(responses.id)})`,
+        isCorrect: sql`(SELECT ${jsonCol('j', 'ok')} FROM ${jsonRows(JSON.stringify(marks), 'j', ['id', 'ok'])} WHERE ${jsonCol('j', 'id')} = ${outer(responses.id)})`,
       })
       .where(eq(responses.itemId, key.itemId)),
     bumpStatsRev(db, a.row.course_id),

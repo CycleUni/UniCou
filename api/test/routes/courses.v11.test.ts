@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** T-CRS-05 delete course (teardown + 4010), T-CRS-06 visibility, T-CRS-07 copy activities, T-CRS-08 history switch. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
@@ -46,7 +46,8 @@ describe('PATCH /courses/{cid}: visibility and history switches (T-CRS-06, T-CRS
     const back = await call('PATCH', `/courses/${lc.cid}`, { headers: lc.staffHeaders, body: { rev: rev + 1, visible_to_students: true } });
     expect(back.status).toBe(200);
     expect((await call('GET', `/courses/${lc.cid}`, { headers: sh })).status).toBe(200);
-    const audit = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE course_id = ? AND action = 'course.settings'`)
+    const audit = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE course_id = ? AND action = 'course.settings'`)
       .bind(lc.cid)
       .first<{ n: number }>();
     expect(audit?.n).toBe(2);
@@ -89,10 +90,11 @@ describe('DELETE /courses/{cid} (T-CRS-05)', () => {
     const headers = await bearer(owner);
     const sheetId = crypto.randomUUID();
     const t = Date.now();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
+    await d1
+      .prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'S', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
-    )
+      )
       .bind(sheetId, cid, t + 86_400_000, t, owner.id, t)
       .run();
 
@@ -100,13 +102,15 @@ describe('DELETE /courses/{cid} (T-CRS-05)', () => {
     expect((await call('GET', `/courses/${cid}`, { headers })).status).toBe(404);
     expect((await (await call('GET', '/courses', { headers })).json<{ results: unknown[] }>()).results).toEqual([]);
     expect((await call('DELETE', `/courses/${cid}`, { headers })).status).toBe(404);
-    const row = await env.UNICOU_DB.prepare(`SELECT deleted_at, join_code_enabled FROM courses WHERE id = ?`)
+    const row = await d1
+      .prepare(`SELECT deleted_at, join_code_enabled FROM courses WHERE id = ?`)
       .bind(cid)
       .first<{ deleted_at: number | null; join_code_enabled: number }>();
     expect(row?.deleted_at).toBeGreaterThan(0);
     expect(row?.join_code_enabled).toBe(0);
     expect((await d1Sheet(sheetId))?.status).toBe('cancelled');
-    const audit = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE course_id = ? AND action = 'course.delete'`)
+    const audit = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE course_id = ? AND action = 'course.delete'`)
       .bind(cid)
       .first<{ n: number }>();
     expect(audit?.n).toBe(1);
@@ -211,9 +215,7 @@ describe('POST /courses/{cid}/copy-activities (T-CRS-07)', () => {
     });
     const copy = (await res.json<{ results: { id: string; status: string }[] }>()).results[0];
     expect(copy?.status).toBe('ready');
-    const resp = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM responses WHERE activity_id = ?`)
-      .bind(copy?.id)
-      .first<{ n: number }>();
+    const resp = await d1.prepare(`SELECT COUNT(*) AS n FROM responses WHERE activity_id = ?`).bind(copy?.id).first<{ n: number }>();
     expect(resp?.n).toBe(0);
   });
 

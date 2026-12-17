@@ -1,24 +1,33 @@
 /**
- * SQL fragments (SDD §12.3, 承襲 UniBooks). D1 caps a statement at 100 bound parameters, so list
- * predicates bind ONE JSON array and expand it with json_each.
+ * SQL fragments (SDD §12.3, 承襲 UniBooks). List predicates bind ONE JSON array and expand it in SQL, so a statement's parameter
+ * count does not grow with the list (D1 capped it at 100; Postgres allows 65535, but one parameter also keeps the query text,
+ * and so the prepared statement, the same for any length).
  */
 import { getTableName, sql, type AnyColumn, type SQL, type SQLWrapper } from 'drizzle-orm';
 
+/** A JSON array of values as a row source with one text (or bigint) column `e`, from a single bound parameter. */
+function elements(values: readonly (string | number)[]): SQL {
+  const json = JSON.stringify(values);
+  return values.every((v) => typeof v === 'number')
+    ? sql`(SELECT e::bigint AS e FROM jsonb_array_elements_text(${json}::jsonb) AS e)`
+    : sql`(SELECT e AS e FROM jsonb_array_elements_text(${json}::jsonb) AS e)`;
+}
+
 /** `col IN (…values)` with a single bound parameter. An empty list matches nothing. */
 export function inList(column: SQLWrapper, values: readonly (string | number)[]): SQL {
-  if (values.length === 0) return sql`0`;
-  return sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
+  if (values.length === 0) return sql`FALSE`;
+  return sql`${column} IN (SELECT t.e FROM ${elements(values)} AS t)`;
 }
 
 /** A FROM item with one row per list value, in a column named `value`, from a single bound parameter (INSERT … SELECT). */
 export function listTable(values: readonly (string | number)[]): SQL {
-  return sql`json_each(${JSON.stringify(values)})`;
+  return sql`(SELECT t.e AS value FROM ${elements(values)} AS t) AS list`;
 }
 
 /** `col NOT IN (…values)`; an empty list matches everything. */
 export function notInList(column: SQLWrapper, values: readonly (string | number)[]): SQL {
-  if (values.length === 0) return sql`1`;
-  return sql`${column} NOT IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
+  if (values.length === 0) return sql`TRUE`;
+  return sql`${column} NOT IN (SELECT t.e FROM ${elements(values)} AS t)`;
 }
 
 /**
@@ -30,10 +39,9 @@ export function outer(column: AnyColumn): SQL {
   return sql`${sql.identifier(getTableName(column.table))}.${sql.identifier(column.name)}`;
 }
 
-// ── JSON (SQLite JSON1) ───────────────────────────────────────────────────────────────────────────────────
-// Every SQLite-specific JSON construct the D1 queries use goes through these helpers, so a move to Postgres
-// (docs/database.md) rewrites this file instead of every query. The DO's own storage (durable-objects/live/
-// store.ts) is not D1 and stays SQLite.
+// ── JSON (Postgres jsonb) ─────────────────────────────────────────────────────────────────────────────────
+// Every JSON construct the queries use goes through these helpers. The DO's own storage (durable-objects/live/store.ts) is
+// SQLite and stays as it is.
 
 const PATH = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ALIAS = /^[a-z]$/;
@@ -48,27 +56,101 @@ function checkAlias(alias: string): string {
   return alias;
 }
 
+type Column = 'bigint' | 'double precision' | 'text' | 'jsonb';
+
 /**
- * A bound JSON array as a row source: `FROM ${jsonRows(json)}` → `json_each(?) AS j`, one row per element.
- * Binds ONE parameter however long the list (D1's 100-parameter cap), e.g. for INSERT … SELECT.
- * Read the rows with jsonCol / jsonValue / jsonIndex using the same alias.
+ * The type a key's values have in the data: bigint for whole numbers (and true/false, read as 1/0, like SQLite's json_extract),
+ * double precision for other numbers, text for strings, jsonb for arrays and objects. A key with no value at all is a bigint: it
+ * is NULL everywhere, and a NULL bigint is accepted by a bigint, double or text column alike (the last by assignment cast).
  */
-export function jsonRows(json: string, alias = 'j'): SQL {
-  return sql`json_each(${json}) AS ${sql.raw(checkAlias(alias))}`;
+function typeOf(rows: readonly unknown[], key: string): Column {
+  let seen: Column | undefined;
+  for (const row of rows) {
+    const v = (row as Record<string, unknown> | null)?.[key];
+    if (v === null || v === undefined) continue;
+    const t: Column =
+      typeof v === 'string'
+        ? 'text'
+        : typeof v === 'boolean'
+          ? 'bigint'
+          : typeof v === 'number'
+            ? Number.isInteger(v)
+              ? 'bigint'
+              : 'double precision'
+            : 'jsonb';
+    if (seen === undefined || seen === t) seen = t;
+    else if (seen === 'bigint' && t === 'double precision') seen = t;
+    else if (seen === 'double precision' && t === 'bigint') continue;
+    else return 'text';
+  }
+  if (seen !== undefined) return seen;
+  // No value to go by (every one null, or no rows): an id-, name- or text-looking key is text, anything else a bigint (the columns an
+  // INSERT … SELECT fills are mostly numbers: order_seed, sort, …). A key that guesses wrong takes an explicit type ('key:text').
+  return /(^|_)(id|ids|email|name|key|src|ref|no|label|title|text|code|kind|type|status|group)$|^[a-z]$/.test(key) ? 'text' : 'bigint';
+}
+
+/** true/false → 1/0 (what SQLite's json_extract gave), so a boolean never meets a bigint column. */
+function flat(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(flat);
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, flat(v)]));
+  return typeof value === 'boolean' ? (value ? 1 : 0) : value;
 }
 
 /**
- * A JSON array held in a column of the current row as a row source: `json_each(col) AS j` (one row per element), or the
- * array at `path` inside it: `json_each(col, '$.path') AS j`.
+ * A bound JSON array as a row source: `FROM ${jsonRows(json)}`, one row per element, from ONE bound parameter however long the
+ * list. Read the rows through the same alias:
+ *   - an array of objects: name the fields you read in `keys` (`jsonCol(alias, key)`); each is a column typed from the data
+ *     (see typeOf), a key missing from an element is NULL. A key the data has but `keys` does not list is added too;
+ *   - an array of scalars: leave `keys` out and read `jsonValue(alias)` (text, or bigint when every element is a number).
+ * `jsonIndex(alias)` is the zero-based position in both.
  */
-export function jsonColumnRows(column: SQLWrapper, alias = 'j', path?: string): SQL {
-  const at = path === undefined ? sql`` : sql.raw(`, '$.${checkPath(path)}'`);
-  return sql`json_each(${column}${at}) AS ${sql.raw(checkAlias(alias))}`;
+export function jsonRows(json: string, alias = 'j', keys?: readonly string[]): SQL {
+  const a = sql.raw(checkAlias(alias));
+  const parsed = JSON.parse(json) as unknown[];
+  if (keys === undefined) {
+    const numbers = parsed.length > 0 && parsed.every((v) => typeof v === 'number');
+    const inner = numbers ? sql`e.value::bigint` : sql`e.value`;
+    return sql`(SELECT ${inner} AS value, e.ord AS ord FROM jsonb_array_elements_text(${json}::jsonb) WITH ORDINALITY AS e(value, ord)) AS ${a}`;
+  }
+  const rows = parsed.map(flat);
+  // A key may carry its type (`'student_no:text'`) where the data alone would guess wrong (a number-like text).
+  const forced = new Map(keys.flatMap((k) => (k.includes(':') ? [[k.split(':')[0] as string, k.split(':')[1] as string] as const] : [])));
+  const all = [
+    ...new Set([
+      ...keys.map((k) => k.split(':')[0] as string),
+      ...rows.flatMap((r) => (r !== null && typeof r === 'object' ? Object.keys(r) : [])),
+    ]),
+  ];
+  const def = sql.join(
+    all.map((k) => sql`${sql.identifier(checkPath(k))} ${sql.raw(forced.get(k) ?? typeOf(rows, k))}`),
+    sql`, `,
+  );
+  const names = sql.join(
+    all.map((k) => sql.identifier(k)),
+    sql`, `,
+  );
+  return sql`ROWS FROM (jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS (${def})) WITH ORDINALITY AS ${a}(${names}, ord)`;
 }
 
-/** Field of the current jsonRows element: `json_extract(j.value, '$.path')`. */
+/**
+ * A JSON array held in a column of the current row as a row source (`FROM t, ${jsonColumnRows(t.col)}`): one row per element,
+ * read with jsonValue(alias) as text; `path` picks the array inside a JSON object column. Objects: name their fields in `keys`
+ * and read them with jsonCol(alias, key) (typed by `types`, text by default).
+ */
+export function jsonColumnRows(column: SQLWrapper, alias = 'j', path?: string, keys?: Readonly<Record<string, Column>>): SQL {
+  const a = sql.raw(checkAlias(alias));
+  const at = path === undefined ? sql`(${column})::jsonb` : sql`((${column})::jsonb -> ${sql.raw(`'${checkPath(path)}'`)})`;
+  if (keys === undefined) return sql`jsonb_array_elements_text(${at}) WITH ORDINALITY AS ${a}(value, ord)`;
+  const def = sql.join(
+    Object.entries(keys).map(([k, t]) => sql`${sql.identifier(checkPath(k))} ${sql.raw(t)}`),
+    sql`, `,
+  );
+  return sql`jsonb_to_recordset(${at}) AS ${a}(${def})`;
+}
+
+/** Field of the current jsonRows element (`alias.key`). */
 export function jsonCol(alias: string, path: string): SQL {
-  return sql.raw(`json_extract(${checkAlias(alias)}.value, '$.${checkPath(path)}')`);
+  return sql`${sql.identifier(checkAlias(alias))}.${sql.identifier(checkPath(path))}`;
 }
 
 /** The current jsonRows element itself (for an array of scalars). */
@@ -78,25 +160,25 @@ export function jsonValue(alias = 'j'): SQL {
 
 /** Zero-based position of the current jsonRows element. */
 export function jsonIndex(alias = 'j'): SQL {
-  return sql.raw(`${checkAlias(alias)}.key`);
+  return sql.raw(`(${checkAlias(alias)}.ord - 1)`);
 }
 
-/** Field of a JSON text column: `json_extract(col, '$.path')`. */
+/** Field of a JSON text column, as text (NULL when missing or JSON null). */
 export function jsonField(column: SQLWrapper, path: string): SQL {
-  return sql`json_extract(${column}, ${sql.raw(`'$.${checkPath(path)}'`)})`;
+  return sql`((${column})::jsonb ->> ${sql.raw(`'${checkPath(path)}'`)})`;
 }
 
-/** Whether the JSON array at `column.path` contains `value`. */
+/** Whether the JSON array at `column.path` holds the text `value`. */
 export function jsonArrayHas(column: SQLWrapper, path: string, value: unknown): SQL {
-  return sql`EXISTS (SELECT 1 FROM json_each(${jsonField(column, path)}) o WHERE o.value = ${value})`;
+  return sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(((${column})::jsonb -> ${sql.raw(`'${checkPath(path)}'`)})) AS o WHERE o = ${value})`;
 }
 
-/** Whether `column.path` holds a JSON string (not missing, null, a number…): `json_type(col, '$.path') = 'text'`. */
+/** Whether `column.path` holds a JSON string (not missing, null, a number…). */
 export function jsonIsText(column: SQLWrapper, path: string): SQL {
-  return sql`json_type(${column}, ${sql.raw(`'$.${checkPath(path)}'`)}) = 'text'`;
+  return sql`jsonb_typeof((${column})::jsonb -> ${sql.raw(`'${checkPath(path)}'`)}) = 'string'`;
 }
 
-/** Value under a computed key of a bound JSON object: `json_extract(?, '$."' || key || '"')`. */
+/** Value under a computed key of a bound JSON object, as text. */
 export function jsonLookup(json: string, key: SQLWrapper): SQL {
-  return sql`json_extract(${json}, '$."' || ${key} || '"')`;
+  return sql`(${json}::jsonb ->> ${key})`;
 }

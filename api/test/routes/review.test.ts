@@ -1,8 +1,8 @@
+import { d1 } from '../pg';
 /**
  * Spaced review of missed questions and the daily study reminder (SDD §22.52): the schedule through the API, and
  * every way a question must NOT reach the review.
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { studyRemindersJob } from '../../src/jobs/studyReminders';
 import { now } from '../../src/lib/time';
@@ -217,7 +217,7 @@ describe('spaced review', () => {
     await nothing(s);
     await reveal(lc, plain);
     expect((await book(s)).total).toBe(1);
-    await env.UNICOU_DB.prepare(`UPDATE activities SET deleted_at = 1 WHERE id = ?`).bind(plain.id).run();
+    await d1.prepare(`UPDATE activities SET deleted_at = 1 WHERE id = ?`).bind(plain.id).run();
 
     const locked = await sit(true);
     await close(lc, locked);
@@ -246,12 +246,12 @@ describe('spaced review', () => {
     expect((await review(other, q.items[0]?.id ?? '', [opt(q, 'B')])).status).toBe(404);
     await nothing(lc.teacher);
 
-    const history = (on: number) =>
-      env.UNICOU_DB.prepare(`UPDATE courses SET student_history_enabled = ? WHERE id = ?`).bind(on, lc.cid).run();
+    const history = (on: number) => d1.prepare(`UPDATE courses SET student_history_enabled = ? WHERE id = ?`).bind(on, lc.cid).run();
     await history(0);
     await nothing(s);
     await history(1);
-    await env.UNICOU_DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+    await d1
+      .prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
       .bind(lc.cid, s.id)
       .run();
     await nothing(s);
@@ -301,7 +301,8 @@ describe('study reminder', () => {
   const hourNow = () => new Date(now() + 8 * 3_600_000).getUTCHours();
   const set = async (s: TestUser, body: Record<string, unknown>) => call('PUT', '/me/study-reminder', { body, headers: await bearer(s) });
   const device = (s: TestUser) =>
-    env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
+    d1
+      .prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
       .bind(crypto.randomUUID(), s.id)
       .run();
   const run = async () => {

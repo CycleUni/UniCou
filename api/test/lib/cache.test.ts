@@ -1,3 +1,5 @@
+import { DOWN } from '../pg';
+import { d1 } from '../pg';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -36,7 +38,7 @@ describe('versioned read-through cache (SDD §12.1)', () => {
     const n = ns();
     expect(await getVersion(env, n)).toBe('0');
     // Another isolate bumps: the row changes, this isolate's memo does not.
-    await env.UNICOU_DB.prepare('INSERT INTO cache_versions (ns, version) VALUES (?, 7)').bind(n).run();
+    await d1.prepare('INSERT INTO cache_versions (ns, version) VALUES (?, 7)').bind(n).run();
     expect(await getVersion(env, n)).toBe('0');
     t += VERSION_MEMO_MS + 1;
     expect(await getVersion(env, n)).toBe('7');
@@ -72,11 +74,7 @@ describe('versioned read-through cache (SDD §12.1)', () => {
   });
 
   it('falls back to computing when the version cannot be read', async () => {
-    const broken = {
-      prepare: () => {
-        throw new Error('db down');
-      },
-    } as unknown as D1Database;
+    const broken = { connectionString: DOWN } as unknown as Hyperdrive;
     const env = testEnv({ UNICOU_DB: broken });
     expect(await cached(env, ns(), 'k', 60, () => Promise.resolve('fresh'))).toBe('fresh');
   });

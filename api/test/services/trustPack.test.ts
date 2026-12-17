@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** School review pack (SDD §22.44): follows this deployment's settings and the policy values; no secrets inside. */
-import { env } from 'cloudflare:workers';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../../src/env';
@@ -78,9 +78,11 @@ describe('review pack', () => {
   });
 
   it('puts the audit log in only when asked, without IP addresses', async () => {
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO audit_events (id, actor_id, action, ip, ua, created_at) VALUES ('a1', 'u1', 'course.create', '203.0.113.9', 'UA/1', 1)`,
-    ).run();
+    await d1
+      .prepare(
+        `INSERT INTO audit_events (id, actor_id, action, ip, ua, created_at) VALUES ('a1', 'u1', 'course.create', '203.0.113.9', 'UA/1', 1)`,
+      )
+      .run();
     expect(Object.keys(unzipSync(await reviewPackZip(testEnv(), { includeAudit: false })))).toEqual(['unicou-review-pack.html']);
     const files = unzipSync(await reviewPackZip(testEnv(), { includeAudit: true }));
     const csv = strFromU8(files['audit-log.csv'] ?? new Uint8Array());
@@ -103,7 +105,7 @@ describe('review pack', () => {
     expect(refused.status).toBe(403);
     expect(await errCode(refused)).toBe('common.errForbidden');
 
-    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'admin.trust_pack_download'`).first<{
+    const n = await d1.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'admin.trust_pack_download'`).first<{
       n: number;
     }>();
     expect(n?.n).toBe(2);

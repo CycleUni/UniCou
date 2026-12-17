@@ -26,11 +26,11 @@ const CONCURRENCY = 4;
 export async function learningAlerts(env: Env): Promise<LearningAlertsReport> {
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  const rows = await db.all<{ id: string }>(sql`
+  const rows = await db.execute<{ id: string }>(sql`
     SELECT c.id AS id FROM courses c
     LEFT JOIN ${alertSettings} ON ${alertSettings.courseId} = c.id
     WHERE c.deleted_at IS NULL AND c.archived_at IS NULL
-      AND (${alertSettings.configJson} IS NULL OR ${jsonField(alertSettings.configJson, 'enabled')} IS NOT 0)
+      AND (${alertSettings.configJson} IS NULL OR ${jsonField(alertSettings.configJson, 'enabled')} IS DISTINCT FROM '0')
       AND EXISTS (SELECT 1 FROM course_members m WHERE m.course_id = c.id AND m.course_role = 'student' AND m.status = 'active')
     ORDER BY c.id`);
   const report: LearningAlertsReport = { courses: rows.length, created: 0, cleared: 0, notified: 0, failed: 0 };

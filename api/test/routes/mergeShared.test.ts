@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Merging two accounts that are in the same course (SDD §22.40). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,12 +12,14 @@ import { addMember, createCourse, createSchool, createUser, type TestUser } from
 const T = 1_700_000_000_000;
 const id = () => crypto.randomUUID();
 const run = (q: string, ...args: unknown[]) =>
-  env.UNICOU_DB.prepare(q)
+  d1
+    .prepare(q)
     .bind(...args)
     .run();
 const rows = async <R = Record<string, unknown>>(q: string, ...args: unknown[]) =>
   (
-    await env.UNICOU_DB.prepare(q)
+    await d1
+      .prepare(q)
       .bind(...args)
       .all<R>()
   ).results;
@@ -139,9 +142,10 @@ async function handIn(hid: string, u: TestUser, score: number) {
 }
 
 const member = (cid: string, uid: string) =>
-  env.UNICOU_DB.prepare(
-    'SELECT course_role, seat_no, student_no, joined_via, status, created_at FROM course_members WHERE course_id = ? AND user_id = ?',
-  )
+  d1
+    .prepare(
+      'SELECT course_role, seat_no, student_no, joined_via, status, created_at FROM course_members WHERE course_id = ? AND user_id = ?',
+    )
     .bind(cid, uid)
     .first();
 const deleted = async (uid: string) => (await rows('SELECT 1 FROM users WHERE id = ? AND deleted_at IS NOT NULL', uid)).length === 1;
@@ -611,7 +615,7 @@ describe('still refused, and safe to repeat', () => {
   const snapshot = (t: Twins) =>
     Promise.all(
       ['course_members', 'attendance_records', 'submissions', 'responses'].map((table) =>
-        rows(`SELECT * FROM ${table} WHERE user_id IN (?, ?) ORDER BY rowid`, t.school.id, t.personal.id),
+        rows(`SELECT * FROM ${table} WHERE user_id IN (?, ?) ORDER BY ctid`, t.school.id, t.personal.id),
       ),
     );
   async function withData() {
@@ -659,12 +663,14 @@ describe('still refused, and safe to repeat', () => {
     const { t } = await withData();
     const before = await snapshot(t);
     // The retirement is near the end of the batch: everything before it has already run when it fails.
-    await run(`CREATE TRIGGER boom BEFORE UPDATE ON users WHEN NEW.deleted_at IS NOT NULL AND OLD.id = '${t.school.id}'
-               BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    await run(`CREATE FUNCTION boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$`);
+    await run(`CREATE TRIGGER boom BEFORE UPDATE ON users FOR EACH ROW WHEN (NEW.deleted_at IS NOT NULL AND OLD.id = '${t.school.id}')
+               EXECUTE FUNCTION boom()`);
     await expect(mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false })).rejects.toThrow(/boom/);
     expect(await snapshot(t)).toEqual(before);
     expect(await audits(t.school.id)).toEqual([]);
-    await run('DROP TRIGGER boom');
+    await run('DROP TRIGGER boom ON users');
+    await run('DROP FUNCTION boom()');
     await mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false });
     expect(await deleted(t.school.id)).toBe(true);
   });

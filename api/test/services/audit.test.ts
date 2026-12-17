@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** M4-B06: audit covers exports (request + download), uploads, grade-affecting overrides and roster imports. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
@@ -8,7 +9,8 @@ import { checkIn, closeAndSettle, liveCourse, openSheet, uploadFile } from '../h
 
 async function actions(courseId: string): Promise<string[]> {
   return (
-    await env.UNICOU_DB.prepare(`SELECT action, details_json FROM audit_events WHERE course_id = ? ORDER BY created_at, id`)
+    await d1
+      .prepare(`SELECT action, details_json FROM audit_events WHERE course_id = ? ORDER BY created_at, id`)
       .bind(courseId)
       .all<{ action: string }>()
   ).results.map((r) => r.action);
@@ -49,9 +51,7 @@ describe('audit coverage', () => {
     const acts = await actions(lc.cid);
     for (const a of ['attendance.create', 'attendance.override', 'file.upload', 'roster.import', 'export.request', 'export.download'])
       expect(acts, a).toContain(a);
-    const raw = JSON.stringify(
-      (await env.UNICOU_DB.prepare(`SELECT details_json FROM audit_events WHERE course_id = ?`).bind(lc.cid).all()).results,
-    );
+    const raw = JSON.stringify((await d1.prepare(`SELECT details_json FROM audit_events WHERE course_id = ?`).bind(lc.cid).all()).results);
     expect(raw).not.toMatch(/@school\.edu|password|token|lat|lng/i);
   });
 });

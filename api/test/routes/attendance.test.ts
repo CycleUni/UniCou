@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call, errCode } from '../helpers/app';
@@ -17,7 +17,8 @@ describe('create / open / close (T-ATT-01, T-ATT-03)', () => {
       ['absent', 0],
     ]);
     expect(await unitPhase(lc.stub, s.id)).toBe('open');
-    const cs = await env.UNICOU_DB.prepare(`SELECT class_session_id FROM attendance_sessions WHERE id = ?`)
+    const cs = await d1
+      .prepare(`SELECT class_session_id FROM attendance_sessions WHERE id = ?`)
       .bind(s.id)
       .first<{ class_session_id: string | null }>();
     expect(cs?.class_session_id).not.toBeNull();
@@ -123,9 +124,7 @@ describe('create / open / close (T-ATT-01, T-ATT-03)', () => {
     const lc = await liveCourse(0);
     const h = lc.staffHeaders;
     const read = () =>
-      env.UNICOU_DB.prepare(`SELECT attendance_defaults_json AS j FROM users WHERE id = ?`)
-        .bind(lc.teacher.id)
-        .first<{ j: string | null }>();
+      d1.prepare(`SELECT attendance_defaults_json AS j FROM users WHERE id = ?`).bind(lc.teacher.id).first<{ j: string | null }>();
     expect((await read())?.j).toBeNull();
     const a = await openSheet(lc, { open: false, late_min: 20 });
     expect(a).toMatchObject({ on_time_min: 3, late_min: 20 });
@@ -274,13 +273,13 @@ describe('overrides and leave (T-ATT-05)', () => {
     await drainAlarms(lc.stub);
     expect((await d1Sheet(s.id))?.status).toBe('closed');
 
-    const before = await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>();
+    const before = await d1.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>();
     const after = await call('PATCH', `/attendance/${s.id}/records/${b?.id ?? ''}`, {
       body: { rev: 0, status: 'late' },
       headers: lc.staffHeaders,
     });
     expect(await after.json()).toMatchObject({ status: 'late', rev: 1, source_of_truth: 'd1' });
-    const rev = await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>();
+    const rev = await d1.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>();
     expect(rev?.stats_rev).toBe((before?.stats_rev ?? 0) + 1);
   });
 
@@ -291,9 +290,7 @@ describe('overrides and leave (T-ATT-05)', () => {
     await closeAndSettle(lc, live.id);
     const sched = await openSheet(lc, { open: false });
     expect((await call('DELETE', `/attendance/${sched.id}`, { headers: lc.staffHeaders })).status).toBe(204);
-    expect((await env.UNICOU_DB.prepare(`SELECT status FROM attendance_sessions WHERE id = ?`).bind(sched.id).first())?.status).toBe(
-      'cancelled',
-    );
+    expect((await d1.prepare(`SELECT status FROM attendance_sessions WHERE id = ?`).bind(sched.id).first())?.status).toBe('cancelled');
   });
 
   it('lists sheets newest first with cursor paging', async () => {

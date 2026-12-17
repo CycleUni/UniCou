@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Discussion board and messages to the teacher (SDD §22.24; T-FBK-04, S-FBK-03, T-FBK-02 一對一回覆). */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
@@ -11,9 +11,7 @@ async function setup() {
   const other = await createUser();
   await addMember(cid, student, 'student', 1);
   await addMember(cid, other, 'student', 2);
-  await env.UNICOU_DB.prepare(`UPDATE course_members SET student_no = 'B1234' WHERE course_id = ? AND user_id = ?`)
-    .bind(cid, student.id)
-    .run();
+  await d1.prepare(`UPDATE course_members SET student_no = 'B1234' WHERE course_id = ? AND user_id = ?`).bind(cid, student.id).run();
   return { teacher, cid, student, other, th: await bearer(teacher), sh: await bearer(student), oh: await bearer(other) };
 }
 

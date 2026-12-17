@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { consistencyCheck } from '../../src/jobs/consistency';
@@ -26,15 +27,17 @@ describe('daily consistency check', () => {
     let r = await consistencyCheck(env);
     expect(r.mismatches).not.toContain(s.id);
 
-    await env.UNICOU_DB.prepare(`UPDATE attendance_records SET rev = 2 WHERE attendance_id = ? AND user_id = ?`)
+    await d1
+      .prepare(`UPDATE attendance_records SET rev = 2 WHERE attendance_id = ? AND user_id = ?`)
       .bind(s.id, lc.students[1]?.id ?? '')
       .run();
     const stuck = uuidv7();
     const old = Date.now() - 24 * 3_600_000;
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, status_changed_at, created_by, created_at)
+    await d1
+      .prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'Stuck', 'quick', 'closing', 3, 5, ?, ?, ?, ?, ?)`,
-    )
+      )
       .bind(stuck, (await liveCourse(0)).cid, old, old, old, lc.teacher.id, old)
       .run();
     r = await consistencyCheck(env);
@@ -57,7 +60,7 @@ describe('daily consistency check', () => {
     expect(r.mismatches).not.toContain(q.id);
 
     // A response lost after settlement: D1 now holds 1 row while response_count still says 2.
-    await env.UNICOU_DB.prepare(`DELETE FROM responses WHERE activity_id = ? AND user_id = ?`).bind(q.id, s1.id).run();
+    await d1.prepare(`DELETE FROM responses WHERE activity_id = ? AND user_id = ?`).bind(q.id, s1.id).run();
     r = await consistencyCheck(env);
     expect(r.mismatches).toContain(q.id);
   });
@@ -74,7 +77,7 @@ describe('daily consistency check', () => {
     expect((await consistencyCheck(env)).mismatches).not.toContain(q.id);
 
     // responses rows reference their submission, so model the drift on the sealed side instead.
-    await env.UNICOU_DB.prepare(`UPDATE activities SET submission_count = 2 WHERE id = ?`).bind(q.id).run();
+    await d1.prepare(`UPDATE activities SET submission_count = 2 WHERE id = ?`).bind(q.id).run();
     expect((await consistencyCheck(env)).mismatches).toContain(q.id);
   });
 
@@ -84,22 +87,25 @@ describe('daily consistency check', () => {
     if (!s0 || !s1) throw new Error('need 2 students');
     const id = uuidv7();
     const t = clock();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, flushed_at, response_count, submission_count, created_by, created_at, updated_at)
+    await d1
+      .prepare(
+        `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, flushed_at, response_count, submission_count, created_by, created_at, updated_at)
        VALUES (?, ?, 'peer', 'Peer', 'closed', ?, ?, 3, 2, ?, ?, ?)`,
-    )
+      )
       .bind(id, lc.cid, t, t, lc.teacher.id, t, t)
       .run();
     const review = (reviewer: string, criterion: string) =>
-      env.UNICOU_DB.prepare(
-        `INSERT INTO peer_reviews (id, activity_id, reviewer_id, target_user_id, criterion_id, score, submitted_at) VALUES (?, ?, ?, ?, ?, 5, ?)`,
-      ).bind(uuidv7(), id, reviewer, reviewer === s0.id ? s1.id : s0.id, criterion, t);
-    await env.UNICOU_DB.batch([review(s0.id, 'c1'), review(s0.id, 'c2'), review(s1.id, 'c1')]);
+      d1
+        .prepare(
+          `INSERT INTO peer_reviews (id, activity_id, reviewer_id, target_user_id, criterion_id, score, submitted_at) VALUES (?, ?, ?, ?, ?, 5, ?)`,
+        )
+        .bind(uuidv7(), id, reviewer, reviewer === s0.id ? s1.id : s0.id, criterion, t);
+    await d1.batch([review(s0.id, 'c1'), review(s0.id, 'c2'), review(s1.id, 'c1')]);
     // No responses / submissions rows exist for a peer activity; counting those would flag it every night.
     expect((await consistencyCheck(env)).mismatches).not.toContain(id);
 
     // Drop s1's only review: 2 rows from 1 reviewer, against sealed 3 / 2.
-    await env.UNICOU_DB.prepare(`DELETE FROM peer_reviews WHERE activity_id = ? AND reviewer_id = ?`).bind(id, s1.id).run();
+    await d1.prepare(`DELETE FROM peer_reviews WHERE activity_id = ? AND reviewer_id = ?`).bind(id, s1.id).run();
     expect((await consistencyCheck(env)).mismatches).toContain(id);
   });
 
@@ -108,12 +114,14 @@ describe('daily consistency check', () => {
     const fresh = clock();
     const old = fresh - 24 * 3_600_000;
     const ins = (id: string, status: string, hardCloseAt: number, changedAt: number) =>
-      env.UNICOU_DB.prepare(
-        `INSERT INTO activities (id, course_id, kind, title, status, opened_at, hard_close_at, status_changed_at, created_by, created_at, updated_at)
+      d1
+        .prepare(
+          `INSERT INTO activities (id, course_id, kind, title, status, opened_at, hard_close_at, status_changed_at, created_by, created_at, updated_at)
          VALUES (?, ?, 'question', 'Q', ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(id, lc.cid, status, old, hardCloseAt, changedAt, lc.teacher.id, old, old);
+        )
+        .bind(id, lc.cid, status, old, hardCloseAt, changedAt, lc.teacher.id, old, old);
     const [pastCap, stuck, live] = [uuidv7(), uuidv7(), uuidv7()];
-    await env.UNICOU_DB.batch([
+    await d1.batch([
       ins(pastCap, 'open', old + 3_600_000, old),
       ins(stuck, 'flushing', fresh + 3_600_000, old),
       ins(live, 'open', fresh + 3_600_000, old),
@@ -131,11 +139,13 @@ describe('consistency check: limits', () => {
     const at = clock();
     // Closed sheets settled just now with record_count 0 and no records: consistent, but more of them than one run reads.
     const insert = () =>
-      env.UNICOU_DB.prepare(
-        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, status_changed_at, flushed_at, record_count, created_by, created_at)
+      d1
+        .prepare(
+          `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, status_changed_at, flushed_at, record_count, created_by, created_at)
          VALUES (?, ?, 'Done', 'quick', 'closed', 3, 5, ?, ?, ?, ?, 0, ?, ?)`,
-      ).bind(uuidv7(), lc.cid, at, at, at, at, lc.teacher.id, at);
-    await env.UNICOU_DB.batch(Array.from({ length: POLICY.CRON_BATCH_LIMIT + 1 }, insert));
+        )
+        .bind(uuidv7(), lc.cid, at, at, at, at, lc.teacher.id, at);
+    await d1.batch(Array.from({ length: POLICY.CRON_BATCH_LIMIT + 1 }, insert));
     const r = await consistencyCheck(env);
     expect(r.truncated).toBe(true);
     expect(r.checked).toBeGreaterThanOrEqual(POLICY.CRON_BATCH_LIMIT);

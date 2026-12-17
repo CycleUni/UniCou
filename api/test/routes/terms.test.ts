@@ -1,12 +1,13 @@
+import { d1 } from '../pg';
 /** Terms of Service / Privacy Policy consent (migration 0001): nothing but the consent flow works until accepted. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call, errCode, testEnv } from '../helpers/app';
 import { acceptTermsFor, bearer, createUser } from '../helpers/fixtures';
 
 const consents = (userId: string) =>
-  env.UNICOU_DB.prepare('SELECT version, accepted_at FROM user_consents WHERE user_id = ? ORDER BY version')
+  d1
+    .prepare('SELECT version, accepted_at FROM user_consents WHERE user_id = ? ORDER BY version')
     .bind(userId)
     .all<{ version: string; accepted_at: number }>()
     .then((r) => r.results);
@@ -42,9 +43,8 @@ describe('terms consent', () => {
     const [first] = await consents(u.id);
     await call('POST', '/me/terms', { headers: h, body: { version: POLICY.TERMS_VERSION } });
     expect(await consents(u.id)).toEqual([first]);
-    const audits = await env.UNICOU_DB.prepare(
-      `SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'account.terms_accept'`,
-    )
+    const audits = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'account.terms_accept'`)
       .bind(u.id)
       .first<{ n: number }>();
     expect(audits?.n).toBe(1);

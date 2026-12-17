@@ -11,7 +11,7 @@
  *    again when it ends (seb/examSession.ts) and caps the access token there (the refresh token at EXAM_SESSION_MAX).
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, refreshTokens, users, type Database } from '../../db';
+import { createDb, refreshTokens, users, type Database, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -279,7 +279,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   const expected: RefreshChannel = row.client_kind === 'web' ? 'cookie' : 'body';
   if (input.channel !== expected) {
     await d1(() =>
-      db.batch([
+      runBatch(db, [
         revokeFamilyUpdate(db, row.family_id),
         auditInsert(db, {
           actorId: row.user_id,
@@ -345,7 +345,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
       }
     }
     await d1(() =>
-      db.batch([
+      runBatch(db, [
         revokeFamilyUpdate(db, row.family_id),
         auditInsert(db, {
           actorId: row.user_id,
@@ -366,7 +366,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   const currentRow = and(eq(refreshTokens.jti, row.jti), isNull(refreshTokens.rotatedAt), isNull(refreshTokens.revokedAt));
 
   const [ins] = await d1(() =>
-    db.batch([
+    runBatch(db, [
       // Conditional INSERT…SELECT: copies the row only while it is still current, so one concurrent rotation wins.
       db.insert(refreshTokens).select(
         db
@@ -386,12 +386,14 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
             examActivityId: refreshTokens.examActivityId,
           })
           .from(refreshTokens)
-          .where(currentRow),
+          .where(currentRow)
+          // Row lock: a concurrent rotation waits here and then finds the row rotated (READ COMMITTED would let both insert).
+          .for('update'),
       ),
       db.update(refreshTokens).set({ rotatedAt: t, replacedBy: next.jti }).where(currentRow),
     ]),
   );
-  if (ins.meta.changes === 0) {
+  if (writtenRows(ins) === 0) {
     // Lost a concurrent rotation: re-evaluate as a (probably in-grace) replay.
     if (depth > 0) throw revoked();
     return rotateRefresh(env, input, depth + 1);
@@ -438,7 +440,7 @@ async function confirmWithUniauth(
   if (verdict.kind === 'revoke') {
     const db = createDb(env.UNICOU_DB);
     await d1(() =>
-      db.batch([
+      runBatch(db, [
         revokeFamilyUpdate(db, row.family_id),
         auditInsert(db, {
           actorId: row.user_id,

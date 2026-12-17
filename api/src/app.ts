@@ -5,6 +5,7 @@
  */
 import { Hono } from 'hono';
 import { contextStorage } from 'hono/context-storage';
+import { withDb } from './db';
 import type { AppEnv } from './env';
 import { configGuard } from './middleware/config';
 import { cors } from './middleware/cors';
@@ -66,6 +67,16 @@ export function createApp(): Hono<AppEnv> {
 
   // Lets request-scoped helpers read the current request without threading it through.
   app.use('*', contextStorage());
+  // One set of database clients per request (src/db/index.ts), closed after the response.
+  app.use('*', (c, next) => {
+    let ctx: { waitUntil(p: Promise<unknown>): void } | undefined;
+    try {
+      ctx = c.executionCtx;
+    } catch {
+      ctx = undefined;
+    }
+    return withDb(ctx, next);
+  });
   app.use('*', observe());
   app.use('*', secureHeaders());
   app.use('*', configGuard());

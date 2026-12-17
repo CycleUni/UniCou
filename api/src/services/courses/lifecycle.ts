@@ -11,7 +11,7 @@
  *  3. Cache invalidation for the course and every member's "my courses" list.
  */
 import { and, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
-import { activities, attendanceSessions, auditEvents, courses, createDb } from '../../db';
+import { activities, attendanceSessions, auditEvents, courses, createDb, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -60,7 +60,7 @@ export async function teardownCourseLive(
 export async function deleteCourse(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  const [del] = await db.batch([
+  const [del] = await runBatch(db, [
     db
       .update(courses)
       .set({ deletedAt: t, joinCodeEnabled: false, updatedAt: t, rev: sql`${courses.rev} + 1` })
@@ -72,7 +72,7 @@ export async function deleteCourse(env: Env, cid: string, actorId: string, meta:
     bumpStatsRev(db, cid),
     auditInsert(db, { actorId, courseId: cid, action: 'course.delete', targetType: 'course', targetId: cid, ...meta }),
   ]);
-  if (del.meta.changes === 0) return; // concurrent delete already happened
+  if (writtenRows(del) === 0) return; // concurrent delete already happened
 
   try {
     const res = await teardownCourseLive(env, cid);
@@ -115,7 +115,7 @@ export async function setCourseArchived(env: Env, cid: string, role: CourseRole,
     .where(and(eq(courses.id, cid), isNull(courses.deletedAt), archived ? isNull(courses.archivedAt) : isNotNull(courses.archivedAt)));
   // Guarded on this request having archived the course, so an idempotent repeat changes nothing.
   const [upd] = archived
-    ? await db.batch([
+    ? await runBatch(db, [
         archive,
         db
           .update(attendanceSessions)
@@ -128,8 +128,8 @@ export async function setCourseArchived(env: Env, cid: string, role: CourseRole,
             ),
           ),
       ])
-    : await db.batch([archive]);
-  if (upd.meta.changes > 0) {
+    : await runBatch(db, [archive]);
+  if (writtenRows(upd) > 0) {
     await auditInsert(db, {
       actorId,
       courseId: cid,
@@ -185,8 +185,8 @@ export async function archiveEndedTerms(env: Env, t: number, only?: readonly str
     const ids = await db.select({ id: courses.id }).from(courses).where(ended).limit(TERM_ARCHIVE_BATCH);
     if (ids.length === 0) break;
     const payload = JSON.stringify(ids.map((r) => ({ id: r.id, audit_id: uuidv7() })));
-    const picked = sql`${courses.id} IN (SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(payload)})`;
-    const [upd] = await db.batch([
+    const picked = sql`${courses.id} IN (SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(payload, 'j', ['audit_id', 'id'])})`;
+    const [upd] = await runBatch(db, [
       db
         .update(courses)
         .set({ archivedAt: t, updatedAt: t, rev: sql`${courses.rev} + 1` })
@@ -202,10 +202,10 @@ export async function archiveEndedTerms(env: Env, t: number, only?: readonly str
         ),
       db.insert(auditEvents).select(
         sql`SELECT ${jsonCol('j', 'audit_id')}, NULL, c.id, 'course.archive', 'course', c.id, '{"reason":"term_ended"}', NULL, NULL, ${t}
-              FROM ${jsonRows(payload)} JOIN ${courses} c ON c.id = ${jsonCol('j', 'id')} AND c.archived_at = ${t}`,
+              FROM ${jsonRows(payload, 'j', ['audit_id', 'id'])} JOIN ${courses} c ON c.id = ${jsonCol('j', 'id')} AND c.archived_at = ${t}`,
       ),
     ]);
-    total += upd.meta.changes;
+    total += writtenRows(upd);
     if (ids.length < TERM_ARCHIVE_BATCH) break;
   }
   if (total > 0) log('info', { msg: 'course.term_archive', courses: total });
@@ -236,19 +236,17 @@ export async function archiveCoursesOfDeletedTeacher(env: Env, userId: string): 
  * (archiveEndedTerms), and the jobs give their work up as they do for any archived course. Returns how many it archived.
  */
 export async function archiveEndedTermsWithDueWork(env: Env, t: number): Promise<number> {
-  const { results } = await env.UNICOU_DB.prepare(
-    `SELECT c.id FROM courses c
-      WHERE c.deleted_at IS NULL AND c.archived_at IS NULL AND c.auto_archive = 1 AND c.term_ends_at <= ?1
+  const results = await createDb(env.UNICOU_DB).execute<{ id: string }>(
+    sql`SELECT c.id FROM courses c
+      WHERE c.deleted_at IS NULL AND c.archived_at IS NULL AND c.auto_archive = 1 AND c.term_ends_at <= ${t}
         AND (EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.course_id = c.id AND s.status = 'scheduled'
-                       AND s.deleted_at IS NULL AND s.scheduled_open_at <= ?1)
+                       AND s.deleted_at IS NULL AND s.scheduled_open_at <= ${t})
              OR EXISTS (SELECT 1 FROM activities a WHERE a.course_id = c.id AND a.status = 'scheduled'
-                       AND a.deleted_at IS NULL AND a.scheduled_open_at <= ?1)
+                       AND a.deleted_at IS NULL AND a.scheduled_open_at <= ${t})
              OR EXISTS (SELECT 1 FROM exam_windows w JOIN activities e ON e.id = w.activity_id AND e.run_no = w.run_no
-                       WHERE e.course_id = c.id AND e.deleted_at IS NULL AND w.makeup_starts_at <= ?1 AND w.makeup_ends_at > ?1))
-      LIMIT ?2`,
-  )
-    .bind(t, POLICY.CRON_BATCH_LIMIT)
-    .all<{ id: string }>();
+                       WHERE e.course_id = c.id AND e.deleted_at IS NULL AND w.makeup_starts_at <= ${t} AND w.makeup_ends_at > ${t}))
+      LIMIT ${POLICY.CRON_BATCH_LIMIT}`,
+  );
   if (results.length === 0) return 0;
   return archiveEndedTerms(
     env,

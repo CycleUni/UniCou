@@ -7,7 +7,7 @@
  * open leaves `ready` with the schedule still set: the next run puts such a stale claim back to `scheduled` first.
  */
 import { and, asc, eq, isNotNull, isNull, lt, lte, ne } from 'drizzle-orm';
-import { activities, courses, createDb } from '../db';
+import { activities, courses, createDb, writtenRows } from '../db';
 import type { Env } from '../env';
 import { isAppError } from '../lib/errors';
 import { POLICY } from '../lib/policy';
@@ -54,10 +54,9 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
         isNull(a.deletedAt),
         lt(a.statusChangedAt, now() - POLICY.ACTIVITY_SCHEDULE_CLAIM_STALE),
       ),
-    )
-    .run();
-  if (reclaimed.meta.changes > 0) {
-    console.warn(JSON.stringify({ level: 'warn', msg: 'activity.schedule_reclaimed', count: reclaimed.meta.changes }));
+    );
+  if (writtenRows(reclaimed) > 0) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'activity.schedule_reclaimed', count: writtenRows(reclaimed) }));
   }
   const t = now();
   const results = (await db
@@ -83,7 +82,7 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
     failed: 0,
     backlog: results.length > batch.length,
     makeups: 0,
-    reclaimed: reclaimed.meta.changes,
+    reclaimed: writtenRows(reclaimed),
   };
 
   const toReady = (id: string) => {
@@ -91,8 +90,7 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
     return db
       .update(a)
       .set({ status: 'ready', scheduledOpenAt: null, scheduledCloseAt: null, statusChangedAt: at, updatedAt: at })
-      .where(and(eq(a.id, id), eq(a.status, 'scheduled')))
-      .run();
+      .where(and(eq(a.id, id), eq(a.status, 'scheduled')));
   };
 
   for (const r of batch) {
@@ -107,9 +105,8 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
     const claim = await db
       .update(a)
       .set({ status: 'ready', statusChangedAt: now() })
-      .where(and(eq(a.id, r.id), eq(a.status, 'scheduled')))
-      .run();
-    if (claim.meta.changes !== 1) continue;
+      .where(and(eq(a.id, r.id), eq(a.status, 'scheduled')));
+    if (writtenRows(claim) !== 1) continue;
     try {
       const remainingSec = r.scheduled_close_at === null ? undefined : Math.max(1, Math.floor((r.scheduled_close_at - now()) / 1000));
       await openActivity(env, r.id, remainingSec === undefined ? {} : { duration_sec: remainingSec });

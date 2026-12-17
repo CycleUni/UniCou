@@ -7,8 +7,18 @@
  * announcement, become `orphaned` and the cleanup cron deletes them.
  */
 import { and, desc, eq, exists, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
-import { announcementReads, announcements, attachments, createDb, type Database, files, users } from '../../db';
+import {
+  announcementReads,
+  announcements,
+  attachments,
+  createDb,
+  type Database,
+  files,
+  users,
+  runBatch,
+  writtenRows,
+  type Statement,
+} from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -152,7 +162,7 @@ async function attachmentStmts(
   id: string,
   fileIds: string[] | undefined,
   afterRev?: number,
-): Promise<BatchItem<'sqlite'>[]> {
+): Promise<Statement[]> {
   if (fileIds === undefined) return [];
   const unique = [...new Set(fileIds)];
   if (unique.length > 0) {
@@ -216,7 +226,7 @@ async function attachmentStmts(
           db
             .insert(attachments)
             .select(
-              sql`SELECT 'announcement', ${id}, ${jsonValue()}, CAST(${jsonIndex()} AS INTEGER) FROM ${jsonRows(keep)} WHERE ${guard ?? sql`1`}`,
+              sql`SELECT 'announcement', ${id}, ${jsonValue()}, CAST(${jsonIndex()} AS BIGINT) FROM ${jsonRows(keep)} WHERE ${guard ?? sql`TRUE`}`,
             ),
         ]
       : []),
@@ -234,7 +244,7 @@ export async function createAnnouncement(
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(announcements)
       .values({ id, courseId, title: input.title, body: input.body, authorId: actorId, publishedAt: t, updatedAt: t }),
@@ -261,12 +271,12 @@ export async function updateAnnouncement(
     .update(announcements)
     .set({ title: input.title, body: input.body, rev: sql`${announcements.rev} + 1`, updatedAt: now() })
     .where(and(eq(announcements.id, id), eq(announcements.rev, input.rev), isNull(announcements.deletedAt)));
-  const [res] = await db.batch([
+  const [res] = await runBatch(db, [
     update,
     ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids, input.rev + 1)),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.update', targetType: 'announcement', targetId: id, ...meta }),
   ]);
-  if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
+  if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
   return readOne(env, id, actorId, true);
 }
 
@@ -275,7 +285,7 @@ export async function deleteAnnouncement(env: Env, id: string, actorId: string, 
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const mine = and(eq(attachments.ownerType, 'announcement'), eq(attachments.ownerId, id));
-  await db.batch([
+  await runBatch(db, [
     db
       .update(announcements)
       .set({ deletedAt: t, updatedAt: t })
@@ -302,7 +312,7 @@ export async function listAnnouncements(
 ): Promise<Page<AnnouncementJson> & { unread_count: number }> {
   const db = createDb(env.UNICOU_DB);
   const n = announcements;
-  const [rows, unread] = await db.batch([
+  const [rows, unread] = await runBatch(db, [
     db
       .select({ ...announcementCols, author_name: users.displayName, is_read: isReadOf(db, n.id, viewer.userId) })
       .from(n)

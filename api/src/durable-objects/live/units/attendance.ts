@@ -101,7 +101,7 @@ export function flushChunkStmt(db: Database, attendanceId: string, rows: readonl
                  ${jsonCol('j', 'src')}, ${jsonCol('j', 'lat')}, ${jsonCol('j', 'lng')}, ${jsonCol('j', 'acc')},
                  ${jsonCol('j', 'dist')}, ${jsonCol('j', 'flag')}, ${jsonCol('j', 'dev')}, ${jsonCol('j', 'by')},
                  ${jsonCol('j', 'upd')}, ${jsonCol('j', 'rev')}
-            FROM ${jsonRows(json)} WHERE true`,
+            FROM ${jsonRows(json, 'j', ['acc', 'at', 'by', 'dev', 'dist', 'flag', 'lat', 'lng', 'lt', 'rev', 'src', 'st', 'uid', 'upd'])} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [attendanceRecords.attendanceId, attendanceRecords.userId],

@@ -21,6 +21,7 @@ import {
   responses,
   users,
   type Database,
+  runBatch,
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, decodeCursor, type Page, toPage } from '../../lib/cursor';
@@ -176,8 +177,8 @@ export async function folderStats(env: Env, courseId: string) {
       .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
       .where(and(notGuest(db), countedResponse(courseId, responses.groupId, responses.userId))),
   );
-  const same = sql`${resp.folder_id} IS ${acts.folder_id}`;
-  const [roster, rows] = await db.batch([
+  const same = sql`${resp.folder_id} IS NOT DISTINCT FROM ${acts.folder_id}`;
+  const [roster, rows] = await runBatch(db, [
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(courseMembers)
@@ -190,7 +191,7 @@ export async function folderStats(env: Env, courseId: string) {
         activities: sql<number>`COUNT(DISTINCT ${acts.id})`.as('activities'),
         // Items per student (applicable.ts) × roster below.
         items:
-          sql<number>`(SELECT ${shareCount(sql`SUM(${itemShare('activity_items')})`)} FROM ${activityItems} JOIN ${acts} x ON x.id = ${activityItems.activityId} WHERE x.folder_id IS ${acts.folder_id})`.as(
+          sql<number>`(SELECT ${shareCount(sql`SUM(${itemShare('activity_items')})`)} FROM ${activityItems} JOIN ${acts} x ON x.id = ${activityItems.activityId} WHERE x.folder_id IS NOT DISTINCT FROM ${acts.folder_id})`.as(
             'items',
           ),
         responses: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${same})`.as('responses'),
@@ -199,7 +200,7 @@ export async function folderStats(env: Env, courseId: string) {
       })
       .from(acts)
       .leftJoin(folders, eq(folders.id, acts.folder_id))
-      .groupBy(acts.folder_id)
+      .groupBy(acts.folder_id, folders.name, folders.sort)
       .orderBy(sql`COALESCE(${folders.sort}, 1000000000)`, acts.folder_id),
   ]);
   const n = roster[0]?.n ?? 0;
@@ -228,7 +229,7 @@ export async function summaryStats(env: Env, courseId: string, q: { cursor?: Cur
     eq(attendanceSessions.status, 'closed'),
     isNull(attendanceSessions.deletedAt),
   );
-  const [sessions, att] = await db.batch([
+  const [sessions, att] = await runBatch(db, [
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(attendanceSessions)
@@ -236,10 +237,10 @@ export async function summaryStats(env: Env, courseId: string, q: { cursor?: Cur
     db
       .select({
         user_id: ar.userId,
-        on_time: sql<number>`SUM(${ar.status} = 'on_time')`.as('on_time'),
-        late: sql<number>`SUM(${ar.status} = 'late')`.as('late'),
-        absent: sql<number>`SUM(${ar.status} = 'absent')`.as('absent'),
-        leave: sql<number>`SUM(${ar.status} = 'leave')`.as('leave'),
+        on_time: sql<number>`SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END)`.as('on_time'),
+        late: sql<number>`SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END)`.as('late'),
+        absent: sql<number>`SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END)`.as('absent'),
+        leave: sql<number>`SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END)`.as('leave'),
       })
       .from(ar)
       .innerJoin(attendanceSessions, eq(attendanceSessions.id, ar.attendanceId))

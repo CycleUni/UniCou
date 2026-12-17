@@ -6,7 +6,7 @@
  * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX). Students do not
  * see open attendance sheets whose teacher unticked `show_on_home`; staff always see their own.
  */
-import { createDb } from '../../db';
+import { createDb, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -151,7 +151,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
   const db = createDb(env.UNICOU_DB);
-  const [sheets, acts, ann, unread, studentRows, staffRows, friends] = await db.batch([
+  const [sheets, acts, ann, unread, studentRows, staffRows, friends] = await runBatch(db, [
     openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
     openActivities(db, ids, POLICY.HOME_LIVE_MAX),
     latestAcross(db, ids, userId, N),

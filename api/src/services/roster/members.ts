@@ -43,7 +43,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         // confirmed (SDD §22.69).
         studentNo: sql`excluded.student_no`,
         studentNoState: sql`CASE WHEN excluded.student_no_state = 'claimed' AND ${courseMembers.studentNoState} = 'confirmed'
-                                      AND excluded.student_no IS ${courseMembers.studentNo}
+                                      AND excluded.student_no IS NOT DISTINCT FROM ${courseMembers.studentNo}
                                  THEN 'confirmed' ELSE excluded.student_no_state END`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
@@ -90,13 +90,20 @@ export async function membershipOf(
 }
 
 /**
- * True for a SQLite UNIQUE failure (optionally on `needle`, e.g. 'groups.' or 'student_no'). Drizzle wraps
- * single-query errors in DrizzleQueryError (the D1 message lives in `cause`), so the cause chain is checked too.
+ * True for a Postgres unique violation (23505), optionally on `needle`: `table.` (the table), a column (named in the error's
+ * detail, `Key (course_id, student_no)=…`), or a constraint / index name. Drizzle wraps single-query errors in DrizzleQueryError
+ * (the driver's error lives in `cause`), so the cause chain is checked too.
  */
 export function isUniqueViolation(e: unknown, needle?: string): boolean {
   for (let cur: unknown = e, depth = 0; cur !== undefined && cur !== null && depth < 5; depth++) {
-    const s = cur instanceof Error ? `${cur.name}: ${cur.message}` : typeof cur === 'string' ? cur : '';
-    if (s.includes('UNIQUE constraint failed') && (needle === undefined || s.includes(needle))) return true;
+    const pg = cur as { code?: unknown; constraint_name?: unknown; table_name?: unknown; detail?: unknown };
+    if (pg.code === '23505') {
+      if (needle === undefined) return true;
+      const table = typeof pg.table_name === 'string' ? pg.table_name : '';
+      const rest = [pg.constraint_name, pg.detail].filter((x): x is string => typeof x === 'string').join(' ');
+      const [t, c] = needle.includes('.') ? needle.split('.') : [undefined, needle];
+      if ((t === undefined || t === table) && (c === '' || rest.includes(c) || table === c)) return true;
+    }
     cur = cur instanceof Error ? cur.cause : undefined;
   }
   return false;

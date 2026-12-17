@@ -6,7 +6,7 @@
  */
 import { assertOrderingEnabled } from './ordering';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { activities, createDb } from '../../db';
+import { activities, createDb, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -44,9 +44,8 @@ export async function scheduleActivity(
   const res = await createDb(env.UNICOU_DB)
     .update(activities)
     .set({ status: 'scheduled', scheduledOpenAt: input.open_at, scheduledCloseAt: closeAt, statusChangedAt: t, updatedAt: t })
-    .where(and(eq(activities.id, id), inArray(activities.status, ['ready', 'scheduled']), isNull(activities.deletedAt)))
-    .run();
-  if (res.meta.changes !== 1) throw new AppError('live.errNotSchedulable');
+    .where(and(eq(activities.id, id), inArray(activities.status, ['ready', 'scheduled']), isNull(activities.deletedAt)));
+  if (writtenRows(res) !== 1) throw new AppError('live.errNotSchedulable');
   return { activity_id: id, status: 'scheduled', scheduled_open_at: input.open_at, scheduled_close_at: closeAt };
 }
 

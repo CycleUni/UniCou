@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * Permission matrix (SDD §6.6, §17.1): every /api/v1 route × every persona, table-driven.
  * A route registered in the app but missing from ROUTES fails the coverage test, so new routes must
@@ -446,12 +447,13 @@ export const ROUTES: Row[] = [
     expect: courseStudentOnly,
     body: async (f) => {
       const t = Date.now();
-      await env.UNICOU_DB.prepare(
-        `INSERT OR IGNORE INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'android', ?, ?)`,
-      )
+      await d1
+        .prepare(
+          `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'android', ?, ?) ON CONFLICT DO NOTHING`,
+        )
         .bind(matrixLiveToken(f), f.users.cstudent.id, t, t)
         .run();
-      const run = await env.UNICOU_DB.prepare('SELECT run_no FROM activities WHERE id = ?').bind(f.ids.openAid).first<{ run_no: number }>();
+      const run = await d1.prepare('SELECT run_no FROM activities WHERE id = ?').bind(f.ids.openAid).first<{ run_no: number }>();
       return { run_no: run?.run_no ?? 1 };
     },
   },
@@ -916,51 +918,48 @@ async function fixture(): Promise<Fixture> {
   const fid = uuidv7();
   const joinCode = nextJoinCode();
   const insUser = (u: { id: string; role: string }) =>
-    env.UNICOU_DB.prepare(
-      `INSERT INTO users (id, email, display_name, role, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(u.id, `${u.id}@x.edu`, u.role, pw.hash, pw.params, t, t, t, t);
+    d1
+      .prepare(
+        `INSERT INTO users (id, email, display_name, role, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(u.id, `${u.id}@x.edu`, u.role, pw.hash, pw.params, t, t, t, t);
   const insMember = (c: string, u: { id: string }, role: string, seat: number | null) =>
-    env.UNICOU_DB.prepare(
-      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at) VALUES (?, ?, ?, ?, 'manual', ?)`,
-    ).bind(c, u.id, role, seat, t);
-  await env.UNICOU_DB.batch([
+    d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at) VALUES (?, ?, ?, ?, 'manual', ?)`,
+      )
+      .bind(c, u.id, role, seat, t);
+  await d1.batch([
     ...[...Object.values(users), target, adminTarget].map(insUser),
     ...[...Object.values(users), target, adminTarget].map((u) =>
-      env.UNICOU_DB.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(
-        u.id,
-        POLICY.TERMS_VERSION,
-        t,
-      ),
+      d1.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(u.id, POLICY.TERMS_VERSION, t),
     ),
-    env.UNICOU_DB.prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`).bind(
-      cid,
-      users.owner.id,
-      joinCode,
-      t,
-      t,
-    ),
-    env.UNICOU_DB.prepare(`INSERT INTO courses (id, owner_id, title, created_at, updated_at) VALUES (?, ?, 'Other', ?, ?)`).bind(
-      otherCid,
-      users.otherOwner.id,
-      t,
-      t,
-    ),
+    d1
+      .prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`)
+      .bind(cid, users.owner.id, joinCode, t, t),
+    d1
+      .prepare(`INSERT INTO courses (id, owner_id, title, created_at, updated_at) VALUES (?, ?, 'Other', ?, ?)`)
+      .bind(otherCid, users.otherOwner.id, t, t),
     insMember(cid, users.owner, 'owner', null),
     insMember(cid, users.ta, 'ta', null),
     insMember(cid, users.cstudent, 'student', 1),
     insMember(cid, target, 'student', 2),
     insMember(otherCid, users.otherOwner, 'owner', null),
-    env.UNICOU_DB.prepare(`INSERT INTO folders (id, course_id, name, created_at) VALUES (?, ?, 'F', ?)`).bind(fid, cid, t),
+    d1.prepare(`INSERT INTO folders (id, course_id, name, created_at) VALUES (?, ?, 'F', ?)`).bind(fid, cid, t),
   ]);
   const imp = await previewImport(env, cid, users.owner.id, `email\nimp-${uuidv7()}@school.edu`);
   const sheet = (id: string, code: number) =>
-    env.UNICOU_DB.batch([
-      env.UNICOU_DB.prepare(
-        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, code_required, status_changed_at, created_by, created_at) VALUES (?, ?, 'A', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
-      ).bind(id, cid, code, t, users.owner.id, t),
-      env.UNICOU_DB.prepare(
-        `INSERT INTO attendance_records (attendance_id, user_id, status, updated_at) SELECT ?, user_id, 'absent', ? FROM course_members WHERE course_id = ? AND course_role = 'student'`,
-      ).bind(id, t, cid),
+    d1.batch([
+      d1
+        .prepare(
+          `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, code_required, status_changed_at, created_by, created_at) VALUES (?, ?, 'A', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
+        )
+        .bind(id, cid, code, t, users.owner.id, t),
+      d1
+        .prepare(
+          `INSERT INTO attendance_records (attendance_id, user_id, status, updated_at) SELECT ?, user_id, 'absent', ? FROM course_members WHERE course_id = ? AND course_role = 'student'`,
+        )
+        .bind(id, t, cid),
     ]);
   const scheduledSheet = uuidv7();
   const openSheetId = uuidv7();
@@ -996,9 +995,11 @@ async function fixture(): Promise<Fixture> {
     const id = uuidv7();
     return [
       id,
-      env.UNICOU_DB.prepare(
-        `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, ?, ?, 'image/png', 1, 'committed', ?, ?)`,
-      ).bind(id, owner, cid, purpose, `c/${cid}/${purpose}/${id}`, t, t),
+      d1
+        .prepare(
+          `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, ?, ?, 'image/png', 1, 'committed', ?, ?)`,
+        )
+        .bind(id, owner, cid, purpose, `c/${cid}/${purpose}/${id}`, t, t),
     ] as const;
   };
   const [staffFile, staffFileStmt] = fileRow(users.owner.id, 'item_media');
@@ -1015,62 +1016,66 @@ async function fixture(): Promise<Fixture> {
   // A settled response of the ready question (grading target for /responses/:rid/grade).
   const rid = uuidv7();
   const subId = uuidv7();
-  await env.UNICOU_DB.prepare(`INSERT INTO schools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
+  await d1
+    .prepare(`INSERT INTO schools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
     .bind(schoolId, `Matrix School ${schoolId}`, t, t)
     .run();
-  await env.UNICOU_DB.batch([
-    env.UNICOU_DB.prepare(
-      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, 'submitted', ?)`,
-    ).bind(subId, ready.id, `u:${users.cstudent.id}`, users.cstudent.id, t),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, answer_json, submitted_at) VALUES (?, ?, ?, ?, 1, ?, ?, '{"text":"x"}', ?)`,
-    ).bind(rid, subId, ready.id, ready.items[0]?.id ?? '', `u:${users.cstudent.id}`, users.cstudent.id, t),
+  await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, 'submitted', ?)`,
+      )
+      .bind(subId, ready.id, `u:${users.cstudent.id}`, users.cstudent.id, t),
+    d1
+      .prepare(
+        `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, answer_json, submitted_at) VALUES (?, ?, ?, ?, 1, ?, ?, '{"text":"x"}', ?)`,
+      )
+      .bind(rid, subId, ready.id, ready.items[0]?.id ?? '', `u:${users.cstudent.id}`, users.cstudent.id, t),
   ]);
-  await env.UNICOU_DB.batch([
+  await d1.batch([
     staffFileStmt,
     hwFileStmt,
-    env.UNICOU_DB.prepare(
-      `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
-    ).bind(hid, cid, users.owner.id, t, t),
+    d1
+      .prepare(
+        `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
+      )
+      .bind(hid, cid, users.owner.id, t, t),
     // cstudent has handed it in, so staff can grade it (T-HW-03).
-    env.UNICOU_DB.prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, submitted_at) VALUES (?, ?, ?, ?)`).bind(
-      hid,
-      users.cstudent.id,
-      studentHwFile,
-      t,
-    ),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`,
-    ).bind(nid, cid, users.owner.id, t, t),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO discussion_topics (id, course_id, title, author_id, created_at, updated_at) VALUES (?, ?, 'Topic', ?, ?, ?)`,
-    ).bind(did, cid, users.owner.id, t, t),
-    env.UNICOU_DB.prepare(`INSERT INTO discussion_replies (id, topic_id, author_id, body, created_at) VALUES (?, ?, ?, 'Mine', ?)`).bind(
-      replyId,
-      did,
-      users.cstudent.id,
-      t,
-    ),
+    d1
+      .prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, submitted_at) VALUES (?, ?, ?, ?)`)
+      .bind(hid, users.cstudent.id, studentHwFile, t),
+    d1
+      .prepare(`INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`)
+      .bind(nid, cid, users.owner.id, t, t),
+    d1
+      .prepare(`INSERT INTO discussion_topics (id, course_id, title, author_id, created_at, updated_at) VALUES (?, ?, 'Topic', ?, ?, ?)`)
+      .bind(did, cid, users.owner.id, t, t),
+    d1
+      .prepare(`INSERT INTO discussion_replies (id, topic_id, author_id, body, created_at) VALUES (?, ?, ?, 'Mine', ?)`)
+      .bind(replyId, did, users.cstudent.id, t),
     // Messages to the teacher are open, so the course student's message passes.
-    env.UNICOU_DB.prepare(`UPDATE courses SET messages_open = 1 WHERE id = ?`).bind(cid),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, file_name, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'csv', 'done', ?, 'x.csv', ?, ?)`,
-    ).bind(eid, cid, users.owner.id, eKey, t, Date.now() + 86_400_000),
+    d1.prepare(`UPDATE courses SET messages_open = 1 WHERE id = ?`).bind(cid),
+    d1
+      .prepare(
+        `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, file_name, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'csv', 'done', ?, 'x.csv', ?, ?)`,
+      )
+      .bind(eid, cid, users.owner.id, eKey, t, Date.now() + 86_400_000),
   ]);
   await env.UNICOU_R2_EXPORTS.put(eKey, 'a,b');
-  await env.UNICOU_DB.batch([
-    env.UNICOU_DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G', 1, ?)`).bind(gid, cid, t),
-    env.UNICOU_DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(gid, users.cstudent.id, cid),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, on_time_min, late_min, created_by, created_at)
+  await d1.batch([
+    d1.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G', 1, ?)`).bind(gid, cid, t),
+    d1.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(gid, users.cstudent.id, cid),
+    d1
+      .prepare(
+        `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, on_time_min, late_min, created_by, created_at)
        VALUES (?, ?, 'quick', '2099-01-01', '2099-01-31', 127, '09:00', 3, 5, ?, ?)`,
-    ).bind(sid, cid, users.owner.id, t),
+      )
+      .bind(sid, cid, users.owner.id, t),
   ]);
   // `user` has a pending teacher application naming no school (schoolAdminFixture moves it to the home school).
   const appId = uuidv7();
-  await env.UNICOU_DB.prepare(
-    `INSERT INTO teacher_applications (id, user_id, status, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?)`,
-  )
+  await d1
+    .prepare(`INSERT INTO teacher_applications (id, user_id, status, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?)`)
     .bind(appId, users.user.id, t, t)
     .run();
   return {
@@ -1109,17 +1114,9 @@ async function fixture(): Promise<Fixture> {
 async function peerFixture(f: Fixture): Promise<{ peerAid: string; peerGroup: string; peerCriterion: string }> {
   const cid = f.ids.cid;
   const peerGroup = uuidv7();
-  await env.UNICOU_DB.batch([
-    env.UNICOU_DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G2', 2, ?)`).bind(
-      peerGroup,
-      cid,
-      Date.now(),
-    ),
-    env.UNICOU_DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(
-      peerGroup,
-      f.ids.targetStudent,
-      cid,
-    ),
+  await d1.batch([
+    d1.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G2', 2, ?)`).bind(peerGroup, cid, Date.now()),
+    d1.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(peerGroup, f.ids.targetStudent, cid),
   ]);
   const a = await createActivity(
     env,
@@ -1291,28 +1288,23 @@ async function schoolAdminFixture(f: Fixture): Promise<Record<SchoolAdmin, { id:
   const away = uuidv7();
   const admins = { same: uuidv7(), other: uuidv7(), none: uuidv7() };
   const insAdmin = (id: string, school: string | null) =>
-    env.UNICOU_DB.prepare(
-      `INSERT INTO users (id, email, display_name, role, admin_scope, school_id, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'SA', 'admin', 'school', ?, ?, ?, ?, ?)`,
-    ).bind(id, `${id}@x.edu`, school, t, t, t, t);
-  await env.UNICOU_DB.batch([
-    env.UNICOU_DB.prepare(`INSERT INTO schools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)`).bind(
-      home,
-      `Home ${home}`,
-      t,
-      t,
-      away,
-      `Away ${away}`,
-      t,
-      t,
-    ),
+    d1
+      .prepare(
+        `INSERT INTO users (id, email, display_name, role, admin_scope, school_id, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'SA', 'admin', 'school', ?, ?, ?, ?, ?)`,
+      )
+      .bind(id, `${id}@x.edu`, school, t, t, t, t);
+  await d1.batch([
+    d1
+      .prepare(`INSERT INTO schools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)`)
+      .bind(home, `Home ${home}`, t, t, away, `Away ${away}`, t, t),
     // school_id only: updated_at stays what the PATCH /admin/users row sends as expected_updated_at.
-    env.UNICOU_DB.prepare(`UPDATE users SET school_id = ? WHERE id IN (?, ?)`).bind(home, f.users.owner.id, f.ids.adminTarget),
-    env.UNICOU_DB.prepare(`UPDATE teacher_applications SET school_id = ? WHERE id = ?`).bind(home, f.ids.appId),
+    d1.prepare(`UPDATE users SET school_id = ? WHERE id IN (?, ?)`).bind(home, f.users.owner.id, f.ids.adminTarget),
+    d1.prepare(`UPDATE teacher_applications SET school_id = ? WHERE id = ?`).bind(home, f.ids.appId),
     insAdmin(admins.same, home),
     insAdmin(admins.other, away),
     insAdmin(admins.none, null),
     ...Object.values(admins).map((id) =>
-      env.UNICOU_DB.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(id, POLICY.TERMS_VERSION, t),
+      d1.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(id, POLICY.TERMS_VERSION, t),
     ),
   ]);
   f.ids.schoolId = home;

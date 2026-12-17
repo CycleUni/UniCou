@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Exam countdown, the review plan around the timetable, and the reminder on a study day (SDD §22.52.3). */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { studyRemindersJob } from '../../src/jobs/studyReminders';
 import { now } from '../../src/lib/time';
@@ -59,9 +59,10 @@ describe('study plan', () => {
     expect(created.status).toBe(201);
     const { id } = await created.json<{ id: string }>();
     const hw = (title: string, status: string) =>
-      env.UNICOU_DB.prepare(
-        `INSERT INTO assignments (id, course_id, title, due_at, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
-      )
+      d1
+        .prepare(
+          `INSERT INTO assignments (id, course_id, title, due_at, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
+        )
         .bind(crypto.randomUUID(), lc.cid, title, now() + 3 * DAY, status, lc.teacher.id)
         .run();
     await hw('作業一', 'published');
@@ -74,7 +75,8 @@ describe('study plan', () => {
       },
       headers: lc.staffHeaders,
     });
-    await env.UNICOU_DB.prepare(`UPDATE activities SET status = 'scheduled', scheduled_open_at = ? WHERE id = ?`)
+    await d1
+      .prepare(`UPDATE activities SET status = 'scheduled', scheduled_open_at = ? WHERE id = ?`)
       .bind(now() + 5 * DAY, (await scheduled.json<{ id: string }>()).id)
       .run();
 
@@ -102,7 +104,8 @@ describe('study plan', () => {
   it('reminds on a study day with the countdown, only while the reminder is on', async () => {
     const lc = await liveCourse(1);
     const [s] = lc.students as [TestUser];
-    await env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
+    await d1
+      .prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
       .bind(crypto.randomUUID(), s.id)
       .run();
     // Seven days out is a study day.

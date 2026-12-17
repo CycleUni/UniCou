@@ -1,6 +1,6 @@
+import { d1 } from '../pg';
 /** SDD §12.2 / §17.1 統計快取: authorise first, per-student keys, stats_rev versioning, private to browsers. */
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
-import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import type { AppEnv } from '../../src/env';
@@ -56,7 +56,7 @@ describe('viewerEdgeCache', () => {
     const t = await createUser({ role: 'teacher' });
     const cid = await createCourse(t);
     const first = await (await get(`/c/${cid}/me`, await bearer(t))).json<{ n: number }>();
-    await env.UNICOU_DB.prepare(`UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ?`).bind(cid).run();
+    await d1.prepare(`UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ?`).bind(cid).run();
     const second = await (await get(`/c/${cid}/me`, await bearer(t))).json<{ n: number }>();
     expect(second.n).toBeGreaterThan(first.n);
   });

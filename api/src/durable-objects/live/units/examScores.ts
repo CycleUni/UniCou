@@ -28,9 +28,9 @@ function setScores() {
   const auto = sql`COALESCE(${sum(sql`${responses.gradedAt} IS NULL`)}, 0) + COALESCE(${blankCredit}, 0)`;
   const manual = sum(sql`${responses.gradedAt} IS NOT NULL`);
   return {
-    autoScore: sql`ROUND(${auto}, 2)`,
-    manualScore: sql`ROUND(${manual}, 2)`,
-    totalScore: sql`ROUND(${auto} + COALESCE(${manual}, 0), 2)`,
+    autoScore: sql`ROUND((${auto})::numeric, 2)`,
+    manualScore: sql`ROUND((${manual})::numeric, 2)`,
+    totalScore: sql`ROUND((${auto} + COALESCE(${manual}, 0))::numeric, 2)`,
     status: sql`CASE WHEN EXISTS (SELECT 1 FROM ${responses} JOIN ${activityItems} ON ${activityItems.id} = ${responses.itemId}
                                 WHERE ${responses.submissionId} = ${submissions.id} AND ${itemType} IN ('text', 'image') AND ${responses.score} IS NULL)
                      THEN 'submitted' ELSE 'graded' END`,

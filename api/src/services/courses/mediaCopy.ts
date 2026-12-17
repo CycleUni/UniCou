@@ -84,7 +84,7 @@ export async function copyFileObjects(
   await db.insert(files).select(
     sql`SELECT ${jsonCol('m', 'id')}, ${f.actorId}, ${f.rowCid}, s.purpose, ${jsonCol('m', 'key')}, s.content_type, s.size_bytes,
                  s.original_name, 'pending', ${f.t}, NULL
-            FROM ${jsonRows(json, 'm')} JOIN ${files} s ON s.id = ${jsonCol('m', 'src')}`,
+            FROM ${jsonRows(json, 'm', ['id', 'key', 'src'])} JOIN ${files} s ON s.id = ${jsonCol('m', 'src')}`,
   );
   for (const p of planned) {
     const obj = await env.UNICOU_R2_FILES.get(p.src.r2_key);

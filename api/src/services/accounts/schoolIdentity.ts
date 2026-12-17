@@ -5,7 +5,7 @@
  * empty, never overwritten. A student the school calls staff becomes a teacher.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, userSchoolIdentities, users } from '../../db';
+import { createDb, userSchoolIdentities, users, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { log } from '../../lib/log';
@@ -68,7 +68,7 @@ async function fromSchoolSignIn(
         sql`NOT EXISTS (SELECT 1 FROM user_school_identities i WHERE i.user_id = ${user.id} AND i.auto_teacher_blocked_at IS NOT NULL)`,
       ),
     );
-  if (res.meta.changes === 0) return;
+  if (writtenRows(res) === 0) return;
   await auditInsert(db, {
     actorId: null,
     action: 'teacher.auto_approve',

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Expired invitations (pending accounts never claimed by Google / Apple sign-in) are deleted by the hourly cleanup. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -6,12 +7,14 @@ import { CRON_JOBS } from '../../src/jobs';
 import { addMember, createCourse, createUser } from '../helpers/fixtures';
 
 const run = (q: string, ...args: unknown[]) =>
-  env.UNICOU_DB.prepare(q)
+  d1
+    .prepare(q)
     .bind(...args)
     .run();
 const count = async (q: string, ...args: unknown[]) =>
   (
-    await env.UNICOU_DB.prepare(q)
+    await d1
+      .prepare(q)
       .bind(...args)
       .first<{ n: number }>()
   )?.n;

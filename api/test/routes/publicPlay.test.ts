@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Public play: a question / quick question answered by code without signing in (off by default). */
-import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
@@ -152,13 +152,9 @@ describe('guests', () => {
     });
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    const row = await env.UNICOU_DB.prepare(`SELECT response_count FROM activities WHERE id = ?`)
-      .bind(q.id)
-      .first<{ response_count: number }>();
+    const row = await d1.prepare(`SELECT response_count FROM activities WHERE id = ?`).bind(q.id).first<{ response_count: number }>();
     expect(row?.response_count).toBe(1);
-    const members = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM course_members WHERE course_id = ?`)
-      .bind(lc.cid)
-      .first<{ n: number }>();
+    const members = await d1.prepare(`SELECT COUNT(*) AS n FROM course_members WHERE course_id = ?`).bind(lc.cid).first<{ n: number }>();
     expect(members?.n).toBe(2); // teacher + 1 student, no guest
     // Folder statistics count course members only: no answers yet, whatever the guest did.
     const folders = await (
@@ -198,7 +194,7 @@ describe('guest socket (no polling)', () => {
     ).toBe(false);
 
     // Not an online course member.
-    const gid = (await env.UNICOU_DB.prepare(`SELECT id FROM guests WHERE activity_id = ?`).bind(q.id).first<{ id: string }>())?.id;
+    const gid = (await d1.prepare(`SELECT id FROM guests WHERE activity_id = ?`).bind(q.id).first<{ id: string }>())?.id;
     const online = await lc.stub.onlineUsers();
     expect(online).toMatchObject({ ok: true });
     expect((online as { value: string[] }).value).not.toContain(gid);

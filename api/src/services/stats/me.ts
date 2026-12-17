@@ -4,7 +4,16 @@
  * anonymous activities are excluded from per-student numbers (D-05); GPS coordinates are never returned.
  */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { activityGroupSnapshots, activityItems, attendanceRecords, attendanceSessions, createDb, folders, responses } from '../../db';
+import {
+  activityGroupSnapshots,
+  activityItems,
+  attendanceRecords,
+  attendanceSessions,
+  createDb,
+  folders,
+  responses,
+  runBatch,
+} from '../../db';
 import type { Env } from '../../env';
 import { attributedActs, groupExpandOn } from './stats';
 import { itemShare, shareCount } from './applicable';
@@ -80,8 +89,8 @@ export async function myStats(env: Env, courseId: string, userId: string) {
       .select({
         folder_id: acts.folder_id,
         answered: sql<number>`COUNT(*)`.as('answered'),
-        correct: sql<number>`SUM(${responses.isCorrect} = 1)`.as('correct'),
-        keyless: sql<number>`SUM(${responses.isCorrect} IS NULL)`.as('keyless'),
+        correct: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 1 THEN 1 ELSE 0 END)`.as('correct'),
+        keyless: sql<number>`SUM(CASE WHEN ${responses.isCorrect} IS NULL THEN 1 ELSE 0 END)`.as('keyless'),
       })
       .from(responses)
       .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
@@ -91,7 +100,7 @@ export async function myStats(env: Env, courseId: string, userId: string) {
   );
   const s = attendanceSessions;
   const ar = attendanceRecords;
-  const [folderRows, att] = await db.batch([
+  const [folderRows, att] = await runBatch(db, [
     db
       .with(acts, items, resp)
       .select({
@@ -103,16 +112,16 @@ export async function myStats(env: Env, courseId: string, userId: string) {
         keyless: sql<number>`COALESCE(${resp.keyless}, 0)`.as('keyless'),
       })
       .from(items)
-      .leftJoin(resp, sql`${resp.folder_id} IS ${items.folder_id}`)
+      .leftJoin(resp, sql`${resp.folder_id} IS NOT DISTINCT FROM ${items.folder_id}`)
       .leftJoin(folders, eq(folders.id, items.folder_id))
       .orderBy(sql`COALESCE(${folders.sort}, 1000000000)`, items.folder_id),
     db
       .select({
         closed_sessions: sql<number>`COUNT(*)`.as('closed_sessions'),
-        on_time: sql<number>`COALESCE(SUM(${ar.status} = 'on_time'), 0)`.as('on_time'),
-        late: sql<number>`COALESCE(SUM(${ar.status} = 'late'), 0)`.as('late'),
-        absent: sql<number>`COALESCE(SUM(${ar.status} = 'absent'), 0)`.as('absent'),
-        leave: sql<number>`COALESCE(SUM(${ar.status} = 'leave'), 0)`.as('leave'),
+        on_time: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END), 0)`.as('on_time'),
+        late: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END), 0)`.as('late'),
+        absent: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END), 0)`.as('absent'),
+        leave: sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END), 0)`.as('leave'),
       })
       .from(s)
       .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, userId)))

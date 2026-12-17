@@ -110,7 +110,17 @@
     // A real deploy needs SITE_ORIGIN, TURNSTILE_SITE_KEY and these three (npm run deploy:check).
     "ABOUT_BASE": "https://unicou.app/about",
   },
-  "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou", "migrations_dir": "src/db/migrations" }],
+  // Neon Postgres (database `unicou`) through Hyperdrive, created with
+  // `wrangler hyperdrive create unicou --connection-string=<Neon direct URL> --caching-disabled`: Hyperdrive otherwise answers repeated
+  // reads from a 60 s cache, and a session check could see a revoked session or an old role. localConnectionString is the database
+  // `npm run dev` uses (a local Postgres; .dev.vars.example). Migrations: `npm run migrate` (scripts/migrate.mjs).
+  "hyperdrive": [
+    {
+      "binding": "UNICOU_DB",
+      "id": "a7c6bc282f8a445c8ec02c3de127dd1e",
+      "localConnectionString": "postgres://dev:dev@127.0.0.1:5432/unicou_dev",
+    },
+  ],
   "kv_namespaces": [{ "binding": "UNICOU_KV" }],
   "r2_buckets": [
     { "binding": "UNICOU_R2_FILES", "bucket_name": "unicou-files" },

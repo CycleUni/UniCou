@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Anonymous Q&A wall (SDD §22.21; T-INT-05/06, S-INT-03/04, D-05, D-22): DO-only, anonymous, limits, moderation, push. */
-import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { QaQuestion, QaView } from '../../src/durable-objects/live/units/qa';
@@ -176,7 +176,7 @@ describe('Q&A wall', () => {
     const [a] = lc.students as [Student];
     await setSwitch(lc, true);
     await asked(lc, a, 'q');
-    const tables = await env.UNICOU_DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%qa%'`).all();
+    const tables = await d1.prepare(`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE '%qa%'`).all();
     expect(tables.results).toEqual([]);
 
     expect(await (await clear(lc)).json<QaView>()).toEqual({ open: false, opened_at: null, questions: [] });

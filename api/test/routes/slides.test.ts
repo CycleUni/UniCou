@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** SDD §22.51.3: slides with live questions — the flag, the limits, who may read a page, and the page binding. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -105,11 +106,11 @@ describe('slides', () => {
     const lc = await liveCourse(0);
     const done = await ready(lc);
     const { id: half } = await (await create(lc)).json<{ id: string }>();
-    await env.UNICOU_DB.prepare(`UPDATE slide_decks SET created_at = 1 WHERE id = ?`).bind(half).run();
+    await d1.prepare(`UPDATE slide_decks SET created_at = 1 WHERE id = ?`).bind(half).run();
     await purgeSlides(testEnv());
-    const left = await env.UNICOU_DB.prepare(`SELECT id FROM slide_decks WHERE course_id = ?`).bind(lc.cid).all<{ id: string }>();
+    const left = await d1.prepare(`SELECT id FROM slide_decks WHERE course_id = ?`).bind(lc.cid).all<{ id: string }>();
     expect(left.results.map((r) => r.id)).toEqual([done]);
-    await env.UNICOU_DB.prepare(`UPDATE courses SET deleted_at = 1 WHERE id = ?`).bind(lc.cid).run();
+    await d1.prepare(`UPDATE courses SET deleted_at = 1 WHERE id = ?`).bind(lc.cid).run();
     await purgeSlides(testEnv());
     expect(await env.UNICOU_R2_FILES.get(`slides/${lc.cid}/${done}/1`)).toBeNull();
   });

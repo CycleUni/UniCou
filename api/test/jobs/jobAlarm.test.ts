@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * The JobAlarm runs the time-driven jobs from its own DO alarm (no per-minute cron): with nothing due there is no alarm;
  * writes that create due work move it earlier; a run re-arms at the next due time it computed (jobs/nextDue.ts).
@@ -28,8 +29,8 @@ beforeEach(async () => {
   T0 = clock();
   await runInDurableObject(timer(), (_i, state) => state.storage.deleteAlarm());
   // D1 is shared too: sheets and activities an earlier test left scheduled or open would be due here.
-  await env.UNICOU_DB.prepare(`UPDATE attendance_sessions SET status = 'cancelled' WHERE status IN ('scheduled', 'open')`).run();
-  await env.UNICOU_DB.prepare(`UPDATE activities SET status = 'closed' WHERE status IN ('scheduled', 'open')`).run();
+  await d1.prepare(`UPDATE attendance_sessions SET status = 'cancelled' WHERE status IN ('scheduled', 'open')`).run();
+  await d1.prepare(`UPDATE activities SET status = 'closed' WHERE status IN ('scheduled', 'open')`).run();
 });
 
 describe('JobAlarm DO', () => {
@@ -113,9 +114,7 @@ describe('the time-driven jobs on the alarm', () => {
     expect((await d1Sheet(sheet.id))?.status).toBe('open');
     expect(await unitPhase(lc.stub, sheet.id)).toBe('open');
     // Open now: the sweeper's backstop is due after its deadline, not every minute.
-    const open = await env.UNICOU_DB.prepare('SELECT closes_at FROM attendance_sessions WHERE id = ?')
-      .bind(sheet.id)
-      .first<{ closes_at: number }>();
+    const open = await d1.prepare('SELECT closes_at FROM attendance_sessions WHERE id = ?').bind(sheet.id).first<{ closes_at: number }>();
     const closesAt = open?.closes_at ?? 0;
     expect(await alarmAt()).toBe(closesAt + POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_SWEEP_STUCK_AFTER);
   });
@@ -124,19 +123,17 @@ describe('the time-driven jobs on the alarm', () => {
     const lc = await liveCourse(1);
     const sheet = await schedule(lc);
     // The term ended before the sheet's time; nobody opened the course since.
-    await env.UNICOU_DB.prepare('UPDATE courses SET term_ends_at = ?, auto_archive = 1 WHERE id = ?')
+    await d1
+      .prepare('UPDATE courses SET term_ends_at = ?, auto_archive = 1 WHERE id = ?')
       .bind(sheet.scheduled_open_at - MIN, lc.cid)
       .run();
     advance(sheet.scheduled_open_at - clock() + 5_000);
     await timer().runNow();
-    const course = await env.UNICOU_DB.prepare('SELECT archived_at FROM courses WHERE id = ?')
-      .bind(lc.cid)
-      .first<{ archived_at: number | null }>();
+    const course = await d1.prepare('SELECT archived_at FROM courses WHERE id = ?').bind(lc.cid).first<{ archived_at: number | null }>();
     expect(course?.archived_at).not.toBeNull();
     expect((await d1Sheet(sheet.id))?.status).toBe('cancelled');
-    const audit = await env.UNICOU_DB.prepare(
-      `SELECT actor_id, details_json FROM audit_events WHERE target_id = ? AND action = 'course.archive'`,
-    )
+    const audit = await d1
+      .prepare(`SELECT actor_id, details_json FROM audit_events WHERE target_id = ? AND action = 'course.archive'`)
       .bind(lc.cid)
       .first<{ actor_id: string | null; details_json: string }>();
     expect(audit).toEqual({ actor_id: null, details_json: '{"reason":"term_ended"}' });
@@ -145,7 +142,8 @@ describe('the time-driven jobs on the alarm', () => {
   it('a course its teacher kept open after its term still opens its scheduled sheet', async () => {
     const lc = await liveCourse(1);
     const sheet = await schedule(lc);
-    await env.UNICOU_DB.prepare('UPDATE courses SET term_ends_at = ?, auto_archive = 0 WHERE id = ?')
+    await d1
+      .prepare('UPDATE courses SET term_ends_at = ?, auto_archive = 0 WHERE id = ?')
       .bind(sheet.scheduled_open_at - MIN, lc.cid)
       .run();
     advance(sheet.scheduled_open_at - clock() + 5_000);
@@ -167,10 +165,11 @@ describe('the time-driven jobs on the alarm', () => {
   it('the hourly reconcile sets the alarm from what D1 says (a wake that never arrived)', async () => {
     const lc = await liveCourse(1);
     const at = clock() + 30 * MIN;
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
+    await d1
+      .prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'Lost wake', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
-    )
+      )
       .bind(crypto.randomUUID(), lc.cid, at, clock(), lc.teacher.id, clock())
       .run();
     expect(await alarmAt()).toBeNull();
@@ -188,17 +187,21 @@ describe('next due time', () => {
     const lc = await liveCourse(1);
     const t = clock();
     const sid = crypto.randomUUID();
-    await env.UNICOU_DB.batch([
-      env.UNICOU_DB.prepare(
-        `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, on_time_min, late_min,
+    await d1.batch([
+      d1
+        .prepare(
+          `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, on_time_min, late_min,
            auto_open, created_by, created_at)
          VALUES (?, ?, 'quick', '2027-01-01', '2027-01-01', 2, '09:00', 3, 5, 1, ?, ?)`,
-      ).bind(sid, lc.cid, lc.teacher.id, t),
-      env.UNICOU_DB.prepare(
-        `INSERT INTO attendance_sessions (id, course_id, schedule_id, title, mode, status, on_time_min, late_min, scheduled_open_at,
+        )
+        .bind(sid, lc.cid, lc.teacher.id, t),
+      d1
+        .prepare(
+          `INSERT INTO attendance_sessions (id, course_id, schedule_id, title, mode, status, on_time_min, late_min, scheduled_open_at,
            status_changed_at, created_by, created_at)
          VALUES (?, ?, ?, 'Waiting', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
-      ).bind(crypto.randomUUID(), lc.cid, sid, t - MIN, t, lc.teacher.id, t),
+        )
+        .bind(crypto.randomUUID(), lc.cid, sid, t - MIN, t, lc.teacher.id, t),
     ]);
     expect(await nextDueAt(env, t)).toBe(t);
   });

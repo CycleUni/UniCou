@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { now } from '../../src/lib/time';
@@ -96,16 +96,15 @@ describe('join codes (T-CRS-03, S-CRS-01)', () => {
     expect(await r1.json()).toEqual({ course_id: course.id, already_member: false });
     expect((await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(a) })).status).toBe(200);
     await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(b) });
-    const seats = await env.UNICOU_DB.prepare(
-      `SELECT user_id, seat_no, joined_via FROM course_members WHERE course_id = ? AND course_role = 'student' ORDER BY seat_no`,
-    )
+    const seats = await d1
+      .prepare(`SELECT user_id, seat_no, joined_via FROM course_members WHERE course_id = ? AND course_role = 'student' ORDER BY seat_no`)
       .bind(course.id)
       .all();
     expect(seats.results).toEqual([
       { user_id: a.id, seat_no: 1, joined_via: 'join_code' },
       { user_id: b.id, seat_no: 2, joined_via: 'join_code' },
     ]);
-    const rev = await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(course.id).first<{ stats_rev: number }>();
+    const rev = await d1.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(course.id).first<{ stats_rev: number }>();
     expect(rev?.stats_rev).toBe(2);
     const list = await (await call('GET', '/courses', { headers: await bearer(a) })).json<{ results: { id: string }[] }>();
     expect(list.results.map((c) => c.id)).toEqual([course.id]);
@@ -140,7 +139,8 @@ describe('join codes (T-CRS-03, S-CRS-01)', () => {
     const res = await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(other) });
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ course_id: course.id, already_member: false });
-    const m = await env.UNICOU_DB.prepare(`SELECT course_role, status FROM course_members WHERE course_id = ? AND user_id = ?`)
+    const m = await d1
+      .prepare(`SELECT course_role, status FROM course_members WHERE course_id = ? AND user_id = ?`)
       .bind(course.id, other.id)
       .first();
     expect(m).toEqual({ course_role: 'student', status: 'active' });
@@ -159,11 +159,13 @@ describe('join codes (T-CRS-03, S-CRS-01)', () => {
     const { course } = await teacherWithCourse();
     const s = await createUser();
     await addMember(course.id, s, 'student', 1);
-    await env.UNICOU_DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+    await d1
+      .prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
       .bind(course.id, s.id)
       .run();
     expect((await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(s) })).status).toBe(201);
-    const row = await env.UNICOU_DB.prepare(`SELECT status, seat_no, removed_at FROM course_members WHERE course_id = ? AND user_id = ?`)
+    const row = await d1
+      .prepare(`SELECT status, seat_no, removed_at FROM course_members WHERE course_id = ? AND user_id = ?`)
       .bind(course.id, s.id)
       .first();
     expect(row).toEqual({ status: 'active', seat_no: 2, removed_at: null });
@@ -173,12 +175,11 @@ describe('join codes (T-CRS-03, S-CRS-01)', () => {
     const { course } = await teacherWithCourse();
     const a = await createUser();
     const b = await createUser();
-    await env.UNICOU_DB.prepare(`UPDATE users SET default_student_no = 'B1100' WHERE id IN (?, ?)`).bind(a.id, b.id).run();
+    await d1.prepare(`UPDATE users SET default_student_no = 'B1100' WHERE id IN (?, ?)`).bind(a.id, b.id).run();
     await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(a) });
     expect((await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(b) })).status).toBe(201);
-    const nos = await env.UNICOU_DB.prepare(
-      `SELECT user_id, student_no FROM course_members WHERE course_id = ? AND course_role = 'student' ORDER BY seat_no`,
-    )
+    const nos = await d1
+      .prepare(`SELECT user_id, student_no FROM course_members WHERE course_id = ? AND course_role = 'student' ORDER BY seat_no`)
       .bind(course.id)
       .all();
     expect(nos.results).toEqual([
@@ -189,8 +190,7 @@ describe('join codes (T-CRS-03, S-CRS-01)', () => {
 });
 
 describe('owner_name (course JSON)', () => {
-  const setName = (id: string, name: string) =>
-    env.UNICOU_DB.prepare(`UPDATE users SET display_name = ? WHERE id = ?`).bind(name, id).run();
+  const setName = (id: string, name: string) => d1.prepare(`UPDATE users SET display_name = ? WHERE id = ?`).bind(name, id).run();
   type Row = { id: string; owner_name: string | null };
 
   it('list and detail carry the owner display_name for owner, ta and student', async () => {
@@ -215,7 +215,7 @@ describe('owner_name (course JSON)', () => {
     const cid = await createCourse(t);
     const ta = await createUser({ role: 'ta' });
     await addMember(cid, ta, 'ta');
-    await env.UNICOU_DB.prepare(`UPDATE users SET deleted_at = 1 WHERE id = ?`).bind(t.id).run();
+    await d1.prepare(`UPDATE users SET deleted_at = 1 WHERE id = ?`).bind(t.id).run();
     const detail = await (await call('GET', `/courses/${cid}`, { headers: await bearer(ta) })).json<Record<string, unknown>>();
     expect(detail.owner_name).toBeNull();
     const list = await (await call('GET', '/courses', { headers: await bearer(ta) })).json<{ results: Row[] }>();

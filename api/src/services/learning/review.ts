@@ -256,7 +256,7 @@ export async function courseHotspots(env: Env, courseId: string) {
       title: activities.title,
       prompt: activityItems.prompt,
       answered: sql<number>`COUNT(*)`,
-      wrong: sql<number>`SUM(${responses.isCorrect} = 0)`,
+      wrong: sql<number>`SUM(CASE WHEN ${responses.isCorrect} = 0 THEN 1 ELSE 0 END)`,
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), eq(activities.runNo, responses.runNo)))
@@ -271,9 +271,13 @@ export async function courseHotspots(env: Env, courseId: string) {
         countedResponse(courseId, responses.groupId, responses.userId),
       ),
     )
-    .groupBy(responses.itemId)
-    .having(sql`COUNT(*) >= ${POLICY.REVIEW_HOTSPOT_MIN_ANSWERS} AND SUM(${responses.isCorrect} = 0) > 0`)
-    .orderBy(sql`SUM(${responses.isCorrect} = 0) * 1.0 / COUNT(*) DESC`, sql`COUNT(*) DESC`, asc(responses.itemId))
+    .groupBy(responses.itemId, activities.id, activities.title, activityItems.prompt)
+    .having(sql`COUNT(*) >= ${POLICY.REVIEW_HOTSPOT_MIN_ANSWERS} AND SUM(CASE WHEN ${responses.isCorrect} = 0 THEN 1 ELSE 0 END) > 0`)
+    .orderBy(
+      sql`SUM(CASE WHEN ${responses.isCorrect} = 0 THEN 1 ELSE 0 END) * 1.0 / COUNT(*) DESC`,
+      sql`COUNT(*) DESC`,
+      asc(responses.itemId),
+    )
     .limit(POLICY.REVIEW_HOTSPOTS_MAX);
   const tags = await misconceptionPicks(
     env,

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** A-07 / SDD §22.33: teacher applications — the applicant, the reviewers, and the trusted sources that close them. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -29,11 +30,12 @@ async function state(h: Record<string, string>): Promise<State> {
 }
 
 async function role(id: string): Promise<string | undefined> {
-  return (await env.UNICOU_DB.prepare(`SELECT role FROM users WHERE id = ?`).bind(id).first<{ role: string }>())?.role;
+  return (await d1.prepare(`SELECT role FROM users WHERE id = ?`).bind(id).first<{ role: string }>())?.role;
 }
 
 async function appRow(id: string) {
-  return env.UNICOU_DB.prepare(`SELECT status, closed_via, user_id FROM teacher_applications WHERE id = ?`)
+  return d1
+    .prepare(`SELECT status, closed_via, user_id FROM teacher_applications WHERE id = ?`)
     .bind(id)
     .first<{ status: string; closed_via: string | null; user_id: string }>();
 }
@@ -41,7 +43,8 @@ async function appRow(id: string) {
 async function auditCount(action: string, targetId: string): Promise<number> {
   return (
     (
-      await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = ? AND target_id = ?`)
+      await d1
+        .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = ? AND target_id = ?`)
         .bind(action, targetId)
         .first<{ n: number }>()
     )?.n ?? 0
@@ -107,7 +110,11 @@ describe('applicant', () => {
     expect(s.status).toBe('pending');
     expect(s.application).not.toHaveProperty('unit_title');
     expect(s.application).not.toHaveProperty('note');
-    const cols = await env.UNICOU_DB.prepare(`SELECT name FROM pragma_table_info('teacher_applications')`).all<{ name: string }>();
+    const cols = await d1
+      .prepare(
+        `SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'teacher_applications'`,
+      )
+      .all<{ name: string }>();
     const names = cols.results.map((c) => c.name);
     expect(names).not.toContain('unit_title');
     expect(names).not.toContain('note');
@@ -209,7 +216,7 @@ describe('review', () => {
     const named = await createSchool('核准大學');
     const own = await createSchool('原本大學');
     const schoolOf = async (id: string) =>
-      (await env.UNICOU_DB.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(id).first<{ school_id: string | null }>())?.school_id;
+      (await d1.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(id).first<{ school_id: string | null }>())?.school_id;
 
     // A school-less applicant naming a school stays school-less.
     const a = await applicant(named);
@@ -219,7 +226,7 @@ describe('review', () => {
 
     // An account with a school keeps its own.
     const b = await applicant(named);
-    await env.UNICOU_DB.prepare(`UPDATE users SET school_id = ? WHERE id = ?`).bind(own, b.u.id).run();
+    await d1.prepare(`UPDATE users SET school_id = ? WHERE id = ?`).bind(own, b.u.id).run();
     expect((await call('POST', `/admin/teacher-applications/${b.appId}/approve`, { headers: admin })).status).toBe(200);
     expect(await schoolOf(b.u.id)).toBe(own);
 
@@ -234,7 +241,7 @@ describe('review', () => {
     const admin = await bearer(await createUser({ role: 'admin' }));
     const { u, appId } = await applicant();
     // Simulates a path that changed the role without closing (none should; this is the guard).
-    await env.UNICOU_DB.prepare(`UPDATE users SET role = 'teacher' WHERE id = ?`).bind(u.id).run();
+    await d1.prepare(`UPDATE users SET role = 'teacher' WHERE id = ?`).bind(u.id).run();
     const res = await call('POST', `/admin/teacher-applications/${appId}/approve`, { headers: admin });
     expect(await res.json()).toMatchObject({ status: 'approved', promoted: false });
   });
@@ -301,7 +308,7 @@ describe('review', () => {
     const school = await createSchool();
     const { appId } = await applicant(school);
     expect((await call('DELETE', `/admin/schools/${school}`, { headers: platform })).status).toBe(204);
-    const row = await env.UNICOU_DB.prepare(`SELECT school_id FROM teacher_applications WHERE id = ?`).bind(appId).first();
+    const row = await d1.prepare(`SELECT school_id FROM teacher_applications WHERE id = ?`).bind(appId).first();
     expect(row).toEqual({ school_id: null });
   });
 });
@@ -362,7 +369,7 @@ describe('trusted sources and account changes close the pending application', ()
   it('an admin setting the role (admin) or banning (ban)', async () => {
     const admin = await bearer(await createUser({ role: 'admin' }));
     const upd = async (id: string) =>
-      (await env.UNICOU_DB.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at;
+      (await d1.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at;
 
     const p1 = await applicant();
     const r1 = await call('PATCH', `/admin/users/${p1.u.id}`, {

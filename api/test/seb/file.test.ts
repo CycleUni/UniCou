@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
@@ -157,7 +157,7 @@ describe('proctor password (encrypted settings files)', () => {
 
   it('is stored sealed, never as given, and only staff learn that one is set', async () => {
     const x = await exam({ mode: 'required', proctor_password: 'Room-204!' });
-    const row = await env.UNICOU_DB.prepare('SELECT * FROM seb_settings WHERE activity_id = ?').bind(x.aid).first();
+    const row = await d1.prepare('SELECT * FROM seb_settings WHERE activity_id = ?').bind(x.aid).first();
     expect(JSON.stringify(row)).not.toContain('Room-204!');
     expect(row?.proctor_password_sealed).toMatch(/^v1\./);
     const status = await (await call('GET', `/activities/${x.aid}/seb/status`, { headers: x.student })).text();
@@ -209,7 +209,7 @@ describe('proctor password (encrypted settings files)', () => {
 
   it('refuses to hand out a file it cannot encrypt (the sealed password no longer opens) rather than an open one', async () => {
     const x = await exam({ mode: 'required', proctor_password: 'Room-204!' });
-    await env.UNICOU_DB.prepare("UPDATE seb_settings SET proctor_password_sealed = 'v1.AAAA.AAAA' WHERE activity_id = ?").bind(x.aid).run();
+    await d1.prepare("UPDATE seb_settings SET proctor_password_sealed = 'v1.AAAA.AAAA' WHERE activity_id = ?").bind(x.aid).run();
     const res = await call('GET', `/activities/${x.aid}/seb/config`, { headers: x.lc.staffHeaders });
     expect(res.status).toBe(409);
     expect((await launchFile(x.aid, x.student)).status).toBe(409);

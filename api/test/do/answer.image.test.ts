@@ -1,10 +1,10 @@
+import { d1 } from '../pg';
 /**
  * Image answers (T-QST-08, S-LIVE-07; SDD §10.4 rule 6, §13) and item / option images (T-QST-10): an
  * image answer is `{file_id, note}` referencing the student's own committed answer_image upload; it
  * survives a DO restart and settles to D1 as `{"file_id","note"}`; viewers get a short-lived file_url.
  */
 import { describe, expect, it } from 'vitest';
-import { env } from 'cloudflare:workers';
 import { call, errCode } from '../helpers/app';
 import { bearer, createCourse, createUser, type TestUser } from '../helpers/fixtures';
 import {
@@ -163,20 +163,21 @@ describe('image answers (T-QST-08, S-LIVE-07)', () => {
 
     await drainAlarms(lc.stub);
     expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', response_count: 1 });
-    const row = await env.UNICOU_DB.prepare(`SELECT answer_json, is_correct FROM responses WHERE activity_id = ?`)
+    const row = await d1
+      .prepare(`SELECT answer_json, is_correct FROM responses WHERE activity_id = ?`)
       .bind(q.id)
       .first<{ answer_json: string; is_correct: number | null }>();
     expect(row).toEqual({ answer_json: JSON.stringify({ file_id: mine, note: 'my sketch' }), is_correct: null });
 
     // Viewers get a working, short-lived file_url (student: own answer; staff: answer list).
-    const d1 = await (
+    const afterSettle = await (
       await call('GET', `/activities/${q.id}/my-response`, { headers: await bearer(s0) })
     ).json<{
       source: string;
       results: { answer: { file_url: string } }[];
     }>();
-    expect(d1.source).toBe('d1');
-    const url = d1.results[0]?.answer.file_url ?? '';
+    expect(afterSettle.source).toBe('d1');
+    const url = afterSettle.results[0]?.answer.file_url ?? '';
     expect(url).toMatch(/^\/api\/v1\/files\//);
     const file = await call('GET', url.replace('/api/v1', ''));
     expect(file.status).toBe(200);

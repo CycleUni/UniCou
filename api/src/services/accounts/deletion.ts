@@ -30,6 +30,7 @@ import {
   userPasskeys,
   users,
   webauthnChallenges,
+  runBatch,
 } from '../../db';
 import { earlyWarningReviews } from '../../db/earlyWarning';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
@@ -54,7 +55,7 @@ async function forgetInRosterDiffs(db: ReturnType<typeof createDb>, userId: stri
   const rows = await db
     .select()
     .from(t)
-    .where(sql`instr(lower(${t.addedJson} || ${t.removedJson} || ${t.missingJson}), ${email}) > 0`);
+    .where(sql`position(${email} IN lower(${t.addedJson} || ${t.removedJson} || ${t.missingJson})) > 0`);
   const forget = (json: string) =>
     JSON.stringify(
       (JSON.parse(json) as DiffEntry[]).map((e) => ('email' in e && e.email.toLowerCase() === email ? { user_id: userId } : e)),
@@ -87,7 +88,7 @@ export async function deleteAccount(
   ).map((r) => r.c);
   const forgetDiffs = await forgetInRosterDiffs(db, userId);
   const t = now();
-  await db.batch([
+  await runBatch(db, [
     // The student number goes in EVERY course they were ever in (removed rows included), and those courses' stats / export
     // caches (keyed by stats_rev) move on so no staff view or export shows it again (SDD §22.69).
     db

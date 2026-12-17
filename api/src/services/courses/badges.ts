@@ -3,7 +3,7 @@
  * course opens and again after the member acts. Exams are counted by the App from the live channel (open exams).
  */
 import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
-import { courseMembers, courseSeen, createDb, discussionReplies, discussionTopics } from '../../db';
+import { courseMembers, courseSeen, createDb, discussionReplies, discussionTopics, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
 import { unreadAcross } from '../announcements/announcements';
@@ -34,7 +34,7 @@ export async function courseBadges(env: Env, courseId: string, userId: string, s
     (SELECT ${courseMembers.createdAt} FROM ${courseMembers}
       WHERE ${courseMembers.userId} = ${userId} AND ${courseMembers.courseId} = ${courseId}),
     0)`;
-  const [ann, topics, replies, todo] = await db.batch([
+  const [ann, topics, replies, todo] = await runBatch(db, [
     unreadAcross(db, [courseId], userId),
     db
       .select({ n: sql<number>`COUNT(*)` })

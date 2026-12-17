@@ -1,3 +1,4 @@
+import { DOWN } from '../pg';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import errorCodesFile from '../../error-codes.json';
@@ -63,7 +64,7 @@ describe('GET /api/v1/health', () => {
   });
 
   it('returns 503 degraded when D1 fails', async () => {
-    const brokenDb = { prepare: () => ({ first: () => Promise.reject(new Error('d1 down')) }) } as unknown as D1Database;
+    const brokenDb = { connectionString: DOWN } as unknown as Hyperdrive;
     const res = await get('/health', testEnv({ UNICOU_DB: brokenDb }));
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ status: 'degraded' });

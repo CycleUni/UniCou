@@ -22,8 +22,17 @@
  *   Object write, and staff re-read the whole log on the next push of any student (or their refresh), which shows them.
  */
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
-import { courseMembers, createDb, examMonitorEvents, examMonitorSignals, submissions, users } from '../../db';
+import {
+  courseMembers,
+  createDb,
+  examMonitorEvents,
+  examMonitorSignals,
+  submissions,
+  users,
+  raw,
+  runBatch,
+  type Statement,
+} from '../../db';
 import type { Env } from '../../env';
 import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
@@ -163,7 +172,7 @@ const toJson = (r: typeof examMonitorEvents.$inferSelect, who: MonitorStudentRef
   client: r.client,
 });
 
-/** A signal in the feed: its id is the rowid, prefixed so it never meets an event's. */
+/** A signal in the feed: its id is the row's identity number, prefixed so it never meets an event's. */
 const signalJson = (r: typeof examMonitorSignals.$inferSelect, who: MonitorStudentRef): MonitorEventJson => ({
   ...who,
   id: `s${r.id}`,
@@ -204,7 +213,7 @@ export async function recordMonitorEvents(
     eq(examMonitorSignals.userId, userId),
   );
   // The per-student cap counts events and signals together.
-  const [counted, countedSignals, known] = await db.batch([
+  const [counted, countedSignals, known] = await runBatch(db, [
     db
       .select({ n: sql<number>`count(*)` })
       .from(examMonitorEvents)
@@ -287,7 +296,7 @@ export async function recordMonitorEvents(
   let stored: (typeof examMonitorEvents.$inferSelect)[] = [];
   let storedSignals: (typeof examMonitorSignals.$inferSelect)[] = [];
   if (kept.length > 0 || keptSignals.length > 0) {
-    const inserts: BatchItem<'sqlite'>[] = kept.map((row) => db.insert(examMonitorEvents).values(row).onConflictDoNothing().returning());
+    const inserts: Statement[] = kept.map((row) => db.insert(examMonitorEvents).values(row).onConflictDoNothing().returning());
     const device = kept.find((row) => row.id === deviceRowId);
     if (device !== undefined) {
       // Same batch (one D1 transaction): only if this request's device row went in and it made 2+ devices.
@@ -310,7 +319,9 @@ export async function recordMonitorEvents(
     for (const row of keptSignals) inserts.push(db.insert(examMonitorSignals).values(row).onConflictDoNothing().returning());
     const [first, ...rest] = inserts;
     if (first !== undefined) {
-      const out = (await db.batch([first, ...rest])) as unknown[][];
+      // One student's reports run one after another (a device row and the count of devices must see each other: READ COMMITTED).
+      const lock = raw(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`monitor:${r.id}:${userId}`}, 0))`);
+      const out = ((await runBatch(db, [lock, first, ...rest])) as unknown[][]).slice(1);
       stored = out.slice(0, nEvents).flat() as typeof stored;
       storedSignals = out.slice(nEvents).flat() as typeof storedSignals;
     }
@@ -537,7 +548,7 @@ export async function monitorView(env: Env, r: ActivityRow) {
     student_no: courseMembers.studentNo,
   };
   const [[events, signalFeed, totals, roster], devices, live, windowRows, signalRows] = await Promise.all([
-    db.batch([
+    runBatch(db, [
       db
         .select({ e: examMonitorEvents, ...who })
         .from(examMonitorEvents)

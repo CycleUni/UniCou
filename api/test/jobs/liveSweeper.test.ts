@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** SDD §10.3.6: the sweeper only asks DOs to re-evaluate; it never writes unit status itself. */
 import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
@@ -38,10 +39,11 @@ describe('live sweeper', () => {
     const lc = await liveCourse(1);
     const id = uuidv7();
     const t = Date.now();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, status_changed_at, created_by, created_at)
+    await d1
+      .prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'Orphan', 'quick', 'open', 1, 0, ?, ?, ?, ?, ?)`,
-    )
+      )
       .bind(id, lc.cid, t - 600_000, t - 540_000, t - 600_000, lc.teacher.id, t - 600_000)
       .run();
     await liveSweeper(env);

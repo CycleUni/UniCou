@@ -25,3 +25,6 @@ SECRET_KEY=change-me-to-a-random-string-of-at-least-32-chars
 TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 FCM_SERVICE_ACCOUNT=
 SENTRY_DSN=
+
+# The local Postgres `npm run dev` migrates and uses (wrangler.jsonc: hyperdrive.localConnectionString); `docker run -d -p 5432:5432 -e POSTGRES_USER=dev -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=unicou_dev postgres:17`.
+DATABASE_URL=postgres://dev:dev@127.0.0.1:5432/unicou_dev

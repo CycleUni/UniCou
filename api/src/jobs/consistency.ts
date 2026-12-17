@@ -10,7 +10,7 @@
  * Findings are logged at error level (→ Workers Logs / Sentry alerting); nothing is repaired here.
  */
 import { and, asc, eq, gte, inArray, isNull, lt, ne, notInArray, or, sql, type AnyColumn } from 'drizzle-orm';
-import { activities, attendanceRecords, attendanceSessions, createDb, peerReviews, responses, submissions } from '../db';
+import { activities, attendanceRecords, attendanceSessions, createDb, peerReviews, responses, submissions, runBatch } from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { outer } from '../lib/sql';
@@ -45,7 +45,7 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
   const run = (c: { activityId: AnyColumn; runNo: AnyColumn }) => sql`${c.activityId} = ${outer(a.id)} AND ${c.runNo} = ${outer(a.runNo)}`;
   // One row past the limit tells whether the query was cut short.
   const LIMIT = POLICY.CRON_BATCH_LIMIT + 1;
-  const [sheetsAll, overdueSheetsAll, actsAll, overdueActsAll] = await db.batch([
+  const [sheetsAll, overdueSheetsAll, actsAll, overdueActsAll] = await runBatch(db, [
     db
       .select({
         id: s.id,

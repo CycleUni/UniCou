@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** SDD §10.6: reads route by D1 status — live → DO, closed → D1, draft/ready → empty — with identical shapes. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call, errCode } from '../helpers/app';
@@ -45,7 +45,7 @@ describe('read routing', () => {
       expect(r.results).toHaveLength(3); // never partial, whichever side answered
       await drainAlarms(lc.stub, { max: 1 });
     }
-    const status = await env.UNICOU_DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
+    const status = await d1.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
     expect(status?.status).toBe('closed');
   });
 

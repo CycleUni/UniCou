@@ -11,7 +11,6 @@
  * something live right now, or when both hold a different identity of the same provider.
  */
 import { and, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { SQLiteAsyncDialect } from 'drizzle-orm/sqlite-core';
 import {
   activities,
   announcements,
@@ -42,6 +41,8 @@ import {
   teacherApplications,
   userIdentities,
   users,
+  raw,
+  runBatch,
 } from '../../db';
 import { scoreCorrectionChanges } from '../../db/regrade';
 import { assignmentRevealReplies } from '../../db/reveal';
@@ -154,7 +155,7 @@ export async function unlinkIdentity(env: Env, me: string, provider: IdentityPro
     if (!has_password) return;
     if (identities.length === 0) throw new AppError('auth.errLastSignInMethod');
     // Every session ends (this one needs a fresh sign-in with a remaining method), and with them the devices' pushes.
-    await db.batch([
+    await runBatch(db, [
       db
         .update(users)
         .set({ passwordHash: null, passwordParams: null, tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
@@ -205,7 +206,7 @@ export async function mergeData(
   // Courses both are in (SDD §22.40): refuses a staff / student mix, else says which records to drop.
   const sharedMerge = await planSharedMerge(env, me, other);
   if (theirCourses.length > 0) {
-    const live = await db.batch([
+    const live = await runBatch(db, [
       db
         .select({ id: activities.id })
         .from(activities)
@@ -291,8 +292,6 @@ export async function mergeData(
         }),
   };
 
-  // The D1 binding's batch (one transaction) rather than drizzle's, which cannot bind parameters of raw statements.
-  const dialect = new SQLiteAsyncDialect();
   const statements: (SQL | { getSQL(): SQL })[] = [
     // First, and the batch's guard: audit_events.id is NOT NULL, so if another delivery retired [other] since it was read,
     // the whole batch fails and writes nothing (the retry then finds the account gone and just acknowledges).
@@ -309,7 +308,7 @@ export async function mergeData(
       SELECT ${me}, uniauth_school_id, student_no, affiliation, verified_at, auto_teacher_blocked_at
         FROM user_school_identities WHERE user_id = ${other}
       ON CONFLICT (user_id) DO UPDATE SET
-        auto_teacher_blocked_at = COALESCE(auto_teacher_blocked_at, excluded.auto_teacher_blocked_at)`,
+        auto_teacher_blocked_at = COALESCE(user_school_identities.auto_teacher_blocked_at, excluded.auto_teacher_blocked_at)`,
     sql`DELETE FROM user_school_identities WHERE user_id = ${other}`,
     ...(becomesTeacher
       ? [
@@ -362,7 +361,8 @@ export async function mergeData(
     db.delete(studyReminders).where(eq(studyReminders.userId, other)),
     db.update(studyExams).set({ userId: me }).where(eq(studyExams.userId, other)),
     // Saved export layouts (§22.43): where both saved one for the same course and kind, this account's stays.
-    sql`UPDATE OR IGNORE export_layouts SET user_id = ${me} WHERE user_id = ${other}`,
+    sql`UPDATE export_layouts SET user_id = ${me} WHERE user_id = ${other}
+      AND NOT EXISTS (SELECT 1 FROM export_layouts b WHERE b.user_id = ${me} AND b.course_id = export_layouts.course_id AND b.kind = export_layouts.kind)`,
     sql`DELETE FROM export_layouts WHERE user_id = ${other}`,
     db.delete(friendships).where(pairsOf(other)),
     ...moved.map((r) => {
@@ -398,11 +398,9 @@ export async function mergeData(
     ...sharedMerge.recount,
     ...theirCourses.map((cid) => bumpStatsRev(db, cid)),
   ];
-  await env.UNICOU_DB.batch(
-    statements.map((s) => {
-      const q = dialect.sqlToQuery(s.getSQL());
-      return env.UNICOU_DB.prepare(q.sql).bind(...q.params);
-    }),
+  await runBatch(
+    db,
+    statements.map((s) => raw(s.getSQL())),
   );
   await bumpVersions(env, [userCoursesNs(me), userCoursesNs(other), ...theirCourses.map(courseNs)]);
   return { moved_courses: theirCourses.length };

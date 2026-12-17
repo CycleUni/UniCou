@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Course archive (SDD §22.11): owner-only archive/unarchive, list filtering, home/timetable exclusion, read-only refusals. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +40,8 @@ async function listIds(headers: Record<string, string>, query = ''): Promise<str
 }
 
 async function auditCount(cid: string, action: string): Promise<number> {
-  const row = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE course_id = ? AND action = ?`)
+  const row = await d1
+    .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE course_id = ? AND action = ?`)
     .bind(cid, action)
     .first<{ n: number }>();
   return row?.n ?? 0;
@@ -153,10 +155,11 @@ describe('POST /courses/{cid}/archive | /unarchive', () => {
     const sheet = await openSheet(lc);
     const scheduledId = crypto.randomUUID();
     const t = Date.now();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
+    await d1
+      .prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'S', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
-    )
+      )
       .bind(scheduledId, lc.cid, t + 86_400_000, t, lc.teacher.id, t)
       .run();
     const sock = (await connect(lc, s2)).socket;
@@ -187,10 +190,11 @@ describe('POST /courses/{cid}/archive | /unarchive', () => {
     expect((await archive(lc)).status).toBe(200);
     const id = crypto.randomUUID();
     const t = clock();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
+    await d1
+      .prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'S', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
-    )
+      )
       .bind(id, lc.cid, t - 1000, t, lc.teacher.id, t)
       .run();
     await scheduledAttendanceOpen(env);

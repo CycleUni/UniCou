@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** SECRET_KEY rotation (SDD §22.46): secrets sealed under the old key stay readable and move to the new one. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +9,7 @@ import { SSO_SECRET_INFO } from '../../src/services/schools/sso';
 import { PROCTOR_PASSWORD_INFO } from '../../src/services/seb/settings';
 
 const OLD = 'old-secret-key-0123456789abcdef-0123456789abcdef';
-const db = env.UNICOU_DB;
+const db = d1;
 
 describe('SECRET_KEY rotation', () => {
   it('opens secrets sealed under SECRET_KEY_PREVIOUS and re-seals them under SECRET_KEY', async () => {

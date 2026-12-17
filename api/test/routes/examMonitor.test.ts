@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * Exam proctoring (T-EXAM-09, S-EXAM-03; D-07; SDD §22.28): students report leaving the paper and the
  * devices that opened it while the exam is open; > 5 s is suspicious; idempotent per client event id; staff
@@ -153,7 +154,7 @@ describe('exam proctoring (T-EXAM-09, S-EXAM-03)', () => {
       })
     ).json<{ id: string }>();
     expect(await processExport(env, job.id, 1)).toBe('done');
-    const done = await env.UNICOU_DB.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
+    const done = await d1.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
     const csv = (await (await env.UNICOU_R2_EXPORTS.get(done?.r2_key ?? ''))?.text()) ?? '';
     expect(csv).toContain('可疑離開次數（超過 5 秒）');
     expect(csv).toContain('累計離開秒數');
@@ -207,7 +208,7 @@ async function examScoresCsv(lc: LiveCourse, aid: string): Promise<string> {
     })
   ).json<{ id: string }>();
   expect(await processExport(env, job.id, 1)).toBe('done');
-  const done = await env.UNICOU_DB.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
+  const done = await d1.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
   return (await (await env.UNICOU_R2_EXPORTS.get(done?.r2_key ?? ''))?.text()) ?? '';
 }
 

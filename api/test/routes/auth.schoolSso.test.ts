@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** SDD §22.20: sign in with the school's account (OAuth 2.0 / OpenID Connect, authorization code + PKCE). */
-import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sha256B64Url } from '../../src/lib/crypto';
 import { _resetGoogleKeyCache } from '../../src/services/accounts/google';
@@ -101,11 +101,9 @@ describe('school sign-in', () => {
     expect(await sha256B64Url(form.get('code_verifier') ?? '')).toBe(url.searchParams.get('code_challenge'));
     expect(form.get('client_secret')).toBe('s3cret');
 
-    const user = await env.UNICOU_DB.prepare(
-      `SELECT role, school_id, default_student_no FROM users WHERE email = 'prof@example.edu'`,
-    ).first();
+    const user = await d1.prepare(`SELECT role, school_id, default_student_no FROM users WHERE email = 'prof@example.edu'`).first();
     expect(user).toEqual({ role: 'teacher', school_id: schoolId, default_student_no: 'T001' });
-    const ids = await env.UNICOU_DB.prepare(`SELECT subject FROM user_identities WHERE provider = 'school'`).all<{ subject: string }>();
+    const ids = await d1.prepare(`SELECT subject FROM user_identities WHERE provider = 'school'`).all<{ subject: string }>();
     expect(ids.results.map((r) => r.subject)).toContain(`${schoolId}:u-1001`);
   });
 
@@ -144,10 +142,10 @@ describe('school sign-in', () => {
       restore?.();
       restore = null;
     }
-    expect(await env.UNICOU_DB.prepare(`SELECT activated_at IS NOT NULL AS a FROM users WHERE id = ?`).bind(pending.id).first()).toEqual({
+    expect(await d1.prepare(`SELECT activated_at IS NOT NULL AS a FROM users WHERE id = ?`).bind(pending.id).first()).toEqual({
       a: 1,
     });
-    expect(await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM user_identities WHERE user_id = ?`).bind(outsider.id).first()).toEqual({
+    expect(await d1.prepare(`SELECT COUNT(*) AS n FROM user_identities WHERE user_id = ?`).bind(outsider.id).first()).toEqual({
       n: 0,
     });
   });
@@ -203,7 +201,7 @@ describe('school sign-in', () => {
     const res = await navigate(`/auth/sso/callback?state=${f.url.searchParams.get('state') ?? ''}&code=x`, f.cookie);
     expect(res.headers.get('Location')).toBe('/');
     expect(m.calls.find((c) => c.url === `${IDP}/me`)?.init?.headers).toMatchObject({ Authorization: 'Bearer opaque' });
-    expect(await env.UNICOU_DB.prepare(`SELECT display_name, role FROM users WHERE email = 'b11@example.edu'`).first()).toEqual({
+    expect(await d1.prepare(`SELECT display_name, role FROM users WHERE email = 'b11@example.edu'`).first()).toEqual({
       display_name: '林同學',
       role: 'student',
     });

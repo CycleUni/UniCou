@@ -4,7 +4,7 @@
  * no broadcast; "ask on this page" is the ordinary quick question plus a row saying which page it was asked on.
  */
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
-import { activities, courses, createDb } from '../../db';
+import { activities, courses, createDb, runBatch, writtenRows } from '../../db';
 import { slideDecks, slidePages, slideQuestions } from '../../db/slides';
 import type { Env } from '../../env';
 import { readCapped } from '../../lib/body';
@@ -60,16 +60,16 @@ export async function createDeck(env: Env, courseId: string, input: NewDeck): Pr
   const t = now();
   const db = createDb(env.UNICOU_DB);
   // One statement checks both limits and inserts, so two uploads at once cannot overrun them.
-  const res = await db.run(sql`
+  const res = await db.execute(sql`
     INSERT INTO slide_decks (id, course_id, title, page_count, bytes, rights_confirmed_at, created_at)
     SELECT ${id}, ${courseId}, ${input.title}, ${input.pages.length}, ${bytes}, ${t}, ${t}
     WHERE (SELECT COUNT(*) FROM slide_decks WHERE course_id = ${courseId}) < ${POLICY.SLIDES_DECKS_MAX}
       AND (SELECT COALESCE(SUM(bytes), 0) FROM slide_decks WHERE course_id = ${courseId}) + ${bytes} <= ${POLICY.SLIDES_COURSE_MAX_BYTES}`);
-  if (res.meta.changes === 0) throw new AppError('slides.errQuota');
+  if (writtenRows(res) === 0) throw new AppError('slides.errQuota');
   const [first, ...rest] = input.pages.map((p, i) =>
     db.insert(slidePages).values({ deckId: id, pageNo: i + 1, contentType: p.content_type, sizeBytes: p.size }),
   );
-  if (first) await db.batch([first, ...rest]);
+  if (first) await runBatch(db, [first, ...rest]);
   return { id };
 }
 
@@ -185,7 +185,7 @@ export async function askOnPage(
 async function removeDeck(env: Env, d: { id: string; courseId: string; pageCount: number }): Promise<void> {
   await env.UNICOU_R2_FILES.delete(Array.from({ length: d.pageCount }, (_, i) => keyOf(d.courseId, d.id, i + 1)));
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.delete(slideQuestions).where(eq(slideQuestions.deckId, d.id)),
     db.delete(slidePages).where(eq(slidePages.deckId, d.id)),
     db.delete(slideDecks).where(eq(slideDecks.id, d.id)),

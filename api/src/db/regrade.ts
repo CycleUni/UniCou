@@ -1,7 +1,8 @@
 /** Drizzle tables of migration 0137_score_corrections.sql (SDD §22.58), kept out of schema.ts like the other independent modules. */
-import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { integer, real } from './columns';
 
-export const scoreCorrections = sqliteTable(
+export const scoreCorrections = pgTable(
   'score_corrections',
   {
     id: text('id').primaryKey(),
@@ -25,7 +26,7 @@ export const scoreCorrections = sqliteTable(
   ],
 );
 
-export const scoreCorrectionChanges = sqliteTable(
+export const scoreCorrectionChanges = pgTable(
   'score_correction_changes',
   {
     correctionId: text('correction_id')

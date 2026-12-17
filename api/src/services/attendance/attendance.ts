@@ -4,7 +4,7 @@
  * sheets overlay the DO's records on the D1 page.
  */
 import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
-import { attendanceRecords, attendanceSessions, classSessions, courseMembers, createDb, type Database, users } from '../../db';
+import { attendanceRecords, attendanceSessions, classSessions, courseMembers, createDb, type Database, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
@@ -276,8 +276,8 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
   });
   // Whole class starts as absent, rev 0 (SDD §10.3.8).
   const records = db.insert(attendanceRecords).select(rosterAbsentRows(db, id, courseId, t));
-  if (manual) await db.batch([sheet, records, bumpStatsRev(db, courseId), audit]);
-  else await db.batch([sheet, records, audit]);
+  if (manual) await runBatch(db, [sheet, records, bumpStatsRev(db, courseId), audit]);
+  else await runBatch(db, [sheet, records, audit]);
   if (openNow) await openAttendance(env, id, { center: input.center, radius_m: input.radius_m });
   return toAttendanceJson(await mustGet(env, id));
 }
@@ -311,7 +311,7 @@ export async function openAttendance(
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const ar = attendanceRecords;
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(ar)
       .select(rosterAbsentRows(db, id, row.course_id, t))
@@ -441,7 +441,7 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
     ...meta,
   });
   if (row.status === 'scheduled') {
-    await db.batch([
+    await runBatch(db, [
       db
         .update(s)
         .set({ status: 'cancelled', statusChangedAt: t, deletedAt: t })
@@ -454,8 +454,8 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
     .update(s)
     .set({ deletedAt: t })
     .where(and(eq(s.id, id), isNull(s.deletedAt)));
-  if (row.status === 'closed') await db.batch([softDelete, bumpStatsRev(db, row.course_id), audit]);
-  else await db.batch([softDelete, audit]);
+  if (row.status === 'closed') await runBatch(db, [softDelete, bumpStatsRev(db, row.course_id), audit]);
+  else await runBatch(db, [softDelete, audit]);
 }
 
 export async function listAttendance(
@@ -672,7 +672,7 @@ export async function patchRecord(
     if (!cur) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  await db.batch([
+  await runBatch(db, [
     bumpStatsRev(db, row.course_id),
     auditInsert(db, {
       actorId: actor.userId,
@@ -835,7 +835,7 @@ export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number;
   if (ids.length > 0) {
     const t = now();
     const ar = attendanceRecords;
-    await db.batch([
+    await runBatch(db, [
       db
         .update(ar)
         .set({ lat: null, lng: null, accuracyM: null, distanceM: null })

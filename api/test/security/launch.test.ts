@@ -35,7 +35,7 @@ type Config = {
   preview_urls: boolean;
   routes: { pattern: string; custom_domain?: boolean }[];
   ratelimits: { name: string; simple: { limit: number; period: number } }[];
-  d1_databases: (Binding & { database_name: string })[];
+  hyperdrive: Binding[];
   kv_namespaces: Binding[];
   r2_buckets: (Binding & { bucket_name: string })[];
   durable_objects: { bindings: Binding[] };
@@ -93,9 +93,9 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     expect(cfg.assets.run_worker_first).toEqual(['/api/*']);
   });
 
-  it('every binding is UNICOU_* and every resource unicou-* (datasets unicou_*), with no ids', () => {
+  it('every binding is UNICOU_* and every resource unicou-* (datasets unicou_*), with no KV ids (a Hyperdrive config needs its id)', () => {
     const bindings = [
-      ...cfg.d1_databases,
+      ...cfg.hyperdrive,
       ...cfg.kv_namespaces,
       ...cfg.r2_buckets,
       ...cfg.durable_objects.bindings,
@@ -107,7 +107,6 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     ].map((b: Binding) => b.binding ?? b.name);
     for (const b of bindings) expect(b).toMatch(/^UNICOU_/);
     const resources = [
-      ...cfg.d1_databases.map((d) => d.database_name),
       ...cfg.r2_buckets.map((r) => r.bucket_name),
       ...cfg.queues.producers.map((q) => q.queue),
       ...cfg.queues.consumers.flatMap((q) => (q.dead_letter_queue === undefined ? [q.queue] : [q.queue, q.dead_letter_queue])),
@@ -115,7 +114,7 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     // The queue UniAuth owns (and its DLQ), which this Worker only consumes, keeps UniAuth's naming.
     for (const r of resources.filter((n) => !n.startsWith('uniauth-'))) expect(r).toMatch(/^unicou(-[a-z0-9-]+)?$/);
     for (const d of cfg.analytics_engine_datasets) expect(d.dataset).toMatch(/^unicou_/);
-    expect(JSON.stringify([cfg.d1_databases, cfg.kv_namespaces])).not.toMatch(/"(database_)?id"/);
+    expect(JSON.stringify(cfg.kv_namespaces)).not.toMatch(/"id"/);
   });
 
   it('push runs one message per invocation and its dead letters are consumed', () => {

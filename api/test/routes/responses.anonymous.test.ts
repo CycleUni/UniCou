@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** D-05 / D-21: anonymous answers never reveal who; projector view hides names unless show_names. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
 import { answer, connect, createQuestion, drainAlarms, liveCourse, opt, playQuestion } from '../helpers/live';
@@ -36,7 +36,8 @@ describe('anonymous activities', () => {
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
     await check();
-    const stored = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM responses WHERE activity_id = ? AND user_id IS NOT NULL`)
+    const stored = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM responses WHERE activity_id = ? AND user_id IS NOT NULL`)
       .bind(q.id)
       .first<{ n: number }>();
     expect(stored?.n).toBe(2); // kept, never exposed

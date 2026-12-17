@@ -4,7 +4,7 @@
  * outside it is 404 like a missing one.
  */
 import { and, desc, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
-import { activities, assignments, attendanceSessions, courseMembers, courses, createDb, users, type Database } from '../../db';
+import { activities, assignments, attendanceSessions, courseMembers, courses, createDb, users, type Database, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -101,7 +101,7 @@ export async function getAdminCourse(env: Env, cid: string, schoolId: string | n
     .limit(1);
   if (!row) throw new AppError('common.errNotFound');
   const count = sql<number>`COUNT(*)`;
-  const [acts, atts, hw] = await db.batch([
+  const [acts, atts, hw] = await runBatch(db, [
     db
       .select({ n: count })
       .from(activities)
@@ -147,7 +147,7 @@ export async function assignCourseTeacher(env: Env, cid: string, actorId: string
   if (existing?.course_role === 'student') throw new AppError('tas.errNotEligible');
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  await db.batch([
+  await runBatch(db, [
     db
       .update(courses)
       .set({ ownerId: user.id, ownerDeletedAt: null, updatedAt: t, rev: sql`${courses.rev} + 1` })

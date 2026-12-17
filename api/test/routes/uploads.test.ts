@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** C-SYS-04 two-step uploads: ticket → streamed PUT (sniffed, write-once) → download token → private file. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { POLICY } from '../../src/lib/policy';
@@ -51,7 +51,7 @@ describe('uploads', () => {
     expect(t.upload_url).toBe(`/api/v1/uploads/${t.file_id}`);
     const res = await put(t.file_id, t.upload_token, PNG, 'image/png');
     expect(res.status).toBe(201);
-    expect(await env.UNICOU_DB.prepare(`SELECT status, size_bytes FROM files WHERE id = ?`).bind(t.file_id).first()).toEqual({
+    expect(await d1.prepare(`SELECT status, size_bytes FROM files WHERE id = ?`).bind(t.file_id).first()).toEqual({
       status: 'committed',
       size_bytes: PNG.byteLength,
     });
@@ -187,7 +187,7 @@ describe('uploads', () => {
       await ticket(await bearer(st), { purpose: 'answer_image', course_id: lc.cid, content_type: 'image/png', size: PNG.byteLength })
     ).json<{ file_id: string; upload_token: string }>();
     await put(t.file_id, t.upload_token, PNG, 'image/png');
-    await env.UNICOU_DB.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
+    await d1.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
 
     expect((await call('POST', `/uploads/${t.file_id}/download-url`, { headers: await bearer(st) })).status).toBe(404);
     const again = await ticket(await bearer(st), {
@@ -236,7 +236,7 @@ describe('uploads', () => {
     ]) {
       const { t, put: res } = await uploadAs('answer_image', 'image/png', enc(body), 'a.png');
       expect(await errCode(res), body).toBe('upload.errContentMismatch');
-      const row = await env.UNICOU_DB.prepare(`SELECT status FROM files WHERE id = ?`).bind(t.file_id).first<{ status: string }>();
+      const row = await d1.prepare(`SELECT status FROM files WHERE id = ?`).bind(t.file_id).first<{ status: string }>();
       expect(row?.status).toBe('pending');
     }
     const lc = await liveCourse(1);
@@ -274,7 +274,8 @@ describe('uploads', () => {
     const dl = await (await call('POST', `/uploads/${t.file_id}/download-url`, { headers: await bearer(st) })).json<{ url: string }>();
     const url = `${API}${dl.url}`;
 
-    await env.UNICOU_DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = ? WHERE course_id = ? AND user_id = ?`)
+    await d1
+      .prepare(`UPDATE course_members SET status = 'removed', removed_at = ? WHERE course_id = ? AND user_id = ?`)
       .bind(clock(), lc.cid, st.id)
       .run();
 

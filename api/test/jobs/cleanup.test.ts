@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { cleanup, cleanupUntilDone } from '../../src/jobs/cleanup';
@@ -9,9 +10,10 @@ import { bearer, createCourse, createUser } from '../helpers/fixtures';
 async function file(owner: string, cid: string, status: string, createdAt: number) {
   const id = crypto.randomUUID();
   const key = `c/${cid}/answer_image/${id}`;
-  await env.UNICOU_DB.prepare(
-    `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, 'answer_image', ?, 'image/png', 1, ?, ?, ?)`,
-  )
+  await d1
+    .prepare(
+      `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, 'answer_image', ?, 'image/png', 1, ?, ?, ?)`,
+    )
     .bind(id, owner, cid, key, status, createdAt, status === 'pending' ? null : createdAt)
     .run();
   await env.UNICOU_R2_FILES.put(key, new Uint8Array([1]));
@@ -30,9 +32,7 @@ describe('cleanup cron: files', () => {
     const report = await cleanup(env);
     expect(report.filesDeleted).toBeGreaterThanOrEqual(2);
     const ids = (
-      await env.UNICOU_DB.prepare(`SELECT id FROM files WHERE id IN (?, ?, ?, ?)`)
-        .bind(stale.id, fresh.id, orphan.id, kept.id)
-        .all<{ id: string }>()
+      await d1.prepare(`SELECT id FROM files WHERE id IN (?, ?, ?, ?)`).bind(stale.id, fresh.id, orphan.id, kept.id).all<{ id: string }>()
     ).results.map((r) => r.id);
     expect(ids.sort()).toEqual([fresh.id, kept.id].sort());
     expect(await env.UNICOU_R2_FILES.head(stale.key)).toBeNull();
@@ -49,34 +49,33 @@ describe('cleanup cron: expired rows', () => {
     const id = () => crypto.randomUUID();
     const [rtOld, rtLive, ottOld, ottLive, riOld, riRecent, auOld, auLive] = [id(), id(), id(), id(), id(), id(), id(), id()];
     const rt = (jti: string, exp: number) =>
-      env.UNICOU_DB.prepare(
-        `INSERT INTO refresh_tokens (jti, user_id, family_id, client_kind, issued_at, expires_at, revoked_at) VALUES (?, ?, ?, 'native', ?, ?, ?)`,
-      ).bind(jti, u.id, id(), t - 1000, exp, t - 500);
+      d1
+        .prepare(
+          `INSERT INTO refresh_tokens (jti, user_id, family_id, client_kind, issued_at, expires_at, revoked_at) VALUES (?, ?, ?, 'native', ?, ?, ?)`,
+        )
+        .bind(jti, u.id, id(), t - 1000, exp, t - 500);
     const ott = (oid: string, exp: number) =>
-      env.UNICOU_DB.prepare(
-        `INSERT INTO one_time_tokens (id, user_id, purpose, token_hash, expires_at, created_at) VALUES (?, ?, 'reset_password', ?, ?, ?)`,
-      ).bind(oid, u.id, id(), exp, t - 1000);
+      d1
+        .prepare(
+          `INSERT INTO one_time_tokens (id, user_id, purpose, token_hash, expires_at, created_at) VALUES (?, ?, 'reset_password', ?, ?, ?)`,
+        )
+        .bind(oid, u.id, id(), exp, t - 1000);
     const ri = (rid: string, exp: number) =>
-      env.UNICOU_DB.prepare(
-        `INSERT INTO roster_imports (id, course_id, created_by, rows_json, summary_json, status, expires_at, created_at) VALUES (?, ?, ?, '[]', '{}', 'preview', ?, ?)`,
-      ).bind(rid, cid, u.id, exp, exp - 1000);
+      d1
+        .prepare(
+          `INSERT INTO roster_imports (id, course_id, created_by, rows_json, summary_json, status, expires_at, created_at) VALUES (?, ?, ?, '[]', '{}', 'preview', ?, ?)`,
+        )
+        .bind(rid, cid, u.id, exp, exp - 1000);
     const au = (aid: string, at: number) =>
-      env.UNICOU_DB.prepare(`INSERT INTO audit_events (id, actor_id, action, created_at) VALUES (?, ?, 'test.cleanup', ?)`).bind(
-        aid,
-        u.id,
-        at,
-      );
+      d1.prepare(`INSERT INTO audit_events (id, actor_id, action, created_at) VALUES (?, ?, 'test.cleanup', ?)`).bind(aid, u.id, at);
     // A device whose app has not registered again for PUSH_TOKEN_STALE (the app refreshes its row weekly while used).
     const [devOld, devLive] = [`dev-${id()}`, `dev-${id()}`];
     const dev = (token: string, at: number) =>
-      env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', ?, ?)`).bind(
-        token,
-        u.id,
-        at,
-        at,
-      );
+      d1
+        .prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', ?, ?)`)
+        .bind(token, u.id, at, at);
     const retention = POLICY.AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-    await env.UNICOU_DB.batch([
+    await d1.batch([
       rt(rtOld, t - 1),
       rt(rtLive, t + 60_000),
       ott(ottOld, t - 1),
@@ -92,7 +91,8 @@ describe('cleanup cron: expired rows', () => {
     expect(report).toMatchObject({ backlog: false });
     const left = async (table: string, col: string, ids: string[]) =>
       (
-        await env.UNICOU_DB.prepare(`SELECT ${col} AS id FROM ${table} WHERE ${col} IN (${ids.map(() => '?').join(',')})`)
+        await d1
+          .prepare(`SELECT ${col} AS id FROM ${table} WHERE ${col} IN (${ids.map(() => '?').join(',')})`)
           .bind(...ids)
           .all<{ id: string }>()
       ).results.map((r) => r.id);
@@ -112,15 +112,18 @@ describe('cleanup cron: teacher applications (SDD §22.33)', () => {
     const at = closedAt ?? Date.now();
     return {
       id,
-      stmt: env.UNICOU_DB.prepare(
-        `INSERT INTO teacher_applications (id, user_id, school_id, status, reject_reason, reviewed_at, closed_via, created_at, updated_at)
+      stmt: d1
+        .prepare(
+          `INSERT INTO teacher_applications (id, user_id, school_id, status, reject_reason, reviewed_at, closed_via, created_at, updated_at)
          VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-      ).bind(id, userId, status, status === 'rejected' ? '資料不足' : null, closedAt, via, at - 1000, at),
+        )
+        .bind(id, userId, status, status === 'rejected' ? '資料不足' : null, closedAt, via, at - 1000, at),
     };
   };
   const remaining = async (ids: string[]) =>
     (
-      await env.UNICOU_DB.prepare(`SELECT id FROM teacher_applications WHERE id IN (${ids.map(() => '?').join(',')})`)
+      await d1
+        .prepare(`SELECT id FROM teacher_applications WHERE id IN (${ids.map(() => '?').join(',')})`)
         .bind(...ids)
         .all<{ id: string }>()
     ).results.map((r) => r.id);
@@ -136,9 +139,10 @@ describe('cleanup cron: teacher applications (SDD §22.33)', () => {
     const withdrawnOld = insert(c.id, 'withdrawn', t - keep - 1000);
     const rejectedRecent = insert(b.id, 'rejected', t - keep + 60_000);
     const pendingOld = insert(c.id, 'pending', null);
-    await env.UNICOU_DB.batch([rejectedOld.stmt, approvedOld.stmt, withdrawnOld.stmt, rejectedRecent.stmt, pendingOld.stmt]);
+    await d1.batch([rejectedOld.stmt, approvedOld.stmt, withdrawnOld.stmt, rejectedRecent.stmt, pendingOld.stmt]);
     // A pending application older than the retention is still waiting: never deleted.
-    await env.UNICOU_DB.prepare(`UPDATE teacher_applications SET created_at = ?, updated_at = ? WHERE id = ?`)
+    await d1
+      .prepare(`UPDATE teacher_applications SET created_at = ?, updated_at = ? WHERE id = ?`)
       .bind(t - 2 * keep, t - 2 * keep, pendingOld.id)
       .run();
     const report = await cleanup(env);
@@ -157,10 +161,9 @@ describe('cleanup cron: teacher applications (SDD §22.33)', () => {
     const rows = Array.from({ length: POLICY.CRON_BATCH_LIMIT + 5 }, () =>
       insert(u.id, 'withdrawn', t - POLICY.TEACHER_APPLICATION_RETENTION - 1000),
     );
-    await env.UNICOU_DB.batch(rows.map((r) => r.stmt));
+    await d1.batch(rows.map((r) => r.stmt));
     const left = async () =>
-      (await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM teacher_applications WHERE user_id = ?`).bind(u.id).first<{ n: number }>())
-        ?.n;
+      (await d1.prepare(`SELECT COUNT(*) AS n FROM teacher_applications WHERE user_id = ?`).bind(u.id).first<{ n: number }>())?.n;
     const first = await cleanup(env);
     expect(first.teacherApplications).toBe(POLICY.CRON_BATCH_LIMIT);
     expect(first.backlog).toBe(true);
@@ -176,20 +179,22 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
 
   async function member(cid: string, removedAt: number | null, no: string) {
     const u = await createUser();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, student_no_state, joined_via, status, created_at, removed_at)
+    await d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, student_no_state, joined_via, status, created_at, removed_at)
        VALUES (?, ?, 'student', NULL, ?, 'confirmed', 'manual', ?, ?, ?)`,
-    )
+      )
       .bind(cid, u.id, no, removedAt === null ? 'active' : 'removed', Date.now() - 400 * DAY, removedAt)
       .run();
     return u.id;
   }
   const no = async (cid: string, uid: string) =>
-    await env.UNICOU_DB.prepare('SELECT student_no AS n, student_no_state AS s FROM course_members WHERE course_id = ? AND user_id = ?')
+    await d1
+      .prepare('SELECT student_no AS n, student_no_state AS s FROM course_members WHERE course_id = ? AND user_id = ?')
       .bind(cid, uid)
       .first<{ n: string | null; s: string | null }>();
   const rev = async (cid: string) =>
-    (await env.UNICOU_DB.prepare('SELECT stats_rev AS r FROM courses WHERE id = ?').bind(cid).first<{ r: number }>())?.r ?? 0;
+    (await d1.prepare('SELECT stats_rev AS r FROM courses WHERE id = ?').bind(cid).first<{ r: number }>())?.r ?? 0;
 
   it('clears the number of members removed more than 30 days ago; recent removals and active members keep it', async () => {
     const t = await createUser({ role: 'teacher' });
@@ -213,7 +218,8 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     const t = await createUser({ role: 'teacher' });
     const mk = async (col: 'deleted_at' | 'archived_at', days: number) => {
       const cid = await createCourse(t);
-      await env.UNICOU_DB.prepare(`UPDATE courses SET ${col} = ? WHERE id = ?`)
+      await d1
+        .prepare(`UPDATE courses SET ${col} = ? WHERE id = ?`)
         .bind(Date.now() - days * DAY, cid)
         .run();
       return { cid, uid: await member(cid, null, `C-${cid.slice(-6)}`) };
@@ -236,19 +242,22 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     const at = Date.now() - 60 * DAY;
     const n = POLICY.CRON_BATCH_LIMIT + 5;
     const users = await Promise.all(Array.from({ length: n }, () => createUser()));
-    await env.UNICOU_DB.batch(
+    await d1.batch(
       users.map((u, i) =>
-        env.UNICOU_DB.prepare(
-          `INSERT INTO course_members (course_id, user_id, course_role, student_no, student_no_state, joined_via, status, created_at, removed_at)
+        d1
+          .prepare(
+            `INSERT INTO course_members (course_id, user_id, course_role, student_no, student_no_state, joined_via, status, created_at, removed_at)
            VALUES (?, ?, 'student', ?, 'confirmed', 'manual', 'removed', ?, ?)`,
-        ).bind(cid, u.id, `B${i}`, at - DAY, at),
+          )
+          .bind(cid, u.id, `B${i}`, at - DAY, at),
       ),
     );
     const first = await cleanup(env);
     expect(first.backlog).toBe(true);
     const second = await cleanup(env);
     expect(second.backlog).toBe(false);
-    const left = await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM course_members WHERE course_id = ? AND student_no IS NOT NULL')
+    const left = await d1
+      .prepare('SELECT COUNT(*) AS n FROM course_members WHERE course_id = ? AND student_no IS NOT NULL')
       .bind(cid)
       .first<{ n: number }>();
     expect(left?.n).toBe(0);
@@ -260,13 +269,13 @@ describe('daily cleanup (cleanupUntilDone)', () => {
     const old = Date.now() - 8 * 86_400_000;
     const n = 450; // more than two rounds of CRON_BATCH_LIMIT (200)
     const rows = Array.from({ length: n }, (_, i) =>
-      env.UNICOU_DB.prepare('INSERT INTO queue_dedupe (key, created_at) VALUES (?, ?)').bind(`daily-${i}`, old),
+      d1.prepare('INSERT INTO queue_dedupe (key, created_at) VALUES (?, ?)').bind(`daily-${i}`, old),
     );
-    await env.UNICOU_DB.batch(rows);
+    await d1.batch(rows);
     const report = await cleanupUntilDone(env);
     expect(report.rounds).toBeGreaterThanOrEqual(3);
     expect(report.backlog).toBe(false);
-    const left = await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM queue_dedupe WHERE key LIKE 'daily-%'").first<{ n: number }>();
+    const left = await d1.prepare("SELECT COUNT(*) AS n FROM queue_dedupe WHERE key LIKE 'daily-%'").first<{ n: number }>();
     expect(left?.n).toBe(0);
   });
 

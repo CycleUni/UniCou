@@ -13,6 +13,8 @@ import {
   schoolSso,
   teacherApplications,
   users,
+  runBatch,
+  writtenRows,
 } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
@@ -46,7 +48,7 @@ export interface AdminSchoolJson extends SchoolJson {
   teacher_rules?: TeacherRules & { can_auto_approve_by_domain: boolean };
 }
 
-const byName = [sql`${schools.name} COLLATE NOCASE`, asc(schools.id)];
+const byName = [sql`lower(${schools.name})`, asc(schools.id)];
 
 /** Public list for the school picker (before sign-in too). */
 export async function listPublicSchools(env: Env): Promise<SchoolJson[]> {
@@ -114,7 +116,7 @@ export async function createSchool(env: Env, actorId: string, name: string, meta
   const id = uuidv7();
   const t = now();
   try {
-    await db.batch([
+    await runBatch(db, [
       db.insert(schools).values({ id, name, createdAt: t, updatedAt: t, updatedBy: actorId }),
       auditInsert(db, { actorId, action: 'school.create', targetType: 'school', targetId: id, details: { name }, ...meta }),
     ]);
@@ -139,14 +141,14 @@ export async function updateSchool(
     ...(input.term_region !== undefined ? { termRegion: input.term_region } : {}),
   };
   try {
-    const [res] = await db.batch([
+    const [res] = await runBatch(db, [
       db
         .update(schools)
         .set({ ...set, updatedAt: now(), updatedBy: actorId })
         .where(eq(schools.id, id)),
       auditInsert(db, { actorId, action: 'school.update', targetType: 'school', targetId: id, details: input, ...meta }),
     ]);
-    if (res.meta.changes === 0) throw new AppError('common.errNotFound');
+    if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
   } catch (e) {
     if (isUniqueViolation(e)) throw new AppError('admin.errSchoolNameTaken');
     throw e;
@@ -167,7 +169,7 @@ export async function deleteSchool(env: Env, actorId: string, id: string, meta: 
         .where(and(eq(users.schoolId, id), isNull(users.deletedAt))),
     );
   // Everything else that names the school goes with it (only when the school is free, like the row itself).
-  const [, , , , , , del] = await db.batch([
+  const [, , , , , , del] = await runBatch(db, [
     db
       .update(users)
       .set({ schoolId: null })
@@ -186,7 +188,7 @@ export async function deleteSchool(env: Env, actorId: string, id: string, meta: 
       .where(and(eq(teacherApplications.schoolId, id), noLiveMember())),
     db.delete(schools).where(and(eq(schools.id, id), noLiveMember())),
   ]);
-  if (del.meta.changes === 0) throw new AppError('admin.errSchoolInUse');
+  if (writtenRows(del) === 0) throw new AppError('admin.errSchoolInUse');
   await auditInsert(db, {
     actorId,
     action: 'school.delete',
@@ -239,9 +241,8 @@ export async function setUserSchool(env: Env, userId: string, schoolId: string |
             .where(blockingWhere),
         ),
       ),
-    )
-    .run();
-  if (res.meta.changes === 0) {
+    );
+  if (writtenRows(res) === 0) {
     const [n] = await db
       .select({ n: countDistinct(courses.id) })
       .from(courseMeetings)

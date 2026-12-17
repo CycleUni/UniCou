@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** The primary teacher deletes their CycleUni account (SDD §22.39): courses are archived until an admin names a new one. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -28,16 +29,16 @@ async function setup() {
   const co = await createUser({ role: 'teacher' });
   const student = await createUser();
   const cid = await createCourse(teacher, { joinCode: null });
-  await env.UNICOU_DB.prepare(
-    "INSERT INTO course_members (course_id, user_id, course_role, joined_via, created_at) VALUES (?, ?, 'owner', 'invite', 1)",
-  )
+  await d1
+    .prepare("INSERT INTO course_members (course_id, user_id, course_role, joined_via, created_at) VALUES (?, ?, 'owner', 'invite', 1)")
     .bind(cid, co.id)
     .run();
   await addMember(cid, student, 'student', 1);
   return { teacher, co, student, cid };
 }
 const course = (cid: string) =>
-  env.UNICOU_DB.prepare('SELECT owner_id, archived_at, owner_deleted_at, deleted_at FROM courses WHERE id = ?')
+  d1
+    .prepare('SELECT owner_id, archived_at, owner_deleted_at, deleted_at FROM courses WHERE id = ?')
     .bind(cid)
     .first<{ owner_id: string; archived_at: number | null; owner_deleted_at: number | null; deleted_at: number | null }>();
 const assign = async (cid: string, admin: TestUser, email: string) =>
@@ -61,7 +62,7 @@ describe('the primary teacher deletes their account', () => {
     expect(c).toMatchObject({ owner_id: teacher.id, deleted_at: null });
     expect(c?.archived_at).not.toBeNull();
     expect(c?.owner_deleted_at).not.toBeNull();
-    const row = await env.UNICOU_DB.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(teacher.id).first();
+    const row = await d1.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(teacher.id).first();
     expect(row?.deleted_at).not.toBeNull();
 
     // Students still read the course and their own grade.
@@ -107,7 +108,7 @@ describe('the primary teacher deletes their account', () => {
     await deleteAtAccountCentre(teacher.id);
     expect(await errCode(await assign(cid, admin, 'nobody@example.edu'))).toBe('teachers.errNoAccount');
     expect(await errCode(await assign(cid, admin, student.email))).toBe('teachers.errNotTeacher');
-    await env.UNICOU_DB.prepare("UPDATE users SET role = 'teacher' WHERE id = ?").bind(student.id).run();
+    await d1.prepare("UPDATE users SET role = 'teacher' WHERE id = ?").bind(student.id).run();
     expect(await errCode(await assign(cid, admin, student.email))).toBe('tas.errNotEligible');
   });
 });

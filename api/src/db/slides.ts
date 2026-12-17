@@ -1,7 +1,8 @@
 /** Drizzle tables of the slides module (migration 0130_slides.sql), kept out of schema.ts like the other independent modules. */
-import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { integer } from './columns';
 
-export const slideDecks = sqliteTable('slide_decks', {
+export const slideDecks = pgTable('slide_decks', {
   id: text('id').primaryKey(),
   courseId: text('course_id').notNull(),
   title: text('title').notNull(),
@@ -12,7 +13,7 @@ export const slideDecks = sqliteTable('slide_decks', {
   readyAt: integer('ready_at'),
 });
 
-export const slidePages = sqliteTable(
+export const slidePages = pgTable(
   'slide_pages',
   {
     deckId: text('deck_id').notNull(),
@@ -24,7 +25,7 @@ export const slidePages = sqliteTable(
   (t) => [primaryKey({ columns: [t.deckId, t.pageNo] })],
 );
 
-export const slideQuestions = sqliteTable('slide_questions', {
+export const slideQuestions = pgTable('slide_questions', {
   activityId: text('activity_id').primaryKey(),
   deckId: text('deck_id').notNull(),
   pageNo: integer('page_no').notNull(),
