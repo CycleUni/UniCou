@@ -21,11 +21,13 @@ import 'add_member_dialog.dart';
 import 'groups_page.dart' show GroupsBody;
 import 'member_status.dart';
 import 'roster_repository.dart';
+import 'student_no_actions.dart';
 
 /// T-ROS-03: students by seat number (cursor scroll), search, remove; single add and CSV import.
 /// T-ROS-07: a seat-order mode (drag on wide windows, up/down buttons on compact ones); groups live on
 /// a view of their own beside students and staff (T-ROS-08～10).
 /// Unclaimed invitations show their end date and can be renewed; suspected duplicate accounts are marked (§22.36, §22.37).
+/// Typed-in and conflicting student numbers are marked and settled from the row; a notice filters the conflicts (§22.69).
 class RosterPage extends ConsumerStatefulWidget {
   const RosterPage({super.key, required this.courseId});
   final String courseId;
@@ -43,13 +45,24 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   InviteSummary _invites = const InviteSummary();
   bool _renewing = false;
 
+  /// Students whose number is in conflict (latest first page), and whether the list shows only them.
+  int _conflicts = 0;
+  bool _conflictsOnly = false;
+
   /// Seat-order mode: the whole student list, in seat order; null while it loads.
   bool _reordering = false;
   List<Member>? _seats;
 
   PageFetcher<Member> _fetcher() => (cursor) async {
-    final page = await ref.read(rosterRepositoryProvider).members(widget.courseId, role: _role, cursor: cursor);
-    if (cursor == null && mounted) setState(() => _invites = page.invites);
+    final page = await ref
+        .read(rosterRepositoryProvider)
+        .members(widget.courseId, role: _role, cursor: cursor, studentNoState: _conflictsOnly ? 'conflict' : null);
+    if (cursor == null && mounted) {
+      setState(() {
+        _invites = page.invites;
+        _conflicts = page.studentNoConflicts;
+      });
+    }
     return page;
   };
 
@@ -110,6 +123,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       _reordering = true;
       _seats = null;
     });
+    if (_conflictsOnly) _showConflicts(false);
     await _paged.loadAll();
     if (!mounted) return;
     if (_paged.error != null) {
@@ -252,6 +266,17 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     await _reload();
   }
 
+  void _showConflicts(bool only) {
+    setState(() => _conflictsOnly = only);
+    _paged.setFetcher(_fetcher());
+  }
+
+  Future<void> _settleNo(Member m, StudentNoAction action) async {
+    if (await runStudentNoAction(context, ref.read(rosterRepositoryProvider), widget.courseId, m, action) && mounted) {
+      await _reload();
+    }
+  }
+
   Future<void> _showDuplicates(Member m) async {
     final remove = await showDuplicatesDialog(context, member: m, accountCenterUrl: ref.read(appConfigProvider).accountCenterUrl);
     if (remove && mounted) await _remove(m);
@@ -260,6 +285,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   Widget _memberRow(AppLocalizations l10n, Member m, {required bool archived}) {
     final renewable = !archived && !m.activated && m.inviteExpiresAt != null;
     final student = m.courseRole == 'student';
+    final settle = !archived && student && (m.isClaimed || m.isConflict);
     final remove = UIconButton(tooltip: l10n.memberRemove, icon: AppIcons.userMinus, onPressed: () => _remove(m));
     return URow(
       key: ValueKey('member-${m.userId}'),
@@ -275,14 +301,16 @@ class _RosterPageState extends ConsumerState<RosterPage> {
           MemberStatus(member: m, warningDays: _invites.warningDays, onShowDuplicates: () => _showDuplicates(m)),
         ],
       ),
-      // A pending invitation has two actions, kept behind "more"; anyone else only "remove".
-      trailing: renewable
+      // A pending invitation or a number to settle puts the actions behind "more"; anyone else has only "remove".
+      trailing: renewable || settle
           ? UMenuButton<VoidCallback>(
               key: ValueKey('member-menu-${m.userId}'),
               tooltip: l10n.actMore,
               onSelected: (run) => run(),
               items: [
-                UMenuItem(key: const ValueKey('renew-invite'), value: () => _renew(m), icon: AppIcons.refreshCw, label: l10n.inviteRenew),
+                if (settle) ...studentNoMenuItems(l10n, (a) => _settleNo(m, a)),
+                if (renewable)
+                  UMenuItem(key: const ValueKey('renew-invite'), value: () => _renew(m), icon: AppIcons.refreshCw, label: l10n.inviteRenew),
                 if (student)
                   UMenuItem(
                     key: const ValueKey('remove-member'),
@@ -319,6 +347,30 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     ),
   );
 
+  /// Above the student list while numbers are in conflict, or while it shows only those.
+  Widget _conflictNotice(AppLocalizations l10n) => Padding(
+    key: const ValueKey('student-no-conflicts'),
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(AppIcons.circleAlert, size: 20, color: context.appColors.brick),
+            const SizedBox(width: 8),
+            Expanded(child: Text(l10n.studentNoConflictsSummary(_conflicts))),
+          ],
+        ),
+        UButton.quiet(
+          key: const ValueKey('student-no-conflicts-toggle'),
+          onPressed: () => _showConflicts(!_conflictsOnly),
+          label: Text(_conflictsOnly ? l10n.rosterFilterAll : l10n.studentNoConflictsOnly),
+        ),
+      ],
+    ),
+  );
+
   /// T-AUTH-02: owner only (the backend refuses TAs anyway).
   Future<void> _manageTas() async {
     await context.push<void>('/courses/${widget.courseId}/roster/tas');
@@ -337,7 +389,10 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       ],
       selected: _role,
       onChanged: (s) {
-        setState(() => _role = s);
+        setState(() {
+          _role = s;
+          _conflictsOnly = false;
+        });
         if (s != 'groups') _paged.setFetcher(_fetcher());
       },
     );
@@ -410,6 +465,15 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     );
   }
 
+  Widget? _notices(AppLocalizations l10n, {required bool students, required bool archived}) {
+    if (archived) return null;
+    final notices = [
+      if (_invites.expiringSoon > 0) _expiringNotice(l10n),
+      if (students && (_conflicts > 0 || _conflictsOnly)) _conflictNotice(l10n),
+    ];
+    return notices.isEmpty ? null : Column(mainAxisSize: MainAxisSize.min, children: notices);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -457,7 +521,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                                   )
                                 : null,
                           ),
-                    header: !archived && _invites.expiringSoon > 0 ? _expiringNotice(l10n) : null,
+                    header: _notices(l10n, students: students, archived: archived),
                     itemBuilder: (context, m) => _memberRow(l10n, m, archived: archived),
                   ),
           ),

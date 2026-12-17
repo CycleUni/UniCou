@@ -566,6 +566,7 @@ describe('which account is the school one', () => {
     course_role: 'student' as const,
     seat_no: null,
     student_no: null,
+    student_no_state: null,
     status: 'active' as const,
     removed_at: null,
     auditing: 0,

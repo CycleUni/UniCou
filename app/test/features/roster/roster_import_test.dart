@@ -67,6 +67,48 @@ void main() {
     expect(memberLoads, greaterThan(before));
   });
 
+  testWidgets('a number a student typed in is flagged in the preview and after the import (SDD §22.69)', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses/c1/members': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+      'POST /courses/c1/roster-imports': (o) async => json({
+        'import_id': 'imp1',
+        'expires_at': 1,
+        'summary': {'total': 1, 'new_accounts': 1, 'existing_accounts': 0, 'already_members': 0, 'errors': 0, 'claim_conflicts': 1},
+        'rows': [
+          {
+            'line': 2,
+            'email': 's1@example.edu',
+            'name': '王小明',
+            'student_no': 'B1',
+            'status': 'new_account',
+            'claim_conflict': {'user_id': 'u9', 'display_name': '陳同學'},
+          },
+        ],
+      }, 201),
+      'POST /roster-imports/imp1/commit': (o) async => json({'created_accounts': 1, 'added': 1, 'pending_invitations': 0}),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/roster',
+      size: const Size(1280, 900),
+      extra: [csvPickerProvider.overrideWithValue(() async => const PickedCsv('roster.csv', csv))],
+    );
+    await tester.tap(find.byKey(const ValueKey('roster-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('import-roster')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pick-csv')));
+    await tester.pumpAndSettle();
+    expect(find.text('學號衝突 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-conflicts-note')), findsOneWidget);
+    expect(find.textContaining('與「陳同學」自填的學號相同'), findsOneWidget);
+    await tester.tap(find.text('確認匯入 1 位'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('import-conflicts-done')), findsOneWidget);
+  });
+
   testWidgets('an empty file is reported by the server and the wizard stays on the first step', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(),

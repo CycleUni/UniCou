@@ -19,6 +19,7 @@ import {
   reorderBody,
   rosterImportBody,
   rosterImportQuery,
+  settleStudentNoBody,
   updateGroupBody,
   updateMemberBody,
 } from '../schemas/roster';
@@ -35,7 +36,16 @@ import {
 import type { ImportSource } from '../services/roster/importParse';
 import { rosterImportCourseId } from '../services/courses/membership';
 import { renewCourseInvites } from '../services/roster/invites';
-import { addMember, commitImport, leaveCourse, listMembers, previewImport, removeMember, reorderMembers } from '../services/roster/roster';
+import {
+  addMember,
+  commitImport,
+  leaveCourse,
+  listMembers,
+  previewImport,
+  removeMember,
+  reorderMembers,
+  setMemberStudentNo,
+} from '../services/roster/roster';
 import { freezeRoster, freezeState, listRosterDiffs, setAuditing, unfreezeRoster } from '../services/roster/enrolment';
 import { requestMeta } from './helpers';
 
@@ -125,6 +135,27 @@ export const memberRoutes = new Hono<AppEnv>()
           getAuth(c).userId,
           c.req.valid('param').uid,
           c.req.valid('json').auditing,
+          requestMeta(c),
+        ),
+      ),
+  )
+  // SDD §22.69: staff settle a student number (confirm a claim, set another, or clear it).
+  .patch(
+    '/:cid/members/:uid/student-no',
+    requireAuth(),
+    validate('param', params.cidUid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('members', '60/min'),
+    validate('json', settleStudentNoBody),
+    async (c) =>
+      c.json(
+        await setMemberStudentNo(
+          c.env,
+          getCourse(c).courseId,
+          getAuth(c).userId,
+          c.req.valid('param').uid,
+          c.req.valid('json'),
           requestMeta(c),
         ),
       ),

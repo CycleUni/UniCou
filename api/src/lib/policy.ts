@@ -504,6 +504,12 @@ export const POLICY = {
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
   /**
+   * Student numbers (course_members.student_no, SDD §22.69; jobs/cleanup.ts) are cleared this long after a student was removed
+   * or left, and this long after a course was archived. A deleted course's go at the next cleanup (deletion has no undo).
+   */
+  STUDENT_NO_REMOVED_RETENTION: 30 * DAY,
+  STUDENT_NO_ARCHIVED_RETENTION: 365 * DAY,
+  /**
    * Closed teacher applications (approved / rejected / withdrawn, by anyone or automatically) are deleted this long after
    * they closed; pending ones are kept. The decision itself stays in the audit log (AUDIT_RETENTION_DAYS). SDD §22.33.
    */

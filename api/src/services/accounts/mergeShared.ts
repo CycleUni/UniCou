@@ -42,6 +42,7 @@ interface MemberRow {
   course_role: 'owner' | 'ta' | 'student';
   seat_no: number | null;
   student_no: string | null;
+  student_no_state: string | null;
   joined_via: string;
   status: 'active' | 'removed';
   created_at: number;
@@ -89,7 +90,7 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
     ).results;
 
   const members = await all<MemberRow>(
-    `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.joined_via, m.status, m.created_at, m.removed_at, m.auditing,
+    `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.student_no_state, m.joined_via, m.status, m.created_at, m.removed_at, m.auditing,
             u.email
        FROM course_members m JOIN users u ON u.id = m.user_id
       WHERE m.user_id IN (?, ?)`,
@@ -428,8 +429,10 @@ function mergedMembership(
   const active = kept.status === 'active' || lost.status === 'active';
   // An active row's number is the one in use, so it comes before a removed row's.
   const ordered = [kept, lost].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'));
-  const free = <K extends 'seat_no' | 'student_no'>(k: K): MemberRow[K] | null =>
-    ordered.map((r) => r[k]).find((v) => v !== null && !(active && taken.some((x) => x.course_id === cid && x[k] === v))) ?? null;
+  const freeRow = (k: 'seat_no' | 'student_no') =>
+    ordered.find((r) => r[k] !== null && !(active && taken.some((x) => x.course_id === cid && x[k] === r[k])));
+  // The student number keeps the trust state of the row it came from (SDD §22.69).
+  const numbered = freeRow('student_no');
   // Formally enrolled on either account (among the rows that still count) means formally enrolled: merging never
   // takes a student's grades out of the course by turning them into an auditor (SDD §22.43).
   const auditing = [kept, lost].filter((r) => !active || r.status === 'active').every((r) => r.auditing === 1);
@@ -440,8 +443,9 @@ function mergedMembership(
         course_role = ${higher.course_role},
         joined_via = ${higher.joined_via},
         auditing = ${higher.course_role === 'student' && auditing ? 1 : 0},
-        seat_no = ${higher.course_role === 'student' ? free('seat_no') : null},
-        student_no = ${free('student_no')},
+        seat_no = ${higher.course_role === 'student' ? (freeRow('seat_no')?.seat_no ?? null) : null},
+        student_no = ${numbered?.student_no ?? null},
+        student_no_state = ${numbered?.student_no_state ?? null},
         status = ${active ? 'active' : 'removed'},
         removed_at = ${removedAt},
         created_at = ${Math.min(kept.created_at, lost.created_at)}

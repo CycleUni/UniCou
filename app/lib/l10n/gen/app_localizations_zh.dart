@@ -7913,6 +7913,64 @@ class AppLocalizationsZh extends AppLocalizations {
   String get inviteRenewNone => '沒有待認領的邀請。';
 
   @override
+  String get studentNoStateClaimed => '自填學號，待確認';
+
+  @override
+  String get studentNoStateConflict => '學號衝突';
+
+  @override
+  String studentNoConflictsSummary(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n 位學生的學號衝突，請確認學號是誰的。', zero: '學號衝突都已處理。');
+    return '$_temp0';
+  }
+
+  @override
+  String get studentNoConflictsOnly => '只看學號衝突';
+
+  @override
+  String get rosterFilterAll => '顯示全部';
+
+  @override
+  String get studentNoConfirm => '確認這個學號';
+
+  @override
+  String get studentNoChange => '改成其他學號';
+
+  @override
+  String get studentNoClear => '清除學號';
+
+  @override
+  String studentNoConfirmMessage(String name, String no) {
+    return '確認學號 $no 是「$name」的？其他自填或衝突中使用同一學號的人，學號會被清除。';
+  }
+
+  @override
+  String studentNoClearMessage(String name) {
+    return '清除「$name」的學號？之後可再填其他學號。';
+  }
+
+  @override
+  String get studentNoSaved => '學號已更新';
+
+  @override
+  String importStudentNoConflicts(int n) {
+    return '學號衝突 $n';
+  }
+
+  @override
+  String get importConflictsNote => '學號衝突的列仍會匯入，名單上兩邊都會標示「學號衝突」，之後請在名單確認是誰的。';
+
+  @override
+  String importClaimConflict(String name) {
+    return '與「$name」自填的學號相同';
+  }
+
+  @override
+  String importConflictsDone(int n) {
+    return '其中 $n 位的學號與學生自填的相同，請在名單確認。';
+  }
+
+  @override
   String get dupTag => '可能重複，查看說明';
 
   @override
