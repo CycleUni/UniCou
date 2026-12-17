@@ -19,10 +19,10 @@
   // Only unicou.app serves the API: *.workers.dev and preview URLs would skip the zone's WAF, Bot and rate-limit rules.
   "workers_dev": false,
   "preview_urls": false,
-  // Custom Domain: Cloudflare creates the DNS record and certificate on the next deploy. The help centre
-  // (CycleUni/UniCou-About) is a separate Worker on the Workers Routes unicou.app/about and unicou.app/about/*; a
-  // route on the same hostname runs before the Custom Domain, so /about* goes there and everything else comes here.
-  "routes": [{ "pattern": "unicou.app", "custom_domain": true }],
+  // A Workers Route on the zone's proxied unicou.app record (a Custom Domain would not deploy: the record already exists).
+  // The help centre (CycleUni/UniCou-About) is a separate Worker on the more specific routes unicou.app/about and
+  // unicou.app/about/*, which win, so /about* goes there and everything else comes here.
+  "routes": [{ "pattern": "unicou.app/*", "zone_name": "unicou.app" }],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks.
   "dev": { "port": 8787, "host": "localhost:8787" },
@@ -48,7 +48,7 @@
     // Only with "uniauth": hours a signed-in session keeps refreshing while UniAuth cannot be reached (SDD §22.39).
     "UNIAUTH_CHECK_GRACE_HOURS": "6",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGzpiF8cnnnGuCCL",
-    "FCM_PROJECT_ID": "",
+    "FCM_PROJECT_ID": "unicou",
     "MIN_APP_VERSION": "0.0.0",
     // SDD §22.32.5: proctored exams, exams with draw groups and students with an individual window need at least this
     // App version (header X-UniCou-App). Empty = no check; set it when the App that sends the header ships.
@@ -177,7 +177,8 @@
     // Active users (DAU / MAU) for the admin statistics, like UniBooks' unibooks_activity.
     { "binding": "UNICOU_ACTIVITY_EVENTS", "dataset": "unicou_activity" },
   ],
-  "triggers": { "crons": ["17 * * * *", "0 19 * * *", "0 23 * * *"] },
+  // One cron: the account is on the Workers Free plan (5 cron triggers in all). src/index.ts cronsFor runs the daily jobs from it.
+  "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock", "JobAlarm"] },

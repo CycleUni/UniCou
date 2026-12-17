@@ -1,3 +1,4 @@
+import { cronsFor } from '../../src/index';
 import { env } from 'cloudflare:workers';
 import { createScheduledController, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
@@ -112,6 +113,14 @@ describe('cron dispatch', () => {
     acquire.mockClear();
     await runCron('17 * * * *', env);
     expect(acquire).toHaveBeenCalledTimes(1);
+  });
+
+  it('the hourly cron also runs the daily schedules in their hours (UTC 19 and 23)', () => {
+    const at = (h: number) => Date.UTC(2026, 0, 5, h, 17);
+    expect(cronsFor('17 * * * *', at(3))).toEqual(['17 * * * *']);
+    expect(cronsFor('17 * * * *', at(19))).toEqual(['17 * * * *', '0 19 * * *']);
+    expect(cronsFor('17 * * * *', at(23))).toEqual(['17 * * * *', '0 23 * * *']);
+    expect(cronsFor('0 19 * * *', at(19))).toEqual(['0 19 * * *']);
   });
 
   it('ignores unknown crons', async () => {

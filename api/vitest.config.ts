@@ -26,6 +26,9 @@ export default defineConfig({
           SECRET_KEY: 'test-secret-key-0123456789abcdef-0123456789abcdef',
           APP_ORIGINS: 'http://localhost:8080',
           WEB_AUTH_MODE: 'cookie',
+          // Production signs in through UniAuth; the tests exercise the local accounts (the uniauth tests set their own).
+          AUTH_BACKEND: 'local',
+          ACCOUNT_CENTER_URL: '',
           SMOKE_ENABLED: '0',
           // Passkey enforcement has its own test (passkeys.test.ts); other admin tests sign in without one.
           ADMIN_PASSKEY_REQUIRED: '0',

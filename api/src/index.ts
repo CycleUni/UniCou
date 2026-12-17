@@ -13,10 +13,24 @@ export { JobLock } from './durable-objects/JobLock';
 export { JobAlarm } from './durable-objects/JobAlarm';
 export { RateLimiter } from './durable-objects/RateLimiter';
 
+/**
+ * One cron trigger only (the Workers Free plan allows 5 per account): the hourly one also runs the two daily
+ * schedules in the hour they were due before (19:00 and 23:00 UTC), 17 minutes later.
+ */
+export function cronsFor(cron: string, scheduledTime: number): string[] {
+  if (cron !== '17 * * * *') return [cron];
+  const hour = new Date(scheduledTime).getUTCHours();
+  return [cron, ...(hour === 19 ? ['0 19 * * *'] : []), ...(hour === 23 ? ['0 23 * * *'] : [])];
+}
+
 const handler = {
   fetch: app.fetch,
   scheduled(controller, env, ctx) {
-    ctx.waitUntil(withDb(ctx, () => runCron(controller.cron, env)));
+    ctx.waitUntil(
+      withDb(ctx, async () => {
+        for (const cron of cronsFor(controller.cron, controller.scheduledTime)) await runCron(cron, env);
+      }),
+    );
   },
   queue(batch, env, ctx) {
     return withDb(ctx, () => dispatchQueue(batch, env, ctx));
