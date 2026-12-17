@@ -53,8 +53,9 @@ Future<void> main() async {
         // Inside Safe Exam Browser the App stays on the exam it was opened for (docs/05-seb-api.md §7).
         if (kIsWeb)
           sebLockAtStartProvider.overrideWithValue(sebLockAtStart(inSeb: inSafeExamBrowser(), opened: Uri.base, stored: storedSebLock())),
-        // C-FBK-01: FCM on iOS / Android; it disables itself when Firebase is not configured. No push on Web.
-        if (!kIsWeb) pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
+        // C-FBK-01: FCM on iOS / Android, and FCM web in a browser; it disables itself when Firebase is not configured
+        // (the Web App: when the FCM_WEB_* defines are empty or the browser cannot show a push).
+        pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
         // C-FBK-02: class reminders as local notifications (iOS / Android). The web has none.
         if (!kIsWeb) localNotifierProvider.overrideWithValue(PluginLocalNotifier()),
         // Pilot: an open question on the lock screen (iOS Live Activity / Android Live Update), off unless built with it.
