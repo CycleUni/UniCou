@@ -92,7 +92,8 @@ const SSO_SETTINGS = {
   token_endpoint: 'https://idp.example.edu/token',
   client_id: 'matrix',
 };
-const teacherOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+/** Creating courses: teachers and admins (requireGlobalRole('teacher', 'admin')). */
+const courseCreator = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 'allow' } as const;
 const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
 const ownerOnly = { ...staff, ta: 403 } as const;
 /** Student-side join: students and teachers (a teacher may take another teacher's course); never global ta / admin. */
@@ -210,10 +211,10 @@ export const ROUTES: Row[] = [
   // courses
   { method: 'GET', path: '/api/v1/courses', expect: authed },
   { method: 'GET', path: '/api/v1/courses/terms', expect: authed },
-  { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
+  { method: 'POST', path: '/api/v1/courses', expect: courseCreator, body: () => ({ title: 'Matrix' }) },
   { method: 'POST', path: '/api/v1/courses/join', expect: studentAccount, body: (f) => ({ code: f.joinCode }) },
   // sample course (SDD §22.44); the fixture course is not a sample, so even its owner gets 409.
-  { method: 'POST', path: '/api/v1/courses/sample', expect: teacherOnly },
+  { method: 'POST', path: '/api/v1/courses/sample', expect: courseCreator },
   { method: 'DELETE', path: '/api/v1/courses/:cid/sample', expect: { ...ownerOnly, owner: 409 } },
   { method: 'GET', path: '/api/v1/courses/:cid', expect: member },
   { method: 'PATCH', path: '/api/v1/courses/:cid', expect: staff, body: () => ({ rev: 0, title: 'Renamed' }) },

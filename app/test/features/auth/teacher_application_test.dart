@@ -55,74 +55,13 @@ Future<void> _pickSchool(WidgetTester tester, String label) async {
 }
 
 void main() {
-  testWidgets('apply: the form asks only for the school, then sends the application', (tester) async {
+  testWidgets('one tap on "become a teacher" sends it (no form, no school question) and the account is a teacher at once', (tester) async {
     final sent = <Map<String, dynamic>>[];
-    final api = await signedInApi({
-      ..._schools(),
-      'POST /me/teacher-application': (o) async {
-        sent.add(bodyOf(o));
-        return json(_state('pending', _app(school: null)), 201);
-      },
-    }, me: _student());
-    final c = await bootApp(tester, api, location: '/me/profile');
-    expect(find.byKey(const ValueKey('become-teacher')), findsNothing);
-    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
-    await tester.tap(find.byKey(const ValueKey('teacher-apply')));
-    await tester.pumpAndSettle();
-
-    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-submit')));
-    await tester.tap(find.byKey(const ValueKey('teacher-apply-submit')));
-    await tester.pumpAndSettle();
-    expect(find.text('請選擇學校，或選「不在清單中」'), findsOneWidget);
-    expect(sent, isEmpty);
-    // No personal details are asked for: no department / title, no note (SDD §22.33).
-    final form = find.byKey(const ValueKey('teacher-apply-form'));
-    expect(find.descendant(of: form, matching: find.byType(TextField)), findsNothing);
-    expect(find.byKey(const ValueKey('teacher-apply-unit')), findsNothing);
-    expect(find.byKey(const ValueKey('teacher-apply-note')), findsNothing);
-
-    await _pickSchool(tester, '不在清單中');
-    expect(find.text('學校不在清單中時，由平台管理者審核'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('teacher-apply-submit')));
-    await tester.pumpAndSettle();
-    expect(sent, [
-      {'school_id': null},
-    ]);
-    expect(find.text('已送出教師申請，請等候審核'), findsOneWidget);
-    final me = c.read(authStateProvider) as SignedIn;
-    expect(me.teacherApplication.status, TeacherApplicationStatus.pending);
-    expect(me.role, GlobalRole.student);
-    expect(find.byKey(const ValueKey('teacher-apply-pending')), findsOneWidget);
-    expect(find.textContaining('未選學校（平台審核）'), findsOneWidget);
-  });
-
-  testWidgets('a school picked from the list goes as its id', (tester) async {
-    final sent = <Map<String, dynamic>>[];
-    final api = await signedInApi({
-      ..._schools(),
-      'POST /me/teacher-application': (o) async {
-        sent.add(bodyOf(o));
-        return json(_state('pending', _app()), 201);
-      },
-    }, me: _student());
-    await bootApp(tester, api, location: '/me/profile');
-    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
-    await tester.tap(find.byKey(const ValueKey('teacher-apply')));
-    await tester.pumpAndSettle();
-    await _pickSchool(tester, '示範大學');
-    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-submit')));
-    await tester.tap(find.byKey(const ValueKey('teacher-apply-submit')));
-    await tester.pumpAndSettle();
-    expect(sent, [
-      {'school_id': 's1'},
-    ]);
-  });
-
-  testWidgets('approved on the spot (staff mail domain): says so and the account is a teacher at once', (tester) async {
     var me = _student();
     final api = await signedInApi({
       ..._schools(),
       'POST /me/teacher-application': (o) async {
+        sent.add(bodyOf(o));
         me = {...meJson(role: 'teacher', name: '林同學'), 'teacher_application': _state('approved', _app(status: 'approved'))};
         return json(_state('approved', _app(status: 'approved')), 201);
       },
@@ -132,16 +71,16 @@ void main() {
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
     await tester.tap(find.byKey(const ValueKey('teacher-apply')));
     await tester.pumpAndSettle();
-    await _pickSchool(tester, '示範大學');
-    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-submit')));
-    await tester.tap(find.byKey(const ValueKey('teacher-apply-submit')));
-    await tester.pumpAndSettle();
-    expect(find.text('你的學校信箱已通過驗證，現在可以建立課程'), findsOneWidget);
+    expect(find.byKey(const ValueKey('teacher-apply-form')), findsNothing);
+    expect(sent, [
+      {'school_id': null},
+    ]);
+    expect(find.text('你現在是教師了，可以建立課程'), findsOneWidget);
     expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.teacher);
     expect(find.byKey(const ValueKey('teacher-application')), findsNothing);
   });
 
-  testWidgets('already waiting (409): the error shows in the form', (tester) async {
+  testWidgets('already waiting (409): the error shows under the row', (tester) async {
     final api = await signedInApi({
       ..._schools(),
       'POST /me/teacher-application': (o) async => FakeResponse.error(409, 'users.errTeacherApplicationPending'),
@@ -149,10 +88,6 @@ void main() {
     await bootApp(tester, api, location: '/me/profile');
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
     await tester.tap(find.byKey(const ValueKey('teacher-apply')));
-    await tester.pumpAndSettle();
-    await _pickSchool(tester, '示範大學');
-    await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-submit')));
-    await tester.tap(find.byKey(const ValueKey('teacher-apply-submit')));
     await tester.pumpAndSettle();
     expect(find.text('你已有一筆審核中的教師申請，請等候結果或先撤回'), findsOneWidget);
   });
@@ -362,7 +297,7 @@ void main() {
       return c;
     }
 
-    testWidgets('a new student is asked once; ticking "I am a teacher" shows the form and applies', (tester) async {
+    testWidgets('a new student is asked once; ticking "I am a teacher" is the whole step', (tester) async {
       final (api, sent) = await newAccount();
       final c = await signIn(tester, api);
       expect(currentPath(c), '/home');
@@ -371,19 +306,11 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('teacher-welcome-check')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('teacher-apply-form')), findsOneWidget);
-      await _pickSchool(tester, '示範大學');
-      await tester.ensureVisible(find.byKey(const ValueKey('teacher-apply-submit')));
-      await tester.tap(find.byKey(const ValueKey('teacher-apply-submit')));
-      await tester.pumpAndSettle();
       expect(sent, [
-        {'school_id': 's1'},
+        {'school_id': null},
       ]);
       expect(find.byKey(const ValueKey('teacher-welcome')), findsNothing);
-      final me = c.read(authStateProvider) as SignedIn;
-      expect(me.welcome, isFalse);
-      expect(me.teacherApplication.isPending, isTrue);
-      expect(find.byKey(const ValueKey('teacher-notice-pending')), findsOneWidget);
+      expect((c.read(authStateProvider) as SignedIn).welcome, isFalse);
     });
 
     testWidgets('skipping leaves a plain student who can apply later', (tester) async {
@@ -416,14 +343,11 @@ void main() {
     });
   });
 
-  testWidgets('wide windows: the form sits in the account pane beside the menu', (tester) async {
+  testWidgets('wide windows: the row sits in the account pane beside the menu', (tester) async {
     final api = await signedInApi(_schools(), me: _student());
     await bootApp(tester, api, location: '/me/profile', size: const Size(1280, 900));
     expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
-    await tester.tap(find.byKey(const ValueKey('teacher-apply')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('teacher-apply-form')), findsOneWidget);
-    expect(tester.getSize(find.byKey(const ValueKey('teacher-apply-form'))).width, lessThanOrEqualTo(560));
+    expect(find.byKey(const ValueKey('teacher-apply')), findsOneWidget);
   });
 }

@@ -196,6 +196,25 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
     }
   }
 
+  /// Self-service: the tap itself makes the account a teacher's (no school, no form); the API decides, and with review on
+  /// it still answers "waiting".
+  Future<void> _becomeTeacher() async {
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final approved = await ref.read(sessionProvider).applyForTeacher(schoolId: widget.me.school?.id);
+      toast.show(approved ? l10n.teacherApplyApproved : l10n.teacherApplySubmitted);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -272,12 +291,13 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
           leading: const Icon(AppIcons.graduationCap),
           title: Text(l10n.teacherApplyTitle),
           subtitle: Text(l10n.teacherApplyHint),
-          trailing: const Icon(AppIcons.chevronRight),
-          onTap: () => setState(() => _editing = true),
+          trailing: _busy ? const USpinner(size: 20, strokeWidth: 2) : const Icon(AppIcons.chevronRight),
+          onTap: _busy ? null : _becomeTeacher,
         ),
       );
     }
 
+    if (_error != null && !state.isPending) children.add(ErrorBanner(error: _error));
     return Padding(
       key: const ValueKey('teacher-application'),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -387,16 +407,45 @@ Future<void> showTeacherWelcome(BuildContext context, WidgetRef ref) async {
   session.finishWelcome();
 }
 
-class _WelcomeDialog extends StatefulWidget {
+class _WelcomeDialog extends ConsumerStatefulWidget {
   const _WelcomeDialog({required this.me});
   final SignedIn me;
 
   @override
-  State<_WelcomeDialog> createState() => _WelcomeDialogState();
+  ConsumerState<_WelcomeDialog> createState() => _WelcomeDialogState();
 }
 
-class _WelcomeDialogState extends State<_WelcomeDialog> {
+class _WelcomeDialogState extends ConsumerState<_WelcomeDialog> {
   bool _teacher = false;
+  bool _busy = false;
+  Object? _error;
+
+  /// Ticking is the whole step: the account becomes a teacher's at once (no school, no form).
+  Future<void> _tick(bool v) async {
+    setState(() {
+      _teacher = v;
+      _error = null;
+    });
+    if (!v) return;
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _busy = true);
+    try {
+      final approved = await ref.read(sessionProvider).applyForTeacher(schoolId: widget.me.school?.id);
+      toast.show(approved ? l10n.teacherApplyApproved : l10n.teacherApplySubmitted);
+      if (mounted) navigator.pop();
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e;
+          _teacher = false;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -416,19 +465,21 @@ class _WelcomeDialogState extends State<_WelcomeDialog> {
             padding: EdgeInsets.zero,
             title: Text(l10n.welcomeIAmTeacher),
             value: _teacher,
-            onChanged: (v) => setState(() => _teacher = v),
+            onChanged: _busy ? null : _tick,
           ),
-          if (_teacher) ...[
-            const SizedBox(height: 8),
-            TeacherApplicationForm(me: widget.me, onSubmitted: () => Navigator.of(context).pop()),
-          ],
+          if (_busy)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Center(child: USpinner(size: 20, strokeWidth: 2)),
+            ),
+          ErrorBanner(error: _error),
         ],
       ),
       actions: [
         UButton.quiet(
           key: const ValueKey('teacher-welcome-skip'),
-          onPressed: () => Navigator.of(context).pop(),
-          label: Text(_teacher ? l10n.welcomeSkip : l10n.welcomeContinue),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          label: Text(l10n.welcomeContinue),
         ),
       ],
     );

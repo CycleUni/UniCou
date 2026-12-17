@@ -216,9 +216,8 @@ class SignedIn extends AuthState {
   /// After `PUT|DELETE /me/periods`.
   SignedIn withPeriods(PeriodTable next) => copyWith(periods: next);
 
-  /// Teachers only: the API's course routes take the `teacher` role (`requireGlobalRole('teacher')`), so an admin account is
-  /// refused there and must not be offered the button.
-  bool get canCreateCourses => role == GlobalRole.teacher;
+  /// Teachers and admins: the API's course-creating routes take both.
+  bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;
 
   /// Students and teachers can join courses by code (a teacher may take another teacher's course); global `ta`
   /// and admin accounts never use student pages (C-AUTH-03).

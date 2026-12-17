@@ -6880,10 +6880,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get teacherApplyTitle => '申請教師帳號';
+  String get teacherApplyTitle => '成為教師';
 
   @override
-  String get teacherApplyHint => '經學校管理者審核通過後即可建立與管理課程；審核期間仍可照常以學生身分使用';
+  String get teacherApplyHint => '點一下，帳號就會切換成教師，可以建立與管理課程';
 
   @override
   String get teacherApplySchool => '任教學校';
@@ -6904,7 +6904,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teacherApplySubmitted => '已送出教師申請，請等候審核';
 
   @override
-  String get teacherApplyApproved => '你的學校信箱已通過驗證，現在可以建立課程';
+  String get teacherApplyApproved => '你現在是教師了，可以建立課程';
 
   @override
   String get teacherApplyPendingTitle => '教師申請審核中';
@@ -6940,7 +6940,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get welcomeTitle => '歡迎使用 UniCou';
 
   @override
-  String get welcomeBody => '你要在 UniCou 開課嗎？教師帳號需經學校審核。也可以先略過，之後在「帳號 › 個人資料」申請。';
+  String get welcomeBody => '你要在 UniCou 開課嗎？勾選後帳號會直接成為教師。也可以先略過，之後在「帳號 › 個人資料」切換。';
 
   @override
   String get welcomeIAmTeacher => '我是教師';
