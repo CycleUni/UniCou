@@ -45,9 +45,11 @@ export async function studyRemindersJob(env: Env): Promise<{ candidates: number;
   const wanted = rows.filter((u) => parseNotifyPrefs(u.prefs).study_reminder);
   const report = { candidates: wanted.length, sent: 0, failed: 0 };
   const items: Parameters<typeof enqueueDeliveries>[1][number][] = [];
-  await forEachLimit(wanted, 4, async (u) => {
+  // One at a time: the reads share this run's one connection, which hangs when queries overlap (Hyperdrive).
+  await forEachLimit(wanted, 1, async (u) => {
     try {
-      const [due, exam] = await Promise.all([dueCount(env, u.id), examToday(env, u.id)]);
+      const due = await dueCount(env, u.id);
+      const exam = await examToday(env, u.id);
       if (due === 0 && exam === null) return;
       const claimed = await db
         .update(studyReminders)

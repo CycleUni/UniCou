@@ -152,16 +152,20 @@ async function runJobs(cron: string, env: Env, jobs: Job[]): Promise<CronOutcome
 
 async function runJobsWithReports(cron: string, env: Env, jobs: Job[]): Promise<{ outcome: CronOutcome; reports: unknown[] }> {
   const reports: unknown[] = [];
-  const outcomes = await Promise.allSettled(
-    jobs.map(async (job) => {
-      const started = Date.now();
+  // One job after another: jobs share the run's one database connection, which hangs when queries overlap (Hyperdrive).
+  const outcomes: PromiseSettledResult<{ name: string; ran: boolean }>[] = [];
+  for (const job of jobs) {
+    const started = Date.now();
+    try {
       // The caller holds the lock (cron) or needs none (the JobAlarm runs one alarm at a time).
       const result = await job.run(env);
       reports.push(result);
       console.log(JSON.stringify({ level: 'info', msg: 'cron job', job: job.name, cron, ran: true, ms: Date.now() - started, result }));
-      return { name: job.name, ran: true };
-    }),
-  );
+      outcomes.push({ status: 'fulfilled', value: { name: job.name, ran: true } });
+    } catch (reason) {
+      outcomes.push({ status: 'rejected', reason });
+    }
+  }
   const outcome = outcomes.map((o, i) => {
     if (o.status === 'fulfilled') return o.value;
     const name = jobs[i]?.name ?? '?';

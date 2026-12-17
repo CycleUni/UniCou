@@ -685,20 +685,21 @@ export class CourseLive extends DurableObject<Env> {
             [...changes].filter(([, c]) => c.kind === k && c.op === 'open').map(([id]) => id);
           const sheetIds = opened('attendance');
           const activityIds = opened('activity');
-          const [rows, course, sheets, acts] = await Promise.all([
-            db
-              .select({ uid: courseMembers.userId, role: courseMembers.courseRole })
-              .from(courseMembers)
-              .innerJoin(users, eq(users.id, courseMembers.userId))
-              .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow()))),
-            db
-              .select({ title: courses.title, visible: courses.visibleToStudents })
-              .from(courses)
-              .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
-              .limit(1),
+          // One after another: reads awaited together outside a transaction stay pending through Hyperdrive.
+          const rows = await db
+            .select({ uid: courseMembers.userId, role: courseMembers.courseRole })
+            .from(courseMembers)
+            .innerJoin(users, eq(users.id, courseMembers.userId))
+            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow())));
+          const course = await db
+            .select({ title: courses.title, visible: courses.visibleToStudents })
+            .from(courses)
+            .where(and(eq(courses.id, courseId), isNull(courses.deletedAt)))
+            .limit(1);
+          const sheets =
             sheetIds.length === 0
-              ? Promise.resolve([])
-              : db
+              ? []
+              : await db
                   .select({
                     id: attendanceSessions.id,
                     title: attendanceSessions.title,
@@ -708,10 +709,11 @@ export class CourseLive extends DurableObject<Env> {
                     show_on_home: attendanceSessions.showOnHome,
                   })
                   .from(attendanceSessions)
-                  .where(and(inArray(attendanceSessions.id, sheetIds), isNull(attendanceSessions.deletedAt))),
+                  .where(and(inArray(attendanceSessions.id, sheetIds), isNull(attendanceSessions.deletedAt)));
+          const acts =
             activityIds.length === 0
-              ? Promise.resolve([])
-              : db
+              ? []
+              : await db
                   .select({
                     id: activities.id,
                     kind: activities.kind,
@@ -721,8 +723,7 @@ export class CourseLive extends DurableObject<Env> {
                     ends_at: activities.endsAt,
                   })
                   .from(activities)
-                  .where(and(inArray(activities.id, activityIds), isNull(activities.deletedAt))),
-          ]);
+                  .where(and(inArray(activities.id, activityIds), isNull(activities.deletedAt)));
           const c = course[0];
           if (c === undefined) return;
           const input: HomeNudgeInput = {

@@ -21,7 +21,8 @@ export interface LearningAlertsReport {
   failed: number;
 }
 
-const CONCURRENCY = 4;
+// One at a time: the reads share this run's one connection, which hangs when queries overlap (Hyperdrive).
+const CONCURRENCY = 1;
 
 export async function learningAlerts(env: Env): Promise<LearningAlertsReport> {
   const t = now();
