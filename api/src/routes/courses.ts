@@ -14,6 +14,7 @@ import {
   createCourseBody,
   createFolderBody,
   joinBody,
+  courseDetailQuery,
   listCoursesQuery,
   putCoursePeriodsBody,
   putMeetingsBody,
@@ -22,6 +23,7 @@ import {
   updateFolderBody,
 } from '../schemas/courses';
 import { courseBadges, markDiscussionsSeen } from '../services/courses/badges';
+import { courseTicket } from './live';
 import { copyActivities } from '../services/courses/copy';
 import { copyCourse } from '../services/courses/copyCourse';
 import { requireIdempotencyKey } from '../middleware/idempotency';
@@ -85,11 +87,29 @@ export const courseRoutes = new Hono<AppEnv>()
     return c.json(result, result.already_member ? 200 : 201);
   })
 
-  .get('/:cid', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
-    const course = getCourse(c);
-    const detail = await getCourseDetail(c.env, course.courseId, course.role);
-    return c.json(course.role === 'student' ? detail : { ...detail, is_primary: course.primary });
-  })
+  // `open=true`, sent as the course page opens: the tab counts and a socket ticket come along, so entering a course
+  // is one request instead of four (detail, badges, ticket, announcements' unread count).
+  .get(
+    '/:cid',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(MEMBER),
+    validate('query', courseDetailQuery),
+    async (c) => {
+      const course = getCourse(c);
+      const student = course.role === 'student';
+      const [detail, opened] = await Promise.all([
+        getCourseDetail(c.env, course.courseId, course.role),
+        c.req.valid('query').open
+          ? Promise.all([courseBadges(c.env, course.courseId, getAuth(c).userId, student), courseTicket(c, course.courseId)])
+          : null,
+      ]);
+      const body = student ? detail : { ...detail, is_primary: course.primary };
+      if (opened === null) return c.json(body);
+      c.header('Cache-Control', 'private, no-store');
+      return c.json({ ...body, badges: opened[0], live_ticket: opened[1] });
+    },
+  )
 
   // Tab counts (SDD §22.24 addendum): announcements unread, assignments to hand in, discussions new since looked.
   .get('/:cid/badges', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {

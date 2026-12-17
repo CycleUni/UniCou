@@ -86,6 +86,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('own numbers in the push: nothing is read over REST', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(role: 'student', activity: activityJson(status: 'open', withKey: false)),
+      'GET /activities/q1/my-response': (o) async => json({'source': 'live', 'phase': 'open', 'run_no': 1, 'results': <Object>[]}),
+    }, me: meJson(id: 's1', role: 'student'));
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(items: [_item('Double 4.5')]),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Double 4.5', findRichText: true), findsOneWidget);
+    expect(find.byKey(const ValueKey('answer-number')), findsOneWidget);
+    expect(api.calls('GET', '/activities/q1'), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('editor on a phone: write a formula and preview three versions', (tester) async {
     Map<String, dynamic>? asked;
     final api = await signedInApi({

@@ -1,3 +1,4 @@
+import '../../core/realtime/live_ticket.dart';
 import '../periods/period_models.dart';
 
 export '../periods/period_models.dart' show hhmmOf, minuteOfDay;
@@ -176,9 +177,12 @@ class CourseDetail {
     this.isPrimary = false,
     this.isSample = false,
     this.region,
+    this.badges,
+    this.liveTicket,
   });
 
-  factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
+  /// [receivedAt] = local ms when the answer arrived (the ticket's clock).
+  factory CourseDetail.fromJson(Map<String, dynamic> j, {int receivedAt = 0}) => CourseDetail(
     id: j['id'] as String,
     title: j['title'] as String,
     semester: j['semester'] as String?,
@@ -198,6 +202,8 @@ class CourseDetail {
     // Older servers (one teacher per course) did not send it: the owner was the primary teacher.
     isPrimary: j['is_primary'] as bool? ?? (j['role'] == 'owner'),
     isSample: j['is_sample'] as bool? ?? false,
+    badges: j['badges'] is Map ? CourseBadges.fromJson(Map<String, dynamic>.from(j['badges'] as Map)) : null,
+    liveTicket: LiveTicket.of(j, 'live_ticket', receivedAt: receivedAt),
   );
 
   final String id;
@@ -242,6 +248,41 @@ class CourseDetail {
 
   /// A sample course made with one tap (SDD §22.44).
   final bool isSample;
+
+  /// Tab counts brought along when the course page opened (`open=true`); null on any other read.
+  final CourseBadges? badges;
+
+  /// A course socket ticket brought along with [badges], for the first connect.
+  final LiveTicket? liveTicket;
+}
+
+/// Counts on a course's tabs (`GET /courses/{cid}/badges`): announcements unread, assignments still to hand in
+/// (students; null for staff) and discussion posts by others since 討論 was last opened. Exams are counted from the live
+/// channel. [invitesExpiring] (staff) is the reminder on 名單.
+class CourseBadges {
+  const CourseBadges({this.announcements, this.assignments, this.discussions = 0, this.invitesExpiring});
+
+  /// Unread announcements (the announcements tab keeps its own count in step from here).
+  final int? announcements;
+  final int? assignments;
+  final int discussions;
+
+  /// Unclaimed invitations about to expire; null for students.
+  final int? invitesExpiring;
+
+  factory CourseBadges.fromJson(Map<String, dynamic> j) => CourseBadges(
+    announcements: (j['announcements'] as num?)?.toInt(),
+    assignments: (j['assignments'] as num?)?.toInt(),
+    discussions: (j['discussions'] as num?)?.toInt() ?? 0,
+    invitesExpiring: (j['invites_expiring'] as num?)?.toInt(),
+  );
+
+  CourseBadges copyWith({int? discussions}) => CourseBadges(
+    announcements: announcements,
+    assignments: assignments,
+    discussions: discussions ?? this.discussions,
+    invitesExpiring: invitesExpiring,
+  );
 }
 
 /// Chapter folder (T-QST-01 grouping).

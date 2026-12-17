@@ -34,6 +34,40 @@ void main() {
     expect(find.byKey(const ValueKey('nav-badge-作業')), findsOneWidget);
   });
 
+  testWidgets('opening a course is one request: its counts and socket ticket come with it', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'GET /courses/c1': (o) async => json({
+        ...courseDetail(role: 'student'),
+        if (o.queryParameters['open'] == 'true') ...{
+          'badges': {'announcements': 2, 'assignments': 1, 'discussions': 0, 'invites_expiring': null},
+          'live_ticket': {
+            'ticket': 'opened',
+            'expires_in': 60,
+            'protocols': ['unicou.v1', 'ticket.opened'],
+          },
+        },
+      }),
+      'GET /courses/c1/badges': (o) async => json({'announcements': 2, 'assignments': 1, 'discussions': 0}),
+      'GET /courses/c1/discussions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+    }, me: meJson(id: 's1', role: 'student'));
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await pumpFrames(tester);
+    expect(api.calls('GET', '/courses/c1').single.queryParameters, {'open': 'true'});
+    expect(find.byKey(const ValueKey('nav-badge-公告')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-badge-作業')), findsOneWidget);
+    expect(api.calls('GET', '/courses/c1/badges'), isEmpty);
+    expect(api.calls('GET', '/courses/c1/announcements'), isEmpty);
+    expect(api.calls('POST', '/courses/c1/live/ticket'), isEmpty);
+    final course = api.live.connections.where((c) => c.uri.path.endsWith('/courses/c1/live/ws'));
+    expect(course.single.protocols, ['unicou.v1', 'ticket.opened']);
+
+    // A tab switch reads the counts again, on their own.
+    await tester.tap(find.text('討論').first);
+    await pumpFrames(tester);
+    expect(api.calls('GET', '/courses/c1/badges'), hasLength(1));
+  });
+
   testWidgets('counts above 9 read 9+', (tester) async {
     await pumpApp(tester, const UBadge(count: 12, inline: true, child: Text('討論')));
     expect(find.text('9+'), findsOneWidget);
