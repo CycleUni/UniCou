@@ -547,7 +547,7 @@ async function write(
   const e = (col: string) => jsonCol('j', col);
   const marked = p.entries.filter((x) => x.response_id !== null);
   const pick = (col: string) =>
-    sql`(SELECT ${e(col)} FROM ${jsonRows(JSON.stringify(marked), 'j', ['item_after', 'item_before', 'replaced_graded_by', 'replaced_manual', 'response_id', 'submission_id'])} WHERE ${e('response_id')} = ${responses.id})`;
+    sql`(SELECT ${e(col)} FROM ${jsonRows(JSON.stringify(marked), 'j', ['correct_after', 'item_after', 'item_before', 'replaced_graded_by', 'replaced_manual', 'response_id', 'submission_id'])} WHERE ${e('response_id')} = ${responses.id})`;
   const unlessReplaced = (col: typeof responses.gradedBy | typeof responses.gradedAt) =>
     sql`CASE WHEN ${pick('replaced_manual')} IS NULL AND ${pick('replaced_graded_by')} IS NULL THEN ${col} END`;
 
@@ -560,13 +560,13 @@ async function write(
           WHERE a.id = ${activityId} AND a.rev = ${r.rev} AND a.run_no = ${r.run_no} AND a.status = 'closed'
             AND a.deleted_at IS NULL AND a.makeup_base_json IS NULL
             AND ${answerFingerprint(activityId, r.run_no)} = ${p.fingerprint}
-            AND EXISTS (SELECT 1 FROM roster_freezes rf WHERE rf.course_id = ${r.course_id} AND rf.unfrozen_at IS NULL) = ${p.rosterFrozen ? 1 : 0}`,
+            AND (CASE WHEN EXISTS (SELECT 1 FROM roster_freezes rf WHERE rf.course_id = ${r.course_id} AND rf.unfrozen_at IS NULL) THEN 1 ELSE 0 END) = ${p.rosterFrozen ? 1 : 0}`,
     ),
     // The totals are read here, inside the transaction, so the record is exactly what the papers said.
     db.insert(scoreCorrectionChanges).select(
       sql`SELECT ${id}, s.id, s.user_id, ${e('response_id')}, ${e('item_before')}, ${e('item_after')}, s.total_score,
                  s.total_score, ${e('replaced_manual')}, ${e('replaced_graded_by')}
-          FROM ${jsonRows(entries, 'j', ['item_after', 'item_before', 'replaced_graded_by', 'replaced_manual', 'response_id', 'submission_id'])} JOIN submissions s ON s.id = ${e('submission_id')}
+          FROM ${jsonRows(entries, 'j', ['correct_after', 'item_after', 'item_before', 'replaced_graded_by', 'replaced_manual', 'response_id', 'submission_id'])} JOIN submissions s ON s.id = ${e('submission_id')}
           WHERE ${mine}`,
     ),
     db

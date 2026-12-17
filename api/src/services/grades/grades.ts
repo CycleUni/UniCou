@@ -166,10 +166,10 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
     db
       .select({
         user_id: ar.userId,
-        on_time: sql<number>`SUM(${ar.status} = 'on_time')`.as('on_time'),
-        late: sql<number>`SUM(${ar.status} = 'late')`.as('late'),
-        absent: sql<number>`SUM(${ar.status} = 'absent')`.as('absent'),
-        leave: sql<number>`SUM(${ar.status} = 'leave')`.as('leave'),
+        on_time: sql<number>`SUM(CASE WHEN ${ar.status} = 'on_time' THEN 1 ELSE 0 END)`.as('on_time'),
+        late: sql<number>`SUM(CASE WHEN ${ar.status} = 'late' THEN 1 ELSE 0 END)`.as('late'),
+        absent: sql<number>`SUM(CASE WHEN ${ar.status} = 'absent' THEN 1 ELSE 0 END)`.as('absent'),
+        leave: sql<number>`SUM(CASE WHEN ${ar.status} = 'leave' THEN 1 ELSE 0 END)`.as('leave'),
       })
       .from(ar)
       .innerJoin(s, eq(s.id, ar.attendanceId))

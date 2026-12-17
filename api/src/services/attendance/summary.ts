@@ -26,7 +26,7 @@ export async function attendanceSummary(env: Env, courseId: string) {
   const ar = attendanceRecords;
   const cm = courseMembers;
   // Aliased: the four expressions render identically, and unnamed result columns with the same name collapse in D1 raw().
-  const tally = (status: string) => sql<number>`COALESCE(SUM(${ar.status} = ${status}), 0)`.as(status);
+  const tally = (status: string) => sql<number>`COALESCE(SUM(CASE WHEN ${ar.status} = ${status} THEN 1 ELSE 0 END), 0)`.as(status);
   const [sessions, rows] = await runBatch(db, [
     db.select({ n: count() }).from(s).where(closedOf(courseId)),
     db
@@ -45,7 +45,7 @@ export async function attendanceSummary(env: Env, courseId: string) {
       .leftJoin(s, and(eq(s.courseId, cm.courseId), eq(s.status, 'closed'), isNull(s.deletedAt)))
       .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, cm.userId)))
       .where(countedStudents(courseId))
-      .groupBy(cm.userId)
+      .groupBy(cm.userId, users.displayName, cm.studentNo, cm.seatNo)
       .orderBy(seatKey, asc(cm.userId)),
   ]);
   return {

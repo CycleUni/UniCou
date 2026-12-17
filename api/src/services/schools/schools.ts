@@ -48,7 +48,7 @@ export interface AdminSchoolJson extends SchoolJson {
   teacher_rules?: TeacherRules & { can_auto_approve_by_domain: boolean };
 }
 
-const byName = [sql`${schools.name} COLLATE NOCASE`, asc(schools.id)];
+const byName = [sql`lower(${schools.name})`, asc(schools.id)];
 
 /** Public list for the school picker (before sign-in too). */
 export async function listPublicSchools(env: Env): Promise<SchoolJson[]> {

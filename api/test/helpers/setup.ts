@@ -19,8 +19,11 @@ afterEach(async () => {
 });
 
 // drizzle wraps a driver error ("Failed query: …") and keeps the real reason in `cause`: show it wherever an error is logged as text.
+// eslint-disable-next-line @typescript-eslint/unbound-method -- called with .call(this) below
 const errorToString = Error.prototype.toString;
 Error.prototype.toString = function (this: Error) {
   const cause = this.cause;
-  return cause instanceof Error ? `${errorToString.call(this)} [cause: ${cause.message}]` : errorToString.call(this);
+  const query = (this as { query?: unknown }).query;
+  const text = typeof query === 'string' ? ` [query: ${query.replace(/\s+/g, ' ').slice(0, 1500)}]` : '';
+  return (cause instanceof Error ? `${errorToString.call(this)} [cause: ${cause.message}]` : errorToString.call(this)) + text;
 };

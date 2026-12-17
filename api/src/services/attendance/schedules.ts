@@ -171,9 +171,9 @@ async function countsFor(env: Env, courseId: string): Promise<Map<string, Schedu
   const results = await createDb(env.UNICOU_DB)
     .select({
       schedule_id: s.scheduleId,
-      scheduled: sql<number>`SUM(${s.status} = 'scheduled')`,
-      started: sql<number>`SUM(${s.status} NOT IN ('scheduled', 'cancelled'))`,
-      cancelled: sql<number>`SUM(${s.status} = 'cancelled')`,
+      scheduled: sql<number>`SUM(CASE WHEN ${s.status} = 'scheduled' THEN 1 ELSE 0 END)`,
+      started: sql<number>`SUM(CASE WHEN ${s.status} NOT IN ('scheduled', 'cancelled') THEN 1 ELSE 0 END)`,
+      cancelled: sql<number>`SUM(CASE WHEN ${s.status} = 'cancelled' THEN 1 ELSE 0 END)`,
       next_open_at: sql<number | null>`MIN(CASE WHEN ${s.status} = 'scheduled' THEN ${s.scheduledOpenAt} END)`,
     })
     .from(s)

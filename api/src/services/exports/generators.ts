@@ -51,7 +51,7 @@ async function hasLiveUnits(env: Env, courseId: string): Promise<boolean> {
   const db = createDb(env.UNICOU_DB);
   const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
   // A bare `SELECT EXISTS … OR EXISTS …` has no FROM, which the builder cannot express.
-  const [r] = await db.execute<{ live: boolean }>(
+  const [r] = await db.execute<{ live: number }>(
     sql`SELECT ${exists(
       db
         .select({ one: sql`1` })
@@ -64,7 +64,7 @@ async function hasLiveUnits(env: Env, courseId: string): Promise<boolean> {
         .where(and(eq(attendanceSessions.courseId, courseId), inArray(attendanceSessions.status, LIVE))),
     )} AS live`,
   );
-  return r?.live === true;
+  return r?.live === 1;
 }
 
 const NOTE = '註：進行中或結算中的活動與點名未納入';

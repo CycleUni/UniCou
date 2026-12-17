@@ -36,8 +36,8 @@ export async function adminOverview(env: Env, schoolId: string | null) {
       .where(and(realUser, eq(users.isBanned, true))),
     db
       .select({
-        active: sql<number | null>`SUM(${courses.archivedAt} IS NULL)`,
-        archived: sql<number | null>`SUM(${courses.archivedAt} IS NOT NULL)`,
+        active: sql<number | null>`SUM(CASE WHEN ${courses.archivedAt} IS NULL THEN 1 ELSE 0 END)`,
+        archived: sql<number | null>`SUM(CASE WHEN ${courses.archivedAt} IS NOT NULL THEN 1 ELSE 0 END)`,
       })
       .from(courses)
       .where(and(isNull(courses.deletedAt), ownedHere(courses.ownerId))),

@@ -663,12 +663,14 @@ describe('still refused, and safe to repeat', () => {
     const { t } = await withData();
     const before = await snapshot(t);
     // The retirement is near the end of the batch: everything before it has already run when it fails.
-    await run(`CREATE TRIGGER boom BEFORE UPDATE ON users WHEN NEW.deleted_at IS NOT NULL AND OLD.id = '${t.school.id}'
-               BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    await run(`CREATE FUNCTION boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$`);
+    await run(`CREATE TRIGGER boom BEFORE UPDATE ON users FOR EACH ROW WHEN (NEW.deleted_at IS NOT NULL AND OLD.id = '${t.school.id}')
+               EXECUTE FUNCTION boom()`);
     await expect(mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false })).rejects.toThrow(/boom/);
     expect(await snapshot(t)).toEqual(before);
     expect(await audits(t.school.id)).toEqual([]);
-    await run('DROP TRIGGER boom');
+    await run('DROP TRIGGER boom ON users');
+    await run('DROP FUNCTION boom()');
     await mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false });
     expect(await deleted(t.school.id)).toBe(true);
   });

@@ -1,13 +1,13 @@
 import { asc, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { asNumber } from '../../src/db';
+import { asFlag, asNumber } from '../../src/db';
 import { TEST_DATABASE_URL } from '../pg-url';
 import { describe, expect, it } from 'vitest';
 import { users } from '../../src/db/schema';
 import { inList, jsonArrayHas, jsonCol, jsonField, jsonIndex, jsonLookup, jsonRows, jsonValue, notInList } from '../../src/lib/sql';
 
-const db = drizzle(postgres(TEST_DATABASE_URL, { max: 1, fetch_types: false, types: { bigint: asNumber } }));
+const db = drizzle(postgres(TEST_DATABASE_URL, { max: 1, fetch_types: false, types: { bigint: asNumber, boolean: asFlag } }));
 const T = 1_790_000_000_000;
 
 describe('inList / notInList (json_each, SDD §12.3)', () => {
@@ -61,11 +61,11 @@ describe('JSON helpers (docs/database.md: the only place that knows the JSON fun
     const scalars = await db.execute<{ v: string }>(sql`SELECT ${jsonValue('x')} AS v FROM ${jsonRows('["p","q"]', 'x')}`);
     expect(scalars.map((r) => r.v)).toEqual(['p', 'q']);
     const doc = sql`${'{"options":["o1","o2"],"k":"v"}'}`;
-    const [row] = await db.execute<{ k: string; has1: boolean; has3: boolean; look: string }>(
+    const [row] = await db.execute<{ k: string; has1: number; has3: number; look: string }>(
       sql`SELECT ${jsonField(doc, 'k')} AS k, ${jsonArrayHas(doc, 'options', 'o1')} AS has1, ${jsonArrayHas(doc, 'options', 'o3')} AS has3,
                  ${jsonLookup('{"x-1":"found"}', sql`'x-1'`)} AS look`,
     );
-    expect(row).toEqual({ k: 'v', has1: true, has3: false, look: 'found' });
+    expect(row).toEqual({ k: 'v', has1: 1, has3: 0, look: 'found' });
   });
 
   it('rejects paths and aliases that could inject SQL', () => {

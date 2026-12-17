@@ -39,7 +39,7 @@ import { sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { inList, jsonCol, jsonLookup, jsonRows } from '../../lib/sql';
+import { inList, jsonCol, jsonIndex, jsonLookup, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { copyPeerCriteria } from '../peer/peer';
@@ -285,7 +285,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
     db.insert(folders).select(
       sql`SELECT ${jsonCol('m', 'n')}, ${newCid}, f.name, f.sort, NULL, ${t}, NULL
             FROM ${jsonRows(JSON.stringify(folderMap), 'm', ['n', 'o'])} JOIN ${folders} f ON f.id = ${jsonCol('m', 'o')}
-           ORDER BY m.key`,
+           ORDER BY ${jsonIndex('m')}`,
     ),
     ...activityCopyStatements(db, {
       targetCid: newCid,
@@ -301,7 +301,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
     db.insert(assignments).select(
       sql`SELECT ${jsonCol('m', 'n')}, ${newCid}, a.title, a.body, NULL, 'draft', 0, ${actorId}, a.max_score, 0, ${t}, ${t}, NULL
             FROM ${jsonRows(hwJson, 'm', ['n', 'o'])} JOIN ${assignments} a ON a.id = ${jsonCol('m', 'o')}
-           ORDER BY m.key`,
+           ORDER BY ${jsonIndex('m')}`,
     ),
     // owner_type, owner_id, file_id, sort; a file that could not be copied is left out.
     db.insert(attachments).select(

@@ -386,7 +386,9 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
             examActivityId: refreshTokens.examActivityId,
           })
           .from(refreshTokens)
-          .where(currentRow),
+          .where(currentRow)
+          // Row lock: a concurrent rotation waits here and then finds the row rotated (READ COMMITTED would let both insert).
+          .for('update'),
       ),
       db.update(refreshTokens).set({ rotatedAt: t, replacedBy: next.jti }).where(currentRow),
     ]),

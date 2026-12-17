@@ -70,7 +70,9 @@ export function replacePeer(db: Database, activityId: string, settings: PeerSett
     peerCriteriaInsert(db, activityId, settings, guard),
     db
       .update(activities)
-      .set({ settingsJson: sql`json_set(COALESCE(${activities.settingsJson}, '{}'), '$.peer_mode', ${settings.mode})` })
+      .set({
+        settingsJson: sql`(jsonb_set(COALESCE(${activities.settingsJson}, '{}')::jsonb, '{peer_mode}', to_jsonb(${settings.mode}::text)))::text`,
+      })
       .where(and(eq(activities.id, activityId), eq(activities.updatedAt, guard.updatedAt), eq(activities.rev, guard.rev))),
   ] as const;
 }

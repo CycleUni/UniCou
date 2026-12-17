@@ -29,7 +29,7 @@ describe('POST /courses/{cid}/tas', () => {
     });
     const row = await d1
       .prepare(
-        `SELECT u.role, u.password_hash, u.invite_expires_at > unixepoch('now') * 1000 + 13 * 86400000 AS invite_14d, cm.course_role, cm.joined_via, cm.seat_no FROM users u JOIN course_members cm ON cm.user_id = u.id WHERE u.id = ? AND cm.course_id = ?`,
+        `SELECT u.role, u.password_hash, u.invite_expires_at > extract(epoch FROM now())::bigint * 1000 + 13 * 86400000 AS invite_14d, cm.course_role, cm.joined_via, cm.seat_no FROM users u JOIN course_members cm ON cm.user_id = u.id WHERE u.id = ? AND cm.course_id = ?`,
       )
       .bind(body.ta.user_id, cid)
       .first();

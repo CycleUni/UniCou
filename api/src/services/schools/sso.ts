@@ -142,7 +142,7 @@ export async function listSsoSchools(env: Env): Promise<{ id: string; name: stri
     .from(schoolSso)
     .innerJoin(schools, eq(schools.id, schoolSso.schoolId))
     .where(eq(schoolSso.enabled, true))
-    .orderBy(sql`${schools.name} COLLATE NOCASE`);
+    .orderBy(sql`lower(${schools.name})`);
 }
 
 export async function putSchoolSso(

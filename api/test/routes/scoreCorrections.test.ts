@@ -654,7 +654,7 @@ describe('replay: a corrected paper equals one marked right the first time', () 
     // Zero difference between each total, the item scores under it, and the last correction's record of it.
     const { results } = await d1
       .prepare(
-        `SELECT s.total_score, ROUND(COALESCE(SUM(r.score), 0), 2) AS summed FROM submissions s
+        `SELECT s.total_score, ROUND(COALESCE(SUM(r.score), 0)::numeric, 2) AS summed FROM submissions s
        LEFT JOIN responses r ON r.submission_id = s.id WHERE s.activity_id = ? GROUP BY s.id`,
       )
       .bind(old.id)

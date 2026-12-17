@@ -48,7 +48,11 @@ describe('site notice', () => {
     expect(await errCode(past)).toBe('common.errValidation');
     await call('PUT', '/admin/site-notice', { headers, body: { level: 'info', message_zh: 'x', ends_at: Date.now() + 60_000 } });
     expect((await status()).notice).not.toBeNull();
-    await d1.prepare(`UPDATE platform_settings SET value_json = json_set(value_json, '$.ends_at', 1) WHERE key = 'site.notice'`).run();
+    await d1
+      .prepare(
+        `UPDATE platform_settings SET value_json = (jsonb_set(value_json::jsonb, '{ends_at}', '1'::jsonb))::text WHERE key = 'site.notice'`,
+      )
+      .run();
     await bumpVersion(env, 'site-notice'); // a raw UPDATE skips the cache bump that publish does
     expect((await status()).notice).toBeNull();
     // The admin still sees what is stored.

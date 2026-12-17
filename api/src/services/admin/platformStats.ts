@@ -135,8 +135,8 @@ export async function engagement(env: Env, scope: StatsScope, days: number, now 
     one<{ submissions: number; on_time: number; with_due: number }>(
       db,
       sql`SELECT COUNT(*) AS submissions,
-            COALESCE(SUM(x.due_at IS NOT NULL AND m.submitted_at <= x.due_at), 0) AS on_time,
-            COALESCE(SUM(x.due_at IS NOT NULL), 0) AS with_due
+            COALESCE(SUM(CASE WHEN x.due_at IS NOT NULL AND m.submitted_at <= x.due_at THEN 1 ELSE 0 END), 0) AS on_time,
+            COALESCE(SUM(CASE WHEN x.due_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS with_due
           FROM assignment_submissions m JOIN assignments x ON x.id = m.assignment_id JOIN courses c ON c.id = x.course_id
           WHERE m.submitted_at >= ${since} AND ${cs}`,
     ),

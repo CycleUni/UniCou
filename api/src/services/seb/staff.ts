@@ -171,7 +171,7 @@ async function applyMonitor(env: Env, activityId: string, m: { enabled: boolean;
   await createDb(env.UNICOU_DB)
     .update(activities)
     .set({
-      settingsJson: sql`json_set(COALESCE(${activities.settingsJson}, '{}'), '$.monitor', json(${m.enabled ? 'true' : 'false'}), '$.monitor_fullscreen', json(${fullscreen ? 'true' : 'false'}))`,
+      settingsJson: sql`(jsonb_set(jsonb_set(COALESCE(${activities.settingsJson}, '{}')::jsonb, '{monitor}', ${m.enabled ? 'true' : 'false'}::jsonb), '{monitor_fullscreen}', ${fullscreen ? 'true' : 'false'}::jsonb))::text`,
       rev: sql`${activities.rev} + 1`,
       updatedAt: now(),
     })

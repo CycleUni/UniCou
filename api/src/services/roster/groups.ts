@@ -448,7 +448,7 @@ export function importGroupQueries(
   return [
     db.insert(groups).select(
       sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')},
-                 (SELECT COALESCE(MAX(sort), 0) FROM ${groups} WHERE course_id = ${cid} AND deleted_at IS NULL) + j.key + 1, ${t}, NULL
+                 (SELECT COALESCE(MAX(sort), 0) FROM ${groups} WHERE course_id = ${cid} AND deleted_at IS NULL) + j.ord, ${t}, NULL
             FROM ${jsonRows(JSON.stringify(names.map((name) => ({ id: uuidv7(), name }))), 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}
            WHERE ${guard}
              AND NOT EXISTS (SELECT 1 FROM ${groups} g WHERE g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = ${jsonCol('j', 'name')})`,

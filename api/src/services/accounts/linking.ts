@@ -308,7 +308,7 @@ export async function mergeData(
       SELECT ${me}, uniauth_school_id, student_no, affiliation, verified_at, auto_teacher_blocked_at
         FROM user_school_identities WHERE user_id = ${other}
       ON CONFLICT (user_id) DO UPDATE SET
-        auto_teacher_blocked_at = COALESCE(auto_teacher_blocked_at, excluded.auto_teacher_blocked_at)`,
+        auto_teacher_blocked_at = COALESCE(user_school_identities.auto_teacher_blocked_at, excluded.auto_teacher_blocked_at)`,
     sql`DELETE FROM user_school_identities WHERE user_id = ${other}`,
     ...(becomesTeacher
       ? [

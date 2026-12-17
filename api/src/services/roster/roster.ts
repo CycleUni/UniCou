@@ -598,7 +598,7 @@ export async function commitImport(
         .where(
           and(
             claimedHere,
-            sql`EXISTS (SELECT 1 FROM ${jsonRows(matched, 'm', ['email', 'student_no'])} JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL
+            sql`EXISTS (SELECT 1 FROM ${jsonRows(matched, 'm', ['email:text', 'student_no:text'])} JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL
                          WHERE mu.id = ${courseMembers.userId} AND ${jsonCol('m', 'student_no')} = ${courseMembers.studentNo})`,
           ),
         ),
@@ -611,7 +611,7 @@ export async function commitImport(
             claimedHere,
             // Never against the person the file row is for (they may have joined by code after the preview); a new account has no
             // users row yet, hence LEFT JOIN.
-            sql`${courseMembers.studentNo} IN (SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no'])} LEFT JOIN ${users} u ON u.email = ${jsonCol('j', 'email')}
+            sql`${courseMembers.studentNo} IN (SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} LEFT JOIN ${users} u ON u.email = ${jsonCol('j', 'email')}
                                                WHERE ${jsonCol('j', 'student_no')} IS NOT NULL AND u.id IS DISTINCT FROM ${courseMembers.userId})`,
           ),
         ),
@@ -627,19 +627,19 @@ export async function commitImport(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
                      ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, 1, NULL, NULL,
                      ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL
-                FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no'])} WHERE ${committed}`,
+                FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} WHERE ${committed}`,
         )
         .onConflictDoNothing(),
       db
         .insert(courseMembers)
         .select(
-          sql`SELECT ${cid}, u.id, 'student', (SELECT COALESCE(MAX(seat_no), 0) FROM ${courseMembers} WHERE course_id = ${cid}) + j.key + 1,
+          sql`SELECT ${cid}, u.id, 'student', (SELECT COALESCE(MAX(seat_no), 0) FROM ${courseMembers} WHERE course_id = ${cid}) + j.ord,
                      ${jsonCol('j', 'student_no')}, 'import', 'active', ${t}, NULL, ${frozenFlag(cid)},
                      CASE WHEN ${jsonCol('j', 'student_no')} IS NULL THEN NULL
                           WHEN EXISTS (SELECT 1 FROM ${courseMembers} x WHERE x.course_id = ${cid} AND x.status = 'active'
                                           AND x.student_no = ${jsonCol('j', 'student_no')} AND x.student_no_state = 'conflict')
                           THEN 'conflict' ELSE 'confirmed' END
-                FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no'])} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
+                FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
                WHERE ${committed}`,
         )
         .onConflictDoUpdate({
@@ -689,7 +689,7 @@ export async function commitImport(
       .where(
         and(
           isNull(users.deletedAt),
-          sql`${users.email} IN (SELECT ${jsonCol('j', 'email')} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no'])})`,
+          sql`${users.email} IN (SELECT ${jsonCol('j', 'email')} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])})`,
         ),
       );
     return {

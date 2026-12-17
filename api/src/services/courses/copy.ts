@@ -11,7 +11,7 @@
  */
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, folders, itemOptions, type Database, runBatch, type Statement } from '../../db';
-import { inList, jsonCol, jsonLookup, jsonRows } from '../../lib/sql';
+import { inList, jsonCol, jsonIndex, jsonLookup, jsonRows } from '../../lib/sql';
 import { copyPeerCriteria } from '../peer/peer';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -61,7 +61,7 @@ export function activityCopyStatements(db: Database, c: ActivityCopyMaps): State
                    1, CASE WHEN a.kind = 'quick' THEN NULL ELSE a.settings_json END, 0, ${c.actorId}, ${c.t}, ${c.t}, NULL, 0, NULL,
                    a.tags_json, NULL, NULL, NULL
               FROM ${jsonRows(JSON.stringify(part), 'm', ['a', 'f', 'i', 'n', 'o'])} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
-             ORDER BY m.key`,
+             ORDER BY ${jsonIndex('m')}`,
       ),
     );
   for (const part of chunks(c.items, MAP_CHUNK))

@@ -730,7 +730,7 @@ export async function alertStats(env: Env, q: { days: number; schoolId: string |
     JOIN users o ON o.id = c.owner_id
     LEFT JOIN ${schools} sc ON sc.id = o.school_id
     WHERE la.triggered_at >= ${since} AND ${schoolFilter}
-    GROUP BY c.id, la.rule, la.status`);
+    GROUP BY c.id, o.display_name, sc.name, la.rule, la.status`);
   const courseIds = [...new Set(rows.map((r) => r.course_id))];
   const [students, alerted] =
     courseIds.length === 0

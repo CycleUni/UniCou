@@ -6,7 +6,7 @@
  */
 import { env } from 'cloudflare:workers';
 import postgres from 'postgres';
-import { asNumber } from '../src/db';
+import { asFlag, asNumber } from '../src/db';
 
 type Row = Record<string, unknown>;
 export type Value = unknown;
@@ -17,7 +17,11 @@ async function withClient<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> 
     fetch_types: false,
     onnotice: () => {},
     // Text in, text out for json/jsonb (as the app's client does): a JSON string bound to `?::jsonb` must not be encoded twice.
-    types: { bigint: asNumber, json: { to: 114, from: [114, 3802], serialize: (x: unknown) => String(x), parse: (x: string) => x } },
+    types: {
+      bigint: asNumber,
+      boolean: asFlag,
+      json: { to: 114, from: [114, 3802], serialize: (x: unknown) => String(x), parse: (x: string) => x },
+    },
   });
   try {
     return await fn(sql);

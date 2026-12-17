@@ -15,6 +15,9 @@ import * as schema from './schema';
 /** BIGINT (OID 20) and NUMERIC (1700) come back as JS numbers, like D1's integers did: every value here is far below 2^53. */
 export const asNumber = { to: 20, from: [20, 1700], serialize: (x: number) => String(x), parse: (x: string) => Number(x) };
 
+/** A boolean read back as 1 / 0, as SQLite gave the result of `x IS NOT NULL`, `EXISTS (…)`: every flag of this schema is a 0/1 BIGINT. */
+export const asFlag = { to: 16, from: [16], serialize: (x: unknown) => (x ? 't' : 'f'), parse: (x: string) => (x === 't' ? 1 : 0) };
+
 /** Tests only: told about every query sent and every `runBatch`, to count round trips (test/perf-budget.test.ts). */
 export interface QueryProbe {
   query(sql: string): void;
@@ -34,10 +37,22 @@ function connect(hd: Hyperdrive) {
     max: 1,
     fetch_types: false,
     idle_timeout: 20,
-    types: { bigint: asNumber },
+    types: { bigint: asNumber, boolean: asFlag },
   });
   // The logger runs before the query is sent, so a probe that throws rejects that query (tests' injected faults).
-  return drizzle({ client, schema, ...(watch ? { logger: { logQuery: (query: string) => watch.query(query) } } : {}) });
+  return drizzle({
+    client,
+    schema,
+    ...(watch
+      ? {
+          logger: {
+            logQuery: (query: string) => {
+              watch.query(query);
+            },
+          },
+        }
+      : {}),
+  });
 }
 
 export type Database = ReturnType<typeof connect>;

@@ -77,7 +77,7 @@ export async function freezeRoster(env: Env, cid: string, actorId: string, meta:
       frozenAt: now(),
       frozenBy: actorId,
       studentCount: sql`(SELECT COUNT(*) ${counted})`,
-      studentIdsJson: sql`(SELECT json_group_array(m.user_id) ${counted})`,
+      studentIdsJson: sql`(SELECT COALESCE(jsonb_agg(m.user_id), '[]'::jsonb)::text ${counted})`,
     })
     .onConflictDoNothing()
     .returning({ students: rosterFreezes.studentCount });

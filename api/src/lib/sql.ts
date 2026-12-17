@@ -83,7 +83,10 @@ function typeOf(rows: readonly unknown[], key: string): Column {
     else if (seen === 'double precision' && t === 'bigint') continue;
     else return 'text';
   }
-  return seen ?? 'bigint';
+  if (seen !== undefined) return seen;
+  // No value to go by (every one null, or no rows): an id-, name- or text-looking key is text, anything else a bigint (the columns an
+  // INSERT … SELECT fills are mostly numbers: order_seed, sort, …). A key that guesses wrong takes an explicit type ('key:text').
+  return /(^|_)(id|ids|email|name|key|src|ref|no|label|title|text|code|kind|type|status|group)$|^[a-z]$/.test(key) ? 'text' : 'bigint';
 }
 
 /** true/false → 1/0 (what SQLite's json_extract gave), so a boolean never meets a bigint column. */
@@ -110,9 +113,16 @@ export function jsonRows(json: string, alias = 'j', keys?: readonly string[]): S
     return sql`(SELECT ${inner} AS value, e.ord AS ord FROM jsonb_array_elements_text(${json}::jsonb) WITH ORDINALITY AS e(value, ord)) AS ${a}`;
   }
   const rows = parsed.map(flat);
-  const all = [...new Set([...keys, ...rows.flatMap((r) => (r !== null && typeof r === 'object' ? Object.keys(r) : []))])];
+  // A key may carry its type (`'student_no:text'`) where the data alone would guess wrong (a number-like text).
+  const forced = new Map(keys.flatMap((k) => (k.includes(':') ? [[k.split(':')[0] as string, k.split(':')[1] as string] as const] : [])));
+  const all = [
+    ...new Set([
+      ...keys.map((k) => k.split(':')[0] as string),
+      ...rows.flatMap((r) => (r !== null && typeof r === 'object' ? Object.keys(r) : [])),
+    ]),
+  ];
   const def = sql.join(
-    all.map((k) => sql`${sql.identifier(checkPath(k))} ${sql.raw(typeOf(rows, k))}`),
+    all.map((k) => sql`${sql.identifier(checkPath(k))} ${sql.raw(forced.get(k) ?? typeOf(rows, k))}`),
     sql`, `,
   );
   const names = sql.join(

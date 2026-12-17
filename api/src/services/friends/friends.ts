@@ -6,7 +6,7 @@
  * a public timetable is visible to anyone with the link. Nobody can be searched by name or e-mail.
  */
 import { and, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
-import { createDb, friendships as f, users, type Database } from '../../db';
+import { createDb, friendships as f, users, writtenRows, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { issueFriendPass, verifyFriendPass } from '../../lib/friendPass';
@@ -158,7 +158,7 @@ export async function acceptFriend(env: Env, userId: string, other: string): Pro
     .update(f)
     .set({ status: 'accepted', acceptedAt: now() })
     .where(and(pairWhere(userId, other), eq(f.status, 'pending'), eq(f.requestedBy, other)));
-  if ((res as { meta?: { changes?: number } }).meta?.changes === 0) throw new AppError('common.errNotFound');
+  if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
 }
 
 /** DELETE /me/friends/{uid}: unfriend, decline their request or cancel yours. Idempotent. */
