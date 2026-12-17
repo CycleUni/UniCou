@@ -107,7 +107,7 @@ void main() {
     final done = s.settled['q1']!;
     expect([done.phase, done.revealed, done.stats!['answered_count']], ['closed', true, 1]);
     expect(done.myCorrect, {'i1': true});
-    expect((done.items.first['options'] as List).first['is_correct'], isTrue);
+    expect(((done.items.first['options'] as List).first as Map)['is_correct'], isTrue);
     s = reduceLive(s, ev('activity.opened', {...open, 'run_no': 2}));
     expect(s.settled, isEmpty);
   });
