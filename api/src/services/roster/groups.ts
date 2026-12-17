@@ -5,9 +5,8 @@
  * into activity_group_snapshots when they open (D-14), so edits here never affect a running activity.
  */
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
 import { alias } from 'drizzle-orm/pg-core';
-import { courseMembers, createDb, type Database, groupMembers, groups, rosterImports, users } from '../../db';
+import { courseMembers, createDb, type Database, groupMembers, groups, rosterImports, users, runBatch, type Statement } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -82,7 +81,7 @@ export async function activeGroupCount(env: Env, cid: string): Promise<number> {
 /** Seat order with unseated students last; user id breaks ties. */
 const seatOrder = [sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId] as const;
 
-type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
+type Batch = [Statement, ...Statement[]];
 
 const groupCols = {
   id: groups.id,
@@ -163,8 +162,8 @@ export async function listGroups(
   let g: GroupRow[];
   let m: MemberRow[];
   let u: MemberRow[] | null = null;
-  if (viewer.staff) [g, m, u] = await db.batch([gQuery, mQuery, uQuery]);
-  else [g, m] = await db.batch([gQuery, mQuery]);
+  if (viewer.staff) [g, m, u] = await runBatch(db, [gQuery, mQuery, uQuery]);
+  else [g, m] = await runBatch(db, [gQuery, mQuery]);
   const groupsOut = g.map((row) => ({
     id: row.id,
     name: row.name,
@@ -206,7 +205,7 @@ async function assertStudents(env: Env, cid: string, userIds: readonly string[])
 }
 
 /** Removes the users from whatever group they are in, then adds them to `gid` (one batch with the caller's other writes). */
-function moveMembers(db: Database, cid: string, gid: string, userIds: readonly string[]): BatchItem<'sqlite'>[] {
+function moveMembers(db: Database, cid: string, gid: string, userIds: readonly string[]): Statement[] {
   if (userIds.length === 0) return [];
   const ids = JSON.stringify(userIds);
   return [
@@ -230,7 +229,7 @@ async function nextDefaultName(env: Env, cid: string): Promise<string> {
 
 async function runGroupBatch(db: Database, queries: Batch): Promise<void> {
   try {
-    await db.batch(queries);
+    await runBatch(db, queries);
   } catch (e) {
     if (isUniqueViolation(e, 'groups.')) throw new AppError('group.errNameTaken');
     throw e;
@@ -322,7 +321,7 @@ export async function deleteGroup(env: Env, gid: string, actorId: string, meta: 
   const cid = await groupCourseId(env, gid);
   if (cid === null) return;
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.delete(groupMembers).where(eq(groupMembers.groupId, gid)),
     db
       .update(groups)
@@ -344,7 +343,7 @@ function disband(db: Database, cid: string, t: number) {
 
 export async function disbandAll(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     ...disband(db, cid, now()),
     auditInsert(db, { actorId, courseId: cid, action: 'group.disband_all', targetType: 'course', targetId: cid, ...meta }),
   ]);
@@ -397,11 +396,13 @@ export async function autoGroups(
     // insert().select(sql) lists every column in table order; deleted_at (left to its default before) is NULL.
     db.insert(groups).select(
       sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')}, ${jsonCol('j', 'sort')}, ${t}, NULL
-              FROM ${jsonRows(JSON.stringify(newGroups))}`,
+              FROM ${jsonRows(JSON.stringify(newGroups), 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}`,
     ),
     db
       .insert(groupMembers)
-      .select(sql`SELECT ${jsonCol('j', 'g')}, ${jsonCol('j', 'u')}, ${cid} FROM ${jsonRows(JSON.stringify(members))}`),
+      .select(
+        sql`SELECT ${jsonCol('j', 'g')}, ${jsonCol('j', 'u')}, ${cid} FROM ${jsonRows(JSON.stringify(members), 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}`,
+      ),
     auditInsert(db, {
       actorId,
       courseId: cid,
@@ -448,7 +449,7 @@ export function importGroupQueries(
     db.insert(groups).select(
       sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')},
                  (SELECT COALESCE(MAX(sort), 0) FROM ${groups} WHERE course_id = ${cid} AND deleted_at IS NULL) + j.key + 1, ${t}, NULL
-            FROM ${jsonRows(JSON.stringify(names.map((name) => ({ id: uuidv7(), name }))))}
+            FROM ${jsonRows(JSON.stringify(names.map((name) => ({ id: uuidv7(), name }))), 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}
            WHERE ${guard}
              AND NOT EXISTS (SELECT 1 FROM ${groups} g WHERE g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = ${jsonCol('j', 'name')})`,
     ),
@@ -457,7 +458,7 @@ export function importGroupQueries(
       .where(
         and(
           eq(groupMembers.courseId, cid),
-          sql`${groupMembers.userId} IN (SELECT u.id FROM ${jsonRows(assignJson)} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL)`,
+          sql`${groupMembers.userId} IN (SELECT u.id FROM ${jsonRows(assignJson, 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL)`,
           guard,
         ),
       ),
@@ -465,7 +466,7 @@ export function importGroupQueries(
       .insert(groupMembers)
       .select(
         sql`SELECT g.id, u.id, ${cid}
-            FROM ${jsonRows(assignJson)}
+            FROM ${jsonRows(assignJson, 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}
             JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
             JOIN ${courseMembers} cm ON cm.course_id = ${cid} AND cm.user_id = u.id AND cm.status = 'active' AND cm.course_role = 'student'
             JOIN ${groups} g ON g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = ${jsonCol('j', 'group')}

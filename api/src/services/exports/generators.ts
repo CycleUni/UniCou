@@ -16,6 +16,7 @@ import {
   responses,
   submissions,
   users,
+  runBatch,
 } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -50,7 +51,7 @@ async function hasLiveUnits(env: Env, courseId: string): Promise<boolean> {
   const db = createDb(env.UNICOU_DB);
   const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
   // A bare `SELECT EXISTS … OR EXISTS …` has no FROM, which the builder cannot express.
-  const r = await db.get<{ live: number } | undefined>(
+  const [r] = await db.execute<{ live: boolean }>(
     sql`SELECT ${exists(
       db
         .select({ one: sql`1` })
@@ -63,7 +64,7 @@ async function hasLiveUnits(env: Env, courseId: string): Promise<boolean> {
         .where(and(eq(attendanceSessions.courseId, courseId), inArray(attendanceSessions.status, LIVE))),
     )} AS live`,
   );
-  return r?.live === 1;
+  return r?.live === true;
 }
 
 const NOTE = '註：進行中或結算中的活動與點名未納入';
@@ -275,7 +276,7 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
   const anonymous = act.anonymous;
   // Group activities (T-QST-09) name the answering group; never for anonymous ones (D-05).
   const group = act.answer_mode === 'group' && !anonymous;
-  const [options, specs] = await db.batch([
+  const [options, specs] = await runBatch(db, [
     db
       .select({ id: itemOptions.id, label: itemOptions.label })
       .from(itemOptions)

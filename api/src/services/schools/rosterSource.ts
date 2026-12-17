@@ -9,7 +9,7 @@
  * A run stops after RUN_BUDGET_MS and resumes from the stored cursor at the next hourly run.
  */
 import { and, eq, isNotNull, isNull, lt, or } from 'drizzle-orm';
-import { createDb, schoolRosterSources, schoolRosterSyncs } from '../../db';
+import { createDb, schoolRosterSources, schoolRosterSyncs, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { readCappedText } from '../../lib/body';
 import { openSealed, requireSecret, sealSecret } from '../../lib/crypto';
@@ -71,7 +71,7 @@ export async function putRosterSource(
     updatedBy: actorId,
   };
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(schoolRosterSources)
       .values({ schoolId, ...values })

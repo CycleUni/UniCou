@@ -16,7 +16,7 @@
  */
 import { and, desc, eq, exists, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { createDb, schools, teacherApplications, users, type Database } from '../../db';
+import { createDb, schools, teacherApplications, users, type Database, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -137,8 +137,8 @@ export async function closePendingApplication(
   const db = createDb(env.UNICOU_DB);
   const id = await pendingIdOf(db, userId);
   if (id === null) return false;
-  const [res] = await db.batch(closeApplicationStmts(db, id, { ...how, userId, t: now() }));
-  return res.meta.changes > 0;
+  const [res] = await runBatch(db, closeApplicationStmts(db, id, { ...how, userId, t: now() }));
+  return writtenRows(res) > 0;
 }
 
 /** The school's sign-in made this person a teacher: a pending application is approved, and they are told. */
@@ -174,7 +174,7 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
   const id = uuidv7();
   const t = now();
   try {
-    await db.batch([
+    await runBatch(db, [
       db.insert(teacherApplications).values({
         id,
         userId,
@@ -208,7 +208,7 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
 async function approveByStaffEmail(env: Env, appId: string, userId: string, schoolId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  await db.batch([
+  await runBatch(db, [
     db
       .update(teacherApplications)
       .set({ status: 'approved', closedVia: 'admin', autoRule: 'staff_email', reviewedAt: t, updatedAt: t })
@@ -239,7 +239,7 @@ export async function withdrawTeacherApplication(env: Env, auth: { userId: strin
     .update(teacherApplications)
     .set({ status: 'withdrawn', closedVia: 'self', reviewedAt: t, updatedAt: t })
     .where(and(eq(teacherApplications.id, id), eq(teacherApplications.status, 'pending')));
-  if (res.meta.changes === 0) throw new AppError('common.errNotFound');
+  if (writtenRows(res) === 0) throw new AppError('common.errNotFound');
   await auditInsert(db, {
     actorId: userId,
     action: 'teacher_application.withdraw',
@@ -402,7 +402,7 @@ export async function approveTeacherApplication(
         ),
     );
   // The account's school is never changed here: an applicant with none keeps none (SDD §22.33).
-  const [res, promoted] = await db.batch([
+  const [res, promoted] = await runBatch(db, [
     db
       .update(teacherApplications)
       .set({ status: 'approved', closedVia: 'admin', reviewedBy: actor.id, reviewedAt: t, updatedAt: t })
@@ -412,21 +412,21 @@ export async function approveTeacherApplication(
       .set({ role: 'teacher', updatedAt: t })
       .where(and(eq(users.id, row.user_id), eq(users.role, 'student'), isNull(users.deletedAt), wonApproval())),
   ]);
-  if (res.meta.changes === 0) throw new AppError('admin.errApplicationClosed');
+  if (writtenRows(res) === 0) throw new AppError('admin.errApplicationClosed');
   // Audited only once the decision is ours (a lost race leaves no row claiming it).
   await auditInsert(db, {
     actorId: actor.id,
     action: 'teacher_application.approve',
     targetType: 'teacher_application',
     targetId: appId,
-    details: { user_id: row.user_id, school_id: row.school_id, promoted: promoted.meta.changes > 0 },
+    details: { user_id: row.user_id, school_id: row.school_id, promoted: writtenRows(promoted) > 0 },
     ...meta,
   });
   await notifyResult(env, appId, row.user_id, 'approved');
   const [after] = await adminQuery(db).where(eq(teacherApplications.id, appId)).limit(1);
   if (!after) throw new AppError('common.errNotFound');
   if (uniauthEnabled(env)) await setAutoTeacherBlocked(env, row.user_id, false);
-  return { ...adminApplicationJson(env, after), promoted: promoted.meta.changes > 0 };
+  return { ...adminApplicationJson(env, after), promoted: writtenRows(promoted) > 0 };
 }
 
 /** Reject with a reason the applicant sees; they may submit a new application afterwards. */
@@ -444,7 +444,7 @@ export async function rejectTeacherApplication(
     .update(teacherApplications)
     .set({ status: 'rejected', rejectReason: reason, closedVia: 'admin', reviewedBy: actor.id, reviewedAt: t, updatedAt: t })
     .where(and(eq(teacherApplications.id, appId), eq(teacherApplications.status, 'pending')));
-  if (res.meta.changes === 0) throw new AppError('admin.errApplicationClosed');
+  if (writtenRows(res) === 0) throw new AppError('admin.errApplicationClosed');
   await auditInsert(db, {
     actorId: actor.id,
     action: 'teacher_application.reject',

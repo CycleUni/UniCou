@@ -6,9 +6,18 @@
  * write rolls the whole import back instead of leaving it half-applied.
  */
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
 import { z } from 'zod';
-import { courseMembers, createDb, type Database, groupMembers, rosterImports, users } from '../../db';
+import {
+  courseMembers,
+  createDb,
+  type Database,
+  groupMembers,
+  rosterImports,
+  users,
+  runBatch,
+  writtenRows,
+  type Statement,
+} from '../../db';
 import type { Env } from '../../env';
 import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
 import { bumpVersions } from '../../lib/cache';
@@ -225,7 +234,7 @@ export async function addMember(
   // Two rows in conflict share a number the unique index skips; a third holder would leave neither confirmable (SDD §22.69).
   if (input.student_no !== undefined && (await studentNoHeld(env, cid, input.student_no))) throw studentNoTaken();
   try {
-    await db.batch([
+    await runBatch(db, [
       upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', input.auditing === true),
       bumpStatsRev(db, cid),
       auditInsert(db, {
@@ -277,7 +286,7 @@ async function markRemoved(
   if ((await membershipOf(env, cid, userId))?.auditing === false) await assertRosterOpen(env, cid);
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })
@@ -328,7 +337,7 @@ export async function setMemberStudentNo(
   const keeps = target !== null && target === m.student_no;
   // Setting a new number: anyone holding it (any state) refuses it; the unique index is the guard against a race.
   if (target !== null && !keeps && (await studentNoHeld(env, cid, target))) throw studentNoTaken();
-  const write: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+  const write: [Statement, ...Statement[]] = [
     db.update(courseMembers).set({ studentNo: target, studentNoState: state }).where(mine),
     bumpStatsRev(db, cid),
     audited,
@@ -350,7 +359,7 @@ export async function setMemberStudentNo(
         ),
     );
   try {
-    await db.batch(write);
+    await runBatch(db, write);
   } catch (e) {
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
@@ -576,7 +585,7 @@ export async function commitImport(
       eq(courseMembers.studentNoState, 'claimed'),
       committed,
     );
-    const queries: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+    const queries: [Statement, ...Statement[]] = [
       // Only one commit can flip preview → committed; the rest of the batch is a no-op otherwise.
       db
         .update(rosterImports)
@@ -589,7 +598,7 @@ export async function commitImport(
         .where(
           and(
             claimedHere,
-            sql`EXISTS (SELECT 1 FROM ${jsonRows(matched, 'm')} JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL
+            sql`EXISTS (SELECT 1 FROM ${jsonRows(matched, 'm', ['email', 'student_no'])} JOIN ${users} mu ON mu.email = ${jsonCol('m', 'email')} AND mu.deleted_at IS NULL
                          WHERE mu.id = ${courseMembers.userId} AND ${jsonCol('m', 'student_no')} = ${courseMembers.studentNo})`,
           ),
         ),
@@ -602,8 +611,8 @@ export async function commitImport(
             claimedHere,
             // Never against the person the file row is for (they may have joined by code after the preview); a new account has no
             // users row yet, hence LEFT JOIN.
-            sql`${courseMembers.studentNo} IN (SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload)} LEFT JOIN ${users} u ON u.email = ${jsonCol('j', 'email')}
-                                               WHERE ${jsonCol('j', 'student_no')} IS NOT NULL AND u.id IS NOT ${courseMembers.userId})`,
+            sql`${courseMembers.studentNo} IN (SELECT ${jsonCol('j', 'student_no')} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no'])} LEFT JOIN ${users} u ON u.email = ${jsonCol('j', 'email')}
+                                               WHERE ${jsonCol('j', 'student_no')} IS NOT NULL AND u.id IS DISTINCT FROM ${courseMembers.userId})`,
           ),
         ),
       // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
@@ -618,7 +627,7 @@ export async function commitImport(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
                      ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, 1, NULL, NULL,
                      ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL
-                FROM ${jsonRows(payload)} WHERE ${committed}`,
+                FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no'])} WHERE ${committed}`,
         )
         .onConflictDoNothing(),
       db
@@ -630,7 +639,7 @@ export async function commitImport(
                           WHEN EXISTS (SELECT 1 FROM ${courseMembers} x WHERE x.course_id = ${cid} AND x.status = 'active'
                                           AND x.student_no = ${jsonCol('j', 'student_no')} AND x.student_no_state = 'conflict')
                           THEN 'conflict' ELSE 'confirmed' END
-                FROM ${jsonRows(payload)} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
+                FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no'])} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
                WHERE ${committed}`,
         )
         .onConflictDoUpdate({
@@ -663,25 +672,30 @@ export async function commitImport(
         ...meta,
       }),
     ];
-    let results: D1Result[];
+    let results: Awaited<ReturnType<typeof runBatch>>;
     try {
       // Every query here is a write without RETURNING, so each batch result is the raw D1Result.
-      results = (await db.batch(queries)) as D1Result[];
+      results = await runBatch(db, queries);
     } catch (e) {
       if (isUniqueViolation(e)) throw new AppError('roster.errImportConflict');
       throw e;
     }
-    if ((results[0]?.meta.changes ?? 0) === 0) throw new AppError('roster.errImportNotPending');
+    if (writtenRows(results[0]) === 0) throw new AppError('roster.errImportNotPending');
     await activateInvited(env, activated);
 
     const affected = await db
       .select({ id: users.id, activated_at: users.activatedAt })
       .from(users)
-      .where(and(isNull(users.deletedAt), sql`${users.email} IN (SELECT ${jsonCol('j', 'email')} FROM ${jsonRows(payload)})`));
+      .where(
+        and(
+          isNull(users.deletedAt),
+          sql`${users.email} IN (SELECT ${jsonCol('j', 'email')} FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no'])})`,
+        ),
+      );
     return {
-      created_accounts: results[3]?.meta.changes ?? 0,
-      added: results[4]?.meta.changes ?? 0,
-      grouped: assign.length > 0 ? (results[results.length - 4]?.meta.changes ?? 0) : 0,
+      created_accounts: writtenRows(results[3]),
+      added: writtenRows(results[4]),
+      grouped: assign.length > 0 ? writtenRows(results[results.length - 4]) : 0,
       promoted,
       missing,
       userIds: [...new Set([...affected.map((a) => a.id), ...promoted])],
@@ -747,7 +761,7 @@ export async function reorderMembers(env: Env, cid: string, actorId: string, inp
   const SHIFT = 1_000_000;
   const activeStudents = and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
   const orderJson = JSON.stringify(order);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(courseMembers)
       .set({ seatNo: sql`${courseMembers.seatNo} + ${SHIFT}` })

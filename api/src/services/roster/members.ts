@@ -43,7 +43,7 @@ export function upsertStudent(db: Database, courseId: string, userId: string, st
         // confirmed (SDD §22.69).
         studentNo: sql`excluded.student_no`,
         studentNoState: sql`CASE WHEN excluded.student_no_state = 'claimed' AND ${courseMembers.studentNoState} = 'confirmed'
-                                      AND excluded.student_no IS ${courseMembers.studentNo}
+                                      AND excluded.student_no IS NOT DISTINCT FROM ${courseMembers.studentNo}
                                  THEN 'confirmed' ELSE excluded.student_no_state END`,
       },
       setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,

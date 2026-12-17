@@ -14,7 +14,7 @@
  * Problems are per row or per course and do not stop the batch; they come back in the summary.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { courseMembers, courses, createDb, groupMembers, schoolRosterSyncs, users } from '../../db';
+import { courseMembers, courses, createDb, groupMembers, schoolRosterSyncs, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { activateInvited, inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
@@ -220,7 +220,7 @@ async function removeDropped(env: Env, cid: string, actorId: string, ids: string
   if (ids.length === 0) return 0;
   const db = createDb(env.UNICOU_DB);
   const t = now();
-  await db.batch([
+  await runBatch(db, [
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })
@@ -282,7 +282,7 @@ export async function syncRoster(
   };
   const db = createDb(env.UNICOU_DB);
   const id = uuidv7();
-  await db.batch([
+  await runBatch(db, [
     db.insert(schoolRosterSyncs).values({
       id,
       schoolId: input.schoolId,

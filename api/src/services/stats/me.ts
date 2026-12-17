@@ -4,7 +4,16 @@
  * anonymous activities are excluded from per-student numbers (D-05); GPS coordinates are never returned.
  */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { activityGroupSnapshots, activityItems, attendanceRecords, attendanceSessions, createDb, folders, responses } from '../../db';
+import {
+  activityGroupSnapshots,
+  activityItems,
+  attendanceRecords,
+  attendanceSessions,
+  createDb,
+  folders,
+  responses,
+  runBatch,
+} from '../../db';
 import type { Env } from '../../env';
 import { attributedActs, groupExpandOn } from './stats';
 import { itemShare, shareCount } from './applicable';
@@ -91,7 +100,7 @@ export async function myStats(env: Env, courseId: string, userId: string) {
   );
   const s = attendanceSessions;
   const ar = attendanceRecords;
-  const [folderRows, att] = await db.batch([
+  const [folderRows, att] = await runBatch(db, [
     db
       .with(acts, items, resp)
       .select({
@@ -103,7 +112,7 @@ export async function myStats(env: Env, courseId: string, userId: string) {
         keyless: sql<number>`COALESCE(${resp.keyless}, 0)`.as('keyless'),
       })
       .from(items)
-      .leftJoin(resp, sql`${resp.folder_id} IS ${items.folder_id}`)
+      .leftJoin(resp, sql`${resp.folder_id} IS NOT DISTINCT FROM ${items.folder_id}`)
       .leftJoin(folders, eq(folders.id, items.folder_id))
       .orderBy(sql`COALESCE(${folders.sort}, 1000000000)`, items.folder_id),
     db

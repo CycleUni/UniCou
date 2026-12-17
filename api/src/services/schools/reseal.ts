@@ -3,7 +3,7 @@
  * enrolment API token, an exam's SEB proctor password) are re-sealed under the new key while SECRET_KEY_PREVIOUS still opens them.
  */
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { createDb, schoolRosterSources, schoolSso } from '../../db';
+import { createDb, schoolRosterSources, schoolSso, writtenRows } from '../../db';
 import { sebDb, sebSettings } from '../../db/seb';
 import type { Env } from '../../env';
 import { openSealed, requireSecret, sealSecret } from '../../lib/crypto';
@@ -39,9 +39,8 @@ export async function resealSecrets(env: Env): Promise<number> {
     const res = await db
       .update(schoolSso)
       .set({ clientSecretSealed: next })
-      .where(and(eq(schoolSso.schoolId, row.schoolId), eq(schoolSso.clientSecretSealed, old)))
-      .run();
-    n += res.meta.changes;
+      .where(and(eq(schoolSso.schoolId, row.schoolId), eq(schoolSso.clientSecretSealed, old)));
+    n += writtenRows(res);
   }
   const sources = await db
     .select({ schoolId: schoolRosterSources.schoolId, sealed: schoolRosterSources.tokenSealed })
@@ -54,9 +53,8 @@ export async function resealSecrets(env: Env): Promise<number> {
     const res = await db
       .update(schoolRosterSources)
       .set({ tokenSealed: next })
-      .where(and(eq(schoolRosterSources.schoolId, row.schoolId), eq(schoolRosterSources.tokenSealed, old)))
-      .run();
-    n += res.meta.changes;
+      .where(and(eq(schoolRosterSources.schoolId, row.schoolId), eq(schoolRosterSources.tokenSealed, old)));
+    n += writtenRows(res);
   }
   const seb = sebDb(env.UNICOU_DB);
   const exams = await seb
@@ -70,9 +68,8 @@ export async function resealSecrets(env: Env): Promise<number> {
     const res = await seb
       .update(sebSettings)
       .set({ proctorPasswordSealed: next })
-      .where(and(eq(sebSettings.activityId, row.activityId), eq(sebSettings.proctorPasswordSealed, old)))
-      .run();
-    n += res.meta.changes;
+      .where(and(eq(sebSettings.activityId, row.activityId), eq(sebSettings.proctorPasswordSealed, old)));
+    n += writtenRows(res);
   }
   return n;
 }

@@ -1,8 +1,8 @@
 /** Drizzle tables of the SEB module (migrations 0110_seb.sql, 0111_seb_logins.sql, 0143_seb_hardening.sql), kept out of schema.ts like the other independent modules. */
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/d1';
 import { index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { integer } from './columns';
+import { createDb, type Database } from './index';
 
 export const sebSettings = pgTable('seb_settings', {
   activityId: text('activity_id').primaryKey(),
@@ -74,7 +74,8 @@ export const sebLogins = pgTable(
   ],
 );
 
-export function sebDb(d1: D1Database) {
-  return drizzle(d1, { schema: { sebSettings, sebExemptions, sebEvents, sebLogins } });
+/** The SEB tables are queried by explicit table, so they share the one per-request client. */
+export function sebDb(hd: Hyperdrive): Database {
+  return createDb(hd);
 }
-export type SebDb = ReturnType<typeof sebDb>;
+export type SebDb = Database;

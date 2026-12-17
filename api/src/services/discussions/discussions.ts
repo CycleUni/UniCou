@@ -10,7 +10,17 @@
  * student's. No push (D-18).
  */
 import { and, asc, desc, eq, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm';
-import { courseMembers, courseMessages, courses, createDb, discussionReplies, discussionTopics, userBlocks, users } from '../../db';
+import {
+  courseMembers,
+  courseMessages,
+  courses,
+  createDb,
+  discussionReplies,
+  discussionTopics,
+  userBlocks,
+  users,
+  runBatch,
+} from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -126,7 +136,7 @@ export async function createTopic(
   const id = uuidv7();
   const at = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.insert(t).values({ id, courseId, title: input.title, body: input.body, authorId: actorId, createdAt: at, updatedAt: at }),
     auditInsert(db, { actorId, courseId, action: 'discussion.create', targetType: 'discussion', targetId: id, ...meta }),
   ]);
@@ -144,7 +154,7 @@ export async function updateTopic(
   const db = createDb(env.UNICOU_DB);
   // Opening or closing replies is not an edit of the text: it leaves updated_at (and so `edited`) alone.
   const textChanged = (input.title !== undefined && input.title !== row.title) || (input.body !== undefined && input.body !== row.body);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(t)
       .set({ title: input.title, body: input.body, repliesOpen: input.replies_open, ...(textChanged ? { updatedAt: now() } : {}) })
@@ -158,7 +168,7 @@ export async function deleteTopic(env: Env, id: string, actorId: string, meta: R
   const row = await topicRow(env, id);
   const at = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(t)
       .set({ deletedAt: at, updatedAt: at })
@@ -271,7 +281,7 @@ export async function setMessagesOpen(
   meta: RequestMeta,
 ): Promise<{ open: boolean }> {
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.update(courses).set({ messagesOpen: open }).where(eq(courses.id, courseId)),
     auditInsert(db, {
       actorId,

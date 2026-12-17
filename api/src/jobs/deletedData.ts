@@ -5,7 +5,18 @@
  * resetting an activity removes nothing, and no row of a registered account's answers, scores or attendance is touched.
  */
 import { and, eq, inArray, isNotNull, like, notExists, notInArray, or, sql } from 'drizzle-orm';
-import { activities, courses, examMonitorEvents, examMonitorSignals, guests, responses, submissions, users, type Database } from '../db';
+import {
+  activities,
+  courses,
+  examMonitorEvents,
+  examMonitorSignals,
+  guests,
+  responses,
+  submissions,
+  users,
+  type Database,
+  runBatch,
+} from '../db';
 import { POLICY } from '../lib/policy';
 import { inList } from '../lib/sql';
 import { LIVE } from '../services/activities/activities';
@@ -56,7 +67,7 @@ export async function purgeDeletedGuests(db: Database): Promise<{ n: number; mor
   const ids = rows.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
   if (ids.length === 0) return { n: 0, more: false };
   // Children first (foreign keys); the e-mail pattern is a second guard that only synthetic guest accounts are removed.
-  await db.batch([
+  await runBatch(db, [
     db.delete(responses).where(inList(responses.userId, ids)),
     db.delete(submissions).where(inList(submissions.userId, ids)),
     db

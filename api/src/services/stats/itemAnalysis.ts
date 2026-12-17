@@ -10,7 +10,7 @@
  */
 import { hasSpecKey, specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, eq, ne, notExists, sql } from 'drizzle-orm';
-import { createDb, guests, responses, submissions } from '../../db';
+import { createDb, guests, responses, submissions, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { examSettingsOf, isKeyedText } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
@@ -289,7 +289,7 @@ export async function itemAnalysis(env: Env, id: string) {
 
   const db = createDb(env.UNICOU_DB);
   const exam = r.kind === 'exam';
-  const [resps, subs] = await db.batch([
+  const [resps, subs] = await runBatch(db, [
     db
       .select({
         item_id: responses.itemId,

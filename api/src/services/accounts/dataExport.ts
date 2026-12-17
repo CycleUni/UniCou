@@ -40,6 +40,7 @@ import {
   userConsents,
   userSchoolIdentities,
   users,
+  runBatch,
 } from '../../db';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
 import { myReveals } from '../assignments/reveal';
@@ -66,7 +67,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) throw new AppError('common.errUnauthorized');
 
-  const [school, timetable, consents, devices, feed, applications, memberships] = await db.batch([
+  const [school, timetable, consents, devices, feed, applications, memberships] = await runBatch(db, [
     db
       .select({ name: schools.name })
       .from(schools)
@@ -132,7 +133,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
   ]);
   const courseIds = memberships.map((m) => m.course_id);
 
-  const [schoolIdentity, layouts, reminder, studyDates] = await db.batch([
+  const [schoolIdentity, layouts, reminder, studyDates] = await runBatch(db, [
     db
       .select({
         school_id: userSchoolIdentities.uniauthSchoolId,
@@ -181,7 +182,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     group_id: responses.groupId,
   };
 
-  const [ownAnswers, groupAnswers, papers, attendance, homework, reviews, topics, replies, messages, monitor] = await db.batch([
+  const [ownAnswers, groupAnswers, papers, attendance, homework, reviews, topics, replies, messages, monitor] = await runBatch(db, [
     db
       .select(answerCols)
       .from(responses)
@@ -342,7 +343,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
       .where(and(inList(activities.courseId, courseIds), exportable)),
   ]);
   // 0154: the monitor's other signals, and what the SEB page kept (blocked attempts, ways in, the old browser reports).
-  const [signals, seb] = await db.batch([
+  const [signals, seb] = await runBatch(db, [
     db
       .select({
         activity_id: examMonitorSignals.activityId,

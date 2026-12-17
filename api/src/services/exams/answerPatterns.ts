@@ -15,7 +15,7 @@
  * Exams are handed in as a whole, so there is no time per question and no history of changed answers.
  */
 import { and, eq } from 'drizzle-orm';
-import { courseMembers, createDb, responses, submissions, users } from '../../db';
+import { courseMembers, createDb, responses, submissions, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { examOrder, examSettingsOf, isKeyedText, orderSeed } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
@@ -164,7 +164,7 @@ export async function answerPatterns(env: Env, id: string) {
   if (r.status !== 'closed') throw new AppError('live.errNotClosed');
 
   const db = createDb(env.UNICOU_DB);
-  const [subs, resps] = await db.batch([
+  const [subs, resps] = await runBatch(db, [
     db
       .select({
         id: submissions.id,

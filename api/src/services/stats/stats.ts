@@ -21,6 +21,7 @@ import {
   responses,
   users,
   type Database,
+  runBatch,
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, decodeCursor, type Page, toPage } from '../../lib/cursor';
@@ -176,8 +177,8 @@ export async function folderStats(env: Env, courseId: string) {
       .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
       .where(and(notGuest(db), countedResponse(courseId, responses.groupId, responses.userId))),
   );
-  const same = sql`${resp.folder_id} IS ${acts.folder_id}`;
-  const [roster, rows] = await db.batch([
+  const same = sql`${resp.folder_id} IS NOT DISTINCT FROM ${acts.folder_id}`;
+  const [roster, rows] = await runBatch(db, [
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(courseMembers)
@@ -228,7 +229,7 @@ export async function summaryStats(env: Env, courseId: string, q: { cursor?: Cur
     eq(attendanceSessions.status, 'closed'),
     isNull(attendanceSessions.deletedAt),
   );
-  const [sessions, att] = await db.batch([
+  const [sessions, att] = await runBatch(db, [
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(attendanceSessions)

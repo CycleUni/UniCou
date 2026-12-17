@@ -18,7 +18,7 @@ import {
 } from '@simplewebauthn/server';
 import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers';
 import { and, eq, gt, sql } from 'drizzle-orm';
-import { createDb, sessionSecondFactors, userPasskeys, webauthnChallenges } from '../../db';
+import { createDb, sessionSecondFactors, userPasskeys, webauthnChallenges, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -186,7 +186,7 @@ export async function verifySecondFactor(
   }
   if (!result.verified) throw new AppError('auth.errPasskeyInvalid');
   const t = now();
-  await db.batch([
+  await runBatch(db, [
     db.update(userPasskeys).set({ counter: result.authenticationInfo.newCounter, lastUsedAt: t }).where(eq(userPasskeys.id, pk.id)),
     db
       .insert(sessionSecondFactors)

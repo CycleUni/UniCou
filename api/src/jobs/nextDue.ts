@@ -21,11 +21,10 @@ export async function nextDueAt(env: Env, t: number): Promise<number> {
   const overdue = POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_SWEEP_STUCK_AFTER;
   const grace = POLICY.ATT_SCHEDULE_LAG_GRACE;
   const none = NOTHING_DUE;
-  // One scalar subquery per table, folded with SQLite's multi-argument MIN (D1 caps a compound SELECT at a few terms, so no
-  // UNION). COALESCE: MIN() of a NULL is NULL. Raw names: drizzle's sql`` renders columns unqualified (see lib/sql.ts outer()).
+  // One scalar subquery per table, folded with the multi-argument LEAST. COALESCE: LEAST ignores a NULL, but a table with no due row is the `none` sentinel. Raw names: drizzle's sql`` renders columns unqualified (see lib/sql.ts outer()).
   const [row] = await db
     .select({
-      due: sql<number>`MIN(
+      due: sql<number>`LEAST(
       -- Attendance sheets.
       COALESCE((
         SELECT MIN(CASE
@@ -53,7 +52,7 @@ export async function nextDueAt(env: Env, t: number): Promise<number> {
                  WHEN a.status = 'scheduled' THEN a.scheduled_open_at
                  -- A claim (ready with the schedule still set) is put back once it is stale.
                  WHEN a.status = 'ready' THEN a.status_changed_at + ${POLICY.ACTIVITY_SCHEDULE_CLAIM_STALE}
-                 WHEN a.status = 'open' THEN MIN(
+                 WHEN a.status = 'open' THEN LEAST(
                    COALESCE(a.hard_close_at, ${none}),
                    CASE WHEN a.ends_at IS NOT NULL AND a.general_ended_at IS NULL AND a.makeup_base_json IS NULL
                         THEN a.ends_at + ${overdue} ELSE ${none} END)
@@ -84,6 +83,6 @@ export async function nextDueAt(env: Env, t: number): Promise<number> {
       ), ${none})
     )`,
     })
-    .from(sql`(SELECT 1)`);
+    .from(sql`(SELECT 1) AS one`);
   return row === undefined || row.due >= none ? NOTHING_DUE : row.due;
 }

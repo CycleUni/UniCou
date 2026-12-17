@@ -25,6 +25,7 @@ import {
   itemOptions,
   users,
   type Database,
+  writtenRows,
 } from '../../db';
 import type { Env } from '../../env';
 import { dbOf } from '../../lib/faults';
@@ -607,8 +608,8 @@ export class CourseLive extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
-  /** D1 as this object sees it (dbOf: test fault injection; a no-op in production). */
-  private get d1(): D1Database {
+  /** The database binding as this object sees it (dbOf: test fault injection; a no-op in production). */
+  private get d1(): Hyperdrive {
     return dbOf(this.env.UNICOU_DB);
   }
 
@@ -1002,8 +1003,8 @@ export class CourseLive extends DurableObject<Env> {
         radiusM: input.radiusM,
         center: input.center,
         classSessionId: input.classSessionId,
-      }).run();
-      if (res.meta.changes !== 1) {
+      });
+      if (writtenRows(res) !== 1) {
         this.store.deleteUnit(input.attendanceId);
         return fail('attendance.errNotOpenable');
       }
@@ -1304,7 +1305,7 @@ export class CourseLive extends DurableObject<Env> {
           groups: answerModeOf(input.config) === 'group' || peer ? input.config.groups : undefined,
         }),
       );
-      if ((res?.meta.changes ?? 0) !== 1) {
+      if (writtenRows(res) !== 1) {
         this.store.deleteUnit(input.activityId);
         return fail('live.errNotOpenable');
       }
@@ -1870,7 +1871,7 @@ export class CourseLive extends DurableObject<Env> {
             ),
           ),
       ]);
-      if ((res?.meta.changes ?? 0) !== 1) return fail('live.errNotClosed');
+      if (writtenRows(res) !== 1) return fail('live.errNotClosed');
     } catch (e) {
       log('error', { msg: 'live.reset_d1_failed', unit: input.activityId, err: String(e) });
       return fail('common.errUnavailable');
@@ -2390,7 +2391,7 @@ export class CourseLive extends DurableObject<Env> {
       }
       const db = this.db;
       const [verified] = await runBatch(db, a.verifyStmts(db, u, this.courseId(), t));
-      if ((verified?.meta.changes ?? 0) === 1) {
+      if (writtenRows(verified) === 1) {
         this.markClosed(u, t);
         return;
       }
@@ -2460,17 +2461,15 @@ export class CourseLive extends DurableObject<Env> {
       const a = ADAPTERS[o.kind];
       try {
         const db = this.db;
-        const res = await a
-          .statusStmt(
-            db,
-            o.unit_id,
-            o.target,
-            JSON.parse(o.allowed_from) as string[],
-            JSON.parse(o.fields_json) as Record<string, unknown>,
-            t,
-          )
-          .run();
-        if (res.meta.changes === 1) {
+        const res = await a.statusStmt(
+          db,
+          o.unit_id,
+          o.target,
+          JSON.parse(o.allowed_from) as string[],
+          JSON.parse(o.fields_json) as Record<string, unknown>,
+          t,
+        );
+        if (writtenRows(res) === 1) {
           this.store.deleteOutbox(o.id);
           continue;
         }
@@ -2555,7 +2554,7 @@ export class CourseLive extends DurableObject<Env> {
 
   private async adoptActivity(unitId: string): Promise<UnitRow | null> {
     const db = this.db;
-    const [a, items, options, snap] = await db.batch([
+    const [a, items, options, snap] = await runBatch(db, [
       db
         .select({
           status: activities.status,
@@ -3029,7 +3028,7 @@ export class CourseLive extends DurableObject<Env> {
             ),
           ),
       ]);
-      if ((res?.meta.changes ?? 0) !== 1) {
+      if (writtenRows(res) !== 1) {
         this.store.deleteUnit(input.activityId);
         return fail('live.errNotOpenable');
       }

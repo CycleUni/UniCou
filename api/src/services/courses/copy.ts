@@ -10,8 +10,7 @@
  * One D1 batch, a fixed number of statements (json_each id maps), so the copy is all-or-nothing.
  */
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
-import { activities, activityItems, createDb, folders, itemOptions, type Database } from '../../db';
+import { activities, activityItems, createDb, folders, itemOptions, type Database, runBatch, type Statement } from '../../db';
 import { inList, jsonCol, jsonLookup, jsonRows } from '../../lib/sql';
 import { copyPeerCriteria } from '../peer/peer';
 import type { Env } from '../../env';
@@ -46,12 +45,12 @@ export interface ActivityCopyMaps {
 
 /**
  * The inserts that copy activities, items and options (also used by the whole-course copy), for the caller's db.batch.
- * json_each INSERTs are db.insert(t).select(sql`…`) (db.run(sql) is not batchable on D1), which lists every column in table
+ * json_each INSERTs are db.insert(t).select(sql`…`) (db.execute(sql) is not batchable on D1), which lists every column in table
  * order: columns left out of a copy get their migration defaults spelled out here.
  */
-export function activityCopyStatements(db: Database, c: ActivityCopyMaps): BatchItem<'sqlite'>[] {
+export function activityCopyStatements(db: Database, c: ActivityCopyMaps): Statement[] {
   const fileJson = JSON.stringify(Object.fromEntries(c.files));
-  const stmts: BatchItem<'sqlite'>[] = [];
+  const stmts: Statement[] = [];
   for (const part of chunks(c.activities, MAP_CHUNK))
     stmts.push(
       db.insert(activities).select(
@@ -61,7 +60,7 @@ export function activityCopyStatements(db: Database, c: ActivityCopyMaps): Batch
                    0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${c.t}, NULL, NULL, NULL, NULL,
                    1, CASE WHEN a.kind = 'quick' THEN NULL ELSE a.settings_json END, 0, ${c.actorId}, ${c.t}, ${c.t}, NULL, 0, NULL,
                    a.tags_json, NULL, NULL, NULL
-              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
+              FROM ${jsonRows(JSON.stringify(part), 'm', ['a', 'f', 'i', 'n', 'o'])} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
              ORDER BY m.key`,
       ),
     );
@@ -70,14 +69,14 @@ export function activityCopyStatements(db: Database, c: ActivityCopyMaps): Batch
       db.insert(activityItems).select(
         sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, i.sort, i.type, i.prompt, ${jsonLookup(fileJson, sql`i.media_file_id`)},
                    i.points, i.correct_text, i.require_image, i.max_chars, ${jsonLookup(fileJson, sql`i.explanation_file_id`)}, i.allow_other, i.draw_group, i.ext_type, i.spec_json, NULL, i.ext_kind
-              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activityItems} i ON i.id = ${jsonCol('m', 'o')}`,
+              FROM ${jsonRows(JSON.stringify(part), 'm', ['a', 'f', 'i', 'n', 'o'])} JOIN ${activityItems} i ON i.id = ${jsonCol('m', 'o')}`,
       ),
     );
   for (const part of chunks(c.options, MAP_CHUNK))
     stmts.push(
       db.insert(itemOptions).select(
         sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'i')}, o.sort, o.label, ${jsonLookup(fileJson, sql`o.media_file_id`)}, o.is_correct, o.misconception
-              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${itemOptions} o ON o.id = ${jsonCol('m', 'o')}`,
+              FROM ${jsonRows(JSON.stringify(part), 'm', ['a', 'f', 'i', 'n', 'o'])} JOIN ${itemOptions} o ON o.id = ${jsonCol('m', 'o')}`,
       ),
     );
   return stmts;
@@ -109,7 +108,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
     isNull(activities.deletedAt),
     inList(activities.id, input.activity_ids),
   );
-  const [actsRes, itemsRes, optsRes] = await db.batch([
+  const [actsRes, itemsRes, optsRes] = await runBatch(db, [
     db.select({ id: activities.id }).from(activities).where(inSource),
     db
       .select({
@@ -178,7 +177,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
       ...meta,
     }),
   );
-  await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]); // never empty: the audit insert is always there
+  await runBatch(db, stmts as [Statement, ...Statement[]]); // never empty: the audit insert is always there
 
   const results = await db
     .select({

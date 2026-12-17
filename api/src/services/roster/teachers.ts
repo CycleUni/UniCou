@@ -8,7 +8,7 @@
  * the course is promoted in place; a removed staff seat is reactivated; a student seat is never turned into staff.
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { courseMembers, courses, createDb, users } from '../../db';
+import { courseMembers, courses, createDb, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -74,7 +74,7 @@ export async function addTeacher(
     if (existing !== null && existing.course_role === 'student') throw new AppError('tas.errNotEligible');
     const db = createDb(env.UNICOU_DB);
     const t = now();
-    await db.batch([
+    await runBatch(db, [
       db
         .insert(courseMembers)
         .values({ courseId: cid, userId: user.id, courseRole: 'owner', joinedVia: 'invite', status: 'active', createdAt: t })
@@ -114,7 +114,7 @@ export async function removeTeacher(
   const existing = await membershipOf(env, cid, userId);
   if (existing === null || existing.course_role !== 'owner') throw new AppError('common.errNotFound');
   if (existing.status === 'removed') return;
-  await db.batch([
+  await runBatch(db, [
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: now() })

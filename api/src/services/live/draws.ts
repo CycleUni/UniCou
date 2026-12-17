@@ -17,6 +17,7 @@ import {
   itemOptions,
   responses,
   users,
+  runBatch,
 } from '../../db';
 import type { Env } from '../../env';
 import type { DrawGroup, DrawInput, DrawResult, DrawUser } from '../../durable-objects/live/units/draw';
@@ -41,7 +42,7 @@ async function activeStudents(env: Env, cid: string): Promise<DrawUser[]> {
 
 async function activeGroups(env: Env, cid: string): Promise<DrawGroup[]> {
   const db = createDb(env.UNICOU_DB);
-  const [g, members] = await db.batch([
+  const [g, members] = await runBatch(db, [
     db
       .select({ id: groups.id, name: groups.name })
       .from(groups)

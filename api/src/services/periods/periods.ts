@@ -11,7 +11,7 @@
  * (any school's table, the default, or a member moving between schools), re-keying all course caches at once.
  */
 import { and, countDistinct, eq, gte, isNull, notExists, sql, type SQL } from 'drizzle-orm';
-import { courseMeetings, courses, createDb, platformSettings, schools, users, type Database } from '../../db';
+import { courseMeetings, courses, createDb, platformSettings, schools, users, type Database, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion, getVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -95,7 +95,7 @@ export async function readDefaultPeriods(env: Env): Promise<Period[] | null> {
 /** School-level table of a school id (null/unknown → the default) and the school's name. */
 export async function readSchoolTable(env: Env, schoolId: string | null): Promise<{ periods: Period[] | null; name: string | null }> {
   // A FROM-less SELECT of two scalar subqueries (one row even when the school is unknown): not expressible with the builder.
-  const row = await createDb(env.UNICOU_DB).get<{ name: string | null; value_json: string | null } | undefined>(
+  const [row] = await createDb(env.UNICOU_DB).execute<{ name: string | null; value_json: string | null }>(
     sql`SELECT (SELECT ${schools.name} FROM ${schools} WHERE ${schools.id} = ${schoolId}) AS name,
                COALESCE((SELECT ${schools.periodsJson} FROM ${schools} WHERE ${schools.id} = ${schoolId}), ${defaultPeriodsSql}) AS value_json`,
   );
@@ -192,10 +192,7 @@ export async function setDefaultPeriods(
   const t = now();
   const res =
     periods === null
-      ? await db
-          .delete(platformSettings)
-          .where(and(eq(platformSettings.key, SCHOOL_PERIODS_KEY), notExists(outOfRange(db, scope, length))))
-          .run()
+      ? await db.delete(platformSettings).where(and(eq(platformSettings.key, SCHOOL_PERIODS_KEY), notExists(outOfRange(db, scope, length))))
       : // Guarded upsert: INSERT … SELECT (FROM-less, columns in table order) WHERE NOT EXISTS … ON CONFLICT DO UPDATE.
         await db
           .insert(platformSettings)
@@ -209,9 +206,8 @@ export async function setDefaultPeriods(
               updatedAt: sql`excluded.updated_at`,
               updatedBy: sql`excluded.updated_by`,
             },
-          })
-          .run();
-  if (res.meta.changes === 0) await throwIfMeetingsBlock(db, scope, length);
+          });
+  if (writtenRows(res) === 0) await throwIfMeetingsBlock(db, scope, length);
   else {
     await auditInsert(db, {
       actorId,
@@ -249,9 +245,8 @@ export async function setSchoolPeriods(
   const res = await db
     .update(schools)
     .set({ periodsJson: periods === null ? null : JSON.stringify(periods), updatedAt: now(), updatedBy: actorId })
-    .where(and(eq(schools.id, schoolId), notExists(outOfRange(db, scope, length))))
-    .run();
-  if (res.meta.changes === 0) await throwIfMeetingsBlock(db, scope, length);
+    .where(and(eq(schools.id, schoolId), notExists(outOfRange(db, scope, length))));
+  if (writtenRows(res) === 0) await throwIfMeetingsBlock(db, scope, length);
   else {
     await auditInsert(db, {
       actorId,
@@ -269,13 +264,13 @@ export async function setSchoolPeriods(
 // ── personal (user) ─────────────────────────────────────
 export async function setUserPeriods(env: Env, userId: string, periods: Period[] | null): Promise<EffectivePeriods> {
   const db = createDb(env.UNICOU_DB);
-  const [res, school] = await db.batch([
+  const [res, school] = await runBatch(db, [
     db
       .update(users)
       .set({ periodsJson: periods === null ? null : JSON.stringify(periods), updatedAt: now() })
       .where(and(eq(users.id, userId), isNull(users.deletedAt))),
     userSchoolTable(db, userId),
   ]);
-  if (res.meta.changes === 0) throw new AppError('common.errUnauthorized');
+  if (writtenRows(res) === 0) throw new AppError('common.errUnauthorized');
   return resolvePeriods(periods, 'user', schoolFromRows(school));
 }

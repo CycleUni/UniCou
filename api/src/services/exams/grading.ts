@@ -7,8 +7,18 @@
  */
 import { itemType } from '../../db/itemType';
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
-import { activities, activityItems, courses, createDb, responses, submissions, type Database } from '../../db';
+import {
+  activities,
+  activityItems,
+  courses,
+  createDb,
+  responses,
+  submissions,
+  type Database,
+  runBatch,
+  writtenRows,
+  type Statement,
+} from '../../db';
 import type { Env } from '../../env';
 import { isKeyedText, isManualType, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
@@ -199,7 +209,7 @@ export async function gradeResponse(
   assertGradable(target);
   assertScore(target, input.score, 'score');
   const t = now();
-  const res = await db.batch([
+  const res = await runBatch(db, [
     gradeUpdate(db, rid, gradeValues(target, input.score), input.rev, actorId, t, target.activity_id),
     // Idempotent recompute of the submission; the stats version moves only if the grade applied.
     examScoresForSubmissions(db, target.activity_id, [target.submission_id]),
@@ -218,7 +228,7 @@ export async function gradeResponse(
         ),
       ),
   ]);
-  if (res[0].meta.changes !== 1) {
+  if (writtenRows(res[0]) !== 1) {
     const cur = await targetOf(db, rid);
     if (!cur) throw new AppError('common.errNotFound');
     assertGradable(cur);
@@ -293,7 +303,7 @@ export async function bulkGrade(
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 
   const t = now();
-  const stmts: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+  const stmts: [Statement, ...Statement[]] = [
     examScoresForSubmissions(db, activityId, [...new Set(before.map((r) => r.submission_id))]),
     bumpStatsRev(db, a.course_id),
   ];
@@ -304,8 +314,8 @@ export async function bulkGrade(
       return gradeUpdate(db, g.response_id, gradeValues(row, g.score), g.rev, actorId, t, activityId);
     }),
   );
-  const res = (await db.batch(stmts)) as D1Result[];
-  const applied = new Set(input.grades.filter((_, i) => (res[i]?.meta.changes ?? 0) === 1).map((g) => g.response_id));
+  const res = await runBatch(db, stmts);
+  const applied = new Set(input.grades.filter((_, i) => writtenRows(res[i]) === 1).map((g) => g.response_id));
   if (applied.size > 0)
     await auditInsert(db, {
       actorId,

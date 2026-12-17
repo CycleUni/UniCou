@@ -162,7 +162,7 @@ export function activityOpenStmts(
             .insert(activityGroupSnapshots)
             .select(
               sql`SELECT ${f.id}, ${f.runNo}, ${jsonCol('j', 'g')}, ${jsonCol('j', 'n')}, ${jsonCol('j', 'u')}
-                    FROM ${jsonRows(JSON.stringify(snapshot))}
+                    FROM ${jsonRows(JSON.stringify(snapshot), 'j', ['ans', 'asg', 'at', 'g', 'gid', 'id', 'item', 'n', 'ok', 'rev', 'rk', 'sc', 'seed', 'sid', 'st', 'start', 'u', 'uid'])}
                    WHERE EXISTS (SELECT 1 FROM ${activities} WHERE ${activities.id} = ${f.id} AND ${activities.runNo} = ${f.runNo}
                                     AND ${activities.status} = 'open' AND ${activities.statusChangedAt} = ${f.t})`,
             )
@@ -237,7 +237,7 @@ function submissionsStmt(db: Database, unit: UnitRow, rows: readonly SubmissionR
       sql`SELECT ${jsonCol('j', 'id')}, ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'rk')}, ${jsonCol('j', 'uid')},
                  ${jsonCol('j', 'gid')}, ${jsonCol('j', 'st')}, ${jsonCol('j', 'start')}, ${jsonCol('j', 'at')},
                  NULL, NULL, NULL, ${jsonCol('j', 'seed')}, ${jsonCol('j', 'rev')}, ${jsonCol('j', 'asg')}
-            FROM ${jsonRows(json)} WHERE true`,
+            FROM ${jsonRows(json, 'j', ['ans', 'asg', 'at', 'g', 'gid', 'id', 'item', 'n', 'ok', 'rev', 'rk', 'sc', 'seed', 'sid', 'st', 'start', 'u', 'uid'])} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [submissions.activityId, submissions.runNo, submissions.respondentKey],
@@ -279,7 +279,7 @@ function responsesStmt(db: Database, unit: UnitRow, rows: readonly AnswerRow[]):
       sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'sid')}, ${unit.unit_id}, ${jsonCol('j', 'item')}, ${unit.run_no},
                  ${jsonCol('j', 'rk')}, ${jsonCol('j', 'uid')}, ${jsonCol('j', 'gid')}, ${jsonCol('j', 'ans')},
                  ${jsonCol('j', 'ok')}, ${jsonCol('j', 'sc')}, NULL, NULL, ${jsonCol('j', 'at')}, ${jsonCol('j', 'rev')}, 0
-            FROM ${jsonRows(json)} WHERE true`,
+            FROM ${jsonRows(json, 'j', ['ans', 'asg', 'at', 'g', 'gid', 'id', 'item', 'n', 'ok', 'rev', 'rk', 'sc', 'seed', 'sid', 'st', 'start', 'u', 'uid'])} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [responses.itemId, responses.runNo, responses.respondentKey],

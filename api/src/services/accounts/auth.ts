@@ -5,7 +5,7 @@
  * Anti-enumeration (SDD §7 #8): unknown, unactivated (pending invitation) and wrong-password logins look identical.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, userIdentities, users } from '../../db';
+import { createDb, userIdentities, users, runBatch } from '../../db';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -276,7 +276,7 @@ export async function resolveProviderAccount(
   if (user === null) {
     const id = uuidv7();
     try {
-      await db.batch([
+      await runBatch(db, [
         db.insert(users).values({
           id,
           email,
@@ -330,7 +330,7 @@ export async function resolveProviderAccount(
 
   if (current === null) {
     try {
-      await db.batch([
+      await runBatch(db, [
         db.insert(userIdentities).values({ provider, subject, userId: user.id, email, createdAt: t }),
         db
           .update(users)
@@ -494,7 +494,7 @@ export async function rebindIdentity(
   const db = createDb(env.UNICOU_DB);
   const t = now();
   try {
-    await db.batch([
+    await runBatch(db, [
       db
         .delete(userIdentities)
         .where(and(eq(userIdentities.userId, user.id), eq(userIdentities.provider, provider), eq(userIdentities.subject, current))),
@@ -607,7 +607,7 @@ export async function reauthenticate(
   // UniAuth mode: the passkey was used when the session was opened at the account centre; the new session keeps that.
   const passkeyAt = authTokenVersion === undefined ? null : await secondFactorVerifiedAt(env, auth.familyId, user.id);
   if (passkeyAt !== null) await recordSecondFactor(env, { userId: user.id, familyId: session.familyId }, passkeyAt);
-  await db.batch([
+  await runBatch(db, [
     revokeFamilyUpdate(db, auth.familyId),
     auditInsert(db, {
       actorId: user.id,
@@ -623,7 +623,7 @@ export async function reauthenticate(
 
 export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
   ]);

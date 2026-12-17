@@ -10,7 +10,7 @@
  *  - Removal flips course_members.status to `removed` (history kept) and closes the TA's live sockets.
  */
 import { and, eq, sql } from 'drizzle-orm';
-import { courseMembers, createDb, type Database, users } from '../../db';
+import { courseMembers, createDb, type Database, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
 import { activateInvited, inviteId } from '../accounts/uniauth';
@@ -114,7 +114,7 @@ export async function addTa(
     throw new AppError('tas.errNotEligible');
   } else {
     const t = now();
-    await db.batch([
+    await runBatch(db, [
       db
         .insert(courseMembers)
         .values({ courseId: cid, userId: user.id, courseRole: 'ta', joinedVia: 'invite', status: 'active', createdAt: t })
@@ -151,7 +151,7 @@ export async function removeTa(env: Env, cid: string, actorId: string, userId: s
   if (existing.status === 'removed') return; // idempotent
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })

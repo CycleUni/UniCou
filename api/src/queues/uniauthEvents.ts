@@ -9,7 +9,7 @@
  *   consent.changed : a new version of the CycleUni or UniCou terms → everybody is asked to accept again.
  *   school.changed  : fetch what changed in the shared school registry (SDD §22.42).
  */
-import { createDb } from '../db';
+import { createDb, runBatch } from '../db';
 import type { Env } from '../env';
 import { processOnce } from './dedupe';
 import { deleteAccount } from '../services/accounts/deletion';
@@ -53,7 +53,7 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
       return;
     }
     case 'account.locked':
-      await db.batch(revokeAllForUser(db, event.userId));
+      await runBatch(db, revokeAllForUser(db, event.userId));
       return;
     case 'account.merged':
       await mergeFromEvent(env, event);

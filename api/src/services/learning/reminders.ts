@@ -3,7 +3,7 @@
  * `study_reminder` preference is on (off until they turn it on). The hourly job is jobs/studyReminders.ts.
  */
 import { eq } from 'drizzle-orm';
-import { createDb, users } from '../../db';
+import { createDb, users, runBatch } from '../../db';
 import { studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
@@ -18,7 +18,7 @@ export interface ReminderSettings {
 
 export async function readReminder(env: Env, userId: string): Promise<ReminderSettings> {
   const db = createDb(env.UNICOU_DB);
-  const [[user], [row]] = await db.batch([
+  const [[user], [row]] = await runBatch(db, [
     db.select({ prefs: users.notifyPrefsJson }).from(users).where(eq(users.id, userId)),
     db.select({ hour: studyReminders.hour }).from(studyReminders).where(eq(studyReminders.userId, userId)),
   ]);
@@ -34,7 +34,7 @@ export async function saveReminder(env: Env, userId: string, input: Partial<Remi
   const next = { enabled: input.enabled ?? current.enabled, hour: input.hour ?? current.hour };
   const t = now();
   const [user] = await db.select({ prefs: users.notifyPrefsJson }).from(users).where(eq(users.id, userId));
-  await db.batch([
+  await runBatch(db, [
     db
       .update(users)
       .set({ notifyPrefsJson: JSON.stringify({ ...parseNotifyPrefs(user?.prefs ?? null), study_reminder: next.enabled }), updatedAt: t })

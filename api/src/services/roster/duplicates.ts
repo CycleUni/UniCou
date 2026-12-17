@@ -4,8 +4,8 @@
  *   student_no  the same student number (a join-code student whose number was already taken keeps it on their profile)
  *   name        the same name, and at least one of the two has no student number
  */
-import { or } from 'drizzle-orm';
-import { createDb, mergeRefusals as refusals } from '../../db';
+import { or, sql } from 'drizzle-orm';
+import { createDb, mergeRefusals as refusals, rowsOf } from '../../db';
 import type { Env } from '../../env';
 import { inList } from '../../lib/sql';
 
@@ -27,15 +27,14 @@ interface Row {
 
 /** Every active student of the course that has a suspected twin → the twins. */
 export async function suspectedDuplicates(env: Env, courseId: string): Promise<Map<string, Duplicate[]>> {
-  const { results } = await env.UNICOU_DB.prepare(
-    `SELECT u.id AS user_id, u.display_name, u.email, u.activated_at,
+  const results = await rowsOf<Row>(
+    createDb(env.UNICOU_DB),
+    sql`SELECT u.id AS user_id, u.display_name, u.email, u.activated_at,
             UPPER(TRIM(COALESCE(m.student_no, u.default_student_no))) AS no
        FROM course_members m JOIN users u ON u.id = m.user_id
-      WHERE m.course_id = ? AND m.status = 'active' AND m.course_role = 'student' AND u.deleted_at IS NULL
+      WHERE m.course_id = ${courseId} AND m.status = 'active' AND m.course_role = 'student' AND u.deleted_at IS NULL
       ORDER BY m.seat_no, u.id`,
-  )
-    .bind(courseId)
-    .all<Row>();
+  );
   const out = new Map<string, Duplicate[]>();
   const link = (a: Row, b: Row, reason: Duplicate['reason']) => {
     const list = out.get(a.user_id) ?? [];

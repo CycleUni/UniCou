@@ -13,6 +13,7 @@
  * which rolls the whole batch back, so nothing is half-merged.
  */
 import { sql, type SQL } from 'drizzle-orm';
+import { createDb, rowsOf } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { jsonCol, jsonRows, jsonValue } from '../../lib/sql';
@@ -54,7 +55,7 @@ interface MemberRow {
 const ROLE_RANK = { student: 0, ta: 1, owner: 2 } as const;
 const ACADEMIC = /\.edu(\.[a-z]{2})?$|\.ac\.[a-z]{2}$/;
 const ROSTER_BUILT = new Set(['import', 'manual', 'invite']);
-const IN_COURSES = 'IN (SELECT value FROM json_each(?))';
+const IN_COURSES = 'IN (SELECT jsonb_array_elements_text(?::jsonb))';
 
 function emailLevel(email: string, schoolDomains: ReadonlySet<string>): 0 | 1 | 2 {
   const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
@@ -80,14 +81,16 @@ export function schoolAccount(a: MemberRow, b: MemberRow, schoolDomains: Readonl
  * other a student of the same course (a removed membership counts): merging never turns a student's rows into staff's.
  */
 export async function planSharedMerge(env: Env, me: string, other: string): Promise<SharedMerge> {
-  const d1 = env.UNICOU_DB;
-  const all = async <T>(query: string, ...params: unknown[]) =>
-    (
-      await d1
-        .prepare(query)
-        .bind(...params)
-        .all<T>()
-    ).results;
+  const db = createDb(env.UNICOU_DB);
+  // Queries written with `?` placeholders: bound in order, so the text stays one prepared statement per shape.
+  const all = async <T>(query: string, ...params: unknown[]): Promise<T[]> => {
+    const parts = query.split('?');
+    const q = sql.join(
+      parts.flatMap((part, i) => (i < params.length ? [sql.raw(part), sql`${params[i]}`] : [sql.raw(part)])),
+      sql``,
+    );
+    return rowsOf<T>(db, q);
+  };
 
   const members = await all<MemberRow>(
     `SELECT m.course_id, m.user_id, m.course_role, m.seat_no, m.student_no, m.student_no_state, m.joined_via, m.status, m.created_at, m.removed_at, m.auditing,
@@ -178,11 +181,11 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
   if (droppedAttendance.length > 0) {
     const json = JSON.stringify(droppedAttendance);
     del(sql`DELETE FROM attendance_records WHERE (attendance_id, user_id, rev) IN
-            (SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'u')}, ${jsonCol('j', 'rev')} FROM ${jsonRows(json)})`);
+            (SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'u')}, ${jsonCol('j', 'rev')} FROM ${jsonRows(json, 'j', ['a', 'id', 'k', 'ref', 'rev', 'run', 'u'])})`);
     plan.recount.push(
       sql`UPDATE attendance_sessions SET record_count =
           (SELECT COUNT(*) FROM attendance_records r WHERE r.attendance_id = attendance_sessions.id AND r.rev >= 1)
-        WHERE status = 'closed' AND id IN (SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(json)})`,
+        WHERE status = 'closed' AND id IN (SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(json, 'j', ['a', 'id', 'k', 'ref', 'rev', 'run', 'u'])})`,
     );
   }
 
@@ -219,12 +222,12 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
   });
   if (droppedPapers.length > 0) {
     const json = JSON.stringify(droppedPapers);
-    const ids = sql`SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(json)}`;
+    const ids = sql`SELECT ${jsonCol('j', 'id')} FROM ${jsonRows(json, 'j', ['a', 'id', 'k', 'ref', 'rev', 'run', 'u'])}`;
     del(sql`DELETE FROM responses WHERE submission_id IN (${ids})`);
     // The correction history of a dropped paper goes with it (§22.58).
     del(sql`DELETE FROM score_correction_changes WHERE submission_id IN (${ids})`);
     del(sql`DELETE FROM exam_item_assignments WHERE (activity_id, run_no, user_id) IN
-            (SELECT ${jsonCol('j', 'a')}, ${jsonCol('j', 'run')}, ${jsonCol('j', 'u')} FROM ${jsonRows(json)})`);
+            (SELECT ${jsonCol('j', 'a')}, ${jsonCol('j', 'run')}, ${jsonCol('j', 'u')} FROM ${jsonRows(json, 'j', ['a', 'id', 'k', 'ref', 'rev', 'run', 'u'])})`);
     del(sql`DELETE FROM submissions WHERE id IN (${ids})`);
   }
 
@@ -244,7 +247,9 @@ export async function planSharedMerge(env: Env, me: string, other: string): Prom
         return { k: dropped === me ? r.mine_key : r.their_key, u: dropped, ref: r.ref, run: r.run_no };
       }),
     );
-    del(sql`DELETE FROM ${sql.raw(table)} WHERE ${sql.raw(key)} IN (SELECT ${deleteBy} FROM ${jsonRows(json)})`);
+    del(
+      sql`DELETE FROM ${sql.raw(table)} WHERE ${sql.raw(key)} IN (SELECT ${deleteBy} FROM ${jsonRows(json, 'j', ['a', 'id', 'k', 'ref', 'rev', 'run', 'u'])})`,
+    );
   };
   const byKey = jsonCol('j', 'k');
   const byRefUser = sql`${jsonCol('j', 'ref')}, ${jsonCol('j', 'u')}`;
@@ -466,15 +471,17 @@ export function rekeyCourseRows(me: string, other: string, courseIds: readonly s
   const inCourses = sql`course_id IN ${courses}`;
   return [
     // Read marks: read if either had read it (earliest read, latest visit).
-    sql`UPDATE announcement_reads SET read_at = MIN(read_at, COALESCE((SELECT b.read_at FROM announcement_reads b
+    sql`UPDATE announcement_reads SET read_at = LEAST(read_at, COALESCE((SELECT b.read_at FROM announcement_reads b
         WHERE b.announcement_id = announcement_reads.announcement_id AND b.user_id = ${other}), read_at))
       WHERE user_id = ${me}`,
-    sql`UPDATE OR IGNORE announcement_reads SET user_id = ${me} WHERE user_id = ${other}`,
+    sql`UPDATE announcement_reads SET user_id = ${me} WHERE user_id = ${other}
+      AND NOT EXISTS (SELECT 1 FROM announcement_reads b WHERE b.user_id = ${me} AND b.announcement_id = announcement_reads.announcement_id)`,
     sql`DELETE FROM announcement_reads WHERE user_id = ${other}`,
-    sql`UPDATE course_seen SET seen_at = MAX(seen_at, COALESCE((SELECT b.seen_at FROM course_seen b
+    sql`UPDATE course_seen SET seen_at = GREATEST(seen_at, COALESCE((SELECT b.seen_at FROM course_seen b
         WHERE b.user_id = ${other} AND b.course_id = course_seen.course_id AND b.tab = course_seen.tab), seen_at))
       WHERE user_id = ${me}`,
-    sql`UPDATE OR IGNORE course_seen SET user_id = ${me} WHERE user_id = ${other}`,
+    sql`UPDATE course_seen SET user_id = ${me} WHERE user_id = ${other}
+      AND NOT EXISTS (SELECT 1 FROM course_seen b WHERE b.user_id = ${me} AND b.course_id = course_seen.course_id AND b.tab = course_seen.tab)`,
     sql`DELETE FROM course_seen WHERE user_id = ${other}`,
     move('activity_group_snapshots', 'user_id', inActs),
     move('learning_alerts', 'user_id', inCourses),

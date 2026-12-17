@@ -4,7 +4,7 @@
  * the file, empty: the school's system expects the same columns in the same places.
  */
 import { and, eq, inArray } from 'drizzle-orm';
-import { createDb, exportLayouts } from '../../db';
+import { createDb, exportLayouts, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
 import { type ExportLayout, exportLayout, type LayoutKind } from '../../schemas/exports';
@@ -49,7 +49,7 @@ export async function putExportLayout(
   const userId = input.scope === 'mine' ? actorId : '';
   const where = and(eq(t.courseId, courseId), eq(t.kind, kind), eq(t.userId, userId));
   const values = input.layout === null ? null : { configJson: JSON.stringify(input.layout), updatedBy: actorId, updatedAt: now() };
-  await db.batch([
+  await runBatch(db, [
     values === null
       ? db.delete(t).where(where)
       : db

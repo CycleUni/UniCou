@@ -4,7 +4,7 @@
  * Status transitions are conditional UPDATEs, which also make redelivered queue messages harmless.
  */
 import { and, desc, eq, lt, lte, or, sql } from 'drizzle-orm';
-import { courses, createDb, exportJobs } from '../../db';
+import { courses, createDb, exportJobs, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { csvCell } from '../../lib/csv';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
@@ -123,7 +123,7 @@ export async function requestExport(
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.insert(exportJobs).values({
       id,
       courseId,

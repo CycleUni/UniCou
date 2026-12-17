@@ -6,7 +6,7 @@
  * schedule cancels only the sheets that have not started; opened or settled sheets keep their records.
  */
 import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
-import { attendanceSchedules, attendanceSessions, createDb } from '../../db';
+import { attendanceSchedules, attendanceSessions, createDb, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -211,7 +211,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
   const sessions = times.map((x) => ({ id: uuidv7(), title: `${x.date} ${input.time_of_day}`, at: x.at }));
   const db = createDb(env.UNICOU_DB);
   const ss = attendanceSessions;
-  await db.batch([
+  await runBatch(db, [
     db.insert(attendanceSchedules).values({
       id,
       courseId,
@@ -243,7 +243,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
                  ${input.on_time_min}, ${input.late_min}, ${Number(input.record_late)}, ${Number(input.code_required)}, ${center?.lat ?? null}, ${center?.lng ?? null},
                  ${center?.accuracy_m ?? null}, ${radius}, ${jsonCol('j', 'at')}, NULL, NULL, NULL, NULL, ${t}, NULL, 0, ${id}, 0,
                  ${actorId}, ${t}, NULL, NULL, ${Number(input.show_on_home)}
-            FROM ${jsonRows(JSON.stringify(sessions))}`,
+            FROM ${jsonRows(JSON.stringify(sessions), 'j', ['at', 'id', 'title'])}`,
     ),
     auditInsert(db, {
       actorId,
@@ -273,9 +273,8 @@ export async function updateSchedule(env: Env, sid: string, actorId: string, inp
   const res = await db
     .update(t)
     .set({ autoOpen: input.auto_open })
-    .where(and(eq(t.id, sid), isNull(t.deletedAt), ne(t.autoOpen, input.auto_open)))
-    .run();
-  if (res.meta.changes === 1)
+    .where(and(eq(t.id, sid), isNull(t.deletedAt), ne(t.autoOpen, input.auto_open)));
+  if (writtenRows(res) === 1)
     await auditInsert(db, {
       actorId,
       courseId,
@@ -296,7 +295,7 @@ export async function deleteSchedule(env: Env, sid: string, actorId: string, met
   if (courseId === null) throw new AppError('common.errNotFound');
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  const [cancel] = await db.batch([
+  const [cancel] = await runBatch(db, [
     db
       .update(attendanceSessions)
       .set({ status: 'cancelled', statusChangedAt: t, deletedAt: t })
@@ -307,5 +306,5 @@ export async function deleteSchedule(env: Env, sid: string, actorId: string, met
       .where(and(eq(attendanceSchedules.id, sid), isNull(attendanceSchedules.deletedAt))),
     auditInsert(db, { actorId, courseId, action: 'attendance.schedule.delete', targetType: 'attendance_schedule', targetId: sid, ...meta }),
   ]);
-  return { cancelled: cancel.meta.changes };
+  return { cancelled: writtenRows(cancel) };
 }

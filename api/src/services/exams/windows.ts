@@ -5,7 +5,18 @@
  * cron, or at once when the student opens the paper inside their period. Only students still active in the course count.
  */
 import { and, asc, eq, inArray, isNotNull, isNull, lte, gt, or, sql } from 'drizzle-orm';
-import { activities, courseMembers, courses, createDb, examWindows, submissions, users, type Database } from '../../db';
+import {
+  activities,
+  courseMembers,
+  courses,
+  createDb,
+  examWindows,
+  submissions,
+  users,
+  type Database,
+  runBatch,
+  writtenRows,
+} from '../../db';
 import type { Env } from '../../env';
 import { examAccess, extraMsOf, type ExamWindowState, type PersonalWindow } from '../../durable-objects/live/policies/exam';
 import type { ExamWindowEvent } from '../../durable-objects/live/CourseLive';
@@ -418,8 +429,8 @@ export async function putWindow(env: Env, aid: string, userId: string, input: Ex
           .update(w)
           .set({ ...v, updatedAt: t, rev: existing.rev + 1 })
           .where(and(eq(w.id, existing.id), eq(w.rev, existing.rev)));
-  const [res] = await db.batch([write, log_]);
-  if (((res as D1Result | undefined)?.meta.changes ?? 0) === 0) {
+  const [res] = await runBatch(db, [write, log_]);
+  if (writtenRows(res) === 0) {
     const cur = await oneWindow(db, row, userId);
     throw new AppError('common.errConflict', { extra: { current_rev: cur?.rev ?? 0 } });
   }
@@ -435,7 +446,7 @@ export async function deleteWindow(env: Env, aid: string, userId: string, actorI
   const db = createDb(env.UNICOU_DB);
   const existing = await oneWindow(db, row, userId);
   if (existing === null) throw new AppError('common.errNotFound');
-  await db.batch([
+  await runBatch(db, [
     db.delete(w).where(eq(w.id, existing.id)),
     auditInsert(db, {
       actorId,
@@ -493,7 +504,7 @@ export async function bulkWindows(env: Env, aid: string, input: ExamWindowsBulkI
       }),
   );
   const { op: _op, user_id: _uid, ...details } = auditDetails('', fields, 'put');
-  await db.batch([
+  await runBatch(db, [
     auditInsert(db, {
       actorId,
       courseId: row.course_id,

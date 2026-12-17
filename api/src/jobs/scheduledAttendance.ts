@@ -18,7 +18,7 @@
  * backlog — keeps the teacher's deadlines (shifted by at most the grace) instead of a fresh full window.
  */
 import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
-import { attendanceSchedules, attendanceSessions, courses, createDb } from '../db';
+import { attendanceSchedules, attendanceSessions, courses, createDb, runBatch } from '../db';
 import type { Env } from '../env';
 import { forEachLimit } from '../lib/concurrency';
 import { isAppError } from '../lib/errors';
@@ -76,7 +76,7 @@ export async function scheduledAttendanceOpen(env: Env): Promise<ScheduledOpenRe
   const autoOpen = sql`${s.scheduleId} IN (SELECT ${attendanceSchedules.id} FROM ${attendanceSchedules}
     WHERE ${attendanceSchedules.autoOpen} = 1 AND ${attendanceSchedules.deletedAt} IS NULL)`;
   const due = and(eq(s.status, 'scheduled'), isNull(s.deletedAt), lte(s.scheduledOpenAt, t), autoOpen);
-  const [[dueRow], rows] = await db.batch([
+  const [[dueRow], rows] = await runBatch(db, [
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(s)

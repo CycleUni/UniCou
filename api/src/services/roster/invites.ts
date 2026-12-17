@@ -1,4 +1,6 @@
 /** A course's unclaimed invitations: what is about to lapse, and renewal by staff (accounts/invitations.ts). */
+import { sql, type SQL } from 'drizzle-orm';
+import { createDb } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -8,8 +10,8 @@ import { audit, type RequestMeta } from '../admin/audit';
 import { membershipOf } from './members';
 
 /** Active members (students and TAs) still waiting to claim an invitation that has an end. */
-const PENDING = `FROM course_members m JOIN users u ON u.id = m.user_id
-  WHERE m.course_id = ?1 AND m.status = 'active' AND u.activated_at IS NULL AND u.deleted_at IS NULL
+const pending = (courseId: string): SQL => sql`FROM course_members m JOIN users u ON u.id = m.user_id
+  WHERE m.course_id = ${courseId} AND m.status = 'active' AND u.activated_at IS NULL AND u.deleted_at IS NULL
     AND u.invite_expires_at IS NOT NULL`;
 
 export interface InviteSummary {
@@ -21,11 +23,10 @@ export interface InviteSummary {
 }
 
 export async function inviteSummary(env: Env, courseId: string): Promise<InviteSummary> {
-  const row = await env.UNICOU_DB.prepare(
-    `SELECT COUNT(*) AS pending, COALESCE(SUM(u.invite_expires_at < ?2), 0) AS soon, MIN(u.invite_expires_at) AS earliest ${PENDING}`,
-  )
-    .bind(courseId, now() + POLICY.INVITE_EXPIRY_WARNING)
-    .first<{ pending: number; soon: number; earliest: number | null }>();
+  const [row] = await createDb(env.UNICOU_DB).execute<{ pending: number; soon: number; earliest: number | null }>(
+    sql`SELECT COUNT(*) AS pending, COUNT(*) FILTER (WHERE u.invite_expires_at < ${now() + POLICY.INVITE_EXPIRY_WARNING}) AS soon,
+               MIN(u.invite_expires_at) AS earliest ${pending(courseId)}`,
+  );
   return {
     pending: row?.pending ?? 0,
     expiring_soon: row?.soon ?? 0,
@@ -37,9 +38,9 @@ export async function inviteSummary(env: Env, courseId: string): Promise<InviteS
 /** Staff renew every unclaimed invitation of the course, or the one of [userId]. */
 export async function renewCourseInvites(env: Env, courseId: string, actorId: string, meta: RequestMeta, userId?: string) {
   if (userId !== undefined && (await membershipOf(env, courseId, userId))?.status !== 'active') throw new AppError('common.errNotFound');
-  const { results } = await env.UNICOU_DB.prepare(`SELECT u.id ${PENDING} AND (?2 IS NULL OR u.id = ?2)`)
-    .bind(courseId, userId ?? null)
-    .all<{ id: string }>();
+  const results = await createDb(env.UNICOU_DB).execute<{ id: string }>(
+    sql`SELECT u.id ${pending(courseId)} AND (${userId ?? null}::text IS NULL OR u.id = ${userId ?? null})`,
+  );
   if (userId !== undefined && results.length === 0) throw new AppError('roster.errInviteNotPending');
   const ids = results.map((r) => r.id);
   const r = await renewInvites(env, ids);

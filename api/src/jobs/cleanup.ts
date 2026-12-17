@@ -36,6 +36,8 @@ import {
   users,
   webauthnChallenges,
   type Database,
+  runBatch,
+  writtenRows,
 } from '../db';
 import { earlyWarningReviews } from '../db/earlyWarning';
 import type { Env } from '../env';
@@ -121,20 +123,17 @@ export interface CleanupReport {
  * Returns the count and whether the limit was hit.
  */
 async function purgeBefore(db: Database, table: PgTable, where: SQL | undefined): Promise<{ n: number; more: boolean }> {
-  const res = await db
-    .delete(table)
-    .where(
-      inArray(
-        sql`rowid`,
-        db
-          .select({ r: sql`rowid` })
-          .from(table)
-          .where(where)
-          .limit(POLICY.CRON_BATCH_LIMIT),
-      ),
-    )
-    .run();
-  const n = res.meta.changes;
+  const res = await db.delete(table).where(
+    inArray(
+      sql`ctid`,
+      db
+        .select({ r: sql`ctid` })
+        .from(table)
+        .where(where)
+        .limit(POLICY.CRON_BATCH_LIMIT),
+    ),
+  );
+  const n = writtenRows(res);
   return { n, more: n >= POLICY.CRON_BATCH_LIMIT };
 }
 
@@ -148,16 +147,15 @@ async function failStuckExports(db: Database, t: number): Promise<{ n: number; m
     .set({ status: 'failed', errorCode: 'common.errInternal', finishedAt: t })
     .where(
       inArray(
-        sql`rowid`,
+        sql`ctid`,
         db
-          .select({ r: sql`rowid` })
+          .select({ r: sql`ctid` })
           .from(exportJobs)
           .where(and(inArray(exportJobs.status, ['queued', 'running']), lt(exportJobs.createdAt, t - POLICY.EXPORT_STUCK_AFTER)))
           .limit(POLICY.CRON_BATCH_LIMIT),
       ),
-    )
-    .run();
-  const n = res.meta.changes;
+    );
+  const n = writtenRows(res);
   return { n, more: n >= POLICY.CRON_BATCH_LIMIT };
 }
 
@@ -191,7 +189,7 @@ async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: 
   const ids = rows.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
   if (ids.length === 0) return { n: 0, more: false };
   // guests first (it references users); the e-mail pattern is a second guard that only synthetic guest accounts are removed.
-  await db.batch([
+  await runBatch(db, [
     db.delete(guests).where(inList(guests.id, ids)),
     db.delete(users).where(and(inList(users.id, ids), like(users.email, 'guest-%@guest.invalid'))),
   ]);
@@ -201,7 +199,7 @@ async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: 
 /**
  * SDD §22.69: clear the student numbers past their retention, at most CRON_BATCH_LIMIT rows per rule: a student removed or
  * left STUDENT_NO_REMOVED_RETENTION ago, every member of a course archived STUDENT_NO_ARCHIVED_RETENTION ago, every member of
- * a deleted course. Rows are picked by rowid so the stats_rev bump (stats and export caches) and the update see the same ones.
+ * a deleted course. Rows are picked by ctid so the stats_rev bump (stats and export caches) and the update see the same ones.
  */
 async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number; more: boolean }> {
   const rules: SQL[] = [
@@ -213,11 +211,11 @@ async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number
   let more = false;
   for (const rule of rules) {
     const due = db
-      .select({ r: sql`rowid` })
+      .select({ r: sql`ctid` })
       .from(courseMembers)
       .where(and(sql`${courseMembers.studentNo} IS NOT NULL`, rule))
       .limit(POLICY.CRON_BATCH_LIMIT);
-    const [, res] = await db.batch([
+    const [, res] = await runBatch(db, [
       db
         .update(courses)
         .set({ statsRev: sql`${courses.statsRev} + 1` })
@@ -227,16 +225,16 @@ async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number
             db
               .select({ c: courseMembers.courseId })
               .from(courseMembers)
-              .where(inArray(sql`rowid`, due)),
+              .where(inArray(sql`ctid`, due)),
           ),
         ),
       db
         .update(courseMembers)
         .set({ studentNo: null, studentNoState: null })
-        .where(inArray(sql`rowid`, due)),
+        .where(inArray(sql`ctid`, due)),
     ]);
-    n += res.meta.changes;
-    more ||= res.meta.changes >= POLICY.CRON_BATCH_LIMIT;
+    n += writtenRows(res);
+    more ||= writtenRows(res) >= POLICY.CRON_BATCH_LIMIT;
   }
   return { n, more };
 }

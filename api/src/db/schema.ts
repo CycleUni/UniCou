@@ -1291,8 +1291,8 @@ export const MONITOR_CLIPBOARD_ACTIONS = ['paste', 'copy', 'cut'] as const;
 export const examMonitorSignals = pgTable(
   'exam_monitor_signals',
   {
-    /** The rowid: no index of its own (one row written per signal plus the unique index). */
-    id: integer('id').primaryKey(),
+    /** An identity column (it was SQLite's rowid): no index of its own (one row written per signal plus the unique index). */
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     activityId: text('activity_id').notNull(),
     runNo: integer('run_no').notNull(),
     userId: text('user_id').notNull(),

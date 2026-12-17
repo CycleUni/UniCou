@@ -9,7 +9,7 @@
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { itemType } from '../../db/itemType';
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
-import { activities, activityItems, courseMembers, courses, createDb, itemOptions, users } from '../../db';
+import { activities, activityItems, courseMembers, courses, createDb, itemOptions, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
@@ -70,7 +70,7 @@ export async function pickQuestions(
     isNull(activities.deletedAt),
     inList(activityItems.id, input.item_ids),
   );
-  const [items, options] = await db.batch([
+  const [items, options] = await runBatch(db, [
     db
       .select({
         id: activityItems.id,
@@ -136,7 +136,7 @@ export async function pickQuestions(
     ...meta,
   });
   if (commit === null) await audit;
-  else await db.batch([commit, audit]);
+  else await runBatch(db, [commit, audit]);
 
   return {
     items: input.item_ids.map((id) => {

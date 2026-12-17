@@ -5,7 +5,7 @@
  * refresh families are revoked in the same batch.
  */
 import { and, desc, eq, exists, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
-import { auditEvents, createDb, deviceTokens, guests, refreshTokens, schools, users, type Database } from '../../db';
+import { auditEvents, createDb, deviceTokens, guests, refreshTokens, schools, users, type Database, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -156,7 +156,7 @@ export async function updateUser(
   };
   // The session revocations are guarded by `updated_at = t`, so they only apply if the optimistic UPDATE did.
   const [res] = losesAccess
-    ? await db.batch([
+    ? await runBatch(db, [
         update,
         db
           .update(users)
@@ -190,8 +190,8 @@ export async function updateUser(
           ),
         ),
       ])
-    : await db.batch([update]);
-  if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
+    : await runBatch(db, [update]);
+  if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   await audit(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta });
   // SDD §22.33: an admin setting the role decides any pending teacher application (approved when it is teacher); a ban
   // or deactivation closes it.

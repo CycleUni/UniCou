@@ -6,8 +6,7 @@
  * One D1 batch: key + rev (guarded) → rescored responses → submission totals → stats_rev → audit.
  */
 import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
-import { activities, activityItems, createDb, responses } from '../../db';
+import { activities, activityItems, createDb, responses, runBatch, writtenRows, type Statement } from '../../db';
 import type { Env } from '../../env';
 import { normalizeTextKey, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
@@ -69,7 +68,7 @@ export async function setTextKey(
       .from(activities)
       .where(and(eq(activities.id, activityId), eq(activities.rev, input.rev + 1), eq(activities.updatedAt, t))),
   );
-  const stmts: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+  const stmts: [Statement, ...Statement[]] = [
     db
       .update(activities)
       .set({ rev: sql`${activities.rev} + 1`, updatedAt: t })
@@ -83,7 +82,8 @@ export async function setTextKey(
   ];
   if (rescored.length > 0) {
     const json = JSON.stringify(rescored);
-    const pick = (col: string) => sql`(SELECT ${jsonCol('j', col)} FROM ${jsonRows(json)} WHERE ${jsonCol('j', 'id')} = ${responses.id})`;
+    const pick = (col: string) =>
+      sql`(SELECT ${jsonCol('j', col)} FROM ${jsonRows(json, 'j', ['id'])} WHERE ${jsonCol('j', 'id')} = ${responses.id})`;
     // Hand-graded responses (graded_at set) are left alone, also when graded between the read and this batch.
     stmts.push(
       db
@@ -103,14 +103,14 @@ export async function setTextKey(
     );
   }
   if (r.status === 'closed') stmts.push(bumpStatsRev(db, r.course_id));
-  const res = (await db.batch(stmts)) as D1Result[];
-  if ((res[0]?.meta.changes ?? 0) === 0) {
+  const res = await runBatch(db, stmts);
+  if (writtenRows(res[0]) === 0) {
     const cur = await getActivityRow(env, activityId);
     if (cur === null) throw new AppError('common.errNotFound');
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'exam.errKeyWhileOpen');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  const regraded = rescored.length > 0 ? (res[2]?.meta.changes ?? 0) : 0;
+  const regraded = rescored.length > 0 ? writtenRows(res[2]) : 0;
   await auditInsert(db, {
     actorId,
     courseId: r.course_id,

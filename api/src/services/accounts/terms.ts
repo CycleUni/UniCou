@@ -3,7 +3,7 @@
  * (vars PRIVACY_URL / TERMS_URL) and carry POLICY.TERMS_VERSION (see termsVersion.ts for the version in force with
  * UniAuth accounts); accepting records that version and the time.
  */
-import { createDb, userConsents } from '../../db';
+import { createDb, userConsents, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
@@ -21,8 +21,8 @@ export async function acceptTerms(env: Env, userId: string, version: string, met
   if (uniauthEnabled(env)) await acceptInUniauth(env, userId);
   const db = createDb(env.UNICOU_DB);
   const insert = await db.insert(userConsents).values({ userId, version, acceptedAt: now() }).onConflictDoNothing();
-  if (insert.meta.changes === 0) return;
-  await db.batch([
+  if (writtenRows(insert) === 0) return;
+  await runBatch(db, [
     auditInsert(db, {
       actorId: userId,
       action: 'account.terms_accept',

@@ -16,7 +16,19 @@
  * New alerts of a run are pushed to the course staff as one count; students never see alerts.
  */
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { alertSettings, courseMembers, courses, createDb, deviceTokens, learningAlerts, schools, users, type Database } from '../../db';
+import {
+  alertSettings,
+  courseMembers,
+  courses,
+  createDb,
+  deviceTokens,
+  learningAlerts,
+  schools,
+  users,
+  type Database,
+  runBatch,
+  rowsOf,
+} from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -52,7 +64,7 @@ export function parseAlertConfig(raw: string | null | undefined): AlertConfig {
 
 export async function getAlertSettings(env: Env, courseId: string): Promise<AlertSettings> {
   const db = createDb(env.UNICOU_DB);
-  const [[row], [course]] = await db.batch([
+  const [[row], [course]] = await runBatch(db, [
     db.select().from(alertSettings).where(eq(alertSettings.courseId, courseId)).limit(1),
     db.select({ department: courses.department }).from(courses).where(eq(courses.id, courseId)).limit(1),
   ]);
@@ -98,7 +110,7 @@ export async function putAlertSettings(
         .set({ department: department === null || department === '' ? null : department, updatedAt: t })
         .where(eq(courses.id, courseId)),
     );
-  await db.batch([
+  await runBatch(db, [
     auditInsert(db, { actorId, courseId, action: 'alert.settings', targetType: 'course', targetId: courseId, details: config, ...meta }),
     ...writes,
   ]);
@@ -166,7 +178,9 @@ async function activeStudents(db: Database, courseId: string): Promise<Student[]
 
 /** The counted students' records on the course's counted sheets (of `userIds` only, when given), newest first. */
 export function attendanceRows(db: Database, courseId: string, userIds?: readonly string[]) {
-  return db.all<AttendanceRow & { id: string; title: string }>(sql`
+  return rowsOf<AttendanceRow & { id: string; title: string }>(
+    db,
+    sql`
     SELECT ar.user_id AS user_id, ar.status AS status, s.id AS id, s.title AS title,
            COALESCE(s.opened_at, s.scheduled_open_at, s.created_at) AS at
     FROM attendance_records ar
@@ -174,7 +188,8 @@ export function attendanceRows(db: Database, courseId: string, userIds?: readonl
     JOIN course_members ON course_members.course_id = s.course_id AND course_members.user_id = ar.user_id
     WHERE s.course_id = ${courseId} AND s.status = 'closed' AND s.deleted_at IS NULL AND ${countedStudents(courseId)}
       ${userIds === undefined ? sql`` : sql`AND ${inList(sql.raw('ar.user_id'), userIds)}`}
-    ORDER BY at DESC`);
+    ORDER BY at DESC`,
+  );
 }
 
 /** The last closed attributed items each student had to answer: what the answer-rate rule reads. */
@@ -195,7 +210,7 @@ export interface RecentAnswerSet {
  * same denominator: `recent`, or a little more when a drawn exam is the last unit taken.
  */
 export async function recentAnswerSet(db: Database, courseId: string, recent: number): Promise<RecentAnswerSet> {
-  const units = await db.all<{ activity_id: string; run_no: number; closed_at: number; per_student: number; drawn: number }>(sql`
+  const units = await db.execute<{ activity_id: string; run_no: number; closed_at: number; per_student: number; drawn: number }>(sql`
     SELECT a.id AS activity_id, a.run_no AS run_no, COALESCE(a.closed_at, a.status_changed_at) AS closed_at,
       ${applicableItems(sql`a.id`)} AS per_student,
       (SELECT COUNT(*) FROM activity_items d WHERE d.activity_id = a.id AND d.draw_group IS NOT NULL) AS drawn
@@ -207,7 +222,7 @@ export async function recentAnswerSet(db: Database, courseId: string, recent: nu
   const plainItems =
     plainIds.length === 0
       ? []
-      : await db.all<{ id: string; activity_id: string }>(sql`
+      : await db.execute<{ id: string; activity_id: string }>(sql`
     SELECT i.id AS id, i.activity_id AS activity_id FROM activity_items i
     WHERE ${inList(sql.raw('i.activity_id'), plainIds)} ORDER BY i.sort DESC, i.id DESC`);
   const set: RecentAnswerSet = { itemIds: [], drawnUnitIds: [], total: 0, oldest: Number.POSITIVE_INFINITY };
@@ -242,7 +257,7 @@ async function answerRateCandidates(
   if (set.total < recent) return [];
   const eligible = students.filter((s) => s.joined_at <= set.oldest);
   if (eligible.length === 0) return [];
-  const answered = await db.all<{ user_id: string; n: number }>(sql`
+  const answered = await db.execute<{ user_id: string; n: number }>(sql`
     SELECT u AS user_id, COUNT(DISTINCT item_id) AS n FROM (${attributedResponses(
       sql`r.item_id AS item_id`,
       sql`${inList(sql.raw('r.item_id'), set.itemIds)} OR ${inList(sql.raw('r.activity_id'), set.drawnUnitIds)}`,
@@ -277,7 +292,7 @@ async function gradeCandidates(env: Env, courseId: string, config: AlertConfig):
  * handed in (of `userIds` only, when given). Newest due first.
  */
 export function overdueRows(db: Database, courseId: string, t: number, userIds?: readonly string[]) {
-  return db.all<{ user_id: string; id: string; title: string; at: number }>(sql`
+  return db.execute<{ user_id: string; id: string; title: string; at: number }>(sql`
     SELECT course_members.user_id AS user_id, a.id AS id, a.title AS title, a.due_at AS at
     FROM course_members
     JOIN assignments a ON a.course_id = course_members.course_id AND a.status IN ('published', 'closed') AND a.deleted_at IS NULL
@@ -330,7 +345,7 @@ export interface EvaluateReport {
 /** Reconcile one course's alert rows with its candidates (see the file comment), then notify the staff. */
 export async function evaluateCourse(env: Env, courseId: string, t: number = now()): Promise<EvaluateReport> {
   const db = createDb(env.UNICOU_DB);
-  const [[settingsRow], [course]] = await db.batch([
+  const [[settingsRow], [course]] = await runBatch(db, [
     db.select({ configJson: alertSettings.configJson }).from(alertSettings).where(eq(alertSettings.courseId, courseId)).limit(1),
     db
       .select({ title: courses.title })
@@ -413,7 +428,7 @@ export async function evaluateCourse(env: Env, courseId: string, t: number = now
   for (let i = 0; i < writes.length; i += 50) {
     const chunk = writes.slice(i, i + 50);
     const [first, ...rest] = chunk;
-    if (first) await db.batch([first, ...rest]);
+    if (first) await runBatch(db, [first, ...rest]);
   }
   report.created = fresh.size;
   if (fresh.size > 0) report.notified = await notifyStaff(env, db, courseId, course.title, fresh.size, t);
@@ -512,7 +527,7 @@ const LIST_CAP = 1000;
 /** Staff list: open first, newest first. Cleared alerts only on request. Counts cover still-active alerts. */
 export async function listAlerts(env: Env, courseId: string, q: { status?: AlertStatus | undefined; include_cleared: boolean }) {
   const db = createDb(env.UNICOU_DB);
-  const [results, counts] = await db.batch([
+  const [results, counts] = await runBatch(db, [
     rowSelect(db)
       .where(
         and(
@@ -697,7 +712,7 @@ export async function alertStats(env: Env, q: { days: number; schoolId: string |
   const db = createDb(env.UNICOU_DB);
   const since = now() - q.days * 86_400_000;
   const schoolFilter = q.schoolId === null ? sql`1 = 1` : sql`o.school_id = ${q.schoolId}`;
-  const rows = await db.all<{
+  const rows = await db.execute<{
     course_id: string;
     title: string;
     semester: string | null;

@@ -1,6 +1,6 @@
 /** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, users } from '../../db';
+import { activities, activityItems, createDb, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
 import { AppError } from '../../lib/errors';
@@ -253,7 +253,7 @@ export interface SettingsInput {
 
 async function assertOwnTitle(env: Env, activityId: string): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  const [rows, items] = await db.batch([
+  const [rows, items] = await runBatch(db, [
     db.select({ title: activities.title }).from(activities).where(eq(activities.id, activityId)),
     db.select({ prompt: activityItems.prompt }).from(activityItems).where(eq(activityItems.activityId, activityId)),
   ]);

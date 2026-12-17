@@ -6,7 +6,7 @@
  * never in course statistics (they are not course members).
  */
 import { and, eq, isNull } from 'drizzle-orm';
-import { activities, createDb, guests, users } from '../../db';
+import { activities, createDb, guests, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { randomToken, sha256Hex } from '../../lib/crypto';
@@ -116,7 +116,7 @@ export async function joinPublic(
   const t = now();
   const tokenHash = await sha256Hex(token);
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(users)
       .values({ id, email: `guest-${id}@guest.invalid`, displayName: name, role: 'student', isActive: true, createdAt: t, updatedAt: t }),

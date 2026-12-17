@@ -9,8 +9,19 @@
  * release the assignment's scores (`scores_released`, like an exam's `revealed`).
  */
 import { and, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
-import { assignments, assignmentSubmissions, attachments, courseMembers, createDb, type Database, files, users } from '../../db';
+import {
+  assignments,
+  assignmentSubmissions,
+  attachments,
+  courseMembers,
+  createDb,
+  type Database,
+  files,
+  users,
+  runBatch,
+  writtenRows,
+  type Statement,
+} from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -184,12 +195,7 @@ export async function assignmentCourseId(env: Env, id: string): Promise<string |
 }
 
 /** Brief attachments must be committed `assignment_brief` files of the same course. */
-async function attachmentStmts(
-  db: Database,
-  courseId: string,
-  assignmentId: string,
-  fileIds: string[] | undefined,
-): Promise<BatchItem<'sqlite'>[]> {
+async function attachmentStmts(db: Database, courseId: string, assignmentId: string, fileIds: string[] | undefined): Promise<Statement[]> {
   if (fileIds === undefined) return [];
   const unique = [...new Set(fileIds)];
   if (unique.length > 0) {
@@ -209,7 +215,7 @@ async function attachmentStmts(
           db
             .insert(attachments)
             .select(
-              sql`SELECT 'assignment', ${assignmentId}, ${jsonValue()}, CAST(${jsonIndex()} AS INTEGER) FROM ${jsonRows(JSON.stringify(unique))}`,
+              sql`SELECT 'assignment', ${assignmentId}, ${jsonValue()}, CAST(${jsonIndex()} AS BIGINT) FROM ${jsonRows(JSON.stringify(unique))}`,
             ),
         ]
       : []),
@@ -234,7 +240,7 @@ export async function createAssignment(
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.insert(assignments).values({
       id,
       courseId,
@@ -293,8 +299,8 @@ export async function updateAssignment(
       updatedAt: t,
     })
     .where(and(eq(assignments.id, id), eq(assignments.rev, input.rev), isNull(assignments.deletedAt)));
-  const [res] = await db.batch([update, ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids))]);
-  if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
+  const [res] = await runBatch(db, [update, ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids))]);
+  if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
   const fresh = await mustGet(env, id);
   return toJson(fresh, t, (await attachmentsOf(env, [id])).get(id) ?? [], true);
 }
@@ -302,7 +308,7 @@ export async function updateAssignment(
 export async function deleteAssignment(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
   const a = await mustGet(env, id);
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(assignments)
       .set({ deletedAt: now(), updatedAt: now() })
@@ -480,7 +486,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
   // someone who never handed in may still hand in. After the response deadline it is an ordinary assignment again.
   const gate = prev && (await gatesOf(db, [id])).get(id);
   if (gate && t < gate.until) throw new AppError('hw.errRevealLocked');
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(s)
       .values({ assignmentId: id, userId, fileId, submittedAt: t, version: 1 })
@@ -545,7 +551,7 @@ export async function gradeSubmission(
   // Neither a score nor feedback: the submission goes back to not graded.
   const cleared = score === null && input.feedback === '';
   const gradedAt = cleared ? null : t;
-  await db.batch([
+  await runBatch(db, [
     db
       .update(s)
       .set({ score, feedback: input.feedback, gradedBy: cleared ? null : actorId, gradedAt })

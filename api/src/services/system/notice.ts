@@ -3,7 +3,7 @@
  * the status page). Kept in platform_settings; the audit log is its history. Plain text, never push.
  */
 import { eq } from 'drizzle-orm';
-import { createDb, platformSettings } from '../../db';
+import { createDb, platformSettings, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion, cached } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -49,7 +49,7 @@ export async function publishNotice(env: Env, actorId: string, input: PutSiteNot
   const notice: SiteNotice = { id: uuidv7(), ...input, published_at: t };
   const db = createDb(env.UNICOU_DB);
   const values = { valueJson: JSON.stringify(notice), updatedAt: t, updatedBy: actorId };
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(platformSettings)
       .values({ key: KEY, ...values })
@@ -72,7 +72,7 @@ export async function withdrawNotice(env: Env, actorId: string, meta: RequestMet
   const current = await storedNotice(env);
   if (current === null) return;
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db.delete(platformSettings).where(eq(platformSettings.key, KEY)),
     auditInsert(db, { actorId, action: 'site_notice.withdraw', targetType: 'site_notice', targetId: current.id, ...meta }),
   ]);

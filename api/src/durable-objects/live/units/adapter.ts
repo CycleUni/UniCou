@@ -1,25 +1,16 @@
 /** What the settle engine needs from a unit kind (attendance, activity). */
-import type { BatchItem } from 'drizzle-orm/batch';
-import type { Database } from '../../../db';
+import type { Database, Statement } from '../../../db';
+export { runBatch } from '../../../db';
 import type { Store, UnitRow } from '../store';
 
 export interface FlushRow {
   lseq: number;
 }
 
-/** A write statement that can go into a D1 batch (`db.batch`). */
-export type Stmt = BatchItem<'sqlite'>;
-/** A write statement that may also run on its own (`.run()` → D1Result). */
-export type RunStmt = Stmt & { run(): Promise<D1Result> };
-
-/**
- * One atomic D1 batch of write statements (no RETURNING), typed as D1 results. Same transaction and
- * failure semantics as `D1Database.batch`; an empty list sends nothing.
- */
-export async function runBatch(db: Database, stmts: readonly Stmt[]): Promise<D1Result[]> {
-  if (stmts.length === 0) return [];
-  return (await db.batch(stmts as [Stmt, ...Stmt[]])) as D1Result[];
-}
+/** A write statement that can go into a batch (`runBatch`). */
+export type Stmt = Statement;
+/** A write statement (the D1 version could also run on its own with `.run()`; awaiting it does that now). */
+export type RunStmt = Stmt;
 
 export interface UnitAdapter {
   /** Flush steps in foreign-key order; `verify` always follows. */

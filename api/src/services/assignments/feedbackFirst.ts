@@ -6,7 +6,7 @@
  * The original submission is never replaced by a revision.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { assignments, assignmentSubmissions, courseMembers, courses, createDb, files, users } from '../../db';
+import { assignments, assignmentSubmissions, courseMembers, courses, createDb, files, users, runBatch, writtenRows } from '../../db';
 import { assignmentRevealReplies, assignmentReveals } from '../../db/reveal';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -163,7 +163,7 @@ export async function setReveal(
     if (rows.length === 0 || ungraded > 0) throw new AppError('hw.errRevealUngraded', { extra: { count: ungraded } });
   }
   if (input.until <= t || input.until > t + REVEAL_MAX_MS) throw validationError({ until: 'hw.validation.revealUntil' });
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(assignmentReveals)
       .values({ assignmentId: id, untilAt: input.until, allowRevision: input.allow_revision, enabledBy: actorId, createdAt: t })
@@ -192,7 +192,7 @@ export async function removeReveal(env: Env, id: string, actorId: string, meta: 
   if (gate === undefined) return;
   // Past the deadline every score has been shown; switching off would hide them again (release them instead).
   if (now() >= gate.until) throw new AppError('hw.errRevealClosed');
-  await db.batch([
+  await runBatch(db, [
     db.delete(assignmentReveals).where(eq(assignmentReveals.assignmentId, id)),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'assignment.reveal_off', targetType: 'assignment', targetId: id, ...meta }),
   ]);
@@ -227,7 +227,7 @@ export async function remindReveal(env: Env, id: string, actorId: string, meta: 
         sql`(${assignmentReveals.remindedAt} IS NULL OR ${assignmentReveals.remindedAt} <= ${t - REMIND_EVERY_MS})`,
       ),
     );
-  if (claimed.meta.changes === 0) throw new AppError('hw.errRevealRemindedRecently');
+  if (writtenRows(claimed) === 0) throw new AppError('hw.errRevealRemindedRecently');
   await auditInsert(db, {
     actorId,
     courseId: a.course_id,
@@ -280,7 +280,7 @@ export async function resolveReply(
   const [row] = await db.select({ responded_at: r.respondedAt }).from(r).where(mine).limit(1);
   if (row?.responded_at == null) throw new AppError('hw.errRevealNoResponse');
   const t = now();
-  await db.batch([
+  await runBatch(db, [
     db.update(r).set({ result, resolvedBy: actorId, resolvedAt: t }).where(mine),
     auditInsert(db, {
       actorId,
@@ -396,7 +396,7 @@ export async function respondToFeedback(
     .values({ assignmentId: id, userId, openedAt: t, ...values })
     .onConflictDoUpdate({ target: [r.assignmentId, r.userId], set: values, setWhere: isNull(r.respondedAt) });
   // Another request of the same student got there first.
-  if (written.meta.changes === 0) throw new AppError('hw.errRevealResponded');
+  if (writtenRows(written) === 0) throw new AppError('hw.errRevealResponded');
   await auditInsert(db, {
     actorId: userId,
     courseId: a.course_id,

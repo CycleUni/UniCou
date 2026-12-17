@@ -5,7 +5,7 @@
  */
 import { hasSpecKey, specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { activities, courseMembers, createDb, groupMembers, groups, responses, users } from '../../db';
+import { activities, courseMembers, createDb, groupMembers, groups, responses, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import type { SubmitSetResult } from '../../durable-objects/live/CourseLive';
 import { computeStats } from '../../durable-objects/live/policies/stats';
@@ -234,7 +234,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   const [answers, roster]: [
     ReviewAnswer[],
     { user_id: string; seat_no: number | null; student_no: string | null; display_name: string }[],
-  ] = await db.batch([
+  ] = await runBatch(db, [
     db
       .select({
         item_id: responses.itemId,

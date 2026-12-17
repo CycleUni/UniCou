@@ -23,14 +23,14 @@ const ALIAS = /^[a-z_][a-z0-9_]*$/;
 export function itemShare(alias: string): SQL<number> {
   if (!ALIAS.test(alias)) throw new Error(`bad alias ${alias}`);
   const i = sql.raw(alias);
-  return sql<number>`(CASE WHEN ${i}.draw_group IS NULL THEN 1.0 ELSE MIN(1.0,
-    COALESCE((SELECT CAST(${jsonCol('g', 'pick')} AS REAL) FROM ${activities} da, ${jsonColumnRows(sql.raw('da.settings_json'), 'g', 'draw_groups')}
+  return sql<number>`(CASE WHEN ${i}.draw_group IS NULL THEN 1.0 ELSE LEAST(1.0,
+    COALESCE((SELECT CAST(${jsonCol('g', 'pick')} AS DOUBLE PRECISION) FROM ${activities} da, ${jsonColumnRows(sql.raw('da.settings_json'), 'g', 'draw_groups')}
               WHERE da.id = ${i}.activity_id AND ${jsonCol('g', 'key')} = ${i}.draw_group), 0)
     / (SELECT COUNT(*) FROM ${activityItems} dgi WHERE dgi.activity_id = ${i}.activity_id AND dgi.draw_group = ${i}.draw_group)) END)`;
 }
 
 /** Σ shares as an integer count (a whole activity's shares always add up to a whole number). */
-export const shareCount = (shares: SQL): SQL<number> => sql<number>`CAST(ROUND(COALESCE(${shares}, 0)) AS INTEGER)`;
+export const shareCount = (shares: SQL): SQL<number> => sql<number>`CAST(ROUND(COALESCE(${shares}, 0)) AS BIGINT)`;
 
 /** Items per student of the activity whose id is `activityId` (a column or bound value). */
 export function applicableItems(activityId: SQL | string): SQL<number> {

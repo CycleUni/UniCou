@@ -9,7 +9,7 @@
  * school sign-in domain in common — and gets a new row otherwise. A platform admin can correct the link.
  */
 import { eq, sql } from 'drizzle-orm';
-import { createDb, platformSettings, schools, schoolSso } from '../../db';
+import { createDb, platformSettings, schools, schoolSso, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -133,7 +133,7 @@ async function applyRecords(env: Env, records: UniAuthSchool[]): Promise<Omit<Sy
   }
   for (let i = 0; i < statements.length; i += CHUNK) {
     const [first, ...rest] = statements.slice(i, i + CHUNK);
-    if (first !== undefined) await db.batch([first, ...rest]);
+    if (first !== undefined) await runBatch(db, [first, ...rest]);
   }
   if (statements.length > 0) await bumpVersion(env, SCHOOL_PERIODS_NS);
   return report;
@@ -197,17 +197,15 @@ export async function uniauthSsoSchools(env: Env): Promise<{ id: string; name: s
 /** True when nothing here refers to the school and UniCou has added nothing to it: a row a sync made, safe to drop. */
 async function isBare(env: Env, row: SchoolRow): Promise<boolean> {
   if (row.periodsJson !== null || row.staffAffiliationsJson !== null || row.autoApproveStaffDomain) return false;
-  const used = await env.UNICOU_DB.prepare(
-    `SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM users WHERE school_id = ?1)
-       OR EXISTS (SELECT 1 FROM courses WHERE school_id = ?1)
-       OR EXISTS (SELECT 1 FROM teacher_applications WHERE school_id = ?1)
-       OR EXISTS (SELECT 1 FROM school_sso WHERE school_id = ?1)
-       OR EXISTS (SELECT 1 FROM school_roster_sources WHERE school_id = ?1)
-       OR EXISTS (SELECT 1 FROM school_roster_syncs WHERE school_id = ?1)`,
-  )
-    .bind(row.id)
-    .first();
-  return used === null;
+  const [used] = await createDb(env.UNICOU_DB).execute(
+    sql`SELECT 1 AS x WHERE EXISTS (SELECT 1 FROM users WHERE school_id = ${row.id})
+       OR EXISTS (SELECT 1 FROM courses WHERE school_id = ${row.id})
+       OR EXISTS (SELECT 1 FROM teacher_applications WHERE school_id = ${row.id})
+       OR EXISTS (SELECT 1 FROM school_sso WHERE school_id = ${row.id})
+       OR EXISTS (SELECT 1 FROM school_roster_sources WHERE school_id = ${row.id})
+       OR EXISTS (SELECT 1 FROM school_roster_syncs WHERE school_id = ${row.id})`,
+  );
+  return used === undefined;
 }
 
 /**
@@ -229,7 +227,7 @@ export async function linkSchool(env: Env, actorId: string, schoolId: string, un
     });
   const t = now();
   if (uniauthId === null) {
-    await db.batch([
+    await runBatch(db, [
       db
         .update(schools)
         .set({
@@ -269,7 +267,7 @@ export async function linkSchool(env: Env, actorId: string, schoolId: string, un
       updatedBy: actorId,
     })
     .where(eq(schools.id, schoolId));
-  if (drop === null) await db.batch([update, audit()]);
-  else await db.batch([db.delete(schools).where(eq(schools.id, drop.id)), update, audit()]);
+  if (drop === null) await runBatch(db, [update, audit()]);
+  else await runBatch(db, [db.delete(schools).where(eq(schools.id, drop.id)), update, audit()]);
   await bumpVersion(env, SCHOOL_PERIODS_NS);
 }

@@ -10,7 +10,7 @@
  * drops the rows. Answering ends it on the device, which removes its row. Rows are for ids only: never answers.
  */
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
-import { createDb, deviceTokens, liveActivityDevices } from '../../db';
+import { createDb, deviceTokens, liveActivityDevices, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { log } from '../../lib/log';
@@ -62,7 +62,7 @@ export async function registerLiveActivity(
   if (!device) throw new AppError('common.errNotFound');
   const t = now();
   const apnsToken = device.platform === 'ios' ? (input.apns_token ?? null) : null;
-  await db.batch([
+  await runBatch(db, [
     db
       .insert(liveActivityDevices)
       .values({ deviceToken, activityId, runNo: input.run_no, userId, apnsToken, createdAt: t })

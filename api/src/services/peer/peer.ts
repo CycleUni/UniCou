@@ -6,8 +6,7 @@
  */
 import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { BatchItem } from 'drizzle-orm/batch';
-import { activities, activityGroupSnapshots, createDb, peerCriteria, peerReviews, users, type Database } from '../../db';
+import { activities, activityGroupSnapshots, createDb, peerCriteria, peerReviews, users, type Database, type Statement } from '../../db';
 import type { Env } from '../../env';
 import type { PeerTargetsState, SubmitPeerReviewResult, LivePeerReview } from '../../durable-objects/live/CourseLive';
 import type { Actor } from '../../durable-objects/live/protocol';
@@ -58,7 +57,7 @@ export function peerCriteriaInsert(db: Database, activityId: string, settings: P
   );
   return db.insert(peerCriteria).select(
     sql`SELECT ${jsonCol('j', 'id')}, ${activityId}, ${jsonCol('j', 'sort')}, ${jsonCol('j', 'name')}, ${jsonCol('j', 'max')},
-                 ${jsonCol('j', 'd')}, ${jsonCol('j', 'r')}, ${jsonCol('j', 'm')} FROM ${jsonRows(rows)}${
+                 ${jsonCol('j', 'd')}, ${jsonCol('j', 'r')}, ${jsonCol('j', 'm')} FROM ${jsonRows(rows, 'j', ['d', 'id', 'm', 'max', 'name', 'r', 'sort'])}${
                    guard === undefined ? sql`` : sql` WHERE ${guardApplied(db, activityId, guard)}`
                  }`,
   );
@@ -98,7 +97,7 @@ export function peerAsInput(p: PeerConfig): PeerSettingsInput {
  * Copy criteria for course-to-course activity copies (T-CRS-07); `map` is old → new activity id. Returns the
  * insert (zero or one) for the caller's all-or-nothing db.batch.
  */
-export async function copyPeerCriteria(db: Database, map: readonly { o: string; n: string }[]): Promise<BatchItem<'sqlite'>[]> {
+export async function copyPeerCriteria(db: Database, map: readonly { o: string; n: string }[]): Promise<Statement[]> {
   if (map.length === 0) return [];
   const results = await db
     .select({ id: peerCriteria.id, activity_id: peerCriteria.activityId })
@@ -116,7 +115,7 @@ export async function copyPeerCriteria(db: Database, map: readonly { o: string; 
   return [
     db.insert(peerCriteria).select(
       sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, c.sort, c.name, c.max_score, c.descriptions_json, c.rating_enabled, c.comment_enabled
-              FROM ${jsonRows(pairs, 'm')} JOIN ${peerCriteria} c ON c.id = ${jsonCol('m', 'o')}`,
+              FROM ${jsonRows(pairs, 'm', ['a', 'n', 'o'])} JOIN ${peerCriteria} c ON c.id = ${jsonCol('m', 'o')}`,
     ),
   ];
 }

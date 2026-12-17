@@ -1,6 +1,6 @@
 /** Courses, join codes and folders (T-CRS-01～04, S-CRS-01～02). */
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
-import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database } from '../../db';
+import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion, bumpVersions, cached } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -166,7 +166,7 @@ async function readCoursePeriodsRow(
 /** Course row plus its timetable, in one D1 round trip. */
 export async function loadCourseView(env: Env, cid: string): Promise<({ row: CourseViewRow } & Timetable) | null> {
   const db = createDb(env.UNICOU_DB);
-  const [course, meetings] = await db.batch([
+  const [course, meetings] = await runBatch(db, [
     db
       .select({ ...courseCols, owner_name: users.displayName, school_periods_json: schoolPeriodsSql })
       .from(courses)
@@ -226,7 +226,7 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
       or(ne(courseMembers.courseRole, 'student'), eq(courses.visibleToStudents, true)),
     );
     const mine = db.select({ id: courses.id }).from(courseMembers).innerJoin(courses, eq(courses.id, courseMembers.courseId)).where(filter);
-    const [rows, meetings] = await db.batch([
+    const [rows, meetings] = await runBatch(db, [
       db
         .select({
           id: courses.id,
@@ -379,7 +379,7 @@ export async function createCourse(
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
-      await db.batch([
+      await runBatch(db, [
         db.insert(courses).values({
           id,
           ownerId,
@@ -518,11 +518,11 @@ function replaceMeetingsQueries(db: Database, cid: string, rows: ReturnType<type
     db.delete(courseMeetings).where(eq(courseMeetings.courseId, cid)),
     // Guarded on the course still existing, so a concurrent delete cannot leave orphan rows.
     // INSERT … SELECT FROM json_each (one parameter for every row, guarded by EXISTS): the SELECT is a whole `sql`
-    // (its columns follow the table's column order). db.run(sql) cannot go in a D1 db.batch, insert().select() can.
+    // (its columns follow the table's column order). db.execute(sql) cannot go in a D1 db.batch, insert().select() can.
     db.insert(courseMeetings).select(
       sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'weekday')}, ${jsonCol('j', 'period_from')},
                  ${jsonCol('j', 'period_to')}, ${jsonCol('j', 'location')}, ${jsonCol('j', 'sort')}, ${t}
-            FROM ${jsonRows(JSON.stringify(rows))}
+            FROM ${jsonRows(JSON.stringify(rows), 'j', ['id', 'location', 'period_from', 'period_to', 'sort', 'weekday'])}
            WHERE EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${cid} AND ${courses.deletedAt} IS NULL)`,
     ),
   ] as const;
@@ -574,8 +574,8 @@ export async function replaceMeetings(
       ...meta,
     }),
   ] as const;
-  const res = await db.batch([del, ins, upd, aud]);
-  if (res[2].meta.changes === 0) throw new AppError('common.errNotFound');
+  const res = await runBatch(db, [del, ins, upd, aud]);
+  if (writtenRows(res[2]) === 0) throw new AppError('common.errNotFound');
   await bumpTimetable(env, cid);
   return readTimetable(env, cid);
 }
@@ -619,8 +619,9 @@ export async function setCoursePeriods(
           : undefined,
       ),
     );
-  const [res] = rows === undefined ? await db.batch([update]) : await db.batch([update, ...replaceMeetingsQueries(db, cid, rows, t)]);
-  if (res.meta.changes === 0) {
+  const [res] =
+    rows === undefined ? await runBatch(db, [update]) : await runBatch(db, [update, ...replaceMeetingsQueries(db, cid, rows, t)]);
+  if (writtenRows(res) === 0) {
     if ((await readCourse(env, cid)) === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errValidation', { extra: { fields: { periods: 'courses.validation.periodsMeetingOutOfRange' } } });
   }
@@ -667,7 +668,7 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
-      await db.batch([
+      await runBatch(db, [
         db
           .update(courses)
           .set({ joinCode: code, joinCodeEnabled: true, updatedAt: now() })
@@ -685,7 +686,7 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
 
 export async function disableJoinCode(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(courses)
       .set({ joinCode: null, joinCodeEnabled: false, updatedAt: now() })
@@ -712,16 +713,14 @@ function joinNeedsStudentNo(env: Env, appHeader: string | undefined): boolean {
  * domain is returned: the join code and a guessed number must not reveal anyone's e-mail.
  */
 async function unclaimedInvitation(env: Env, courseId: string, userId: string, studentNo: string): Promise<{ emailDomain: string } | null> {
-  const row = await env.UNICOU_DB.prepare(
-    `SELECT u.email FROM course_members m JOIN users u ON u.id = m.user_id
-      WHERE m.course_id = ? AND m.status = 'active' AND m.course_role = 'student' AND m.user_id != ?
-        AND UPPER(m.student_no) = UPPER(?) AND u.activated_at IS NULL AND u.deleted_at IS NULL
-        AND (u.invite_expires_at IS NULL OR u.invite_expires_at > ?)
+  const [row] = await createDb(env.UNICOU_DB).execute<{ email: string }>(
+    sql`SELECT u.email FROM course_members m JOIN users u ON u.id = m.user_id
+      WHERE m.course_id = ${courseId} AND m.status = 'active' AND m.course_role = 'student' AND m.user_id != ${userId}
+        AND UPPER(m.student_no) = UPPER(${studentNo}) AND u.activated_at IS NULL AND u.deleted_at IS NULL
+        AND (u.invite_expires_at IS NULL OR u.invite_expires_at > ${now()})
       LIMIT 1`,
-  )
-    .bind(courseId, userId, studentNo, now())
-    .first<{ email: string }>();
-  return row === null ? null : { emailDomain: row.email.slice(row.email.lastIndexOf('@') + 1) };
+  );
+  return row === undefined ? null : { emailDomain: row.email.slice(row.email.lastIndexOf('@') + 1) };
 }
 
 export async function joinByCode(
@@ -768,7 +767,7 @@ export async function joinByCode(
       throw new AppError('courses.errClaimInvitation', { extra: { email_domain: invited.emailDomain } });
     }
   }
-  const write = (no: string | null) => db.batch([upsertStudent(db, course.id, user.id, no, 'join_code'), bumpStatsRev(db, course.id)]);
+  const write = (no: string | null) => runBatch(db, [upsertStudent(db, course.id, user.id, no, 'join_code'), bumpStatsRev(db, course.id)]);
   try {
     // A number someone holds (even one in conflict, which the unique index skips) is not taken a second time.
     await write(studentNo !== null && (await studentNoHeld(env, course.id, studentNo)) ? null : studentNo);

@@ -4,7 +4,7 @@
  * school, as in platformStats; pending teacher applications by the school they name); null counts the whole platform.
  */
 import { and, type Column, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm';
-import { activities, attendanceSessions, courses, createDb, guests, teacherApplications, users } from '../../db';
+import { activities, attendanceSessions, courses, createDb, guests, teacherApplications, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
 
@@ -24,7 +24,7 @@ export async function adminOverview(env: Env, schoolId: string | null) {
     schoolId === null ? undefined : inArray(col, db.select({ id: users.id }).from(users).where(eq(users.schoolId, schoolId)));
   const courseHere = (col: Column) =>
     schoolId === null ? undefined : inArray(col, db.select({ id: courses.id }).from(courses).where(ownedHere(courses.ownerId)));
-  const [roles, banned, courseRows, acts, att, newUsers, pending] = await db.batch([
+  const [roles, banned, courseRows, acts, att, newUsers, pending] = await runBatch(db, [
     db
       .select({ role: users.role, admin_scope: users.adminScope, n: count })
       .from(users)

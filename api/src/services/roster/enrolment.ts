@@ -7,7 +7,7 @@
  * People who join anyway (join code, or staff adding a 試聽生) come in as 試聽生. Unfreezing is allowed and recorded.
  */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { courseMembers, createDb, rosterDiffs, rosterFreezes, users } from '../../db';
+import { courseMembers, createDb, rosterDiffs, rosterFreezes, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -120,7 +120,7 @@ export async function setAuditing(env: Env, cid: string, actorId: string, userId
   if (member === null || member.status !== 'active' || member.course_role !== 'student') throw new AppError('common.errNotFound');
   await assertRosterOpen(env, cid);
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  await runBatch(db, [
     db
       .update(courseMembers)
       .set({ auditing })
