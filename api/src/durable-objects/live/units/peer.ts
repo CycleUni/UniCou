@@ -50,7 +50,7 @@ function targetsStmt(db: Database, unit: UnitRow, rows: readonly PeerTargetRow[]
     .insert(peerTargets)
     .select(
       sql`SELECT ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'g')}, ${jsonCol('j', 'o')}, COALESCE(${jsonCol('j', 'c')}, ${end})
-            FROM ${jsonRows(json, 'j', ['at', 'c', 'g', 'id', 'm', 'o', 'r', 'rev', 's', 'tg', 'tu'])} WHERE true`,
+            FROM ${jsonRows(json, 'j', ['at', 'c:bigint', 'g', 'id', 'm', 'o', 'r', 'rev', 's', 'tg', 'tu'])} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [peerTargets.activityId, peerTargets.groupId, peerTargets.openedAt],
@@ -78,7 +78,7 @@ function reviewsStmt(db: Database, unit: UnitRow, rows: readonly PeerReviewRow[]
       sql`SELECT ${jsonCol('j', 'id')}, ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'r')}, ${jsonCol('j', 'tg')},
                  ${jsonCol('j', 'tu')}, ${jsonCol('j', 'c')}, ${jsonCol('j', 's')}, ${jsonCol('j', 'm')},
                  ${jsonCol('j', 'at')}, ${jsonCol('j', 'rev')}
-            FROM ${jsonRows(json, 'j', ['at', 'c', 'g', 'id', 'm', 'o', 'r', 'rev', 's', 'tg', 'tu'])} WHERE true`,
+            FROM ${jsonRows(json, 'j', ['at', 'c:text', 'g', 'id', 'm', 'o', 'r', 'rev', 's', 'tg', 'tu'])} WHERE true`,
     )
     .onConflictDoUpdate({
       target: peerReviews.id,

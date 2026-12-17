@@ -36,7 +36,7 @@ CREATE TABLE users (
   attendance_show_on_home BIGINT NOT NULL DEFAULT 1 CHECK (attendance_show_on_home IN (0, 1)),
   invite_expires_at BIGINT,
   username TEXT CHECK (username IS NULL OR (length(username) BETWEEN 3 AND 20 AND username = lower(username))),
-  timetable_visibility TEXT NOT NULL DEFAULT 'private' CHECK (timetable_visibility IN ('private', 'friends', 'public')),
+  timetable_visibility TEXT NOT NULL DEFAULT 'friends' CHECK (timetable_visibility IN ('private', 'friends', 'public')),
   friend_requests_open BIGINT NOT NULL DEFAULT 1 CHECK (friend_requests_open IN (0, 1))
 , term_region TEXT, home_live_until BIGINT, attendance_defaults_json TEXT);
 

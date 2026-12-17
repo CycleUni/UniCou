@@ -1,65 +1,25 @@
-# 資料庫：D1 現況與轉移到 Postgres 的準備
+# 資料庫：Neon Postgres（經 Hyperdrive）
 
-做法與 UniBooks 相同：**現在只跑 D1（SQLite），不同時支援兩種資料庫**，但把 SQLite 專有的寫法集中、列清楚，讓日後需要時能換到 Hyperdrive + Postgres。本文記錄何時該換、現在要遵守的規則，以及轉移時要改的每一處。
+UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經 **Hyperdrive** 連線（綁定名稱 `UNICOU_DB`，`api/wrangler.jsonc` 的 `hyperdrive`，設定名 `unicou`，關閉快取，否則重複讀取會吃 60 秒的快取）。原本的 D1（SQLite）已移除。
 
 | 檔案 | 內容 |
 |---|---|
-| `api/src/db/schema.ts` | Drizzle schema（`drizzle-orm/sqlite-core`，60 張表；最新為 migration 0010 `teacher_applications`，教師申請，SDD §22.33；部分唯一索引 `WHERE status = 'pending'` 在 Postgres 照樣可用。0009 為 `exam_windows`、`exam_item_assignments`） |
-| `api/src/db/migrations/` | D1 migration（SQLite SQL） |
-| `api/src/lib/sql.ts` | **唯一**知道 SQLite JSON 寫法的地方（`jsonRows`、`jsonCol`、`jsonField`…）與 `inList`；換資料庫時改寫這個檔案 |
-| `api/eslint.config.js` | 禁止在其他檔案的 SQL 直接寫 `json_each`／`json_extract` |
+| `api/src/db/schema.ts` 與同目錄各檔 | Drizzle schema（`drizzle-orm/pg-core`）。每個 SQLite INTEGER 都是 `BIGINT`（毫秒時間、計數、0/1 旗標），讀回 JS number（`asNumber`）；0/1 旗標用 `integer(name, { mode: 'boolean' })`（`db/columns.ts`），布林運算式讀回 1／0（`asFlag`），與 SQLite 時期一致 |
+| `api/src/db/migrations/0001_init.sql` | 基準 migration（Postgres）。由 `npm run migrate`（`scripts/migrate.mjs`，用 Neon 的**直連**字串，不要用 pooled 或 Hyperdrive）套用，每個檔案一次、各在一個交易內，記在 `schema_migrations` |
+| `api/src/db/index.ts` | `createDb(binding)`、`withDb(ctx, fn)`（每個請求一組 client，結束後關閉）、`runBatch(db, statements)`（一個交易、一次來回；取代 D1 的 `batch`）、`writtenRows`、`raw`、`rowsOf` |
+| `api/src/lib/sql.ts` | JSON 輔助（`jsonRows`、`jsonCol`、`jsonField`、`inList`…，用 `jsonb`）。`jsonRows(json, alias, keys)` 的每個欄位依資料推型別；全是 null 或空陣列時依欄名猜，猜錯就寫 `'欄名:text'` |
 
-不在範圍內：每門課 Durable Object 自己的 SQLite（`api/src/durable-objects/live/store.ts`，開放中的作答與簽到）。那是 DO 內建儲存，不是 D1，換資料庫也不用動。
+不在範圍內：每門課 Durable Object 自己的 SQLite（`api/src/durable-objects/live/store.ts`，開放中的作答與簽到）。那是 DO 內建儲存。
 
-## 何時該換
+## 寫程式時要記得
 
-D1 單一資料庫上限 10 GB（SDD R-04）。和 UniBooks 一樣，**主資料接近 6–7 GB 時改用 Hyperdrive + Postgres（例如 Neon）**，而不是把關聯資料分片到多個 D1 或 Durable Objects：統計、匯出、後台查詢都需要跨課程、跨表的關聯查詢。
+- **每個進入點都要在 `withDb` 裡**：Worker 的 fetch／scheduled／queue（`src/app.ts`、`src/index.ts`）與 `CourseLive` 的每個 RPC、alarm、fetch、WebSocket 訊息（檔尾的 `ENTRY_POINTS`）。背景工作（`waitUntil` 裡的非同步）要自己再包一層。
+- **D1 時代靠「寫入序列化」的地方要自己加鎖**：輪替 refresh token 用 `SELECT … FOR UPDATE`；考試監控的裝置事件用 `pg_advisory_xact_lock`。座號、群組排序等 `MAX()+1` 在並發新增時可能撞唯一索引（由唯一索引擋下，不會寫壞）。
+- **SQLite 寫法對照**：`INSERT OR IGNORE` → `ON CONFLICT DO NOTHING`；`UPDATE OR IGNORE` → `NOT EXISTS`；`IS`／`IS NOT`（比值）→ `IS [NOT] DISTINCT FROM`；`MIN(a, b)` → `LEAST`；`json_extract`／`json_each` → `jsonb`；`COLLATE NOCASE` → `lower()`；`rowid` → `ctid`／identity；`GROUP BY` 要列出所有非聚合欄位；`ROUND(x, n)` 要 `numeric`；`SUM(布林)` 要 `CASE`；bind 的數字在 `SELECT $1`／`LEAST` 這類位置要 `::bigint`。
+- 唯一衝突用 `isUniqueViolation(e, needle?)`（SQLSTATE 23505；needle 是 `表名.`、欄名或限制名）。
 
-成長主要來自結算後寫回 D1 的作答（`responses`）與簽到（`attendance_records`）。粗估（每列含索引約 300–400 bytes，實際以量測為準）：
+## 本機與測試
 
-| 情境 | 每堂課 | 每門課每學期（36 堂） | 500 門課每年（兩學期） |
-|---|---|---|---|
-| 60 位學生，1 次簽到＋5 題作答 | 約 360 列、130 KB | 約 4.7 MB | 約 4.7 GB |
-
-也就是一所中型學校約一年半到兩年會到 6–7 GB；只有幾十門課時，好幾年都不需要換。其他會成長的表：稽核紀錄保留 365 天（`AUDIT_RETENTION_DAYS`），過期 token 與名單預覽每日清理，已結案的教師申請保留 183 天（`TEACHER_APPLICATION_RETENTION`），檔案在 R2 不佔 D1。
-
-量測方式（上線後每月看一次）：
-
-```bash
-cd api
-npx wrangler d1 info UNICOU_DB                                   # 資料庫大小
-npx wrangler d1 execute UNICOU_DB --remote --command "SELECT COUNT(*) FROM responses"
-```
-
-## 現在要遵守的規則
-
-1. **資料存取一律透過 Drizzle**，不直接呼叫 `env.UNICOU_DB.prepare()`。
-2. **SQLite 的 JSON 函式只能出現在 `api/src/lib/sql.ts`**（lint 會擋）：
-   - 一個綁定的 JSON 陣列當成多列（`INSERT … SELECT`、對照表）：`FROM ${jsonRows(json)}`，欄位用 `jsonCol('j', 'id')`、元素本身用 `jsonValue()`、位置用 `jsonIndex()`。
-   - JSON 文字欄位的某個欄位：`jsonField(col, 'path')`；陣列是否包含某值：`jsonArrayHas(col, 'path', v)`；某欄位是否為字串：`jsonIsText(col, 'path')`；以算出的 key 查 JSON 物件：`jsonLookup(json, keyExpr)`。
-   - `IN` 清單：`inList(col, values)`／`notInList`。這同時避開 D1 每句 100 個參數的上限。
-3. **新的 SQLite 專有功能先隔離再用**：例如要加全文搜尋（FTS5），比照 UniBooks 的 `text-match.ts` 放進單一檔案，並把 Postgres 的對應寫法補進下表。
-
-## 轉移到 Postgres 時要改的地方
-
-| 項目 | 數量／位置 | SQLite / D1（現在） | Postgres |
-|---|---|---|---|
-| JSON 陣列當成多列 | `jsonRows` 等，約 40 處，都在 `lib/sql.ts` | `json_each(?) AS j`、`json_extract(j.value, '$.id')`、`j.key`（從 0 起） | `jsonb_array_elements($1::jsonb) WITH ORDINALITY AS j(value, key)`、`(j.value->>'id')`；`key` 從 1 起，`jsonIndex` 要減 1；`->>` 回傳文字，數字、布林欄位要加型別轉換 |
-| JSON 欄位 | `jsonField`、`jsonArrayHas`、`jsonIsText`、`jsonLookup` | `json_extract(col, '$.k')`、`json_type(col, '$.k') = 'text'` | `(col::jsonb->>'k')`、`col::jsonb->'k' ? v`、`jsonb_typeof(col::jsonb->'k') = 'string'`、`($1::jsonb->>key)`；也可把 `*_json` 欄位改成 `jsonb` |
-| `IN` 清單 | `inList`／`notInList` | `IN (SELECT value FROM json_each(?))` | `= ANY($1)`／`<> ALL($1)`（Postgres 沒有 100 參數上限） |
-| 多句一次送出 | `db.batch()`，83 處 | D1 batch（一次送出、全有或全無） | `db.transaction()`；Drizzle 的 batch 只支援 D1 等少數驅動，**這是最大的一塊** |
-| 影響列數 | `.meta.changes`，26 處 | D1 回傳格式 | 驅動的 `rowCount`；建議先收成一個 `affected(res)` 輔助函式再換 |
-| 清理批次刪除 | `jobs/cleanup.ts` 的 `rowid` | `DELETE … WHERE rowid IN (SELECT rowid … LIMIT n)` | 改用主鍵（`id`），Postgres 沒有 `rowid` |
-| 不分大小寫排序 | `services/schools/schools.ts` | `COLLATE NOCASE` | `ORDER BY lower(name)` 或 ICU collation |
-| Schema | `db/schema.ts` | `sqliteTable`；布林存 0/1 整數；時間存毫秒整數；JSON 存文字 | `pgTable`；可改 `boolean`；時間用 `bigint`（保留毫秒值，程式不用改）；JSON 可改 `jsonb` |
-| Migration | `db/migrations/` | SQLite SQL | 以新 schema 重新產生 Postgres migration；資料以匯出／匯入搬移 |
-| `onConflictDoNothing` 等 Drizzle API | 10 處 | — | 兩邊都支援，不用改 |
-| `LIKE` 搜尋 | 後台搜尋 | 已先 `lower()`，`ESCAPE '\'` | 同樣可用；要走索引可加 `pg_trgm` |
-
-### 步驟概要
-
-1. 建立 Postgres（例如 Neon）與 Hyperdrive，在 `api/wrangler.jsonc` 加 `UNICOU_HYPERDRIVE` binding（沿用 `UNICOU_` 前綴）。
-2. 以 `pg-core` 改寫 `db/schema.ts`、重新產生 migration；`db/index.ts` 改用 Postgres 驅動（`drizzle-orm/postgres-js` 或 `node-postgres`）。
-3. 改寫 `lib/sql.ts` 的 JSON 與清單輔助函式（上表前三列），再處理 `db.batch()`、`.meta.changes`、`rowid`、`COLLATE NOCASE`。
-4. 測試目前跑在 D1（`@cloudflare/vitest-plugin`），需要加一套對 Postgres 的測試環境，再用現有測試驗證語意一致。
-5. 停機視窗內匯出 D1、匯入 Postgres、切換 binding 並部署。Durable Object 不受影響，但切換期間不要有開放中的點名或作答。
+- 開發：`docker run -d -p 5432:5432 -e POSTGRES_USER=dev -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=unicou_dev postgres:17`，`npm run dev` 會先 `migrate`（`api/.dev.vars` 的 `DATABASE_URL`，預設 `unicou_dev`）。`node --env-file=.dev.vars scripts/seed-local.mjs` 建本機帳號。
+- 測試：`npm test` 用本機 Postgres 的 `unicou_test`（`TEST_DATABASE_URL` 可改）。`test/global-setup.ts` 先跑 `test/setup-db.mjs`（重建資料庫、套 migration、做快照），每個測試檔開始前還原快照；Worker 經同一個 Hyperdrive 綁定（Miniflare 的 `hyperdrives`）連到它。
+- 上線：`npm run deploy`（`migrate:remote` 用 `api/.dev.vars.neon` 的 `DATABASE_URL`＝Neon 直連字串，不進版控）。

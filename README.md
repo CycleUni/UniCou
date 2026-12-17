@@ -4,7 +4,7 @@ UniCou 的 monorepo：後端 API、Flutter App、管理後台與設計文件放�
 
 | 目錄 | 內容 | 技術 | 網址 |
 | --- | --- | --- | --- |
-| [`api/`](api) | 後端 API，以及整個站的 Worker 設定（`api/wrangler.jsonc`） | Hono on Cloudflare Workers（D1、KV、R2、Durable Objects…） | `/api/*` |
+| [`api/`](api) | 後端 API，以及整個站的 Worker 設定（`api/wrangler.jsonc`） | Hono on Cloudflare Workers（Neon Postgres＋Hyperdrive、KV、R2、Durable Objects…） | `/api/*` |
 | [`app/`](app) | 前端 App（iOS、Android、Web） | Flutter | `/`（Static Assets） |
 | [`admin/`](admin) | 管理後台 | Astro 靜態站 | `/admin/`（Static Assets） |
 | [`docs/`](docs) | 功能清單、SDD、開發計劃、管理後台設計、上線 runbook、功能待辦與創新規劃、P0 與即時互動代理任務規格 | Markdown | — |
@@ -116,7 +116,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 - **命名前綴**：binding 一律 `UNICOU_*`（`env.UNICOU_DB`、`env.UNICOU_R2_FILES`…），資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同一個 Cloudflare 帳號裡的 UniBooks 分開。`api/test/security/launch.test.ts` 會檢查。
 - **前端組成**：Flutter（含原生手機 App）加 Astro 管理後台，而不是單一 Angular。
 - **錯誤碼合約**：見下方。
-- **資料庫**：和 UniBooks 一樣只跑 D1，不同時支援 Postgres，但 SQLite 專有寫法集中在 `api/src/lib/sql.ts`（lint 會擋其他地方直接寫），何時與如何轉移到 Hyperdrive + Postgres 見 [`docs/database.md`](docs/database.md)。
+- **資料庫**：Neon Postgres，經 Hyperdrive（`UNICOU_DB`）；做法、SQLite 寫法對照與本機／測試設定見 [`docs/database.md`](docs/database.md)。
 
 ## 開發
 
@@ -134,7 +134,7 @@ cd app && flutter pub get && flutter analyze && flutter test --exclude-tags gold
 cd api && npm start
 ```
 
-第一次另外在 `api/` 執行 `node scripts/seed-local.mjs` 建立本機測試帳號（帳號清單見 [`api/README.md`](api/README.md)）。`npm run dev`（`npm start` 也會呼叫）第一次會自動建立 `api/.dev.vars`，每次啟動前套用本機 D1 migration。
+第一次另外在 `api/` 執行 `node scripts/seed-local.mjs` 建立本機測試帳號（帳號清單見 [`api/README.md`](api/README.md)）。`npm run dev`（`npm start` 也會呼叫）第一次會自動建立 `api/.dev.vars`，每次啟動前套用本機 Postgres migration（需先啟動本機 Postgres，見 docs/database.md）。
 
 `npm start` 提供的是建置好的前端，沒有熱重載。改前端時用各自的開發伺服器：`api/` 執行 `npm run dev`（API 在 8787），再依 [`admin/README.md`](admin/README.md)（`astro dev`，4321）或 [`app/README.md`](app/README.md)（`flutter run`，8080）啟動。只有這兩個開發 port 是跨 origin，所以本機 `.dev.vars` 的 `APP_ORIGINS` 為它們開 CORS。
 
@@ -175,8 +175,8 @@ Web 建置不用自己跑：`scripts/build-site.sh local|production`（`npm star
 部署在本機執行（在 `api/`）：
 
 ```bash
-npm run deploy:first   # 第一次：建置整站 → deploy（依名稱建立 D1／KV／R2／Queue）→ D1 migration
-npm run deploy         # 之後：建置整站 → D1 migration → deploy
+npm run deploy:first   # 第一次：建置整站 → deploy（依名稱建立 KV／R2／Queue）→ Postgres migration
+npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 ```
 
 避開上課時間部署：部署時 Durable Object 最多等 5 分鐘、進入休眠後才換新程式碼，但上課中通常等不到休眠，會重置一次，學生的即時連線會斷線後自動重連（資料不會遺失，見下方）。
@@ -188,7 +188,7 @@ npm run deploy         # 之後：建置整站 → D1 migration → deploy
   - Worker 不設定任何網址，origin 取自請求。
   - 網域只由 `routes`（Custom Domain）決定。目前沒有網域，所以 `routes` 是空的，站在 `unicou.<帳號子網域>.workers.dev`；買了網域後在 `routes` 加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可。
   - `SITE_ORIGIN` 只給原生 App 建置用（見上方）。
-- **資源依名稱自動建立**：設定裡沒有 D1／KV ID，`npm run deploy:first` 時建立。
+- **資源依名稱自動建立**：設定裡沒有 KV ID（Hyperdrive 的 ID 要先 `wrangler hyperdrive create unicou …`），`npm run deploy:first` 時建立。
 
 ### 上線前要填的值
 

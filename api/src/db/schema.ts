@@ -57,11 +57,12 @@ export const users = pgTable(
     username: text('username'),
     /**
      * Who sees the week timetable (migration 0001). New accounts start `private` (SDD §22.46): drizzle writes this
-     * default on every insert. The column's own DEFAULT is 'private' too.
+     * default on every insert (`$defaultFn`: in Postgres `.default()` would send DEFAULT, the column's own 'friends'). The column's own DEFAULT in D1 is still 'friends' (changing it means rebuilding
+     * `users`), so a raw INSERT must name the value.
      */
     timetableVisibility: text('timetable_visibility', { enum: ['private', 'friends', 'public'] })
       .notNull()
-      .default('private'),
+      .$defaultFn(() => 'private'),
     /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
