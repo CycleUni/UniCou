@@ -65,14 +65,14 @@ export const courseRoutes = new Hono<AppEnv>()
   .post(
     '/',
     requireAuth(),
-    requireGlobalRole('teacher'),
+    requireGlobalRole('teacher', 'admin'),
     platformRateLimit('course-create', '30/min'),
     validate('json', createCourseBody),
     async (c) => c.json(await createCourse(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
 
   // SDD §22.44: the teacher's sample course, made on first ask (201), afterwards the same one (200).
-  .post('/sample', requireAuth(), requireGlobalRole('teacher'), platformRateLimit('course-create', '30/min'), noBody(), async (c) => {
+  .post('/sample', requireAuth(), requireGlobalRole('teacher', 'admin'), platformRateLimit('course-create', '30/min'), noBody(), async (c) => {
     const r = await createSampleCourse(c.env, getAuth(c).userId, requestMeta(c));
     return c.json(r.course, r.created ? 201 : 200);
   })
@@ -254,7 +254,7 @@ export const courseRoutes = new Hono<AppEnv>()
       if (!getCourse(c).primary) throw new AppError('courses.errPrimaryOnly');
       await next();
     },
-    requireGlobalRole('teacher'),
+    requireGlobalRole('teacher', 'admin'),
     platformRateLimit('course-copy', '60/min'),
     requireIdempotencyKey(),
     validate('json', copyCourseBody),

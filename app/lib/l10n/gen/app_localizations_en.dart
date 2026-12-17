@@ -7031,11 +7031,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get teacherApplyTitle => 'Apply for a teacher account';
+  String get teacherApplyTitle => 'Become a teacher';
 
   @override
-  String get teacherApplyHint =>
-      'Once your school\'s administrators approve it you can create and manage courses; meanwhile you keep using the app as a student';
+  String get teacherApplyHint => 'One tap switches your account to a teacher account, so you can create and manage courses';
 
   @override
   String get teacherApplySchool => 'School';
@@ -7056,7 +7055,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherApplySubmitted => 'Application sent; it is waiting for review';
 
   @override
-  String get teacherApplyApproved => 'Your school address is verified; you can create courses now';
+  String get teacherApplyApproved => 'You are a teacher now; you can create courses';
 
   @override
   String get teacherApplyPendingTitle => 'Teacher application under review';
@@ -7093,7 +7092,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get welcomeBody =>
-      'Will you teach courses on UniCou? Teacher accounts are reviewed by your school. You can also skip this and apply later under Account › Profile.';
+      'Will you teach courses on UniCou? Ticking this makes your account a teacher account right away. You can also skip this and switch later under Account › Profile.';
 
   @override
   String get welcomeIAmTeacher => 'I\'m a teacher';

@@ -28,9 +28,18 @@ describe('POST /courses (T-CRS-01)', () => {
     expect(mine.results[0]).toMatchObject({ id: course.id, role: 'owner' });
   });
 
-  it.each(['student', 'ta', 'admin'] as const)('%s accounts cannot create courses', async (role) => {
+  it.each(['student', 'ta'] as const)('%s accounts cannot create courses', async (role) => {
     const u = await createUser({ role });
     expect((await call('POST', '/courses', { body: { title: 'x' }, headers: await bearer(u) })).status).toBe(403);
+  });
+
+  it('admin accounts can create and run a course like a teacher', async () => {
+    const u = await createUser({ role: 'admin' });
+    const res = await call('POST', '/courses', { body: { title: 'Admin course' }, headers: await bearer(u) });
+    expect(res.status).toBe(201);
+    const course = await res.json<{ id: string }>();
+    expect((await call('GET', `/courses/${course.id}`, { headers: await bearer(u) })).status).toBe(200);
+    expect((await call('PATCH', `/courses/${course.id}`, { body: { title: 'Renamed', rev: 0 }, headers: await bearer(u) })).status).toBe(200);
   });
 
   it('validates the title', async () => {

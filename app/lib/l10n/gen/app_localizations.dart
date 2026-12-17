@@ -12680,13 +12680,13 @@ abstract class AppLocalizations {
   /// No description provided for @teacherApplyTitle.
   ///
   /// In zh, this message translates to:
-  /// **'申請教師帳號'**
+  /// **'成為教師'**
   String get teacherApplyTitle;
 
   /// No description provided for @teacherApplyHint.
   ///
   /// In zh, this message translates to:
-  /// **'經學校管理者審核通過後即可建立與管理課程；審核期間仍可照常以學生身分使用'**
+  /// **'點一下，帳號就會切換成教師，可以建立與管理課程'**
   String get teacherApplyHint;
 
   /// No description provided for @teacherApplySchool.
@@ -12728,7 +12728,7 @@ abstract class AppLocalizations {
   /// No description provided for @teacherApplyApproved.
   ///
   /// In zh, this message translates to:
-  /// **'你的學校信箱已通過驗證，現在可以建立課程'**
+  /// **'你現在是教師了，可以建立課程'**
   String get teacherApplyApproved;
 
   /// No description provided for @teacherApplyPendingTitle.
@@ -12800,7 +12800,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeBody.
   ///
   /// In zh, this message translates to:
-  /// **'你要在 UniCou 開課嗎？教師帳號需經學校審核。也可以先略過，之後在「帳號 › 個人資料」申請。'**
+  /// **'你要在 UniCou 開課嗎？勾選後帳號會直接成為教師。也可以先略過，之後在「帳號 › 個人資料」切換。'**
   String get welcomeBody;
 
   /// No description provided for @welcomeIAmTeacher.
