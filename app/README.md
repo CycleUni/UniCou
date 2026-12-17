@@ -71,6 +71,19 @@ tool/build_native.sh ios       # build/ios/ipa/*.ipa，上傳 App Store Connect�
 - iOS 加上 `BYPASS_PERMISSION_LOCATION_ALWAYS=1`：geolocator 不帶「永遠允許定位」的程式，否則 Apple 會因缺少對應說明退件（ITMS-90683）。這個變數只在命令列建置時生效，**不要直接在 Xcode 按 Archive**；腳本打包後會檢查 archive 裡沒有 `requestAlwaysAuthorization`，有的話請 `flutter clean` 後重跑。
 - Android 另外產生 R8 的 `build/app/outputs/mapping/release/mapping.txt`，請和 aab 一起上傳到 Play Console（App bundle explorer › Downloads），外掛的 Java／Kotlin 堆疊才看得懂。
 
+### 雲端打包（GitHub Actions）
+
+沒有 Xcode／Android SDK 的電腦改在雲端打：GitHub 的 Actions 頁籤 › `release-native` › Run workflow，選 `android` 或 `ios`。Android 產出 `.aab`、`mapping.txt` 和 Dart 符號（artifact `android-release`）；iOS 用 App Store Connect API 金鑰自動簽章，匯出 `.ipa` 後直接上傳 TestFlight，符號放在 artifact `ios-release`。需要的 secrets（Settings › Secrets and variables › Actions；都不進版控）：
+
+| Secret | 內容 |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` | 上傳金鑰（`base64 -i upload-keystore.jks`）與它的密碼、別名 |
+| `GOOGLE_SERVICES_JSON_BASE64` | `android/app/google-services.json` 的 base64 |
+| `GOOGLE_SERVICE_INFO_PLIST_BASE64` | `ios/Runner/GoogleService-Info.plist` 的 base64 |
+| `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8_BASE64` | App Store Connect › 使用者與存取 › 整合 › 金鑰 建立的 API 金鑰（角色 App Manager 以上），`.p8` 的 base64 |
+
+每次上傳的版本，記得把 artifact 裡的符號資料夾留存。
+
 ### 你要準備的東西（都不進版控）
 
 | 項目 | 放在哪裡 | 說明 |
