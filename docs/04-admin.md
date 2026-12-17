@@ -9,6 +9,8 @@
 > 本文件改變 SDD 的一個前提：SDD §1 原本「admin 只負責平台維運、不是學校行政後台」。
 > 現在新增「校方」管理者負責校務管理，`admin` 維持平台維運。校方以 `users.admin_scope = 'school'` 表示（見 §4.1）。
 
+> 暫行：`TEACHER_REVIEW="0"`（`wrangler.jsonc`，目前線上值）時教師申請不經審核，學生在 App 勾選並送出就立即成為教師（`closed_via=self`、稽核 `teacher.self_service`）；改回 `"1"` 即恢復審核。此時「教師審核」頁只會有改設定前遺留的申請。
+
 ## 1. 目標與使用者
 
 | 使用者 | 全域角色 | 要解決的事 |

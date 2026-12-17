@@ -90,6 +90,8 @@ export interface Env {
    * (SDD §22.16). AUTH_BACKEND=uniauth: the session must have been signed in with a CycleUni passkey (SDD §22.39).
    */
   ADMIN_PASSKEY_REQUIRED?: string;
+  /** '0': a student who applies becomes a teacher at once (no review). Anything else: an admin reviews (the default). */
+  TEACHER_REVIEW?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
   /** Web analytics ids; the Web build reads them (app/tool/defines.dart). The Worker only reports in the school review

@@ -455,3 +455,34 @@ describe('push content', () => {
     }
   });
 });
+
+describe('self-service (TEACHER_REVIEW=0)', () => {
+  it('applying makes the student a teacher at once, with no review and an audit entry', async () => {
+    const u = await createUser();
+    const h = await bearer(u);
+    const e = testEnv({ TEACHER_REVIEW: '0' });
+    const res = await call('POST', '/me/teacher-application', { headers: h, body: body(null), env: e });
+    expect(res.status, await res.clone().text()).toBeLessThan(300);
+    expect(await role(u.id)).toBe('teacher');
+    expect((await call('POST', '/courses', { body: { title: 'Mine' }, headers: h })).status).toBe(201);
+    const row = await d1
+      .prepare(`SELECT status, closed_via FROM teacher_applications WHERE user_id = ?`)
+      .bind(u.id)
+      .first<{ status: string; closed_via: string }>();
+    expect(row).toEqual({ status: 'approved', closed_via: 'self' });
+    expect(
+      (
+        await d1
+          .prepare(`SELECT count(*) AS n FROM audit_events WHERE action = 'teacher.self_service' AND target_id = ?`)
+          .bind(u.id)
+          .first<{ n: number }>()
+      )?.n,
+    ).toBe(1);
+  });
+
+  it('the default stays reviewed: the applicant waits as a student', async () => {
+    const u = await createUser();
+    await call('POST', '/me/teacher-application', { headers: await bearer(u), body: body(null) });
+    expect(await role(u.id)).toBe('student');
+  });
+});
