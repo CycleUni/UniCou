@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Cleanup steps added with the audit: guests, passkey rows, export jobs, and one failing step never stopping the others. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +9,7 @@ import { testEnv } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
 import { clock, createQuestion, liveCourse } from '../helpers/live';
 
-const db = env.UNICOU_DB;
+const db = d1;
 const ids = <T extends string>(rows: { results: Record<T, string>[] }, col: T) => rows.results.map((r) => r[col]);
 
 async function guest(activityId: string, createdAt: number, answered = false) {
@@ -33,7 +34,7 @@ async function guest(activityId: string, createdAt: number, answered = false) {
 const present = async (table: string, col: string, want: string[]) =>
   ids(
     await db
-      .prepare(`SELECT ${col} AS id FROM ${table} WHERE ${col} IN (SELECT value FROM json_each(?))`)
+      .prepare(`SELECT ${col} AS id FROM ${table} WHERE ${col} IN (SELECT jsonb_array_elements_text(?::jsonb))`)
       .bind(JSON.stringify(want))
       .all<{ id: string }>(),
     'id',

@@ -26,6 +26,7 @@ import {
   users,
   type Database,
   writtenRows,
+  withDb,
 } from '../../db';
 import type { Env } from '../../env';
 import { dbOf } from '../../lib/faults';
@@ -671,7 +672,8 @@ export class CourseLive extends DurableObject<Env> {
     this.homeChanges.set(unitId, { kind, op });
     if (!first) return;
     this.ctx.waitUntil(
-      (async () => {
+      // Its own database scope: the caller's has closed by the time the delay is over.
+      withDb(this.ctx, async () => {
         await new Promise((r) => setTimeout(r, HOME_NUDGE_DELAY_MS));
         const changes = new Map(this.homeChanges);
         this.homeChanges.clear();
@@ -746,7 +748,7 @@ export class CourseLive extends DurableObject<Env> {
           // Home also refreshes on its own (pull, focus); a lost nudge only delays it.
           log('warn', { msg: 'live.home_nudge_failed', err: String(e) });
         }
-      })(),
+      }),
     );
   }
 
@@ -3819,6 +3821,54 @@ export class CourseLive extends DurableObject<Env> {
   override webSocketClose(): void {
     // Hibernation API: nothing to clean up; attachments go away with the socket.
   }
+}
+
+/**
+ * Every entry point (RPC from the Worker, alarm, fetch, WebSocket message) runs in its own database scope: its clients are opened
+ * for it and closed when it ends (a Worker I/O context may not reuse another's sockets; see withDb in src/db).
+ */
+const ENTRY_POINTS = [
+  'syncSeb',
+  'openAttendance',
+  'closeAttendance',
+  'openActivity',
+  'closeActivity',
+  'updateActivityLive',
+  'submitAnswer',
+  'startDiscussion',
+  'holdForDecision',
+  'submitSet',
+  'resetActivity',
+  'submitExam',
+  'endClassSession',
+  'snapshot',
+  'settle',
+  'alarm',
+  'syncExamWindows',
+  'openMakeup',
+  'submitPeerReview',
+  'setFeedback',
+  'resetFeedback',
+  'sendFeedback',
+  'startPulse',
+  'endPulse',
+  'sendPulse',
+  'setQa',
+  'clearQaWall',
+  'askQa',
+  'voteQa',
+  'moderateQa',
+  'teardown',
+  'fetch',
+  'webSocketMessage',
+] as const;
+for (const name of ENTRY_POINTS) {
+  const proto = CourseLive.prototype as unknown as Record<string, (this: CourseLive, ...args: unknown[]) => Promise<unknown>>;
+  const original = proto[name];
+  if (original === undefined) throw new Error(`CourseLive.${name} is not a method`);
+  proto[name] = function (this: CourseLive, ...args: unknown[]) {
+    return withDb(this.ctx, () => original.apply(this, args));
+  };
 }
 
 /** DO name for a course (SDD §10.1). */

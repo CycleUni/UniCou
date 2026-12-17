@@ -1,12 +1,12 @@
+import { d1 } from '../pg';
 /** 計分簿回填 (SDD §22.43, P1-18): a school's gradebook comes back with its layout kept and the five problems flagged. */
-import { env } from 'cloudflare:workers';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { liveCourse, type LiveCourse } from '../helpers/live';
 import { toBase64, xlsxBase64 } from '../helpers/xlsx';
 
-const db = env.UNICOU_DB;
+const db = d1;
 const T = 1_790_000_000_000;
 const run = (q: string, ...args: unknown[]) =>
   db

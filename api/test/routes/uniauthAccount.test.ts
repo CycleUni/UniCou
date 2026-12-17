@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** With AUTH_BACKEND=uniauth the account (password, e-mail, sign-in methods, deletion) belongs to UniAuth. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
 import { configDocument } from '../../src/routes/system';
@@ -51,7 +51,7 @@ describe.each(REFUSED)('%s %s', (method, path, body) => {
     const res = await send(await bearer(user, { authTime: Math.floor(Date.now() / 1000) - 86_400 }));
     expect(res.status).toBe(409);
     expect(await errCode(res)).toBe('auth.errManagedByAccountCenter');
-    const row = await env.UNICOU_DB.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(user.id).first();
+    const row = await d1.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(user.id).first();
     expect(row).toEqual({ deleted_at: null });
   });
 

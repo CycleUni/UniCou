@@ -18,7 +18,7 @@ export const asNumber = { to: 20, from: [20, 1700], serialize: (x: number) => St
 /** Tests only: told about every query sent and every `runBatch`, to count round trips (test/perf-budget.test.ts). */
 export interface QueryProbe {
   query(sql: string): void;
-  batch(statements: number): void;
+  batch(statements: number, sql: string): void;
 }
 let probe: QueryProbe | undefined;
 /** Tests only. Applies to clients opened after the call (each request opens its own). */
@@ -35,15 +35,9 @@ function connect(hd: Hyperdrive) {
     fetch_types: false,
     idle_timeout: 20,
     types: { bigint: asNumber },
-    ...(watch
-      ? {
-          debug: (_connection: number, query: string) => {
-            watch.query(query);
-          },
-        }
-      : {}),
   });
-  return drizzle({ client, schema });
+  // The logger runs before the query is sent, so a probe that throws rejects that query (tests' injected faults).
+  return drizzle({ client, schema, ...(watch ? { logger: { logQuery: (query: string) => watch.query(query) } } : {}) });
 }
 
 export type Database = ReturnType<typeof connect>;
@@ -125,7 +119,7 @@ export async function runBatch(db: Database, statements: readonly Statement[]): 
   // A batch that writes stays READ COMMITTED, where a concurrent write cannot make it fail with a serialization error.
   const readOnly = prepared.every((p) => /^\s*select\b/i.test(p.queryString));
   const client = db.$client;
-  probe?.batch(statements.length);
+  probe?.batch(statements.length, prepared.map((p) => p.queryString).join(';\n'));
   const begin = client.unsafe(readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN').execute();
   const queries = prepared.map((p) => {
     const q = client.unsafe(p.queryString, p.params as never[]);

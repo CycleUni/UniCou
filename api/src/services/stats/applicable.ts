@@ -24,7 +24,7 @@ export function itemShare(alias: string): SQL<number> {
   if (!ALIAS.test(alias)) throw new Error(`bad alias ${alias}`);
   const i = sql.raw(alias);
   return sql<number>`(CASE WHEN ${i}.draw_group IS NULL THEN 1.0 ELSE LEAST(1.0,
-    COALESCE((SELECT CAST(${jsonCol('g', 'pick')} AS DOUBLE PRECISION) FROM ${activities} da, ${jsonColumnRows(sql.raw('da.settings_json'), 'g', 'draw_groups')}
+    COALESCE((SELECT CAST(${jsonCol('g', 'pick')} AS DOUBLE PRECISION) FROM ${activities} da, ${jsonColumnRows(sql.raw('da.settings_json'), 'g', 'draw_groups', { key: 'text', pick: 'bigint' })}
               WHERE da.id = ${i}.activity_id AND ${jsonCol('g', 'key')} = ${i}.draw_group), 0)
     / (SELECT COUNT(*) FROM ${activityItems} dgi WHERE dgi.activity_id = ${i}.activity_id AND dgi.draw_group = ${i}.draw_group)) END)`;
 }
@@ -39,5 +39,5 @@ export function applicableItems(activityId: SQL | string): SQL<number> {
 
 /** Full marks per student of an exam: Σ fixed points + Σ pick × group points (2 decimals). */
 export function pointsPerStudent(activityId: SQL | string): SQL<number> {
-  return sql<number>`(SELECT ROUND(COALESCE(SUM(COALESCE(ai.points, 0) * ${itemShare('ai')}), 0), 2) FROM ${activityItems} ai WHERE ai.activity_id = ${activityId})`;
+  return sql<number>`(SELECT ROUND(COALESCE(SUM(COALESCE(ai.points, 0) * ${itemShare('ai')}), 0)::numeric, 2) FROM ${activityItems} ai WHERE ai.activity_id = ${activityId})`;
 }

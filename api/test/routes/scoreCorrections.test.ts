@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * Retroactive corrections of a closed exam (P1-24 minimal version, SDD §22.58): preview writes nothing; apply is one
  * batch, once per Idempotency-Key, with a record of every paper's score before and after; hand grades stay unless
@@ -141,18 +142,16 @@ async function correct(lc: LiveCourse, q: Exam, i: number, change: unknown, over
 }
 
 const totals = async (q: { id: string }) => {
-  const { results } = await env.UNICOU_DB.prepare(
-    `SELECT user_id, total_score, auto_score, manual_score, status FROM submissions WHERE activity_id = ? ORDER BY user_id`,
-  )
+  const { results } = await d1
+    .prepare(`SELECT user_id, total_score, auto_score, manual_score, status FROM submissions WHERE activity_id = ? ORDER BY user_id`)
     .bind(q.id)
     .all<{ user_id: string; total_score: number; auto_score: number; manual_score: number | null; status: string }>();
   return new Map(results.map((r) => [r.user_id, r]));
 };
 const totalOf = async (q: Exam, s: TestUser) => (await totals(q)).get(s.id)?.total_score;
 const responseOf = (q: Exam, s: TestUser, i: number) =>
-  env.UNICOU_DB.prepare(
-    `SELECT id, score, is_correct, graded_by, graded_at, grade_rev, rev FROM responses WHERE user_id = ? AND item_id = ?`,
-  )
+  d1
+    .prepare(`SELECT id, score, is_correct, graded_by, graded_at, grade_rev, rev FROM responses WHERE user_id = ? AND item_id = ?`)
     .bind(s.id, item(q, i))
     .first<{ id: string; score: number | null; is_correct: number | null; graded_by: string | null; grade_rev: number; rev: number }>();
 
@@ -176,7 +175,7 @@ async function snapshot() {
     'score_correction_changes',
   ];
   const out: Record<string, unknown> = {};
-  for (const t of tables) out[t] = (await env.UNICOU_DB.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()).results;
+  for (const t of tables) out[t] = (await d1.prepare(`SELECT * FROM ${t} ORDER BY ctid`).all()).results;
   return out;
 }
 
@@ -265,7 +264,7 @@ describe('apply', () => {
     expect(same.no_change).toBe(true);
     expect(await errCode(await send(lc, q, 0, { ...body, digest: same.digest }))).toBe('exam.errCorrectionNoChange');
     expect(await snapshot()).toEqual(after);
-    const audits = await env.UNICOU_DB.prepare(`SELECT actor_id FROM audit_events WHERE action = 'exam.score_correction'`).all();
+    const audits = await d1.prepare(`SELECT actor_id FROM audit_events WHERE action = 'exam.score_correction'`).all();
     expect(audits.results).toEqual([{ actor_id: lc.teacher.id }]);
   });
 
@@ -279,7 +278,7 @@ describe('apply', () => {
     const key = crypto.randomUUID();
     const results = await Promise.all([1, 2].map(() => send(lc, q, 0, { change, reason: 'both', digest }, key)));
     expect(results.map((r) => r.status)).toEqual([200, 200]);
-    const rows = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM score_corrections WHERE activity_id = ?`).bind(q.id).first();
+    const rows = await d1.prepare(`SELECT COUNT(*) AS n FROM score_corrections WHERE activity_id = ?`).bind(q.id).first();
     expect(rows).toEqual({ n: 1 });
     expect(await totalOf(q, a)).toBe(4);
   });
@@ -388,7 +387,7 @@ describe('full credit', () => {
       })
     ).json<{ id: string }>();
     expect(await processExport(env, job.id, 1)).toBe('done');
-    const stored = await env.UNICOU_DB.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
+    const stored = await d1.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
     const csv = (await (await env.UNICOU_R2_EXPORTS.get(stored?.r2_key ?? ''))?.text()) ?? '';
     // 自動計分, 人工批改, 總分, 第 1 題, 第 2 題 — the blank paper (c) has the 4 points in its first-item column.
     expect(csv).toContain(',4,6,10,4,6');
@@ -653,10 +652,11 @@ describe('replay: a corrected paper equals one marked right the first time', () 
     const scores = async (q: Exam) => [...(await totals(q))].map(([user, s]) => [user, s.total_score, s.status]);
     expect(await scores(old)).toEqual(await scores(reference));
     // Zero difference between each total, the item scores under it, and the last correction's record of it.
-    const { results } = await env.UNICOU_DB.prepare(
-      `SELECT s.total_score, ROUND(COALESCE(SUM(r.score), 0), 2) AS summed FROM submissions s
+    const { results } = await d1
+      .prepare(
+        `SELECT s.total_score, ROUND(COALESCE(SUM(r.score), 0), 2) AS summed FROM submissions s
        LEFT JOIN responses r ON r.submission_id = s.id WHERE s.activity_id = ? GROUP BY s.id`,
-    )
+      )
       .bind(old.id)
       .all<{ total_score: number; summed: number }>();
     for (const r of results) expect(r.total_score).toBe(r.summed);

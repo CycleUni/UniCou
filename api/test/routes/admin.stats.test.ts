@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** /admin/stats/* (docs/04-admin.md §4.4) and the active-user analytics behind them. */
-import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { uuidv7 } from '../../src/lib/ids';
 import {
@@ -28,34 +28,46 @@ async function schoolWithActivity(at = Date.now()) {
   const s1 = await createUser({ schoolId: school });
   const s2 = await createUser({ schoolId: school });
   const cid = await createCourse(teacher);
-  await env.UNICOU_DB.prepare(`UPDATE course_members SET created_at = ? WHERE course_id = ?`)
+  await d1
+    .prepare(`UPDATE course_members SET created_at = ? WHERE course_id = ?`)
     .bind(at - 1000, cid)
     .run();
   await addMember(cid, s1, 'student');
   await addMember(cid, s2, 'student');
-  await env.UNICOU_DB.prepare(`UPDATE course_members SET created_at = ? WHERE course_id = ?`)
+  await d1
+    .prepare(`UPDATE course_members SET created_at = ? WHERE course_id = ?`)
     .bind(at - 1000, cid)
     .run();
   const aid = uuidv7();
   const tid = uuidv7();
-  await env.UNICOU_DB.batch([
-    env.UNICOU_DB.prepare(
-      `INSERT INTO activities (id, course_id, kind, title, status, opened_at, closed_at, flushed_at, status_changed_at, created_by, created_at, updated_at)
+  await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO activities (id, course_id, kind, title, status, opened_at, closed_at, flushed_at, status_changed_at, created_by, created_at, updated_at)
        VALUES (?, ?, 'question', 'Q', 'closed', ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(aid, cid, at, at + 60_000, at + 60_000, at, teacher.id, at, at),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, 'submitted', ?)`,
-    ).bind(uuidv7(), aid, `u:${s1.id}`, s1.id, at + 30_000),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, closed_at, flushed_at, status_changed_at, created_by, created_at)
+      )
+      .bind(aid, cid, at, at + 60_000, at + 60_000, at, teacher.id, at, at),
+    d1
+      .prepare(
+        `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, 'submitted', ?)`,
+      )
+      .bind(uuidv7(), aid, `u:${s1.id}`, s1.id, at + 30_000),
+    d1
+      .prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, closed_at, flushed_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'Roll', 'quick', 'closed', 3, 5, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(tid, cid, at, at + 600_000, at + 600_000, at + 600_000, at, teacher.id, at),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_records (attendance_id, user_id, status, checked_in_at, source, updated_at) VALUES (?, ?, 'on_time', ?, 'self', ?)`,
-    ).bind(tid, s1.id, at + 10_000, at),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_records (attendance_id, user_id, status, checked_in_at, source, updated_at) VALUES (?, ?, 'absent', NULL, 'system', ?)`,
-    ).bind(tid, s2.id, at),
+      )
+      .bind(tid, cid, at, at + 600_000, at + 600_000, at + 600_000, at, teacher.id, at),
+    d1
+      .prepare(
+        `INSERT INTO attendance_records (attendance_id, user_id, status, checked_in_at, source, updated_at) VALUES (?, ?, 'on_time', ?, 'self', ?)`,
+      )
+      .bind(tid, s1.id, at + 10_000, at),
+    d1
+      .prepare(
+        `INSERT INTO attendance_records (attendance_id, user_id, status, checked_in_at, source, updated_at) VALUES (?, ?, 'absent', NULL, 'system', ?)`,
+      )
+      .bind(tid, s2.id, at),
   ]);
   return { school, teacher, s1, s2, cid };
 }

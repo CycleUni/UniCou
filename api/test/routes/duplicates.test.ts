@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** One student, two accounts (SDD §22.37): joining by code beside an invitation, suspected duplicates, refused merges. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
 import { handleUniAuthEvents, type UniAuthEventMessage } from '../../src/queues/uniauthEvents';
@@ -18,7 +18,8 @@ async function course() {
 }
 
 const run = (q: string, ...args: unknown[]) =>
-  env.UNICOU_DB.prepare(q)
+  d1
+    .prepare(q)
     .bind(...args)
     .run();
 
@@ -37,7 +38,8 @@ const join = async (
 ) => call('POST', '/courses/join', { body: { code, ...body }, headers: { ...(await bearer(user)), ...headers }, env: e });
 
 const memberRow = (cid: string, uid: string) =>
-  env.UNICOU_DB.prepare('SELECT student_no FROM course_members WHERE course_id = ? AND user_id = ?')
+  d1
+    .prepare('SELECT student_no FROM course_members WHERE course_id = ? AND user_id = ?')
     .bind(cid, uid)
     .first<{ student_no: string | null }>();
 
@@ -90,7 +92,7 @@ describe('joining by code with a student number', () => {
     const fresh = await createUser();
     expect((await join(fresh, code, { student_no: 'A2' })).status).toBe(201);
     expect(await memberRow(cid, fresh.id)).toEqual({ student_no: 'A2' });
-    expect(await env.UNICOU_DB.prepare('SELECT default_student_no FROM users WHERE id = ?').bind(fresh.id).first()).toEqual({
+    expect(await d1.prepare('SELECT default_student_no FROM users WHERE id = ?').bind(fresh.id).first()).toEqual({
       default_student_no: 'A2',
     });
 
@@ -102,7 +104,7 @@ describe('joining by code with a student number', () => {
     const third = await createUser();
     await run("UPDATE users SET default_student_no = 'KEEP1' WHERE id = ?", third.id);
     expect((await join(third, code, { student_no: 'A1' })).status).toBe(201);
-    expect(await env.UNICOU_DB.prepare('SELECT default_student_no FROM users WHERE id = ?').bind(third.id).first()).toEqual({
+    expect(await d1.prepare('SELECT default_student_no FROM users WHERE id = ?').bind(third.id).first()).toEqual({
       default_student_no: 'KEEP1',
     });
   });
@@ -196,7 +198,7 @@ describe('a refused account merge', () => {
     const all = await roster(cid, headers);
     expect(all.get(one.id)?.merge_refused).toMatchObject({ reason: 'auth.errMergeRoleConflict' });
     expect(all.get(two.id)?.merge_refused).toMatchObject({ reason: 'auth.errMergeRoleConflict' });
-    expect(await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM merge_refusals WHERE request_id = ?').bind(requestId).first()).toEqual({
+    expect(await d1.prepare('SELECT COUNT(*) AS n FROM merge_refusals WHERE request_id = ?').bind(requestId).first()).toEqual({
       n: 1,
     });
   });

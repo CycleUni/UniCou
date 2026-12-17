@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { parseCsv } from '../../src/lib/csv';
@@ -67,10 +67,11 @@ describe('roster import (T-ROS-02)', () => {
     expect(commit.status).toBe(200);
     expect(await commit.json()).toEqual({ created_accounts: 1, added: 2, pending_invitations: 1, grouped: 0, promoted: 0 });
     // The new account is a pending invitation (nothing mailed) that expires INVITE_TTL from now.
-    const pending = await env.UNICOU_DB.prepare(
-      `SELECT COUNT(*) AS n FROM course_members cm JOIN users u ON u.id = cm.user_id
+    const pending = await d1
+      .prepare(
+        `SELECT COUNT(*) AS n FROM course_members cm JOIN users u ON u.id = cm.user_id
         WHERE cm.course_id = ? AND u.activated_at IS NULL AND u.invite_expires_at > ?`,
-    )
+      )
       .bind(cid, Date.now() + POLICY.INVITE_TTL - 60_000)
       .first<{ n: number }>();
     expect(pending?.n).toBe(1);
@@ -78,15 +79,17 @@ describe('roster import (T-ROS-02)', () => {
     // New accounts start with a private timetable, on the import's raw insert and on a single add alike (SDD §22.46).
     const n3 = `n3-${crypto.randomUUID()}@school.edu`;
     expect((await call('POST', `/courses/${cid}/members`, { body: { email: n3, display_name: '單筆' }, headers: h })).status).toBe(201);
-    const visibility = await env.UNICOU_DB.prepare(`SELECT timetable_visibility AS v FROM users WHERE email IN (?, ?)`).bind(n1, n3).all();
+    const visibility = await d1.prepare(`SELECT timetable_visibility AS v FROM users WHERE email IN (?, ?)`).bind(n1, n3).all();
     expect(visibility.results).toEqual([{ v: 'private' }, { v: 'private' }]);
-    await env.UNICOU_DB.prepare(`DELETE FROM course_members WHERE course_id = ? AND user_id = (SELECT id FROM users WHERE email = ?)`)
+    await d1
+      .prepare(`DELETE FROM course_members WHERE course_id = ? AND user_id = (SELECT id FROM users WHERE email = ?)`)
       .bind(cid, n3)
       .run();
 
-    const seats = await env.UNICOU_DB.prepare(
-      `SELECT u.email, cm.seat_no, cm.student_no, cm.joined_via FROM course_members cm JOIN users u ON u.id = cm.user_id WHERE cm.course_id = ? AND cm.course_role = 'student' ORDER BY cm.seat_no`,
-    )
+    const seats = await d1
+      .prepare(
+        `SELECT u.email, cm.seat_no, cm.student_no, cm.joined_via FROM course_members cm JOIN users u ON u.id = cm.user_id WHERE cm.course_id = ? AND cm.course_role = 'student' ORDER BY cm.seat_no`,
+      )
       .bind(cid)
       .all();
     expect(seats.results).toEqual([
@@ -104,16 +107,17 @@ describe('roster import (T-ROS-02)', () => {
     const a = `a-${crypto.randomUUID()}@school.edu`;
     const p = await (await preview(cid, h, `email,student_no\n${a},B3001`)).json<Preview>();
     const sneaky = await createUser();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, joined_via, created_at) VALUES (?, ?, 'student', 50, 'B3001', 'manual', 1)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, joined_via, created_at) VALUES (?, ?, 'student', 50, 'B3001', 'manual', 1)`,
+      )
       .bind(cid, sneaky.id)
       .run();
     expect(await errCode(await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h }))).toBe('roster.errImportConflict');
-    expect(await env.UNICOU_DB.prepare(`SELECT status FROM roster_imports WHERE id = ?`).bind(p.import_id).first()).toEqual({
+    expect(await d1.prepare(`SELECT status FROM roster_imports WHERE id = ?`).bind(p.import_id).first()).toEqual({
       status: 'preview',
     });
-    expect(await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?`).bind(a).first()).toEqual({ n: 0 });
+    expect(await d1.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?`).bind(a).first()).toEqual({ n: 0 });
   });
 
   it('accepts a raw text/csv upload', async () => {
@@ -146,7 +150,7 @@ describe('roster import (T-ROS-02)', () => {
     const other = await createUser({ role: 'teacher' });
     await createCourse(other);
     expect((await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: await bearer(other) })).status).toBe(404);
-    await env.UNICOU_DB.prepare(`UPDATE roster_imports SET expires_at = 1 WHERE id = ?`).bind(p.import_id).run();
+    await d1.prepare(`UPDATE roster_imports SET expires_at = 1 WHERE id = ?`).bind(p.import_id).run();
     expect(await errCode(await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h }))).toBe('roster.errImportNotPending');
   });
 
@@ -164,9 +168,10 @@ describe('roster import (T-ROS-02)', () => {
       grouped: 0,
       promoted: 0,
     });
-    const seats = await env.UNICOU_DB.prepare(
-      `SELECT MIN(seat_no) AS lo, MAX(seat_no) AS hi, COUNT(DISTINCT seat_no) AS n FROM course_members WHERE course_id = ? AND course_role = 'student'`,
-    )
+    const seats = await d1
+      .prepare(
+        `SELECT MIN(seat_no) AS lo, MAX(seat_no) AS hi, COUNT(DISTINCT seat_no) AS n FROM course_members WHERE course_id = ? AND course_role = 'student'`,
+      )
       .bind(cid)
       .first();
     expect(seats).toEqual({ lo: 1, hi: POLICY.ROSTER_MAX, n: POLICY.ROSTER_MAX });

@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call, errCode } from '../helpers/app';
@@ -49,12 +49,14 @@ describe('POST /courses/{cid}/members (T-ROS-01, D-13)', () => {
     expect(res.status).toBe(201);
     const body = await res.json<{ user_id: string; created_account: boolean }>();
     expect(body.created_account).toBe(true);
-    const u = await env.UNICOU_DB.prepare(`SELECT password_hash, activated_at, invite_expires_at FROM users WHERE id = ?`)
+    const u = await d1
+      .prepare(`SELECT password_hash, activated_at, invite_expires_at FROM users WHERE id = ?`)
       .bind(body.user_id)
       .first<{ password_hash: null; activated_at: null; invite_expires_at: number }>();
     expect(u).toMatchObject({ password_hash: null, activated_at: null });
     expect(u?.invite_expires_at).toBeGreaterThanOrEqual(before + POLICY.INVITE_TTL);
-    const m = await env.UNICOU_DB.prepare(`SELECT seat_no, student_no, joined_via FROM course_members WHERE course_id = ? AND user_id = ?`)
+    const m = await d1
+      .prepare(`SELECT seat_no, student_no, joined_via FROM course_members WHERE course_id = ? AND user_id = ?`)
       .bind(cid, body.user_id)
       .first();
     expect(m).toEqual({ seat_no: 1, student_no: 'B1101', joined_via: 'manual' });
@@ -83,9 +85,7 @@ describe('DELETE /courses/{cid}/members/{uid} (T-ROS-04)', () => {
     await addMember(cid, s, 'student', 1);
     expect((await call('DELETE', `/courses/${cid}/members/${s.id}`, { headers: h })).status).toBe(204);
     expect((await call('DELETE', `/courses/${cid}/members/${s.id}`, { headers: h })).status).toBe(204);
-    const row = await env.UNICOU_DB.prepare(`SELECT status FROM course_members WHERE course_id = ? AND user_id = ?`)
-      .bind(cid, s.id)
-      .first();
+    const row = await d1.prepare(`SELECT status FROM course_members WHERE course_id = ? AND user_id = ?`).bind(cid, s.id).first();
     expect(row).toEqual({ status: 'removed' });
     // the removed student loses access immediately
     expect((await call('GET', `/courses/${cid}`, { headers: await bearer(s) })).status).toBe(404);
@@ -100,13 +100,9 @@ describe('POST /courses/{cid}/leave (22.12)', () => {
     await addMember(cid, s, 'student', 1);
     const hs = await bearer(s);
     expect((await call('POST', `/courses/${cid}/leave`, { headers: hs })).status).toBe(204);
-    const row = await env.UNICOU_DB.prepare(`SELECT status FROM course_members WHERE course_id = ? AND user_id = ?`)
-      .bind(cid, s.id)
-      .first();
+    const row = await d1.prepare(`SELECT status FROM course_members WHERE course_id = ? AND user_id = ?`).bind(cid, s.id).first();
     expect(row).toEqual({ status: 'removed' });
-    const audit = await env.UNICOU_DB.prepare(`SELECT actor_id FROM audit_events WHERE course_id = ? AND action = 'roster.leave'`)
-      .bind(cid)
-      .first();
+    const audit = await d1.prepare(`SELECT actor_id FROM audit_events WHERE course_id = ? AND action = 'roster.leave'`).bind(cid).first();
     expect(audit).toEqual({ actor_id: s.id });
     expect((await call('GET', `/courses/${cid}`, { headers: hs })).status).toBe(404);
     expect((await call('POST', `/courses/${cid}/leave`, { headers: hs })).status).toBe(404);

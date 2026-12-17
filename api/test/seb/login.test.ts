@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { API, call, errCode } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
@@ -101,9 +101,7 @@ describe('signing in inside SEB with the launch link', () => {
   it('refuses a student no longer in the course', async () => {
     const x = await setup();
     const { code } = await launch(x);
-    await env.UNICOU_DB.prepare('DELETE FROM course_members WHERE course_id = ? AND user_id = ?')
-      .bind(x.lc.cid, x.lc.students[0]?.id)
-      .run();
+    await d1.prepare('DELETE FROM course_members WHERE course_id = ? AND user_id = ?').bind(x.lc.cid, x.lc.students[0]?.id).run();
     expect((await exchange(code as string)).status).toBe(401);
   });
 
@@ -133,7 +131,7 @@ describe('signing in inside SEB with the launch link', () => {
     const { key } = await launch(x);
     const put = (body: Record<string, unknown>) => call('PUT', `/activities/${x.aid}/seb/settings`, { body, headers: x.lc.staffHeaders });
     const stamp = async () =>
-      (await env.UNICOU_DB.prepare('SELECT updated_at AS t FROM seb_settings WHERE activity_id = ?').bind(x.aid).first<{ t: number }>())?.t;
+      (await d1.prepare('SELECT updated_at AS t FROM seb_settings WHERE activity_id = ?').bind(x.aid).first<{ t: number }>())?.t;
     const before = await stamp();
     // Saving the same settings again (the retry after a seb.liveSync 503) only syncs: nothing is rewritten.
     expect((await put({ mode: 'required' })).status).toBe(200);

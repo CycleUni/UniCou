@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Exam titles must not quote the paper (SDD §22.48): new exams need a title, old automatic ones are hidden from students. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { HIDDEN_EXAM_TITLE, isAutoTitle } from '../../src/services/activities/titles';
 import { call } from '../helpers/app';
@@ -62,7 +62,7 @@ describe('Safe Exam Browser', () => {
 async function oldExam() {
   const lc = await liveCourse(1);
   const exam = await (await create(lc, { kind: 'exam', title: 'x' })).json<Question>();
-  await env.UNICOU_DB.prepare('UPDATE activities SET title = ? WHERE id = ?').bind(PROMPT.slice(0, 50), exam.id).run();
+  await d1.prepare('UPDATE activities SET title = ? WHERE id = ?').bind(PROMPT.slice(0, 50), exam.id).run();
   return { lc, exam, student: lc.students[0] as TestUser };
 }
 

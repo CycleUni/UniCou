@@ -1,3 +1,5 @@
+import { DOWN } from '../pg';
+import { d1 } from '../pg';
 /** 全站公告與公開狀態 (SDD §22.50.2). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -32,9 +34,8 @@ describe('site notice', () => {
     expect((await status()).notice).toBeNull();
     expect((await call('DELETE', '/admin/site-notice', { headers })).status).toBe(204);
 
-    const { results } = await env.UNICOU_DB.prepare(
-      `SELECT action FROM audit_events WHERE actor_id = ? AND action LIKE 'site_notice.%' ORDER BY id`,
-    )
+    const { results } = await d1
+      .prepare(`SELECT action FROM audit_events WHERE actor_id = ? AND action LIKE 'site_notice.%' ORDER BY id`)
       .bind(admin.id)
       .all<{ action: string }>();
     expect(results.map((r) => r.action)).toEqual(['site_notice.publish', 'site_notice.publish', 'site_notice.withdraw']);
@@ -47,9 +48,7 @@ describe('site notice', () => {
     expect(await errCode(past)).toBe('common.errValidation');
     await call('PUT', '/admin/site-notice', { headers, body: { level: 'info', message_zh: 'x', ends_at: Date.now() + 60_000 } });
     expect((await status()).notice).not.toBeNull();
-    await env.UNICOU_DB.prepare(
-      `UPDATE platform_settings SET value_json = json_set(value_json, '$.ends_at', 1) WHERE key = 'site.notice'`,
-    ).run();
+    await d1.prepare(`UPDATE platform_settings SET value_json = json_set(value_json, '$.ends_at', 1) WHERE key = 'site.notice'`).run();
     await bumpVersion(env, 'site-notice'); // a raw UPDATE skips the cache bump that publish does
     expect((await status()).notice).toBeNull();
     // The admin still sees what is stored.
@@ -58,11 +57,7 @@ describe('site notice', () => {
 
   it('says degraded, and nothing else, when the database cannot be read', async () => {
     const broken = testEnv({
-      UNICOU_DB: {
-        prepare: () => {
-          throw new Error('down');
-        },
-      } as unknown as D1Database,
+      UNICOU_DB: { connectionString: DOWN } as unknown as Hyperdrive,
     });
     _resetCacheMemo(); // as in an isolate whose copy ran out: the version check is what finds D1 down
     const res = await call('GET', '/status', { env: broken });

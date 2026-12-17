@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { nowSeconds } from '../../src/lib/time';
@@ -13,9 +14,7 @@ async function adminHeaders() {
   return { a, h: await bearer(a) };
 }
 async function current(id: string) {
-  return (
-    (await env.UNICOU_DB.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at ?? 0
-  );
+  return (await d1.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at ?? 0;
 }
 
 describe('admin routes', () => {
@@ -66,9 +65,10 @@ describe('admin routes', () => {
     const { h } = await adminHeaders();
     const u = await createUser();
     const s = await issueSession(env, u.id, 0, 'native');
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES ('banned-device-token-0001', ?, 'ios', 1, 1)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES ('banned-device-token-0001', ?, 'ios', 1, 1)`,
+      )
       .bind(u.id)
       .run();
     expect(
@@ -77,22 +77,23 @@ describe('admin routes', () => {
     ).toBe(200);
     expect((await call('GET', '/me', { headers: { Authorization: `Bearer ${s.accessToken}` }, browser: false })).status).toBe(401);
     expect((await call('POST', '/auth/refresh', { body: { refresh_token: s.refreshToken }, browser: false })).status).toBe(401);
-    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(u.id).first()).toBeNull();
+    expect(await d1.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(u.id).first()).toBeNull();
   });
 
   it('stale expected_updated_at is 409; self-modification and stale sign-in are refused', async () => {
     const { a, h } = await adminHeaders();
     const u = await createUser();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES ('kept-device-token-00001', ?, 'ios', 1, 1)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES ('kept-device-token-00001', ?, 'ios', 1, 1)`,
+      )
       .bind(u.id)
       .run();
     expect(
       await errCode(await call('PATCH', `/admin/users/${u.id}`, { body: { expected_updated_at: 1, is_banned: true }, headers: h })),
     ).toBe('common.errConflict');
     // a refused ban changes nothing, devices included
-    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(u.id).first()).not.toBeNull();
+    expect(await d1.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(u.id).first()).not.toBeNull();
     expect(
       await errCode(
         await call('PATCH', `/admin/users/${a.id}`, { body: { expected_updated_at: await current(a.id), role: 'student' }, headers: h }),

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** T-LIVE-14: scheduled play — ready ⇄ scheduled, and the per-minute cron opens due activities (SDD §10.3). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -88,7 +89,7 @@ describe('scheduled activity play', () => {
     await put(lc, q.id, { open_at: at, close_at: at + 30 * 60_000 });
     advance(90_000);
     // What the claim does before openActivity(): scheduled → ready, schedule kept. Then the run "crashes".
-    await env.UNICOU_DB.prepare(`UPDATE activities SET status = 'ready', status_changed_at = ? WHERE id = ?`).bind(clock(), q.id).run();
+    await d1.prepare(`UPDATE activities SET status = 'ready', status_changed_at = ? WHERE id = ?`).bind(clock(), q.id).run();
 
     // A claim that may still be in flight is left alone.
     expect(await scheduledActivityPlay(env)).toMatchObject({ due: 0, reclaimed: 0 });
@@ -101,7 +102,7 @@ describe('scheduled activity play', () => {
     expect(await unitPhase(lc.stub, q.id)).toBe('open');
     // Idempotent: nothing is reclaimed or opened again, and the schedule is cleared.
     expect(await scheduledActivityPlay(env)).toMatchObject({ due: 0, reclaimed: 0, opened: 0 });
-    expect(await env.UNICOU_DB.prepare(`SELECT scheduled_open_at FROM activities WHERE id = ?`).bind(q.id).first()).toEqual({
+    expect(await d1.prepare(`SELECT scheduled_open_at FROM activities WHERE id = ?`).bind(q.id).first()).toEqual({
       scheduled_open_at: null,
     });
   });
@@ -112,7 +113,7 @@ describe('scheduled activity play', () => {
     const at = clock() + 60_000;
     await put(lc, q.id, { open_at: at, close_at: at + 60_000 });
     advance(90_000);
-    await env.UNICOU_DB.prepare(`UPDATE activities SET status = 'ready', status_changed_at = ? WHERE id = ?`).bind(clock(), q.id).run();
+    await d1.prepare(`UPDATE activities SET status = 'ready', status_changed_at = ? WHERE id = ?`).bind(clock(), q.id).run();
     advance(POLICY.ACTIVITY_SCHEDULE_CLAIM_STALE + 1000);
     expect(await scheduledActivityPlay(env)).toMatchObject({ reclaimed: 1, opened: 0, missed: 1 });
     expect(await d1Activity(q.id)).toMatchObject({ status: 'ready' });

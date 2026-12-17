@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * T-EXAM-13 per-student draws (SDD §22.32.2): edit rules, the paper drawn in the DO and kept (`assigned_json`, also on a
  * reopen), nothing of the pool reaching a student, unassigned answers refused, `exam_item_assignments`, `drawn_count`, items
@@ -102,7 +103,7 @@ describe('draw groups: editing (T-EXAM-13)', () => {
     const lc = await liveCourse(0);
     const q = await (await createExam(lc)).json<Exam>();
     const db = createDb(env.UNICOU_DB);
-    const [row] = await db.all<{ n: number; p: number }>(sql`SELECT ${applicableItems(q.id)} AS n, ${pointsPerStudent(q.id)} AS p`);
+    const [row] = await db.execute<{ n: number; p: number }>(sql`SELECT ${applicableItems(q.id)} AS n, ${pointsPerStudent(q.id)} AS p`);
     const shape = paperShape(q.items, DRAW.draw_groups);
     expect(row).toEqual({ n: shape.items_per_student, p: shape.total_points });
   });
@@ -140,13 +141,15 @@ describe('draws while playing (T-EXAM-13)', () => {
 
     const assigned = async (s: TestUser) =>
       (
-        await env.UNICOU_DB.prepare(`SELECT assigned_json FROM submissions WHERE activity_id = ? AND respondent_key = ?`)
+        await d1
+          .prepare(`SELECT assigned_json FROM submissions WHERE activity_id = ? AND respondent_key = ?`)
           .bind(q.id, `u:${s.id}`)
           .first<{ assigned_json: string | null }>()
       )?.assigned_json;
     const a1 = await assigned(s1);
     expect(JSON.parse(a1 ?? '[]')).toHaveLength(3);
-    const rows = await env.UNICOU_DB.prepare(`SELECT user_id, item_id, draw_group FROM exam_item_assignments WHERE activity_id = ?`)
+    const rows = await d1
+      .prepare(`SELECT user_id, item_id, draw_group FROM exam_item_assignments WHERE activity_id = ?`)
       .bind(q.id)
       .all<{ user_id: string; draw_group: string }>();
     expect(rows.results).toHaveLength(4); // 2 drawn items × 2 papers; fixed items are not stored
@@ -210,7 +213,8 @@ describe('copying a drawing exam (SDD §22.32.8)', () => {
     expect(full.exam).toMatchObject(DRAW);
     expect(full.items.map((i) => i.draw_group)).toEqual([null, 'a', 'a', 'a']);
     expect(full.total_points).toBe(8);
-    const w = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM exam_windows WHERE activity_id = ?`)
+    const w = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM exam_windows WHERE activity_id = ?`)
       .bind(copy?.id ?? '')
       .first<{ n: number }>();
     expect(w?.n).toBe(0);

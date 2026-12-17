@@ -1,8 +1,8 @@
+import { d1 } from '../pg';
 /**
  * SDD §22.42 (AUTH_BACKEND=uniauth): the shared school registry, the school applied at sign-in, who becomes a teacher
  * without a reviewer, and the school sign-in going through CycleUni.
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthSchool, UniAuthUser } from '../../src/lib/uniauth';
 import { POLICY } from '../../src/lib/policy';
@@ -60,13 +60,14 @@ function uniauth(schools: UniAuthSchool[], over: Stub = {}, version = 1) {
   return { env: e, rpc, push };
 }
 
-const schoolRow = (uniauthId: string) => env.UNICOU_DB.prepare('SELECT * FROM schools WHERE uniauth_id = ?').bind(uniauthId).first();
+const schoolRow = (uniauthId: string) => d1.prepare('SELECT * FROM schools WHERE uniauth_id = ?').bind(uniauthId).first();
 const localId = async (uniauthId: string) => (await schoolRow(uniauthId))?.id as string;
 const userRow = (id: string) =>
-  env.UNICOU_DB.prepare('SELECT role, school_id, default_student_no FROM users WHERE id = ?')
+  d1
+    .prepare('SELECT role, school_id, default_student_no FROM users WHERE id = ?')
     .bind(id)
     .first<{ role: string; school_id: string | null; default_student_no: string | null }>();
-const identity = (id: string) => env.UNICOU_DB.prepare('SELECT * FROM user_school_identities WHERE user_id = ?').bind(id).first();
+const identity = (id: string) => d1.prepare('SELECT * FROM user_school_identities WHERE user_id = ?').bind(id).first();
 
 const au = (u: { id: string; email: string }, over: Partial<UniAuthUser> = {}): UniAuthUser => ({
   id: u.id,
@@ -124,7 +125,7 @@ describe('registry sync', () => {
     expect(row?.periods_json).toContain('08:00');
     expect(await syncSchoolRegistry(u.env, { full: true })).toMatchObject({ created: 0, linked: 0, updated: 2 });
 
-    await env.UNICOU_DB.prepare('UPDATE schools SET staff_affiliations_json = \'["x"]\' WHERE id = ?').bind(mine).run();
+    await d1.prepare('UPDATE schools SET staff_affiliations_json = \'["x"]\' WHERE id = ?').bind(mine).run();
     await syncSchoolRegistry(uniauth([{ ...a, translations: { 'zh-TW': { name: '改名大學' } } }], {}, 2).env);
     expect(await schoolRow(a.id)).toMatchObject({ id: mine, name: '改名大學', staff_affiliations_json: '["x"]' });
     expect((await schoolRow(a.id))?.periods_json).toContain('08:00');
@@ -133,10 +134,11 @@ describe('registry sync', () => {
   it('links by a school sign-in domain when the names differ, and not when two schools would fit', async () => {
     const mine = await createSchool('Old Short Name');
     const r = record();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO school_sso (school_id, authorization_endpoint, token_endpoint, client_id, email_domains_json, updated_at)
+    await d1
+      .prepare(
+        `INSERT INTO school_sso (school_id, authorization_endpoint, token_endpoint, client_id, email_domains_json, updated_at)
        VALUES (?, 'https://x.test/a', 'https://x.test/t', 'c', ?, 0)`,
-    )
+      )
       .bind(mine, JSON.stringify([r.emailDomain]))
       .run();
     await syncSchoolRegistry(uniauth([r]).env, { full: true });
@@ -197,12 +199,12 @@ describe('registry sync', () => {
 
     const member = await createUser({ schoolId: made });
     expect(await errCode(await link())).toBe('admin.errSchoolInUse');
-    await env.UNICOU_DB.prepare('UPDATE users SET school_id = NULL WHERE id = ?').bind(member.id).run();
+    await d1.prepare('UPDATE users SET school_id = NULL WHERE id = ?').bind(member.id).run();
 
     const linked = await link();
     expect(linked.status, await linked.clone().text()).toBe(200);
     expect(await linked.json()).toMatchObject({ id: mine, registry: { id: r.id, email_domains: [r.emailDomain] } });
-    expect(await env.UNICOU_DB.prepare('SELECT 1 AS x FROM schools WHERE id = ?').bind(made).first()).toBeNull();
+    expect(await d1.prepare('SELECT 1 AS x FROM schools WHERE id = ?').bind(made).first()).toBeNull();
 
     const unlinked = await call('PUT', `/admin/schools/${mine}/uniauth`, { headers: h, body: { uniauth_id: null }, env: u.env });
     expect(await unlinked.json()).toMatchObject({ registry: null });
@@ -266,9 +268,10 @@ describe('a school sign-in that says staff', () => {
     const { body, push } = await exchange(user, [r], { school: r.id, affiliation: 'faculty;member' });
     expect(body.user.role).toBe('teacher');
     expect(await userRow(user.id)).toMatchObject({ role: 'teacher', school_id: await localId(r.id) });
-    expect(
-      await env.UNICOU_DB.prepare('SELECT status, closed_via FROM teacher_applications WHERE user_id = ?').bind(user.id).first(),
-    ).toEqual({ status: 'approved', closed_via: 'sso' });
+    expect(await d1.prepare('SELECT status, closed_via FROM teacher_applications WHERE user_id = ?').bind(user.id).first()).toEqual({
+      status: 'approved',
+      closed_via: 'sso',
+    });
     expect(push.sent).toHaveLength(1);
   });
 
@@ -321,7 +324,7 @@ describe('a school sign-in that says staff', () => {
     const demoted = await createUser();
     await exchange(demoted, [r], { school: r.id, affiliation: 'faculty' });
     const patch = async (role: string) => {
-      const at = await env.UNICOU_DB.prepare('SELECT updated_at FROM users WHERE id = ?').bind(demoted.id).first<{ updated_at: number }>();
+      const at = await d1.prepare('SELECT updated_at FROM users WHERE id = ?').bind(demoted.id).first<{ updated_at: number }>();
       const p = await call('PATCH', `/admin/users/${demoted.id}`, {
         headers: h,
         body: { expected_updated_at: at?.updated_at, role },
@@ -381,7 +384,8 @@ describe('applications: the school address', () => {
     const r = record();
     await syncSchoolRegistry(uniauth([r]).env, { full: true });
     const a = await apply([r], r, `late@${r.emailDomain}`);
-    await env.UNICOU_DB.prepare('UPDATE teacher_applications SET created_at = created_at - ? WHERE id = ?')
+    await d1
+      .prepare('UPDATE teacher_applications SET created_at = created_at - ? WHERE id = ?')
       .bind(POLICY.TEACHER_REVIEW_SLA + 1000, a.state.application.id)
       .run();
     expect(await queued(a.state.application.id, a.env)).toMatchObject({ overdue: true });
@@ -540,9 +544,7 @@ describe('school sign-in goes through CycleUni', () => {
     });
     expect(done.status, await done.clone().text()).toBe(200);
     expect(
-      await env.UNICOU_DB.prepare('SELECT auth_token_version FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL')
-        .bind(user.id)
-        .first(),
+      await d1.prepare('SELECT auth_token_version FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL').bind(user.id).first(),
     ).toEqual({ auth_token_version: 3 });
   });
 

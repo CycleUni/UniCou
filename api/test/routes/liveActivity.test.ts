@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * Lock-screen "question open" pilot: the App tells the server which device shows an open question (iOS Live Activity /
  * Android Live Update) and closing the question ends it there through FCM. FCM and Google OAuth are always mocked.
@@ -41,7 +42,8 @@ const configured = (over: Partial<Env> = {}): Env => testEnv({ FCM_SERVICE_ACCOU
 
 async function addToken(userId: string, platform: 'ios' | 'android'): Promise<string> {
   const token = `tok-${crypto.randomUUID()}`;
-  await env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+  await d1
+    .prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
     .bind(token, userId, platform, Date.now(), Date.now())
     .run();
   return token;
@@ -49,9 +51,8 @@ async function addToken(userId: string, platform: 'ios' | 'android'): Promise<st
 
 const rows = async (aid: string) =>
   (
-    await env.UNICOU_DB.prepare(
-      `SELECT device_token, run_no, apns_token FROM live_activity_devices WHERE activity_id = ? ORDER BY device_token`,
-    )
+    await d1
+      .prepare(`SELECT device_token, run_no, apns_token FROM live_activity_devices WHERE activity_id = ? ORDER BY device_token`)
       .bind(aid)
       .all<{ device_token: string; run_no: number; apns_token: string | null }>()
   ).results;
@@ -97,7 +98,8 @@ describe('PUT/DELETE /activities/{aid}/live-activity/{device_token}', () => {
     expect((await register(s, aid, ios, { run_no: run })).status).toBe(200);
     expect((await rows(aid))[0]?.apns_token).toBe(APNS);
     // A row left from an older run: its Live Activity is gone, and so is its token.
-    await env.UNICOU_DB.prepare(`UPDATE live_activity_devices SET run_no = ? WHERE activity_id = ?`)
+    await d1
+      .prepare(`UPDATE live_activity_devices SET run_no = ? WHERE activity_id = ?`)
       .bind(run - 1, aid)
       .run();
     expect((await register(s, aid, ios, { run_no: run })).status).toBe(200);
@@ -126,7 +128,7 @@ describe('PUT/DELETE /activities/{aid}/live-activity/{device_token}', () => {
     const s = lc.students[0] as TestUser;
     const mine = await addToken(s.id, 'android');
     for (const kind of ['exam', 'peer']) {
-      await env.UNICOU_DB.prepare(`UPDATE activities SET kind = ? WHERE id = ?`).bind(kind, aid).run();
+      await d1.prepare(`UPDATE activities SET kind = ? WHERE id = ?`).bind(kind, aid).run();
       expect(await errCode(await register(s, aid, mine, { run_no: run }))).toBe('live.errClosed');
     }
     expect(await rows(aid)).toEqual([]);
@@ -221,9 +223,10 @@ describe('live_end → FCM', () => {
     const t = Date.now();
     for (let i = 0; i < 45; i++) {
       const token = await addToken(s.id, 'android');
-      await env.UNICOU_DB.prepare(
-        `INSERT INTO live_activity_devices (device_token, activity_id, run_no, user_id, apns_token, created_at) VALUES (?, ?, ?, ?, NULL, ?)`,
-      )
+      await d1
+        .prepare(
+          `INSERT INTO live_activity_devices (device_token, activity_id, run_no, user_id, apns_token, created_at) VALUES (?, ?, ?, ?, NULL, ?)`,
+        )
         .bind(token, aid, runNo, s.id, t)
         .run();
     }
@@ -246,7 +249,8 @@ describe('live_end → FCM', () => {
     await register(s, aid, android, { run_no: runNo });
     // While the end goes out, the question runs again and the device shows (and registers) the new run.
     google(async () => {
-      await env.UNICOU_DB.prepare(`UPDATE live_activity_devices SET run_no = ? WHERE device_token = ?`)
+      await d1
+        .prepare(`UPDATE live_activity_devices SET run_no = ? WHERE device_token = ?`)
         .bind(runNo + 1, android)
         .run();
       return Response.json({ name: 'projects/x/messages/1' });
@@ -263,7 +267,7 @@ describe('live_end → FCM', () => {
     google(() => Response.json({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }, { status: 404 }));
     await run(configured(), { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo });
     expect(await rows(aid)).toEqual([]);
-    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE token = ?`).bind(android).first()).toBeNull();
+    expect(await d1.prepare(`SELECT 1 FROM device_tokens WHERE token = ?`).bind(android).first()).toBeNull();
   });
 
   it("a dead Live Activity token only drops the row: the device's push token stays", async () => {
@@ -274,7 +278,7 @@ describe('live_end → FCM', () => {
     google(() => Response.json({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }, { status: 404 }));
     await run(configured(), { v: 1, kind: 'live_end', course_id: lc.cid, activity_id: aid, run: runNo });
     expect(await rows(aid)).toEqual([]);
-    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE token = ?`).bind(ios).first()).not.toBeNull();
+    expect(await d1.prepare(`SELECT 1 FROM device_tokens WHERE token = ?`).bind(ios).first()).not.toBeNull();
   });
 });
 

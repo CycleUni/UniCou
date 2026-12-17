@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** POST/GET /courses/{cid}/exports, GET /exports/{eid}/download (T-ATT-07, T-GRD-05/06, T-LIVE-12). */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
@@ -57,7 +58,7 @@ describe('export routes', () => {
     ).json<{ id: string }>();
     expect(await errCode(await call('GET', `/exports/${created.id}/download`, { headers: lc.staffHeaders }))).toBe('export.errNotReady');
     await runJob(created.id);
-    await env.UNICOU_DB.prepare(`UPDATE export_jobs SET expires_at = 1 WHERE id = ?`).bind(created.id).run();
+    await d1.prepare(`UPDATE export_jobs SET expires_at = 1 WHERE id = ?`).bind(created.id).run();
     const gone = await call('GET', `/exports/${created.id}/download`, { headers: lc.staffHeaders });
     expect(gone.status).toBe(410);
     const list = await (

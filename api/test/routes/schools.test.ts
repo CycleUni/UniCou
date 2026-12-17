@@ -1,8 +1,8 @@
+import { d1 } from '../pg';
 /**
  * Schools (docs/04-admin.md §4.3): platform-managed list, per-school class-period tables, self-selected membership,
  * resolution course|user → school → platform default → built-in, and the guards that keep stored meetings valid.
  */
-import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUILTIN_PERIODS } from '../../src/lib/policy';
 import { call, errCode } from '../helpers/app';
@@ -33,7 +33,7 @@ const uname = () => `Sch ${crypto.randomUUID().slice(0, 8)}`;
 
 // The platform default is deployment-wide and meetings guard it: every test leaves both empty.
 afterEach(async () => {
-  await env.UNICOU_DB.prepare(`DELETE FROM course_meetings`).run();
+  await d1.prepare(`DELETE FROM course_meetings`).run();
   await call('DELETE', '/admin/settings/periods', { headers: await platform() });
 });
 
@@ -73,7 +73,8 @@ describe('school list and CRUD (platform admin)', () => {
 
     expect((await call('DELETE', `/admin/schools/${school.id}`, { headers: h })).status).toBe(204);
     expect((await call('DELETE', `/admin/schools/${school.id}`, { headers: h })).status).toBe(404);
-    const actions = await env.UNICOU_DB.prepare(`SELECT action FROM audit_events WHERE target_id = ? ORDER BY created_at, id`)
+    const actions = await d1
+      .prepare(`SELECT action FROM audit_events WHERE target_id = ? ORDER BY created_at, id`)
       .bind(school.id)
       .all<{ action: string }>();
     expect(actions.results.map((r) => r.action)).toEqual(['school.create', 'school.update', 'school.delete']);
@@ -87,11 +88,9 @@ describe('school list and CRUD (platform admin)', () => {
     const list = await (await call('GET', '/admin/schools', { headers: h })).json<{ results: { id: string; member_count: number }[] }>();
     expect(list.results.find((s) => s.id === sid)?.member_count).toBe(1);
 
-    await env.UNICOU_DB.prepare(`UPDATE users SET deleted_at = ? WHERE id = ?`).bind(Date.now(), member.id).run();
+    await d1.prepare(`UPDATE users SET deleted_at = ? WHERE id = ?`).bind(Date.now(), member.id).run();
     expect((await call('DELETE', `/admin/schools/${sid}`, { headers: h })).status).toBe(204);
-    const row = await env.UNICOU_DB.prepare(`SELECT school_id FROM users WHERE id = ?`)
-      .bind(member.id)
-      .first<{ school_id: string | null }>();
+    const row = await d1.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(member.id).first<{ school_id: string | null }>();
     expect(row?.school_id).toBeNull();
   });
 });
@@ -159,7 +158,8 @@ describe('school admins', () => {
       own: false,
     });
     await call('PUT', `/admin/schools/${sid}/periods`, { headers: h, body: { periods: table(4) } });
-    const audit = await env.UNICOU_DB.prepare(`SELECT details_json FROM audit_events WHERE action = 'school.periods' AND target_id = ?`)
+    const audit = await d1
+      .prepare(`SELECT details_json FROM audit_events WHERE action = 'school.periods' AND target_id = ?`)
       .bind(sid)
       .all<{ details_json: string }>();
     expect(audit.results.map((r) => JSON.parse(r.details_json) as unknown)).toEqual([{ count: 4 }]);
@@ -200,8 +200,7 @@ describe('membership', () => {
     const target = await createUser();
     const platformH = await platform();
     const current = async () =>
-      (await env.UNICOU_DB.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(target.id).first<{ updated_at: number }>())
-        ?.updated_at ?? 0;
+      (await d1.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(target.id).first<{ updated_at: number }>())?.updated_at ?? 0;
 
     const res = await call('PATCH', `/admin/users/${target.id}`, {
       headers: platformH,
@@ -216,8 +215,7 @@ describe('membership', () => {
     });
     expect(stale.status).toBe(409);
     expect(
-      (await env.UNICOU_DB.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(target.id).first<{ school_id: string | null }>())
-        ?.school_id,
+      (await d1.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(target.id).first<{ school_id: string | null }>())?.school_id,
     ).toBe(sid);
 
     const { h } = await schoolAdmin(sid);
@@ -304,9 +302,9 @@ describe("resolution through the owner's school", () => {
     const move = await call('PATCH', '/me', { headers: c.oh, body: { school_id: other } });
     expect(move.status).toBe(400);
     expect((await fields(move)).fields.school_id).toBe('courses.validation.periodsMeetingOutOfRange');
-    expect(
-      (await env.UNICOU_DB.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(c.owner.id).first<{ school_id: string }>())?.school_id,
-    ).toBe(sid);
+    expect((await d1.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(c.owner.id).first<{ school_id: string }>())?.school_id).toBe(
+      sid,
+    );
 
     // Courses of other schools never block this school's table.
     const unrelated = await courseOf(await createSchool(uname()));

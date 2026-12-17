@@ -1,3 +1,4 @@
+import { DOWN } from '../pg';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import type { AppEnv } from '../../src/env';
@@ -99,7 +100,7 @@ describe('requireAuth (SDD §6.2 #3)', () => {
   it('returns 503 (not 401) when D1 is down', async () => {
     const u = await createUser();
     const broken = testEnv({
-      UNICOU_DB: { prepare: () => ({ bind: () => ({ first: () => Promise.reject(new Error('down')) }) }) } as unknown as D1Database,
+      UNICOU_DB: { connectionString: DOWN } as unknown as Hyperdrive,
     });
     const res = await h.request('/who', { headers: await bearer(u) }, broken);
     expect(res.status).toBe(503);

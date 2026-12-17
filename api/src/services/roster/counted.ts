@@ -28,7 +28,7 @@ export const notAuditor = (courseId: string | SQLWrapper, userId: SQLWrapper): S
 
 /** SQL: 1 while the course's roster is frozen, for writes that must decide inside the statement. */
 export const frozenFlag = (cid: string) =>
-  sql<boolean>`EXISTS (SELECT 1 FROM roster_freezes rf WHERE rf.course_id = ${cid} AND rf.unfrozen_at IS NULL)`;
+  sql<boolean>`(CASE WHEN EXISTS (SELECT 1 FROM roster_freezes rf WHERE rf.course_id = ${cid} AND rf.unfrozen_at IS NULL) THEN 1 ELSE 0 END)`;
 
 /** notAuditor for `responses`: a group's answer is the group's, whoever sent it. */
 export const countedResponse = (courseId: string, groupId: SQLWrapper, userId: SQLWrapper): SQL =>

@@ -1,8 +1,8 @@
+import { d1 } from '../pg';
 /**
  * P1-5 image hotspot (SDD §22.53.2): the regions are the key (hidden until reveal), scoring is the server's, the
  * distribution is anonymous, and an App that does not know the type is told to update.
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { hitsRegion } from '../../src/durable-objects/live/policies/questionTypes';
 import { call, errCode } from '../helpers/app';
@@ -69,7 +69,7 @@ describe('the editor', () => {
     const lc = await liveCourse(0);
     const q = await hotspotQuestion(lc);
     expect(q.items[0]).toMatchObject({ type: 'hotspot', hotspot: SPEC });
-    const row = await env.UNICOU_DB.prepare(`SELECT type, ext_type FROM activity_items WHERE id = ?`).bind(q.items[0]?.id).first();
+    const row = await d1.prepare(`SELECT type, ext_type FROM activity_items WHERE id = ?`).bind(q.items[0]?.id).first();
     expect(row).toEqual({ type: 'text', ext_type: 'hotspot' });
     const list = await (
       await call('GET', `/courses/${lc.cid}/activities`, { headers: lc.staffHeaders })
@@ -107,9 +107,10 @@ describe('the editor', () => {
     });
     expect(copied.status).toBe(201);
     const { course } = await copied.json<{ course: { id: string } }>();
-    const { results } = await env.UNICOU_DB.prepare(
-      `SELECT i.ext_type, i.spec_json, i.media_file_id FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?`,
-    )
+    const { results } = await d1
+      .prepare(
+        `SELECT i.ext_type, i.spec_json, i.media_file_id FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?`,
+      )
       .bind(course.id)
       .all<{ ext_type: string; spec_json: string; media_file_id: string }>();
     expect(results).toHaveLength(2);
@@ -145,7 +146,8 @@ describe('live', () => {
     const after = await (await get(q.id, s1, knows)).json<Activity>();
     expect(after.items[0]?.hotspot).toEqual(SPEC);
 
-    const { results } = await env.UNICOU_DB.prepare(`SELECT user_id, is_correct, answer_json FROM responses WHERE activity_id = ?`)
+    const { results } = await d1
+      .prepare(`SELECT user_id, is_correct, answer_json FROM responses WHERE activity_id = ?`)
       .bind(q.id)
       .all<{ user_id: string; is_correct: number; answer_json: string }>();
     expect(Object.fromEntries(results.map((r) => [r.user_id, r.is_correct]))).toEqual({ [s1.id]: 1, [s2.id]: 0 });
@@ -197,7 +199,8 @@ describe('exam', () => {
     expect((await handIn(s2, MISS)).status).toBe(200);
     await settle(lc, q);
 
-    const { results } = await env.UNICOU_DB.prepare(`SELECT user_id, status, total_score FROM submissions WHERE activity_id = ?`)
+    const { results } = await d1
+      .prepare(`SELECT user_id, status, total_score FROM submissions WHERE activity_id = ?`)
       .bind(q.id)
       .all<{ user_id: string; status: string; total_score: number }>();
     expect(Object.fromEntries(results.map((r) => [r.user_id, [r.status, r.total_score]]))).toEqual({

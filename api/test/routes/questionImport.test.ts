@@ -1,9 +1,9 @@
+import { d1 } from '../pg';
 /**
  * Question import (T-QST-14, SDD §22.27): template, csv (with BOM) and xlsx parsing, per-row validation in
  * the preview, all-or-nothing commit with chapters and tags, file-level limits.
  */
 import { describe, expect, it } from 'vitest';
-import { env } from 'cloudflare:workers';
 import { POLICY } from '../../src/lib/policy';
 import { XlsxWriter } from '../../src/lib/xlsx';
 import { API, call, errCode, testEnv } from '../helpers/app';
@@ -146,7 +146,7 @@ describe('question import (T-QST-14)', () => {
     expect(again.headers.get('Idempotent-Replayed')).toBe('true');
     expect(await again.json()).toEqual(await first.json());
     const count = async () =>
-      (await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM activities WHERE course_id = ?`).bind(cid).first<{ n: number }>())?.n;
+      (await d1.prepare(`SELECT COUNT(*) AS n FROM activities WHERE course_id = ?`).bind(cid).first<{ n: number }>())?.n;
     expect(await count()).toBe(4);
     // The same key for another status (or file) is a different request.
     expect(await errCode(await send('ready'))).toBe('common.errIdempotencyMismatch');
@@ -177,7 +177,7 @@ describe('question import (T-QST-14)', () => {
     expect(p.rows[2]).toMatchObject({ allow_other: true, options: [{ label: '公車' }, { label: '捷運' }] });
     expect(p.rows[3]).toMatchObject({ type: 'text', options: [], folder: null });
     // Nothing was written.
-    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM activities WHERE course_id = ?`).bind(cid).first<{ n: number }>();
+    const n = await d1.prepare(`SELECT COUNT(*) AS n FROM activities WHERE course_id = ?`).bind(cid).first<{ n: number }>();
     expect(n?.n).toBe(0);
   });
 
@@ -300,9 +300,8 @@ describe('question import (T-QST-14)', () => {
     const csv = ['type,prompt', ...Array.from({ length: POLICY.QUESTION_IMPORT_MAX_ROWS }, (_, i) => `text,Q${i}`)].join('\n');
     const res = await call('POST', `/courses/${cid}/question-imports`, { body: { csv }, headers });
     expect(res.status).toBe(201);
-    const n = await env.UNICOU_DB.prepare(
-      `SELECT COUNT(*) AS n FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?`,
-    )
+    const n = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?`)
       .bind(cid)
       .first<{ n: number }>();
     expect(n?.n).toBe(POLICY.QUESTION_IMPORT_MAX_ROWS);

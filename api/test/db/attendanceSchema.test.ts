@@ -1,10 +1,11 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '../../src/lib/ids';
 import { createCourse, createUser } from '../helpers/fixtures';
 
 const run = (sql: string, ...args: unknown[]) =>
-  env.UNICOU_DB.prepare(sql)
+  d1
+    .prepare(sql)
     .bind(...args)
     .run();
 
@@ -33,7 +34,10 @@ async function session(cid: string, owner: string, status: string, extra: Record
 }
 
 async function indexes(table: string) {
-  const { results } = await env.UNICOU_DB.prepare(`SELECT name, "unique" AS u, partial AS p FROM pragma_index_list(?)`)
+  const { results } = await d1
+    .prepare(
+      `SELECT c.relname AS name, CASE WHEN i.indisunique THEN 1 ELSE 0 END AS u, CASE WHEN i.indpred IS NOT NULL THEN 1 ELSE 0 END AS p FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'public' AND t.relname = ?`,
+    )
     .bind(table)
     .all<{ name: string; u: number; p: number }>();
   return new Map(results.map((r) => [r.name, { unique: r.u === 1, partial: r.p === 1 }]));
@@ -57,7 +61,7 @@ describe('baseline migration (attendance tables)', () => {
     const cid = await createCourse(t);
     const a = await session(cid, t.id, 'open');
     for (const status of ['open', 'closing', 'flushing', 'flush_failed']) {
-      await expect(session(cid, t.id, status)).rejects.toThrow(/UNIQUE/);
+      await expect(session(cid, t.id, status)).rejects.toThrow(/unique/i);
     }
     await session(cid, t.id, 'scheduled');
     await run(`UPDATE attendance_sessions SET status = 'closed', flushed_at = 2 WHERE id = ?`, a);
@@ -67,10 +71,10 @@ describe('baseline migration (attendance tables)', () => {
   it('closed requires flushed_at; radius and window bounds are checked', async () => {
     const t = await createUser({ role: 'teacher' });
     const cid = await createCourse(t);
-    await expect(session(cid, t.id, 'closed')).rejects.toThrow(/CHECK/);
-    await expect(session(cid, t.id, 'scheduled', { radius_m: 5 })).rejects.toThrow(/CHECK/);
-    await expect(session(cid, t.id, 'scheduled', { on_time_min: 100, late_min: 100 })).rejects.toThrow(/CHECK/);
-    await expect(session(cid, t.id, 'scheduled', { on_time_min: 0, late_min: 0 })).rejects.toThrow(/CHECK/);
+    await expect(session(cid, t.id, 'closed')).rejects.toThrow(/check constraint/i);
+    await expect(session(cid, t.id, 'scheduled', { radius_m: 5 })).rejects.toThrow(/check constraint/i);
+    await expect(session(cid, t.id, 'scheduled', { on_time_min: 100, late_min: 100 })).rejects.toThrow(/check constraint/i);
+    await expect(session(cid, t.id, 'scheduled', { on_time_min: 0, late_min: 0 })).rejects.toThrow(/check constraint/i);
   });
 
   it('records: enum checks and leave_type only with leave', async () => {
@@ -79,8 +83,8 @@ describe('baseline migration (attendance tables)', () => {
     const cid = await createCourse(t);
     const id = await session(cid, t.id, 'scheduled');
     await run(`INSERT INTO attendance_records (attendance_id, user_id, status, updated_at) VALUES (?, ?, 'absent', 1)`, id, s.id);
-    await expect(run(`UPDATE attendance_records SET status = 'present' WHERE attendance_id = ?`, id)).rejects.toThrow(/CHECK/);
-    await expect(run(`UPDATE attendance_records SET leave_type = '公假' WHERE attendance_id = ?`, id)).rejects.toThrow(/CHECK/);
+    await expect(run(`UPDATE attendance_records SET status = 'present' WHERE attendance_id = ?`, id)).rejects.toThrow(/check constraint/i);
+    await expect(run(`UPDATE attendance_records SET leave_type = '公假' WHERE attendance_id = ?`, id)).rejects.toThrow(/check constraint/i);
     await run(`UPDATE attendance_records SET status = 'leave', leave_type = '公假' WHERE attendance_id = ?`, id);
   });
 });

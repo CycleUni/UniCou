@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
 import { call, errCode, testEnv } from '../helpers/app';
@@ -47,7 +47,8 @@ describe('AUTH_BACKEND=uniauth', () => {
         input: { email: 'ua1@example.com', password: 'whatever-pw', turnstileToken: 'tok' },
       });
       expect(await res.json()).toMatchObject({ user: { id: 'ua-user-1', email: 'ua1@example.com', role: 'student' } });
-      const row = await env.UNICOU_DB.prepare('SELECT display_name, locale, password_hash, activated_at FROM users WHERE id = ?')
+      const row = await d1
+        .prepare('SELECT display_name, locale, password_hash, activated_at FROM users WHERE id = ?')
         .bind('ua-user-1')
         .first();
       expect(row).toMatchObject({ display_name: 'Ua One', locale: 'en', password_hash: null });
@@ -61,7 +62,7 @@ describe('AUTH_BACKEND=uniauth', () => {
     const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK' }) } });
     const res = await call('POST', '/auth/login', { body: { ...body, email: 'hk@example.com' }, env: f.env });
     expect(res.status).toBe(200);
-    const row = await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind('ua-hk').first();
+    const row = await d1.prepare('SELECT locale FROM users WHERE id = ?').bind('ua-hk').first();
     expect(row).toMatchObject({ locale: 'zh-TW' });
     // and a later sign-in, after the language changed there, keeps it valid here too
     const again = fakeAuth({ ok: true, data: { user: au({ id: 'ua-hk', email: 'hk@example.com', locale: 'zh-HK', displayName: 'HK' }) } });
@@ -75,7 +76,7 @@ describe('AUTH_BACKEND=uniauth', () => {
       env: fakeAuth({ ok: true, data: { user: au({ displayName: 'Renamed' }) } }).env,
     });
     expect(res.status).toBe(200);
-    const rows = await env.UNICOU_DB.prepare("SELECT display_name FROM users WHERE id = 'ua-user-1'").all();
+    const rows = await d1.prepare("SELECT display_name FROM users WHERE id = 'ua-user-1'").all();
     expect(rows.results).toEqual([{ display_name: 'Renamed' }]);
   });
 
@@ -107,7 +108,7 @@ describe('AUTH_BACKEND=uniauth', () => {
 
   it('a ban kept in UniCou still blocks a sign-in UniAuth accepted', async () => {
     const u = await createUser({ email: 'banned@example.com' });
-    await env.UNICOU_DB.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(u.id).run();
+    await d1.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(u.id).run();
     const res = await call('POST', '/auth/login', {
       body,
       env: fakeAuth({ ok: true, data: { user: au({ id: u.id, email: 'banned@example.com' }) } }).env,
@@ -118,7 +119,7 @@ describe('AUTH_BACKEND=uniauth', () => {
 
   it('a pending local invitation with the same e-mail but another id is refused, not merged', async () => {
     const u = await createUser({ email: 'pending@example.com' });
-    await env.UNICOU_DB.prepare('UPDATE users SET activated_at = NULL WHERE id = ?').bind(u.id).run();
+    await d1.prepare('UPDATE users SET activated_at = NULL WHERE id = ?').bind(u.id).run();
     const res = await call('POST', '/auth/login', {
       body,
       env: fakeAuth({ ok: true, data: { user: au({ id: 'ua-pending', email: 'pending@example.com' }) } }).env,
@@ -168,9 +169,11 @@ describe('AUTH_BACKEND=uniauth', () => {
     const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-invited-1', email: 'invitee@example.edu' }) } });
     const res = await call('POST', '/auth/login', { body: { ...body, email: 'invitee@example.edu' }, env: f.env });
     expect(res.status).toBe(200);
-    const row = await env.UNICOU_DB.prepare(
-      "SELECT activated_at, invite_expires_at, (SELECT COUNT(*) FROM users WHERE email = 'invitee@example.edu') AS n, (SELECT COUNT(*) FROM course_members WHERE user_id = 'ua-invited-1') AS m FROM users WHERE id = 'ua-invited-1'",
-    ).first<{ activated_at: number | null; invite_expires_at: number | null; n: number; m: number }>();
+    const row = await d1
+      .prepare(
+        "SELECT activated_at, invite_expires_at, (SELECT COUNT(*) FROM users WHERE email = 'invitee@example.edu') AS n, (SELECT COUNT(*) FROM course_members WHERE user_id = 'ua-invited-1') AS m FROM users WHERE id = 'ua-invited-1'",
+      )
+      .first<{ activated_at: number | null; invite_expires_at: number | null; n: number; m: number }>();
     expect(row?.activated_at).toBeGreaterThan(0);
     expect(row).toMatchObject({ invite_expires_at: null, n: 1, m: 1 });
   });
@@ -208,7 +211,7 @@ describe('AUTH_BACKEND=uniauth', () => {
       env: testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: { createInvite } as unknown as UniAuthRpc }),
     });
     expect(add.status).toBeLessThan(300);
-    const row = await env.UNICOU_DB.prepare("SELECT activated_at, invite_expires_at FROM users WHERE id = 'ua-known-1'").first<{
+    const row = await d1.prepare("SELECT activated_at, invite_expires_at FROM users WHERE id = 'ua-known-1'").first<{
       activated_at: number | null;
       invite_expires_at: number | null;
     }>();
@@ -219,14 +222,14 @@ describe('AUTH_BACKEND=uniauth', () => {
   it('terms: accepted at UniAuth means no second prompt; otherwise the acceptance is passed on to UniAuth', async () => {
     const accepted = fakeAuth({ ok: true, data: { user: au({ id: 'ua-terms-1', email: 'terms1@example.com' }), consentsRequired: [] } });
     await call('POST', '/auth/login', { body: { ...body, email: 'terms1@example.com' }, env: accepted.env });
-    expect(await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-1'").first()).toEqual({ n: 1 });
+    expect(await d1.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-1'").first()).toEqual({ n: 1 });
 
     const pending = fakeAuth({
       ok: true,
       data: { user: au({ id: 'ua-terms-2', email: 'terms2@example.com' }), consentsRequired: ['unicou'] },
     });
     await call('POST', '/auth/login', { body: { ...body, email: 'terms2@example.com' }, env: pending.env });
-    expect(await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-2'").first()).toEqual({ n: 0 });
+    expect(await d1.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-2'").first()).toEqual({ n: 0 });
 
     const getTerms = vi.fn().mockResolvedValue({
       ok: true,
@@ -251,6 +254,6 @@ describe('AUTH_BACKEND=uniauth', () => {
         { document: 'unicou', version: 'v1' },
       ],
     });
-    expect(await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-2'").first()).toEqual({ n: 1 });
+    expect(await d1.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-2'").first()).toEqual({ n: 1 });
   });
 });

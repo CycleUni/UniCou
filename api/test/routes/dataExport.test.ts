@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** POST /me/data-export (下載我的資料, SDD §22.50.1): own data only, and nothing the app would not show. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '../../src/lib/ids';
 import { nowSeconds } from '../../src/lib/time';
@@ -8,7 +8,8 @@ import { addMember, bearer, createCourse, createUser, type TestUser } from '../h
 
 const T = Date.now();
 const run = (sql: string, ...args: unknown[]) =>
-  env.UNICOU_DB.prepare(sql)
+  d1
+    .prepare(sql)
     .bind(...args)
     .run();
 
@@ -261,7 +262,8 @@ describe('POST /me/data-export', () => {
     expect(stale.status).toBe(401);
     expect(await errCode(stale)).toBe('auth.errRecentSignInRequired');
     expect((await download(me)).status).toBe(200);
-    const row = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'account.data_export'`)
+    const row = await d1
+      .prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'account.data_export'`)
       .bind(me.id)
       .first<{ n: number }>();
     expect(row?.n).toBe(1);

@@ -1,10 +1,10 @@
+import { d1 } from '../pg';
 /**
  * Single choice with "Other" + free answer (T-QST-13, SDD §22.27): definition checks, answering, live and
  * settled stats (`other_count`), the texts in the answer list (anonymous without names, D-05), the export
  * cell, and exams where "Other" never scores.
  */
 import { describe, expect, it } from 'vitest';
-import { env } from 'cloudflare:workers';
 import { POLICY } from '../../src/lib/policy';
 import { answerCell } from '../../src/services/exports/generators';
 import { call, errCode } from '../helpers/app';
@@ -69,7 +69,8 @@ describe('"Other" on single choice (T-QST-13)', () => {
     expect(live.stats.items[0]?.option_counts[opt(q, 'B')]).toBe(1);
 
     await settle(lc, q);
-    const rows = await env.UNICOU_DB.prepare(`SELECT answer_json, is_correct FROM responses WHERE activity_id = ? ORDER BY submitted_at`)
+    const rows = await d1
+      .prepare(`SELECT answer_json, is_correct FROM responses WHERE activity_id = ? ORDER BY submitted_at`)
       .bind(q.id)
       .all<{ answer_json: string; is_correct: number | null }>();
     expect(rows.results[0]).toEqual({ answer_json: JSON.stringify({ options: [], other: 'my own idea' }), is_correct: 0 });
@@ -131,7 +132,7 @@ describe('"Other" on single choice (T-QST-13)', () => {
     });
     expect(await fields(edit)).toEqual({ 'items.0.allow_other': 'exam.validation.noOther' });
     // An exam saved with "Other" before the rule is left as it is and still plays.
-    await env.UNICOU_DB.prepare(`UPDATE activity_items SET allow_other = 1 WHERE activity_id = ?`).bind(exam.id).run();
+    await d1.prepare(`UPDATE activity_items SET allow_other = 1 WHERE activity_id = ?`).bind(exam.id).run();
     await playQuestion(lc, exam);
     const hand = await call('POST', `/activities/${exam.id}/submission`, {
       body: { answers: [{ item_id: exam.items[0]?.id, answer: { other: 'A, obviously' } }] },
@@ -139,7 +140,8 @@ describe('"Other" on single choice (T-QST-13)', () => {
     });
     expect(hand.status).toBe(200);
     await settle(lc, exam);
-    const row = await env.UNICOU_DB.prepare(`SELECT score, is_correct FROM responses WHERE activity_id = ?`)
+    const row = await d1
+      .prepare(`SELECT score, is_correct FROM responses WHERE activity_id = ?`)
       .bind(exam.id)
       .first<{ score: number | null; is_correct: number | null }>();
     expect(row).toEqual({ score: 0, is_correct: 0 });

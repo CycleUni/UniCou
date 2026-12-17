@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { d1 } from '../pg';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { nowSeconds } from '../../src/lib/time';
@@ -20,7 +20,7 @@ const PW = 'correct horse battery';
 async function userWithPassword(opts: Parameters<typeof createUser>[0] = {}) {
   const { hash, params } = await hashPassword(PW);
   const u = await createUser(opts);
-  await env.UNICOU_DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
+  await d1.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
   return u;
 }
 const login = (email: string, client = 'web', extra: Record<string, unknown> = {}, opts: Parameters<typeof call>[2] = {}) =>
@@ -174,7 +174,8 @@ describe('logout / logout-all / password change', () => {
 
   it('logout-all needs a recent sign-in, invalidates every existing access token and forgets the devices', async () => {
     const s = await nativeSession();
-    await env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
+    await d1
+      .prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
       .bind(`dev-${s.u.id}`, s.u.id)
       .run();
     const stale = await call('POST', '/auth/logout-all', { headers: await bearer(s.u, { authTime: nowSeconds() - 3600 }), browser: false });
@@ -186,7 +187,7 @@ describe('logout / logout-all / password change', () => {
       'auth.errSessionRevoked',
     );
     expect((await call('POST', '/auth/refresh', { body: { refresh_token: s.refresh_token }, browser: false })).status).toBe(401);
-    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(s.u.id).first()).toBeNull();
+    expect(await d1.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(s.u.id).first()).toBeNull();
   });
 
   it('reauth with the school password replaces the session with a recent one; a wrong password changes nothing', async () => {
@@ -228,7 +229,7 @@ describe('POST /me/become-teacher', () => {
     const res = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
     expect(res.status).toBe(409);
     expect(await errCode(res)).toBe('users.errTeacherApplicationRequired');
-    const row = await env.UNICOU_DB.prepare(`SELECT role FROM users WHERE id = ?`).bind(u.id).first<{ role: string }>();
+    const row = await d1.prepare(`SELECT role FROM users WHERE id = ?`).bind(u.id).first<{ role: string }>();
     expect(row?.role).toBe('student');
     const t = await createUser({ role: 'teacher' });
     const ok = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(t)}` } });

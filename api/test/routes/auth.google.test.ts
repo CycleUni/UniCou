@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** POST /auth/google (Google sign-in, ported from UniBooks) and the verifier in services/accounts/google.ts. */
-import { env } from 'cloudflare:workers';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { _resetGoogleKeyCache, verifyGoogleIdToken, GoogleTokenInvalid, GoogleUnavailable } from '../../src/services/accounts/google';
 import { sha256Hex } from '../../src/lib/crypto';
@@ -136,9 +136,10 @@ describe('POST /auth/google', () => {
       display_name: '王小明',
     });
     expect(setCookies(res).has('__Host-uc_at')).toBe(true);
-    const row = await env.UNICOU_DB.prepare(
-      `SELECT (SELECT subject FROM user_identities WHERE user_id = users.id AND provider = 'google') AS google_id, activated_at, email_verified_at, password_hash FROM users WHERE email = ?`,
-    )
+    const row = await d1
+      .prepare(
+        `SELECT (SELECT subject FROM user_identities WHERE user_id = users.id AND provider = 'google') AS google_id, activated_at, email_verified_at, password_hash FROM users WHERE email = ?`,
+      )
       .bind(email.toLowerCase())
       .first<{ google_id: string; activated_at: number; email_verified_at: number; password_hash: string | null }>();
     expect(row).toMatchObject({ google_id: sub, password_hash: null });
@@ -148,9 +149,7 @@ describe('POST /auth/google', () => {
     const again = await signIn(await idToken({ email, sub }), 'native');
     expect(again.status).toBe(200);
     expect(await again.json()).toHaveProperty('refresh_token');
-    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?`)
-      .bind(email.toLowerCase())
-      .first<{ n: number }>();
+    const n = await d1.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?`).bind(email.toLowerCase()).first<{ n: number }>();
     expect(n?.n).toBe(1);
   });
 
@@ -172,7 +171,7 @@ describe('POST /auth/google', () => {
     serveCerts();
     const { hash, params } = await hashPassword('correct horse battery');
     const u = await createUser({ email: `p-${uniq()}@example.edu`, role: 'teacher' });
-    await env.UNICOU_DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
+    await d1.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
     const sub = `sub-${uniq()}`;
     const res = await signIn(await idToken({ email: u.email, sub }));
     expect(res.status).toBe(200);
@@ -184,7 +183,8 @@ describe('POST /auth/google', () => {
     serveCerts();
     const u = await createUser();
     const sub = `sub-${uniq()}`;
-    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+    await d1
+      .prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
       .bind(sub, u.id)
       .run();
     const res = await signIn(await idToken({ email: `new-${uniq()}@example.edu`, sub }));
@@ -196,10 +196,11 @@ describe('POST /auth/google', () => {
     serveCerts();
     const { hash, params } = await hashPassword('attacker password');
     const u = await createUser({ activated: false, email: `pending-${uniq()}@example.edu` });
-    await env.UNICOU_DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
+    await d1.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
     const res = await signIn(await idToken({ email: u.email, sub: `sub-${uniq()}` }));
     expect(res.status).toBe(200);
-    const row = await env.UNICOU_DB.prepare(`SELECT activated_at, password_hash FROM users WHERE id = ?`)
+    const row = await d1
+      .prepare(`SELECT activated_at, password_hash FROM users WHERE id = ?`)
       .bind(u.id)
       .first<{ activated_at: number | null; password_hash: string | null }>();
     expect(row?.activated_at).toBeGreaterThan(0);
@@ -217,12 +218,13 @@ describe('POST /auth/google', () => {
     const res = await signIn(await idToken({ email: email.toUpperCase(), sub }));
     expect(res.status).toBe(200); // not 201: no new account
     expect(await res.json()).toMatchObject({ user: { id: user_id } });
-    const row = await env.UNICOU_DB.prepare(
-      `SELECT activated_at, invite_expires_at, (SELECT COUNT(*) FROM users WHERE email = ?) AS n,
+    const row = await d1
+      .prepare(
+        `SELECT activated_at, invite_expires_at, (SELECT COUNT(*) FROM users WHERE email = ?) AS n,
               (SELECT user_id FROM user_identities WHERE provider = 'google' AND subject = ?) AS linked,
               (SELECT status FROM course_members WHERE course_id = ? AND user_id = users.id) AS enrolment
          FROM users WHERE id = ?`,
-    )
+      )
       .bind(email, sub, cid, user_id)
       .first();
     expect(row).toMatchObject({ invite_expires_at: null, n: 1, linked: user_id, enrolment: 'active' });
@@ -237,16 +239,16 @@ describe('POST /auth/google', () => {
     const { user_id } = await (
       await call('POST', `/courses/${cid}/members`, { body: { email }, headers: await bearer(teacher) })
     ).json<{ user_id: string }>();
-    await env.UNICOU_DB.prepare(`UPDATE users SET invite_expires_at = ? WHERE id = ?`)
+    await d1
+      .prepare(`UPDATE users SET invite_expires_at = ? WHERE id = ?`)
       .bind(Date.now() - 1000, user_id)
       .run();
     const res = await signIn(await idToken({ email, sub: `sub-${uniq()}` }));
     expect(res.status).toBe(201);
     const body = await res.json<{ user: { id: string } }>();
     expect(body.user.id).not.toBe(user_id);
-    const gone = await env.UNICOU_DB.prepare(
-      `SELECT (SELECT COUNT(*) FROM users WHERE id = ?1) AS u, (SELECT COUNT(*) FROM course_members WHERE user_id = ?1) AS cm`,
-    )
+    const gone = await d1
+      .prepare(`SELECT (SELECT COUNT(*) FROM users WHERE id = ?1) AS u, (SELECT COUNT(*) FROM course_members WHERE user_id = ?1) AS cm`)
       .bind(user_id)
       .first();
     expect(gone).toEqual({ u: 0, cm: 0 });
@@ -257,14 +259,15 @@ describe('POST /auth/google', () => {
     const u = await createUser({ activated: false, email: `pending-${uniq()}@example.edu` });
     const res = await signIn(await idToken({ email: u.email, sub: `sub-${uniq()}`, email_verified: false }));
     expect(await errCode(res)).toBe('auth.errGoogleEmailUnverified');
-    const row = await env.UNICOU_DB.prepare(`SELECT activated_at FROM users WHERE id = ?`).bind(u.id).first();
+    const row = await d1.prepare(`SELECT activated_at FROM users WHERE id = ?`).bind(u.id).first();
     expect(row).toEqual({ activated_at: null });
   });
 
   it('refuses an address whose account is linked to another Google account (409)', async () => {
     serveCerts();
     const u = await createUser();
-    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+    await d1
+      .prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
       .bind(`sub-${uniq()}`, u.id)
       .run();
     const res = await signIn(await idToken({ email: u.email, sub: `other-${uniq()}` }));
@@ -371,9 +374,10 @@ describe('POST /auth/rebind', () => {
     const u = await createUser();
     if (opts.password) {
       const { hash, params } = await hashPassword(opts.password);
-      await env.UNICOU_DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
+      await d1.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
     }
-    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+    await d1
+      .prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
       .bind(oldSub, u.id)
       .run();
     const res = await signIn(await idToken({ email: u.email, sub: newSub }));
@@ -385,7 +389,7 @@ describe('POST /auth/rebind', () => {
     call('POST', '/auth/rebind', { body: { client: 'native', ...body }, env: e });
   const subjects = async (userId: string) =>
     (
-      await env.UNICOU_DB.prepare(`SELECT subject FROM user_identities WHERE user_id = ? AND provider = 'google'`).bind(userId).all<{
+      await d1.prepare(`SELECT subject FROM user_identities WHERE user_id = ? AND provider = 'google'`).bind(userId).all<{
         subject: string;
       }>()
     ).results.map((r) => r.subject);
@@ -467,7 +471,8 @@ describe('POST /auth/rebind', () => {
     expect(forged.status).toBe(400);
     expect(await errCode(forged)).toBe('auth.errRebindTokenInvalid');
     // The account's Google identity changed since the offer: the token no longer applies.
-    await env.UNICOU_DB.prepare(`UPDATE user_identities SET subject = ? WHERE user_id = ? AND provider = 'google'`)
+    await d1
+      .prepare(`UPDATE user_identities SET subject = ? WHERE user_id = ? AND provider = 'google'`)
       .bind(`changed-${uniq()}`, u.id)
       .run();
     const stale = await rebind({ rebind_token: token, proof });
@@ -477,7 +482,8 @@ describe('POST /auth/rebind', () => {
   it('refuses when the new Google identity was linked elsewhere in the meantime', async () => {
     const { u, oldSub, newSub, token } = await conflict();
     const other = await createUser();
-    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+    await d1
+      .prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
       .bind(newSub, other.id)
       .run();
     const res = await rebind({

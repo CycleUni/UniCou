@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** SDD §22.20: course-roster sync from the school (uploaded file, or the school's enrolment API). */
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -44,9 +45,10 @@ async function sync(schoolId: string, h: Record<string, string>, rows: SyncRow[]
 }
 
 const members = (cid: string) =>
-  env.UNICOU_DB.prepare(
-    `SELECT u.email, m.course_role, m.status, m.student_no FROM course_members m JOIN users u ON u.id = m.user_id WHERE m.course_id = ? ORDER BY u.email`,
-  )
+  d1
+    .prepare(
+      `SELECT u.email, m.course_role, m.status, m.student_no FROM course_members m JOIN users u ON u.id = m.user_id WHERE m.course_id = ? ORDER BY u.email`,
+    )
     .bind(cid)
     .all<{ email: string; course_role: string; status: string; student_no: string | null }>()
     .then((r) => r.results);
@@ -65,7 +67,8 @@ describe('roster sync', () => {
     expect(s).toMatchObject({ courses: 1, courses_created: 1, added: 2, removed: 0, errors: 0 });
     const cid = s.results[0]?.course_id ?? '';
 
-    const course = await env.UNICOU_DB.prepare(`SELECT title, semester, school_id, external_key, owner_id FROM courses WHERE id = ?`)
+    const course = await d1
+      .prepare(`SELECT title, semester, school_id, external_key, owner_id FROM courses WHERE id = ?`)
       .bind(cid)
       .first<Record<string, string>>();
     expect(course).toMatchObject({ title: '課程 CS101', semester: TERM, school_id: schoolId, external_key: `${TERM}|CS101` });
@@ -76,9 +79,7 @@ describe('roster sync', () => {
       { email: 'ta1@example.edu', course_role: 'ta', status: 'active', student_no: null },
       { email: 'wang@example.edu', course_role: 'owner', status: 'active', student_no: null },
     ]);
-    const lee = await env.UNICOU_DB.prepare(
-      `SELECT id, role, activated_at, invite_expires_at FROM users WHERE email = 'lee@example.edu'`,
-    ).first<{
+    const lee = await d1.prepare(`SELECT id, role, activated_at, invite_expires_at FROM users WHERE email = 'lee@example.edu'`).first<{
       id: string;
       role: string;
       activated_at: number | null;
@@ -99,9 +100,10 @@ describe('roster sync', () => {
     const cid = first.results[0]?.course_id ?? '';
     // Someone who joined by code (not from the school's list).
     const walkIn = await createUser({ email: 'walkin@example.edu' });
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, status, created_at) VALUES (?, ?, 'student', 99, 'join_code', 'active', 0)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, status, created_at) VALUES (?, ?, 'student', 99, 'join_code', 'active', 0)`,
+      )
       .bind(cid, walkIn.id)
       .run();
 
@@ -187,7 +189,7 @@ describe('roster sync', () => {
 
     await rosterSourceJob(env);
     expect(m.calls.length).toBe(2);
-    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM courses WHERE school_id = ?`).bind(schoolId).first<{ n: number }>();
+    const n = await d1.prepare(`SELECT COUNT(*) AS n FROM courses WHERE school_id = ?`).bind(schoolId).first<{ n: number }>();
     expect(n?.n).toBe(2);
     const src = await (
       await call('GET', `/admin/schools/${schoolId}/roster-source`, { headers: h })
@@ -220,12 +222,13 @@ describe('roster sync', () => {
     const m = mockOutbound({ [url]: respond });
     restore = m.restore;
     await rosterSourceJob(env);
-    const failed = await env.UNICOU_DB.prepare(`SELECT status, summary_json FROM school_roster_syncs WHERE school_id = ?`)
+    const failed = await d1
+      .prepare(`SELECT status, summary_json FROM school_roster_syncs WHERE school_id = ?`)
       .bind(schoolId)
       .all<{ status: string; summary_json: string }>();
     expect(failed.results.map((r) => r.status)).toEqual(['failed']);
     expect(JSON.parse(failed.results[0]?.summary_json ?? '{}')).toEqual({ error: 'admin.errRosterSourceFailed' });
-    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM courses WHERE school_id = ?`).bind(schoolId).first<{ n: number }>();
+    const n = await d1.prepare(`SELECT COUNT(*) AS n FROM courses WHERE school_id = ?`).bind(schoolId).first<{ n: number }>();
     expect(n?.n).toBe(0);
   }
 

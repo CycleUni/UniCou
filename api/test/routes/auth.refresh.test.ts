@@ -1,3 +1,5 @@
+import { DOWN } from '../pg';
+import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
@@ -23,17 +25,16 @@ const refreshCookie = (token: string, extra = '') =>
 
 async function familyRows(fam: string) {
   return (
-    await env.UNICOU_DB.prepare(
-      `SELECT jti, rotated_at, replaced_by, revoked_at FROM refresh_tokens WHERE family_id = ? ORDER BY issued_at, jti`,
-    )
+    await d1
+      .prepare(`SELECT jti, rotated_at, replaced_by, revoked_at FROM refresh_tokens WHERE family_id = ? ORDER BY issued_at, jti`)
       .bind(fam)
       .all()
   ).results;
 }
 async function auditActions(userId: string) {
-  return (
-    await env.UNICOU_DB.prepare(`SELECT action FROM audit_events WHERE actor_id = ?`).bind(userId).all<{ action: string }>()
-  ).results.map((r) => r.action);
+  return (await d1.prepare(`SELECT action FROM audit_events WHERE actor_id = ?`).bind(userId).all<{ action: string }>()).results.map(
+    (r) => r.action,
+  );
 }
 
 describe('refresh rotation (SDD §6.5)', () => {
@@ -132,7 +133,8 @@ describe('refresh rotation (SDD §6.5)', () => {
     expect(await errCode(await refreshBody(s.refreshToken, { env: bearerEnv }))).toBe('auth.errClientMismatch'); // no Origin
     const ok = await call('POST', '/auth/refresh', { body: { refresh_token: s.refreshToken }, env: bearerEnv });
     expect(ok.status).toBe(200);
-    const row = await env.UNICOU_DB.prepare(`SELECT MAX(expires_at) - MIN(issued_at) AS span FROM refresh_tokens WHERE family_id = ?`)
+    const row = await d1
+      .prepare(`SELECT MAX(expires_at) - MIN(issued_at) AS span FROM refresh_tokens WHERE family_id = ?`)
       .bind(s.familyId)
       .first<{ span: number }>();
     expect(row?.span).toBeLessThanOrEqual(POLICY.REFRESH_TTL_WEB_BEARER);
@@ -141,13 +143,13 @@ describe('refresh rotation (SDD §6.5)', () => {
   it('banned users cannot refresh; D1 outage is 503, not 401', async () => {
     const u = await createUser();
     const s = await issueSession(env, u.id, 0, 'native');
-    await env.UNICOU_DB.prepare(`UPDATE users SET is_banned = 1 WHERE id = ?`).bind(u.id).run();
+    await d1.prepare(`UPDATE users SET is_banned = 1 WHERE id = ?`).bind(u.id).run();
     expect(await errCode(await refreshBody(s.refreshToken))).toBe('auth.errAccountDisabled');
 
     const v = await createUser();
     const t = await issueSession(env, v.id, 0, 'native');
     const broken = testEnv({
-      UNICOU_DB: { prepare: () => ({ bind: () => ({ first: () => Promise.reject(new Error('d1 down')) }) }) } as unknown as D1Database,
+      UNICOU_DB: { connectionString: DOWN } as unknown as Hyperdrive,
     });
     expect((await refreshBody(t.refreshToken, { env: broken })).status).toBe(503);
   });

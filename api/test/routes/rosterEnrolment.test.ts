@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** 加退選 (SDD §22.43, P1-17): 試聽生 left out of every scoring statistic, freezing the roster, difference reports. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { courseCandidates } from '../../src/services/alerts/alerts';
 import { DEFAULT_ALERT_CONFIG } from '../../src/schemas/alerts';
@@ -11,7 +11,7 @@ import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser, type TestUser } from '../helpers/fixtures';
 import { drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
-const db = env.UNICOU_DB;
+const db = d1;
 const at = (lc: LiveCourse, i: number) => lc.students[i] as TestUser;
 
 async function json<T>(res: Response | Promise<Response>, status = 200): Promise<T> {

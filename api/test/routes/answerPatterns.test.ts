@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** GET /activities/{aid}/answer-patterns (SDD §22.55) on a really played exam: staff only, and it changes nothing. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
@@ -47,11 +47,13 @@ async function settle(lc: LiveCourse, q: Question) {
 const get = (q: Question, headers: Record<string, string>) => call('GET', `/activities/${q.id}/answer-patterns`, { headers });
 const marks = async (q: Question) =>
   JSON.stringify(
-    await env.UNICOU_DB.batch([
-      env.UNICOU_DB.prepare('SELECT * FROM submissions WHERE activity_id = ? ORDER BY id').bind(q.id),
-      env.UNICOU_DB.prepare('SELECT * FROM responses WHERE activity_id = ? ORDER BY id').bind(q.id),
-      env.UNICOU_DB.prepare('SELECT * FROM activities WHERE id = ?').bind(q.id),
-    ]).then((rs) => rs.map((r) => r.results)),
+    await d1
+      .batch([
+        d1.prepare('SELECT * FROM submissions WHERE activity_id = ? ORDER BY id').bind(q.id),
+        d1.prepare('SELECT * FROM responses WHERE activity_id = ? ORDER BY id').bind(q.id),
+        d1.prepare('SELECT * FROM activities WHERE id = ?').bind(q.id),
+      ])
+      .then((rs) => rs.map((r) => r.results)),
   );
 
 interface Patterns {
@@ -77,7 +79,7 @@ describe('answer patterns', () => {
     for (const s of rest) await sit(q, s, (i) => right.get(i.id));
     // A real hand-in takes minutes; here only the order matters, so give every paper a believable time.
     await settle(lc, q);
-    await env.UNICOU_DB.prepare('UPDATE submissions SET started_at = submitted_at - 600000 WHERE activity_id = ?').bind(q.id).run();
+    await d1.prepare('UPDATE submissions SET started_at = submitted_at - 600000 WHERE activity_id = ?').bind(q.id).run();
 
     const before = await marks(q);
     const res = await get(q, lc.staffHeaders);

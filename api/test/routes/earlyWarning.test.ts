@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Early-warning draft and tutor hand-off sheet (P1-28, SDD §22.60). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +7,7 @@ import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createUser, addMember } from '../helpers/fixtures';
 import { liveCourse, type LiveCourse } from '../helpers/live';
 
-const db = env.UNICOU_DB;
+const db = d1;
 const DAY = 86_400_000;
 const run = (q: string, ...args: unknown[]) =>
   db

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * QTI interchange (P1-3, SDD §22.56): import of a QTI 3.0 package (the five types, pictures, what cannot be carried
  * over), the untrusted-input guards (DTD, zip bomb, references leaving the package, fake pictures, markup), and the
@@ -134,20 +135,18 @@ describe('QTI import', () => {
     expect(p.rows[3]?.warnings).toEqual([{ code: 'textKeyDropped', detail: 'Paris' }]);
     expect(p.rows[4]?.prompt).toBe('Explain \\(x^2\\).');
     // nothing is written by a preview
-    expect(await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM files WHERE course_id = ?').bind(cid).first('n')).toBe(0);
+    expect(await d1.prepare('SELECT COUNT(*) AS n FROM files WHERE course_id = ?').bind(cid).first('n')).toBe(0);
 
     const res = await request('POST', `/courses/${cid}/question-imports?status=draft`, headers, zip, 'application/zip');
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ created: 5, folders_created: 0, status: 'draft', skipped: 0 });
-    const items = await env.UNICOU_DB.prepare(
-      `SELECT i.type, i.media_file_id FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?`,
-    )
+    const items = await d1
+      .prepare(`SELECT i.type, i.media_file_id FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?`)
       .bind(cid)
       .all<{ type: string; media_file_id: string | null }>();
     expect(items.results).toHaveLength(5);
-    const files = await env.UNICOU_DB.prepare(
-      'SELECT purpose, status, content_type, r2_key FROM files WHERE course_id = ? ORDER BY purpose',
-    )
+    const files = await d1
+      .prepare('SELECT purpose, status, content_type, r2_key FROM files WHERE course_id = ? ORDER BY purpose')
       .bind(cid)
       .all<{ purpose: string; status: string; content_type: string; r2_key: string }>();
     expect(files.results.map((f) => [f.purpose, f.status, f.content_type])).toEqual([

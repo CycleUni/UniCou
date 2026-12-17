@@ -9,7 +9,7 @@ import { bigint, customType, doublePrecision } from 'drizzle-orm/pg-core';
 const flag = customType<{ data: boolean; driverData: number }>({
   dataType: () => 'bigint',
   toDriver: (value) => (value ? 1 : 0),
-  fromDriver: (value) => Number(value) !== 0,
+  fromDriver: (value) => (value as unknown as number | string) != 0,
 });
 
 export function integer(name: string, config: { mode: 'boolean' }): ReturnType<typeof flag>;

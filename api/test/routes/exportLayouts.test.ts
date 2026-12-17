@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** 校務匯出格式 (SDD §22.43, P1-10): chosen columns, headings and encoding, remembered per teacher and per course. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
@@ -37,8 +38,9 @@ async function exportCsv(lc: LiveCourse, params: unknown) {
 async function named(lc: LiveCourse, names: string[]) {
   for (const [i, name] of names.entries()) {
     const id = lc.students[i]?.id;
-    await env.UNICOU_DB.prepare(`UPDATE users SET display_name = ? WHERE id = ?`).bind(name, id).run();
-    await env.UNICOU_DB.prepare(`UPDATE course_members SET student_no = ? WHERE course_id = ? AND user_id = ?`)
+    await d1.prepare(`UPDATE users SET display_name = ? WHERE id = ?`).bind(name, id).run();
+    await d1
+      .prepare(`UPDATE course_members SET student_no = ? WHERE course_id = ? AND user_id = ?`)
       .bind(`B00${i + 1}`, lc.cid, id)
       .run();
   }

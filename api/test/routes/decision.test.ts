@@ -1,8 +1,8 @@
+import { d1 } from '../pg';
 /**
  * The decision card (SDD §22.57.2; P1-30): stop a question, read one suggestion, act on it through the existing two
  * votes / verification question / reveal, and see whether the wrong idea was repaired.
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call, errCode, testEnv } from '../helpers/app';
@@ -60,12 +60,10 @@ const view = async (lc: LiveCourse, q: Question) =>
 const act = (lc: LiveCourse, q: Question, action: string) =>
   call('POST', `/activities/${q.id}/decision/action`, { body: { action }, headers: lc.staffHeaders });
 const rows = async (aid: string) =>
-  (await env.UNICOU_DB.prepare(`SELECT * FROM decision_cards WHERE activity_id = ? ORDER BY run_no, closed_at, round`).bind(aid).all())
-    .results;
+  (await d1.prepare(`SELECT * FROM decision_cards WHERE activity_id = ? ORDER BY run_no, closed_at, round`).bind(aid).all()).results;
 const status = async (aid: string) =>
-  (await env.UNICOU_DB.prepare(`SELECT status, revealed FROM activities WHERE id = ?`)
-    .bind(aid)
-    .first<{ status: string; revealed: number }>()) ?? null;
+  (await d1.prepare(`SELECT status, revealed FROM activities WHERE id = ?`).bind(aid).first<{ status: string; revealed: number }>()) ??
+  null;
 
 const tagged = (label = 'adds the digits') => ({
   options: [{ label: 'A', misconception: label }, { label: 'B', is_correct: true }, { label: 'C' }, { label: 'D' }],

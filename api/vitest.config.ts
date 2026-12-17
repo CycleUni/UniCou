@@ -1,14 +1,15 @@
-import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
+import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
+import { TEST_DATABASE_URL } from './test/pg-url.ts';
 
 // SDD §17.1: tests run inside workerd via Miniflare with ENVIRONMENT=test and a test-only SECRET_KEY.
-const migrations = await readD1Migrations('src/db/migrations');
-
 export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
+        // A local Postgres (test/global-setup.ts creates it), reached through the same Hyperdrive binding as production.
+        hyperdrives: { UNICOU_DB: TEST_DATABASE_URL },
         // The UNICOU_AUTH service binding needs a worker named "uniauth"; tests get a stub that only answers ping.
         workers: [
           {
@@ -35,14 +36,24 @@ export default defineConfig({
           APPLE_CLIENT_IDS: 'com.cycleuni.unicou,app.unicou.web',
           TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
           TURNSTILE_SECRET: 'test-turnstile-secret',
-          TEST_MIGRATIONS: migrations,
         },
       },
     }),
   ],
   test: {
     include: ['test/**/*.test.ts'],
+    globalSetup: ['test/global-setup.ts'],
     setupFiles: ['test/helpers/setup.ts'],
+    // One database for every file: files run one at a time.
+    fileParallelism: false,
     testTimeout: 30_000,
+    // postgres.js' Workers socket shim reports a socket it closed itself as an error after the client stopped listening: noise, never a failed query.
+    onUnhandledError: (error) => !socketShimNoise(error),
   },
 });
+
+function socketShimNoise(error: { message?: unknown; stack?: unknown }): boolean {
+  const message = typeof error.message === 'string' ? error.message : '';
+  const stack = typeof error.stack === 'string' ? error.stack : '';
+  return ['This socket has been closed.', 'Stream was cancelled.'].includes(message) && stack.includes('postgres/cf/polyfills.js');
+}

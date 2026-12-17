@@ -1,10 +1,10 @@
+import { d1 } from '../pg';
 /**
  * T-EXAM-07 (SDD §22.31): exam text items with a key are scored automatically — character-exact, case-blind,
  * ends trimmed, inner whitespace exact, several accepted answers one per line. Manual override keeps priority;
  * clearing it restores the automatic score; changing the key after the exam rescores the current run's
  * automatic scores only. Grading list, exam stats, export and the student's revealed result agree.
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { matchTextKey, normalizeTextKey } from '../../src/durable-objects/live/policies/exam';
 import { call, errCode } from '../helpers/app';
@@ -49,17 +49,17 @@ async function settle(lc: LiveCourse, q: { id: string }) {
 }
 
 const resp = (aid: string, uid: string, item: string) =>
-  env.UNICOU_DB.prepare(
-    `SELECT id, score, is_correct, graded_at, grade_rev FROM responses WHERE activity_id = ? AND user_id = ? AND item_id = ?`,
-  )
+  d1
+    .prepare(`SELECT id, score, is_correct, graded_at, grade_rev FROM responses WHERE activity_id = ? AND user_id = ? AND item_id = ?`)
     .bind(aid, uid, item)
     .first<{ id: string; score: number | null; is_correct: number | null; graded_at: number | null; grade_rev: number }>();
 const sub = (aid: string, uid: string) =>
-  env.UNICOU_DB.prepare(`SELECT status, auto_score, manual_score, total_score FROM submissions WHERE activity_id = ? AND user_id = ?`)
+  d1
+    .prepare(`SELECT status, auto_score, manual_score, total_score FROM submissions WHERE activity_id = ? AND user_id = ?`)
     .bind(aid, uid)
     .first();
 const statsRev = async (cid: string) =>
-  (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+  (await d1.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
 const staffExam = async (lc: LiveCourse, id: string) => (await call('GET', `/activities/${id}`, { headers: lc.staffHeaders })).json<Exam>();
 const putKey = (lc: LiveCourse, q: Exam, rev: number, key: string | null, h = lc.staffHeaders) =>
   call('PUT', `/activities/${q.id}/items/${q.items[0]?.id}/correct-text`, { body: { correct_text: key, rev }, headers: h });

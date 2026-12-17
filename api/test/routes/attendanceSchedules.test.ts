@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** T-ATT-09 schedules (expand, list, delete cancels only unstarted), T-ATT-08 GPS map data, coordinate retention. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -58,10 +59,11 @@ describe('attendance schedules (T-ATT-09)', () => {
     expect(s.next_open_at).toBe(s.created_sessions[0]?.scheduled_open_at);
     expect(s).toMatchObject({ show_on_home: true });
 
-    const sheets = await env.UNICOU_DB.prepare(
-      `SELECT status, mode, on_time_min, late_min, schedule_id, (SELECT COUNT(*) FROM attendance_records r WHERE r.attendance_id = s.id) AS records
+    const sheets = await d1
+      .prepare(
+        `SELECT status, mode, on_time_min, late_min, schedule_id, (SELECT COUNT(*) FROM attendance_records r WHERE r.attendance_id = s.id) AS records
          FROM attendance_sessions s WHERE schedule_id = ?`,
-    )
+      )
       .bind(s.id)
       .all();
     expect(sheets.results.every((r) => r.status === 'scheduled' && r.on_time_min === 5 && r.late_min === 10 && r.records === 0)).toBe(true);
@@ -96,7 +98,8 @@ describe('attendance schedules (T-ATT-09)', () => {
     expect(res.status).toBe(201);
     const s = await res.json<Schedule & { show_on_home: boolean }>();
     expect(s.show_on_home).toBe(false);
-    const rows = await env.UNICOU_DB.prepare(`SELECT show_on_home FROM attendance_sessions WHERE schedule_id = ?`)
+    const rows = await d1
+      .prepare(`SELECT show_on_home FROM attendance_sessions WHERE schedule_id = ?`)
       .bind(s.id)
       .all<{ show_on_home: number }>();
     expect(rows.results.length).toBeGreaterThan(0);
@@ -125,7 +128,8 @@ describe('attendance schedules (T-ATT-09)', () => {
     expect(res.status).toBe(201);
     const s = await res.json<Schedule & { code_required: boolean; on_time_min: number; late_min: number }>();
     expect(s).toMatchObject({ code_required: true, on_time_min: 9, late_min: 11 });
-    const rows = await env.UNICOU_DB.prepare(`SELECT code_required, on_time_min, late_min FROM attendance_sessions WHERE schedule_id = ?`)
+    const rows = await d1
+      .prepare(`SELECT code_required, on_time_min, late_min FROM attendance_sessions WHERE schedule_id = ?`)
       .bind(s.id)
       .all<{ code_required: number; on_time_min: number; late_min: number }>();
     expect(rows.results.length).toBeGreaterThan(0);
@@ -185,7 +189,8 @@ describe('attendance schedules (T-ATT-09)', () => {
 
     const del = await call('DELETE', `/attendance-schedules/${s.id}`, { headers: lc.staffHeaders });
     expect(await del.json()).toEqual({ cancelled: s.created_sessions.length - 1 });
-    const rows = await env.UNICOU_DB.prepare(`SELECT id, status FROM attendance_sessions WHERE schedule_id = ? ORDER BY scheduled_open_at`)
+    const rows = await d1
+      .prepare(`SELECT id, status FROM attendance_sessions WHERE schedule_id = ? ORDER BY scheduled_open_at`)
       .bind(s.id)
       .all<{ id: string; status: string }>();
     expect(rows.results[0]).toEqual({ id: first, status: 'open' });
@@ -250,19 +255,16 @@ describe('coordinate retention (ATT_GPS_RETENTION_DAYS)', () => {
 
     // Fresh: kept.
     await cleanup(env);
-    const kept = await env.UNICOU_DB.prepare(`SELECT lat FROM attendance_records WHERE attendance_id = ? AND user_id = ?`)
-      .bind(s.id, st.id)
-      .first();
+    const kept = await d1.prepare(`SELECT lat FROM attendance_records WHERE attendance_id = ? AND user_id = ?`).bind(s.id, st.id).first();
     expect(kept).toEqual({ lat: CENTER.lat });
 
     // Age the sheet past the retention period.
     const old = clock() - (POLICY.ATT_GPS_RETENTION_DAYS + 1) * DAY;
-    await env.UNICOU_DB.prepare(`UPDATE attendance_sessions SET closed_at = ?, flushed_at = ? WHERE id = ?`).bind(old, old, s.id).run();
+    await d1.prepare(`UPDATE attendance_sessions SET closed_at = ?, flushed_at = ? WHERE id = ?`).bind(old, old, s.id).run();
     const report = await cleanup(env);
     expect(report.coordsPurged).toBeGreaterThanOrEqual(1);
-    const rec = await env.UNICOU_DB.prepare(
-      `SELECT lat, lng, accuracy_m, distance_m, status, gps_flag FROM attendance_records WHERE attendance_id = ? AND user_id = ?`,
-    )
+    const rec = await d1
+      .prepare(`SELECT lat, lng, accuracy_m, distance_m, status, gps_flag FROM attendance_records WHERE attendance_id = ? AND user_id = ?`)
       .bind(s.id, st.id)
       .first();
     expect(rec).toEqual({ lat: null, lng: null, accuracy_m: null, distance_m: null, status: 'on_time', gps_flag: 'none' });
@@ -279,14 +281,14 @@ describe('coordinate retention (ATT_GPS_RETENTION_DAYS)', () => {
     await checkIn(lc, st, s.id, { lat: CENTER.lat, lng: CENTER.lng, accuracy_m: 5 });
     await closeAndSettle(lc, s.id);
     const old = clock() - (POLICY.ATT_GPS_RETENTION_DAYS + 1) * DAY;
-    await env.UNICOU_DB.prepare(`UPDATE attendance_sessions SET closed_at = ?, flushed_at = ? WHERE id = ?`).bind(old, old, s.id).run();
+    await d1.prepare(`UPDATE attendance_sessions SET closed_at = ?, flushed_at = ? WHERE id = ?`).bind(old, old, s.id).run();
     // A sheet of the same course that has just closed.
     const recent = await openSheet(lc, { mode: 'gps', center: CENTER });
     await checkIn(lc, st, recent.id, { lat: CENTER.lat, lng: CENTER.lng, accuracy_m: 5 });
     await closeAndSettle(lc, recent.id);
     await cleanup(env);
     const lat = (id: string) =>
-      env.UNICOU_DB.prepare(`SELECT lat FROM attendance_records WHERE attendance_id = ? AND user_id = ?`).bind(id, st.id).first();
+      d1.prepare(`SELECT lat FROM attendance_records WHERE attendance_id = ? AND user_id = ?`).bind(id, st.id).first();
     expect(await lat(s.id)).toEqual({ lat: null });
     expect(await lat(recent.id)).toEqual({ lat: CENTER.lat });
   });

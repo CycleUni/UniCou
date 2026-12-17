@@ -1,6 +1,6 @@
+import { d1 } from '../pg';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- vitest asymmetric matchers (expect.any) are typed `any` */
 /** GET /me/home — the App's home summary (SDD §22.10). */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { taipeiWeekday } from '../../src/services/courses/meetings';
 import { call } from '../helpers/app';
@@ -163,7 +163,8 @@ describe('GET /me/home', () => {
     const deleted = await createCourse(owner);
     const kept = await createCourse(owner, { title: 'Kept' });
     for (const cid of [hidden, removed, deleted, kept]) await addMember(cid, student, 'student', 1);
-    await env.UNICOU_DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+    await d1
+      .prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
       .bind(removed, student.id)
       .run();
     const oh = await bearer(owner);
@@ -171,7 +172,7 @@ describe('GET /me/home', () => {
       expect((await call('POST', `/courses/${cid}/announcements`, { body: { title: `A ${cid}`, body: '' }, headers: oh })).status).toBe(
         201,
       );
-    await env.UNICOU_DB.prepare(`UPDATE courses SET deleted_at = 1 WHERE id = ?`).bind(deleted).run();
+    await d1.prepare(`UPDATE courses SET deleted_at = 1 WHERE id = ?`).bind(deleted).run();
 
     const hs = await home(student);
     expect(hs.announcements.map((a) => a.course_id)).toEqual([kept]);
@@ -191,7 +192,8 @@ describe('GET /me/home', () => {
     }
     // Make published_at strictly increasing regardless of the frozen clock.
     for (const [i, id] of ids.entries())
-      await env.UNICOU_DB.prepare(`UPDATE announcements SET published_at = ? WHERE id = ?`)
+      await d1
+        .prepare(`UPDATE announcements SET published_at = ? WHERE id = ?`)
         .bind(1000 + i, id)
         .run();
     expect((await call('PUT', `/announcements/${ids[2]}/read`, { headers: await bearer(s) })).status).toBe(204);

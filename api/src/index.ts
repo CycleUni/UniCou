@@ -1,6 +1,7 @@
 /** API Worker entrypoint (SDD §5.2). Wrapped by Sentry (disabled when SENTRY_DSN is unset). */
 import * as Sentry from '@sentry/cloudflare';
 import { app } from './app';
+import { withDb } from './db';
 import { sentryOptions } from './lib/sentry';
 import type { Env } from './env';
 import { runCron } from './jobs';
@@ -15,10 +16,10 @@ export { RateLimiter } from './durable-objects/RateLimiter';
 const handler = {
   fetch: app.fetch,
   scheduled(controller, env, ctx) {
-    ctx.waitUntil(runCron(controller.cron, env));
+    ctx.waitUntil(withDb(ctx, () => runCron(controller.cron, env)));
   },
   queue(batch, env, ctx) {
-    return dispatchQueue(batch, env, ctx);
+    return withDb(ctx, () => dispatchQueue(batch, env, ctx));
   },
 } satisfies ExportedHandler<Env>;
 

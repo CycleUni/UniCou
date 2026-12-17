@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** GET /activities/{aid}/item-analysis (SDD §22.35) on a really played exam and live question. Formulas: test/services. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createUser, type TestUser } from '../helpers/fixtures';
@@ -21,7 +21,7 @@ interface Analysis {
 async function settle(lc: LiveCourse, q: { id: string }) {
   expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
   await drainAlarms(lc.stub);
-  const row = await env.UNICOU_DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
+  const row = await d1.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
   expect(row?.status).toBe('closed');
 }
 

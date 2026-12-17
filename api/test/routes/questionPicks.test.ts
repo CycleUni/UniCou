@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * T-EXAM-08 (SDD §22.31): build an exam from other courses' questions — eligible sources (staff, same school,
  * archived allowed), snapshot picks with pictures copied into the target course, and the same rules for
@@ -62,7 +63,8 @@ async function sourceExam(cid: string, teacher: TestUser, headers: Record<string
 }
 
 const fileRow = (id: string | null) =>
-  env.UNICOU_DB.prepare(`SELECT course_id, purpose, status, owner_id, r2_key FROM files WHERE id = ?`)
+  d1
+    .prepare(`SELECT course_id, purpose, status, owner_id, r2_key FROM files WHERE id = ?`)
     .bind(id)
     .first<{ course_id: string; purpose: string; status: string; owner_id: string; r2_key: string }>();
 
@@ -70,11 +72,11 @@ describe('question sources (T-EXAM-08)', () => {
   it("lists the actor's other staff courses of the same school, archived ones included", async () => {
     const { school, teacher, src, dst, headers } = await world();
     const archived = await createCourse(teacher, { title: 'Archived' });
-    await env.UNICOU_DB.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(archived).run();
+    await d1.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(archived).run();
     // A course of another school (school-managed) and one where the teacher is only a student.
     const otherSchool = await createSchool();
     const foreign = await createCourse(teacher, { title: 'Foreign' });
-    await env.UNICOU_DB.prepare(`UPDATE courses SET school_id = ? WHERE id = ?`).bind(otherSchool, foreign).run();
+    await d1.prepare(`UPDATE courses SET school_id = ? WHERE id = ?`).bind(otherSchool, foreign).run();
     const colleague = await createUser({ role: 'teacher', schoolId: school });
     const asStudent = await createCourse(colleague, { title: 'As student' });
     await addMember(asStudent, teacher, 'student');
@@ -175,7 +177,7 @@ describe('question picks (T-EXAM-08)', () => {
     // Another school: the teacher's own course, but school-managed by another school.
     const other = await createSchool();
     const foreign = await createCourse(teacher);
-    await env.UNICOU_DB.prepare(`UPDATE courses SET school_id = ? WHERE id = ?`).bind(other, foreign).run();
+    await d1.prepare(`UPDATE courses SET school_id = ? WHERE id = ?`).bind(other, foreign).run();
     expect(await errCode(await pick(headers, foreign))).toBe('courses.errCrossSchool');
     expect(
       await errCode(
@@ -184,12 +186,12 @@ describe('question picks (T-EXAM-08)', () => {
     ).toBe('courses.errCrossSchool');
 
     // An archived source is fine; an archived target is read-only.
-    await env.UNICOU_DB.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(src).run();
+    await d1.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(src).run();
     expect((await pick(headers)).status).toBe(200);
     expect(
       (await call('POST', `/courses/${dst}/copy-activities`, { headers, body: { source_course_id: src, activity_ids: [exam.id] } })).status,
     ).toBe(201);
-    await env.UNICOU_DB.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(dst).run();
+    await d1.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(dst).run();
     expect(await errCode(await pick(headers))).toBe('courses.errArchived');
   });
 });

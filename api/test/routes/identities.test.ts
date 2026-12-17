@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Sign-in methods, Apple sign-in, linking and merging accounts (SDD §22.15). */
-import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { configDocument } from '../../src/routes/system';
 import { hashPassword } from '../../src/services/accounts/passwords';
@@ -152,7 +152,8 @@ describe('/me/identities', () => {
       body: { credential: await appleToken(sub, bEmail), nonce: APPLE_NONCE, client: 'native' },
     });
     expect((await again.json<{ user: { id: string } }>()).user.id).toBe(a.id);
-    const row = await env.UNICOU_DB.prepare('SELECT deleted_at, email FROM users WHERE id = ?')
+    const row = await d1
+      .prepare('SELECT deleted_at, email FROM users WHERE id = ?')
       .bind(b.user.id)
       .first<{ deleted_at: number | null; email: string }>();
     expect(row?.deleted_at).not.toBeNull();
@@ -182,7 +183,7 @@ describe('/me/identities', () => {
     const a = await createUser();
     const pw = await hashPassword('b-secret-password-1');
     const b = await createUser({ passwordHash: pw.hash });
-    await env.UNICOU_DB.prepare('UPDATE users SET password_params = ? WHERE id = ?').bind(pw.params, b.id).run();
+    await d1.prepare('UPDATE users SET password_params = ? WHERE id = ?').bind(pw.params, b.id).run();
     await addMember(cid, a, 'student', 1);
     await addMember(cid, b, 'student', 2);
     const h = await bearer(a);
@@ -193,20 +194,18 @@ describe('/me/identities', () => {
     expect(offer.status, await offer.clone().text()).toBe(409);
     const token = (await offer.json<{ error: { merge_token: string } }>()).error.merge_token;
     expect(await (await call('POST', '/me/merge', { headers: h, body: { merge_token: token } })).json()).toEqual({ moved_courses: 1 });
-    const rows = await env.UNICOU_DB.prepare("SELECT user_id FROM course_members WHERE course_id = ? AND course_role = 'student'")
-      .bind(cid)
-      .all();
+    const rows = await d1.prepare("SELECT user_id FROM course_members WHERE course_id = ? AND course_role = 'student'").bind(cid).all();
     expect(rows.results).toEqual([{ user_id: a.id }]);
   });
 
   it('the school account is one per account: bound → refused to bind another; unbinding needs another method', async () => {
     const pw = await hashPassword('a-secret-password-1');
     const a = await createUser({ passwordHash: pw.hash });
-    await env.UNICOU_DB.prepare('UPDATE users SET password_params = ? WHERE id = ?').bind(pw.params, a.id).run();
+    await d1.prepare('UPDATE users SET password_params = ? WHERE id = ?').bind(pw.params, a.id).run();
     const h = await bearer(a);
     const other = await hashPassword('c-secret-password-1');
     const c = await createUser({ passwordHash: other.hash });
-    await env.UNICOU_DB.prepare('UPDATE users SET password_params = ? WHERE id = ?').bind(other.params, c.id).run();
+    await d1.prepare('UPDATE users SET password_params = ? WHERE id = ?').bind(other.params, c.id).run();
     expect(
       await errCode(await call('POST', '/me/identities/sso', { headers: h, body: { email: c.email, password: 'c-secret-password-1' } })),
     ).toBe('auth.errMergeProviderConflict');
@@ -218,15 +217,14 @@ describe('/me/identities', () => {
       body: { credential: await googleToken(`g-${uniq()}`, a.email) },
       env: genv(),
     });
-    await env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
+    await d1
+      .prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'ios', 1, 1)`)
       .bind(`dev-${a.id}`, a.id)
       .run();
     expect((await call('DELETE', '/me/identities/sso', { headers: h })).status).toBe(204);
-    expect(await env.UNICOU_DB.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(a.id).first()).toBeNull();
+    expect(await d1.prepare(`SELECT 1 FROM device_tokens WHERE user_id = ?`).bind(a.id).first()).toBeNull();
     // Password gone and every session ended (token_version bumped).
-    const row = await env.UNICOU_DB.prepare('SELECT password_hash FROM users WHERE id = ?')
-      .bind(a.id)
-      .first<{ password_hash: string | null }>();
+    const row = await d1.prepare('SELECT password_hash FROM users WHERE id = ?').bind(a.id).first<{ password_hash: string | null }>();
     expect(row?.password_hash).toBeNull();
     expect((await call('GET', '/me/identities', { headers: h })).status).toBe(401);
   });

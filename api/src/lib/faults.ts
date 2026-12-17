@@ -9,13 +9,25 @@ import { setQueryProbe } from '../db';
 type Hook = (op: 'batch' | 'run' | 'first' | 'all', sql: string) => void;
 let hook: Hook | null = null;
 
+function probeOf(h: Hook | null) {
+  if (h === null) return undefined;
+  return {
+    query(sql: string) {
+      h('run', sql);
+    },
+    batch(_n: number, sql: string) {
+      h('batch', sql);
+    },
+  };
+}
+
 export function setD1FaultHook(h: Hook | null): () => void {
   const prev = hook;
   hook = h;
-  setQueryProbe(h === null ? undefined : { query: (sql) => h('run', sql), batch: () => h('batch', 'batch') });
+  setQueryProbe(probeOf(h));
   return () => {
     hook = prev;
-    setQueryProbe(prev === null ? undefined : { query: (sql) => prev('run', sql), batch: () => prev('batch', 'batch') });
+    setQueryProbe(probeOf(prev));
   };
 }
 

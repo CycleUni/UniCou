@@ -1,10 +1,10 @@
+import { d1 } from '../pg';
 /**
  * School admins are confined to their own school on every /admin/* route (docs/04-admin.md §2): reads are filtered,
  * another school's user or course is 404, another school's id is 403 admin.errForbiddenTarget, and a school admin
  * without a school is refused everywhere with admin.errNoSchool. Platform admins keep the whole platform.
  * The status side of every route × {same, other, no school} is also in test/authz/matrix.test.ts.
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
@@ -19,7 +19,7 @@ interface Overview {
 }
 
 const updatedAt = async (id: string) =>
-  (await env.UNICOU_DB.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at ?? 0;
+  (await d1.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at ?? 0;
 
 /** Two schools, each with a school admin, a teacher with a course and a student; plus a homeless school admin. */
 async function world() {
@@ -65,8 +65,8 @@ describe('school admin isolation', () => {
       expect(await errCode(res), `${method} ${path}`).toBe('admin.errNoSchool');
     }
     // Nothing was changed on the way.
-    expect((await env.UNICOU_DB.prepare(`SELECT is_banned FROM users WHERE id = ?`).bind(w.a.student.id).first())?.is_banned).toBe(0);
-    expect((await env.UNICOU_DB.prepare(`SELECT archived_at FROM courses WHERE id = ?`).bind(w.a.course).first())?.archived_at).toBeNull();
+    expect((await d1.prepare(`SELECT is_banned FROM users WHERE id = ?`).bind(w.a.student.id).first())?.is_banned).toBe(0);
+    expect((await d1.prepare(`SELECT archived_at FROM courses WHERE id = ?`).bind(w.a.course).first())?.archived_at).toBeNull();
   });
 
   it('overview counts only the own school; platform admins count everything', async () => {
@@ -84,9 +84,10 @@ describe('school admin isolation', () => {
   it('overview activity counts follow the course owner’s school', async () => {
     const w = await world();
     const t = Date.now();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, code_required, status_changed_at, created_by, created_at) VALUES (?, ?, 'A', 'quick', 'scheduled', 3, 5, 0, ?, ?, ?)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, code_required, status_changed_at, created_by, created_at) VALUES (?, ?, 'A', 'quick', 'scheduled', 3, 5, 0, ?, ?, ?)`,
+      )
       .bind(crypto.randomUUID(), w.b.course, t, w.b.teacher.id, t)
       .run();
     const a = await (await call('GET', '/admin/overview', { headers: w.a.h })).json<Overview>();
@@ -125,7 +126,7 @@ describe('school admin isolation', () => {
     // Accounts with no school are outside every school admin's reach too.
     const homeless = await createUser();
     expect((await patch(w.a.h, homeless.id)).status).toBe(404);
-    expect((await env.UNICOU_DB.prepare(`SELECT is_banned FROM users WHERE id = ?`).bind(w.b.student.id).first())?.is_banned).toBe(0);
+    expect((await d1.prepare(`SELECT is_banned FROM users WHERE id = ?`).bind(w.b.student.id).first())?.is_banned).toBe(0);
     expect((await patch(w.platform, w.b.student.id)).status).toBe(200);
   });
 
@@ -140,7 +141,7 @@ describe('school admin isolation', () => {
     const own = await call('PATCH', `/admin/courses/${w.a.course}`, { body: { archived: true }, headers: w.a.h });
     expect(await own.json()).toMatchObject({ id: w.a.course, archived: true });
     expect((await call('PATCH', `/admin/courses/${w.b.course}`, { body: { archived: true }, headers: w.a.h })).status).toBe(404);
-    expect((await env.UNICOU_DB.prepare(`SELECT archived_at FROM courses WHERE id = ?`).bind(w.b.course).first())?.archived_at).toBeNull();
+    expect((await d1.prepare(`SELECT archived_at FROM courses WHERE id = ?`).bind(w.b.course).first())?.archived_at).toBeNull();
     // A course whose teacher has no school belongs to no school admin.
     const loose = await createCourse(await createUser({ role: 'teacher' }));
     expect((await call('GET', `/admin/courses/${loose}`, { headers: w.a.h })).status).toBe(404);

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Friends and usernames (SDD §22.13): usernames, requests by username or friend pass, privacy, public profiles. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -153,7 +154,7 @@ describe('/me/friends requests by username', () => {
     );
     // Banned accounts cannot be reached.
     const c = await person();
-    await env.UNICOU_DB.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(c.u.id).run();
+    await d1.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(c.u.id).run();
     expect(await errCode(await call('POST', '/me/friends/requests', { headers: a.h, body: { username: c.username } }))).toBe(
       'friends.errUserNotFound',
     );
@@ -211,7 +212,7 @@ describe('/me/friends/pass (QR)', () => {
       expect(await errCode(await call('POST', '/me/friends/requests', { headers: a.h, body: { pass } }))).toBe('friends.errPassInvalid');
     }
     // A genuine pass whose holder was banned since.
-    await env.UNICOU_DB.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(closed.u.id).run();
+    await d1.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(closed.u.id).run();
     expect(await errCode(await call('POST', '/me/friends/requests', { headers: a.h, body: { pass: await neighbour(closed.u) } }))).toBe(
       'friends.errPassInvalid',
     );
@@ -296,7 +297,7 @@ describe('timetables and privacy', () => {
       expect((await profile(uname('ghost'))).status).toBe(404);
       for (const sqlSet of ['is_banned = 1', 'deleted_at = 1', 'activated_at = NULL', 'is_active = 0']) {
         const p = await person();
-        await env.UNICOU_DB.prepare(`UPDATE users SET ${sqlSet} WHERE id = ?`).bind(p.u.id).run();
+        await d1.prepare(`UPDATE users SET ${sqlSet} WHERE id = ?`).bind(p.u.id).run();
         expect((await profile(p.username)).status, sqlSet).toBe(404);
       }
       // A malformed name in the path is indistinguishable from a missing one (SDD §9.1).

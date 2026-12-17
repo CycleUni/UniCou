@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * Proctoring signals other than a leave (migration 0154; SDD §22.28 / §22.30): clipboard use, leaving the full screen,
  * a blurred window and the native App's split screen / screenshot / recording. They go through the monitor's one
@@ -143,7 +144,7 @@ describe('proctoring signals (0154)', () => {
       })
     ).json<{ id: string }>();
     expect(await processExport(env, job.id, 1)).toBe('done');
-    const done = await env.UNICOU_DB.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
+    const done = await d1.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
     const csv = (await (await env.UNICOU_R2_EXPORTS.get(done?.r2_key ?? ''))?.text()) ?? '';
     expect(csv).toContain('其他紀錄');
     expect(csv).toContain('貼上 2、離開全螢幕 1、失焦 1');
@@ -157,9 +158,10 @@ describe('a student’s data export (0154)', () => {
     const q = await openExam(lc);
     await report(s1, q.id, { device_id: 'd', events: [{ id: 'p', kind: 'clipboard', action: 'paste', at: 1, count: 2 }] });
     await report(s2, q.id, { device_id: 'e', events: [{ id: 'b', kind: 'blur', at: 1 }] });
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at) VALUES ('x1', ?, ?, 'seb.required', 1, 'SEB/3', 5)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO seb_events (id, activity_id, user_id, reason, enforced, user_agent, created_at) VALUES ('x1', ?, ?, 'seb.required', 1, 'SEB/3', 5)`,
+      )
       .bind(q.id, s1.id)
       .run();
     expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
@@ -230,7 +232,9 @@ describe('the SEB page’s 標準 level is the monitor (0154)', () => {
     );
     const st = await (await call('GET', `/activities/${q.id}/seb/status`, { headers: student })).json<Record<string, unknown>>();
     expect(st).not.toHaveProperty('browser_checks');
-    const cols = await env.UNICOU_DB.prepare(`SELECT name FROM pragma_table_info('seb_settings')`).all<{ name: string }>();
+    const cols = await d1
+      .prepare(`SELECT column_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'seb_settings'`)
+      .all<{ name: string }>();
     expect(cols.results.map((c) => c.name)).not.toContain('browser_json');
   });
 

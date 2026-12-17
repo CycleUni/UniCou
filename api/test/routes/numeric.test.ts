@@ -1,8 +1,8 @@
+import { d1 } from '../pg';
 /**
  * P1-6 parametric numeric questions (SDD §22.53.3): every respondent gets their own values, the formula and ranges
  * never reach a student, the server marks, and the values stored with an answer reproduce its mark.
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import {
   drawValues,
@@ -213,12 +213,13 @@ describe('live', () => {
     const closed = await (await get(q.id, s1)).text();
     expect(closed).not.toContain('"expected"');
     await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
-    await env.UNICOU_DB.prepare(`UPDATE activities SET revealed = 1 WHERE id = ?`).bind(q.id).run();
+    await d1.prepare(`UPDATE activities SET revealed = 1 WHERE id = ?`).bind(q.id).run();
     const revealed = await (await get(q.id, s1)).text();
     expect(revealed).not.toContain('formula');
     expect((JSON.parse(revealed) as Activity).items[0]?.expected).toBe(rightAnswer(q, s1));
 
-    const { results } = await env.UNICOU_DB.prepare(`SELECT user_id, is_correct, answer_json FROM responses WHERE activity_id = ?`)
+    const { results } = await d1
+      .prepare(`SELECT user_id, is_correct, answer_json FROM responses WHERE activity_id = ?`)
       .bind(q.id)
       .all<{ user_id: string; is_correct: number; answer_json: string }>();
     expect(Object.fromEntries(results.map((r) => [r.user_id, r.is_correct]))).toEqual({ [s1.id]: 1, [s2.id]: 0 });
@@ -249,7 +250,7 @@ describe('group answering', () => {
     expect(live).toContain(JSON.stringify(fillPrompt(PROMPT, SPEC, values)));
     expect((await send(s2, q, { number: expectedAnswer(SPEC, values) })).status).toBe(200);
     await settle(lc, q);
-    const row = await env.UNICOU_DB.prepare(`SELECT is_correct FROM responses WHERE activity_id = ?`).bind(q.id).first();
+    const row = await d1.prepare(`SELECT is_correct FROM responses WHERE activity_id = ?`).bind(q.id).first();
     expect(row).toEqual({ is_correct: 1 });
   });
 });
@@ -280,7 +281,8 @@ describe('exam', () => {
     expect((await handIn(s2, rightAnswer(q, s2) + 1)).status).toBe(200);
     await settle(lc, q);
 
-    const { results } = await env.UNICOU_DB.prepare(`SELECT user_id, status, total_score FROM submissions WHERE activity_id = ?`)
+    const { results } = await d1
+      .prepare(`SELECT user_id, status, total_score FROM submissions WHERE activity_id = ?`)
       .bind(q.id)
       .all<{ user_id: string; status: string; total_score: number }>();
     expect(Object.fromEntries(results.map((r) => [r.user_id, [r.status, r.total_score]]))).toEqual({

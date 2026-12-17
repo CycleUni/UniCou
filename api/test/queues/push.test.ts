@@ -1,3 +1,5 @@
+import { DOWN } from '../pg';
+import { d1 } from '../pg';
 /** UNICOU_PUSH_QUEUE consumer (SDD §14.2, §14.3; C-FBK-01, D-18; runbook-push §7). FCM and Google OAuth are always mocked. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch, getQueueResult } from 'cloudflare:test';
@@ -5,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import worker from '../../src/index';
 import type { Env } from '../../src/env';
 import { fromBase64Url, sha256Hex, toBase64Url } from '../../src/lib/crypto';
-import { createDb } from '../../src/db';
+import { createDb, runBatch } from '../../src/db';
 import { alreadyProcessed } from '../../src/queues/dedupe';
 import { fanoutRecipients } from '../../src/queues/push';
 import { revokeAllForUser } from '../../src/services/accounts/sessions';
@@ -106,13 +108,13 @@ function google(fcm: (token: string) => Response = () => Response.json({ name: '
 }
 
 async function addToken(userId: string, token = `tok-${crypto.randomUUID()}`, platform = 'android'): Promise<string> {
-  await env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+  await d1
+    .prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
     .bind(token, userId, platform, Date.now(), Date.now())
     .run();
   return token;
 }
-const tokenExists = async (t: string) =>
-  (await env.UNICOU_DB.prepare(`SELECT 1 AS x FROM device_tokens WHERE token = ?`).bind(t).first()) !== null;
+const tokenExists = async (t: string) => (await d1.prepare(`SELECT 1 AS x FROM device_tokens WHERE token = ?`).bind(t).first()) !== null;
 
 function item(userId: string, over: Partial<DeliverItem> = {}): DeliverItem {
   const ref = crypto.randomUUID();
@@ -200,7 +202,8 @@ describe('deliver → FCM HTTP v1', () => {
     const g = google();
     const u = await createUser();
     await addToken(u.id);
-    await env.UNICOU_DB.prepare(`UPDATE users SET notify_prefs_json = ? WHERE id = ?`)
+    await d1
+      .prepare(`UPDATE users SET notify_prefs_json = ? WHERE id = ?`)
       .bind(JSON.stringify({ study_reminder: true }), u.id)
       .run();
     const at = clock();
@@ -401,8 +404,9 @@ describe('deliver → FCM HTTP v1', () => {
     const g = google();
     const [banned, off, ok] = [await createUser(), await createUser(), await createUser()];
     for (const u of [banned, off, ok]) await addToken(u.id);
-    await env.UNICOU_DB.prepare(`UPDATE users SET is_banned = 1 WHERE id = ?`).bind(banned.id).run();
-    await env.UNICOU_DB.prepare(`UPDATE users SET notify_prefs_json = ? WHERE id = ?`)
+    await d1.prepare(`UPDATE users SET is_banned = 1 WHERE id = ?`).bind(banned.id).run();
+    await d1
+      .prepare(`UPDATE users SET notify_prefs_json = ? WHERE id = ?`)
       .bind(JSON.stringify({ announcement: false }), off.id)
       .run();
     await deliver(configured(), deliverMsg([item(banned.id), item(off.id), item(ok.id), item(ok.id, { event: 'care' })]));
@@ -422,7 +426,7 @@ describe('deliver → FCM HTTP v1', () => {
     await addToken(u.id);
     google();
     const broken = configured({
-      UNICOU_DB: { prepare: () => ({ bind: () => ({ all: () => Promise.reject(new Error('D1 down')) }) }) } as unknown as D1Database,
+      UNICOU_DB: { connectionString: DOWN } as unknown as Hyperdrive,
     });
     expect((await deliver(broken, deliverMsg([item(u.id)]), 2)).retryMessages).toHaveLength(1);
     const dead = await deliver(configured(), deliverMsg([item(u.id)]), 1, crypto.randomUUID(), 'unicou-push-dlq');
@@ -439,17 +443,19 @@ describe('fanout', () => {
     await addToken(s2.id);
     await addToken(s4.id);
     await addToken(lc.teacher.id);
-    await env.UNICOU_DB.prepare(`UPDATE users SET notify_prefs_json = ?, locale = 'en' WHERE id = ?`)
+    await d1
+      .prepare(`UPDATE users SET notify_prefs_json = ?, locale = 'en' WHERE id = ?`)
       .bind(JSON.stringify({ announcement: false }), s2.id)
       .run();
-    await env.UNICOU_DB.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(s4.id).run();
+    await d1.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(s4.id).run();
     const ta = await createUser();
     await addMember(lc.cid, ta, 'ta');
     await addToken(ta.id);
     const nid = crypto.randomUUID();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO announcements (id, course_id, title, body, author_id, published_at, updated_at) VALUES (?, ?, 'Midterm', '', ?, ?, ?)`,
-    )
+    await d1
+      .prepare(
+        `INSERT INTO announcements (id, course_id, title, body, author_id, published_at, updated_at) VALUES (?, ?, 'Midterm', '', ?, ?, ?)`,
+      )
       .bind(nid, lc.cid, lc.teacher.id, Date.now(), Date.now())
       .run();
     const q = fakeQueue();
@@ -495,10 +501,11 @@ describe('fanout', () => {
     socket?.send('hello', {});
     await socket?.next('snapshot');
     const aid = crypto.randomUUID();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, created_by, created_at, updated_at)
+    await d1
+      .prepare(
+        `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, created_by, created_at, updated_at)
        VALUES (?, ?, 'question', 'Q1', 'ready', 1, ?, 1, 1)`,
-    )
+      )
       .bind(aid, lc.cid, lc.teacher.id)
       .run();
     const fanout: FanoutMessage = { v: 1, kind: 'fanout', event: 'activity', course_id: lc.cid, ref_id: aid, run: 1, at: 1 };
@@ -519,11 +526,10 @@ describe('fanout', () => {
       at: 1,
     });
     expect(missing).toEqual([]);
-    await env.UNICOU_DB.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
+    await d1.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
     const nid = crypto.randomUUID();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'x', ?, 1, 1)`,
-    )
+    await d1
+      .prepare(`INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'x', ?, 1, 1)`)
       .bind(nid, lc.cid, lc.teacher.id)
       .run();
     expect(await fanoutRecipients(env, { v: 1, kind: 'fanout', event: 'announcement', course_id: lc.cid, ref_id: nid, at: 1 })).toEqual([]);
@@ -535,7 +541,7 @@ describe('device token cleanup', () => {
     const [u, other] = [await createUser(), await createUser()];
     const [mine, theirs] = [await addToken(u.id), await addToken(other.id)];
     const db = createDb(env.UNICOU_DB);
-    await db.batch(revokeAllForUser(db, u.id));
+    await runBatch(db, revokeAllForUser(db, u.id));
     expect(await tokenExists(mine)).toBe(false);
     expect(await tokenExists(theirs)).toBe(true);
   });

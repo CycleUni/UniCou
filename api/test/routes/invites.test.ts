@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Invitation expiry: visible on the roster, renewed by staff and by teaching, and kept equal with UniAuth. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,11 +24,9 @@ async function invitee(cid: string, days: number, seat: number) {
   return u;
 }
 
-const setExpiry = (id: string, at: number | null) =>
-  env.UNICOU_DB.prepare('UPDATE users SET invite_expires_at = ? WHERE id = ?').bind(at, id).run();
+const setExpiry = (id: string, at: number | null) => d1.prepare('UPDATE users SET invite_expires_at = ? WHERE id = ?').bind(at, id).run();
 const expiryOf = async (id: string) =>
-  (await env.UNICOU_DB.prepare('SELECT invite_expires_at AS at FROM users WHERE id = ?').bind(id).first<{ at: number | null }>())?.at ??
-  null;
+  (await d1.prepare('SELECT invite_expires_at AS at FROM users WHERE id = ?').bind(id).first<{ at: number | null }>())?.at ?? null;
 const fullTerm = () => Date.now() + POLICY.INVITE_TTL - 60_000;
 
 interface Members {
@@ -113,7 +112,7 @@ describe('invitation expiry', () => {
     expect(await expiryOf(stale.id)).toBeGreaterThan(fullTerm());
     expect(await expiryOf(recent.id)).toBe(recentAt);
     expect(await expiryOf(waiting.id)).toBe(waitingAt);
-    expect(await env.UNICOU_DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(gone.id).first()).toBeNull();
+    expect(await d1.prepare('SELECT 1 FROM users WHERE id = ?').bind(gone.id).first()).toBeNull();
   });
 });
 
@@ -149,7 +148,8 @@ describe('invitation expiry with AUTH_BACKEND=uniauth', () => {
     expect(res.status).toBe(201);
     expect(f.createInvite.mock.calls[0]?.[0].expiresAt).toBeGreaterThan(fullTerm());
     const sent = f.extendInvites.mock.calls[0]?.[0];
-    const row = await env.UNICOU_DB.prepare('SELECT id, invite_expires_at AS at FROM users WHERE email = ?')
+    const row = await d1
+      .prepare('SELECT id, invite_expires_at AS at FROM users WHERE email = ?')
       .bind(email)
       .first<{ id: string; at: number }>();
     expect(sent?.userIds).toEqual([row?.id]);

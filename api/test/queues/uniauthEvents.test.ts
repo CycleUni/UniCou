@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import { queueFamily } from '../../src/queues';
@@ -22,16 +23,15 @@ describe('UniAuth events', () => {
 
   it('account.locked bumps the token version so every session ends, and the devices get no more pushes', async () => {
     const u = await createUser();
-    await env.UNICOU_DB.prepare(
-      `INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'android', 1, 1)`,
-    )
+    await d1
+      .prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, 'android', 1, 1)`)
       .bind(`dev-${u.id}`, u.id)
       .run();
     const { b, acked } = batch(ev({ type: 'account.locked', userId: u.id }));
     await handleUniAuthEvents(b, env);
     expect(acked).toHaveLength(1);
-    expect(await env.UNICOU_DB.prepare('SELECT token_version FROM users WHERE id = ?').bind(u.id).first()).toEqual({ token_version: 1 });
-    expect(await env.UNICOU_DB.prepare('SELECT 1 FROM device_tokens WHERE user_id = ?').bind(u.id).first()).toBeNull();
+    expect(await d1.prepare('SELECT token_version FROM users WHERE id = ?').bind(u.id).first()).toEqual({ token_version: 1 });
+    expect(await d1.prepare('SELECT 1 FROM device_tokens WHERE user_id = ?').bind(u.id).first()).toBeNull();
   });
 
   it('account.deleted is handled once even when delivered twice', async () => {
@@ -43,9 +43,7 @@ describe('UniAuth events', () => {
     await handleUniAuthEvents(again.b, env);
     expect(first.acked).toHaveLength(1);
     expect(again.acked).toHaveLength(1);
-    expect(
-      await env.UNICOU_DB.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(u.id).first<{ deleted_at: number | null }>(),
-    ).not.toEqual({
+    expect(await d1.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(u.id).first<{ deleted_at: number | null }>()).not.toEqual({
       deleted_at: null,
     });
   });
@@ -59,10 +57,8 @@ describe('UniAuth events', () => {
     await handleUniAuthEvents(b, testEnv({ UNICOU_AUTH: { ackMerge } as unknown as UniAuthRpc }));
     expect(ackMerge).toHaveBeenCalledWith({ requestId: 'r1', ok: true });
     expect(acked).toHaveLength(1);
-    expect(await env.UNICOU_DB.prepare('SELECT owner_id FROM courses WHERE id = ?').bind(cid).first()).toEqual({ owner_id: to.id });
-    expect(
-      await env.UNICOU_DB.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(from.id).first<{ deleted_at: number | null }>(),
-    ).not.toEqual({
+    expect(await d1.prepare('SELECT owner_id FROM courses WHERE id = ?').bind(cid).first()).toEqual({ owner_id: to.id });
+    expect(await d1.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(from.id).first<{ deleted_at: number | null }>()).not.toEqual({
       deleted_at: null,
     });
   });

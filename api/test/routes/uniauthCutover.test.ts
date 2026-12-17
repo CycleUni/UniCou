@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * AUTH_BACKEND=uniauth after sign-in (SDD §22.39): confirmed e-mail only, UniAuth consulted at every refresh,
  * re-authentication, the CycleUni passkey for admins, profile edits and new terms.
@@ -68,7 +69,7 @@ describe('an unconfirmed e-mail address', () => {
     });
     expect(res.status).toBe(403);
     expect(await errCode(res)).toBe('auth.errEmailNotVerified');
-    expect(await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM users WHERE id = 'ua-unverified'").first()).toEqual({ n: 0 });
+    expect(await d1.prepare("SELECT COUNT(*) AS n FROM users WHERE id = 'ua-unverified'").first()).toEqual({ n: 0 });
   });
 
   it('ends a session at the next refresh', async () => {
@@ -99,7 +100,7 @@ describe('refresh asks UniAuth', () => {
     const first = await refresh(s.refresh_token, withAuth({ checkSession }));
     expect(first.status).toBe(200);
     expect(checkSession).toHaveBeenCalledWith({ userId: u.id });
-    expect(await env.UNICOU_DB.prepare('SELECT display_name, locale FROM users WHERE id = ?').bind(u.id).first()).toEqual({
+    expect(await d1.prepare('SELECT display_name, locale FROM users WHERE id = ?').bind(u.id).first()).toEqual({
       display_name: 'Renamed There',
       locale: 'zh-TW',
     });
@@ -117,9 +118,7 @@ describe('refresh asks UniAuth', () => {
     const res = await refresh(s.refresh_token, withAuth({ checkSession: () => ok({ status, tokenVersion: 0, consentsOutdated: false }) }));
     expect(res.status).toBe(http);
     expect(await errCode(res)).toBe(code);
-    const live = await env.UNICOU_DB.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL')
-      .bind(u.id)
-      .first();
+    const live = await d1.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL').bind(u.id).first();
     expect(live).toEqual({ n: 0 });
   });
 
@@ -129,7 +128,7 @@ describe('refresh asks UniAuth', () => {
     ['answers an error', { checkSession: () => refuse('common.errUnavailable', 503) }],
   ];
   const age = (userId: string, ms: number) =>
-    env.UNICOU_DB.prepare('UPDATE refresh_tokens SET auth_checked_at = auth_checked_at - ? WHERE user_id = ?').bind(ms, userId).run();
+    d1.prepare('UPDATE refresh_tokens SET auth_checked_at = auth_checked_at - ? WHERE user_id = ?').bind(ms, userId).run();
 
   it.each(down)('when UniAuth %s, a session checked within 6 hours carries on, without restarting the clock', async (_n, rpc) => {
     const u = await createUser();
@@ -253,7 +252,8 @@ describe('admin second factor with CycleUni passkeys', () => {
 
   it('ADMIN_PASSKEY_REQUIRED=0 asks for nothing, even from an admin with an old UniCou passkey', async () => {
     const admin = await createUser({ role: 'admin' });
-    await env.UNICOU_DB.prepare("INSERT INTO user_passkeys (id, user_id, public_key, name, created_at) VALUES (?, ?, 'AA', 'Old key', 1)")
+    await d1
+      .prepare("INSERT INTO user_passkeys (id, user_id, public_key, name, created_at) VALUES (?, ?, 'AA', 'Old key', 1)")
       .bind(`pk-${admin.id}`, admin.id)
       .run();
     expect((await overview(await signIn(admin), withAuth({}, { ADMIN_PASSKEY_REQUIRED: '0' }))).status).toBe(200);
@@ -273,8 +273,7 @@ describe('admin second factor with CycleUni passkeys', () => {
 describe('PATCH /me name and language', () => {
   const patch = async (u: TestUser, body: unknown, rpc: Stub) =>
     call('PATCH', '/me', { body, headers: auth(await signIn(u)), env: withAuth(rpc) });
-  const row = (id: string) =>
-    env.UNICOU_DB.prepare('SELECT display_name, default_student_no, school_id FROM users WHERE id = ?').bind(id).first();
+  const row = (id: string) => d1.prepare('SELECT display_name, default_student_no, school_id FROM users WHERE id = ?').bind(id).first();
 
   const known = { checkSession: () => ok({ status: 'ok', tokenVersion: 1, consentsOutdated: false }) };
   const unknown = { checkSession: () => ok({ status: 'not_found', tokenVersion: 0, consentsOutdated: false }) };
@@ -286,7 +285,7 @@ describe('PATCH /me name and language', () => {
     const res = await patch(u, { locale: 'zh-TW' }, { setLocale });
     expect(res.status).toBe(200);
     expect(setLocale).toHaveBeenCalledWith({ userId: u.id, locale: 'zh-TW' });
-    expect(await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'zh-TW' });
+    expect(await d1.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'zh-TW' });
   });
 
   it('the language is not saved when UniAuth refuses', async () => {
@@ -294,7 +293,7 @@ describe('PATCH /me name and language', () => {
     // Signing in copies UniAuth's language ('en' in au()), so ask for the other one.
     const res = await patch(u, { locale: 'zh-TW' }, { setLocale: () => refuse('common.errUnavailable', 503) });
     expect(res.status).toBe(503);
-    expect(await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'en' });
+    expect(await d1.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'en' });
   });
 
   it('a new name belongs to the account centre: refused, nothing saved', async () => {
@@ -318,7 +317,7 @@ describe('PATCH /me name and language', () => {
     const setLocale = () => refuse('common.errNotFound', 404);
     expect((await patch(u, { display_name: 'Local Only', locale: 'zh-TW' }, { ...unknown, setLocale })).status).toBe(200);
     expect(await row(u.id)).toMatchObject({ display_name: 'Local Only' });
-    expect(await env.UNICOU_DB.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'zh-TW' });
+    expect(await d1.prepare('SELECT locale FROM users WHERE id = ?').bind(u.id).first()).toMatchObject({ locale: 'zh-TW' });
     const rpc = { checkSession: vi.fn(), setLocale: vi.fn() };
     expect((await patch(u, { default_student_no: 'B123' }, rpc)).status).toBe(200);
     expect(rpc.checkSession).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Deleting an activity or a course removes its guests, monitor events, alerts and messages at the next cleanup (SDD §12.5). */
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -17,7 +18,7 @@ import {
 } from '../helpers/live';
 import { turnstile } from '../helpers/outbound';
 
-const db = env.UNICOU_DB;
+const db = d1;
 
 let restore: (() => void) | undefined;
 afterEach(() => {

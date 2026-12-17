@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Home live channel (UserLive): one socket per user, nudged when a course opens or closes something. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
@@ -95,7 +95,8 @@ describe('GET /me/live/ws', () => {
     const student = lc.students[0];
     if (!student) throw new Error('student');
     const until = () =>
-      env.UNICOU_DB.prepare('SELECT home_live_until AS u FROM users WHERE id = ?')
+      d1
+        .prepare('SELECT home_live_until AS u FROM users WHERE id = ?')
         .bind(student.id)
         .first<{ u: number | null }>()
         .then((r) => r?.u ?? null);
@@ -108,7 +109,7 @@ describe('GET /me/live/ws', () => {
     expect(await until()).toBe(first);
 
     // The mark ran out (say the App went away without closing): no Durable Object call for this member any more.
-    await env.UNICOU_DB.prepare('UPDATE users SET home_live_until = 1 WHERE id = ?').bind(student.id).run();
+    await d1.prepare('UPDATE users SET home_live_until = 1 WHERE id = ?').bind(student.id).run();
     await openSheet(lc);
     await expect(s.next('home.changed', 800)).rejects.toThrow(/timeout/);
   });
@@ -135,7 +136,7 @@ describe('WS tickets carry token_version', () => {
       await (await call('POST', `/courses/${lc.cid}/live/ticket`, { headers: await bearer(student) })).json<{ ticket: string }>()
     ).ticket;
     expect((await openSocket('/me/live/ws', home)).socket).not.toBeNull();
-    await env.UNICOU_DB.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').bind(student.id).run();
+    await d1.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').bind(student.id).run();
     expect((await openSocket('/me/live/ws', home)).socket).toBeNull();
     expect((await openSocket(`/courses/${lc.cid}/live/ws`, course)).socket).toBeNull();
   });

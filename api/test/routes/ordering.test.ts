@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /**
  * P1-31 ordering questions (SDD §22.59): the correct order is the key (hidden until reveal, and the shuffled cards say
  * nothing about it), answers are never marked or scored, the diagnosis is worked out once answering stops, and exams,
@@ -139,7 +140,7 @@ describe('the editor', () => {
     expect(item.ordering?.steps.map((s) => s.text)).toEqual(TEXTS);
     expect(item.ordering?.interchangeable).toEqual([1, 2]);
     expect(item.cards.map((c) => c.id)).toEqual(item.ordering?.shown);
-    const row = await env.UNICOU_DB.prepare(`SELECT type, ext_type, ext_kind FROM activity_items WHERE id = ?`).bind(item.id).first();
+    const row = await d1.prepare(`SELECT type, ext_type, ext_kind FROM activity_items WHERE id = ?`).bind(item.id).first();
     expect(row).toEqual({ type: 'text', ext_type: null, ext_kind: 'ordering' });
     const list = await (
       await call('GET', `/courses/${lc.cid}/activities`, { headers: lc.staffHeaders })
@@ -193,9 +194,8 @@ describe('the editor', () => {
     });
     expect(copied.status).toBe(201);
     const { course } = await copied.json<{ course: { id: string } }>();
-    const { results } = await env.UNICOU_DB.prepare(
-      `SELECT i.ext_kind, i.spec_json FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?`,
-    )
+    const { results } = await d1
+      .prepare(`SELECT i.ext_kind, i.spec_json FROM activity_items i JOIN activities a ON a.id = i.activity_id WHERE a.course_id = ?`)
       .bind(course.id)
       .all<{ ext_kind: string; spec_json: string }>();
     expect(results).toHaveLength(2);
@@ -267,7 +267,7 @@ describe('live', () => {
       distance: { zero: 1, one_two: 2, three_plus: 0 },
       reversed_pairs: [{ first_id: right[3], second_id: right[4], count: 2 }],
     });
-    const { results } = await env.UNICOU_DB.prepare(`SELECT is_correct, score FROM responses WHERE activity_id = ?`).bind(q.id).all();
+    const { results } = await d1.prepare(`SELECT is_correct, score FROM responses WHERE activity_id = ?`).bind(q.id).all();
     expect(results).toEqual(Array.from({ length: 3 }, () => ({ is_correct: null, score: null })));
     const review = await (await call('GET', `/activities/${q.id}/review`, { headers: lc.staffHeaders })).text();
     expect(review).toContain('reversed_pairs');
@@ -344,9 +344,7 @@ describe('paths that do not take it', () => {
     await playQuestion(lc, q);
     await settle(lc, q);
     const spec = JSON.stringify(storedOrdering(DRAFT));
-    await env.UNICOU_DB.prepare(`UPDATE activity_items SET ext_kind = 'ordering', spec_json = ? WHERE activity_id = ?`)
-      .bind(spec, q.id)
-      .run();
+    await d1.prepare(`UPDATE activity_items SET ext_kind = 'ordering', spec_json = ? WHERE activity_id = ?`).bind(spec, q.id).run();
     for (const change of [{ op: 'full_credit' }, { op: 'set_key', correct_text: 'x' }]) {
       const preview = await call('POST', `/activities/${q.id}/items/${q.items[0]?.id}/corrections:preview`, {
         headers: lc.staffHeaders,

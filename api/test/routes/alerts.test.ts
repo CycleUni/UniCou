@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Learning alerts 學習預警 (T-ALT-01～05, SDD §22.20): rules, daily evaluation, staff handling, school statistics. */
 import { env } from 'cloudflare:workers';
 import { unzipSync, strFromU8 } from 'fflate';
@@ -11,7 +12,7 @@ import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 import { liveCourse, type LiveCourse } from '../helpers/live';
 
-const db = env.UNICOU_DB;
+const db = d1;
 const DAY = 86_400_000;
 const run = (q: string, ...args: unknown[]) =>
   db

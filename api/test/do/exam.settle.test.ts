@@ -1,8 +1,8 @@
+import { d1 } from '../pg';
 /**
  * CourseLive with scored exams (M5-B06): storage columns, adoption of an orphaned exam, scores surviving
  * restarts between hand-in and settle, and the verify batch writing submission scores (SDD §10.3.4–§10.3.7).
  */
-import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { ensureExamColumns } from '../../src/durable-objects/live/units/examStore';
@@ -83,9 +83,10 @@ describe('CourseLive exam storage and settle', () => {
     await evictDurableObject(lc.stub);
     await drainAlarms(lc.stub);
     expect(await unitPhase(lc.stub, q.id)).toBe('closed');
-    const subs = await env.UNICOU_DB.prepare(
-      `SELECT user_id, status, auto_score, manual_score, total_score, order_seed FROM submissions WHERE activity_id = ? ORDER BY user_id`,
-    )
+    const subs = await d1
+      .prepare(
+        `SELECT user_id, status, auto_score, manual_score, total_score, order_seed FROM submissions WHERE activity_id = ? ORDER BY user_id`,
+      )
       .bind(q.id)
       .all<Record<string, number | string | null>>();
     const by = new Map(subs.results.map((r) => [r.user_id, r]));
@@ -115,7 +116,7 @@ describe('CourseLive exam storage and settle', () => {
     expect((await handIn(s, q, [{ item_id: q.items[0]?.id, answer: { options: [opt(q, '2'), opt(q, '3')] } }])).status).toBe(200);
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    const sub = await env.UNICOU_DB.prepare(`SELECT status, total_score FROM submissions WHERE activity_id = ?`).bind(q.id).first();
+    const sub = await d1.prepare(`SELECT status, total_score FROM submissions WHERE activity_id = ?`).bind(q.id).first();
     expect(sub).toMatchObject({ status: 'graded', total_score: 3 });
   });
 

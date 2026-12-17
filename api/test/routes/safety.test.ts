@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Reporting and blocking (SDD §22.63; App Store Guideline 1.2). */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '../../src/lib/ids';
 import { cleanup } from '../../src/jobs/cleanup';
@@ -115,9 +115,8 @@ describe('reports', () => {
     expect((await call('POST', `/courses/${s.cid}/reports/${rid}/resolve`, { headers: s.th })).status).toBe(204);
     const after = await (await call('GET', `/courses/${s.cid}/reports`, { headers: s.th })).json<{ results: unknown[] }>();
     expect(after.results).toHaveLength(0);
-    const auditRow = await env.UNICOU_DB.prepare(
-      `SELECT action, target_id FROM audit_events WHERE action = 'report.resolve' AND target_id = ?`,
-    )
+    const auditRow = await d1
+      .prepare(`SELECT action, target_id FROM audit_events WHERE action = 'report.resolve' AND target_id = ?`)
       .bind(s.replyId)
       .first();
     expect(auditRow).toMatchObject({ action: 'report.resolve' });
@@ -150,7 +149,8 @@ describe('reports', () => {
     expect((await call('POST', '/reports', { headers: a.h, body: { kind: 'user', target_id: b.u.id, reason: 'harassment' } })).status).toBe(
       204,
     );
-    const row = await env.UNICOU_DB.prepare(`SELECT course_id FROM content_reports WHERE reporter_id = ? AND target_id = ?`)
+    const row = await d1
+      .prepare(`SELECT course_id FROM content_reports WHERE reporter_id = ? AND target_id = ?`)
       .bind(a.u.id, b.u.id)
       .first<{ course_id: string | null }>();
     expect(row).toEqual({ course_id: null });
@@ -163,13 +163,12 @@ describe('reports', () => {
     await call('POST', '/reports', { headers: s.a.h, body: { kind: 'reply', target_id: s.replyId, reason: 'spam' } });
     await call('POST', '/reports', { headers: s.a.h, body: { kind: 'user', target_id: s.b.u.id, reason: 'spam' } });
     const old = Date.now() - POLICY.REPORT_RETENTION - 60_000;
-    await env.UNICOU_DB.prepare(`UPDATE content_reports SET status = 'resolved', resolved_at = ? WHERE reporter_id = ? AND kind = 'reply'`)
+    await d1
+      .prepare(`UPDATE content_reports SET status = 'resolved', resolved_at = ? WHERE reporter_id = ? AND kind = 'reply'`)
       .bind(old, s.a.u.id)
       .run();
     await cleanup(testEnv());
-    const left = await env.UNICOU_DB.prepare(`SELECT kind FROM content_reports WHERE reporter_id = ?`)
-      .bind(s.a.u.id)
-      .all<{ kind: string }>();
+    const left = await d1.prepare(`SELECT kind FROM content_reports WHERE reporter_id = ?`).bind(s.a.u.id).all<{ kind: string }>();
     expect(left.results.map((r) => r.kind)).toEqual(['user']);
   });
 });

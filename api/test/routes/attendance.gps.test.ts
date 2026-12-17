@@ -1,3 +1,4 @@
+import { setQueryProbe } from '../../src/db';
 /** T-ATT-04, S-ATT-02, D-03: GPS check-ins never get rejected for distance — they get flagged. */
 import { describe, expect, it } from 'vitest';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
@@ -54,21 +55,6 @@ describe('GPS check-in', () => {
     expect(await noCenter.json()).toMatchObject({ error: { fields: { center: 'attendance.validation.centerRequired' } } });
   });
 });
-
-/** Records every statement the Worker sends to D1 (prepared SQL text, batches included). */
-function watchedD1(db: D1Database, seen: string[]): D1Database {
-  return new Proxy(db, {
-    get(target, prop, receiver) {
-      if (prop === 'prepare')
-        return (q: string) => {
-          seen.push(q);
-          return target.prepare(q);
-        };
-      const v = Reflect.get(target, prop, receiver) as unknown;
-      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
-    },
-  });
-}
 
 describe('dynamic code (A-04)', () => {
   it('requires the current code; wrong codes are counted and limited', async () => {
@@ -132,10 +118,14 @@ describe('dynamic code (A-04)', () => {
     const lc = await liveCourse(0);
     const s = await openSheet(lc, { code_required: true });
     const seen: string[] = [];
-    const db = watchedD1(env.UNICOU_DB, seen);
-    for (let i = 0; i < 3; i++) {
-      const r = await call('GET', `/attendance/${s.id}/code`, { headers: lc.staffHeaders, env: testEnv({ UNICOU_DB: db }) });
-      expect(r.status).toBe(200);
+    setQueryProbe({ query: (q) => seen.push(q), batch: (_n, q) => seen.push(q) });
+    try {
+      for (let i = 0; i < 3; i++) {
+        const r = await call('GET', `/attendance/${s.id}/code`, { headers: lc.staffHeaders });
+        expect(r.status).toBe(200);
+      }
+    } finally {
+      setQueryProbe(undefined);
     }
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.filter((q) => /^\s*(insert|update|delete|replace)\b/i.test(q))).toEqual([]);

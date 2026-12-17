@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Student-number trust (SDD §22.69) and removal on account deletion: claimed / confirmed / conflict, set-based. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
@@ -22,12 +23,13 @@ async function setup() {
 /** A student with a default student number joins by code (the self-entered, unmatched path). */
 async function joiner(code: string, no: string | null) {
   const u = await createUser();
-  if (no !== null) await env.UNICOU_DB.prepare('UPDATE users SET default_student_no = ? WHERE id = ?').bind(no, u.id).run();
+  if (no !== null) await d1.prepare('UPDATE users SET default_student_no = ? WHERE id = ?').bind(no, u.id).run();
   expect((await call('POST', '/courses/join', { body: { code }, headers: await bearer(u) })).status).toBe(201);
   return u;
 }
 const row = (cid: string, uid: string) =>
-  env.UNICOU_DB.prepare('SELECT student_no, student_no_state, status FROM course_members WHERE course_id = ? AND user_id = ?')
+  d1
+    .prepare('SELECT student_no, student_no_state, status FROM course_members WHERE course_id = ? AND user_id = ?')
     .bind(cid, uid)
     .first<{ student_no: string | null; student_no_state: string | null; status: string }>();
 const members = async (cid: string, h: Record<string, string>, qs = '') =>
@@ -38,7 +40,7 @@ const importCsv = async (cid: string, h: Record<string, string>, csv: string) =>
   return { p, commit };
 };
 const userId = async (email: string) =>
-  (await env.UNICOU_DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>())?.id ?? '';
+  (await d1.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>())?.id ?? '';
 const fresh = () => `s-${crypto.randomUUID()}@school.edu`;
 
 describe('student number state (SDD §22.69)', () => {
@@ -96,7 +98,8 @@ describe('student number state (SDD §22.69)', () => {
     expect(res.status).toBe(200);
     expect(await row(cid, squatter.id)).toMatchObject({ student_no: 'S500', student_no_state: 'confirmed' });
     expect(await row(cid, realId)).toMatchObject({ student_no: null, student_no_state: null });
-    const audit = await env.UNICOU_DB.prepare(`SELECT details_json FROM audit_events WHERE action = 'roster.student_no' AND course_id = ?`)
+    const audit = await d1
+      .prepare(`SELECT details_json FROM audit_events WHERE action = 'roster.student_no' AND course_id = ?`)
       .bind(cid)
       .first<{ details_json: string }>();
     expect(audit?.details_json).toBe('{"state":"confirmed"}');
@@ -164,21 +167,18 @@ describe('account deletion clears the student number ', () => {
       return (await call('GET', `/exports/${created.id}/download`, { headers: h })).text();
     };
     expect(await exportCsv()).toContain('D900');
-    const rev = async () =>
-      (await env.UNICOU_DB.prepare('SELECT stats_rev AS r FROM courses WHERE id = ?').bind(cid).first<{ r: number }>())?.r ?? 0;
+    const rev = async () => (await d1.prepare('SELECT stats_rev AS r FROM courses WHERE id = ?').bind(cid).first<{ r: number }>())?.r ?? 0;
     const revBefore = await rev();
 
     expect((await call('DELETE', '/me', { headers: await bearer(s) })).status).toBe(204);
 
     for (const c of [cid, other.cid]) expect(await row(c, s.id)).toMatchObject({ student_no: null, student_no_state: null });
-    const dflt = await env.UNICOU_DB.prepare('SELECT default_student_no AS d FROM users WHERE id = ?')
-      .bind(s.id)
-      .first<{ d: string | null }>();
+    const dflt = await d1.prepare('SELECT default_student_no AS d FROM users WHERE id = ?').bind(s.id).first<{ d: string | null }>();
     expect(dflt?.d).toBeNull();
     expect(await rev()).toBeGreaterThan(revBefore);
     expect(await exportCsv()).not.toContain('D900');
     expect(JSON.stringify(await members(cid, h))).not.toContain('D900');
-    const left = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM course_members WHERE student_no = 'D900'`).first<{ n: number }>();
+    const left = await d1.prepare(`SELECT COUNT(*) AS n FROM course_members WHERE student_no = 'D900'`).first<{ n: number }>();
     expect(left?.n).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Helpers for CourseLive / attendance tests: a course with students, a controllable clock, alarm driving. */
 import { POLICY } from '../../src/lib/policy';
 import { env } from 'cloudflare:workers';
@@ -121,16 +122,16 @@ export async function unitPhase(stub: DurableObjectStub<CourseLive>, unitId: str
 }
 
 export async function d1Sheet(id: string) {
-  return env.UNICOU_DB.prepare(`SELECT status, record_count, flushed_at, closed_at, close_reason FROM attendance_sessions WHERE id = ?`)
+  return d1
+    .prepare(`SELECT status, record_count, flushed_at, closed_at, close_reason FROM attendance_sessions WHERE id = ?`)
     .bind(id)
     .first<{ status: string; record_count: number; flushed_at: number | null; closed_at: number | null; close_reason: string | null }>();
 }
 
 export async function d1Records(id: string) {
   return (
-    await env.UNICOU_DB.prepare(
-      `SELECT user_id, status, rev, gps_flag, source FROM attendance_records WHERE attendance_id = ? ORDER BY user_id`,
-    )
+    await d1
+      .prepare(`SELECT user_id, status, rev, gps_flag, source FROM attendance_records WHERE attendance_id = ? ORDER BY user_id`)
       .bind(id)
       .all<{ user_id: string; status: string; rev: number; gps_flag: string; source: string }>()
   ).results;
@@ -143,24 +144,29 @@ export async function closeAndSettle(lc: LiveCourse, atid: string): Promise<void
   await drainAlarms(lc.stub);
 }
 
-/** Bulk-create `n` active students in one statement pair (json_each), for 300-user scenarios. */
+/** Bulk-create `n` active students in one statement pair (jsonb_to_recordset), for 300-user scenarios. */
 export async function bulkStudents(cid: string, n: number): Promise<{ id: string }[]> {
   const t = Date.now();
   const tag = crypto.randomUUID().slice(0, 8);
   const users = Array.from({ length: n }, (_, i) => ({ id: crypto.randomUUID(), email: `bulk-${tag}-${i}@school.edu`, seat: 1000 + i }));
   const payload = JSON.stringify(users);
-  await env.UNICOU_DB.batch([
-    env.UNICOU_DB.prepare(
-      `INSERT INTO users (id, email, display_name, role, activated_at, created_at, updated_at)
-       SELECT json_extract(value, '$.id'), json_extract(value, '$.email'), 'Bulk', 'student', ?2, ?2, ?2 FROM json_each(?1)`,
-    ).bind(payload, t),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO user_consents (user_id, version, accepted_at) SELECT json_extract(value, '$.id'), ?2, ?3 FROM json_each(?1)`,
-    ).bind(payload, POLICY.TERMS_VERSION, t),
-    env.UNICOU_DB.prepare(
-      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at)
-       SELECT ?2, json_extract(value, '$.id'), 'student', json_extract(value, '$.seat'), 'import', ?3 FROM json_each(?1)`,
-    ).bind(payload, cid, t),
+  const rows = `jsonb_to_recordset(?::jsonb) AS j(id text, email text, seat bigint)`;
+  await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO users (id, email, display_name, role, activated_at, created_at, updated_at)
+       SELECT j.id, j.email, 'Bulk', 'student', ?::bigint, ?::bigint, ?::bigint FROM ${rows}`,
+      )
+      .bind(t, t, t, payload),
+    d1
+      .prepare(`INSERT INTO user_consents (user_id, version, accepted_at) SELECT j.id, ?::text, ?::bigint FROM ${rows}`)
+      .bind(POLICY.TERMS_VERSION, t, payload),
+    d1
+      .prepare(
+        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at)
+       SELECT ?::text, j.id, 'student', j.seat, 'import', ?::bigint FROM ${rows}`,
+      )
+      .bind(cid, t, payload),
   ]);
   return users.map((u) => ({ id: u.id }));
 }
@@ -325,9 +331,10 @@ export async function answer(
 export const opt = (q: Question, label: string) => q.items[0]?.options.find((o) => o.label === label)?.id ?? '';
 
 export async function d1Activity(id: string) {
-  return env.UNICOU_DB.prepare(
-    `SELECT status, response_count, submission_count, flushed_at, closed_at, close_reason, folder_id, class_session_id, hard_close_at, ends_at, revealed, run_no FROM activities WHERE id = ?`,
-  )
+  return d1
+    .prepare(
+      `SELECT status, response_count, submission_count, flushed_at, closed_at, close_reason, folder_id, class_session_id, hard_close_at, ends_at, revealed, run_no FROM activities WHERE id = ?`,
+    )
     .bind(id)
     .first<Record<string, number | string | null>>();
 }

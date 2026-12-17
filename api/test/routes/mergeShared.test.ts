@@ -1,3 +1,4 @@
+import { d1 } from '../pg';
 /** Merging two accounts that are in the same course (SDD §22.40). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,12 +12,14 @@ import { addMember, createCourse, createSchool, createUser, type TestUser } from
 const T = 1_700_000_000_000;
 const id = () => crypto.randomUUID();
 const run = (q: string, ...args: unknown[]) =>
-  env.UNICOU_DB.prepare(q)
+  d1
+    .prepare(q)
     .bind(...args)
     .run();
 const rows = async <R = Record<string, unknown>>(q: string, ...args: unknown[]) =>
   (
-    await env.UNICOU_DB.prepare(q)
+    await d1
+      .prepare(q)
       .bind(...args)
       .all<R>()
   ).results;
@@ -139,9 +142,10 @@ async function handIn(hid: string, u: TestUser, score: number) {
 }
 
 const member = (cid: string, uid: string) =>
-  env.UNICOU_DB.prepare(
-    'SELECT course_role, seat_no, student_no, joined_via, status, created_at FROM course_members WHERE course_id = ? AND user_id = ?',
-  )
+  d1
+    .prepare(
+      'SELECT course_role, seat_no, student_no, joined_via, status, created_at FROM course_members WHERE course_id = ? AND user_id = ?',
+    )
     .bind(cid, uid)
     .first();
 const deleted = async (uid: string) => (await rows('SELECT 1 FROM users WHERE id = ? AND deleted_at IS NOT NULL', uid)).length === 1;
@@ -611,7 +615,7 @@ describe('still refused, and safe to repeat', () => {
   const snapshot = (t: Twins) =>
     Promise.all(
       ['course_members', 'attendance_records', 'submissions', 'responses'].map((table) =>
-        rows(`SELECT * FROM ${table} WHERE user_id IN (?, ?) ORDER BY rowid`, t.school.id, t.personal.id),
+        rows(`SELECT * FROM ${table} WHERE user_id IN (?, ?) ORDER BY ctid`, t.school.id, t.personal.id),
       ),
     );
   async function withData() {

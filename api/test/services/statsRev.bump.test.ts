@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** SDD §12.2 #3: every write that changes grade statistics bumps courses.stats_rev. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
@@ -17,7 +17,7 @@ import {
 } from '../helpers/live';
 
 const rev = async (cid: string) =>
-  (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+  (await d1.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
 
 async function bumps(lc: LiveCourse, fn: () => Promise<unknown>): Promise<number> {
   const before = await rev(lc.cid);

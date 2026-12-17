@@ -1,10 +1,10 @@
+import { d1 } from '../pg';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- vitest asymmetric matchers (expect.any) are typed `any` */
 /**
  * Peer review in the CourseLive DO (M5-B07; T-PEER-03, S-PEER-01/02; SDD §9.4, §10.3): `peer.targets`
  * pushes, the WS snapshot, durability across a DO restart, settle to D1 (incl. a failed flush), re-open
  * hydration and reset into a new run.
  */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
@@ -74,7 +74,8 @@ async function evict(lc: LiveCourse) {
 }
 
 const d1Peer = (id: string) =>
-  env.UNICOU_DB.prepare(`SELECT status, response_count, submission_count, run_no FROM activities WHERE id = ?`)
+  d1
+    .prepare(`SELECT status, response_count, submission_count, run_no FROM activities WHERE id = ?`)
     .bind(id)
     .first<{ status: string; response_count: number | null; submission_count: number | null; run_no: number }>();
 
@@ -194,11 +195,13 @@ describe('peer.targets (T-PEER-03; SDD §9.4)', () => {
     await evict(lc);
     await drainAlarms(lc.stub);
     expect(await d1Peer(a.id)).toEqual({ status: 'closed', response_count: 6, submission_count: 3, run_no: 1 });
-    const rows = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n, SUM(rev) AS r FROM peer_reviews WHERE activity_id = ? AND run_no = 1`)
+    const rows = await d1
+      .prepare(`SELECT COUNT(*) AS n, SUM(rev) AS r FROM peer_reviews WHERE activity_id = ? AND run_no = 1`)
       .bind(a.id)
       .first<{ n: number; r: number }>();
     expect(rows).toEqual({ n: 6, r: 6 });
-    const hist = await env.UNICOU_DB.prepare(`SELECT group_id, closed_at FROM peer_targets WHERE activity_id = ? ORDER BY opened_at`)
+    const hist = await d1
+      .prepare(`SELECT group_id, closed_at FROM peer_targets WHERE activity_id = ? ORDER BY opened_at`)
       .bind(a.id)
       .all<{ group_id: string; closed_at: number | null }>();
     expect(hist.results.map((h) => h.group_id)).toEqual([g1.id, g2.id]);
@@ -227,7 +230,8 @@ describe('peer.targets (T-PEER-03; SDD §9.4)', () => {
     expect(await rev.json()).toMatchObject({ rev: 2 });
     await drainAlarms(lc.stub);
     expect(await d1Peer(a.id)).toMatchObject({ status: 'closed', response_count: 4, submission_count: 2 });
-    const r = await env.UNICOU_DB.prepare(`SELECT score, rev FROM peer_reviews WHERE activity_id = ? AND reviewer_id = ? ORDER BY score`)
+    const r = await d1
+      .prepare(`SELECT score, rev FROM peer_reviews WHERE activity_id = ? AND reviewer_id = ? ORDER BY score`)
       .bind(a.id, s(0).id)
       .all<{ score: number; rev: number }>();
     expect(r.results).toEqual([
@@ -242,9 +246,8 @@ describe('peer.targets (T-PEER-03; SDD §9.4)', () => {
     expect((await review(s(0), a, { target_user_id: s(1).id }, 1, 1)).status).toBe(200);
     await drainAlarms(lc.stub);
     expect(await d1Peer(a.id)).toMatchObject({ status: 'closed', run_no: 2, response_count: 2, submission_count: 1 });
-    const runs = await env.UNICOU_DB.prepare(
-      `SELECT run_no, COUNT(*) AS n FROM peer_reviews WHERE activity_id = ? GROUP BY run_no ORDER BY run_no`,
-    )
+    const runs = await d1
+      .prepare(`SELECT run_no, COUNT(*) AS n FROM peer_reviews WHERE activity_id = ? GROUP BY run_no ORDER BY run_no`)
       .bind(a.id)
       .all<{ run_no: number; n: number }>();
     expect(runs.results).toEqual([

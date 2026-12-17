@@ -1,5 +1,5 @@
+import { d1 } from '../pg';
 /** Sample course (SDD §22.44): one tap makes it, one tap removes it, and it never holds made-up people. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { scheduledAttendanceOpen } from '../../src/jobs/scheduledAttendance';
 import { call, errCode, testEnv } from '../helpers/app';
@@ -14,7 +14,8 @@ interface Course {
 
 const count = async (sql: string, ...args: unknown[]) =>
   (
-    await env.UNICOU_DB.prepare(sql)
+    await d1
+      .prepare(sql)
       .bind(...args)
       .first<{ n: number }>()
   )?.n ?? 0;
@@ -32,9 +33,9 @@ describe('sample course', () => {
     const course = await make(h);
     expect(course).toMatchObject({ title: '範例課程', is_sample: true, join_code_enabled: false });
 
-    const sheets = await env.UNICOU_DB.prepare('SELECT status, mode FROM attendance_sessions WHERE course_id = ?').bind(course.id).all();
+    const sheets = await d1.prepare('SELECT status, mode FROM attendance_sessions WHERE course_id = ?').bind(course.id).all();
     expect(sheets.results).toEqual([{ status: 'closed', mode: 'manual' }]);
-    const acts = await env.UNICOU_DB.prepare('SELECT kind, status FROM activities WHERE course_id = ? ORDER BY id').bind(course.id).all();
+    const acts = await d1.prepare('SELECT kind, status FROM activities WHERE course_id = ? ORDER BY id').bind(course.id).all();
     expect(acts.results).toEqual([
       { kind: 'question', status: 'ready' },
       { kind: 'question', status: 'ready' },
@@ -53,7 +54,7 @@ describe('sample course', () => {
 
   it('asking again returns the same one; the content follows the account language', async () => {
     const teacher = await createUser({ role: 'teacher' });
-    await env.UNICOU_DB.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(teacher.id).run();
+    await d1.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(teacher.id).run();
     const h = await bearer(teacher);
     const first = await make(h);
     expect(first.title).toBe('Sample course');

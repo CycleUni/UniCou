@@ -30,23 +30,16 @@ describe('stats routes', () => {
     const sent: unknown[] = [];
     const q = { send: (b: unknown) => (sent.push(b), Promise.resolve()) } as unknown as Queue;
     const { testEnv } = await import('../helpers/app');
-    // Pretend the course is huge without inserting 50k rows.
-    const stub = {
-      prepare: (sql: string) =>
-        /count\(\*\).* from "responses" .*join "activities"/i.test(sql)
-          ? {
-              bind: () => ({
-                first: () => Promise.resolve({ n: POLICY.STATS_SYNC_MAX_ROWS + 1 }),
-                raw: () => Promise.resolve([[POLICY.STATS_SYNC_MAX_ROWS + 1]]),
-              }),
-            }
-          : env.UNICOU_DB.prepare(sql),
-      batch: env.UNICOU_DB.batch.bind(env.UNICOU_DB),
-    } as unknown as D1Database;
-    const res = await call('GET', `/courses/${lc.cid}/stats/folders`, {
-      headers: lc.staffHeaders,
-      env: testEnv({ UNICOU_DB: stub, UNICOU_EXPORT_QUEUE: q }),
-    });
+    // Pretend the course is huge without inserting 50k rows: every count is above the limit.
+    const policy = POLICY as { STATS_SYNC_MAX_ROWS: number };
+    const limit = policy.STATS_SYNC_MAX_ROWS;
+    policy.STATS_SYNC_MAX_ROWS = -1;
+    let res: Response;
+    try {
+      res = await call('GET', `/courses/${lc.cid}/stats/folders`, { headers: lc.staffHeaders, env: testEnv({ UNICOU_EXPORT_QUEUE: q }) });
+    } finally {
+      policy.STATS_SYNC_MAX_ROWS = limit;
+    }
     expect(res.status).toBe(202);
     expect(res.headers.get('Retry-After')).toBe('5');
     expect(sent).toEqual([expect.objectContaining({ type: 'stats_warm', routeId: 'stats-folders', courseId: lc.cid })]);
