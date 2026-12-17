@@ -51,10 +51,10 @@
     "FCM_PROJECT_ID": "unicou",
     // Web push (docs/runbook-push.md §8): Firebase console › Project settings › Your apps › Web app (apiKey, appId), and
     // Cloud Messaging › Web Push certificates (the public key). Empty VAPID key = the Web App has no push.
-    "FCM_WEB_API_KEY": "",
-    "FCM_WEB_APP_ID": "",
+    "FCM_WEB_API_KEY": "AIzaSyBj1F8zyrYPzH00MVXKvbBLANcyi3WfGNA",
+    "FCM_WEB_APP_ID": "1:357464662760:web:cd15bb8b70f8403f7f9f5d",
     "FCM_WEB_SENDER_ID": "357464662760",
-    "FCM_WEB_VAPID_KEY": "",
+    "FCM_WEB_VAPID_KEY": "BAgfNl9HQTogLvpmZz64Rc0TOHpGM9MHuzlPDcuTn-Nq5P2QVjm5UQjr_nWFF2Ic7CcTpwOGWJCFKEitlFt4ugE",
     "MIN_APP_VERSION": "0.0.0",
     // SDD §22.32.5: proctored exams, exams with draw groups and students with an individual window need at least this
     // App version (header X-UniCou-App). Empty = no check; set it when the App that sends the header ships.
