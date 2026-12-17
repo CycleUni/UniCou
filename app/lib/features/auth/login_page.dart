@@ -74,12 +74,12 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   }
 
   /// Leave for the CycleUni sign-in page (web): one clear way in instead of per-provider buttons that each end up there.
-  Future<void> _goAccountCenter(String center) async {
+  Future<void> _goAccountCenter(String center, {String? method}) async {
     setState(() {
       _busy = true;
       _beginAttempt();
     });
-    await goToAccountCenter(center);
+    await goToAccountCenter(center, method: method);
   }
 
   @override
@@ -206,6 +206,26 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
         title: l10n.loginTitle,
         children: [
           if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],
+          if (config.appleEnabled) ...[
+            UButton.secondary(
+              key: const ValueKey('apple-button'),
+              onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl, method: 'apple'),
+              icon: AppIcons.apple,
+              label: Text(l10n.appleSignIn),
+              expand: true,
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (config.googleClientId.isNotEmpty) ...[
+            UButton.secondary(
+              key: const ValueKey('google-button'),
+              onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl, method: 'google'),
+              icon: AppIcons.google,
+              label: Text(l10n.googleSignIn),
+              expand: true,
+            ),
+            const SizedBox(height: 12),
+          ],
           UButton(
             key: const ValueKey('account-center-button'),
             onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl),
