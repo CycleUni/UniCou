@@ -2008,7 +2008,7 @@ sequenceDiagram
 - 推播內容不含答案、成績；只含課程名稱與標題，App 開啟後再以 API 取資料。
 - 直接投遞（不經 fanout）的事件（22.23）：`alert`（每日學習預警，給課程教師與助教，只帶新預警人數，深連結 `/courses/{cid}/stats/alerts`）與 `care`（教師的關懷訊息，給單一學生，內容是教師自己寫的文字，不提「預警」）。由 producer 直接送 `deliver` 訊息（`enqueueDeliveries`），不受 `notify_prefs_json` 開關影響。考卷補考開始的 `makeup`（22.32，只給當事學生）也是直接投遞，但**受** `exam_makeup` 開關控制：關閉的學生不送。
 - 使用者可於 `notify_prefs_json` 關閉各類推播（S-AUTH-02）。
-- Web 不做推播（A-15）。
+- Web 推播（A-15，FCM web）：瀏覽器或已安裝的 PWA 在 設定 › 通知 按「開啟通知」（瀏覽器只在使用者點擊時才會問權限，所以不像手機 App 登入後自動問）後登記 FCM token（`PUT /me/push-tokens/{token}`，`platform: web`，`device_tokens.platform` 為 `ios`／`android`／`web`，migration 0003）。送出時 `fcmMessage` 多帶 `webpush`（`TTL`、`Urgency`、`Topic`），其餘與手機相同。Firebase JS SDK 自行託管在 `web/firebase/`（CSP 不連 gstatic，只多允許 `fcmregistrations`／`firebaseinstallations.googleapis.com`），只在開啟通知或已允許時才載入；顯示通知與點擊開頁由 App 自己的 service worker（`web/sw.js`）處理，頁面開著時改成 App 內的提示。鎖定畫面「題目開放中」不適用 Web（登記會被拒絕）。設定值（`FCM_WEB_*`）見 `docs/runbook-push.md` §8；沒填 VAPID 金鑰就沒有網頁推播。
 
 ### 14.3 去重與重試
 
@@ -2386,7 +2386,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | A-12 | 統計與匯出同步／非同步門檻 | P2 | 作答 < 50,000 筆同步；匯出 < 2,000 列 CSV 同步，其餘 Queue | |
 | A-13 | 作業大檔上傳 | P2 | 單請求 100 MB；有需要再改 R2 multipart | |
 | A-14 | HEIC 處理 | P2 | 原生端轉 JPEG；後端仍接受 HEIC 原檔 | |
-| A-15 | Web 推播 | P2 | 不做 | D-18 未要求 Web |
+| A-15 | Web 推播 | P2 | 做（FCM web，使用者在設定按鈕開啟） | 見 14.2；設定值缺少時自動關閉 |
 | A-16 | xlsx 產生方式 | P2 | 自寫串流 SpreadsheetML＋fflate | 體積與記憶體考量 |
 | A-17 | 前端狀態管理 | 已定 | Riverpod | 16.2 |
 | A-18 | 前端離線快取 | P2 | 只做記憶體快取與交卷草稿 | 16.8 |

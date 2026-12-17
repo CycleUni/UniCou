@@ -156,7 +156,21 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 - 登出所有裝置、UniAuth 鎖定帳號、管理員封鎖或停用、解除密碼綁定、刪除帳號（立即）
 - 每日清理：超過 60 天沒有重新登記的裝置（`PUSH_TOKEN_STALE`）
 
-## 8. 上線後
+## 8. 網頁推播（FCM web）
+
+網頁版與已安裝的 PWA 也能收到公告與「題目開放」。沒有填 `FCM_WEB_VAPID_KEY` 時網頁推播整個關閉（設定頁不顯示按鈕），其餘不受影響。
+
+- [ ] Firebase console › 專案設定 › 一般 › 你的應用程式：新增 **Web 應用程式**，記下 `apiKey` 與 `appId`
+- [ ] Firebase console › 專案設定 › Cloud Messaging › **網路推送憑證**：產生金鑰組，複製**公開金鑰**（VAPID key）
+- [ ] 填進 `api/wrangler.jsonc` 的 `vars`：`FCM_WEB_API_KEY`、`FCM_WEB_APP_ID`、`FCM_WEB_VAPID_KEY`（`FCM_WEB_SENDER_ID` 是專案編號，已填；`FCM_PROJECT_ID` 沿用）。這些都是公開值，不是 secret
+- [ ] 重新建置 Web（`tool/build_web.sh`）並部署：`_headers` 的 CSP 會自動多出 `fcmregistrations.googleapis.com` 與 `firebaseinstallations.googleapis.com`（只在 VAPID key 有值時）
+- [ ] 跑 migration `0003_push_web.sql`（`device_tokens.platform` 多一個 `web`），再部署 API；順序反了的話 web 登記會被資料庫拒絕
+- [ ] 實機驗證：Chrome（桌面與 Android）、Firefox、Safari（macOS）按「開啟通知」→ 老師發公告 → 頁面在背景時跳系統通知，點下去開到該課程頁；頁面在前景時是 App 內提示。iPhone 要先「加入主畫面」，Safari 分頁沒有通知功能（設定頁不會顯示按鈕）
+- [ ] 登出後 `device_tokens` 的該列消失；在瀏覽器網站設定關掉通知後，下次開啟 App 該列也會被移除
+
+自行託管的 Firebase JS SDK 在 `app/web/firebase/`（版本與修改見該資料夾的 README）。**`firebase_core_web` 升版時要同步換這兩個檔案**，否則版本不一致。路徑假設 service worker 與 `firebase/` 在 `<base href>` 底下，`--mode root` 與 `--mode route` 都適用。
+
+## 9. 上線後
 
 - [ ] 鎖定畫面「題目開放中」試做（`LOCK_SCREEN_QUESTION`）開啟後：題目關閉約 10 秒後應看到 `push.live_end`（`devices` 為結束的裝置數）；`push.live_end_rejected` 表示 FCM 拒收這則結束訊息（列照樣刪除）
 

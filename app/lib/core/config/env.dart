@@ -33,6 +33,19 @@ class Env {
   static const String gaMeasurementId = String.fromEnvironment('GA_MEASUREMENT_ID');
   static const String clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');
 
+  /// Web push (FCM web): the Firebase Web app's public config. Empty VAPID key = the Web App has no push.
+  static const String fcmProjectId = String.fromEnvironment('FCM_PROJECT_ID');
+  static const String fcmWebApiKey = String.fromEnvironment('FCM_WEB_API_KEY');
+  static const String fcmWebAppId = String.fromEnvironment('FCM_WEB_APP_ID');
+  static const String fcmWebSenderId = String.fromEnvironment('FCM_WEB_SENDER_ID');
+  static const String fcmWebVapidKey = String.fromEnvironment('FCM_WEB_VAPID_KEY');
+  static bool get webPushConfigured =>
+      fcmWebVapidKey.isNotEmpty &&
+      fcmWebApiKey.isNotEmpty &&
+      fcmWebAppId.isNotEmpty &&
+      fcmWebSenderId.isNotEmpty &&
+      fcmProjectId.isNotEmpty;
+
   /// The help centre (UniCou-About, VitePress, served under `/about`): its About page is opened in the app.
   /// A local build defaults to that site's local preview (`npm run docs:dev`); a production build gets it from the
   /// `ABOUT_BASE` var, and without one it is empty: no About entry, and no help-centre fallback for the documents.

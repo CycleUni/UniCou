@@ -6527,6 +6527,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifyOpenSettings => 'Open system settings';
 
   @override
+  String get webPushTitle => 'Browser notifications';
+
+  @override
+  String get webPushHelp =>
+      'Announcements, questions opening and other news arrive in this browser (an installed web app too). Each browser is turned on on its own.';
+
+  @override
+  String get webPushEnable => 'Turn on notifications';
+
+  @override
+  String get webPushOn => 'Notifications are on in this browser.';
+
+  @override
+  String get webPushBlocked =>
+      'The browser blocks notifications from UniCou. Allow them in the site settings next to the address bar, then reload the page.';
+
+  @override
+  String get webPushFailed => 'Notifications were not turned on. Try again later.';
+
+  @override
   String get calendarFeedTitle => 'Calendar subscription';
 
   @override

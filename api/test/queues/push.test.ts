@@ -11,7 +11,7 @@ import { createDb, runBatch } from '../../src/db';
 import { alreadyProcessed } from '../../src/queues/dedupe';
 import { fanoutRecipients } from '../../src/queues/push';
 import { revokeAllForUser } from '../../src/services/accounts/sessions';
-import { classifyFcmError, FCM_SEND_BASE, FCM_TOKEN_KV_KEY, forgetMemoryToken, GOOGLE_TOKEN_URI } from '../../src/services/notify/fcm';
+import { classifyFcmError, fcmMessage, FCM_SEND_BASE, FCM_TOKEN_KV_KEY, forgetMemoryToken, GOOGLE_TOKEN_URI } from '../../src/services/notify/fcm';
 import {
   backoffSeconds,
   deliverChunks,
@@ -136,6 +136,18 @@ function deliverMsg(items: DeliverItem[], over: Partial<DeliverMessage> = {}): D
 const hash = async (t: string) => (await sha256Hex(t)).slice(0, 16);
 const unavailable = (retryAfter?: string) =>
   new Response('unavailable', { status: 503, headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter } });
+
+describe('web push payload', () => {
+  it('carries the TTL, urgency and a Topic of at most 32 URL-safe characters', () => {
+    const content = { title: 't', body: 'b', data: { route: '/courses/c1/live' }, collapseKey: 'activity:01HZ/very long key with spaces_and more' };
+    const delivery = { expiresAt: 1_700_000_600_000, urgent: true, level: 'time-sensitive' as const, threadId: 'c1', label: 'activity' };
+    const { webpush } = fcmMessage('tok', content, delivery, 1_700_000_000_000).message;
+    expect(webpush.headers.TTL).toBe('600');
+    expect(webpush.headers.Urgency).toBe('high');
+    expect(webpush.headers.Topic).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+    expect(fcmMessage('tok', content, { ...delivery, urgent: false }, 1_700_000_000_000).message.webpush.headers.Urgency).toBe('normal');
+  });
+});
 
 describe('deliver → FCM HTTP v1', () => {
   it('signs an RS256 service-account JWT, caches the access token, sends one request per device', async () => {

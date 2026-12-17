@@ -5,6 +5,11 @@
 // paths are not intercepted at all (no respondWith), so they behave as if no service worker existed, and a navigation
 // to them is never answered with the app shell.
 
+//
+// Web push (FCM web, docs/runbook-push.md §8): this worker is also the one FCM subscribes with, so it shows the
+// notification itself. The Firebase SDK is not loaded here, so a push that arrives while a page is in front is
+// handed to that page in the shape the SDK's `onMessage` expects, and a tap focuses the app or opens it at the route.
+
 const CACHE = 'unicou-v1';
 const EXCLUDED = ['/about', '/admin', '/api', '/welcome', '/status'];
 
@@ -48,6 +53,61 @@ self.addEventListener('fetch', (event) => {
         if (hit) return hit;
         throw e;
       }
+    })()
+  );
+});
+
+// ── Web push ────────────────────────────────────────────
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (e) {
+    return;
+  }
+  const n = payload.notification || {};
+  const data = payload.data || {};
+  const title = n.title || data.title;
+  if (!title) return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const inFront = windows.filter((c) => c.visibilityState === 'visible');
+      if (inFront.length > 0) {
+        // The app is open and in front: it shows the message itself (a toast), never a system notification on top.
+        for (const c of inFront) c.postMessage({ isFirebaseMessaging: true, messageType: 'push-received', ...payload });
+        return;
+      }
+      await self.registration.showNotification(title, {
+        body: n.body || data.body || '',
+        icon: new URL('icons/Icon-192.png', self.registration.scope).href,
+        badge: new URL('icons/Icon-192.png', self.registration.scope).href,
+        tag: n.tag || undefined,
+        data: { route: data.route || '' },
+      });
+    })()
+  );
+});
+
+// An in-app route only: '/courses/…', never another host or a path escaping the app.
+function safeRoute(route) {
+  return typeof route === 'string' && route.startsWith('/') && !route.startsWith('//') && !route.includes('\\') ? route : '';
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const route = safeRoute(event.notification.data && event.notification.data.route);
+  event.waitUntil(
+    (async () => {
+      const scope = self.registration.scope;
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = windows.find((c) => c.url.startsWith(scope));
+      if (open) {
+        await open.focus();
+        if (route) open.postMessage({ type: 'push-open', route });
+        return;
+      }
+      await self.clients.openWindow(new URL(route ? route.slice(1) : '', scope).href);
     })()
   );
 });

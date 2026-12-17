@@ -13,7 +13,7 @@ import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 
-export type PushPlatform = 'ios' | 'android';
+export type PushPlatform = 'ios' | 'android' | 'web';
 
 export async function registerDeviceToken(
   env: Env,

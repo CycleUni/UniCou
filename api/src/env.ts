@@ -79,6 +79,11 @@ export interface Env {
   ORDERING_ENABLED?: string;
   /** SDD §22.57.2: "1" = the decision card after a choice question. */
   DECISION_CARD_ENABLED?: string;
+  /** Web push (FCM web): the Firebase Web app's public config and the Web Push certificate's public key. Only build tooling reads them (app/tool/defines.dart). VAPID key empty = no push on the Web App. */
+  FCM_WEB_API_KEY?: string;
+  FCM_WEB_APP_ID?: string;
+  FCM_WEB_SENDER_ID?: string;
+  FCM_WEB_VAPID_KEY?: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */
   GOOGLE_CLIENT_ID?: string;
   /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */

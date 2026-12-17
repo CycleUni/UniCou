@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -126,6 +127,32 @@ void main() {
       await resume(tester);
       expect(registered, hasLength(2));
       expect(push.permissionRequests, 1); // the OS is asked once per launch; resumes only read the setting
+    });
+
+    testWidgets('a browser is asked only from the button: nothing on sign-in, then the permission and the token', (tester) async {
+      final registered = <Map<String, dynamic>>[];
+      final push = FakePushMessaging()
+        ..promptsOnSignIn = false
+        ..permitted = false;
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, [])});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(push.permissionRequests, 0);
+      expect(registered, isEmpty);
+      final service = c.read(pushServiceProvider);
+      expect(service.webPushAvailable, isTrue);
+
+      var ok = true;
+      unawaited(service.enableWeb().then((v) => ok = v)); // refused in the browser's prompt
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(ok, isFalse);
+      expect(registered, isEmpty);
+
+      push.permitted = true;
+      unawaited(service.enableWeb().then((v) => ok = v));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(ok, isTrue);
+      expect(registered, hasLength(1));
+      expect(registered.single, containsPair('platform', 'ios')); // the fake's platform; the real one says 'web'
     });
 
     testWidgets('notifications refused at the prompt: nothing is registered', (tester) async {

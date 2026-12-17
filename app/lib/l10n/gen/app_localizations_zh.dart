@@ -6395,6 +6395,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notifyOpenSettings => '前往系統設定';
 
   @override
+  String get webPushTitle => '瀏覽器通知';
+
+  @override
+  String get webPushHelp => '公告、題目開放等通知會送到這個瀏覽器（已安裝的網頁 App 也一樣）。每個瀏覽器要各自開啟。';
+
+  @override
+  String get webPushEnable => '開啟通知';
+
+  @override
+  String get webPushOn => '這個瀏覽器已開啟通知。';
+
+  @override
+  String get webPushBlocked => '瀏覽器已封鎖 UniCou 的通知。請在網址列旁的網站設定允許通知，再重新整理頁面。';
+
+  @override
+  String get webPushFailed => '沒有開啟通知，請稍後再試。';
+
+  @override
   String get calendarFeedTitle => '行事曆訂閱';
 
   @override

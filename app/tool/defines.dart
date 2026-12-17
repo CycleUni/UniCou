@@ -94,6 +94,12 @@ Map<String, String> defines({
     'APPLE_SERVICES_ID': vars['APPLE_SERVICES_ID'] ?? '',
     'GA_MEASUREMENT_ID': vars['GA_MEASUREMENT_ID'] ?? '',
     'CLARITY_PROJECT_ID': vars['CLARITY_PROJECT_ID'] ?? '',
+    // Web push (FCM web): public Firebase Web app config; the VAPID key empty = no push on the Web App. Web builds only.
+    'FCM_PROJECT_ID': web ? (vars['FCM_PROJECT_ID'] ?? '') : '',
+    'FCM_WEB_API_KEY': web ? (vars['FCM_WEB_API_KEY'] ?? '') : '',
+    'FCM_WEB_APP_ID': web ? (vars['FCM_WEB_APP_ID'] ?? '') : '',
+    'FCM_WEB_SENDER_ID': web ? (vars['FCM_WEB_SENDER_ID'] ?? '') : '',
+    'FCM_WEB_VAPID_KEY': web ? (vars['FCM_WEB_VAPID_KEY'] ?? '') : '',
   };
 }
 
