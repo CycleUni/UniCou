@@ -1,7 +1,7 @@
 /** 全站公告與公開狀態 (SDD §22.50.2). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { bumpVersion } from '../../src/lib/cache';
+import { _resetCacheMemo, bumpVersion } from '../../src/lib/cache';
 import { nowSeconds } from '../../src/lib/time';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
@@ -64,6 +64,7 @@ describe('site notice', () => {
         },
       } as unknown as D1Database,
     });
+    _resetCacheMemo(); // as in an isolate whose copy ran out: the version check is what finds D1 down
     const res = await call('GET', '/status', { env: broken });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: 'degraded', notice: null });
