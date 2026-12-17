@@ -6,7 +6,7 @@
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
 import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
-import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
+import type { PgTable } from 'drizzle-orm/pg-core';
 import {
   auditEvents,
   courseCopies,
@@ -120,7 +120,7 @@ export interface CleanupReport {
  * Delete at most CRON_BATCH_LIMIT rows of [table] matching [where]; the rest wait for the next hourly run.
  * Returns the count and whether the limit was hit.
  */
-async function purgeBefore(db: Database, table: SQLiteTable, where: SQL | undefined): Promise<{ n: number; more: boolean }> {
+async function purgeBefore(db: Database, table: PgTable, where: SQL | undefined): Promise<{ n: number; more: boolean }> {
   const res = await db
     .delete(table)
     .where(
@@ -277,7 +277,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       return fallback;
     }
   };
-  const purge = async (name: string, table: SQLiteTable, where: SQL | undefined): Promise<number> => {
+  const purge = async (name: string, table: PgTable, where: SQL | undefined): Promise<number> => {
     const r = await safe(name, () => purgeBefore(db, table, where), { n: 0, more: false });
     if (r.more) backlog = true;
     return r.n;

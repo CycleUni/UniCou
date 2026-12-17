@@ -1,9 +1,10 @@
 /** Drizzle tables of the SEB module (migrations 0110_seb.sql, 0111_seb_logins.sql, 0143_seb_hardening.sql), kept out of schema.ts like the other independent modules. */
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { integer } from './columns';
 
-export const sebSettings = sqliteTable('seb_settings', {
+export const sebSettings = pgTable('seb_settings', {
   activityId: text('activity_id').primaryKey(),
   mode: text('mode', { enum: ['off', 'record', 'required'] }).notNull(),
   verify: text('verify', { enum: ['config_key', 'browser_exam_key', 'either', 'both'] }).notNull(),
@@ -24,7 +25,7 @@ export const sebSettings = sqliteTable('seb_settings', {
   updatedAt: integer('updated_at').notNull(),
 });
 
-export const sebExemptions = sqliteTable(
+export const sebExemptions = pgTable(
   'seb_exemptions',
   {
     activityId: text('activity_id').notNull(),
@@ -35,7 +36,7 @@ export const sebExemptions = sqliteTable(
   (t) => [primaryKey({ columns: [t.activityId, t.userId] })],
 );
 
-export const sebEvents = sqliteTable(
+export const sebEvents = pgTable(
   'seb_events',
   {
     id: text('id').primaryKey(),
@@ -49,7 +50,7 @@ export const sebEvents = sqliteTable(
   (t) => [index('ix_seb_events_activity').on(t.activityId, t.createdAt)],
 );
 
-export const sebLogins = sqliteTable(
+export const sebLogins = pgTable(
   'seb_logins',
   {
     id: text('id').primaryKey(),

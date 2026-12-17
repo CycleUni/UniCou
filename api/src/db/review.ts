@@ -1,7 +1,8 @@
 /** Drizzle tables of migrations 0131_study_review.sql and 0134_study_exams.sql (SDD §22.52), kept out of schema.ts like the other independent modules. */
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { integer } from './columns';
 
-export const reviewStates = sqliteTable(
+export const reviewStates = pgTable(
   'review_states',
   {
     userId: text('user_id').notNull(),
@@ -14,7 +15,7 @@ export const reviewStates = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
 );
 
-export const studyReminders = sqliteTable(
+export const studyReminders = pgTable(
   'study_reminders',
   {
     userId: text('user_id').primaryKey(),
@@ -25,7 +26,7 @@ export const studyReminders = sqliteTable(
   (t) => [index('ix_study_reminders_hour').on(t.hour)],
 );
 
-export const studyExams = sqliteTable(
+export const studyExams = pgTable(
   'study_exams',
   {
     id: text('id').primaryKey(),

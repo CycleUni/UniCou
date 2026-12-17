@@ -6,7 +6,7 @@
  */
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from 'drizzle-orm/pg-core';
 import { courseMembers, createDb, type Database, groupMembers, groups, rosterImports, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';

@@ -5,7 +5,7 @@
  *  - Results: DO while live, D1 after settle; staff only (分組互評的學生歷史紀錄不留底，僅教師可見).
  */
 import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from 'drizzle-orm/pg-core';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { activities, activityGroupSnapshots, createDb, peerCriteria, peerReviews, users, type Database } from '../../db';
 import type { Env } from '../../env';

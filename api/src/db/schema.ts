@@ -3,7 +3,8 @@
  * source of truth for CHECKs and partial indexes; test/db/schema.test.ts fails if columns drift.
  */
 import { sql } from 'drizzle-orm';
-import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { type AnyPgColumn, index, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { integer, real } from './columns';
 
 const timestamps = {
   createdAt: integer('created_at').notNull(),
@@ -12,7 +13,7 @@ const timestamps = {
 };
 
 // ── 帳號 ────────────────────────────────────────────────
-export const users = sqliteTable(
+export const users = pgTable(
   'users',
   {
     id: text('id').primaryKey(),
@@ -40,7 +41,7 @@ export const users = sqliteTable(
     /** Personal class-period table (SDD §22.10, migration 0001); NULL = school default → built-in. */
     periodsJson: text('periods_json'),
     /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */
-    schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
+    schoolId: text('school_id').references((): AnyPgColumn => schools.id),
     /** Default of attendance "show on students' Home" (migration 0001): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
     /** The teacher's last term calendar pick for a new course (SDD §22.62, migration 0147); NULL = their school's. */
@@ -80,7 +81,7 @@ export const users = sqliteTable(
   ],
 );
 
-export const refreshTokens = sqliteTable(
+export const refreshTokens = pgTable(
   'refresh_tokens',
   {
     jti: text('jti').primaryKey(),
@@ -105,7 +106,7 @@ export const refreshTokens = sqliteTable(
   (t) => [index('ix_rt_family').on(t.familyId), index('ix_rt_user').on(t.userId, t.revokedAt), index('ix_rt_expiry').on(t.expiresAt)],
 );
 
-export const oneTimeTokens = sqliteTable(
+export const oneTimeTokens = pgTable(
   'one_time_tokens',
   {
     id: text('id').primaryKey(),
@@ -122,7 +123,7 @@ export const oneTimeTokens = sqliteTable(
 );
 
 // ── 課程與名單 ──────────────────────────────────────────
-export const courses = sqliteTable('courses', {
+export const courses = pgTable('courses', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id')
     .notNull()
@@ -144,7 +145,7 @@ export const courses = sqliteTable('courses', {
   department: text('department'),
   rev: integer('rev').notNull().default(0),
   /** School-managed course (SDD §22.20, migration 0001): created by the roster sync, keyed "<term>|<course code>". */
-  schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
+  schoolId: text('school_id').references((): AnyPgColumn => schools.id),
   externalKey: text('external_key'),
   /** Students may write to the course's staff (migration 0002, SDD §22.24). */
   messagesOpen: integer('messages_open', { mode: 'boolean' }).notNull().default(false),
@@ -161,7 +162,7 @@ export const courses = sqliteTable('courses', {
   autoArchive: integer('auto_archive', { mode: 'boolean' }).notNull().default(true),
 });
 
-export const courseMembers = sqliteTable(
+export const courseMembers = pgTable(
   'course_members',
   {
     courseId: text('course_id')
@@ -191,7 +192,7 @@ export const courseMembers = sqliteTable(
   ],
 );
 
-export const rosterImports = sqliteTable('roster_imports', {
+export const rosterImports = pgTable('roster_imports', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -209,7 +210,7 @@ export const rosterImports = sqliteTable('roster_imports', {
 });
 
 // ── 名單凍結與加退選對帳（0120，SDD §22.43）──────────────
-export const rosterFreezes = sqliteTable('roster_freezes', {
+export const rosterFreezes = pgTable('roster_freezes', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -222,7 +223,7 @@ export const rosterFreezes = sqliteTable('roster_freezes', {
   unfrozenBy: text('unfrozen_by'),
 });
 
-export const rosterDiffs = sqliteTable('roster_diffs', {
+export const rosterDiffs = pgTable('roster_diffs', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -237,7 +238,7 @@ export const rosterDiffs = sqliteTable('roster_diffs', {
 });
 
 // ── 分組（0008，T-ROS-08～10）─────────────────────────────
-export const groups = sqliteTable('groups', {
+export const groups = pgTable('groups', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -248,7 +249,7 @@ export const groups = sqliteTable('groups', {
   deletedAt: integer('deleted_at'),
 });
 
-export const groupMembers = sqliteTable(
+export const groupMembers = pgTable(
   'group_members',
   {
     groupId: text('group_id')
@@ -264,7 +265,7 @@ export const groupMembers = sqliteTable(
   (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
 );
 
-export const folders = sqliteTable('folders', {
+export const folders = pgTable('folders', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -277,7 +278,7 @@ export const folders = sqliteTable('folders', {
 });
 
 /** Weekly meetings (timetable, SDD §22.10) as class-period ranges; weekday 0 = Sunday. */
-export const courseMeetings = sqliteTable(
+export const courseMeetings = pgTable(
   'course_meetings',
   {
     id: text('id').primaryKey(),
@@ -296,7 +297,7 @@ export const courseMeetings = sqliteTable(
 );
 
 /** Personal timetable entries (migration 0001): a user's own classes, as period ranges of their effective table. */
-export const personalTimetableEntries = sqliteTable(
+export const personalTimetableEntries = pgTable(
   'personal_timetable_entries',
   {
     id: text('id').primaryKey(),
@@ -316,7 +317,7 @@ export const personalTimetableEntries = sqliteTable(
 );
 
 /** Friend pairs (migration 0001): one row per pair, lower user id first. */
-export const friendships = sqliteTable(
+export const friendships = pgTable(
   'friendships',
   {
     userLo: text('user_lo')
@@ -336,7 +337,7 @@ export const friendships = sqliteTable(
 );
 
 /** Sign-in methods (migrations 0001, 0015): at most one identity per provider per account. */
-export const userIdentities = sqliteTable(
+export const userIdentities = pgTable(
   'user_identities',
   {
     /** 'sso' = the e-mail/password stand-in; 'school' = a school's identity provider, subject "<school_id>:<sub>". */
@@ -352,14 +353,14 @@ export const userIdentities = sqliteTable(
 );
 
 /** Versions UniAuth announced with `consent.changed` (migration 0119); see services/accounts/termsVersion.ts. */
-export const uniauthTerms = sqliteTable('uniauth_terms', {
+export const uniauthTerms = pgTable('uniauth_terms', {
   document: text('document').primaryKey(),
   version: text('version').notNull(),
   changedAt: integer('changed_at').notNull(),
 });
 
 /** Terms of Service / Privacy Policy consent (migration 0001): one row per accepted POLICY.TERMS_VERSION. */
-export const userConsents = sqliteTable(
+export const userConsents = pgTable(
   'user_consents',
   {
     userId: text('user_id')
@@ -372,7 +373,7 @@ export const userConsents = sqliteTable(
 );
 
 /** Passkeys (migration 0001, SDD §22.16): WebAuthn credentials used as a second factor. */
-export const userPasskeys = sqliteTable(
+export const userPasskeys = pgTable(
   'user_passkeys',
   {
     id: text('id').primaryKey(),
@@ -389,7 +390,7 @@ export const userPasskeys = sqliteTable(
   (t) => [index('ix_passkeys_user').on(t.userId)],
 );
 
-export const webauthnChallenges = sqliteTable('webauthn_challenges', {
+export const webauthnChallenges = pgTable('webauthn_challenges', {
   id: text('id').primaryKey(),
   userId: text('user_id')
     .notNull()
@@ -400,7 +401,7 @@ export const webauthnChallenges = sqliteTable('webauthn_challenges', {
 });
 
 /** Which sign-in session (refresh family) passed the passkey step, and when. */
-export const sessionSecondFactors = sqliteTable('session_second_factors', {
+export const sessionSecondFactors = pgTable('session_second_factors', {
   familyId: text('family_id').primaryKey(),
   userId: text('user_id')
     .notNull()
@@ -409,7 +410,7 @@ export const sessionSecondFactors = sqliteTable('session_second_factors', {
 });
 
 /** A school (migration 0001): its own class-period table, else the platform default (platform_settings) → built-in. */
-export const schools = sqliteTable(
+export const schools = pgTable(
   'schools',
   {
     id: text('id').primaryKey(),
@@ -438,7 +439,7 @@ export const schools = sqliteTable(
 );
 
 /** What the school's sign-in said about a person, via UniAuth (SDD §22.42, migration 0122). */
-export const userSchoolIdentities = sqliteTable('user_school_identities', {
+export const userSchoolIdentities = pgTable('user_school_identities', {
   userId: text('user_id')
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
@@ -451,7 +452,7 @@ export const userSchoolIdentities = sqliteTable('user_school_identities', {
 });
 
 /** Teacher applications (A-07, SDD §22.33, migration 0010; 0142 dropped unit_title / note): at most one pending row per user. */
-export const teacherApplications = sqliteTable(
+export const teacherApplications = pgTable(
   'teacher_applications',
   {
     id: text('id').primaryKey(),
@@ -464,7 +465,7 @@ export const teacherApplications = sqliteTable(
       .notNull()
       .default('pending'),
     rejectReason: text('reject_reason'),
-    reviewedBy: text('reviewed_by').references((): AnySQLiteColumn => users.id),
+    reviewedBy: text('reviewed_by').references((): AnyPgColumn => users.id),
     reviewedAt: integer('reviewed_at'),
     closedVia: text('closed_via', { enum: ['self', 'admin', 'sso', 'roster', 'merge', 'ban', 'delete'] }),
     /** SDD §22.42 (migration 0122): the address was on the school's mailbox domain when they applied. */
@@ -484,7 +485,7 @@ export const teacherApplications = sqliteTable(
 );
 
 /** A school's OAuth 2.0 / OpenID Connect provider (SDD §22.20, migration 0001). */
-export const schoolSso = sqliteTable('school_sso', {
+export const schoolSso = pgTable('school_sso', {
   schoolId: text('school_id')
     .primaryKey()
     .references(() => schools.id),
@@ -505,7 +506,7 @@ export const schoolSso = sqliteTable('school_sso', {
 });
 
 /** A school sign-in in flight (migration 0001): consumed once by the callback. */
-export const ssoFlows = sqliteTable('sso_flows', {
+export const ssoFlows = pgTable('sso_flows', {
   stateHash: text('state_hash').primaryKey(),
   schoolId: text('school_id').notNull(),
   nonce: text('nonce').notNull(),
@@ -519,7 +520,7 @@ export const ssoFlows = sqliteTable('sso_flows', {
 });
 
 /** Native school sign-in hand-off code (migration 0001). */
-export const ssoHandoffs = sqliteTable('sso_handoffs', {
+export const ssoHandoffs = pgTable('sso_handoffs', {
   codeHash: text('code_hash').primaryKey(),
   userId: text('user_id')
     .notNull()
@@ -534,7 +535,7 @@ export const ssoHandoffs = sqliteTable('sso_handoffs', {
 });
 
 /** A school's enrolment API, polled by the roster-sync job (migration 0001). */
-export const schoolRosterSources = sqliteTable('school_roster_sources', {
+export const schoolRosterSources = pgTable('school_roster_sources', {
   schoolId: text('school_id')
     .primaryKey()
     .references(() => schools.id),
@@ -550,7 +551,7 @@ export const schoolRosterSources = sqliteTable('school_roster_sources', {
 });
 
 /** One roster sync run (migration 0001). */
-export const schoolRosterSyncs = sqliteTable('school_roster_syncs', {
+export const schoolRosterSyncs = pgTable('school_roster_syncs', {
   id: text('id').primaryKey(),
   schoolId: text('school_id')
     .notNull()
@@ -564,7 +565,7 @@ export const schoolRosterSyncs = sqliteTable('school_roster_syncs', {
 });
 
 /** Deployment-wide settings set by platform admins (migration 0001); key `school.periods` = school period table. */
-export const platformSettings = sqliteTable('platform_settings', {
+export const platformSettings = pgTable('platform_settings', {
   key: text('key').primaryKey(),
   valueJson: text('value_json').notNull(),
   updatedAt: integer('updated_at').notNull(),
@@ -572,7 +573,7 @@ export const platformSettings = sqliteTable('platform_settings', {
 });
 
 // ── 稽核與佇列 ──────────────────────────────────────────
-export const auditEvents = sqliteTable('audit_events', {
+export const auditEvents = pgTable('audit_events', {
   id: text('id').primaryKey(),
   actorId: text('actor_id'),
   courseId: text('course_id'),
@@ -586,7 +587,7 @@ export const auditEvents = sqliteTable('audit_events', {
 });
 
 // ── 檢舉與封鎖（0152，SDD §22.63）──────────────────────────
-export const userBlocks = sqliteTable(
+export const userBlocks = pgTable(
   'user_blocks',
   {
     blockerId: text('blocker_id').notNull(),
@@ -596,7 +597,7 @@ export const userBlocks = sqliteTable(
   (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index('ix_user_blocks_blocked').on(t.blockedId)],
 );
 
-export const contentReports = sqliteTable(
+export const contentReports = pgTable(
   'content_reports',
   {
     id: text('id').primaryKey(),
@@ -621,18 +622,18 @@ export const contentReports = sqliteTable(
 );
 
 // ── read-through cache versions（0150）──────────────────────
-export const cacheVersions = sqliteTable('cache_versions', {
+export const cacheVersions = pgTable('cache_versions', {
   ns: text('ns').primaryKey(),
   version: integer('version').notNull().default(0),
 });
 
-export const queueDedupe = sqliteTable('queue_dedupe', {
+export const queueDedupe = pgTable('queue_dedupe', {
   key: text('key').primaryKey(),
   createdAt: integer('created_at').notNull(),
 });
 
 // ── 點名（0002）──────────────────────────────────────────
-export const classSessions = sqliteTable('class_sessions', {
+export const classSessions = pgTable('class_sessions', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -642,7 +643,7 @@ export const classSessions = sqliteTable('class_sessions', {
   endedAt: integer('ended_at'),
 });
 
-export const attendanceSchedules = sqliteTable('attendance_schedules', {
+export const attendanceSchedules = pgTable('attendance_schedules', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -676,7 +677,7 @@ export const attendanceSchedules = sqliteTable('attendance_schedules', {
 
 export const ATTENDANCE_STATUSES = ['scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed', 'cancelled'] as const;
 
-export const attendanceSessions = sqliteTable('attendance_sessions', {
+export const attendanceSessions = pgTable('attendance_sessions', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -714,7 +715,7 @@ export const attendanceSessions = sqliteTable('attendance_sessions', {
   showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
 });
 
-export const attendanceRecords = sqliteTable(
+export const attendanceRecords = pgTable(
   'attendance_records',
   {
     attendanceId: text('attendance_id')
@@ -747,7 +748,7 @@ export const attendanceRecords = sqliteTable(
 // ── 題目與作答（0003）────────────────────────────────────
 export const ACTIVITY_STATUSES = ['draft', 'ready', 'scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed'] as const;
 
-export const activities = sqliteTable('activities', {
+export const activities = pgTable('activities', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
     .notNull()
@@ -797,7 +798,7 @@ export const activities = sqliteTable('activities', {
 });
 
 /** Public-play guests (0002): a users row per guest of one activity; the token is only stored hashed. */
-export const guests = sqliteTable(
+export const guests = pgTable(
   'guests',
   {
     id: text('id')
@@ -812,7 +813,7 @@ export const guests = sqliteTable(
   (t) => [index('ix_guests_created').on(t.createdAt)],
 );
 
-export const activityItems = sqliteTable('activity_items', {
+export const activityItems = pgTable('activity_items', {
   id: text('id').primaryKey(),
   activityId: text('activity_id')
     .notNull()
@@ -840,7 +841,7 @@ export const activityItems = sqliteTable('activity_items', {
   extKind: text('ext_kind', { enum: ['ordering'] }),
 });
 
-export const itemOptions = sqliteTable('item_options', {
+export const itemOptions = pgTable('item_options', {
   id: text('id').primaryKey(),
   itemId: text('item_id')
     .notNull()
@@ -853,7 +854,7 @@ export const itemOptions = sqliteTable('item_options', {
   misconception: text('misconception'),
 });
 
-export const activityGroupSnapshots = sqliteTable(
+export const activityGroupSnapshots = pgTable(
   'activity_group_snapshots',
   {
     activityId: text('activity_id').notNull(),
@@ -865,7 +866,7 @@ export const activityGroupSnapshots = sqliteTable(
   (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] }), index('ix_ags_group').on(t.activityId, t.runNo, t.groupId)],
 );
 
-export const submissions = sqliteTable('submissions', {
+export const submissions = pgTable('submissions', {
   id: text('id').primaryKey(),
   activityId: text('activity_id').notNull(),
   runNo: integer('run_no').notNull(),
@@ -885,7 +886,7 @@ export const submissions = sqliteTable('submissions', {
 });
 
 /** 0009 (T-EXAM-13): drawn items per student, rebuilt from submissions.assigned_json at verify (index only). */
-export const examItemAssignments = sqliteTable(
+export const examItemAssignments = pgTable(
   'exam_item_assignments',
   {
     activityId: text('activity_id').notNull(),
@@ -898,7 +899,7 @@ export const examItemAssignments = sqliteTable(
 );
 
 /** 0009 (T-EXAM-14): an individual extension and / or make-up window of one student in one run. */
-export const examWindows = sqliteTable(
+export const examWindows = pgTable(
   'exam_windows',
   {
     id: text('id').primaryKey(),
@@ -924,7 +925,7 @@ export const examWindows = sqliteTable(
   ],
 );
 
-export const responses = sqliteTable('responses', {
+export const responses = pgTable('responses', {
   id: text('id').primaryKey(),
   submissionId: text('submission_id').notNull(),
   activityId: text('activity_id').notNull(),
@@ -945,7 +946,7 @@ export const responses = sqliteTable('responses', {
 });
 
 // ── 同儕互評（0015, v1.1）────────────────────────────────
-export const peerCriteria = sqliteTable(
+export const peerCriteria = pgTable(
   'peer_criteria',
   {
     id: text('id').primaryKey(),
@@ -962,7 +963,7 @@ export const peerCriteria = sqliteTable(
   (t) => [index('ix_pc_activity').on(t.activityId, t.sort)],
 );
 
-export const peerTargets = sqliteTable(
+export const peerTargets = pgTable(
   'peer_targets',
   {
     activityId: text('activity_id').notNull(),
@@ -975,7 +976,7 @@ export const peerTargets = sqliteTable(
 );
 
 /** ux_pr (expression index on COALESCE(target_group_id, target_user_id)) lives in the migration only. */
-export const peerReviews = sqliteTable(
+export const peerReviews = pgTable(
   'peer_reviews',
   {
     id: text('id').primaryKey(),
@@ -994,7 +995,7 @@ export const peerReviews = sqliteTable(
 );
 
 // ── 匯出、檔案、作業（0004～0006）─────────────────────────
-export const exportJobs = sqliteTable('export_jobs', {
+export const exportJobs = pgTable('export_jobs', {
   id: text('id').primaryKey(),
   courseId: text('course_id').notNull(),
   requestedBy: text('requested_by').notNull(),
@@ -1035,7 +1036,7 @@ export const FILE_PURPOSES = [
   'explanation',
 ] as const;
 
-export const files = sqliteTable('files', {
+export const files = pgTable('files', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull(),
   courseId: text('course_id'),
@@ -1051,7 +1052,7 @@ export const files = sqliteTable('files', {
   committedAt: integer('committed_at'),
 });
 
-export const attachments = sqliteTable(
+export const attachments = pgTable(
   'attachments',
   {
     ownerType: text('owner_type', { enum: ['announcement', 'assignment'] }).notNull(),
@@ -1062,7 +1063,7 @@ export const attachments = sqliteTable(
   (t) => [primaryKey({ columns: [t.ownerType, t.ownerId, t.fileId] })],
 );
 
-export const assignments = sqliteTable('assignments', {
+export const assignments = pgTable('assignments', {
   id: text('id').primaryKey(),
   courseId: text('course_id').notNull(),
   title: text('title').notNull(),
@@ -1079,7 +1080,7 @@ export const assignments = sqliteTable('assignments', {
   ...timestamps,
 });
 
-export const assignmentSubmissions = sqliteTable(
+export const assignmentSubmissions = pgTable(
   'assignment_submissions',
   {
     assignmentId: text('assignment_id').notNull(),
@@ -1098,7 +1099,7 @@ export const assignmentSubmissions = sqliteTable(
 
 // ── 平時成績（0013, T-GRD-08）────────────────────────────
 /** One weighted-grade scheme per course (SDD §22.19); config_json is validated by schemas/grades.ts. */
-export const gradeSchemes = sqliteTable('grade_schemes', {
+export const gradeSchemes = pgTable('grade_schemes', {
   courseId: text('course_id')
     .primaryKey()
     .references(() => courses.id),
@@ -1111,7 +1112,7 @@ export const gradeSchemes = sqliteTable('grade_schemes', {
 
 // ── 校務匯出格式（0121，SDD §22.43）───────────────────────
 /** user_id '' = the course's shared layout. config_json is validated by schemas/exports.ts. */
-export const exportLayouts = sqliteTable(
+export const exportLayouts = pgTable(
   'export_layouts',
   {
     courseId: text('course_id')
@@ -1128,7 +1129,7 @@ export const exportLayouts = sqliteTable(
 
 // ── 學習預警（0015, T-ALT-01）────────────────────────────
 /** Per-course alert rules (SDD §22.23); config_json is validated by schemas/alerts.ts. No row = defaults. */
-export const alertSettings = sqliteTable('alert_settings', {
+export const alertSettings = pgTable('alert_settings', {
   courseId: text('course_id')
     .primaryKey()
     .references(() => courses.id),
@@ -1142,7 +1143,7 @@ export const ALERT_RULES = ['consecutive_absence', 'absence_rate', 'answer_rate'
 export const ALERT_STATUSES = ['open', 'cared', 'resolved'] as const;
 
 /** One row per (course, student, rule); re-opened as a new episode when a cleared condition fires again. */
-export const learningAlerts = sqliteTable(
+export const learningAlerts = pgTable(
   'learning_alerts',
   {
     id: text('id').primaryKey(),
@@ -1176,7 +1177,7 @@ export const learningAlerts = sqliteTable(
 );
 
 // ── 公告與推播（M5-B10）──────────────────────────────────
-export const announcements = sqliteTable('announcements', {
+export const announcements = pgTable('announcements', {
   id: text('id').primaryKey(),
   courseId: text('course_id').notNull(),
   title: text('title').notNull(),
@@ -1188,7 +1189,7 @@ export const announcements = sqliteTable('announcements', {
   deletedAt: integer('deleted_at'),
 });
 
-export const announcementReads = sqliteTable(
+export const announcementReads = pgTable(
   'announcement_reads',
   {
     announcementId: text('announcement_id').notNull(),
@@ -1199,7 +1200,7 @@ export const announcementReads = sqliteTable(
 );
 
 /** When a member last opened a course tab counted as "new since you looked" (migration 0112). */
-export const courseSeen = sqliteTable(
+export const courseSeen = pgTable(
   'course_seen',
   {
     userId: text('user_id').notNull(),
@@ -1211,7 +1212,7 @@ export const courseSeen = sqliteTable(
 );
 
 // ── 討論區與私訊老師（migration 0002, SDD §22.24）────────────
-export const discussionTopics = sqliteTable(
+export const discussionTopics = pgTable(
   'discussion_topics',
   {
     id: text('id').primaryKey(),
@@ -1227,7 +1228,7 @@ export const discussionTopics = sqliteTable(
   (t) => [index('ix_dt_course').on(t.courseId, t.createdAt)],
 );
 
-export const discussionReplies = sqliteTable(
+export const discussionReplies = pgTable(
   'discussion_replies',
   {
     id: text('id').primaryKey(),
@@ -1240,7 +1241,7 @@ export const discussionReplies = sqliteTable(
   (t) => [index('ix_dr_topic').on(t.topicId, t.createdAt)],
 );
 
-export const courseMessages = sqliteTable(
+export const courseMessages = pgTable(
   'course_messages',
   {
     id: text('id').primaryKey(),
@@ -1254,7 +1255,7 @@ export const courseMessages = sqliteTable(
 );
 
 /** Exam proctoring log (T-EXAM-09, S-EXAM-03; D-07; SDD §22.28, migration 0005; os / browser 0007, §22.30). */
-export const examMonitorEvents = sqliteTable(
+export const examMonitorEvents = pgTable(
   'exam_monitor_events',
   {
     id: text('id').primaryKey(),
@@ -1287,7 +1288,7 @@ export const examMonitorEvents = sqliteTable(
 export const MONITOR_SIGNAL_KINDS = ['clipboard', 'fullscreen_exit', 'blur', 'multi_window', 'screenshot', 'recording'] as const;
 export const MONITOR_CLIPBOARD_ACTIONS = ['paste', 'copy', 'cut'] as const;
 
-export const examMonitorSignals = sqliteTable(
+export const examMonitorSignals = pgTable(
   'exam_monitor_signals',
   {
     /** The rowid: no index of its own (one row written per signal plus the unique index). */
@@ -1308,7 +1309,7 @@ export const examMonitorSignals = sqliteTable(
   (t) => [uniqueIndex('ux_ems_client').on(t.activityId, t.runNo, t.userId, t.clientId)],
 );
 
-export const deviceTokens = sqliteTable('device_tokens', {
+export const deviceTokens = pgTable('device_tokens', {
   token: text('token').primaryKey(),
   userId: text('user_id').notNull(),
   platform: text('platform', { enum: ['ios', 'android'] }).notNull(),
@@ -1322,7 +1323,7 @@ export const deviceTokens = sqliteTable('device_tokens', {
  * or an Android Live Update, so closing the question can end it there. Removed on close, on answering, and with the
  * device token.
  */
-export const liveActivityDevices = sqliteTable(
+export const liveActivityDevices = pgTable(
   'live_activity_devices',
   {
     deviceToken: text('device_token').notNull(),
@@ -1338,7 +1339,7 @@ export const liveActivityDevices = sqliteTable(
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
 // ── 匯入題目的冪等鍵（0008）────────────────────────────
 /** Question import Idempotency-Key (SDD §22.27): the result of a committed import, kept IDEMPOTENCY_TTL. */
-export const questionImportKeys = sqliteTable(
+export const questionImportKeys = pgTable(
   'question_import_keys',
   {
     actorId: text('actor_id').notNull(),
@@ -1352,7 +1353,7 @@ export const questionImportKeys = sqliteTable(
 );
 
 /** Whole-course copy jobs keyed by Idempotency-Key (migration 0114, SDD §22.34); resultJson NULL = still copying files. */
-export const courseCopies = sqliteTable(
+export const courseCopies = pgTable(
   'course_copies',
   {
     actorId: text('actor_id').notNull(),
@@ -1369,7 +1370,7 @@ export const courseCopies = sqliteTable(
 );
 
 /** Account merges refused here (migration 0115, SDD §22.37). */
-export const mergeRefusals = sqliteTable(
+export const mergeRefusals = pgTable(
   'merge_refusals',
   {
     requestId: text('request_id').primaryKey(),
@@ -1385,7 +1386,7 @@ export const mergeRefusals = sqliteTable(
   ],
 );
 
-export const calendarFeeds = sqliteTable(
+export const calendarFeeds = pgTable(
   'calendar_feeds',
   {
     userId: text('user_id').primaryKey(),

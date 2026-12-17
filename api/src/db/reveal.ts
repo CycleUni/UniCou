@@ -1,7 +1,8 @@
 /** Drizzle tables of migration 0140_feedback_first.sql (SDD §22.61), kept out of schema.ts like the other independent modules. */
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { integer } from './columns';
 
-export const assignmentReveals = sqliteTable('assignment_reveals', {
+export const assignmentReveals = pgTable('assignment_reveals', {
   assignmentId: text('assignment_id').primaryKey(),
   untilAt: integer('until_at').notNull(),
   allowRevision: integer('allow_revision', { mode: 'boolean' }).notNull().default(false),
@@ -10,7 +11,7 @@ export const assignmentReveals = sqliteTable('assignment_reveals', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const assignmentRevealReplies = sqliteTable(
+export const assignmentRevealReplies = pgTable(
   'assignment_reveal_replies',
   {
     assignmentId: text('assignment_id').notNull(),

@@ -15,7 +15,7 @@
  * reviewer sees it), and a school that tells staff from students by mail domain can have it approved on the spot.
  */
 import { and, desc, eq, exists, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
+import { alias } from 'drizzle-orm/pg-core';
 import { createDb, schools, teacherApplications, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, toPage } from '../../lib/cursor';

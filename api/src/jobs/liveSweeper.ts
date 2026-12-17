@@ -4,7 +4,7 @@
  * the DO is the only owner of `open`…`closed` transitions. It runs when the JobAlarm finds it due (jobs/nextDue.ts).
  */
 import { and, eq, exists, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
-import { union } from 'drizzle-orm/sqlite-core';
+import { union } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { activities, attendanceSessions, courses, createDb } from '../db';
 import type { Env } from '../env';

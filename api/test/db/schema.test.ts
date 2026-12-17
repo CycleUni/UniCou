@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { getTableConfig } from 'drizzle-orm/sqlite-core';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import { allTables } from '../../src/db/schema';
 
