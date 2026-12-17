@@ -58,7 +58,10 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
   }
 
   void _seeOpen(Map<String, LiveActivity>? prev, Map<String, LiveActivity> acts) {
-    final open = {for (final a in acts.values) if (a.kind == 'exam' && a.isOpen) a.id: a.title};
+    final open = {
+      for (final a in acts.values)
+        if (a.kind == 'exam' && a.isOpen) a.id: a.title,
+    };
     if (open.keys.every(_seen.containsKey)) return;
     // The first call comes from initState, before the first build.
     if (prev == null) {
@@ -83,7 +86,10 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final live = ref.watch(liveProvider(widget.courseId));
-    final open = {for (final LiveActivity a in live.activities.values) if (a.kind == 'exam' && a.isOpen) a.id: a};
+    final open = {
+      for (final LiveActivity a in live.activities.values)
+        if (a.kind == 'exam' && a.isOpen) a.id: a,
+    };
     // Once the channel has its state it says which run; before that, D1's status stands.
     bool isOpen(Activity a) => live.synced ? open.containsKey(a.id) : a.status == 'open';
     final entries = <String, _ExamEntry>{

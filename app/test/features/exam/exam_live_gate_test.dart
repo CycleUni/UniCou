@@ -108,7 +108,9 @@ void main() {
     });
 
     testWidgets('live tab: attendance or a question opening and an exam settling re-read no list; the ended exam stays', (tester) async {
-      final api = await studentApi({'GET /courses/c1/activities': (o) async => json({'results': <Object>[], 'next_cursor': null})});
+      final api = await studentApi({
+        'GET /courses/c1/activities': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+      });
       await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
       await connectLive(tester, api, activities: [liveExam()]);
       await tester.pumpAndSettle();

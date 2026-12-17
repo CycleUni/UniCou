@@ -203,10 +203,11 @@ class HomeSummary {
   /// the order `GET /me/home` answers in.
   HomeSummary withLive({HomeLive? upsert, String? removeId}) {
     final id = upsert?.id ?? removeId;
-    final next = [...live.where((l) => l.id != id), ?upsert]..sort((a, b) {
-      final byOpened = (b.openedAt ?? 0).compareTo(a.openedAt ?? 0);
-      return byOpened != 0 ? byOpened : b.id.compareTo(a.id);
-    });
+    final next = [...live.where((l) => l.id != id), ?upsert]
+      ..sort((a, b) {
+        final byOpened = (b.openedAt ?? 0).compareTo(a.openedAt ?? 0);
+        return byOpened != 0 ? byOpened : b.id.compareTo(a.id);
+      });
     return HomeSummary(
       serverNow: serverNow,
       offsetMs: offsetMs,
