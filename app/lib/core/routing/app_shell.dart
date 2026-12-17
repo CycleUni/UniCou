@@ -38,6 +38,8 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    // (The replacement the deprecation names, `provider.exist`, is not in this Riverpod version.)
+    // ignore: deprecated_member_use
     final fromFriends = ref.exists(friendsProvider) ? ref.watch(friendsProvider.select((s) => s.value?.incomingCount)) : null;
     final requests = fromFriends ?? ref.watch(homeProvider.select((s) => s.value?.friendRequests ?? 0));
     return AdaptiveScaffold(
