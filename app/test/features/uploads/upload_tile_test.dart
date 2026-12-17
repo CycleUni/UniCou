@@ -48,11 +48,12 @@ void main() {
   testWidgets('uploading: progress and cancel; cancelled: retry', (tester) async {
     final c = controller();
     await pumpApp(tester, Scaffold(body: UploadTile(controller: c)), settle: false);
-    await tester.runAsync(() async {
-      unawaited(c.start(file(2048)));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-    await tester.pump();
+    await tester.runAsync(() async => unawaited(c.start(file(2048))));
+    // The upload runs on real time: wait (up to 4 s) for the tile to show it instead of a fixed pause a slow runner can miss.
+    for (var i = 0; i < 80 && find.textContaining('上傳中').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
     expect(find.text('hw.pdf'), findsOneWidget);
     expect(find.byKey(const ValueKey('upload-progress')), findsOneWidget);
     expect(find.textContaining('上傳中'), findsOneWidget);
