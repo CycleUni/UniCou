@@ -47,13 +47,6 @@ Future<void> _scrollTo(WidgetTester tester, Finder f) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _pickSchool(WidgetTester tester, String label) async {
-  await tester.tap(find.byKey(const ValueKey('teacher-apply-school')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(label).last);
-  await tester.pumpAndSettle();
-}
-
 void main() {
   testWidgets('one tap on "become a teacher" sends it (no form, no school question) and the account is a teacher at once', (tester) async {
     final sent = <Map<String, dynamic>>[];
