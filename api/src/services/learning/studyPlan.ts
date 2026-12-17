@@ -94,12 +94,21 @@ const startOfToday = (at: number) => Math.floor((at + 8 * 3_600_000) / 86_400_00
 async function build(env: Env, userId: string) {
   const at = now();
   const [events, busy, reminder] = await Promise.all([upcoming(env, userId, at), timetable(env, userId), readReminder(env, userId)]);
-  return { at, events, sessions: planSessions(events, busy, reminder.hour, startOfToday(at)) };
+  return { at, events, reminder, sessions: planSessions(events, busy, reminder.hour, startOfToday(at)) };
+}
+
+/** The nearest exam date (not an assignment): Home's countdown, without building the plan around it. */
+export async function nearestExam(env: Env, userId: string) {
+  const at = now();
+  const e = (await upcoming(env, userId, at)).find((x) => x.kind !== 'assignment');
+  return e === undefined ? null : { ...e, days_left: daysLeft(e.at, at) };
 }
 
 export async function studyPlan(env: Env, userId: string) {
-  const { at, events, sessions } = await build(env, userId);
+  const { at, events, sessions, reminder } = await build(env, userId);
   return {
+    // The study reminder rides along: the study page asks for the plan and the queue, nothing else.
+    reminder,
     events: events.map((e) => ({ ...e, days_left: daysLeft(e.at, at) })),
     sessions: sessions.filter((s) => s.end_at > at),
   };

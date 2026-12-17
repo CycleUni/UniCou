@@ -167,6 +167,31 @@ class HomeAnnouncement {
 }
 
 /// `GET /me/home` (SDD §22.10).
+/// The study card of Home (`study` of `GET /me/home`): reviews due and the nearest exam, so the card asks for nothing itself.
+class HomeStudy {
+  const HomeStudy({this.due = 0, this.hasReviews = false, this.examTitle, this.examDaysLeft = 0});
+
+  factory HomeStudy.fromJson(Object? j) {
+    if (j is! Map) return const HomeStudy();
+    final review = j['review'] is Map ? Map<String, dynamic>.from(j['review'] as Map) : const <String, dynamic>{};
+    final exam = j['exam'] is Map ? Map<String, dynamic>.from(j['exam'] as Map) : null;
+    final due = _intOrNull(review['due_count']) ?? 0;
+    return HomeStudy(
+      due: due,
+      hasReviews: due > 0 || (_intOrNull(review['scheduled_count']) ?? 0) > 0 || (_intOrNull(review['learned_count']) ?? 0) > 0,
+      examTitle: exam?['title'] as String?,
+      examDaysLeft: _intOrNull(exam?['days_left']) ?? 0,
+    );
+  }
+
+  final int due;
+
+  /// Anything in the review book at all (due, scheduled or learned).
+  final bool hasReviews;
+  final String? examTitle;
+  final int examDaysLeft;
+}
+
 class HomeSummary {
   const HomeSummary({
     required this.serverNow,
@@ -178,6 +203,7 @@ class HomeSummary {
     this.unreadCount = 0,
     this.friendRequests = 0,
     this.liveTicket,
+    this.study = const HomeStudy(),
   });
 
   /// [receivedAt] = local ms when the answer arrived; the difference to `server_now` drives countdowns.
@@ -196,6 +222,7 @@ class HomeSummary {
       unreadCount: _intOrNull(j['unread_count']) ?? 0,
       friendRequests: _intOrNull(j['friend_requests']) ?? 0,
       liveTicket: LiveTicket.of(j, 'live_ticket', receivedAt: receivedAt),
+      study: HomeStudy.fromJson(j['study']),
     );
   }
 
@@ -218,9 +245,11 @@ class HomeSummary {
       unreadCount: unreadCount,
       friendRequests: friendRequests,
       liveTicket: liveTicket,
+      study: study,
     );
   }
 
+  final HomeStudy study;
   final int serverNow;
 
   /// server − local clock (ms), C-SYS-03.

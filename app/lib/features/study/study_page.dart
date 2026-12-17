@@ -9,6 +9,7 @@ import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../home/home_repository.dart' show homeProvider;
 import 'review_session.dart';
 import 'study_plan.dart';
 import 'study_repository.dart';
@@ -25,21 +26,11 @@ class _StudyPageState extends ConsumerState<StudyPage> {
   /// The questions being reviewed; null outside a session.
   List<ReviewQuestion>? _session;
 
-  @override
-  void initState() {
-    super.initState();
-    // Home keeps these loaded; a reminder tapped hours later must not show this morning's list.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref.invalidate(reviewQueueProvider);
-      ref.invalidate(studyPlanProvider);
-    });
-  }
-
   void _finish() {
     setState(() => _session = null);
     ref.invalidate(reviewQueueProvider);
     ref.invalidate(reviewBookProvider);
+    ref.invalidate(homeProvider); // Home's card shows what is still due
   }
 
   @override
@@ -122,7 +113,6 @@ class _Reminder extends ConsumerWidget {
       final errorText = ErrorCodeMapper.describe;
       try {
         await ref.read(studyRepositoryProvider).setReminder(enabled: enabled, hour: hour);
-        ref.invalidate(studyReminderProvider);
         // The suggested sessions follow the chosen hour.
         ref.invalidate(studyPlanProvider);
       } on Object catch (e) {

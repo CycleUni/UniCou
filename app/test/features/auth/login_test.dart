@@ -94,8 +94,10 @@ void main() {
 
   testWidgets('schools with their own sign-in get a button each; the e-mail form folds behind "or"', (tester) async {
     final api = FakeApi({
-      'GET /auth/sso/schools': (o) async => json({
-        'results': [
+      'GET /status': (o) async => json({
+        'status': 'ok',
+        'notice': null,
+        'sso_schools': [
           {'id': 's1', 'name': '甲大學', 'button_label': '校務系統帳號'},
           {'id': 's2', 'name': '乙大學', 'button_label': null},
         ],

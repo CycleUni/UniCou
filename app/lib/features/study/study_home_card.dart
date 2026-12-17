@@ -6,8 +6,9 @@ import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../home/home_models.dart' show HomeStudy;
+import '../home/home_repository.dart' show homeProvider;
 import 'study_plan.dart';
-import 'study_repository.dart';
 
 /// Home's door to `/study`: the nearest countdown and what is due. Nothing at all until there is something to show
 /// (or while it cannot be read).
@@ -17,11 +18,11 @@ class StudyHomeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final q = ref.watch(reviewQueueProvider).value;
-    // Assignments are already in Home's to-do list: the countdown here is for exams.
-    final exam = ref.watch(studyPlanProvider).value?.events.where((e) => e.kind != 'assignment').firstOrNull;
-    final hasReviews = q != null && !q.isEmpty;
-    if (!hasReviews && exam == null) return const SizedBox.shrink();
+    // Both come with `GET /me/home` (assignments are already in its to-do list: the countdown here is for exams).
+    final study = ref.watch(homeProvider.select((h) => h.value?.study)) ?? const HomeStudy();
+    final hasReviews = study.hasReviews;
+    final examTitle = study.examTitle;
+    if (!hasReviews && examTitle == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: UCard(
@@ -30,14 +31,15 @@ class StudyHomeCard extends ConsumerWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            Icon(exam == null ? AppIcons.rotateCcw : AppIcons.calendarClock, size: 20),
+            Icon(examTitle == null ? AppIcons.rotateCcw : AppIcons.calendarClock, size: 20),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (exam != null) Text('${exam.title} · ${daysLeftText(l10n, exam.daysLeft)}', key: const ValueKey('home-countdown')),
-                  if (hasReviews) Text(l10n.studyDueCount(q.due)),
+                  if (examTitle != null)
+                    Text('$examTitle · ${daysLeftText(l10n, study.examDaysLeft)}', key: const ValueKey('home-countdown')),
+                  if (hasReviews) Text(l10n.studyDueCount(study.due)),
                 ],
               ),
             ),

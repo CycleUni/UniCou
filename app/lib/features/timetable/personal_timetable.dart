@@ -10,6 +10,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../courses/course_models.dart';
+import '../friends/friends_repository.dart' show FriendsState, friendsSeedProvider;
 import '../periods/period_models.dart';
 
 /// A class the user added to their own timetable (SDD §22.10, `GET|PUT /me/timetable`): anything their joined
@@ -40,6 +41,13 @@ class PersonalTimetableRepository {
   PersonalTimetableRepository(this._api);
   final ApiClient _api;
 
+  /// With [withFriends] the answer also carries the friends list (`friends`), returned as the second value.
+  Future<(List<PersonalEntry>, Map<String, dynamic>?)> listWithFriends() => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/me/timetable', queryParameters: {'friends': '1'});
+    final f = res.data?['friends'];
+    return (_entries(res.data), f is Map ? Map<String, dynamic>.from(f) : null);
+  });
+
   Future<List<PersonalEntry>> list() => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/me/timetable');
     return _entries(res.data);
@@ -64,9 +72,12 @@ class PersonalTimetableRepository {
 final personalTimetableRepositoryProvider = Provider((ref) => PersonalTimetableRepository(ref.watch(apiClientProvider)));
 
 /// The signed-in user's own entries; a different user starts from scratch.
-final personalTimetableProvider = FutureProvider<List<PersonalEntry>>((ref) {
+final personalTimetableProvider = FutureProvider<List<PersonalEntry>>((ref) async {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-  return ref.watch(personalTimetableRepositoryProvider).list();
+  // The friends list comes with it (the timetable page shows both): friendsProvider takes it instead of asking.
+  final (entries, friends) = await ref.watch(personalTimetableRepositoryProvider).listWithFriends();
+  if (friends != null && ref.mounted) ref.read(friendsSeedProvider.notifier).offer(FriendsState.fromJson(friends));
+  return entries;
 }, retry: noRetry);
 
 /// Add ([existing] null) or edit / delete one entry; the whole list is saved. Returns true when saved.

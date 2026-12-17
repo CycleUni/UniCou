@@ -164,8 +164,6 @@ class StudyRepository {
     return ReviewFeedback.fromJson(res.data!);
   });
 
-  Future<StudyReminder> reminder() async => StudyReminder.fromJson(await _get('/me/study-reminder'));
-
   Future<StudyReminder> setReminder({bool? enabled, int? hour}) => apiCall(() async {
     final res = await _api.dio.put<Map<String, dynamic>>('/me/study-reminder', data: {'enabled': ?enabled, 'hour': ?hour});
     return StudyReminder.fromJson(res.data!);
@@ -188,9 +186,4 @@ final reviewQueueProvider = FutureProvider.autoDispose<ReviewQueue>((ref) {
 final reviewBookProvider = FutureProvider.autoDispose<List<ReviewQuestion>>((ref) {
   _userOf(ref);
   return ref.watch(studyRepositoryProvider).book();
-}, retry: (_, _) => null);
-
-final studyReminderProvider = FutureProvider.autoDispose<StudyReminder>((ref) {
-  _userOf(ref);
-  return ref.watch(studyRepositoryProvider).reminder();
 }, retry: (_, _) => null);

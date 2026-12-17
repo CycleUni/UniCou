@@ -16,7 +16,10 @@ import { becomeTeacher, updateProfile } from '../services/accounts/profile';
 import { acceptTerms } from '../services/accounts/terms';
 import { submitTeacherApplication, teacherApplicationState, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
 import { findUserById, loadMe, type UserRow } from '../services/accounts/users';
+import { listFriends } from '../services/friends/friends';
 import { homeSummary } from '../services/home/home';
+import { reviewCounts } from '../services/learning/review';
+import { nearestExam } from '../services/learning/studyPlan';
 import { setUserPeriods } from '../services/periods/periods';
 import { listPersonalEntries, putPersonalEntries } from '../services/timetable/personal';
 import { clearWebSession } from '../lib/session';
@@ -59,9 +62,15 @@ export const meRoutes = new Hono<AppEnv>()
   // Home page summary (SDD §22.10). Fans out to CourseLive for `done`, hence a per-user limit on top of R.
   .get('/home', requireAuth(), platformRateLimit('me-home', '120/min'), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    // The home socket ticket rides along, so opening Home costs one request, not two.
-    const [summary, live_ticket] = await Promise.all([homeSummary(c.env, getAuth(c).userId), homeTicket(c)]);
-    return c.json({ ...summary, live_ticket });
+    // The home socket ticket and the study card (what is due, the nearest exam) ride along: one request, not four.
+    const userId = getAuth(c).userId;
+    const [summary, live_ticket, review, exam] = await Promise.all([
+      homeSummary(c.env, userId),
+      homeTicket(c),
+      reviewCounts(c.env, userId),
+      nearestExam(c.env, userId),
+    ]);
+    return c.json({ ...summary, live_ticket, study: { review, exam } });
   })
 
   // Personal class-period table (SDD §22.10): returns the effective table {periods, source}.
@@ -78,7 +87,11 @@ export const meRoutes = new Hono<AppEnv>()
   // Personal timetable (SDD §22.10): classes added by hand, next to the joined courses' meetings.
   .get('/timetable', requireAuth(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listPersonalEntries(c.env, getAuth(c).userId));
+    const userId = getAuth(c).userId;
+    // `?friends=1`: the timetable page also needs the friends row above it; one request, not two.
+    if (c.req.query('friends') !== '1') return c.json(await listPersonalEntries(c.env, userId));
+    const [personal, friends] = await Promise.all([listPersonalEntries(c.env, userId), listFriends(c.env, userId)]);
+    return c.json({ ...personal, friends });
   })
 
   .put('/timetable', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', putPersonalTimetableBody), async (c) => {

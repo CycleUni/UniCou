@@ -19,6 +19,7 @@ import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } fr
 import { listPublicSchools } from '../services/schools/schools';
 import { pingD1 } from '../services/system/health';
 import { activeNotice } from '../services/system/notice';
+import { publicSsoSchools } from './schoolSso';
 
 export const API_VERSION = 'v1';
 
@@ -128,9 +129,11 @@ export const systemRoutes = new Hono<AppEnv>()
   .get('/status', async (c) => {
     c.header('Cache-Control', 'public, max-age=30');
     try {
-      return c.json({ status: 'ok', notice: await activeNotice(c.env) });
+      // The sign-in page's school buttons ride along: it asks for /config and this, nothing else.
+      const [notice, sso_schools] = await Promise.all([activeNotice(c.env), publicSsoSchools(c.env).catch(() => [])]);
+      return c.json({ status: 'ok', notice, sso_schools });
     } catch {
-      return c.json({ status: 'degraded', notice: null });
+      return c.json({ status: 'degraded', notice: null, sso_schools: [] });
     }
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))

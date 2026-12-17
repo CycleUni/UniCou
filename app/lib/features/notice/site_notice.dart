@@ -29,15 +29,43 @@ class SiteNotice {
 
 const siteNoticeDismissedKey = 'uc_notice_dismissed';
 
+/// `GET /status`, asked once and shared: the notice and the schools with their own sign-in (the sign-in page's
+/// buttons). A failure is an empty answer, never an error.
+class SiteStatus {
+  const SiteStatus({this.notice, this.ssoSchools = const []});
+
+  final Map<String, dynamic>? notice;
+  final List<Map<String, dynamic>> ssoSchools;
+}
+
+/// Asked again only when the last answer is older than [siteStatusMaxAge] and the app comes back to the front.
+const siteStatusMaxAge = Duration(minutes: 10);
+
+final siteStatusProvider = FutureProvider<SiteStatus>((ref) async {
+  try {
+    // read, not watch: a new client (the app header or the token store changing) must not ask again.
+    final res = await ref.read(apiClientProvider).dio.get<Map<String, dynamic>>('/status');
+    final n = res.data?['notice'];
+    return SiteStatus(
+      notice: n is Map ? Map<String, dynamic>.from(n) : null,
+      ssoSchools: [
+        for (final s in (res.data?['sso_schools'] as List? ?? const []))
+          if (s is Map) Map<String, dynamic>.from(s),
+      ],
+    );
+  } on Object {
+    return const SiteStatus();
+  }
+});
+
 /// The notice to show: null when there is none, it was closed on this device, or the server could not be asked.
 class SiteNoticeController extends AsyncNotifier<SiteNotice?> {
   @override
   Future<SiteNotice?> build() async {
     try {
-      final res = await ref.read(apiClientProvider).dio.get<Map<String, dynamic>>('/status');
-      final j = res.data?['notice'];
+      final j = (await ref.watch(siteStatusProvider.future)).notice;
       if (j == null) return null;
-      final notice = SiteNotice.fromJson(Map<String, dynamic>.from(j as Map));
+      final notice = SiteNotice.fromJson(j);
       return await _dismissed() == notice.id ? null : notice;
     } on Object {
       return null;
@@ -75,7 +103,16 @@ class SiteNoticeFrame extends ConsumerStatefulWidget {
 }
 
 class _SiteNoticeFrameState extends ConsumerState<SiteNoticeFrame> {
-  late final AppLifecycleListener _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(siteNoticeProvider));
+  DateTime _askedAt = DateTime.now();
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: () {
+      // A tab regains focus often; the notice does not change that fast (the server keeps it 30 s anyway).
+      final now = DateTime.now();
+      if (now.difference(_askedAt) < siteStatusMaxAge) return;
+      _askedAt = now;
+      ref.invalidate(siteStatusProvider);
+    },
+  );
 
   @override
   void initState() {

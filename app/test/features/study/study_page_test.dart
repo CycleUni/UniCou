@@ -50,8 +50,8 @@ void main() {
           'learned': false,
         });
       },
-      'GET /me/study-reminder': (o) async => json(reminder),
       'GET /me/study-plan': (o) async => json({
+        'reminder': reminder,
         'events': [
           {'id': 'e1', 'kind': 'exam', 'title': '普物期中', 'course_title': null, 'at': 4000000000000, 'days_left': 7},
         ],

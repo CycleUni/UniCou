@@ -180,12 +180,51 @@ class FriendsRepository {
 
 final friendsRepositoryProvider = Provider((ref) => FriendsRepository(ref.watch(apiClientProvider)));
 
+/// The list `GET /me/timetable?friends=1` brought along, while fresh; taken once by [friendsProvider].
+final friendsSeedProvider = NotifierProvider<FriendsSeed, ({FriendsState state, DateTime at})?>(FriendsSeed.new);
+
+class FriendsSeed extends Notifier<({FriendsState state, DateTime at})?> {
+  @override
+  ({FriendsState state, DateTime at})? build() => null;
+
+  void offer(FriendsState s) => state = (state: s, at: DateTime.now());
+
+  FriendsState? take() {
+    final s = state;
+    state = null;
+    return s != null && DateTime.now().difference(s.at) < const Duration(seconds: 10) ? s.state : null;
+  }
+}
+
+/// How old the friends list may get before coming back to the app reloads it.
+const friendsResumeMaxAge = Duration(minutes: 5);
+
+/// The timetable read that started with the page brings the list: wait for it (as the course page waits for its
+/// ticket) rather than ask a second time. Null when no such read is running or it brought none.
+Future<FriendsState?> _seeded(Ref ref) async {
+  // ignore: deprecated_member_use
+  if (!ref.exists(personalTimetableProvider)) return null;
+  try {
+    await ref.read(personalTimetableProvider.future);
+  } on Object {
+    return null;
+  }
+  return ref.mounted ? ref.read(friendsSeedProvider.notifier).take() : null;
+}
+
 /// Reloaded when the app comes back to the foreground, so the request badge on 課表 picks up new requests.
 final friendsProvider = FutureProvider<FriendsState>((ref) async {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  var loadedAt = DateTime.now();
+  // A tab regains focus often: ask again on return only when the list is a few minutes old.
+  final lifecycle = AppLifecycleListener(
+    onResume: () {
+      if (DateTime.now().difference(loadedAt) >= friendsResumeMaxAge) ref.invalidateSelf();
+    },
+  );
   ref.onDispose(lifecycle.dispose);
-  final state = await ref.watch(friendsRepositoryProvider).list();
+  final state = await _seeded(ref) ?? await ref.watch(friendsRepositoryProvider).list();
+  loadedAt = DateTime.now();
   if (ref.mounted) ref.read(friendRequestsSeenProvider.notifier).seen(state.incomingCount);
   return state;
 }, retry: noRetry);

@@ -176,20 +176,36 @@ async function present(env: Env, entries: readonly ReviewEntry[]) {
   });
 }
 
+function reviewCountsOf(all: ReviewEntry[], at: number) {
+  const due = all.filter((e) => isDue(e, at));
+  const later = all.flatMap((e) => (e.due_at !== null && e.due_at > at ? [e.due_at] : []));
+  return {
+    due,
+    counts: {
+      due_count: due.length,
+      scheduled_count: later.length,
+      learned_count: all.filter((e) => e.due_at === null).length,
+      next_due_at: later.length === 0 ? null : Math.min(...later),
+    },
+  };
+}
+
+/** Only the counts of the review queue: what Home's card shows, without presenting any question. */
+export async function reviewCounts(env: Env, userId: string) {
+  return reviewCountsOf(await reviewEntries(env, userId, {}), now()).counts;
+}
+
 /** A review session: what is due now, without any key. */
 export async function reviewQueue(env: Env, userId: string, courseId: string | undefined) {
   const at = now();
   const all = await reviewEntries(env, userId, { courseId });
-  const due = all.filter((e) => isDue(e, at)).sort((a, b) => (a.due_at ?? 0) - (b.due_at ?? 0));
-  const later = all.flatMap((e) => (e.due_at !== null && e.due_at > at ? [e.due_at] : []));
+  const { due: dueAll, counts } = reviewCountsOf(all, at);
+  const due = dueAll.sort((a, b) => (a.due_at ?? 0) - (b.due_at ?? 0));
   // Which questions come is decided by how overdue they are; the order within the session by their concepts (P2-18).
   const session = orderSession(due.slice(0, POLICY.REVIEW_SESSION_MAX).map((e) => ({ ...e, tags: tagsOf(e.tags_json) })));
   const shown = await present(env, session);
   return {
-    due_count: due.length,
-    scheduled_count: later.length,
-    learned_count: all.filter((e) => e.due_at === null).length,
-    next_due_at: later.length === 0 ? null : Math.min(...later),
+    ...counts,
     items: shown.map(({ question, options }) => ({
       ...question,
       options: options.map((o) => ({ id: o.id, label: o.label, media_file_id: o.media_file_id })),

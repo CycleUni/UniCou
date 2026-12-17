@@ -5,6 +5,7 @@ import '../../core/config/env.dart';
 import '../../core/network/api_base.dart';
 import '../../core/network/providers.dart';
 import '../../core/network/token_store.dart';
+import '../../features/notice/site_notice.dart' show siteStatusProvider;
 
 export 'school_sso_native.dart' if (dart.library.js_interop) 'school_sso_web.dart' show signInWithSchool;
 
@@ -26,12 +27,13 @@ class SsoSchool {
 /// App path on the same origin, so it needs the cookie mode and the App and API on one origin.
 bool schoolSsoSupported(ClientKind kind) => !kIsWeb || (kind == ClientKind.web && !isCrossOrigin(Env.apiBase, Uri.base));
 
-/// `GET /auth/sso/schools`. A failure just means no school buttons: the other ways to sign in still work.
+/// The schools with their own sign-in, from `GET /status` (asked once for the whole sign-in page). A failure just
+/// means no school buttons: the other ways to sign in still work.
 final ssoSchoolsProvider = FutureProvider<List<SsoSchool>>((ref) async {
   if (!schoolSsoSupported(ref.watch(tokenStoreProvider).clientKind)) return const [];
   try {
-    final res = await ref.watch(apiClientProvider).dio.get<Map<String, dynamic>>('/auth/sso/schools');
-    return [for (final s in (res.data?['results'] as List? ?? const [])) SsoSchool.fromJson(Map<String, dynamic>.from(s as Map))];
+    final status = await ref.watch(siteStatusProvider.future);
+    return [for (final s in status.ssoSchools) SsoSchool.fromJson(s)];
   } on Object {
     return const [];
   }

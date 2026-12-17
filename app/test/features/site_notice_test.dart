@@ -34,7 +34,7 @@ void main() {
     final c = await bootApp(tester, await signedInApi({'GET /status': (o) async => json(statusJson(id))}), location: '/me');
     expect(find.byKey(banner), findsNothing);
     id = 'n2';
-    c.invalidate(siteNoticeProvider);
+    c.invalidate(siteStatusProvider);
     await tester.pumpAndSettle();
     expect(find.byKey(banner), findsOneWidget);
   });

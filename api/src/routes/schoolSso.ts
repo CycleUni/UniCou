@@ -9,7 +9,8 @@
  */
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { AppEnv } from '../env';
+import type { AppEnv, Env } from '../env';
+import { cached } from '../lib/cache';
 import { AppError } from '../lib/errors';
 import { getOriginConfig, selfOrigin } from '../lib/origins';
 import { setWebSession } from '../lib/session';
@@ -44,17 +45,26 @@ function noStore(c: Context<AppEnv>): void {
   c.header('Cache-Control', 'no-store');
 }
 
-export const schoolSsoRoutes = new Hono<AppEnv>()
-  .get('/schools', platformRateLimit('public-read', '120/min'), async (c) => {
-    c.header('Cache-Control', 'public, max-age=60');
-    // A failure to ask UniAuth just means no school buttons: the other ways to sign in still work.
-    const results = uniauthEnabled(c.env)
-      ? await uniauthSsoSchools(c.env).catch((e: unknown) => {
+/**
+ * Schools whose own sign-in is on: the buttons of the sign-in page. Also carried by `GET /status`, so the sign-in page
+ * asks once. A failure to ask UniAuth just means no school buttons: the other ways to sign in still work.
+ */
+export async function publicSsoSchools(env: Env): Promise<{ id: string; name: string; button_label: string | null }[]> {
+  // Wrapped: cached() never stores an empty answer as null, but a list is always stored; 30 s is as fresh as the notice.
+  return cached(env, 'sso-schools', 'list', 30, async () =>
+    uniauthEnabled(env)
+      ? await uniauthSsoSchools(env).catch((e: unknown) => {
           console.warn(JSON.stringify({ level: 'warn', msg: 'uniauth.sso_schools_failed', err: String(e) }));
           return [];
         })
-      : await listSsoSchools(c.env);
-    return c.json({ results });
+      : await listSsoSchools(env),
+  );
+}
+
+export const schoolSsoRoutes = new Hono<AppEnv>()
+  .get('/schools', platformRateLimit('public-read', '120/min'), async (c) => {
+    c.header('Cache-Control', 'public, max-age=60');
+    return c.json({ results: await publicSsoSchools(c.env) });
   })
 
   .get('/callback', ipRateLimit('login', '6000/min'), validate('query', ssoCallbackQuery), async (c) => {

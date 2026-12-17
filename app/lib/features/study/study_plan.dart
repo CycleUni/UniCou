@@ -14,6 +14,8 @@ import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
+import '../home/home_repository.dart' show homeProvider;
+import 'study_repository.dart' show StudyReminder;
 
 List<Map<String, dynamic>> _list(Object? v) => [
   if (v is List)
@@ -56,13 +58,15 @@ class StudySession {
 
 /// `GET /me/study-plan` (SDD §22.52.3).
 class StudyPlan {
-  const StudyPlan({this.events = const [], this.sessions = const []});
+  const StudyPlan({this.reminder = const StudyReminder(enabled: false, hour: 19), this.events = const [], this.sessions = const []});
 
   factory StudyPlan.fromJson(Map<String, dynamic> j) => StudyPlan(
+    reminder: StudyReminder.fromJson(j['reminder'] is Map ? Map<String, dynamic>.from(j['reminder'] as Map) : const {}),
     events: [for (final e in _list(j['events'])) StudyEvent.fromJson(e)],
     sessions: [for (final s in _list(j['sessions'])) StudySession.fromJson(s)],
   );
 
+  final StudyReminder reminder;
   final List<StudyEvent> events;
   final List<StudySession> sessions;
 }
@@ -93,6 +97,11 @@ final studyPlanProvider = FutureProvider.autoDispose<StudyPlan>((ref) {
   return ref.watch(studyPlanRepositoryProvider).get();
 }, retry: (_, _) => null);
 
+/// The reminder settings come with the plan (one request for the study page, not two).
+final studyReminderProvider = Provider.autoDispose<AsyncValue<StudyReminder>>(
+  (ref) => ref.watch(studyPlanProvider).whenData((p) => p.reminder),
+);
+
 String daysLeftText(AppLocalizations l10n, int days) => days <= 0 ? l10n.studyToday : l10n.studyDaysLeft(days);
 
 /// Countdown, the suggested sessions, adding an exam date and exporting the lot to a calendar.
@@ -110,6 +119,7 @@ class StudyPlanSection extends ConsumerWidget {
       try {
         await action();
         ref.invalidate(studyPlanProvider);
+        ref.invalidate(homeProvider);
       } on Object catch (e) {
         if (context.mounted) showToast(context, ErrorCodeMapper.describe(context, e));
       }
@@ -202,6 +212,7 @@ class _AddExamDialogState extends ConsumerState<_AddExamDialog> {
       final at = DateTime.utc(d.year, d.month, d.day, _time.hour - 8, _time.minute);
       await ref.read(studyPlanRepositoryProvider).addExam(_title.text.trim(), at);
       ref.invalidate(studyPlanProvider);
+      ref.invalidate(homeProvider);
       if (mounted) Navigator.of(context).pop();
     } on Object catch (e) {
       if (mounted) {
