@@ -224,11 +224,6 @@ export type FcmResult =
   /** Any other 4xx: permanent for this message, keep the token. */
   | { kind: 'drop'; status: number };
 
-/** Web Push `Topic` (RFC 8030): at most 32 characters of the URL-safe base64 alphabet; a repeat replaces the first. */
-function webTopic(collapseKey: string): string {
-  return collapseKey.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 32);
-}
-
 export function fcmMessage(token: string, c: PushContent, d: PushDelivery, t = now()) {
   const ttlSec = Math.max(0, Math.floor((d.expiresAt - t) / 1000));
   return {
@@ -241,11 +236,6 @@ export function fcmMessage(token: string, c: PushContent, d: PushDelivery, t = n
         priority: d.urgent ? 'HIGH' : 'NORMAL',
         ttl: `${ttlSec}s`,
         notification: { tag: c.collapseKey, channel_id: ANDROID_CHANNEL_ID },
-      },
-      // Browsers and installed PWAs (the web SDK's service worker, app/web/sw.js, shows it and opens `data.route`).
-      webpush: {
-        headers: { TTL: String(ttlSec), Urgency: d.urgent ? 'high' : 'normal', Topic: webTopic(c.collapseKey) },
-        notification: { tag: c.collapseKey },
       },
       apns: {
         headers: {
