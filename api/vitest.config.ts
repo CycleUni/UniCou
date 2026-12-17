@@ -28,6 +28,7 @@ export default defineConfig({
           WEB_AUTH_MODE: 'cookie',
           // Production signs in through UniAuth; the tests exercise the local accounts (the uniauth tests set their own).
           AUTH_BACKEND: 'local',
+          TEACHER_REVIEW: '1',
           ACCOUNT_CENTER_URL: '',
           SMOKE_ENABLED: '0',
           // Passkey enforcement has its own test (passkeys.test.ts); other admin tests sign in without one.

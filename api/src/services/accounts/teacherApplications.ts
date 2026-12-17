@@ -197,11 +197,40 @@ export async function submitTeacherApplication(env: Env, userId: string, input: 
     if (isUniqueViolation(e)) throw new AppError('users.errTeacherApplicationPending');
     throw e;
   }
+  // TEACHER_REVIEW=0 (self-service): ticking "I am a teacher" is enough; no one reviews it.
+  if (env.TEACHER_REVIEW === '0') {
+    await approveBySelf(env, id, userId, input.school_id, meta);
+    return teacherApplicationState(env, userId, 'teacher');
+  }
   if (confirmed && school !== undefined && staffEmailApproves(user.email, school) && !(await isAutoTeacherBlocked(env, userId))) {
     await approveByStaffEmail(env, id, userId, school.id, meta);
     return teacherApplicationState(env, userId, 'teacher');
   }
   return teacherApplicationState(env, userId, user.role);
+}
+
+/** Self-service teachers (TEACHER_REVIEW=0): the applicant's own claim approves it at once, closed_via self, audited. */
+async function approveBySelf(env: Env, appId: string, userId: string, schoolId: string | null, meta: RequestMeta): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  await runBatch(db, [
+    db
+      .update(teacherApplications)
+      .set({ status: 'approved', closedVia: 'self', reviewedAt: t, updatedAt: t })
+      .where(and(eq(teacherApplications.id, appId), eq(teacherApplications.status, 'pending'))),
+    db
+      .update(users)
+      .set({ role: 'teacher', updatedAt: t })
+      .where(and(eq(users.id, userId), eq(users.role, 'student'), isNull(users.deletedAt))),
+    auditInsert(db, {
+      actorId: userId,
+      action: 'teacher.self_service',
+      targetType: 'user',
+      targetId: userId,
+      details: { school_id: schoolId, application_id: appId },
+      ...meta,
+    }),
+  ]);
 }
 
 /** The school's staff-domain rule approves [appId]: no reviewer, closed_via admin (the rule is an admin's), auto_rule says so. */
