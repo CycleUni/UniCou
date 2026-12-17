@@ -9,6 +9,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/account_center/account_center.dart';
 import '../../shared/apple/apple_sign_in.dart';
 import '../../shared/auth/account_pages.dart';
 import '../../shared/auth/id_credential.dart';
@@ -54,6 +55,31 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     // Web: a school sign-in that failed comes back as /login?sso_error=<code> (a full page load).
     final ssoError = kIsWeb ? Uri.base.queryParameters['sso_error'] : null;
     if (ssoError != null) _error = AppError(code: ssoError);
+    // Web, shared accounts: back from CycleUni's sign-in page with ?code&state — exchange it for the session.
+    final back = takeAccountCenterReturn();
+    if (back != null) {
+      _busy = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _finishAccountCenter(back));
+    }
+  }
+
+  Future<void> _finishAccountCenter(AccountCenterReturn back) async {
+    try {
+      await ref.read(sessionProvider).accountCenterSignIn(code: back.code, verifier: back.verifier, redirectUri: back.redirectUri);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Leave for the CycleUni sign-in page (web): one clear way in instead of per-provider buttons that each end up there.
+  Future<void> _goAccountCenter(String center) async {
+    setState(() {
+      _busy = true;
+      _beginAttempt();
+    });
+    await goToAccountCenter(center);
   }
 
   @override
@@ -174,6 +200,32 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     // With UniAuth accounts the e-mail / password form signs in to the CycleUni account; sign-up and password reset
     // are its web pages.
     final shared = config.accountCenterUrl.isNotEmpty;
+    // Shared accounts on the web: sign in on CycleUni's own page (full-page redirect), whatever method the account has.
+    if (shared && accountCenterRedirectSupported) {
+      return FormCard(
+        title: l10n.loginTitle,
+        children: [
+          if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],
+          UButton(
+            key: const ValueKey('account-center-button'),
+            onPressed: _busy ? null : () => _goAccountCenter(config.accountCenterUrl),
+            icon: AppIcons.landmark,
+            label: Text(l10n.accountSignInTitle),
+            busy: _busy,
+            expand: true,
+          ),
+          if (config.registerUrl.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            UButton.quiet(
+              key: const ValueKey('go-register'),
+              onPressed: () => openAccountPage(context, ref, config.registerUrl),
+              label: Text(l10n.registerLink),
+              expand: true,
+            ),
+          ],
+        ],
+      );
+    }
     final canRegister = config.registerUrl.isNotEmpty;
     final canReset = ssoOpen && config.passwordResetUrl.isNotEmpty;
     return FormCard(
