@@ -97,28 +97,7 @@ class _RebindDialogState extends ConsumerState<RebindDialog> {
     () => ref.read(sessionProvider).rebind(token: widget.offer.token, provider: provider, credential: credential, password: password),
   );
 
-  Future<void> _apple() async {
-    final getCredential = ref.read(appleCredentialProvider);
-    final config = ref.read(appConfigProvider);
-    final lang = Localizations.localeOf(context).languageCode;
-    try {
-      final credential = await getCredential(config, lang);
-      if (credential != null) await _rebind('apple', credential: credential);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
-  }
-
-  Future<void> _googleInline() async {
-    final getCredential = ref.read(googleCredentialProvider);
-    final clientId = ref.read(appConfigProvider).googleClientId;
-    try {
-      final token = await getCredential(clientId);
-      if (token != null) await _rebind('google', credential: token);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
-  }
+  Future<void> _credential(String provider, IdCredential credential) => _rebind(provider, credential: credential);
 
   Future<void> _sso() {
     if (_password.text.isEmpty) return Future.value();
@@ -163,9 +142,8 @@ class _RebindDialogState extends ConsumerState<RebindDialog> {
                   busy: _busy,
                   appleKey: const ValueKey('rebind-apple'),
                   googleKey: const ValueKey('rebind-google'),
-                  onApple: _apple,
-                  onGoogleTap: googleCredentialInline ? _googleInline : null,
-                  onGoogleCredential: (c) => _rebind('google', credential: c),
+                  inlineGoogle: googleCredentialInline,
+                  onCredential: _credential,
                   onError: (e) => setState(() => _error = e),
                 ),
                 if ((apple || google) && sso) const SizedBox(height: 16),

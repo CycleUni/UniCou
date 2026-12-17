@@ -40,9 +40,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   final _password = TextEditingController();
   bool _busy = false;
 
-  /// Sign in with Apple is the one running (its button shows the spinner).
-  bool _appleBusy = false;
-
   /// The school whose sign-in is running (its button shows the spinner).
   String? _schoolBusy;
   Object? _error;
@@ -111,38 +108,20 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     }
   }
 
-  /// Google sign-in (UniBooks' design): the ID token from the Google button goes to `POST /auth/google`.
-  Future<void> _google(IdCredential credential) async {
+  /// Apple / Google sign-in (UniBooks' design): the identity / ID token from the buttons goes to `POST /auth/apple`
+  /// or `POST /auth/google`.
+  Future<void> _credential(String provider, IdCredential credential) async {
     setState(() {
       _busy = true;
       _beginAttempt();
     });
     try {
-      await ref.read(sessionProvider).googleSignIn(credential: credential);
+      final session = ref.read(sessionProvider);
+      await (provider == 'apple' ? session.appleSignIn(credential: credential) : session.googleSignIn(credential: credential));
     } on Object catch (e) {
       await _failed(e);
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// Sign in with Apple: the identity token (with its nonce, and the name on the first authorisation) goes to
-  /// `POST /auth/apple`. Closing Apple's sheet is not an error.
-  Future<void> _apple() async {
-    final getCredential = ref.read(appleCredentialProvider);
-    final config = ref.read(appConfigProvider);
-    final lang = Localizations.localeOf(context).languageCode;
-    setState(() {
-      _busy = _appleBusy = true;
-      _beginAttempt();
-    });
-    try {
-      final credential = await getCredential(config, lang);
-      if (credential != null) await ref.read(sessionProvider).appleSignIn(credential: credential);
-    } on Object catch (e) {
-      await _failed(e);
-    } finally {
-      if (mounted) setState(() => _busy = _appleBusy = false);
     }
   }
 
@@ -272,11 +251,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           apple: apple,
           google: google,
           busy: _busy,
-          appleBusy: _appleBusy,
           appleKey: const ValueKey('apple-button'),
-          onApple: _apple,
-          onGoogleCredential: _google,
-          onError: (e) => setState(() => _error = e),
+          onCredential: _credential,
+          onError: _failed,
         ),
         for (final school in schools) ...[
           if (apple || google || school != schools.first) const SizedBox(height: 12),

@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../apple/apple_sign_in.dart';
@@ -7,36 +9,68 @@ import '../google/google_sign_in_button.dart';
 import '../ui/ui.dart';
 import 'id_credential.dart';
 
-/// The Apple + Google buttons, drawn once for the login page and the dialogs that make the user sign in again
-/// (ReauthDialog, RebindDialog), so they look the same everywhere. Apple sits above Google at the same size (HIG).
+/// The Apple + Google buttons and what they do, written once for the login page and the dialogs that make the user
+/// sign in again (ReauthDialog, RebindDialog), so they look and behave the same everywhere. Apple sits above Google
+/// at the same size (HIG).
 ///
-/// With [onGoogleTap] (the dialogs, native) Google is our own button that starts the account chooser; without it
-/// Google draws its own button and hands the ID token to [onGoogleCredential].
-class ProviderSignInButtons extends StatelessWidget {
+/// Each button gets the provider's credential (Apple's sheet, Google's account chooser or Google's own web button;
+/// closing one is not an error) and hands it to [onCredential] with `'apple'` / `'google'`. A failure to get one goes
+/// to [onError]; [onCredential] handles the failures of what it does with the credential itself.
+/// [inlineGoogle] makes Google our own button (the dialogs, native) instead of Google's button.
+class ProviderSignInButtons extends ConsumerStatefulWidget {
   const ProviderSignInButtons({
     super.key,
     required this.apple,
     required this.google,
     required this.busy,
+    required this.onCredential,
     required this.onError,
     this.appleKey,
     this.googleKey,
-    this.appleBusy = false,
-    this.onApple,
-    this.onGoogleTap,
-    this.onGoogleCredential,
+    this.inlineGoogle = false,
   });
 
   final bool apple;
   final bool google;
   final bool busy;
-  final bool appleBusy;
   final Key? appleKey;
   final Key? googleKey;
-  final VoidCallback? onApple;
-  final VoidCallback? onGoogleTap;
-  final ValueChanged<IdCredential>? onGoogleCredential;
+  final bool inlineGoogle;
+  final Future<void> Function(String provider, IdCredential credential) onCredential;
   final ValueChanged<Object> onError;
+
+  @override
+  ConsumerState<ProviderSignInButtons> createState() => _ProviderSignInButtonsState();
+}
+
+class _ProviderSignInButtonsState extends ConsumerState<ProviderSignInButtons> {
+  bool _appleBusy = false;
+
+  Future<void> _apple() async {
+    final getCredential = ref.read(appleCredentialProvider);
+    final config = ref.read(appConfigProvider);
+    final lang = Localizations.localeOf(context).languageCode;
+    setState(() => _appleBusy = true);
+    try {
+      final credential = await getCredential(config, lang);
+      if (credential != null) await widget.onCredential('apple', credential);
+    } on Object catch (e) {
+      widget.onError(e);
+    } finally {
+      if (mounted) setState(() => _appleBusy = false);
+    }
+  }
+
+  Future<void> _googleInline() async {
+    final getCredential = ref.read(googleCredentialProvider);
+    final clientId = ref.read(appConfigProvider).googleClientId;
+    try {
+      final credential = await getCredential(clientId);
+      if (credential != null) await widget.onCredential('google', credential);
+    } on Object catch (e) {
+      widget.onError(e);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,22 +78,32 @@ class ProviderSignInButtons extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (apple)
+        if (widget.apple)
           Center(
-            child: AppleSignInButton(key: appleKey, label: l10n.appleSignIn, busy: appleBusy, onPressed: busy ? null : onApple),
+            child: AppleSignInButton(
+              key: widget.appleKey,
+              label: l10n.appleSignIn,
+              busy: _appleBusy,
+              onPressed: widget.busy || _appleBusy ? null : _apple,
+            ),
           ),
-        if (apple && google) const SizedBox(height: 12),
-        if (google)
-          if (onGoogleTap != null)
+        if (widget.apple && widget.google) const SizedBox(height: 12),
+        if (widget.google)
+          if (widget.inlineGoogle)
             UButton.secondary(
-              key: googleKey,
-              onPressed: busy ? null : onGoogleTap,
+              key: widget.googleKey,
+              onPressed: widget.busy ? null : _googleInline,
               icon: AppIcons.google,
               label: Text(l10n.googleSignIn),
               expand: true,
             )
           else
-            GoogleSignInSection(busy: busy, onCredential: onGoogleCredential ?? (_) {}, onError: onError, divider: false),
+            GoogleSignInSection(
+              busy: widget.busy,
+              onCredential: (c) => widget.onCredential('google', c),
+              onError: widget.onError,
+              divider: false,
+            ),
       ],
     );
   }

@@ -64,31 +64,8 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     }
   }
 
-  Future<void> _google(IdCredential credential) =>
-      _run(() => ref.read(sessionProvider).reauthenticate(provider: 'google', credential: credential));
-
-  Future<void> _apple() async {
-    final getCredential = ref.read(appleCredentialProvider);
-    final config = ref.read(appConfigProvider);
-    final lang = Localizations.localeOf(context).languageCode;
-    try {
-      final credential = await getCredential(config, lang);
-      if (credential != null) await _run(() => ref.read(sessionProvider).reauthenticate(provider: 'apple', credential: credential));
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
-  }
-
-  Future<void> _googleInline() async {
-    final getCredential = ref.read(googleCredentialProvider);
-    final clientId = ref.read(appConfigProvider).googleClientId;
-    try {
-      final token = await getCredential(clientId);
-      if (token != null) await _google(token);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
-  }
+  Future<void> _credential(String provider, IdCredential credential) =>
+      _run(() => ref.read(sessionProvider).reauthenticate(provider: provider, credential: credential));
 
   Future<void> _sso() {
     if (_password.text.isEmpty) return Future.value();
@@ -138,9 +115,8 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
                 busy: _busy,
                 appleKey: const ValueKey('reauth-apple'),
                 googleKey: const ValueKey('reauth-google'),
-                onApple: _apple,
-                onGoogleTap: googleCredentialInline ? _googleInline : null,
-                onGoogleCredential: _google,
+                inlineGoogle: googleCredentialInline,
+                onCredential: _credential,
                 onError: (e) => setState(() => _error = e),
               ),
               if ((apple || google) && sso) const SizedBox(height: 16),
