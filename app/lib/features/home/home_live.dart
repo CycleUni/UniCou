@@ -93,8 +93,9 @@ class HomeLive {
   void _onEvent(LiveEnvelope e) {
     switch (e.type) {
       case 'snapshot':
-        // The first connect follows Home's own fetch; a reconnect may have missed nudges.
-        if (_connectedOnce) _refresh();
+        // The first connect follows Home's own fetch; a reconnect may have missed nudges. A deploy drops every
+        // Home socket at once, so the re-read after a reconnect is spread like a nudge's.
+        if (_connectedOnce) _refresh(spread: true);
         _connectedOnce = true;
       case 'home.changed':
         if (!_ref.read(homeProvider.notifier).apply(e.data)) _refresh(spread: true);

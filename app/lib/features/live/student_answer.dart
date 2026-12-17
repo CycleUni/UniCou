@@ -377,12 +377,19 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     }
   }
 
+  /// Settled, or the key revealed: every student hears it at once, so the re-read is spread (spreadFetch).
+  void _afterClassWide({bool rest = false, bool stats = false}) {
+    spreadFetch(() {
+      if (!mounted) return;
+      if (rest) _fetchRest();
+      _fetchMine();
+      if (stats) _fetchStats();
+    });
+  }
+
   void _onLive(LiveActivity? prev, LiveActivity? next) {
     if (next == null) {
-      if (prev != null) {
-        _fetchRest();
-        _fetchMine();
-      }
+      if (prev != null) _afterClassWide(rest: true);
       return;
     }
     // The push does not carry my questions, so a change (opened, key revealed, new run) is read over REST.
@@ -390,12 +397,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
       _fetchRest();
     }
     if (next.revealed && !(prev?.revealed ?? false)) {
-      _fetchMine(); // is_correct appears only after reveal
-      _fetchStats();
+      _afterClassWide(stats: true); // is_correct appears only after reveal
     } else if (next.revealed && prev != null && !identical(next.items, prev.items)) {
       // The teacher changed a quick question's key after revealing: the marks changed too.
-      _fetchMine();
-      _fetchStats();
+      _afterClassWide(stats: true);
     }
     if (next.discussionEndsAt != null && prev != null && prev.discussionEndsAt == null) {
       // Peer instruction: the second vote is a new request, with a new "how sure".

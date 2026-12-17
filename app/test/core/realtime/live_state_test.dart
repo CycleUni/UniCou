@@ -50,6 +50,19 @@ void main() {
     expect(s.activities['q1']!.runNo, 2);
   });
 
+  test('students\' lists follow activityRevision (activities only) and resyncRevision (a snapshot after the first)', () {
+    var s = reduceLive(const LiveState(), ev('snapshot'));
+    expect(s.resyncRevision, 0);
+    s = reduceLive(s, ev('attendance.opened', att));
+    s = reduceLive(s, ev('attendance.settled', {'attendance_id': 'a1', 'record_count': 30}));
+    expect([s.settledRevision, s.activityRevision], [2, 0]);
+    s = reduceLive(s, ev('activity.opened', {'activity_id': 'q1', 'run_no': 1, 'title': 'Q', 'items': <Object>[]}));
+    s = reduceLive(s, ev('activity.settled', {'activity_id': 'q1'}));
+    expect([s.settledRevision, s.activityRevision], [4, 2]);
+    s = reduceLive(s, ev('snapshot'));
+    expect(s.resyncRevision, 1);
+  });
+
   test('attendance lifecycle: opened → updated (counts + change) → closed → settled', () {
     var s = reduceLive(const LiveState(), ev('attendance.opened', att));
     expect(s.openAttendance!.isOpen, isTrue);

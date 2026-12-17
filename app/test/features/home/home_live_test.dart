@@ -41,18 +41,11 @@ void main() {
     expect(api.calls('GET', '/me/home').length, before + 1);
   });
 
-  testWidgets('a nudge that carries its row updates Home in place (no GET /me/home), and the first connect uses the summary ticket', (tester) async {
-    final api = await signedInApi({
-      ...courseRoutes(),
-      'GET /me/home': (o) async => json({
-        ...homeJson(),
-        'live_ticket': {
-          'ticket': 'h',
-          'expires_in': 60,
-          'protocols': ['unicou.v1', 'ticket.h'],
-        },
-      }),
-    });
+  testWidgets('a nudge with its row updates Home in place (no GET /me/home); the first connect uses the summary ticket', (tester) async {
+    const protocols = ['unicou.v1', 'ticket.h'];
+    final ticket = {'ticket': 'h', 'expires_in': 60, 'protocols': protocols};
+    final home = {...homeJson(), 'live_ticket': ticket};
+    final api = await signedInApi({...courseRoutes(), 'GET /me/home': (o) async => json(home)});
     await bootApp(tester, api, location: '/home');
     await tester.pump();
     await tester.pump();
@@ -65,7 +58,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     final before = api.calls('GET', '/me/home').length;
 
-    conn.push('home.changed', data: {'course_id': 'c1', 'kind': 'attendance', 'op': 'upsert', 'item': live('at1', kind: 'attendance', title: '第 5 週點名')});
+    final row = live('at1', kind: 'attendance', title: '第 5 週點名');
+    conn.push('home.changed', data: {'course_id': 'c1', 'kind': 'attendance', 'op': 'upsert', 'item': row});
     await tester.pump();
     await tester.pump(homeNudgeDebounce + homeNudgeSpread + const Duration(milliseconds: 2));
     expect(find.text('第 5 週點名'), findsOneWidget);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
@@ -92,7 +93,7 @@ void main() {
       h.connector.last.serverClose(1006);
       t.flushMicrotasks();
       expect(h.socket.status.value, LiveStatus.reconnecting);
-      t.elapse(const Duration(milliseconds: 700));
+      t.elapse(dropSpread);
       expect(h.connector.connections, hasLength(2));
       expect(h.connector.last.protocols.last, 'ticket.t2');
       h.connector.last.failHandshake();
@@ -162,6 +163,37 @@ void main() {
       h.canRetry = false;
       t.elapse(const Duration(hours: 1));
       expect(h.socket.status.value, LiveStatus.open);
+    });
+  });
+
+  test('a dropped open socket redials within dropSpread, at a random moment per client', () {
+    fakeAsync((t) {
+      final waits = <int>{};
+      for (var seed = 0; seed < 5; seed++) {
+        final connector = FakeConnector();
+        final socket = LiveSocket(
+          uri: Uri.parse('ws://api.test/api/v1/courses/c1/live/ws'),
+          connector: connector.call,
+          fetchProtocols: () async => ['unicou.v1', 'ticket.t'],
+          random: Random(seed),
+          nowMs: () => 0,
+        )..start();
+        t.flushMicrotasks();
+        connector.last.open();
+        t.flushMicrotasks();
+        connector.last.serverClose(1001);
+        t.flushMicrotasks();
+        var waited = 0;
+        while (connector.connections.length < 2 && waited <= dropSpread.inMilliseconds) {
+          t.elapse(const Duration(milliseconds: 100));
+          waited += 100;
+        }
+        expect(connector.connections, hasLength(2), reason: 'seed $seed');
+        waits.add(waited);
+        unawaited(socket.dispose());
+        t.flushMicrotasks();
+      }
+      expect(waits.length, greaterThan(1), reason: 'clients of one class do not all redial at the same moment');
     });
   });
 
@@ -273,7 +305,7 @@ void main() {
       expect(h.connector.last.sent.last['data'], containsPair('last_seq', null));
       h.connector.last.serverClose(1006);
       t.flushMicrotasks();
-      t.elapse(const Duration(seconds: 1));
+      t.elapse(dropSpread);
       h.connector.last.open();
       t.flushMicrotasks();
       expect(h.connector.last.sentTypes, ['hello', 'view']);

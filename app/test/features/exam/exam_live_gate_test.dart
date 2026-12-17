@@ -106,5 +106,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(currentPath(c), '/courses/c1/exam/old?from=exams');
     });
+
+    testWidgets('live tab: attendance or a question opening and an exam settling re-read no list; the ended exam stays', (tester) async {
+      final api = await studentApi({'GET /courses/c1/activities': (o) async => json({'results': <Object>[], 'next_cursor': null})});
+      await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
+      await connectLive(tester, api, activities: [liveExam()]);
+      await tester.pumpAndSettle();
+      final reads = api.calls('GET', '/courses/c1/activities').length;
+      final sheet = {'attendance_id': 'a1', 'title': '第 1 週', 'mode': 'qr', 'opened_at': 1000, 'closes_at': 9000};
+      api.live.last
+        ..push('attendance.opened', seq: 2, data: sheet)
+        ..push('activity.opened', seq: 3, data: liveActivity(id: 'q2'))
+        ..push('activity.closed', seq: 4, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'})
+        ..push('activity.settled', seq: 5, data: {'activity_id': 'q1'});
+      await tester.pumpAndSettle();
+      // A class of 1000 sits on this tab: none of these may send it to the API.
+      expect(api.calls('GET', '/courses/c1/activities'), hasLength(reads));
+      expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget); // ended: still listed, to look at
+    });
   });
 }
