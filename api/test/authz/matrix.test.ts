@@ -288,6 +288,13 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
   // 加退選 (SDD §22.43); freezing is for the course's teachers only.
   { method: 'PATCH', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent', body: () => ({ auditing: true }) },
+  {
+    method: 'PATCH',
+    path: '/api/v1/courses/:cid/members/:uid/student-no',
+    expect: staff,
+    uid: 'targetStudent',
+    body: () => ({ student_no: null }),
+  },
   { method: 'GET', path: '/api/v1/courses/:cid/roster-diffs', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/roster-freeze', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-freeze', expect: ownerOnly },

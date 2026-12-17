@@ -181,6 +181,8 @@ export const courseMembers = sqliteTable(
     removedAt: integer('removed_at'),
     /** 試聽生 (0120, SDD §22.43): takes part like any student, counts in no scoring statistic. */
     auditing: integer('auditing', { mode: 'boolean' }).notNull().default(false),
+    /** Trust in `studentNo` (0155, SDD §22.69): claimed (typed at joining) / confirmed (staff or roster) / conflict. NULL = no number. */
+    studentNoState: text('student_no_state', { enum: ['claimed', 'confirmed', 'conflict'] }),
   },
   (t) => [
     primaryKey({ columns: [t.courseId, t.userId] }),

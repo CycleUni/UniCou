@@ -8096,6 +8096,72 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inviteRenewNone => 'No invitations are waiting to be claimed.';
 
   @override
+  String get studentNoStateClaimed => 'Self-entered ID, not confirmed';
+
+  @override
+  String get studentNoStateConflict => 'ID conflict';
+
+  @override
+  String studentNoConflictsSummary(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n students have conflicting student IDs. Check whose they are.',
+      one: '1 student has a conflicting student ID. Check whose it is.',
+      zero: 'All student ID conflicts are settled.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get studentNoConflictsOnly => 'Show ID conflicts only';
+
+  @override
+  String get rosterFilterAll => 'Show all';
+
+  @override
+  String get studentNoConfirm => 'Confirm this ID';
+
+  @override
+  String get studentNoChange => 'Change ID';
+
+  @override
+  String get studentNoClear => 'Clear ID';
+
+  @override
+  String studentNoConfirmMessage(String name, String no) {
+    return 'Confirm that student ID $no belongs to “$name”? Anyone else with the same self-entered or conflicting ID loses it.';
+  }
+
+  @override
+  String studentNoClearMessage(String name) {
+    return 'Clear the student ID of “$name”? You can enter another one later.';
+  }
+
+  @override
+  String get studentNoSaved => 'Student ID updated';
+
+  @override
+  String importStudentNoConflicts(int n) {
+    return 'ID conflicts $n';
+  }
+
+  @override
+  String get importConflictsNote =>
+      'Rows with an ID conflict are still imported. Both sides are marked “ID conflict” on the roster, where you can settle whose ID it is.';
+
+  @override
+  String importClaimConflict(String name) {
+    return 'Same student ID that “$name” entered';
+  }
+
+  @override
+  String importConflictsDone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students\' IDs match', one: '1 student\'s ID matches');
+    return '$_temp0 one a student entered. Check them on the roster.';
+  }
+
+  @override
   String get dupTag => 'Possible duplicate: details';
 
   @override

@@ -2,7 +2,7 @@
  * Daily cleanup (cron `0 19 * * *`, 03:00 Taipei, SDD §4.2; `cleanupUntilDone`): expired tokens, previews, exports, files, GPS coordinates, old audit,
  * question import Idempotency-Keys, closed teacher applications past retention, expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts),
  * expired passkey challenges / second-factor marks, finished or stuck export jobs, public-play guests that never answered,
- * and what a deleted activity or course leaves behind (jobs/deletedData.ts).
+ * student numbers past their retention (SDD §22.69), and what a deleted activity or course leaves behind (jobs/deletedData.ts).
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
 import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
@@ -10,7 +10,9 @@ import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
   auditEvents,
   courseCopies,
+  courseMembers,
   courseMessages,
+  courses,
   createDb,
   deviceTokens,
   examMonitorEvents,
@@ -76,6 +78,8 @@ export interface CleanupReport {
   courseCopies: number;
   /** Closed teacher applications past TEACHER_APPLICATION_RETENTION (SDD §22.33; pending ones are kept). */
   teacherApplications: number;
+  /** Student numbers cleared: removed students, archived and deleted courses (SDD §22.69). */
+  studentNosCleared: number;
   /** Refused account merges past MERGE_REFUSAL_RETENTION. */
   mergeRefusals: number;
   /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
@@ -195,6 +199,49 @@ async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: 
 }
 
 /**
+ * SDD §22.69: clear the student numbers past their retention, at most CRON_BATCH_LIMIT rows per rule: a student removed or
+ * left STUDENT_NO_REMOVED_RETENTION ago, every member of a course archived STUDENT_NO_ARCHIVED_RETENTION ago, every member of
+ * a deleted course. Rows are picked by rowid so the stats_rev bump (stats and export caches) and the update see the same ones.
+ */
+async function purgeStudentNumbers(db: Database, t: number): Promise<{ n: number; more: boolean }> {
+  const rules: SQL[] = [
+    sql`${courseMembers.status} = 'removed' AND ${courseMembers.removedAt} < ${t - POLICY.STUDENT_NO_REMOVED_RETENTION}`,
+    sql`${courseMembers.courseId} IN (SELECT ${courses.id} FROM ${courses} WHERE ${courses.archivedAt} < ${t - POLICY.STUDENT_NO_ARCHIVED_RETENTION})`,
+    inArray(courseMembers.courseId, deletedCourseIds(db)),
+  ];
+  let n = 0;
+  let more = false;
+  for (const rule of rules) {
+    const due = db
+      .select({ r: sql`rowid` })
+      .from(courseMembers)
+      .where(and(sql`${courseMembers.studentNo} IS NOT NULL`, rule))
+      .limit(POLICY.CRON_BATCH_LIMIT);
+    const [, res] = await db.batch([
+      db
+        .update(courses)
+        .set({ statsRev: sql`${courses.statsRev} + 1` })
+        .where(
+          inArray(
+            courses.id,
+            db
+              .select({ c: courseMembers.courseId })
+              .from(courseMembers)
+              .where(inArray(sql`rowid`, due)),
+          ),
+        ),
+      db
+        .update(courseMembers)
+        .set({ studentNo: null, studentNoState: null })
+        .where(inArray(sql`rowid`, due)),
+    ]);
+    n += res.meta.changes;
+    more ||= res.meta.changes >= POLICY.CRON_BATCH_LIMIT;
+  }
+  return { n, more };
+}
+
+/**
  * The daily run: `cleanup` rounds until no step reports a backlog, a step fails (it would fail again), or the budget runs out.
  * Returns the last round's report and how many rounds ran.
  */
@@ -280,6 +327,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       lt(sql`coalesce(${teacherApplications.reviewedAt}, ${teacherApplications.updatedAt})`, t - POLICY.TEACHER_APPLICATION_RETENTION),
     ),
   );
+  const numbers = await safe('studentNos', () => purgeStudentNumbers(db, t), { n: 0, more: false });
+  if (numbers.more) backlog = true;
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
   const reports = await purge(
     'reports',
@@ -334,6 +383,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     questionImportKeys: importKeys,
     courseCopies: copies,
     teacherApplications: teacherApps,
+    studentNosCleared: numbers.n,
     mergeRefusals: refusals,
     reports,
     invitesRenewed: renewals.renewed,

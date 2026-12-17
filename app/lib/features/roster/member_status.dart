@@ -31,7 +31,8 @@ String mergeRefusalText(AppLocalizations l10n, MergeRefusal r) => l10n.mergeRefu
   _ => l10n.mergeRefusedOther,
 });
 
-/// The lines under a roster row: pending invitation and when it ends, a suspected duplicate, a refused merge.
+/// The lines under a roster row: pending invitation and when it ends, a suspected duplicate, a refused merge, a
+/// student number that was typed in or is in conflict.
 /// Nothing for an ordinary member. Text wraps, so it holds up on a narrow screen with large type.
 class MemberStatus extends StatelessWidget {
   const MemberStatus({super.key, required this.member, required this.warningDays, required this.onShowDuplicates});
@@ -48,7 +49,9 @@ class MemberStatus extends StatelessWidget {
     final now = DateTime.now().millisecondsSinceEpoch;
     final expired = expires != null && expires <= now;
     final soon = expires != null && !expired && expires < now + Duration(days: warningDays).inMilliseconds;
-    if (m.activated && m.duplicates.isEmpty && m.mergeRefused == null && !m.auditing) return const SizedBox.shrink();
+    if (m.activated && m.duplicates.isEmpty && m.mergeRefused == null && !m.auditing && !m.isClaimed && !m.isConflict) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Column(
@@ -56,6 +59,16 @@ class MemberStatus extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (m.auditing) PaperTag(l10n.memberAuditing, key: ValueKey('auditing-${m.userId}')),
+          // A conflict reads in words and icon, not only in colour (SDD §22.69).
+          if (m.isConflict)
+            PaperTag(
+              l10n.studentNoStateConflict,
+              key: ValueKey('no-conflict-${m.userId}'),
+              variant: PaperTagVariant.brick,
+              icon: AppIcons.circleAlert,
+            )
+          else if (m.isClaimed)
+            PaperTag(l10n.studentNoStateClaimed, key: ValueKey('no-claimed-${m.userId}'), variant: PaperTagVariant.muted),
           if (!m.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
           // "Expiring soon" differs in words and icon, not only in colour.
           if (expires != null)

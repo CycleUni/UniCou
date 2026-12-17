@@ -11,7 +11,7 @@ import { outcomeGuard } from '../../middleware/rateLimit';
 import { appSemver, below } from '../exams/appVersion';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
-import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from '../roster/members';
+import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from '../roster/members';
 import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
@@ -770,7 +770,8 @@ export async function joinByCode(
   }
   const write = (no: string | null) => db.batch([upsertStudent(db, course.id, user.id, no, 'join_code'), bumpStatsRev(db, course.id)]);
   try {
-    await write(studentNo);
+    // A number someone holds (even one in conflict, which the unique index skips) is not taken a second time.
+    await write(studentNo !== null && (await studentNoHeld(env, course.id, studentNo)) ? null : studentNo);
   } catch (e) {
     // Someone in the course already holds this student number: join without it; staff see a suspected duplicate.
     if (!isUniqueViolation(e, 'student_no')) throw e;

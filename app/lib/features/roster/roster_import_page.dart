@@ -224,8 +224,14 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                   PaperTag(l10n.importExisting(s['existing_accounts'] ?? 0)),
                   PaperTag(l10n.importAlready(s['already_members'] ?? 0)),
                   PaperTag(l10n.importErrors(errors), variant: errors > 0 ? PaperTagVariant.brick : PaperTagVariant.normal),
+                  if (p.claimConflicts > 0)
+                    PaperTag(l10n.importStudentNoConflicts(p.claimConflicts), variant: PaperTagVariant.brick, icon: AppIcons.circleAlert),
                 ],
               ),
+              if (p.claimConflicts > 0) ...[
+                const SizedBox(height: 8),
+                Text(l10n.importConflictsNote, key: const ValueKey('import-conflicts-note')),
+              ],
               if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
               if (p.frozen) ...[const SizedBox(height: 8), Text(l10n.importFrozen, key: const ValueKey('import-frozen'))],
               if (p.rows.any((r) => r.auditing)) ...[
@@ -274,7 +280,9 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                 leading: Text('${r.line}'),
                 title: Text([if (r.name != null && r.name!.isNotEmpty) r.name!, r.email].join(' · ')),
                 subtitle: Text(
-                  r.isError ? ErrorCodeMapper.field(l10n, r.error ?? '') : _statusLabel(l10n, r.status),
+                  r.isError
+                      ? ErrorCodeMapper.field(l10n, r.error ?? '')
+                      : [_statusLabel(l10n, r.status), if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!)].join('\n'),
                   style: r.isError ? TextStyle(color: scheme.error) : null,
                 ),
                 trailing: r.studentNo == null && r.group == null
@@ -327,6 +335,8 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       Text(l10n.importDone(r.added, r.createdAccounts), key: const ValueKey('import-done'), textAlign: TextAlign.center),
       if (r.pendingInvitations > 0)
         Text(l10n.importPendingInvitations(r.pendingInvitations), key: const ValueKey('import-invitations'), textAlign: TextAlign.center),
+      if ((_preview?.claimConflicts ?? 0) > 0)
+        Text(l10n.importConflictsDone(_preview!.claimConflicts), key: const ValueKey('import-conflicts-done'), textAlign: TextAlign.center),
       if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
       if (r.promoted > 0) Text(l10n.importPromoted(r.promoted), key: const ValueKey('import-promoted'), textAlign: TextAlign.center),
       const SizedBox(height: 16),

@@ -3,7 +3,14 @@ import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
 import { displayName, email, studentNo, uuid } from './common';
 
-export const listMembersQuery = pageQuery.extend({ role: z.enum(['student', 'staff', 'withdrawn']).default('student') });
+export const listMembersQuery = pageQuery.extend({
+  role: z.enum(['student', 'staff', 'withdrawn']).default('student'),
+  /** Only the numbers that need a look (SDD §22.69): typed in and not on the roster, or in conflict with a roster row. */
+  student_no_state: z.enum(['claimed', 'conflict']).optional(),
+});
+
+/** SDD §22.69: omitted = confirm the number held, a string = set it, null = clear it. */
+export const settleStudentNoBody = z.strictObject({ student_no: studentNo.nullable().optional() });
 
 /** SDD §22.43: the 試聽生 flag. */
 export const updateMemberBody = z.strictObject({ auditing: z.boolean({ error: 'roster.validation.auditing' }) });

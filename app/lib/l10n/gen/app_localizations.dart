@@ -14582,6 +14582,96 @@ abstract class AppLocalizations {
   /// **'沒有待認領的邀請。'**
   String get inviteRenewNone;
 
+  /// No description provided for @studentNoStateClaimed.
+  ///
+  /// In zh, this message translates to:
+  /// **'自填學號，待確認'**
+  String get studentNoStateClaimed;
+
+  /// No description provided for @studentNoStateConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號衝突'**
+  String get studentNoStateConflict;
+
+  /// No description provided for @studentNoConflictsSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n, plural, =0{學號衝突都已處理。} other{{n} 位學生的學號衝突，請確認學號是誰的。}}'**
+  String studentNoConflictsSummary(int n);
+
+  /// No description provided for @studentNoConflictsOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只看學號衝突'**
+  String get studentNoConflictsOnly;
+
+  /// No description provided for @rosterFilterAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示全部'**
+  String get rosterFilterAll;
+
+  /// No description provided for @studentNoConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認這個學號'**
+  String get studentNoConfirm;
+
+  /// No description provided for @studentNoChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'改成其他學號'**
+  String get studentNoChange;
+
+  /// No description provided for @studentNoClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除學號'**
+  String get studentNoClear;
+
+  /// No description provided for @studentNoConfirmMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認學號 {no} 是「{name}」的？其他自填或衝突中使用同一學號的人，學號會被清除。'**
+  String studentNoConfirmMessage(String name, String no);
+
+  /// No description provided for @studentNoClearMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除「{name}」的學號？之後可再填其他學號。'**
+  String studentNoClearMessage(String name);
+
+  /// No description provided for @studentNoSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號已更新'**
+  String get studentNoSaved;
+
+  /// No description provided for @importStudentNoConflicts.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號衝突 {n}'**
+  String importStudentNoConflicts(int n);
+
+  /// No description provided for @importConflictsNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'學號衝突的列仍會匯入，名單上兩邊都會標示「學號衝突」，之後請在名單確認是誰的。'**
+  String get importConflictsNote;
+
+  /// No description provided for @importClaimConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'與「{name}」自填的學號相同'**
+  String importClaimConflict(String name);
+
+  /// No description provided for @importConflictsDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'其中 {n} 位的學號與學生自填的相同，請在名單確認。'**
+  String importConflictsDone(int n);
+
   /// No description provided for @dupTag.
   ///
   /// In zh, this message translates to:

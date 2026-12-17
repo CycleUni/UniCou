@@ -752,11 +752,12 @@ erDiagram
 | course_role | TEXT | `CHECK IN ('owner','ta','student')` |
 | seat_no | INTEGER | 學生編號（T-ROS-07）；staff 為 NULL |
 | student_no | TEXT | 學號（D-12），≤ 20 |
+| student_no_state | TEXT | `claimed`（學生加課時自填）/ `confirmed`（名單或教師確認）/ `conflict`（自填與名單相同，待教師決定）；無學號為 NULL（22.69） |
 | joined_via | TEXT | `import` / `manual` / `join_code` / `owner` / `invite` |
 | status | TEXT | `active` / `removed`（T-ROS-04 退選保留歷史） |
 | created_at, removed_at | INTEGER | |
 
-索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL`。
+索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL AND student_no_state IS NOT 'conflict'`（衝突中的兩列可暫時同號，22.69）；`ix_cm_removed_no (removed_at) WHERE status='removed' AND student_no IS NOT NULL`（學號保留期限）。
 約束：每課程恰一個 owner：`ux_cm_owner (course_id) WHERE course_role='owner'`。
 
 **course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`period_from`、`period_to`（`INTEGER CHECK BETWEEN 0 AND 19`，`CHECK (period_to >= period_from)`；課程「有效節次表」的 0 起算索引，含頭含尾）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, period_from)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天節次範圍不可重疊（相鄰可以），由 zod 檢查；索引不可超出課程有效節次表，由 service 檢查。**不存時間**：`start_time`／`end_time` 一律由節次表推導（migration 0001 移除舊欄位，舊資料換算見 22.10）。
@@ -5003,3 +5004,38 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **需要實機確認**：Android 14／15 在 `FLAG_SECURE` 下截圖與錄影回呼是否仍觸發（畫面被擋，回呼可能不觸發或錄影狀態一直是看不到）；Android 分割畫面與自由視窗的回呼；iOS 切換器的遮蓋、截圖通知、錄影與 AirPlay 鏡像；iPad Split View、Slide Over、台前調度的大小判斷；相機與相簿在 Android／iOS 是否觸發 `paused`（2 分鐘內不記）；各瀏覽器的全螢幕與 `fullscreenchange`。
 
 **測試**：API `api/test/routes/examMonitorSignals.test.ts`（各種訊號去重、可疑判斷、不推播、選取視窗的離開標記、驗證、上限合計與匯出、學生資料匯出、SEB 標準等級＝監控開關且開放後鎖定、SEB 不再有瀏覽器檢查的路由與欄位）、`api/test/jobs/deletedData.test.ts`（刪除後清除訊號與 SEB 紀錄）、`api/test/routes/mergeShared.test.ts`；App `test/features/exam/exam_monitor_test.dart`（5 分鐘合併與上限 1000、離開不帶動訊號提早送、重新載入後補送、網頁失焦與離開、App 的 `inactive`、選取視窗 2 分鐘、訂閱裝置訊號）、`test/features/exam/exam_native_protection_test.dart`（channel 開關、開啟當下的狀態、無 channel 時不出錯、考卷頁的開關時機、iPad 分割畫面）、`test/features/seb/seb_settings_page_test.dart`、`test/features/seb/seb_models_test.dart`。
+
+### 22.69 學號保護：自填、衝突與保留期限（migration 0155；修訂 22.37）
+
+學生加課時自己填的學號只是「自稱」，不能讓先填的人占走名單上別人的學號；學號是個資，也不該在不需要後一直留著。
+
+**狀態**（`course_members.student_no_state`，見 8.3）
+
+- `claimed`：學生用加課碼加入時自己填的（含個人預設學號）。教師手動加入、名單匯入帶的學號直接是 `confirmed`。
+- 同一個學號已有人用（任何狀態，含衝突中的）：加課照舊以空學號加入，不回錯誤（22.37）。
+- 退選後重新加入（加課碼或匯入）：用這次給的學號，沒給就沒有；不帶回舊列上的學號，以免其間已給了別人而加不回來。加課碼帶的正是原本已確認的學號時仍是確認，不退回 `claimed`。
+- 教師手動加入的學號已有人持有（任何狀態，含衝突中的）：回 400 `fields.student_no = roster.validation.studentNoTaken`，避免衝突中的學號出現第三個人。
+
+**匯入時遇到自填學號**
+
+- 預覽：學號與已確認的成員相同仍是錯誤列；與自填（或衝突中）的相同則照常匯入，該列帶 `claim_conflict: {user_id, display_name}`，`summary.claim_conflicts` 計數。App 在預覽標示「學號衝突」與「與「某某」自填的學號相同」。
+- 確認匯入（同一個 batch）：檔案裡就是本人、學號也相同的自填改為 `confirmed`；其他人自填的學號出現在檔案裡，雙方都標為 `conflict`，由教師決定（不會把檔案列本人的自填標成衝突）。
+
+**教師處理**（`PATCH /courses/{cid}/members/{uid}/student-no`，教師與助教、課程未封存、60/分）
+
+- 不帶 `student_no`：確認這位成員目前的學號；其他以 `claimed`／`conflict` 持有同一學號的人學號清除（已確認的不受影響）。
+- `student_no` 為字串：改成這個學號並標為確認；已有人持有則回 400 `fields.student_no = roster.validation.studentNoTaken`。
+- `student_no: null`：清除。
+- 一個 batch：成員更新、`stats_rev` +1、稽核 `roster.student_no`（只記結果 `confirmed`／`cleared`，不記學號）。不推播、不呼叫 DO、不遞增快取版本（沒有快取的畫面顯示學號）。
+- 名單（`GET /members?role=student`）每列多 `student_no_state`，第一頁多 `student_no_conflicts`（全課程衝突人數，一次 COUNT；之後的頁為 0）；`student_no_state=claimed|conflict` 可篩選。App：自填顯示「自填學號，待確認」、衝突顯示「學號衝突」（文字與圖示，不只靠顏色）；有衝突時名單上方提示並可「只看學號衝突」；這兩種列的「更多」選單有確認、改成其他學號、清除。封存的課程只顯示，不能處理。
+
+**保留期限**（每日清理，`STUDENT_NO_*_RETENTION`）
+
+- 退選或被移除的學生：30 天後清除學號。
+- 封存超過 365 天的課程：所有成員的學號清除。
+- 已刪除的課程：下一次清理就清除（課程刪除不能復原）。
+- 帳號刪除：當下清除這個人在所有課程的學號。
+- 每條規則每輪最多 `CRON_BATCH_LIMIT` 列，同一個 batch 遞增受影響課程的 `stats_rev`（統計與匯出快取跟著失效）。
+- 合併帳號（22.40）時，學號與狀態跟著保留下來的那一列走。
+
+**測試**：`api/test/routes/studentNo.test.ts`、`api/test/jobs/cleanup.test.ts`（student-number retention）、`app/test/features/roster/student_no_test.dart`、`roster_import_test.dart`。

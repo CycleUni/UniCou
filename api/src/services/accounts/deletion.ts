@@ -1,7 +1,8 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
  * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable and export layouts, devices,
- * links and sessions, the e-mail and student number kept in roster difference reports, and the early-warning
+ * links and sessions, the student number in every course they were ever in (SDD §22.69) and the e-mail and student number
+ * kept in roster difference reports, and the early-warning
  * decisions about them with the teacher's note (§22.60). Course records
  * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
  * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
@@ -87,6 +88,15 @@ export async function deleteAccount(
   const forgetDiffs = await forgetInRosterDiffs(db, userId);
   const t = now();
   await db.batch([
+    // The student number goes in EVERY course they were ever in (removed rows included), and those courses' stats / export
+    // caches (keyed by stats_rev) move on so no staff view or export shows it again (SDD §22.69).
+    db
+      .update(courses)
+      .set({ statsRev: sql`${courses.statsRev} + 1` })
+      .where(
+        sql`${courses.id} IN (SELECT ${courseMembers.courseId} FROM ${courseMembers} WHERE ${courseMembers.userId} = ${userId} AND ${courseMembers.studentNo} IS NOT NULL)`,
+      ),
+    db.update(courseMembers).set({ studentNo: null, studentNoState: null }).where(eq(courseMembers.userId, userId)),
     db
       .update(courseMembers)
       .set({ status: 'removed', removedAt: t })

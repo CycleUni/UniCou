@@ -13,6 +13,7 @@ class Member {
     required this.email,
     required this.courseRole,
     this.studentNo,
+    this.studentNoState,
     this.seatNo,
     this.activated = true,
     this.joinedVia,
@@ -27,6 +28,7 @@ class Member {
     displayName: j['display_name'] as String? ?? '',
     email: j['email'] as String? ?? '',
     studentNo: j['student_no'] as String?,
+    studentNoState: j['student_no_state'] as String?,
     seatNo: (j['seat_no'] as num?)?.toInt(),
     courseRole: j['course_role'] as String? ?? 'student',
     activated: j['activated'] as bool? ?? true,
@@ -43,8 +45,14 @@ class Member {
   final String displayName;
   final String email;
   final String? studentNo;
+
+  /// `claimed` (typed in when joining, not on the roster yet) / `confirmed` / `conflict` (SDD §22.69); null = no number.
+  final String? studentNoState;
   final int? seatNo;
   final String courseRole;
+
+  bool get isClaimed => studentNoState == 'claimed';
+  bool get isConflict => studentNoState == 'conflict';
 
   /// False while the account is a pending invitation: not yet claimed by a Google / Apple sign-in with this e-mail.
   final bool activated;
@@ -70,6 +78,7 @@ class Member {
     email: email,
     courseRole: courseRole,
     studentNo: studentNo,
+    studentNoState: studentNoState,
     seatNo: seat,
     activated: activated,
     joinedVia: joinedVia,
@@ -144,8 +153,11 @@ class InviteSummary {
 }
 
 class MemberPage extends Page<Member> {
-  const MemberPage(super.items, super.nextCursor, this.invites);
+  const MemberPage(super.items, super.nextCursor, this.invites, {this.studentNoConflicts = 0});
   final InviteSummary invites;
+
+  /// Students whose number is in conflict, the whole course (SDD §22.69).
+  final int studentNoConflicts;
 }
 
 class InviteRenewal {
@@ -181,6 +193,7 @@ class ImportRow {
     this.group,
     this.error,
     this.auditing = false,
+    this.claimedBy,
   });
 
   factory ImportRow.fromJson(Map<String, dynamic> j) => ImportRow(
@@ -192,6 +205,7 @@ class ImportRow {
     status: j['status'] as String,
     error: j['error'] as String?,
     auditing: j['auditing'] as bool? ?? false,
+    claimedBy: j['claim_conflict'] is Map ? (j['claim_conflict'] as Map)['display_name'] as String? : null,
   );
 
   final int line;
@@ -208,6 +222,9 @@ class ImportRow {
 
   /// An existing member who is a 試聽生 now: importing makes them a counted student.
   final bool auditing;
+
+  /// The member who typed this row's number in themselves (SDD §22.69): the row imports and both are marked as a conflict.
+  final String? claimedBy;
 
   bool get isError => status == 'error';
 }
@@ -234,8 +251,11 @@ class ImportPreview {
   final String importId;
   final List<ImportRow> rows;
 
-  /// total, new_accounts, existing_accounts, already_members, errors.
+  /// total, new_accounts, existing_accounts, already_members, errors, claim_conflicts.
   final Map<String, int> summary;
+
+  /// Rows whose number a member typed in themselves; they import, and staff settle them on the roster.
+  int get claimConflicts => summary['claim_conflicts'] ?? 0;
 
   /// Groups named in the file (T-ROS-10), created on commit when they do not exist yet.
   final List<ImportGroup> groups;
@@ -384,14 +404,29 @@ class RosterRepository {
   final ApiClient _api;
 
   /// `role`: `student` (by seat number) or `staff`.
-  Future<MemberPage> members(String cid, {String role = 'student', String? cursor, int limit = 50}) => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>(
-      '/courses/$cid/members',
-      queryParameters: {'role': role, 'limit': limit, 'cursor': ?cursor},
-    );
-    final page = Page.fromJson(res.data!, Member.fromJson);
-    return MemberPage(page.items, page.nextCursor, InviteSummary.fromJson(res.data!['invites']));
-  });
+  /// [studentNoState] (`claimed` | `conflict`) narrows the students to the numbers staff have to look at.
+  Future<MemberPage> members(String cid, {String role = 'student', String? cursor, int limit = 50, String? studentNoState}) =>
+      apiCall(() async {
+        final res = await _api.dio.get<Map<String, dynamic>>(
+          '/courses/$cid/members',
+          queryParameters: {'role': role, 'limit': limit, 'cursor': ?cursor, 'student_no_state': ?studentNoState},
+        );
+        final page = Page.fromJson(res.data!, Member.fromJson);
+        return MemberPage(
+          page.items,
+          page.nextCursor,
+          InviteSummary.fromJson(res.data!['invites']),
+          studentNoConflicts: (res.data!['student_no_conflicts'] as num?)?.toInt() ?? 0,
+        );
+      });
+
+  /// SDD §22.69: keep the number the member holds (anyone else claiming it loses it), set another, or clear it.
+  Future<void> confirmStudentNo(String cid, String uid) => _settleStudentNo(cid, uid, const {});
+  Future<void> setStudentNo(String cid, String uid, String studentNo) => _settleStudentNo(cid, uid, {'student_no': studentNo});
+  Future<void> clearStudentNo(String cid, String uid) => _settleStudentNo(cid, uid, const {'student_no': null});
+
+  Future<void> _settleStudentNo(String cid, String uid, Map<String, dynamic> body) =>
+      apiCall(() => _api.dio.patch<Map<String, dynamic>>('/courses/$cid/members/$uid/student-no', data: body));
 
   /// Renews the invitation of [userId], or every unclaimed one of the course.
   Future<InviteRenewal> renewInvites(String cid, {String? userId}) => apiCall(() async {

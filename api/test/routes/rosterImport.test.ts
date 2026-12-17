@@ -61,7 +61,7 @@ describe('roster import (T-ROS-02)', () => {
       [7, 'error', 'roster.validation.notStudentAccount'],
       [8, 'error', 'roster.validation.duplicateStudentNo'],
     ]);
-    expect(p.summary).toEqual({ total: 7, new_accounts: 1, existing_accounts: 1, already_members: 1, errors: 4 });
+    expect(p.summary).toEqual({ total: 7, new_accounts: 1, existing_accounts: 1, already_members: 1, errors: 4, claim_conflicts: 0 });
 
     const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
     expect(commit.status).toBe(200);
