@@ -46,8 +46,8 @@ describe('statements per request', () => {
     ];
     for (const [name, send, budget] of runs) {
       const n = await counted(name, send);
-      expect({ name, status: n.status }).toEqual({ name, status: 200 });
-      expect({ name, statements: Math.min(n.statements, budget) }).toEqual({ name, statements: n.statements });
+      expect.soft({ name, status: n.status }).toEqual({ name, status: 200 });
+      expect.soft({ name, statements: Math.min(n.statements, budget) }).toEqual({ name, statements: n.statements });
     }
   });
 });
