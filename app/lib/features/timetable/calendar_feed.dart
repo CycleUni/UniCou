@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,14 +72,23 @@ final calendarFeedProvider = FutureProvider<CalendarFeed>((ref) {
   return ref.watch(calendarFeedRepositoryProvider).get();
 });
 
-/// Opens `webcal://…` in the calendar app; overridable in tests.
+/// Google Calendar's "add by URL" page for a `webcal://` feed. Android has no default handler for `webcal:`, so the
+/// subscription goes through Google Calendar (its app opens this link, the browser otherwise).
+Uri googleCalendarSubscribeUri(Uri webcal) => Uri.https('calendar.google.com', '/calendar/render', {'cid': webcal.toString()});
+
+/// Opens the feed in the calendar app; overridable in tests. Apple platforms open `webcal://` directly; Android
+/// opens Google Calendar's subscribe page first and tries `webcal://` only when that fails.
 final openCalendarSubscriptionProvider = Provider<Future<bool> Function(Uri)>(
   (ref) => (uri) async {
-    try {
-      return await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } on Object {
-      return false;
+    final candidates = !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? [googleCalendarSubscribeUri(uri), uri] : [uri];
+    for (final c in candidates) {
+      try {
+        if (await launchUrl(c, mode: LaunchMode.externalApplication)) return true;
+      } on Object {
+        // try the next one
+      }
     }
+    return false;
   },
 );
 

@@ -42,6 +42,12 @@ Routes feedRoutes(List<String> log) {
 }
 
 void main() {
+  test('Android subscribes through Google Calendar', () {
+    final u = googleCalendarSubscribeUri(Uri.parse('webcal://unicou.app/cal/abc.ics'));
+    expect(u.host, 'calendar.google.com');
+    expect(u.queryParameters['cid'], 'webcal://unicou.app/cal/abc.ics');
+  });
+
   test('webcal: the same address with the webcal scheme', () {
     expect(CalendarFeed.fromJson(feedJson(url: url1)).webcal.toString(), url1.replaceFirst('https', 'webcal'));
     expect(CalendarFeed.off.webcal, isNull);
