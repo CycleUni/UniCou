@@ -10792,4 +10792,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passkeyAddInCenter => 'Add a passkey';
+
+  @override
+  String liveShowAllResponses(int n) {
+    return 'Show all ($n)';
+  }
+
+  @override
+  String liveWallLatest(int n, int total) {
+    return 'Showing the latest $n of $total';
+  }
+
+  @override
+  String get actNavGrade => 'Grading';
+
+  @override
+  String get actNavMonitor => 'Monitoring';
+
+  @override
+  String get actNavStats => 'Statistics';
+
+  @override
+  String get actNavLabel => 'Activity pages';
 }

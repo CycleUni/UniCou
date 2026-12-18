@@ -10544,6 +10544,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get passkeyAddInCenter => '新增通行密鑰';
+
+  @override
+  String liveShowAllResponses(int n) {
+    return '顯示全部（$n）';
+  }
+
+  @override
+  String liveWallLatest(int n, int total) {
+    return '僅顯示最新 $n 則（共 $total 則）';
+  }
+
+  @override
+  String get actNavGrade => '批改';
+
+  @override
+  String get actNavMonitor => '監控';
+
+  @override
+  String get actNavStats => '統計';
+
+  @override
+  String get actNavLabel => '活動頁面';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

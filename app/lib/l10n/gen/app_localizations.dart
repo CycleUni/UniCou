@@ -19198,6 +19198,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增通行密鑰'**
   String get passkeyAddInCenter;
+
+  /// No description provided for @liveShowAllResponses.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示全部（{n}）'**
+  String liveShowAllResponses(int n);
+
+  /// No description provided for @liveWallLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'僅顯示最新 {n} 則（共 {total} 則）'**
+  String liveWallLatest(int n, int total);
+
+  /// No description provided for @actNavGrade.
+  ///
+  /// In zh, this message translates to:
+  /// **'批改'**
+  String get actNavGrade;
+
+  /// No description provided for @actNavMonitor.
+  ///
+  /// In zh, this message translates to:
+  /// **'監控'**
+  String get actNavMonitor;
+
+  /// No description provided for @actNavStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'統計'**
+  String get actNavStats;
+
+  /// No description provided for @actNavLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'活動頁面'**
+  String get actNavLabel;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -5177,5 +5177,13 @@
   "passkeyAddInCenter": "新增通行密鑰",
   "@passkeyCreated": {"placeholders": {"date": {"type": "String"}}},
   "@passkeyLastUsed": {"placeholders": {"date": {"type": "String"}}},
-  "@passkeyRemoveConfirm": {"placeholders": {"name": {"type": "String"}}}
+  "@passkeyRemoveConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "liveShowAllResponses": "顯示全部（{n}）",
+  "@liveShowAllResponses": {"placeholders": {"n": {"type": "int"}}},
+  "liveWallLatest": "僅顯示最新 {n} 則（共 {total} 則）",
+  "@liveWallLatest": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "actNavGrade": "批改",
+  "actNavMonitor": "監控",
+  "actNavStats": "統計",
+  "actNavLabel": "活動頁面"
 }
