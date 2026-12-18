@@ -72,10 +72,17 @@ export const courseRoutes = new Hono<AppEnv>()
   )
 
   // SDD §22.44: the teacher's sample course, made on first ask (201), afterwards the same one (200).
-  .post('/sample', requireAuth(), requireGlobalRole('teacher', 'admin'), platformRateLimit('course-create', '30/min'), noBody(), async (c) => {
-    const r = await createSampleCourse(c.env, getAuth(c).userId, requestMeta(c));
-    return c.json(r.course, r.created ? 201 : 200);
-  })
+  .post(
+    '/sample',
+    requireAuth(),
+    requireGlobalRole('teacher', 'admin'),
+    platformRateLimit('course-create', '30/min'),
+    noBody(),
+    async (c) => {
+      const r = await createSampleCourse(c.env, getAuth(c).userId, requestMeta(c));
+      return c.json(r.course, r.created ? 201 : 200);
+    },
+  )
 
   .post('/join', requireAuth(), platformRateLimit('join', '10/min'), validate('json', joinBody), async (c) => {
     const auth = getAuth(c);
