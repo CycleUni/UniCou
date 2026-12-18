@@ -100,8 +100,11 @@ export function publicQuestion(r: QuestionRow, staff: boolean): QaQuestion {
 }
 
 export class QaStore {
-  constructor(private readonly sql: SqlStorage) {
-    sql.exec(QA_SCHEMA);
+  constructor(
+    private readonly sql: SqlStorage,
+    create = true,
+  ) {
+    if (create) sql.exec(QA_SCHEMA);
   }
 
   state(): QaState | null {

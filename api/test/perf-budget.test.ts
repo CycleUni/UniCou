@@ -54,6 +54,8 @@ describe('statements per request', () => {
     // the activity's course (resolver, reused by the handler), course membership.
     const q = await createQuestion(lc);
     await playQuestion(lc, q);
+    // Background work of opening it (waitUntil) must be over before the answer's statements are counted.
+    await new Promise((r) => setTimeout(r, 500));
     const n = await counted('POST /activities/{id}/responses', () => answer(student, q, { options: [opt(q, 'B')] }));
     expect.soft(n.status).toBe(200);
     expect.soft(n.statements).toBeLessThanOrEqual(4);

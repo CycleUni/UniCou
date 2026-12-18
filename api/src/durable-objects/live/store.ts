@@ -554,7 +554,12 @@ export class Store {
   }
 
   // events ring buffer
-  appendEvent(seq: number, type: string, audience: string, data: unknown, ts: number, keep: number): void {
+  /**
+   * Two rings in one table: broadcast events (the newest `keep`) and personal `user:*` events (the newest `keepUser`,
+   * trimmed in batches). They never evict each other. The highest personal seq ever dropped is kept in meta
+   * (`user_evicted_seq`): a student that last saw something older can no longer be replayed their own events.
+   */
+  appendEvent(seq: number, type: string, audience: string, data: unknown, ts: number, keep: number, keepUser = keep): void {
     this.sql.exec(
       `INSERT INTO events (seq, type, audience, data_json, ts) VALUES (?, ?, ?, ?, ?)`,
       seq,
@@ -563,7 +568,26 @@ export class Store {
       JSON.stringify(data),
       ts,
     );
-    this.sql.exec(`DELETE FROM events WHERE seq <= ?`, seq - keep);
+    if (audience.startsWith('user:')) {
+      // About one insert in 64 trims; the ring may overshoot a little, never grows without bound.
+      if ((seq & 63) !== 0) return;
+      const cut = this.sql
+        .exec<{ seq: number }>(`SELECT seq FROM events WHERE audience LIKE 'user:%' ORDER BY seq DESC LIMIT 1 OFFSET ?`, keepUser)
+        .toArray()[0]?.seq;
+      if (cut === undefined) return;
+      this.setMeta('user_evicted_seq', String(Math.max(cut, Number(this.meta('user_evicted_seq') ?? '0'))));
+      this.sql.exec(`DELETE FROM events WHERE audience LIKE 'user:%' AND seq <= ?`, cut);
+      return;
+    }
+    const cut = this.sql
+      .exec<{ seq: number }>(`SELECT seq FROM events WHERE audience NOT LIKE 'user:%' ORDER BY seq DESC LIMIT 1 OFFSET ?`, keep)
+      .toArray()[0]?.seq;
+    if (cut !== undefined) this.sql.exec(`DELETE FROM events WHERE audience NOT LIKE 'user:%' AND seq <= ?`, cut);
+  }
+
+  /** Highest seq of a personal event that has been dropped from its ring (0 = none). */
+  userEvictedSeq(): number {
+    return Number(this.meta('user_evicted_seq') ?? '0');
   }
 
   eventsAfter(seq: number): { seq: number; type: string; audience: string; data_json: string; ts: number }[] {
@@ -576,6 +600,6 @@ export class Store {
   }
 
   oldestEventSeq(): number | null {
-    return this.sql.exec<{ s: number | null }>(`SELECT MIN(seq) AS s FROM events`).one().s;
+    return this.sql.exec<{ s: number | null }>(`SELECT MIN(seq) AS s FROM events WHERE audience NOT LIKE 'user:%'`).one().s;
   }
 }

@@ -37,13 +37,15 @@ class Harness {
 }
 
 void main() {
-  test('backoff doubles from 0.5 s to a 30 s cap with ±30 % jitter', () {
+  test('backoff ceiling doubles from 0.5 s to a 30 s cap, with full jitter', () {
     final r = Random(7);
     for (var attempt = 1; attempt <= 10; attempt++) {
-      final base = min(30000, 500 * pow(2, attempt - 1));
+      final ceiling = min(30000, 500 * pow(2, attempt - 1));
       final ms = backoffDelay(attempt, r).inMilliseconds;
-      expect(ms, inInclusiveRange(base * 0.7, base * 1.3));
+      expect(ms, inInclusiveRange(250, ceiling));
     }
+    final spread = {for (var i = 0; i < 50; i++) backoffDelay(6, r).inMilliseconds};
+    expect(spread.length, greaterThan(10), reason: 'full jitter spreads over the whole range');
   });
 
   test('connect: ticket → subprotocols → hello with last_seq and device', () {
@@ -215,6 +217,27 @@ void main() {
       expect(h.connector.connections, hasLength(2));
       t.elapse(const Duration(seconds: 2));
       expect(h.connector.connections, hasLength(3));
+    });
+  });
+
+  test('a second 4001 in a row counts as a failure and backs off instead of redialling at once', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(4001);
+      t.flushMicrotasks();
+      t.elapse(Duration.zero);
+      expect(h.connector.connections, hasLength(2));
+      expect(h.socket.failures, 0);
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(4001);
+      t.flushMicrotasks();
+      t.elapse(Duration.zero);
+      expect(h.socket.failures, 1);
+      expect(h.connector.connections, hasLength(2), reason: 'the redial now waits (a failure with its jitter)');
     });
   });
 

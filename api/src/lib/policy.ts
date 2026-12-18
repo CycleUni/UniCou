@@ -448,6 +448,8 @@ export const POLICY = {
   EXAM_WINDOWS_BULK_MAX: 200,
   EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
+  /** Personal (`user:<id>`) events have their own small ring, so a burst of answers cannot evict the broadcasts a reconnecting client replays. */
+  LIVE_USER_EVENT_BUFFER: 1000,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
   LIVE_CONN_AGE_JITTER: 10 * MINUTE,
