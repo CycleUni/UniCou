@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { app } from '../../src/app';
 import type { AppEnv } from '../../src/env';
 import { AppError } from '../../src/lib/errors';
@@ -15,6 +15,10 @@ function harness() {
   });
   h.get('/boom', () => {
     throw new Error('secret internals');
+  });
+  h.get('/wrapped', () => {
+    const pg = Object.assign(new Error('connection timed out'), { name: 'PostgresError', code: '57P01' });
+    throw new Error('Failed query: select 1\nparams: secret-param', { cause: pg });
   });
   h.notFound(notFound);
   h.onError(errorHandler);
@@ -44,6 +48,19 @@ describe('errorHandler / notFound (SDD §9.1)', () => {
     const prodBody = await prod.json<ErrBody>();
     expect(prodBody.error.code).toBe('common.errInternal');
     expect(JSON.stringify(prodBody)).not.toContain('secret internals');
+  });
+
+  it('logs what a wrapper hides (the cause chain with its Postgres code), never the response body', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const res = await harness().request('/wrapped', {}, testEnv({ ENVIRONMENT: 'production' }));
+      expect(res.status).toBe(500);
+      const logged = JSON.parse(String(log.mock.calls[0]?.[0])) as { cause?: string[] };
+      expect(logged.cause).toEqual(['PostgresError [57P01]: connection timed out']);
+      expect(JSON.stringify(await res.json())).not.toContain('timed out');
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it.each(['/', '/app', '/api', '/api/v2/health', '/apiv1/health', '/health'])('serves 404 outside /api/v1: %s', async (path) => {

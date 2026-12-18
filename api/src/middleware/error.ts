@@ -41,6 +41,26 @@ function logError(c: Context<AppEnv>, err: unknown): void {
       route: routePath(c, -1),
       code: err instanceof AppError ? err.code : 'common.errInternal',
       err: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+      ...causeOf(err),
     }),
   );
+}
+
+/**
+ * What a wrapper such as Drizzle's "Failed query" hides: the messages (and Postgres error codes) of the errors it wraps,
+ * so a refused connection, a timeout or a missing column can be told apart in the logs. Messages only, never parameters.
+ */
+function causeOf(err: unknown): { cause?: string[] } {
+  const out: string[] = [];
+  let cur: unknown = err instanceof Error ? err.cause : undefined;
+  for (let i = 0; cur !== undefined && cur !== null && i < 4; i++) {
+    if (!(cur instanceof Error)) {
+      out.push(typeof cur === 'string' ? cur.slice(0, 200) : typeof cur);
+      break;
+    }
+    const code = (cur as { code?: unknown }).code;
+    out.push(`${cur.name}${typeof code === 'string' ? ` [${code}]` : ''}: ${cur.message}`.slice(0, 300));
+    cur = cur.cause;
+  }
+  return out.length > 0 ? { cause: out } : {};
 }
