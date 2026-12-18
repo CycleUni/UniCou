@@ -16,6 +16,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env';
+import { withDb } from '../db';
 import { runDueJobs, type CronOutcome } from '../jobs';
 import { NOTHING_DUE } from '../jobs/nextDue';
 import { now } from '../lib/time';
@@ -57,7 +58,9 @@ export class JobAlarm extends DurableObject<Env> {
     const run: Run = { pending: null };
     this.current = run;
     try {
-      const { outcome, next, queriedAt } = await runDueJobs(this.env);
+      // Its own database clients, closed when the run ends: an alarm is its own I/O context and may not reuse another's sockets
+      // (outside withDb a client would be shared by the whole isolate; src/db/index.ts).
+      const { outcome, next, queriedAt } = await withDb(this.ctx, () => runDueJobs(this.env));
       const at = rearmAt(next, run.pending, queriedAt);
       if (at >= NOTHING_DUE) {
         // Inside the handler the alarm that fired is already gone; a direct call (a test) may still find one.

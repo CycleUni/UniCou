@@ -16,3 +16,11 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^docs/research/2026-12-innovation-forum\.md$''']
 regexes = ['''^a196dfc7-43af-4621-9794-5e03fd78755b$''']
+
+[[allowlists]]
+description = "the Firebase Web app's API key and Web Push (VAPID) public key in api/wrangler.jsonc: public values every browser receives, not credentials. Exactly these two values"
+regexTarget = "secret"
+regexes = [
+  '''^AIzaSyBj1F8zyrYPzH00MVXKvbBLANcyi3WfGNA$''',
+  '''^BAgfNl9HQTogLvpmZz64Rc0TOHpGM9MHuzlPDcuTn-Nq5P2QVjm5UQjr_nWFF2Ic7CcTpwOGWJCFKEitlFt4ugE$''',
+]

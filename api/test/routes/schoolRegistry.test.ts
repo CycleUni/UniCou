@@ -5,6 +5,8 @@ import { d1 } from '../pg';
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthSchool, UniAuthUser } from '../../src/lib/uniauth';
+import { env } from 'cloudflare:workers';
+import { bumpVersion } from '../../src/lib/cache';
 import { POLICY } from '../../src/lib/policy';
 import { handleUniAuthEvents } from '../../src/queues/uniauthEvents';
 import { syncSchoolRegistry } from '../../src/services/schools/registry';
@@ -487,9 +489,12 @@ describe('school sign-in goes through CycleUni', () => {
   }
 
   it('lists the schools UniAuth can sign in, under their ids here', async () => {
+    // The list is cached for 30 s (it rides on GET /status too): each call here starts from a fresh version.
     const r = record();
+    await bumpVersion(env, 'sso-schools');
     const res = await call('GET', '/auth/sso/schools', { env: uniauth([r]).env });
     expect(await res.json()).toEqual({ results: [{ id: await localId(r.id), name: (await schoolRow(r.id))?.name, button_label: null }] });
+    await bumpVersion(env, 'sso-schools');
     const down = uniauth([], { listSsoSchools: () => Promise.reject(new Error('down')) });
     expect(await (await call('GET', '/auth/sso/schools', { env: down.env })).json()).toEqual({ results: [] });
   });

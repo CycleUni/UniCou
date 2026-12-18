@@ -105,13 +105,15 @@ export interface LiveEndTarget {
 
 /** Devices that show this run of the question. */
 export async function liveEndTargets(env: Env, m: LiveEndMessage): Promise<LiveEndTarget[]> {
-  return createDb(env.UNICOU_DB)
-    .select({ deviceToken: liveActivityDevices.deviceToken, platform: deviceTokens.platform, apnsToken: liveActivityDevices.apnsToken })
-    .from(liveActivityDevices)
-    .innerJoin(deviceTokens, eq(deviceTokens.token, liveActivityDevices.deviceToken))
-    .where(and(eq(liveActivityDevices.activityId, m.activity_id), eq(liveActivityDevices.runNo, m.run), ne(deviceTokens.platform, 'web')))
-    // A browser never registers a Live Activity (registration refuses it), so the cast only narrows the type.
-    .then((rows) => rows as LiveEndTarget[]);
+  return (
+    createDb(env.UNICOU_DB)
+      .select({ deviceToken: liveActivityDevices.deviceToken, platform: deviceTokens.platform, apnsToken: liveActivityDevices.apnsToken })
+      .from(liveActivityDevices)
+      .innerJoin(deviceTokens, eq(deviceTokens.token, liveActivityDevices.deviceToken))
+      .where(and(eq(liveActivityDevices.activityId, m.activity_id), eq(liveActivityDevices.runNo, m.run), ne(deviceTokens.platform, 'web')))
+      // A browser never registers a Live Activity (registration refuses it), so the cast only narrows the type.
+      .then((rows) => rows as LiveEndTarget[])
+  );
 }
 
 /** This run's rows only, in one statement: a device may have registered the next run of the question meanwhile. */

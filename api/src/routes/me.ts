@@ -64,12 +64,11 @@ export const meRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     // The home socket ticket and the study card (what is due, the nearest exam) ride along: one request, not four.
     const userId = getAuth(c).userId;
-    const [summary, live_ticket, review, exam] = await Promise.all([
-      homeSummary(c.env, userId),
-      homeTicket(c),
-      reviewCounts(c.env, userId),
-      nearestExam(c.env, userId),
-    ]);
+    // One after another: reads awaited together stay pending through Hyperdrive (src/db/index.ts).
+    const summary = await homeSummary(c.env, userId);
+    const live_ticket = await homeTicket(c);
+    const review = await reviewCounts(c.env, userId);
+    const exam = await nearestExam(c.env, userId);
     return c.json({ ...summary, live_ticket, study: { review, exam } });
   })
 
@@ -90,7 +89,8 @@ export const meRoutes = new Hono<AppEnv>()
     const userId = getAuth(c).userId;
     // `?friends=1`: the timetable page also needs the friends row above it; one request, not two.
     if (c.req.query('friends') !== '1') return c.json(await listPersonalEntries(c.env, userId));
-    const [personal, friends] = await Promise.all([listPersonalEntries(c.env, userId), listFriends(c.env, userId)]);
+    const personal = await listPersonalEntries(c.env, userId);
+    const friends = await listFriends(c.env, userId);
     return c.json({ ...personal, friends });
   })
 

@@ -15,7 +15,7 @@ describe('site notice', () => {
   it('publish → everyone sees it; republish gets a new id; withdraw → gone; all audited', async () => {
     const admin = await platformAdmin();
     const headers = await bearer(admin);
-    expect(await status()).toEqual({ status: 'ok', notice: null });
+    expect(await status()).toEqual({ status: 'ok', notice: null, sso_schools: [] });
 
     const put = await call('PUT', '/admin/site-notice', { headers, body: { level: 'warning', message_zh: ' 週六凌晨維護 ' } });
     expect(put.status).toBe(200);
@@ -23,7 +23,7 @@ describe('site notice', () => {
     const seen = await call('GET', '/status');
     expect(seen.headers.get('Cache-Control')).toBe('public, max-age=30');
     const body = await seen.json<{ status: string; notice: Record<string, unknown> }>();
-    expect(Object.keys(body)).toEqual(['status', 'notice']);
+    expect(Object.keys(body)).toEqual(['status', 'notice', 'sso_schools']);
     expect(body.notice).toMatchObject({ id: first.id, level: 'warning', message_zh: '週六凌晨維護', message_en: '', ends_at: null });
     expect(Object.keys(body.notice).sort()).toEqual(['ends_at', 'id', 'level', 'message_en', 'message_zh', 'published_at']);
 
@@ -66,7 +66,7 @@ describe('site notice', () => {
     _resetCacheMemo(); // as in an isolate whose copy ran out: the version check is what finds D1 down
     const res = await call('GET', '/status', { env: broken });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: 'degraded', notice: null });
+    expect(await res.json()).toEqual({ status: 'degraded', notice: null, sso_schools: [] });
   });
 
   it('platform admins only, with a recent sign-in', async () => {
