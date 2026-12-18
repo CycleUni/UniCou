@@ -6,11 +6,16 @@ import { sentryOptions } from './lib/sentry';
 import type { Env } from './env';
 import { runCron } from './jobs';
 import { dispatchQueue } from './queues';
+import { CourseLive as CourseLiveClass } from './durable-objects/live/CourseLive';
+import { JobAlarm as JobAlarmClass } from './durable-objects/JobAlarm';
 
-export { CourseLive } from './durable-objects/live/CourseLive';
+// The two Durable Objects that run application code (every live RPC, the job alarms) report their errors to Sentry too; disabled
+// without SENTRY_DSN like the Worker. The other three hold no logic worth the wrapper.
+export const CourseLive = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), CourseLiveClass);
+export const JobAlarm = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), JobAlarmClass);
+
 export { UserLive } from './durable-objects/live/UserLive';
 export { JobLock } from './durable-objects/JobLock';
-export { JobAlarm } from './durable-objects/JobAlarm';
 export { RateLimiter } from './durable-objects/RateLimiter';
 
 /**

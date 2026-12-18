@@ -135,6 +135,40 @@ describe('UniAuth events', () => {
     expect(await d1.prepare('SELECT token_version FROM users WHERE id = ?').bind(u.id).first()).toEqual({ token_version: 1 });
   });
 
+  it('a standing snapshot is applied only when its version is larger than the stored one; one without a version always applies', async () => {
+    const u = await createUser();
+    const withVersion = (version: number) =>
+      ({ ...ev({ type: 'account.locked', userId: u.id }), standing: { version } }) as unknown as UniAuthEventMessage;
+    const state = () =>
+      d1.prepare('SELECT token_version, uniauth_standing_version FROM users WHERE id = ?').bind(u.id).first<{
+        token_version: number;
+        uniauth_standing_version: number | null;
+      }>();
+    await handleUniAuthEvents(batch(withVersion(5)).b, env);
+    expect(await state()).toEqual({ token_version: 1, uniauth_standing_version: 5 });
+    // A late (older) and a repeated (equal) snapshot are acknowledged and do nothing.
+    const late = batch(withVersion(3));
+    await handleUniAuthEvents(late.b, env);
+    const same = batch(withVersion(5));
+    await handleUniAuthEvents(same.b, env);
+    expect(late.acked).toHaveLength(1);
+    expect(same.acked).toHaveLength(1);
+    expect(await state()).toEqual({ token_version: 1, uniauth_standing_version: 5 });
+    await handleUniAuthEvents(batch(withVersion(6)).b, env);
+    expect(await state()).toEqual({ token_version: 2, uniauth_standing_version: 6 });
+    // No standing (UA_STANDING=legacy): applies, and the stored version stays.
+    await handleUniAuthEvents(batch(ev({ type: 'account.locked', userId: u.id })).b, env);
+    expect(await state()).toEqual({ token_version: 3, uniauth_standing_version: 6 });
+  });
+
+  it('a stale account.deleted snapshot does not delete the account', async () => {
+    const u = await createUser();
+    await d1.prepare('UPDATE users SET uniauth_standing_version = 9 WHERE id = ?').bind(u.id).run();
+    const stale = { ...ev({ type: 'account.deleted', userId: u.id }), standing: { version: 4 } } as unknown as UniAuthEventMessage;
+    await handleUniAuthEvents(batch(stale).b, env);
+    expect(await d1.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(u.id).first()).toEqual({ deleted_at: null });
+  });
+
   it('the dead-letter consumer logs every message and acks the batch', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const ackAll = vi.fn();

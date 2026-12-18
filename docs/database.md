@@ -30,6 +30,22 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 - 已套用的檔案**不可修改**（checksum 不符會讓 migrate 失敗）；要改就加新檔。
 - 一個檔案一個交易：失敗整檔回滾，可直接修正後重跑。
 
+## 新欄位的型別（不要再沿用 SQLite 時期的寫法）
+
+`BIGINT` 的 0/1 旗標、毫秒時間與 `TEXT` 裡存 JSON，是從 D1 搬過來的歷史包袱（見上表）。**之後新增的欄位照 Postgres 的型別寫**：
+
+- 布林用 `BOOLEAN`，不要用 0/1 的 `BIGINT`。
+- 時間用 `TIMESTAMPTZ`（drizzle：`timestamp(name, { withTimezone: true, mode: 'date' })`），不要再存毫秒整數。
+- 結構化資料用 `JSONB`（drizzle：`jsonb(name)`），不要把 JSON 字串放進 `TEXT`；要查內容時才能用 `@>`、`->>` 與 GIN 索引。
+- 沿用舊欄位（例如在既有表加一欄毫秒時間）時才維持舊型別，並在欄位註解寫明原因。
+- 範例：`idempotency_keys`（migration 0008）用 `TIMESTAMPTZ`、`JSONB`、`SMALLINT`。
+
+已知還留在文字 JSON 的查詢：`services/accounts/deletion.ts` 的 `forgetInRosterDiffs` 用 `position(email IN lower(added_json || removed_json || missing_json))` 掃整張 `roster_diffs`。這是帳號刪除時才跑的少見路徑，要改成 `jsonb` 就得把三個 `TEXT` 欄位改型別（資料搬移，且舊版 Worker 還在讀），所以先不動；等到那三欄要搬時一併改，並在 contract migration 加 `-- contract:` 標記。
+
+## Migration 檢查
+
+`npm run migrations:lint`（`api/scripts/check-migrations.mjs`，也在 `npm run check` 裡）：migration 含 `DROP COLUMN`、`DROP TABLE` 或 `RENAME` 時，檔案必須有一行 `-- contract: <為什麼舊版程式碼已經不再讀它>`，否則失敗。標記只在確認舊版已完全下線後才寫。
+
 ## 本機與測試
 
 - 開發：`docker run -d -p 5432:5432 -e POSTGRES_USER=dev -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=unicou_dev postgres:17`，`npm run dev` 會先 `migrate`（`api/.dev.vars` 的 `DATABASE_URL`，預設 `unicou_dev`）。`node --env-file=.dev.vars scripts/seed-local.mjs` 建本機帳號。

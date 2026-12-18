@@ -9,6 +9,7 @@ import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
+import { idempotentCreate } from '../middleware/idempotentCreate';
 import { params, uuid } from '../schemas/common';
 import {
   assignmentCourseId,
@@ -82,6 +83,7 @@ export const courseAssignmentRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('assignments', '30/min'),
     validate('json', createBody),
+    idempotentCreate(),
     async (c) => c.json(await createAssignment(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   );
 

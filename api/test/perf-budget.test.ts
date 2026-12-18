@@ -60,4 +60,17 @@ describe('statements per request', () => {
     expect.soft(n.status).toBe(200);
     expect.soft(n.statements).toBeLessThanOrEqual(4);
   });
+
+  it('a create with an Idempotency-Key costs two statements more than without, a replay only the claim and the read', async () => {
+    const lc = await liveCourse(0);
+    const url = `/courses/${lc.cid}/assignments`;
+    const plain = await counted('POST assignment', () => call('POST', url, { body: { title: 'A' }, headers: lc.staffHeaders }));
+    const key = { ...lc.staffHeaders, 'Idempotency-Key': crypto.randomUUID() };
+    const first = await counted('POST assignment + key', () => call('POST', url, { body: { title: 'B' }, headers: key }));
+    const replay = await counted('POST assignment + key (replay)', () => call('POST', url, { body: { title: 'B' }, headers: key }));
+    expect(first.statements).toBe(plain.statements + 2);
+    expect(replay.status).toBe(201);
+    // auth, course role, claim (conflict), stored row
+    expect(replay.statements).toBeLessThanOrEqual(5);
+  });
 });

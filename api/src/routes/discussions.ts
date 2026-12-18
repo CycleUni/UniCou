@@ -8,6 +8,7 @@ import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, isStaff, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
+import { idempotentCreate } from '../middleware/idempotentCreate';
 import { params, uuid } from '../schemas/common';
 import {
   addReply,
@@ -64,6 +65,7 @@ export const courseDiscussionRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('discussions', '30/min'),
     validate('json', createBody),
+    idempotentCreate(),
     async (c) => c.json(await createTopic(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
   // Messages to the teacher: staff see every thread; a student has one thread, their own (:uid = themself).
@@ -92,6 +94,7 @@ export const courseDiscussionRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('messages', '30/min'),
     validate('json', text),
+    idempotentCreate(),
     async (c) =>
       c.json(await sendMessage(c.env, getCourse(c).courseId, c.req.valid('param').uid, viewer(c), c.req.valid('json').body), 201),
   );
@@ -122,6 +125,7 @@ export const discussionRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('discussion-replies', '30/min'),
     validate('json', text),
+    idempotentCreate(),
     async (c) => c.json(await addReply(c.env, c.req.valid('param').did, viewer(c), c.req.valid('json').body), 201),
   )
   .delete('/:did/replies/:replyId', requireAuth(), validate('param', replyParam), byTopic(MEMBER), noBody(), async (c) => {
