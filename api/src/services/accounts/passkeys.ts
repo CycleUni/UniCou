@@ -221,6 +221,25 @@ export async function recordSecondFactor(env: Env, session: { userId: string; fa
     .onConflictDoUpdate({ target: sessionSecondFactors.familyId, set: { verifiedAt } });
 }
 
+/** Rename a passkey of this user (404 when it is not theirs). */
+export async function renamePasskey(
+  env: Env,
+  userId: string,
+  id: string,
+  name: string,
+  meta: RequestMeta,
+): Promise<{ id: string; name: string }> {
+  const trimmed = name.trim().slice(0, 60);
+  const rows = await createDb(env.UNICOU_DB)
+    .update(userPasskeys)
+    .set({ name: trimmed })
+    .where(and(eq(userPasskeys.id, id), eq(userPasskeys.userId, userId)))
+    .returning({ id: userPasskeys.id });
+  if (rows.length === 0) throw new AppError('common.errNotFound');
+  await audit(env, { actorId: userId, action: 'auth.passkey_rename', targetType: 'passkey', targetId: id, ...meta });
+  return { id, name: trimmed };
+}
+
 /** Remove a passkey; an admin who must have one keeps the last (ADMIN_PASSKEY_REQUIRED). */
 export async function deletePasskey(env: Env, user: { id: string; role: string }, id: string, meta: RequestMeta): Promise<void> {
   const n = await countPasskeys(env, user.id);

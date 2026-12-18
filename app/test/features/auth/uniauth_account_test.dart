@@ -129,5 +129,6 @@ void main() {
     await bootApp(tester, api, location: '/me/security');
     expect(find.byKey(const ValueKey('sign-in-methods')), findsOneWidget);
     expect(find.byKey(const ValueKey('account-center')), findsNothing);
+    expect(find.byKey(const ValueKey('passkeys')), findsNothing);
   });
 }

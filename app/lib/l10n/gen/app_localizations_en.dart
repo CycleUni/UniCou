@@ -10657,4 +10657,50 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get safetyOpenTopic => 'Open discussion';
+
+  @override
+  String get passkeysTitle => 'Passkeys';
+
+  @override
+  String get passkeysIntro =>
+      'Your passkeys are kept in your CycleUni account. Rename or remove them here; add new ones in the account center.';
+
+  @override
+  String get passkeysEmpty => 'No passkeys yet';
+
+  @override
+  String passkeyCreated(String date) {
+    return 'Created $date';
+  }
+
+  @override
+  String passkeyLastUsed(String date) {
+    return 'Last used $date';
+  }
+
+  @override
+  String get passkeyNeverUsed => 'Never used';
+
+  @override
+  String get passkeyRenameTitle => 'Rename passkey';
+
+  @override
+  String get passkeyRemoveTitle => 'Remove passkey';
+
+  @override
+  String passkeyRemoveConfirm(String name) {
+    return 'After removing “$name”, you can no longer sign in with it.';
+  }
+
+  @override
+  String get passkeyRemove => 'Remove';
+
+  @override
+  String get passkeyRenamed => 'Passkey renamed';
+
+  @override
+  String get passkeyRemoved => 'Passkey removed';
+
+  @override
+  String get passkeyAddInCenter => 'Add a passkey';
 }

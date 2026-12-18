@@ -74,6 +74,9 @@ export function configDocument(env: Env) {
     /** UniAuth's account centre (password, e-mail, sign-in methods, devices, deletion, merging duplicate accounts) and
      *  its hosted sign-up / forgot-password pages; "" = not linked, or UniCou keeps its own accounts. */
     ...pages,
+    /** Where passkeys live: 'uniauth' = UniAuth's (UniCou lists, renames and removes them; adding needs Related Origin
+     *  Request support in the browser, else `manage_url`), 'local' = UniCou's own. */
+    passkeys: { provider: env.AUTH_BACKEND === 'uniauth' ? 'uniauth' : 'local', manage_url: pages.account_center_url },
     /** Privacy Policy / Terms of Service: public URLs ("" = not linked) and the version users must accept. */
     privacy_url: env.PRIVACY_URL?.trim() ?? '',
     terms_url: env.TERMS_URL?.trim() ?? '',

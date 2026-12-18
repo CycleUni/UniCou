@@ -29,6 +29,8 @@ async function world() {
     const admin = await createUser({ role: 'admin', adminScope: 'school', schoolId: school });
     const teacher = await createUser({ role: 'teacher', schoolId: school });
     const student = await createUser({ schoolId: school, email: `s-${tag}-${crypto.randomUUID().slice(0, 4)}@x.edu` });
+    // The list searches names, ids and school names; e-mail addresses only for a super admin who asks.
+    await d1.prepare('UPDATE users SET display_name = ? WHERE id = ?').bind(`Iso ${tag}`, student.id).run();
     const course = await createCourse(teacher, { title: `Iso ${tag}` });
     return { school, admin, teacher, student, course, h: await bearer(admin) };
   };

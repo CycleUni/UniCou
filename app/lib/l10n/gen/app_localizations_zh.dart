@@ -10410,6 +10410,51 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get safetyOpenTopic => '前往討論';
+
+  @override
+  String get passkeysTitle => '通行密鑰';
+
+  @override
+  String get passkeysIntro => '通行密鑰存放在 CycleUni 帳號。這裡可以重新命名或移除；要新增請到帳號中心。';
+
+  @override
+  String get passkeysEmpty => '尚未註冊通行密鑰';
+
+  @override
+  String passkeyCreated(String date) {
+    return '建立於 $date';
+  }
+
+  @override
+  String passkeyLastUsed(String date) {
+    return '上次使用 $date';
+  }
+
+  @override
+  String get passkeyNeverUsed => '從未使用';
+
+  @override
+  String get passkeyRenameTitle => '重新命名通行密鑰';
+
+  @override
+  String get passkeyRemoveTitle => '移除通行密鑰';
+
+  @override
+  String passkeyRemoveConfirm(String name) {
+    return '移除「$name」後，就不能再用它登入。';
+  }
+
+  @override
+  String get passkeyRemove => '移除';
+
+  @override
+  String get passkeyRenamed => '已重新命名通行密鑰';
+
+  @override
+  String get passkeyRemoved => '已移除通行密鑰';
+
+  @override
+  String get passkeyAddInCenter => '新增通行密鑰';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

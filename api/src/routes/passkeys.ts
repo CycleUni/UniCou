@@ -9,10 +9,19 @@ import { localAccountsOnly } from '../middleware/localAccounts';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { findUserById } from '../services/accounts/users';
+import { uniauthEnabled } from '../services/accounts/uniauth';
+import {
+  uniauthDeletePasskey,
+  uniauthListPasskeys,
+  uniauthPasskeyRegistrationOptions,
+  uniauthRenamePasskey,
+  uniauthVerifyPasskeyRegistration,
+} from '../services/accounts/uniauthPasskeys';
 import {
   deletePasskey,
   listPasskeys,
   registrationOptions,
+  renamePasskey,
   secondFactorOptions,
   verifyRegistration,
   verifySecondFactor,
@@ -37,6 +46,7 @@ const registerBody = z.object({
   name: z.string().trim().max(60).optional(),
 });
 const verifyBody = z.object({ challenge_id: z.string().min(1).max(64), response: webauthnJson });
+const renameBody = z.object({ name: z.string().trim().min(1).max(60) });
 const idParam = z.object({ id: z.string().min(1).max(512) });
 
 export const passkeyRoutes = new Hono<AppEnv>()
@@ -44,30 +54,32 @@ export const passkeyRoutes = new Hono<AppEnv>()
     await next();
     c.header('Cache-Control', 'private, no-store');
   })
-  .get('/passkeys', requireAuth(), async (c) => c.json({ results: await listPasskeys(c.env, getAuth(c).userId) }))
-  // AUTH_BACKEND=uniauth: passkeys belong to the account centre. A UniCou one must not pass the admin second factor.
-  .post(
-    '/passkeys/register/options',
-    requireAuth(),
-    localAccountsOnly(),
-    requireRecentSignIn(),
-    platformRateLimit('passkey', '10/min'),
-    noBody(),
-    async (c) => {
-      const user = await findUserById(c.env, getAuth(c).userId);
-      if (user === null) throw new AppError('common.errUnauthorized');
-      return c.json(await registrationOptions(c.env, relyingParty(c), { id: user.id, email: user.email, displayName: user.display_name }));
-    },
+  .get('/passkeys', requireAuth(), async (c) =>
+    c.json({
+      results: uniauthEnabled(c.env) ? await uniauthListPasskeys(c, getAuth(c).userId) : await listPasskeys(c.env, getAuth(c).userId),
+    }),
   )
+  // AUTH_BACKEND=uniauth: the passkeys are kept at UniAuth (like UniBooks) and these routes proxy to it. The second step
+  // below stays refused there: a UniCou passkey must not pass the admin gate, the passkey of the CycleUni sign-in does.
+  .post('/passkeys/register/options', requireAuth(), requireRecentSignIn(), platformRateLimit('passkey', '10/min'), noBody(), async (c) => {
+    if (uniauthEnabled(c.env)) return c.json(await uniauthPasskeyRegistrationOptions(c, getAuth(c).userId));
+    const user = await findUserById(c.env, getAuth(c).userId);
+    if (user === null) throw new AppError('common.errUnauthorized');
+    return c.json(await registrationOptions(c.env, relyingParty(c), { id: user.id, email: user.email, displayName: user.display_name }));
+  })
   .post(
     '/passkeys/register/verify',
     requireAuth(),
-    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('passkey', '10/min'),
     validate('json', registerBody),
     async (c) => {
       const body = c.req.valid('json');
+      if (uniauthEnabled(c.env)) {
+        const user = await findUserById(c.env, getAuth(c).userId);
+        if (user === null) throw new AppError('common.errUnauthorized');
+        return c.json(await uniauthVerifyPasskeyRegistration(c, user.id, body, user.locale), 201);
+      }
       const res = await verifyRegistration(
         c.env,
         relyingParty(c),
@@ -78,16 +90,37 @@ export const passkeyRoutes = new Hono<AppEnv>()
       return c.json(res, 201);
     },
   )
+  .patch(
+    '/passkeys/:id',
+    requireAuth(),
+    requireRecentSignIn(),
+    platformRateLimit('passkey', '10/min'),
+    validate('param', idParam),
+    validate('json', renameBody),
+    async (c) => {
+      const a = getAuth(c);
+      const { id } = c.req.valid('param');
+      const { name } = c.req.valid('json');
+      return c.json(
+        uniauthEnabled(c.env)
+          ? await uniauthRenamePasskey(c, a.userId, id, name)
+          : await renamePasskey(c.env, a.userId, id, name, requestMeta(c)),
+      );
+    },
+  )
   .delete(
     '/passkeys/:id',
     requireAuth(),
-    localAccountsOnly(),
     requireRecentSignIn(),
     platformRateLimit('passkey', '10/min'),
     validate('param', idParam),
     noBody(),
     async (c) => {
       const a = getAuth(c);
+      if (uniauthEnabled(c.env)) {
+        await uniauthDeletePasskey(c, a.userId, c.req.valid('param').id);
+        return c.body(null, 204);
+      }
       await deletePasskey(c.env, { id: a.userId, role: a.role }, c.req.valid('param').id, requestMeta(c));
       return c.body(null, 204);
     },

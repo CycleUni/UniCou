@@ -18970,6 +18970,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往討論'**
   String get safetyOpenTopic;
+
+  /// No description provided for @passkeysTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行密鑰'**
+  String get passkeysTitle;
+
+  /// No description provided for @passkeysIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行密鑰存放在 CycleUni 帳號。這裡可以重新命名或移除；要新增請到帳號中心。'**
+  String get passkeysIntro;
+
+  /// No description provided for @passkeysEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未註冊通行密鑰'**
+  String get passkeysEmpty;
+
+  /// No description provided for @passkeyCreated.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立於 {date}'**
+  String passkeyCreated(String date);
+
+  /// No description provided for @passkeyLastUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次使用 {date}'**
+  String passkeyLastUsed(String date);
+
+  /// No description provided for @passkeyNeverUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'從未使用'**
+  String get passkeyNeverUsed;
+
+  /// No description provided for @passkeyRenameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新命名通行密鑰'**
+  String get passkeyRenameTitle;
+
+  /// No description provided for @passkeyRemoveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除通行密鑰'**
+  String get passkeyRemoveTitle;
+
+  /// No description provided for @passkeyRemoveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除「{name}」後，就不能再用它登入。'**
+  String passkeyRemoveConfirm(String name);
+
+  /// No description provided for @passkeyRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get passkeyRemove;
+
+  /// No description provided for @passkeyRenamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重新命名通行密鑰'**
+  String get passkeyRenamed;
+
+  /// No description provided for @passkeyRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除通行密鑰'**
+  String get passkeyRemoved;
+
+  /// No description provided for @passkeyAddInCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增通行密鑰'**
+  String get passkeyAddInCenter;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

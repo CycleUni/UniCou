@@ -53,6 +53,8 @@ export async function listUsers(
     role?: GlobalRole | undefined;
     admin_scope?: AdminScope | undefined;
     school_id?: string | undefined;
+    /** Whether `q` may match e-mail addresses (otherwise: id, name and school name). */
+    byEmail?: boolean | undefined;
     cursor?: Cursor | undefined;
     limit: number;
   },
@@ -74,7 +76,10 @@ export async function listUsers(
   if (q.school_id) where.push(eq(users.schoolId, q.school_id));
   if (q.q) {
     const pat = `%${likeEscape(q.q.toLowerCase())}%`;
-    where.push(sql`(${users.email} LIKE ${pat} ESCAPE '\\' OR lower(${users.displayName}) LIKE ${pat} ESCAPE '\\')`);
+    const byEmail = q.byEmail ? sql`${users.email} LIKE ${pat} ESCAPE '\\' OR ` : sql``;
+    where.push(
+      sql`(${byEmail}${users.id} = ${q.q.toLowerCase()} OR lower(${users.displayName}) LIKE ${pat} ESCAPE '\\' OR lower(${schools.name}) LIKE ${pat} ESCAPE '\\')`,
+    );
   }
   if (q.cursor) {
     const { k, id } = q.cursor;
