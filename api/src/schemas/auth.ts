@@ -89,7 +89,10 @@ export const updateMeBody = z
     timetable_visibility: z.enum(['private', 'friends', 'public'], 'users.validation.timetableVisibility').optional(),
     friend_requests_open: z.boolean().optional(),
     /** Remember that a tip or notice was closed (kept on the account; see users.dismissed_hints_json). */
-    dismiss_hint: z.string().regex(/^[a-z0-9_:.-]{1,64}$/).optional(),
+    dismiss_hint: z
+      .string()
+      .regex(/^[a-z0-9_:.-]{1,64}$/)
+      .optional(),
   })
   .refine(
     (b) =>

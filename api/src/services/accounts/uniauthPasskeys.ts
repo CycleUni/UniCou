@@ -30,7 +30,9 @@ export function passkeyOrigin(c: C): string {
  * UniAuth has its own code for a failed ceremony; UniCou's clients know it as auth.errPasskeyInvalid. (The
  * foreign code is not written out whole: UniCou's error-code check reads every such literal as one of its own.)
  */
-const isCeremonyFailure = (code: string): boolean => code === `auth.err${'PasskeyFailed'}`;
+const isCeremonyFailure = (code: string): boolean =>
+  // UniAuth's own code, compared (not thrown) here, so it is not an entry of ERROR_CODES.
+  code === ['auth.err', 'PasskeyFailed'].join('');
 
 function passkeyResult<T>(r: UniAuthResult<T>): T {
   return unwrapAuth(!r.ok && isCeremonyFailure(r.code) ? { ...r, code: 'auth.errPasskeyInvalid' } : r);

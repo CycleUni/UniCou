@@ -423,7 +423,9 @@ export async function listAssignments(
     ? new Map<string, { file_id: string; file_name: string; size_bytes: number }>()
     : await fileInfos(
         env,
-        results.flatMap((r) => (r.my_file_id === null ? [] : submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }))),
+        results.flatMap((r) =>
+          r.my_file_id === null ? [] : submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }),
+        ),
       );
   // 回饋先行 (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
   // Staff need only the switches; a student's replies matter beyond them only for a graded score not released.
@@ -444,7 +446,9 @@ export async function listAssignments(
                 : {
                     file_id: r.my_file_id,
                     file_name: r.my_file_name,
-                    files: submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }).flatMap((x) => myInfos.get(x) ?? []),
+                    files: submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }).flatMap(
+                      (x) => myInfos.get(x) ?? [],
+                    ),
                     submitted_at: r.my_submitted_at,
                     version: r.my_version,
                     // S-HW-02: only once staff release the scores (or §22.61 reveals this one), and only if graded.
@@ -475,7 +479,7 @@ export const MAX_SUBMISSION_FILES = 10;
 export function submissionFileIds(row: { fileId: string; fileIdsJson: string }): string[] {
   try {
     const v: unknown = JSON.parse(row.fileIdsJson);
-    if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string')) return v as string[];
+    if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string')) return v;
   } catch {
     // fall through to the single file
   }
@@ -499,7 +503,8 @@ async function fileInfos(env: Env, ids: string[]) {
  */
 export async function submitAssignment(env: Env, id: string, userId: string, fileIds: string[], meta: RequestMeta) {
   const ids = [...new Set(fileIds)];
-  if (ids.length === 0 || ids.length > MAX_SUBMISSION_FILES) throw new AppError('hw.errFileInvalid');
+  const [first] = ids;
+  if (first === undefined || ids.length > MAX_SUBMISSION_FILES) throw new AppError('hw.errFileInvalid');
   const a = await mustGet(env, id);
   const t = now();
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
@@ -511,7 +516,9 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
     .where(inArray(files.id, ids));
   if (
     found.length !== ids.length ||
-    found.some((f) => f.owner_id !== userId || f.course_id !== a.course_id || f.purpose !== 'assignment_submission' || f.status !== 'committed')
+    found.some(
+      (f) => f.owner_id !== userId || f.course_id !== a.course_id || f.purpose !== 'assignment_submission' || f.status !== 'committed',
+    )
   ) {
     throw new AppError('hw.errFileInvalid');
   }
@@ -523,7 +530,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
     .limit(1);
   const prevIds = prev ? submissionFileIds({ fileId: prev.file_id, fileIdsJson: prev.file_ids_json }) : [];
   if (prev && prevIds.length === ids.length && prevIds.every((x, i) => x === ids[i])) {
-    return { file_id: ids[0]!, file_ids: ids, version: prev.version, replaced: false };
+    return { file_id: first, file_ids: ids, version: prev.version, replaced: false };
   }
   // §22.61: while students are responding to the feedback, graded work cannot be swapped out (re-opened or not);
   // someone who never handed in may still hand in. After the response deadline it is an ordinary assignment again.
@@ -534,7 +541,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
   await runBatch(db, [
     db
       .insert(s)
-      .values({ assignmentId: id, userId, fileId: ids[0]!, fileIdsJson: json, submittedAt: t, version: 1 })
+      .values({ assignmentId: id, userId, fileId: first, fileIdsJson: json, submittedAt: t, version: 1 })
       .onConflictDoUpdate({
         target: [s.assignmentId, s.userId],
         set: {
@@ -560,7 +567,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
       ...meta,
     }),
   ]);
-  return { file_id: ids[0]!, file_ids: ids, version: (prev?.version ?? 0) + 1, replaced: prev !== undefined };
+  return { file_id: first, file_ids: ids, version: (prev?.version ?? 0) + 1, replaced: prev !== undefined };
 }
 
 /**

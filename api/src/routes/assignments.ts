@@ -113,10 +113,7 @@ export const assignmentRoutes = new Hono<AppEnv>()
     byAssignment(['student']),
     platformRateLimit('hw-submit', '10/min'),
     // `file_ids` is the whole submission (several files); `file_id` stays for older apps (one file).
-    validate(
-      'json',
-      z.union([z.object({ file_ids: z.array(uuid).min(1).max(MAX_SUBMISSION_FILES) }), z.object({ file_id: uuid })]),
-    ),
+    validate('json', z.union([z.object({ file_ids: z.array(uuid).min(1).max(MAX_SUBMISSION_FILES) }), z.object({ file_id: uuid })])),
     async (c) => {
       const body = c.req.valid('json');
       const ids = 'file_ids' in body ? body.file_ids : [body.file_id];

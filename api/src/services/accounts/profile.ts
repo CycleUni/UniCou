@@ -10,7 +10,15 @@ import { isUniqueViolation } from '../roster/members';
 import { bumpMemberCourseLists, courseNs } from '../courses/courses';
 import { setUserSchool } from '../schools/schools';
 import { pushProfile, uniauthEnabled, unwrapAuth } from './uniauth';
-import { findUserById, loadMe, MAX_DISMISSED_HINTS, parseDismissedHints, parseNotifyPrefs, type NotifyPrefs, type TimetableVisibility } from './users';
+import {
+  findUserById,
+  loadMe,
+  MAX_DISMISSED_HINTS,
+  parseDismissedHints,
+  parseNotifyPrefs,
+  type NotifyPrefs,
+  type TimetableVisibility,
+} from './users';
 
 export interface ProfilePatch {
   display_name?: string | undefined;
