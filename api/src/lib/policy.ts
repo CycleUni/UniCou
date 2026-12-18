@@ -482,6 +482,11 @@ export const POLICY = {
   ANNOUNCEMENT_ATTACH_MAX: 5,
   /** Brief attachments of one assignment (SDD §22.62). */
   ASSIGNMENT_ATTACH_MAX: 20,
+  /** Submitted homework files are removed this long after the due date (creation when there is none); SDD §12.6. */
+  HW_FILE_RETENTION_DAYS: 365,
+  /** Staff are told this long before, and may keep them another HW_FILE_RETENTION_DAYS once, up to HW_FILE_MAX_KEEP_DAYS in all. */
+  HW_FILE_NOTICE_DAYS: 30,
+  HW_FILE_MAX_KEEP_DAYS: 730,
   PENDING_UPLOAD_TTL: 24 * HOUR,
   /** Roster import preview lifetime (建議; SDD leaves it open). */
   ROSTER_IMPORT_PREVIEW_TTL: 1 * HOUR,

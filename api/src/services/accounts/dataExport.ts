@@ -43,6 +43,7 @@ import {
   runBatch,
 } from '../../db';
 import { scoreCorrectionChanges, scoreCorrections } from '../../db/regrade';
+import { submissionFileIds } from '../assignments/assignments';
 import { myReveals } from '../assignments/reveal';
 import { sebEvents } from '../../db/seb';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
@@ -258,7 +259,9 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         max_score: assignments.maxScore,
         released: assignments.scoresReleased,
         file_id: assignmentSubmissions.fileId,
+        file_ids_json: assignmentSubmissions.fileIdsJson,
         file_name: files.originalName,
+        file_status: files.status,
         submitted_at: assignmentSubmissions.submittedAt,
         version: assignmentSubmissions.version,
         score: assignmentSubmissions.score,
@@ -443,6 +446,15 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
   }));
 
   const homeworkIds = homework.map((h) => h.assignment_id);
+  // Every file of a submission (several since 0004): its name, and whether it was removed once its retention ended (§12.6).
+  const hwFileIds = homework.flatMap((h) => submissionFileIds({ fileId: h.file_id, fileIdsJson: h.file_ids_json }));
+  const hwFiles = new Map(
+    hwFileIds.length === 0
+      ? []
+      : (
+          await db.select({ id: files.id, name: files.originalName, status: files.status }).from(files).where(inList(files.id, hwFileIds))
+        ).map((f) => [f.id, f] as const),
+  );
   const reveal = await myReveals(db, userId, homeworkIds, homeworkIds);
 
   const data = {
@@ -487,10 +499,13 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
     submissions: papers.map(({ revealed, total_score, ...p }) => ({ ...p, ...(revealed ? { total_score } : {}) })),
     answers,
     score_corrections: corrections,
-    assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, ...h }) => {
+    assignment_submissions: homework.map(({ released, score, feedback, graded_at, max_score, file_ids_json, file_status, ...h }) => {
       const reply = reveal.replies.get(h.assignment_id);
+      const ids = submissionFileIds({ fileId: h.file_id, fileIdsJson: file_ids_json });
       return {
         ...h,
+        file_names: ids.map((id) => hwFiles.get(id)?.name ?? null),
+        files_expired: file_status === 'expired',
         max_score,
         ...(reveal.visible(h.assignment_id, released) && graded_at !== null
           ? { score: max_score === null ? null : score, feedback, graded_at }

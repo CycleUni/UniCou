@@ -54,6 +54,11 @@ async function seed(lc: LiveCourse): Promise<Seeded> {
     )
     .bind(aid, lc.cid, lc.teacher.id, t, t)
     .run();
+  // These tests run the cleanup a year ahead: the files must outlive homework retention so they test course purging only.
+  await db
+    .prepare(`INSERT INTO assignment_file_retention (assignment_id, keep_until) VALUES (?, ?)`)
+    .bind(aid, t + 3650 * 86_400_000)
+    .run();
   const brief = await file(lc, 'assignment_brief', 'committed', lc.teacher.id);
   const sub1 = await file(lc, 'assignment_submission');
   const sub2 = await file(lc, 'assignment_submission');

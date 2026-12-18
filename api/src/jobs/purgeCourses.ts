@@ -84,6 +84,7 @@ function rowStatements(cid: string) {
       sql`(owner_type = 'assignment' AND owner_id IN ${assigns}) OR (owner_type = 'announcement' AND owner_id IN ${notes})`,
     ),
     del('assignment_submissions', sql`assignment_id IN ${assigns}`),
+    del('assignment_file_retention', sql`assignment_id IN ${assigns}`),
     byCourse('assignments'),
     del('announcement_reads', sql`announcement_id IN ${notes}`),
     byCourse('announcements'),

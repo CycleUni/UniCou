@@ -1,4 +1,5 @@
 /** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2 作業, §22.26 評分; T-HW-01, T-HW-03, S-HW-01, S-HW-02). */
+import { keepFiles } from '../services/assignments/fileRetention';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
@@ -119,6 +120,15 @@ export const assignmentRoutes = new Hono<AppEnv>()
       const ids = 'file_ids' in body ? body.file_ids : [body.file_id];
       return c.json(await submitAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, ids, requestMeta(c)));
     },
+  )
+  .post(
+    '/:hid/keep-files',
+    requireAuth(),
+    validate('param', hidParam),
+    byAssignment(STAFF),
+    platformRateLimit('assignments', '30/min'),
+    noBody(),
+    async (c) => c.json(await keepFiles(c.env, c.req.valid('param').hid, getAuth(c).userId, requestMeta(c))),
   )
   .get('/:hid/submissions', requireAuth(), validate('param', hidParam), byAssignment(STAFF), validate('query', pageQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');

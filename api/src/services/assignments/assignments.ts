@@ -30,6 +30,7 @@ import { inList, jsonIndex, jsonRows, jsonValue, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { retentionJson, retentionOf } from './fileRetention';
 import { countedStudents } from '../roster/counted';
 import { gatesOf, myReveals, notKeptByReply } from './reveal';
 
@@ -419,6 +420,7 @@ export async function listAssignments(
     .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, desc(assignments.createdAt), assignments.id);
   const ids = results.map((r) => r.id);
   const att = await attachmentsOf(env, ids);
+  const retention = await retentionOf(env, ids);
   const myInfos = viewer.staff
     ? new Map<string, { file_id: string; file_name: string; size_bytes: number }>()
     : await fileInfos(
@@ -436,6 +438,7 @@ export async function listAssignments(
   return {
     results: results.map((r) => ({
       ...toJson(r, t, att.get(r.id) ?? [], viewer.staff),
+      ...retentionJson(r, retention.get(r.id)),
       ...(gates.has(r.id) ? { feedback_first: gates.get(r.id) } : {}),
       ...(viewer.staff
         ? {}
@@ -493,7 +496,7 @@ async function fileInfos(env: Env, ids: string[]) {
   const rows = await createDb(env.UNICOU_DB)
     .select({ id: files.id, name: files.originalName, size: files.sizeBytes })
     .from(files)
-    .where(inArray(files.id, unique));
+    .where(and(inArray(files.id, unique), eq(files.status, 'committed')));
   return new Map(rows.map((r) => [r.id, { file_id: r.id, file_name: r.name, size_bytes: r.size }]));
 }
 

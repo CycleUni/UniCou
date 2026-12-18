@@ -293,6 +293,9 @@ export const ERROR_CODES = {
   'hw.errRevealClosed': 409,
   /** While it is on the graded submission cannot be replaced. */
   'hw.errRevealLocked': 409,
+  /** The submitted files are already removed / already kept for the longest time allowed (SDD §12.6). */
+  'hw.errFilesExpired': 409,
+  'hw.errKeepMax': 409,
   'hw.errRevealNotGraded': 409,
   /** One response only. */
   'hw.errRevealResponded': 409,

@@ -1904,6 +1904,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwDue => '截止時間';
 
   @override
+  String hwFilesExpireOn(String date) {
+    return '繳交的檔案保存至 $date，到期後會刪除檔案（成績與評語保留）';
+  }
+
+  @override
+  String get hwFilesExpired => '繳交的檔案已超過保存期限而刪除（成績與評語保留）';
+
+  @override
+  String get hwKeepFiles => '延長保存一年';
+
+  @override
+  String get err_hw_errFilesExpired => '繳交的檔案已超過保存期限而刪除，無法再延長';
+
+  @override
+  String get err_hw_errKeepMax => '繳交的檔案已延長到最長保存期限（截止後兩年），無法再延長';
+
+  @override
   String hwDueAt(String time) {
     return '截止 $time';
   }
