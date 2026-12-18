@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
+import 'overlay_depth.dart';
 import 'progress.dart';
 import 'tappable.dart';
 
@@ -24,8 +27,9 @@ enum UButtonVariant {
 }
 
 /// The UniCou button. Flat, 6px corners, no ripple: hover and press darken or tint the ground; focus draws a
-/// 2px accent ring. [busy] swaps the icon for a spinner and ignores taps.
-class UButton extends StatelessWidget {
+/// 2px accent ring. [busy] swaps the icon for a spinner and ignores taps. A handler that returns a Future (an
+/// `async` callback) does the same on its own until the Future completes, so a request cannot be started twice.
+class UButton extends StatefulWidget {
   const UButton({
     super.key,
     required this.onPressed,
@@ -82,7 +86,7 @@ class UButton extends StatelessWidget {
     this.autofocus = false,
   }) : variant = UButtonVariant.danger;
 
-  final VoidCallback? onPressed;
+  final FutureOr<void> Function()? onPressed;
 
   /// Usually a [Text]; any widget works.
   final Widget label;
@@ -100,21 +104,60 @@ class UButton extends StatelessWidget {
   final bool autofocus;
 
   @override
+  State<UButton> createState() => _UButtonState();
+}
+
+class _UButtonState extends State<UButton> {
+  bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    overlayDepth.addListener(_overlayChanged);
+  }
+
+  @override
+  void dispose() {
+    overlayDepth.removeListener(_overlayChanged);
+    super.dispose();
+  }
+
+  void _overlayChanged() {
+    if (_running && mounted) setState(() {});
+  }
+
+  void _tap() {
+    final r = widget.onPressed?.call();
+    if (r is! Future) return;
+    setState(() => _running = true);
+    unawaited(
+      r.whenComplete(() {
+        if (mounted) setState(() => _running = false);
+      }),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
+    // A dialog or sheet opened by the handler covers this page: the button waits quietly under it, spinning again only
+    // if it is still waiting once the page is back in front.
+    final covered = overlayDepth.value > 0;
+    final busy = w.busy || (_running && !covered);
     final c = context.appColors;
     final ui = context.ui;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 15, height: 1.2);
-    final quiet = variant == UButtonVariant.quiet || variant == UButtonVariant.dangerQuiet;
+    final quiet = w.variant == UButtonVariant.quiet || w.variant == UButtonVariant.dangerQuiet;
     return UTappable(
-      onTap: busy ? null : onPressed,
-      semanticLabel: semanticLabel,
-      focusNode: focusNode,
-      autofocus: autofocus,
+      onTap: w.busy || _running || w.onPressed == null ? null : _tap,
+      semanticLabel: w.semanticLabel,
+      focusNode: w.focusNode,
+      autofocus: w.autofocus,
       builder: (context, s) {
-        final disabled = s.contains(WidgetState.disabled) && !busy;
+        final disabled = s.contains(WidgetState.disabled) && !w.busy && !_running;
         final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered);
-        final (Color ground, Color fg, BorderSide side) = switch (variant) {
+        final (Color ground, Color fg, BorderSide side) = switch (w.variant) {
           _ when disabled && !quiet => (c.line, c.muted, BorderSide.none),
           _ when disabled => (Colors.transparent, c.muted, BorderSide.none),
           UButtonVariant.primary => (active ? c.accentInk : c.accent, c.onAccent, BorderSide.none),
@@ -134,12 +177,12 @@ class UButton extends StatelessWidget {
           UButtonVariant.dangerQuiet => (active ? c.dangerContainer : Colors.transparent, c.danger, BorderSide.none),
         };
         final focused = s.contains(WidgetState.focused);
-        final height = compact ? 36.0 : ui.minTarget;
+        final height = w.compact ? 36.0 : ui.minTarget;
         final lead = busy
             ? USpinner(size: 16, color: fg, strokeWidth: 2)
-            : icon == null
+            : w.icon == null
             ? null
-            : Icon(icon, size: 18, color: fg);
+            : Icon(w.icon, size: 18, color: fg);
         Widget body = DecoratedBox(
           decoration: BoxDecoration(
             color: ground,
@@ -151,7 +194,7 @@ class UButton extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: quiet ? 12 : 18),
               child: Row(
-                mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisSize: w.expand ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (lead != null) ...[lead, const SizedBox(width: 8)],
@@ -163,7 +206,7 @@ class UButton extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       child: IconTheme.merge(
                         data: IconThemeData(color: fg, size: 18),
-                        child: label,
+                        child: w.label,
                       ),
                     ),
                   ),
@@ -174,7 +217,7 @@ class UButton extends StatelessWidget {
         );
         if (focused) body = _FocusRing(child: body);
         // Compact buttons keep a 48 px tall tap area around the smaller face.
-        if (compact) {
+        if (w.compact) {
           body = ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Center(widthFactor: 1, child: body),
@@ -187,7 +230,7 @@ class UButton extends StatelessWidget {
 }
 
 /// A square icon-only button: transparent until hovered or pressed. [tooltip] is required for screen readers.
-class UIconButton extends StatelessWidget {
+class UIconButton extends StatefulWidget {
   const UIconButton({
     super.key,
     required this.icon,
@@ -202,7 +245,7 @@ class UIconButton extends StatelessWidget {
   });
 
   final IconData icon;
-  final VoidCallback? onPressed;
+  final FutureOr<void> Function()? onPressed;
   final String tooltip;
   final Color? color;
   final double size;
@@ -216,25 +259,61 @@ class UIconButton extends StatelessWidget {
   final FocusNode? focusNode;
 
   @override
+  State<UIconButton> createState() => _UIconButtonState();
+}
+
+class _UIconButtonState extends State<UIconButton> {
+  bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    overlayDepth.addListener(_overlayChanged);
+  }
+
+  @override
+  void dispose() {
+    overlayDepth.removeListener(_overlayChanged);
+    super.dispose();
+  }
+
+  void _overlayChanged() {
+    if (_running && mounted) setState(() {});
+  }
+
+  void _tap() {
+    final r = widget.onPressed?.call();
+    if (r is! Future) return;
+    setState(() => _running = true);
+    unawaited(
+      r.whenComplete(() {
+        if (mounted) setState(() => _running = false);
+      }),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
+    final covered = overlayDepth.value > 0;
     final c = context.appColors;
-    final box = compact ? 36.0 : context.ui.minTarget;
+    final box = w.compact ? 36.0 : context.ui.minTarget;
     return UTappable(
-      onTap: onPressed,
-      tooltip: tooltip,
-      selected: selected ? true : null,
-      focusNode: focusNode,
+      onTap: _running || w.onPressed == null ? null : _tap,
+      tooltip: w.tooltip,
+      selected: w.selected ? true : null,
+      focusNode: w.focusNode,
       builder: (context, s) {
-        final disabled = s.contains(WidgetState.disabled);
+        final disabled = s.contains(WidgetState.disabled) && !_running;
         final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered);
-        final fg = disabled ? c.muted : (selected ? c.accent : (color ?? IconTheme.of(context).color ?? c.ink));
-        final ground = active || selected || filled ? c.accentSoft : Colors.transparent;
+        final fg = disabled ? c.muted : (w.selected ? c.accent : (w.color ?? IconTheme.of(context).color ?? c.ink));
+        final ground = active || w.selected || w.filled ? c.accentSoft : Colors.transparent;
         Widget body = SizedBox.square(
           dimension: box,
           child: DecoratedBox(
             decoration: BoxDecoration(color: ground, borderRadius: BorderRadius.circular(box / 2)),
             child: Center(
-              child: Icon(icon, size: size, color: fg),
+              child: _running && !covered ? USpinner(size: w.size * 0.7, color: fg, strokeWidth: 2) : Icon(w.icon, size: w.size, color: fg),
             ),
           ),
         );

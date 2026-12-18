@@ -57,7 +57,7 @@ class USegmented<T> extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: context.ui.minTarget - 8),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: EdgeInsets.symmetric(horizontal: expand ? 8 : 12, vertical: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -70,9 +70,11 @@ class USegmented<T> extends StatelessWidget {
                       const SizedBox(width: 6),
                     ],
                     Flexible(
+                      // Two lines before an ellipsis: a long label (「同儕互評」 beside three others on a phone) stays readable.
                       child: Text(
                         seg.label,
-                        maxLines: 1,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,
                         style: text.copyWith(color: fg),
                       ),

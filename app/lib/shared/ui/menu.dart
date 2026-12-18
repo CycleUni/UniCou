@@ -5,6 +5,7 @@ import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
 import '../paper/rule_divider.dart';
+import 'overlay_depth.dart';
 import 'tappable.dart';
 
 /// One line of a [UMenuButton] / [showUMenuAt] list.
@@ -39,49 +40,51 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
   bool matchWidth = false,
 }) {
   final c = context.appColors;
-  return showGeneralDialog<UMenuItem<T>>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.transparent,
-    transitionDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 120),
-    transitionBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
-    pageBuilder: (ctx, _, _) {
-      final mq = MediaQuery.of(ctx);
-      return Material(
-        type: MaterialType.transparency,
-        child: CustomSingleChildLayout(
-          delegate: _MenuLayout(anchor: anchor, padding: mq.padding + mq.viewInsets, matchWidth: matchWidth),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.raised,
-              borderRadius: BorderRadius.circular(AppRadius.button),
-              border: Border.all(color: c.lineStrong, width: ctx.ui.lineWidth),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.button),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: IntrinsicWidth(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var n = 0; n < items.length; n++) ...[
-                        // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
-                        if (items[n].destructive && n > 0 && !items[n - 1].destructive) const RuleDivider(height: 9),
-                        items[n].selected ? _ShowOnOpen(child: _MenuRow(item: items[n])) : _MenuRow(item: items[n]),
+  return trackOverlay(
+    showGeneralDialog<UMenuItem<T>>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.transparent,
+      transitionDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 120),
+      transitionBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
+      pageBuilder: (ctx, _, _) {
+        final mq = MediaQuery.of(ctx);
+        return Material(
+          type: MaterialType.transparency,
+          child: CustomSingleChildLayout(
+            delegate: _MenuLayout(anchor: anchor, padding: mq.padding + mq.viewInsets, matchWidth: matchWidth),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.raised,
+                borderRadius: BorderRadius.circular(AppRadius.button),
+                border: Border.all(color: c.lineStrong, width: ctx.ui.lineWidth),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.button),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: IntrinsicWidth(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var n = 0; n < items.length; n++) ...[
+                          // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
+                          if (items[n].destructive && n > 0 && !items[n - 1].destructive) const RuleDivider(height: 9),
+                          items[n].selected ? _ShowOnOpen(child: _MenuRow(item: items[n])) : _MenuRow(item: items[n]),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 
