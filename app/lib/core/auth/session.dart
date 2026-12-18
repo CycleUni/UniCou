@@ -196,6 +196,25 @@ class SessionService {
     }
   }
 
+  DateTime? _lastSync;
+
+  /// `POST /me/sync`: the account centre's name, address, language and username as they are now (they are changed there
+  /// only). At most once a minute; offline or refused leaves the account as it was.
+  Future<void> syncMe() async {
+    final before = _ref.read(authStateProvider);
+    if (before is! SignedIn) return;
+    final last = _lastSync;
+    if (last != null && DateTime.now().difference(last) < const Duration(minutes: 1)) return;
+    _lastSync = DateTime.now();
+    try {
+      final me = SignedIn.fromJson((await _api.dio.post<Map<String, dynamic>>('/me/sync')).data!);
+      final now = _ref.read(authStateProvider);
+      if (now is SignedIn && now.userId == me.userId) _auth.set(me.copyWith(welcome: now.welcome && me.role == GlobalRole.student));
+    } on DioException {
+      // Offline or the session ended (that path signs out on its own).
+    }
+  }
+
   /// `POST /me/teacher-application` (SDD §22.33): [schoolId] null = the school is not in the list; nothing else is sent
   /// (the reviewer sees the account's own name and email). Throws AppErrors.
   /// True when it was approved on the spot (a school's staff mail domain, SDD §22.42): the account, now a teacher, is

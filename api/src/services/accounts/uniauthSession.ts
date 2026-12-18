@@ -29,7 +29,7 @@ export function checkGraceMs(env: Env): number {
   return Number.isFinite(hours) && hours >= 0 ? hours * 3_600_000 : POLICY.UNIAUTH_CHECK_GRACE;
 }
 
-async function ask(env: Env, userId: string): Promise<UniAuthSessionCheck | null> {
+export async function ask(env: Env, userId: string): Promise<UniAuthSessionCheck | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const r = await Promise.race<UniAuthResult<UniAuthSessionCheck>>([

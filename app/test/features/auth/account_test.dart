@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
@@ -60,6 +61,25 @@ void main() {
     testWidgets('an unknown section goes to the menu', (tester) async {
       final c = await bootApp(tester, await signedInApi({}), location: '/me/nope');
       expect(currentPath(c), '/me');
+    });
+  });
+
+  group('sync from the account centre', () {
+    testWidgets('opening the account page pulls the name as the account centre holds it now, once a minute at most', (tester) async {
+      var syncs = 0;
+      final api = await signedInApi({
+        'POST /me/sync': (o) async {
+          syncs++;
+          return json(meJson(name: '新名字'));
+        },
+      });
+      final c = await bootApp(tester, api, location: '/me/profile', size: const Size(1280, 900));
+      expect(syncs, 1);
+      expect(c.read(authStateProvider), isA<SignedIn>().having((s) => s.displayName, 'displayName', '新名字'));
+      // Moving between sections is not a new visit every time.
+      c.read(routerProvider).go('/me/privacy');
+      await tester.pumpAndSettle();
+      expect(syncs, 1);
     });
   });
 

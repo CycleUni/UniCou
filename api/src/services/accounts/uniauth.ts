@@ -19,6 +19,7 @@ import { localeHere, type UniAuthResult, type UniAuthUser } from '../../lib/unia
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { currentTermsVersion } from './termsVersion';
+import { ask } from './uniauthSession';
 import { isUniqueViolation } from '../roster/members';
 import { mergeData } from './linking';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
@@ -75,6 +76,24 @@ export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser
     }
   }
   return true;
+}
+
+/**
+ * Pull what the account centre holds now (name, address, language, username) into this account, without waiting for the
+ * next sign-in or token rotation. Best effort: UniAuth being slow or unreachable, or an account it does not have, leaves
+ * the local copy as it was. Does nothing without AUTH_BACKEND=uniauth.
+ */
+export async function syncFromAccountCenter(env: Env, userId: string): Promise<void> {
+  if (!uniauthEnabled(env)) return;
+  const existing = await findUserById(env, userId);
+  if (existing === null) return;
+  const check = await ask(env, userId);
+  if (check?.status !== 'ok' || check.user === undefined) return;
+  try {
+    await refreshMirror(env, existing, check.user);
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'uniauth.sync_failed', err: e instanceof Error ? e.message : String(e) }));
+  }
 }
 
 /** The local row for a UniAuth user, created on first sight and refreshed (name, address, locale) after. */

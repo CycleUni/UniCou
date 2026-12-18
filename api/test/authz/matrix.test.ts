@@ -150,6 +150,7 @@ export const ROUTES: Row[] = [
   },
   { method: 'DELETE', path: '/api/v1/me/teacher-application', expect: teacherWithdraw },
   // terms consent (migration 0001)
+  { method: 'POST', path: '/api/v1/me/sync', expect: authed },
   { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },

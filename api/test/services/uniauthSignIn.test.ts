@@ -99,6 +99,47 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(await username()).toBeNull();
   });
 
+  it('POST /me/sync pulls name, address, language and username from the account centre at once; unreachable or locked changes nothing', async () => {
+    const user = await createUser({ email: 'sync-before@example.com' });
+    const headers = await bearer(user);
+    const sync = (check: unknown, backend = 'uniauth') =>
+      call('POST', '/me/sync', {
+        headers,
+        env: testEnv({ AUTH_BACKEND: backend, UNICOU_AUTH: { checkSession: () => Promise.resolve(check) } as unknown as UniAuthRpc }),
+      });
+    const row = () =>
+      d1.prepare('SELECT email, display_name, locale, username FROM users WHERE id = ?').bind(user.id).first<Record<string, unknown>>();
+    const changed = au({
+      id: user.id,
+      email: 'sync-after@example.com',
+      displayName: 'Changed Name',
+      locale: 'zh-TW',
+      username: 'changed_name',
+    });
+
+    // Locked or unknown there: nothing is written.
+    expect((await sync({ ok: true, data: { status: 'locked', tokenVersion: 1, consentsOutdated: false } })).status).toBe(200);
+    expect((await sync({ ok: false, code: 'common.errUnavailable' })).status).toBe(200);
+    expect((await row())?.email).toBe('sync-before@example.com');
+
+    // Local accounts (AUTH_BACKEND=local): the account centre is not asked.
+    expect(
+      (await sync({ ok: true, data: { status: 'ok', tokenVersion: 1, consentsOutdated: false, user: changed } }, 'local')).status,
+    ).toBe(200);
+    expect((await row())?.email).toBe('sync-before@example.com');
+
+    const res = await sync({ ok: true, data: { status: 'ok', tokenVersion: 1, consentsOutdated: false, user: changed } });
+    expect(res.status).toBe(200);
+    expect(await row()).toEqual({
+      email: 'sync-after@example.com',
+      display_name: 'Changed Name',
+      locale: 'zh-TW',
+      username: 'changed_name',
+    });
+    const body = await res.json<{ email: string; display_name: string; username: string }>();
+    expect(body).toMatchObject({ email: 'sync-after@example.com', display_name: 'Changed Name', username: 'changed_name' });
+  });
+
   it("UniAuth's refusals pass through; unknown codes become 503", async () => {
     const bad = await call('POST', '/auth/login', {
       body,

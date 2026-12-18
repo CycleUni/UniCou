@@ -13,6 +13,7 @@ import { putPersonalTimetableBody } from '../schemas/timetable';
 import { exportMyData } from '../services/accounts/dataExport';
 import { deleteAccount } from '../services/accounts/deletion';
 import { becomeTeacher, updateProfile } from '../services/accounts/profile';
+import { syncFromAccountCenter } from '../services/accounts/uniauth';
 import { acceptTerms } from '../services/accounts/terms';
 import { submitTeacherApplication, teacherApplicationState, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
 import { findUserById, loadMe, type UserRow } from '../services/accounts/users';
@@ -38,6 +39,17 @@ export const meRoutes = new Hono<AppEnv>()
   // Answers before the terms are accepted too: `terms.accepted_at` tells the app to ask.
   .get('/', requireAuth({ pendingTerms: true }), async (c) => {
     const user = await findUserById(c.env, getAuth(c).userId);
+    if (user === null) throw new AppError('common.errUnauthorized');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await meOf(c, user));
+  })
+
+  // Opening the account page: pull the name, address, language and username as the account centre holds them now (they
+  // are changed there only, and would otherwise arrive with the next sign-in or token rotation); answers like GET /me.
+  .post('/sync', requireAuth({ pendingTerms: true }), platformRateLimit('me-sync', '10/min'), noBody(), async (c) => {
+    const userId = getAuth(c).userId;
+    await syncFromAccountCenter(c.env, userId);
+    const user = await findUserById(c.env, userId);
     if (user === null) throw new AppError('common.errUnauthorized');
     c.header('Cache-Control', 'private, no-store');
     return c.json(await meOf(c, user));

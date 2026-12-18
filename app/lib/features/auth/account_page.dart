@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -79,14 +81,28 @@ String _groupPrefs(AppLocalizations l) => l.accountGroupPrefs;
 /// notifications and class reminders, calendar subscription), 偏好 (language) — ending with sign out. Wide windows show the menu beside
 /// the open section (the first one by default); phones show the menu at `/me` and each section as a
 /// page of its own with a back button.
-class AccountPage extends ConsumerWidget {
+class AccountPage extends ConsumerStatefulWidget {
   const AccountPage({super.key, this.section});
 
   /// null = the menu (phones) / the first section (wide).
   final AccountSection? section;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends ConsumerState<AccountPage> {
+  @override
+  void initState() {
+    super.initState();
+    // Name, address, language and username are changed in the account centre: fetch them as they are now.
+    unawaited(ref.read(sessionProvider).syncMe());
+  }
+
+  AccountSection? get section => widget.section;
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final me = ref.watch(authStateProvider);
     if (me is! SignedIn) return const SizedBox.shrink();
