@@ -80,6 +80,25 @@ describe('AUTH_BACKEND=uniauth', () => {
     expect(rows.results).toEqual([{ display_name: 'Renamed' }]);
   });
 
+  it('a username set, changed or cleared in UniAuth follows on the next sign-in; a name another account holds is not taken', async () => {
+    const login = (user: UniAuthUser) => call('POST', '/auth/login', { body, env: fakeAuth({ ok: true, data: { user } }).env });
+    const username = async () =>
+      (await d1.prepare("SELECT username FROM users WHERE id = 'ua-user-1'").first<{ username: string | null }>())?.username;
+    await login(au());
+    expect(await username()).toBeNull();
+    await login(au({ username: 'first_name' }));
+    expect(await username()).toBe('first_name');
+    await login(au({ username: 'second_name' }));
+    expect(await username()).toBe('second_name');
+    await login(au({ username: null }));
+    expect(await username()).toBeNull();
+    // Another UniCou account already holds the name: the sign-in still works and the old value stays.
+    const other = await createUser({ role: 'student' });
+    await d1.prepare('UPDATE users SET username = ? WHERE id = ?').bind('taken_name', other.id).run();
+    expect((await login(au({ username: 'taken_name' }))).status).toBe(200);
+    expect(await username()).toBeNull();
+  });
+
   it("UniAuth's refusals pass through; unknown codes become 503", async () => {
     const bad = await call('POST', '/auth/login', {
       body,
