@@ -32,6 +32,7 @@ import type { Env } from '../../env';
 import { dbOf } from '../../lib/faults';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
+import { writeLiveMetric } from '../../lib/metrics';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
@@ -1561,7 +1562,7 @@ export class CourseLive extends DurableObject<Env> {
     const responseId = existing?.id ?? uuidv7();
     const rev = (existing?.rev ?? 0) + 1;
     // Only a newly set stats_due changes what the alarm must wake for; the other answers of a burst find it set.
-    let statsArmed = false;
+    let statsArmed = false as boolean;
     const result: SubmitResult = {
       response_id: responseId,
       rev,
@@ -2339,11 +2340,13 @@ export class CourseLive extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     try {
       await this.evaluate();
+      writeLiveMetric(this.env, 'sockets', this.ctx.getWebSockets().length);
       if (this.store.meta(ALARM_FAILURES)) this.store.setMeta(ALARM_FAILURES, '');
     } catch (e) {
       const failures = Number(this.store.meta(ALARM_FAILURES) || 0) + 1;
       this.store.setMeta(ALARM_FAILURES, String(failures));
       log('error', { msg: 'live.alarm_failed', failures, err: e instanceof Error ? e.message : String(e) });
+      writeLiveMetric(this.env, 'alarm_failed', failures);
       await this.scheduleAlarm(clockNow() + backoffDelay(failures));
     }
   }
@@ -2431,10 +2434,12 @@ export class CourseLive extends DurableObject<Env> {
         const processed = chunks.flat();
         if (processed.length > 0) {
           const db = this.db;
+          const began = Date.now();
           await runBatch(
             db,
             chunks.map((c) => a.chunkStmt(db, u, step, c)),
           );
+          writeLiveMetric(this.env, 'flush', Date.now() - began, u.kind, processed.length);
         }
         const last = processed.at(-1);
         const more = rows.length > processed.length;
@@ -2474,6 +2479,7 @@ export class CourseLive extends DurableObject<Env> {
           this.store.enqueueOutbox(u.unit_id, u.kind, 'flush_failed', ['closing', 'flushing'], {}, t);
         });
         log('error', { msg: 'live.flush_failed', unit: u.unit_id, attempts });
+        writeLiveMetric(this.env, 'flush_failed', attempts, u.kind);
         this.push(`${a.events}.settle_delayed`, { [`${a.events}_id`]: u.unit_id, attempts }, 'staff');
       }
     }
@@ -3801,6 +3807,7 @@ export class CourseLive extends DurableObject<Env> {
     if (kept === null)
       this.refreshSocketExpiry(Number.NEGATIVE_INFINITY); // sockets from before the meta existed count too
     else if (att.expiresAt < Number(kept)) this.store.setMeta('sock_expiry', String(att.expiresAt));
+    writeLiveMetric(this.env, 'connect', this.ctx.getWebSockets().length);
     await this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });
   }
