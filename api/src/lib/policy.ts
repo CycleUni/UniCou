@@ -58,6 +58,10 @@ export const POLICY = {
   UNIAUTH_CHECK_GRACE: 6 * HOUR,
   /** A UniAuth call at refresh that takes longer counts as unreachable. */
   UNIAUTH_TIMEOUT: 5 * SECOND,
+  /** This many UniAuth calls in a row failing (thrown or timed out) opens the per-isolate breaker ... */
+  UNIAUTH_BREAKER_FAILURES: 5,
+  /** ... for this long: calls answer 503 at once instead of each waiting out the timeout. */
+  UNIAUTH_BREAKER_OPEN: 10 * SECOND,
   /**
    * A roster / TA invitation (a pending, never-activated account) is claimed by signing in with Google or Apple
    * under the same verified address within this long; each re-invite extends it; then the cleanup job deletes it.
@@ -558,7 +562,7 @@ export const POLICY = {
 /**
  * Built-in class-period table (SDD §12.5, §22.10): used when neither the course / user nor the school
  * (platform_settings `school.periods`) sets one. A common Taiwan university schedule, Asia/Taipei wall clock.
- * Migration 0017 maps the old free-time meetings onto this table, so keep the two in step.
+ * Migration 0001_init.sql maps the old free-time meetings onto this table, so keep the two in step.
  */
 export const BUILTIN_PERIODS: readonly { label: string; start_time: string; end_time: string }[] = [
   ['08:10', '09:00'],

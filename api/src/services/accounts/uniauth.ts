@@ -10,6 +10,7 @@
  *   - Name, e-mail and language are UniAuth's: they are copied here on sign-in and refresh, and edits go there first.
  *   - Bans stay here (is_banned / is_active on the mirror); UniAuth's own lock arrives as errAccountDisabled.
  */
+import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { createDb, mergeRefusals, userConsents, users } from '../../db';
 import type { Env } from '../../env';
@@ -144,11 +145,15 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
 export async function inviteId(env: Env, email: string, displayName?: string, activated?: Set<string>): Promise<string> {
   if (!uniauthEnabled(env)) return uuidv7();
   const r = unwrapAuth(
-    await env.UNICOU_AUTH.createInvite({
-      email,
-      ...(displayName === undefined ? {} : { displayName }),
-      expiresAt: now() + POLICY.INVITE_TTL,
-    }),
+    await callAuth(
+      () =>
+        env.UNICOU_AUTH.createInvite({
+          email,
+          ...(displayName === undefined ? {} : { displayName }),
+          expiresAt: now() + POLICY.INVITE_TTL,
+        }),
+      { name: 'createInvite' },
+    ),
   );
   if (r.activated) activated?.add(r.userId);
   return r.userId;
@@ -205,11 +210,13 @@ export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserI
         .insert(mergeRefusals)
         .values({ requestId: e.requestId, fromUserId: e.fromUserId, toUserId: e.toUserId, reason: err.code, createdAt: now() })
         .onConflictDoNothing();
-      unwrapAuth(await env.UNICOU_AUTH.ackMerge({ requestId: e.requestId, ok: false, reason: err.code }));
+      unwrapAuth(
+        await callAuth(() => env.UNICOU_AUTH.ackMerge({ requestId: e.requestId, ok: false, reason: err.code }), { name: 'ackMerge' }),
+      );
       return;
     }
   }
-  unwrapAuth(await env.UNICOU_AUTH.ackMerge({ requestId: e.requestId, ok: true }));
+  unwrapAuth(await callAuth(() => env.UNICOU_AUTH.ackMerge({ requestId: e.requestId, ok: true }), { name: 'ackMerge' }));
 }
 
 /**
@@ -235,8 +242,8 @@ export async function forgetConsent(env: Env, userId: string): Promise<void> {
 
 /** The person accepted UniCou's terms screen: record the current UniAuth versions of the documents it covers. */
 export async function acceptInUniauth(env: Env, userId: string): Promise<void> {
-  const { documents } = unwrapAuth(await env.UNICOU_AUTH.getTerms());
-  unwrapAuth(await env.UNICOU_AUTH.acceptConsents({ userId, documents }));
+  const { documents } = unwrapAuth(await callAuth(() => env.UNICOU_AUTH.getTerms(), { name: 'getTerms', retries: READ_RETRIES }));
+  unwrapAuth(await callAuth(() => env.UNICOU_AUTH.acceptConsents({ userId, documents }), { name: 'acceptConsents' }));
 }
 
 /**
@@ -252,11 +259,14 @@ export async function pushProfile(
 ): Promise<{ displayName?: string | undefined; locale?: 'zh-TW' | 'en' | undefined }> {
   const out = { ...patch };
   if (patch.displayName !== undefined && patch.displayName !== user.display_name) {
-    const { status } = unwrapAuth(await env.UNICOU_AUTH.checkSession({ userId: user.id }));
+    const { status } = unwrapAuth(
+      await callAuth(() => env.UNICOU_AUTH.checkSession({ userId: user.id }), { name: 'checkSession', retries: READ_RETRIES }),
+    );
     if (status !== 'not_found') throw new AppError('auth.errManagedByAccountCenter');
   }
   if (patch.locale !== undefined) {
-    const r = await env.UNICOU_AUTH.setLocale({ userId: user.id, locale: patch.locale });
+    const locale = patch.locale;
+    const r = await callAuth(() => env.UNICOU_AUTH.setLocale({ userId: user.id, locale }), { name: 'setLocale' });
     // An account UniAuth does not have keeps the language here only.
     if (!r.ok && r.code === 'common.errNotFound') return out;
     out.locale = localeHere(unwrapAuth(r).locale);
@@ -266,7 +276,7 @@ export async function pushProfile(
 
 /** GET /me/identities: how this person can confirm themselves, as UniAuth knows it (the mirror row has none). */
 export async function uniauthSignInMethods(env: Env, userId: string) {
-  const r = await env.UNICOU_AUTH.getAuthState({ userId });
+  const r = await callAuth(() => env.UNICOU_AUTH.getAuthState({ userId }), { name: 'getAuthState', retries: READ_RETRIES });
   if (!r.ok && r.code === 'common.errNotFound') return { identities: [], has_password: false };
   const { user, identities } = unwrapAuth(r);
   return {
