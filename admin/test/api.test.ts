@@ -1,0 +1,226 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const passSecondFactor = vi.fn();
+vi.mock('../src/lib/passkeys', () => ({ passSecondFactor }));
+
+const { api, ApiError, cachedGet, CACHE_TTL_MS, forgetAll, remember } = await import('../src/lib/api');
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers });
+const fail = (status: number, code: string, extra: Record<string, unknown> = {}) => json(status, { error: { code, ...extra } });
+
+let assign: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  assign = vi.fn();
+  vi.stubGlobal('location', { assign, pathname: '/admin/users/' });
+  fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  sessionStorage.clear();
+  document.cookie = 'uc_session=; Max-Age=0';
+  passSecondFactor.mockReset();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const calls = () => fetchMock.mock.calls.map(([url, init]) => `${(init as RequestInit | undefined)?.method ?? 'GET'} ${String(url)}`);
+
+describe('api(): answers and errors', () => {
+  it('returns the JSON body, and undefined for 204', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { a: 1 })).mockResolvedValueOnce(json(204, undefined));
+    expect(await api('GET', '/x')).toEqual({ a: 1 });
+    expect(await api('DELETE', '/x')).toBeUndefined();
+  });
+
+  it('sends the cookie session and a JSON body', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+    await api('POST', '/x', { n: 1 });
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.credentials).toBe('include');
+    expect(init.body).toBe('{"n":1}');
+    expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
+  });
+
+  it('turns a network failure into ApiError(0, common.errUnavailable)', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    await expect(api('GET', '/x')).rejects.toMatchObject({ status: 0, code: 'common.errUnavailable' });
+  });
+
+  it('turns an error body into ApiError with its code, extras and Retry-After', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(429, { error: { code: 'common.errThrottled', limit: 3 } }, { 'Retry-After': '7' }),
+    );
+    const e = await api('GET', '/x').catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e).toMatchObject({ status: 429, code: 'common.errThrottled', retryAfter: 7, extra: { limit: 3 } });
+  });
+
+  it('a non-JSON error (a proxy page) is common.errInternal', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>bad gateway</html>', { status: 502 }));
+    await expect(api('GET', '/x')).rejects.toMatchObject({ status: 502, code: 'common.errInternal' });
+  });
+});
+
+describe('api(): token expiry', () => {
+  it('rotates once on auth.errTokenExpired and retries the call', async () => {
+    fetchMock
+      .mockResolvedValueOnce(fail(401, 'auth.errTokenExpired'))
+      .mockResolvedValueOnce(json(204, undefined)) // POST /auth/refresh
+      .mockResolvedValueOnce(json(200, { ok: true }));
+    expect(await api('GET', '/me')).toEqual({ ok: true });
+    expect(calls()).toEqual(['GET /api/v1/me', 'POST /api/v1/auth/refresh', 'GET /api/v1/me']);
+  });
+
+  it('also rotates on a plain 401 when the uc_session hint says this browser has a session', async () => {
+    document.cookie = 'uc_session=1';
+    fetchMock
+      .mockResolvedValueOnce(fail(401, 'common.errUnauthorized'))
+      .mockResolvedValueOnce(json(204, undefined))
+      .mockResolvedValueOnce(json(200, { ok: true }));
+    expect(await api('GET', '/me')).toEqual({ ok: true });
+  });
+
+  it('without the hint a plain 401 goes straight to sign-in', async () => {
+    fetchMock.mockResolvedValueOnce(fail(401, 'common.errUnauthorized'));
+    void api('GET', '/me');
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/'));
+    expect(calls()).toEqual(['GET /api/v1/me']);
+  });
+
+  it('shares one refresh between calls that find their token expired together', async () => {
+    let release: (r: Response) => void = () => undefined;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith('/auth/refresh')) return new Promise<Response>((r) => (release = r));
+      // The first try of each call is expired; the retry succeeds.
+      const retried = calls().filter((c) => c === `GET ${url}`).length > 1;
+      return Promise.resolve(retried ? json(200, { path: url }) : fail(401, 'auth.errTokenExpired'));
+    });
+    const a = api('GET', '/a');
+    const b = api('GET', '/b');
+    await vi.waitFor(() => expect(calls().filter((c) => c.endsWith('/auth/refresh'))).toHaveLength(1));
+    release(json(204, undefined));
+    expect(await a).toEqual({ path: '/api/v1/a' });
+    expect(await b).toEqual({ path: '/api/v1/b' });
+    expect(calls().filter((c) => c.endsWith('/auth/refresh'))).toHaveLength(1);
+  });
+
+  it('retries only once: a second expiry goes to sign-in', async () => {
+    fetchMock
+      .mockResolvedValueOnce(fail(401, 'auth.errTokenExpired'))
+      .mockResolvedValueOnce(json(204, undefined))
+      .mockResolvedValueOnce(fail(401, 'auth.errTokenExpired'));
+    void api('GET', '/me');
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/'));
+    expect(calls().filter((c) => c.endsWith('/auth/refresh'))).toHaveLength(1);
+  });
+
+  it('a refresh refused (session gone) signs in again; one that fails by outage is a 503, not a sign-out', async () => {
+    fetchMock.mockResolvedValueOnce(fail(401, 'auth.errTokenExpired')).mockResolvedValueOnce(fail(401, 'auth.errSessionRevoked'));
+    void api('GET', '/me');
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/'));
+
+    assign.mockClear();
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(fail(401, 'auth.errTokenExpired')).mockResolvedValueOnce(json(500, {}));
+    await expect(api('GET', '/me')).rejects.toMatchObject({ status: 503, code: 'common.errUnavailable' });
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe('api(): second factor and redirects', () => {
+  it('asks for the passkey once and retries when the admin API wants it', async () => {
+    passSecondFactor.mockResolvedValue(true);
+    fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorRequired')).mockResolvedValueOnce(json(200, { ok: 1 }));
+    expect(await api('GET', '/admin/overview')).toEqual({ ok: 1 });
+    expect(passSecondFactor).toHaveBeenCalledTimes(1);
+  });
+
+  it('a passkey step-up that is cancelled surfaces the original error', async () => {
+    passSecondFactor.mockResolvedValue(false);
+    fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorRequired'));
+    await expect(api('GET', '/admin/overview')).rejects.toMatchObject({ code: 'auth.errSecondFactorRequired' });
+  });
+
+  it('does not ask twice: a second demand after the retry is an error', async () => {
+    passSecondFactor.mockResolvedValue(true);
+    fetchMock.mockImplementation(() => Promise.resolve(fail(403, 'auth.errSecondFactorRequired')));
+    await expect(api('GET', '/admin/overview')).rejects.toMatchObject({ code: 'auth.errSecondFactorRequired' });
+    expect(passSecondFactor).toHaveBeenCalledTimes(1);
+  });
+
+  it('with a shared account the passkey is used on the account centre: redirect to sign-in with ?passkey=1', async () => {
+    fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorRequired', { via: 'account_center' }));
+    void api('GET', '/admin/overview');
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/?passkey=1&next=%2Fadmin%2Fusers%2F'));
+    expect(passSecondFactor).not.toHaveBeenCalled();
+  });
+
+  it('enrolment required goes to the account page, unless already there', async () => {
+    fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorEnrolRequired'));
+    void api('GET', '/admin/overview');
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/account/?enrol=1'));
+
+    assign.mockClear();
+    vi.stubGlobal('location', { assign, pathname: '/account/' });
+    fetchMock.mockResolvedValueOnce(fail(403, 'auth.errSecondFactorEnrolRequired'));
+    await expect(api('GET', '/admin/overview')).rejects.toMatchObject({ code: 'auth.errSecondFactorEnrolRequired' });
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('a recent sign-in required goes to ?reauth=1; sign-in endpoints never redirect to themselves', async () => {
+    fetchMock.mockResolvedValueOnce(fail(401, 'auth.errRecentSignInRequired'));
+    void api('POST', '/me/passkeys');
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login/?reauth=1&next=%2Fadmin%2Fusers%2F'));
+
+    assign.mockClear();
+    fetchMock.mockResolvedValueOnce(fail(401, 'auth.errInvalidCredentials'));
+    await expect(api('POST', '/auth/login', {})).rejects.toMatchObject({ code: 'auth.errInvalidCredentials' });
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe('cachedGet and the GET cache', () => {
+  it('answers from the cache inside the TTL and asks again after it', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() => Promise.resolve(json(200, { n: fetchMock.mock.calls.length })));
+    expect(await cachedGet('/me')).toEqual({ n: 1 });
+    expect(await cachedGet('/me')).toEqual({ n: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(CACHE_TTL_MS + 1);
+    expect(await cachedGet('/me')).toEqual({ n: 2 });
+  });
+
+  it('a successful write drops every cached GET; so does a 401/403', async () => {
+    remember('/me', { id: 'a' });
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+    await api('PATCH', '/me', {});
+    expect(sessionStorage.length).toBe(0);
+
+    remember('/me', { id: 'a' });
+    fetchMock.mockResolvedValueOnce(fail(403, 'common.errForbidden'));
+    await expect(api('GET', '/admin/x')).rejects.toBeInstanceOf(ApiError);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('signing out clears it even when the request fails; forgetAll leaves other keys alone', async () => {
+    sessionStorage.setItem('other', '1');
+    remember('/me', { id: 'a' });
+    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    await expect(api('POST', '/auth/logout')).rejects.toBeInstanceOf(ApiError);
+    expect(sessionStorage.getItem('uc-admin-cache:/me')).toBeNull();
+    remember('/x', 1);
+    forgetAll();
+    expect(sessionStorage.getItem('other')).toBe('1');
+  });
+
+  it('works without storage (it just does not cache)', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    fetchMock.mockResolvedValue(json(200, { v: 1 }));
+    expect(await cachedGet('/me')).toEqual({ v: 1 });
+  });
+});
