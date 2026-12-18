@@ -1,11 +1,11 @@
 {
-    "name": "UniCou",
+    "name": "UniCou - 課程即時互動系統",
     "short_name": "UniCou",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F5F0",
     "theme_color": "#264A7A",
-    "description": "UniCou",
+    "description": "UniCou - 課程即時互動系統",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -18,7 +18,18 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="UniCou 課程即時互動系統：大專院校師生的課堂點名、即時作答、課表與好友。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="UniCou">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:title" content="UniCou - 課程即時互動系統">
+  <meta property="og:description" content="大專院校師生的課堂點名、即時作答、課表與好友。">
+  <meta property="og:url" content="https://unicou.app/">
+  <meta property="og:image" content="https://unicou.app/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://unicou.app/og.png">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -65,6 +76,8 @@
     #splash.waiting .spine { animation: splash-breathe 1.6s ease-in-out infinite; }
     @media (prefers-reduced-motion: reduce) { #splash.waiting .spine { animation: none; } }
     /* Very slow load (after 20 s): say so and offer a reload instead of an endless blue screen. */
+    #splash-bar { position: absolute; left: 50%; top: calc(50% + 64px); width: 120px; height: 3px; margin-left: -60px; background: rgba(247,245,240,0.2); overflow: hidden; }
+    #splash-bar div { height: 100%; width: 0; background: #E08A5F; transition: width 0.4s ease-out; }
     #splash-slow {
       position: absolute; left: 0; right: 0; top: calc(50% + 72px); text-align: center;
       font: 14px/1.5 system-ui, -apple-system, 'Noto Sans TC', sans-serif; color: #F7F5F0;
