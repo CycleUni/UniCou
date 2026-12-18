@@ -1912,6 +1912,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwFilesExpired => '繳交的檔案已超過保存期限而刪除（成績與評語保留）';
 
   @override
+  String get hwMoreOptions => '更多選項';
+
+  @override
   String get hwKeepFiles => '延長保存一年';
 
   @override

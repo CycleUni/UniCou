@@ -248,13 +248,16 @@ void main() {
       await bootApp(tester, api, location: '/courses/c1/assignments/h1');
       expect(find.byKey(const ValueKey('hw-files-expiry')), findsOneWidget);
       expect(find.textContaining('繳交的檔案保存至 2027-06-'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-keep-files')), findsNothing); // inside the more-options menu
+      await tester.tap(find.byKey(const ValueKey('hw-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-keep-files')));
       await tester.pumpAndSettle();
       expect(kept, 1);
 
       await bootApp(tester, api, location: '/courses/c1/assignments/h2');
       expect(find.text('繳交的檔案已超過保存期限而刪除（成績與評語保留）'), findsOneWidget);
-      expect(find.byKey(const ValueKey('hw-keep-files')), findsNothing);
+      expect(find.byKey(const ValueKey('hw-more')), findsNothing);
     });
 
     testWidgets('edit: keep an attachment, drop the deadline; a stale rev shows the conflict', (tester) async {
@@ -502,6 +505,8 @@ void main() {
       );
       await bootApp(tester, staff, location: '/courses/c1/assignments/h1');
       expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('評分後學生又重新繳交，待重新評分')), findsOneWidget);
+      expect(find.byKey(const ValueKey('sub-regrade-icon-u1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('sub-regrade-note')), findsOneWidget);
     });
 
     testWidgets('a grade given before the latest submission says it is for the earlier one', (tester) async {

@@ -613,6 +613,7 @@
   "hwHasDue": "Set a deadline",
   "hwFilesExpireOn": "Submitted files are kept until {date}, then deleted (grades and feedback stay)",
   "hwFilesExpired": "The submitted files passed their retention period and were deleted (grades and feedback stay)",
+  "hwMoreOptions": "More options",
   "hwKeepFiles": "Keep files another year",
   "err_hw_errFilesExpired": "The submitted files were already deleted after their retention period, so they cannot be kept",
   "err_hw_errKeepMax": "The files are already kept for the longest time allowed (two years after the deadline)",

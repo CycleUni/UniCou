@@ -1944,6 +1944,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwFilesExpired => 'The submitted files passed their retention period and were deleted (grades and feedback stay)';
 
   @override
+  String get hwMoreOptions => 'More options';
+
+  @override
   String get hwKeepFiles => 'Keep files another year';
 
   @override

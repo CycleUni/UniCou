@@ -3701,6 +3701,12 @@ abstract class AppLocalizations {
   /// **'繳交的檔案已超過保存期限而刪除（成績與評語保留）'**
   String get hwFilesExpired;
 
+  /// No description provided for @hwMoreOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多選項'**
+  String get hwMoreOptions;
+
   /// No description provided for @hwKeepFiles.
   ///
   /// In zh, this message translates to:

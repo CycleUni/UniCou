@@ -248,11 +248,15 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                               label: Text(l10n.hwRelease),
                             ),
                     if (stored != 'draft' && a.filesExpireAt != null && !a.filesExpired)
-                      UButton.secondary(
-                        key: const ValueKey('hw-keep-files'),
-                        onPressed: _busy ? null : () => _act(() => ref.read(assignmentsRepositoryProvider).keepFiles(a.id)),
-                        icon: AppIcons.archive,
-                        label: Text(l10n.hwKeepFiles),
+                      UMenuButton<String>(
+                        key: const ValueKey('hw-more'),
+                        tooltip: l10n.hwMoreOptions,
+                        items: [
+                          UMenuItem(key: const ValueKey('hw-keep-files'), value: 'keep', label: l10n.hwKeepFiles, icon: AppIcons.archive),
+                        ],
+                        onSelected: (_) {
+                          if (!_busy) unawaited(_act(() => ref.read(assignmentsRepositoryProvider).keepFiles(a.id)));
+                        },
                       ),
                     if (stored != 'draft' && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
                       UButton.secondary(
@@ -330,17 +334,28 @@ class _SubmissionTile extends ConsumerWidget {
         : [
             if (max != null) r.score == null ? l10n.hwNotGraded : l10n.hwScoreOf(formatScore(r.score), formatScore(max)),
             if (r.feedback.isNotEmpty) l10n.hwFeedbackLine(r.feedback),
-            if (r.resubmittedAfterGrade) l10n.hwResubmitted,
           ].join(' · ');
+    final regrade = r.submitted && r.resubmittedAfterGrade;
     return URow(
       key: ValueKey('sub-${r.userId}'),
       leading: Icon(
-        r.submitted ? AppIcons.circleCheck : AppIcons.circle,
-        color: r.submitted ? theme.colorScheme.primary : theme.colorScheme.outline,
+        !r.submitted
+            ? AppIcons.circle
+            : regrade
+            ? AppIcons.refreshCw
+            : AppIcons.circleCheck,
+        key: regrade ? ValueKey('sub-regrade-icon-${r.userId}') : null,
+        color: !r.submitted
+            ? theme.colorScheme.outline
+            : regrade
+            ? theme.colorScheme.error
+            : theme.colorScheme.primary,
       ),
       title: Text(who),
-      subtitle: Text(
-        r.submitted
+      subtitle: _subtitle(
+        context,
+        regrade: regrade,
+        text: r.submitted
             ? [
                 if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
                 if (r.allFiles.length > 1)
@@ -350,8 +365,6 @@ class _SubmissionTile extends ConsumerWidget {
                 ?grade,
               ].join('\n')
             : l10n.hwNotSubmitted,
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
       ),
       threeLine: r.submitted,
       onTap: r.submitted ? onGrade : null,
@@ -381,6 +394,41 @@ class _SubmissionTile extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// The row's lines; a submission that came in after it was graded gets its own coloured notice, so it is not missed.
+Widget _subtitle(BuildContext context, {required bool regrade, required String text}) {
+  final l10n = AppLocalizations.of(context);
+  final scheme = Theme.of(context).colorScheme;
+  final plain = Text(text, maxLines: 4, overflow: TextOverflow.ellipsis);
+  if (!regrade) return plain;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      plain,
+      const SizedBox(height: 4),
+      DecoratedBox(
+        decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(6)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(AppIcons.refreshCw, size: 14, color: scheme.onErrorContainer),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  l10n.hwResubmitted,
+                  key: const ValueKey('sub-regrade-note'),
+                  style: TextStyle(color: scheme.onErrorContainer, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// S-HW-01 student view: brief, own submission, upload / re-upload while open (the new file replaces the

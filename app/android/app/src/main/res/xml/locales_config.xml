@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The App languages (lib/l10n): Android 13+ lists them under system Settings > Apps > UniCou > Language.
+     The App follows the pick while its own language setting is "follow the device". -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="zh-TW" />
+    <locale android:name="en" />
+</locale-config>
