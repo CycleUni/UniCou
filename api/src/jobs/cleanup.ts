@@ -55,6 +55,7 @@ import { purgeSlides } from '../services/slides/slides';
 import { resealSecrets } from '../services/schools/reseal';
 import { sebEvents } from '../db/seb';
 import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
+import { expireSubmissionFiles, noticeExpiringFiles } from '../services/assignments/fileRetention';
 import { purgeDeletedCourses } from './purgeCourses';
 
 export interface CleanupReport {
@@ -114,6 +115,11 @@ export interface CleanupReport {
   /** Stored secrets re-sealed under the new SECRET_KEY (only while SECRET_KEY_PREVIOUS is set). */
   secretsResealed: number;
   /** Deleted courses removed with all their rows and stored files (jobs/purgeCourses.ts). */
+  /** Assignments whose submitted files were marked for removal (SDD §12.6), and how many files. */
+  hwFilesExpiredAssignments: number;
+  hwFilesExpired: number;
+  /** Assignments whose staff were told their files expire soon. */
+  hwFilesNoticed: number;
   coursesPurged: number;
   /** Stored objects those courses held, deleted from R2. */
   courseObjectsDeleted: number;
@@ -372,6 +378,10 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     (await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)))) +
     (await purge('earlyWarningReviews', earlyWarningReviews, inArray(earlyWarningReviews.courseId, deletedCourseIds(db))));
   const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
+  // Submitted homework files past their retention: objects deleted, rows kept as `expired` (SDD §12.6).
+  const hwExpired = await safe('hwFilesExpire', () => expireSubmissionFiles(env), { assignments: 0, files: 0, backlog: false });
+  if (hwExpired.backlog) backlog = true;
+  const hwNotice = await safe('hwFilesNotice', () => noticeExpiringFiles(env), { assignments: 0, pushed: 0 });
   // The deleted courses go whole (rows, files, objects); what they leave for the steps above is nothing.
   const purged = await safe('purgeCourses', () => purgeDeletedCourses(env), { courses: 0, objects: 0, backlog: false });
   if (purged.backlog) backlog = true;
@@ -405,6 +415,9 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,
     courseMessagesDeleted: messages,
+    hwFilesExpiredAssignments: hwExpired.assignments,
+    hwFilesExpired: hwExpired.files,
+    hwFilesNoticed: hwNotice.assignments,
     coursesPurged: purged.courses,
     courseObjectsDeleted: purged.objects,
     secretsResealed: resealed,

@@ -270,6 +270,8 @@ class Assignment {
     this.maxScore,
     this.scoresReleased = false,
     this.feedbackFirst,
+    this.filesExpireAt,
+    this.filesExpired = false,
   });
 
   factory Assignment.fromJson(Map<String, dynamic> j) => Assignment(
@@ -289,6 +291,8 @@ class Assignment {
     maxScore: _numOrNull(j['max_score']),
     scoresReleased: j['scores_released'] == true,
     feedbackFirst: j['feedback_first'] is Map ? RevealGate.fromJson(Map<String, dynamic>.from(j['feedback_first'] as Map)) : null,
+    filesExpireAt: _intOrNull(j['files_expire_at']),
+    filesExpired: j['files_expired'] == true,
   );
 
   final String id;
@@ -321,6 +325,12 @@ class Assignment {
 
   /// 回饋先行 (SDD §22.61) is on: graded students read the feedback before the score.
   final RevealGate? feedbackFirst;
+
+  /// Epoch ms when the submitted files are removed (a year after the deadline unless staff kept them longer); null = unknown (older server).
+  final int? filesExpireAt;
+
+  /// The submitted files were already removed; grades and feedback stay.
+  final bool filesExpired;
 
   bool get scored => maxScore != null;
 

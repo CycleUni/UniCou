@@ -53,6 +53,9 @@ class AssignmentsRepository {
         return Assignment.fromJson(res.data!);
       });
 
+  /// Staff: keep the submitted files another year (409 `hw.errKeepMax` at the longest time, `hw.errFilesExpired` once removed).
+  Future<void> keepFiles(String hid) => apiCall(() => _api.dio.post<void>('/assignments/$hid/keep-files'));
+
   Future<void> delete(String hid) => apiCall(() => _api.dio.delete<void>('/assignments/$hid'));
 
   /// S-HW-01: PUT hands in these files as the whole submission (it replaces the previous set); past the deadline

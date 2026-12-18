@@ -562,6 +562,14 @@
       "status": 400
     },
     {
+      "code": "hw.errFilesExpired",
+      "status": 409
+    },
+    {
+      "code": "hw.errKeepMax",
+      "status": 409
+    },
+    {
       "code": "hw.errNoMaxScore",
       "status": 409
     },

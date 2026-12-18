@@ -1047,7 +1047,7 @@ export const files = pgTable('files', {
   contentType: text('content_type').notNull(),
   sizeBytes: integer('size_bytes').notNull(),
   originalName: text('original_name'),
-  status: text('status', { enum: ['pending', 'committed', 'orphaned'] })
+  status: text('status', { enum: ['pending', 'committed', 'orphaned', 'expired'] })
     .notNull()
     .default('pending'),
   createdAt: integer('created_at').notNull(),
@@ -1080,6 +1080,14 @@ export const assignments = pgTable('assignments', {
   maxScore: real('max_score'),
   scoresReleased: integer('scores_released', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
+});
+
+/** 0006: see the migration. keep_until / notified_at / expired_at are epoch ms; all null = nothing happened yet. */
+export const assignmentFileRetention = pgTable('assignment_file_retention', {
+  assignmentId: text('assignment_id').primaryKey(),
+  keepUntil: integer('keep_until'),
+  notifiedAt: integer('notified_at'),
+  expiredAt: integer('expired_at'),
 });
 
 export const assignmentSubmissions = pgTable(

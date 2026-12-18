@@ -23,6 +23,8 @@ Map<String, Object?> hwJson(
   num? maxScore,
   bool released = false,
   List<Map<String, Object?>> attachments = const [],
+  int? filesExpireAt,
+  bool filesExpired = false,
 }) => {
   'id': id,
   'course_id': 'c1',
@@ -34,6 +36,8 @@ Map<String, Object?> hwJson(
   'created_at': 1,
   'max_score': maxScore,
   'scores_released': released,
+  'files_expire_at': ?filesExpireAt,
+  if (filesExpireAt != null) 'files_expired': filesExpired,
   if (staff) ...{'rev': rev, 'stored_status': stored ?? status, 'updated_at': 1} else 'my_submission': mine,
 };
 
@@ -226,6 +230,31 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('confirm-ok')));
       await tester.pumpAndSettle();
       expect(patches.last, {'rev': 7, 'status': 'closed'});
+    });
+
+    testWidgets('submitted files: the removal date shows; staff can keep them another year; removed ones say so', (tester) async {
+      var kept = 0;
+      final api = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+          'GET /assignments/h2/submissions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+          'POST /assignments/h1/keep-files': (o) async {
+            kept++;
+            return json({'files_expire_at': 1893456000000, 'files_expired': false});
+          },
+        },
+        list: [hwJson('h1', filesExpireAt: 1814000000000), hwJson('h2', filesExpireAt: 1814000000000, filesExpired: true)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      expect(find.byKey(const ValueKey('hw-files-expiry')), findsOneWidget);
+      expect(find.textContaining('繳交的檔案保存至 2027-06-'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-keep-files')));
+      await tester.pumpAndSettle();
+      expect(kept, 1);
+
+      await bootApp(tester, api, location: '/courses/c1/assignments/h2');
+      expect(find.text('繳交的檔案已超過保存期限而刪除（成績與評語保留）'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-keep-files')), findsNothing);
     });
 
     testWidgets('edit: keep an attachment, drop the deadline; a stale rev shows the conflict', (tester) async {

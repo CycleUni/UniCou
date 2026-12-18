@@ -141,6 +141,7 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 | 公告、關懷（announcement、care） | 3 天 | 高 | active |
 | 成績更正、回饋（regrade、feedback） | 3 天 | 一般 | active |
 | 教師申請（teacher_application） | 7 天 | 一般 | active |
+| 作業檔即將到期（hwfiles，只通知老師與助教） | 7 天 | 一般 | passive |
 | 早期預警（alert） | 1 天 | 一般 | passive |
 | 讀書提醒（study） | 12 小時 | 一般 | passive |
 

@@ -33,9 +33,20 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
  *  - `regrade`: a teacher's correction changed a student's score of a published exam (SDD §22.58); only those students,
  *    per `score_change`. Never the score.
  *  - `feedback`: a teacher reminds a student to read an assignment's feedback (SDD §22.61), per `score_change`.
+ *  - `hwfiles`: staff are told that an assignment's submitted files will be removed soon (SDD §12.6); the title only.
  *  - `study`: the daily study reminder (SDD §22.52) — account-level; `count` is the questions due, never a question.
  */
-export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application', 'study', 'regrade', 'feedback'] as const;
+export const DELIVER_EVENTS = [
+  ...PUSH_EVENTS,
+  'alert',
+  'care',
+  'makeup',
+  'teacher_application',
+  'study',
+  'regrade',
+  'feedback',
+  'hwfiles',
+] as const;
 export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
 
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
@@ -148,6 +159,7 @@ const PREF_OF_EVENT: Record<DeliverEvent, keyof NotifyPrefs | null> = {
   study: 'study_reminder',
   regrade: 'score_change',
   feedback: 'score_change',
+  hwfiles: null,
   alert: null,
   care: null,
 };
@@ -169,6 +181,7 @@ export const EVENT_DELIVERY: Record<DeliverEvent, { ttl: number; urgent: boolean
   care: { ttl: 3 * DAY, urgent: true, level: 'active' },
   regrade: { ttl: 3 * DAY, urgent: false, level: 'active' },
   feedback: { ttl: 3 * DAY, urgent: false, level: 'active' },
+  hwfiles: { ttl: 7 * DAY, urgent: false, level: 'passive' },
   teacher_application: { ttl: 7 * DAY, urgent: false, level: 'active' },
   alert: { ttl: 1 * DAY, urgent: false, level: 'passive' },
   study: { ttl: 12 * HOUR, urgent: false, level: 'passive' },
@@ -201,6 +214,7 @@ export function pushRoute(event: DeliverEvent, courseId: string, refId = ''): st
     case 'care':
       return `/courses/${courseId}`;
     case 'feedback':
+    case 'hwfiles':
       return `/courses/${courseId}/assignments/${refId}`;
     case 'makeup':
     case 'regrade':
@@ -219,6 +233,7 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   study: { 'zh-TW': '今日複習：', en: 'Today’s review: ' },
   regrade: { 'zh-TW': '成績更正：', en: 'Score corrected: ' },
   feedback: { 'zh-TW': '作業回饋等你看：', en: 'Feedback to read: ' },
+  hwfiles: { 'zh-TW': '繳交檔案即將到期：', en: 'Submitted files expire soon: ' },
 };
 
 const TEACHER_APPLICATION_TEXT = {
@@ -279,6 +294,7 @@ export function pushContent(m: DeliverItem): PushContent {
     makeup: 'activity_id',
     regrade: 'activity_id',
     feedback: 'assignment_id',
+    hwfiles: 'assignment_id',
     teacher_application: 'application_id',
   }[m.event];
   return {

@@ -65,7 +65,7 @@ export interface FileRow {
   content_type: string;
   size_bytes: number;
   original_name: string | null;
-  status: 'pending' | 'committed' | 'orphaned';
+  status: 'pending' | 'committed' | 'orphaned' | 'expired';
   created_at: number;
   committed_at: number | null;
 }

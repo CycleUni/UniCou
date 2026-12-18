@@ -217,6 +217,9 @@ describe('POST /me/data-export', () => {
 
     const hw = new Map(body.assignment_submissions.map((h) => [h.assignment_title, h]));
     expect(hw.get('released-hw')).toMatchObject({ score: 91, feedback: 'FEEDBACK released-hw' });
+    // Every file of a submission is named, and none was removed.
+    expect(hw.get('released-hw')).toMatchObject({ files_expired: false });
+    expect(Array.isArray((hw.get('released-hw') as { file_names?: unknown }).file_names)).toBe(true);
     expect(hw.get('held-hw')).not.toHaveProperty('score');
     expect(hw.get('held-hw')).not.toHaveProperty('feedback');
   });

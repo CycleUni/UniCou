@@ -54,6 +54,14 @@ class _Brief extends ConsumerWidget {
           key: const ValueKey('hw-due'),
           style: theme.textTheme.bodyMedium,
         ),
+        if (a.filesExpireAt != null && a.status != 'draft') ...[
+          const SizedBox(height: 2),
+          Text(
+            a.filesExpired ? l10n.hwFilesExpired : l10n.hwFilesExpireOn(dateTime(a.filesExpireAt!).split(' ').first),
+            key: const ValueKey('hw-files-expiry'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
         if (a.body.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(a.body, maxLines: maxBodyLines, overflow: maxBodyLines == null ? null : TextOverflow.ellipsis),
@@ -239,6 +247,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                               icon: AppIcons.eye,
                               label: Text(l10n.hwRelease),
                             ),
+                    if (stored != 'draft' && a.filesExpireAt != null && !a.filesExpired)
+                      UButton.secondary(
+                        key: const ValueKey('hw-keep-files'),
+                        onPressed: _busy ? null : () => _act(() => ref.read(assignmentsRepositoryProvider).keepFiles(a.id)),
+                        icon: AppIcons.archive,
+                        label: Text(l10n.hwKeepFiles),
+                      ),
                     if (stored != 'draft' && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
                       UButton.secondary(
                         key: const ValueKey('hw-feedback-first'),

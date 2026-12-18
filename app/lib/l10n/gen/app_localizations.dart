@@ -3689,6 +3689,36 @@ abstract class AppLocalizations {
   /// **'截止時間'**
   String get hwDue;
 
+  /// No description provided for @hwFilesExpireOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'繳交的檔案保存至 {date}，到期後會刪除檔案（成績與評語保留）'**
+  String hwFilesExpireOn(String date);
+
+  /// No description provided for @hwFilesExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'繳交的檔案已超過保存期限而刪除（成績與評語保留）'**
+  String get hwFilesExpired;
+
+  /// No description provided for @hwKeepFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'延長保存一年'**
+  String get hwKeepFiles;
+
+  /// No description provided for @err_hw_errFilesExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'繳交的檔案已超過保存期限而刪除，無法再延長'**
+  String get err_hw_errFilesExpired;
+
+  /// No description provided for @err_hw_errKeepMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'繳交的檔案已延長到最長保存期限（截止後兩年），無法再延長'**
+  String get err_hw_errKeepMax;
+
   /// No description provided for @hwDueAt.
   ///
   /// In zh, this message translates to:

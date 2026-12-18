@@ -1936,6 +1936,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwDue => 'Deadline';
 
   @override
+  String hwFilesExpireOn(String date) {
+    return 'Submitted files are kept until $date, then deleted (grades and feedback stay)';
+  }
+
+  @override
+  String get hwFilesExpired => 'The submitted files passed their retention period and were deleted (grades and feedback stay)';
+
+  @override
+  String get hwKeepFiles => 'Keep files another year';
+
+  @override
+  String get err_hw_errFilesExpired => 'The submitted files were already deleted after their retention period, so they cannot be kept';
+
+  @override
+  String get err_hw_errKeepMax => 'The files are already kept for the longest time allowed (two years after the deadline)';
+
+  @override
   String hwDueAt(String time) {
     return 'Due $time';
   }

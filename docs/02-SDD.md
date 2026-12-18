@@ -183,7 +183,7 @@ flowchart LR
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | DO alarm | `UNICOU_JOB_ALARM` | 到期時才觸發，無固定週期 | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6）；`17 * * * *` 每小時對帳一次 |
 | Cron | — | `17 * * * *` | 只留必須每小時跑的：學生自選時段的讀書提醒、分頁的學校名單同步、JobAlarm 對帳（資料庫已被叫醒，順便做）。每次 cron 都會叫醒資料庫，所以其他都改成每日 |
-| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」） |
+| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」）、超過保存期限的作業繳交檔（12.6） |
 | Cron | — | `0 19 * * *`（同上） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案）；共用學校名冊補同步（`school.changed` 事件已即時處理） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
@@ -1943,6 +1943,19 @@ stateDiagram-v2
 
 ---
 
+### 12.6 作業繳交檔的保存期限
+
+使用者決定（2026-12-18）：學生繳交的作業檔**保存一年**，到期後只刪檔案，成績、評語與繳交紀錄保留。
+
+- **起算**：作業截止日起 `HW_FILE_RETENTION_DAYS`（365 天）；沒有截止日的作業從建立日起算（不從上傳日，否則老師延長截止會讓檔案提早到期）。
+- **到期**：每日清理（`services/assignments/fileRetention.ts` 的 `expireSubmissionFiles`，接在 `cleanup()` 裡，每次最多 50 份作業，超過回報 `backlog`）刪除該作業每份繳交的**所有**檔案（`file_id` 與 `file_ids_json`）的 R2 物件，並把 `files` 列標為 `expired`。列不刪：`assignment_submissions.file_id` 是外鍵，且檔名留作紀錄。R2 刪除失敗時整份作業留待下次重試，不會先標記。`expired` 的檔案不再可下載（`upload.errNotAvailable`），列表中不再出現。
+- **通知**：到期前 `HW_FILE_NOTICE_DAYS`（30 天），課程的老師與助教（有裝置者）收到一次推播（`hwfiles`，只含作業標題；不需開關）。每份作業只通知一次，延長後重新計算。
+- **延長**：老師或助教可在作業頁「延長保存一年」（`POST /assignments/:hid/keep-files`），**最多到截止日後 `HW_FILE_MAX_KEEP_DAYS`（730 天）**；超過回 409 `hw.errKeepMax`，已刪除回 409 `hw.errFilesExpired`。每次都寫稽核 `assignment.keep_files`。
+- **狀態**：`assignment_file_retention`（`keep_until`、`notified_at`、`expired_at`），有事發生才有列；課程刪除時隨課程一併清除（見 12.5）。作業列表 JSON 帶 `files_expire_at`、`files_expired`，App 在作業頁顯示保存期限。
+- **資料匯出**：「我的資料」的每筆繳交列出所有檔名（`file_names`）與 `files_expired`。
+- **不含**：老師的作業題目附件（`assignment_brief`）不在此範圍，隨作業或課程刪除。
+- **對外說明**：隱私權政策（`unicou.app/about/privacy`，由另一個 Worker 提供，不在本倉庫）要寫明「繳交的作業檔於截止後一年刪除，老師可延長至兩年」，Play 資料安全表單的保存期限也要一致。
+
 ## 13. 檔案上傳（C-SYS-04，v1.1；M4 起實作）
 
 ### 13.1 流程（承襲兩段式）
@@ -1968,6 +1981,7 @@ sequenceDiagram
 - 作答圖片（S-LIVE-07）：只能引用 `owner_id = 自己`、`purpose='answer_image'`、`committed` 的檔案；DO 在接受答案時檢查。
 - 100 MB 作業檔：Workers 單一請求 body 上限依方案為 100 MB 以上（付費方案 100 MB／500 MB），`HOMEWORK_MAX_BYTES=100MB` 剛好在邊界；若需更大或要支援斷點續傳，改用 R2 multipart（A-13）。
 - `pending` 超過 24 小時由 cron 刪除；被覆蓋的作業舊檔標 `orphaned` 後刪除（每次最多 `CRON_BATCH_LIMIT` 筆，超過的由下一輪清理續刪）。
+- **作業繳交檔**：截止後一年刪除檔案（列標 `expired`），見 12.6。
 - **課程刪除時**：該課所有 `files` 列與 R2 物件（含沒有列的殘留物件、簡報頁面、匯出檔）一併刪除，見 12.5「課程刪除＝整門清除」。
 
 ### 13.2 sniff 規則

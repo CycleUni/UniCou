@@ -734,6 +734,7 @@ export const ROUTES: Row[] = [
     expect: courseStudentOnly,
     body: (f) => ({ file_id: f.ids.studentHwFile }),
   },
+  { method: 'POST', path: '/api/v1/assignments/:hid/keep-files', expect: staff },
   { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
   {
     method: 'PUT',
