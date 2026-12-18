@@ -45,8 +45,8 @@ type Client = ReturnType<typeof openClient>;
 interface Line {
   raw: Client;
   /** Runs `start` once everything queued before it has settled; nothing queued after it starts until it settles. */
-  turn<T>(start: () => PromiseLike<T>): Promise<T>;
-  sent(sql: string): void;
+  turn: <T>(start: () => PromiseLike<T>) => Promise<T>;
+  sent: (sql: string) => void;
 }
 const lines = new WeakMap<object, Line>();
 
@@ -87,7 +87,10 @@ function oneAtATime(raw: Client, watch: QueryProbe | undefined): { client: Clien
     };
     return pending;
   };
-  const client = new Proxy(raw, { get: (target, key, receiver) => (key === 'unsafe' ? unsafe : Reflect.get(target, key, receiver)) });
+  function get(target: Client, key: string | symbol, receiver: unknown): unknown {
+    return key === 'unsafe' ? unsafe : Reflect.get(target, key, receiver);
+  }
+  const client = new Proxy(raw, { get });
   return { client, line: { raw, turn, sent } };
 }
 
