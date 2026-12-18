@@ -20,7 +20,7 @@ export type SessionVerdict =
   | { kind: 'ok'; stamp: SessionStamp; check: UniAuthSessionCheck | null }
   /** UniAuth gave a definite answer: the session is revoked. */
   | { kind: 'revoke'; reason: 'locked' | 'deleted' | 'not_found' | 'credentials_changed' | 'email_unverified' }
-  /** Unreachable for longer than the grace period: refused, to be signed in again. */
+  /** Unreachable for longer than the grace period: nothing is issued until UniAuth answers again (503); the session stays. */
   | { kind: 'stale' };
 
 export function checkGraceMs(env: Env): number {
