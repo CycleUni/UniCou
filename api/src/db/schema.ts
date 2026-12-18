@@ -70,7 +70,7 @@ export const users = pgTable(
     homeLiveUntil: integer('home_live_until'),
     /** Closed tips/notices (0005): a JSON array of short keys. Last, as ALTER TABLE ADD COLUMN puts it (raw INSERT … SELECT lists columns in this order). */
     dismissedHintsJson: text('dismissed_hints_json'),
-    /** Newest UniAuth `standing.version` applied from a queue event (migration 0007); NULL = none yet. An event is applied only when its version is larger. */
+    /** Newest UniAuth `standing.version` applied from a queue event (migration 0009); NULL = none yet. An event is applied only when its version is larger. */
     uniauthStandingVersion: integer('uniauth_standing_version'),
   },
   (t) => [
@@ -1423,7 +1423,7 @@ export const calendarFeeds = pgTable(
 );
 
 /**
- * Idempotency-Key for REST create endpoints (middleware/idempotentCreate.ts, migration 0008): the stored answer of a create, kept
+ * Idempotency-Key for REST create endpoints (middleware/idempotentCreate.ts, migration 0010): the stored answer of a create, kept
  * IDEMPOTENCY_TTL so a retry returns it instead of creating twice. `status` / `response` stay NULL while the first request runs.
  */
 export const idempotencyKeys = pgTable(

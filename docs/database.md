@@ -38,7 +38,7 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 - 時間用 `TIMESTAMPTZ`（drizzle：`timestamp(name, { withTimezone: true, mode: 'date' })`），不要再存毫秒整數。
 - 結構化資料用 `JSONB`（drizzle：`jsonb(name)`），不要把 JSON 字串放進 `TEXT`；要查內容時才能用 `@>`、`->>` 與 GIN 索引。
 - 沿用舊欄位（例如在既有表加一欄毫秒時間）時才維持舊型別，並在欄位註解寫明原因。
-- 範例：`idempotency_keys`（migration 0008）用 `TIMESTAMPTZ`、`JSONB`、`SMALLINT`。
+- 範例：`idempotency_keys`（migration 0010）用 `TIMESTAMPTZ`、`JSONB`、`SMALLINT`。
 
 已知還留在文字 JSON 的查詢：`services/accounts/deletion.ts` 的 `forgetInRosterDiffs` 用 `position(email IN lower(added_json || removed_json || missing_json))` 掃整張 `roster_diffs`。這是帳號刪除時才跑的少見路徑，要改成 `jsonb` 就得把三個 `TEXT` 欄位改型別（資料搬移，且舊版 Worker 還在讀），所以先不動；等到那三欄要搬時一併改，並在 contract migration 加 `-- contract:` 標記。
 
