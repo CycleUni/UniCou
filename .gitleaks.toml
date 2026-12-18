@@ -16,3 +16,10 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^docs/research/2026-12-innovation-forum\.md$''']
 regexes = ['''^a196dfc7-43af-4621-9794-5e03fd78755b$''']
+
+[[allowlists]]
+description = "Firebase Web App config in wrangler.jsonc (docs/runbook-push.md §8): the web apiKey and the VAPID *public* key are shipped to every browser by design; access is restricted in the Firebase / Google Cloud console, not by hiding them"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^api/wrangler\.jsonc$''']
+regexes = ['''"FCM_WEB_(API|VAPID)_KEY"\s*:''']
