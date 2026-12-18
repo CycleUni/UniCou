@@ -5,7 +5,7 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 | 檔案 | 內容 |
 |---|---|
 | `api/src/db/schema.ts` 與同目錄各檔 | Drizzle schema（`drizzle-orm/pg-core`）。每個 SQLite INTEGER 都是 `BIGINT`（毫秒時間、計數、0/1 旗標），讀回 JS number（`asNumber`）；0/1 旗標用 `integer(name, { mode: 'boolean' })`（`db/columns.ts`），布林運算式讀回 1／0（`asFlag`），與 SQLite 時期一致 |
-| `api/src/db/migrations/0001_init.sql` | 基準 migration（Postgres）。由 `npm run migrate`（`scripts/migrate.mjs`，用 Neon 的**直連**字串，不要用 pooled 或 Hyperdrive）套用，每個檔案一次、各在一個交易內，記在 `schema_migrations` |
+| `api/src/db/migrations/0001_init.sql` | 基準 migration（Postgres）。由 `npm run migrate`（`scripts/migrate.mjs`，用 Neon 的**直連**字串，不要用 pooled 或 Hyperdrive）套用，每個檔案一次、各在一個交易內，記在 `schema_migrations`（連同檔案的 SHA-256；整個過程持有 `pg_advisory_xact_lock`，兩個 migrate 同時跑會輪流，已套用的檔案被改過會直接失敗） |
 | `api/src/db/index.ts` | `createDb(binding)`、`withDb(ctx, fn)`（每個請求一組 client，結束後關閉）、`runBatch(db, statements)`（取代 D1 的 `batch`，一次來回：只有一句就單獨送；全是 select 就合成**一句**（每個 select 變成一欄 JSON，同一個快照）；有寫入才包 BEGIN…COMMIT）、`writtenRows`、`raw`、`rowsOf` |
 | `api/src/lib/sql.ts` | JSON 輔助（`jsonRows`、`jsonCol`、`jsonField`、`inList`…，用 `jsonb`）。`jsonRows(json, alias, keys)` 的每個欄位依資料推型別；全是 null 或空陣列時依欄名猜，猜錯就寫 `'欄名:text'` |
 
@@ -19,6 +19,16 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 - **Hyperdrive 每一句都算額度**（免費方案每天 100,000 句，BEGIN、COMMIT 也算，UTC 00:00 重算）。同一個請求要讀好幾樣東西時，放進同一個 `runBatch` 只算 1 句；分開 await 是一樣一句。`test/perf-budget.test.ts` 釘住 App 開啟、開課程與簽到每個請求送出的句數。
 - **同一個請求的查詢一次一句**：`createDb` 給 drizzle 的 client 會讓查詢排隊，前一句結束才送下一句，所以 `Promise.all` 不會卡住（一起送出、又不在交易裡的查詢經 Hyperdrive 會一直等不到回應）。`runBatch` 整批佔一個順位。只有 `withDb` 開的 client（每個請求自己的）會排隊；測試裡 `withDb` 以外共用的那一個不排，因為它跨好幾個 I/O context（測試、Durable Object 的 alarm），一個 context 結束後，排在它後面的查詢會永遠等下去。
 - 唯一衝突用 `isUniqueViolation(e, needle?)`（SQLSTATE 23505；needle 是 `表名.`、欄名或限制名）。
+
+## Migration 要向下相容（expand / contract）
+
+`npm run deploy` 先 `migrate:remote` 再 `wrangler deploy`：migration 套用完成到新程式碼上線之間，**舊版 Worker 仍在服務**，失敗或回滾時舊版還會繼續用新 schema。所以每個 migration 都必須讓「上一版程式碼」照常運作：
+
+- **expand（先發）**：只加東西。新欄位要可為 NULL 或有 DEFAULT；新表、新索引（大表用 `CREATE INDEX CONCURRENTLY` 要單獨成檔，因為每檔在交易內，目前不支援，需要時另議）。程式碼同時相容新舊。
+- **migrate data**：回填用小批次，不要長時間鎖表。
+- **contract（下一個 release）**：確認舊程式碼已完全下線後，才在**之後的** migration 刪欄位／表、加 NOT NULL、改名。改名一律拆成：加新欄 → 雙寫 → 回填 → 讀新欄 → 刪舊欄（跨多個 release）。
+- 已套用的檔案**不可修改**（checksum 不符會讓 migrate 失敗）；要改就加新檔。
+- 一個檔案一個交易：失敗整檔回滾，可直接修正後重跑。
 
 ## 本機與測試
 
