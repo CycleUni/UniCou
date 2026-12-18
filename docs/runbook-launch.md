@@ -178,7 +178,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 ### 緊急解除
 
 - 管理員進不了後台（通行密鑰遺失、帳號中心的通行密鑰壞掉、回呼網址設錯）：把 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署，管理員用 Email／密碼或 Google 登入後台；修好後改回 `"1"`
-- UniAuth 整個連不上：已登入的 session 在 `UNIAUTH_CHECK_GRACE_HOURS` 內照常運作，**新的登入一律失敗**。預期很快恢復就把寬限時數調大並重新部署；否則依下節回滾
+- UniAuth 整個連不上：已登入的 session 在 `UNIAUTH_CHECK_GRACE_HOURS` 內照常運作，超過後暫時無法使用（503，但不會被登出，恢復後照常），**新的登入一律失敗**。預期很快恢復就把寬限時數調大並重新部署；否則依下節回滾
 
 ## 11. 從 UniAuth 回滾到 `local`
 

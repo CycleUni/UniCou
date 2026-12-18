@@ -436,7 +436,9 @@ async function confirmWithUniauth(
     { authTokenVersion: row.auth_token_version, authCheckedAt: row.auth_checked_at },
     startedAt,
   );
-  if (verdict.kind === 'stale') throw new AppError('auth.errSessionExpired');
+  // An outage, not a verdict on the account: issue nothing, but keep the session, so it carries on once UniAuth answers
+  // (a page left open overnight that wakes during the outage is not sent to sign in again).
+  if (verdict.kind === 'stale') throw new AppError('common.errUnavailable');
   if (verdict.kind === 'revoke') {
     const db = createDb(env.UNICOU_DB);
     await d1(() =>
