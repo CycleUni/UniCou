@@ -1,3 +1,4 @@
+import { POLICY } from '../../src/lib/policy';
 import { d1 } from '../pg';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- vitest asymmetric matchers (expect.any) are typed `any` */
 /** GET /me/home — the App's home summary (SDD §22.10). */
@@ -48,7 +49,7 @@ describe('GET /me/home', () => {
       announcements: [],
       unread_count: 0,
       friend_requests: 0,
-      live_ticket: { ticket: expect.any(String), expires_in: 60, protocols: expect.any(Array) },
+      live_ticket: { ticket: expect.any(String), expires_in: POLICY.WS_TICKET_TTL / 1000, protocols: expect.any(Array) },
       // The study card (what is due, the nearest exam) rides along so Home is one request.
       study: { review: expect.anything(), exam: null },
     });
