@@ -10,6 +10,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../activities/activity_page_nav.dart';
 
 /// `GET /activities/{aid}/answer-patterns` (SDD §22.55): papers of a finished exam worth a second look.
 class AnswerPatterns {
@@ -73,6 +74,7 @@ class AnswerPatternsPage extends ConsumerWidget {
     final value = ref.watch(answerPatternsProvider(activityId));
     void reload() => ref.invalidate(answerPatternsProvider(activityId));
     return UPage(
+      strip: const ActivityPageNav(),
       title: Text(l10n.patternsTitle),
       actions: [UIconButton(key: const ValueKey('patterns-refresh'), tooltip: l10n.reload, onPressed: reload, icon: AppIcons.refreshCw)],
       body: value.isLoading

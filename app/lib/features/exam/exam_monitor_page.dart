@@ -13,6 +13,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../activities/activity_page_nav.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import 'exam_monitor.dart';
 import 'exam_repository.dart';
@@ -208,6 +209,7 @@ class ExamMonitorPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final key = (courseId: courseId, activityId: activityId);
     return UPage(
+      strip: const ActivityPageNav(),
       title: Text(l10n.examMonitorTitle),
       actions: [
         // T-EXAM-14: individual windows from the proctoring page too.

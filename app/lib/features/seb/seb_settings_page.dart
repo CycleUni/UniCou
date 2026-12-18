@@ -9,6 +9,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../activities/activity_page_nav.dart';
 import '../roster/roster_repository.dart';
 import 'seb_repository.dart';
 
@@ -910,6 +911,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     final theme = Theme.of(context);
     final s = _settings;
     return UPage(
+      strip: const ActivityPageNav(),
       title: Text(l10n.sebTitle),
       actions: [UIconButton(key: const ValueKey('seb-reload'), tooltip: l10n.reload, onPressed: _load, icon: AppIcons.refreshCw)],
       body: _error != null && s == null
