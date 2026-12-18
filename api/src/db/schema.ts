@@ -3,7 +3,7 @@
  * source of truth for CHECKs and partial indexes; test/db/schema.test.ts fails if columns drift.
  */
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, index, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, index, jsonb, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { integer, real } from './columns';
 
 const timestamps = {
@@ -1413,6 +1413,24 @@ export const calendarFeeds = pgTable(
   (t) => [uniqueIndex('ux_calendar_feeds_token').on(t.token)],
 );
 
+/**
+ * Idempotency-Key for REST create endpoints (middleware/idempotentCreate.ts, migration 0008): the stored answer of a create, kept
+ * IDEMPOTENCY_TTL so a retry returns it instead of creating twice. `status` / `response` stay NULL while the first request runs.
+ */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    userId: text('user_id').notNull(),
+    key: text('key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    status: smallint('status'),
+    response: jsonb('response'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] }), index('ix_idempotency_keys_expires').on(t.expiresAt)],
+);
+
 export const allTables = {
   guests,
   exportJobs,
@@ -1463,4 +1481,5 @@ export const allTables = {
   userConsents,
   uniauthTerms,
   teacherApplications,
+  idempotencyKeys,
 };
