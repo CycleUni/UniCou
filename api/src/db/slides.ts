@@ -1,4 +1,4 @@
-/** Drizzle tables of the slides module (migration 0130_slides.sql), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of the slides module (migration 0001_init.sql), kept out of schema.ts like the other independent modules. */
 import { pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { integer } from './columns';
 

@@ -1,4 +1,4 @@
-/** Drizzle table of migration 0128_activity_learning.sql (SDD §22.49), kept out of schema.ts like the other independent modules. */
+/** Drizzle table of migration 0001_init.sql (SDD §22.49), kept out of schema.ts like the other independent modules. */
 import { pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { integer, real } from './columns';
 
@@ -9,7 +9,7 @@ export const activityLearning = pgTable('activity_learning', {
   updatedAt: integer('updated_at').notNull(),
 });
 
-/** Drizzle table of migration 0136_decision_cards.sql (SDD §22.57.2). */
+/** Drizzle table of migration 0001_init.sql (SDD §22.57.2). */
 export const decisionCards = pgTable(
   'decision_cards',
   {

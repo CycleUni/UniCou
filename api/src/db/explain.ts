@@ -1,4 +1,4 @@
-/** Drizzle table of migration 0133_activity_explain.sql (SDD §22.54.3). */
+/** Drizzle table of migration 0001_init.sql (SDD §22.54.3). */
 import { pgTable, text } from 'drizzle-orm/pg-core';
 import { integer } from './columns';
 

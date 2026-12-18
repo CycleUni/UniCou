@@ -38,12 +38,12 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 - M4 完成 B01～B08：版本鍵 Edge 快取統計層（`viewerEdgeCache`，學生鍵含 user id、對瀏覽器 `private, no-store`）、成績統計（個人／章節／總表，大型課程回 202 背景計算）、匯出框架（export_jobs、`EXPORT_QUEUE`、R2 multipart、CSV 與串流 xlsx、7 天過期）、兩段式上傳（sniff、單次寫入、download token、清理 cron）、作業（發布、截止、逾期禁止、重繳只留最後一筆）、權限矩陣與稽核補齊、上線前安全測試（`test/security/`）與 [上線檢查清單](../docs/runbook-launch.md)。M4-B09（正式網域 D 階段切換）需要 A-08 的網域，尚未執行。
 
-- M5（v1.1）完成 B01～B10：忘記／重設密碼、`PATCH /me`（語系、預設學號、推播偏好）、助教邀請與移除、課程刪除（DO teardown）、顯示與歷史開關、跨課程複製題目、學生自己的出缺席與統計；貼上匯入、補網域、座號排序、手動／自動分組；排程點名與 GPS 核對；快問快答、題組、檢討頁、清除紀錄、單題匯出；分組作答與圖片作答；抽點；計分考卷與批改；同儕互評；公告與 FCM 推播（migration 0007～0015）。
+- M5（v1.1）完成 B01～B10：忘記／重設密碼、`PATCH /me`（語系、預設學號、推播偏好）、助教邀請與移除、課程刪除（DO teardown）、顯示與歷史開關、跨課程複製題目、學生自己的出缺席與統計；貼上匯入、補網域、座號排序、手動／自動分組；排程點名與 GPS 核對；快問快答、題組、檢討頁、清除紀錄、單題匯出；分組作答與圖片作答；抽點；計分考卷與批改；同儕互評；公告與 FCM 推播（migration 0001_init.sql～0015）。
 
 實作與 SDD 不同之處、新增的端點與待處理事項整理在 [SDD §22](../docs/02-SDD.md)。
 
 前端在 [`app/`](../app)（Flutter），M0～M5 完成，狀態見 [app/README.md](../app/README.md)。
-管理後台在 [`admin/`](../admin)（Astro），設計見 [docs/04-admin.md](../docs/04-admin.md)；後端為既有 `/api/v1/admin/*` 的擴充（migration 0020 `admin_scope`）。
+管理後台在 [`admin/`](../admin)（Astro），設計見 [docs/04-admin.md](../docs/04-admin.md)；後端為既有 `/api/v1/admin/*` 的擴充（migration 0001_init.sql `admin_scope`）。
 
 ## 開發（後端）
 

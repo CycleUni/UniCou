@@ -1,4 +1,4 @@
-/** Drizzle tables of migration 0137_score_corrections.sql (SDD §22.58), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of migration 0001_init.sql (SDD §22.58), kept out of schema.ts like the other independent modules. */
 import { index, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { integer, real } from './columns';
 
