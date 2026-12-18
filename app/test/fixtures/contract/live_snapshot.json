@@ -1,0 +1,125 @@
+{
+  "server_now": 1750000000000,
+  "attendance": [
+    {
+      "attendance_id": "at-1",
+      "phase": "closing",
+      "title": "Week 3",
+      "mode": "gps",
+      "opened_at": 1750000000100,
+      "on_time_until": 1750000300000,
+      "closes_at": 1750000600000,
+      "code_required": true,
+      "mine": {
+        "status": "late",
+        "checked_in_at": 1750000400000,
+        "gps_flag": "out_of_range"
+      }
+    }
+  ],
+  "activities": [
+    {
+      "activity_id": "a-5",
+      "run_no": 3,
+      "phase": "open",
+      "title": "Quick poll",
+      "kind": "set",
+      "answer_mode": "group",
+      "anonymous": true,
+      "allow_revise": true,
+      "revealed": false,
+      "opened_at": 1750000100000,
+      "ends_at": 1750000190000,
+      "items": [
+        {
+          "id": "i-1",
+          "type": "single",
+          "prompt": "2 + 2 = ?"
+        }
+      ],
+      "my_window": {
+        "state": "extended",
+        "ends_at": 1750000500000
+      },
+      "my_ends_at": 1750000500000,
+      "mine": [
+        {
+          "item_id": "i-1",
+          "rev": 4,
+          "revoted": true
+        }
+      ],
+      "confidence": true,
+      "reason": true,
+      "held": true,
+      "group": {
+        "group_id": "g-1",
+        "group_name": "Team 1"
+      }
+    }
+  ],
+  "feedback": {
+    "open": true,
+    "opened_at": 1750000050000,
+    "round": 3,
+    "counts": {
+      "ok": 5,
+      "lost": 2
+    },
+    "responders": 7,
+    "trend": [
+      {
+        "at": 1750000060000,
+        "counts": {
+          "ok": 4,
+          "lost": 1
+        }
+      }
+    ],
+    "mine": {
+      "choice": "lost",
+      "expires_at": 1750000900000
+    }
+  },
+  "pulse": {
+    "round": 6,
+    "running": {
+      "ends_at": 1750000130000,
+      "responders": 12,
+      "answered": true
+    },
+    "results": [
+      {
+        "round": 5,
+        "responders": 20,
+        "counts": {
+          "pace": {
+            "slow": 3,
+            "ok": 15,
+            "fast": 2
+          }
+        },
+        "alerts": [
+          "slow_down"
+        ]
+      }
+    ]
+  },
+  "qa": {
+    "open": true,
+    "opened_at": 1750000020000,
+    "questions": [
+      {
+        "id": "q-1",
+        "text": "Why?",
+        "created_at": 1750000030000,
+        "votes": 3,
+        "answered": true,
+        "pinned": true,
+        "hidden": false,
+        "mine": true,
+        "voted": true
+      }
+    ]
+  }
+}

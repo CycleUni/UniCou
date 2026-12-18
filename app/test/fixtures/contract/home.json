@@ -1,0 +1,67 @@
+{
+  "server_now": 1750000000000,
+  "live": [
+    {
+      "course_id": "c-91",
+      "course_title": "Calculus II",
+      "kind": "activity",
+      "id": "a-5",
+      "title": "Quick poll",
+      "activity_kind": "set",
+      "opened_at": 1750000100000,
+      "ends_at": 1750000190000,
+      "role": "owner",
+      "done": true
+    }
+  ],
+  "today": [
+    {
+      "course_id": "c-91",
+      "course_title": "Calculus II",
+      "meeting_id": "m-1",
+      "start_time": "08:55",
+      "end_time": "09:40",
+      "period_from": 1,
+      "period_to": 1,
+      "from_label": "B",
+      "to_label": "B",
+      "location": "Room 204",
+      "kind": "personal"
+    }
+  ],
+  "todo": [
+    {
+      "kind": "assignment",
+      "course_id": "c-91",
+      "course_title": "Calculus II",
+      "assignment_id": "h-3",
+      "title": "HW 3",
+      "due_at": 1750100000000,
+      "submitted_count": 4,
+      "roster_count": 30
+    }
+  ],
+  "announcements": [
+    {
+      "course_id": "c-91",
+      "course_title": "Calculus II",
+      "id": "n-2",
+      "title": "Room change",
+      "published_at": 1749999000000,
+      "is_read": false
+    }
+  ],
+  "unread_count": 3,
+  "friend_requests": 2,
+  "study": {
+    "review": {
+      "due_count": 4,
+      "scheduled_count": 1,
+      "learned_count": 9
+    },
+    "exam": {
+      "title": "Midterm",
+      "days_left": 6
+    }
+  }
+}

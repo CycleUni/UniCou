@@ -1,0 +1,21 @@
+{
+  "submission_id": "s-44",
+  "rev": 2,
+  "accepted_at": 1750000300000,
+  "ends_at": 1750000900000,
+  "revise_allowed": true,
+  "group_id": null,
+  "answers": [
+    {
+      "item_id": "i-1",
+      "response_id": "r-1",
+      "rev": 2
+    },
+    {
+      "item_id": "i-2",
+      "response_id": "r-2",
+      "rev": 5
+    }
+  ],
+  "replayed": false
+}
