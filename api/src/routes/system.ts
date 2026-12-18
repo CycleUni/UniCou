@@ -130,7 +130,9 @@ export const systemRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'public, max-age=30');
     try {
       // The sign-in page's school buttons ride along: it asks for /config and this, nothing else.
-      const [notice, sso_schools] = await Promise.all([activeNotice(c.env), publicSsoSchools(c.env).catch(() => [])]);
+      // One after another: reads awaited together stay pending through Hyperdrive (src/db/index.ts).
+      const notice = await activeNotice(c.env);
+      const sso_schools = await publicSsoSchools(c.env).catch(() => []);
       return c.json({ status: 'ok', notice, sso_schools });
     } catch {
       return c.json({ status: 'degraded', notice: null, sso_schools: [] });
