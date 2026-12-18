@@ -171,6 +171,8 @@ export const POLICY = {
   // ── 請求與欄位 ─────────────────────────────────────────
   JSON_BODY_MAX: 64 * KB,
   SUBMISSION_BODY_MAX: 256 * KB,
+  /** 考卷草稿（PUT /activities/{aid}/draft）一次最多多大；比交卷小，因為每 10–15 秒會送一次。 */
+  EXAM_DRAFT_BODY_MAX: 128 * KB,
   ROSTER_IMPORT_BODY_MAX: 1 * MB,
   /**
    * Active students per course (join code, manual add, roster import, school sync; SDD §22.62). A roster import

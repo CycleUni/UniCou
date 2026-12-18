@@ -1109,6 +1109,8 @@ erDiagram
 | GET | `/activities/{aid}/exam-stats` | S | R | — | T-EXAM-06 |
 | GET | `/activities/{aid}/item-analysis` | S | R | — | 題目健檢（22.35） |
 | PUT | `/activities/{aid}/items/{iid}/correct-text` | S（考卷文字問答題；`draft`／`ready`／`scheduled`／`closed`，開放中 409 `exam.errKeyWhileOpen`、結算中 409 `live.errSettling`；封存課程仍可） | 120/min | 樂觀鎖（`rev`） | T-EXAM-07（22.31） |
+| PUT | `/activities/{aid}/draft` | 課程學生（考卷 `open` 且在自己的作答時間內；已交卷 409 `live.errAlreadyAnswered`、不在 `open` 409 `live.errClosed`；經 SEB 門檻；本文上限 128 KB） | 30/min | `seq` 單調遞增，較舊的請求不覆蓋較新的 | 考卷草稿（22.70） |
+| GET | `/activities/{aid}/draft` | 課程學生（只讀自己的；`open` 以外回 `{draft: null}`） | 10/min | — | 換裝置還原草稿（22.70） |
 | POST | `/activities/{aid}/monitor-events` | 課程學生（考卷開啟作答監控且 `open` 時；未開啟 409 `exam.errMonitorOff`、不在 `open` 409 `exam.errMonitorClosed`；交卷 60 秒後且不在修改中 409 `exam.errMonitorSubmitted`，22.32.5） | 60/min | — （以事件 id 去重） | S-EXAM-03（22.28、22.30） |
 | GET | `/activities/{aid}/monitor` | S（任何狀態，結束後仍可讀；回 `enabled`） | R；不快取 | — | T-EXAM-09、T-EXAM-12（22.28、22.30） |
 | GET | `/activities/{aid}/windows` | S | R；不快取 | — | T-EXAM-14 個別時段列表（22.32.12） |
@@ -2206,7 +2208,7 @@ dio
 
 - **不支援離線作答／簽到**：作答與簽到依賴伺服器時間（C-SYS-03），離線時按鈕停用並顯示「目前離線」。按下之後才斷線的送出意圖會保存並補送（22.47）。
 - **送出重試**：作答、交卷、簽到在呼叫端先產生 Idempotency-Key 並保存於 provider 狀態；網路錯誤或 5xx 時自動重試 3 次（1、2、4 秒），使用者手動重試也沿用同一 key；仍連不上時改由背景補送（22.47），是否逾時由伺服器收到時判定。
-- 作答草稿（S-EXAM-01；即時題目同樣適用，22.47）：每題作答變更時存本機（原生 secure storage 之外的一般儲存，Web `localStorage`，以 activityId 為 key，不含其他使用者資料），重整或閃退後恢復；交卷成功即清除。
+- 作答草稿（S-EXAM-01；即時題目同樣適用，22.47）：以 userId + activityId 為 key（同一台裝置換帳號不互相覆蓋）、輸入停頓 400 ms 後才寫入（離開頁面、App 進背景與交卷前立即寫入）；寫入失敗要顯示警告而非吞掉；作答列顯示「已儲存 hh:mm」。考卷另以約每 10–15 秒及換題時把草稿送到伺服器（22.70，盡力而為、不阻擋作答）。原規則：每題作答變更時存本機（原生 secure storage 之外的一般儲存，Web `localStorage`，以 activityId 為 key，不含其他使用者資料），重整或閃退後恢復；交卷成功即清除。
 - 唯讀資料（課程列表、題庫）只做記憶體快取（Riverpod `keepAlive` + 5 分鐘），不做持久化離線快取（A-18 之外不擴充）。
 - 429：讀 `retryAfter` 顯示倒數並暫停該操作。
 - 503 `common.errUnavailable`：不登出，顯示「服務暫時無法使用」並允許重試。
@@ -2499,7 +2501,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **批改用 `responses.grade_rev`**（不是 `responses.rev`）：轉存驗證比對 `rev` 總和，批改若改 `rev` 會讓再次開放後的驗證永遠失敗。
 - **`order_seed`** 由活動、輪次、學生固定導出，重整與 DO 重啟後順序不變，仍寫入 `submissions.order_seed`。
 - 只有問答與圖片題可人工批改；選擇題一律自動計分（`exam.errAutoScored`）。多選計分依 D-06：`all_or_nothing`（預設）或 `per_option`（不倒扣，四捨五入兩位）。
-- 考卷草稿只存在前端本機（16.8），後端沒有草稿 API；時間到自動交卷，可交白卷。
+- 考卷草稿：前端本機一份（16.8），另有伺服器端草稿 API 作備份（22.70）；時間到自動交卷，可交白卷。
 - 新增 WS `exam.submitted`（staff）。`exam-stats` 與成績匯出只讀結算後的 D1。
 
 ### 22.7 同儕互評（M5-B07）
@@ -5064,3 +5066,13 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 合併帳號（22.40）時，學號與狀態跟著保留下來的那一列走。
 
 **測試**：`api/test/routes/studentNo.test.ts`、`api/test/jobs/cleanup.test.ts`（student-number retention）、`app/test/features/roster/student_no_test.dart`、`roster_import_test.dart`。
+
+### 22.70 考卷伺服器端草稿（不需 migration）
+
+考卷答案原本只在裝置上，直到交卷。時間到時全班同時自動交卷，若剛好斷線（重試 1、2、4 秒，寬限只有 1.5 秒）就是零分，手機壞了則全部遺失。因此 App 另把草稿盡力備份到伺服器。
+
+- **API**：`PUT /activities/{aid}/draft`（`{seq, answers: [{item_id, answer}]}`，答案形狀同交卷）、`GET /activities/{aid}/draft`（只讀自己的）。僅限學生、考卷 `open` 且在該生作答時間內（含個別延長、補考）；已交卷（含允許修改的考卷）409 `live.errAlreadyAnswered`；經 SEB 門檻（`/activities/*`）；本文上限 128 KB（`POLICY.EXAM_DRAFT_BODY_MAX`）、每人 30/min。舊版 App 不會呼叫，行為不變。
+- **儲存**：只存 CourseLive DO 的 SQLite（`live_exam_drafts`，每人每輪一列，覆寫），**不寫 D1**，因此每次儲存沒有 D1 寫入成本；Worker 端只用既有的課程身分查詢。逐題用 `acceptAnswer` 驗證（影像答案要是本人已上傳的檔案），不符的題目不存並在回應 `rejected` 列出（App 保留本機版本）；不屬於該生考卷（抽題）的題目整份拒絕 `exam.errItemNotAssigned`。`seq` 較小的請求不覆蓋較新的草稿。
+- **不是作答**：草稿不進 `live_answers`、統計、投影、教師控制台、轉存與匯出；其他學生與教師都讀不到（GET 只回本人）。DO 重啟後仍在。
+- **結算**：考卷封存（`seal`，收尾寬限結束後）時，仍是 `in_progress`（沒交卷）且有草稿的學生，其草稿轉成一份 `submitted` 的繳交：`submitted_at` 為草稿最後儲存時間，選擇題自動計分、問答題待批改，與一般交卷相同；已交卷者不受影響（草稿丟棄）；沒有草稿者維持 `in_progress`。處理在封存計數之前、同一個交易內，之後該考卷所有草稿刪除。單一學生的作答時間先結束、考卷仍因他人延長而開放時，其草稿到整份考卷封存才結算。
+- **App**：本機草稿仍是主要備份（16.8）；伺服器草稿約每 10–15 秒、換題及進背景時送出，失敗不提示、不阻擋作答與交卷。

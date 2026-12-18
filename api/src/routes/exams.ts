@@ -13,7 +13,7 @@ import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotenc
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { AppError } from '../lib/errors';
-import { bulkGradesBody, gradeBody, textKeyBody } from '../schemas/activities';
+import { bulkGradesBody, examDraftBody, gradeBody, textKeyBody } from '../schemas/activities';
 import { uuid } from '../schemas/common';
 import { correctionApplyBody, correctionPreviewBody } from '../schemas/corrections';
 import { monitorEventsBody } from '../schemas/monitor';
@@ -23,6 +23,7 @@ import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/e
 import { getActivityRow } from '../services/activities/activities';
 import { activityCourseId } from '../services/courses/membership';
 import { setTextKey } from '../services/exams/answerKey';
+import { readExamDraft, saveExamDraft } from '../services/exams/draft';
 import { answerPatterns } from '../services/exams/answerPatterns';
 import { applyCorrection, listCorrections, myCorrections, previewCorrection } from '../services/exams/corrections';
 import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/grading';
@@ -141,6 +142,25 @@ export const examActivityRoutes = new Hono<AppEnv>()
         await recordMonitorEvents(c.env, await activityRow(c), getAuth(c).userId, c.req.valid('json'), c.req.header(APP_HEADER) ?? null),
       ),
   )
+  // SDD §22.70: the App's best-effort server copy of a paper in progress (students; the exam open for them). Not a
+  // response: it only becomes a submission if the exam settles without the student's own hand-in. The SEB gate
+  // (app.ts, /activities/*) applies like to every exam route.
+  .put(
+    '/:aid/draft',
+    requireAuth(),
+    validate('param', aidParam),
+    asStudent,
+    platformRateLimit('exam-draft', '30/min'),
+    validate('json', examDraftBody, { limit: 'examDraft' }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await saveExamDraft(c.env, getCourse(c).courseId, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json')));
+    },
+  )
+  .get('/:aid/draft', requireAuth(), validate('param', aidParam), asStudent, platformRateLimit('exam-draft-read', '10/min'), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await readExamDraft(c.env, getCourse(c).courseId, c.req.valid('param').aid, getAuth(c).userId));
+  })
   // T-EXAM-14 (SDD §22.32.3): individual extensions and make-up periods of the current run. Staff only; writes need an
   // active course.
   .get('/:aid/windows', requireAuth(), validate('param', aidParam), byActivity, async (c) => {

@@ -101,6 +101,7 @@ import {
   type ExamWindowState,
 } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
+import { deleteDrafts, draftsOf, getDraft, putDraft, type StoredDraftAnswer } from './units/examDraft';
 import { studentTitle } from '../../services/activities/titles';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
@@ -301,6 +302,30 @@ export interface SubmitSetInput {
   idemKey: string;
   bodyHash: string;
   usableFileIds?: string[];
+}
+
+/** SDD §22.70: the App's best-effort server copy of a paper still being written. */
+export interface ExamDraftInput {
+  courseId: string;
+  activityId: string;
+  actor: Actor;
+  answers: { itemId: string; answer: Answer }[];
+  /** The App's monotonic counter; an older request never replaces a newer draft. */
+  seq: number;
+  usableFileIds?: string[];
+}
+
+export interface ExamDraftResult {
+  saved_at: number;
+  seq: number;
+  /** Items the draft now holds. */
+  saved: number;
+  /** Items left out because their answer does not fit the question (the App keeps its local copy). */
+  rejected: string[];
+}
+
+export interface ExamDraftView {
+  draft: { answers: { item_id: string; answer: Answer }[]; saved_at: number; seq: number } | null;
 }
 
 export interface SubmitSetResult {
@@ -1102,6 +1127,7 @@ export class CourseLive extends DurableObject<Env> {
   /** Seal the data set at effective_end + grace; no write is accepted afterwards (SDD §10.3.3). */
   private seal(u: UnitRow): void {
     const t = clockNow();
+    if (isExamUnit(u)) this.settleExamDrafts(u); // SDD §22.70: before the counts below
     const a = adapterOf(u);
     const totals = a.totals(this.store, u);
     this.ctx.storage.transactionSync(() => {
@@ -2080,6 +2106,174 @@ export class CourseLive extends DurableObject<Env> {
     await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
+  }
+
+  /**
+   * SDD §22.70: keep the latest answers of a paper in progress on the server. Only while the exam is `open` for
+   * this student (their own window included) and before hand-in; answers that do not fit their question are
+   * left out and reported. Nothing here is a response: staff, stats and the flush never read a draft.
+   */
+  putExamDraft(input: ExamDraftInput): RpcResult<ExamDraftResult> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (c.kind !== 'exam') return fail('live.errKindMismatch');
+    if (u.phase !== 'open') return fail('live.errClosed');
+    const rk = `u:${input.actor.userId}`;
+    let sub = this.store.submission(u.unit_id, u.run_no, rk);
+    const window = examWindow({
+      ...this.examTiming(u, c, t),
+      handedIn: sub !== null && sub.status !== 'in_progress',
+      allowRevise: false,
+      personal: this.personal(u, c, input.actor.userId),
+    });
+    if (window !== null) return fail(window);
+    if (sub === null) {
+      // Saving before the paper was opened: open it now (the draw happens here, as startExam does).
+      this.startExam({ courseId: input.courseId, activityId: input.activityId, actor: input.actor });
+      sub = this.store.submission(u.unit_id, u.run_no, rk);
+      if (sub === null) return fail('live.errTimeUp');
+    }
+    const assigned = sub.assigned_json != null ? new Set(JSON.parse(sub.assigned_json) as string[]) : null;
+    const usableFiles = new Set(input.usableFileIds ?? []);
+    const kept: StoredDraftAnswer[] = [];
+    const rejected: string[] = [];
+    const seen = new Set<string>();
+    for (const a of input.answers) {
+      if (seen.has(a.itemId)) continue;
+      seen.add(a.itemId);
+      if (assigned !== null && !assigned.has(a.itemId)) return fail('exam.errItemNotAssigned');
+      const verdict = acceptAnswer({
+        phase: 'open',
+        now: t,
+        endsAt: null,
+        effectiveEndAt: null,
+        closeReason: null,
+        config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
+        itemId: a.itemId,
+        answer: a.answer,
+        alreadyAnswered: false,
+        usableFiles,
+      });
+      if (verdict.ok) kept.push({ itemId: a.itemId, answerJson: verdict.answerJson });
+      else rejected.push(a.itemId);
+    }
+    const row = putDraft(this.ctx.storage.sql, {
+      activity_id: u.unit_id,
+      run_no: u.run_no,
+      user_id: input.actor.userId,
+      answers_json: JSON.stringify(kept),
+      seq: input.seq,
+      saved_at: t,
+    });
+    return ok({ saved_at: row.saved_at, seq: row.seq, saved: kept.length, rejected });
+  }
+
+  /** The student's own draft (restoring a paper on another device); nobody else's, and none once the exam has settled. */
+  getExamDraft(input: { courseId: string; activityId: string; userId: string }): RpcResult<ExamDraftView> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return ok({ draft: null });
+    const row = getDraft(this.ctx.storage.sql, u.unit_id, u.run_no, input.userId);
+    if (row === null) return ok({ draft: null });
+    const answers = (JSON.parse(row.answers_json) as StoredDraftAnswer[]).map((a) => ({
+      item_id: a.itemId,
+      answer: JSON.parse(a.answerJson) as Answer,
+    }));
+    return ok({ draft: { answers, saved_at: row.saved_at, seq: row.seq } });
+  }
+
+  /**
+   * Seal-time settle of drafts (SDD §22.70): a student who never handed in but saved a draft gets it as their
+   * submission (submitted_at = when the draft was saved), scored like any hand-in. A paper already handed in is
+   * never touched. Runs before the seal counts, in one transaction; every draft of the unit is dropped after.
+   */
+  private settleExamDrafts(u: UnitRow): void {
+    const c = actCfg(u);
+    const drafts = draftsOf(this.ctx.storage.sql, u.unit_id, u.run_no);
+    if (drafts.length === 0) return;
+    const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
+    let settled = 0;
+    this.ctx.storage.transactionSync(() => {
+      for (const d of drafts) {
+        const rk = `u:${d.user_id}`;
+        const sub = this.store.submission(u.unit_id, u.run_no, rk);
+        if (sub !== null && sub.status !== 'in_progress') continue;
+        const stored = JSON.parse(d.answers_json) as StoredDraftAnswer[];
+        const usableFiles = new Set<string>();
+        for (const a of stored) {
+          const fid = (JSON.parse(a.answerJson) as { file_id?: string }).file_id;
+          if (fid !== undefined) usableFiles.add(fid);
+        }
+        const rows: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null }[] = [];
+        for (const a of stored) {
+          const item = c.items.find((x) => x.id === a.itemId);
+          if (item === undefined) continue;
+          const verdict = acceptAnswer({
+            phase: 'open',
+            now: d.saved_at,
+            endsAt: null,
+            effectiveEndAt: null,
+            closeReason: null,
+            config: c,
+            seed: valueSeed(u.unit_id, u.run_no, rk),
+            itemId: a.itemId,
+            answer: JSON.parse(a.answerJson) as Answer,
+            alreadyAnswered: false,
+            usableFiles,
+          });
+          if (!verdict.ok) continue;
+          rows.push({
+            itemId: a.itemId,
+            answerJson: verdict.answerJson,
+            isCorrect: verdict.isCorrect,
+            score: scoreAnswerJson(item, verdict.answerJson, rule),
+          });
+        }
+        if (rows.length === 0) continue;
+        const subId = sub?.id ?? uuidv7();
+        this.store.upsertSubmission({
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          respondent_key: rk,
+          id: subId,
+          lseq: this.store.next('lseq'),
+          user_id: d.user_id,
+          group_id: null,
+          status: 'submitted',
+          started_at: sub?.started_at ?? d.saved_at,
+          submitted_at: d.saved_at,
+          rev: (sub?.rev ?? 0) + 1,
+          order_seed: sub?.order_seed ?? orderSeed(u.unit_id, u.run_no, d.user_id),
+          assigned_json: sub?.assigned_json ?? null,
+        });
+        for (const r of rows) {
+          const existing = this.store.answer(r.itemId, u.run_no, rk);
+          this.store.upsertAnswer({
+            item_id: r.itemId,
+            run_no: u.run_no,
+            respondent_key: rk,
+            activity_id: u.unit_id,
+            id: existing?.id ?? uuidv7(),
+            submission_id: subId,
+            lseq: this.store.next('lseq'),
+            user_id: d.user_id,
+            group_id: null,
+            answer_json: r.answerJson,
+            is_correct: r.isCorrect,
+            submitted_at: d.saved_at,
+            rev: (existing?.rev ?? 0) + 1,
+            score: r.score,
+          });
+        }
+        settled++;
+      }
+      deleteDrafts(this.ctx.storage.sql, u.unit_id);
+    });
+    if (settled > 0) log('info', { msg: 'live.exam_drafts_settled', unit: u.unit_id, settled, drafts: drafts.length });
   }
 
   private handedInCount(u: UnitRow): number {

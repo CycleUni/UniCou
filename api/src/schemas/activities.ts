@@ -398,6 +398,17 @@ export const submissionBody = z
   });
 export type SubmissionInput = z.output<typeof submissionBody>;
 
+/** PUT /activities/{aid}/draft (SDD §22.70): the App's server copy of a paper in progress; `seq` orders its requests. */
+export const examDraftBody = z.strictObject({
+  seq: z
+    .number('live.validation.answerShape')
+    .int('live.validation.answerShape')
+    .min(0, 'live.validation.answerShape')
+    .max(Number.MAX_SAFE_INTEGER, 'live.validation.answerShape'),
+  answers: z.array(answerBody.pick({ item_id: true, answer: true })).max(POLICY.ITEMS_PER_ACTIVITY_MAX),
+});
+export type ExamDraftInput = z.output<typeof examDraftBody>;
+
 export const reviewQuery = z.object({ run_no: z.coerce.number().int().min(1).optional() });
 
 /** POST /activities/{aid}/close: `force` also ends extended / make-up students' time (T-EXAM-14, SDD §22.32.3). */
