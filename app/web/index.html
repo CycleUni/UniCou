@@ -21,16 +21,12 @@
   <meta name="description" content="A new Flutter project.">
 
   <!--
-    Uncomment the tag below to lay the app out underneath the parts of the
-    screen that the device obstructs, such as a display cutout, the rounded
-    corners of the screen, or a home indicator.
-
-    Without it, the browser keeps the app clear of them, and `SafeArea` and
-    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
-    screen, and it is up to the app to keep its own content out of the way,
-    which is what `SafeArea` is for.
+    Without this tag a phone lays the page out at a desktop width (about 980 px) until the Flutter engine adds its
+    own tag at start-up, so the launch screen first shows at desktop size and then jumps. The content is the one the
+    engine writes (full_page_embedding_strategy.dart), so nothing changes once it takes over. It has no
+    `viewport-fit=cover`, so the browser keeps the app clear of display cutouts and the home indicator.
   -->
-  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
