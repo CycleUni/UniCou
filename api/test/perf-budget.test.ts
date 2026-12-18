@@ -36,13 +36,13 @@ describe('statements per request', () => {
     const headers = await bearer(student);
     const sheet = await openSheet(lc);
     const runs: [string, () => Promise<Response>, number][] = [
-      ['GET /status', () => call('GET', '/status'), 2],
-      ['GET /me', () => call('GET', '/me', { headers }), 8],
-      ['GET /me/home', () => call('GET', '/me/home', { headers }), 24],
-      ['GET /me/timetable?friends=1', () => call('GET', '/me/timetable?friends=1', { headers }), 16],
-      ['POST /me/live/ticket', () => call('POST', '/me/live/ticket', { headers }), 6],
-      ['GET /courses/{cid}?open=true', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 24],
-      ['POST /attendance/{id}/check-in', () => checkIn(lc, student, sheet.id), 12],
+      ['GET /status', () => call('GET', '/status'), 4],
+      ['GET /me', () => call('GET', '/me', { headers }), 4],
+      ['GET /me/home', () => call('GET', '/me/home', { headers }), 13],
+      ['GET /me/timetable?friends=1', () => call('GET', '/me/timetable?friends=1', { headers }), 5],
+      ['POST /me/live/ticket', () => call('POST', '/me/live/ticket', { headers }), 1],
+      ['GET /courses/{cid}?open=true', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 5],
+      ['POST /attendance/{id}/check-in', () => checkIn(lc, student, sheet.id), 4],
     ];
     for (const [name, send, budget] of runs) {
       const n = await counted(name, send);

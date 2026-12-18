@@ -28,7 +28,7 @@ beforeAll(async () => {
 });
 
 /** A count, a boolean expression (read as 1 / 0) and a quoted literal that looks like a placeholder. */
-const counted = { n: count(), named: sql<number>`(${users.displayName} LIKE ${'User %'})`, literal: sql<string>`'$1 kept'` };
+const counted = { n: count(), named: sql<number>`bool_or(${users.displayName} LIKE ${'User %'})`, literal: sql<string>`'$1 kept'` };
 
 function reads(db: Database) {
   return [
