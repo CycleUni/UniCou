@@ -5,7 +5,7 @@ import { attendCode, codeStep } from '../../src/lib/attendCode';
 import { env } from 'cloudflare:workers';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
-import { advance, checkIn, clock, liveCourse, openSheet } from '../helpers/live';
+import { advance, checkIn, clock, closeAndSettle, liveCourse, openSheet } from '../helpers/live';
 import { POLICY } from '../../src/lib/policy';
 
 const CENTER = { lat: 25.013, lng: 121.541, accuracy_m: 10 };
@@ -53,6 +53,65 @@ describe('GPS check-in', () => {
     expect(await bad.json()).toMatchObject({ error: { code: 'common.errValidation', fields: { radius_m: 'attendance.errRadiusRange' } } });
     const noCenter = await call('POST', `/courses/${lc.cid}/attendance`, { body: { mode: 'gps' }, headers: lc.staffHeaders });
     expect(await noCenter.json()).toMatchObject({ error: { fields: { center: 'attendance.validation.centerRequired' } } });
+  });
+});
+
+describe('needs review (out of range, low accuracy, mock location, shared device)', () => {
+  type Rec = { user_id: string; needs_review: boolean; review_reasons: string[] };
+  const records = async (lc: Awaited<ReturnType<typeof liveCourse>>, id: string) =>
+    await (
+      await call('GET', `/attendance/${id}/records`, { headers: lc.staffHeaders })
+    ).json<{ results: Rec[]; counts: { needs_review: number } | null }>();
+
+  it('flags out_of_range, low_accuracy and mock_location while open and after flush; the status stays on_time', async () => {
+    const lc = await liveCourse(4);
+    const [a, b, c, d] = lc.students.map((u) => u);
+    const s = await openSheet(lc, { mode: 'gps', center: CENTER, radius_m: 150 });
+    await checkIn(lc, a ?? lc.teacher, s.id, at(0.001)); // fine
+    await checkIn(lc, b ?? lc.teacher, s.id, at(0.002)); // out of range
+    await checkIn(lc, c ?? lc.teacher, s.id, at(0, 500)); // low accuracy
+    await checkIn(lc, d ?? lc.teacher, s.id, { ...at(0.001), mock_location: true });
+    const check = async () => {
+      const page = await records(lc, s.id);
+      const by = new Map(page.results.map((r) => [r.user_id, r]));
+      expect(by.get(a?.id ?? '')).toMatchObject({ needs_review: false, review_reasons: [] });
+      expect(by.get(b?.id ?? '')).toMatchObject({ needs_review: true, review_reasons: ['out_of_range'] });
+      expect(by.get(c?.id ?? '')).toMatchObject({ needs_review: true, review_reasons: ['low_accuracy'] });
+      expect(by.get(d?.id ?? '')).toMatchObject({ needs_review: true, review_reasons: ['mock_location'], status: 'on_time' });
+      return page;
+    };
+    expect((await check()).counts?.needs_review).toBe(3);
+    await closeAndSettle(lc, s.id);
+    await check();
+  });
+
+  it('flags students who check in from one device, and staff confirmation clears the flag', async () => {
+    const lc = await liveCourse(3);
+    const [a, b, c] = lc.students;
+    const s = await openSheet(lc);
+    await checkIn(lc, a ?? lc.teacher, s.id, { device_id: 'dev-shared' });
+    expect((await records(lc, s.id)).counts?.needs_review).toBe(0); // one user on a device is normal
+    await checkIn(lc, b ?? lc.teacher, s.id, { device_id: 'dev-shared' });
+    await checkIn(lc, c ?? lc.teacher, s.id, { device_id: 'dev-own' });
+    const live = await records(lc, s.id);
+    expect(live.counts?.needs_review).toBe(2);
+    expect(
+      live.results
+        .filter((r) => r.review_reasons.includes('shared_device'))
+        .map((r) => r.user_id)
+        .sort(),
+    ).toEqual([a?.id, b?.id].sort());
+    await closeAndSettle(lc, s.id);
+    const closed = await records(lc, s.id);
+    expect(closed.results.filter((r) => r.needs_review)).toHaveLength(2);
+    expect(closed.results.find((r) => r.user_id === c?.id)?.needs_review).toBe(false);
+    const rec = closed.results.find((r) => r.user_id === a?.id) as Rec & { rev: number };
+    const res = await call('PATCH', `/attendance/${s.id}/records/${a?.id}`, {
+      body: { rev: rec.rev, gps_flag: 'confirmed' },
+      headers: lc.staffHeaders,
+    });
+    expect(res.status).toBe(200);
+    expect((await records(lc, s.id)).results.find((r) => r.user_id === a?.id)).toMatchObject({ needs_review: false, review_reasons: [] });
   });
 });
 

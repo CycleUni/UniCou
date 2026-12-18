@@ -743,8 +743,16 @@ export const attendanceRecords = pgTable(
     updatedBy: text('updated_by'),
     updatedAt: integer('updated_at').notNull(),
     rev: integer('rev').notNull().default(0),
+    /** 1 when the app reported a mocked location (flag only; migration 0007). */
+    mockLocation: integer('mock_location'),
   },
-  (t) => [primaryKey({ columns: [t.attendanceId, t.userId] }), index('ix_ar_user').on(t.userId, t.attendanceId)],
+  (t) => [
+    primaryKey({ columns: [t.attendanceId, t.userId] }),
+    index('ix_ar_user').on(t.userId, t.attendanceId),
+    index('ix_ar_device')
+      .on(t.attendanceId, t.deviceId)
+      .where(sql`${t.deviceId} IS NOT NULL`),
+  ],
 );
 
 // ── 題目與作答（0003）────────────────────────────────────

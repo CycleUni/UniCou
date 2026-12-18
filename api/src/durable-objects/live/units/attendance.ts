@@ -88,6 +88,7 @@ const toJson = (r: CheckinRow) => ({
   by: r.updated_by,
   upd: r.updated_at,
   rev: r.rev,
+  mock: r.mock_location,
 });
 
 /** One statement per chunk, fixed bindings (one JSON parameter), idempotent (`WHERE excluded.rev > rev`). */
@@ -100,8 +101,8 @@ export function flushChunkStmt(db: Database, attendanceId: string, rows: readonl
       sql`SELECT ${attendanceId}, ${jsonCol('j', 'uid')}, ${jsonCol('j', 'st')}, ${jsonCol('j', 'lt')}, ${jsonCol('j', 'at')},
                  ${jsonCol('j', 'src')}, ${jsonCol('j', 'lat')}, ${jsonCol('j', 'lng')}, ${jsonCol('j', 'acc')},
                  ${jsonCol('j', 'dist')}, ${jsonCol('j', 'flag')}, ${jsonCol('j', 'dev')}, ${jsonCol('j', 'by')},
-                 ${jsonCol('j', 'upd')}, ${jsonCol('j', 'rev')}
-            FROM ${jsonRows(json, 'j', ['acc', 'at', 'by', 'dev', 'dist', 'flag', 'lat', 'lng', 'lt', 'rev', 'src', 'st', 'uid', 'upd'])} WHERE true`,
+                 ${jsonCol('j', 'upd')}, ${jsonCol('j', 'rev')}, ${jsonCol('j', 'mock')}
+            FROM ${jsonRows(json, 'j', ['acc', 'at', 'by', 'dev', 'dist', 'flag', 'lat', 'lng', 'lt', 'mock', 'rev', 'src', 'st', 'uid', 'upd'])} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [attendanceRecords.attendanceId, attendanceRecords.userId],
@@ -119,6 +120,7 @@ export function flushChunkStmt(db: Database, attendanceId: string, rows: readonl
         updatedBy: sql`excluded.updated_by`,
         updatedAt: sql`excluded.updated_at`,
         rev: sql`excluded.rev`,
+        mockLocation: sql`excluded.mock_location`,
       },
       setWhere: sql`excluded.rev > ${attendanceRecords.rev}`,
     });

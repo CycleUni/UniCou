@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS live_checkins (
   updated_by TEXT,
   updated_at INTEGER NOT NULL,
   rev INTEGER NOT NULL,
+  mock_location INTEGER,
   PRIMARY KEY (attendance_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS ix_lc_lseq ON live_checkins (attendance_id, lseq);
@@ -172,6 +173,8 @@ export type CheckinRow = {
   updated_by: string | null;
   updated_at: number;
   rev: number;
+  /** 1 = the app reported a mocked location; null = not reported. */
+  mock_location: number | null;
 };
 
 export type SubmissionRow = {
@@ -237,6 +240,9 @@ export class Store {
 
   init(): void {
     this.sql.exec(SCHEMA);
+    // DOs created before mock_location existed: CREATE IF NOT EXISTS leaves their table as it was.
+    const cols = this.sql.exec<{ name: string }>(`PRAGMA table_info(live_checkins)`).toArray();
+    if (!cols.some((c) => c.name === 'mock_location')) this.sql.exec(`ALTER TABLE live_checkins ADD COLUMN mock_location INTEGER`);
     this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
     this.sql.exec(EXAM_DRAFT_SCHEMA); // SDD §22.70 exam drafts
   }
@@ -369,7 +375,38 @@ export class Store {
     const flagged = this.sql
       .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM live_checkins WHERE attendance_id = ? AND gps_flag = 'out_of_range'`, attendanceId)
       .one().n;
-    return { ...Object.fromEntries(rows.map((r) => [r.status, r.n])), out_of_range: flagged };
+    return {
+      ...Object.fromEntries(rows.map((r) => [r.status, r.n])),
+      out_of_range: flagged,
+      needs_review: this.needsReviewCount(attendanceId),
+    };
+  }
+
+  /** Students who checked in from a device another student of the same sheet also used. */
+  sharedDeviceUsers(attendanceId: string): string[] {
+    return this.sql
+      .exec<{ user_id: string }>(
+        `SELECT user_id FROM live_checkins
+          WHERE attendance_id = ? AND device_id IS NOT NULL
+            AND device_id IN (SELECT device_id FROM live_checkins WHERE attendance_id = ? AND device_id IS NOT NULL GROUP BY device_id HAVING COUNT(*) > 1)`,
+        attendanceId,
+        attendanceId,
+      )
+      .toArray()
+      .map((r) => r.user_id);
+  }
+
+  /** Records staff should look at: location out of range / low accuracy / mocked, or a device shared on the sheet; not those staff confirmed. */
+  private needsReviewCount(attendanceId: string): number {
+    return this.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM live_checkins c
+          WHERE c.attendance_id = ? AND c.gps_flag <> 'confirmed'
+            AND (c.gps_flag IN ('out_of_range', 'low_accuracy') OR c.mock_location = 1
+              OR (c.device_id IS NOT NULL AND EXISTS (SELECT 1 FROM live_checkins o WHERE o.attendance_id = c.attendance_id AND o.device_id = c.device_id AND o.user_id <> c.user_id)))`,
+        attendanceId,
+      )
+      .one().n;
   }
 
   // activity answers

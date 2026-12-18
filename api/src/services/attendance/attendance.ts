@@ -120,6 +120,7 @@ function rosterAbsentRows(db: Database, attendanceId: string, courseId: string, 
       updatedBy: sql<null>`NULL`.as('updated_by'),
       updatedAt: sql<number>`${t}`.as('updated_at'),
       rev: sql<number>`0`.as('rev'),
+      mockLocation: sql<null>`NULL`.as('mock_location'),
     })
     .from(courseMembers)
     .where(activeStudents(courseId));
@@ -507,9 +508,23 @@ interface RecordRow {
   distance_m: number | null;
   gps_flag: string;
   rev: number;
+  mock_location: number | null;
+  /** Another student of the same sheet checked in from the same device. */
+  shared_device: boolean;
+}
+
+/** Why staff should look at a record (empty = nothing). Confirmed by staff = reviewed, so nothing is left. */
+export function reviewReasons(r: Pick<RecordRow, 'gps_flag' | 'mock_location' | 'shared_device'>): string[] {
+  if (r.gps_flag === 'confirmed') return [];
+  const reasons: string[] = [];
+  if (r.gps_flag === 'out_of_range' || r.gps_flag === 'low_accuracy') reasons.push(r.gps_flag);
+  if (r.mock_location === 1) reasons.push('mock_location');
+  if (r.shared_device) reasons.push('shared_device');
+  return reasons;
 }
 
 export function toRecordJson(r: RecordRow) {
+  const review_reasons = reviewReasons(r);
   return {
     user_id: r.user_id,
     display_name: r.display_name,
@@ -521,6 +536,8 @@ export function toRecordJson(r: RecordRow) {
     source: r.source,
     gps: r.lat === null ? null : { lat: r.lat, lng: r.lng, accuracy_m: r.accuracy_m, distance_m: r.distance_m },
     gps_flag: r.gps_flag,
+    needs_review: review_reasons.length > 0,
+    review_reasons,
     rev: r.rev,
   };
 }
@@ -549,6 +566,11 @@ function recordsQuery(db: Database, courseId: string, attendanceId: string, curs
       distance_m: ar.distanceM,
       gps_flag: ar.gpsFlag,
       rev: ar.rev,
+      mock_location: ar.mockLocation,
+      shared_device:
+        sql<boolean>`(${ar.deviceId} IS NOT NULL AND EXISTS (SELECT 1 FROM ${attendanceRecords} o WHERE o.attendance_id = ${ar.attendanceId} AND o.device_id = ${ar.deviceId} AND o.user_id <> ${ar.userId}))`.as(
+          'shared_device',
+        ),
     })
     .from(ar)
     .innerJoin(users, eq(users.id, ar.userId))
@@ -580,10 +602,13 @@ export async function listRecords(env: Env, id: string, q: { cursor?: Cursor | u
       phase = live.phase;
       counts = live.counts;
       const byUser = new Map(live.records.map((r) => [r.user_id, r]));
+      const shared = new Set(live.shared_device_user_ids);
       for (const r of results) {
         const o = byUser.get(r.user_id);
         if (o)
           Object.assign(r, {
+            mock_location: o.mock_location,
+            shared_device: shared.has(r.user_id),
             status: o.status,
             leave_type: o.leave_type,
             checked_in_at: o.checked_in_at,
@@ -708,6 +733,7 @@ export async function checkIn(
     accuracy_m?: number | undefined;
     code?: string | undefined;
     device_id?: string | undefined;
+    mock_location?: boolean | undefined;
   },
   idemKey: string,
   /** The session row when the route's course resolver already read it (same id): skips the second read. */
@@ -735,6 +761,7 @@ export async function checkIn(
       lng: input.lng ?? null,
       accuracy_m: input.accuracy_m ?? null,
       device_id: input.device_id ?? null,
+      ...(input.mock_location === undefined ? {} : { mock_location: input.mock_location }),
     }),
   );
   return unwrap(
@@ -744,6 +771,7 @@ export async function checkIn(
       actor,
       ...(geo ? { geo } : {}),
       deviceId: input.device_id ?? null,
+      mockLocation: input.mock_location,
       idemKey,
       bodyHash,
       receivedAt,
@@ -786,10 +814,13 @@ export async function listLocations(env: Env, id: string) {
     if (!live.gone) {
       phase = live.phase;
       const byUser = new Map(live.records.map((r) => [r.user_id, r]));
+      const shared = new Set(live.shared_device_user_ids);
       for (const r of results) {
         const o = byUser.get(r.user_id);
         if (o)
           Object.assign(r, {
+            mock_location: o.mock_location,
+            shared_device: shared.has(r.user_id),
             status: o.status,
             checked_in_at: o.checked_in_at,
             lat: o.lat,
@@ -826,6 +857,8 @@ export async function listLocations(env: Env, id: string) {
         accuracy_m: r.accuracy_m,
         distance_m: r.distance_m,
         gps_flag: r.gps_flag,
+        needs_review: reviewReasons(r).length > 0,
+        review_reasons: reviewReasons(r),
         rev: r.rev,
       })),
   };

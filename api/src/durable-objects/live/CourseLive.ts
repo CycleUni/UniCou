@@ -208,6 +208,8 @@ export interface CheckInInput {
   actor: Actor;
   geo?: Geo;
   deviceId: string | null;
+  /** The app reported that the OS flagged the location as mocked (stored only as a flag). */
+  mockLocation?: boolean | undefined;
   idemKey: string;
   bodyHash: string;
   /** Epoch ms the Worker received the request (policies/receivedAt.ts). Omitted = DO clock only. */
@@ -392,7 +394,8 @@ export interface ExamWindowEvent {
 export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id'>;
 export type LiveAnswer = Omit<AnswerRow, 'lseq'>;
 
-export type ReadAttendanceResult = { gone: true } | { gone: false; phase: string; records: LiveRecord[]; counts: Record<string, number> };
+export type ReadAttendanceResult =
+  { gone: true } | { gone: false; phase: string; records: LiveRecord[]; counts: Record<string, number>; shared_device_user_ids: string[] };
 
 export type ReadActivityResult =
   | { gone: true }
@@ -1239,6 +1242,7 @@ export class CourseLive extends DurableObject<Env> {
         updated_by: input.actor.userId,
         updated_at: t,
         rev: (existing?.rev ?? 0) + 1,
+        mock_location: input.mockLocation === undefined ? null : input.mockLocation ? 1 : 0,
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.attendanceId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
     });
@@ -1269,6 +1273,7 @@ export class CourseLive extends DurableObject<Env> {
       distance_m: existing?.distance_m ?? null,
       gps_flag: input.gpsFlag ?? existing?.gps_flag ?? 'none',
       device_id: existing?.device_id ?? null,
+      mock_location: existing?.mock_location ?? null,
       updated_by: input.actor.userId,
       updated_at: t,
       rev: currentRev + 1,
@@ -1297,6 +1302,7 @@ export class CourseLive extends DurableObject<Env> {
       leave: c.leave ?? 0,
       absent: Math.max(0, roster - present),
       out_of_range: c.out_of_range ?? 0,
+      needs_review: c.needs_review ?? 0,
       roster,
     };
   }
@@ -1310,6 +1316,7 @@ export class CourseLive extends DurableObject<Env> {
       phase: unit.phase,
       records: this.store.checkins(input.attendanceId, input.userIds).map(toLive),
       counts: this.counts(unit),
+      shared_device_user_ids: this.store.sharedDeviceUsers(input.attendanceId),
     });
   }
 
