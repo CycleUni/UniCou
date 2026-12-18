@@ -47,4 +47,10 @@ void main() {
     expect(c, contains('https://www.clarity.ms'));
     expect(headersFor(const {}), contains('Referrer-Policy: strict-origin-when-cross-origin'));
   });
+
+  test('only the fonts are cached long; the code and the engine are revalidated on every start', () {
+    final h = headersFor(const {});
+    expect(h, contains('/assets/assets/fonts/*\n  Cache-Control: public, max-age=2592000'));
+    expect('Cache-Control'.allMatches(h), hasLength(1));
+  });
 }

@@ -74,6 +74,14 @@ String headersFor(Map<String, Object?> defines) => [
   '  Referrer-Policy: strict-origin-when-cross-origin',
   '  Permissions-Policy: geolocation=(self), camera=(self)',
   '',
+  // The fonts (~9 MB) keep their names across deploys and rarely change, so a phone may reuse them for 30 days
+  // instead of asking again on every start. A stale common-characters file is harmless: the full Regular, loaded
+  // after the first frame, has every character. Everything else
+  // keeps Static Assets' default (revalidate each time): main.dart.wasm and the engine have fixed names too, and an
+  // old copy beside a new one would break the app.
+  '/assets/assets/fonts/*',
+  '  Cache-Control: public, max-age=2592000',
+  '',
 ].join('\n');
 
 void main(List<String> args) {
