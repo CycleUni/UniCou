@@ -67,7 +67,7 @@ export async function reasonsReport(env: Env, id: string) {
     enabled: await asksReason(db, id),
     minimum: REASONS_MIN,
   };
-  if (r.status !== 'closed' || !base.supported) return { ...base, count: null, results: [] };
+  if (r.status !== 'closed' || !base.supported) return { ...base, count: null, truncated: false, results: [] };
   const rows = await db
     .select({ answer_json: responses.answerJson })
     .from(responses)
@@ -80,13 +80,14 @@ export async function reasonsReport(env: Env, id: string) {
         countedResponse(r.course_id, responses.groupId, responses.userId),
       ),
     )
-    .limit(REASONS_MAX);
-  const reasons = rows.map((x) => {
+    .limit(REASONS_MAX + 1);
+  const truncated = rows.length > REASONS_MAX;
+  const reasons = rows.slice(0, REASONS_MAX).map((x) => {
     const p = parseAnswer(x.answer_json);
     // After a peer discussion (§22.49) the reason belongs to the vote it was written with: a second vote without one
     // leaves the first vote's reason, and its options, in the list.
     const vote: LearningAnswer = p.reason !== undefined ? p : (p.first ?? p);
     return { reason: vote.reason ?? '', options: vote.options ?? [] };
   });
-  return { ...base, count: reasons.length, results: reasons.length < REASONS_MIN ? [] : anonymousReasons(reasons) };
+  return { ...base, count: reasons.length, truncated, results: reasons.length < REASONS_MIN ? [] : anonymousReasons(reasons) };
 }

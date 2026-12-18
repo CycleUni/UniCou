@@ -30,10 +30,18 @@ export interface Freeze {
   unfrozen_by_name: string | null;
 }
 
-/** The open freeze first (if any), then the earlier ones, newest first. */
-export async function freezeState(env: Env, cid: string): Promise<{ frozen: Freeze | null; history: Freeze[] }> {
+const FREEZES_SHOWN = 50;
+
+/** The open freeze first (if any), then the earlier ones, newest first; `truncated` = older freezes than the newest 50 exist. */
+export async function freezeState(env: Env, cid: string): Promise<{ frozen: Freeze | null; history: Freeze[]; truncated: boolean }> {
   const db = createDb(env.UNICOU_DB);
-  const rows = await db.select().from(rosterFreezes).where(eq(rosterFreezes.courseId, cid)).orderBy(desc(rosterFreezes.frozenAt)).limit(50);
+  const fetched = await db
+    .select()
+    .from(rosterFreezes)
+    .where(eq(rosterFreezes.courseId, cid))
+    .orderBy(desc(rosterFreezes.frozenAt))
+    .limit(FREEZES_SHOWN + 1);
+  const rows = fetched.slice(0, FREEZES_SHOWN);
   const names = await namesOf(
     env,
     rows.flatMap((r) => [r.frozenBy, r.unfrozenBy ?? '']),
@@ -48,7 +56,7 @@ export async function freezeState(env: Env, cid: string): Promise<{ frozen: Free
     unfrozen_by: r.unfrozenBy,
     unfrozen_by_name: r.unfrozenBy === null ? null : (names.get(r.unfrozenBy)?.display_name ?? null),
   }));
-  return { frozen: history.find((f) => f.unfrozen_at === null) ?? null, history };
+  return { frozen: history.find((f) => f.unfrozen_at === null) ?? null, history, truncated: fetched.length > FREEZES_SHOWN };
 }
 
 export async function isRosterFrozen(env: Env, cid: string): Promise<boolean> {
