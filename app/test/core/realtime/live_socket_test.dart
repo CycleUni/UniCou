@@ -241,12 +241,7 @@ void main() {
     });
   });
 
-  for (final (code, reason) in [
-    (4003, LiveStop.forbidden),
-    (4010, LiveStop.courseGone),
-    (4009, LiveStop.replaced),
-    (1000, LiveStop.normal),
-  ]) {
+  for (final (code, reason) in [(4003, LiveStop.forbidden), (4010, LiveStop.courseGone), (4009, LiveStop.replaced)]) {
     test('close $code stops for good ($reason)', () {
       fakeAsync((t) {
         final h = Harness()..socket.start();
@@ -265,6 +260,39 @@ void main() {
       });
     });
   }
+
+  test('a server close 1000 (restart / deploy) is not terminal: it redials like any dropped socket', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(1000);
+      t.flushMicrotasks();
+      expect(h.socket.stopReason, LiveStop.none);
+      expect(h.socket.status.value, LiveStatus.reconnecting);
+      t.elapse(dropSpread + const Duration(seconds: 1));
+      t.flushMicrotasks();
+      expect(h.connector.connections, hasLength(2));
+    });
+  });
+
+  test('only a close this side asked for is terminal: dispose does not redial', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.socket.dispose();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(1000);
+      t.flushMicrotasks();
+      t.elapse(const Duration(minutes: 1));
+      expect(h.socket.stopReason, LiveStop.normal);
+      expect(h.socket.status.value, LiveStatus.closed);
+      expect(h.connector.connections, hasLength(1));
+    });
+  });
 
   for (final (event, reason) in [('course.archived', LiveStop.courseArchived), ('course.deleted', LiveStop.courseGone)]) {
     test('$event then close 4010 stops as $reason', () {

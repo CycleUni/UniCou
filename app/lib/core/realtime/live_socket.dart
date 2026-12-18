@@ -283,8 +283,9 @@ class LiveSocket {
     _wasOpen = false;
     if (_stopped) return;
     switch (code) {
-      case LiveClose.normal:
-        return _terminal(LiveStop.normal);
+      // 1000 from the server is not an ending: the platform closes sockets that way when a Durable Object restarts or
+      // a deploy rolls out. Only a close this side asked for ([dispose], which sets [_stopped] first) is terminal;
+      // a server 1000 redials like any dropped socket (jittered over [dropSpread], so a class does not return at once).
       case LiveClose.forbidden:
         return _terminal(LiveStop.forbidden);
       case LiveClose.courseGone:
