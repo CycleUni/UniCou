@@ -1,10 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/reauth_dialog.dart';
 import '../analytics/analytics.dart';
 import '../config/app_version.dart';
 import '../config/env.dart';
+import '../platform/capabilities.dart';
 import 'api_base.dart';
 import 'api_client.dart';
 import 'cookie_hints_stub.dart' if (dart.library.js_interop) 'cookie_hints_web.dart';
@@ -23,7 +23,8 @@ TokenStore createTokenStore({required bool isWeb, required String webAuthMode, r
 }
 
 final tokenStoreProvider = Provider<TokenStore>(
-  (ref) => createTokenStore(isWeb: kIsWeb, webAuthMode: ref.watch(webAuthModeProvider), page: Uri.base),
+  (ref) =>
+      createTokenStore(isWeb: ref.watch(platformCapabilitiesProvider).isWeb, webAuthMode: ref.watch(webAuthModeProvider), page: Uri.base),
 );
 
 /// Fires when a refresh proves the session is gone; the router listens and goes to /login.

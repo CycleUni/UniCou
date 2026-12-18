@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
+import '../platform/capabilities.dart';
 import 'push_messaging.dart';
 import 'web_push_support.dart';
 
@@ -17,6 +18,9 @@ import 'web_push_support.dart';
 /// self-hosted (web/firebase/) and loaded only once push is turned on, never on a plain page load; the service
 /// worker that shows a notification is the app's own (web/sw.js).
 class FirebasePushMessaging implements PushMessaging {
+  FirebasePushMessaging({PlatformCapabilities? capabilities}) : _caps = capabilities ?? PlatformCapabilities.current();
+
+  final PlatformCapabilities _caps;
   FirebaseMessaging? _fm;
   Future<FirebaseMessaging?>? _starting;
 
@@ -31,7 +35,7 @@ class FirebasePushMessaging implements PushMessaging {
 
   Future<FirebaseMessaging?> _start() async {
     try {
-      if (kIsWeb) {
+      if (_caps.webPush) {
         await loadFirebaseWebSdk();
         if (Firebase.apps.isEmpty) {
           await Firebase.initializeApp(
@@ -58,19 +62,19 @@ class FirebasePushMessaging implements PushMessaging {
   }
 
   @override
-  bool get promptsOnSignIn => !kIsWeb;
+  bool get promptsOnSignIn => _caps.pushPromptOnSignIn;
 
   @override
   Future<bool> init() async {
     // The web: only checks what the browser and the build offer; the SDK waits until push is turned on.
-    if (kIsWeb) return Env.webPushConfigured && webPushCapable();
+    if (_caps.webPush) return Env.webPushConfigured && webPushCapable();
     return await _messaging() != null;
   }
 
   @override
   Future<bool> requestPermission() async {
     try {
-      if (kIsWeb) {
+      if (_caps.webPush) {
         if (await webRequestNotificationPermission() != 'granted') return false;
         return await _messaging() != null;
       }
@@ -87,7 +91,7 @@ class FirebasePushMessaging implements PushMessaging {
   @override
   Future<PushPermission> permissionState() async {
     try {
-      if (kIsWeb) {
+      if (_caps.webPush) {
         return switch (webNotificationPermission()) {
           'granted' => PushPermission.granted,
           'denied' => PushPermission.denied,
@@ -114,7 +118,7 @@ class FirebasePushMessaging implements PushMessaging {
     try {
       final m = await _messaging();
       if (m == null) return null;
-      if (kIsWeb) {
+      if (_caps.webPush) {
         // The app's own service worker (scope = the base href) holds the subscription; FCM would otherwise register
         // a second one from /firebase-messaging-sw.js.
         // ignore: deprecated_member_use
@@ -139,11 +143,11 @@ class FirebasePushMessaging implements PushMessaging {
 
   @override
   // ignore: deprecated_member_use
-  Stream<String> get onTokenRefresh => kIsWeb ? const Stream.empty() : _lateStream((m) => m.onTokenRefresh);
+  Stream<String> get onTokenRefresh => _caps.webPush ? const Stream.empty() : _lateStream((m) => m.onTokenRefresh);
 
   @override
   Future<PushMessage?> getInitialMessage() async {
-    if (kIsWeb) return null; // a tapped notification opens the page at its route (web/sw.js)
+    if (_caps.webPush) return null; // a tapped notification opens the page at its route (web/sw.js)
     try {
       final m = await (await _messaging())?.getInitialMessage();
       return m == null ? null : _of(m);
@@ -153,11 +157,12 @@ class FirebasePushMessaging implements PushMessaging {
   }
 
   @override
-  Stream<PushMessage> get onMessageOpenedApp =>
-      kIsWeb ? webNotificationClicks().map((route) => PushMessage(data: {'route': route})) : FirebaseMessaging.onMessageOpenedApp.map(_of);
+  Stream<PushMessage> get onMessageOpenedApp => _caps.webPush
+      ? webNotificationClicks().map((route) => PushMessage(data: {'route': route}))
+      : FirebaseMessaging.onMessageOpenedApp.map(_of);
 
   @override
-  Stream<PushMessage> get onForegroundMessage => kIsWeb ? _foreground.stream : FirebaseMessaging.onMessage.map(_of);
+  Stream<PushMessage> get onForegroundMessage => _caps.webPush ? _foreground.stream : FirebaseMessaging.onMessage.map(_of);
 
   /// A stream of the Firebase instance that is set up by the time someone listens (iOS / Android: already, after [init]).
   Stream<T> _lateStream<T>(Stream<T> Function(FirebaseMessaging m) of) => of(_fm ?? FirebaseMessaging.instance);
@@ -166,7 +171,7 @@ class FirebasePushMessaging implements PushMessaging {
   Future<void> deleteToken() async {
     try {
       // On the web only a browser that has allowed notifications has a token to drop.
-      final m = kIsWeb ? (webNotificationPermission() == 'granted' ? await _messaging() : null) : await _messaging();
+      final m = _caps.webPush ? (webNotificationPermission() == 'granted' ? await _messaging() : null) : await _messaging();
       // ignore: deprecated_member_use
       await m?.deleteToken();
     } on Object {
@@ -175,5 +180,5 @@ class FirebasePushMessaging implements PushMessaging {
   }
 
   @override
-  String get platform => kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+  String get platform => _caps.clientName;
 }

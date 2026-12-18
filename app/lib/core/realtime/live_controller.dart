@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +12,7 @@ import '../config/env.dart';
 import '../network/api_base.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
+import '../platform/capabilities.dart';
 import '../platform/device_id.dart';
 import '../time/clock.dart';
 import 'live_connection.dart';
@@ -82,7 +82,7 @@ void spreadFetch(void Function() read) {
   }
 }
 
-String _clientName() => kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+String _clientName() => PlatformCapabilities.current().clientName;
 
 /// The latest course whose live channel ended because it was archived (`course.archived` + close 4010),
 /// with a serial so the same course archived twice still notifies. The course shell reloads the course.
@@ -318,7 +318,7 @@ class LiveController extends Notifier<LiveState> {
         _background?.cancel();
         _background = null;
       case AppLifecycleState.paused || AppLifecycleState.hidden:
-        if (kIsWeb) return; // a background tab keeps its socket
+        if (PlatformCapabilities.current().keepsSocketInBackground) return; // a background tab keeps its socket
         _background ??= Timer(liveBackgroundGrace, () {
           _background = null;
           _socket.suspend();

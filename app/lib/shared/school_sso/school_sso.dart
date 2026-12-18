@@ -1,10 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/env.dart';
 import '../../core/network/api_base.dart';
 import '../../core/network/providers.dart';
 import '../../core/network/token_store.dart';
+import '../../core/platform/capabilities.dart';
 import '../../features/notice/site_notice.dart' show siteStatusProvider;
 
 export 'school_sso_native.dart' if (dart.library.js_interop) 'school_sso_web.dart' show signInWithSchool;
@@ -25,7 +25,8 @@ class SsoSchool {
 
 /// Whether this client can finish a school sign-in. The web flow ends in the API's cookies and a redirect to an
 /// App path on the same origin, so it needs the cookie mode and the App and API on one origin.
-bool schoolSsoSupported(ClientKind kind) => !kIsWeb || (kind == ClientKind.web && !isCrossOrigin(Env.apiBase, Uri.base));
+bool schoolSsoSupported(ClientKind kind) =>
+    !PlatformCapabilities.current().isWeb || (kind == ClientKind.web && !isCrossOrigin(Env.apiBase, Uri.base));
 
 /// The schools with their own sign-in, from `GET /status` (asked once for the whole sign-in page). A failure just
 /// means no school buttons: the other ways to sign in still work.
