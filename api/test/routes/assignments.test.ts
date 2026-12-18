@@ -43,6 +43,7 @@ describe('assignments', () => {
     const f1 = await uploadFile(lc, a ?? lc.teacher, 'assignment_submission');
     expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f1 }, headers: sh })).json()).toEqual({
       file_id: f1,
+      file_ids: [f1],
       version: 1,
       replaced: false,
     });
@@ -53,6 +54,7 @@ describe('assignments', () => {
     const f2 = await uploadFile(lc, a ?? lc.teacher, 'assignment_submission');
     expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f2 }, headers: sh })).json()).toEqual({
       file_id: f2,
+      file_ids: [f2],
       version: 2,
       replaced: true,
     });

@@ -38,8 +38,6 @@ export const users = pgTable(
       .notNull()
       .default('zh-TW'),
     notifyPrefsJson: text('notify_prefs_json'),
-    /** Closed tips/notices (migration 0005): a JSON array of short keys. */
-    dismissedHintsJson: text('dismissed_hints_json'),
     /** Personal class-period table (SDD §22.10, migration 0001); NULL = school default → built-in. */
     periodsJson: text('periods_json'),
     /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */
@@ -70,6 +68,8 @@ export const users = pgTable(
     ...timestamps,
     /** SDD §22.10: a Home live socket may be open until then (0151); CourseLive nudges only these members. Last, as in D1. */
     homeLiveUntil: integer('home_live_until'),
+    /** Closed tips/notices (0005): a JSON array of short keys. Last, as ALTER TABLE ADD COLUMN puts it (raw INSERT … SELECT lists columns in this order). */
+    dismissedHintsJson: text('dismissed_hints_json'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
@@ -1088,8 +1088,6 @@ export const assignmentSubmissions = pgTable(
     assignmentId: text('assignment_id').notNull(),
     userId: text('user_id').notNull(),
     fileId: text('file_id').notNull(),
-    /** 0004: every file of the submission, in order, as a JSON array of ids; '[]' = just [fileId] (before several files). */
-    fileIdsJson: text('file_ids_json').notNull().default('[]'),
     submittedAt: integer('submitted_at').notNull(),
     version: integer('version').notNull().default(1),
     /** 0003 (T-HW-03): staff grade; kept when the student resubmits. */
@@ -1097,6 +1095,8 @@ export const assignmentSubmissions = pgTable(
     feedback: text('feedback').notNull().default(''),
     gradedBy: text('graded_by'),
     gradedAt: integer('graded_at'),
+    /** 0004: every file of the submission, in order, as a JSON array of ids; '[]' = just [fileId]. Last, as ALTER TABLE ADD COLUMN puts it. */
+    fileIdsJson: text('file_ids_json').notNull().default('[]'),
   },
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );
