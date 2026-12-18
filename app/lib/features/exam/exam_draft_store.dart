@@ -52,37 +52,65 @@ class ExamDraft {
   };
 }
 
-/// Exam drafts on this device (SDD §16.8): every change is saved locally, keyed by activity id, restored
-/// after a reload or crash and cleared once the paper is handed in. Plain storage (Web `localStorage`),
-/// never the secure store; only the signed-in student's own answers.
+/// Exam drafts on this device (SDD §16.8): every change is saved locally, keyed by user id + activity id (two
+/// accounts on one device never see each other's answers), restored after a reload or crash and cleared once the
+/// paper is handed in. Plain storage (Web `localStorage`), never the secure store; only the signed-in student's
+/// own answers.
 class ExamDraftStore {
   const ExamDraftStore();
 
   static const _prefix = 'uc_exam_draft_';
 
-  static String keyOf(String activityId) => '$_prefix$activityId';
+  /// The key of [userId]'s draft of [activityId].
+  static String keyOf(String userId, String activityId) => '$_prefix${userId}_$activityId';
 
-  Future<ExamDraft?> load(String activityId) async {
+  /// Before drafts were keyed by user: the draft itself carries its owner.
+  static String _legacyKeyOf(String activityId) => '$_prefix$activityId';
+
+  /// The old single-user key goes once the user's own key holds the draft (never another user's draft).
+  static Future<void> _dropLegacy(SharedPreferences prefs, String userId, String activityId) async {
+    final old = prefs.getString(_legacyKeyOf(activityId));
+    if (old == null) return;
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(keyOf(activityId));
-      if (raw == null) return null;
-      return ExamDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      if (ExamDraft.fromJson(jsonDecode(old) as Map<String, dynamic>).userId != userId) return;
+    } on Object {
+      // Unreadable: nobody can use it.
+    }
+    await prefs.remove(_legacyKeyOf(activityId));
+  }
+
+  Future<ExamDraft?> load(String userId, String activityId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(keyOf(userId, activityId));
+      if (raw != null) return ExamDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      // A draft written by an earlier version still counts when it is this user's.
+      final old = prefs.getString(_legacyKeyOf(activityId));
+      if (old == null) return null;
+      final draft = ExamDraft.fromJson(jsonDecode(old) as Map<String, dynamic>);
+      return draft.userId == userId ? draft : null;
     } on Object {
       return null;
     }
   }
 
-  Future<void> save(String activityId, ExamDraft draft) async {
+  /// Whether the draft is now on this device (false: storage is full, blocked or unavailable; the caller says so).
+  Future<bool> save(String userId, String activityId, ExamDraft draft) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(keyOf(activityId), jsonEncode(draft.toJson()));
+      final prefs = await SharedPreferences.getInstance();
+      final ok = await prefs.setString(keyOf(userId, activityId), jsonEncode(draft.toJson()));
+      if (ok) await _dropLegacy(prefs, userId, activityId);
+      return ok;
     } on Object {
-      // Best effort: answering goes on without the local copy.
+      return false;
     }
   }
 
-  Future<void> clear(String activityId) async {
+  Future<void> clear(String userId, String activityId) async {
     try {
-      await (await SharedPreferences.getInstance()).remove(keyOf(activityId));
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(keyOf(userId, activityId));
+      await _dropLegacy(prefs, userId, activityId);
     } on Object {
       // Nothing to clear.
     }

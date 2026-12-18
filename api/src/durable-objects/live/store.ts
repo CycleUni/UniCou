@@ -1,3 +1,4 @@
+import { deleteDrafts, EXAM_DRAFT_SCHEMA } from './units/examDraft';
 import { deletePeerData, PEER_SCHEMA } from './units/peerStore';
 
 /**
@@ -237,6 +238,7 @@ export class Store {
   init(): void {
     this.sql.exec(SCHEMA);
     this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
+    this.sql.exec(EXAM_DRAFT_SCHEMA); // SDD §22.70 exam drafts
   }
 
   meta(k: string): string | null {
@@ -302,6 +304,7 @@ export class Store {
     this.sql.exec(`DELETE FROM live_monitor_away WHERE activity_id = ?`, id);
     this.sql.exec(`DELETE FROM live_exam_windows WHERE activity_id = ?`, id);
     deletePeerData(this.sql, id);
+    deleteDrafts(this.sql, id);
   }
 
   checkin(attendanceId: string, userId: string): CheckinRow | null {

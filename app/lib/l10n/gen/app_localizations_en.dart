@@ -3785,6 +3785,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examTimeLeft => 'Time left';
 
   @override
+  String hotspotAnswerAt(String x, String y) {
+    return 'Your answer is at $x across and $y down the picture.';
+  }
+
+  @override
+  String get hotspotNoAnswer => 'No answer yet.';
+
+  @override
+  String hotspotCursorAt(String x, String y) {
+    return 'Cursor at $x across, $y down.';
+  }
+
+  @override
+  String get hotspotKeyboardHint =>
+      'Move the cursor with the arrow keys (hold Shift for bigger steps) and press Enter or Space to place your answer; you can also tap the picture.';
+
+  @override
+  String examTimeLeftSemantics(int minutes, int seconds) {
+    return '$minutes min $seconds sec left';
+  }
+
+  @override
+  String get examTimeLeftFiveMin => '5 minutes left';
+
+  @override
+  String get examTimeLeftOneMin => '1 minute left';
+
+  @override
+  String get examTimeLow => 'Time is almost up';
+
+  @override
+  String examDraftSavedAt(String time) {
+    return 'Saved $time';
+  }
+
+  @override
+  String get examDraftSaveFailed => 'This device could not back up your answers. Keep this page open and hand in soon.';
+
+  @override
   String examAnswerProgress(int answered, int total) {
     return 'Progress $answered / $total';
   }

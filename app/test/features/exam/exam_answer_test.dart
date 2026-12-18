@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/features/exam/exam_draft_store.dart';
+import 'package:unicou_app/shared/forms/error_banner.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -42,8 +45,8 @@ Map<String, dynamic> liveExam({int? endsAt, bool allowRevise = false}) => liveAc
   ],
 );
 
-Future<void> openLive(WidgetTester tester, FakeApi api, List<Object> activities) async {
-  await bootApp(tester, api, location: '/courses/c1/exam/q1', settle: false, size: const Size(600, 1600));
+Future<void> openLive(WidgetTester tester, FakeApi api, List<Object> activities, {List<Override> extra = const []}) async {
+  await bootApp(tester, api, location: '/courses/c1/exam/q1', settle: false, size: const Size(600, 1600), extra: extra);
   await connectLive(tester, api, activities: activities);
 }
 
@@ -54,7 +57,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 }
 
 Future<Map<String, dynamic>?> draftOf(String aid) async {
-  final raw = (await SharedPreferences.getInstance()).getString('uc_exam_draft_$aid');
+  final raw = (await SharedPreferences.getInstance()).getString('uc_exam_draft_s1_$aid');
   return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
 }
 
@@ -70,6 +73,14 @@ Map<String, Object?> receipt() => {
     {'item_id': 'i2', 'response_id': 'r2', 'rev': 1},
   ],
 };
+
+/// A draft store whose writes can be made to fail (a full or blocked device).
+class _FlakyStore extends ExamDraftStore {
+  bool ok = true;
+
+  @override
+  Future<bool> save(String userId, String activityId, ExamDraft draft) async => ok;
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -132,10 +143,14 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '因為 1+1=2');
     await tester.pumpAndSettle();
+    // Written once the typing pauses, not on every keystroke.
+    expect(await draftOf('q1'), isNull);
+    await tester.pump(const Duration(milliseconds: 500));
     expect((await draftOf('q1'))!['answers'], {
       'i2': {'text': '因為 1+1=2'},
     });
     await tapKey(tester, 'item1-exam-option-0');
+    await tester.pump(const Duration(milliseconds: 500));
     expect((await draftOf('q1'))!['answers'], {
       'i2': {'text': '因為 1+1=2'},
       'i1': {
@@ -170,6 +185,56 @@ void main() {
     expect(find.text('已於 10:05:00 交卷'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-submit')), findsNothing);
     expect(await draftOf('q1'), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the answer bar says when the draft was saved on this device, and warns when it could not be', (tester) async {
+    final store = _FlakyStore();
+    final api = await studentApi(const {});
+    await openLive(tester, api, [liveExam()], extra: [examDraftStoreProvider.overrideWithValue(store)]);
+    expect(find.byKey(const ValueKey('exam-draft-saved')), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '寫了一些');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('exam-draft-saved')), findsOneWidget);
+    expect(find.textContaining('已儲存'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-draft-failed')), findsNothing);
+    store.ok = false;
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '寫了更多');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('exam-draft-failed')), findsOneWidget);
+    expect(find.textContaining('無法備份'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the paper goes to the server as a draft every 12 s while it changes, best effort and in order', (tester) async {
+    final bodies = <Map<String, dynamic>>[];
+    final api = await studentApi({
+      'PUT /activities/q1/draft': (o) async {
+        bodies.add(bodyOf(o));
+        // A refused or failed draft never reaches the student.
+        return bodies.length == 1 ? FakeResponse.error(503, 'common.errUnavailable') : json({'saved': 1});
+      },
+    });
+    await openLive(tester, api, [liveExam()]);
+    await tester.enterText(find.byKey(const ValueKey('exam-text')), '先寫這些');
+    await tester.pump(const Duration(seconds: 13));
+    expect(bodies, hasLength(1));
+    expect(bodies.single['answers'], [
+      {
+        'item_id': 'i2',
+        'answer': {'text': '先寫這些'},
+      },
+    ]);
+    // Failed: tried again at the next interval with a newer seq; the page never showed an error.
+    await tester.pump(const Duration(seconds: 12));
+    expect(bodies, hasLength(2));
+    expect(bodies[1]['seq'] as int, greaterThan(bodies[0]['seq'] as int));
+    expect(tester.widget<ErrorBanner>(find.byType(ErrorBanner)).error, isNull);
+    // Nothing changed since: nothing more is sent.
+    await tester.pump(const Duration(seconds: 36));
+    expect(bodies, hasLength(2));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -209,7 +274,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('another account\'s draft is not restored and is removed', (tester) async {
+  testWidgets('another account\'s draft is not restored (and is not this account\'s to remove)', (tester) async {
     SharedPreferences.setMockInitialValues({
       'uc_exam_draft_q1': jsonEncode({
         'user': 'someone-else',
