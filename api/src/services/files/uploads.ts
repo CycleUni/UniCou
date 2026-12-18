@@ -4,8 +4,8 @@
  * content type and max bytes. 2) PUT /uploads/{fid} streams the body to R2 with a fixed length, sniffs the
  * first bytes, writes once (If-None-Match: *) and commits. Downloads use 5-minute download tokens.
  */
-import { and, eq, inArray, lt } from 'drizzle-orm';
-import { createDb, files, runBatch, writtenRows } from '../../db';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { assignmentSubmissions, attachments, createDb, files, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -90,6 +90,25 @@ export async function getFile(env: Env, id: string): Promise<FileRow | null> {
   return f ?? null;
 }
 
+/** Caps what one account, and one course, can park in R2 (pending counts at its declared size). */
+async function assertUploadQuota(env: Env, userId: string, courseId: string, size: number): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const live = inArray(files.status, ['pending', 'committed']);
+  const [row] = await db
+    .select({
+      mine: sql<number>`COALESCE(SUM(${files.sizeBytes}) FILTER (WHERE ${files.ownerId} = ${userId}), 0)`,
+      course: sql<number>`COALESCE(SUM(${files.sizeBytes}), 0)`,
+      pending: sql<number>`COUNT(*) FILTER (WHERE ${files.ownerId} = ${userId} AND ${files.status} = 'pending')`,
+    })
+    .from(files)
+    .where(and(eq(files.courseId, courseId), live));
+  const mine = Number(row?.mine ?? 0);
+  const course = Number(row?.course ?? 0);
+  if (Number(row?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
+  if (mine + size > POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES || course + size > POLICY.UPLOAD_COURSE_QUOTA_BYTES)
+    throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: Math.max(0, POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES - mine) } });
+}
+
 // ── 1) ticket ───────────────────────────────────────────
 export async function createUpload(
   env: Env,
@@ -104,6 +123,8 @@ export async function createUpload(
   if (rule.types !== null && !rule.types.includes(ct)) throw new AppError('upload.errTypeNotAllowed');
   const max = rule.maxBytes(ct);
   if (input.size > max) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: max } });
+
+  await assertUploadQuota(env, userId, input.course_id, input.size);
 
   const id = uuidv7();
   const t = now();
@@ -305,7 +326,29 @@ export async function serveFile(env: Env, fid: string, token: string | undefined
 }
 
 // ── cleanup (cron 17 * * * *) ───────────────────────────
+/** Purposes whose files are only ever reached through `attachments` or a submission row. */
+const REFERENCED_PURPOSES = ['assignment_submission', 'assignment_brief', 'announcement'] as const;
+
+/** Committed files of those purposes that no attachment or submission points at any more become `orphaned`. */
+async function orphanUnreferenced(env: Env): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const cutoff = now() - POLICY.UNREFERENCED_FILE_TTL;
+  await db
+    .update(files)
+    .set({ status: 'orphaned' })
+    .where(
+      and(
+        eq(files.status, 'committed'),
+        inArray(files.purpose, [...REFERENCED_PURPOSES]),
+        lt(files.committedAt, cutoff),
+        sql`NOT EXISTS (SELECT 1 FROM ${attachments} a WHERE a.file_id = ${files.id})`,
+        sql`NOT EXISTS (SELECT 1 FROM ${assignmentSubmissions} s WHERE s.file_id = ${files.id} OR position(${files.id} IN s.file_ids_json) > 0)`,
+      ),
+    );
+}
+
 export async function cleanupFiles(env: Env): Promise<{ pending: number; orphaned: number; more: boolean }> {
+  await orphanUnreferenced(env);
   const cutoff = now() - POLICY.PENDING_UPLOAD_TTL;
   const db = createDb(env.UNICOU_DB);
   const cols = { id: files.id, r2_key: files.r2Key };

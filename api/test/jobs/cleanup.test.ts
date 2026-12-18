@@ -41,6 +41,32 @@ describe('cleanup cron: files', () => {
   });
 });
 
+describe('cleanup cron: unreferenced homework files', () => {
+  it('orphans old committed homework files nothing refers to, keeps referenced and recent ones', async () => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u);
+    const t = Date.now();
+    const old = t - POLICY.UNREFERENCED_FILE_TTL - 1000;
+    const mk = async (createdAt: number) => {
+      const f = await file(u.id, cid, 'committed', createdAt);
+      await d1.prepare(`UPDATE files SET purpose = 'assignment_submission' WHERE id = ?`).bind(f.id).run();
+      return f;
+    };
+    const loose = await mk(old);
+    const recent = await mk(t);
+    const attached = await mk(old);
+    await d1
+      .prepare(`INSERT INTO attachments (owner_type, owner_id, file_id, sort) VALUES ('announcement', ?, ?, 0)`)
+      .bind(crypto.randomUUID(), attached.id)
+      .run();
+    await cleanup(env);
+    const left = (
+      await d1.prepare(`SELECT id FROM files WHERE id IN (?, ?, ?)`).bind(loose.id, recent.id, attached.id).all<{ id: string }>()
+    ).results.map((r) => r.id);
+    expect(left.sort()).toEqual([recent.id, attached.id].sort());
+  });
+});
+
 describe('cleanup cron: expired rows', () => {
   it('deletes expired refresh / one-time tokens, stale roster previews, audit past retention and stale devices; keeps live ones', async () => {
     const u = await createUser({ role: 'teacher' });
