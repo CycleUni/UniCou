@@ -4,7 +4,17 @@
  * sheets overlay the DO's records on the D1 page.
  */
 import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
-import { attendanceRecords, attendanceSessions, classSessions, courseMembers, createDb, type Database, users, runBatch } from '../../db';
+import {
+  attendanceRecords,
+  attendanceSchedules,
+  attendanceSessions,
+  classSessions,
+  courseMembers,
+  createDb,
+  type Database,
+  users,
+  runBatch,
+} from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
@@ -817,19 +827,31 @@ export async function listLocations(env: Env, id: string) {
 }
 
 // ── coordinate retention (ATT_GPS_RETENTION_DAYS, R-14) ─
+/** Statuses a sheet never leaves: only these may be purged (a live sheet's coordinates are still read). */
+const PURGEABLE_STATUSES = ['closed', 'cancelled', 'flush_failed'] as const;
+
 /**
- * Clears check-in and centre coordinates of every sheet that closed more than ATT_GPS_RETENTION_DAYS ago, whatever
- * the rest of its course is doing. Statuses and flags stay, and nothing reads the coordinates afterwards (only the
- * map review, which says they were cleared). At most CRON_BATCH_LIMIT sheets per run; `backlog` says more remain.
+ * Clears check-in and centre coordinates of every sheet that ended (closed, cancelled, or stuck in flush_failed) more
+ * than ATT_GPS_RETENTION_DAYS ago, whatever the rest of its course is doing, plus the fixed centre point of schedules
+ * that were deleted or whose end date is that far back. Statuses and flags stay, and nothing reads the coordinates
+ * afterwards (only the map review, which says they were cleared). At most CRON_BATCH_LIMIT sheets and schedules per
+ * run; `backlog` says more remain.
  */
-export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number; backlog: boolean }> {
+export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number; schedules: number; backlog: boolean }> {
   const cutoff = now() - POLICY.ATT_GPS_RETENTION_DAYS * 86_400_000;
   const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const results = await db
     .select({ id: s.id })
     .from(s)
-    .where(and(eq(s.status, 'closed'), isNull(s.coordsPurgedAt), sql`COALESCE(${s.closedAt}, ${s.flushedAt}, ${s.createdAt}) < ${cutoff}`))
+    .where(
+      and(
+        inArray(s.status, [...PURGEABLE_STATUSES]),
+        isNull(s.coordsPurgedAt),
+        // A cancelled sheet has no closed_at; its status change is the end of it.
+        sql`COALESCE(${s.closedAt}, ${s.flushedAt}, ${s.statusChangedAt}, ${s.createdAt}) < ${cutoff}`,
+      ),
+    )
     .limit(POLICY.CRON_BATCH_LIMIT + 1);
   const ids = results.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
   if (ids.length > 0) {
@@ -843,8 +865,29 @@ export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number;
       db
         .update(s)
         .set({ centerLat: null, centerLng: null, centerAccuracyM: null, coordsPurgedAt: t })
-        .where(and(inList(s.id, ids), eq(s.status, 'closed'), isNull(s.coordsPurgedAt))),
+        .where(and(inList(s.id, ids), inArray(s.status, [...PURGEABLE_STATUSES]), isNull(s.coordsPurgedAt))),
     ]);
   }
-  return { sheets: ids.length, backlog: results.length > POLICY.CRON_BATCH_LIMIT };
+  // The schedule's fixed centre is a classroom location the teacher typed; it is not needed once the schedule is over.
+  const sc = attendanceSchedules;
+  const endCutoff = new Date(cutoff).toISOString().slice(0, 10);
+  const schedRows = await db
+    .select({ id: sc.id })
+    .from(sc)
+    .where(
+      and(
+        or(isNotNull(sc.centerLat), isNotNull(sc.centerLng), isNotNull(sc.centerAccuracyM)),
+        or(lt(sc.endDate, endCutoff), and(isNotNull(sc.deletedAt), lt(sc.deletedAt, cutoff))),
+      ),
+    )
+    .limit(POLICY.CRON_BATCH_LIMIT + 1);
+  const schedIds = schedRows.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
+  if (schedIds.length > 0) {
+    await db.update(sc).set({ centerLat: null, centerLng: null, centerAccuracyM: null }).where(inList(sc.id, schedIds));
+  }
+  return {
+    sheets: ids.length,
+    schedules: schedIds.length,
+    backlog: results.length > POLICY.CRON_BATCH_LIMIT || schedRows.length > POLICY.CRON_BATCH_LIMIT,
+  };
 }
