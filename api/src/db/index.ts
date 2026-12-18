@@ -226,7 +226,8 @@ export async function runBatch(db: Database, statements: readonly Statement[]): 
     const merged = mergedSelect(prepared);
     if (merged) {
       const [row] = (await unsafe(merged.sql, merged.params).values()) as unknown as string[][];
-      return prepared.map((p, i) => shape(p, (JSON.parse(row?.[i] ?? '[]') as unknown[][]).map((cells) => cells.map(fromJson))));
+      const rowsOfPart = (i: number) => (JSON.parse(row?.[i] ?? '[]') as unknown[][]).map((cells) => cells.map(fromJson));
+      return prepared.map((p, i) => shape(p, rowsOfPart(i)));
     }
     const begin = unsafe('BEGIN').execute();
     const queries = prepared.map(send);
