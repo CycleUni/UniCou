@@ -18,10 +18,11 @@ export const asNumber = { to: 20, from: [20, 1700], serialize: (x: number) => St
 /** A boolean read back as 1 / 0, as SQLite gave the result of `x IS NOT NULL`, `EXISTS (…)`: every flag of this schema is a 0/1 BIGINT. */
 export const asFlag = { to: 16, from: [16], serialize: (x: unknown) => (x ? 't' : 'f'), parse: (x: string) => (x === 't' ? 1 : 0) };
 
-/** Tests only: told about every query sent and every `runBatch`, to count round trips (test/perf-budget.test.ts). */
+/** Tests only: told about every drizzle query, every `runBatch` and every statement actually sent (`sent`), to count round trips. */
 export interface QueryProbe {
   query(sql: string): void;
   batch(statements: number, sql: string): void;
+  sent?(sql: string): void;
 }
 let probe: QueryProbe | undefined;
 /** Tests only. Applies to clients opened after the call (each request opens its own). */
@@ -29,19 +30,74 @@ export function setQueryProbe(next: QueryProbe | undefined): void {
   probe = next;
 }
 
-function connect(hd: Hyperdrive) {
-  // fetch_types: no catalog round trip on connect (no custom types are used). ONE connection per request. Await queries ONE AFTER
-  // ANOTHER: reads awaited together (Promise.all) outside a transaction stayed pending forever through Hyperdrive (found in UniAuth,
-  // 2026-12). `runBatch` pipelines too, but inside BEGIN..COMMIT, which pins one connection, and relies on that (below).
-  const watch = probe;
-  const client = postgres(hd.connectionString, {
+// fetch_types: no catalog round trip on connect (no custom types are used). ONE connection per request.
+function openClient(hd: Hyperdrive) {
+  return postgres(hd.connectionString, {
     max: 1,
     fetch_types: false,
     idle_timeout: 20,
     types: { bigint: asNumber, boolean: asFlag },
   });
+}
+type Client = ReturnType<typeof openClient>;
+
+/** A request's connection as `runBatch` uses it: the client itself, and the queue every query of the request waits in. */
+interface Line {
+  raw: Client;
+  /** Runs `start` once everything queued before it has settled; nothing queued after it starts until it settles. */
+  turn<T>(start: () => PromiseLike<T>): Promise<T>;
+  sent(sql: string): void;
+}
+const lines = new WeakMap<object, Line>();
+
+/**
+ * The client drizzle is given: postgres.js' own, except that `unsafe` (every query drizzle sends goes through it) waits its turn.
+ * Queries awaited together (Promise.all) outside a transaction were pipelined on the one connection and stayed pending forever through
+ * Hyperdrive (found in UniAuth, 2026-12), so a query starts only once the one before it has settled, whoever awaits them.
+ */
+function oneAtATime(raw: Client, watch: QueryProbe | undefined): { client: Client; line: Line } {
+  let tail: Promise<unknown> = Promise.resolve();
+  const settled = () => undefined;
+  const turn = <T>(start: () => PromiseLike<T>): Promise<T> => {
+    const run = tail.then(start);
+    tail = run.then(settled, settled);
+    return run;
+  };
+  const sent = (sql: string) => {
+    watch?.sent?.(sql);
+  };
+  // drizzle calls `unsafe(sql, params, options)`, maybe `.values()` on it, and awaits it: the query starts on that await.
+  const unsafe = (query: string, params?: unknown[], options?: postgres.UnsafeQueryOptions) => {
+    let values = false;
+    let run: Promise<unknown> | undefined;
+    const start = () => {
+      run ??= turn(() => {
+        sent(query);
+        const q = raw.unsafe(query, params as never[], options);
+        return values ? q.values() : q;
+      });
+      return run;
+    };
+    const pending = {
+      values: () => {
+        values = true;
+        return pending;
+      },
+      then: (ok?: (v: unknown) => unknown, fail?: (e: unknown) => unknown) => start().then(ok, fail),
+    };
+    return pending;
+  };
+  const client = new Proxy(raw, { get: (target, key, receiver) => (key === 'unsafe' ? unsafe : Reflect.get(target, key, receiver)) });
+  return { client, line: { raw, turn, sent } };
+}
+
+function connect(hd: Hyperdrive) {
+  // One query at a time on the request's connection (oneAtATime); `runBatch` pipelines, but only inside BEGIN..COMMIT, which pins one
+  // connection, and relies on that (below).
+  const watch = probe;
+  const { client, line } = oneAtATime(openClient(hd), watch);
   // The logger runs before the query is sent, so a probe that throws rejects that query (tests' injected faults).
-  return drizzle({
+  const db = drizzle({
     client,
     schema,
     ...(watch
@@ -54,9 +110,17 @@ function connect(hd: Hyperdrive) {
         }
       : {}),
   });
+  lines.set(db, line);
+  return db;
 }
 
 export type Database = ReturnType<typeof connect>;
+
+function lineOf(db: Database): Line {
+  const line = lines.get(db);
+  if (!line) throw new Error('not a client from createDb');
+  return line;
+}
 
 const scope = new AsyncLocalStorage<Map<Hyperdrive, Database>>();
 /** Outside `withDb`: one client per binding for the whole isolate. Only the tests run there (a Worker request may not reuse another's sockets). */
@@ -116,11 +180,15 @@ const dialect = new PgDialect();
 const mapResultRow = (drizzleUtils as unknown as Record<'mapResultRow', MapResultRow>).mapResultRow;
 
 /**
- * Several statements as one transaction in ONE round trip, as D1's `db.batch` was: BEGIN, the statements and COMMIT are pipelined on
- * the request's one connection without waiting for each other. They are queued in the same synchronous step, so no other query of the
- * request can land between them; they run in order and all or nothing (after a failure Postgres refuses the rest and COMMIT rolls
- * back). Each result is what awaiting that statement alone returns: rows for a select or a `.returning()`, otherwise postgres.js'
- * result list, whose `count` is the number of rows written (`writtenRows`).
+ * Several statements as one unit in ONE round trip, as D1's `db.batch` was. Each result is what awaiting that statement alone returns:
+ * rows for a select or a `.returning()`, otherwise postgres.js' result list, whose `count` is the number of rows written (`writtenRows`).
+ * Every statement sent through Hyperdrive counts toward its daily query allowance (BEGIN and COMMIT too), so a batch sends as few as
+ * it can:
+ *   - one statement: sent alone (a single statement is atomic by itself);
+ *   - selects only: ONE statement that reads them all (`mergedSelect`), so the reads share one snapshot, as a D1 batch did;
+ *   - otherwise: BEGIN, the statements and COMMIT, pipelined on the request's one connection without waiting for each other. They are
+ *     queued in the same synchronous step, so no other query of the request can land between them; they run in order and all or
+ *     nothing (after a failure Postgres refuses the rest and COMMIT rolls back).
  * (Not `reserve()`: postgres.js 3.4 never hands a new connection to it when fetch_types is off, and `begin()` waits for BEGIN and for
  * every statement before COMMIT, three round trips.)
  */
@@ -131,31 +199,88 @@ export async function runBatch<const T extends readonly Statement[]>(
 export async function runBatch(db: Database, statements: readonly Statement[]): Promise<unknown[]> {
   if (statements.length === 0) return [];
   const prepared = statements.map((s) => (s as unknown as { _prepare(): Prepared })._prepare());
-  // Reads alone run on one snapshot (REPEATABLE READ), as a D1 batch did: a version and the rows it describes are read at the same moment.
-  // A batch that writes stays READ COMMITTED, where a concurrent write cannot make it fail with a serialization error.
-  const readOnly = prepared.every((p) => /^\s*select\b/i.test(p.queryString));
-  const client = db.$client;
   probe?.batch(statements.length, prepared.map((p) => p.queryString).join(';\n'));
-  const begin = client.unsafe(readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN').execute();
-  const queries = prepared.map((p) => {
-    const q = client.unsafe(p.queryString, p.params as never[]);
+  const { raw, turn, sent } = lineOf(db);
+  const unsafe = (query: string, params: unknown[] = []) => {
+    sent(query);
+    return raw.unsafe(query, params as never[]);
+  };
+  const send = (p: Prepared) => {
+    const q = unsafe(p.queryString, p.params);
     return (p.fields || p.customResultMapper ? q.values() : q).execute();
-  });
-  const commit = client.unsafe('COMMIT').execute();
-  const settled = await Promise.allSettled([begin, ...queries, commit]);
-  // The first refusal is the real error; the ones after it only say the transaction was already aborted.
-  const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
-  if (failed) {
-    // A refused COMMIT (or a lost connection) can leave the transaction open: end it so the connection is usable again.
-    if (settled.at(-1)?.status === 'rejected') await client.unsafe('ROLLBACK').catch(() => undefined);
-    throw failed.reason;
-  }
-  return prepared.map((p, i) => {
-    const rows = (settled[i + 1] as PromiseFulfilledResult<unknown[][]>).value;
-    if (p.customResultMapper) return p.customResultMapper(rows);
-    if (p.fields) return rows.map((row) => mapResultRow(p.fields, row, p.joinsNotNullableMap));
+  };
+  const shape = (p: Prepared, rows: unknown) => {
+    if (p.customResultMapper) return p.customResultMapper(rows as unknown[][]);
+    if (p.fields) return (rows as unknown[][]).map((row) => mapResultRow(p.fields, row, p.joinsNotNullableMap));
     return rows;
+  };
+  // The whole batch is one turn on the connection: nothing else of the request is sent between its statements.
+  return turn(async () => {
+    if (prepared.length === 1) {
+      const only = prepared[0] as Prepared;
+      return [shape(only, await send(only))];
+    }
+    const merged = mergedSelect(prepared);
+    if (merged) {
+      const [row] = (await unsafe(merged.sql, merged.params).values()) as unknown as string[][];
+      return prepared.map((p, i) => shape(p, (JSON.parse(row?.[i] ?? '[]') as unknown[][]).map((cells) => cells.map(fromJson))));
+    }
+    const begin = unsafe('BEGIN').execute();
+    const queries = prepared.map(send);
+    const commit = unsafe('COMMIT').execute();
+    const settled = await Promise.allSettled([begin, ...queries, commit]);
+    // The first refusal is the real error; the ones after it only say the transaction was already aborted.
+    const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) {
+      // A refused COMMIT (or a lost connection) can leave the transaction open: end it so the connection is usable again.
+      if (settled.at(-1)?.status === 'rejected') await unsafe('ROLLBACK').catch(() => undefined);
+      throw failed.reason;
+    }
+    return prepared.map((p, i) => shape(p, (settled[i + 1] as PromiseFulfilledResult<unknown>).value));
   });
+}
+
+/** Postgres allows 65,535 bound parameters in one statement; a merged read stays well below. */
+const MERGE_MAX_PARAMS = 30_000;
+/** json_build_array takes at most 100 arguments (FUNC_MAX_ARGS). */
+const MERGE_MAX_COLUMNS = 100;
+
+/**
+ * Builder selects (`db.select()…`, whose columns drizzle lists in `fields`) as ONE statement:
+ *   SELECT (SELECT COALESCE(json_agg(json_build_array(s0.c0, …) ORDER BY s0.n), '[]')::text FROM (SELECT …, row_number…) …), …
+ * Each select becomes a JSON array of its rows, each row an array of its cells in column order, so the rows map exactly as they would
+ * have alone (`fromJson`). Its placeholders are renumbered after the ones before it. One statement reads on one snapshot. Undefined
+ * when any statement is not such a select (a write, a raw statement, a CTE) or it has too many columns or parameters.
+ */
+function mergedSelect(prepared: readonly Prepared[]): { sql: string; params: unknown[] } | undefined {
+  if (!prepared.every((p) => Array.isArray(p.fields) && !p.customResultMapper && /^\s*select\b/i.test(p.queryString))) return undefined;
+  const params: unknown[] = [];
+  const parts: string[] = [];
+  for (const [i, p] of prepared.entries()) {
+    if (params.length + p.params.length > MERGE_MAX_PARAMS) return undefined;
+    const width = (p.fields as unknown[]).length;
+    if (width > MERGE_MAX_COLUMNS) return undefined;
+    const cols = Array.from({ length: width }, (_, k) => `c${k}`);
+    const cells = cols.map((c) => `s${i}.${c}`).join(', ');
+    const text = renumber(p.queryString, params.length);
+    params.push(...p.params);
+    // row_number() over the select's own output keeps its ORDER BY in the aggregate.
+    const numbered = `SELECT q.*, row_number() OVER () AS n FROM (${text}) AS q(${cols.join(', ')})`;
+    parts.push(`(SELECT COALESCE(json_agg(json_build_array(${cells}) ORDER BY s${i}.n), '[]')::text FROM (${numbered}) AS s${i}) AS r${i}`);
+  }
+  return { sql: `SELECT ${parts.join(', ')}`, params };
+}
+
+/** `$1`, `$2`… in a statement shifted by `by`, outside quoted literals and identifiers. */
+function renumber(query: string, by: number): string {
+  if (by === 0) return query;
+  const shift = (m: string, n: string | undefined) => (n === undefined ? m : `$${Number(n) + by}`);
+  return query.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|\$(\d+)/g, shift);
+}
+
+/** A cell as postgres.js gives it (`types` above): booleans as 1 / 0 (`asFlag`); numbers, text and NULL are already the same. */
+function fromJson(cell: unknown): unknown {
+  return typeof cell === 'boolean' ? (cell ? 1 : 0) : cell;
 }
 
 /** Rows an insert, update or delete wrote: the `count` of the result an await (or `runBatch`) gave back. */

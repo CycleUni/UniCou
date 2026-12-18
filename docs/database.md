@@ -6,7 +6,7 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 |---|---|
 | `api/src/db/schema.ts` 與同目錄各檔 | Drizzle schema（`drizzle-orm/pg-core`）。每個 SQLite INTEGER 都是 `BIGINT`（毫秒時間、計數、0/1 旗標），讀回 JS number（`asNumber`）；0/1 旗標用 `integer(name, { mode: 'boolean' })`（`db/columns.ts`），布林運算式讀回 1／0（`asFlag`），與 SQLite 時期一致 |
 | `api/src/db/migrations/0001_init.sql` | 基準 migration（Postgres）。由 `npm run migrate`（`scripts/migrate.mjs`，用 Neon 的**直連**字串，不要用 pooled 或 Hyperdrive）套用，每個檔案一次、各在一個交易內，記在 `schema_migrations` |
-| `api/src/db/index.ts` | `createDb(binding)`、`withDb(ctx, fn)`（每個請求一組 client，結束後關閉）、`runBatch(db, statements)`（一個交易、一次來回；取代 D1 的 `batch`）、`writtenRows`、`raw`、`rowsOf` |
+| `api/src/db/index.ts` | `createDb(binding)`、`withDb(ctx, fn)`（每個請求一組 client，結束後關閉）、`runBatch(db, statements)`（取代 D1 的 `batch`，一次來回：只有一句就單獨送；全是 select 就合成**一句**（每個 select 變成一欄 JSON，同一個快照）；有寫入才包 BEGIN…COMMIT）、`writtenRows`、`raw`、`rowsOf` |
 | `api/src/lib/sql.ts` | JSON 輔助（`jsonRows`、`jsonCol`、`jsonField`、`inList`…，用 `jsonb`）。`jsonRows(json, alias, keys)` 的每個欄位依資料推型別；全是 null 或空陣列時依欄名猜，猜錯就寫 `'欄名:text'` |
 
 不在範圍內：每門課 Durable Object 自己的 SQLite（`api/src/durable-objects/live/store.ts`，開放中的作答與簽到）。那是 DO 內建儲存。
@@ -16,6 +16,8 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 - **每個進入點都要在 `withDb` 裡**：Worker 的 fetch／scheduled／queue（`src/app.ts`、`src/index.ts`）與 `CourseLive` 的每個 RPC、alarm、fetch、WebSocket 訊息（檔尾的 `ENTRY_POINTS`）。背景工作（`waitUntil` 裡的非同步）要自己再包一層。
 - **D1 時代靠「寫入序列化」的地方要自己加鎖**：輪替 refresh token 用 `SELECT … FOR UPDATE`；考試監控的裝置事件用 `pg_advisory_xact_lock`。座號、群組排序等 `MAX()+1` 在並發新增時可能撞唯一索引（由唯一索引擋下，不會寫壞）。
 - **SQLite 寫法對照**：`INSERT OR IGNORE` → `ON CONFLICT DO NOTHING`；`UPDATE OR IGNORE` → `NOT EXISTS`；`IS`／`IS NOT`（比值）→ `IS [NOT] DISTINCT FROM`；`MIN(a, b)` → `LEAST`；`json_extract`／`json_each` → `jsonb`；`COLLATE NOCASE` → `lower()`；`rowid` → `ctid`／identity；`GROUP BY` 要列出所有非聚合欄位；`ROUND(x, n)` 要 `numeric`；`SUM(布林)` 要 `CASE`；bind 的數字在 `SELECT $1`／`LEAST` 這類位置要 `::bigint`。
+- **Hyperdrive 每一句都算額度**（免費方案每天 100,000 句，BEGIN、COMMIT 也算，UTC 00:00 重算）。同一個請求要讀好幾樣東西時，放進同一個 `runBatch` 只算 1 句；分開 await 是一樣一句。`test/perf-budget.test.ts` 釘住 App 開啟、開課程與簽到每個請求送出的句數。
+- **同一個請求的查詢一次一句**：`createDb` 給 drizzle 的 client 會讓查詢排隊，前一句結束才送下一句，所以 `Promise.all` 不會卡住（一起送出、又不在交易裡的查詢經 Hyperdrive 會一直等不到回應）。`runBatch` 整批佔一個順位。
 - 唯一衝突用 `isUniqueViolation(e, needle?)`（SQLSTATE 23505；needle 是 `表名.`、欄名或限制名）。
 
 ## 本機與測試
