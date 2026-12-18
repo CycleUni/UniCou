@@ -356,7 +356,7 @@ class _TimelineRow extends StatelessWidget {
     if (hero) {
       final current = state == _ClassState.current;
       final soon = !current && start - now <= HomeTodaySection.soonMinutes;
-      final remaining = TextStyle(color: c.brick, fontWeight: FontWeight.w700, fontSize: 14);
+      final remaining = TextStyle(color: c.brick, fontWeight: FontWeight.w700);
       final Widget? tail = current
           ? Text(l10n.homeClassEndsIn(end - now), style: theme.textTheme.labelLarge?.merge(remaining))
           : soon

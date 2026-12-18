@@ -319,7 +319,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
           variant: suggested == id && onPressed != null ? UButtonVariant.primary : UButtonVariant.secondary,
           expand: true,
           icon: icon,
-          label: Text(label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          label: Text(label, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           onPressed: _busy ? null : onPressed,
         ),
       ),

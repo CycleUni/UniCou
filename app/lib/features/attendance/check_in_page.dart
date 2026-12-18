@@ -582,10 +582,7 @@ class _LiveTag extends StatelessWidget {
               child: const SizedBox(width: 8, height: 8),
             ),
             const SizedBox(width: 6),
-            Text(
-              l10n.attLiveTag,
-              style: TextStyle(color: c.brick, fontSize: 13, fontWeight: FontWeight.w700),
-            ),
+            Text(l10n.attLiveTag, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.brick)),
           ],
         ),
       ),
