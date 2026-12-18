@@ -42,6 +42,7 @@ import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respon
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
+import { deadlineClock } from './policies/receivedAt';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
@@ -206,6 +207,8 @@ export interface CheckInInput {
   deviceId: string | null;
   idemKey: string;
   bodyHash: string;
+  /** Epoch ms the Worker received the request (policies/receivedAt.ts). Omitted = DO clock only. */
+  receivedAt?: number;
 }
 
 export interface CheckInResult {
@@ -279,6 +282,8 @@ export interface SubmitAnswerInput {
   bodyHash: string;
   /** Image answers: ids the Worker verified as the actor's committed answer_image uploads (SDD §13.1). */
   usableFileIds?: string[];
+  /** Epoch ms the Worker received the request (policies/receivedAt.ts). Omitted = DO clock only. */
+  receivedAt?: number;
 }
 
 export interface SubmitResult {
@@ -1144,7 +1149,7 @@ export class CourseLive extends DurableObject<Env> {
     }
     const verdict = judgeCheckIn({
       phase: unit.phase,
-      now: t,
+      now: deadlineClock(t, input.receivedAt),
       effectiveEndAt: unit.effective_end_at,
       config: attCfg(unit),
       geo: input.geo,
@@ -1485,7 +1490,7 @@ export class CourseLive extends DurableObject<Env> {
     const revoting = c.two_round !== undefined && !c.revealed && existing !== null && awaitsRevote(existing.answer_json);
     const verdict = acceptAnswer({
       phase: u.phase,
-      now: t,
+      now: deadlineClock(t, input.receivedAt),
       endsAt: u.ends_at,
       effectiveEndAt: u.effective_end_at,
       closeReason: u.close_reason,

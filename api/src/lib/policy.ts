@@ -387,6 +387,10 @@ export const POLICY = {
 
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
+  /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
+  LIVE_RECEIVED_TOLERANCE_MS: 250,
+  /** A Worker receive stamp older than this (relative to the DO clock) is ignored. */
+  LIVE_RECEIVED_MAX_LAG_MS: 5 * SECOND,
   /** An open activity ends after this long without an answer or a teacher action (SDD §10.3.2). */
   LIVE_IDLE_CLOSE: 12 * HOUR,
   LIVE_FLUSH_JITTER_MS: 3000,
