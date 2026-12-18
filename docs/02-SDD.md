@@ -376,7 +376,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
    - 有 `Origin`：必須是允許 origin，否則 403 `common.errForbiddenOrigin`。
    - `Sec-Fetch-Site`：`same-origin`、`none` 放行；`same-site` **只有在 Origin ∈ `APP_ORIGINS` 時**放行（同 site 的其他 `*.<acct>.workers.dev` Worker 不會在白名單內）；`cross-site` 只在 `WEB_AUTH_MODE=bearer`、Origin ∈ `APP_ORIGINS`、且請求以 Bearer 認證（不讀 cookie）時放行，其餘 403。
    - 兩個 header 都沒有則放行（承襲：非瀏覽器、不帶 cookie）。Bearer 請求即使來自瀏覽器也安全，因為第三方頁面拿不到 token。
-5. **WebSocket**：兩端都先呼叫 `POST /api/v1/courses/{cid}/live/ticket` 取得 60 秒 live ticket（Cookie 或 Bearer 皆可），再以 `Sec-WebSocket-Protocol: unicou.v1, ticket.<jwt>` 連線 `wss://<API 主機>/api/v1/courses/{cid}/live/ws`（承襲：token 絕不放 query string）。如此 Web 與原生走同一條 WS 驗證路徑。瀏覽器的 upgrade 一律帶 `Origin`：必須是允許 origin（與 CORS 同一份白名單），否則 403；原生 App 不帶 `Origin` 時放行（靠 ticket）。
+5. **WebSocket**：兩端都先呼叫 `POST /api/v1/courses/{cid}/live/ticket` 取得 20 秒 live ticket（Cookie 或 Bearer 皆可），再以 `Sec-WebSocket-Protocol: unicou.v1, ticket.<jwt>` 連線 `wss://<API 主機>/api/v1/courses/{cid}/live/ws`（承襲：token 絕不放 query string）。如此 Web 與原生走同一條 WS 驗證路徑。瀏覽器的 upgrade 一律帶 `Origin`：必須是允許 origin（與 CORS 同一份白名單），否則 403；原生 App 不帶 `Origin` 時放行（靠 ticket）。
 6. **登出**：web 清 cookie 並撤銷 family；native／web_bearer 呼叫 `POST /auth/logout` 帶 refresh（body），native 另刪除 secure storage。
 7. **CORS（新增）**：只對 `APP_ORIGINS` 白名單開放，細節見 6.8.2；`APP_ORIGINS` 為空（D 階段、同源）時 CORS 完全關閉，任何 `OPTIONS` 預檢一律 404（不回 `Access-Control-*`）。原生 App 不受 CORS 限制。
 
@@ -1807,7 +1807,7 @@ stateDiagram-v2
 | `REFRESH_REPLAY_GRACE` | 60 秒 | UniBooks |
 | `REFRESH_TTL_WEB_BEARER` | 12 小時（只在 bearer 後備模式，6.8.4） | 建議 |
 | `RECENT_SIGNIN_WINDOW` | 15 分 | UniBooks |
-| `WS_TICKET_TTL` | 60 秒 | 建議 |
+| `WS_TICKET_TTL` | 20 秒 | 建議 |
 | `UPLOAD_TOKEN_TTL` | 15 分 | UniBooks |
 | `DOWNLOAD_TOKEN_TTL` | 5 分 | 建議 |
 | `INVITE_TTL` | 90 天 | 邀請（待啟用帳號）效期，再次邀請即延長（6.7、22.36） |
@@ -1893,7 +1893,7 @@ stateDiagram-v2
 | `LIVE_CONN_PER_USER` | 5 條（每人每門課、每人首頁） | 建議：手機、筆電加幾個分頁；超過換掉最舊的 |
 | `LIVE_DURATION_MAX` | 3 小時（倒數設定上限）；未設＝不限時，仍受 `LIVE_IDLE_CLOSE` 約束 | 研究（不限時）＋建議（上限） |
 | `IDEMPOTENCY_TTL` | 24 小時 | 建議 |
-| `WS_RECONNECT_BACKOFF` | 0.5 秒起倍增、上限 30 秒、±30% 抖動 | 建議 |
+| `WS_RECONNECT_BACKOFF` | 0.5 秒起倍增、上限 30 秒、完整抖動（0～上限隨機）；連線中斷後的第一次重連隨機延遲 0～5 秒 | 建議 |
 | `LIVE_POLL_FALLBACK` | 5 秒 | 建議 |
 | **題目與計分** | | |
 | `MULTI_SCORING_DEFAULT` | 全對才給分；v1.1 可選各選項獨立計分，不倒扣 | 功能清單 D-06 |

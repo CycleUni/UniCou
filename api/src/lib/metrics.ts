@@ -14,6 +14,21 @@ export function statusClass(status: number): string {
   return `${Math.floor(status / 100)}xx`;
 }
 
+/**
+ * CourseLive metrics (UNICOU_LIVE_METRICS): blobs = [event, unit kind], doubles = [value, rows], index = event.
+ * Events: `flush` (value = D1 turn ms, rows = rows written), `flush_failed` (value = attempts), `alarm_failed`
+ * (value = failures in a row), `sockets` (value = open sockets), `connect` (value = open sockets after it).
+ */
+export type LiveMetricEvent = 'flush' | 'flush_failed' | 'alarm_failed' | 'sockets' | 'connect';
+
+export function writeLiveMetric(env: Env, event: LiveMetricEvent, value: number, kind = '', rows = 0): void {
+  try {
+    env.UNICOU_LIVE_METRICS.writeDataPoint({ blobs: [event, kind], doubles: [value, rows], indexes: [event] });
+  } catch {
+    // Analytics Engine is best-effort.
+  }
+}
+
 /** blobs = [route, method, status_class, error_code]; doubles = [ms, d1_queries]; index = route. */
 export function writeApiMetric(env: Env, m: ApiMetric): void {
   try {

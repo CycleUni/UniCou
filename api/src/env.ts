@@ -6,6 +6,7 @@ import type { UserLive } from './durable-objects/live/UserLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
 import type { AuthContext } from './middleware/auth';
 import type { UniAuthRpc } from './lib/uniauth';
+import type { AttendanceRow } from './services/attendance/attendance';
 import type { CourseAccess } from './services/courses/membership';
 import type { Guest } from './services/public/public';
 
@@ -134,8 +135,14 @@ export interface AppVariables {
   idemKey?: string;
   /** Set by the public-play guest middleware (routes/public.ts). */
   guest?: Guest;
+  /** Epoch ms the request entered the Worker (middleware/observe.ts); the live DO's deadline checks start from it. */
+  receivedAt?: number;
   /** Set by requireCourseRole. */
   course?: CourseAccess;
+  /** The activity's course, as the route's course resolver read it: lets the handler skip a second lookup. */
+  activityCourse?: { activityId: string; courseId: string };
+  /** The attendance session row the route's course resolver read: lets check-in skip a second read. */
+  attendanceRow?: AttendanceRow;
   /** Set by errorHandler so the observe middleware can log/measure the error code. */
   errorCode?: string;
 }

@@ -83,8 +83,11 @@ export const isFeedbackChoice = (v: unknown): v is FeedbackChoice =>
 export const trendMinute = (t: number) => Math.floor(t / POLICY.LIVE_FEEDBACK_TREND_BUCKET_MS) * POLICY.LIVE_FEEDBACK_TREND_BUCKET_MS;
 
 export class FeedbackStore {
-  constructor(private readonly sql: SqlStorage) {
-    sql.exec(FEEDBACK_SCHEMA);
+  constructor(
+    private readonly sql: SqlStorage,
+    create = true,
+  ) {
+    if (create) sql.exec(FEEDBACK_SCHEMA);
   }
 
   state(): FeedbackSwitch | null {

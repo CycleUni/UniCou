@@ -422,14 +422,20 @@ export async function submitAnswer(
   actor: Actor,
   input: { item_id: string; answer: Answer; confidence?: Confidence | undefined; reason?: string | undefined },
   idemKey: string,
+  /** The activity's course when the route already resolved it (requireCourseRole did): skips the lookup. */
+  knownCourseId?: string,
+  /** Epoch ms the Worker received the request; the DO's deadline check never counts time before it. */
+  receivedAt: number = now(),
 ): Promise<SubmitResult> {
-  const courseId = (
-    await createDb(env.UNICOU_DB)
-      .select({ course_id: activities.courseId })
-      .from(activities)
-      .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
-      .limit(1)
-  )[0]?.course_id;
+  const courseId =
+    knownCourseId ??
+    (
+      await createDb(env.UNICOU_DB)
+        .select({ course_id: activities.courseId })
+        .from(activities)
+        .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
+        .limit(1)
+    )[0]?.course_id;
   if (courseId === undefined) throw new AppError('common.errNotFound');
   // `confidence` and `reason` are left out of the JSON when absent, so hashes of requests without them are unchanged.
   const bodyHash = await sha256Hex(
@@ -447,6 +453,7 @@ export async function submitAnswer(
       idemKey,
       bodyHash,
       usableFileIds: await usableAnswerFiles(env, courseId, actor.userId, [input.answer]),
+      receivedAt,
     }),
   );
 }

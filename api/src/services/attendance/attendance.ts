@@ -700,8 +700,12 @@ export async function checkIn(
     device_id?: string | undefined;
   },
   idemKey: string,
+  /** The session row when the route's course resolver already read it (same id): skips the second read. */
+  known?: AttendanceRow,
+  /** Epoch ms the Worker received the request; the DO's deadline check never counts time before it. */
+  receivedAt: number = now(),
 ) {
-  const row = await mustGet(env, id);
+  const row = known?.id === id ? known : await mustGet(env, id);
   if (row.code_required === 1) {
     const guard = outcomeGuard(env, 'attend-code-fail', POLICY.ATTEND_CODE_FAIL_LIMIT, actor.userId);
     await guard.check();
@@ -732,6 +736,7 @@ export async function checkIn(
       deviceId: input.device_id ?? null,
       idemKey,
       bodyHash,
+      receivedAt,
     }),
   );
 }

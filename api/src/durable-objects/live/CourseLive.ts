@@ -32,6 +32,7 @@ import type { Env } from '../../env';
 import { dbOf } from '../../lib/faults';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
+import { writeLiveMetric } from '../../lib/metrics';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
@@ -42,6 +43,8 @@ import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respon
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
+import { deadlineClock } from './policies/receivedAt';
+import { SCHEMA_VERSION, schemaIsCurrent } from './schemaVersion';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
@@ -206,6 +209,8 @@ export interface CheckInInput {
   deviceId: string | null;
   idemKey: string;
   bodyHash: string;
+  /** Epoch ms the Worker received the request (policies/receivedAt.ts). Omitted = DO clock only. */
+  receivedAt?: number;
 }
 
 export interface CheckInResult {
@@ -279,6 +284,8 @@ export interface SubmitAnswerInput {
   bodyHash: string;
   /** Image answers: ids the Worker verified as the actor's committed answer_image uploads (SDD §13.1). */
   usableFileIds?: string[];
+  /** Epoch ms the Worker received the request (policies/receivedAt.ts). Omitted = DO clock only. */
+  receivedAt?: number;
 }
 
 export interface SubmitResult {
@@ -593,18 +600,29 @@ export class CourseLive extends DurableObject<Env> {
   private readonly qa: QaStore;
   private chain: Promise<unknown> = Promise.resolve();
 
+  /** sendKeyAfterAnswer's last computed payloads per activity (memory only: a woken object just recomputes). */
+  private readonly keyStats = new Map<
+    string,
+    { at: number; run: number; config: string; updated: Record<string, unknown>; stats: Record<string, unknown> }
+  >();
+
   /** Home changes waiting to be sent, by unit id (see nudgeHome). */
   private readonly homeChanges = new Map<string, HomeChange>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // DDL and column pragmas only when the storage was last migrated by other code (schemaVersion.ts).
+    const migrate = !schemaIsCurrent(ctx.storage.sql);
     this.store = new Store(ctx.storage.sql);
-    this.store.init();
+    if (migrate) this.store.init();
     this.peer = new PeerStore(ctx.storage.sql);
-    this.feedback = new FeedbackStore(ctx.storage.sql); // SDD §22.18
-    this.pulse = new PulseStore(ctx.storage.sql); // SDD §22.57
-    this.qa = new QaStore(ctx.storage.sql); // SDD §22.21
-    ensureExamColumns(ctx.storage.sql); // M5-B06
+    this.feedback = new FeedbackStore(ctx.storage.sql, migrate); // SDD §22.18
+    this.pulse = new PulseStore(ctx.storage.sql, migrate); // SDD §22.57
+    this.qa = new QaStore(ctx.storage.sql, migrate); // SDD §22.21
+    if (migrate) {
+      ensureExamColumns(ctx.storage.sql); // M5-B06
+      this.store.setMeta('schema_v', SCHEMA_VERSION);
+    }
     // Heartbeats never wake the object (SDD §10.8).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -640,6 +658,14 @@ export class CourseLive extends DurableObject<Env> {
     return this.ctx.getWebSockets().map((ws) => ({ ws, att: ws.deserializeAttachment() as Attachment }));
   }
 
+  /**
+   * Sockets of a group, by tag: `ctx.getWebSockets(tag)` hands out the live sockets without reading any attachment, so a
+   * broadcast to a class costs one JSON.stringify and N sends, not N deserialisations.
+   */
+  private tagged(tag: string): WebSocket[] {
+    return this.ctx.getWebSockets(tag);
+  }
+
   private push(type: string, data: unknown, audience: Audience): void {
     if (audience === 'all') {
       const kind = HOME_EVENTS.get(type);
@@ -649,13 +675,31 @@ export class CourseLive extends DurableObject<Env> {
     }
     const ts = clockNow();
     const seq = this.store.next('seq');
-    this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER);
+    this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER, POLICY.LIVE_USER_EVENT_BUFFER);
     const msg = JSON.stringify({ v: 1, type, seq, ts, data });
-    for (const { ws, att } of this.sockets()) {
-      if (!this.canSee(att, audience, type, data)) continue;
-      const personal = type === DRAW_EVENT || att.guestOf !== undefined || (KEY_EVENTS.has(type) && !att.staff);
-      this.send(ws, personal ? this.frameFor(att, type, seq, ts, data) : msg);
-    }
+    // Per-socket path: the recipient's attachment decides (canSee) and may change the frame.
+    const each = (sockets: WebSocket[]) => {
+      for (const ws of sockets) {
+        const att = ws.deserializeAttachment() as Attachment;
+        if (!this.canSee(att, audience, type, data)) continue;
+        const personal = type === DRAW_EVENT || att.guestOf !== undefined || (KEY_EVENTS.has(type) && !att.staff);
+        this.send(ws, personal ? this.frameFor(att, type, seq, ts, data) : msg);
+      }
+    };
+    // Fast path: everyone in the group sees the same frame, so no attachment is read.
+    const same = (sockets: WebSocket[]) => {
+      for (const ws of sockets) this.send(ws, msg);
+    };
+    // Students see one frame unless the event is personalised (draw, the key) or gated by their own answer (stats.update).
+    const studentsUniform = type !== DRAW_EVENT && !KEY_EVENTS.has(type) && type !== 'stats.update';
+    if (audience === 'all') {
+      (type === DRAW_EVENT ? each : same)(this.tagged('role:staff'));
+      (studentsUniform ? same : each)(this.tagged('role:student'));
+      each(this.tagged('role:guest'));
+    } else if (audience === 'staff') (type === DRAW_EVENT ? each : same)(this.tagged('role:staff'));
+    else if (audience === 'students') (studentsUniform ? same : each)(this.tagged('role:student'));
+    else if (audience === 'projector') each(this.tagged('role:staff'));
+    else each(this.tagged(audience)); // `user:<id>`: the tag is the audience string
   }
 
   /**
@@ -1144,7 +1188,7 @@ export class CourseLive extends DurableObject<Env> {
     }
     const verdict = judgeCheckIn({
       phase: unit.phase,
-      now: t,
+      now: deadlineClock(t, input.receivedAt),
       effectiveEndAt: unit.effective_end_at,
       config: attCfg(unit),
       geo: input.geo,
@@ -1381,15 +1425,24 @@ export class CourseLive extends DurableObject<Env> {
   /** Revealed and still open: the respondent who just answered now gets the key and the class's answers (never for exams). */
   private sendKeyAfterAnswer(u: UnitRow, c: ActivityConfig, uids: readonly string[]): void {
     if (!c.revealed || u.phase !== 'open' || c.kind === 'exam') return;
-    const state = this.activityState(u);
-    const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
+    // The class-wide numbers are recomputed at most once per LIVE_STATS_THROTTLE_MS (like stats.update); in between
+    // the answer reuses them. The throttled stats.update that every answer arms follows with the exact counts.
+    const t = clockNow();
+    let hit = this.keyStats.get(u.unit_id);
+    if (hit === undefined || hit.run !== u.run_no || hit.config !== u.config_json || t - hit.at >= POLICY.LIVE_STATS_THROTTLE_MS) {
+      const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
+      hit = {
+        at: t,
+        run: u.run_no,
+        config: u.config_json,
+        updated: { ...this.activityState(u), items: publicItems(c, true) },
+        stats: { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
+      };
+      this.keyStats.set(u.unit_id, hit);
+    }
     for (const uid of uids) {
-      this.push('activity.updated', { ...state, items: publicItems(c, true) }, `user:${uid}`);
-      this.push(
-        'stats.update',
-        { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
-        `user:${uid}`,
-      );
+      this.push('activity.updated', hit.updated, `user:${uid}`);
+      this.push('stats.update', hit.stats, `user:${uid}`);
     }
   }
 
@@ -1485,7 +1538,7 @@ export class CourseLive extends DurableObject<Env> {
     const revoting = c.two_round !== undefined && !c.revealed && existing !== null && awaitsRevote(existing.answer_json);
     const verdict = acceptAnswer({
       phase: u.phase,
-      now: t,
+      now: deadlineClock(t, input.receivedAt),
       endsAt: u.ends_at,
       effectiveEndAt: u.effective_end_at,
       closeReason: u.close_reason,
@@ -1508,6 +1561,8 @@ export class CourseLive extends DurableObject<Env> {
     const subId = sub?.id ?? uuidv7();
     const responseId = existing?.id ?? uuidv7();
     const rev = (existing?.rev ?? 0) + 1;
+    // Only a newly set stats_due changes what the alarm must wake for; the other answers of a burst find it set.
+    let statsArmed = false as boolean;
     const result: SubmitResult = {
       response_id: responseId,
       rev,
@@ -1551,8 +1606,10 @@ export class CourseLive extends DurableObject<Env> {
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
       // Stats push is throttled (SDD §10.7): mark due, the alarm sends at most one per LIVE_STATS_THROTTLE_MS.
-      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null) {
         this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+        statsArmed = true;
+      }
     });
     // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08).
     for (const uid of membersOf(c, who, input.actor.userId))
@@ -1563,7 +1620,7 @@ export class CourseLive extends DurableObject<Env> {
       );
     this.sendKeyAfterAnswer(u, c, membersOf(c, who, input.actor.userId));
     // Await: the stats alarm must be durable before we acknowledge the answer.
-    await this.scheduleAlarm();
+    if (statsArmed) await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
   }
@@ -2283,11 +2340,13 @@ export class CourseLive extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     try {
       await this.evaluate();
+      writeLiveMetric(this.env, 'sockets', this.ctx.getWebSockets().length);
       if (this.store.meta(ALARM_FAILURES)) this.store.setMeta(ALARM_FAILURES, '');
     } catch (e) {
       const failures = Number(this.store.meta(ALARM_FAILURES) || 0) + 1;
       this.store.setMeta(ALARM_FAILURES, String(failures));
       log('error', { msg: 'live.alarm_failed', failures, err: e instanceof Error ? e.message : String(e) });
+      writeLiveMetric(this.env, 'alarm_failed', failures);
       await this.scheduleAlarm(clockNow() + backoffDelay(failures));
     }
   }
@@ -2375,10 +2434,12 @@ export class CourseLive extends DurableObject<Env> {
         const processed = chunks.flat();
         if (processed.length > 0) {
           const db = this.db;
+          const began = Date.now();
           await runBatch(
             db,
             chunks.map((c) => a.chunkStmt(db, u, step, c)),
           );
+          writeLiveMetric(this.env, 'flush', Date.now() - began, u.kind, processed.length);
         }
         const last = processed.at(-1);
         const more = rows.length > processed.length;
@@ -2418,6 +2479,7 @@ export class CourseLive extends DurableObject<Env> {
           this.store.enqueueOutbox(u.unit_id, u.kind, 'flush_failed', ['closing', 'flushing'], {}, t);
         });
         log('error', { msg: 'live.flush_failed', unit: u.unit_id, attempts });
+        writeLiveMetric(this.env, 'flush_failed', attempts, u.kind);
         this.push(`${a.events}.settle_delayed`, { [`${a.events}_id`]: u.unit_id, attempts }, 'staff');
       }
     }
@@ -2712,8 +2774,8 @@ export class CourseLive extends DurableObject<Env> {
       candidates.push(qa.touched_at + POLICY.LIVE_IDLE_CLOSE);
       if (qa.due_at !== null) candidates.push(qa.due_at);
     }
-    const socks = this.sockets();
-    for (const { att } of socks) candidates.push(att.expiresAt);
+    const sockExpiry = this.socketExpiry();
+    if (sockExpiry !== null) candidates.push(sockExpiry);
     const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t, notBefore));
     else await this.ctx.storage.deleteAlarm();
@@ -3741,6 +3803,11 @@ export class CourseLive extends DurableObject<Env> {
       ...(guestOf !== undefined ? { guestOf } : {}),
     };
     server.serializeAttachment(att);
+    const kept = this.store.meta('sock_expiry');
+    if (kept === null)
+      this.refreshSocketExpiry(Number.NEGATIVE_INFINITY); // sockets from before the meta existed count too
+    else if (att.expiresAt < Number(kept)) this.store.setMeta('sock_expiry', String(att.expiresAt));
+    writeLiveMetric(this.env, 'connect', this.ctx.getWebSockets().length);
     await this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });
   }
@@ -3771,8 +3838,8 @@ export class CourseLive extends DurableObject<Env> {
       case 'hello': {
         const device = typeof data.device_id === 'string' ? data.device_id.slice(0, 64) : null;
         if (device !== null) {
-          for (const other of this.sockets())
-            if (other.ws !== ws && other.att.uid === att.uid && other.att.device === device) other.ws.close(CLOSE.REPLACED, 'replaced');
+          for (const other of this.tagged(`user:${att.uid}`))
+            if (other !== ws && (other.deserializeAttachment() as Attachment).device === device) other.close(CLOSE.REPLACED, 'replaced');
         }
         att.device = device;
         ws.serializeAttachment(att);
@@ -3799,7 +3866,9 @@ export class CourseLive extends DurableObject<Env> {
     const current = Number(this.store.meta('seq') ?? '0');
     const oldest = this.store.oldestEventSeq();
     const t = clockNow();
-    if (lastSeq !== null && lastSeq <= current && (lastSeq === current || (oldest !== null && oldest <= lastSeq + 1))) {
+    // Broadcasts are replayable from `oldest`; a student's own events only if none of theirs may have been dropped.
+    const covered = (from: number) => oldest !== null && oldest <= from + 1 && (att.staff || this.store.userEvictedSeq() <= from);
+    if (lastSeq !== null && lastSeq <= current && (lastSeq === current || covered(lastSeq))) {
       for (const e of this.store.eventsAfter(lastSeq)) {
         const data = JSON.parse(e.data_json) as unknown;
         if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
@@ -3815,8 +3884,31 @@ export class CourseLive extends DurableObject<Env> {
     this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: snap.ok ? snap.value : {} }));
   }
 
+  /**
+   * The earliest `expiresAt` of any socket, kept in meta so neither the alarm nor an answer has to read every
+   * attachment. It may be too early (a socket left), never too late: expireSockets recomputes it when it passes.
+   */
+  private socketExpiry(): number | null {
+    const kept = this.store.meta('sock_expiry');
+    if (kept !== null) return Number(kept);
+    // Sockets from before this meta existed: read them once.
+    return this.refreshSocketExpiry(Number.NEGATIVE_INFINITY);
+  }
+
+  /** Recomputes the earliest expiry among sockets that are not yet expired at `t`; stores and returns it (null = none). */
+  private refreshSocketExpiry(t: number): number | null {
+    let min: number | null = null;
+    for (const { att } of this.sockets()) if (att.expiresAt > t && (min === null || att.expiresAt < min)) min = att.expiresAt;
+    if (min === null) this.store.deleteMeta('sock_expiry');
+    else this.store.setMeta('sock_expiry', String(min));
+    return min;
+  }
+
   private expireSockets(t: number): void {
+    const kept = this.store.meta('sock_expiry');
+    if (kept !== null && t < Number(kept)) return;
     for (const { ws, att } of this.sockets()) if (t >= att.expiresAt) ws.close(CLOSE.EXPIRED, 'expired');
+    this.refreshSocketExpiry(t);
   }
 
   override webSocketClose(): void {

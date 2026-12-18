@@ -118,4 +118,16 @@ describe('observability', () => {
     expect(points[1]?.blobs).toEqual(['(unmatched)', 'GET', '4xx', 'common.errNotFound']);
     expect(points[0]?.doubles?.[0]).toBeGreaterThanOrEqual(0);
   });
+
+  it('counts the statements the request really sent to Postgres', async () => {
+    const points: AnalyticsEngineDataPoint[] = [];
+    const env = testEnv({
+      UNICOU_API_METRICS: { writeDataPoint: (p?: AnalyticsEngineDataPoint) => p && points.push(p) },
+    });
+    await get('/health', env);
+    await get('/status', env);
+    // /health pings Postgres once; /status reads more than that.
+    expect(points[0]?.doubles?.[1]).toBe(1);
+    expect(points[1]?.doubles?.[1]).toBeGreaterThan(1);
+  });
 });

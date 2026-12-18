@@ -1,6 +1,6 @@
 /**
  * /api/v1/courses/{cid}/live* (SDD §6.2 #5, §9.2 即時連線, §9.4).
- * WebSocket auth: a 60 s `ws` ticket travels in Sec-WebSocket-Protocol (never the query string); the
+ * WebSocket auth: a 20 s `ws` ticket travels in Sec-WebSocket-Protocol (never the query string); the
  * Worker re-checks membership, then forwards a fresh internal request whose only identity is the
  * Worker-built Actor header — no client header reaches the DO.
  */
@@ -13,7 +13,7 @@ import { JwtError, signJwt, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, MEMBER, requireCourseRole } from '../middleware/courseRole';
-import { platformRateLimit } from '../middleware/rateLimit';
+import { bindingLimit, platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import { loadAuthUser } from '../services/accounts/users';
@@ -100,6 +100,8 @@ export const liveRoutes = new Hono<AppEnv>()
       throw e;
     }
     if (claims.cid !== cid) throw new AppError('live.errTicketInvalid');
+    // A ticket is a signed token and may be replayed until it expires: bound how often one person can dial.
+    await bindingLimit(c.env, '30/min', `live-ws:${claims.sub}`);
     // One read of the account: it is checked here and also gives the name the course sees (every dial and redial
     // of every student comes through here).
     const [user, access] = await Promise.all([findUserById(c.env, claims.sub), loadVisibleCourseAccess(c.env, cid, claims.sub)]);
@@ -136,6 +138,7 @@ export const userLiveRoutes = new Hono<AppEnv>()
       throw e;
     }
     if (claims.scope !== 'home' || claims.cid !== undefined) throw new AppError('live.errTicketInvalid');
+    await bindingLimit(c.env, '30/min', `live-ws:${claims.sub}`);
     const user = await loadAuthUser(c.env, claims.sub);
     if (user === null || user.isBanned || !user.isActive) throw new AppError('common.errForbidden');
     if (claims.tv !== user.tokenVersion) throw new AppError('live.errTicketInvalid');

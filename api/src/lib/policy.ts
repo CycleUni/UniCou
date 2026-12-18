@@ -22,6 +22,8 @@ export interface Backoff {
   readonly maxMs: number;
   /** ± fraction, e.g. 0.2 = ±20%. */
   readonly jitter: number;
+  /** Client reconnects only: the first redial after an open socket dropped waits a random 0..this many ms. */
+  readonly firstDelayMaxMs?: number;
 }
 
 export const POLICY = {
@@ -33,7 +35,8 @@ export const POLICY = {
   REFRESH_REPLAY_GRACE: 60 * SECOND,
   REFRESH_TTL_WEB_BEARER: 12 * HOUR,
   RECENT_SIGNIN_WINDOW: 15 * MINUTE,
-  WS_TICKET_TTL: 60 * SECOND,
+  /** A ticket is fetched (or handed out with the page's first read) right before the dial; the App asks again when it is stale. */
+  WS_TICKET_TTL: 20 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
   /**
@@ -387,6 +390,10 @@ export const POLICY = {
 
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
+  /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
+  LIVE_RECEIVED_TOLERANCE_MS: 250,
+  /** A Worker receive stamp older than this (relative to the DO clock) is ignored. */
+  LIVE_RECEIVED_MAX_LAG_MS: 5 * SECOND,
   /** An open activity ends after this long without an answer or a teacher action (SDD §10.3.2). */
   LIVE_IDLE_CLOSE: 12 * HOUR,
   LIVE_FLUSH_JITTER_MS: 3000,
@@ -444,6 +451,8 @@ export const POLICY = {
   EXAM_WINDOWS_BULK_MAX: 200,
   EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
+  /** Personal (`user:<id>`) events have their own small ring, so a burst of answers cannot evict the broadcasts a reconnecting client replays. */
+  LIVE_USER_EVENT_BUFFER: 1000,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
   LIVE_CONN_AGE_JITTER: 10 * MINUTE,
@@ -455,7 +464,12 @@ export const POLICY = {
   LIVE_CONN_PER_USER: 5,
   LIVE_DURATION_MAX: 3 * HOUR,
   IDEMPOTENCY_TTL: 24 * HOUR,
-  WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 0.3 },
+  /**
+   * Redial delay after the n-th failure: a random point in [0, min(maxMs, initialMs * 2^(n-1))] (full jitter; `jitter: 1`).
+   * The first redial after an open socket dropped waits a random 0..firstDelayMaxMs, so a deploy that drops a whole class
+   * does not bring it back in one burst.
+   */
+  WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 1, firstDelayMaxMs: 5 * SECOND },
   LIVE_POLL_FALLBACK: 5 * SECOND,
 
   // ── 題目與計分 ─────────────────────────────────────────
