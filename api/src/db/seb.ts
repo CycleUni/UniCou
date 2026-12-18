@@ -1,4 +1,4 @@
-/** Drizzle tables of the SEB module (migrations 0110_seb.sql, 0111_seb_logins.sql, 0143_seb_hardening.sql), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of the SEB module (migrations 0001_init.sql), kept out of schema.ts like the other independent modules. */
 import { sql } from 'drizzle-orm';
 import { index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { integer } from './columns';

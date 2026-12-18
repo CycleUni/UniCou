@@ -312,7 +312,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const files = await safe('files', () => cleanupFiles(env), { pending: 0, orphaned: 0, more: false });
   if (files.more) backlog = true;
   await safe('slides', () => purgeSlides(env), 0);
-  const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, backlog: false });
+  const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, schedules: 0, backlog: false });
   if (coords.backlog) backlog = true;
   const t = now();
   // A rotated or revoked row is still needed for replay detection until the token itself expires.

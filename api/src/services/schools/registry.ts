@@ -8,6 +8,7 @@
  * A registry school without a local row is linked to an existing one only when exactly one fits — the same name, else a
  * school sign-in domain in common — and gets a new row otherwise. A platform admin can correct the link.
  */
+import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import { eq, sql } from 'drizzle-orm';
 import { createDb, platformSettings, schools, schoolSso, runBatch } from '../../db';
 import type { Env } from '../../env';
@@ -157,7 +158,7 @@ async function storedVersion(env: Env): Promise<number> {
 export async function syncSchoolRegistry(env: Env, opts: { announced?: number; full?: boolean } = {}): Promise<SyncReport> {
   const stored = await storedVersion(env);
   const since = opts.full ? 0 : Math.max(0, Math.min(stored, (opts.announced ?? Infinity) - 1));
-  const data = unwrapAuth(await env.UNICOU_AUTH.listSchools({ since }));
+  const data = unwrapAuth(await callAuth(() => env.UNICOU_AUTH.listSchools({ since }), { name: 'listSchools', retries: READ_RETRIES }));
   const report = await applyRecords(env, data.schools);
   const version = Math.max(stored, data.version);
   const t = now();
@@ -177,7 +178,9 @@ async function rowByUniauthId(env: Env, uniauthId: string): Promise<SchoolRow | 
 export async function schoolForUniauthId(env: Env, uniauthId: string): Promise<SchoolRow | null> {
   const row = await rowByUniauthId(env, uniauthId);
   if (row !== null) return row;
-  const record = unwrapAuth(await env.UNICOU_AUTH.getSchool({ id: uniauthId }));
+  const record = unwrapAuth(
+    await callAuth(() => env.UNICOU_AUTH.getSchool({ id: uniauthId }), { name: 'getSchool', retries: READ_RETRIES }),
+  );
   if (record === null || !record.isActive) return null;
   await applyRecords(env, [record]);
   return rowByUniauthId(env, uniauthId);
@@ -185,7 +188,7 @@ export async function schoolForUniauthId(env: Env, uniauthId: string): Promise<S
 
 /** "Sign in with your school" buttons: the schools UniAuth can sign in, under their ids here. */
 export async function uniauthSsoSchools(env: Env): Promise<{ id: string; name: string; button_label: string | null }[]> {
-  const r = await env.UNICOU_AUTH.listSsoSchools();
+  const r = await callAuth(() => env.UNICOU_AUTH.listSsoSchools(), { name: 'listSsoSchools', retries: READ_RETRIES });
   const out: { id: string; name: string; button_label: string | null }[] = [];
   for (const s of unwrapAuth(r)) {
     const row = await schoolForUniauthId(env, s.id);
@@ -244,7 +247,9 @@ export async function linkSchool(env: Env, actorId: string, schoolId: string, un
     ]);
     return;
   }
-  const record = unwrapAuth(await env.UNICOU_AUTH.getSchool({ id: uniauthId }));
+  const record = unwrapAuth(
+    await callAuth(() => env.UNICOU_AUTH.getSchool({ id: uniauthId }), { name: 'getSchool', retries: READ_RETRIES }),
+  );
   if (record === null) throw new AppError('common.errValidation', { extra: { fields: { uniauth_id: 'schools.validation.unknown' } } });
   const holder = await rowByUniauthId(env, uniauthId);
   const drop = holder !== null && holder.id !== schoolId ? holder : null;

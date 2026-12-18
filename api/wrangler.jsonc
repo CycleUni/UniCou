@@ -159,6 +159,8 @@
       { "queue": "unicou-push-dlq", "max_batch_size": 100, "max_retries": 1 },
       // Events from UniAuth (the uniauth Worker produces into this queue).
       { "queue": "uniauth-events-unicou", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uniauth-events-unicou-dlq" },
+      // Logs and reports UniAuth events whose consumer kept throwing.
+      { "queue": "uniauth-events-unicou-dlq", "max_batch_size": 100, "max_retries": 1 },
     ],
   },
   "ratelimits": [

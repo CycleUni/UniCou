@@ -38,7 +38,7 @@ describe('export consumer', () => {
       })
     ).json<{ id: string; status: string }>();
     expect(created.status).toBe('queued');
-    expect(q.sent).toEqual([{ type: 'export', job_id: created.id }]);
+    expect(q.sent).toEqual([{ type: 'export', job_id: created.id, traceId: expect.any(String) as string }]);
 
     const result = await deliver({ type: 'export', job_id: created.id });
     expect(result.explicitAcks).toHaveLength(1);

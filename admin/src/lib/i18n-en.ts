@@ -81,6 +81,7 @@ export const EN = {
 
   // offline
   後端服務發生錯誤: 'The backend service hit an error',
+  無法載入這個頁面: 'This page could not be loaded',
   無法連線到後端服務: 'Cannot reach the backend service',
   '伺服器暫時無法處理請求，請稍後再試。': 'The server cannot handle the request right now. Please try again later.',
   '請確認網路連線，以及 API 是否正在運行，然後重試。': 'Check your network connection and that the API is running, then retry.',

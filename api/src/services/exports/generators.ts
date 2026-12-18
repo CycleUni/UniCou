@@ -515,7 +515,7 @@ function windowLabel(w: WindowRecord | undefined): string {
   return parts.join('／');
 }
 
-/** 其他紀錄 (migration 0154): the signals by kind with their repeats, e.g. 「貼上 2、離開全螢幕 1、失焦 1」. */
+/** 其他紀錄 (migration 0001_init.sql): the signals by kind with their repeats, e.g. 「貼上 2、離開全螢幕 1、失焦 1」. */
 const SIGNAL_LABELS: Record<string, string> = {
   'clipboard:paste': '貼上',
   'clipboard:copy': '複製',

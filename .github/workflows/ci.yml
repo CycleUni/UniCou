@@ -1,7 +1,7 @@
 # UniCou CI: checks only, like UniBooks. Deploys run locally with `npm run deploy` in api/.
 #   api      lint, typecheck, format, tests, error codes, workflow lint
 #   app      format, analyze, tests, error-code translations (goldens on macOS)
-#   admin    astro check + build
+#   admin    astro check + vitest + build
 #   secrets  gitleaks over the full git history (no secrets needed)
 #   bundle   builds the whole site (Flutter + Astro) and checks the Worker deploys (dry run)
 name: ci
@@ -122,6 +122,7 @@ jobs:
           cache: npm
           cache-dependency-path: admin/package-lock.json
       - run: npm ci
+      # astro check + the vitest suite (jsdom: api client, UI helpers, i18n catalog, CSP checks) + build
       - run: npm run check
       - run: npm audit --omit=dev --audit-level=high
 

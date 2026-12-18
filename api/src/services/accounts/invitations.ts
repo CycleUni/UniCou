@@ -7,6 +7,7 @@
  * deletes the account and everything keyed to it (enrolments, group seats, attendance marks, …). An activated account
  * is never deleted here.
  */
+import { callAuth } from '../../lib/uniauthCall';
 import { and, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { assignmentRevealReplies } from '../../db/reveal';
 import {
@@ -81,7 +82,11 @@ export async function renewInvites(env: Env, userIds: readonly string[]): Promis
   const renewed: string[] = [];
   const activated: string[] = [];
   for (let i = 0; i < userIds.length; i += EXTEND_CHUNK) {
-    const r = unwrapAuth(await env.UNICOU_AUTH.extendInvites({ userIds: userIds.slice(i, i + EXTEND_CHUNK), expiresAt }));
+    const r = unwrapAuth(
+      await callAuth(() => env.UNICOU_AUTH.extendInvites({ userIds: userIds.slice(i, i + EXTEND_CHUNK), expiresAt }), {
+        name: 'extendInvites',
+      }),
+    );
     // UniAuth may hold a later date than asked (another product's invite): group so both sides store the same one.
     const byExpiry = new Map<number, string[]>();
     for (const v of r.invites) byExpiry.set(v.expiresAt, [...(byExpiry.get(v.expiresAt) ?? []), v.userId]);
@@ -221,7 +226,11 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
 async function activateClaimedAtUniauth(env: Env, userIds: readonly string[], t: number): Promise<void> {
   if (!uniauthEnabled(env)) return;
   for (let i = 0; i < userIds.length; i += EXTEND_CHUNK) {
-    const r = unwrapAuth(await env.UNICOU_AUTH.extendInvites({ userIds: userIds.slice(i, i + EXTEND_CHUNK), expiresAt: t }));
+    const r = unwrapAuth(
+      await callAuth(() => env.UNICOU_AUTH.extendInvites({ userIds: userIds.slice(i, i + EXTEND_CHUNK), expiresAt: t }), {
+        name: 'extendInvites',
+      }),
+    );
     await activateInvited(env, new Set(r.activated));
   }
 }

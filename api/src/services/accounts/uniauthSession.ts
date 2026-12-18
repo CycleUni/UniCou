@@ -7,8 +7,9 @@
 import type { Env } from '../../env';
 import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
+import { callAuth } from '../../lib/uniauthCall';
 import { now } from '../../lib/time';
-import type { UniAuthResult, UniAuthSessionCheck } from '../../lib/uniauth';
+import type { UniAuthSessionCheck } from '../../lib/uniauth';
 
 export interface SessionStamp {
   /** UniAuth's token version when the family started (null: not recorded yet). */
@@ -30,22 +31,13 @@ export function checkGraceMs(env: Env): number {
 }
 
 export async function ask(env: Env, userId: string): Promise<UniAuthSessionCheck | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const r = await Promise.race<UniAuthResult<UniAuthSessionCheck>>([
-      env.UNICOU_AUTH.checkSession({ userId }),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          reject(new Error('timeout'));
-        }, POLICY.UNIAUTH_TIMEOUT);
-      }),
-    ]);
+    // One try only: a refresh waits for this answer, and an unreachable UniAuth is what the grace period is for.
+    const r = await callAuth(() => env.UNICOU_AUTH.checkSession({ userId }), { name: 'checkSession' });
     if (r.ok) return r.data;
     log('warn', { msg: 'uniauth.check_session_failed', code: r.code });
   } catch (e) {
     log('warn', { msg: 'uniauth.check_session_unreachable', err: e instanceof Error ? e.message : String(e) });
-  } finally {
-    clearTimeout(timer);
   }
   return null;
 }

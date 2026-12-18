@@ -5,8 +5,15 @@ import { log } from '../lib/log';
 import { processExport, processStatsWarm } from '../services/exports/exports';
 
 const exportMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('export'), job_id: z.string() }),
-  z.object({ type: z.literal('stats_warm'), routeId: z.string(), courseId: z.string(), statsRev: z.number(), url: z.string() }),
+  z.object({ type: z.literal('export'), job_id: z.string(), traceId: z.string().optional() }),
+  z.object({
+    type: z.literal('stats_warm'),
+    traceId: z.string().optional(),
+    routeId: z.string(),
+    courseId: z.string(),
+    statsRev: z.number(),
+    url: z.string(),
+  }),
 ]);
 
 export async function handleExportBatch(batch: MessageBatch, env: Env): Promise<void> {

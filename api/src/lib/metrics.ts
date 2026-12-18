@@ -41,3 +41,16 @@ export function writeApiMetric(env: Env, m: ApiMetric): void {
     // Analytics Engine is best-effort.
   }
 }
+
+/** Queue consumers: blobs = [queue route, "QUEUE", outcome, event type]; doubles = [0, 0] (same shape as writeApiMetric). */
+export function writeQueueMetric(env: Env, queue: string, outcome: string, type: string): void {
+  try {
+    env.UNICOU_API_METRICS.writeDataPoint({
+      blobs: [`queue:${queue}`, 'QUEUE', outcome, type],
+      doubles: [0, 0],
+      indexes: [`queue:${queue}`],
+    });
+  } catch {
+    // Analytics Engine is best-effort.
+  }
+}

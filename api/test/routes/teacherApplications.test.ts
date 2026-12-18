@@ -71,7 +71,7 @@ describe('applicant', () => {
       status: 'pending',
       application: { id: appId, school: { id: school, name: '申請大學' } },
     });
-    // Nothing the applicant types in is collected (migration 0142).
+    // Nothing the applicant types in is collected (migration 0001_init.sql).
     expect(me.teacher_application.application).not.toHaveProperty('unit_title');
     expect(me.teacher_application.application).not.toHaveProperty('note');
     // A full student meanwhile: no course creation.

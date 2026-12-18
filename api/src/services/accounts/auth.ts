@@ -4,6 +4,7 @@
  * reset: accounts come from Google / Apple sign-in, which also claims a pending roster / TA invitation.
  * Anti-enumeration (SDD §7 #8): unknown, unactivated (pending invitation) and wrong-password logins look identical.
  */
+import { callAuth } from '../../lib/uniauthCall';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, userIdentities, users, runBatch } from '../../db';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
@@ -54,12 +55,16 @@ export async function login(
 ): Promise<SessionResult> {
   if (uniauthEnabled(env)) {
     const au = unwrapAuth(
-      await env.UNICOU_AUTH.signInWithPassword({
-        email: input.email,
-        password: input.password,
-        turnstileToken: input.turnstileToken,
-        clientIp: input.ip,
-      }),
+      await callAuth(
+        () =>
+          env.UNICOU_AUTH.signInWithPassword({
+            email: input.email,
+            password: input.password,
+            turnstileToken: input.turnstileToken,
+            clientIp: input.ip,
+          }),
+        { name: 'signInWithPassword' },
+      ),
     );
     const mirrored = await mirrorUser(env, au.user);
     await syncConsent(env, mirrored.id, au.consentsRequired);
@@ -458,7 +463,9 @@ export async function rebindIdentity(
   meta: RequestMeta,
 ): Promise<SessionResult> {
   if (uniauthEnabled(env)) {
-    const au = unwrapAuth(await env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof: uniauthProof(input.proof) }));
+    const au = unwrapAuth(
+      await callAuth(() => env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof: uniauthProof(input.proof) }), { name: 'rebind' }),
+    );
     const mirrored = await mirrorUser(env, au.user);
     await syncConsent(env, mirrored.id, au.consentsRequired);
     const applied = await applySchoolIdentity(env, mirrored, au.ctx);
@@ -560,7 +567,7 @@ async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, gu
  * the account's token version, which the new session records.
  */
 async function proveWithUniauth(env: Env, user: UserRow, input: ReauthInput, guard: { fail: () => Promise<unknown> }): Promise<number> {
-  const r = await env.UNICOU_AUTH.reauthProof({ userId: user.id, proof: uniauthProof(input) });
+  const r = await callAuth(() => env.UNICOU_AUTH.reauthProof({ userId: user.id, proof: uniauthProof(input) }), { name: 'reauthProof' });
   if (!r.ok && r.code === 'auth.errIdTokenInvalid') {
     throw new AppError(input.provider === 'apple' ? 'auth.errAppleTokenInvalid' : 'auth.errGoogleTokenInvalid');
   }
@@ -633,7 +640,10 @@ export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Pr
 /** Redeem a one-time code from CycleUni's page: the account here (created or refreshed, its school applied). */
 export async function redeemUniauthCode(env: Env, input: { code: string; codeVerifier: string; redirectUri: string }) {
   const res = unwrapAuth(
-    await env.UNICOU_AUTH.exchangeCode({ code: input.code, codeVerifier: input.codeVerifier, redirectUri: input.redirectUri }),
+    await callAuth(
+      () => env.UNICOU_AUTH.exchangeCode({ code: input.code, codeVerifier: input.codeVerifier, redirectUri: input.redirectUri }),
+      { name: 'exchangeCode' },
+    ),
   );
   const existed = (await findUserById(env, res.user.id)) !== null;
   const mirrored = await mirrorUser(env, res.user);
@@ -679,7 +689,10 @@ async function uniauthIdToken(
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
   const res = unwrapAuth(
-    await env.UNICOU_AUTH.signInWithIdToken({ provider, credential: input.credential, nonce: input.nonce, name: input.name }),
+    await callAuth(
+      () => env.UNICOU_AUTH.signInWithIdToken({ provider, credential: input.credential, nonce: input.nonce, name: input.name }),
+      { name: 'signInWithIdToken' },
+    ),
   );
   const existed = (await findUserById(env, res.user.id)) !== null;
   const mirrored = await mirrorUser(env, res.user);

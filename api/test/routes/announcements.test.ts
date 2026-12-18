@@ -198,6 +198,7 @@ describe('push trigger (C-FBK-01, D-18)', () => {
         ref_id: a.id,
         actor_id: s.teacher.id,
         at: expect.any(Number) as number,
+        traceId: expect.any(String) as string,
       },
     ]);
   });

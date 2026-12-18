@@ -1,7 +1,7 @@
 /**
- * Teacher applications (A-07, SDD §22.33; migration 0010).
+ * Teacher applications (A-07, SDD §22.33; migration 0001_init.sql).
  *
- * Self-service is reviewed: a student submits only the school (migration 0142: no unit / title or note any more — the
+ * Self-service is reviewed: a student submits only the school (migration 0001_init.sql: no unit / title or note any more — the
  * reviewer sees the account's own name and email); the admins of that school (or the platform admins when no school is
  * named) approve or reject it, with a reason the applicant sees. While it waits the account is
  * an ordinary student. Approval makes a student a teacher in the same D1 batch; auth re-reads the role on every request

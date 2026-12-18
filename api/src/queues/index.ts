@@ -6,11 +6,11 @@
 import type { Env } from '../env';
 import { handleExportBatch } from './export';
 import { handlePushBatch, handlePushDeadLetters } from './push';
-import { handleUniAuthEvents } from './uniauthEvents';
+import { handleUniAuthDeadLetters, handleUniAuthEvents } from './uniauthEvents';
 
 export type QueueHandler = (batch: MessageBatch, env: Env, ctx: ExecutionContext) => Promise<void>;
 
-export const QUEUE_HANDLERS: Record<'push' | 'push-dlq' | 'export' | 'events', QueueHandler | undefined> = {
+export const QUEUE_HANDLERS: Record<'push' | 'push-dlq' | 'export' | 'events' | 'events-dlq', QueueHandler | undefined> = {
   push: (batch, env) => handlePushBatch(batch, env),
   'push-dlq': (batch) => {
     handlePushDeadLetters(batch);
@@ -18,13 +18,17 @@ export const QUEUE_HANDLERS: Record<'push' | 'push-dlq' | 'export' | 'events', Q
   },
   export: (batch, env) => handleExportBatch(batch, env),
   events: (batch, env) => handleUniAuthEvents(batch, env),
+  'events-dlq': (batch, env) => {
+    handleUniAuthDeadLetters(batch, env);
+    return Promise.resolve();
+  },
 };
 
-/** `unicou-push`, `unicou-push-staging` → `push`; `unicou-push-dlq` → `push-dlq`; other DLQs (`*-dlq`) are not consumed here. */
+/** `unicou-push`, `unicou-push-staging` → `push`; `unicou-push-dlq` → `push-dlq`; `uniauth-events-unicou-dlq` → `events-dlq`; the export DLQ is not consumed here. */
 export function queueFamily(queueName: string): keyof typeof QUEUE_HANDLERS | null {
   if (/^unicou-push(?:-(?:staging|dev))?-dlq$/.test(queueName)) return 'push-dlq';
   const m = /^(?:unicou-(push|export)|uniauth-events-unicou)(?:-(?:staging|dev))?$/.exec(queueName);
-  if (queueName.startsWith('uniauth-events-unicou')) return /-dlq$/.test(queueName) ? null : 'events';
+  if (queueName.startsWith('uniauth-events-unicou')) return /-dlq$/.test(queueName) ? 'events-dlq' : 'events';
   return m ? (m[1] as keyof typeof QUEUE_HANDLERS) : null;
 }
 

@@ -5,6 +5,7 @@
  * to the same paths. UniAuth does not check session recency for management calls: the routes do (requireRecentSignIn).
  * The admin second step (/me/second-factor) is not proxied: with UniAuth accounts the gate is the passkey of the sign-in.
  */
+import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import type { Context } from 'hono';
 import type { AppEnv } from '../../env';
 import { getOriginConfig, isAllowedOrigin } from '../../lib/origins';
@@ -39,7 +40,9 @@ function passkeyResult<T>(r: UniAuthResult<T>): T {
 }
 
 export async function uniauthListPasskeys(c: C, userId: string) {
-  const { passkeys } = passkeyResult(await c.env.UNICOU_AUTH.listPasskeys({ userId }));
+  const { passkeys } = passkeyResult(
+    await callAuth(() => c.env.UNICOU_AUTH.listPasskeys({ userId }), { name: 'listPasskeys', retries: READ_RETRIES }),
+  );
   return [...passkeys].reverse().map((p) => ({
     id: p.id,
     name: p.name,
@@ -51,7 +54,11 @@ export async function uniauthListPasskeys(c: C, userId: string) {
 }
 
 export async function uniauthPasskeyRegistrationOptions(c: C, userId: string) {
-  const r = passkeyResult(await c.env.UNICOU_AUTH.passkeyRegistrationOptions({ userId, origin: passkeyOrigin(c) }));
+  const r = passkeyResult(
+    await callAuth(() => c.env.UNICOU_AUTH.passkeyRegistrationOptions({ userId, origin: passkeyOrigin(c) }), {
+      name: 'passkeyRegistrationOptions',
+    }),
+  );
   return { challenge_id: r.challengeId, options: r.options };
 }
 
@@ -63,21 +70,25 @@ export async function uniauthVerifyPasskeyRegistration(
 ) {
   const name = body.name?.trim();
   return passkeyResult(
-    await c.env.UNICOU_AUTH.verifyPasskeyRegistration({
-      userId,
-      challengeId: body.challenge_id,
-      response: body.response,
-      origin: passkeyOrigin(c),
-      name: name ? name : undefined,
-      locale,
-    }),
+    await callAuth(
+      () =>
+        c.env.UNICOU_AUTH.verifyPasskeyRegistration({
+          userId,
+          challengeId: body.challenge_id,
+          response: body.response,
+          origin: passkeyOrigin(c),
+          name: name ? name : undefined,
+          locale,
+        }),
+      { name: 'verifyPasskeyRegistration' },
+    ),
   );
 }
 
 export async function uniauthRenamePasskey(c: C, userId: string, id: string, name: string) {
-  return passkeyResult(await c.env.UNICOU_AUTH.renamePasskey({ userId, id, name: name.trim() }));
+  return passkeyResult(await callAuth(() => c.env.UNICOU_AUTH.renamePasskey({ userId, id, name: name.trim() }), { name: 'renamePasskey' }));
 }
 
 export async function uniauthDeletePasskey(c: C, userId: string, id: string): Promise<void> {
-  passkeyResult(await c.env.UNICOU_AUTH.deletePasskey({ userId, id }));
+  passkeyResult(await callAuth(() => c.env.UNICOU_AUTH.deletePasskey({ userId, id }), { name: 'deletePasskey' }));
 }
