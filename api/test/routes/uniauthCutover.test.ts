@@ -308,6 +308,57 @@ describe('PATCH /me name and language', () => {
     expect(await row(u.id)).toMatchObject({ display_name: 'Ua Person', default_student_no: null, school_id: null });
   });
 
+  describe("the username: the first one may be typed here, changing it is the account centre's", () => {
+    const name = (id: string) => d1.prepare('SELECT username FROM users WHERE id = ?').bind(id).first<{ username: string | null }>();
+
+    it('the first one goes to UniAuth with setInitialUsername and is stored as it answers', async () => {
+      const u = await createUser();
+      const setInitialUsername = vi.fn(() => ok({ username: 'first_name', profileVersion: 5 }));
+      const res = await patch(u, { username: 'First_Name' }, { ...known, setInitialUsername });
+      expect(res.status).toBe(200);
+      expect(setInitialUsername).toHaveBeenCalledWith({ userId: u.id, username: 'first_name' });
+      expect((await name(u.id))?.username).toBe('first_name');
+      expect(await res.json()).toMatchObject({ username: 'first_name' });
+    });
+
+    it('a name UniAuth refuses (taken, reserved) is not stored', async () => {
+      const u = await createUser();
+      const res = await patch(u, { username: 'taken_name' }, { ...known, setInitialUsername: () => refuse('users.errUsernameTaken', 409) });
+      expect(res.status).toBe(409);
+      expect(await errCode(res)).toBe('users.errUsernameTaken');
+      expect((await name(u.id))?.username).toBeNull();
+    });
+
+    it("changing or clearing an existing one, or one the account centre already holds, is the account centre's", async () => {
+      const u = await createUser();
+      const headers = auth(await signIn(u)); // signing in mirrors UniAuth's (empty) username: set the local one after it
+      await d1.prepare("UPDATE users SET username = 'mine_here' WHERE id = ?").bind(u.id).run();
+      const setInitialUsername = vi.fn(() => ok({ username: 'x', profileVersion: 1 }));
+      for (const username of ['other_name', null]) {
+        const res = await call('PATCH', '/me', { body: { username }, headers, env: withAuth({ ...known, setInitialUsername }) });
+        expect(res.status).toBe(409);
+        expect(await errCode(res)).toBe('auth.errManagedByAccountCenter');
+      }
+      expect(setInitialUsername).not.toHaveBeenCalled();
+      expect((await name(u.id))?.username).toBe('mine_here');
+
+      // Not mirrored here yet, but UniAuth already has one: its conflict answer reads the same.
+      const v = await createUser();
+      const res = await patch(v, { username: 'late_try' }, { ...known, setInitialUsername: () => refuse('common.errConflict', 409) });
+      expect(await errCode(res)).toBe('auth.errManagedByAccountCenter');
+      expect((await name(v.id))?.username).toBeNull();
+    });
+
+    it('an account UniAuth does not know keeps the local rules (no call)', async () => {
+      const u = await createUser();
+      const setInitialUsername = vi.fn(() => ok({ username: 'x', profileVersion: 1 }));
+      const res = await patch(u, { username: 'local_only' }, { ...unknown, setInitialUsername });
+      expect(res.status).toBe(200);
+      expect(setInitialUsername).not.toHaveBeenCalled();
+      expect((await name(u.id))?.username).toBe('local_only');
+    });
+  });
+
   it('the name as it is passes, so a form that sends every field still saves the rest', async () => {
     const u = await createUser();
     const checkSession = vi.fn();

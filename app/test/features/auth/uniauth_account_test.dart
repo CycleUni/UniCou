@@ -131,6 +131,52 @@ void main() {
     expect(find.byKey(const ValueKey('profile-save')), findsNothing);
   });
 
+  testWidgets('username: the first one is typed here and saved; after that it is read-only with a link to the account center', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    final me = meJson(role: 'student', name: '林同學');
+    final sent = <Map<String, dynamic>>[];
+    final api = await signedInApi({
+      'PATCH /me': (o) async {
+        sent.add(bodyOf(o));
+        return json({...me, ...bodyOf(o)});
+      },
+    }, me: me);
+    await bootApp(tester, api, location: '/me/profile', config: uniauth, extra: [recordInto(opened)]);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('username-field')), 200, scrollable: find.byType(Scrollable).first);
+    TextField field() =>
+        tester.widget<TextField>(find.descendant(of: find.byKey(const ValueKey('username-field')), matching: find.byType(TextField)));
+    expect(field().readOnly, isFalse);
+    expect(find.text('第一次可以在這裡設定；設定後要更改，請至 CycleUni 帳號中心。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('username-center')), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('username-field')), 'new_name');
+    await tester.tap(find.byKey(const ValueKey('username-save')));
+    await tester.pumpAndSettle();
+    expect(sent.single, {'username': 'new_name'});
+    // Saved: from now on its changes are the account center's.
+    expect(field().readOnly, isTrue);
+    expect(find.byKey(const ValueKey('username-save')), findsNothing);
+    expect(find.byKey(const ValueKey('username-center')), findsOneWidget);
+  });
+
+  testWidgets('username: one that exists is read-only, no save button', (tester) async {
+    final me = {...meJson(role: 'student', name: '林同學'), 'username': 'has_one'};
+    await bootApp(
+      tester,
+      await signedInApi({}, me: me),
+      location: '/me/profile',
+      config: uniauth,
+    );
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('username-field')), 200, scrollable: find.byType(Scrollable).first);
+    final field = tester.widget<TextField>(
+      find.descendant(of: find.byKey(const ValueKey('username-field')), matching: find.byType(TextField)),
+    );
+    expect(field.readOnly, isTrue);
+    expect(find.byKey(const ValueKey('username-save')), findsNothing);
+    expect(find.byKey(const ValueKey('username-center')), findsOneWidget);
+  });
+
   testWidgets('security settings with local accounts are unchanged', (tester) async {
     final api = await signedInApi({
       'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),

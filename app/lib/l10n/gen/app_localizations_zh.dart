@@ -4951,6 +4951,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountCenterDeleteHint => '在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。';
 
   @override
+  String get usernameFirstHint => '第一次可以在這裡設定；設定後要更改，請至 CycleUni 帳號中心。';
+
+  @override
   String get profileUsernameInAccountCenter => '使用者名稱請至 CycleUni 帳號中心修改。';
 
   @override

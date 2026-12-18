@@ -100,6 +100,8 @@ export interface UniAuthRpc {
   }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
   /** The account's language; the name and the rest of the profile are changed in the account centre only. */
   setLocale(input: { userId: string; locale: 'zh-TW' | 'zh-HK' | 'en' }): Promise<UniAuthResult<UniAuthSetLocaleResult>>;
+  /** The first username, typed in the product: stored only while the account has none (409 `common.errConflict` otherwise). */
+  setInitialUsername(input: { userId: string; username: string }): Promise<UniAuthResult<{ username: string; profileVersion: number }>>;
   getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
   getTerms(): Promise<UniAuthResult<{ documents: { document: string; version: string }[] }>>;
   acceptConsents(input: {

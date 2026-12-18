@@ -345,6 +345,8 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
     final current = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.username : null));
     final fieldError = _fieldError(l10n);
     final center = ref.watch(appConfigProvider).accountCenterUrl; // the username is kept there, like the name
+    // The first one is typed here; once it exists, changing it is the account centre's.
+    final managed = center.isNotEmpty && current != null;
     final link = current == null ? null : profileLink(ref.watch(siteBaseProvider), current).toString();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -356,14 +358,18 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
             key: const ValueKey('username-field'),
             controller: _name,
             enabled: !_busy,
-            readOnly: center.isNotEmpty,
+            readOnly: managed,
             autocorrect: false,
             enableSuggestions: false,
             maxLength: usernameMax + 1,
             showCounter: false,
             prefixText: '@',
             label: l10n.usernameTitle,
-            helper: center.isEmpty ? l10n.usernameHelper : l10n.profileUsernameInAccountCenter,
+            helper: center.isEmpty
+                ? l10n.usernameHelper
+                : managed
+                ? l10n.profileUsernameInAccountCenter
+                : l10n.usernameFirstHint,
             error: fieldError,
             onChanged: (_) => setState(() {
               _error = null;
@@ -371,7 +377,7 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
             onSubmitted: (_) => _save(),
           ),
           if (fieldError == null) ErrorBanner(error: _error),
-          if (center.isNotEmpty)
+          if (managed)
             Align(
               alignment: Alignment.centerLeft,
               child: UButton.quiet(
@@ -397,7 +403,7 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
                 },
               ),
             ),
-          if (center.isEmpty) ...[
+          if (!managed) ...[
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,

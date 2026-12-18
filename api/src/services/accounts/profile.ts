@@ -42,9 +42,17 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
   // AUTH_BACKEND=uniauth: the language is changed there first and the name only in the account centre, or the next
   // sign-in would copy the old ones back. A refused name (409) comes before anything is written.
   // The username is UniAuth's too (its own rules and cooldown): the same account-centre answer, the name as it is passes.
+  // The first one may still be typed here (UniAuth stores it, then it is mirrored below); changing or clearing it is the
+  // account centre's.
   if (uniauthEnabled(env) && patch.username !== undefined && patch.username !== user.username) {
     const { status } = unwrapAuth(await env.UNICOU_AUTH.checkSession({ userId: user.id }));
-    if (status !== 'not_found') throw new AppError('auth.errManagedByAccountCenter');
+    if (status !== 'not_found') {
+      if (user.username !== null || patch.username === null) throw new AppError('auth.errManagedByAccountCenter');
+      const first = await env.UNICOU_AUTH.setInitialUsername({ userId: user.id, username: patch.username });
+      // It already has one there (set in the account centre, not mirrored yet): from now on that is where it is changed.
+      if (!first.ok && first.code === 'common.errConflict') throw new AppError('auth.errManagedByAccountCenter');
+      patch = { ...patch, username: unwrapAuth(first).username };
+    }
   }
   let { display_name: displayName, locale } = patch;
   if (uniauthEnabled(env) && (displayName !== undefined || locale !== undefined)) {
