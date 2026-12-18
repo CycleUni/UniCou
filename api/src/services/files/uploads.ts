@@ -102,9 +102,9 @@ async function assertUploadQuota(env: Env, userId: string, courseId: string, siz
     })
     .from(files)
     .where(and(eq(files.courseId, courseId), live));
-  const mine = Number(row?.mine ?? 0);
-  const course = Number(row?.course ?? 0);
-  if (Number(row?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
+  const mine = row?.mine ?? 0;
+  const course = row?.course ?? 0;
+  if ((row?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
   if (mine + size > POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES || course + size > POLICY.UPLOAD_COURSE_QUOTA_BYTES)
     throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: Math.max(0, POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES - mine) } });
 }
