@@ -7952,7 +7952,7 @@ abstract class AppLocalizations {
   /// No description provided for @usernameHelper.
   ///
   /// In zh, this message translates to:
-  /// **'3–20 個字元，可使用英文小寫、數字、底線與句點'**
+  /// **'3–20 個字元，可使用英文小寫、數字與底線'**
   String get usernameHelper;
 
   /// No description provided for @usernameSaved.
@@ -8030,7 +8030,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_users_validation_usernameFormat.
   ///
   /// In zh, this message translates to:
-  /// **'使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用'**
+  /// **'使用者名稱須為 3–20 個字元，只能使用英文小寫、數字與底線'**
   String get v_users_validation_usernameFormat;
 
   /// No description provided for @v_users_validation_timetableVisibility.

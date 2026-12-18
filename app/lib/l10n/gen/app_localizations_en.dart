@@ -4354,7 +4354,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get usernameTitle => 'Username';
 
   @override
-  String get usernameHelper => '3–20 characters: lowercase letters, digits, underscores and dots';
+  String get usernameHelper => '3–20 characters: lowercase letters, digits and underscores';
 
   @override
   String get usernameSaved => 'Username updated';
@@ -4395,8 +4395,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Becoming a teacher needs a request that is reviewed. Please submit a teacher request.';
 
   @override
-  String get v_users_validation_usernameFormat =>
-      'Usernames are 3–20 lowercase letters, digits, underscores or dots, with no dot at the start or end and no two dots in a row';
+  String get v_users_validation_usernameFormat => 'Usernames are 3–20 lowercase letters, digits or underscores';
 
   @override
   String get v_users_validation_timetableVisibility => 'Choose who can see your timetable';

@@ -4274,7 +4274,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get usernameTitle => '使用者名稱';
 
   @override
-  String get usernameHelper => '3–20 個字元，可使用英文小寫、數字、底線與句點';
+  String get usernameHelper => '3–20 個字元，可使用英文小寫、數字與底線';
 
   @override
   String get usernameSaved => '已更新使用者名稱';
@@ -4313,7 +4313,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_users_errTeacherApplicationRequired => '轉為教師帳號需要申請並經審核，請填寫教師申請';
 
   @override
-  String get v_users_validation_usernameFormat => '使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用';
+  String get v_users_validation_usernameFormat => '使用者名稱須為 3–20 個字元，只能使用英文小寫、數字與底線';
 
   @override
   String get v_users_validation_timetableVisibility => '請選擇課表公開範圍';
