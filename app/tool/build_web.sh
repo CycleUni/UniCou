@@ -38,6 +38,9 @@ find build/web/canvaskit \( -name '*.js.symbols' -o -name 'wimp.*' \) -delete
 rm -rf build/web/canvaskit/webparagraph build/web/flutter.js build/web/flutter.js.map build/web/.last_build_id
 sed -i.bak '/^\/\/# sourceMappingURL=flutter\.js\.map$/d' build/web/flutter_bootstrap.js
 rm -f build/web/flutter_bootstrap.js.bak
+# The engine downloads every font in FontManifest.json before main() runs; the serif headings and KaTeX move to
+# DeferredFontManifest.json, which the app loads after its first frame.
+dart run tool/split_font_manifest.dart build/web/assets
 
 rm -rf build/site
 if [[ "$MODE" == root ]]; then

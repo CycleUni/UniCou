@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -64,4 +66,6 @@ Future<void> main() async {
       child: const UniCouApp(),
     ),
   );
+  // Web only: the fonts the first frame does not need (full CJK, serif headings, KaTeX), so they do not hold it up.
+  if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(loadDeferredWebFonts()));
 }
