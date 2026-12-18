@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
+import '../../core/storage/local_store.dart';
 import '../home/home_repository.dart';
 import 'courses_repository.dart';
 
@@ -85,11 +85,12 @@ const courseCopyKeyLife = Duration(hours: 24);
 class CourseCopyStore {
   const CourseCopyStore();
 
-  static String keyOf(String userId, String courseId) => 'course_copy:$userId:$courseId';
+  static StoreKey keyOf(String userId, String courseId) =>
+      StoreKey.user(userId, 'course_copy.$courseId', legacy: ['course_copy:$userId:$courseId']);
 
   Future<CourseCopyJob?> load(String userId, String courseId) async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(keyOf(userId, courseId));
+      final raw = await const LocalStore().getString(keyOf(userId, courseId));
       if (raw == null) return null;
       final j = jsonDecode(raw) as Map<String, dynamic>;
       final startedAt = j['started_at'] as int;
@@ -106,7 +107,7 @@ class CourseCopyStore {
   Future<void> save(String userId, String courseId, CourseCopyJob job) async {
     try {
       final value = jsonEncode({'key': job.key, 'title': job.title, 'semester': job.semester, 'started_at': job.startedAt});
-      await (await SharedPreferences.getInstance()).setString(keyOf(userId, courseId), value);
+      await const LocalStore().setString(keyOf(userId, courseId), value);
     } on Object {
       // See above.
     }
@@ -114,7 +115,7 @@ class CourseCopyStore {
 
   Future<void> clear(String userId, String courseId) async {
     try {
-      await (await SharedPreferences.getInstance()).remove(keyOf(userId, courseId));
+      await const LocalStore().remove(keyOf(userId, courseId));
     } on Object {
       // See above.
     }

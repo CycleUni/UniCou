@@ -67,7 +67,7 @@ void main() {
     Future<void> remembered({String user = 'u1', String token = token1, required Duration ago}) async {
       final at = DateTime.now().subtract(ago).millisecondsSinceEpoch;
       SharedPreferences.setMockInitialValues({
-        pushRegistrationKey: jsonEncode({'user': user, 'token': token, 'at': at}),
+        pushRegistrationKey.physical: jsonEncode({'user': user, 'token': token, 'at': at}),
       });
     }
 
@@ -101,7 +101,7 @@ void main() {
         final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, [])});
         await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(FakePushMessaging())]);
         expect(registered, hasLength(1));
-        final saved = jsonDecode((await SharedPreferences.getInstance()).getString(pushRegistrationKey)!) as Map<String, dynamic>;
+        final saved = jsonDecode((await SharedPreferences.getInstance()).getString(pushRegistrationKey.physical)!) as Map<String, dynamic>;
         expect(saved, containsPair('user', 'u1'));
         expect(saved, containsPair('token', token1));
       });
@@ -119,7 +119,7 @@ void main() {
       await resume(tester);
       expect(deleted, [token1]);
       expect(c.read(pushServiceProvider).registeredToken, isNull);
-      expect((await SharedPreferences.getInstance()).getString(pushRegistrationKey), isNull);
+      expect((await SharedPreferences.getInstance()).getString(pushRegistrationKey.physical), isNull);
       await resume(tester); // nothing more to remove
       expect(deleted, hasLength(1));
 
@@ -194,7 +194,7 @@ void main() {
       await done;
       expect(deleted, [token1]);
       expect(push.deletedTokens, 1);
-      expect((await SharedPreferences.getInstance()).getString(pushRegistrationKey), isNull);
+      expect((await SharedPreferences.getInstance()).getString(pushRegistrationKey.physical), isNull);
       final order = [for (final r in api.requests) '${r.method} ${r.path}'];
       expect(order.indexOf('DELETE /me/push-tokens/$token1'), lessThan(order.indexOf('POST /auth/logout')));
       // The DELETE still carried the session.

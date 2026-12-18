@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -12,6 +11,7 @@ import '../auth/session.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../routing/router.dart';
+import '../storage/local_store.dart';
 import '../time/clock.dart';
 import 'push_messaging.dart';
 
@@ -61,7 +61,7 @@ final _tokenShape = RegExp(r'^[A-Za-z0-9_:.-]{20,4096}$');
 const pushReregisterAfter = Duration(days: 7);
 
 /// SharedPreferences key of the last registration: `{"user": …, "token": …, "at": <epoch ms>}`.
-const pushRegistrationKey = 'push.registration';
+const pushRegistrationKey = StoreKey.global('push_registration', legacy: ['push.registration']);
 
 typedef _Registration = ({String user, String token, int at});
 
@@ -211,7 +211,7 @@ class PushService {
 
   Future<_Registration?> _remembered() async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(pushRegistrationKey);
+      final raw = await const LocalStore().getString(pushRegistrationKey);
       if (raw == null) return null;
       final m = jsonDecode(raw) as Map<String, dynamic>;
       final (user, token, at) = (m['user'], m['token'], m['at']);
@@ -224,10 +224,7 @@ class PushService {
 
   Future<void> _remember(_Registration r) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(
-        pushRegistrationKey,
-        jsonEncode({'user': r.user, 'token': r.token, 'at': r.at}),
-      );
+      await const LocalStore().setString(pushRegistrationKey, jsonEncode({'user': r.user, 'token': r.token, 'at': r.at}));
     } on Object {
       // Best effort: without it the next start registers again.
     }
@@ -235,7 +232,7 @@ class PushService {
 
   Future<void> _forget() async {
     try {
-      await (await SharedPreferences.getInstance()).remove(pushRegistrationKey);
+      await const LocalStore().remove(pushRegistrationKey);
     } on Object {
       // Best effort.
     }

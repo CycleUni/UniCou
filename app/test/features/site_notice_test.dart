@@ -25,11 +25,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(banner), findsNothing);
     expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
-    expect((await SharedPreferences.getInstance()).getString(siteNoticeDismissedKey), 'n1');
+    expect((await SharedPreferences.getInstance()).getString(siteNoticeDismissedKey.physical), 'n1');
   });
 
   testWidgets('全站公告: one closed earlier is not shown again, a newly published one is', (tester) async {
-    SharedPreferences.setMockInitialValues({siteNoticeDismissedKey: 'n1'});
+    SharedPreferences.setMockInitialValues({'uc_notice_dismissed': 'n1'});
     var id = 'n1';
     final c = await bootApp(tester, await signedInApi({'GET /status': (o) async => json(statusJson(id))}), location: '/me');
     expect(find.byKey(banner), findsNothing);

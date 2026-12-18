@@ -8,6 +8,7 @@ import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../network/token_store.dart';
 import '../push/push_service.dart';
+import '../storage/local_store.dart';
 import 'auth_state.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6). [examEnded]: an exam-only session
@@ -312,8 +313,7 @@ class SessionService {
       // Signing out locally always succeeds; the family expires on its own.
     }
     await _store.clear();
-    await _ref.read(examDraftStoreProvider).clearAll();
-    await _ref.read(outboxStoreProvider).clearAll();
+    await _clearLocalData();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
@@ -323,8 +323,7 @@ class SessionService {
     await apiCall(() => _api.dio.post<void>('/auth/logout-all'));
     await _unregisterPush();
     await _store.clear();
-    await _ref.read(examDraftStoreProvider).clearAll();
-    await _ref.read(outboxStoreProvider).clearAll();
+    await _clearLocalData();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
@@ -333,12 +332,31 @@ class SessionService {
   /// (`auth.errDeleteOwnsCourses`, `auth.errRecentSignInRequired`) with nothing changed.
   Future<void> deleteAccount() async {
     await _unregisterPush();
+    final me = _ref.read(authStateProvider);
     await apiCall(() => _api.dio.delete<void>('/me'));
     await _store.clear();
-    await _ref.read(examDraftStoreProvider).clearAll();
-    await _ref.read(outboxStoreProvider).clearAll();
+    await _clearLocalData();
+    // The account is gone: so are its own settings on this device (class reminders, an unfinished course copy).
+    if (me is SignedIn) await _ref.read(localStoreProvider).clearUser(me.userId);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
+  }
+
+  /// What stays on the device after the user leaves: the signed-in person's own local data goes, whatever the way out
+  /// (sign-out, sign-out everywhere, account deletion, a session that ended on its own): the outbox and the exam
+  /// proctoring backlog ([LocalStore.clearSession]) and, unless [keepExamDrafts], the exam drafts.
+  ///
+  /// [keepExamDrafts] is for a session that ended on its own (expired refresh): a student mid-exam who is sent back
+  /// to sign-in must find the answers they typed. Drafts are keyed by user, so nobody else can open them, and the
+  /// next explicit sign-out removes them.
+  Future<void> _clearLocalData({bool keepExamDrafts = false}) async {
+    try {
+      await _ref.read(localStoreProvider).clearSession();
+      await _ref.read(outboxStoreProvider).clearAll();
+      if (!keepExamDrafts) await _ref.read(examDraftStoreProvider).clearAll();
+    } on Object {
+      // Best effort: signing out must not fail on storage.
+    }
   }
 
   /// Best effort: a failure must never block signing out.
@@ -378,6 +396,7 @@ class SessionService {
 
   Future<void> _signedOut() async {
     await _store.clear();
+    await _clearLocalData(keepExamDrafts: true);
     _auth.set(const SignedOut());
   }
 
@@ -385,6 +404,7 @@ class SessionService {
     final me = _ref.read(authStateProvider);
     if (me is! SignedIn) return;
     await _store.clear();
+    await _clearLocalData(keepExamDrafts: true);
     _ref.read(sessionNoticeProvider.notifier).show(me.examSession == null ? SessionNotice.ended : SessionNotice.examEnded);
     _auth.set(const SignedOut());
   }

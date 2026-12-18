@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
 import '../../core/network/providers.dart';
+import '../../core/storage/local_store.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -29,7 +29,7 @@ class SiteNotice {
   String message(Locale locale) => locale.languageCode == 'en' && messageEn.isNotEmpty ? messageEn : messageZh;
 }
 
-const siteNoticeDismissedKey = 'uc_notice_dismissed';
+const siteNoticeDismissedKey = StoreKey.global('notice_dismissed', legacy: ['uc_notice_dismissed']);
 
 /// `GET /status`, asked once and shared: the notice and the schools with their own sign-in (the sign-in page's
 /// buttons). A failure is an empty answer, never an error.
@@ -84,7 +84,7 @@ class SiteNoticeController extends AsyncNotifier<SiteNotice?> {
 
   Future<String?> _dismissed() async {
     try {
-      return (await SharedPreferences.getInstance()).getString(siteNoticeDismissedKey);
+      return await const LocalStore().getString(siteNoticeDismissedKey);
     } on Object {
       return null;
     }
@@ -93,7 +93,7 @@ class SiteNoticeController extends AsyncNotifier<SiteNotice?> {
   Future<void> dismiss(String id) async {
     state = const AsyncData(null);
     try {
-      await (await SharedPreferences.getInstance()).setString(siteNoticeDismissedKey, id);
+      await const LocalStore().setString(siteNoticeDismissedKey, id);
     } on Object {
       // Not persisted: it stays closed for this run.
     }
