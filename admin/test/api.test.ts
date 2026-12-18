@@ -216,6 +216,18 @@ describe('cachedGet and the GET cache', () => {
     expect(sessionStorage.getItem('other')).toBe('1');
   });
 
+  it('never stores a path that returns user lists or details', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(json(200, { results: [{ email: 'a@b.c' }] })));
+    for (const path of ['/admin/users?q=a', '/admin/users/u1', '/admin/teacher-applications', '/admin/audit']) {
+      await cachedGet(path);
+      remember(path, { results: [] });
+    }
+    expect(sessionStorage.length).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await cachedGet('/admin/users?q=a');
+    expect(fetchMock).toHaveBeenCalledTimes(5); // asked again, no cache
+  });
+
   it('works without storage (it just does not cache)', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked');
