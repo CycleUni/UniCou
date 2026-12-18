@@ -177,10 +177,10 @@ void main() {
       }),
     );
     await bootApp(tester, api, location: page, size: const Size(900, 3000));
-    expect(find.text('錯得很集中：建議重講'), findsOneWidget);
+    expect(find.text('錯誤集中：建議重新講解'), findsOneWidget);
     expect(find.textContaining('80% 選了同一個答案「乙」'), findsOneWidget);
     expect(find.text('迷思概念：把重量當質量'), findsOneWidget);
-    expect(find.text('錯得很分散：建議先複習基礎'), findsOneWidget);
+    expect(find.text('錯誤分散：建議先複習基礎'), findsOneWidget);
     expect(find.byKey(const ValueKey('analysis-wrong-c')), findsNothing);
     expect(find.byKey(const ValueKey('analysis-wrong-d')), findsNothing);
     expect(find.textContaining('熵'), findsNothing);

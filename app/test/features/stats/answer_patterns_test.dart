@@ -41,7 +41,7 @@ void main() {
     await open(tester, patternsJson());
     expect(find.textContaining('僅供複查'), findsOneWidget);
     expect(find.textContaining('不代表作弊'), findsOneWidget);
-    expect(find.text('30 份考卷中有 1 份值得看一下'), findsOneWidget);
+    expect(find.text('30 份考卷中有 1 份建議檢視'), findsOneWidget);
     expect(find.text('座號 3 · 王小明'), findsOneWidget);
     expect(find.textContaining('平均每題 2 秒，全班中位數是 38.5 秒'), findsOneWidget);
     expect(find.textContaining('連續 12 題單選題都選畫面上的第 3 個選項'), findsOneWidget);

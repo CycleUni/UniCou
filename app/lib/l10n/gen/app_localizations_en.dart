@@ -2021,13 +2021,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwReupload => 'Upload again';
 
   @override
-  String get hwReuploadHint => 'A new upload replaces the previous file; only the last one is kept';
+  String get hwReuploadHint => 'Submitting again replaces the previous submission with these files';
 
   @override
   String get hwPastDue => 'The deadline has passed; uploads are closed';
 
   @override
   String get hwSubmitDone => 'Assignment submitted';
+
+  @override
+  String get hwAddFile => 'Add file';
+
+  @override
+  String get hwSubmit => 'Submit';
+
+  @override
+  String get hwResubmit => 'Submit again';
+
+  @override
+  String get hwRemoveFile => 'Remove';
+
+  @override
+  String hwFilesLimit(int max) {
+    return 'Up to $max files; add all of them, then press Submit once';
+  }
+
+  @override
+  String hwFileCount(int count) {
+    return '$count files';
+  }
 
   @override
   String get hwSubmitRetry => 'Submit again';
@@ -5011,6 +5033,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountCenterDeleteHint =>
       'Delete it in the CycleUni account center; your personal data is removed from every service. Courses you teach as main teacher are archived.';
+
+  @override
+  String get profileUsernameInAccountCenter => 'Change your username in the CycleUni account center.';
 
   @override
   String get profileNameInAccountCenter => 'Change your name in the CycleUni account center.';
