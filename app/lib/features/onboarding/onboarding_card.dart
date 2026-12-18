@@ -8,18 +8,18 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
 import '../../core/routing/routes.dart';
+import '../../core/storage/local_store.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../courses/course_models.dart';
 import 'sample_course.dart';
 
-const onboardingHiddenKey = 'uc_onboarding_hidden';
+const onboardingHiddenKey = StoreKey.global('onboarding_hidden', legacy: ['uc_onboarding_hidden']);
 
 /// The key the account keeps once the guide is closed (PATCH /me `dismiss_hint`).
 const onboardingHintKey = 'onboarding';
@@ -39,7 +39,7 @@ class OnboardingHidden extends Notifier<bool> {
 
   Future<void> _load() async {
     try {
-      final hidden = (await SharedPreferences.getInstance()).getBool(onboardingHiddenKey) ?? false;
+      final hidden = await const LocalStore().getBool(onboardingHiddenKey) ?? false;
       // A device that closed it before the server kept the choice: tell the account once.
       if (hidden) unawaited(_remember());
       if (ref.mounted) state = hidden;
@@ -61,7 +61,7 @@ class OnboardingHidden extends Notifier<bool> {
   Future<void> hide() async {
     state = true;
     try {
-      await (await SharedPreferences.getInstance()).setBool(onboardingHiddenKey, true);
+      await const LocalStore().setBool(onboardingHiddenKey, true);
     } on Object {
       // Not persisted here.
     }

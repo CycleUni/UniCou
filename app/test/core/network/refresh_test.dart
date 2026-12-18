@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/core/network/api_client.dart';
 import 'package:unicou_app/core/network/token_store.dart';
@@ -147,5 +148,58 @@ void main() {
     expect(refreshes, 1);
     // No request went out with the expired token.
     expect(a.requests.where((r) => r.path == '/x').map((r) => r.headers['Authorization']).toSet(), {'Bearer new'});
+  });
+
+  group('early refresh is tried once per expired token', () {
+    final now = DateTime(2030, 1, 1, 9);
+    final expired = SessionTokens(accessToken: 'old', refreshToken: 'r1', accessExpiresAt: now.subtract(const Duration(minutes: 5)));
+
+    test('network error on the early refresh: the request goes out as it is and the 401 path refreshes and replays', () async {
+      var refreshes = 0;
+      final a = FakeAdapter((o) async {
+        if (o.path == '/auth/refresh') {
+          refreshes++;
+          if (refreshes == 1) {
+            throw DioException.connectionError(requestOptions: o, reason: 'offline');
+          }
+          final exp = now.add(const Duration(hours: 1)).millisecondsSinceEpoch;
+          return FakeResponse(200, {'access_token': 'new', 'refresh_token': 'r2', 'access_expires_at': exp});
+        }
+        return o.headers['Authorization'] == 'Bearer new'
+            ? const FakeResponse(200, {'ok': true})
+            : FakeResponse.error(401, 'auth.errTokenExpired');
+      });
+      final store = MemoryTokenStore();
+      await store.save(expired);
+      var ended = 0;
+      final c = ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a, clock: () => now, onSessionEnded: () => ended++);
+      final res = await c.dio.get<Map<String, dynamic>>('/x');
+      expect(res.data?['ok'], isTrue);
+      // Early try (failed on the network) + the one the 401 triggered; the session was never reported ended.
+      expect(refreshes, 2);
+      expect(ended, 0);
+      // The request went out twice: once expired (401), once replayed with the new token.
+      expect(a.requests.where((r) => r.path == '/x'), hasLength(2));
+      expect(a.requests.where((r) => r.path == '/x').last.headers['Authorization'], 'Bearer new');
+    });
+
+    test('the same expired token is not early-refreshed again by the next request (the 401 path takes over)', () async {
+      var refreshes = 0;
+      final a = FakeAdapter((o) async {
+        if (o.path == '/auth/refresh') {
+          refreshes++;
+          throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        }
+        return FakeResponse.error(401, 'auth.errTokenExpired');
+      });
+      final store = MemoryTokenStore();
+      await store.save(expired);
+      final c = ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a, clock: () => now);
+      await failureOf(c.dio.get<Object?>('/x'));
+      expect(refreshes, 2, reason: 'one early try, one from the 401');
+      await failureOf(c.dio.get<Object?>('/x'));
+      // The second request skips the early try (already tried for this token); only its own 401 refreshes.
+      expect(refreshes, 3);
+    });
   });
 }

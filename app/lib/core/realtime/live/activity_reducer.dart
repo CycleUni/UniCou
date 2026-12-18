@@ -1,0 +1,192 @@
+import '../live_socket.dart';
+import '../live_state.dart';
+
+/// Activity runs: snapshot, open / update / close / settle / reset, stats, answers, peer review and exam window
+/// signals (they patch the student's own copy of the exam).
+LiveState reduceActivities(LiveState s, LiveEnvelope e) {
+  final d = e.data;
+  Map<String, LiveActivity> act([void Function(Map<String, LiveActivity>)? f]) {
+    final m = Map<String, LiveActivity>.of(s.activities);
+    f?.call(m);
+    return m;
+  }
+
+  final actId = d['activity_id'] as String?;
+  switch (e.type) {
+    case 'snapshot':
+      return s.copyWith(
+        activities: {
+          for (final a in (d['activities'] as List<dynamic>? ?? const []))
+            if (a is Map) (a['activity_id'] as String): LiveActivity.fromJson(liveMap(a)),
+        },
+      );
+    case 'activity.opened' when actId != null:
+      final opened = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open');
+      return s.copyWith(
+        activities: act((m) => m[actId] = opened),
+        settledRevision: s.settledRevision + 1,
+        lastActivityChange: ActivityChange(
+          activityId: actId,
+          opened: true,
+          title: opened.title,
+          kind: opened.kind,
+          serial: (s.lastActivityChange?.serial ?? 0) + 1,
+        ),
+        settled: s.settled.containsKey(actId) ? ({...s.settled}..remove(actId)) : null,
+      );
+    case 'activity.updated' when actId != null:
+      final cur = s.activities[actId];
+      if (cur == null) return s;
+      // SDD §22.32.3: a student's copy of an exam carries their window, and reads `closed` / `time_up` once their time
+      // is over while others still write. Other activities keep their phase from the open / close events.
+      final mine = d['my_window'] is Map ? liveMap(d['my_window']) : null;
+      final timeUp = cur.isExam && d['ended_reason'] == 'time_up' && d['phase'] is String;
+      return s.copyWith(
+        activities: act(
+          (m) => m[actId] = cur.copyWith(
+            phase: timeUp ? d['phase'] as String : null,
+            endedReason: timeUp ? 'time_up' : null,
+            endsAt: liveIntOrNull(d['ends_at']),
+            allowRevise: d['allow_revise'] as bool?,
+            revealed: d['revealed'] as bool?,
+            showNames: d['show_names'] as bool?,
+            items: d['items'] is List ? [for (final i in d['items'] as List<dynamic>) liveMap(i)] : null,
+            sebLocked: d['items'] is List ? d['seb_locked'] == true : null,
+            myWindowState: mine?['state'] as String?,
+            myEndsAt: liveIntOrNull(d['my_ends_at']),
+            clearMyEndsAt: mine != null && d['my_ends_at'] == null,
+            // SDD §22.49: a full state (it has `allow_revise`) says whether confidence is on; starting the discussion
+            // drops the question's countdown.
+            confidence: d.containsKey('allow_revise') ? d['confidence'] == true : null,
+            reason: d.containsKey('allow_revise') ? d['reason'] == true : null,
+            discussionEndsAt: LiveActivity.parseDiscussionEnd(d),
+            held: d.containsKey('allow_revise') ? d['held'] == true : null,
+            clearEndsAt: (d['two_round'] is Map || d['held'] == true) && d['ends_at'] == null,
+            myCorrect: LiveActivity.parseMarks(d['my_correct']),
+          ),
+        ),
+      );
+    case 'activity.closed' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null ? s : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(phase: 'closing')));
+    case 'activity.settled' when actId != null:
+      final cur = s.activities[actId];
+      final items = d['items'] is List ? [for (final i in d['items'] as List<dynamic>) liveMap(i)] : null;
+      final last = cur?.copyWith(
+        phase: 'closed',
+        revealed: d['revealed'] as bool?,
+        items: items,
+        sebLocked: items != null ? d['seb_locked'] == true : null,
+        stats: d['stats'] is Map ? liveMap(d['stats']) : null,
+        myCorrect: LiveActivity.parseMarks(d['my_correct']),
+      );
+      return s.copyWith(
+        activities: act((m) => m.remove(actId)),
+        settledRevision: s.settledRevision + 1,
+        lastActivityChange: ActivityChange(
+          activityId: actId,
+          opened: false,
+          title: cur?.title,
+          kind: cur?.kind,
+          serial: (s.lastActivityChange?.serial ?? 0) + 1,
+        ),
+        settled: last == null ? null : keepNewestSettled({...s.settled}..remove(actId), actId, last),
+      );
+    case 'activity.reset' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(
+              activities: act(
+                (m) => m[actId] = cur.copyWith(runNo: liveInt(d['run_no'], cur.runNo), mine: const {}, clearStats: true, submissionRev: 0),
+              ),
+            );
+    case 'stats.update' when actId != null:
+      final cur = s.activities[actId];
+      // After reveal staff get the de-identified student copy right after their own: keep theirs.
+      final staffCopy = cur?.stats != null && cur!.stats!['audience'] == null && cur.stats!['run_no'] == d['run_no'];
+      return cur == null || (d['audience'] == 'students' && staffCopy)
+          ? s
+          : s.copyWith(
+              activities: act((m) => m[actId] = cur.copyWith(stats: d, answeredCount: liveIntOrNull(d['answered_count']))),
+            );
+    case 'answer.accepted' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(
+              activities: act(
+                (m) => m[actId] = cur.copyWith(
+                  mine: {...cur.mine, '${d['item_id']}': liveInt(d['rev'])},
+                  // Nobody answers during the discussion, so an answer after it is the second vote.
+                  revoted: cur.discussionEndsAt != null ? true : null,
+                ),
+              ),
+            );
+    case 'submission.accepted' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submissionRev: liveInt(d['rev'], cur.submissionRev + 1))));
+    // M5-F05: groups open for rating (all), and a review sent from my other device (key only).
+    case 'peer.targets' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(
+              activities: act((m) => m[actId] = cur.copyWith(peer: {...?cur.peer, 'targets': d['targets'], 'group_ids': d['group_ids']})),
+            );
+    case 'peer.reviewed' when actId != null:
+      final cur = s.activities[actId];
+      final reviewed = [for (final k in (cur?.peer?['reviewed'] as List<dynamic>? ?? const [])) '$k'];
+      final key = d['target_key'] as String?;
+      return cur == null || key == null || reviewed.contains(key)
+          ? s
+          : s.copyWith(
+              activities: act(
+                (m) => m[actId] = cur.copyWith(
+                  peer: {
+                    ...?cur.peer,
+                    'reviewed': [...reviewed, key],
+                  },
+                ),
+              ),
+            );
+    case 'exam.submitted' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null || liveInt(d['run_no'], cur.runNo) != cur.runNo
+          ? s
+          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submittedCount: liveInt(d['submitted_count']))));
+    // T-EXAM-14: a window changed or a make-up began (staff: anyone's; a student: their own). Pages re-read.
+    case 'exam.window' when actId != null && d['user_id'] is String:
+      final prev = s.examWindows[actId];
+      final sig = ExamWindowSignal(
+        userId: d['user_id'] as String,
+        runNo: liveInt(d['run_no'], 1),
+        state: d['state'] as String?,
+        myEndsAt: liveIntOrNull(d['my_ends_at']),
+        serial: (prev?.serial ?? 0) + 1,
+      );
+      // A student's own copy of the exam (only theirs carries a window): open again, or over for them.
+      final cur = s.activities[actId];
+      final mineNow = cur != null && cur.myWindowState != null && sig.state != null;
+      final writing = const {'class', 'extended', 'makeup'}.contains(sig.state);
+      return s.copyWith(
+        examWindows: {...s.examWindows, actId: sig},
+        activities: mineNow
+            ? act(
+                (m) => m[actId] = cur.copyWith(
+                  myWindowState: sig.state,
+                  myEndsAt: sig.myEndsAt,
+                  clearMyEndsAt: sig.myEndsAt == null,
+                  phase: writing ? 'open' : (cur.phase == 'open' ? 'closed' : null),
+                  endedReason: writing || cur.phase != 'open' ? null : 'time_up',
+                  clearEndedReason: writing,
+                ),
+              )
+            : null,
+      );
+    default:
+      return s;
+  }
+}

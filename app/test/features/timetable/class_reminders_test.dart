@@ -397,7 +397,7 @@ void main() {
       expect(await store.load('u2'), const ClassReminderSettings(enabled: true, leadMinutes: 5));
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('uc_class_reminders'), isNull);
-      expect(prefs.getKeys(), {'uc_class_reminders:u1', 'uc_class_reminders:u2'});
+      expect(prefs.getKeys(), {'uc.v1.u.u1.class_reminders', 'uc.v1.u.u2.class_reminders'});
     });
   });
 }

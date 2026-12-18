@@ -314,6 +314,43 @@ void main() {
       expect(api.store.accessToken, isNull);
     });
 
+    test(
+      'a session that ends on its own clears the outbox like sign-out, but keeps the exam draft and the undelivered proctoring backlog',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'uc.v1.s.outbox.q1': '{}',
+          'uc_outbox_q2': '{}',
+          'uc_exam_monitor_q1': '{}',
+          'uc.v1.g.exam_monitor_ack.q1': 's1:1',
+          'uc.v1.s.other_session_value': 'wiped',
+          'uc_exam_draft_u1_q1': '{}',
+          'uc.v1.g.device_id': 'd',
+          'uc.v1.u.u1.class_reminders': '{}',
+        });
+        final api = FakeApi({
+          'GET /courses': (o) async => FakeResponse.error(401, 'auth.errTokenExpired'),
+          'POST /auth/refresh': (o) async => FakeResponse.error(401, 'auth.errSessionRevoked'),
+        });
+        await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+        final c = containerFor(api);
+        c.read(sessionProvider);
+        c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.student, displayName: 'S'));
+        await failureOf(c.read(apiClientProvider).dio.get<void>('/courses'));
+        for (var i = 0; i < 5; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(c.read(authStateProvider), isA<SignedOut>());
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getKeys(), {
+          'uc_exam_draft_u1_q1',
+          'uc.v1.g.device_id',
+          'uc.v1.u.u1.class_reminders',
+          'uc_exam_monitor_q1',
+          'uc.v1.g.exam_monitor_ack.q1',
+        });
+      },
+    );
+
     test('logout calls the API, clears tokens and signs out even if the call fails', () async {
       final api = FakeApi({'POST /auth/logout': (o) async => FakeResponse.error(503, 'common.errUnavailable')});
       await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));

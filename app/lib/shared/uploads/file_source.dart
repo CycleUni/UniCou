@@ -1,8 +1,8 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/platform/capabilities.dart';
 import '../../features/exam/monitor_signals.dart';
 
 /// A file the user picked. [file] can be re-read (`openRead`) for every attempt, so a failed upload is
@@ -53,4 +53,4 @@ final filePickerFnProvider = Provider<FilePickFn>(
 );
 
 /// Camera only where there is one (not on web or desktop).
-bool get cameraAvailable => !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
+bool get cameraAvailable => PlatformCapabilities.current().cameraScan;

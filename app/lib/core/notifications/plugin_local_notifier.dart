@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../platform/capabilities.dart';
 import '../theme/app_theme.dart';
 import 'local_notifier.dart';
 
@@ -29,7 +30,7 @@ class PluginLocalNotifier implements LocalNotifier {
   Future<bool>? _ready;
 
   @override
-  bool get supported => !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
+  bool get supported => PlatformCapabilities.current().localNotifications;
 
   @override
   Future<void> init() async {

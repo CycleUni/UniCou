@@ -3,11 +3,11 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
+import '../../core/storage/local_store.dart';
 import '../activities/activity_models.dart' show MyExamWindow;
 import 'monitor_browser.dart';
 import 'monitor_device.dart';
@@ -254,11 +254,11 @@ class MonitorBacklog {
 class ExamMonitorStore {
   const ExamMonitorStore();
 
-  static String keyOf(String activityId) => 'uc_exam_monitor_$activityId';
+  static StoreKey keyOf(String activityId) => StoreKey.global('exam_monitor.$activityId', legacy: ['uc_exam_monitor_$activityId']);
 
   Future<MonitorBacklog?> load(String activityId) async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(keyOf(activityId));
+      final raw = await const LocalStore().getString(keyOf(activityId));
       return raw == null ? null : MonitorBacklog.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } on Object {
       return null;
@@ -267,23 +267,24 @@ class ExamMonitorStore {
 
   Future<void> save(String activityId, MonitorBacklog b) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      const store = LocalStore();
       if (b.events.isEmpty && b.leftAt == null && b.folded.isEmpty) {
-        await prefs.remove(keyOf(activityId));
+        await store.remove(keyOf(activityId));
       } else {
-        await prefs.setString(keyOf(activityId), jsonEncode(b.toJson()));
+        await store.setString(keyOf(activityId), jsonEncode(b.toJson()));
       }
     } on Object {
       // Best effort: reporting goes on from memory.
     }
   }
 
-  static String ackKeyOf(String activityId) => 'uc_exam_monitor_ack_$activityId';
+  static StoreKey ackKeyOf(String activityId) =>
+      StoreKey.global('exam_monitor_ack.$activityId', legacy: ['uc_exam_monitor_ack_$activityId']);
 
   /// T-EXAM-11: the student accepted the proctoring notice for this paper (`<user id>:<run>`), kept over a reload.
   Future<bool> acknowledged(String activityId, String userId, int runNo) async {
     try {
-      return (await SharedPreferences.getInstance()).getString(ackKeyOf(activityId)) == '$userId:$runNo';
+      return await const LocalStore().getString(ackKeyOf(activityId)) == '$userId:$runNo';
     } on Object {
       return false;
     }
@@ -291,7 +292,7 @@ class ExamMonitorStore {
 
   Future<void> acknowledge(String activityId, String userId, int runNo) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(ackKeyOf(activityId), '$userId:$runNo');
+      await const LocalStore().setString(ackKeyOf(activityId), '$userId:$runNo');
     } on Object {
       // Best effort: the notice shows again after a reload.
     }

@@ -1,8 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../features/attendance/attendance_repository.dart' show GeoPoint;
+import 'capabilities.dart';
 
 /// Why no position could be read; each has its own guidance in the UI (S-ATT-02).
 enum LocationProblem { serviceDisabled, denied, deniedForever, unavailable }
@@ -46,7 +46,7 @@ class GeolocatorLocationService implements LocationService {
   }
 
   @override
-  Future<bool> openSettings() async => !kIsWeb && await Geolocator.openAppSettings();
+  Future<bool> openSettings() async => PlatformCapabilities.current().gpsSettingsLink && await Geolocator.openAppSettings();
 }
 
 final locationServiceProvider = Provider<LocationService>((ref) => const GeolocatorLocationService());

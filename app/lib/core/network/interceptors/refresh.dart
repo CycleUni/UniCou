@@ -29,6 +29,16 @@ class RefreshInterceptor extends Interceptor {
 
   /// The token a refresh ahead of time was last tried for: at most one try per token, so a server whose expiry the
   /// local clock disagrees with costs one extra refresh, not one per request.
+  ///
+  /// The early refresh is only an optimisation; the 401 path in [onError] is the safety net. Consequences, pinned by
+  /// `refresh_test.dart`:
+  ///  - The early try fails on the network (offline, timeout, 5xx): the error is swallowed and the request goes out
+  ///    with the expired token. The server answers 401 `auth.errTokenExpired`, [onError] refreshes (a fresh single
+  ///    flight, the early one is over) and replays once. The session is NOT reported ended by a network failure.
+  ///  - The early try is spent for that token even though it failed: the next request carrying the same token does not
+  ///    try early again (it would only repeat the failed call) and takes the 401 path directly.
+  ///  - An early try the server refuses (revoked refresh token) clears the store and reports [onSessionEnded] at once.
+  ///  - A new token (a refresh succeeded, or a sign-in) resets this by being a different string.
   String? _earlyFor;
 
   static const _retried = 'refreshRetried';

@@ -1,0 +1,54 @@
+{
+  "id": "u-7f3",
+  "email": "t@example.edu",
+  "display_name": "周老師",
+  "username": "teach_zhou",
+  "timetable_visibility": "friends",
+  "friend_requests_open": false,
+  "role": "teacher",
+  "admin_scope": null,
+  "locale": "en",
+  "default_student_no": "B09901234",
+  "email_verified": false,
+  "has_password": false,
+  "google_linked": true,
+  "notify_prefs": {
+    "announcement": false,
+    "activity_open": false,
+    "teacher_application": false,
+    "score_change": false,
+    "exam_makeup": false
+  },
+  "dismissed_hints": [
+    "onboarding",
+    "tip-2"
+  ],
+  "attendance_show_on_home": false,
+  "attendance_defaults": {
+    "on_time_min": 7,
+    "late_min": 13,
+    "record_late": false,
+    "code_required": true
+  },
+  "school": {
+    "id": "sch-1",
+    "name": "Example University"
+  },
+  "periods": {
+    "periods": [
+      {
+        "label": "X",
+        "start_time": "07:30",
+        "end_time": "08:20"
+      }
+    ],
+    "source": "school"
+  },
+  "terms": {
+    "version": "2026-03",
+    "accepted_at": 1700000000000
+  },
+  "teacher_application": {
+    "status": "none"
+  }
+}

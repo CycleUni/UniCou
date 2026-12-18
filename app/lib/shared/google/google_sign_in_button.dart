@@ -1,9 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
+import '../../core/platform/capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../auth/id_credential.dart';
 import '../paper/rule_divider.dart';
@@ -28,15 +28,16 @@ typedef GoogleCredentialGetter = Future<IdCredential?> Function(String clientId)
 final googleCredentialProvider = Provider<GoogleCredentialGetter>((ref) => platformGoogleCredential);
 
 /// Whether a plain button of ours can start Google sign-in (iOS / Android), rather than Google's own web button.
-const googleCredentialInline = !kIsWeb;
+bool get googleCredentialInline => PlatformCapabilities.current().inlineIdProviderButtons;
 
 /// Whether this build can offer Google sign-in: a client id from /config, and on iOS the iOS client id too.
 bool googleSignInAvailable(String clientId) {
   if (clientId.isEmpty) return false;
   // The Web build's CSP allows Google Identity Services only when the build had a client id (tool/gen_headers.dart),
   // so a client id that /config adds later must not show a button whose script would be blocked.
-  if (kIsWeb && Env.googleClientId.isEmpty) return false;
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && Env.googleIosClientId.isEmpty) return false;
+  final caps = PlatformCapabilities.current();
+  if (caps.isWeb && Env.googleClientId.isEmpty) return false;
+  if (caps.isIos && Env.googleIosClientId.isEmpty) return false;
   return true;
 }
 

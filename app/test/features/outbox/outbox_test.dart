@@ -139,7 +139,7 @@ void main() {
     await _handInOffline(tester, server);
     expect(find.byKey(const ValueKey('outbox-waiting')), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-submitted')), findsNothing);
-    expect(await _stored('uc_outbox_q1'), isNotNull);
+    expect(await _stored('uc.v1.s.outbox.q1'), isNotNull);
     expect(await _stored('uc_exam_draft_s1_q1'), isNotNull);
     final before = api.calls('POST', '/activities/q1/submission').length;
 
@@ -150,7 +150,7 @@ void main() {
     expect(_keys(api, '/activities/q1/submission').toSet(), hasLength(1));
     expect(bodyOf(calls.last), bodyOf(calls.first));
     expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
-    expect(await _stored('uc_outbox_q1'), isNull);
+    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
     expect(await _stored('uc_exam_draft_s1_q1'), isNull);
 
     // Delivered once: nothing more goes out.
@@ -190,7 +190,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('outbox-dismiss')));
     await tester.tap(find.byKey(const ValueKey('outbox-dismiss')));
     await tester.pumpAndSettle();
-    expect(await _stored('uc_outbox_q1'), isNull);
+    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
     await _close(tester);
   });
 
@@ -216,7 +216,7 @@ void main() {
     final api = await server.api();
     await _bootHome(tester, api);
     expect(_keys(api, '/activities/q1/submission'), ['0192f0a0-0000-7000-8000-000000000001']);
-    expect(await _stored('uc_outbox_q1'), isNull);
+    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
     await _close(tester);
   });
 
@@ -238,7 +238,7 @@ void main() {
     final api = await server.api();
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc_outbox_q1'), isNull);
+    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
     await _close(tester);
   });
 
@@ -278,7 +278,7 @@ void main() {
     final sent = api.calls('POST', '/activities/q1/responses');
     expect(sent, hasLength(1));
     expect((sent.single.data as Map)['confidence'], 'sure');
-    expect(await _stored('uc_outbox_q1'), isNull);
+    expect(await _stored('uc.v1.s.outbox.q1'), isNull);
     await _close(tester);
   });
 
@@ -288,7 +288,7 @@ void main() {
     final api = await server.api();
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc_outbox_q1'), contains('"state":"reset"'));
+    expect(await _stored('uc.v1.s.outbox.q1'), contains('"state":"reset"'));
     await _close(tester);
   });
 
@@ -298,7 +298,7 @@ void main() {
     final api = await server.api();
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc_outbox_q1'), contains('"state":"reopened"'));
+    expect(await _stored('uc.v1.s.outbox.q1'), contains('"state":"reopened"'));
     await _close(tester);
   });
 
@@ -323,7 +323,7 @@ void main() {
     });
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc_outbox_q1'), contains('"state":"reopened"'));
+    expect(await _stored('uc.v1.s.outbox.q1'), contains('"state":"reopened"'));
     await _close(tester);
   });
 
@@ -332,7 +332,7 @@ void main() {
     final api = await _Server().api({'GET /activities/q1/my-response': (o) async => FakeResponse.error(403, 'seb.errRequired')});
     await _bootHome(tester, api);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
-    expect(await _stored('uc_outbox_q1'), allOf(contains('"state":"refused"'), contains('"verified":false')));
+    expect(await _stored('uc.v1.s.outbox.q1'), allOf(contains('"state":"refused"'), contains('"verified":false')));
     await _close(tester);
   });
 
@@ -433,9 +433,9 @@ void main() {
     }, me: meJson(id: 's1', role: 'student'));
     await _bootHome(tester, api);
     expect(api.calls('POST', '/attendance/a1/check-in'), isEmpty);
-    expect(await _stored('uc_outbox_a1'), contains('outbox.codeExpired'));
+    expect(await _stored('uc.v1.s.outbox.a1'), contains('outbox.codeExpired'));
     // The code is not kept once there is nothing left to send.
-    expect(await _stored('uc_outbox_a1'), isNot(contains('123456')));
+    expect(await _stored('uc.v1.s.outbox.a1'), isNot(contains('123456')));
     await _close(tester);
   });
 }

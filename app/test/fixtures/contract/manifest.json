@@ -1,0 +1,60 @@
+{
+  "about": "Hand-maintained response fixtures; regenerate or verify with api/scripts/export-contract-fixtures.mjs. Values are deliberately non-default (see contract_test.dart).",
+  "fixtures": [
+    {
+      "file": "me.json",
+      "endpoint": "GET /me",
+      "source": "api/src/services/accounts/users.ts",
+      "anchor": "toMe",
+      "alsoIn": [
+        "api/src/services/periods/periods.ts",
+        "api/src/schemas/attendance.ts",
+        "api/src/services/accounts/teacherApplications.ts"
+      ]
+    },
+    {
+      "file": "courses.json",
+      "endpoint": "GET /courses (`results` rows)",
+      "source": "api/src/services/courses/courses.ts",
+      "anchor": "visible_to_students",
+      "alsoIn": [
+        "api/src/services/periods/periods.ts",
+        "api/src/services/courses/meetings.ts"
+      ]
+    },
+    {
+      "file": "activity.json",
+      "endpoint": "GET /activities/:aid (staff view; students get the same shape without the staff-only fields)",
+      "source": "api/src/services/activities/activities.ts",
+      "anchor": "toActivityJson"
+    },
+    {
+      "file": "exam_submit.json",
+      "endpoint": "POST /activities/:aid/submission (whole-paper exam hand-in and question sets; CourseLive.submitSet -> SubmitSetResult)",
+      "source": "api/src/durable-objects/live/CourseLive.ts",
+      "anchor": "SubmitSetResult"
+    },
+    {
+      "file": "live_snapshot.json",
+      "endpoint": "live WebSocket `snapshot` envelope data (CourseLive.buildSnapshot, student view)",
+      "source": "api/src/durable-objects/live/CourseLive.ts",
+      "anchor": "buildSnapshot",
+      "alsoIn": [
+        "api/src/durable-objects/live/units/feedback.ts",
+        "api/src/durable-objects/live/units/pulse.ts",
+        "api/src/durable-objects/live/units/qa.ts"
+      ]
+    },
+    {
+      "file": "home.json",
+      "endpoint": "GET /me/home",
+      "source": "api/src/services/home/home.ts",
+      "anchor": "unread_count",
+      "alsoIn": [
+        "api/src/services/learning/review.ts",
+        "api/src/services/learning/studyPlan.ts",
+        "api/src/routes/me.ts"
+      ]
+    }
+  ]
+}

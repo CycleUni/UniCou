@@ -30,7 +30,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboarding-hide')));
     await tester.pumpAndSettle();
     expect(find.byKey(_card), findsNothing);
-    expect((await SharedPreferences.getInstance()).getBool(onboardingHiddenKey), isTrue);
+    expect((await SharedPreferences.getInstance()).getBool(onboardingHiddenKey.physical), isTrue);
   });
 
   testWidgets('closing tells the account; a closed account stays closed; 「?」 brings the guide back', (tester) async {
@@ -89,7 +89,7 @@ void main() {
   });
 
   testWidgets('with the guide closed, the FAQ still makes the sample course', (tester) async {
-    SharedPreferences.setMockInitialValues({onboardingHiddenKey: true});
+    SharedPreferences.setMockInitialValues({'uc_onboarding_hidden': true});
     var posted = 0;
     final api = await signedInApi({
       ...courseRoutes(detail: _sample()),

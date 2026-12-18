@@ -1,0 +1,46 @@
+{
+  "results": [
+    {
+      "id": "c-91",
+      "title": "Calculus II",
+      "semester": "2026-1",
+      "role": "ta",
+      "created_at": 1750000000000,
+      "visible_to_students": false,
+      "meetings": [
+        {
+          "id": "m-1",
+          "weekday": 3,
+          "period_from": 1,
+          "period_to": 1,
+          "start_time": "08:55",
+          "end_time": "09:40",
+          "from_label": "B",
+          "to_label": "B",
+          "location": "Room 204"
+        }
+      ],
+      "periods": {
+        "periods": [
+          {
+            "label": "A",
+            "start_time": "08:00",
+            "end_time": "08:45"
+          },
+          {
+            "label": "B",
+            "start_time": "08:55",
+            "end_time": "09:40"
+          }
+        ],
+        "source": "course"
+      },
+      "archived_at": 1760000000000,
+      "owner_name": "Prof. Lin",
+      "is_sample": true,
+      "starts_at": 1750000000001,
+      "ends_at": 1760000000002,
+      "region": "tw"
+    }
+  ]
+}
