@@ -34,6 +34,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
 import '../courses/courses_repository.dart' show courseProvider;
+import '../exam/draft_controller.dart';
 import '../exam/exam_answer_view.dart';
 import '../exam/exam_draft_store.dart';
 import '../exam/exam_list.dart';
@@ -304,6 +305,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// My second vote is in (the live state says so too, once it hears).
   bool _revoted = false;
 
+  /// The local draft of what is typed (debounced; flushed on leaving, backgrounding and before a send).
+  late final DraftController _drafts;
+  late final String _draftUser;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
   Outbox get _outbox => ref.read(outboxProvider.notifier);
@@ -317,6 +322,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   @override
   void initState() {
     super.initState();
+    _draftUser = _userId; // `ref` is gone by dispose(), where the pending change is still written
+    _drafts = DraftController(store: ref.read(examDraftStoreProvider), userId: _draftUser, activityId: _aid, snapshot: _draftSnapshot);
     final state = ref.read(liveProvider(widget.courseId));
     _settledLive = _usable(state.settled[_aid]);
     final live = state.activities[_aid] ?? _settledLive;
@@ -329,6 +336,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   @override
   void dispose() {
+    _drafts.dispose(); // before the inputs go: a pending change is read and written now
     for (final i in _inputs.values) {
       i.dispose();
     }
@@ -467,7 +475,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (prev != null && next.runNo != prev.runNo) {
       // Reset (T-LIVE-13): a new run starts unanswered.
       unawaited(_outbox.discard(_aid));
-      unawaited(ref.read(examDraftStoreProvider).clear(_aid));
+      unawaited(_drafts.clear());
       setState(() {
         _confidence = null;
         _reason.clear();
@@ -496,6 +504,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     String? reason,
     bool secondVote = false,
   }) async {
+    unawaited(_drafts.flush()); // the local copy first: it is what survives a refused or lost send
     setState(() {
       _busy = true;
       _error = null;
@@ -589,27 +598,20 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   }
 
   /// What is typed is kept on this device until it is accepted, so a reload does not lose it.
-  void _saveDraft() {
-    unawaited(
-      ref
-          .read(examDraftStoreProvider)
-          .save(
-            _aid,
-            ExamDraft(
-              userId: _userId,
-              runNo: _runNo,
-              savedAt: DateTime.now().millisecondsSinceEpoch,
-              answers: {
-                for (final i in _items)
-                  if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
-              },
-            ),
-          ),
-    );
-  }
+  void _saveDraft() => _drafts.changed();
+
+  ExamDraft? _draftSnapshot() => ExamDraft(
+    userId: _draftUser,
+    runNo: _runNo,
+    savedAt: DateTime.now().millisecondsSinceEpoch,
+    answers: {
+      for (final i in _items)
+        if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
+    },
+  );
 
   Future<void> _restoreDraft(int runNo) async {
-    final draft = await ref.read(examDraftStoreProvider).load(_aid);
+    final draft = await ref.read(examDraftStoreProvider).load(_userId, _aid);
     if (!mounted || draft == null || draft.userId != _userId || draft.runNo != runNo) return;
     setState(() {
       for (final i in _items) {

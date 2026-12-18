@@ -330,7 +330,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
         state = {...state}..remove(s.targetId);
       }
       await _store.remove(s.targetId);
-      if (s.kind != SendKind.checkIn) await drafts.clear(s.targetId);
+      if (s.kind != SendKind.checkIn) await drafts.clear(s.userId, s.targetId);
     }
     // A course page that is open learns of its check-in at once (no event carries it back).
     // (The replacement the deprecation names, `provider.exist`, is not in this Riverpod version.)

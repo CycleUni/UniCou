@@ -41,6 +41,7 @@ import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
 import '../question_types/update_needed.dart';
 import '../seb/exam_protection.dart';
+import 'draft_controller.dart';
 import 'exam_draft_store.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
@@ -178,6 +179,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
   ExamDraftStore get _store => ref.read(examDraftStoreProvider);
+
+  /// This paper's draft: debounced local writes, the server copy and the "saved at" state (SDD §16.8, §22.70).
+  late final DraftController _drafts;
+  late final String _draftUser;
   Outbox get _outbox => ref.read(outboxProvider.notifier);
   String get _userId => switch (ref.read(authStateProvider)) {
     SignedIn(:final userId) => userId,
@@ -189,11 +194,23 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   @override
   void initState() {
     super.initState();
+    // `ref` is gone by dispose(), where the pending change is still written: everything it needs is held here.
+    _draftUser = _userId;
+    final repo = ref.read(examRepositoryProvider);
+    _drafts = DraftController(
+      store: _store,
+      userId: _draftUser,
+      activityId: _aid,
+      snapshot: _draftSnapshot,
+      upload: (d, seq) => repo.saveDraft(_aid, seq, d.answers),
+    )..startUpload();
     _load(initial: true);
   }
 
   @override
   void dispose() {
+    // Before the inputs go: a pending change is read and written now.
+    _drafts.dispose();
     _makeupTimer?.cancel();
     _monitor?.dispose();
     for (final i in _inputs.values) {
@@ -237,7 +254,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         // The paper itself still shows; answers come with the next refresh.
       }
       // Also later reads: a paper that opens now (a make-up begins) gets the draft kept for it.
-      final draft = initial || !_dirty ? await _store.load(_aid) : null;
+      final draft = initial || !_dirty ? await _store.load(_userId, _aid) : null;
       if (!mounted) return; // the page was left while reading: `ref` is gone
       // A hand-in still on this device (waiting, or refused) keeps its draft even once the paper is closed.
       final owed = draft != null && await ref.read(outboxStoreProvider).load(_aid) != null;
@@ -288,7 +305,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final usable = mine && a.status == 'open' && (!handedIn || a.allowRevise);
     if (!usable) {
       // T-EXAM-14: a make-up still to come keeps the answers written before (the paper reads closed until then).
-      if (!(mine && (keep || (a.myWindow?.pending ?? false)))) unawaited(_store.clear(_aid));
+      if (!(mine && (keep || (a.myWindow?.pending ?? false)))) unawaited(_drafts.clear());
       return;
     }
     // T-EXAM-13: only answers to the items of my paper (the server's draw), never another paper's.
@@ -303,28 +320,25 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     _dirty = true;
     _restored = true;
     _editing = handedIn;
+    _drafts.changed(); // the restored answers also go to the server
   }
 
-  void _saveDraft() {
+  /// The paper as it is now (null before it is read): what the local draft and the server copy hold.
+  ExamDraft? _draftSnapshot() {
     final a = _exam;
-    if (a == null) return;
-    unawaited(
-      _store.save(
-        _aid,
-        ExamDraft(
-          userId: _userId,
-          runNo: a.runNo,
-          savedAt: DateTime.now().millisecondsSinceEpoch,
-          items: [
-            for (final i in a.items)
-              if (i.id != null) i.id!,
-          ],
-          answers: {
-            for (final i in a.items)
-              if (i.id != null && _input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
-          },
-        ),
-      ),
+    if (a == null) return null;
+    return ExamDraft(
+      userId: _draftUser,
+      runNo: a.runNo,
+      savedAt: DateTime.now().millisecondsSinceEpoch,
+      items: [
+        for (final i in a.items)
+          if (i.id != null) i.id!,
+      ],
+      answers: {
+        for (final i in a.items)
+          if (i.id != null && _input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
+      },
     );
   }
 
@@ -337,7 +351,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     });
     // What was waiting to be sent is no longer what the paper says: it takes another hand-in.
     unawaited(_outbox.discard(_aid));
-    _saveDraft();
+    _drafts.changed();
   }
 
   void _onLive(LiveActivity? prev, LiveActivity? next) {
@@ -348,7 +362,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     }
     if (prev != null && next.runNo != prev.runNo) {
       // Reset (T-LIVE-13): a new run is a new, empty paper.
-      unawaited(_store.clear(_aid));
+      unawaited(_drafts.clear());
       unawaited(_outbox.discard(_aid));
       setState(() {
         for (final i in _inputs.values) {
@@ -409,6 +423,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
     };
     _sentItems = answers.keys.toList();
+    // The local copy is written before the hand-in goes out (it is what survives a failed or refused one).
+    unawaited(_drafts.flush());
     setState(() {
       _busy = true;
       _error = null;
@@ -455,7 +471,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         // Handed in elsewhere and revising is off: show the paper as the server has it.
         _key = null;
         _dirty = false;
-        unawaited(_store.clear(_aid));
+        unawaited(_drafts.clear());
         await _load();
       }
     } on Object catch (e) {
@@ -526,7 +542,19 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     return null;
   }
 
+  /// Leaving an item for another (focus moves on) sends the draft to the server without waiting for the timer.
   Widget _item(BuildContext context, int index, ActivityItem item, {required bool canEdit, required bool showResult}) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (!focused) _drafts.syncRemote();
+      },
+      child: _itemCard(context, index, item, canEdit: canEdit, showResult: showResult),
+    );
+  }
+
+  Widget _itemCard(BuildContext context, int index, ActivityItem item, {required bool canEdit, required bool showResult}) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final input = _input(item.id!);
@@ -801,9 +829,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                       style: theme.textTheme.titleLarge,
                       urgentWithin: const Duration(minutes: 5),
                       urgentColor: context.appColors.brick,
+                      urgentLabel: l10n.examTimeLow,
+                      semanticsLabel: l10n.examTimeLeftSemantics,
+                      announcements: [
+                        CountdownAnnouncement(const Duration(minutes: 5), l10n.examTimeLeftFiveMin),
+                        CountdownAnnouncement(const Duration(minutes: 1), l10n.examTimeLeftOneMin),
+                      ],
                       onDone: _timeUp,
                     ),
               progress: gate ? null : l10n.examAnswerProgress(items.where((i) => _input(i.id!).touched(i)).length, items.length),
+              draft: gate ? null : _drafts.status,
             )
           : null,
       child: SingleChildScrollView(
@@ -926,7 +961,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                       onPressed: _busy
                           ? null
                           : () {
-                              unawaited(_store.clear(_aid));
+                              unawaited(_drafts.clear());
                               unawaited(_outbox.discard(_aid));
                               setState(() {
                                 _editing = false;
@@ -1140,13 +1175,22 @@ class _PaperFrame extends StatelessWidget {
   );
 }
 
+/// hh:mm of the local time [ms] (the indicator changes once a minute, so a screen reader is not told at every save).
+String _hourMinute(int ms) {
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+}
+
 /// Pinned under the app bar while the paper can be answered: time left (brick in the last minutes) and
 /// "已作答 x / y 題", on the paper ground above a hairline.
 class _AnswerBar extends StatelessWidget {
-  const _AnswerBar({required this.countdown, required this.progress});
+  const _AnswerBar({required this.countdown, required this.progress, this.draft});
 
   final Widget? countdown;
   final String? progress;
+
+  /// The local backup: "saved hh:mm", or a warning when this device could not keep the answers.
+  final ValueListenable<DraftStatus>? draft;
 
   @override
   Widget build(BuildContext context) {
@@ -1185,6 +1229,36 @@ class _AnswerBar extends StatelessWidget {
                 progress!,
                 key: const ValueKey('exam-answered-count'),
                 style: theme.textTheme.labelLarge?.copyWith(color: c.inkSoft),
+              ),
+            if (draft != null)
+              ValueListenableBuilder<DraftStatus>(
+                valueListenable: draft!,
+                builder: (context, st, _) {
+                  if (st.failed) {
+                    return Semantics(
+                      liveRegion: true,
+                      child: Row(
+                        key: const ValueKey('exam-draft-failed'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(AppIcons.circleAlert, size: 16, color: c.brick),
+                          const SizedBox(width: 4),
+                          Text(l10n.examDraftSaveFailed, style: theme.textTheme.labelMedium?.copyWith(color: c.brick)),
+                        ],
+                      ),
+                    );
+                  }
+                  final at = st.savedAt;
+                  if (at == null) return const SizedBox.shrink();
+                  return Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l10n.examDraftSavedAt(_hourMinute(at)),
+                      key: const ValueKey('exam-draft-saved'),
+                      style: theme.textTheme.labelMedium?.copyWith(color: c.inkSoft),
+                    ),
+                  );
+                },
               ),
           ],
         ),

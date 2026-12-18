@@ -140,7 +140,7 @@ void main() {
     expect(find.byKey(const ValueKey('outbox-waiting')), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-submitted')), findsNothing);
     expect(await _stored('uc_outbox_q1'), isNotNull);
-    expect(await _stored('uc_exam_draft_q1'), isNotNull);
+    expect(await _stored('uc_exam_draft_s1_q1'), isNotNull);
     final before = api.calls('POST', '/activities/q1/submission').length;
 
     server.online = true;
@@ -151,7 +151,7 @@ void main() {
     expect(bodyOf(calls.last), bodyOf(calls.first));
     expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
     expect(await _stored('uc_outbox_q1'), isNull);
-    expect(await _stored('uc_exam_draft_q1'), isNull);
+    expect(await _stored('uc_exam_draft_s1_q1'), isNull);
 
     // Delivered once: nothing more goes out.
     await tester.pump(const Duration(minutes: 2));
@@ -182,7 +182,7 @@ void main() {
     expect(find.byKey(const ValueKey('outbox-refused')), findsOneWidget);
     expect(find.textContaining('沒有交卷成功'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-submitted')), findsNothing);
-    expect(await _stored('uc_exam_draft_q1'), isNotNull);
+    expect(await _stored('uc_exam_draft_s1_q1'), isNotNull);
     // Not tried again.
     final n = api.calls('POST', '/activities/q1/submission').length;
     await tester.pump(const Duration(minutes: 2));
@@ -359,7 +359,8 @@ void main() {
     await connectLive(tester, api, activities: [liveActivity()]);
     await tester.tap(find.byKey(const ValueKey('option-1')));
     await tester.pumpAndSettle();
-    expect(await _stored('uc_exam_draft_q1'), contains('o2'));
+    await tester.pump(const Duration(milliseconds: 500)); // the draft is written once typing pauses
+    expect(await _stored('uc_exam_draft_s1_q1'), contains('o2'));
     await tester.tap(find.byKey(const ValueKey('submit-answer')));
     await tester.pump();
     await _exhaust(tester);
@@ -370,7 +371,7 @@ void main() {
     await _reconnect(tester, api);
     expect(find.byKey(const ValueKey('outbox-delivered')), findsOneWidget);
     expect(_keys(api, '/activities/q1/responses').toSet(), hasLength(1));
-    expect(await _stored('uc_exam_draft_q1'), isNull);
+    expect(await _stored('uc_exam_draft_s1_q1'), isNull);
     await _close(tester);
   });
 

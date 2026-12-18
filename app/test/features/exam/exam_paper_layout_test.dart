@@ -65,9 +65,12 @@ void main() {
   testWidgets('in the last five minutes the countdown turns brick', (tester) async {
     final endsAt = _now + 240000;
     await _open(tester, await _api(endsAt: endsAt), endsAt: endsAt);
-    final digits = tester.widget<Text>(find.descendant(of: find.byType(Countdown), matching: find.byType(Text)));
+    final digits = tester.widget<Text>(find.byKey(const ValueKey('countdown')));
     final c = tester.element(find.byType(Countdown)).appColors;
     expect(digits.style?.color, c.brick);
+    // Not colour alone: an icon and words come with it.
+    expect(find.byKey(const ValueKey('countdown-urgent-icon')), findsOneWidget);
+    expect(find.byKey(const ValueKey('countdown-urgent-label')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
