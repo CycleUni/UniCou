@@ -39,8 +39,21 @@ Future<void> goToAccountCenter(String center, {String? method}) async {
   web.window.location.assign(url.toString());
 }
 
-/// Back from CycleUni with `?code&state` that this tab asked for; null otherwise (nothing is exchanged).
+AccountCenterReturn? _captured;
+
+/// Called once from `main`, before the router runs: the page address at load. While the App checks who is signed in the
+/// router first moves to `/splash?from=…` and only later back to `/login?code&state`, and the browser address lags a
+/// frame behind that, so a login page reading the address itself could find the `code` gone and do nothing at all.
+void captureAccountCenterReturn() => _captured = _read();
+
+/// Back from CycleUni with `?code&state` that this tab asked for; null otherwise (nothing is exchanged). Handed out once.
 AccountCenterReturn? takeAccountCenterReturn() {
+  final r = _captured ?? _read();
+  _captured = null;
+  return r;
+}
+
+AccountCenterReturn? _read() {
   final params = Uri.base.queryParameters;
   final code = params['code'];
   final saved = web.window.sessionStorage.getItem(_key);

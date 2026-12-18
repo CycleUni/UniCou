@@ -21,6 +21,7 @@ import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
 import 'core/theme/web_fonts.dart';
 import 'features/seb/seb_lock.dart';
+import 'shared/account_center/account_center.dart' show captureAccountCenterReturn;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +29,8 @@ Future<void> main() async {
   LucideIcons.forceCompileTimeTreeShaking();
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.
   usePathUrlStrategy();
+  // Web: keep the `?code&state` CycleUni's sign-in page sent the browser back with, before the router moves the address.
+  captureAccountCenterReturn();
   // Web only: the CJK font is an asset there (SDD §7.1), fetched alongside the config and registered before the
   // first frame.
   final cjkFont = kIsWeb ? loadWebCjkFont() : null;

@@ -5,4 +5,6 @@ bool get accountCenterRedirectSupported => false;
 
 Future<void> goToAccountCenter(String center, {String? method}) async {}
 
+void captureAccountCenterReturn() {}
+
 AccountCenterReturn? takeAccountCenterReturn() => null;

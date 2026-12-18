@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 export 'account_center_native.dart'
     if (dart.library.js_interop) 'account_center_web.dart'
-    show accountCenterRedirectSupported, goToAccountCenter, takeAccountCenterReturn;
+    show accountCenterRedirectSupported, captureAccountCenterReturn, goToAccountCenter, takeAccountCenterReturn;
 
 /// What the account centre sent the browser back with.
 class AccountCenterReturn {
