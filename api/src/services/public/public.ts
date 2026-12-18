@@ -5,15 +5,17 @@
  * the client keeps (stored here only as a hash). Their answers count in that activity's live results,
  * never in course statistics (they are not course members).
  */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, count, eq, isNull } from 'drizzle-orm';
 import { activities, createDb, guests, users, runBatch } from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { verifyTurnstile } from '../../lib/turnstile';
+import { hitLimit, outcomeGuard, throttled } from '../../middleware/rateLimit';
 import { getActivityFor, loadActivity } from '../activities/activities';
 import { activityStats, myResponse, submitAnswer } from '../activities/live';
 import { liveStub, unwrap } from '../live/liveClient';
@@ -103,13 +105,26 @@ export async function joinPublic(
   input: { code: string; nickname?: string | undefined; turnstile_token?: string | undefined; guest_token?: string | undefined },
   ip: string | undefined,
 ): Promise<{ activity_id: string; guest_token: string; display_name: string }> {
-  const activityId = await publicActivityByCode(env, input.code);
+  // Wrong codes are counted per IP before the lookup is repeated: a bot cannot walk the code space for free.
+  const codeGuard = outcomeGuard(env, 'public-code-fail', POLICY.PUBLIC_CODE_FAIL_LIMIT, ip ?? 'unknown');
+  await codeGuard.check();
+  let activityId: string;
+  try {
+    activityId = await publicActivityByCode(env, input.code);
+  } catch (e) {
+    if (e instanceof AppError) await codeGuard.fail();
+    throw e;
+  }
   if (input.guest_token !== undefined) {
     const g = await guestByToken(env, input.guest_token);
     if (g !== null && g.activityId === activityId)
       return { activity_id: activityId, guest_token: input.guest_token, display_name: g.displayName };
   }
   await verifyTurnstile(env, input.turnstile_token, ip);
+  // Caps on new guests only (a guest token that is still good returned above): a rate per minute and a total.
+  await hitLimit(env, 'public-guests-minute', POLICY.PUBLIC_GUESTS_PER_MINUTE, activityId);
+  const [total] = await createDb(env.UNICOU_DB).select({ n: count() }).from(guests).where(eq(guests.activityId, activityId));
+  if ((total?.n ?? 0) >= POLICY.PUBLIC_GUESTS_PER_ACTIVITY) throw throttled(60);
   const id = uuidv7();
   const token = randomToken();
   const name = input.nickname !== undefined && input.nickname !== '' ? input.nickname : '訪客';

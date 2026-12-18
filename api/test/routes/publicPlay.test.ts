@@ -1,6 +1,7 @@
 import { d1 } from '../pg';
 /** Public play: a question / quick question answered by code without signing in (off by default). */
 import { afterEach, describe, expect, it } from 'vitest';
+import { POLICY } from '../../src/lib/policy';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { turnstile } from '../helpers/outbound';
@@ -140,6 +141,38 @@ describe('guests', () => {
     await setPublic(lc, q.id, false);
     expect(await errCode(await join(code))).toBe('public.errCodeInvalid');
     expect(await errCode(await guestCall('GET', `/public/activities/${q.id}`, j.guest_token))).toBe('public.errCodeInvalid');
+  });
+
+  it('wrong codes are counted per IP and the lookup stops after PUBLIC_CODE_FAIL_LIMIT', async () => {
+    const lc = await liveCourse(0);
+    const { code } = await publicQuestion(lc);
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1' });
+    const ip = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
+    const post = (c: string) =>
+      call('POST', '/public/join', { body: { code: c, turnstile_token: 't' }, headers: { 'CF-Connecting-IP': ip }, env: e });
+    for (let i = 0; i < POLICY.PUBLIC_CODE_FAIL_LIMIT.limit; i++) expect(await errCode(await post('ZZZZZZ'))).toBe('public.errCodeInvalid');
+    expect(await errCode(await post(code))).toBe('common.errThrottled'); // even the right code waits
+  });
+
+  it('a public activity takes at most PUBLIC_GUESTS_PER_ACTIVITY guests; a returning guest is not counted', async () => {
+    const lc = await liveCourse(0);
+    const { q, code } = await publicQuestion(lc);
+    const first = await (await join(code)).json<{ guest_token: string }>();
+    const t = Date.now();
+    await d1
+      .prepare(
+        `WITH g AS (SELECT gen_random_uuid()::text AS id, i FROM generate_series(1, ?::int) AS i),
+              u AS (INSERT INTO users (id, email, display_name, role, is_active, created_at, updated_at)
+                    SELECT id, 'guest-' || id || '@guest.invalid', 'g', 'student', 1, ?, ? FROM g)
+         INSERT INTO guests (id, activity_id, token_hash, created_at) SELECT id, ?, 'h' || id, ? FROM g`,
+      )
+      .bind(POLICY.PUBLIC_GUESTS_PER_ACTIVITY - 1, t, t, q.id, t)
+      .run();
+    expect(await errCode(await join(code))).toBe('common.errThrottled');
+    restore?.();
+    restore = undefined;
+    const again = await call('POST', '/public/join', { body: { code, guest_token: first.guest_token } });
+    expect(again.status).toBe(200);
   });
 
   it('guests count in the activity results but not as course members, users in admin, or course stats', async () => {

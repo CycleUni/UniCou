@@ -130,7 +130,14 @@ export const POLICY = {
    */
   AUTH_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   /** Public play joins per IP (a lecture hall shares one NAT, so generous); Turnstile does the rest. Binding. */
+  /** The anonymous /health answer is shared this long (a healthy one only); admins always get a live check. */
+  HEALTH_CACHE_SECONDS: 20,
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: MINUTE },
+  /** Wrong public-play codes per IP: past this the lookup stops (guessing a six-character code needs millions of tries). */
+  PUBLIC_CODE_FAIL_LIMIT: { limit: 20, windowMs: 10 * MINUTE },
+  /** New guests one public activity takes in total, and per minute (a lecture hall of 500 joins in a few minutes). */
+  PUBLIC_GUESTS_PER_ACTIVITY: 500,
+  PUBLIC_GUESTS_PER_MINUTE: { limit: 60, windowMs: MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
@@ -554,11 +561,11 @@ export const POLICY = {
   /**
    * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
    * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close
-   * is LIVE_IDLE_CLOSE), so 30 days is far beyond any realistic return visit. Guests that did answer are kept
+   * is LIVE_IDLE_CLOSE), so 72 hours is beyond any realistic return visit and keeps join floods from piling up rows. Guests that did answer are kept
    * as long as their activity (their rows feed its statistics and the daily consistency check). Deleting the activity or
    * its course has no undo, so its guests then go at the next cleanup run, with no grace period (jobs/deletedData.ts).
    */
-  GUEST_RETENTION: 30 * DAY,
+  GUEST_RETENTION: 72 * HOUR,
   /** Failed / expired export_jobs rows are deleted this long after they failed or expired (the file is long gone). */
   EXPORT_JOB_RETENTION: 30 * DAY,
   /** A queued / running export older than this is stuck (lost message, crashed consumer) and is marked failed so it can be requested again. */
