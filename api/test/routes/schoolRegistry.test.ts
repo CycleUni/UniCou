@@ -5,6 +5,7 @@ import { d1 } from '../pg';
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthSchool, UniAuthUser } from '../../src/lib/uniauth';
+import { bumpVersions } from '../../src/lib/cache';
 import { POLICY } from '../../src/lib/policy';
 import { handleUniAuthEvents } from '../../src/queues/uniauthEvents';
 import { syncSchoolRegistry } from '../../src/services/schools/registry';
@@ -490,7 +491,9 @@ describe('school sign-in goes through CycleUni', () => {
     const r = record();
     const res = await call('GET', '/auth/sso/schools', { env: uniauth([r]).env });
     expect(await res.json()).toEqual({ results: [{ id: await localId(r.id), name: (await schoolRow(r.id))?.name, button_label: null }] });
+    // The list is kept for 30 s (it also rides on GET /status): drop that copy to see what UniAuth being down looks like.
     const down = uniauth([], { listSsoSchools: () => Promise.reject(new Error('down')) });
+    await bumpVersions(down.env, ['sso-schools']);
     expect(await (await call('GET', '/auth/sso/schools', { env: down.env })).json()).toEqual({ results: [] });
   });
 

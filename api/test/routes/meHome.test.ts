@@ -49,6 +49,8 @@ describe('GET /me/home', () => {
       unread_count: 0,
       friend_requests: 0,
       live_ticket: { ticket: expect.any(String), expires_in: 60, protocols: expect.any(Array) },
+      // The study card (what is due, the nearest exam) rides along so Home is one request.
+      study: { review: expect.anything(), exam: null },
     });
   });
 
