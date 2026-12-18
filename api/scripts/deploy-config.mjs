@@ -28,6 +28,10 @@ export function deployProblems(cfg) {
     for (const [k, v] of Object.entries(vars ?? {}))
       if (typeof v === 'string' && v.startsWith('TODO_') && !(scope === 'vars' && k in REQUIRED))
         problems.push(`${scope}.${k} is still the placeholder ${v}`);
+  // Stack traces in 500 bodies are for a developer's machine; in a deployed config (any environment) they leak internals.
+  for (const [scope, vars] of scopes)
+    if (vars && String(vars.EXPOSE_STACK ?? '') !== '')
+      problems.push(`${scope}.EXPOSE_STACK must not be set in a deployed config (stack traces in 500 responses)`);
   for (const [k, what] of Object.entries(REQUIRED)) {
     const v = String(cfg.vars?.[k] ?? '').trim();
     if (v === '' || v.startsWith('TODO_')) problems.push(`vars.${k} is missing: ${what}`);

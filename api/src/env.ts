@@ -119,6 +119,9 @@ export interface Env {
   /** API token with "Account Analytics: Read"; without it the admin console shows no active-user figures. */
   CF_ANALYTICS_TOKEN?: string;
 
+  /** Local debugging only: "1" puts the stack trace in the body of a 500. Never set in a deployed config (scripts/deploy-config.mjs refuses it). */
+  EXPOSE_STACK?: string;
+
   /** Test-only: set to "1" to exercise rate limiting under ENVIRONMENT=test (skipped otherwise, SDD §17.1). */
   RATE_LIMIT_IN_TEST?: string;
 }
