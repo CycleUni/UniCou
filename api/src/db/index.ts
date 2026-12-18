@@ -44,7 +44,7 @@ type Client = ReturnType<typeof openClient>;
 /** A request's connection as `runBatch` uses it: the client itself, and the queue every query of the request waits in. */
 interface Line {
   raw: Client;
-  /** Runs `start` once everything queued before it has settled; nothing queued after it starts until it settles. */
+  /** Runs `start` once everything queued before it has settled; nothing queued after it starts until it settles (`withDb` clients). */
   turn: <T>(start: () => PromiseLike<T>) => Promise<T>;
   sent: (sql: string) => void;
 }
@@ -54,11 +54,14 @@ const lines = new WeakMap<object, Line>();
  * The client drizzle is given: postgres.js' own, except that `unsafe` (every query drizzle sends goes through it) waits its turn.
  * Queries awaited together (Promise.all) outside a transaction were pipelined on the one connection and stayed pending forever through
  * Hyperdrive (found in UniAuth, 2026-12), so a query starts only once the one before it has settled, whoever awaits them.
+ * Only a request's own client (`withDb`) queues: the one client outside it (tests only) is shared by tests and Durable Object alarms,
+ * each its own I/O context, and a queue across contexts would wait forever on a query of a context that has ended.
  */
-function oneAtATime(raw: Client, watch: QueryProbe | undefined): { client: Client; line: Line } {
+function oneAtATime(raw: Client, watch: QueryProbe | undefined, queued: boolean): { client: Client; line: Line } {
   let tail: Promise<unknown> = Promise.resolve();
   const settled = () => undefined;
   const turn = <T>(start: () => PromiseLike<T>): Promise<T> => {
+    if (!queued) return Promise.resolve().then(start);
     const run = tail.then(start);
     tail = run.then(settled, settled);
     return run;
@@ -94,11 +97,11 @@ function oneAtATime(raw: Client, watch: QueryProbe | undefined): { client: Clien
   return { client, line: { raw, turn, sent } };
 }
 
-function connect(hd: Hyperdrive) {
+function connect(hd: Hyperdrive, queued: boolean) {
   // One query at a time on the request's connection (oneAtATime); `runBatch` pipelines, but only inside BEGIN..COMMIT, which pins one
   // connection, and relies on that (below).
   const watch = probe;
-  const { client, line } = oneAtATime(openClient(hd), watch);
+  const { client, line } = oneAtATime(openClient(hd), watch, queued);
   // The logger runs before the query is sent, so a probe that throws rejects that query (tests' injected faults).
   const db = drizzle({
     client,
@@ -133,7 +136,7 @@ export function createDb(hd: Hyperdrive): Database {
   const open = scope.getStore() ?? unscoped;
   let db = open.get(hd);
   if (!db) {
-    db = connect(hd);
+    db = connect(hd, open !== unscoped);
     open.set(hd, db);
   }
   return db;

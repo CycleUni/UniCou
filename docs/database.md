@@ -17,7 +17,7 @@ UniCou 的主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經
 - **D1 時代靠「寫入序列化」的地方要自己加鎖**：輪替 refresh token 用 `SELECT … FOR UPDATE`；考試監控的裝置事件用 `pg_advisory_xact_lock`。座號、群組排序等 `MAX()+1` 在並發新增時可能撞唯一索引（由唯一索引擋下，不會寫壞）。
 - **SQLite 寫法對照**：`INSERT OR IGNORE` → `ON CONFLICT DO NOTHING`；`UPDATE OR IGNORE` → `NOT EXISTS`；`IS`／`IS NOT`（比值）→ `IS [NOT] DISTINCT FROM`；`MIN(a, b)` → `LEAST`；`json_extract`／`json_each` → `jsonb`；`COLLATE NOCASE` → `lower()`；`rowid` → `ctid`／identity；`GROUP BY` 要列出所有非聚合欄位；`ROUND(x, n)` 要 `numeric`；`SUM(布林)` 要 `CASE`；bind 的數字在 `SELECT $1`／`LEAST` 這類位置要 `::bigint`。
 - **Hyperdrive 每一句都算額度**（免費方案每天 100,000 句，BEGIN、COMMIT 也算，UTC 00:00 重算）。同一個請求要讀好幾樣東西時，放進同一個 `runBatch` 只算 1 句；分開 await 是一樣一句。`test/perf-budget.test.ts` 釘住 App 開啟、開課程與簽到每個請求送出的句數。
-- **同一個請求的查詢一次一句**：`createDb` 給 drizzle 的 client 會讓查詢排隊，前一句結束才送下一句，所以 `Promise.all` 不會卡住（一起送出、又不在交易裡的查詢經 Hyperdrive 會一直等不到回應）。`runBatch` 整批佔一個順位。
+- **同一個請求的查詢一次一句**：`createDb` 給 drizzle 的 client 會讓查詢排隊，前一句結束才送下一句，所以 `Promise.all` 不會卡住（一起送出、又不在交易裡的查詢經 Hyperdrive 會一直等不到回應）。`runBatch` 整批佔一個順位。只有 `withDb` 開的 client（每個請求自己的）會排隊；測試裡 `withDb` 以外共用的那一個不排，因為它跨好幾個 I/O context（測試、Durable Object 的 alarm），一個 context 結束後，排在它後面的查詢會永遠等下去。
 - 唯一衝突用 `isUniqueViolation(e, needle?)`（SQLSTATE 23505；needle 是 `表名.`、欄名或限制名）。
 
 ## 本機與測試
