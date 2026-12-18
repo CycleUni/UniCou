@@ -1086,6 +1086,8 @@ export const assignmentSubmissions = pgTable(
     assignmentId: text('assignment_id').notNull(),
     userId: text('user_id').notNull(),
     fileId: text('file_id').notNull(),
+    /** 0004: every file of the submission, in order, as a JSON array of ids; '[]' = just [fileId] (before several files). */
+    fileIdsJson: text('file_ids_json').notNull().default('[]'),
     submittedAt: integer('submitted_at').notNull(),
     version: integer('version').notNull().default(1),
     /** 0003 (T-HW-03): staff grade; kept when the student resubmits. */

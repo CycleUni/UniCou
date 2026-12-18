@@ -64,6 +64,32 @@ describe('pure homework scoring', () => {
 });
 
 describe('assignment grading', () => {
+  it('a submission may hold several files; the set is replaced as a whole', async () => {
+    const lc = await liveCourse(1);
+    const hw = await create(lc, {});
+    const st = lc.students[0] ?? lc.teacher;
+    const [a, b, c2] = [
+      await uploadFile(lc, st, 'assignment_submission'),
+      await uploadFile(lc, st, 'assignment_submission'),
+      await uploadFile(lc, st, 'assignment_submission'),
+    ];
+    const put = async (ids: string[]) =>
+      call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_ids: ids }, headers: await bearer(st) });
+    const first = await (await put([a, b])).json<{ file_ids: string[]; version: number; replaced: boolean }>();
+    expect(first).toMatchObject({ file_ids: [a, b], version: 1, replaced: false });
+    const same = await (await put([a, b])).json<{ version: number; replaced: boolean }>();
+    expect(same).toMatchObject({ version: 1, replaced: false });
+    const next = await (await put([b, c2])).json<{ version: number; replaced: boolean }>();
+    expect(next).toMatchObject({ version: 2, replaced: true });
+    const sub = (await mine(lc, 0))[0]?.my_submission as { files?: { file_id: string }[] } | null | undefined;
+    expect(sub?.files?.map((f) => f.file_id)).toEqual([b, c2]);
+    const rows = await (
+      await call('GET', `/assignments/${hw.id}/submissions`, { headers: lc.staffHeaders })
+    ).json<{ results: { files?: { file_id: string }[] }[] }>();
+    expect(rows.results.find((r) => r.files)?.files?.map((f) => f.file_id)).toEqual([b, c2]);
+    expect((await put([])).status).toBe(400);
+  });
+
   it('staff grade submissions with feedback; students see them only once released', async () => {
     const lc = await liveCourse(2);
     const hw = await create(lc, { max_score: 10 });

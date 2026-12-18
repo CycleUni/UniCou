@@ -328,7 +328,10 @@ class _SubmissionTile extends ConsumerWidget {
         r.submitted
             ? [
                 if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
-                [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
+                if (r.allFiles.length > 1)
+                  l10n.hwFileCount(r.allFiles.length)
+                else
+                  [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
                 ?grade,
               ].join('\n')
             : l10n.hwNotSubmitted,
@@ -343,12 +346,22 @@ class _SubmissionTile extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 UIconButton(key: ValueKey('sub-grade-${r.userId}'), tooltip: l10n.hwGrade, onPressed: onGrade, icon: AppIcons.pencil),
-                UIconButton(
-                  key: ValueKey('sub-download-${r.userId}'),
-                  tooltip: l10n.uploadDownload,
-                  onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
-                  icon: AppIcons.download,
-                ),
+                if (r.allFiles.length > 1)
+                  UMenuButton<HwFile>(
+                    key: ValueKey('sub-download-${r.userId}'),
+                    tooltip: l10n.uploadDownload,
+                    icon: AppIcons.download,
+                    items: [for (final f in r.allFiles) UMenuItem(value: f, label: f.name ?? f.fileId, icon: AppIcons.paperclip)],
+                    onSelected: (f) =>
+                        downloadFile(context, ref, fileId: f.fileId, name: f.name ?? '${r.studentNo ?? r.userId}-${f.fileId}'),
+                  )
+                else
+                  UIconButton(
+                    key: ValueKey('sub-download-${r.userId}'),
+                    tooltip: l10n.uploadDownload,
+                    onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
+                    icon: AppIcons.download,
+                  ),
               ],
             ),
     );
@@ -372,8 +385,8 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
   bool _submitting = false;
   Object? _error;
 
-  /// Committed but not yet attached (the submit call failed) — retried without uploading again.
-  String? _pendingFileId;
+  /// Uploaded and waiting for 「提交」: the whole submission is handed in at once, not file by file.
+  final List<_Staged> _staged = [];
 
   /// Set when the server says the deadline passed while the page was open.
   bool _pastDue = false;
@@ -397,6 +410,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
     // Another assignment shown in the same place: its own submission, whatever the version.
     if (old.assignment.id != widget.assignment.id) {
       _mine = fresh;
+      _staged.clear();
     } else if (fresh != null && (_mine == null || fresh.version >= _mine!.version)) {
       _mine = fresh;
     }
@@ -411,40 +425,48 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
   Future<void> _pickAndUpload() async {
     final f = await pickUploadFile(context, ref);
     if (f == null || !mounted) return;
-    setState(() {
-      _error = null;
-      _pendingFileId = null;
-    });
-    final id = await _upload.start(f);
-    if (id != null) await _submit(id);
+    setState(() => _error = null);
+    await _stage(f.name, f.size, await _upload.start(f));
   }
 
   Future<void> _retryUpload() async {
-    final id = await _upload.retry();
-    if (id != null) await _submit(id);
+    final f = _upload.file;
+    await _stage(f?.name, f?.size, await _upload.retry());
   }
 
-  Future<void> _submit(String fileId) async {
-    if (!mounted) return;
+  /// A finished upload joins the list; the uploader is free for the next file.
+  Future<void> _stage(String? name, int? size, String? id) async {
+    if (id == null || !mounted) return;
+    setState(() => _staged.add(_Staged(id, name ?? id, size)));
+    _upload.reset();
+  }
+
+  Future<void> _submit() async {
+    if (!mounted || _submitting || _staged.isEmpty) return;
     final container = ProviderScope.containerOf(context, listen: false);
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
+    final handedIn = List<_Staged>.of(_staged);
     setState(() {
       _submitting = true;
       _error = null;
-      _pendingFileId = fileId;
     });
     try {
-      final mine = await ref.read(assignmentsRepositoryProvider).submit(widget.assignment.id, fileId);
+      final mine = await ref.read(assignmentsRepositoryProvider).submit(widget.assignment.id, [for (final f in handedIn) f.fileId]);
       // 作業's count drops by this one.
       unawaited(container.read(courseBadgesProvider(widget.assignment.courseId).notifier).refresh());
       if (!mounted) return;
       setState(() {
         // A released grade stays (it now belongs to the earlier submission, S-HW-02) until the teacher regrades.
-        _mine = MySubmission(fileId: mine.fileId, submittedAt: mine.submittedAt, version: mine.version, grade: _mine?.grade);
-        _pendingFileId = null;
+        _mine = MySubmission(
+          fileId: mine.fileId,
+          files: [for (final f in handedIn) HwFile(fileId: f.fileId, name: f.name, sizeBytes: f.size)],
+          submittedAt: mine.submittedAt,
+          version: mine.version,
+          grade: _mine?.grade,
+        );
+        _staged.clear();
       });
-      _upload.reset();
       toast.show(l10n.hwSubmitDone);
       ref.invalidate(assignmentsProvider(widget.courseId));
     } on Object catch (e) {
@@ -454,9 +476,9 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
         _error = e;
         if (code == 'hw.errPastDue') {
           _pastDue = true;
-          _pendingFileId = null;
+          _staged.clear();
         }
-        if (code == 'hw.errFileInvalid') _pendingFileId = null;
+        if (code == 'hw.errFileInvalid') _staged.clear();
       });
       if (code == 'hw.errPastDue') ref.invalidate(assignmentsProvider(widget.courseId));
     } finally {
@@ -490,20 +512,44 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                 else
                   UCard(
                     key: const ValueKey('hw-my-submission'),
-                    child: URow(
-                      leading: Icon(AppIcons.clipboardCheck, color: theme.colorScheme.primary),
-                      title: Text(l10n.hwSubmitted),
-                      subtitle: Text(
-                        mine.submittedAt == null
-                            ? l10n.hwVersion(mine.version)
-                            : l10n.hwSubmittedAt(dateTime(mine.submittedAt!), mine.version),
-                      ),
-                      trailing: UIconButton(
-                        key: const ValueKey('hw-my-download'),
-                        tooltip: l10n.uploadDownload,
-                        onPressed: () => downloadFile(context, ref, fileId: mine.fileId, name: '${a.title}-v${mine.version}'),
-                        icon: AppIcons.download,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        URow(
+                          leading: Icon(AppIcons.clipboardCheck, color: theme.colorScheme.primary),
+                          title: Text(l10n.hwSubmitted),
+                          subtitle: Text(
+                            mine.submittedAt == null
+                                ? l10n.hwVersion(mine.version)
+                                : l10n.hwSubmittedAt(dateTime(mine.submittedAt!), mine.version),
+                          ),
+                          trailing: mine.allFiles.length == 1
+                              ? UIconButton(
+                                  key: const ValueKey('hw-my-download'),
+                                  tooltip: l10n.uploadDownload,
+                                  onPressed: () => downloadFile(context, ref, fileId: mine.fileId, name: '${a.title}-v${mine.version}'),
+                                  icon: AppIcons.download,
+                                )
+                              : null,
+                        ),
+                        if (mine.allFiles.length > 1)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                for (final f in mine.allFiles)
+                                  UChip(
+                                    key: ValueKey('hw-my-file-${f.fileId}'),
+                                    icon: AppIcons.paperclip,
+                                    label: f.name ?? f.fileId,
+                                    onSelected: (_) => downloadFile(context, ref, fileId: f.fileId, name: f.name ?? f.fileId),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 if (mine != null && (a.scored || mine.grade != null)) ...[
@@ -530,31 +576,46 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                     ),
                   )
                 else ...[
+                  for (final f in _staged)
+                    URow(
+                      key: ValueKey('hw-staged-${f.fileId}'),
+                      padding: EdgeInsets.zero,
+                      leading: const Icon(AppIcons.paperclip),
+                      title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: f.size == null ? null : Text(formatBytes(f.size!)),
+                      trailing: UIconButton(
+                        key: ValueKey('hw-staged-remove-${f.fileId}'),
+                        tooltip: l10n.hwRemoveFile,
+                        onPressed: _submitting ? null : () => setState(() => _staged.remove(f)),
+                        icon: AppIcons.x,
+                      ),
+                    ),
                   UploadTile(controller: _upload, onRetry: _retryUpload),
                   const SizedBox(height: 8),
                   ListenableBuilder(
                     listenable: _upload,
                     builder: (context, _) {
-                      final busy = _upload.busy || _submitting;
+                      final uploading = _upload.busy;
+                      final full = _staged.length >= maxSubmissionFiles;
                       return Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          UButton(
+                          UButton.secondary(
                             key: const ValueKey('hw-upload'),
-                            onPressed: busy ? null : _pickAndUpload,
+                            onPressed: uploading || _submitting || full ? null : _pickAndUpload,
+                            busy: uploading,
                             icon: AppIcons.fileUp,
-                            label: Text(mine == null ? l10n.hwUpload : l10n.hwReupload),
+                            label: Text(l10n.hwAddFile),
                           ),
-                          if (_pendingFileId != null && !busy)
-                            UButton.secondary(
-                              key: const ValueKey('hw-submit-retry'),
-                              onPressed: () => _submit(_pendingFileId!),
-                              icon: AppIcons.refreshCw,
-                              label: Text(l10n.hwSubmitRetry),
-                            ),
-                          if (_submitting) const USpinner(size: 20, strokeWidth: 2),
+                          UButton(
+                            key: const ValueKey('hw-submit'),
+                            onPressed: uploading || _submitting || _staged.isEmpty ? null : _submit,
+                            busy: _submitting,
+                            icon: AppIcons.send,
+                            label: Text(mine == null ? l10n.hwSubmit : l10n.hwResubmit),
+                          ),
                         ],
                       );
                     },
@@ -563,6 +624,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                   Text(
                     [
                       l10n.uploadMaxSize(formatBytes(ref.watch(uploadPolicyProvider).homeworkMaxBytes)),
+                      l10n.hwFilesLimit(maxSubmissionFiles),
                       if (mine != null) l10n.hwReuploadHint,
                     ].join('\n'),
                     style: theme.textTheme.bodySmall,
@@ -576,6 +638,14 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
       ),
     );
   }
+}
+
+/// A file uploaded for the submission that is not handed in yet.
+class _Staged {
+  const _Staged(this.fileId, this.name, this.size);
+  final String fileId;
+  final String name;
+  final int? size;
 }
 
 /// S-HW-02: the released score and feedback, or a note that the teacher has not released them yet.

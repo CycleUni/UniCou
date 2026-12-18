@@ -16,6 +16,7 @@ import {
   gradeSubmission,
   listAssignments,
   listSubmissions,
+  MAX_SUBMISSION_FILES,
   submitAssignment,
   updateAssignment,
 } from '../services/assignments/assignments';
@@ -111,9 +112,16 @@ export const assignmentRoutes = new Hono<AppEnv>()
     validate('param', hidParam),
     byAssignment(['student']),
     platformRateLimit('hw-submit', '10/min'),
-    validate('json', z.object({ file_id: uuid })),
-    async (c) =>
-      c.json(await submitAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, c.req.valid('json').file_id, requestMeta(c))),
+    // `file_ids` is the whole submission (several files); `file_id` stays for older apps (one file).
+    validate(
+      'json',
+      z.union([z.object({ file_ids: z.array(uuid).min(1).max(MAX_SUBMISSION_FILES) }), z.object({ file_id: uuid })]),
+    ),
+    async (c) => {
+      const body = c.req.valid('json');
+      const ids = 'file_ids' in body ? body.file_ids : [body.file_id];
+      return c.json(await submitAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, ids, requestMeta(c)));
+    },
   )
   .get('/:hid/submissions', requireAuth(), validate('param', hidParam), byAssignment(STAFF), validate('query', pageQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');

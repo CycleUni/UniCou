@@ -331,6 +331,7 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
       seat_no: cm.seatNo,
       auditing: cm.auditing,
       file_id: s.fileId,
+      file_ids_json: s.fileIdsJson,
       submitted_at: s.submittedAt,
       version: s.version,
       file_name: files.originalName,
@@ -353,6 +354,10 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
     )
     .orderBy(key, cm.userId)
     .limit(q.limit + 1);
+  const infos = await fileInfos(
+    env,
+    results.flatMap((r) => (r.file_id === null ? [] : submissionFileIds({ fileId: r.file_id, fileIdsJson: r.file_ids_json ?? '[]' }))),
+  );
   return toPage(
     results,
     q.limit,
@@ -369,6 +374,7 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
             file_id: r.file_id,
             file_name: r.file_name,
             size_bytes: r.size_bytes,
+            files: submissionFileIds({ fileId: r.file_id, fileIdsJson: r.file_ids_json ?? '[]' }).flatMap((x) => infos.get(x) ?? []),
             submitted_at: r.submitted_at,
             version: r.version,
             score: r.score,
@@ -392,6 +398,7 @@ export async function listAssignments(
     .select({
       ...assignmentCols,
       my_file_id: s.fileId,
+      my_file_ids_json: s.fileIdsJson,
       my_submitted_at: s.submittedAt,
       my_version: s.version,
       my_file_name: files.originalName,
@@ -412,6 +419,12 @@ export async function listAssignments(
     .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, desc(assignments.createdAt), assignments.id);
   const ids = results.map((r) => r.id);
   const att = await attachmentsOf(env, ids);
+  const myInfos = viewer.staff
+    ? new Map<string, { file_id: string; file_name: string; size_bytes: number }>()
+    : await fileInfos(
+        env,
+        results.flatMap((r) => (r.my_file_id === null ? [] : submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }))),
+      );
   // 回饋先行 (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
   // Staff need only the switches; a student's replies matter beyond them only for a graded score not released.
   const db = createDb(env.UNICOU_DB);
@@ -431,6 +444,7 @@ export async function listAssignments(
                 : {
                     file_id: r.my_file_id,
                     file_name: r.my_file_name,
+                    files: submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }).flatMap((x) => myInfos.get(x) ?? []),
                     submitted_at: r.my_submitted_at,
                     version: r.my_version,
                     // S-HW-02: only once staff release the scores (or §22.61 reveals this one), and only if graded.
@@ -454,65 +468,99 @@ export async function listAssignments(
   };
 }
 
-/** S-HW-01: PUT semantics — the same file again changes nothing; a new file replaces the old one. */
-export async function submitAssignment(env: Env, id: string, userId: string, fileId: string, meta: RequestMeta) {
+/** Most files one submission may hold. */
+export const MAX_SUBMISSION_FILES = 10;
+
+/** The ids of a submission's files in order: the JSON list, or just the first file for a row from before several files. */
+export function submissionFileIds(row: { fileId: string; fileIdsJson: string }): string[] {
+  try {
+    const v: unknown = JSON.parse(row.fileIdsJson);
+    if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string')) return v as string[];
+  } catch {
+    // fall through to the single file
+  }
+  return [row.fileId];
+}
+
+/** `{ file_id, file_name, size_bytes }` for each id, in the given order (ids with no file row are left out). */
+async function fileInfos(env: Env, ids: string[]) {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map<string, { file_id: string; file_name: string; size_bytes: number }>();
+  const rows = await createDb(env.UNICOU_DB)
+    .select({ id: files.id, name: files.originalName, size: files.sizeBytes })
+    .from(files)
+    .where(inArray(files.id, unique));
+  return new Map(rows.map((r) => [r.id, { file_id: r.id, file_name: r.name, size_bytes: r.size }]));
+}
+
+/**
+ * S-HW-01: PUT semantics — the same files again change nothing; a different set replaces the old one (a file left out
+ * is dropped). One to MAX_SUBMISSION_FILES files, each the student's own, committed, for this course.
+ */
+export async function submitAssignment(env: Env, id: string, userId: string, fileIds: string[], meta: RequestMeta) {
+  const ids = [...new Set(fileIds)];
+  if (ids.length === 0 || ids.length > MAX_SUBMISSION_FILES) throw new AppError('hw.errFileInvalid');
   const a = await mustGet(env, id);
   const t = now();
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
   if (effectiveStatus(a, t) === 'closed') throw new AppError('hw.errPastDue'); // D-15: no late uploads
   const db = createDb(env.UNICOU_DB);
-  const [file] = await db
-    .select({ owner_id: files.ownerId, course_id: files.courseId, purpose: files.purpose, status: files.status })
+  const found = await db
+    .select({ id: files.id, owner_id: files.ownerId, course_id: files.courseId, purpose: files.purpose, status: files.status })
     .from(files)
-    .where(eq(files.id, fileId))
-    .limit(1);
+    .where(inArray(files.id, ids));
   if (
-    !file ||
-    file.owner_id !== userId ||
-    file.course_id !== a.course_id ||
-    file.purpose !== 'assignment_submission' ||
-    file.status !== 'committed'
+    found.length !== ids.length ||
+    found.some((f) => f.owner_id !== userId || f.course_id !== a.course_id || f.purpose !== 'assignment_submission' || f.status !== 'committed')
   ) {
     throw new AppError('hw.errFileInvalid');
   }
   const s = assignmentSubmissions;
   const [prev] = await db
-    .select({ file_id: s.fileId, version: s.version })
+    .select({ file_id: s.fileId, file_ids_json: s.fileIdsJson, version: s.version })
     .from(s)
     .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
     .limit(1);
-  if (prev?.file_id === fileId) return { file_id: fileId, version: prev.version, replaced: false };
+  const prevIds = prev ? submissionFileIds({ fileId: prev.file_id, fileIdsJson: prev.file_ids_json }) : [];
+  if (prev && prevIds.length === ids.length && prevIds.every((x, i) => x === ids[i])) {
+    return { file_id: ids[0]!, file_ids: ids, version: prev.version, replaced: false };
+  }
   // §22.61: while students are responding to the feedback, graded work cannot be swapped out (re-opened or not);
   // someone who never handed in may still hand in. After the response deadline it is an ordinary assignment again.
   const gate = prev && (await gatesOf(db, [id])).get(id);
   if (gate && t < gate.until) throw new AppError('hw.errRevealLocked');
+  const dropped = prevIds.filter((x) => !ids.includes(x));
+  const json = JSON.stringify(ids);
   await runBatch(db, [
     db
       .insert(s)
-      .values({ assignmentId: id, userId, fileId, submittedAt: t, version: 1 })
+      .values({ assignmentId: id, userId, fileId: ids[0]!, fileIdsJson: json, submittedAt: t, version: 1 })
       .onConflictDoUpdate({
         target: [s.assignmentId, s.userId],
-        set: { fileId: sql`excluded.file_id`, submittedAt: sql`excluded.submitted_at`, version: sql`${s.version} + 1` },
+        set: {
+          fileId: sql`excluded.file_id`,
+          fileIdsJson: sql`excluded.file_ids_json`,
+          submittedAt: sql`excluded.submitted_at`,
+          version: sql`${s.version} + 1`,
+        },
       }),
-    ...(prev
-      ? [
-          db
-            .update(files)
-            .set({ status: 'orphaned' })
-            .where(and(eq(files.id, prev.file_id), eq(files.status, 'committed'), notKeptByReply(db, userId, prev.file_id))),
-        ]
-      : []),
+    ...dropped.map((old) =>
+      db
+        .update(files)
+        .set({ status: 'orphaned' })
+        .where(and(eq(files.id, old), eq(files.status, 'committed'), notKeptByReply(db, userId, old))),
+    ),
     auditInsert(db, {
       actorId: userId,
       courseId: a.course_id,
       action: 'assignment.submit',
       targetType: 'assignment',
       targetId: id,
-      details: { version: (prev?.version ?? 0) + 1 },
+      details: { version: (prev?.version ?? 0) + 1, files: ids.length },
       ...meta,
     }),
   ]);
-  return { file_id: fileId, version: (prev?.version ?? 0) + 1, replaced: prev !== undefined };
+  return { file_id: ids[0]!, file_ids: ids, version: (prev?.version ?? 0) + 1, replaced: prev !== undefined };
 }
 
 /**
