@@ -1,6 +1,9 @@
 /**
  * API client. Cookie session (client "web"): credentials are always included; the access cookie is HttpOnly so no
- * token ever touches JS. On `auth.errTokenExpired` we rotate once via POST /auth/refresh and retry.
+ * token ever touches JS. An expired access token is rotated once via POST /auth/refresh and the call retried, both when
+ * it is presented (`auth.errTokenExpired`) and when the browser already dropped the cookie at its Max-Age
+ * (`common.errUnauthorized` while the `uc_session` hint says this browser holds a session): a console left open past
+ * the access token's 15 minutes carries on instead of going to sign-in.
  */
 import { messageFor } from './errors';
 import { t } from './i18n';
@@ -35,16 +38,22 @@ export class ApiError extends Error {
 
 export const loginUrl = (extra = ''): string => `${BASE}/login/${extra}`;
 
-let refreshing: Promise<boolean> | null = null;
-function refreshSession(): Promise<boolean> {
+/** `ok`: rotated. `gone`: the session really ended (sign in again). `down`: an outage or no network, not a sign-out. */
+type Refreshed = 'ok' | 'gone' | 'down';
+let refreshing: Promise<Refreshed> | null = null;
+/** One refresh shared by every call of this page that finds its token expired at the same time. */
+function refreshSession(): Promise<Refreshed> {
   refreshing ??= fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
-    .then((r) => r.ok)
-    .catch(() => false)
+    .then((r): Refreshed => (r.ok ? 'ok' : r.status === 400 || r.status === 401 || r.status === 403 ? 'gone' : 'down'))
+    .catch((): Refreshed => 'down')
     .finally(() => {
       refreshing = null;
     });
   return refreshing;
 }
+
+/** The non-secret hint the API sets beside the refresh cookie, for as long as that cookie lives. */
+const mayHaveSession = (): boolean => document.cookie.split(';').some((c) => c.trim().startsWith('uc_session='));
 
 async function toError(res: Response): Promise<ApiError> {
   let body: { error?: { code?: string } & Record<string, unknown> } = {};
@@ -132,7 +141,12 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   }
   const err = await toError(res);
   if (err.status === 401 || err.status === 403) forgetAll();
-  if (err.code === 'auth.errTokenExpired' && !retried && (await refreshSession())) return api<T>(method, path, body, true);
+  const expired = err.code === 'auth.errTokenExpired' || (err.code === 'common.errUnauthorized' && mayHaveSession());
+  if (expired && !retried) {
+    const refreshed = await refreshSession();
+    if (refreshed === 'ok') return api<T>(method, path, body, true);
+    if (refreshed === 'down') throw new ApiError(503, 'common.errUnavailable');
+  }
   if (err.status === 401 && err.code !== 'auth.errRecentSignInRequired' && !path.startsWith('/auth/')) {
     location.assign(loginUrl());
     return new Promise<T>(() => undefined); // navigating away

@@ -230,7 +230,8 @@ describe('cleanup cron: student-number retention (SDD §22.69)', () => {
     const course = await createCourse(t);
     const plain = await member(course, null, 'P1'); // never archived or deleted: keeps its numbers
     await cleanup(env);
-    expect((await no(deleted.cid, deleted.uid))?.n).toBeNull();
+    // A deleted course is purged whole (jobs/purgeCourses.ts): its members are gone, not just their numbers.
+    expect(await no(deleted.cid, deleted.uid)).toBeFalsy();
     expect((await no(archivedOld.cid, archivedOld.uid))?.n).toBeNull();
     expect((await no(archivedNew.cid, archivedNew.uid))?.n).not.toBeNull();
     expect((await no(course, plain))?.n).toBe('P1');

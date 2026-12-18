@@ -137,16 +137,20 @@ describe('refresh asks UniAuth', () => {
     const res = await refresh(s.refresh_token, withAuth(rpc));
     expect(res.status).toBe(200);
     await age(u.id, 2 * HOUR);
-    const later = await refresh((await res.json<Native>()).refresh_token, withAuth(rpc));
-    expect(later.status).toBe(401);
-    expect(await errCode(later)).toBe('auth.errSessionExpired');
+    const next = (await res.json<Native>()).refresh_token;
+    const later = await refresh(next, withAuth(rpc));
+    // Past the grace nothing is issued, but the session is not ended: a page left open overnight that wakes during
+    // an outage says "try again later" and carries on once UniAuth answers, instead of sending the person to sign in.
+    expect(later.status).toBe(503);
+    expect(await errCode(later)).toBe('common.errUnavailable');
+    expect((await refresh(next, withAuth({ checkSession: () => check(au(u)) }))).status).toBe(200);
   });
 
   it('the grace period is a setting', async () => {
     const u = await createUser();
     const s = await signIn(u);
     await age(u.id, 2 * HOUR);
-    expect((await refresh(s.refresh_token, withAuth(unreachable, { UNIAUTH_CHECK_GRACE_HOURS: '1' }))).status).toBe(401);
+    expect((await refresh(s.refresh_token, withAuth(unreachable, { UNIAUTH_CHECK_GRACE_HOURS: '1' }))).status).toBe(503);
     expect((await refresh(s.refresh_token, withAuth(unreachable, { UNIAUTH_CHECK_GRACE_HOURS: '3' }))).status).toBe(200);
   });
 

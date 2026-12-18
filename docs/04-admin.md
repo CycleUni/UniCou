@@ -169,7 +169,7 @@
 
 - **Astro 5 靜態輸出**，TypeScript；不引入 UI 框架。每頁一支 `src/scripts/*.ts`，共用 `lib/api.ts`、`lib/auth.ts`、`lib/ui.ts`。
 - **登入**：`POST /auth/login`（`client: "web"`，cookie 模式，`credentials: "include"`）。Turnstile site key 取自 `GET /config`。
-- **Session**：access 過期（`auth.errTokenExpired`）→ 自動 `POST /auth/refresh` 一次後重試；refresh 失敗導向登入。需要近期登入（`auth.errRecentSignInRequired`）→ 導向登入並帶 `?reauth=1`。
+- **Session**：access 過期（`auth.errTokenExpired`，或瀏覽器已在 Max-Age 到時丟掉 access cookie 而回 `common.errUnauthorized`、且 `uc_session` 提示還在）→ 同一頁共用一次 `POST /auth/refresh` 後重試，所以後台開著超過 15 分鐘也不用重新登入；refresh 回 400／401／403 才導向登入，5xx 或連不上只顯示暫時無法使用。需要近期登入（`auth.errRecentSignInRequired`）→ 導向登入並帶 `?reauth=1`。
 - **守衛**：每頁載入先取 `GET /me`，角色不是 admin／school_admin 就登出並顯示無權限；導覽依角色渲染。
 - **減少請求**（比照 UniBooks 的 AuthStore：資料取一次，過期才重取）：後台每頁都是整頁載入，所以 `GET /me` 與 `GET /admin/schools` 存在分頁的 sessionStorage 5 分鐘（`cachedGet`，`lib/api.ts`），換頁不再重問。登入回應的 user 直接當作 `/me` 存起來；任何成功的變更請求（POST／PUT／PATCH／DELETE）、401／403、登出、進登入頁都會清空。學校頁一律重新取（它會改學校）並更新快取。統計頁只重抓請求網址真的變了的區塊（改期間不重抓留存；超過 90 天的期間是同一個活躍使用者請求）。這只是畫面上的捷徑，每個 `/admin/*` 請求伺服器仍會檢查權限。
 - **錯誤**：以後端 `error-codes.json` 的代碼對應訊息（`admin/src/lib/errors.ts` 維護對照表）。
