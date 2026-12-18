@@ -39,7 +39,9 @@ describe('POST /courses (T-CRS-01)', () => {
     expect(res.status).toBe(201);
     const course = await res.json<{ id: string }>();
     expect((await call('GET', `/courses/${course.id}`, { headers: await bearer(u) })).status).toBe(200);
-    expect((await call('PATCH', `/courses/${course.id}`, { body: { title: 'Renamed', rev: 0 }, headers: await bearer(u) })).status).toBe(200);
+    expect((await call('PATCH', `/courses/${course.id}`, { body: { title: 'Renamed', rev: 0 }, headers: await bearer(u) })).status).toBe(
+      200,
+    );
   });
 
   it('validates the title', async () => {
