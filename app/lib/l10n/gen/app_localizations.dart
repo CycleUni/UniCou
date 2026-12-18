@@ -15749,6 +15749,12 @@ abstract class AppLocalizations {
   /// **'關閉引導'**
   String get onboardingHide;
 
+  /// No description provided for @onboardingShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'開課引導'**
+  String get onboardingShow;
+
   /// No description provided for @sampleCreate.
   ///
   /// In zh, this message translates to:

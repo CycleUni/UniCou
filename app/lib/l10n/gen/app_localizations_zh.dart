@@ -8583,6 +8583,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingHide => '關閉引導';
 
   @override
+  String get onboardingShow => '開課引導';
+
+  @override
   String get sampleCreate => '建立範例課程';
 
   @override

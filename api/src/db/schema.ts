@@ -38,6 +38,8 @@ export const users = pgTable(
       .notNull()
       .default('zh-TW'),
     notifyPrefsJson: text('notify_prefs_json'),
+    /** Closed tips/notices (migration 0005): a JSON array of short keys. */
+    dismissedHintsJson: text('dismissed_hints_json'),
     /** Personal class-period table (SDD §22.10, migration 0001); NULL = school default → built-in. */
     periodsJson: text('periods_json'),
     /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */

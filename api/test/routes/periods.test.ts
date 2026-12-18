@@ -201,6 +201,22 @@ describe('resolution and derived times', () => {
   });
 });
 
+describe('closed tips (PATCH /me dismiss_hint)', () => {
+  it('is kept on the account, once each, and comes back with every GET /me', async () => {
+    const h = await bearer(await createUser({ role: 'teacher' }));
+    expect((await (await call('GET', '/me', { headers: h })).json<{ dismissed_hints: string[] }>()).dismissed_hints).toEqual([]);
+    await call('PATCH', '/me', { headers: h, body: { dismiss_hint: 'onboarding' } });
+    const res = await call('PATCH', '/me', { headers: h, body: { dismiss_hint: 'onboarding' } });
+    expect((await res.json<{ dismissed_hints: string[] }>()).dismissed_hints).toEqual(['onboarding']);
+    await call('PATCH', '/me', { headers: h, body: { dismiss_hint: 'notice:n1' } });
+    expect((await (await call('GET', '/me', { headers: h })).json<{ dismissed_hints: string[] }>()).dismissed_hints).toEqual([
+      'onboarding',
+      'notice:n1',
+    ]);
+    expect((await call('PATCH', '/me', { headers: h, body: { dismiss_hint: 'Not Valid!' } })).status).toBe(400);
+  });
+});
+
 describe('course table (owner + TA)', () => {
   it('TA may set it; students 403; outsiders 404; audited as course.periods', async () => {
     const { cid, owner, th, sh } = await setup();

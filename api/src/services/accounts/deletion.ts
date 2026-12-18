@@ -139,6 +139,7 @@ export async function deleteAccount(
         passwordParams: null,
         username: null,
         notifyPrefsJson: null,
+        dismissedHintsJson: null,
         periodsJson: null,
         tokenVersion: sql`${users.tokenVersion} + 1`,
         updatedAt: t,

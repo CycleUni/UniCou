@@ -10,7 +10,7 @@ import { isUniqueViolation } from '../roster/members';
 import { bumpMemberCourseLists, courseNs } from '../courses/courses';
 import { setUserSchool } from '../schools/schools';
 import { pushProfile, uniauthEnabled, unwrapAuth } from './uniauth';
-import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs, type TimetableVisibility } from './users';
+import { findUserById, loadMe, MAX_DISMISSED_HINTS, parseDismissedHints, parseNotifyPrefs, type NotifyPrefs, type TimetableVisibility } from './users';
 
 export interface ProfilePatch {
   display_name?: string | undefined;
@@ -18,6 +18,7 @@ export interface ProfilePatch {
   locale?: 'zh-TW' | 'en' | undefined;
   school_id?: string | null | undefined;
   notify_prefs?: Partial<NotifyPrefs> | undefined;
+  dismiss_hint?: string | undefined;
   /** Already normalised and format-checked by the schema; null clears it. */
   username?: string | null | undefined;
   timetable_visibility?: TimetableVisibility | undefined;
@@ -43,6 +44,10 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
   }
   // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's period table.
   if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false });
+  const hints =
+    patch.dismiss_hint === undefined || parseDismissedHints(user.dismissed_hints_json).includes(patch.dismiss_hint)
+      ? null
+      : JSON.stringify([...parseDismissedHints(user.dismissed_hints_json), patch.dismiss_hint].slice(-MAX_DISMISSED_HINTS));
   const prefs =
     patch.notify_prefs === undefined
       ? null
@@ -58,6 +63,7 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
         ...(patch.friend_requests_open !== undefined ? { friendRequestsOpen: patch.friend_requests_open } : {}),
         locale: sql`COALESCE(${locale ?? null}, ${users.locale})`,
         notifyPrefsJson: sql`COALESCE(${prefs}, ${users.notifyPrefsJson})`,
+        dismissedHintsJson: sql`COALESCE(${hints}, ${users.dismissedHintsJson})`,
         updatedAt: now(),
       })
       .where(and(eq(users.id, userId), isNull(users.deletedAt)));

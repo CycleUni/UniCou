@@ -4427,6 +4427,7 @@
   "onboardingStepExportHint": "在「統計」建立匯出，下載 CSV 或 Excel。",
   "onboardingGo": "前往",
   "onboardingHide": "關閉引導",
+  "onboardingShow": "開課引導",
   "sampleCreate": "建立範例課程",
   "sampleCreateHint": "範例課程裡沒有學生，看完可以一鍵刪除。",
   "sampleBanner": "這是範例課程，裡面沒有任何學生。",

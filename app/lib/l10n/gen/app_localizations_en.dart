@@ -8787,6 +8787,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingHide => 'Hide this guide';
 
   @override
+  String get onboardingShow => 'Getting started guide';
+
+  @override
   String get sampleCreate => 'Create a sample course';
 
   @override

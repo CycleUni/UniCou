@@ -2632,6 +2632,7 @@
   "onboardingStepExportHint": "In Statistics, create an export and download CSV or Excel.",
   "onboardingGo": "Open",
   "onboardingHide": "Hide this guide",
+  "onboardingShow": "Getting started guide",
   "sampleCreate": "Create a sample course",
   "sampleCreateHint": "The sample course has no students and can be deleted with one tap.",
   "sampleBanner": "This is a sample course. Nobody is enrolled.",

@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/auth/auth_state.dart';
+import '../../core/auth/session.dart';
 import '../../core/network/providers.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -66,10 +68,18 @@ class SiteNoticeController extends AsyncNotifier<SiteNotice?> {
       final j = (await ref.watch(siteStatusProvider.future)).notice;
       if (j == null) return null;
       final notice = SiteNotice.fromJson(j);
+      final auth = ref.watch(authStateProvider);
+      if (auth is SignedIn && auth.dismissedHints.contains(_hintKey(notice.id))) return null;
       return await _dismissed() == notice.id ? null : notice;
     } on Object {
       return null;
     }
+  }
+
+  /// The key kept on the account (PATCH /me `dismiss_hint`): lower case and short, as the server requires.
+  static String _hintKey(String id) {
+    final k = 'notice:${id.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_:.-]'), '-')}';
+    return k.length > 64 ? k.substring(0, 64) : k;
   }
 
   Future<String?> _dismissed() async {
@@ -86,6 +96,13 @@ class SiteNoticeController extends AsyncNotifier<SiteNotice?> {
       await (await SharedPreferences.getInstance()).setString(siteNoticeDismissedKey, id);
     } on Object {
       // Not persisted: it stays closed for this run.
+    }
+    if (ref.read(authStateProvider) is SignedIn) {
+      try {
+        await ref.read(sessionProvider).updateMe(dismissHint: _hintKey(id));
+      } on Object {
+        // Offline: this device still keeps it closed.
+      }
     }
   }
 }

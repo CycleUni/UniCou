@@ -84,6 +84,13 @@ class CourseListPage extends ConsumerWidget {
     return UPage(
       title: Text(l10n.coursesTitle),
       actions: [
+        if (canCreate && ref.watch(onboardingHiddenProvider) && ownCourses(courses.value ?? const []).length <= 1)
+          UIconButton(
+            key: const ValueKey('onboarding-show'),
+            tooltip: l10n.onboardingShow,
+            icon: AppIcons.circleQuestionMark,
+            onPressed: () => ref.read(onboardingHiddenProvider.notifier).reopen(),
+          ),
         UIconButton(
           key: const ValueKey('go-archived'),
           tooltip: l10n.archivedCoursesTitle,
