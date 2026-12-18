@@ -155,9 +155,9 @@ class _AccountMenu extends ConsumerWidget {
         ),
         if (!me.emailVerified) URow(leading: const Icon(AppIcons.mailWarning), title: Text(l10n.emailNotVerified)),
         const TeacherApplicationNotice(margin: EdgeInsets.fromLTRB(16, 8, 16, 0)),
-        for (final (title, sections) in _groups) ...[
-          _GroupTitle(title(l10n)),
-          for (final s in sections)
+        for (final (title, all) in _groups) ...[
+          if (all.any((s) => s != AccountSection.language || !systemLanguageOnly)) _GroupTitle(title(l10n)),
+          for (final s in all.where((s) => s != AccountSection.language || !systemLanguageOnly))
             URow(
               key: ValueKey('account-${s.path}'),
               leading: Icon(s.icon),

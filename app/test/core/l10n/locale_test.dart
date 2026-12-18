@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
@@ -12,6 +13,15 @@ void main() {
     expect(resolveLocale(const [Locale('ja'), Locale('en', 'GB')]), const Locale('en'));
     expect(resolveLocale(const [Locale('fr')]), const Locale('zh', 'TW'));
     expect(resolveLocale(null), const Locale('zh', 'TW'));
+  });
+
+  testWidgets('phone App: no language menu, and an earlier saved choice is ignored (the system setting decides)', (tester) async {
+    systemLanguageOnly = true;
+    addTearDown(() => systemLanguageOnly = false);
+    await bootApp(tester, FakeApi({}), location: '/login');
+    expect(find.byKey(const ValueKey('language-menu')), findsNothing);
+    final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
+    expect(container.read(languageProvider), LanguagePref.system);
   });
 
   testWidgets('switching to English on the sign-in screen translates it and is remembered', (tester) async {

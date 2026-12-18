@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -34,6 +34,7 @@ Future<void> main() async {
   // Web only: the CJK font is an asset there (SDD §7.1), fetched alongside the config and registered before the
   // first frame.
   final cjkFont = kIsWeb ? loadWebCjkFont() : null;
+  systemLanguageOnly = !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
   final languageStore = SharedPrefsLanguageStore();
   final (config, language, deviceId, appHeader) = (
     await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
