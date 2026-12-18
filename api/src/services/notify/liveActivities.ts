@@ -9,6 +9,7 @@
  * with `event: end`; Android: a data-only `activity_end` message the App's messaging service turns into a cancel) and
  * drops the rows. Answering ends it on the device, which removes its row. Rows are for ids only: never answers.
  */
+import { traceField } from '../../lib/requestId';
 import { and, eq, inArray, lt, ne, sql } from 'drizzle-orm';
 import { createDb, deviceTokens, liveActivityDevices, runBatch } from '../../db';
 import type { Env } from '../../env';
@@ -31,7 +32,7 @@ export const LIVE_END_DELAY_SEC = 10;
 export async function enqueueLiveEnd(env: Env, m: Omit<LiveEndMessage, 'v' | 'kind'>): Promise<void> {
   if (!env.FCM_SERVICE_ACCOUNT) return;
   try {
-    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'live_end', ...m } satisfies LiveEndMessage, {
+    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'live_end', ...traceField(), ...m } satisfies LiveEndMessage, {
       contentType: 'json',
       delaySeconds: LIVE_END_DELAY_SEC,
     });

@@ -32,8 +32,8 @@ describe('CORS preflight (SDD §6.8.2)', () => {
     );
     expect(h.get('Access-Control-Max-Age')).toBe('600');
     expect(h.get('Vary')).toContain('Origin');
-    // No request-id header: error monitoring is external (Sentry), nothing is correlated per request.
-    expect(h.get('X-Request-Id')).toBeNull();
+    // A log-only request id (middleware/observe.ts): it is sent back, never stored.
+    expect(h.get('X-Request-Id')).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('allows every custom header the API reads from the App', () => {
