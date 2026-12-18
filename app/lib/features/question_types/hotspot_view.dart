@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/decode_size.dart';
 import '../activities/media_image.dart';
 import 'hotspot.dart';
 
@@ -57,7 +58,13 @@ class HotspotImage extends ConsumerWidget {
           // The Stack takes the picture's own size, so fractions of the Stack are fractions of the picture.
           child: Stack(
             children: [
-              Image.memory(data, fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox(height: 160)),
+              Image.memory(
+                data,
+                cacheWidth: decodePixels(context, MediaQuery.sizeOf(context).width),
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const SizedBox(height: 160),
+              ),
               Positioned.fill(
                 child: LayoutBuilder(
                   builder: (context, box) {

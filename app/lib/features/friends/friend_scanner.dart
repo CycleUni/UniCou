@@ -107,7 +107,8 @@ class _ScannerPageState extends State<_ScannerPage> {
             child: Text(
               widget.hint,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4)]),
+              // Over the camera picture, whatever the theme: the light paper tone with a shadow.
+              style: TextStyle(color: AppColors.light.card, shadows: const [Shadow(blurRadius: 4)]),
             ),
           ),
         ],

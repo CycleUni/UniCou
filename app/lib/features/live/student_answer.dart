@@ -1010,11 +1010,15 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   ),
               const SizedBox(height: 12),
               if (held)
-                Text(
-                  l10n.decisionStudentHeld,
-                  key: const ValueKey('answer-held'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium,
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Text(
+                    l10n.decisionStudentHeld,
+                    key: const ValueKey('answer-held'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
               if (discussing) DiscussionNotice(endsAt: discussEnd, offsetMs: liveState.offsetMs, onDone: () => setState(() {})),
               if (revote)
@@ -1024,14 +1028,23 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium,
                 ),
+              // Locked / closed / time-up are announced to a screen reader when they appear (liveRegion).
               if (!open)
-                Text(
-                  settlingStatuses.contains(phase) || phase == 'closed' ? l10n.liveEnded : actStatusLabel(l10n, phase),
-                  key: const ValueKey('activity-closed'),
-                  textAlign: TextAlign.center,
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Text(
+                    settlingStatuses.contains(phase) || phase == 'closed' ? l10n.liveEnded : actStatusLabel(l10n, phase),
+                    key: const ValueKey('activity-closed'),
+                    textAlign: TextAlign.center,
+                  ),
                 )
               else if (timeUp && !answered)
-                Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
+                ),
               ErrorBanner(error: _error),
               if (canEdit && askConfidence) ...[
                 const SizedBox(height: 8),
@@ -1051,7 +1064,12 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 ),
               ],
               if (canEdit) ...[
-                if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                if (!online)
+                  Semantics(
+                    liveRegion: true,
+                    container: true,
+                    child: Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                  ),
                 const SizedBox(height: 8),
                 SubmitButton(
                   key: const ValueKey('submit-answer'),
@@ -1120,44 +1138,49 @@ class _OptionTile extends StatelessWidget {
     final correct = showCorrect && option.isCorrect == true;
     final tone = selected ? colors.accent : colors.ink;
     // A ruled row (no card): a line above, a 3px accent line and accent text when selected.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: colors.line, width: lw),
-          left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
+    return Semantics(
+      container: true,
+      inMutuallyExclusiveGroup: multi ? null : true,
+      checked: selected,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: colors.line, width: lw),
+            left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
+          ),
         ),
-      ),
-      child: URow(
-        onTap: onTap,
-        leading: Icon(
-          multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
-          color: selected ? colors.accent : null,
+        child: URow(
+          onTap: onTap,
+          leading: Icon(
+            multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
+            color: selected ? colors.accent : null,
+          ),
+          title: option.mediaFileId == null
+              ? MathText(caption, style: TextStyle(color: tone))
+              : Row(
+                  children: [
+                    Flexible(
+                      child: MathText(caption, style: TextStyle(color: tone)),
+                    ),
+                    const SizedBox(width: 8),
+                    MediaImage(fileId: option.mediaFileId!, height: 48),
+                  ],
+                ),
+          // Correct is marked with an icon and a label, never by colour alone.
+          trailing: correct
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(AppIcons.circleCheck, color: colors.success),
+                    const SizedBox(width: 4),
+                    Text(
+                      AppLocalizations.of(context).liveCorrectAnswer,
+                      style: theme.textTheme.labelLarge?.copyWith(color: colors.onSuccessContainer),
+                    ),
+                  ],
+                )
+              : null,
         ),
-        title: option.mediaFileId == null
-            ? MathText(caption, style: TextStyle(color: tone))
-            : Row(
-                children: [
-                  Flexible(
-                    child: MathText(caption, style: TextStyle(color: tone)),
-                  ),
-                  const SizedBox(width: 8),
-                  MediaImage(fileId: option.mediaFileId!, height: 48),
-                ],
-              ),
-        // Correct is marked with an icon and a label, never by colour alone.
-        trailing: correct
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(AppIcons.circleCheck, color: colors.success),
-                  const SizedBox(width: 4),
-                  Text(
-                    AppLocalizations.of(context).liveCorrectAnswer,
-                    style: theme.textTheme.labelLarge?.copyWith(color: colors.onSuccessContainer),
-                  ),
-                ],
-              )
-            : null,
       ),
     );
   }

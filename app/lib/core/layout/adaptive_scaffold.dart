@@ -310,11 +310,7 @@ class UNavBar extends StatelessWidget {
                                   destinations[i].label,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: text.labelSmall!.copyWith(
-                                    fontSize: 12,
-                                    color: color,
-                                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                                  ),
+                                  style: text.labelMedium!.copyWith(color: color, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
                                 ),
                               ],
                             ),

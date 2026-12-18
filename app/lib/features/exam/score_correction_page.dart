@@ -10,6 +10,7 @@ import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
+import '../activities/activity_page_nav.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_editor.dart';
 import 'exam_models.dart';
@@ -268,6 +269,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
     final exam = _exam;
     final item = _item;
     return UPage(
+      strip: const ActivityPageNav(),
       title: Text(l10n.corrTitle),
       body: _loadError != null
           ? ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _load)

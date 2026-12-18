@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/decode_size.dart';
 import '../activities/media_image.dart';
 
 /// An uploaded image (question or option media) for the classroom projector: shown whole, keeping its aspect
@@ -41,7 +42,12 @@ class ProjectorMedia extends ConsumerWidget {
             ? placeholder
             : ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: maxWidth),
-                child: Image.memory(data, fit: BoxFit.contain, errorBuilder: (_, _, _) => placeholder),
+                child: Image.memory(
+                  data,
+                  cacheHeight: decodePixels(context, maxHeight),
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => placeholder,
+                ),
               ),
       ),
     );

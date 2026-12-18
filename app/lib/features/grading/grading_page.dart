@@ -16,6 +16,7 @@ import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
+import '../activities/activity_page_nav.dart';
 import '../activities/media_image.dart';
 import '../clustering/cluster_grading.dart';
 import '../exam/exam_models.dart';
@@ -648,7 +649,11 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         if (didPop) return;
         if (await _canLeave() && context.mounted) Navigator.of(context).pop();
       },
-      child: UPage(title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}'), body: body),
+      child: UPage(
+        strip: ActivityPageNav(beforeLeave: _canLeave),
+        title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}'),
+        body: body,
+      ),
     );
   }
 }

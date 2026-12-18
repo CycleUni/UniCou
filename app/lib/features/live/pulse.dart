@@ -124,7 +124,11 @@ class _StudentPulseCardState extends ConsumerState<StudentPulseCard> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: p.answered
-            ? Text(l10n.pulseSent, key: const ValueKey('pulse-sent'), style: text.titleSmall)
+            ? Semantics(
+                liveRegion: true,
+                container: true,
+                child: Text(l10n.pulseSent, key: const ValueKey('pulse-sent'), style: text.titleSmall),
+              )
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -206,7 +210,9 @@ class _PulsePanelState extends ConsumerState<PulsePanel> {
           children: [
             Countdown(key: ValueKey('pulse-console-${p.round}'), endsAt: p.endsAt!, offsetMs: live.offsetMs, style: text.titleLarge),
             const SizedBox(width: 12),
-            Expanded(child: Text(l10n.pulseCollecting(p.responders), style: text.titleMedium)),
+            Expanded(
+              child: Semantics(liveRegion: true, child: Text(l10n.pulseCollecting(p.responders), style: text.titleMedium)),
+            ),
             UButton.secondary(key: const ValueKey('pulse-end'), onPressed: _busy ? null : _end, label: Text(l10n.pulseEndNow)),
           ],
         ),
@@ -238,21 +244,31 @@ class _PulsePanelState extends ConsumerState<PulsePanel> {
             ],
           ),
           if (r.counts == null)
-            Text(l10n.pulseTooFew(r.responders), key: const ValueKey('pulse-too-few'))
+            Semantics(liveRegion: true, container: true, child: Text(l10n.pulseTooFew(r.responders), key: const ValueKey('pulse-too-few')))
           else ...[
-            if (r.alerts.isEmpty)
-              Text(
-                l10n.pulseAllFine,
-                key: const ValueKey('pulse-fine'),
-                style: text.titleMedium?.copyWith(color: c.success),
-              )
-            else
-              for (final a in r.alerts)
-                Text(
-                  pulseAlertText(l10n, a, r),
-                  key: ValueKey('pulse-alert-$a'),
-                  style: text.titleMedium?.copyWith(color: c.danger, fontWeight: FontWeight.w700),
-                ),
+            // The verdict is announced when a round's result arrives.
+            Semantics(
+              liveRegion: true,
+              container: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (r.alerts.isEmpty)
+                    Text(
+                      l10n.pulseAllFine,
+                      key: const ValueKey('pulse-fine'),
+                      style: text.titleMedium?.copyWith(color: c.success),
+                    )
+                  else
+                    for (final a in r.alerts)
+                      Text(
+                        pulseAlertText(l10n, a, r),
+                        key: ValueKey('pulse-alert-$a'),
+                        style: text.titleMedium?.copyWith(color: c.danger, fontWeight: FontWeight.w700),
+                      ),
+                ],
+              ),
+            ),
             const SizedBox(height: 4),
             for (final axis in pulseAxes.entries)
               Text(

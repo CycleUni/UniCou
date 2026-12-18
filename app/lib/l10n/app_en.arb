@@ -3245,5 +3245,11 @@
   "passkeyRemove": "Remove",
   "passkeyRenamed": "Passkey renamed",
   "passkeyRemoved": "Passkey removed",
-  "passkeyAddInCenter": "Add a passkey"
+  "passkeyAddInCenter": "Add a passkey",
+  "liveShowAllResponses": "Show all ({n})",
+  "liveWallLatest": "Showing the latest {n} of {total}",
+  "actNavGrade": "Grading",
+  "actNavMonitor": "Monitoring",
+  "actNavStats": "Statistics",
+  "actNavLabel": "Activity pages"
 }

@@ -16,6 +16,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_repository.dart';
+import '../../shared/widgets/decode_size.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
@@ -208,6 +209,7 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
           : Image.memory(
               image,
               key: ValueKey('slide-image-$_page'),
+              cacheWidth: decodePixels(context, MediaQuery.sizeOf(context).width),
               fit: BoxFit.contain,
               gaplessPlayback: true,
               semanticLabel: l10n.slidesPageOf(_page, deck?.pageCount ?? 0),

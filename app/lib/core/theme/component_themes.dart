@@ -353,7 +353,6 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => text.labelSmall!.copyWith(
-          fontSize: 11,
           height: 1.1,
           color: has(s, WidgetState.selected) ? p.accent : p.inkSoft,
           fontWeight: has(s, WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,

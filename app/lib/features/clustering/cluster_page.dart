@@ -13,6 +13,7 @@ import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
+import '../activities/activity_page_nav.dart';
 import '../live/other_texts.dart';
 import 'answer_clusters.dart';
 import 'cluster_poll.dart';
@@ -455,6 +456,6 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
     } else {
       body = _body(context, board);
     }
-    return UPage(title: Text(widget.reasons ? l10n.reasonTitle : l10n.clusterTitle), body: body);
+    return UPage(strip: const ActivityPageNav(), title: Text(widget.reasons ? l10n.reasonTitle : l10n.clusterTitle), body: body);
   }
 }
