@@ -9,8 +9,9 @@
  *   consent.changed : a new version of the CycleUni or UniCou terms → everybody is asked to accept again.
  *   school.changed  : fetch what changed in the shared school registry (SDD §22.42).
  */
+import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { createDb, runBatch } from '../db';
+import { createDb, runBatch, users } from '../db';
 import type { Env } from '../env';
 import { log } from '../lib/log';
 import { writeQueueMetric } from '../lib/metrics';
@@ -27,15 +28,17 @@ import { backoffSeconds } from '../services/notify/push';
 
 const envelope = { eventId: z.string().min(1).max(200), at: z.number() };
 const id = z.string().min(1).max(200);
+/** The per-product standing snapshot of UniAuth events about one user (docs/02-rpc-api.md §5); only its version is read. A malformed one counts as absent. */
+const standing = z.object({ version: z.number().int().nonnegative() }).optional().catch(undefined);
 
 /**
  * The events this consumer acts on. Objects are not strict: UniAuth adds fields (`standing` snapshots, `publishedAt`)
  * that this side does not read, and an additive field must not break the queue.
  */
 const handledEvent = z.discriminatedUnion('type', [
-  z.object({ ...envelope, type: z.literal('account.deleted'), userId: id }),
+  z.object({ ...envelope, type: z.literal('account.deleted'), userId: id, standing }),
   z.object({ ...envelope, type: z.literal('account.merged'), requestId: id, fromUserId: id, toUserId: id }),
-  z.object({ ...envelope, type: z.literal('account.locked'), userId: id }),
+  z.object({ ...envelope, type: z.literal('account.locked'), userId: id, standing }),
   z.object({ ...envelope, type: z.literal('school.changed'), version: z.number().int() }),
   z.object({ ...envelope, type: z.literal('consent.changed'), document: id, version: z.string().min(1).max(100) }),
 ]);
@@ -133,18 +136,46 @@ export function handleUniAuthDeadLetters(batch: MessageBatch, env: Env): void {
   batch.ackAll();
 }
 
+/**
+ * UniAuth's rule (docs/02-rpc-api.md §5): a snapshot is applied only when its `standing.version` is strictly larger than the one
+ * already applied; an equal or smaller one is a repeat or arrived late. An event without a version (UA_STANDING=legacy) always applies.
+ */
+export function isStaleStanding(stored: number | null | undefined, incoming: number | undefined): boolean {
+  return incoming !== undefined && stored !== null && stored !== undefined && incoming <= stored;
+}
+
+async function isStale(db: ReturnType<typeof createDb>, userId: string, incoming: number | undefined): Promise<boolean> {
+  if (incoming === undefined) return false;
+  const [row] = await db.select({ v: users.uniauthStandingVersion }).from(users).where(eq(users.id, userId)).limit(1);
+  return isStaleStanding(row?.v, incoming);
+}
+
+function recordStandingVersion(db: ReturnType<typeof createDb>, userId: string, version: number | undefined) {
+  if (version === undefined) return [];
+  return [
+    db
+      .update(users)
+      .set({ uniauthStandingVersion: version })
+      .where(and(eq(users.id, userId), or(isNull(users.uniauthStandingVersion), lt(users.uniauthStandingVersion, version)))),
+  ];
+}
+
 async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   switch (event.type) {
     case 'account.deleted': {
       if ((await findUserById(env, event.userId)) === null) return;
+      if (await isStale(db, event.userId, event.standing?.version)) return;
       await archiveCoursesOfDeletedTeacher(env, event.userId);
       await deleteAccount(env, event.userId, {}, { ownedCoursesArchived: true });
       return;
     }
-    case 'account.locked':
-      await runBatch(db, revokeAllForUser(db, event.userId));
+    case 'account.locked': {
+      if (await isStale(db, event.userId, event.standing?.version)) return;
+      // The version is stored in the same transaction as the sign-out, so a retry after a failure is not taken for a repeat.
+      await runBatch(db, [...revokeAllForUser(db, event.userId), ...recordStandingVersion(db, event.userId, event.standing?.version)]);
       return;
+    }
     case 'account.merged':
       await mergeFromEvent(env, event);
       return;
