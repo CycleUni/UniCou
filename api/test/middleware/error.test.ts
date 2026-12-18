@@ -38,11 +38,15 @@ describe('errorHandler / notFound (SDD §9.1)', () => {
   });
 
   it('maps unknown errors to 500 common.errInternal, stack only outside staging/production', async () => {
-    const dev = await harness().request('/boom', {}, testEnv());
+    const dev = await harness().request('/boom', {}, testEnv({ EXPOSE_STACK: '1' }));
     expect(dev.status).toBe(500);
     const devBody = await dev.json<ErrBody>();
     expect(devBody.error.code).toBe('common.errInternal');
     expect(devBody.error.stack).toContain('secret internals');
+
+    // ENVIRONMENT=development alone is not enough: the stack needs EXPOSE_STACK=1.
+    const quiet = await harness().request('/boom', {}, testEnv({ ENVIRONMENT: 'development' }));
+    expect(JSON.stringify(await quiet.json())).not.toContain('secret internals');
 
     const prod = await harness().request('/boom', {}, testEnv({ ENVIRONMENT: 'production' }));
     const prodBody = await prod.json<ErrBody>();

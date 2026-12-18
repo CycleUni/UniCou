@@ -182,7 +182,7 @@ import Layout from '../layouts/Layout.astro';
           await load();
         });
       });
-      dlg.append(h('h3', { style: 'margin:0 0 12px' }, s.name), form);
+      dlg.append(h('h3', { class: 'm-lead' }, s.name), form);
       dlg.addEventListener('cancel', close);
       document.body.append(dlg);
       dlg.showModal();

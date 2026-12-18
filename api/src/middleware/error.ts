@@ -11,7 +11,8 @@ function body(c: Context<AppEnv>, code: ErrorCode, extra?: ErrorExtra): { error:
   return { error: { ...extra, code } };
 }
 
-const isDev = (c: Context<AppEnv>): boolean => c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test';
+/** A stack trace in the 500 body only when EXPOSE_STACK=1 is set on purpose (local `.dev.vars`, the tests); never by ENVIRONMENT alone. */
+const exposeStack = (c: Context<AppEnv>): boolean => c.env.EXPOSE_STACK === '1';
 
 export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
   if (err instanceof AppError) {
@@ -27,7 +28,7 @@ export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
     return c.json(body(c, code), ERROR_CODES[code]);
   }
   logError(c, err);
-  return c.json(body(c, 'common.errInternal', isDev(c) && err instanceof Error ? { stack: err.stack } : undefined), 500);
+  return c.json(body(c, 'common.errInternal', exposeStack(c) && err instanceof Error ? { stack: err.stack } : undefined), 500);
 };
 
 export const notFound: NotFoundHandler<AppEnv> = (c) => c.json(body(c, 'common.errNotFound'), 404);

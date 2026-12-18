@@ -102,7 +102,7 @@ import Layout from '../layouts/Layout.astro';
             'tr',
             {},
             h('td', {}, pick),
-            h('td', { title: u.id, style: 'max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace' }, u.id),
+            h('td', { title: u.id, class: 'id-cell' }, u.id),
             revealed() ? h('td', {}, shownEmail(u.email, true)) : null,
             h('td', {}, u.display_name),
             platform ? h('td', {}, u.school?.name ?? '—') : null,

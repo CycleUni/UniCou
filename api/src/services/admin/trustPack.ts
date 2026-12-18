@@ -151,14 +151,14 @@ export function retentionRows(): Retention[] {
     {
       category: '刪除課程或活動時會清除的部分',
       items: '考試監控事件與紀錄、SEB 頁面紀錄、免登入訪客與其作答；刪除課程時另含學習預警與師生私訊',
-      retention: '下一次每小時清理時移除（資料量大時分批）。',
+      retention: '下一次每日清理時移除（資料量大時分批）。',
       source: 'jobs/deletedData.ts、jobs/cleanup.ts',
     },
     {
       category: 'GPS 點名座標',
-      items: '學生簽到座標、精確度、距離、教師設定的中心點',
-      retention: `每次點名結束滿 ${POLICY.ATT_GPS_RETENTION_DAYS} 天後清除該次的座標（每小時清理一次，資料量大時分批）；出席結果與場外標記保留。`,
-      source: 'services/attendance/attendance.ts（purgeAttendanceCoords）；POLICY.ATT_GPS_RETENTION_DAYS',
+      items: '學生簽到座標、精確度、距離、教師設定的中心點（含週期點名排程固定的中心點）',
+      retention: `每次點名結束（含取消、結算失敗）滿 ${POLICY.ATT_GPS_RETENTION_DAYS} 天後清除該次的座標與中心點；週期點名排程被刪除或結束日滿同樣天數後清除其中心點（每日清理一次，資料量大時分批）；出席結果與場外標記保留。`,
+      source: 'services/attendance/attendance.ts（purgeAttendanceCoords）、jobs/index.ts（0 19 * * *）；POLICY.ATT_GPS_RETENTION_DAYS',
     },
     {
       category: '考試監控事件',
@@ -199,7 +199,7 @@ export function retentionRows(): Retention[] {
     {
       category: '未完成或被取代的上傳檔',
       items: '上傳中斷的檔案、重新上傳後的舊檔',
-      retention: `未完成者 ${hours(POLICY.PENDING_UPLOAD_TTL)}後刪除；被取代者下一次每小時清理刪除。`,
+      retention: `未完成者 ${hours(POLICY.PENDING_UPLOAD_TTL)}後刪除；被取代者下一次每日清理刪除。`,
       source: 'services/files/uploads.ts（cleanupFiles）',
     },
     {
@@ -279,7 +279,7 @@ function sections(env: Env): { title: string; blocks: Block[] }[] {
       title: '二、個資類別與保存期限',
       blocks: [
         {
-          p: '清理工作每小時執行一次，每個步驟每次有處理筆數上限，資料量大時分多次完成（api/src/jobs/cleanup.ts）。下表期限直接取自本版程式的政策值。',
+          p: '清理工作每日執行一次（台北時間 03:00），每個步驟每次有處理筆數上限，資料量大時分多次完成（api/src/jobs/cleanup.ts）。下表期限直接取自本版程式的政策值。',
         },
         {
           table: {

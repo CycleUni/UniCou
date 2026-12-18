@@ -22,6 +22,8 @@ export interface Backoff {
   readonly maxMs: number;
   /** ± fraction, e.g. 0.2 = ±20%. */
   readonly jitter: number;
+  /** Client reconnects only: the first redial after an open socket dropped waits a random 0..this many ms. */
+  readonly firstDelayMaxMs?: number;
 }
 
 export const POLICY = {
@@ -33,7 +35,8 @@ export const POLICY = {
   REFRESH_REPLAY_GRACE: 60 * SECOND,
   REFRESH_TTL_WEB_BEARER: 12 * HOUR,
   RECENT_SIGNIN_WINDOW: 15 * MINUTE,
-  WS_TICKET_TTL: 60 * SECOND,
+  /** A ticket is fetched (or handed out with the page's first read) right before the dial; the App asks again when it is stale. */
+  WS_TICKET_TTL: 20 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
   /**
@@ -58,6 +61,10 @@ export const POLICY = {
   UNIAUTH_CHECK_GRACE: 6 * HOUR,
   /** A UniAuth call at refresh that takes longer counts as unreachable. */
   UNIAUTH_TIMEOUT: 5 * SECOND,
+  /** This many UniAuth calls in a row failing (thrown or timed out) opens the per-isolate breaker ... */
+  UNIAUTH_BREAKER_FAILURES: 5,
+  /** ... for this long: calls answer 503 at once instead of each waiting out the timeout. */
+  UNIAUTH_BREAKER_OPEN: 10 * SECOND,
   /**
    * A roster / TA invitation (a pending, never-activated account) is claimed by signing in with Google or Apple
    * under the same verified address within this long; each re-invite extends it; then the cleanup job deletes it.
@@ -171,6 +178,8 @@ export const POLICY = {
   // ── 請求與欄位 ─────────────────────────────────────────
   JSON_BODY_MAX: 64 * KB,
   SUBMISSION_BODY_MAX: 256 * KB,
+  /** 考卷草稿（PUT /activities/{aid}/draft）一次最多多大；比交卷小，因為每 10–15 秒會送一次。 */
+  EXAM_DRAFT_BODY_MAX: 128 * KB,
   ROSTER_IMPORT_BODY_MAX: 1 * MB,
   /**
    * Active students per course (join code, manual add, roster import, school sync; SDD §22.62). A roster import
@@ -387,6 +396,10 @@ export const POLICY = {
 
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
+  /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
+  LIVE_RECEIVED_TOLERANCE_MS: 250,
+  /** A Worker receive stamp older than this (relative to the DO clock) is ignored. */
+  LIVE_RECEIVED_MAX_LAG_MS: 5 * SECOND,
   /** An open activity ends after this long without an answer or a teacher action (SDD §10.3.2). */
   LIVE_IDLE_CLOSE: 12 * HOUR,
   LIVE_FLUSH_JITTER_MS: 3000,
@@ -444,6 +457,8 @@ export const POLICY = {
   EXAM_WINDOWS_BULK_MAX: 200,
   EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
+  /** Personal (`user:<id>`) events have their own small ring, so a burst of answers cannot evict the broadcasts a reconnecting client replays. */
+  LIVE_USER_EVENT_BUFFER: 1000,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
   LIVE_CONN_AGE_JITTER: 10 * MINUTE,
@@ -455,7 +470,12 @@ export const POLICY = {
   LIVE_CONN_PER_USER: 5,
   LIVE_DURATION_MAX: 3 * HOUR,
   IDEMPOTENCY_TTL: 24 * HOUR,
-  WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 0.3 },
+  /**
+   * Redial delay after the n-th failure: a random point in [0, min(maxMs, initialMs * 2^(n-1))] (full jitter; `jitter: 1`).
+   * The first redial after an open socket dropped waits a random 0..firstDelayMaxMs, so a deploy that drops a whole class
+   * does not bring it back in one burst.
+   */
+  WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 1, firstDelayMaxMs: 5 * SECOND },
   LIVE_POLL_FALLBACK: 5 * SECOND,
 
   // ── 題目與計分 ─────────────────────────────────────────
@@ -558,7 +578,7 @@ export const POLICY = {
 /**
  * Built-in class-period table (SDD §12.5, §22.10): used when neither the course / user nor the school
  * (platform_settings `school.periods`) sets one. A common Taiwan university schedule, Asia/Taipei wall clock.
- * Migration 0017 maps the old free-time meetings onto this table, so keep the two in step.
+ * Migration 0001_init.sql maps the old free-time meetings onto this table, so keep the two in step.
  */
 export const BUILTIN_PERIODS: readonly { label: string; start_time: string; end_time: string }[] = [
   ['08:10', '09:00'],

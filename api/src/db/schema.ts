@@ -44,11 +44,11 @@ export const users = pgTable(
     schoolId: text('school_id').references((): AnyPgColumn => schools.id),
     /** Default of attendance "show on students' Home" (migration 0001): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
-    /** The teacher's last term calendar pick for a new course (SDD §22.62, migration 0147); NULL = their school's. */
+    /** The teacher's last term calendar pick for a new course (SDD §22.62, migration 0001_init.sql); NULL = their school's. */
     termRegion: text('term_region'),
     /**
      * The teacher's last explicit on-time / late minutes, record-late and code-required for a new attendance sheet or
-     * schedule, in every course (migration 0153; canonical JSON, see services/accounts/prefs.ts). NULL = POLICY defaults.
+     * schedule, in every course (migration 0001_init.sql; canonical JSON, see services/accounts/prefs.ts). NULL = POLICY defaults.
      */
     attendanceDefaultsJson: text('attendance_defaults_json'),
     /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0001). */
@@ -66,7 +66,7 @@ export const users = pgTable(
     /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
-    /** SDD §22.10: a Home live socket may be open until then (0151); CourseLive nudges only these members. Last, as in D1. */
+    /** SDD §22.10: a Home live socket may be open until then; CourseLive nudges only these members. Last, as in D1. */
     homeLiveUntil: integer('home_live_until'),
     /** Closed tips/notices (0005): a JSON array of short keys. Last, as ALTER TABLE ADD COLUMN puts it (raw INSERT … SELECT lists columns in this order). */
     dismissedHintsJson: text('dismissed_hints_json'),
@@ -98,11 +98,11 @@ export const refreshTokens = pgTable(
     rotatedAt: integer('rotated_at'),
     replacedBy: text('replaced_by'),
     revokedAt: integer('revoked_at'),
-    /** AUTH_BACKEND=uniauth (migration 0119): UniAuth's token version when this session family started. */
+    /** AUTH_BACKEND=uniauth (migration 0001_init.sql): UniAuth's token version when this session family started. */
     authTokenVersion: integer('auth_token_version'),
     /** When UniAuth last answered for this session (ms): the fail-open window counts from here. */
     authCheckedAt: integer('auth_checked_at'),
-    /** Migration 0143: an exam-only family (Safe Exam Browser sign-in, docs/05-seb-api.md §4.2) for this activity. */
+    /** Migration 0001_init.sql: an exam-only family (Safe Exam Browser sign-in, docs/05-seb-api.md §4.2) for this activity. */
     examActivityId: text('exam_activity_id'),
   },
   (t) => [index('ix_rt_family').on(t.familyId), index('ix_rt_user').on(t.userId, t.revokedAt), index('ix_rt_expiry').on(t.expiresAt)],
@@ -151,12 +151,12 @@ export const courses = pgTable('courses', {
   externalKey: text('external_key'),
   /** Students may write to the course's staff (migration 0002, SDD §22.24). */
   messagesOpen: integer('messages_open', { mode: 'boolean' }).notNull().default(false),
-  /** Sample course made with one tap (migration 0124, SDD §22.44). */
+  /** Sample course made with one tap (migration 0001_init.sql, SDD §22.44). */
   isSample: integer('is_sample', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
-  /** The primary teacher deleted their account (migration 0119, SDD §22.39): archived until a new one is assigned. */
+  /** The primary teacher deleted their account (migration 0001_init.sql, SDD §22.39): archived until a new one is assigned. */
   ownerDeletedAt: integer('owner_deleted_at'),
-  /** SDD §22.62 (migration 0147): the term calendar `semester` is written in, and that term's bounds (NULL: names no term). */
+  /** SDD §22.62 (migration 0001_init.sql): the term calendar `semester` is written in, and that term's bounds (NULL: names no term). */
   termRegion: text('term_region'),
   termStartsAt: integer('term_starts_at'),
   termEndsAt: integer('term_ends_at'),
@@ -182,9 +182,9 @@ export const courseMembers = pgTable(
       .default('active'),
     createdAt: integer('created_at').notNull(),
     removedAt: integer('removed_at'),
-    /** 試聽生 (0120, SDD §22.43): takes part like any student, counts in no scoring statistic. */
+    /** 試聽生 (SDD §22.43): takes part like any student, counts in no scoring statistic. */
     auditing: integer('auditing', { mode: 'boolean' }).notNull().default(false),
-    /** Trust in `studentNo` (0155, SDD §22.69): claimed (typed at joining) / confirmed (staff or roster) / conflict. NULL = no number. */
+    /** Trust in `studentNo` (SDD §22.69): claimed (typed at joining) / confirmed (staff or roster) / conflict. NULL = no number. */
     studentNoState: text('student_no_state', { enum: ['claimed', 'confirmed', 'conflict'] }),
   },
   (t) => [
@@ -211,7 +211,7 @@ export const rosterImports = pgTable('roster_imports', {
   createdAt: integer('created_at').notNull(),
 });
 
-// ── 名單凍結與加退選對帳（0120，SDD §22.43）──────────────
+// ── 名單凍結與加退選對帳（SDD §22.43）──────────────
 export const rosterFreezes = pgTable('roster_freezes', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
@@ -239,7 +239,7 @@ export const rosterDiffs = pgTable('roster_diffs', {
   createdAt: integer('created_at').notNull(),
 });
 
-// ── 分組（0008，T-ROS-08～10）─────────────────────────────
+// ── 分組（T-ROS-08～10）─────────────────────────────
 export const groups = pgTable('groups', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
@@ -338,7 +338,7 @@ export const friendships = pgTable(
   (t) => [primaryKey({ columns: [t.userLo, t.userHi] }), index('ix_friendships_hi').on(t.userHi)],
 );
 
-/** Sign-in methods (migrations 0001, 0015): at most one identity per provider per account. */
+/** Sign-in methods (migrations 0001, 0001_init.sql): at most one identity per provider per account. */
 export const userIdentities = pgTable(
   'user_identities',
   {
@@ -354,7 +354,7 @@ export const userIdentities = pgTable(
   (t) => [primaryKey({ columns: [t.provider, t.subject] }), uniqueIndex('ux_identities_user_provider').on(t.userId, t.provider)],
 );
 
-/** Versions UniAuth announced with `consent.changed` (migration 0119); see services/accounts/termsVersion.ts. */
+/** Versions UniAuth announced with `consent.changed` (migration 0001_init.sql); see services/accounts/termsVersion.ts. */
 export const uniauthTerms = pgTable('uniauth_terms', {
   document: text('document').primaryKey(),
   version: text('version').notNull(),
@@ -421,7 +421,7 @@ export const schools = pgTable(
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     updatedBy: text('updated_by'),
-    /** The school in UniAuth's shared registry (SDD §22.42, migration 0122), e.g. TW-NTU; NULL = only UniCou knows it. */
+    /** The school in UniAuth's shared registry (SDD §22.42, migration 0001_init.sql), e.g. TW-NTU; NULL = only UniCou knows it. */
     uniauthId: text('uniauth_id'),
     uniauthDomainsJson: text('uniauth_domains_json'),
     uniauthStudentDomain: text('uniauth_student_domain'),
@@ -429,7 +429,7 @@ export const schools = pgTable(
     /** UniCou's own: affiliation values that mean staff (NULL = built-in list). */
     staffAffiliationsJson: text('staff_affiliations_json'),
     autoApproveStaffDomain: integer('auto_approve_staff_domain', { mode: 'boolean' }).notNull().default(false),
-    /** The school's term calendar (SDD §22.62, migration 0147); NULL = the platform default (tw). */
+    /** The school's term calendar (SDD §22.62, migration 0001_init.sql); NULL = the platform default (tw). */
     termRegion: text('term_region'),
   },
   (t) => [
@@ -440,7 +440,7 @@ export const schools = pgTable(
   ],
 );
 
-/** What the school's sign-in said about a person, via UniAuth (SDD §22.42, migration 0122). */
+/** What the school's sign-in said about a person, via UniAuth (SDD §22.42, migration 0001_init.sql). */
 export const userSchoolIdentities = pgTable('user_school_identities', {
   userId: text('user_id')
     .primaryKey()
@@ -453,7 +453,7 @@ export const userSchoolIdentities = pgTable('user_school_identities', {
   autoTeacherBlockedAt: integer('auto_teacher_blocked_at'),
 });
 
-/** Teacher applications (A-07, SDD §22.33, migration 0010; 0142 dropped unit_title / note): at most one pending row per user. */
+/** Teacher applications (A-07, SDD §22.33, migration 0001_init.sql; 0142 dropped unit_title / note): at most one pending row per user. */
 export const teacherApplications = pgTable(
   'teacher_applications',
   {
@@ -470,7 +470,7 @@ export const teacherApplications = pgTable(
     reviewedBy: text('reviewed_by').references((): AnyPgColumn => users.id),
     reviewedAt: integer('reviewed_at'),
     closedVia: text('closed_via', { enum: ['self', 'admin', 'sso', 'roster', 'merge', 'ban', 'delete'] }),
-    /** SDD §22.42 (migration 0122): the address was on the school's mailbox domain when they applied. */
+    /** SDD §22.42 (migration 0001_init.sql): the address was on the school's mailbox domain when they applied. */
     schoolEmail: integer('school_email', { mode: 'boolean' }).notNull().default(false),
     /** The rule that approved it without a reviewer. */
     autoRule: text('auto_rule', { enum: ['staff_email'] }),
@@ -529,7 +529,7 @@ export const ssoHandoffs = pgTable('sso_handoffs', {
     .references(() => users.id),
   bindingHash: text('binding_hash').notNull(),
   created: integer('created', { mode: 'boolean' }).notNull().default(false),
-  /** School sign-in through UniAuth (migration 0122): the token version the session will start with. */
+  /** School sign-in through UniAuth (migration 0001_init.sql): the token version the session will start with. */
   authTokenVersion: integer('auth_token_version'),
   expiresAt: integer('expires_at').notNull(),
   consumedAt: integer('consumed_at'),
@@ -588,7 +588,7 @@ export const auditEvents = pgTable('audit_events', {
   createdAt: integer('created_at').notNull(),
 });
 
-// ── 檢舉與封鎖（0152，SDD §22.63）──────────────────────────
+// ── 檢舉與封鎖（SDD §22.63）──────────────────────────
 export const userBlocks = pgTable(
   'user_blocks',
   {
@@ -623,7 +623,7 @@ export const contentReports = pgTable(
   ],
 );
 
-// ── read-through cache versions（0150）──────────────────────
+// ── read-through cache versions──────────────────────
 export const cacheVersions = pgTable('cache_versions', {
   ns: text('ns').primaryKey(),
   version: integer('version').notNull().default(0),
@@ -665,15 +665,15 @@ export const attendanceSchedules = pgTable('attendance_schedules', {
     .references(() => users.id),
   createdAt: integer('created_at').notNull(),
   deletedAt: integer('deleted_at'),
-  // 0009: fixed classroom centre for unattended GPS sheets.
+  // fixed classroom centre for unattended GPS sheets.
   centerLat: real('center_lat'),
   centerLng: real('center_lng'),
   centerAccuracyM: real('center_accuracy_m'),
-  // 0018: sheets expanded from the schedule inherit it.
+  // sheets expanded from the schedule inherit it.
   showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
-  // 0012: opt-in — the cron opens the schedule's sheets only while this is on (off by default).
+  // opt-in — the cron opens the schedule's sheets only while this is on (off by default).
   autoOpen: integer('auto_open', { mode: 'boolean' }).notNull().default(false),
-  // 0153: sheets expanded from the schedule inherit it.
+  // sheets expanded from the schedule inherit it.
   codeRequired: integer('code_required', { mode: 'boolean' }).notNull().default(false),
 });
 
@@ -711,9 +711,9 @@ export const attendanceSessions = pgTable('attendance_sessions', {
     .references(() => users.id),
   createdAt: integer('created_at').notNull(),
   deletedAt: integer('deleted_at'),
-  // 0009: ATT_GPS_RETENTION_DAYS purge marker.
+  // ATT_GPS_RETENTION_DAYS purge marker.
   coordsPurgedAt: integer('coords_purged_at'),
-  // 0018: 0 = not listed in students' GET /me/home (they see it only inside the course).
+  // 0 = not listed in students' GET /me/home (they see it only inside the course).
   showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
 });
 
@@ -791,11 +791,11 @@ export const activities = pgTable('activities', {
   publicCode: text('public_code'),
   /** 0004: free tags as a JSON array of strings (T-QST-14 import; T-QST-16 groundwork). */
   tagsJson: text('tags_json'),
-  /** 0009 (SDD §22.32): the class period ended; the exam may stay open for students with an extension. */
+  /** (SDD §22.32): the class period ended; the exam may stay open for students with an extension. */
   generalEndedAt: integer('general_ended_at'),
-  /** 0009: first reveal of this run (kept on un-reveal, cleared by reset): no new or longer windows afterwards. */
+  /** first reveal of this run (kept on un-reveal, cleared by reset): no new or longer windows afterwards. */
   firstRevealedAt: integer('first_revealed_at'),
-  /** 0009: restricted make-up reopen in progress — JSON {user_ids}: whose rows the DO holds. NULL otherwise. */
+  /** restricted make-up reopen in progress — JSON {user_ids}: whose rows the DO holds. NULL otherwise. */
   makeupBaseJson: text('makeup_base_json'),
 });
 
@@ -831,15 +831,15 @@ export const activityItems = pgTable('activity_items', {
   explanationFileId: text('explanation_file_id'),
   /** 0004 (T-QST-13): a single-choice item offers "Other" with a free answer. */
   allowOther: integer('allow_other', { mode: 'boolean' }).notNull().default(false),
-  /** 0009 (T-EXAM-13): key of the exam draw group the item belongs to (NULL = fixed item). */
+  /** (T-EXAM-13): key of the exam draw group the item belongs to (NULL = fixed item). */
   drawGroup: text('draw_group'),
-  /** 0132 (SDD §22.53): a newer question type; `type` is then 'text'. Read with `itemType` (db/itemType.ts). */
+  /** (SDD §22.53): a newer question type; `type` is then 'text'. Read with `itemType` (db/itemType.ts). */
   extType: text('ext_type', { enum: ['hotspot', 'numeric'] }),
-  /** 0132: that type's definition, answer key included. */
+  /** that type's definition, answer key included. */
   specJson: text('spec_json'),
-  /** 0137 (SDD §22.58): the run in which everyone gets this item's full points (NULL = scored by its key). */
+  /** (SDD §22.58): the run in which everyone gets this item's full points (NULL = scored by its key). */
   fullCreditRun: integer('full_credit_run'),
-  /** 0138 (SDD §22.59): a question type added after those in `extType`; `type` is then 'text'. */
+  /** (SDD §22.59): a question type added after those in `extType`; `type` is then 'text'. */
   extKind: text('ext_kind', { enum: ['ordering'] }),
 });
 
@@ -852,7 +852,7 @@ export const itemOptions = pgTable('item_options', {
   label: text('label').notNull(),
   mediaFileId: text('media_file_id'),
   isCorrect: integer('is_correct', { mode: 'boolean' }).notNull().default(false),
-  /** 0118 (SDD §22.41.1): the misunderstanding this wrong option stands for. Staff only. */
+  /** (SDD §22.41.1): the misunderstanding this wrong option stands for. Staff only. */
   misconception: text('misconception'),
 });
 
@@ -883,11 +883,11 @@ export const submissions = pgTable('submissions', {
   totalScore: real('total_score'),
   orderSeed: integer('order_seed'),
   rev: integer('rev').notNull().default(1),
-  /** 0009 (T-EXAM-13): the paper's item ids (fixed + drawn, original order); written once, never overwritten. */
+  /** (T-EXAM-13): the paper's item ids (fixed + drawn, original order); written once, never overwritten. */
   assignedJson: text('assigned_json'),
 });
 
-/** 0009 (T-EXAM-13): drawn items per student, rebuilt from submissions.assigned_json at verify (index only). */
+/** (T-EXAM-13): drawn items per student, rebuilt from submissions.assigned_json at verify (index only). */
 export const examItemAssignments = pgTable(
   'exam_item_assignments',
   {
@@ -900,7 +900,7 @@ export const examItemAssignments = pgTable(
   (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId, t.itemId] }), index('ix_eia_item').on(t.activityId, t.runNo, t.itemId)],
 );
 
-/** 0009 (T-EXAM-14): an individual extension and / or make-up window of one student in one run. */
+/** (T-EXAM-14): an individual extension and / or make-up window of one student in one run. */
 export const examWindows = pgTable(
   'exam_windows',
   {
@@ -943,11 +943,11 @@ export const responses = pgTable('responses', {
   gradedAt: integer('graded_at'),
   submittedAt: integer('submitted_at').notNull(),
   rev: integer('rev').notNull().default(1),
-  /** 0014: optimistic lock of manual grading (T-EXAM-05); never part of the flush rev sum. */
+  /** optimistic lock of manual grading (T-EXAM-05); never part of the flush rev sum. */
   gradeRev: integer('grade_rev').notNull().default(0),
 });
 
-// ── 同儕互評（0015, v1.1）────────────────────────────────
+// ── 同儕互評（v1.1）────────────────────────────────
 export const peerCriteria = pgTable(
   'peer_criteria',
   {
@@ -1109,7 +1109,7 @@ export const assignmentSubmissions = pgTable(
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );
 
-// ── 平時成績（0013, T-GRD-08）────────────────────────────
+// ── 平時成績（T-GRD-08）────────────────────────────
 /** One weighted-grade scheme per course (SDD §22.19); config_json is validated by schemas/grades.ts. */
 export const gradeSchemes = pgTable('grade_schemes', {
   courseId: text('course_id')
@@ -1122,7 +1122,7 @@ export const gradeSchemes = pgTable('grade_schemes', {
   updatedAt: integer('updated_at').notNull(),
 });
 
-// ── 校務匯出格式（0121，SDD §22.43）───────────────────────
+// ── 校務匯出格式（SDD §22.43）───────────────────────
 /** user_id '' = the course's shared layout. config_json is validated by schemas/exports.ts. */
 export const exportLayouts = pgTable(
   'export_layouts',
@@ -1139,7 +1139,7 @@ export const exportLayouts = pgTable(
   (t) => [primaryKey({ columns: [t.courseId, t.kind, t.userId] })],
 );
 
-// ── 學習預警（0015, T-ALT-01）────────────────────────────
+// ── 學習預警（T-ALT-01）────────────────────────────
 /** Per-course alert rules (SDD §22.23); config_json is validated by schemas/alerts.ts. No row = defaults. */
 export const alertSettings = pgTable('alert_settings', {
   courseId: text('course_id')
@@ -1211,7 +1211,7 @@ export const announcementReads = pgTable(
   (t) => [primaryKey({ columns: [t.announcementId, t.userId] })],
 );
 
-/** When a member last opened a course tab counted as "new since you looked" (migration 0112). */
+/** When a member last opened a course tab counted as "new since you looked" (migration 0001_init.sql). */
 export const courseSeen = pgTable(
   'course_seen',
   {
@@ -1284,10 +1284,10 @@ export const examMonitorEvents = pgTable(
     deviceCount: integer('device_count'),
     suspicious: integer('suspicious').notNull().default(0),
     receivedAt: integer('received_at').notNull(),
-    /** 0007 (T-EXAM-12): device type as families only, never the user agent. */
+    /** (T-EXAM-12): device type as families only, never the user agent. */
     os: text('os', { enum: ['windows', 'macos', 'linux', 'chromeos', 'ios', 'android', 'other'] }),
     browser: text('browser', { enum: ['chrome', 'edge', 'firefox', 'safari', 'opera', 'samsung', 'other'] }),
-    /** 0154: a leave that began while UniCou's own picker was open and outlasted its allowance (1, else null). */
+    /** a leave that began while UniCou's own picker was open and outlasted its allowance (1, else null). */
     picker: integer('picker'),
   },
   (t) => [
@@ -1296,7 +1296,7 @@ export const examMonitorEvents = pgTable(
   ],
 );
 
-/** 0154 (SDD §22.28): proctoring signals that are not a leave — clipboard, full screen, blur and the native App's. */
+/** (SDD §22.28): proctoring signals that are not a leave — clipboard, full screen, blur and the native App's. */
 export const MONITOR_SIGNAL_KINDS = ['clipboard', 'fullscreen_exit', 'blur', 'multi_window', 'screenshot', 'recording'] as const;
 export const MONITOR_CLIPBOARD_ACTIONS = ['paste', 'copy', 'cut'] as const;
 
@@ -1331,7 +1331,7 @@ export const deviceTokens = pgTable('device_tokens', {
 });
 
 /**
- * Lock-screen "question open" pilot (migration 0141): a device showing one run of an activity as an iOS Live Activity
+ * Lock-screen "question open" pilot (migration 0001_init.sql): a device showing one run of an activity as an iOS Live Activity
  * or an Android Live Update, so closing the question can end it there. Removed on close, on answering, and with the
  * device token.
  */
@@ -1349,7 +1349,7 @@ export const liveActivityDevices = pgTable(
 );
 
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
-// ── 匯入題目的冪等鍵（0008）────────────────────────────
+// ── 匯入題目的冪等鍵────────────────────────────
 /** Question import Idempotency-Key (SDD §22.27): the result of a committed import, kept IDEMPOTENCY_TTL. */
 export const questionImportKeys = pgTable(
   'question_import_keys',
@@ -1364,7 +1364,7 @@ export const questionImportKeys = pgTable(
   (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_question_import_keys_created').on(t.createdAt)],
 );
 
-/** Whole-course copy jobs keyed by Idempotency-Key (migration 0114, SDD §22.34); resultJson NULL = still copying files. */
+/** Whole-course copy jobs keyed by Idempotency-Key (migration 0001_init.sql, SDD §22.34); resultJson NULL = still copying files. */
 export const courseCopies = pgTable(
   'course_copies',
   {
@@ -1381,7 +1381,7 @@ export const courseCopies = pgTable(
   (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_course_copies_created').on(t.createdAt)],
 );
 
-/** Account merges refused here (migration 0115, SDD §22.37). */
+/** Account merges refused here (migration 0001_init.sql, SDD §22.37). */
 export const mergeRefusals = pgTable(
   'merge_refusals',
   {

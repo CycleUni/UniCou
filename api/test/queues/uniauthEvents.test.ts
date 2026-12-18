@@ -2,7 +2,7 @@ import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import { queueFamily } from '../../src/queues';
-import { handleUniAuthEvents, type UniAuthEvent, type UniAuthEventMessage } from '../../src/queues/uniauthEvents';
+import { handleUniAuthDeadLetters, handleUniAuthEvents, type UniAuthEvent, type UniAuthEventMessage } from '../../src/queues/uniauthEvents';
 import type { UniAuthRpc } from '../../src/lib/uniauth';
 import { testEnv } from '../helpers/app';
 import { addMember, createCourse, createUser } from '../helpers/fixtures';
@@ -10,15 +10,25 @@ import { addMember, createCourse, createUser } from '../helpers/fixtures';
 function batch(...bodies: UniAuthEventMessage[]) {
   const acked: string[] = [];
   const retried: string[] = [];
-  const messages = bodies.map((body) => ({ body, ack: () => acked.push(body.eventId), retry: () => retried.push(body.eventId) }));
-  return { b: { queue: 'uniauth-events-unicou', messages } as unknown as MessageBatch, acked, retried };
+  const delays: (number | undefined)[] = [];
+  const messages = bodies.map((body) => ({
+    body,
+    id: `m-${body.eventId}`,
+    attempts: 2,
+    ack: () => acked.push(body.eventId),
+    retry: (o?: { delaySeconds?: number }) => {
+      retried.push(body.eventId);
+      delays.push(o?.delaySeconds);
+    },
+  }));
+  return { b: { queue: 'uniauth-events-unicou', messages } as unknown as MessageBatch, acked, retried, delays };
 }
 const ev = (e: UniAuthEvent): UniAuthEventMessage => ({ ...e, eventId: crypto.randomUUID(), at: Date.now() });
 
 describe('UniAuth events', () => {
-  it('is dispatched by queue name, its DLQ is not consumed', () => {
+  it('is dispatched by queue name; its DLQ has its own consumer', () => {
     expect(queueFamily('uniauth-events-unicou')).toBe('events');
-    expect(queueFamily('uniauth-events-unicou-dlq')).toBeNull();
+    expect(queueFamily('uniauth-events-unicou-dlq')).toBe('events-dlq');
   });
 
   it('account.locked bumps the token version so every session ends, and the devices get no more pushes', async () => {
@@ -79,5 +89,59 @@ describe('UniAuth events', () => {
     const bad = batch(ev({ type: 'account.merged', requestId: 'r3', fromUserId: x.id, toUserId: a.id }));
     await handleUniAuthEvents(bad.b, testEnv({ UNICOU_AUTH: { ackMerge: down } as unknown as UniAuthRpc }));
     expect(bad.retried).toHaveLength(1);
+  });
+
+  it('a failing event retries with the push backoff for its attempt number', async () => {
+    const x = await createUser();
+    const down = vi.fn().mockRejectedValue(new Error('down'));
+    const { b, retried, delays } = batch(ev({ type: 'account.merged', requestId: 'r9', fromUserId: x.id, toUserId: x.id }));
+    await handleUniAuthEvents(b, testEnv({ UNICOU_AUTH: { ackMerge: down } as unknown as UniAuthRpc }));
+    expect(retried).toHaveLength(1);
+    expect(delays).toEqual([120]);
+  });
+
+  it('an unknown type is warned about and acked; a known-but-unused one is acked quietly', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const mk = (type: string) => ({ type, eventId: crypto.randomUUID(), at: 1 }) as unknown as UniAuthEventMessage;
+    const unknown = batch(mk('something.new'));
+    await handleUniAuthEvents(unknown.b, env);
+    expect(unknown.acked).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('unknown type'));
+    warn.mockClear();
+    const ignored = batch(mk('sanction.created'));
+    await handleUniAuthEvents(ignored.b, env);
+    expect(ignored.acked).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a body of a handled type that fails validation is logged and acked, not retried or applied', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const bad = { type: 'account.locked', eventId: crypto.randomUUID(), at: 1 } as unknown as UniAuthEventMessage;
+    const { b, acked, retried } = batch(bad);
+    await handleUniAuthEvents(b, env);
+    expect(acked).toHaveLength(1);
+    expect(retried).toHaveLength(0);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('uniauth event invalid'));
+    err.mockRestore();
+  });
+
+  it('an unexpected extra field (a standing snapshot) is accepted', async () => {
+    const u = await createUser();
+    const e = { ...ev({ type: 'account.locked', userId: u.id }), standing: { version: 7 } } as unknown as UniAuthEventMessage;
+    const { b, acked } = batch(e);
+    await handleUniAuthEvents(b, env);
+    expect(acked).toHaveLength(1);
+    expect(await d1.prepare('SELECT token_version FROM users WHERE id = ?').bind(u.id).first()).toEqual({ token_version: 1 });
+  });
+
+  it('the dead-letter consumer logs every message and acks the batch', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const ackAll = vi.fn();
+    const messages = [{ id: 'a', attempts: 6, body: { type: 'account.deleted', eventId: 'e1' } }];
+    handleUniAuthDeadLetters({ queue: 'uniauth-events-unicou-dlq', messages, ackAll } as unknown as MessageBatch, env);
+    expect(ackAll).toHaveBeenCalled();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('dead letter'));
+    err.mockRestore();
   });
 });

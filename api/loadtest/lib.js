@@ -2,6 +2,12 @@
 import http from 'k6/http';
 import { check, fail } from 'k6';
 
+// A load test fires hundreds of real requests (and sign-ins) at whatever BASE_URL points to. Refuse to start unless the
+// operator says so on purpose, so a stray `k6 run` never hits production.
+if (__ENV.CONFIRM_LOADTEST !== 'yes') {
+  throw new Error(`Refusing to run: this sends real load to ${__ENV.BASE_URL}. Re-run with --env CONFIRM_LOADTEST=yes to confirm.`);
+}
+
 export const BASE = `${__ENV.BASE_URL}/api/v1`;
 // Logins need Turnstile. For the pre-launch run, temporarily set Cloudflare's always-pass test secret
 // (`npx wrangler secret put TURNSTILE_SECRET` → 1x0000000000000000000000000000000AA), then any token string is

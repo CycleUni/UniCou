@@ -38,6 +38,7 @@ import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { type InviteSummary, inviteSummary } from './invites';
 import { type Duplicate, type MergeRefusal, mergeRefusals, suspectedDuplicates } from './duplicates';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from './members';
+import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
 import { frozenFlag } from './counted';
 import { assertRosterOpen, insertRosterDiff, isRosterFrozen } from './enrolment';
 
@@ -222,7 +223,7 @@ export async function addMember(
     user = await findUserByEmail(env, email);
     created = user?.id === id;
   }
-  if (user === null) throw new AppError('common.errInternal');
+  if (user === null) throw new Error('addMember: the user was just found or created, yet is missing');
   if (user.role !== 'student') throw new AppError('roster.errNotStudentAccount');
 
   const existing = await membershipOf(env, cid, user.id);
@@ -235,6 +236,8 @@ export async function addMember(
   if (input.student_no !== undefined && (await studentNoHeld(env, cid, input.student_no))) throw studentNoTaken();
   try {
     await runBatch(db, [
+      lockCourse(cid),
+      capacityGuard(cid, 'roster', 1),
       upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', input.auditing === true),
       bumpStatsRev(db, cid),
       auditInsert(db, {
@@ -248,6 +251,7 @@ export async function addMember(
       }),
     ]);
   } catch (e) {
+    if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
   }
@@ -361,6 +365,7 @@ export async function setMemberStudentNo(
   try {
     await runBatch(db, write);
   } catch (e) {
+    if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
   }
@@ -586,6 +591,10 @@ export async function commitImport(
       committed,
     );
     const queries: [Statement, ...Statement[]] = [
+      // The course's write lock, then the limits, atomic with the inserts below (a join code can race the import).
+      lockCourse(cid),
+      capacityGuard(cid, 'roster', rows.length),
+      capacityGuard(cid, 'groups', newGroups.length),
       // Only one commit can flip preview → committed; the rest of the batch is a no-op otherwise.
       db
         .update(rosterImports)
@@ -675,8 +684,10 @@ export async function commitImport(
     let results: Awaited<ReturnType<typeof runBatch>>;
     try {
       // Every query here is a write without RETURNING, so each batch result is the raw D1Result.
-      results = await runBatch(db, queries);
+      results = (await runBatch(db, queries)).slice(3);
     } catch (e) {
+      if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
+      if (isCapacityExceeded(e, 'groups')) throw new AppError('group.errTooMany');
       if (isUniqueViolation(e)) throw new AppError('roster.errImportConflict');
       throw e;
     }

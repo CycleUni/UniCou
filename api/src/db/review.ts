@@ -1,4 +1,4 @@
-/** Drizzle tables of migrations 0131_study_review.sql and 0134_study_exams.sql (SDD §22.52), kept out of schema.ts like the other independent modules. */
+/** Drizzle tables of migrations 0001_init.sql and 0001_init.sql (SDD §22.52), kept out of schema.ts like the other independent modules. */
 import { index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { integer } from './columns';
 

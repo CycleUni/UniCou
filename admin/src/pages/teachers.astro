@@ -136,7 +136,7 @@ import Layout from '../layouts/Layout.astro';
       const dlg = h('dialog', { class: 'dlg' });
       const input = h('textarea', { maxlength: REASON_MAX, required: true, placeholder: t('例如：無法確認任教身分') }) as HTMLTextAreaElement;
       const error = h('div', { class: 'error', role: 'alert' });
-      const count = h('div', { class: 'muted', style: 'font-size:12px;text-align:right' }, `0 / ${REASON_MAX}`);
+      const count = h('div', { class: 'muted char-count' }, `0 / ${REASON_MAX}`);
       input.addEventListener('input', () => {
         count.textContent = `${input.value.length} / ${REASON_MAX}`;
         error.textContent = '';
@@ -172,7 +172,7 @@ import Layout from '../layouts/Layout.astro';
         }
         finish(v);
       });
-      dlg.append(h('h3', { style: 'margin:0 0 4px' }, t('退回教師申請')), h('p', { class: 'muted', style: 'margin:0 0 12px' }, `${a.user.display_name}（${a.user.email}）`), body);
+      dlg.append(h('h3', { class: 'm-title' }, t('退回教師申請')), h('p', { class: 'muted m-lead' }, `${a.user.display_name}（${a.user.email}）`), body);
       dlg.addEventListener('cancel', () => finish(null));
       document.body.append(dlg);
       dlg.showModal();

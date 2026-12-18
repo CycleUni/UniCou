@@ -3,6 +3,7 @@
  * consumer streams rows into R2 (multipart) → done (7-day expiry) → download through the API only.
  * Status transitions are conditional UPDATEs, which also make redelivered queue messages harmless.
  */
+import { traceField } from '../../lib/requestId';
 import { and, desc, eq, lt, lte, or, sql } from 'drizzle-orm';
 import { courses, createDb, exportJobs, runBatch } from '../../db';
 import type { Env } from '../../env';
@@ -143,7 +144,7 @@ export async function requestExport(
       ...meta,
     }),
   ]);
-  await env.UNICOU_EXPORT_QUEUE.send({ type: 'export', job_id: id }, { contentType: 'json' });
+  await env.UNICOU_EXPORT_QUEUE.send({ type: 'export', job_id: id, ...traceField() }, { contentType: 'json' });
   const [row] = await db.select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
   if (!row) throw new AppError('common.errInternal');
   return toExportJson(asExportRow(row));
@@ -282,7 +283,7 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
 
 /** Background stats (SDD §12.2 #6): compute and put under the same viewer cache key the route reads. */
 export async function enqueueStatsWarm(env: Env, m: { routeId: string; courseId: string; statsRev: number; url: string }): Promise<void> {
-  await env.UNICOU_EXPORT_QUEUE.send({ type: 'stats_warm', ...m }, { contentType: 'json' });
+  await env.UNICOU_EXPORT_QUEUE.send({ type: 'stats_warm', ...traceField(), ...m }, { contentType: 'json' });
 }
 
 export async function processStatsWarm(env: Env, m: { routeId: string; courseId: string; statsRev: number; url: string }): Promise<void> {

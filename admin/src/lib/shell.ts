@@ -87,8 +87,8 @@ export async function bootstrap(): Promise<Me> {
     // Cached for a few minutes (see cachedGet): moving between console pages does not ask again.
     me = await cachedGet<Me>('/me');
   } catch (e) {
-    // Backend unreachable (network error) or down (5xx): say so instead of leaving a blank page.
-    if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) showOffline(e);
+    // Any failed first request (unreachable, 5xx, or a refusal such as 403 or 429): say so instead of leaving a blank page.
+    if (e instanceof ApiError) showOffline(e);
     throw e;
   }
   if (me.role !== 'admin') {

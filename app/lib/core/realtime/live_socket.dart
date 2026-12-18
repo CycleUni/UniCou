@@ -46,17 +46,21 @@ abstract final class LiveClose {
   static const courseGone = 4010;
 }
 
-/// Reconnect delay: 0.5 s doubling to 30 s, ±30 % jitter (SDD §10.8). [attempt] starts at 1.
+/// Reconnect delay: 0.5 s doubling to 30 s with full jitter (SDD §10.8): a random point between 0.25 s and the
+/// doubling ceiling, so clients that failed together do not retry together. [attempt] starts at 1.
 Duration backoffDelay(int attempt, Random random) {
-  final base = min(30000, 500 * pow(2, max(0, attempt - 1)).toInt());
-  final jitter = 1 + (random.nextDouble() * 0.6 - 0.3);
-  return Duration(milliseconds: (base * jitter).round());
+  final ceiling = min(30000, 500 * pow(2, max(0, attempt - 1)).toInt());
+  return Duration(milliseconds: max(250, (ceiling * random.nextDouble()).round()));
 }
 
 /// The first redial after an open socket drops waits a random 0..[dropSpread]. A deploy or a restarted object
 /// drops every socket of a class at the same moment; spread over this window their tickets, dials and replays
 /// reach the API over a few seconds instead of in a fraction of one. Later attempts follow [backoffDelay].
-const dropSpread = Duration(seconds: 2);
+const dropSpread = Duration(seconds: 5);
+
+/// An expired connection (4001) is redialled at once, but only while it did not just expire the same way:
+/// a 4001 within this long of the previous one counts as a failure (backoff, [LiveSocket.degraded]).
+const expiredLoopWindow = Duration(seconds: 30);
 
 /// Course live channel (SDD §10.8, §16.7): ticket → `unicou.v1` + `ticket.<jwt>` subprotocols →
 /// `hello{last_seq}` → replay or snapshot. Reconnects with backoff, honours the close codes, tracks the
@@ -120,6 +124,9 @@ class LiveSocket {
 
   /// The socket that just ended had been open (see [dropSpread]).
   bool _wasOpen = false;
+
+  /// When the last 4001 came (null = none lately); a second one within [expiredLoopWindow] is a failure.
+  int? _lastExpiredAt;
 
   /// A reconnect was held back (nobody using the app, or [maxAttempts] reached); [resume] makes it.
   bool _owed = false;
@@ -285,10 +292,17 @@ class LiveSocket {
       case LiveClose.replaced:
         return _terminal(LiveStop.replaced);
       case LiveClose.expired:
-        // Ticket / connection lifetime: a fresh ticket is fetched on every connect, so retry at once.
-        status.value = LiveStatus.reconnecting;
-        _retry = Timer(Duration.zero, _retryDue);
-        return;
+        // Ticket / connection lifetime: a fresh ticket is fetched on every connect, so retry at once. Twice in a
+        // row within [expiredLoopWindow] is not a lifetime ending but a loop (clock skew, a role that keeps
+        // changing): from then on it counts as a failure and backs off.
+        final nowMs = _now();
+        final last = _lastExpiredAt;
+        _lastExpiredAt = nowMs;
+        if (last == null || nowMs - last > expiredLoopWindow.inMilliseconds) {
+          status.value = LiveStatus.reconnecting;
+          _retry = Timer(Duration.zero, _retryDue);
+          return;
+        }
     }
     _failures++;
     if (_failures >= 3) degraded.value = true;

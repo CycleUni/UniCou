@@ -29,6 +29,13 @@ describe('deployProblems', () => {
     }
   });
 
+  it('refuses EXPOSE_STACK (stack traces in 500 responses) in any deployed scope', () => {
+    expect(deployProblems({ vars: { ...good, EXPOSE_STACK: '1' }, env: { staging: { vars: { EXPOSE_STACK: '1' } } } })).toEqual([
+      'vars.EXPOSE_STACK must not be set in a deployed config (stack traces in 500 responses)',
+      'env.staging.vars.EXPOSE_STACK must not be set in a deployed config (stack traces in 500 responses)',
+    ]);
+  });
+
   it('still stops on any other placeholder, per-env ones too', () => {
     expect(deployProblems({ vars: { ...good, FCM_PROJECT_ID: 'TODO_FCM' }, env: { staging: { vars: { X: 'TODO_X' } } } })).toEqual([
       'vars.FCM_PROJECT_ID is still the placeholder TODO_FCM',

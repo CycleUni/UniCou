@@ -71,6 +71,11 @@ async function seed(lc: LiveCourse): Promise<Seeded> {
     .prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, submitted_at) VALUES (?, ?, ?, ?)`)
     .bind(aid, student.id, sub1.id, t)
     .run();
+  // sub2 belongs to the same submission (a second file): without a reference the cleanup would orphan it first.
+  await db
+    .prepare(`UPDATE assignment_submissions SET file_ids_json = ? WHERE assignment_id = ? AND user_id = ?`)
+    .bind(JSON.stringify([sub1.id, sub2.id]), aid, student.id)
+    .run();
   // Announcement with an attachment.
   const nid = id();
   await db

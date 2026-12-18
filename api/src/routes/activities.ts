@@ -82,7 +82,13 @@ const lockScreenBody = z.object({
     .optional(),
 });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+  requireCourseRole(roles, async (c) => {
+    const activityId = c.req.param('aid') ?? '';
+    const courseId = await activityCourseId(c.env, activityId);
+    // Kept for the handler (answer submission) so it does not look the activity up again.
+    if (courseId !== null) c.set('activityCourse', { activityId, courseId });
+    return courseId;
+  });
 const viewOf = (c: Context<AppEnv>) => {
   const course = getCourse(c);
   return {
@@ -384,7 +390,15 @@ export const activityRoutes = new Hono<AppEnv>()
     requireIdempotencyKey(),
     validate('json', answerBody),
     async (c) => {
-      const result = await submitAnswer(c.env, c.req.valid('param').aid, actorOf(c), c.req.valid('json'), c.get('idemKey') ?? '');
+      const result = await submitAnswer(
+        c.env,
+        c.req.valid('param').aid,
+        actorOf(c),
+        c.req.valid('json'),
+        c.get('idemKey') ?? '',
+        c.get('activityCourse')?.activityId === c.req.valid('param').aid ? c.get('activityCourse')?.courseId : undefined,
+        c.get('receivedAt'),
+      );
       if (result.replayed) c.header(REPLAYED_HEADER, 'true');
       const { replayed: _r, ...body } = result;
       return c.json(body);

@@ -14,6 +14,7 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
 import { isUniqueViolation } from './members';
 import type { ImportGroup, PreviewRow } from './roster';
 
@@ -231,6 +232,7 @@ async function runGroupBatch(db: Database, queries: Batch): Promise<void> {
   try {
     await runBatch(db, queries);
   } catch (e) {
+    if (isCapacityExceeded(e, 'groups')) throw new AppError('group.errTooMany');
     if (isUniqueViolation(e, 'groups.')) throw new AppError('group.errNameTaken');
     throw e;
   }
@@ -251,6 +253,8 @@ export async function createGroup(
   const name = input.name ?? (await nextDefaultName(env, cid));
   const db = createDb(env.UNICOU_DB);
   await runGroupBatch(db, [
+    lockCourse(cid),
+    capacityGuard(cid, 'groups', 1),
     db.insert(groups).values({
       id,
       courseId: cid,

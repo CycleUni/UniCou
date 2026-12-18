@@ -56,7 +56,7 @@ const sql = [
    SELECT id, ${q(termsVersion)}, ${t} FROM users
     WHERE email IN (${accounts.map((a) => q(a[0])).join(', ')}) AND deleted_at IS NULL
    ON CONFLICT DO NOTHING;`,
-  // pending@'s teacher application (migrations 0010, 0142): one pending row, kept when re-run (the role is reset to student).
+  // pending@'s teacher application (migrations 0001_init.sql): one pending row, kept when re-run (the role is reset to student).
   `INSERT INTO teacher_applications (id, user_id, school_id, status, created_at, updated_at)
    SELECT ${q(randomUUID())}, u.id, ${schoolId}, 'pending', ${t}, ${t}
      FROM users u WHERE u.email = 'pending@unicou.test' AND u.deleted_at IS NULL

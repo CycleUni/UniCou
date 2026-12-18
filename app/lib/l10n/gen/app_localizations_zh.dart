@@ -3718,6 +3718,44 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examTimeLeft => '剩餘時間';
 
   @override
+  String hotspotAnswerAt(String x, String y) {
+    return '目前的答案在圖片水平 $x、垂直 $y 處。';
+  }
+
+  @override
+  String get hotspotNoAnswer => '還沒有答案。';
+
+  @override
+  String hotspotCursorAt(String x, String y) {
+    return '游標在水平 $x、垂直 $y。';
+  }
+
+  @override
+  String get hotspotKeyboardHint => '用方向鍵移動游標（按住 Shift 移得較遠），按 Enter 或空白鍵放下答案；也可以直接點圖片。';
+
+  @override
+  String examTimeLeftSemantics(int minutes, int seconds) {
+    return '剩餘 $minutes 分 $seconds 秒';
+  }
+
+  @override
+  String get examTimeLeftFiveMin => '剩餘 5 分鐘';
+
+  @override
+  String get examTimeLeftOneMin => '剩餘 1 分鐘';
+
+  @override
+  String get examTimeLow => '時間快到了';
+
+  @override
+  String examDraftSavedAt(String time) {
+    return '已儲存 $time';
+  }
+
+  @override
+  String get examDraftSaveFailed => '這台裝置無法備份你的答案。請保持此頁開啟，並盡快交卷。';
+
+  @override
   String examAnswerProgress(int answered, int total) {
     return '作答進度 $answered / $total 題';
   }

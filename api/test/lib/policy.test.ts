@@ -10,7 +10,7 @@ describe('POLICY (SDD §12.5)', () => {
     expect(POLICY.REFRESH_TTL).toBe(14 * DAY);
     expect(POLICY.REFRESH_REPLAY_GRACE).toBe(60 * SECOND);
     expect(POLICY.REFRESH_TTL_WEB_BEARER).toBe(12 * HOUR);
-    expect(POLICY.WS_TICKET_TTL).toBe(60 * SECOND);
+    expect(POLICY.WS_TICKET_TTL).toBe(20 * SECOND);
     expect(POLICY.PBKDF2_ITERATIONS).toBe(100_000);
     expect(POLICY.SECRET_KEY_MIN_LEN).toBe(32);
   });

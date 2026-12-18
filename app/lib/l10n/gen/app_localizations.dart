@@ -6953,6 +6953,66 @@ abstract class AppLocalizations {
   /// **'剩餘時間'**
   String get examTimeLeft;
 
+  /// No description provided for @hotspotAnswerAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前的答案在圖片水平 {x}、垂直 {y} 處。'**
+  String hotspotAnswerAt(String x, String y);
+
+  /// No description provided for @hotspotNoAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有答案。'**
+  String get hotspotNoAnswer;
+
+  /// No description provided for @hotspotCursorAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'游標在水平 {x}、垂直 {y}。'**
+  String hotspotCursorAt(String x, String y);
+
+  /// No description provided for @hotspotKeyboardHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用方向鍵移動游標（按住 Shift 移得較遠），按 Enter 或空白鍵放下答案；也可以直接點圖片。'**
+  String get hotspotKeyboardHint;
+
+  /// No description provided for @examTimeLeftSemantics.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘 {minutes} 分 {seconds} 秒'**
+  String examTimeLeftSemantics(int minutes, int seconds);
+
+  /// No description provided for @examTimeLeftFiveMin.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘 5 分鐘'**
+  String get examTimeLeftFiveMin;
+
+  /// No description provided for @examTimeLeftOneMin.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘 1 分鐘'**
+  String get examTimeLeftOneMin;
+
+  /// No description provided for @examTimeLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間快到了'**
+  String get examTimeLow;
+
+  /// No description provided for @examDraftSavedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存 {time}'**
+  String examDraftSavedAt(String time);
+
+  /// No description provided for @examDraftSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這台裝置無法備份你的答案。請保持此頁開啟，並盡快交卷。'**
+  String get examDraftSaveFailed;
+
   /// No description provided for @examAnswerProgress.
   ///
   /// In zh, this message translates to:

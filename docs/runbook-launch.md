@@ -10,7 +10,7 @@
 - [x] `api/wrangler.jsonc`：`PRIVACY_URL`、`TERMS_URL` 是 https://unicou.app/about/privacy 與 /terms，`ABOUT_BASE` 是 https://unicou.app/about（不含結尾斜線）。`SITE_ORIGIN`、`TURNSTILE_SITE_KEY` 與這三項都是 `deploy:check` 的必填值，網址要是公開的 https。原生正式建置（`dart run tool/defines.dart --production`）缺後三項也會失敗。部署後實際點開登入頁的兩個連結確認打得開
 - [ ] `api/wrangler.jsonc`：`SUPPORT_EMAIL` 已填 support@unicou.app（同意條款頁「打不開文件？」會顯示它），上線前確認這個信箱收得到信
 - [ ] **先決定正式網域，再讓人註冊 passkey**（§6）
-- [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
+- [ ] `npm run deploy:first`（依名稱建立 KV、R2、Queue 與 DLQ；資料庫是 Neon，先依 `database.md` 建好資料庫與 Hyperdrive 設定 `unicou`）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
 - [ ] 原生 App 上架：準備 Android 上傳金鑰與 `app/android/key.properties`、兩個 Firebase 設定檔，以 `app/tool/build_native.sh android|ios` 打包，並保留每個版本的 `app/symbols/`（清單見 `app/README.md`「上架打包」）
 - [ ] Play 正式版：個人開發者帳號要先跑封閉測試，**至少 12 位測試人員連續 14 天**保持加入，期滿才能申請正式版存取權（內部測試不算；見 `app/README.md`「Play 正式版前的封閉測試」），時程至少預留兩週加審核
@@ -46,18 +46,38 @@ npx wrangler secret put SECRET_KEY
 
 ## 4. 備份與回滾演練
 
-- [ ] D1：確認 Time Travel 可用（`npx wrangler d1 time-travel info UNICOU_DB`；還原用 `restore UNICOU_DB --timestamp <ISO>`）
-- [ ] Worker：部署一版後 `npx wrangler rollback`，確認 `/api/v1/health` 的 `version` 回到前一版（`version` 與各項檢查只對已登入的平台管理員顯示：帶管理員的 access token 去呼叫；匿名只回 `status`）
-- [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
-- [ ] migration 一律向後相容（先 migrate 再 deploy），所以回滾 Worker 不需要回滾 D1
-- [ ] **migration 0113（`ix_guests_created`，只新增索引）必須先 migrate 再 deploy**：`npm run deploy` 已依序執行（建置 → `migrate:remote` → `wrangler deploy`）；若改手動分步部署，先 `npx wrangler d1 migrations apply UNICOU_DB --remote`，再 `wrangler deploy`。新版 Worker 的清理工作（`jobs/cleanup.ts`）依賴這個索引掃描訪客，沒有索引仍可運作但會全表掃描
-- [ ] **migration 0142（刪除 `teacher_applications.unit_title`／`note`）不向後相容**：舊版 Worker 讀不到這兩欄，`GET /me` 與教師申請端點會失敗。用 `npm run deploy`（migrate 後立即 deploy）；部署之後不可 `wrangler rollback` 到 0142 之前的版本，要退版只能再發一版
-- [ ] D1 Time Travel：保留期依 Cloudflare 方案而定（官方文件寫付費方案 30 天、免費方案 7 天，**以帳號實際方案與官方文件為準，待確認**）。還原會覆寫現有資料庫，先 `time-travel info` 記下目前書籤，演練請還原到**另一個**資料庫或在非正式環境進行
-- [ ] 還原演練紀錄（每次演練填一列；上線前至少一次）：
+主資料庫是 **Neon Postgres**（資料庫 `unicou`），Worker 經 Hyperdrive 連線（見 `database.md`）。D1 已移除，沒有 Time Travel、`wrangler d1 …` 指令，也沒有 D1 migration；schema 只有 `api/src/db/migrations/` 內的檔案（基準 `0001_init.sql`，其後的檔案依序套用）。以下步驟的數字與保留期，**一律以 Neon 主控台與 Neon 官方文件當下的內容為準**，這份文件沒有它們。
+
+### 4.1 備份：Neon 的時間點還原（PITR）
+
+- [ ] 在 Neon 主控台確認專案的方案與**還原視窗（history retention）**，把實際的天數記在下方演練紀錄的「方案保留期」欄（保留期依 Neon 方案而定，這裡不預填數字；超過視窗的時間點無法還原，所以也決定了誤刪後能反應的時間）
+- [ ] 確認 production 專案的分支（branch）：正式資料在哪個分支、Hyperdrive 設定（`wrangler hyperdrive get`）指向哪個主機名稱，記錄在值班手冊（負責人：TODO）
+- [ ] Neon 的備份在 Neon 帳號內。**帳號本身遺失或被停用不在這個機制的保護範圍**：是否另做邏輯備份（`pg_dump` 到另一個帳號的儲存空間）待決定；決定前不要把「有 PITR」當成「有異地備份」（負責人與頻率：TODO）
+
+### 4.2 還原程序（資料被誤刪或寫壞時）
+
+不要直接覆寫正式分支，先在新分支驗證：
+
+1. 記下事故發生的時間點（UTC）與要找回的資料範圍；必要時先讓 Worker 進入唯讀或維護狀態，避免新寫入蓋過還原結果
+2. Neon 主控台 → Branches → 從正式分支在「事故前的時間點」建立新分支（Neon 的 branch from a past point in time）
+3. 連到新分支（直連字串）以 `psql` 查證資料是否完整；只要找回少量資料，就從新分支 `pg_dump --data-only -t <表>` 取出後，再匯入正式分支
+4. 整庫要退回時：用 Neon 的 restore 功能把正式分支還原到該時間點（Neon 會在還原前保留原狀態的備份分支，名稱與保留方式以主控台為準，**還原前先確認它有建立**），或把 Hyperdrive 改指向新分支：`npx wrangler hyperdrive update <Hyperdrive 設定的 id> --connection-string=<新分支的直連字串> --caching-disabled`，之後 `api/.dev.vars.neon` 的 `DATABASE_URL` 也要改成同一個
+5. 還原後：`GET /api/v1/health`（管理員）確認各項檢查、跑 §5 的驗證；Durable Object 內的開放中作答與簽到不在 Neon，**不會跟著回到那個時間點**，還原後要檢查進行中的點名與作答（見 §8「回滾後的 Durable Object 與 Queue」）
+6. 事後：把這次的時間點、耗時、問題記進下表
+
+- [ ] 還原演練紀錄（每次演練填一列；上線前至少一次，且只在「從過去時間點建新分支」的非破壞方式上演練）：
 
 | 日期 | 執行者 | 環境 | 還原到的時間點 | 方案保留期 | 耗時 | 結果／問題 |
 | ---- | ------ | ---- | -------------- | ---------- | ---- | ---------- |
 | 待填 | 待填   | 待填 | 待填           | 待填       | 待填 | 待填       |
+
+### 4.3 Worker 回滾與 migration 順序
+
+- [ ] Worker：部署一版後 `npx wrangler rollback`，確認 `/api/v1/health` 的 `version` 回到前一版（`version` 與各項檢查只對已登入的平台管理員顯示：帶管理員的 access token 去呼叫；匿名只回 `status`）
+- [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
+- [ ] **順序：先 migrate，再 deploy。** `npm run deploy` 已依序執行 `deploy:check` → `build:site` → `migrate:remote` → `wrangler deploy`（`api/package.json`）；`migrate:remote` 用 `api/.dev.vars.neon` 的 `DATABASE_URL`（Neon **直連**字串，不是 pooled 也不是 Hyperdrive；一個 migration 是一個交易，記在 `schema_migrations`，已套用的不會重跑）。首次部署用 `npm run deploy:first`（先 deploy 再 migrate）。若改手動分步：`cd api && npm run migrate:remote`，成功後才 `npx wrangler deploy`
+- [ ] migration 一律寫成向後相容（新增欄位、資料表、索引；新版 migrate 後舊版 Worker 仍能執行），所以 Worker 回滾**不需要**回滾資料庫。**不向後相容的 migration（刪欄位、改型別、改限制）必須在它的 PR 與這份文件寫明**：用 `npm run deploy`（migrate 後立即 deploy），部署之後不可 `wrangler rollback` 到它之前的版本，要退版只能再發一版。目前 `src/db/migrations/` 的檔案沒有已知的這類 migration（負責人每次新增 migration 時複核：TODO）
+- [ ] 新增的 migration 檔案若被文件引用，檔名必須真的存在：`test/lib/docMigrationRefs.test.ts` 在 CI 檢查
 
 ## 5. 部署後驗證
 
@@ -72,7 +92,7 @@ npx wrangler secret put SECRET_KEY
 `ADMIN_PASSKEY_REQUIRED` 在 `wrangler.jsonc` 預設為 `"1"`（正式環境）；本機開發由 `.dev.vars`（`.dev.vars.example` 已列 `ADMIN_PASSKEY_REQUIRED=0`）覆寫為 `0`，已有 `.dev.vars` 的人要自己補這一行。`.dev.vars` 只給本機開發用；測試在 `vitest.config.ts` 固定為 `0`（CI 沒有 `.dev.vars`），強制開啟的行為由 `passkeys.test.ts` 測試。
 
 - [ ] 第一位管理員：先以密碼／SSO 登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時最後一把刪不掉，但裝置遺失仍會鎖死
-- [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `npx wrangler d1 execute UNICOU_DB --remote --command "DELETE FROM user_passkeys WHERE user_id = '<id>'"` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
+- [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `對 Neon 資料庫執行 `DELETE FROM user_passkeys WHERE user_id = '<id>'`（`psql` 直連字串）` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
 - [ ] `wrangler.jsonc` 的 `workers_dev` 已是 `false`（`*.workers.dev` 不經過 WAF／Edge 快取），所以管理員 passkey 一律在 `unicou.app` 註冊；passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊
 
 ### passkey 的 RP ID 策略
@@ -93,7 +113,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 | `common.errThrottled`（429）暴增 | Analytics Engine | 待填 | 待填 | 待填 |
 | DLQ 有訊息 | `unicou-push-dlq`／`unicou-export-dlq` 深度 | 待填 | 待填 | 待填 |
 | cron 失敗或停止 | Sentry／Worker 日誌（每分鐘、每小時、每日排程） | 待填 | 待填 | 待填 |
-| D1 容量／讀寫量 | Cloudflare 儀表板 | 待填 | 待填 | 待填 |
+| Neon 容量／運算時數／連線數，Hyperdrive 每日查詢額度 | Neon 主控台、Cloudflare 儀表板 | 待填 | 待填 | 待填 |
 | `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`） | 待填 | 待填 | 待填 |
 | 帳單／用量異常 | Cloudflare 帳單通知 | 待填 | 待填 | 待填 |
 
@@ -107,14 +127,20 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 ## 8. 事故應變與機密處置
 
-### 事故應變流程（骨架，細節待團隊補）
+### 事故應變流程（檢查清單）
 
-1. 發現與分級：誰能宣告事故、嚴重度定義（待填）
-2. 指派事故指揮與溝通窗口（待填）
-3. 止血：優先 `npx wrangler rollback`（見 §4）；功能性問題可先關閉對應功能；疑似外洩先處理下方的機密輪替
-4. 通知：對使用者／學校的公告管道與範本（待填）；涉及個資時的通報時限與對象（待確認適用法規）
-5. 復原與驗證：§5 的部署後驗證、`/health`、抽查資料
-6. 事後檢討：時間線、根因、改善項目與負責人（待填）
+**事實基礎**：能看到事故的訊號、能止血的動作、能復原的步驟，都在這份文件的其他章節；以下把它們串成順序。人名、聯絡方式、嚴重度定義與通報規則沒有決定，標 TODO，不要在填寫前當作已有。
+
+- [ ] **1. 發現與分級**：訊號來源 §7（Sentry、`/api/v1/health`、Analytics Engine、DLQ、使用者回報）。嚴重度定義與誰能宣告事故：TODO
+- [ ] **2. 指派**：事故指揮、溝通窗口、值班順序與備援聯絡人：TODO（姓名與聯絡管道不在版控內，放團隊密碼管理員旁的值班表）
+- [ ] **3. 止血（依序挑最小的動作）**：功能性問題先關閉對應功能（管理後台設定）；新版造成：`npx wrangler rollback`（§4.3；注意不向後相容的 migration 不能退）；疑似機密外洩：先做下方「外洩或遺失 `SECRET_KEY`」與各 secret 的輪替；資料被寫壞：§4.2 的時間點還原；UniAuth 異常：§10「緊急解除」、§11 回滾
+- [ ] **4. 通知**：對使用者與學校的公告管道與範本：TODO；涉及個資時的通報時限與對象：TODO（要先確認適用的法規與契約，這份文件不預設）
+- [ ] **5. 復原與驗證**：§5 的部署後驗證、`/health`、抽查資料；DLQ 深度歸零或已處理（§8 後段）
+- [ ] **6. 事後檢討**：事故後 N 天內（N：TODO）寫時間線、根因、改善項目與負責人，放進下表
+
+| 日期 | 嚴重度 | 摘要 | 止血動作 | 根因 | 改善項目與負責人 |
+| ---- | ------ | ---- | -------- | ---- | ---------------- |
+| 待填 | 待填   | 待填 | 待填     | 待填 | 待填             |
 
 ### 外洩或遺失 `SECRET_KEY`
 
@@ -132,7 +158,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 ### 回滾後的 Durable Object 與 Queue
 
-- `wrangler rollback` 只切換 Worker 程式版本：**不會回滾 D1、Durable Object 儲存內容、Queue 內的訊息或 R2 物件**
+- `wrangler rollback` 只切換 Worker 程式版本：**不會回滾資料庫（Neon）、Durable Object 儲存內容、Queue 內的訊息或 R2 物件**
 - Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`、`JobAlarm`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**
 - 進行中的即時課堂（`CourseLive`／`UserLive`）在回滾或部署時連線會被切斷，客戶端會重連；避開上課時段
 - Queue：回滾後舊版 consumer 會處理新版已送出的訊息，訊息格式若有變動可能解析失敗並進 DLQ（`unicou-push-dlq`、`unicou-export-dlq`）。回滾後檢查 DLQ 深度；問題修好後再重送。DLQ 訊息的保留期待確認（Cloudflare Queues 有保留期上限）
@@ -142,15 +168,17 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 用到的 bucket：`unicou-files`（使用者上傳）、`unicou-exports`（匯出檔，7 天 lifecycle，可再產生，不需備份）。
 
-- R2 不是 D1：**沒有 Time Travel 那樣的時間點還原**，物件刪除或覆寫後無法由 Cloudflare 還原（物件版本控制是否可用待確認）。因此 `unicou-files` 要自己備份
-- 備份做法（待決定並確認，以下為選項而非現況）：定期以 rclone／S3 相容 API 將 `unicou-files` 同步到另一個帳號或雲端的 bucket；或用 Cloudflare 的 R2 資料搬移工具。頻率、保留期、備份帳號與存取權限：待填
-- 還原：從備份 bucket 將物件複製回 `unicou-files`（同樣的 key）；D1 內只存 key，不需改資料。還原演練紀錄：
+**事實**：R2 沒有 Neon PITR 那樣的時間點還原；物件被刪除或覆寫後，Cloudflare 不會幫你找回（R2 的物件版本控制與 bucket 鎖定是否可用、怎麼設，以 Cloudflare 官方文件為準，**待確認**）。資料庫只存檔案的 key，所以 `unicou-files` 一旦遺失，資料庫裡的紀錄會指向不存在的物件。**因此 `unicou-files` 要自己備份。**
+
+- [ ] **決定備份方式**（以下是選項，不是現況）：(a) 以 rclone／S3 相容 API 定期同步 `unicou-files` 到**另一個帳號或雲端**的 bucket；(b) Cloudflare 的 R2 資料搬移工具（Super Slurper／Sippy 的適用性待確認）。決定者與日期：TODO
+- [ ] **備份參數**：頻率 TODO；備份保留期 TODO；備份帳號與存取權限（寫入權限只給同步工作，刪除權限不給）TODO；憑證放哪裡 TODO
+- [ ] **備份監控**：同步失敗的告警與負責人 TODO（列入 §7 表格）
+- [ ] **還原步驟**：從備份 bucket 把物件複製回 `unicou-files`（**同樣的 key**；資料庫不需改）。範圍小（少數檔案）：依檔案 key 單筆複製；範圍大：整個前綴同步。複製後抽查幾個檔案可由 App 下載（`POST /uploads/{fid}/download-url`）
+- [ ] 備份排程已建立，且至少成功還原過一次（日期與執行者填下表）
 
 | 日期 | 執行者 | 備份來源 | 還原範圍 | 耗時 | 結果／問題 |
 | ---- | ------ | -------- | -------- | ---- | ---------- |
 | 待填 | 待填   | 待填     | 待填     | 待填 | 待填       |
-
-- [ ] 備份排程已建立且至少成功還原過一次（待填）
 
 ## 10. 切換到 UniAuth（`AUTH_BACKEND="uniauth"`）
 
@@ -159,7 +187,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 - [ ] **既有帳號**：UniCou 本地帳號的 id 不在 UniAuth 裡，同一個 Email 從 UniAuth 登入會得到 409 `common.errConflict`，且目前**沒有** UniCou → UniAuth 的帳號搬移工具。所以切換只適用於還沒有真實使用者（含管理員列）的資料庫；已有使用者時要先完成搬移（待開發）
 - [ ] UniAuth 先部署（需要含 `getAuthState`、`reauthProof`、`setLocale`，且 `exchangeCode` 回傳 `ctx.amr`、`ctx.authTime` 的版本；用過通行密鑰時 `amr` 含 `passkey`）
 - [ ] UniAuth 管理 API 為 client `unicou` 登記 `redirect_uris`（`PATCH /admin/clients/unicou`）：`https://<UniCou 站台>/admin/login/`（精確比對，含結尾斜線）
-- [ ] UniCou migration `0119`、`0122` 已套用（`npm run deploy` 會做）；queue `uniauth-events-unicou` 與 DLQ 已建立
+- [ ] UniCou 的 migration 已套用（`npm run deploy` 會做；欄位與資料表都在 `0001_init.sql` 之後的基準內）；queue `uniauth-events-unicou` 與 DLQ 已建立
 - [ ] 學校主檔已匯入 UniAuth（`POST /account/api/admin/schools/import`）。學生有專用信箱網域的學校要填 `student_email_domain`
 - [ ] 學校帳號登入（SDD §22.42.6）：UniAuth 版本含 `listSsoSchools` 與 authorize 的 `school=`；各校 SSO 設定建在 UniAuth（欄位對應含 `affiliation` 才能自動核准教師）；請校方把回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`；`unicou` 的 `redirect_uris` 加上 `https://<UniCou 站台>/api/v1/auth/sso/callback`
 - [ ] `wrangler.jsonc`：`ACCOUNT_CENTER_URL`（例 `https://cycleuni.com/account/`）、`UNIAUTH_CHECK_GRACE_HOURS`（預設 `"6"`）
@@ -184,7 +212,7 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 
 **什麼時候回滾**：UniAuth 長時間無法恢復（超過可接受的寬限時數，沒有人能重新登入），或切換後大量使用者無法登入且短時間修不好。只是短暫故障時先調大 `UNIAUTH_CHECK_GRACE_HOURS`。
 
-**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行密鑰時），重新部署；管理員註冊本地通行密鑰後再改回 `"1"`。D1 不需要回滾（0119 只新增欄位與資料表，舊版 Worker 也能執行）。
+**步驟**：`AUTH_BACKEND` 改 `"local"`、`ADMIN_PASSKEY_REQUIRED` 先改 `"0"`（管理員沒有本地通行密鑰時），重新部署；管理員註冊本地通行密鑰後再改回 `"1"`。資料庫不需要回滾（UniAuth 相關只新增欄位與資料表，舊版 Worker 也能執行）。
 
 **資料影響**：
 
