@@ -272,6 +272,12 @@ export async function resolveProviderAccount(
     // The provider is not authoritative for this address (or it is an admin account): never sign into it by e-mail.
     throw new AppError('auth.errSchoolEmailTaken');
   }
+  if (linkedId === null && user !== null && user.activated_at !== null && user.email_verified_at === null) {
+    // Merging by address needs it verified on both sides: the provider's address is (see the callers), the account's is
+    // not (e.g. a school sign-in that named an address outside the school's domains). Otherwise whoever planted that
+    // account could be signed into by the real owner of the mailbox. A pending invitation is not this case: it is claimed below.
+    throw new AppError(mismatch);
+  }
   if (user !== null && user.activated_at === null && user.invite_expires_at !== null && user.invite_expires_at < t) {
     // An expired invitation is not claimed: it goes (with its enrolments), and this is a sign-in for a new address.
     if ((await deleteExpiredInvitation(env, user.id, 'sign_in')) === 'deleted') user = null;
@@ -291,7 +297,9 @@ export async function resolveProviderAccount(
           role: profile.school?.teacher === true ? 'teacher' : 'student',
           schoolId: profile.school?.schoolId ?? null,
           defaultStudentNo: profile.school?.studentNo ?? null,
-          emailVerifiedAt: t,
+          // A school's address is verified only inside its own e-mail domains; for any other address the school only says
+          // what it says, so the account starts unverified and no later sign-in by that address merges into it.
+          emailVerifiedAt: provider === 'school' && profile.linkByEmail !== true ? null : t,
           activatedAt: t,
           createdAt: t,
           updatedAt: t,
