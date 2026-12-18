@@ -183,7 +183,7 @@ flowchart LR
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | DO alarm | `UNICOU_JOB_ALARM` | 到期時才觸發，無固定週期 | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6）；`17 * * * *` 每小時對帳一次 |
 | Cron | — | `17 * * * *` | 只留必須每小時跑的：學生自選時段的讀書提醒、分頁的學校名單同步、JobAlarm 對帳（資料庫已被叫醒，順便做）。每次 cron 都會叫醒資料庫，所以其他都改成每日 |
-| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動／課程留下的紀錄（12.5「資料保存」） |
+| Cron | — | `0 19 * * *`（台北 03:00） | 清理（`cleanupUntilDone`：有積壓就再跑一輪，最多 24 輪或 10 分鐘）：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`）、整門課複製紀錄（24 小時，`course_copies`）、從未作答的公開訪客（30 天）、已刪除活動留下的紀錄、已刪除課程的全部資料列與檔案（12.5「資料保存」「課程刪除＝整門清除」） |
 | Cron | — | `0 19 * * *`（同上） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案）；共用學校名冊補同步（`school.changed` 事件已即時處理） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
@@ -1930,7 +1930,16 @@ stateDiagram-v2
 | 活動 | 該活動的 `exam_monitor_events`、公開作答訪客（`users`、`guests`，含其 `responses`、`submissions`；在其他現存活動有作答的訪客整個保留） |
 | 課程 | 底下所有活動的上列資料，加上 `learning_alerts`、`early_warning_reviews` 與 `course_messages`（只掛在課程，沒有附件） |
 
-註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，從未作答的訪客仍照舊在加入 30 天後刪除（`GUEST_RETENTION`）。
+**課程刪除＝整門清除**（使用者決定，2026-12-18；取代上表「課程」列與下一段對註冊帳號紀錄的保留）。刪除課程後仍是先軟刪除（沒有復原功能，所以沒有緩衝期），下一次每日清理（`jobs/purgeCourses.ts`，接在 `cleanup()` 裡，有未完成就回報 `backlog` 讓同次執行續跑）把這門課**所有**上傳或產生的資料實際刪除，最後刪課程列本身：
+
+- **檔案**：`files` 表裡 `course_id` 等於該課的每一列，不論用途（`item_media`／`option_media`／`answer_image`／`announcement`／`assignment_submission`／`assignment_brief`／`explanation`）與狀態（`pending`／`committed`／`orphaned`）。**先刪 R2 物件再刪列**，R2 失敗時列留著，下次重試。作業一份繳交有多個檔案時（`assignment_submissions.file_ids_json`，migration 0004）也一併涵蓋：每個檔案本來就有自己的 `files` 列與 `course_id`，清理依 `course_id` 而不是解析 JSON。接著清掉兩個 bucket 裡該課前綴下沒有列的物件：檔案 bucket 的 `c/{cid}/`、`slides/{cid}/`（簡報頁面圖），匯出 bucket 的 `exports/{cid}/`。
+- **資料列**：所有活動與其題目／選項／作答／交卷／同儕互評／補考視窗／SEB 設定與事件／考試監控／成績更正／學習與決策卡；點名單與點名紀錄、點名排程、課堂；作業、繳交、揭露、附件；公告、已讀；討論與回覆；私訊、學習警示、早期預警；成績設定、匯出版面與匯出紀錄、題庫匯入金鑰；簡報；名單匯入與差異、分組、章節、上課時間、成員（連座號與學號）、已讀標記；該課的檢舉；課程複製紀錄；快取版本。公開作答訪客連同其合成的 `users` 列一併刪除。
+- **帳號不動**：註冊帳號本身（`users`）、其他課程的任何紀錄不受影響。`audit_events` 沒有內容、依 `AUDIT_RETENTION_DAYS` 另行到期，不在此清。
+- **何時才清**：該課還有開放／結算中的活動或點名單時等待（結算照常完成，不丟已收下的作答）；還有課程複製工作讀取它的檔案（`course_copies.result_json IS NULL`）時等待。每次執行最多處理 3 門課，大表（作答、交卷、點名紀錄、監控事件）每 5000 列一批，整次執行有語句預算，沒做完的下次續跑；每一步都可重跑。
+- **不涵蓋**：只刪除活動、作業或公告（課程還在）時的檔案處理不變——公告換掉的附件與作業重繳的舊檔標 `orphaned` 由每日清理刪除；刪除活動本身仍只清上表「活動」列，題目圖片與作答圖片留到課程刪除時一起清。每門課的 Durable Object 本地副本沿用 `LIVE_PURGE_AFTER`（24 小時）清除。
+- **防漏**：`test/jobs/purgeCourses.test.ts` 以 `information_schema` 檢查每個有 `course_id`／`activity_id` 等欄位的資料表都在清除清單內（`PURGED_TABLES`），新增資料表若沒有加進清單，測試會失敗。
+
+以下沿用 2026-12-10 的決定，**只適用於刪除單一活動**：註冊帳號的作答、成績、點名、作業一律不動。活動仍在開放或結算中時先跳過（轉存的作答會參照訪客的 `users` 列），結算完成後再清。每日一致性檢查略過已刪除的活動與課程。另外，從未作答的訪客仍照舊在加入 30 天後刪除（`GUEST_RETENTION`）。
 
 ---
 
@@ -1958,7 +1967,8 @@ sequenceDiagram
 
 - 作答圖片（S-LIVE-07）：只能引用 `owner_id = 自己`、`purpose='answer_image'`、`committed` 的檔案；DO 在接受答案時檢查。
 - 100 MB 作業檔：Workers 單一請求 body 上限依方案為 100 MB 以上（付費方案 100 MB／500 MB），`HOMEWORK_MAX_BYTES=100MB` 剛好在邊界；若需更大或要支援斷點續傳，改用 R2 multipart（A-13）。
-- `pending` 超過 24 小時由 cron 刪除；被覆蓋的作業舊檔標 `orphaned` 後刪除。
+- `pending` 超過 24 小時由 cron 刪除；被覆蓋的作業舊檔標 `orphaned` 後刪除（每次最多 `CRON_BATCH_LIMIT` 筆，超過的由下一輪清理續刪）。
+- **課程刪除時**：該課所有 `files` 列與 R2 物件（含沒有列的殘留物件、簡報頁面、匯出檔）一併刪除，見 12.5「課程刪除＝整門清除」。
 
 ### 13.2 sniff 規則
 

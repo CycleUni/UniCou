@@ -100,6 +100,7 @@ export interface UserRow {
   invite_expires_at: number | null;
   locale: 'zh-TW' | 'en';
   notify_prefs_json: string | null;
+  dismissed_hints_json: string | null;
   periods_json: string | null;
   school_id: string | null;
   google_id: string | null;
@@ -139,6 +140,7 @@ export const userRowCols = {
   invite_expires_at: users.inviteExpiresAt,
   locale: users.locale,
   notify_prefs_json: users.notifyPrefsJson,
+  dismissed_hints_json: users.dismissedHintsJson,
   periods_json: users.periodsJson,
   school_id: users.schoolId,
   // The linked Google identity (user_identities, SDD §22.15); NULL = none.
@@ -231,6 +233,7 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     has_password: u.password_hash !== null,
     google_linked: u.google_id !== null,
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
+    dismissed_hints: parseDismissedHints(u.dismissed_hints_json),
     /** Default of the attendance "show on students' Home" switch: the user's last choice (migration 0001). */
     attendance_show_on_home: u.attendance_show_on_home,
     /** What a new attendance sheet or schedule starts from: the teacher's last choices, POLICY for the rest (SDD §11.2). */
@@ -246,4 +249,16 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
 export async function loadMe(env: Env, u: UserRow) {
   const [school, application] = await Promise.all([readSchoolTable(env, u.school_id), teacherApplicationState(env, u.id, u.role)]);
   return { ...toMe(u, school.periods, school.name), teacher_application: application };
+}
+
+/** The closed tips of an account (users.dismissed_hints_json); a damaged value reads as none. */
+export const MAX_DISMISSED_HINTS = 50;
+export function parseDismissedHints(json: string | null): string[] {
+  if (json === null) return [];
+  try {
+    const v: unknown = JSON.parse(json);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, MAX_DISMISSED_HINTS) : [];
+  } catch {
+    return [];
+  }
 }

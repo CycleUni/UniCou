@@ -10,7 +10,10 @@
 // notification itself. The Firebase SDK is not loaded here, so a push that arrives while a page is in front is
 // handed to that page in the shape the SDK's `onMessage` expects, and a tap focuses the app or opens it at the route.
 
-const CACHE = 'unicou-v1';
+const CACHE = 'unicou-v2';
+// Big files that hardly ever change (the CanvasKit engine, the CJK fonts, icons): answered from the cache at once and
+// refreshed in the background, so a visit does not download ~9 MB again. The app code itself stays network first.
+const STATIC_PREFIXES = ['/canvaskit/', '/assets/', '/icons/'];
 const EXCLUDED = ['/about', '/admin', '/api', '/welcome', '/status'];
 
 function isExcluded(pathname) {
@@ -39,6 +42,27 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || isExcluded(url.pathname)) return;
   // Range requests (media) and the service worker script itself go straight to the network.
   if (req.headers.has('range') || url.pathname.endsWith('/sw.js')) return;
+
+  if (STATIC_PREFIXES.some((p) => url.pathname.startsWith(p))) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE);
+        const hit = await cache.match(req);
+        const refresh = fetch(req)
+          .then((res) => {
+            if (res.ok && res.type === 'basic') cache.put(req, res.clone());
+            return res;
+          })
+          .catch(() => undefined);
+        if (hit) {
+          event.waitUntil(refresh);
+          return hit;
+        }
+        return (await refresh) || Response.error();
+      })()
+    );
+    return;
+  }
 
   event.respondWith(
     (async () => {

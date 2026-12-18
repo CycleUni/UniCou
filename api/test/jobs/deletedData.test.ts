@@ -179,7 +179,7 @@ describe('cleanup: deleted activities', () => {
 });
 
 describe('cleanup: deleted courses', () => {
-  it('waits for settlement, then removes guests, events, alerts and messages; student records and other courses stay', async () => {
+  it('waits for settlement, then removes the whole course (guests, events, alerts, messages, student records); other courses stay', async () => {
     const lc = await liveCourse(1);
     const sheet = await openSheet(lc);
     const p = await playedQuestion(lc);
@@ -192,10 +192,11 @@ describe('cleanup: deleted courses', () => {
     await alertAndMessage(other);
 
     expect((await call('DELETE', `/courses/${lc.cid}`, { headers: lc.staffHeaders })).status).toBe(204);
-    // Still settling: the guest's answer has yet to be written to D1, so the guest and the events wait.
+    // Still settling: the guest's answer has yet to be written, so the course (and its answers) wait; the alerts and messages need no settlement.
     const early = await cleanup(env);
-    expect(early).toMatchObject({ ...nothing, courseAlertsDeleted: 1, courseMessagesDeleted: 1 });
+    expect(early).toMatchObject({ ...nothing, courseAlertsDeleted: 1, courseMessagesDeleted: 1, coursesPurged: 0 });
     expect(await count(`guests WHERE id = ?`, p.guest)).toBe(1);
+    expect(await count(`courses WHERE id = ?`, lc.cid)).toBe(1);
 
     await drainAlarms(lc.stub);
     expect(await cleanup(env)).toMatchObject({
@@ -204,11 +205,15 @@ describe('cleanup: deleted courses', () => {
       monitorSignalsDeleted: 1,
       sebEventsDeleted: 1,
       deletedActivityGuests: 1,
+      coursesPurged: 1,
     });
-    expect(await activityRows(p)).toEqual(PURGED);
+    // Everything of the course is gone, the student's answers and attendance included (SDD §12.5, 2026-12-18).
+    expect(await activityRows(p)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(await courseRows(lc.cid)).toEqual([0, 0]);
-    expect(await count(`attendance_records WHERE attendance_id = ?`, sheet.id)).toBe(1);
-    expect(await count(`course_members WHERE course_id = ? AND user_id = ?`, lc.cid, p.student)).toBe(1);
+    expect(await count(`attendance_records WHERE attendance_id = ?`, sheet.id)).toBe(0);
+    expect(await count(`course_members WHERE course_id = ?`, lc.cid)).toBe(0);
+    expect(await count(`courses WHERE id = ?`, lc.cid)).toBe(0);
+    expect(await count(`users WHERE id = ?`, p.student)).toBe(1);
     expect(await activityRows(q2)).toEqual(UNTOUCHED);
     expect(await courseRows(other.cid)).toEqual([1, 1]);
     expect((await consistencyCheck(env)).mismatches).not.toContain(p.q.id);

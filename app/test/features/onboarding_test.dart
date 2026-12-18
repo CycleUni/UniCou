@@ -33,6 +33,43 @@ void main() {
     expect((await SharedPreferences.getInstance()).getBool(onboardingHiddenKey), isTrue);
   });
 
+  testWidgets('closing tells the account; a closed account stays closed; 「?」 brings the guide back', (tester) async {
+    final patches = <Map<String, dynamic>>[];
+    final api = await signedInApi({
+      ...courseRoutes(),
+      'PATCH /me': (o) async {
+        patches.add(bodyOf(o));
+        return json({
+          ...meJson(),
+          'dismissed_hints': ['onboarding'],
+        });
+      },
+    });
+    await bootApp(tester, api, location: '/courses');
+    expect(find.byKey(const ValueKey('onboarding-show')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('onboarding-hide')));
+    await tester.tap(find.byKey(const ValueKey('onboarding-hide')));
+    await tester.pumpAndSettle();
+    expect(patches.single, {'dismiss_hint': 'onboarding'});
+    expect(find.byKey(_card), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('onboarding-show')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_card), findsOneWidget);
+  });
+
+  testWidgets('an account that closed it on another device does not see it here', (tester) async {
+    final api = await signedInApi(
+      courseRoutes(),
+      me: {
+        ...meJson(),
+        'dismissed_hints': ['onboarding'],
+      },
+    );
+    await bootApp(tester, api, location: '/courses');
+    expect(find.byKey(_card), findsNothing);
+    expect(find.byKey(const ValueKey('onboarding-show')), findsOneWidget);
+  });
+
   testWidgets('with one course of their own, a step opens that course', (tester) async {
     final api = await signedInApi(courseRoutes(list: [courseSummary('c1', '微積分')]));
     final c = await bootApp(tester, api, location: '/courses');

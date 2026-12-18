@@ -49,20 +49,30 @@ export function assertEmailVerified(au: UniAuthUser): void {
   if (!au.emailVerified) throw new AppError('auth.errEmailNotVerified');
 }
 
-/** Copy UniAuth's name, address and language onto the mirror row, when they differ. */
-/** True when it wrote (the name, address or locale changed). */
+/** True when it wrote (the name, address, language or username changed). */
 export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser): Promise<boolean> {
   const email = normaliseEmail(au.email);
   const locale = localeHere(au.locale);
-  if (existing.email === email && existing.display_name === au.displayName && existing.locale === locale) return false;
+  const username = au.username ?? null;
+  const baseSame = existing.email === email && existing.display_name === au.displayName && existing.locale === locale;
+  const nameSame = existing.username === username;
+  if (baseSame && nameSame) return false;
+  const db = createDb(env.UNICOU_DB);
   try {
-    await createDb(env.UNICOU_DB)
-      .update(users)
-      .set({ email, displayName: au.displayName, locale, updatedAt: now() })
-      .where(eq(users.id, au.id));
+    if (!baseSame) await db.update(users).set({ email, displayName: au.displayName, locale, updatedAt: now() }).where(eq(users.id, au.id));
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
     throw new AppError('common.errConflict');
+  }
+  if (!nameSame) {
+    // UniAuth owns the username (its own rules and cooldown). A local row that still holds the same name for another
+    // account (from before the two were joined) must not block the sign-in: the old name stays until it is freed.
+    try {
+      await db.update(users).set({ username, updatedAt: now() }).where(eq(users.id, au.id));
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      console.warn(JSON.stringify({ level: 'warn', msg: 'username mirror conflict', user_id: au.id }));
+    }
   }
   return true;
 }
@@ -90,6 +100,7 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
       passwordHash: null,
       passwordParams: null,
       displayName: au.displayName,
+      username: au.username ?? null,
       locale: localeHere(au.locale),
       role: 'student',
       emailVerifiedAt: t,

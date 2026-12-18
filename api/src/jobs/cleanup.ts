@@ -2,7 +2,7 @@
  * Daily cleanup (cron `0 19 * * *`, 03:00 Taipei, SDD §4.2; `cleanupUntilDone`): expired tokens, previews, exports, files, GPS coordinates, old audit,
  * question import Idempotency-Keys, closed teacher applications past retention, expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts),
  * expired passkey challenges / second-factor marks, finished or stuck export jobs, public-play guests that never answered,
- * student numbers past their retention (SDD §22.69), and what a deleted activity or course leaves behind (jobs/deletedData.ts).
+ * student numbers past their retention (SDD §22.69), what a deleted activity leaves behind (jobs/deletedData.ts), and every deleted course whole, rows and stored files (jobs/purgeCourses.ts).
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
 import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
@@ -55,6 +55,7 @@ import { purgeSlides } from '../services/slides/slides';
 import { resealSecrets } from '../services/schools/reseal';
 import { sebEvents } from '../db/seb';
 import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
+import { purgeDeletedCourses } from './purgeCourses';
 
 export interface CleanupReport {
   queueDedupe: number;
@@ -112,6 +113,10 @@ export interface CleanupReport {
   courseMessagesDeleted: number;
   /** Stored secrets re-sealed under the new SECRET_KEY (only while SECRET_KEY_PREVIOUS is set). */
   secretsResealed: number;
+  /** Deleted courses removed with all their rows and stored files (jobs/purgeCourses.ts). */
+  coursesPurged: number;
+  /** Stored objects those courses held, deleted from R2. */
+  courseObjectsDeleted: number;
   /** Names of the steps that threw this run (their work is retried next hour). */
   failedSteps: string[];
   /** True when the batch limit was hit and rows remain for the next run. */
@@ -298,7 +303,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     },
     0,
   );
-  const files = await safe('files', () => cleanupFiles(env), { pending: 0, orphaned: 0 });
+  const files = await safe('files', () => cleanupFiles(env), { pending: 0, orphaned: 0, more: false });
+  if (files.more) backlog = true;
   await safe('slides', () => purgeSlides(env), 0);
   const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, backlog: false });
   if (coords.backlog) backlog = true;
@@ -366,6 +372,9 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     (await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)))) +
     (await purge('earlyWarningReviews', earlyWarningReviews, inArray(earlyWarningReviews.courseId, deletedCourseIds(db))));
   const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
+  // The deleted courses go whole (rows, files, objects); what they leave for the steps above is nothing.
+  const purged = await safe('purgeCourses', () => purgeDeletedCourses(env), { courses: 0, objects: 0, backlog: false });
+  if (purged.backlog) backlog = true;
   const resealed = await safe('reseal', () => resealSecrets(env), 0);
   return {
     queueDedupe: queueDedupeN,
@@ -396,6 +405,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     deletedActivityGuests: deletedGuests.n,
     courseAlertsDeleted: courseAlerts,
     courseMessagesDeleted: messages,
+    coursesPurged: purged.courses,
+    courseObjectsDeleted: purged.objects,
     secretsResealed: resealed,
     failedSteps,
     backlog,

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 
 /// The press / hover / focus behaviour every UniCou control shares, without any Material ink: [builder] gets
-/// the current [WidgetState]s and draws the control itself. Enter and Space activate it when focused.
+/// the current [WidgetState]s and draws the control itself. Enter and Space activate it when focused. An [onTap]
+/// that returns a Future (an `async` callback) is not run again until that Future completes.
 class UTappable extends StatefulWidget {
   const UTappable({
     super.key,
@@ -20,7 +23,7 @@ class UTappable extends StatefulWidget {
     this.excludeChildSemantics = false,
   });
 
-  final VoidCallback? onTap;
+  final FutureOr<void> Function()? onTap;
   final VoidCallback? onLongPress;
   final Widget Function(BuildContext context, Set<WidgetState> states) builder;
   final String? semanticLabel;
@@ -42,6 +45,19 @@ class _UTappableState extends State<UTappable> {
   var _hover = false;
   var _pressed = false;
   var _focus = false;
+  var _running = false;
+
+  void _tap() {
+    if (_running) return;
+    final r = widget.onTap?.call();
+    if (r is! Future) return;
+    _running = true;
+    unawaited(
+      r.whenComplete(() {
+        _running = false;
+      }),
+    );
+  }
 
   bool get _enabled => widget.onTap != null || widget.onLongPress != null;
 
@@ -69,7 +85,7 @@ class _UTappableState extends State<UTappable> {
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            widget.onTap?.call();
+            _tap();
             return null;
           },
         ),
@@ -79,7 +95,7 @@ class _UTappableState extends State<UTappable> {
         excludeFromSemantics: true,
         // No haptic on every tap: the pressed fill is the feedback. Confirming actions (submit, check in)
         // buzz on their own with HapticFeedback.lightImpact.
-        onTap: widget.onTap,
+        onTap: widget.onTap == null ? null : _tap,
         onLongPress: widget.onLongPress,
         onTapDown: enabled ? (_) => _press(true) : null,
         onTapUp: enabled ? (_) => _press(false) : null,
@@ -96,7 +112,7 @@ class _UTappableState extends State<UTappable> {
       label: widget.semanticLabel,
       tooltip: widget.tooltip,
       excludeSemantics: widget.excludeChildSemantics,
-      onTap: widget.onTap,
+      onTap: widget.onTap == null ? null : _tap,
       onLongPress: widget.onLongPress,
       child: child,
     );

@@ -68,6 +68,8 @@ export const users = pgTable(
     ...timestamps,
     /** SDD §22.10: a Home live socket may be open until then (0151); CourseLive nudges only these members. Last, as in D1. */
     homeLiveUntil: integer('home_live_until'),
+    /** Closed tips/notices (0005): a JSON array of short keys. Last, as ALTER TABLE ADD COLUMN puts it (raw INSERT … SELECT lists columns in this order). */
+    dismissedHintsJson: text('dismissed_hints_json'),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
@@ -1093,6 +1095,8 @@ export const assignmentSubmissions = pgTable(
     feedback: text('feedback').notNull().default(''),
     gradedBy: text('graded_by'),
     gradedAt: integer('graded_at'),
+    /** 0004: every file of the submission, in order, as a JSON array of ids; '[]' = just [fileId]. Last, as ALTER TABLE ADD COLUMN puts it. */
+    fileIdsJson: text('file_ids_json').notNull().default('[]'),
   },
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );

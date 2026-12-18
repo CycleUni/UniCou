@@ -177,6 +177,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/passkeys/register/options', expect: authed },
   { method: 'POST', path: '/api/v1/me/passkeys/register/verify', expect: { ...all(400), anon: 401 }, body: () => ({}) },
   { method: 'DELETE', path: '/api/v1/me/passkeys/:id', expect: authed },
+  { method: 'PATCH', path: '/api/v1/me/passkeys/:id', expect: { ...all(400), anon: 401 }, body: () => ({}) },
   { method: 'POST', path: '/api/v1/me/second-factor/options', expect: { ...all(403), anon: 401 } },
   { method: 'POST', path: '/api/v1/me/second-factor/verify', expect: { ...all(400), anon: 401 }, body: () => ({}) },
   // DELETE /me really deletes the persona: covered by test/routes/deleteAccount.test.ts instead.

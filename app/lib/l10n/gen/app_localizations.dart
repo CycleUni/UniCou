@@ -3842,7 +3842,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwReuploadHint.
   ///
   /// In zh, this message translates to:
-  /// **'重新上傳會取代前一次的檔案，只保留最後一次'**
+  /// **'重新提交會以這次的全部檔案取代前一次的內容'**
   String get hwReuploadHint;
 
   /// No description provided for @hwPastDue.
@@ -3856,6 +3856,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已繳交作業'**
   String get hwSubmitDone;
+
+  /// No description provided for @hwAddFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增附件'**
+  String get hwAddFile;
+
+  /// No description provided for @hwSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交作業'**
+  String get hwSubmit;
+
+  /// No description provided for @hwResubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新提交'**
+  String get hwResubmit;
+
+  /// No description provided for @hwRemoveFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get hwRemoveFile;
+
+  /// No description provided for @hwFilesLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 個檔案；選好全部檔案後，按「提交」一次送出'**
+  String hwFilesLimit(int max);
+
+  /// No description provided for @hwFileCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 個檔案'**
+  String hwFileCount(int count);
 
   /// No description provided for @hwSubmitRetry.
   ///
@@ -4052,7 +4088,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwFfOff.
   ///
   /// In zh, this message translates to:
-  /// **'這份作業還沒開啟回饋先行'**
+  /// **'這份作業尚未開啟回饋先行'**
   String get hwFfOff;
 
   /// No description provided for @hwFfUngraded.
@@ -4136,7 +4172,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwFfRemindNone.
   ///
   /// In zh, this message translates to:
-  /// **'大家都回應了，不需要提醒'**
+  /// **'所有人皆已回應，無須提醒'**
   String get hwFfRemindNone;
 
   /// No description provided for @hwFfTurnOff.
@@ -4148,19 +4184,19 @@ abstract class AppLocalizations {
   /// No description provided for @hwFfTurnOffConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'關閉後回到一般的公布成績方式：還沒回應的學生會看不到分數，已回應的學生照樣看得到，回應會保留。確定關閉嗎？'**
+  /// **'關閉後回到一般的公布成績方式：尚未回應的學生會看不到分數，已回應的學生照樣看得到，回應會保留。確定關閉嗎？'**
   String get hwFfTurnOffConfirm;
 
   /// No description provided for @hwFfStateNotOpened.
   ///
   /// In zh, this message translates to:
-  /// **'還沒看評語'**
+  /// **'尚未看評語'**
   String get hwFfStateNotOpened;
 
   /// No description provided for @hwFfStateOpened.
   ///
   /// In zh, this message translates to:
-  /// **'看過評語，還沒回應'**
+  /// **'看過評語，尚未回應'**
   String get hwFfStateOpened;
 
   /// No description provided for @hwFfStateResponded.
@@ -9113,6 +9149,12 @@ abstract class AppLocalizations {
   /// **'在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。'**
   String get accountCenterDeleteHint;
 
+  /// No description provided for @profileUsernameInAccountCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者名稱請至 CycleUni 帳號中心修改。'**
+  String get profileUsernameInAccountCenter;
+
   /// No description provided for @profileNameInAccountCenter.
   ///
   /// In zh, this message translates to:
@@ -9314,7 +9356,7 @@ abstract class AppLocalizations {
   /// No description provided for @decisionRecDiscuss.
   ///
   /// In zh, this message translates to:
-  /// **'建議：讓大家討論後再投一次'**
+  /// **'建議：讓全班討論後再投一次'**
   String get decisionRecDiscuss;
 
   /// No description provided for @decisionRecReteach.
@@ -9344,7 +9386,7 @@ abstract class AppLocalizations {
   /// No description provided for @decisionWhyReteach.
   ///
   /// In zh, this message translates to:
-  /// **'答對只有 {p}%，不到 35%，同學之間很難互相教會。'**
+  /// **'答對只有 {p}%，不到 35%，同儕之間較難互相教學。'**
   String decisionWhyReteach(int p);
 
   /// No description provided for @decisionWhyFew.
@@ -9428,7 +9470,7 @@ abstract class AppLocalizations {
   /// No description provided for @decisionNoVerify.
   ///
   /// In zh, this message translates to:
-  /// **'這題還沒綁定驗證題（在下方「連結變式題」設定）'**
+  /// **'這題尚未綁定驗證題（在下方「連結變式題」設定）'**
   String get decisionNoVerify;
 
   /// No description provided for @decisionNoDiscuss.
@@ -9512,7 +9554,7 @@ abstract class AppLocalizations {
   /// No description provided for @decisionNotRepaired.
   ///
   /// In zh, this message translates to:
-  /// **'還沒修好，要不要再教由你決定'**
+  /// **'尚未修好，要不要再教由你決定'**
   String get decisionNotRepaired;
 
   /// No description provided for @decisionRepairFew.
@@ -9998,7 +10040,7 @@ abstract class AppLocalizations {
   /// No description provided for @qaEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有人提問'**
+  /// **'尚無人提問'**
   String get qaEmpty;
 
   /// No description provided for @qaClosedNote.
@@ -10580,7 +10622,7 @@ abstract class AppLocalizations {
   /// No description provided for @discNoReplies.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有人留言'**
+  /// **'尚無人留言'**
   String get discNoReplies;
 
   /// No description provided for @discDeleteReply.
@@ -10646,7 +10688,7 @@ abstract class AppLocalizations {
   /// No description provided for @msgEmptyStaff.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有學生傳訊息'**
+  /// **'尚無學生傳訊息'**
   String get msgEmptyStaff;
 
   /// No description provided for @msgAwaiting.
@@ -12332,7 +12374,7 @@ abstract class AppLocalizations {
   /// No description provided for @examDrawGroupEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'這組還沒有題目：請在題目中選擇這個抽題組'**
+  /// **'這組尚無題目：請在題目中選擇這個抽題組'**
   String get examDrawGroupEmpty;
 
   /// No description provided for @examDrawGroupWhole.
@@ -12380,7 +12422,7 @@ abstract class AppLocalizations {
   /// No description provided for @examWindowsEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有個別時段'**
+  /// **'尚無個別時段'**
   String get examWindowsEmpty;
 
   /// No description provided for @examWindowsAdd.
@@ -12722,7 +12764,7 @@ abstract class AppLocalizations {
   /// No description provided for @teacherApplyHint.
   ///
   /// In zh, this message translates to:
-  /// **'點一下，帳號就會切換成教師，可以建立與管理課程'**
+  /// **'點選後帳號將切換為教師，可建立與管理課程'**
   String get teacherApplyHint;
 
   /// No description provided for @teacherApplySchool.
@@ -14216,7 +14258,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseCopyInterrupted.
   ///
   /// In zh, this message translates to:
-  /// **'複製還沒完成就中斷了。'**
+  /// **'複製尚未完成就中斷了。'**
   String get courseCopyInterrupted;
 
   /// No description provided for @courseCopyResumeHint.
@@ -14378,7 +14420,7 @@ abstract class AppLocalizations {
   /// No description provided for @itemFlagTooHardWhy.
   ///
   /// In zh, this message translates to:
-  /// **'可能還沒教熟，或敘述不清楚，建議課堂上再講一次。'**
+  /// **'可能尚未教熟，或敘述不清楚，建議課堂上再講一次。'**
   String get itemFlagTooHardWhy;
 
   /// No description provided for @itemFlagLow.
@@ -14744,13 +14786,13 @@ abstract class AppLocalizations {
   /// No description provided for @dupAdviceRemoveSelfJoined.
   ///
   /// In zh, this message translates to:
-  /// **'這一筆是用加課碼自行加入的帳號，{email} 是名單上還沒有人認領的邀請。向學生確認是同一人後，請學生改用 {email} 登入認領，再由本人合併兩個帳號。也可以直接移除這個自行加入的帳號，但只移除、不合併時，它在這門課的紀錄不會轉過去。'**
+  /// **'這一筆是用加課碼自行加入的帳號，{email} 是名單上尚無人認領的邀請。向學生確認是同一人後，請學生改用 {email} 登入認領，再由本人合併兩個帳號。也可以直接移除這個自行加入的帳號，但只移除、不合併時，它在這門課的紀錄不會轉過去。'**
   String dupAdviceRemoveSelfJoined(String email);
 
   /// No description provided for @dupAdviceTwinActivated.
   ///
   /// In zh, this message translates to:
-  /// **'這一筆的邀請還沒有人認領，而 {email} 已經在使用。如果那是學生用加課碼自行加入的帳號，請到它那一列查看說明。'**
+  /// **'這一筆的邀請尚無人認領，而 {email} 已經在使用。如果那是學生用加課碼自行加入的帳號，請到它那一列查看說明。'**
   String dupAdviceTwinActivated(String email);
 
   /// No description provided for @dupAdviceBothActivated.
@@ -14840,25 +14882,25 @@ abstract class AppLocalizations {
   /// No description provided for @claimCheck.
   ///
   /// In zh, this message translates to:
-  /// **'這門課的名單上，學號「{no}」已經有一份還沒認領的邀請。學號打錯也可能對到別人的邀請，請先確認這是你的學號。'**
+  /// **'這門課的名單上，學號「{no}」已經有一份尚未認領的邀請。學號打錯也可能對到別人的邀請，請先確認這是你的學號。'**
   String claimCheck(String no);
 
   /// No description provided for @claimCheckNoNumber.
   ///
   /// In zh, this message translates to:
-  /// **'這門課的名單上，你的學號已經有一份還沒認領的邀請。請先確認帳號裡的學號是否正確。'**
+  /// **'這門課的名單上，你的學號已經有一份尚未認領的邀請。請先確認帳號裡的學號是否正確。'**
   String get claimCheckNoNumber;
 
   /// No description provided for @claimSignIn.
   ///
   /// In zh, this message translates to:
-  /// **'如果學號沒錯：登出後改用學校信箱（@{domain} 結尾）登入，就能進到課程，不用再輸入加課碼。'**
+  /// **'如果學號沒錯：登出後改用學校信箱（@{domain} 結尾）登入，即可進入課程，無須再輸入加課碼。'**
   String claimSignIn(String domain);
 
   /// No description provided for @claimSignInNoDomain.
   ///
   /// In zh, this message translates to:
-  /// **'如果學號沒錯：登出後改用學校信箱登入，就能進到課程，不用再輸入加課碼。'**
+  /// **'如果學號沒錯：登出後改用學校信箱登入，即可進入課程，無須再輸入加課碼。'**
   String get claimSignInNoDomain;
 
   /// No description provided for @claimAskTeacher.
@@ -14978,7 +15020,7 @@ abstract class AppLocalizations {
   /// No description provided for @wrongConcentrated.
   ///
   /// In zh, this message translates to:
-  /// **'錯得很集中：建議重講'**
+  /// **'錯誤集中：建議重新講解'**
   String get wrongConcentrated;
 
   /// No description provided for @wrongConcentratedWhy.
@@ -14990,7 +15032,7 @@ abstract class AppLocalizations {
   /// No description provided for @wrongScattered.
   ///
   /// In zh, this message translates to:
-  /// **'錯得很分散：建議先複習基礎'**
+  /// **'錯誤分散：建議先複習基礎'**
   String get wrongScattered;
 
   /// No description provided for @wrongScatteredWhy.
@@ -15707,6 +15749,12 @@ abstract class AppLocalizations {
   /// **'關閉引導'**
   String get onboardingHide;
 
+  /// No description provided for @onboardingShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'開課引導'**
+  String get onboardingShow;
+
   /// No description provided for @sampleCreate.
   ///
   /// In zh, this message translates to:
@@ -15788,7 +15836,7 @@ abstract class AppLocalizations {
   /// No description provided for @faqAppA.
   ///
   /// In zh, this message translates to:
-  /// **'不用，用手機瀏覽器就能簽到和作答。'**
+  /// **'不需要，使用手機瀏覽器即可簽到與作答。'**
   String get faqAppA;
 
   /// No description provided for @faqProxyQ.
@@ -15938,7 +15986,7 @@ abstract class AppLocalizations {
   /// No description provided for @outboxCheckInWaiting.
   ///
   /// In zh, this message translates to:
-  /// **'待送出：還沒簽到成功，連線後自動再送。以伺服器收到的時間判定，可能記為遲到或缺席。'**
+  /// **'待送出：尚未簽到成功，連線後自動再送。以伺服器收到的時間判定，可能記為遲到或缺席。'**
   String get outboxCheckInWaiting;
 
   /// No description provided for @outboxSending.
@@ -16100,7 +16148,7 @@ abstract class AppLocalizations {
   /// No description provided for @learnNoteUnsureWrong.
   ///
   /// In zh, this message translates to:
-  /// **'這題還沒掌握，看看正解。'**
+  /// **'這題尚未掌握，看看正解。'**
   String get learnNoteUnsureWrong;
 
   /// No description provided for @learnMine.
@@ -16124,7 +16172,7 @@ abstract class AppLocalizations {
   /// No description provided for @learnNoData.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有附上把握度的作答紀錄。結束且公布答案的題目才會算進來。'**
+  /// **'尚未附上把握度的作答紀錄。結束且公布答案的題目才會算進來。'**
   String get learnNoData;
 
   /// No description provided for @learnTooFew.
@@ -16490,13 +16538,13 @@ abstract class AppLocalizations {
   /// No description provided for @remoteUpNext.
   ///
   /// In zh, this message translates to:
-  /// **'待出題目（點一下放上投影，不會開放作答）'**
+  /// **'待出題目（點選後投影至螢幕，不會開放作答）'**
   String get remoteUpNext;
 
   /// No description provided for @remoteNothing.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有可以出的題目。先到「題庫」新增，或在主控台出快速題。'**
+  /// **'尚無可出的題目。請先至「題庫」新增，或在主控台出快速題。'**
   String get remoteNothing;
 
   /// No description provided for @remoteConsoleOnly.
@@ -16604,7 +16652,7 @@ abstract class AppLocalizations {
   /// No description provided for @slidesEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'這門課還沒有投影片'**
+  /// **'這門課尚無投影片'**
   String get slidesEmpty;
 
   /// No description provided for @slidesDeckInfo.
@@ -16880,7 +16928,7 @@ abstract class AppLocalizations {
   /// No description provided for @studyHotspotsNone.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有足夠的作答可以統計'**
+  /// **'尚無足夠的作答可供統計'**
   String get studyHotspotsNone;
 
   /// No description provided for @studyWrongShare.
@@ -17000,7 +17048,7 @@ abstract class AppLocalizations {
   /// No description provided for @reportEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有可以統計的課堂。上課時開放的題目結束後，這裡會有報告。'**
+  /// **'尚無可統計的課堂。上課時開放的題目結束後，這裡會有報告。'**
   String get reportEmpty;
 
   /// No description provided for @reportSession.
@@ -17120,13 +17168,13 @@ abstract class AppLocalizations {
   /// No description provided for @patternsNone.
   ///
   /// In zh, this message translates to:
-  /// **'{total} 份考卷裡沒有特別需要查看的。'**
+  /// **'{total} 份考卷裡沒有需要特別查看的項目。'**
   String patternsNone(int total);
 
   /// No description provided for @patternsCount.
   ///
   /// In zh, this message translates to:
-  /// **'{total} 份考卷中有 {count} 份值得看一下'**
+  /// **'{total} 份考卷中有 {count} 份建議檢視'**
   String patternsCount(int count, int total);
 
   /// No description provided for @patternsOpenPaper.
@@ -17534,7 +17582,7 @@ abstract class AppLocalizations {
   /// No description provided for @clusterPollAfterClose.
   ///
   /// In zh, this message translates to:
-  /// **'停止作答後才能轉成追問投票，避免還沒作答的學生先看到別人的答案。'**
+  /// **'停止作答後才能轉成追問投票，避免尚未作答的學生先看到別人的答案。'**
   String get clusterPollAfterClose;
 
   /// No description provided for @clusterPollWarning.
@@ -17678,7 +17726,7 @@ abstract class AppLocalizations {
   /// No description provided for @clusterEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有可以分群的文字答案'**
+  /// **'尚無可分群的文字答案'**
   String get clusterEmpty;
 
   /// No description provided for @clusterGradeToggle.
@@ -18032,7 +18080,7 @@ abstract class AppLocalizations {
   /// No description provided for @corrHistoryEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有更正過'**
+  /// **'尚未更正過'**
   String get corrHistoryEmpty;
 
   /// No description provided for @corrChangedCount.
@@ -18404,7 +18452,7 @@ abstract class AppLocalizations {
   /// No description provided for @ewNoData.
   ///
   /// In zh, this message translates to:
-  /// **'這門課還沒有可判斷的紀錄。'**
+  /// **'這門課尚無可判斷的紀錄。'**
   String get ewNoData;
 
   /// No description provided for @ewTabPending.
@@ -18434,7 +18482,7 @@ abstract class AppLocalizations {
   /// No description provided for @ewEmptyConfirmed.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有確認任何學生'**
+  /// **'尚未確認任何學生'**
   String get ewEmptyConfirmed;
 
   /// No description provided for @ewEmptyExcluded.
@@ -18970,6 +19018,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往討論'**
   String get safetyOpenTopic;
+
+  /// No description provided for @passkeysTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行密鑰'**
+  String get passkeysTitle;
+
+  /// No description provided for @passkeysIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行密鑰存放在 CycleUni 帳號。這裡可以重新命名或移除；要新增請到帳號中心。'**
+  String get passkeysIntro;
+
+  /// No description provided for @passkeysEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未註冊通行密鑰'**
+  String get passkeysEmpty;
+
+  /// No description provided for @passkeyCreated.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立於 {date}'**
+  String passkeyCreated(String date);
+
+  /// No description provided for @passkeyLastUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次使用 {date}'**
+  String passkeyLastUsed(String date);
+
+  /// No description provided for @passkeyNeverUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'從未使用'**
+  String get passkeyNeverUsed;
+
+  /// No description provided for @passkeyRenameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新命名通行密鑰'**
+  String get passkeyRenameTitle;
+
+  /// No description provided for @passkeyRemoveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除通行密鑰'**
+  String get passkeyRemoveTitle;
+
+  /// No description provided for @passkeyRemoveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除「{name}」後，就不能再用它登入。'**
+  String passkeyRemoveConfirm(String name);
+
+  /// No description provided for @passkeyRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get passkeyRemove;
+
+  /// No description provided for @passkeyRenamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重新命名通行密鑰'**
+  String get passkeyRenamed;
+
+  /// No description provided for @passkeyRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除通行密鑰'**
+  String get passkeyRemoved;
+
+  /// No description provided for @passkeyAddInCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增通行密鑰'**
+  String get passkeyAddInCenter;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

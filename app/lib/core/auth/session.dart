@@ -157,6 +157,7 @@ class SessionService {
     Object? username = _unset,
     TimetableVisibility? timetableVisibility,
     bool? friendRequestsOpen,
+    String? dismissHint,
   }) async {
     try {
       final res = await _api.dio.patch<Map<String, dynamic>>(
@@ -170,6 +171,7 @@ class SessionService {
           if (!identical(username, _unset)) 'username': username,
           'timetable_visibility': ?timetableVisibility?.name,
           'friend_requests_open': ?friendRequestsOpen,
+          'dismiss_hint': ?dismissHint,
         },
       );
       if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));

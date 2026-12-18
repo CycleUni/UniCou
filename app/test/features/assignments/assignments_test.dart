@@ -570,7 +570,7 @@ void main() {
           'PUT /uploads/f2': (o) async => json({'file_id': 'f2'}, 201),
           'PUT /assignments/h1/my-submission': (o) async {
             submits.add(bodyOf(o));
-            return json({'file_id': bodyOf(o)['file_id'], 'version': submits.length, 'replaced': submits.length > 1});
+            return json({'file_id': (bodyOf(o)['file_ids'] as List).first, 'version': submits.length, 'replaced': submits.length > 1});
           },
         },
         list: [hwJson('h1', staff: false)],
@@ -580,9 +580,13 @@ void main() {
       expect(find.textContaining('未繳交'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-h1')));
       await tester.pumpAndSettle();
-      expect(find.text('上傳作業'), findsOneWidget);
-      expect(find.text('單檔上限 95 MB'), findsOneWidget);
+      expect(find.text('提交作業'), findsOneWidget);
+      expect(find.textContaining('單檔上限 95 MB'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-staged-f1')), findsOneWidget);
+      expect(submits, isEmpty); // nothing is handed in until 「提交」
+      await tester.tap(find.byKey(const ValueKey('hw-submit')));
       await tester.pumpAndSettle();
       expect(tickets.single, {
         'purpose': 'assignment_submission',
@@ -591,15 +595,21 @@ void main() {
         'size': 1500,
         'name': '心得.pdf',
       });
-      expect(submits.single, {'file_id': 'f1'});
+      expect(submits.single, {
+        'file_ids': ['f1'],
+      });
       expect(find.byKey(const ValueKey('hw-my-submission')), findsOneWidget);
       expect(find.textContaining('（第 1 版）'), findsOneWidget);
-      expect(find.text('重新上傳'), findsOneWidget);
-      expect(find.textContaining('只保留最後一次'), findsOneWidget);
+      expect(find.text('重新提交'), findsOneWidget);
+      expect(find.textContaining('取代前一次的內容'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
-      expect(submits.last, {'file_id': 'f2'});
+      await tester.tap(find.byKey(const ValueKey('hw-submit')));
+      await tester.pumpAndSettle();
+      expect(submits.last, {
+        'file_ids': ['f2'],
+      });
       expect(find.textContaining('（第 2 版）'), findsOneWidget);
     });
 
@@ -643,10 +653,48 @@ void main() {
       await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride]);
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hw-submit')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
       expect(find.text('已超過繳交期限'), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-past-due')), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-upload')), findsNothing);
+    });
+
+    testWidgets('several files are staged, one can be removed, and one submit hands in the rest', (tester) async {
+      final bodies = <Map<String, dynamic>>[];
+      var n = 0;
+      final api = await studentApi(
+        {
+          'POST /uploads': (o) async {
+            n++;
+            return json({'file_id': 'f$n', 'upload_url': '/api/v1/uploads/f$n', 'upload_token': 'tok$n', 'expires_in': 900}, 201);
+          },
+          'PUT /uploads/f1': (o) async => json({'file_id': 'f1'}, 201),
+          'PUT /uploads/f2': (o) async => json({'file_id': 'f2'}, 201),
+          'PUT /assignments/h1/my-submission': (o) async {
+            bodies.add(bodyOf(o));
+            return json({'file_id': 'f2', 'version': 1});
+          },
+        },
+        list: [hwJson('h1', staff: false)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride]);
+      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-staged-f1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-staged-f2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-staged-remove-f1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-staged-f1')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hw-submit')));
+      await tester.pumpAndSettle();
+      expect(bodies.single, {
+        'file_ids': ['f2'],
+      });
+      expect(find.byKey(const ValueKey('hw-staged-f2')), findsNothing);
     });
 
     testWidgets('a failed attach is retried without uploading again', (tester) async {
@@ -662,8 +710,10 @@ void main() {
       await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride]);
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hw-submit')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('hw-submit-retry')));
+      await tester.tap(find.byKey(const ValueKey('hw-submit')));
       await tester.pumpAndSettle();
       expect(attempts, 2);
       expect(api.calls('PUT', '/uploads/f1'), hasLength(1));

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../brand/unicou_mark.dart';
@@ -49,7 +51,7 @@ class SubmitButton extends StatelessWidget {
   const SubmitButton({super.key, required this.label, required this.onPressed, this.busy = false});
 
   final String label;
-  final VoidCallback? onPressed;
+  final FutureOr<void> Function()? onPressed;
   final bool busy;
 
   @override

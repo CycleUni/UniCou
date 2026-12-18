@@ -8,20 +8,18 @@ import Layout from '../layouts/Layout.astro';
     <div class="filters mt-16" id="language"></div>
     <div class="row mt-16"><button id="logout" class="btn danger" type="button">登出</button></div>
   </div>
-  <div id="center-card" class="card mt-16" hidden>
-    <h2>通行密鑰（Passkey）</h2>
-    <p class="muted">帳號由 CycleUni 管理：通行密鑰請到帳號中心新增或移除。登入後台時請按「用 CycleUni 帳號登入」並使用通行密鑰；每次登入有效 12 小時。</p>
-    <p><a id="center-link" class="btn" target="_blank" rel="noopener noreferrer">開啟 CycleUni 帳號中心</a></p>
-  </div>
-  <div id="local-passkeys" class="card mt-16" hidden>
+  <div id="passkeys-card" class="card mt-16">
     <h2>通行密鑰（Passkey）</h2>
     <p id="enrol-notice" class="muted" hidden>使用管理後台前，請先註冊一把通行密鑰作為第二道驗證。</p>
-    <p class="muted">登入後台時，除了密碼或 Google，還要用通行密鑰（指紋、Face ID 或安全金鑰）確認一次；每次登入有效 12 小時。</p>
+    <p id="local-note" class="muted" hidden>登入後台時，除了密碼或 Google，還要用通行密鑰（指紋、Face ID 或安全金鑰）確認一次；每次登入有效 12 小時。</p>
+    <p id="center-note" class="muted" hidden>通行密鑰存放在你的 CycleUni 帳號。登入後台時請按「用 CycleUni 帳號登入」並使用通行密鑰；每次登入有效 12 小時。</p>
     <ul id="passkeys" class="list"></ul>
-    <div class="row mt-12">
+    <div id="passkey-add-row" class="row mt-12" hidden>
       <input id="passkey-name" type="text" maxlength="60" placeholder="名稱（例如：我的 MacBook）" />
       <button id="passkey-add" class="btn" type="button">新增通行密鑰</button>
     </div>
+    <p id="hosted-note" class="muted" hidden>此瀏覽器無法在這裡使用 CycleUni 的通行密鑰，請到 CycleUni 帳號頁面新增與使用。</p>
+    <p id="center-link-row" hidden><a id="center-link" class="btn" target="_blank" rel="noopener noreferrer">前往 CycleUni 管理通行密鑰</a></p>
   </div>
 </Layout>
 
@@ -30,8 +28,8 @@ import Layout from '../layouts/Layout.astro';
   import { api, loginUrl } from '../lib/api';
   import { t } from '../lib/i18n';
   import { bootstrap, languagePicker } from '../lib/shell';
-  import { type Passkey, registerPasskey } from '../lib/passkeys';
-  import { $, clear, guarded, h, roleLabel, toast } from '../lib/ui';
+  import { type Passkey, registerPasskey, renamePasskey, supportsRelatedOrigins } from '../lib/passkeys';
+  import { $, clear, confirmDialog, fmtTime, guarded, h, promptDialog, roleLabel, toast } from '../lib/ui';
 
   const me = await bootstrap();
   const info = $('#info');
@@ -46,32 +44,59 @@ import Layout from '../layouts/Layout.astro';
   row(t('登入方式'), methods.filter(Boolean).join(t('、')) || '—');
   $('#language').append(languagePicker(true));
 
-  // Passkeys (SDD §22.16).
+  // Passkeys (SDD §22.16). With CycleUni accounts they live there (listed, renamed and removed here, as in UniBooks; added
+  // here only when the browser supports Related Origin Requests, else on the account center's page).
   if (new URLSearchParams(location.search).get('enrol') === '1') $('#enrol-notice').hidden = false;
   const list = $('#passkeys');
+  const date = (ms: number | null) => (ms ? fmtTime(ms) : t('從未使用'));
   async function renderPasskeys(): Promise<void> {
     const { results } = await api<{ results: Passkey[] }>('GET', '/me/passkeys');
     clear(list);
     if (results.length === 0) list.append(h('li', { class: 'muted' }, t('尚未註冊通行密鑰')));
     for (const p of results) {
-      const remove = h('button', { class: 'btn danger', type: 'button' }, t('移除'));
-      remove.addEventListener('click', () =>
-        guarded(remove, async () => {
-          if (!confirm(t('移除「{name}」？', { name: p.name }))) return;
-          await api('DELETE', `/me/passkeys/${encodeURIComponent(p.id)}`);
+      const rename = h('button', { class: 'btn', type: 'button' }, t('重新命名'));
+      rename.addEventListener('click', () =>
+        guarded(rename, async () => {
+          const name = await promptDialog(t('名稱'), p.name);
+          if (name === null || name === p.name) return;
+          await renamePasskey(p.id, name);
+          toast(t('已重新命名通行密鑰'));
           await renderPasskeys();
         }),
       );
-      list.append(h('li', { class: 'row' }, h('span', {}, p.name), remove));
+      const remove = h('button', { class: 'btn danger', type: 'button' }, t('移除'));
+      remove.addEventListener('click', () =>
+        guarded(remove, async () => {
+          if (!(await confirmDialog(t('移除「{name}」？', { name: p.name })))) return;
+          await api('DELETE', `/me/passkeys/${encodeURIComponent(p.id)}`);
+          toast(t('已移除通行密鑰'));
+          await renderPasskeys();
+        }),
+      );
+      list.append(
+        h(
+          'li',
+          { class: 'row' },
+          h('span', {}, p.name, h('br'), h('small', { class: 'muted' }, `${t('建立於')} ${fmtTime(p.created_at)} · ${t('上次使用')} ${date(p.last_used_at)}`)),
+          rename,
+          remove,
+        ),
+      );
     }
   }
   if (center) {
+    $('#center-note').hidden = false;
     $<HTMLAnchorElement>('#center-link').href = center;
-    $('#center-card').hidden = false;
+    if (await supportsRelatedOrigins()) $('#passkey-add-row').hidden = false;
+    else {
+      $('#hosted-note').hidden = false;
+      $('#center-link-row').hidden = false;
+    }
   } else {
-    $('#local-passkeys').hidden = false;
-    await renderPasskeys();
+    $('#local-note').hidden = false;
+    $('#passkey-add-row').hidden = false;
   }
+  await renderPasskeys();
   $<HTMLButtonElement>('#passkey-add').addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {
       await registerPasskey($<HTMLInputElement>('#passkey-name').value.trim() || 'Passkey');

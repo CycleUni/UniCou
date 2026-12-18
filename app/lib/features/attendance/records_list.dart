@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'attendance_labels.dart';
@@ -114,6 +115,9 @@ class RecordsListState extends ConsumerState<RecordsList> {
     if (rows == null) {
       if (_loadError != null) return ErrorView(error: _loadError!, onRetry: reload, describe: ErrorCodeMapper.describe);
       return const SkeletonList(count: 6, itemHeight: 56);
+    }
+    if (rows.isEmpty) {
+      return EmptyView(key: const ValueKey('records-empty'), icon: AppIcons.userPlus, message: l10n.rosterEmpty);
     }
     return Column(
       children: [

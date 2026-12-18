@@ -1,12 +1,17 @@
 /// A new teacher's three steps (SDD §22.44): import the roster, run a class, export grades. It shows on the course
-/// list until the teacher closes it or has a second course of their own; the choice stays on this device.
+/// list until the teacher closes it or has a second course of their own; closing is kept on the account (every device,
+/// every sign-in), and the 「?」 on the course list brings it back.
 library;
+
+import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/auth/auth_state.dart';
+import '../../core/auth/session.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -16,12 +21,18 @@ import 'sample_course.dart';
 
 const onboardingHiddenKey = 'uc_onboarding_hidden';
 
+/// The key the account keeps once the guide is closed (PATCH /me `dismiss_hint`).
+const onboardingHintKey = 'onboarding';
+
 /// True once closed. Also true until the stored choice has been read, so a closed card never flashes.
 final onboardingHiddenProvider = NotifierProvider<OnboardingHidden, bool>(OnboardingHidden.new);
 
 class OnboardingHidden extends Notifier<bool> {
   @override
   bool build() {
+    // Closed on the account (any device, any sign-in) stays closed; the local flag covers a signed-out run.
+    final auth = ref.watch(authStateProvider);
+    if (auth is SignedIn && auth.dismissedHints.contains(onboardingHintKey)) return true;
     _load();
     return true;
   }
@@ -29,6 +40,8 @@ class OnboardingHidden extends Notifier<bool> {
   Future<void> _load() async {
     try {
       final hidden = (await SharedPreferences.getInstance()).getBool(onboardingHiddenKey) ?? false;
+      // A device that closed it before the server kept the choice: tell the account once.
+      if (hidden) unawaited(_remember());
       if (ref.mounted) state = hidden;
     } on Object {
       // No storage (private mode): show the guide; closing it lasts for this run.
@@ -36,14 +49,27 @@ class OnboardingHidden extends Notifier<bool> {
     }
   }
 
+  Future<void> _remember() async {
+    try {
+      await ref.read(sessionProvider).updateMe(dismissHint: onboardingHintKey);
+    } on Object {
+      // Offline: the local flag still hides it; the next start tries again.
+    }
+  }
+
+  /// Closes the guide for good (this account, every device).
   Future<void> hide() async {
     state = true;
     try {
       await (await SharedPreferences.getInstance()).setBool(onboardingHiddenKey, true);
     } on Object {
-      // Not persisted.
+      // Not persisted here.
     }
+    await _remember();
   }
+
+  /// The 「?」 button: shows the guide again until it is closed (not remembered as open).
+  void reopen() => state = false;
 }
 
 /// The teacher's own real courses among [courses] (a sample course does not count).

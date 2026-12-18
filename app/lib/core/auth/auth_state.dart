@@ -91,6 +91,7 @@ class SignedIn extends AuthState {
     this.username,
     this.timetableVisibility = TimetableVisibility.private,
     this.friendRequestsOpen = true,
+    this.dismissedHints = const [],
     this.termsVersion = '',
     this.termsAccepted = true,
     this.teacherApplication = const TeacherApplicationState(),
@@ -117,6 +118,7 @@ class SignedIn extends AuthState {
     username: j['username'] as String?,
     timetableVisibility: TimetableVisibility.fromWire(j['timetable_visibility'] as String?),
     friendRequestsOpen: j['friend_requests_open'] as bool? ?? true,
+    dismissedHints: [for (final h in (j['dismissed_hints'] as List?) ?? const []) h.toString()],
     termsVersion: j['terms'] is Map ? (j['terms'] as Map)['version'] as String? ?? '' : '',
     // A server without `terms` asks for nothing.
     termsAccepted: j['terms'] is! Map || (j['terms'] as Map)['accepted_at'] != null,
@@ -164,6 +166,9 @@ class SignedIn extends AuthState {
   /// Whether anyone with my link may send a friend request (a friend pass works either way).
   final bool friendRequestsOpen;
 
+  /// Tips and notices this account has closed (kept by the server, so another device or a new sign-in keeps them closed).
+  final List<String> dismissedHints;
+
   /// The current Terms of Service / Privacy Policy version, and whether this account accepted it. Signing in is the
   /// acceptance (the login page says so): the session records it right after. A session that finds it missing (the
   /// documents changed since) stays signed in and the router shows `/consent`, where the user accepts or signs out.
@@ -206,6 +211,7 @@ class SignedIn extends AuthState {
     username: username,
     timetableVisibility: timetableVisibility,
     friendRequestsOpen: friendRequestsOpen,
+    dismissedHints: dismissedHints,
     termsVersion: termsVersion,
     termsAccepted: termsAccepted ?? this.termsAccepted,
     teacherApplication: teacherApplication ?? this.teacherApplication,

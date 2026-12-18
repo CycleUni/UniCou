@@ -1,0 +1,125 @@
+import { d1 } from '../pg';
+/** With AUTH_BACKEND=uniauth the passkeys are UniAuth's; UniCou lists, renames, removes and adds them through the RPC. */
+import { describe, expect, it, vi } from 'vitest';
+import type { UniAuthRpc } from '../../src/lib/uniauth';
+import { configDocument } from '../../src/routes/system';
+import { APP_ORIGIN, call, errCode, testEnv } from '../helpers/app';
+import { bearer, createUser } from '../helpers/fixtures';
+
+const CENTER = 'https://cycleuni.com/account/';
+const withAuth = (rpc: Partial<UniAuthRpc>) =>
+  testEnv({ AUTH_BACKEND: 'uniauth', ACCOUNT_CENTER_URL: CENTER, UNICOU_AUTH: rpc as unknown as UniAuthRpc });
+const ok = <T>(data: T) => ({ ok: true as const, data });
+const origin = { Origin: APP_ORIGIN };
+
+describe('GET /config passkeys', () => {
+  it('names UniAuth and the account centre, or the local setup', () => {
+    expect(configDocument(testEnv({ AUTH_BACKEND: 'uniauth', ACCOUNT_CENTER_URL: CENTER })).passkeys).toEqual({
+      provider: 'uniauth',
+      manage_url: CENTER,
+    });
+    expect(configDocument(testEnv()).passkeys).toEqual({ provider: 'local', manage_url: '' });
+  });
+});
+
+describe('passkeys with UniAuth accounts', () => {
+  it('lists UniAuth’s passkeys newest first, in the local response shape', async () => {
+    const user = await createUser();
+    const listPasskeys = vi.fn().mockResolvedValue(
+      ok({
+        passkeys: [
+          { id: 'a', name: 'Old', deviceType: 'singleDevice', backedUp: false, createdAt: 1, lastUsedAt: null },
+          { id: 'b', name: 'New', deviceType: 'multiDevice', backedUp: true, createdAt: 2, lastUsedAt: 5 },
+        ],
+      }),
+    );
+    const res = await call('GET', '/me/passkeys', { headers: await bearer(user), env: withAuth({ listPasskeys }) });
+    expect(listPasskeys).toHaveBeenCalledWith({ userId: user.id });
+    expect((await res.json<{ results: { id: string; created_at: number; last_used_at: number | null }[] }>()).results).toEqual([
+      { id: 'b', name: 'New', created_at: 2, last_used_at: 5, device_type: 'multiDevice', backed_up: true },
+      { id: 'a', name: 'Old', created_at: 1, last_used_at: null, device_type: 'singleDevice', backed_up: false },
+    ]);
+  });
+
+  it('asks UniAuth for registration options with the browser origin, and refuses a foreign one', async () => {
+    const user = await createUser();
+    const passkeyRegistrationOptions = vi.fn().mockResolvedValue(ok({ challengeId: 'c1', options: { challenge: 'x' } }));
+    const env = withAuth({ passkeyRegistrationOptions });
+    const res = await call('POST', '/me/passkeys/register/options', { headers: { ...(await bearer(user)), ...origin }, env });
+    expect(await res.json()).toEqual({ challenge_id: 'c1', options: { challenge: 'x' } });
+    expect(passkeyRegistrationOptions).toHaveBeenCalledWith({ userId: user.id, origin: APP_ORIGIN });
+
+    passkeyRegistrationOptions.mockClear();
+    const bad = await call('POST', '/me/passkeys/register/options', {
+      headers: { ...(await bearer(user)), Origin: 'https://evil.example' },
+      env,
+    });
+    expect(await errCode(bad)).toBe('common.errForbiddenOrigin');
+    expect(passkeyRegistrationOptions).not.toHaveBeenCalled();
+  });
+
+  it('verifies a registration through UniAuth with the name and the person’s language', async () => {
+    const user = await createUser();
+    const verifyPasskeyRegistration = vi.fn().mockResolvedValue(ok({ id: 'k1', name: 'Mac' }));
+    const res = await call('POST', '/me/passkeys/register/verify', {
+      headers: { ...(await bearer(user)), ...origin },
+      env: withAuth({ verifyPasskeyRegistration }),
+      body: { challenge_id: 'c1', response: { id: 'cred' }, name: ' Mac ' },
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: 'k1', name: 'Mac' });
+    expect(verifyPasskeyRegistration).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: user.id, challengeId: 'c1', origin: APP_ORIGIN, name: 'Mac' }),
+    );
+  });
+
+  it('shows a failed ceremony as UniCou’s auth.errPasskeyInvalid', async () => {
+    const user = await createUser();
+    const verifyPasskeyRegistration = vi.fn().mockResolvedValue({ ok: false, code: 'auth.errPasskeyFailed' });
+    const res = await call('POST', '/me/passkeys/register/verify', {
+      headers: { ...(await bearer(user)), ...origin },
+      env: withAuth({ verifyPasskeyRegistration }),
+      body: { challenge_id: 'c1', response: { id: 'cred' } },
+    });
+    expect(await errCode(res)).toBe('auth.errPasskeyInvalid');
+  });
+
+  it('renames and removes through UniAuth', async () => {
+    const user = await createUser();
+    const renamePasskey = vi.fn().mockResolvedValue(ok({ id: 'k1', name: 'Work' }));
+    const deletePasskey = vi.fn().mockResolvedValue(ok({ status: 'deleted' }));
+    const env = withAuth({ renamePasskey, deletePasskey });
+    const headers = await bearer(user);
+    const renamed = await call('PATCH', '/me/passkeys/k1', { headers, env, body: { name: ' Work ' } });
+    expect(await renamed.json()).toEqual({ id: 'k1', name: 'Work' });
+    expect(renamePasskey).toHaveBeenCalledWith({ userId: user.id, id: 'k1', name: 'Work' });
+    const removed = await call('DELETE', '/me/passkeys/k1', { headers, env });
+    expect(removed.status).toBe(204);
+    expect(deletePasskey).toHaveBeenCalledWith({ userId: user.id, id: 'k1' });
+  });
+
+  it('passes UniAuth’s refusal of the last sign-in method through, and wants a recent sign-in', async () => {
+    const user = await createUser();
+    const deletePasskey = vi.fn().mockResolvedValue({ ok: false, code: 'auth.errLastSignInMethod' });
+    const env = withAuth({ deletePasskey });
+    expect(await errCode(await call('DELETE', '/me/passkeys/k1', { headers: await bearer(user), env }))).toBe('auth.errLastSignInMethod');
+    const stale = await bearer(user, { authTime: Math.floor(Date.now() / 1000) - 86_400 });
+    expect(await errCode(await call('DELETE', '/me/passkeys/k1', { headers: stale, env }))).toBe('auth.errRecentSignInRequired');
+    expect(deletePasskey).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('renaming a local passkey', () => {
+  it('renames the caller’s own and answers 404 for another person’s', async () => {
+    const me = await createUser();
+    const other = await createUser();
+    await d1
+      .prepare('INSERT INTO user_passkeys (id, user_id, name, public_key, counter, created_at) VALUES (?, ?, ?, ?, 0, 1)')
+      .bind('pk-mine', me.id, 'Before', 'AQID')
+      .run();
+    const mine = await call('PATCH', '/me/passkeys/pk-mine', { headers: await bearer(me), body: { name: ' After ' } });
+    expect(await mine.json()).toEqual({ id: 'pk-mine', name: 'After' });
+    const theirs = await call('PATCH', '/me/passkeys/pk-mine', { headers: await bearer(other), body: { name: 'x' } });
+    expect(theirs.status).toBe(404);
+  });
+});

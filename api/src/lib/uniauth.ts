@@ -129,4 +129,31 @@ export interface UniAuthRpc {
   matchSchoolByEmail(input: { email: string }): Promise<UniAuthResult<UniAuthSchool | null>>;
   /** Schools whose school sign-in is on. */
   listSsoSchools(): Promise<UniAuthResult<{ id: string; buttonLabel: string | null }[]>>;
+  /** Passkeys live at UniAuth (RP ID cycleuni.com). The product checks its own session is recent before it calls these. */
+  listPasskeys(input: { userId: string }): Promise<UniAuthResult<{ passkeys: UniAuthPasskey[] }>>;
+  /** `origin` is the browser's own origin (`location.origin`); UniAuth checks it against the product's allowed origins. */
+  passkeyRegistrationOptions(input: {
+    userId: string;
+    origin: string;
+  }): Promise<UniAuthResult<{ challengeId: string; options: Record<string, unknown> }>>;
+  verifyPasskeyRegistration(input: {
+    userId: string;
+    challengeId: string;
+    response: unknown;
+    origin: string;
+    name?: string | undefined;
+    locale?: string | undefined;
+  }): Promise<UniAuthResult<{ id: string; name: string }>>;
+  renamePasskey(input: { userId: string; id: string; name: string }): Promise<UniAuthResult<{ id: string; name: string }>>;
+  deletePasskey(input: { userId: string; id: string }): Promise<UniAuthResult<{ status: 'deleted' }>>;
+}
+
+/** One passkey as UniAuth lists it (oldest first). */
+export interface UniAuthPasskey {
+  id: string;
+  name: string;
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: number;
+  lastUsedAt: number | null;
 }

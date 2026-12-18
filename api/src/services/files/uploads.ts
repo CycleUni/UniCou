@@ -305,7 +305,7 @@ export async function serveFile(env: Env, fid: string, token: string | undefined
 }
 
 // ── cleanup (cron 17 * * * *) ───────────────────────────
-export async function cleanupFiles(env: Env): Promise<{ pending: number; orphaned: number }> {
+export async function cleanupFiles(env: Env): Promise<{ pending: number; orphaned: number; more: boolean }> {
   const cutoff = now() - POLICY.PENDING_UPLOAD_TTL;
   const db = createDb(env.UNICOU_DB);
   const cols = { id: files.id, r2_key: files.r2Key };
@@ -314,10 +314,15 @@ export async function cleanupFiles(env: Env): Promise<{ pending: number; orphane
       .select(cols)
       .from(files)
       .where(and(eq(files.status, 'pending'), lt(files.createdAt, cutoff)))
-      .limit(POLICY.CRON_BATCH_LIMIT),
-    db.select(cols).from(files).where(eq(files.status, 'orphaned')).limit(POLICY.CRON_BATCH_LIMIT),
+      .limit(POLICY.CRON_BATCH_LIMIT + 1),
+    db
+      .select(cols)
+      .from(files)
+      .where(eq(files.status, 'orphaned'))
+      .limit(POLICY.CRON_BATCH_LIMIT + 1),
   ]);
-  const rows = [...pending, ...orphaned];
+  const more = pending.length > POLICY.CRON_BATCH_LIMIT || orphaned.length > POLICY.CRON_BATCH_LIMIT;
+  const rows = [...pending.slice(0, POLICY.CRON_BATCH_LIMIT), ...orphaned.slice(0, POLICY.CRON_BATCH_LIMIT)];
   if (rows.length > 0) {
     await env.UNICOU_R2_FILES.delete(rows.map((r) => r.r2_key));
     await db.delete(files).where(
@@ -330,5 +335,5 @@ export async function cleanupFiles(env: Env): Promise<{ pending: number; orphane
       ),
     );
   }
-  return { pending: pending.length, orphaned: orphaned.length };
+  return { pending: Math.min(pending.length, POLICY.CRON_BATCH_LIMIT), orphaned: Math.min(orphaned.length, POLICY.CRON_BATCH_LIMIT), more };
 }

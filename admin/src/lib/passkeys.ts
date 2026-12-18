@@ -10,7 +10,28 @@ export interface Passkey {
   name: string;
   created_at: number;
   last_used_at: number | null;
+  /** UniAuth's passkeys only. */
+  device_type?: string;
+  backed_up?: boolean;
 }
+
+/**
+ * Related Origin Requests: may this page use a passkey whose RP ID belongs to another site (cycleuni.com)? Browsers
+ * without getClientCapabilities (or that answer anything but `relatedOrigins: true`) cannot, and then passkeys can
+ * only be added in the account center.
+ */
+export async function supportsRelatedOrigins(): Promise<boolean> {
+  try {
+    const credential = (globalThis as { PublicKeyCredential?: { getClientCapabilities?: () => Promise<{ relatedOrigins?: boolean }> } })
+      .PublicKeyCredential;
+    if (typeof credential?.getClientCapabilities !== 'function') return false;
+    return (await credential.getClientCapabilities.call(credential))?.relatedOrigins === true;
+  } catch {
+    return false;
+  }
+}
+
+export const renamePasskey = (id: string, name: string) => api('PATCH', `/me/passkeys/${encodeURIComponent(id)}`, { name });
 
 export async function registerPasskey(name: string): Promise<void> {
   const { challenge_id, options } = await api<{ challenge_id: string; options: Parameters<typeof startRegistration>[0]['optionsJSON'] }>(

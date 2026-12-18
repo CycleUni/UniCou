@@ -28,12 +28,35 @@ class HwAttachment {
   String get displayName => name ?? fileId;
 }
 
-/// The student's own (last) submission (S-HW-01: only the latest is kept).
+/// One file of a submission.
+class HwFile {
+  const HwFile({required this.fileId, this.name, this.sizeBytes});
+
+  factory HwFile.fromJson(Map<String, dynamic> j) =>
+      HwFile(fileId: j['file_id'] as String, name: j['file_name'] as String?, sizeBytes: _intOrNull(j['size_bytes']));
+
+  final String fileId;
+  final String? name;
+  final int? sizeBytes;
+}
+
+List<HwFile> _filesOf(Object? v) => v is List
+    ? [
+        for (final e in v)
+          if (e is Map) HwFile.fromJson(Map<String, dynamic>.from(e)),
+      ]
+    : const [];
+
+/// The most files one submission may hold (the server's limit).
+const maxSubmissionFiles = 10;
+
+/// The student's own (last) submission (S-HW-01: only the latest is kept, as a set of up to [maxSubmissionFiles] files).
 class MySubmission {
-  const MySubmission({required this.fileId, this.submittedAt, this.version = 1, this.grade, this.feedbackFirst});
+  const MySubmission({required this.fileId, this.files = const [], this.submittedAt, this.version = 1, this.grade, this.feedbackFirst});
 
   factory MySubmission.fromJson(Map<String, dynamic> j) => MySubmission(
     fileId: j['file_id'] as String,
+    files: _filesOf(j['files']),
     submittedAt: _intOrNull(j['submitted_at']),
     version: _intOrNull(j['version']) ?? 1,
     grade: j['grade'] is Map ? HwGrade.fromJson(Map<String, dynamic>.from(j['grade'] as Map)) : null,
@@ -41,8 +64,14 @@ class MySubmission {
   );
 
   final String fileId;
+
+  /// Every file, in order; empty from an older server, where [fileId] is the only one.
+  final List<HwFile> files;
   final int? submittedAt;
   final int version;
+
+  /// [files], or just the first file for an older server.
+  List<HwFile> get allFiles => files.isEmpty ? [HwFile(fileId: fileId)] : files;
 
   /// Only once staff release the scores and graded this submission (T-HW-03, S-HW-02), or once 回饋先行 reveals it.
   final HwGrade? grade;
@@ -322,6 +351,7 @@ class SubmissionRow {
     this.fileId,
     this.fileName,
     this.sizeBytes,
+    this.files = const [],
     this.submittedAt,
     this.version,
     this.score,
@@ -338,6 +368,7 @@ class SubmissionRow {
     fileId: j['file_id'] as String?,
     fileName: j['file_name'] as String?,
     sizeBytes: _intOrNull(j['size_bytes']),
+    files: _filesOf(j['files']),
     submittedAt: _intOrNull(j['submitted_at']),
     version: _intOrNull(j['version']),
     score: _numOrNull(j['score']),
@@ -353,6 +384,11 @@ class SubmissionRow {
   final String? fileId;
   final String? fileName;
   final int? sizeBytes;
+  final List<HwFile> files;
+
+  /// [files], or just the first file for an older server.
+  List<HwFile> get allFiles =>
+      files.isNotEmpty ? files : [if (fileId != null) HwFile(fileId: fileId!, name: fileName, sizeBytes: sizeBytes)];
   final int? submittedAt;
   final int? version;
 

@@ -160,7 +160,15 @@ export const adminRoutes = new Hono<AppEnv>()
     const auth = getAuth(c);
     // A school admin's list is always their own school; asking for another one is refused like the statistics.
     if (q.school_id !== undefined) assertSchoolAccess(auth, q.school_id);
-    return c.json(await listUsers(c.env, { ...q, school_id: adminSchool(auth) ?? q.school_id }));
+    const { show_email: showEmail, ...rest } = q;
+    // E-mail addresses are searchable only by a super admin who asked to see them (as in UniBooks).
+    return c.json(
+      await listUsers(c.env, {
+        ...rest,
+        school_id: adminSchool(auth) ?? q.school_id,
+        byEmail: auth.adminScope === 'super' && showEmail === 'true',
+      }),
+    );
   })
   .patch(
     '/users/:uid',

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
+import 'overlay_depth.dart';
 
 Duration _motion(BuildContext context, int ms) => MediaQuery.disableAnimationsOf(context) ? Duration.zero : Duration(milliseconds: ms);
 
@@ -15,21 +16,23 @@ Future<T?> showUDialog<T>({
   bool useRootNavigator = true,
 }) {
   final c = context.appColors;
-  return showGeneralDialog<T>(
-    context: context,
-    useRootNavigator: useRootNavigator,
-    barrierDismissible: barrierDismissible,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: c.ink.withValues(alpha: 0.45),
-    transitionDuration: _motion(context, 160),
-    pageBuilder: (ctx, _, _) => _Surface(child: Builder(builder: builder)),
-    transitionBuilder: (ctx, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(scale: Tween<double>(begin: 0.97, end: 1).animate(curved), child: child),
-      );
-    },
+  return trackOverlay(
+    showGeneralDialog<T>(
+      context: context,
+      useRootNavigator: useRootNavigator,
+      barrierDismissible: barrierDismissible,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: c.ink.withValues(alpha: 0.45),
+      transitionDuration: _motion(context, 160),
+      pageBuilder: (ctx, _, _) => _Surface(child: Builder(builder: builder)),
+      transitionBuilder: (ctx, anim, _, child) {
+        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(scale: Tween<double>(begin: 0.97, end: 1).animate(curved), child: child),
+        );
+      },
+    ),
   );
 }
 
@@ -139,22 +142,24 @@ Future<T?> showUSheet<T>({
   bool isDismissible = true,
 }) {
   final c = context.appColors;
-  return showGeneralDialog<T>(
-    context: context,
-    useRootNavigator: useRootNavigator,
-    barrierDismissible: isDismissible,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: c.ink.withValues(alpha: 0.4),
-    transitionDuration: _motion(context, 220),
-    pageBuilder: (ctx, _, _) => _Surface(
-      child: _Sheet(child: Builder(builder: builder)),
-    ),
-    transitionBuilder: (ctx, anim, _, child) => SlideTransition(
-      position: Tween<Offset>(
-        begin: const Offset(0, 1),
-        end: Offset.zero,
-      ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-      child: child,
+  return trackOverlay(
+    showGeneralDialog<T>(
+      context: context,
+      useRootNavigator: useRootNavigator,
+      barrierDismissible: isDismissible,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: c.ink.withValues(alpha: 0.4),
+      transitionDuration: _motion(context, 220),
+      pageBuilder: (ctx, _, _) => _Surface(
+        child: _Sheet(child: Builder(builder: builder)),
+      ),
+      transitionBuilder: (ctx, anim, _, child) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 1),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
     ),
   );
 }
