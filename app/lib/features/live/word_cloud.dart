@@ -113,6 +113,15 @@ class WordCloud extends StatelessWidget {
     final hi = terms.map((t) => t.count).reduce((a, b) => a > b ? a : b);
     final lo = terms.map((t) => t.count).reduce((a, b) => a < b ? a : b);
     final tones = [c.ink, c.brick, c.info, c.success, c.warning, c.inkSoft];
+    // A screen reader gets the ranked list ("機器學習 12, 演算法 9, …"), not forty loose words in cloud order.
+    return Semantics(
+      container: true,
+      label: [for (final t in terms.take(10)) '${t.text} ${t.count}'].join(', '),
+      child: ExcludeSemantics(child: _cloud(theme, hi, lo, tones)),
+    );
+  }
+
+  Widget _cloud(ThemeData theme, int hi, int lo, List<Color> tones) {
     return Wrap(
       key: const ValueKey('word-cloud'),
       alignment: WrapAlignment.center,

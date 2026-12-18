@@ -964,10 +964,15 @@ class _Header extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(activity.title, style: theme.textTheme.titleLarge),
-        PaperTag(
-          actStatusLabel(l10n, phase),
-          key: const ValueKey('live-phase'),
-          variant: phase == 'open' ? PaperTagVariant.brick : PaperTagVariant.normal,
+        // Open / locked / closed is announced when it changes.
+        Semantics(
+          liveRegion: true,
+          container: true,
+          child: PaperTag(
+            actStatusLabel(l10n, phase),
+            key: const ValueKey('live-phase'),
+            variant: phase == 'open' ? PaperTagVariant.brick : PaperTagVariant.normal,
+          ),
         ),
         if (activity.anonymous) PaperTag(l10n.actAnonymousShort),
         if (activity.isSet || activity.isQuick || activity.isGroup || activity.isExam)
@@ -1170,7 +1175,7 @@ class _ChartPanel extends StatelessWidget {
   }
 }
 
-class _ResponsesPanel extends StatelessWidget {
+class _ResponsesPanel extends StatefulWidget {
   const _ResponsesPanel({required this.items, required this.responses, required this.anonymous, this.group = false, this.inline = false});
   final List<ActivityItem> items;
   final List<ResponseEntry> responses;
@@ -1181,6 +1186,22 @@ class _ResponsesPanel extends StatelessWidget {
 
   /// Part of an outer scroll view (compact) instead of scrolling itself.
   final bool inline;
+
+  @override
+  State<_ResponsesPanel> createState() => _ResponsesPanelState();
+}
+
+class _ResponsesPanelState extends State<_ResponsesPanel> {
+  /// The inline list (part of an outer scroll view, so it cannot be lazy) shows the latest answers only until
+  /// "show all": a big class would otherwise rebuild hundreds of rows on every update.
+  static const _inlineCap = 30;
+  bool _all = false;
+
+  List<ActivityItem> get items => widget.items;
+  List<ResponseEntry> get responses => widget.responses;
+  bool get anonymous => widget.anonymous;
+  bool get group => widget.group;
+  bool get inline => widget.inline;
 
   Widget _tile(BuildContext context, ResponseEntry r) {
     final l10n = AppLocalizations.of(context);
@@ -1235,7 +1256,20 @@ class _ResponsesPanel extends StatelessWidget {
       return Column(
         key: const ValueKey('responses'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [header, if (responses.isEmpty) empty, for (final r in responses) _tile(context, r)],
+        children: [
+          header,
+          if (responses.isEmpty) empty,
+          for (final r in _all ? responses : responses.take(_inlineCap)) _tile(context, r),
+          if (!_all && responses.length > _inlineCap)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton.quiet(
+                key: const ValueKey('responses-show-all'),
+                onPressed: () => setState(() => _all = true),
+                label: Text(l10n.liveShowAllResponses(responses.length)),
+              ),
+            ),
+        ],
       );
     }
     return Column(
