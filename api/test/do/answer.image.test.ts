@@ -65,6 +65,7 @@ describe('item and option images (T-QST-10)', () => {
     expect(view.items[0]).toMatchObject({ media_file_id: itemImg });
     const dl = await call('POST', `/uploads/${optImg}/download-url`, { headers: await bearer(student) });
     expect(dl.status).toBe(200);
+    expect(await dl.json()).toMatchObject({ expires_in: 60 }); // a drawn item's picture link lives 60 s, not 5 minutes
 
     // Duplicating keeps the images.
     const dup = await (await call('POST', `/activities/${q.id}/duplicate`, { headers: lc.staffHeaders })).json<Question>();

@@ -3,6 +3,7 @@ import { d1 } from '../pg';
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../src/env';
+import { sha256Hex } from '../../src/lib/crypto';
 import { uuidv7 } from '../../src/lib/ids';
 import { POLICY } from '../../src/lib/policy';
 import { setClock } from '../../src/lib/time';
@@ -70,7 +71,12 @@ describe('/me/calendar-feed', () => {
     const on = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
     expect(on.enabled).toBe(true);
     expect(on.url).toMatch(/^http:\/\/localhost:8787\/api\/v1\/calendar\/[A-Za-z0-9_-]{43}\.ics$/);
-    expect((await (await call('GET', '/me/calendar-feed', { headers: sh })).json<Feed>()).url).toBe(on.url);
+    // Only the hash is stored: later reads say the feed is on but cannot show the link again.
+    expect(await (await call('GET', '/me/calendar-feed', { headers: sh })).json<Feed>()).toMatchObject({ enabled: true, url: null });
+    const stored = await d1.prepare(`SELECT token_hash FROM calendar_feeds`).all<{ token_hash: string }>();
+    const token = /calendar\/([A-Za-z0-9_-]{43})\.ics/.exec(on.url ?? '')?.[1] ?? '';
+    expect(stored.results.map((r) => r.token_hash)).toContain(await sha256Hex(token));
+    expect(JSON.stringify(stored.results)).not.toContain(token);
     expect((await call('GET', pathOf(on.url ?? ''), { browser: false })).status).toBe(200);
 
     const reset = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
@@ -81,6 +87,21 @@ describe('/me/calendar-feed', () => {
     expect((await call('DELETE', '/me/calendar-feed', { headers: sh })).status).toBe(204);
     expect((await call('GET', pathOf(reset.url ?? ''), { browser: false })).status).toBe(404);
     expect((await (await call('GET', '/me/calendar-feed', { headers: sh })).json<Feed>()).enabled).toBe(false);
+  });
+
+  it('a feed hashed by the migration (SHA-256 hex of the token, computed in SQL) is found by its old URL', async () => {
+    const { sh, student } = await setup();
+    const token = 'A'.repeat(43);
+    await d1
+      .prepare(
+        `INSERT INTO calendar_feeds (user_id, token_hash, include_assignments, created_at, updated_at)
+         VALUES (?, encode(sha256(convert_to(?, 'UTF8')), 'hex'), 0, ?, ?)`,
+      )
+      .bind(student.id, token, AT, AT)
+      .run();
+    expect((await call('GET', `/calendar/${token}.ics`, { browser: false })).status).toBe(200);
+    expect(await sha256Hex(token)).toHaveLength(64);
+    expect(await (await call('GET', '/me/calendar-feed', { headers: sh })).json<Feed>()).toMatchObject({ enabled: true, url: null });
   });
 
   it('serves the week as text/calendar with weekly rules, Asia/Taipei, cache headers and ETag', async () => {
@@ -134,7 +155,7 @@ describe('/me/calendar-feed', () => {
     expect(body).not.toContain('No due');
 
     const patched = await (await call('PATCH', '/me/calendar-feed', { headers: sh, body: { include_assignments: false } })).json<Feed>();
-    expect(patched).toMatchObject({ enabled: true, url, include_assignments: false });
+    expect(patched).toMatchObject({ enabled: true, url: null, include_assignments: false });
     expect(await (await call('GET', pathOf(url ?? ''), { browser: false })).text()).not.toContain('HW1');
   });
 

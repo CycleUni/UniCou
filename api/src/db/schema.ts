@@ -1410,13 +1410,14 @@ export const calendarFeeds = pgTable(
   'calendar_feeds',
   {
     userId: text('user_id').primaryKey(),
-    token: text('token').notNull(),
+    /** SHA-256 hex of the token in the subscription URL; the token itself is never stored (migration 0008). */
+    tokenHash: text('token_hash').notNull(),
     includeAssignments: integer('include_assignments', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     lastFetchedAt: integer('last_fetched_at'),
   },
-  (t) => [uniqueIndex('ux_calendar_feeds_token').on(t.token)],
+  (t) => [uniqueIndex('ux_calendar_feeds_token_hash').on(t.tokenHash)],
 );
 
 export const allTables = {

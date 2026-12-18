@@ -276,15 +276,26 @@ export async function createDownloadUrl(env: Env, userId: string, fid: string, r
   // SDD §22.45: pictures of a running exam that requires SEB are only handed out inside it. The signed URL that
   // follows is not checked again (image loaders send no SEB keys).
   if (!staff && DRAWN_PURPOSES.includes(file.purpose)) await assertSebFileAccess(env, fid, userId, file.course_id, req);
-  return downloadUrlFor(env, userId, fid);
+  // A drawn item's picture is only needed while its question is on screen: the link is short-lived.
+  return downloadUrlFor(
+    env,
+    userId,
+    fid,
+    DRAWN_PURPOSES.includes(file.purpose) ? POLICY.EXAM_PICTURE_TOKEN_TTL : POLICY.DOWNLOAD_TOKEN_TTL,
+  );
 }
 
 /**
  * A 5-minute download URL, for a viewer the caller has already authorised (e.g. answer images embedded in
  * a group's my-response or a staff answer list, SDD §13.3).
  */
-export async function downloadUrlFor(env: Env, userId: string, fid: string): Promise<{ url: string; expires_in: number }> {
-  const ttl = POLICY.DOWNLOAD_TOKEN_TTL / 1000;
+export async function downloadUrlFor(
+  env: Env,
+  userId: string,
+  fid: string,
+  ttlMs: number = POLICY.DOWNLOAD_TOKEN_TTL,
+): Promise<{ url: string; expires_in: number }> {
+  const ttl = ttlMs / 1000;
   const token = await signJwt(env.SECRET_KEY, 'download', userId, { fid } satisfies DownloadExtra, { ttlSeconds: ttl });
   return { url: `/api/v1/files/${fid}?t=${token}`, expires_in: ttl };
 }
