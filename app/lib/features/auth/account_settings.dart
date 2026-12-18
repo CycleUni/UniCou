@@ -126,11 +126,15 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
           ],
           const SizedBox(height: 8),
           ErrorBanner(error: _error),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: SubmitButton(key: const ValueKey('profile-save'), label: l10n.profileSave, busy: _busy, onPressed: _save),
-          ),
+          // Only where something here can be changed: the name is kept in the account centre (read-only here, like the
+          // username), so without the student number field there is nothing to save.
+          if (center.isEmpty || _showStudentNo) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: SubmitButton(key: const ValueKey('profile-save'), label: l10n.profileSave, busy: _busy, onPressed: _save),
+            ),
+          ],
         ],
       ),
     );

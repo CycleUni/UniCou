@@ -122,6 +122,15 @@ void main() {
     expect(sent.single, {'default_student_no': 'B11002'});
   });
 
+  testWidgets('profile: an admin has nothing to save here (the name is in the account center), so no save button', (tester) async {
+    final me = meJson(role: 'admin', name: '管理者'); // no student number field
+    final api = await signedInApi({}, me: me);
+    await bootApp(tester, api, location: '/me/profile', config: uniauth);
+    expect(find.byKey(const ValueKey('profile-name')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-student-no')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-save')), findsNothing);
+  });
+
   testWidgets('security settings with local accounts are unchanged', (tester) async {
     final api = await signedInApi({
       'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
