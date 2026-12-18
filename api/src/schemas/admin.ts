@@ -21,6 +21,8 @@ export const listUsersQuery = pageQuery.extend({
   role: z.enum(['student', 'ta', 'teacher', 'admin']).optional(),
   admin_scope: z.enum(['super', 'platform', 'school']).optional(),
   school_id: uuid.optional(),
+  /** 'true' lets a super admin's search match e-mail addresses too (the console masks them until asked). */
+  show_email: z.enum(['true', 'false']).optional(),
 });
 
 export const updateUserBody = z

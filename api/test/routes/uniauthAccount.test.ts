@@ -33,10 +33,8 @@ const REFUSED: [string, string, unknown?][] = [
   ['DELETE', '/me/identities/google'],
   ['POST', '/me/merge', { merge_token: 'x'.repeat(40) }],
   ['DELETE', '/me'],
-  // Passkeys are the account centre's too (SDD §22.39).
-  ['POST', '/me/passkeys/register/options'],
-  ['POST', '/me/passkeys/register/verify', { challenge_id: 'c', response: {} }],
-  ['DELETE', '/me/passkeys/some-key'],
+  // The admin second step is not UniCou's with UniAuth accounts (the CycleUni sign-in carries the passkey); the passkeys
+  // themselves are listed, renamed, removed and added through UniCou (test/routes/uniauthPasskeys.test.ts).
   ['POST', '/me/second-factor/options'],
   ['POST', '/me/second-factor/verify', { challenge_id: 'c', response: {} }],
 ];

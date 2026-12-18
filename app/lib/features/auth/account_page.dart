@@ -22,6 +22,7 @@ import '../schools/school_settings.dart';
 import '../timetable/calendar_feed.dart';
 import '../timetable/class_reminders.dart';
 import 'account_settings.dart';
+import 'passkeys_section.dart';
 import 'sign_in_methods.dart';
 import 'teacher_application.dart';
 
@@ -329,6 +330,8 @@ class _AccountCenter extends ConsumerWidget {
           title: Text(l10n.accountCenterManage),
           onTap: () => openAccountPage(context, ref, url),
         ),
+        const RuleDivider(height: 16),
+        PasskeysSection(onAdd: () => openAccountPage(context, ref, url)),
       ],
     );
   }

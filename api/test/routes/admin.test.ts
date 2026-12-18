@@ -9,8 +9,8 @@ import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtu
 type AdminUser = { id: string; role: string; is_banned: boolean; updated_at: number };
 type Page<T> = { results: T[]; next_cursor: string | null };
 
-async function adminHeaders() {
-  const a = await createUser({ role: 'admin' });
+async function adminHeaders(adminScope?: 'super' | 'platform' | 'school') {
+  const a = await createUser({ role: 'admin', ...(adminScope ? { adminScope } : {}) });
   return { a, h: await bearer(a) };
 }
 async function current(id: string) {
@@ -27,19 +27,39 @@ describe('admin routes', () => {
   });
 
   it('lists users with filters and cursor paging', async () => {
-    const { h } = await adminHeaders();
+    const { h } = await adminHeaders('super');
     const tag = crypto.randomUUID().slice(0, 8);
     for (let i = 0; i < 3; i++) await createUser({ email: `t-${tag}-${i}@school.edu`, role: 'teacher' });
     await createUser({ email: `s-${tag}@school.edu` });
-    const p1 = await (await call('GET', `/admin/users?q=${tag}&role=teacher&limit=2`, { headers: h })).json<Page<AdminUser>>();
+    // E-mail addresses are searchable only by a super admin who asks (show_email=true).
+    const p1 = await (
+      await call('GET', `/admin/users?q=${tag}&show_email=true&role=teacher&limit=2`, { headers: h })
+    ).json<Page<AdminUser>>();
     expect(p1.results).toHaveLength(2);
     const p2 = await (
-      await call('GET', `/admin/users?q=${tag}&role=teacher&limit=2&cursor=${p1.next_cursor ?? ''}`, { headers: h })
+      await call('GET', `/admin/users?q=${tag}&show_email=true&role=teacher&limit=2&cursor=${p1.next_cursor ?? ''}`, { headers: h })
     ).json<Page<AdminUser>>();
     expect(p2.results).toHaveLength(1);
     expect(new Set([...p1.results, ...p2.results].map((u) => u.id)).size).toBe(3);
     // LIKE wildcards in q are literal
     expect((await (await call('GET', `/admin/users?q=%25`, { headers: h })).json<Page<AdminUser>>()).results).toEqual([]);
+  });
+
+  it('searches e-mail addresses only for a super admin who asks; ids and names always', async () => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const target = await createUser({ email: `mail-${tag}@school.edu` });
+    await d1.prepare('UPDATE users SET display_name = ? WHERE id = ?').bind(`Name ${tag}x`, target.id).run();
+    const ids = async (h: Record<string, string>, query: string) =>
+      (await (await call('GET', `/admin/users?${query}`, { headers: h })).json<Page<AdminUser>>()).results.map((u) => u.id);
+    const sup = (await adminHeaders('super')).h;
+    const platform = (await adminHeaders('platform')).h;
+    expect(await ids(sup, `q=mail-${tag}`)).toEqual([]);
+    expect(await ids(sup, `q=mail-${tag}&show_email=true`)).toEqual([target.id]);
+    expect(await ids(platform, `q=mail-${tag}&show_email=true`)).toEqual([]);
+    for (const h of [sup, platform]) {
+      expect(await ids(h, `q=Name ${tag}x`)).toEqual([target.id]);
+      expect(await ids(h, `q=${target.id}`)).toEqual([target.id]);
+    }
   });
 
   it('granting the teacher role is audited and applies at once', async () => {

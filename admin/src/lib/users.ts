@@ -2,6 +2,12 @@ import { api, type AdminSchool, type AdminUser, type Me } from './api';
 import { t } from './i18n';
 import { badge, confirmDialog, guarded, h, roleLabel, toast } from './ui';
 
+export const MASKED_EMAIL = '••••••••';
+
+/** E-mail addresses are masked across the console unless a super admin opts in (per page load), as in UniBooks. */
+export const canRevealEmail = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'super';
+export const shownEmail = (email: string | null | undefined, revealed: boolean): string => (!email ? '' : revealed ? email : MASKED_EMAIL);
+
 export const userBadges = (u: AdminUser): HTMLElement[] => [
   badge(roleLabel(u.role, u.admin_scope), 'normal'),
   ...(u.is_banned ? [badge(t('停權'), 'danger')] : []),
@@ -16,7 +22,7 @@ export const patchUser = (u: AdminUser, body: Record<string, unknown>) =>
 /** School admins cannot touch any admin account (backend enforces it too). */
 export const canManage = (me: Me, u: AdminUser): boolean => u.id !== me.id && (me.admin_scope === 'super' || (me.admin_scope === 'platform' && u.admin_scope === 'school') || u.role !== 'admin');
 
-export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved: () => void): void {
+export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved: () => void, emailRevealed = false): void {
   const platform = me.admin_scope !== 'school';
   const superAdmin = me.admin_scope === 'super';
   const dlg = h('dialog', { class: 'dlg' });
@@ -62,7 +68,8 @@ export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved
   );
   dlg.append(
     h('h3', { style: 'margin:0 0 4px' }, u.display_name),
-    h('p', { class: 'muted', style: 'margin:0 0 12px' }, u.email),
+    h('p', { class: 'muted', style: 'margin:0 0 4px' }, shownEmail(u.email, emailRevealed)),
+    h('p', { class: 'muted', style: 'margin:0 0 12px; font-family:monospace; overflow-wrap:anywhere' }, u.id),
     h(
       'div',
       { class: 'form' },

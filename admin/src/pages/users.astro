@@ -4,7 +4,7 @@ import Layout from '../layouts/Layout.astro';
 
 <Layout title="使用者">
   <form id="filters" class="filters">
-    <label class="f">搜尋<input name="q" type="search" placeholder="姓名或 Email" /></label>
+    <label class="f">搜尋<input name="q" type="search" placeholder="搜尋 UUID、姓名或學校…" /></label>
     <label class="f">角色
       <select name="role">
         <option value="">全部</option>
@@ -21,10 +21,17 @@ import Layout from '../layouts/Layout.astro';
     </label>
     <button class="btn primary" type="submit">搜尋</button>
   </form>
+  <label id="email-toggle" class="row" hidden><input id="show-emails" type="checkbox" />顯示使用者電子郵件</label>
+  <div id="bulk-bar" class="row" hidden>
+    <span id="bulk-count"></span>
+    <button id="bulk-off" class="btn danger small" type="button">停用所選</button>
+    <button id="bulk-on" class="btn small" type="button">啟用所選</button>
+    <button id="bulk-clear" class="btn small" type="button">清除選取</button>
+  </div>
   <div class="table-wrap">
     <table>
       <caption class="sr-only">使用者清單</caption>
-      <thead><tr><th scope="col">姓名</th><th scope="col">Email</th><th scope="col" id="school-col">學校</th><th scope="col">狀態</th><th scope="col">建立時間</th><th scope="col"></th></tr></thead>
+      <thead><tr><th scope="col"><input id="pick-all" type="checkbox" aria-label="全選" /></th><th scope="col">UUID</th><th scope="col" id="email-col" hidden>Email</th><th scope="col">姓名</th><th scope="col" id="school-col">學校</th><th scope="col">狀態</th><th scope="col">啟用</th><th scope="col">建立時間</th><th scope="col"></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div id="empty" class="empty" hidden>沒有符合的使用者</div>
@@ -35,9 +42,9 @@ import Layout from '../layouts/Layout.astro';
 <script>
   import { api, cachedGet, qs, type AdminSchool, type AdminUser, type Page } from '../lib/api';
   import { bootstrap, isPlatform } from '../lib/shell';
-  import { canManage, editDialog, userBadges } from '../lib/users';
+  import { canManage, canRevealEmail, editDialog, patchUser, shownEmail, userBadges } from '../lib/users';
   import { t } from '../lib/i18n';
-  import { $, clear, fmtTime, h, pager } from '../lib/ui';
+  import { $, badge, clear, confirmDialog, fmtTime, guarded, h, pager, toast } from '../lib/ui';
 
   const me = await bootstrap();
   // School admins only ever see their own school: no school filter or column (the server confines them anyway).
@@ -51,30 +58,88 @@ import Layout from '../layouts/Layout.astro';
   for (const s of schools) $('#school-filter').append(h('option', { value: s.id }, s.name));
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');
+
+  // E-mail addresses stay masked unless a super admin asks (per page load); only then are they searchable.
+  const showEmails = $<HTMLInputElement>('#show-emails');
+  const searchBox = form.elements.namedItem('q') as HTMLInputElement;
+  const revealed = () => canRevealEmail(me) && showEmails.checked;
+  const syncEmail = () => {
+    $('#email-col').hidden = !revealed();
+    searchBox.placeholder = t(revealed() ? '搜尋 UUID、Email、姓名或學校…' : '搜尋 UUID、姓名或學校…');
+  };
+  if (canRevealEmail(me)) $('#email-toggle').hidden = false;
+  syncEmail();
+
+  // Bulk enable / disable of the rows the signed-in admin may manage.
+  const picked = new Map<string, AdminUser>();
+  const pickAll = $<HTMLInputElement>('#pick-all');
+  const syncBulk = () => {
+    $('#bulk-bar').hidden = picked.size === 0;
+    $('#bulk-count').textContent = t('已選 {n} 位', { n: picked.size });
+    const boxes = [...rows.querySelectorAll<HTMLInputElement>('input.pick')];
+    pickAll.checked = boxes.length > 0 && boxes.every((b) => b.checked);
+  };
+
   const list = pager<AdminUser>(
     (cursor) => {
       const f = new FormData(form);
-      return api<Page<AdminUser>>('GET', `/admin/users${qs({ q: String(f.get('q') ?? '').trim(), role: String(f.get('role')), school_id: String(f.get('school_id') ?? ''), cursor, limit: 30 })}`);
+      return api<Page<AdminUser>>('GET', `/admin/users${qs({ q: String(f.get('q') ?? '').trim(), show_email: revealed() ? 'true' : '', role: String(f.get('role')), school_id: String(f.get('school_id') ?? ''), cursor, limit: 30 })}`);
     },
     (data, reset) => {
-      if (reset) clear(rows);
-      for (const u of data)
+      if (reset) {
+        clear(rows);
+        picked.clear();
+      }
+      for (const u of data) {
+        const pick = h('input', { type: 'checkbox', class: 'pick', disabled: !canManage(me, u), 'aria-label': t('選取「{name}」', { name: u.display_name }) }) as HTMLInputElement;
+        pick.addEventListener('change', () => {
+          if (pick.checked) picked.set(u.id, u);
+          else picked.delete(u.id);
+          syncBulk();
+        });
         rows.append(
           h(
             'tr',
             {},
+            h('td', {}, pick),
+            h('td', { title: u.id, style: 'max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace' }, u.id),
+            revealed() ? h('td', {}, shownEmail(u.email, true)) : null,
             h('td', {}, u.display_name),
-            h('td', {}, u.email),
             platform ? h('td', {}, u.school?.name ?? '—') : null,
             h('td', {}, ...userBadges(u)),
+            h('td', {}, badge(t(u.is_active ? '是' : '否'), u.is_active ? 'success' : 'muted')),
             h('td', {}, fmtTime(u.created_at)),
-            h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, schools, () => void list.reload()) }, t('編輯')) : null),
+            h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, schools, () => void list.reload(), revealed()) }, t('編輯')) : null),
           ),
         );
+      }
+      syncBulk();
     },
     $<HTMLButtonElement>('#more'),
     $('#empty'),
   );
+  pickAll.addEventListener('change', () => {
+    for (const box of rows.querySelectorAll<HTMLInputElement>('input.pick:not(:disabled)')) {
+      if (box.checked !== pickAll.checked) box.click();
+    }
+  });
+  $('#bulk-clear').addEventListener('click', () => void list.reload());
+  const bulk = (active: boolean) => (e: Event) =>
+    guarded(e.currentTarget as HTMLButtonElement, async () => {
+      const targets = [...picked.values()].filter((u) => u.is_active !== active);
+      if (targets.length === 0) return;
+      if (!active && !(await confirmDialog(t('停用所選的 {n} 位使用者？他們會立即在所有裝置登出。', { n: targets.length })))) return;
+      let failed = 0;
+      for (const u of targets) await patchUser(u, { is_active: active }).catch(() => failed++);
+      toast(failed === 0 ? t('已儲存') : t('{n} 位未能更新', { n: failed }), failed === 0 ? 'ok' : 'error');
+      await list.reload();
+    });
+  $('#bulk-off').addEventListener('click', bulk(false));
+  $('#bulk-on').addEventListener('click', bulk(true));
+  showEmails.addEventListener('change', () => {
+    syncEmail();
+    void list.reload();
+  });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     void list.reload();

@@ -3215,5 +3215,18 @@
   "safetyReportOfQuestion": "A class Q&A question. Open the Q&A wall to see and hide it.",
   "safetyReportOfUser": "A person",
   "safetyReplyRemoved": "This reply was deleted",
-  "safetyOpenTopic": "Open discussion"
+  "safetyOpenTopic": "Open discussion",
+  "passkeysTitle": "Passkeys",
+  "passkeysIntro": "Your passkeys are kept in your CycleUni account. Rename or remove them here; add new ones in the account center.",
+  "passkeysEmpty": "No passkeys yet",
+  "passkeyCreated": "Created {date}",
+  "passkeyLastUsed": "Last used {date}",
+  "passkeyNeverUsed": "Never used",
+  "passkeyRenameTitle": "Rename passkey",
+  "passkeyRemoveTitle": "Remove passkey",
+  "passkeyRemoveConfirm": "After removing “{name}”, you can no longer sign in with it.",
+  "passkeyRemove": "Remove",
+  "passkeyRenamed": "Passkey renamed",
+  "passkeyRemoved": "Passkey removed",
+  "passkeyAddInCenter": "Add a passkey"
 }
