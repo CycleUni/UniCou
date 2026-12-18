@@ -6,7 +6,7 @@
  * list carries the viewer's unread count. Attachments removed by an edit, or belonging to a deleted
  * announcement, become `orphaned` and the cleanup cron deletes them.
  */
-import { and, desc, eq, exists, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import {
   announcementReads,
   announcements,
@@ -23,6 +23,8 @@ import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { POLICY } from '../../lib/policy';
+import { limiterStub, limitsDisabled } from '../../middleware/rateLimit';
 import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
@@ -233,6 +235,39 @@ async function attachmentStmts(
   ];
 }
 
+/**
+ * Whether this announcement notifies the class by push. It is always stored and listed; only the fan-out is limited:
+ * the same title and body posted again within ANNOUNCEMENT_PUSH_DEDUPE_MS does not push twice, and a course gets at
+ * most ANNOUNCEMENT_PUSH_PER_HOUR push-notifying announcements per hour (a fan-out is one message per member).
+ */
+async function mayPush(
+  env: Env,
+  db: Database,
+  courseId: string,
+  id: string,
+  input: { title: string; body: string },
+  t: number,
+): Promise<boolean> {
+  const [dup] = await db
+    .select({ id: announcements.id })
+    .from(announcements)
+    .where(
+      and(
+        eq(announcements.courseId, courseId),
+        eq(announcements.title, input.title),
+        eq(announcements.body, input.body),
+        gt(announcements.publishedAt, t - POLICY.ANNOUNCEMENT_PUSH_DEDUPE_MS),
+        ne(announcements.id, id),
+      ),
+    )
+    .limit(1);
+  if (dup) return false;
+  if (limitsDisabled(env)) return true;
+  const budget = POLICY.ANNOUNCEMENT_PUSH_LIMIT;
+  const state = await limiterStub(env, `announce-push:${courseId}`).hit(budget.limit, budget.windowMs, Date.now());
+  return state.allowed;
+}
+
 // ── staff ───────────────────────────────────────────────
 export async function createAnnouncement(
   env: Env,
@@ -253,7 +288,9 @@ export async function createAnnouncement(
     db.insert(announcementReads).values({ announcementId: id, userId: actorId, readAt: t }),
     auditInsert(db, { actorId, courseId, action: 'announcement.create', targetType: 'announcement', targetId: id, ...meta }),
   ]);
-  await enqueuePush(env, { event: 'announcement', course_id: courseId, ref_id: id, actor_id: actorId });
+  if (await mayPush(env, db, courseId, id, input, t)) {
+    await enqueuePush(env, { event: 'announcement', course_id: courseId, ref_id: id, actor_id: actorId });
+  }
   return readOne(env, id, actorId, true);
 }
 

@@ -39,6 +39,8 @@ export const POLICY = {
   WS_TICKET_TTL: 20 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
+  /** Download links of drawn-item pictures (item_media, option_media, explanation): 60 s, a leaked link is dead almost at once. */
+  EXAM_PICTURE_TOKEN_TTL: 60 * SECOND,
   /**
    * Safe Exam Browser / Take a Test sign-in (docs/05-seb-api.md §4.1): how long the one-time code in a launch, or a short
    * code typed in the exam browser, may wait to be used. A newer code of the same student and exam retires older ones.
@@ -132,6 +134,10 @@ export const POLICY = {
   /** Public play joins per IP (a lecture hall shares one NAT, so generous); Turnstile does the rest. Binding. */
   /** The anonymous /health answer is shared this long (a healthy one only); admins always get a live check. */
   HEALTH_CACHE_SECONDS: 20,
+  /** Announcements that notify the class by push, per course and hour; the rest are stored and listed without a push. */
+  ANNOUNCEMENT_PUSH_LIMIT: { limit: 10, windowMs: HOUR },
+  /** The same title and body posted again within this long does not push again. */
+  ANNOUNCEMENT_PUSH_DEDUPE_MS: 5 * MINUTE,
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: MINUTE },
   /** Wrong public-play codes per IP: past this the lookup stops (guessing a six-character code needs millions of tries). */
   PUBLIC_CODE_FAIL_LIMIT: { limit: 20, windowMs: 10 * MINUTE },

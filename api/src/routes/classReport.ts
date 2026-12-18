@@ -4,11 +4,13 @@
  *  - GET /courses/{cid}/class-sessions/{sid}/report  participation, correct rate, timeline, misconceptions
  *  - GET /courses/{cid}/learning-gain?pre=&post=     pre-test → post-test over the same students
  */
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { requireAuth } from '../middleware/auth';
+import { viewerEdgeCache } from '../middleware/cache';
 import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { platformRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
 import { classReport, classSessionList, learningGain } from '../services/learning/classReport';
@@ -16,21 +18,35 @@ import { classReport, classSessionList, learningGain } from '../services/learnin
 const sessionParam = z.object({ cid: uuid, sid: uuid });
 const gainQuery = z.object({ pre: uuid, post: uuid });
 
+// Both reports aggregate a whole class: a per-user limit and the per-course stats_rev edge cache (as the statistics routes).
+const reportCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`class-report/${c.req.param('sid') ?? ''}`)(c, next);
+const gainCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache('learning-gain')(c, next);
+
 export const classReportRoutes = new Hono<AppEnv>()
   .get('/:cid/class-sessions', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await classSessionList(c.env, getCourse(c).courseId));
   })
-  .get('/:cid/class-sessions/:sid/report', requireAuth(), validate('param', sessionParam), requireCourseRole(STAFF), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await classReport(c.env, getCourse(c).courseId, c.req.valid('param').sid));
-  })
+  .get(
+    '/:cid/class-sessions/:sid/report',
+    requireAuth(),
+    validate('param', sessionParam),
+    requireCourseRole(STAFF),
+    platformRateLimit('class-report', '30/min'),
+    reportCache,
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await classReport(c.env, getCourse(c).courseId, c.req.valid('param').sid));
+    },
+  )
   .get(
     '/:cid/learning-gain',
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
     validate('query', gainQuery),
+    platformRateLimit('learning-gain', '30/min'),
+    gainCache,
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const q = c.req.valid('query');

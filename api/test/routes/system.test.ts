@@ -63,6 +63,22 @@ describe('GET /api/v1/health', () => {
     expect(await (await get('/health', testEnv(), headers)).json()).not.toHaveProperty('config_warnings');
   });
 
+  it('anonymous probes share one healthy answer for a short while; a platform admin always gets the live checks', async () => {
+    const e = (over: Partial<Env> = {}) => testEnv({ RATE_LIMIT_IN_TEST: '1', ...over });
+    const broken = { connectionString: DOWN } as unknown as Hyperdrive;
+    const first = await get('/health', e());
+    expect(first.status).toBe(200);
+    expect(first.headers.get('Cache-Control')).toBe('no-store');
+    // The database is gone, but the anonymous answer is the stored one.
+    const cached = await get('/health', e({ UNICOU_DB: broken }));
+    expect(cached.status).toBe(200);
+    expect(cached.headers.get('X-Edge-Cache')).toBe('hit');
+    const admin = await createUser({ role: 'admin', adminScope: 'platform' });
+    const live = await get('/health', e(), await bearer(admin));
+    expect(live.headers.get('X-Edge-Cache')).toBeNull(); // never the shared copy
+    expect(await live.json()).toMatchObject({ status: 'ok', checks: { d1: 'ok', kv: 'ok' } });
+  });
+
   it('returns 503 degraded when D1 fails', async () => {
     const brokenDb = { connectionString: DOWN } as unknown as Hyperdrive;
     const res = await get('/health', testEnv({ UNICOU_DB: brokenDb }));

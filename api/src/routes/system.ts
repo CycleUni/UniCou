@@ -12,6 +12,7 @@ import { configWarnings } from '../lib/envCheck';
 import { AppError, ERROR_CODES } from '../lib/errors';
 import { POLICY, PUBLIC_POLICY } from '../lib/policy';
 import { optionalAuth } from '../middleware/auth';
+import { limitsDisabled } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import { appleAudiences } from '../services/accounts/apple';
@@ -105,13 +106,28 @@ export const systemRoutes = new Hono<AppEnv>()
   .get('/health', async (c) => {
     // Best effort: a stale / malformed credential must never turn a monitor's probe into a 401.
     await optionalAuth()(c, () => Promise.resolve()).catch(() => undefined);
-    const [d1, kv] = await Promise.all([check(() => pingD1(c.env)), check(() => c.env.UNICOU_KV.get('health:probe'))]);
-    const ok = d1 === 'ok' && kv === 'ok';
-    c.header('Cache-Control', 'no-store');
     const auth = c.get('auth');
     const detail = auth?.role === 'admin' && auth.adminScope !== 'school';
+    const probe = async () => {
+      const [d1, kv] = await Promise.all([check(() => pingD1(c.env)), check(() => c.env.UNICOU_KV.get('health:probe'))]);
+      return { d1, kv, ok: d1 === 'ok' && kv === 'ok' };
+    };
+    if (!detail) {
+      // Anonymous probes share one result for HEALTH_CACHE_SECONDS (a monitor or a flood costs one D1 + KV check per window
+      // per colo); only a healthy answer is stored, so an outage shows on the next probe. Clients are told not to cache it.
+      const anonymous = async () => {
+        const r = await probe();
+        return Response.json({ status: r.ok ? 'ok' : 'degraded' }, { status: r.ok ? 200 : 503 });
+      };
+      const res = limitsDisabled(c.env)
+        ? await anonymous()
+        : await edgeCached(c, `health/${deployKey(c.env)}`, anonymous, `public, max-age=${POLICY.HEALTH_CACHE_SECONDS}`);
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
+    }
+    const { d1, kv, ok } = await probe();
+    c.header('Cache-Control', 'no-store');
     const status = ok ? 'ok' : 'degraded';
-    if (!detail) return c.json({ status }, ok ? 200 : 503);
     // Production settings that are missing or still placeholders (never their values); the key is absent when there are none.
     const warnings = configWarnings(c.env);
     return c.json(
