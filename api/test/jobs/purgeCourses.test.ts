@@ -68,8 +68,8 @@ async function seed(lc: LiveCourse): Promise<Seeded> {
     .bind(aid, brief.id)
     .run();
   await db
-    .prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, submitted_at) VALUES (?, ?, ?, ?)`)
-    .bind(aid, student.id, sub1.id, t)
+    .prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, file_ids_json, submitted_at) VALUES (?, ?, ?, ?, ?)`)
+    .bind(aid, student.id, sub1.id, JSON.stringify([sub1.id, sub2.id]), t)
     .run();
   // sub2 belongs to the same submission (a second file): without a reference the cleanup would orphan it first.
   await db

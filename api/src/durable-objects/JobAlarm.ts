@@ -15,6 +15,7 @@
  * The platform runs one alarm at a time per object, so the three jobs never overlap with themselves and need no JobLock.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { withDb } from '../db';
 import type { Env } from '../env';
 import { runDueJobs, type CronOutcome } from '../jobs';
 import { NOTHING_DUE } from '../jobs/nextDue';
@@ -57,7 +58,10 @@ export class JobAlarm extends DurableObject<Env> {
     const run: Run = { pending: null };
     this.current = run;
     try {
-      const { outcome, next, queriedAt } = await runDueJobs(this.env);
+      // Its own database client, closed when the run ends: an alarm is a request of its own, and a client kept from an earlier
+      // alarm (or another object's) belongs to that I/O context, so using it here fails ("Cannot perform I/O on behalf of a
+      // different Durable Object").
+      const { outcome, next, queriedAt } = await withDb(this.ctx, () => runDueJobs(this.env));
       const at = rearmAt(next, run.pending, queriedAt);
       if (at >= NOTHING_DUE) {
         // Inside the handler the alarm that fired is already gone; a direct call (a test) may still find one.
