@@ -27,7 +27,7 @@ import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { liveStub, unwrap } from '../live/liveClient';
+import { changedTargets, liveStub, notifyContent, notifyCourseChanged, unwrap } from '../live/liveClient';
 import { bumpStatsRev } from '../roster/members';
 
 export const LIVE_STATUSES = ['open', 'closing', 'flushing', 'flush_failed'] as const;
@@ -290,6 +290,8 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
   if (manual) await runBatch(db, [sheet, records, bumpStatsRev(db, courseId), audit]);
   else await runBatch(db, [sheet, records, audit]);
   if (openNow) await openAttendance(env, id, { center: input.center, radius_m: input.radius_m });
+  await notifyCourseChanged(env, courseId, { scope: 'attendance', audience: 'both', id });
+  if (manual) await notifyCourseChanged(env, courseId, { scope: 'stats', audience: 'staff' });
   return toAttendanceJson(await mustGet(env, id));
 }
 
@@ -434,6 +436,7 @@ export async function updateAttendance(
     if (settings && cur.status !== 'scheduled') throw new AppError('attendance.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
+  await notifyCourseChanged(env, updated.course_id, { scope: 'attendance', audience: 'both', id, rev: updated.rev });
   return toAttendanceJson(updated);
 }
 
@@ -459,6 +462,7 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
         .where(and(eq(s.id, id), eq(s.status, 'scheduled'))),
       audit,
     ]);
+    await notifyCourseChanged(env, row.course_id, { scope: 'attendance', audience: 'both', id });
     return;
   }
   const softDelete = db
@@ -467,6 +471,8 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
     .where(and(eq(s.id, id), isNull(s.deletedAt)));
   if (row.status === 'closed') await runBatch(db, [softDelete, bumpStatsRev(db, row.course_id), audit]);
   else await runBatch(db, [softDelete, audit]);
+  await notifyCourseChanged(env, row.course_id, { scope: 'attendance', audience: 'both', id });
+  if (row.status === 'closed') await notifyCourseChanged(env, row.course_id, { scope: 'stats', audience: 'staff' });
 }
 
 export async function listAttendance(
@@ -631,6 +637,18 @@ export async function listRecords(env: Env, id: string, q: { cursor?: Cursor | u
   };
 }
 
+/**
+ * A staff override of one record: the other staff (records page, summary) and that student (my attendance) re-read once. Two
+ * targets, one RPC; students never hear about each other's records.
+ */
+async function recordChanged(env: Env, courseId: string, attendanceId: string, userId: string, stats = false): Promise<void> {
+  await notifyContent(env, courseId, 'course.changed', [
+    ...(stats ? changedTargets(courseId, { scope: 'stats', audience: 'staff' }) : []),
+    ...changedTargets(courseId, { scope: 'attendance', audience: 'staff', id: attendanceId }),
+    ...changedTargets(courseId, { scope: 'attendance', audience: `user:${userId}`, id: attendanceId }),
+  ]);
+}
+
 export async function patchRecord(
   env: Env,
   id: string,
@@ -660,6 +678,7 @@ export async function patchRecord(
         actor,
       }),
     );
+    await recordChanged(env, row.course_id, id, userId);
     return { ...rec, source_of_truth: 'live' as const };
   }
   // closed: write D1 directly and bump stats_rev (SDD §10.3.8).
@@ -719,6 +738,7 @@ export async function patchRecord(
       ...meta,
     }),
   ]);
+  await recordChanged(env, row.course_id, id, userId, true);
   return { ...updated, source_of_truth: 'd1' as const };
 }
 

@@ -3,6 +3,7 @@
  * the PDF never reaches the server. Course staff only. Nothing here is on the answering path: no Durable Object,
  * no broadcast; "ask on this page" is the ordinary quick question plus a row saying which page it was asked on.
  */
+import { notifyCourseChanged } from '../live/liveClient';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { activities, courses, createDb, runBatch, writtenRows } from '../../db';
 import { slideDecks, slidePages, slideQuestions } from '../../db/slides';
@@ -106,6 +107,7 @@ export async function putPage(env: Env, courseId: string, deckId: string, page: 
       .update(slideDecks)
       .set({ readyAt: now() })
       .where(and(eq(slideDecks.id, deckId), isNull(slideDecks.readyAt)));
+  if (ready) await notifyCourseChanged(env, courseId, { scope: 'slides', audience: 'staff', id: deckId });
   return { page, ready };
 }
 
@@ -194,6 +196,7 @@ async function removeDeck(env: Env, d: { id: string; courseId: string; pageCount
 
 export async function deleteDeck(env: Env, courseId: string, deckId: string): Promise<void> {
   await removeDeck(env, await mustDeck(env, courseId, deckId));
+  await notifyCourseChanged(env, courseId, { scope: 'slides', audience: 'staff', id: deckId });
 }
 
 /** Hourly: decks of deleted courses, and uploads abandoned half way. Runs with the feature switched off too. */

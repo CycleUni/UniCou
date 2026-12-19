@@ -32,7 +32,7 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '../../durable-objects/live/policies/exam';
-import { liveStub, unwrap } from '../live/liveClient';
+import { liveStub, notifyCourseChanged, unwrap } from '../live/liveClient';
 import {
   SINGLE_ITEM_KINDS,
   type CreateActivityInput,
@@ -749,6 +749,8 @@ export async function createActivity(
     ...(input.kind === 'peer' && input.peer ? [peerCriteriaInsert(db, id, input.peer)] : []),
     auditInsert(db, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
   ]);
+  // Co-staff with the activity list or the question bank open re-read (exams are the exam screens' own scope).
+  if (input.kind !== 'exam') await notifyCourseChanged(env, courseId, { scope: 'activities', audience: 'staff', id });
   return toActivityJson(await loadActivity(env, id), 'staff');
 }
 
@@ -1046,6 +1048,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
+  if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
   return toActivityJson(await loadActivity(env, id), 'staff');
 }
 
@@ -1111,6 +1114,8 @@ export async function deleteActivity(env: Env, id: string, actorId: string, meta
   const log = auditInsert(db, { actorId, courseId: r.course_id, action: 'activity.delete', targetType: 'activity', targetId: id, ...meta });
   if (r.status === 'closed') await runBatch(db, [del, bumpStatsRev(db, r.course_id), log]);
   else await runBatch(db, [del, log]);
+  if (r.kind !== 'exam') await notifyCourseChanged(env, r.course_id, { scope: 'activities', audience: 'staff', id });
+  if (r.status === 'closed') await notifyCourseChanged(env, r.course_id, { scope: 'stats', audience: 'staff' });
 }
 
 export async function duplicateActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {

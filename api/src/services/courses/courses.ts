@@ -10,7 +10,7 @@ import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { appSemver, below } from '../exams/appVersion';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { notifyRosterChanged } from '../live/liveClient';
+import { notifyCourseChanged, notifyRosterChanged } from '../live/liveClient';
 import { capacityGuard, isCapacityExceeded, lockCourse } from '../roster/capacity';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from '../roster/members';
 import type { MeetingInput } from '../../schemas/courses';
@@ -492,6 +492,7 @@ export async function updateCourse(
   await bumpVersion(env, courseNs(cid));
   // Students' "my courses" lists filter on visibility (T-CRS-06).
   if (visibilityChanged) await bumpMemberCourseLists(env, cid, 'student');
+  await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'both', rev: row.rev });
   const view = await loadCourseView(env, cid);
   if (view === null) throw new AppError('common.errNotFound');
   return toCourseJson(view.row, role, view);
@@ -533,6 +534,8 @@ function replaceMeetingsQueries(db: Database, cid: string, rows: ReturnType<type
 async function bumpTimetable(env: Env, cid: string): Promise<void> {
   await bumpVersion(env, courseNs(cid));
   await bumpMemberCourseLists(env, cid);
+  // Meetings and periods are on the course page of every member (and the settings of the staff).
+  await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'both' });
 }
 
 async function readTimetable(env: Env, cid: string): Promise<Timetable> {
@@ -677,6 +680,7 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
         auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_reset', targetType: 'course', targetId: cid, ...meta }),
       ]);
       await bumpVersion(env, courseNs(cid));
+      await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'staff' });
       return { join_code: code };
     } catch (e) {
       if (attempt < 5 && isUniqueViolation(e, 'join_code')) continue;
@@ -695,6 +699,7 @@ export async function disableJoinCode(env: Env, cid: string, actorId: string, me
     auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_disable', targetType: 'course', targetId: cid, ...meta }),
   ]);
   await bumpVersion(env, courseNs(cid));
+  await notifyCourseChanged(env, cid, { scope: 'settings', audience: 'staff' });
 }
 
 // ── join by code (S-CRS-01) ─────────────────────────────
@@ -847,6 +852,7 @@ export async function createFolder(env: Env, cid: string, input: { name: string;
     })
     .returning(folderCols);
   if (!row) throw new AppError('common.errInternal');
+  await notifyCourseChanged(env, cid, { scope: 'activities', audience: 'staff' });
   return toFolderJson(row);
 }
 
@@ -857,13 +863,16 @@ export async function updateFolder(env: Env, fid: string, input: { name?: string
     .where(and(eq(folders.id, fid), isNull(folders.deletedAt)))
     .returning(folderCols);
   if (!row) throw new AppError('common.errNotFound');
+  await notifyCourseChanged(env, row.course_id, { scope: 'activities', audience: 'staff' });
   return toFolderJson(row);
 }
 
 /** Soft delete. Activities keep their folder_id and appear unfiled (M3). Idempotent. */
 export async function deleteFolder(env: Env, fid: string): Promise<void> {
-  await createDb(env.UNICOU_DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .update(folders)
     .set({ deletedAt: now() })
-    .where(and(eq(folders.id, fid), isNull(folders.deletedAt)));
+    .where(and(eq(folders.id, fid), isNull(folders.deletedAt)))
+    .returning({ course_id: folders.courseId });
+  if (row) await notifyCourseChanged(env, row.course_id, { scope: 'activities', audience: 'staff' });
 }
