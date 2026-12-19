@@ -1340,6 +1340,46 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 - 以前（事件只是提示、各端重讀）的對照：305 事件 × 1,000 台在線裝置 ≈ 30 萬次 Worker＋Postgres 讀取／天；現在事件帶內容，**在線用戶 0 次**，只有「超過 8 KB 的項目」與「重新連線後畫面上開著的列表」會讀。
 - 推播：公告 5 則／天，每則 1 個 fanout ＋ 約 50 個 deliver 訊息（1,000 人÷20），與以前相同；討論 0、私訊 0，與以前相同。
 
+### 9.4.2 首頁提示（`home.hint`：給「不在課程裡」的成員）
+
+9.4.1 的內容事件只送到**正開著該課程 socket** 的人。沒進課程的成員（App 在首頁、課程列表或別的課程）只有一條連線：首頁的 `UserLive`（22.10）。本節把「與我有關的新東西」用同一條路送到那裡：不新增連線、不輪詢、不新增 DO 種類，也沒有第二套機制（仍是 `CourseLive` → `UserLive.notify`，與點名／活動的 `home.changed` 同一個呼叫，同一批 50 的送法）。
+
+**哪些事件會產生提示**（量刻意壓低）
+
+| kind | 觸發 | 收件人 | 提示內容 |
+|---|---|---|---|
+| `announcement` | 新公告（建立時；編輯、刪除不送，開課程時讀到） | 課程所有成員，除作者 | `id`、`title`（≤ `LIVE_HINT_TITLE_MAX`）、`by`、`published_at` |
+| `message` | 老師↔學生私訊 | 老師寄的 → 只有該串的學生；學生寄的 → 課程 staff；**永不**送給其他學生 | `id`、`student_id`、`by`（寄件者，本來就在串裡看得到）；**不含內文** |
+| `assignment` | 作業發布（草稿→已發布，或直接發布）；`op: due`＝已發布作業改了期限 | 課程學生 | `id`、`title`、`due_at` |
+| `discussion` | 討論主題下有新回覆 | **只有**該主題作者與回覆過的人（最近 `LIVE_HOME_TOPIC_PEOPLE_MAX`＝50 人），除回覆者；封鎖回覆者的人不送 | `id`（主題）、`title`、`by`、`author_id`；不含內文 |
+
+新主題**不**送（量太大）；點名／活動開關維持原本的 `home.changed`。提示不含任何內文或附件，只有 `GET /me/home` 本來就會列給該成員看的欄位（標題、作者名）。
+
+**線上格式**：一個新的 type `home.hint`（不擴充 `home.changed`：舊版 App 對沒見過的 `op` 會當成「重讀 `GET /me/home`」，每則提示就變成一次 Worker＋Postgres 讀取；對沒見過的 **type**，既有 reducer 的 switch 直接略過，零成本）：
+
+```
+home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, id,
+                              title?, by?, author_id?, student_id?, published_at?, due_at? }, …] }
+```
+
+`n` ＝ 窗口內合併了幾件事。一個 `UserLive` 呼叫帶一個人的全部提示，socket 上只有一個 frame。
+
+**誰會被呼叫**（成本守門）
+
+1. Worker 的寫入（發公告、回覆、私訊、發布作業）本來就呼叫一次 `CourseLive.contentEvent`；提示以 `home` 欄位**附在同一次呼叫上**（作業沒有課程內事件，新增 `assignment.changed` 給課程內的學生，同一次呼叫），所以 Worker 端**沒有多一次 DO 請求**。
+2. `CourseLive` 把提示收進記憶體佇列，`LIVE_HOME_HINT_WINDOW_MS`（3 秒，尾端窗口）後一次處理：`setTimeout` ＋ `waitUntil`（與 9.4.1 的回覆窗口同型），**沒有 alarm、沒有儲存寫入**，窗口過後 DO 可休眠。同窗口內同一種提示（同 kind、op、對象、同主題／同串）合併成一個帶 `n` 的項目。
+3. 一個窗口一條收件人查詢：`course_members ⨝ users ⨝ courses`，條件為在籍、`users.home_live_until > now`（首頁在線標記，與點名／活動相同）、課程未刪除未封存、學生只看可見課程（與 `GET /me/home` 的課程範圍相同）；**扣掉此刻連著該課程 socket 的人**（他們已在課程內收到 9.4.1 事件，用 `CourseLive` 自己的 socket 清單，不查 DB）與作者；私訊／討論再限縮到具名的人。討論另有一條查詢（主題的最近回覆者，`GROUP BY` ＋ `LIMIT`），封鎖關係一條。收件人不逐人查。
+4. 扣除後超過 `LIVE_HOME_FANOUT_MAX`（400）人：**整個提示丟棄**（不截斷：截斷會任意挑人），不重試；用戶端在開啟課程或重新連線時由伺服器的計數對帳。具名對象（討論、私訊）不受此限，各有人數上限。
+5. 首頁 socket 沒有任何新增的週期性流量；`UserLive` 仍可休眠；`LIVE_CONN_PER_USER` 照舊。
+
+**用戶端**：`home.hint` → ① 課程列表每門課的徽章加 `n`（無障礙語意為「3 則新公告、1 則新私訊、1 項待交作業」，徽章本身是數字，不只靠顏色）；② 首頁就地更新：公告列加到最前面並 `unread_count += n`，作業在待辦加一列、改期限只改已有的那一列（伺服器不知道這位學生交了沒，所以不為「改期限」新增列）。**不呼叫任何 REST**。徽章由既有已讀流程清掉：公告 ← 課程的公告未讀數（讀取／全部已讀）、討論 ← 課程的 `/badges`（開過討論分頁），私訊沒有伺服器端已讀，開啟課程就清。對帳只有一次：`GET /me/home`（載入、下拉、socket 重新連線後那一次既有的去抖動讀取）帶 `course_unread`，**取代**用戶端用提示累加的公告數；`GET /me/home` 的 `todo` 本來就是每課待交作業數。未知的 type 或 kind 舊版與新版都直接忽略。
+
+**成本估算**（Durable Object 請求；DO 對外傳送的 WebSocket 訊息不另計；收件人查詢是 Postgres 讀取，另計）
+
+- 1,000 人課程、一天 3 則公告、約 35% 的學生開著首頁且不在該課程裡（≈ 350 人）：3 × 350 ≈ **1,050 次 `UserLive` 請求／天**，加 3 次 `contentEvent`（與 9.4.1 相同）；3 次收件人查詢。350 < 400，不會被丟棄。同一人 3 秒內連發多則會合併為 1 次。
+- 200 則回覆／天的討論、約 20 人參與（主題作者＋19 位回覆者）：每則回覆對「其他參與者中首頁開著且不在課程裡」的人各 1 次；若約 35% 開著首頁 ≈ 7 人 → 200 × 7 ≈ **1,400 次／天**；最壞（19 人全部開著首頁、都不在課程）200 × 19 ≈ **3,800 次／天**。3 秒窗口：回覆密集時（例如 10 則／分鐘）每人每窗口 1 次，上限約為 20 人 × 20 窗口／分鐘；實際低於上述最壞值。另有每個窗口 2–3 條 Postgres 查詢（收件人、最近回覆者、封鎖）。
+- 以上相對 Durable Object 的免費額度（10 萬請求／天）約 1–4%。沒有新增 alarm、儲存寫入、輪詢；沒有首頁連線的人 0 次。
+
 ## 10. 即時互動設計（CourseLive DO）
 
 ### 10.1 DO 切分（A-02，已決定）
@@ -2591,7 +2631,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **資料**：新增 `platform_settings`、`courses.periods_json`、`users.periods_json`；以重建表的方式把 `course_meetings` 換成節次欄位。舊資料依內建表換算：`period_from`＝第一個「結束時間晚於 `start_time`」的節次（即包含開始時間的那一節，落在下課時間則取下一節；晚於全部節次取最後一節）；`period_to`＝最後一個「結束時間不晚於 `end_time`」的節次，且不小於 `period_from`。例：10:00–12:00 → 第 3 節（3–3）；13:00–15:00 → 第 5–6 節；09:05–09:30 → 第 2 節。換算後同一天可能出現重疊範圍（例如兩段短時段落在同一節），只在下次寫入時由驗證擋下。
 - **不另開 `GET /me/timetable`**：`GET /courses` 已含每門課的節次表與時段，App 直接組出週課表。
 
-**首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed`：開啟時（`op: upsert`）直接帶上該成員在 `GET /me/home` 會看到的那一列 `item`（CourseLive 合併後讀一次 D1：課程、開啟中的點名單／活動，再依每位成員的角色與 `doneUnits` 組出；學生看不到的課程或 `show_on_home=0` 的點名單不送），關閉時（`op: remove`）只帶 `id`，App 直接改首頁不再重讀；學生的考卷（個人作答期間 T-EXAM-14 只有 `GET /me/home` 算得出）、重設與下課時是不帶列的 `{course_id, kind}`，App 去抖動並隨機錯開 0–3 秒後重讀 `GET /me/home`。重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。第一次連線用 `GET /me/home` 回應中的 `live_ticket`（與 `POST /me/live/ticket` 同格式），不另外要票。
+**首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed`：開啟時（`op: upsert`）直接帶上該成員在 `GET /me/home` 會看到的那一列 `item`（CourseLive 合併後讀一次 D1：課程、開啟中的點名單／活動，再依每位成員的角色與 `doneUnits` 組出；學生看不到的課程或 `show_on_home=0` 的點名單不送），關閉時（`op: remove`）只帶 `id`，App 直接改首頁不再重讀；學生的考卷（個人作答期間 T-EXAM-14 只有 `GET /me/home` 算得出）、重設與下課時是不帶列的 `{course_id, kind}`，App 去抖動並隨機錯開 0–3 秒後重讀 `GET /me/home`。重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。與課程內容有關的提示（新公告、私訊、作業、討論回覆）走新的 `home.hint`，見 9.4.2。第一次連線用 `GET /me/home` 回應中的 `live_ticket`（與 `POST /me/live/ticket` 同格式），不另外要票。
 
 **首頁 `GET /me/home`**（auth；R＋120/min；`Cache-Control: private, no-store`）
 
@@ -2609,6 +2649,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
              "submitted_count", "roster_count" }],                   // ≤ 10，截止早的在前、無期限最後
   "announcements": [{ "course_id", "course_title", "id", "title", "published_at", "is_read" }],  // ≤ 10，未讀在前再依新到舊
   "unread_count": 0,                                                 // 所有課程未讀公告總數
+  "course_unread": { "<course_id>": 2 },                             // 每門課的未讀公告數（只列有未讀的課程）：課程列表徽章的對帳來源（9.4.2）
   "friend_requests": 0,                                              // 待回覆的好友邀請數（課表分頁的紅點，開 App 不必另讀 /me/friends）
   "live_ticket": { "ticket", "expires_in", "protocols" }             // 首頁即時連線票（同 POST /me/live/ticket）
 }
