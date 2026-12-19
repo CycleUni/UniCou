@@ -151,7 +151,7 @@ export async function createTopic(
       discussionData(
         courseId,
         'topic_create',
-        { id, updated_at: at, title: input.title, by: created.author.display_name },
+        { id, updated_at: at, title: input.title, by: created.author.display_name, author_id: actorId },
         { item: created },
       ),
     ),
