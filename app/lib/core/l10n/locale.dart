@@ -27,6 +27,11 @@ Locale resolveLocale(List<Locale>? device) {
   return supportedLocales.first;
 }
 
+/// The phone App (Android / iOS) has no language choice of its own: the language is the one picked in the system
+/// settings (Android 13+ Settings › Apps › UniCou › Language; iOS Settings › UniCou › Language), and a choice kept
+/// by an earlier version is ignored. Set in main(); the web keeps its in-App choice.
+bool systemLanguageOnly = false;
+
 /// Where the preference is kept (shared_preferences: localStorage on web). Overridable in tests.
 abstract class LanguageStore {
   Future<LanguagePref> load();
@@ -73,7 +78,7 @@ final languageProvider = NotifierProvider<LanguageController, LanguagePref>(Lang
 
 class LanguageController extends Notifier<LanguagePref> {
   @override
-  LanguagePref build() => ref.read(initialLanguageProvider);
+  LanguagePref build() => systemLanguageOnly ? LanguagePref.system : ref.read(initialLanguageProvider);
 
   Future<void> set(LanguagePref pref) async {
     state = pref;
