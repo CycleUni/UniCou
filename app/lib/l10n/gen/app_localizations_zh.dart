@@ -10587,6 +10587,29 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get actNavLabel => '活動頁面';
+
+  @override
+  String courseNewAnnouncements(int count) {
+    return '$count 則新公告';
+  }
+
+  @override
+  String courseNewMessages(int count) {
+    return '$count 則新私訊';
+  }
+
+  @override
+  String courseNewDiscussions(int count) {
+    return '$count 則新討論';
+  }
+
+  @override
+  String courseNewAssignments(int count) {
+    return '$count 項待交作業';
+  }
+
+  @override
+  String get courseNewSeparator => '、';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

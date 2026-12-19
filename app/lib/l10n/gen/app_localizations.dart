@@ -19264,6 +19264,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'活動頁面'**
   String get actNavLabel;
+
+  /// No description provided for @courseNewAnnouncements.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 則新公告'**
+  String courseNewAnnouncements(int count);
+
+  /// No description provided for @courseNewMessages.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 則新私訊'**
+  String courseNewMessages(int count);
+
+  /// No description provided for @courseNewDiscussions.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 則新討論'**
+  String courseNewDiscussions(int count);
+
+  /// No description provided for @courseNewAssignments.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項待交作業'**
+  String courseNewAssignments(int count);
+
+  /// No description provided for @courseNewSeparator.
+  ///
+  /// In zh, this message translates to:
+  /// **'、'**
+  String get courseNewSeparator;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

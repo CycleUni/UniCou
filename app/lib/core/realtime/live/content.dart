@@ -58,7 +58,7 @@ class ContentEvent {
     );
   }
 
-  static const contentTypes = {'announcement.changed', 'discussion.changed', 'message.changed', 'message.open'};
+  static const contentTypes = {'announcement.changed', 'discussion.changed', 'message.changed', 'message.open', 'assignment.changed'};
 
   final String type;
   final String op;

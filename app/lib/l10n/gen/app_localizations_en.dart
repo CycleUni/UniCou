@@ -10846,4 +10846,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get actNavLabel => 'Activity pages';
+
+  @override
+  String courseNewAnnouncements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count new announcements', one: '1 new announcement');
+    return '$_temp0';
+  }
+
+  @override
+  String courseNewMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count new messages', one: '1 new message');
+    return '$_temp0';
+  }
+
+  @override
+  String courseNewDiscussions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count new discussion posts', one: '1 new discussion post');
+    return '$_temp0';
+  }
+
+  @override
+  String courseNewAssignments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count assignments to hand in',
+      one: '1 assignment to hand in',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get courseNewSeparator => ', ';
 }

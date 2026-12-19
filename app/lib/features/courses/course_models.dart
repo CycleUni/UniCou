@@ -277,9 +277,9 @@ class CourseBadges {
     invitesExpiring: (j['invites_expiring'] as num?)?.toInt(),
   );
 
-  CourseBadges copyWith({int? discussions}) => CourseBadges(
+  CourseBadges copyWith({int? discussions, int? assignments}) => CourseBadges(
     announcements: announcements,
-    assignments: assignments,
+    assignments: assignments ?? this.assignments,
     discussions: discussions ?? this.discussions,
     invitesExpiring: invitesExpiring,
   );

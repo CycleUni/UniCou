@@ -3258,5 +3258,10 @@
   "actNavGrade": "Grading",
   "actNavMonitor": "Monitoring",
   "actNavStats": "Statistics",
-  "actNavLabel": "Activity pages"
+  "actNavLabel": "Activity pages",
+  "courseNewAnnouncements": "{count, plural, =1{1 new announcement} other{{count} new announcements}}",
+  "courseNewMessages": "{count, plural, =1{1 new message} other{{count} new messages}}",
+  "courseNewDiscussions": "{count, plural, =1{1 new discussion post} other{{count} new discussion posts}}",
+  "courseNewAssignments": "{count, plural, =1{1 assignment to hand in} other{{count} assignments to hand in}}",
+  "courseNewSeparator": ", "
 }

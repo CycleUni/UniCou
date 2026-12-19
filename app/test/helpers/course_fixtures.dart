@@ -48,6 +48,7 @@ Map<String, dynamic> homeJson({
   List<Object> todo = const [],
   List<Object> announcements = const [],
   int unread = 0,
+  Map<String, int> courseUnread = const {},
   int friendRequests = 0,
 }) => {
   'server_now': serverNow,
@@ -56,6 +57,7 @@ Map<String, dynamic> homeJson({
   'todo': todo,
   'announcements': announcements,
   'unread_count': unread,
+  'course_unread': courseUnread,
   'friend_requests': friendRequests,
 };
 

@@ -20,6 +20,7 @@ import '../onboarding/onboarding_card.dart';
 import '../timetable/course_colors.dart';
 import 'course_form_dialog.dart';
 import 'course_models.dart';
+import 'course_new_badge.dart';
 import 'courses_repository.dart';
 import 'meetings_editor.dart' show meetingPeriods;
 
@@ -346,6 +347,12 @@ class CourseRow extends StatelessWidget {
                     ],
                   ),
                 ),
+                // What is new (live hints and the server's counts): a count, and the parts for a screen reader. Not on archived courses.
+                if (!archived)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2, left: 8),
+                    child: CourseNewBadge(courseId: c.id),
+                  ),
                 Padding(
                   padding: const EdgeInsets.only(top: 4, left: 8),
                   child: Icon(AppIcons.chevronRight, size: 16, color: colors.muted),

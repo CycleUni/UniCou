@@ -5192,5 +5192,38 @@
   "actNavGrade": "批改",
   "actNavMonitor": "監控",
   "actNavStats": "統計",
-  "actNavLabel": "活動頁面"
+  "actNavLabel": "活動頁面",
+  "courseNewAnnouncements": "{count} 則新公告",
+  "@courseNewAnnouncements": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "courseNewMessages": "{count} 則新私訊",
+  "@courseNewMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "courseNewDiscussions": "{count} 則新討論",
+  "@courseNewDiscussions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "courseNewAssignments": "{count} 項待交作業",
+  "@courseNewAssignments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "courseNewSeparator": "、"
 }
