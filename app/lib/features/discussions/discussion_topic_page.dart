@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -106,6 +109,14 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(discussionTopicProvider(widget.topicId));
+    // A reply from someone else arrived over the socket: say so once, without moving anything.
+    ref.listen(discussionTopicProvider(widget.topicId), (prev, next) {
+      final before = prev?.value?.replies ?? const [];
+      final after = next.value?.replies ?? const [];
+      if (prev?.hasValue == true && after.length > before.length && !after.last.mine) {
+        unawaited(SemanticsService.sendAnnouncement(View.of(context), l10n.liveNewReply, Directionality.of(context)));
+      }
+    });
     final staff = ref.watch(courseProvider(widget.courseId)).value?.role.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final topic = value.value;

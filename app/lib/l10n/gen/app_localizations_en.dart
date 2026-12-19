@@ -3081,6 +3081,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get annEmpty => 'No announcements yet';
 
   @override
+  String liveNewAnnouncements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new announcements, tap to show',
+      one: '1 new announcement, tap to show',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String liveNewTopics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new topics, tap to show',
+      one: '1 new topic, tap to show',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get liveNewReply => 'New reply';
+
+  @override
+  String get liveNewMessage => 'New message';
+
+  @override
   String get annPickOne => 'Pick an announcement to read it';
 
   @override

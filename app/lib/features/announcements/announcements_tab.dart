@@ -1,18 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/new_content_chip.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'announcement_detail.dart';
+import 'announcement_live.dart';
 import 'announcement_models.dart';
 import 'announcements_repository.dart';
 
@@ -31,6 +38,74 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
   late final PagedController<Announcement> _paged = PagedController(_fetch)..loadMore();
   String? _selectedId;
   bool _markingAll = false;
+  StreamSubscription<ContentEvent>? _sub;
+
+  /// New announcements pushed while this list is on screen: offered by a chip, put on top when the reader asks.
+  final _incoming = <Announcement>[];
+
+  /// A new announcement came without its content: the chip reads the list again.
+  bool _stale = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = ref
+        .read(liveProvider(widget.courseId).notifier)
+        .events
+        .map(ContentEvent.parse)
+        .where((e) => e != null && e.type == 'announcement.changed')
+        .cast<ContentEvent>()
+        .listen(_onLive);
+  }
+
+  void _onLive(ContentEvent e) {
+    if (!mounted || (e.courseId.isNotEmpty && e.courseId != widget.courseId)) return;
+    final me = ref.read(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    final fold = foldAnnouncement(_paged.items, e);
+    switch (e.op) {
+      case 'update':
+        final next = fold.items.where((x) => x.id == e.id).firstOrNull;
+        if (next != null && !identical(next, _paged.items.where((x) => x.id == e.id).firstOrNull)) _paged.replaceWhere((x) => x.id == e.id, next);
+        if (fold.fetchId != null) spreadFetch(() => _readOne(e.id));
+      case 'delete':
+        if (_selectedId == e.id) setState(() => _selectedId = null);
+        _paged.removeWhere((x) => x.id == e.id);
+        _incoming.removeWhere((x) => x.id == e.id);
+        setState(() {});
+      case 'create':
+        // The author's own page already reloads after posting.
+        if (e.authorId != null && e.authorId == me) return;
+        final incoming = fold.incoming;
+        if (incoming != null && !_incoming.any((x) => x.id == incoming.id)) {
+          setState(() => _incoming.add(incoming));
+        } else if (fold.fetchId != null) {
+          setState(() => _stale = true);
+        }
+    }
+  }
+
+  Future<void> _readOne(String id) async {
+    try {
+      final a = await ref.read(announcementsRepositoryProvider).get(id);
+      if (mounted) _paged.replaceWhere((x) => x.id == id, a.withRead(_paged.items.where((x) => x.id == id).firstOrNull?.isRead ?? false));
+    } on Object {
+      // Kept as it was.
+    }
+  }
+
+  /// The chip: the pushed announcements go on top (or, without their content, the list is read again).
+  Future<void> _showIncoming() async {
+    final stale = _stale;
+    final fresh = [..._incoming];
+    setState(() {
+      _incoming.clear();
+      _stale = false;
+    });
+    if (stale) return _paged.reload();
+    for (final a in fresh) {
+      if (!_paged.items.any((x) => x.id == a.id)) _paged.insert(0, a);
+    }
+  }
 
   Future<Page<Announcement>> _fetch(String? cursor) async {
     final p = await ref.read(announcementsRepositoryProvider).list(widget.courseId, cursor: cursor);
@@ -40,6 +115,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
 
   @override
   void dispose() {
+    unawaited(_sub?.cancel());
     _paged.dispose();
     super.dispose();
   }
@@ -88,6 +164,17 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final unread = ref.watch(announcementUnreadProvider(widget.courseId)) ?? 0;
     final twoPanes = ListDetail.isSideBySide(context);
+    // The socket came back after a gap: nothing was replayed, so read the list once more.
+    ref.listen(liveProvider(widget.courseId).select((s) => s.reconnectRevision), (prev, next) {
+      if (prev == null || prev == next) return;
+      spreadFetch(() {
+        if (!mounted) return;
+        _incoming.clear();
+        _stale = false;
+        _paged.reload();
+      });
+    });
+    final news = _incoming.length + (_stale ? 1 : 0);
 
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -111,6 +198,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
             ],
           ),
         ),
+        if (news > 0) NewContentChip(label: l10n.liveNewAnnouncements(news), onTap: _showIncoming),
         Expanded(
           child: URefresh(
             onRefresh: _paged.reload,

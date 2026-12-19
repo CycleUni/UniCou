@@ -227,10 +227,16 @@ class LiveController extends Notifier<LiveState> {
 
   void _apply(LiveEnvelope e) => state = reduceLive(state, e).copyWith(offsetMs: _socket.clockOffsetMs);
 
+  /// The socket has been open at least once (see [LiveState.reconnectRevision]).
+  bool _openedOnce = false;
+
   void _syncStatus() {
     final stop = _socket.stopReason;
     final archivedNow = stop == LiveStop.courseArchived && state.stop != LiveStop.courseArchived;
-    state = state.copyWith(status: _socket.status.value, stop: stop);
+    final status = _socket.status.value;
+    final reopened = status == LiveStatus.open && _openedOnce;
+    if (status == LiveStatus.open) _openedOnce = true;
+    state = state.copyWith(status: status, stop: stop, reconnectRevision: reopened ? state.reconnectRevision + 1 : null);
     if (archivedNow) {
       // Archiving closed every open sheet and activity on the server; no closing events follow.
       state = state.copyWith(attendance: const {}, activities: const {});

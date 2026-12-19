@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,6 +48,15 @@ class MessageThreadView extends ConsumerWidget {
     final key = (courseId, studentId);
     final staff = ref.watch(courseProvider(courseId)).value?.role.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(courseId));
+
+    // A message from the other side arrived over the socket: say so once.
+    ref.listen(messageThreadProvider(key), (prev, next) {
+      final before = prev?.value?.messages ?? const [];
+      final after = next.value?.messages ?? const [];
+      if (prev?.hasValue == true && after.length > before.length && !after.last.mine) {
+        unawaited(SemanticsService.sendAnnouncement(View.of(context), l10n.liveNewMessage, Directionality.of(context)));
+      }
+    });
 
     Future<bool> send(String text) async {
       final container = ProviderScope.containerOf(context, listen: false);

@@ -12,6 +12,7 @@ export 'live/activity_reducer.dart' show reduceActivities;
 export 'live/attendance.dart';
 export 'live/attendance_reducer.dart' show reduceAttendance;
 export 'live/codec.dart' show liveCounts, liveInt, liveIntOrNull, liveMap;
+export 'live/content.dart';
 export 'live/draw.dart';
 export 'live/feedback.dart';
 export 'live/monitor.dart';
@@ -37,6 +38,7 @@ class LiveState {
     this.settled = const {},
     this.resyncRevision = 0,
     this.rosterRevision = 0,
+    this.reconnectRevision = 0,
     this.lastDraw,
     this.feedback = const LiveFeedback(),
     this.pulse = const LivePulse(),
@@ -77,6 +79,10 @@ class LiveState {
   /// from D1 may have changed meanwhile.
   final int resyncRevision;
   final int rosterRevision;
+
+  /// Bumped each time the socket is open again after having been open before. Content events (announcements, discussions,
+  /// messages) are never replayed, so the lists open on screen read themselves once more.
+  final int reconnectRevision;
 
   /// Most recent draw pushed to this course.
   final LiveDraw? lastDraw;
@@ -123,6 +129,7 @@ class LiveState {
     Map<String, LiveActivity>? settled,
     int? resyncRevision,
     int? rosterRevision,
+    int? reconnectRevision,
     LiveDraw? lastDraw,
     LiveFeedback? feedback,
     LivePulse? pulse,
@@ -144,6 +151,7 @@ class LiveState {
     settled: settled ?? this.settled,
     resyncRevision: resyncRevision ?? this.resyncRevision,
     rosterRevision: rosterRevision ?? this.rosterRevision,
+    reconnectRevision: reconnectRevision ?? this.reconnectRevision,
     lastDraw: lastDraw ?? this.lastDraw,
     feedback: feedback ?? this.feedback,
     pulse: pulse ?? this.pulse,

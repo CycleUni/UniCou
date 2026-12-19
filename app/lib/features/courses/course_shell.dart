@@ -18,6 +18,7 @@ import '../onboarding/sample_course.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_archive.dart';
 import 'course_badges.dart';
+import 'course_content_sync.dart';
 import 'course_hub_page.dart' show hubBranchPaths;
 import 'course_models.dart';
 import 'courses_repository.dart';
@@ -124,6 +125,8 @@ class CourseShell extends ConsumerWidget {
               if (!courseTabs[i].hubOnly && !(isStudent && courseTabs[i].staffOnly) && !(!isStudent && courseTabs[i].studentOnly)) i,
           ];
     final current = shell.currentIndex;
+    // Badges follow the content the socket pushes; the tab on screen shows it itself.
+    ref.watch(courseContentSyncProvider(courseId)).visiblePath = courseTabs[current].path;
     var selected = visible.indexOf(current);
     if (selected < 0 && compact && hubBranchPaths.contains(courseTabs[current].path)) selected = visible.length - 1;
     final blocked = isStudent && courseTabs[current].staffOnly;

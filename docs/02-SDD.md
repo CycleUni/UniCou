@@ -1312,6 +1312,34 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 
 ---
 
+### 9.4.1 內容事件（公告、討論、私訊；`announcement.*`／`discussion.*`／`message.*`）
+
+課程裡的公告、討論與老師↔學生私訊也走同一條課程 WebSocket（`CourseLive`），不另開連線。App 只要在課程頁面內（`CourseShell` 一直監看 `liveProvider`）就連著，離開課程後沿用既有的 2 分鐘 linger。這些事件和上課事件的差別：**帶內容、不進重播緩衝、`seq` 恆為 0、沒有 alarm、沒有儲存寫入**。
+
+| type | data |
+|---|---|
+| `announcement.changed` | `{course_id, id, op: create\|update\|delete, rev, updated_at, title?, by?, author_id?, item?}` |
+| `discussion.changed` | `{course_id, id（主題）, op: topic_create\|topic_update\|topic_delete\|reply_add\|reply_delete, updated_at, reply_id?, title?, by?, author_id?, item?（主題）, replies?（reply_add，舊→新）}` |
+| `message.changed` | `{course_id, id, student_id, op: send, updated_at, author_id?, item?, student?（只給老師端）}` |
+| `message.open` | `{course_id, open, updated_at}`（老師開關私訊，學生的輸入框跟著變） |
+
+- **內容來源**：Worker 在 DB 寫入 commit 後，用和 REST 相同的 DTO 組出 `item`／`replies`，扣掉觀看者自己的欄位（`is_read`、`mine`），附件只有 `file_id/name/content_type/size_bytes`（沒有網址）；接著呼叫 **一次** `CourseLive.contentEvent`，DO 對各受眾各做一輪廣播，沒有額外 DB 讀取。通知失敗只記 warn，不影響寫入。
+- **大小上限**：序列化後超過 `POLICY.LIVE_CONTENT_MAX_BYTES`（8 KB）就只送提示形式（拿掉 `item`／`replies`，留 id、`rev`、標題），App 在該項目顯示在畫面上時才讀一次（隨機錯開 0–3 秒，`spreadFetch`）。
+- **受眾**：公告與討論 → `role:staff` ＋ `role:student`；私訊 → `role:staff` ＋ `user:<student_id>`，其他學生的 socket 永遠不會被點名；公開作答的 guest socket 一律收不到。老師端另含 `student`（學號、座號），學生端的 reply 沒有 `student_no`。公告目前沒有草稿狀態（建立即發布），所以沒有「草稿不給學生」的情況。
+- **版本**：公告帶 `rev`（刪除為 `rev+1`）。App 忽略 `rev` 不比手上新的事件；跳號（`rev` 大於手上的 +1）或沒帶內容時改讀該項目一次。學生的列表資料沒有 `rev`，以 `updated_at` 判斷。
+- **封鎖**：伺服器讀取時會替學生濾掉被其封鎖者的回覆，推送的回覆則由 App 依 `GET /me/blocks`（首次需要時讀一次）在本機濾掉；事件帶 `author_id` 供此用，也讓 App 略過自己剛寫的內容。
+- **回覆合併**：同一主題的回覆 1.5 秒（`LIVE_HINT_COALESCE_MS`）內合併成一個尾端事件（`replies` 串在一起，超過 `LIVE_CONTENT_BATCH_MAX`＝50 則就改成提示形式），第一則立即送出；刪除回覆會先送出待送的回覆以維持順序。這是唯一的計時器，只在回覆爆量的那一兩秒存在；尾端事件若在這一兩秒內 DO 被回收則遺失，App 之後開啟時仍會讀到。
+- **App**：新公告／新主題在列表上顯示「有 N 則新公告，點此顯示」（live region），不會在手指下重排；編輯與刪除就地套用；開著的主題與私訊頁直接追加（無障礙朗讀「有新的留言／私訊」）；分頁徽章（公告未讀、討論未讀）直接加一，不讀 API。**重新連線不重播，App 只把畫面上開著的列表讀一次**（錯開 0–3 秒）。
+- **相容**：舊版 App 不認得這些 type，既有 reducer 全部略過；伺服器不要求任何新的客戶端訊息。
+- **推播**：公告維持原本的單則推播（每課程已限流）。討論與私訊目前**沒有**推播（D-18：只推新公告、題目開放等），所以沒有可合併的推播；若日後要加，需先改 D-18、新增偏好項目與 App 設定，並合併（例如每課程每人 60 秒一則「討論區有 N 則新內容」，且跳過目前有課程 socket 的成員）——本次未實作。
+
+**成本估算（1,000 人課程，一天 5 則公告、200 則討論回覆、100 則私訊）**
+
+- Durable Object 請求：每次寫入 1 次 RPC（`contentEvent`）＝約 305 次／天；DO 對外傳送的 WebSocket 訊息不另計請求；客戶端沒有新增任何上行訊息（沿用自動 ping/pong）。回覆爆量時以合併壓成每主題約 2 次廣播。約 305 次請求相對 DO 免費額度（10 萬／天）可忽略。
+- 儲存與 alarm：0 次寫入、0 個新 alarm、沒有 `setInterval`；沒有連線時 DO 可以休眠，休眠不受影響（socket 到期的 alarm 是既有行為，課程 socket 本來就隨課程頁開啟）。
+- 以前（事件只是提示、各端重讀）的對照：305 事件 × 1,000 台在線裝置 ≈ 30 萬次 Worker＋Postgres 讀取／天；現在事件帶內容，**在線用戶 0 次**，只有「超過 8 KB 的項目」與「重新連線後畫面上開著的列表」會讀。
+- 推播：公告 5 則／天，每則 1 個 fanout ＋ 約 50 個 deliver 訊息（1,000 人÷20），與以前相同；討論 0、私訊 0，與以前相同。
+
 ## 10. 即時互動設計（CourseLive DO）
 
 ### 10.1 DO 切分（A-02，已決定）

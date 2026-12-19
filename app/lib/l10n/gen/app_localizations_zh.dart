@@ -3024,6 +3024,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get annEmpty => '尚無公告';
 
   @override
+  String liveNewAnnouncements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '有 $count 則新公告，點此顯示');
+    return '$_temp0';
+  }
+
+  @override
+  String liveNewTopics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '有 $count 個新討論，點此顯示');
+    return '$_temp0';
+  }
+
+  @override
+  String get liveNewReply => '有新的留言';
+
+  @override
+  String get liveNewMessage => '有新的私訊';
+
+  @override
   String get annPickOne => '請選擇一則公告以查看內容';
 
   @override

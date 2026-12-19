@@ -5705,6 +5705,30 @@ abstract class AppLocalizations {
   /// **'尚無公告'**
   String get annEmpty;
 
+  /// No description provided for @liveNewAnnouncements.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{有 {count} 則新公告，點此顯示}}'**
+  String liveNewAnnouncements(int count);
+
+  /// No description provided for @liveNewTopics.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{有 {count} 個新討論，點此顯示}}'**
+  String liveNewTopics(int count);
+
+  /// No description provided for @liveNewReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'有新的留言'**
+  String get liveNewReply;
+
+  /// No description provided for @liveNewMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'有新的私訊'**
+  String get liveNewMessage;
+
   /// No description provided for @annPickOne.
   ///
   /// In zh, this message translates to:

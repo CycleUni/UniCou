@@ -76,6 +76,9 @@ class AnnouncementUnread extends Notifier<int?> {
 
   void set(int n) => state = n < 0 ? 0 : n;
 
+  /// A new announcement by someone else arrived over the socket: no read of the server.
+  void increment() => state = (state ?? 0) + 1;
+
   void decrement() {
     final s = state;
     if (s != null && s > 0) state = s - 1;

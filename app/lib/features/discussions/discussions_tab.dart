@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:go_router/go_router.dart';
@@ -5,17 +7,21 @@ import 'package:material_ui/material_ui.dart' hide Page;
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/new_content_chip.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
 import '../safety/safety_widgets.dart';
+import 'discussion_live.dart';
 import 'discussion_models.dart';
 import 'discussions_repository.dart';
 import 'message_thread.dart';
@@ -104,9 +110,68 @@ class _TopicListState extends ConsumerState<_TopicList> {
   late final PagedController<DiscussionTopic> _paged = PagedController(
     (cursor) => ref.read(discussionsRepositoryProvider).list(widget.courseId, cursor: cursor),
   )..loadMore();
+  StreamSubscription<ContentEvent>? _sub;
+
+  /// Topics pushed while the list is on screen: offered by a chip, put on top when the reader asks.
+  final _incoming = <DiscussionTopic>[];
+  bool _stale = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = ref
+        .read(liveProvider(widget.courseId).notifier)
+        .events
+        .map(ContentEvent.parse)
+        .where((e) => e != null && e.type == 'discussion.changed')
+        .cast<ContentEvent>()
+        .listen(_onLive);
+  }
+
+  void _onLive(ContentEvent e) {
+    if (!mounted || (e.courseId.isNotEmpty && e.courseId != widget.courseId)) return;
+    final fold = foldTopics(_paged.items, e);
+    switch (e.op) {
+      case 'topic_create':
+        final incoming = fold.incoming;
+        // The author's own page already reloads after posting.
+        if (e.authorId != null && e.authorId == ref.read(authStateProvider.select((a) => a is SignedIn ? a.userId : null))) return;
+        if (incoming != null && !_incoming.any((x) => x.id == incoming.id)) {
+          setState(() => _incoming.add(incoming));
+        } else if (fold.fetchId != null) {
+          setState(() => _stale = true);
+        }
+      case 'topic_delete':
+        _paged.removeWhere((x) => x.id == e.id);
+        _incoming.removeWhere((x) => x.id == e.id);
+        setState(() {});
+      default:
+        final next = fold.items.where((x) => x.id == e.id).firstOrNull;
+        if (next != null && !identical(next, _paged.items.where((x) => x.id == e.id).firstOrNull)) _paged.replaceWhere((x) => x.id == e.id, next);
+        if (fold.fetchId != null) spreadFetch(_reloadIfShown);
+    }
+  }
+
+  void _reloadIfShown() {
+    if (mounted) _paged.reload();
+  }
+
+  Future<void> _showIncoming() async {
+    final stale = _stale;
+    final fresh = [..._incoming];
+    setState(() {
+      _incoming.clear();
+      _stale = false;
+    });
+    if (stale) return _paged.reload();
+    for (final t in fresh) {
+      if (!_paged.items.any((x) => x.id == t.id)) _paged.insert(0, t);
+    }
+  }
 
   @override
   void dispose() {
+    unawaited(_sub?.cancel());
     _paged.dispose();
     super.dispose();
   }
@@ -126,9 +191,21 @@ class _TopicListState extends ConsumerState<_TopicList> {
     final l10n = AppLocalizations.of(context);
     final staff = ref.watch(courseProvider(widget.courseId)).value?.role.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
+    // The socket came back after a gap: nothing was replayed, so read the list once more.
+    ref.listen(liveProvider(widget.courseId).select((s) => s.reconnectRevision), (prev, next) {
+      if (prev == null || prev == next) return;
+      spreadFetch(() {
+        if (!mounted) return;
+        _incoming.clear();
+        _stale = false;
+        _paged.reload();
+      });
+    });
+    final news = _incoming.length + (_stale ? 1 : 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (news > 0) NewContentChip(label: l10n.liveNewTopics(news), onTap: _showIncoming),
         if (staff && !archived)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),

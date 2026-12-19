@@ -50,6 +50,21 @@ class DiscussionTopic {
   final bool edited;
   final List<DiscussionReply> replies;
 
+  DiscussionTopic copyWith({int? replyCount, int? lastReplyAt, bool? repliesOpen, List<DiscussionReply>? replies}) => DiscussionTopic(
+    id: id,
+    courseId: courseId,
+    title: title,
+    body: body,
+    authorName: authorName,
+    repliesOpen: repliesOpen ?? this.repliesOpen,
+    replyCount: replyCount ?? this.replyCount,
+    lastReplyAt: lastReplyAt ?? this.lastReplyAt,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    edited: edited,
+    replies: replies ?? this.replies,
+  );
+
   static Page<DiscussionTopic> page(Map<String, dynamic> j) => Page.fromJson(j, DiscussionTopic.fromJson);
 }
 
@@ -88,6 +103,17 @@ class DiscussionReply {
   final bool authorIsStaff;
   final String? studentNo;
   final bool mine;
+
+  DiscussionReply withMine(bool value) => DiscussionReply(
+    id: id,
+    body: body,
+    createdAt: createdAt,
+    authorId: authorId,
+    authorName: authorName,
+    authorIsStaff: authorIsStaff,
+    studentNo: studentNo,
+    mine: value,
+  );
 }
 
 /// The student a message thread is with.
@@ -171,6 +197,9 @@ class DirectMessage {
   final bool fromStudent;
   final String? senderName;
   final bool mine;
+
+  DirectMessage withMine(bool value) =>
+      DirectMessage(id: id, body: body, createdAt: createdAt, fromStudent: fromStudent, senderName: senderName, mine: value);
 }
 
 /// `GET /courses/{cid}/messages/{uid}`: one student's thread, oldest first.
