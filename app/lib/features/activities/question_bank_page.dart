@@ -190,7 +190,10 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                   if (a.anonymous) l10n.actAnonymousShort,
                 ].join(' · '),
               ),
-              trailing: a.responseCount == null ? null : Text(l10n.actResponseCount(a.responseCount!)),
+              trailing: switch (a.submissionCount ?? a.responseCount) {
+                null => null,
+                final n => Text(l10n.actResponseCount(n)),
+              },
               onTap: () => _open(a.id),
             ),
           ),
