@@ -734,16 +734,20 @@ export async function commitImport(
   if (!res.ran) throw new AppError('roster.errImportInProgress');
   // Pending invitations (new or re-invited) run INVITE_TTL from now; nothing is mailed.
   await renewInvitesQuietly(env, res.result.pendingActivation);
-  await invalidateCourse(env, cid, res.result.userIds, { groups: true });
-  if (opts.onAdded !== undefined) opts.onAdded(res.result.addedIds);
-  else
-    await insertRosterDiff(env, cid, actorId, {
-      source: 'import',
-      applied: true,
-      added: res.result.addedIds.map((user_id) => ({ user_id })),
-      removed: [],
-      missing: res.result.missing.map((user_id) => ({ user_id })),
-    });
+  try {
+    if (opts.onAdded !== undefined) opts.onAdded(res.result.addedIds);
+    else
+      await insertRosterDiff(env, cid, actorId, {
+        source: 'import',
+        applied: true,
+        added: res.result.addedIds.map((user_id) => ({ user_id })),
+        removed: [],
+        missing: res.result.missing.map((user_id) => ({ user_id })),
+      });
+  } finally {
+    // After the difference report is written, so a screen that reloads on the hint finds it; also when writing it failed.
+    await invalidateCourse(env, cid, res.result.userIds, { groups: true });
+  }
   return {
     created_accounts: res.result.created_accounts,
     added: res.result.added,

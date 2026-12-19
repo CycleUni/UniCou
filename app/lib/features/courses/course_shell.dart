@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/adaptive_scaffold.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
@@ -75,13 +77,22 @@ class CourseShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final course = ref.watch(courseProvider(courseId));
-    if (course.hasError && !course.hasValue) {
+    // A reload that finds the member gone (removed from the course while it was open, SDD 9.4.4) ends the same way as a first
+    // load that is refused: the error with its back button, not a half-working course.
+    final lost = course.error is AppError && ((course.error! as AppError).status == 403 || (course.error! as AppError).status == 404);
+    if (course.hasError && (!course.hasValue || lost)) {
       return UPage(
         leading: UBackButton(onPressed: () => context.go(Routes.courses)),
         body: ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId))),
       );
     }
     final role = course.value?.role;
+    // `course.changed roster`: staff hear it for every roster write (read only while the course is still empty: the banner), a
+    // student only for their own standing (removed, audit flag): the course is read once, which also tells a removed one.
+    listenCourseChanged(ref, courseId, 'roster', () {
+      final c = ref.read(courseProvider(courseId)).value;
+      if (c == null || c.role == CourseRole.student || c.studentCount == 0) ref.invalidate(courseProvider(courseId));
+    }, active: () => ref.context.mounted);
     // The owner archived the course while it was open (`course.archived`, then close 4010): reload it so
     // the read-only banner shows. `course.deleted` is unchanged.
     ref.listen(courseArchivedLiveProvider, (_, e) {

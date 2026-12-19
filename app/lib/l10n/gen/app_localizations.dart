@@ -5735,6 +5735,30 @@ abstract class AppLocalizations {
   /// **'{count, plural, other{有 {count} 份新作業，點此顯示}}'**
   String liveNewAssignments(int count);
 
+  /// No description provided for @rosterLiveStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單有更新，點此重新載入'**
+  String get rosterLiveStale;
+
+  /// No description provided for @rosterLiveAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{{count} 位新成員}}'**
+  String rosterLiveAdded(int count);
+
+  /// No description provided for @rosterLiveRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{{count} 位成員已離開}}'**
+  String rosterLiveRemoved(int count);
+
+  /// No description provided for @rosterLiveChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單已更新'**
+  String get rosterLiveChanged;
+
   /// No description provided for @hwFilesStale.
   ///
   /// In zh, this message translates to:
