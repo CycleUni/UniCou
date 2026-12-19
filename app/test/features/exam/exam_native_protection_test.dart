@@ -1,11 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/features/exam/exam_native_protection.dart';
 import 'package:unicou_app/features/exam/monitor_signals.dart';
 
 import '../../helpers/fake_api.dart';
 import 'exam_answer_test.dart' show liveExam, openLive, receipt, studentApi, tapKey;
+import 'exam_fixtures.dart';
+import 'exam_monitor_test.dart' show monitoredExam;
 
 const _method = MethodChannel(ExamProtection.channelName);
 const _events = EventChannel(ExamProtection.eventsName);
@@ -40,9 +43,37 @@ class FakeRunner {
   }
 }
 
+final _now = DateTime.now().millisecondsSinceEpoch;
+
+/// A student on a paper the teacher monitors (SDD §22.68: the only papers the native protection covers).
+Future<FakeApi> monitoredApi(Routes extra) => studentApi(
+  {
+    'POST /activities/q1/monitor-events': (o) async => json({'stored': 1, 'suspicious_after_ms': 5000}),
+    ...extra,
+  },
+  exam: examJson(
+    student: true,
+    items: [
+      examItem('i2', type: 'text', withKey: false),
+      examItem('i1', withKey: false),
+    ],
+    endsAt: _now + 600000,
+    mySubmission: submissionJson(),
+    exam: monitoredExam,
+  ),
+);
+
+/// Opens the monitored paper and accepts the monitor's notice.
+Future<void> openMonitored(WidgetTester tester, FakeApi api) async {
+  await openLive(tester, api, [liveExam()]);
+  await tester.pumpAndSettle();
+  await tapKey(tester, 'exam-monitor-accept');
+}
+
 void main() {
   late List<MonitorSignal> heard;
   setUp(() {
+    SharedPreferences.setMockInitialValues({}); // the monitor's notice is asked again in every test
     heard = [];
     final sub = monitorSignals.listen(heard.add);
     addTearDown(sub.cancel);
@@ -110,11 +141,26 @@ void main() {
   });
 
   group('on the exam page', () {
-    testWidgets('on while the paper can be answered, off once handed in and when the page is left', (tester) async {
+    testWidgets('a paper without the monitor never turns it on (screenshots allowed)', (tester) async {
       final runner = FakeRunner(tester);
       addTearDown(runner.dispose);
-      final api = await studentApi({'POST /activities/q1/submission': (o) async => json(receipt())});
+      await openLive(tester, await studentApi(const {}), [liveExam()]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
+      expect(runner.calls, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      expect(runner.calls, isEmpty);
+    });
+
+    testWidgets('monitored: off during the notice, on once accepted, off once handed in and when the page is left', (tester) async {
+      final runner = FakeRunner(tester);
+      addTearDown(runner.dispose);
+      final api = await monitoredApi({'POST /activities/q1/submission': (o) async => json(receipt())});
       await openLive(tester, api, [liveExam()]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('exam-monitor-gate')), findsOneWidget);
+      expect(runner.calls, isEmpty);
+      await tapKey(tester, 'exam-monitor-accept');
       expect(runner.calls, ['setActive:true']);
 
       await tapKey(tester, 'item1-exam-option-0');
@@ -128,10 +174,10 @@ void main() {
       expect(runner.calls, ['setActive:true', 'setActive:false']);
     });
 
-    testWidgets('leaving the page while answering turns it off', (tester) async {
+    testWidgets('monitored: leaving the page while answering turns it off', (tester) async {
       final runner = FakeRunner(tester);
       addTearDown(runner.dispose);
-      await openLive(tester, await studentApi(const {}), [liveExam()]);
+      await openMonitored(tester, await monitoredApi(const {}));
       expect(runner.calls, ['setActive:true']);
       await tester.pumpWidget(const SizedBox());
       expect(runner.calls, ['setActive:true', 'setActive:false']);
@@ -140,7 +186,7 @@ void main() {
     testWidgets('iPad: shown beside another app while answering is reported once per time', (tester) async {
       final runner = FakeRunner(tester);
       addTearDown(runner.dispose);
-      await openLive(tester, await studentApi(const {}), [liveExam()]);
+      await openMonitored(tester, await monitoredApi(const {}));
       final view = tester.view;
       final full = view.physicalSize;
       final split = Size(full.width / 2, full.height);
@@ -159,6 +205,7 @@ void main() {
       await tester.pump();
       expect(heard, [MonitorSignal.multiWindow, MonitorSignal.multiWindow]);
       await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1)); // the monitor's last send after the page goes
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 }

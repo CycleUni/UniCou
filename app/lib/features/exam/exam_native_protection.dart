@@ -7,7 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'monitor_signals.dart';
 
-/// SDD §22.68: what the App's runner does while an exam paper can be answered, invisible to an honest student.
+/// SDD §22.68: what the App's runner does while a monitored exam paper can be answered (the teacher turned on the
+/// exam monitor and the student accepted its notice), invisible to an honest student. Papers without the monitor get none of it.
 /// Android: `FLAG_SECURE` (no screenshots or recordings of the paper, a blank card in Recents) and reports of split
 /// screen (Android 7+), screenshots (Android 14+) and screen recording (Android 15+). iOS: the launch screen over
 /// the paper in the app switcher and reports of screenshots and recording or mirroring; split view on an iPad is
@@ -76,7 +77,7 @@ bool isPartialWindow(Size window, Size screen) {
   return w[0] < s[0] * 0.98 || w[1] < s[1] * 0.98;
 }
 
-/// Turns [ExamProtection] on while [active] (the paper can be answered) and off when it is not or the page goes.
+/// Turns [ExamProtection] on while [active] (a monitored paper can be answered) and off when it is not or the page goes.
 /// On an iPad it also reports, once each time, the App becoming a part of the screen. Draws nothing.
 class NativeExamGuard extends ConsumerStatefulWidget {
   const NativeExamGuard({super.key, required this.active});
