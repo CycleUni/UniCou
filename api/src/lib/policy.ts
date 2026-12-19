@@ -514,6 +514,13 @@ export const POLICY = {
   /** A screen that hears a `course.changed` hint reads once, after a random wait of 0..this (the App's copy: liveChangedSpread). */
   LIVE_CHANGED_SPREAD_MS: 2000,
   /**
+   * Roster writes (SDD 9.4.4): a removal gives the removed members' own sockets a `course.changed roster` hint (so their course
+   * screen notices at once) before closing them. A bulk removal (school sync) over this many members only closes the sockets.
+   */
+  LIVE_ROSTER_USER_HINT_MAX: 50,
+  /** A screen reads a roster-like list at most once per this long, however many hints arrive (the App's copy: rosterLiveMinGap). */
+  LIVE_ROSTER_MIN_GAP_MS: 2000,
+  /**
    * Home hints (SDD §9.4.1, "到課程外的人"): a new announcement, assignment, direct message or reply that concerns a member who is
    * NOT in the course's socket becomes one `home.hint` on their Home socket (UserLive, one Durable Object request each).
    * Hints of one course wait this long (trailing window, a setTimeout like the reply window: no alarm, the object may sleep

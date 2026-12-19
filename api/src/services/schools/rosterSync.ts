@@ -237,7 +237,7 @@ async function removeDropped(env: Env, cid: string, actorId: string, ids: string
       ...meta,
     }),
   ]);
-  await invalidateCourse(env, cid, ids);
+  await invalidateCourse(env, cid, ids, { groups: true, removed: ids });
   return ids.length;
 }
 

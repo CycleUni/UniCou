@@ -89,7 +89,7 @@ export async function freezeRoster(env: Env, cid: string, actorId: string, meta:
     })
     .onConflictDoNothing()
     .returning({ students: rosterFreezes.studentCount });
-  if (written)
+  if (written) {
     await auditInsert(db, {
       actorId,
       courseId: cid,
@@ -99,6 +99,8 @@ export async function freezeRoster(env: Env, cid: string, actorId: string, meta:
       details: { freeze_id: id, students: written.students },
       ...meta,
     });
+    await notifyRosterChanged(env, cid);
+  }
   return freezeState(env, cid);
 }
 
@@ -110,7 +112,7 @@ export async function unfreezeRoster(env: Env, cid: string, actorId: string, met
     .set({ unfrozenAt: now(), unfrozenBy: actorId })
     .where(and(eq(rosterFreezes.courseId, cid), isNull(rosterFreezes.unfrozenAt)))
     .returning({ id: rosterFreezes.id });
-  if (lifted)
+  if (lifted) {
     await auditInsert(db, {
       actorId,
       courseId: cid,
@@ -120,6 +122,8 @@ export async function unfreezeRoster(env: Env, cid: string, actorId: string, met
       details: { freeze_id: lifted.id },
       ...meta,
     });
+    await notifyRosterChanged(env, cid);
+  }
   return freezeState(env, cid);
 }
 
@@ -144,7 +148,7 @@ export async function setAuditing(env: Env, cid: string, actorId: string, userId
       ...meta,
     }),
   ]);
-  await Promise.all([bumpVersion(env, courseNs(cid)), notifyRosterChanged(env, cid)]);
+  await Promise.all([bumpVersion(env, courseNs(cid)), notifyRosterChanged(env, cid, { users: [userId] })]);
   return { user_id: userId, auditing };
 }
 
