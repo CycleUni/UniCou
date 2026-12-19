@@ -214,6 +214,7 @@ class Activity {
     this.runNo = 1,
     this.rev = 0,
     this.responseCount,
+    this.submissionCount,
     this.createdAt = 0,
     this.items = const [],
     this.itemType,
@@ -256,6 +257,7 @@ class Activity {
       runNo: _int(j['run_no'], 1),
       rev: _int(j['rev']),
       responseCount: _intOrNull(j['response_count']),
+      submissionCount: _intOrNull(j['submission_count']),
       createdAt: _int(j['created_at']),
       items: items,
       itemType: j['item_type'] as String? ?? (items.isEmpty ? null : items.first.type),
@@ -307,7 +309,14 @@ class Activity {
   final int? scheduledCloseAt;
   final int runNo;
   final int rev;
+
+  /// Staff only. Answer rows of the current run: one per item per respondent, so a paper counts each student
+  /// once per question.
   final int? responseCount;
+
+  /// Staff only. Respondents of the current run (a student, or a group for group answers; a peer review's
+  /// reviewers): what "n 人作答" means.
+  final int? submissionCount;
   final int createdAt;
   final List<ActivityItem> items;
   final String? itemType;
@@ -401,6 +410,7 @@ class Activity {
     runNo: runNo ?? this.runNo,
     rev: rev,
     responseCount: responseCount,
+    submissionCount: submissionCount,
     createdAt: createdAt,
     items: items ?? this.items,
     itemType: itemType,
