@@ -24,6 +24,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // Reads that a class-wide push spreads over a few seconds happen at once here (a test sets its own wait).
   liveFetchDelay = () => Duration.zero;
   liveChangedDelay = () => Duration.zero;
+  liveMinInterval = (_) => Duration.zero; // a test of the wait itself sets it back
   await preloadSebGateParts();
   await preloadDeferredRoutes();
   await testMain();

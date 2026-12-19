@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -17,6 +18,10 @@ import 'stats_controller.dart';
 import 'stats_models.dart';
 import 'stats_repository.dart';
 import 'stats_table.dart';
+
+/// The least time between two live re-reads of a statistics view (POLICY, docs/02-SDD.md 9.4.6): the figures are cached by the server's
+/// `stats_rev` and cost a scan of the course, so a busy class (sheets closing, overrides) is read at most this often.
+const statsMinInterval = Duration(seconds: 30);
 
 /// Course "stats" tab: for students their own statistics (S-GRD-01); for staff (T-GRD-01～04): grade summary, per-student and per-chapter answering, links
 /// to the attendance summary (T-GRD-03, shared with the attendance tab) and to exports (T-GRD-05/06), and the weighted
@@ -192,6 +197,7 @@ class _SummaryViewState extends ConsumerState<_SummaryView> with AutomaticKeepAl
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
     final l10n = AppLocalizations.of(context);
     return StatsStateView<SummaryStat>(
       controller: _c,
@@ -265,6 +271,7 @@ class _StudentsViewState extends ConsumerState<_StudentsView> with AutomaticKeep
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
     final l10n = AppLocalizations.of(context);
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const <Folder>[];
     return Column(
@@ -351,6 +358,7 @@ class _FoldersViewState extends ConsumerState<_FoldersView> with AutomaticKeepAl
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    listenCourseChanged(ref, widget.courseId, 'stats', _c.reload, active: () => mounted, minInterval: statsMinInterval);
     final l10n = AppLocalizations.of(context);
     String name(FolderStat r) => r.folderName ?? l10n.statsUnfiled;
     return StatsStateView<FolderStat>(

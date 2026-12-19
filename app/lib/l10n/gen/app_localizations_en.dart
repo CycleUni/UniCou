@@ -4585,6 +4585,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingsSaved => 'Meeting times saved';
 
   @override
+  String get meetingsStale => 'Someone else updated the meeting times. Saving now would overwrite their changes.';
+
+  @override
+  String get meetingsStaleReload => 'Load the latest and drop my changes';
+
+  @override
+  String get liveListUpdated => 'The list was updated';
+
+  @override
   String get meetingWeekday => 'Day';
 
   @override

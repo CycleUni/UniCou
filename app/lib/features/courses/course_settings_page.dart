@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -30,6 +31,9 @@ class CourseSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final course = ref.watch(courseProvider(courseId));
+    // Another teacher changed the title, meetings, periods or join code (docs/02-SDD.md 9.4.6): the course is read once. A form being
+    // edited keeps its rows (see the meeting times card) and shows a notice instead.
+    listenCourseChanged(ref, courseId, 'settings', () => ref.invalidate(courseProvider(courseId)));
     final auth = ref.watch(authStateProvider);
     return AsyncView(
       value: course,

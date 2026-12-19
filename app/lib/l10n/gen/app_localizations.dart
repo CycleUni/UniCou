@@ -8333,6 +8333,24 @@ abstract class AppLocalizations {
   /// **'已儲存上課時間'**
   String get meetingsSaved;
 
+  /// No description provided for @meetingsStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課時間已被他人更新。直接儲存會蓋掉對方的修改。'**
+  String get meetingsStale;
+
+  /// No description provided for @meetingsStaleReload.
+  ///
+  /// In zh, this message translates to:
+  /// **'載入最新並放棄我的修改'**
+  String get meetingsStaleReload;
+
+  /// No description provided for @liveListUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'清單已更新'**
+  String get liveListUpdated;
+
   /// No description provided for @meetingWeekday.
   ///
   /// In zh, this message translates to:

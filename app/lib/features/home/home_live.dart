@@ -11,9 +11,11 @@ import '../../core/config/env.dart';
 import '../../core/network/api_base.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/realtime/course_changed.dart' show spreadChanged;
 import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider;
 import '../../core/realtime/live_socket.dart';
 import '../../core/time/clock.dart';
+import '../friends/friends_repository.dart' show friendsProvider;
 import 'home_hints.dart';
 import 'home_repository.dart';
 
@@ -100,6 +102,11 @@ class HomeLive {
         _connectedOnce = true;
       case 'home.changed':
         if (!_ref.read(homeProvider.notifier).apply(e.data)) _refresh(spread: true);
+      case 'friends.changed':
+        // A friend request came, was accepted or withdrawn (docs/02-SDD.md 9.4.6): the list is read once, and (a list nobody watches is only dropped, not read).
+        spreadChanged('friends', () {
+          if (_ref.mounted) _ref.invalidate(friendsProvider);
+        });
       case 'home.hint':
         // Something new in a course I am not in: a badge and, where Home shows it, the row, with no request. What cannot be applied
         // waits for the next Home load (the reconcile); a hint never makes Home re-read.

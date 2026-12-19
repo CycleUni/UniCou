@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/date_text.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -80,6 +81,8 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
     final list = ref.watch(alertListProvider(_key));
+    // Another teacher handled an alert, or the nightly check found one (docs/02-SDD.md 9.4.6): the list is read once.
+    listenCourseChanged(ref, widget.courseId, 'alerts', () => ref.invalidate(alertListProvider(_key)), active: () => mounted);
     final counts = list.value?.counts;
     String withCount(String label, String s) => counts == null ? label : '$label ${counts[s]}';
     return UPage(

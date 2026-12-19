@@ -83,6 +83,9 @@ class MeetingTimesCard extends ConsumerStatefulWidget {
 class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
   final _rows = <_Row>[];
   bool _dirty = false;
+
+  /// Someone else saved while I had unsaved edits (docs/02-SDD.md 9.4.6): my rows are kept, and a notice says so.
+  bool _stale = false;
   bool _busy = false;
   Object? _error;
   Map<String, String> _clientFields = const {};
@@ -101,6 +104,8 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
     // The server's version (after saving or a reload) replaces the list unless there are unsaved edits.
     if (!_dirty && (!identical(old.course.meetings, widget.course.meetings) || !identical(old.course.periods, widget.course.periods))) {
       _reset();
+    } else if (_dirty && (!identical(old.course.meetings, widget.course.meetings) || !identical(old.course.periods, widget.course.periods))) {
+      _stale = true; // build follows
     }
   }
 
@@ -154,6 +159,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
     try {
       await ref.read(coursesRepositoryProvider).replaceMeetings(widget.course.id, meetings);
       _dirty = false;
+      _stale = false;
       container
         ..invalidate(courseProvider(widget.course.id))
         ..invalidate(coursesProvider);
@@ -211,6 +217,29 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
               onTo: (p) => _edit(() => _rows[i].to = p),
               onLocation: () => _edit(() {}),
               onRemove: () => _remove(i),
+            ),
+          if (_stale)
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    Text(l10n.meetingsStale, key: const ValueKey('meetings-stale'), style: theme.textTheme.bodySmall),
+                    UButton.quiet(
+                      key: const ValueKey('meetings-stale-reload'),
+                      label: Text(l10n.meetingsStaleReload),
+                      onPressed: () => setState(() {
+                        _reset();
+                        _dirty = false;
+                        _stale = false;
+                      }),
+                    ),
+                  ],
+                ),
+              ),
             ),
           if (fields['meetings'] != null)
             Padding(

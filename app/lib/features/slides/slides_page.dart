@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -157,6 +158,8 @@ class _SlidesPageState extends ConsumerState<SlidesPage> {
 
   @override
   Widget build(BuildContext context) {
+    // A deck of another teacher became ready or was deleted (docs/02-SDD.md 9.4.6): the list is read once.
+    listenCourseChanged(ref, _cid, 'slides', _load, active: () => mounted);
     final l10n = AppLocalizations.of(context);
     return UPage(
       title: Text(l10n.slidesTitle),

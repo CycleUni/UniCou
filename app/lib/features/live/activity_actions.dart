@@ -7,6 +7,7 @@ import '../../core/activity/activity_monitor.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -16,7 +17,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
 import '../exam/exam_windows.dart';
 import '../exports/export_models.dart';
-import '../exports/exports_page.dart' show exportPollInterval, exportStatusLabel;
+import '../exports/exports_page.dart' show exportSafetyPoll, exportStatusLabel;
 import '../exports/exports_repository.dart';
 
 /// T-LIVE-13 清除紀錄: asks, then `closed` → `ready` with a new run (earlier runs stay in the review).
@@ -118,7 +119,7 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
       if (!mounted) return;
       setState(() => _job = job);
       if (job.isPending) {
-        _poll = Timer.periodic(exportPollInterval, (_) {
+        _poll = Timer.periodic(exportSafetyPoll, (_) {
           if (ref.read(activityMonitorProvider).active.value) _refresh();
         });
       }
@@ -167,6 +168,10 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // The export finished (the server tells its requester): read once; the slow timer is only the safety net for a lost hint.
+    listenCourseChanged(ref, widget.courseId, 'exports', () {
+      if (_job?.isPending ?? false) _refresh();
+    }, active: () => mounted);
     final l10n = AppLocalizations.of(context);
     final job = _job;
     final ready = job != null && job.status == 'done';

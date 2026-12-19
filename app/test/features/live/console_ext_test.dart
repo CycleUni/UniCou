@@ -348,8 +348,9 @@ void main() {
     expect(bodyOf(api.calls('POST', '/activities/q1/export').single), {'format': 'xlsx'});
     expect(find.text('排隊中'), findsOneWidget);
     status = 'done';
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pump();
+    // The server tells the requester when the job is done (no 3 second poll any more, docs/02-SDD.md 9.4.6).
+    api.live.last.push('course.changed', data: {'course_id': 'c1', 'scope': 'exports', 'id': 'e1'});
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('export-download')));
     await tester.pumpAndSettle();
     expect(api.saved.single.name, '題目結果.xlsx');

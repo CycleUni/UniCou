@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_announce.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -122,6 +124,12 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     final l10n = AppLocalizations.of(context);
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
     ref.listen(activitiesCopiedProvider, (_, _) => _list.reload());
+    // Another teacher added, edited or deleted a question or a folder (docs/02-SDD.md 9.4.6): the list and the folders are read once.
+    listenCourseChanged(ref, widget.courseId, 'activities', () {
+      ref.invalidate(foldersProvider(widget.courseId));
+      _list.reload();
+      announceListUpdated(context);
+    }, active: () => mounted);
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final list = Column(

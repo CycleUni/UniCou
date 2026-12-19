@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/date_text.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -91,6 +92,8 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: context.appColors.muted);
     final draft = ref.watch(earlyWarningProvider(widget.courseId));
+    // A co-teacher confirmed or dismissed a student: the draft is read once (my own decision already updated its card).
+    listenCourseChanged(ref, widget.courseId, 'alerts', () => ref.invalidate(earlyWarningProvider(widget.courseId)), active: () => mounted);
     return UPage(
       title: Text(l10n.ewTitle),
       body: AsyncView(

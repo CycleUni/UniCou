@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_announce.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -78,6 +80,16 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     final l10n = AppLocalizations.of(context);
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final schedules = ref.watch(attendanceSchedulesProvider(widget.courseId));
+    listenCourseChanged(
+      ref,
+      widget.courseId,
+      'attendance',
+      () {
+        ref.invalidate(attendanceSchedulesProvider(widget.courseId));
+        announceListUpdated(context);
+      },
+      active: () => mounted,
+    );
     return UPage(
       title: Text(l10n.attSchedules),
       actions: [
