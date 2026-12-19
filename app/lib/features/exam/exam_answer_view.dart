@@ -746,6 +746,12 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final theme = Theme.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    // My score moved (a grade, a correction, the results shown): the server hints only once I may see scores (docs/02-SDD.md 9.4.5).
+    ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.changedRevision['grades']), (prev, next) {
+      if (next == null || next == prev) return;
+      final named = ref.read(liveProvider(widget.courseId)).changedId['grades'] ?? '';
+      if (named.isEmpty || named == _aid) spreadFetch(_loadIfMounted);
+    });
     // T-EXAM-14: my window changed or my make-up began (a student only gets their own).
     ref.listen<int?>(liveProvider(widget.courseId).select((s) => s.examWindows[_aid]?.serial), (_, n) {
       if (n != null) _load();
@@ -929,7 +935,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                   ),
                 ),
               // SDD §22.58: what a correction did to my score.
-              if (showResult) MyCorrectionsCard(activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
+              if (showResult) MyCorrectionsCard(courseId: widget.courseId, activityId: _aid, itemIds: [for (final i in items) i.id ?? '']),
               if (gate)
                 _monitorGate(context, runNo, fullscreen: fullscreen)
               else ...[

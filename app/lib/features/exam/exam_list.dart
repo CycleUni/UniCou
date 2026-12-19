@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/routing/routes.dart';
@@ -207,6 +208,13 @@ class _ExamsTabState extends ConsumerState<ExamsTab> {
     final l10n = AppLocalizations.of(context);
     // Every student of the class hears an activity open or settle at once: the push patches the row.
     listenLiveRows(ref, widget.courseId, _list, keeps: (k) => k == 'exam', reload: _reload);
+    // Another teacher created, edited, scheduled or deleted an exam, or the server changed what a student's row shows
+    // (docs/02-SDD.md 9.4.5): read the list once (spread 0..2 s). A student's own window (extra time, make-up) arrives as
+    // `exam.window` and changes their row the same way.
+    listenCourseChanged(ref, widget.courseId, 'exams', _list.reload, active: () => mounted);
+    ref.listen(liveProvider(widget.courseId).select((s) => s.examWindows.values.fold<int>(0, (n, w) => n + w.serial)), (prev, next) {
+      if (prev != null && next != prev) _reload();
+    });
     return KeyedSubtree(
       key: const ValueKey('exams-tab'),
       child: PagedListView<Activity>(

@@ -4036,6 +4036,39 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String gradingSynced(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Synced $n grades from another grader',
+      one: 'Synced 1 grade from another grader',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String gradingTheirs(String score) {
+    return 'Someone just graded this $score. Your edit is not saved yet.';
+  }
+
+  @override
+  String get gradingTheirsCleared => 'not graded';
+
+  @override
+  String get gradingTheirsUse => 'Use their score';
+
+  @override
+  String gradingTheirsAnnounce(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Another grader changed $n scores you are editing; your edits are kept',
+      one: 'Another grader changed 1 score you are editing; your edit is kept',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get gradingNothing => 'This exam has no open-answer items to grade';
 
   @override

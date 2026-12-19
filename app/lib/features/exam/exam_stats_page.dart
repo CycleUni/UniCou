@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/changed_reader.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/math/math_text.dart';
@@ -35,10 +40,29 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
   Activity? _activity;
   Object? _error;
 
+  /// Grades, a bulk grade, a key change and corrections move the numbers: read again on the hint, at most once per gap (the page
+  /// keeps showing the old numbers meanwhile).
+  late final ChangedReader _reader = ChangedReader(_load, active: () => mounted);
+  StreamSubscription<ContentEvent>? _sub;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _sub = ref
+        .read(liveProvider(widget.courseId).notifier)
+        .events
+        .map(ContentEvent.parse)
+        .where((e) => e != null && e.type == 'grade.changed' && e.id == widget.activityId)
+        .cast<ContentEvent>()
+        .listen((_) => _reader.hint());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_sub?.cancel());
+    _reader.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -63,6 +87,9 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
     final l10n = AppLocalizations.of(context);
     final s = _stats;
     final title = _activity?.title;
+    listenChangedScope(ref, widget.courseId, 'exam_grading', _reader, onlyId: widget.activityId);
+    listenChangedScope(ref, widget.courseId, 'exams', _reader, onlyId: widget.activityId);
+    listenReconnect(ref, widget.courseId, _reader);
     return UPage(
       strip: const ActivityPageNav(),
       title: Text(title == null ? l10n.examStatsTitle : '${l10n.examStatsTitle} · $title'),
