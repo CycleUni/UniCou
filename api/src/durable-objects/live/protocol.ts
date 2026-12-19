@@ -56,3 +56,28 @@ export const fail = <T = never>(code: string, extra?: Record<string, unknown>): 
  */
 export const headerJson = (v: unknown): string =>
   JSON.stringify(v).replace(/[\u007f-\uffff]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+/**
+ * Content events (announcements, discussions, direct messages). Unlike the live-class events they are NOT stored in the
+ * replay buffer and carry `seq: 0`. The payload is built by the Worker from the same DTOs as the REST endpoints, minus the
+ * per-viewer fields (read state, `mine`), so a connected client folds it into the model it already has and reads nothing.
+ * Over POLICY.LIVE_CONTENT_MAX_BYTES, or when the DTO could not be built, `item`/`replies` are left out (a hint: the
+ * client reads the item when it is on screen). Nothing replays after a reconnect; the client re-reads the lists it has
+ * open. An App that does not know a type ignores it.
+ *
+ *  - `announcement.changed` {course_id, id, op: create|update|delete, rev, updated_at, title?, by?, item?}
+ *  - `discussion.changed`   {course_id, id (topic), op: topic_create|topic_update|topic_delete|reply_add|reply_delete,
+ *                            updated_at, title?, by?, item? (topic), replies? (reply_add: oldest first), reply_id?}
+ *  - `message.changed`      {course_id, id, student_id, op: send, updated_at, item?, student? (staff only)}
+ *  - `message.open`         {course_id, open, updated_at}
+ */
+export type ContentType = 'announcement.changed' | 'discussion.changed' | 'message.changed' | 'message.open';
+
+/** Who hears it: every staff socket, every student socket, or one person's own sockets (`user:<id>`). */
+export type HintAudience = 'staff' | 'students' | `user:${string}`;
+
+/** One audience and the payload it gets (the payload may differ per audience: a student number is for staff only). */
+export interface ContentTarget {
+  to: HintAudience;
+  data: Record<string, unknown>;
+}

@@ -2,7 +2,9 @@
 import type { Env } from '../../env';
 import type { CourseLive } from '../../durable-objects/live/CourseLive';
 import { liveObjectName } from '../../durable-objects/live/CourseLive';
-import type { RpcResult } from '../../durable-objects/live/protocol';
+import type { ContentTarget, ContentType, RpcResult } from '../../durable-objects/live/protocol';
+import { POLICY } from '../../lib/policy';
+import { now } from '../../lib/time';
 import { wakeJobs } from '../../lib/jobAlarm';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 
@@ -63,6 +65,69 @@ export async function notifyRosterChanged(env: Env, courseId: string): Promise<v
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'live.roster_notify_failed', course_id: courseId, err: String(e) }));
   }
+}
+
+const clip = (text: string, n: number = POLICY.LIVE_HINT_TITLE_MAX) => Array.from(text).slice(0, n).join('');
+
+/**
+ * Tell the sockets of a course that an announcement, a discussion or a direct message changed (one DO call, after the write
+ * committed, no DB read). Best effort: no socket open costs nothing, and a failure only means clients catch up on their next
+ * read or reconnect. See ContentType in protocol.ts for what the payloads hold.
+ */
+export async function notifyContent(env: Env, courseId: string, type: ContentType, targets: ContentTarget[]): Promise<void> {
+  try {
+    unwrap(await liveStub(env, courseId).contentEvent({ courseId, type, targets }));
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'live.content_notify_failed', course_id: courseId, type, err: String(e) }));
+  }
+}
+
+/** Every member of the course; the payload is the same for both. */
+export const toMembers = (data: Record<string, unknown>): ContentTarget[] => [
+  { to: 'staff', data },
+  { to: 'students', data },
+];
+
+/** `base` plus `extra` (the item itself), or `base` alone, a hint, when the whole is over LIVE_CONTENT_MAX_BYTES. */
+export function sized(base: Record<string, unknown>, extra: Record<string, unknown>): Record<string, unknown> {
+  const full = { ...base, ...extra };
+  return JSON.stringify(full).length <= POLICY.LIVE_CONTENT_MAX_BYTES ? full : base;
+}
+
+export function announcementData(
+  courseId: string,
+  op: 'create' | 'update' | 'delete',
+  a: { id: string; rev: number; updated_at: number; title?: string; by?: string | null },
+  item?: Record<string, unknown>,
+): Record<string, unknown> {
+  const base = {
+    course_id: courseId,
+    id: a.id,
+    op,
+    rev: a.rev,
+    updated_at: a.updated_at,
+    ...(a.title === undefined ? {} : { title: clip(a.title) }),
+    ...(a.by ? { by: clip(a.by) } : {}),
+  };
+  return item === undefined ? base : sized(base, { item });
+}
+
+export function discussionData(
+  courseId: string,
+  op: 'topic_create' | 'topic_update' | 'topic_delete' | 'reply_add' | 'reply_delete',
+  d: { id: string; updated_at?: number; reply_id?: string; title?: string; by?: string | null },
+  extra?: Record<string, unknown>,
+): Record<string, unknown> {
+  const base = {
+    course_id: courseId,
+    id: d.id,
+    op,
+    updated_at: d.updated_at ?? now(),
+    ...(d.reply_id === undefined ? {} : { reply_id: d.reply_id }),
+    ...(d.title === undefined ? {} : { title: clip(d.title) }),
+    ...(d.by ? { by: clip(d.by) } : {}),
+  };
+  return extra === undefined ? base : sized(base, extra);
 }
 
 /** Users connected to the course's live socket (push online-exclusion, SDD §14.2). Errors → empty set. */

@@ -129,6 +129,6 @@ export const discussionRoutes = new Hono<AppEnv>()
     async (c) => c.json(await addReply(c.env, c.req.valid('param').did, viewer(c), c.req.valid('json').body), 201),
   )
   .delete('/:did/replies/:replyId', requireAuth(), validate('param', replyParam), byTopic(MEMBER), noBody(), async (c) => {
-    await deleteReply(c.env, c.req.valid('param').did, c.req.valid('param').replyId, viewer(c));
+    await deleteReply(c.env, getCourse(c).courseId, c.req.valid('param').did, c.req.valid('param').replyId, viewer(c));
     return c.body(null, 204);
   });

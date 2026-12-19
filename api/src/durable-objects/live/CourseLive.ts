@@ -58,6 +58,9 @@ import {
   type Actor,
   type Audience,
   type CloseReason,
+  type ContentTarget,
+  type ContentType,
+  type HintAudience,
   type RpcResult,
 } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
@@ -3779,6 +3782,76 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
+  // ── content events (announcements, discussions, messages) ──
+  /** Reply batches in their window, by topic: the trailing frame's replies per audience, empty until one is held back. */
+  private replyWindows = new Map<string, Map<HintAudience, ContentTarget>>();
+
+  /**
+   * The Worker calls this once per committed write: one call, one broadcast loop per audience, however many members.
+   * Not stored (no replay buffer, no seq, no alarm): see ContentType in protocol.ts. Only `role:staff`, `role:student`
+   * and `user:<id>` sockets are ever reached, so public-play guests hear nothing, and a socket the audience does not
+   * name (another student's thread) is never touched. The only timer is the reply window below.
+   *
+   * Replies to one topic can come from a whole class at once. The first goes out immediately; the ones that follow
+   * within LIVE_HINT_COALESCE_MS are merged into ONE trailing frame (their `replies` joined), so 1,000 replies in a second
+   * are ~2 broadcasts per topic. A reply delete flushes the held ones first so order is kept.
+   */
+  contentEvent(input: { courseId: string; type: ContentType; targets: ContentTarget[] }): RpcResult<null> {
+    if (this.tornDown()) return ok(null);
+    this.bindCourse(input.courseId);
+    const first = input.targets[0]?.data;
+    const topic = input.type === 'discussion.changed' && typeof first?.id === 'string' ? first.id : null;
+    const op = first?.op;
+    if (topic === null || (op !== 'reply_add' && op !== 'reply_delete')) {
+      this.sendContent(input.type, input.targets);
+      return ok(null);
+    }
+    const held = this.replyWindows.get(topic);
+    if (op === 'reply_delete') {
+      if (held !== undefined && held.size > 0) this.sendContent('discussion.changed', [...held.values()]);
+      held?.clear();
+      this.sendContent(input.type, input.targets);
+      return ok(null);
+    }
+    if (held !== undefined) {
+      for (const t of input.targets) {
+        const prev = held.get(t.to);
+        if (prev === undefined) held.set(t.to, t);
+        else held.set(t.to, mergeReplies(prev, t));
+      }
+      return ok(null);
+    }
+    this.sendContent(input.type, input.targets);
+    this.replyWindows.set(topic, new Map());
+    this.ctx.waitUntil(
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          const rest = this.replyWindows.get(topic);
+          this.replyWindows.delete(topic);
+          if (rest !== undefined && rest.size > 0) this.sendContent('discussion.changed', [...rest.values()]);
+          resolve();
+        }, POLICY.LIVE_HINT_COALESCE_MS),
+      ),
+    );
+    return ok(null);
+  }
+
+  private sendContent(type: ContentType, targets: ContentTarget[]): void {
+    const ts = clockNow();
+    const done = new Set<WebSocket>();
+    for (const { to, data } of targets) {
+      const msg = JSON.stringify({ v: 1, type, seq: 0, ts, data });
+      const tag = to === 'staff' ? 'role:staff' : to === 'students' ? 'role:student' : to;
+      for (const ws of this.tagged(tag)) {
+        if (done.has(ws)) continue;
+        done.add(ws);
+        // A person's own tag also holds their public-play guest sockets; those never hear course content.
+        if (to.startsWith('user:') && (ws.deserializeAttachment() as Attachment).guestOf !== undefined) continue;
+        this.send(ws, msg);
+      }
+    }
+  }
+
   // ── roster / admin ───────────────────────────────────
   rosterChanged(input: { courseId: string }): RpcResult<null> {
     this.bindCourse(input.courseId);
@@ -4163,6 +4236,15 @@ for (const name of ENTRY_POINTS) {
   proto[name] = function (this: CourseLive, ...args: unknown[]) {
     return withDb(this.ctx, () => original.apply(this, args));
   };
+}
+
+/** Two held-back `reply_add` frames of one audience as one: their replies joined, or dropped (a hint) past the batch cap. */
+function mergeReplies(a: ContentTarget, b: ContentTarget): ContentTarget {
+  const ra = a.data.replies;
+  const rb = b.data.replies;
+  const joined = Array.isArray(ra) && Array.isArray(rb) ? [...(ra as unknown[]), ...(rb as unknown[])] : null;
+  const { replies: _a, ...base } = b.data;
+  return { to: a.to, data: joined !== null && joined.length <= POLICY.LIVE_CONTENT_BATCH_MAX ? { ...base, replies: joined } : base };
 }
 
 /** DO name for a course (SDD §10.1). */

@@ -28,6 +28,7 @@ import { limiterStub, limitsDisabled } from '../../middleware/rateLimit';
 import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { announcementData, notifyContent, toMembers } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 
 interface AnnouncementRow {
@@ -120,6 +121,15 @@ function toJson(
   };
 }
 export type AnnouncementJson = ReturnType<typeof toJson>;
+
+/**
+ * The announcement as a live event carries it: the REST DTO without what is the viewer's own (`is_read`). Attachments are
+ * id / name / type / size only (no URL: that is asked for when one is opened). `rev` stays for everyone (ordering).
+ */
+function eventItem(a: AnnouncementJson): Record<string, unknown> {
+  const { is_read: _read, ...rest } = a;
+  return rest;
+}
 
 async function mustGet(env: Env, id: string): Promise<AnnouncementRow> {
   const [a] = await createDb(env.UNICOU_DB)
@@ -291,7 +301,21 @@ export async function createAnnouncement(
   if (await mayPush(env, db, courseId, id, input, t)) {
     await enqueuePush(env, { event: 'announcement', course_id: courseId, ref_id: id, actor_id: actorId });
   }
-  return readOne(env, id, actorId, true);
+  const created = await readOne(env, id, actorId, true);
+  await notifyContent(
+    env,
+    courseId,
+    'announcement.changed',
+    toMembers(
+      announcementData(
+        courseId,
+        'create',
+        { id, rev: created.rev ?? 0, updated_at: t, title: input.title, by: created.author.display_name },
+        eventItem(created),
+      ),
+    ),
+  );
+  return created;
 }
 
 export async function updateAnnouncement(
@@ -314,7 +338,21 @@ export async function updateAnnouncement(
     auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.update', targetType: 'announcement', targetId: id, ...meta }),
   ]);
   if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
-  return readOne(env, id, actorId, true);
+  const updated = await readOne(env, id, actorId, true);
+  await notifyContent(
+    env,
+    a.course_id,
+    'announcement.changed',
+    toMembers(
+      announcementData(
+        a.course_id,
+        'update',
+        { id, rev: updated.rev ?? input.rev + 1, updated_at: updated.updated_at, title: updated.title, by: updated.author.display_name },
+        eventItem(updated),
+      ),
+    ),
+  );
+  return updated;
 }
 
 export async function deleteAnnouncement(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
@@ -337,6 +375,12 @@ export async function deleteAnnouncement(env: Env, id: string, actorId: string, 
     db.delete(announcementReads).where(eq(announcementReads.announcementId, id)),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.delete', targetType: 'announcement', targetId: id, ...meta }),
   ]);
+  await notifyContent(
+    env,
+    a.course_id,
+    'announcement.changed',
+    toMembers(announcementData(a.course_id, 'delete', { id, rev: a.rev + 1, updated_at: t })),
+  );
 }
 
 // ── members ─────────────────────────────────────────────

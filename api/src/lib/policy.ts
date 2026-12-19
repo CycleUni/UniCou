@@ -490,6 +490,20 @@ export const POLICY = {
    */
   WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 1, firstDelayMaxMs: 5 * SECOND },
   LIVE_POLL_FALLBACK: 5 * SECOND,
+  /**
+   * A content event (announcement / discussion / message) carries the item itself so connected clients read nothing; over this
+   * many serialized bytes it goes out as a hint only (ids, title) and the client reads the item when it is on screen.
+   */
+  LIVE_CONTENT_MAX_BYTES: 8 * KB,
+  /** A hint's title / author name is cut to this many characters. */
+  LIVE_HINT_TITLE_MAX: 60,
+  /**
+   * Replies to one topic can come from the whole class at once. The first goes out immediately; the rest of the window are
+   * merged into one trailing frame (at most LIVE_CONTENT_BATCH_MAX replies; more and it is a hint), so 1,000 replies in a
+   * second cost ~2 broadcasts per topic, not 1,000. Announcements, topics and messages are not coalesced (few, or two people).
+   */
+  LIVE_HINT_COALESCE_MS: 1500,
+  LIVE_CONTENT_BATCH_MAX: 50,
 
   // ── 題目與計分 ─────────────────────────────────────────
   MULTI_SCORING_DEFAULT: 'all_or_nothing',
