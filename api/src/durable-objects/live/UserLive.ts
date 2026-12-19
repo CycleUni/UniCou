@@ -11,6 +11,7 @@ import type { Env } from '../../env';
 import type { HomeLive } from '../../services/home/home';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
+import type { HomeHint } from './homeHints';
 import { CLOSE, makeRoomForSocket, SUBPROTOCOL } from './protocol';
 
 interface Attachment {
@@ -67,12 +68,17 @@ export class UserLive extends DurableObject<Env> {
     // Hibernation API: nothing to clean up.
   }
 
-  /** Called by CourseLive; a no-op when the user has no Home open. */
-  notify(nudges: HomeNudge[]): void {
+  /**
+   * Called by CourseLive; a no-op when the user has no Home open. `hints` (homeHints.ts) are what happened in the course
+   * for someone outside it: ONE `home.hint` frame carries all of them, so a window's worth costs the socket one message.
+   * A type an older App does not know is ignored by it.
+   */
+  notify(nudges: HomeNudge[], hints: HomeHint[] = []): void {
     const t = clockNow();
     for (const ws of this.ctx.getWebSockets()) {
       if (this.expired(ws, t)) continue;
       for (const n of nudges) this.send(ws, 'home.changed', n, t);
+      if (hints.length > 0) this.send(ws, 'home.hint', { hints }, t);
     }
   }
 

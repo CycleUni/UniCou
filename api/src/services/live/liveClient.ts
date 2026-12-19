@@ -2,6 +2,7 @@
 import type { Env } from '../../env';
 import type { CourseLive } from '../../durable-objects/live/CourseLive';
 import { liveObjectName } from '../../durable-objects/live/CourseLive';
+import type { HomeHintSpec } from '../../durable-objects/live/homeHints';
 import type { ContentTarget, ContentType, RpcResult } from '../../durable-objects/live/protocol';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -72,14 +73,27 @@ const clip = (text: string, n: number = POLICY.LIVE_HINT_TITLE_MAX) => Array.fro
 /**
  * Tell the sockets of a course that an announcement, a discussion or a direct message changed (one DO call, after the write
  * committed, no DB read). Best effort: no socket open costs nothing, and a failure only means clients catch up on their next
- * read or reconnect. See ContentType in protocol.ts for what the payloads hold.
+ * read or reconnect. See ContentType in protocol.ts for what the payloads hold. `home`: the Home hints the write may cause for
+ * members outside the course socket (homeHints.ts); they ride on this same call, so they cost no request of their own here.
  */
-export async function notifyContent(env: Env, courseId: string, type: ContentType, targets: ContentTarget[]): Promise<void> {
+export async function notifyContent(
+  env: Env,
+  courseId: string,
+  type: ContentType,
+  targets: ContentTarget[],
+  home: HomeHintSpec[] = [],
+): Promise<void> {
   try {
-    unwrap(await liveStub(env, courseId).contentEvent({ courseId, type, targets }));
+    unwrap(await liveStub(env, courseId).contentEvent({ courseId, type, targets, ...(home.length > 0 ? { home } : {}) }));
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'live.content_notify_failed', course_id: courseId, type, err: String(e) }));
   }
+}
+
+/** A Home hint spec with its title and author name cut to LIVE_HINT_TITLE_MAX; absent ones left out. */
+export function homeSpec(s: Omit<HomeHintSpec, 'title' | 'by'> & { title?: string | null; by?: string | null }): HomeHintSpec {
+  const { title, by, ...rest } = s;
+  return { ...rest, ...(title ? { title: clip(title) } : {}), ...(by ? { by: clip(by) } : {}) };
 }
 
 /** Every member of the course; the payload is the same for both. */

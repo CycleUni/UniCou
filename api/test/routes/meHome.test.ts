@@ -25,6 +25,7 @@ interface Home {
   todo: Record<string, unknown>[];
   announcements: { id: string; title: string; is_read: boolean; course_id: string }[];
   unread_count: number;
+  course_unread: Record<string, number>;
   friend_requests: number;
   live_ticket: { ticket: string; expires_in: number; protocols: string[] };
 }
@@ -48,6 +49,7 @@ describe('GET /me/home', () => {
       todo: [],
       announcements: [],
       unread_count: 0,
+      course_unread: {},
       friend_requests: 0,
       live_ticket: { ticket: expect.any(String), expires_in: POLICY.WS_TICKET_TTL / 1000, protocols: expect.any(Array) },
       // The study card (what is due, the nearest exam) rides along so Home is one request.
@@ -207,6 +209,7 @@ describe('GET /me/home', () => {
       ['third', true],
     ]);
     expect(h.unread_count).toBe(2);
+    expect(h.course_unread).toEqual({ [lc.cid]: 2 }); // per course: where the course list's badges start
   });
 
   it('todo (student): published, still open, not yet submitted; soonest first, no due date last', async () => {

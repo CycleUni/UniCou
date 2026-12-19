@@ -70,8 +70,9 @@ export const headerJson = (v: unknown): string =>
  *                            updated_at, title?, by?, item? (topic), replies? (reply_add: oldest first), reply_id?}
  *  - `message.changed`      {course_id, id, student_id, op: send, updated_at, item?, student? (staff only)}
  *  - `message.open`         {course_id, open, updated_at}
+ *  - `assignment.changed`   {course_id, id, op: create|due, title, due_at, updated_at}  (students only: published or re-timed)
  */
-export type ContentType = 'announcement.changed' | 'discussion.changed' | 'message.changed' | 'message.open';
+export type ContentType = 'announcement.changed' | 'discussion.changed' | 'message.changed' | 'message.open' | 'assignment.changed';
 
 /** Who hears it: every staff socket, every student socket, or one person's own sockets (`user:<id>`). */
 export type HintAudience = 'staff' | 'students' | `user:${string}`;

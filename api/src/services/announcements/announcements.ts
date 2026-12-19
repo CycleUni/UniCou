@@ -28,7 +28,7 @@ import { limiterStub, limitsDisabled } from '../../middleware/rateLimit';
 import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { announcementData, notifyContent, toMembers } from '../live/liveClient';
+import { announcementData, homeSpec, notifyContent, toMembers } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 
 interface AnnouncementRow {
@@ -314,6 +314,19 @@ export async function createAnnouncement(
         eventItem(created),
       ),
     ),
+    // A new announcement is news for every member outside the course socket (an edit or a delete is not: they read it on open).
+    [
+      homeSpec({
+        kind: 'announcement',
+        to: 'members',
+        op: 'create',
+        id,
+        title: input.title,
+        by: created.author.display_name,
+        authorId: actorId,
+        publishedAt: t,
+      }),
+    ],
   );
   return created;
 }
@@ -463,6 +476,16 @@ export function unreadAcross(db: Database, courseIds: readonly string[], userId:
     .select({ n: sql<number>`COUNT(*)` })
     .from(n)
     .where(and(inList(n.courseId, courseIds), isNull(n.deletedAt), unreadOf(db, userId)));
+}
+
+/** Unread announcements per course (courses with none are absent), for db.batch: the Home hint badges' reconcile point. */
+export function unreadByCourse(db: Database, courseIds: readonly string[], userId: string) {
+  const n = announcements;
+  return db
+    .select({ course_id: n.courseId, n: sql<number>`COUNT(*)` })
+    .from(n)
+    .where(and(inList(n.courseId, courseIds), isNull(n.deletedAt), unreadOf(db, userId)))
+    .groupBy(n.courseId);
 }
 
 /** S-FBK-01 unread marks. Idempotent. */

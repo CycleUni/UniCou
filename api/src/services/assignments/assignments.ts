@@ -33,6 +33,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { retentionJson, retentionOf } from './fileRetention';
 import { countedStudents } from '../roster/counted';
 import { gatesOf, myReveals, notKeptByReply } from './reveal';
+import { homeSpec, notifyContent } from '../live/liveClient';
 
 export interface AssignmentRow {
   id: string;
@@ -258,7 +259,27 @@ export async function createAssignment(
     auditInsert(db, { actorId, courseId, action: 'assignment.create', targetType: 'assignment', targetId: id, ...meta }),
   ]);
   const a = await mustGet(env, id);
+  if (a.status === 'published') await notifyAssignment(env, a, 'create');
   return toJson(a, t, (await attachmentsOf(env, [id])).get(id) ?? [], true);
+}
+
+/**
+ * Students hear that an assignment was published (or got a new due date): on the course socket for those inside, as a Home hint
+ * for those outside. Drafts and closed ones say nothing. The hint carries the title and due date only, so Home can update in place.
+ */
+async function notifyAssignment(
+  env: Env,
+  a: Pick<AssignmentRow, 'id' | 'course_id' | 'title' | 'due_at'>,
+  op: 'create' | 'due',
+): Promise<void> {
+  const data = { course_id: a.course_id, id: a.id, op, title: a.title, due_at: a.due_at, updated_at: now() };
+  await notifyContent(
+    env,
+    a.course_id,
+    'assignment.changed',
+    [{ to: 'students', data }],
+    [homeSpec({ kind: 'assignment', to: 'students', op, id: a.id, title: a.title, dueAt: a.due_at })],
+  );
 }
 
 export async function updateAssignment(
@@ -303,6 +324,10 @@ export async function updateAssignment(
   const [res] = await runBatch(db, [update, ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids))]);
   if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
   const fresh = await mustGet(env, id);
+  if (fresh.status === 'published') {
+    if (a.status !== 'published') await notifyAssignment(env, fresh, 'create');
+    else if (a.due_at !== fresh.due_at) await notifyAssignment(env, fresh, 'due');
+  }
   return toJson(fresh, t, (await attachmentsOf(env, [id])).get(id) ?? [], true);
 }
 

@@ -504,6 +504,21 @@ export const POLICY = {
    */
   LIVE_HINT_COALESCE_MS: 1500,
   LIVE_CONTENT_BATCH_MAX: 50,
+  /**
+   * Home hints (SDD §9.4.1, "到課程外的人"): a new announcement, assignment, direct message or reply that concerns a member who is
+   * NOT in the course's socket becomes one `home.hint` on their Home socket (UserLive, one Durable Object request each).
+   * Hints of one course wait this long (trailing window, a setTimeout like the reply window: no alarm, the object may sleep
+   * after it) and go out as ONE call per person carrying a count, so a busy discussion costs a person one request per window.
+   */
+  LIVE_HOME_HINT_WINDOW_MS: 3000,
+  /**
+   * The most people one window may hint. Over it the whole window's hint for that audience is dropped (not truncated: who
+   * hears it would be arbitrary): clients catch up when they open the course or reconnect. Set above the 350 of a 1,000-student
+   * course with ~35% on Home, and bounded so one event can never cost more than this many requests.
+   */
+  LIVE_HOME_FANOUT_MAX: 400,
+  /** A reply hints the topic's author and its most recent repliers, at most this many (the rest see it when they open 討論). */
+  LIVE_HOME_TOPIC_PEOPLE_MAX: 50,
 
   // ── 題目與計分 ─────────────────────────────────────────
   MULTI_SCORING_DEFAULT: 'all_or_nothing',

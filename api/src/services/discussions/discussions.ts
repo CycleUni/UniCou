@@ -27,7 +27,7 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { discussionData, notifyContent, sized, toMembers } from '../live/liveClient';
+import { discussionData, homeSpec, notifyContent, sized, toMembers } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
 
 export interface Viewer {
@@ -297,7 +297,19 @@ export async function addReply(env: Env, topicId: string, viewer: Viewer, body: 
     { to: 'staff', data: discussionData(topic.course_id, 'reply_add', base, { replies: [replyEventJson(row, true)] }) },
     { to: 'students', data: discussionData(topic.course_id, 'reply_add', base, { replies: [replyEventJson(row, false)] }) },
   ];
-  await notifyContent(env, topic.course_id, 'discussion.changed', targets);
+  // Home hint: the topic's author and the people who replied before hear it outside the course (not every member).
+  await notifyContent(env, topic.course_id, 'discussion.changed', targets, [
+    homeSpec({
+      kind: 'discussion',
+      to: 'topic',
+      op: 'create',
+      id: topicId,
+      title: topic.title,
+      by: row.author_name,
+      authorId: viewer.userId,
+      userIds: [topic.author_id],
+    }),
+  ]);
   const reply = replyJson(row, viewer);
   return reply;
 }
@@ -450,9 +462,27 @@ export async function sendMessage(env: Env, courseId: string, studentId: string,
   };
   const base = { course_id: courseId, id, student_id: studentId, op: 'send', updated_at: at };
   const student = { id: studentId, display_name: student0.display_name, student_no: student0.student_no, seat_no: student0.seat_no };
-  await notifyContent(env, courseId, 'message.changed', [
-    { to: 'staff', data: sized(base, { item, student }) },
-    { to: `user:${studentId}`, data: sized(base, { item }) },
-  ]);
+  await notifyContent(
+    env,
+    courseId,
+    'message.changed',
+    [
+      { to: 'staff', data: sized(base, { item, student }) },
+      { to: `user:${studentId}`, data: sized(base, { item }) },
+    ],
+    // Home hint: the student's own thread hears the teacher, the course's staff hear the student; nobody else.
+    [
+      homeSpec({
+        kind: 'message',
+        to: viewer.userId === studentId ? 'staff' : 'users',
+        op: 'create',
+        id,
+        by: me?.name,
+        authorId: viewer.userId,
+        studentId,
+        userIds: [studentId],
+      }),
+    ],
+  );
   return messageJson({ id, body, created_at: at, sender_id: viewer.userId, sender_name: me?.name ?? null }, studentId, viewer);
 }

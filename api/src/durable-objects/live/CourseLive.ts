@@ -37,6 +37,8 @@ import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
 import { homeNudgesFor, homeUnitId, type HomeChange, type HomeNudgeInput } from './homeNudge';
+import { HomeHintQueue, homeHintsFor, type HomeHint, type HomeHintSpec } from './homeHints';
+import type { HomeNudge } from './UserLive';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from './policies/numeric';
 import { shownCards, type OrderingSpec, type OrderingStep } from './policies/ordering';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
@@ -809,20 +811,59 @@ export class CourseLive extends DurableObject<Env> {
             sheets: new Map(sheets.map((r) => [r.id, r])),
             activities: new Map(acts.map((r) => [r.id, r])),
           };
-          const ns = this.env.UNICOU_USER_LIVE;
           const openedIds = [...sheetIds, ...activityIds];
-          for (let i = 0; i < rows.length; i += HOME_NUDGE_BATCH) {
-            await Promise.allSettled(
-              rows.slice(i, i + HOME_NUDGE_BATCH).flatMap(({ uid, role }) => {
-                const done = role === 'student' && openedIds.length > 0 ? new Set(this.doneIn(uid, openedIds)) : NONE_DONE;
-                const nudges = homeNudgesFor(input, role, done);
-                return nudges.length === 0 ? [] : [ns.get(ns.idFromName(userLiveName(uid))).notify(nudges)];
-              }),
-            );
-          }
+          await this.notifyUserLives(
+            rows.map(({ uid, role }) => {
+              const done = role === 'student' && openedIds.length > 0 ? new Set(this.doneIn(uid, openedIds)) : NONE_DONE;
+              return { uid, nudges: homeNudgesFor(input, role, done), hints: [] };
+            }),
+          );
         } catch (e) {
           // Home also refreshes on its own (pull, focus); a lost nudge only delays it.
           log('warn', { msg: 'live.home_nudge_failed', err: String(e) });
+        }
+      }),
+    );
+  }
+
+  /** One UserLive call (= one Durable Object request) per person with something to say, HOME_NUDGE_BATCH at a time. */
+  private async notifyUserLives(calls: { uid: string; nudges: HomeNudge[]; hints: HomeHint[] }[]): Promise<void> {
+    const ns = this.env.UNICOU_USER_LIVE;
+    const todo = calls.filter((c) => c.nudges.length > 0 || c.hints.length > 0);
+    for (let i = 0; i < todo.length; i += HOME_NUDGE_BATCH) {
+      await Promise.allSettled(
+        todo.slice(i, i + HOME_NUDGE_BATCH).map(({ uid, nudges, hints }) => ns.get(ns.idFromName(userLiveName(uid))).notify(nudges, hints)),
+      );
+    }
+  }
+
+  /** Home hints waiting for their window (queueHomeHints). */
+  private readonly homeHints = new HomeHintQueue();
+
+  /**
+   * A content event that concerns people outside the course socket becomes a Home hint (homeHints.ts): collected for
+   * LIVE_HOME_HINT_WINDOW_MS, then ONE recipient statement and ONE UserLive call per person. A setTimeout in waitUntil, like the
+   * reply window: no alarm and no storage write, so the object can sleep right after it.
+   */
+  private queueHomeHints(specs: readonly HomeHintSpec[]): void {
+    if (specs.length === 0) return;
+    const first = this.homeHints.size === 0;
+    for (const s of specs) this.homeHints.add(s);
+    if (!first) return;
+    this.ctx.waitUntil(
+      withDb(this.ctx, async () => {
+        await new Promise((r) => setTimeout(r, POLICY.LIVE_HOME_HINT_WINDOW_MS));
+        const pending = this.homeHints.take();
+        const courseId = this.courseId();
+        if (courseId === '' || this.tornDown()) return;
+        try {
+          // Taken now, after the wait: someone who opened the course meanwhile got the event itself.
+          const connected = this.connectedUserIds();
+          const hints = await homeHintsFor(createDb(this.d1), courseId, pending, connected, clockNow());
+          await this.notifyUserLives([...hints].map(([uid, list]) => ({ uid, nudges: [], hints: list })));
+        } catch (e) {
+          // Clients also catch up when they open the course; a lost hint only delays the badge.
+          log('warn', { msg: 'live.home_hint_failed', err: String(e) });
         }
       }),
     );
@@ -3796,9 +3837,10 @@ export class CourseLive extends DurableObject<Env> {
    * within LIVE_HINT_COALESCE_MS are merged into ONE trailing frame (their `replies` joined), so 1,000 replies in a second
    * are ~2 broadcasts per topic. A reply delete flushes the held ones first so order is kept.
    */
-  contentEvent(input: { courseId: string; type: ContentType; targets: ContentTarget[] }): RpcResult<null> {
+  contentEvent(input: { courseId: string; type: ContentType; targets: ContentTarget[]; home?: HomeHintSpec[] }): RpcResult<null> {
     if (this.tornDown()) return ok(null);
     this.bindCourse(input.courseId);
+    this.queueHomeHints(input.home ?? []);
     const first = input.targets[0]?.data;
     const topic = input.type === 'discussion.changed' && typeof first?.id === 'string' ? first.id : null;
     const op = first?.op;
@@ -3932,10 +3974,14 @@ export class CourseLive extends DurableObject<Env> {
    * writes, no course binding), so asking an idle course's DO is cheap. Used to skip push for live events.
    */
   onlineUsers(): RpcResult<string[]> {
+    return ok([...this.connectedUserIds()]);
+  }
+
+  private connectedUserIds(): Set<string> {
     const ids = new Set<string>();
     for (const { ws, att } of this.sockets())
       if (ws.readyState === WebSocket.READY_STATE_OPEN && att.guestOf === undefined) ids.add(att.uid);
-    return ok([...ids]);
+    return ids;
   }
 
   /** Public play switched off (or the activity deleted): close that activity's guest sockets (4003, no retry). */
