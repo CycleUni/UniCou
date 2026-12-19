@@ -310,7 +310,7 @@ export async function createAnnouncement(
       announcementData(
         courseId,
         'create',
-        { id, rev: created.rev ?? 0, updated_at: t, title: input.title, by: created.author.display_name },
+        { id, rev: created.rev ?? 0, updated_at: t, title: input.title, by: created.author.display_name, author_id: actorId },
         eventItem(created),
       ),
     ),
@@ -347,7 +347,14 @@ export async function updateAnnouncement(
       announcementData(
         a.course_id,
         'update',
-        { id, rev: updated.rev ?? input.rev + 1, updated_at: updated.updated_at, title: updated.title, by: updated.author.display_name },
+        {
+          id,
+          rev: updated.rev ?? input.rev + 1,
+          updated_at: updated.updated_at,
+          title: updated.title,
+          by: updated.author.display_name,
+          author_id: updated.author.id,
+        },
         eventItem(updated),
       ),
     ),

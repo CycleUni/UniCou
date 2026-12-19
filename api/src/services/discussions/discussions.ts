@@ -292,7 +292,7 @@ export async function addReply(env: Env, topicId: string, viewer: Viewer, body: 
   await createDb(env.UNICOU_DB).insert(r).values({ id, topicId, authorId: viewer.userId, body, createdAt: now() });
   const [row] = await replyRows(env, topic, viewer, id);
   if (!row) throw new AppError('common.errNotFound');
-  const base = { id: topicId, updated_at: row.created_at, reply_id: id };
+  const base = { id: topicId, updated_at: row.created_at, reply_id: id, author_id: viewer.userId };
   const targets: ContentTarget[] = [
     { to: 'staff', data: discussionData(topic.course_id, 'reply_add', base, { replies: [replyEventJson(row, true)] }) },
     { to: 'students', data: discussionData(topic.course_id, 'reply_add', base, { replies: [replyEventJson(row, false)] }) },

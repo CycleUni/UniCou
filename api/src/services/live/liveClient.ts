@@ -97,7 +97,7 @@ export function sized(base: Record<string, unknown>, extra: Record<string, unkno
 export function announcementData(
   courseId: string,
   op: 'create' | 'update' | 'delete',
-  a: { id: string; rev: number; updated_at: number; title?: string; by?: string | null },
+  a: { id: string; rev: number; updated_at: number; title?: string; by?: string | null; author_id?: string },
   item?: Record<string, unknown>,
 ): Record<string, unknown> {
   const base = {
@@ -108,6 +108,7 @@ export function announcementData(
     updated_at: a.updated_at,
     ...(a.title === undefined ? {} : { title: clip(a.title) }),
     ...(a.by ? { by: clip(a.by) } : {}),
+    ...(a.author_id === undefined ? {} : { author_id: a.author_id }),
   };
   return item === undefined ? base : sized(base, { item });
 }
@@ -115,7 +116,7 @@ export function announcementData(
 export function discussionData(
   courseId: string,
   op: 'topic_create' | 'topic_update' | 'topic_delete' | 'reply_add' | 'reply_delete',
-  d: { id: string; updated_at?: number; reply_id?: string; title?: string; by?: string | null },
+  d: { id: string; updated_at?: number; reply_id?: string; title?: string; by?: string | null; author_id?: string },
   extra?: Record<string, unknown>,
 ): Record<string, unknown> {
   const base = {
@@ -126,6 +127,7 @@ export function discussionData(
     ...(d.reply_id === undefined ? {} : { reply_id: d.reply_id }),
     ...(d.title === undefined ? {} : { title: clip(d.title) }),
     ...(d.by ? { by: clip(d.by) } : {}),
+    ...(d.author_id === undefined ? {} : { author_id: d.author_id }),
   };
   return extra === undefined ? base : sized(base, extra);
 }
