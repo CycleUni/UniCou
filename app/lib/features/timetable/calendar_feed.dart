@@ -182,22 +182,28 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
               ),
             ),
           ] else ...[
-            URow(
-              key: const ValueKey('calendar-feed-url'),
-              padding: EdgeInsets.zero,
-              leading: const Icon(AppIcons.link),
-              title: Text(l10n.calendarFeedUrl),
-              subtitle: SelectableText(f.url ?? ''),
-              trailing: UIconButton(
-                key: const ValueKey('calendar-feed-copy'),
-                tooltip: l10n.calendarFeedCopy,
-                icon: AppIcons.copy,
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: f.url ?? ''));
-                  showToast(context, l10n.copied);
-                },
+            if (f.url != null)
+              URow(
+                key: const ValueKey('calendar-feed-url'),
+                padding: EdgeInsets.zero,
+                leading: const Icon(AppIcons.link),
+                title: Text(l10n.calendarFeedUrl),
+                subtitle: SelectableText(f.url ?? ''),
+                trailing: UIconButton(
+                  key: const ValueKey('calendar-feed-copy'),
+                  tooltip: l10n.calendarFeedCopy,
+                  icon: AppIcons.copy,
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: f.url ?? ''));
+                    showToast(context, l10n.copied);
+                  },
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(l10n.calendarFeedUrlHidden, key: const ValueKey('calendar-feed-url-hidden'), style: theme.textTheme.bodyMedium),
               ),
-            ),
             const SizedBox(height: 4),
             Text(l10n.calendarFeedPrivacy, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
             if (f.lastFetchedAt != null)
@@ -223,12 +229,13 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                UButton(
-                  key: const ValueKey('calendar-feed-subscribe'),
-                  icon: AppIcons.calendarSync,
-                  onPressed: _busy ? null : () => _subscribe(f),
-                  label: Text(l10n.calendarFeedSubscribe),
-                ),
+                if (f.url != null)
+                  UButton(
+                    key: const ValueKey('calendar-feed-subscribe'),
+                    icon: AppIcons.calendarSync,
+                    onPressed: _busy ? null : () => _subscribe(f),
+                    label: Text(l10n.calendarFeedSubscribe),
+                  ),
                 UButton.secondary(
                   key: const ValueKey('calendar-feed-reset'),
                   icon: AppIcons.rotateCcw,

@@ -3559,6 +3559,7 @@
     }
   },
   "calendarFeedAssignments": "包含作業截止日",
+  "calendarFeedUrlHidden": "基於安全，訂閱網址只在產生或重設時顯示一次。需要網址請按「重設網址」；已加入行事曆的訂閱不受影響。",
   "calendarFeedReset": "重設網址",
   "calendarFeedResetConfirm": "舊的網址會立刻失效，已訂閱的行事曆需要用新網址重新訂閱。",
   "calendarFeedDisable": "停用訂閱",

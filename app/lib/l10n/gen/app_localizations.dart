@@ -12041,6 +12041,12 @@ abstract class AppLocalizations {
   /// **'包含作業截止日'**
   String get calendarFeedAssignments;
 
+  /// No description provided for @calendarFeedUrlHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'基於安全，訂閱網址只在產生或重設時顯示一次。需要網址請按「重設網址」；已加入行事曆的訂閱不受影響。'**
+  String get calendarFeedUrlHidden;
+
   /// No description provided for @calendarFeedReset.
   ///
   /// In zh, this message translates to:

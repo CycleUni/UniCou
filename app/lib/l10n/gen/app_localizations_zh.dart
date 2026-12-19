@@ -6528,6 +6528,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarFeedAssignments => '包含作業截止日';
 
   @override
+  String get calendarFeedUrlHidden => '基於安全，訂閱網址只在產生或重設時顯示一次。需要網址請按「重設網址」；已加入行事曆的訂閱不受影響。';
+
+  @override
   String get calendarFeedReset => '重設網址';
 
   @override

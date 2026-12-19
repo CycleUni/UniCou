@@ -2012,6 +2012,7 @@
   "calendarFeedPrivacy": "Anyone with this link can see your timetable. Do not share it publicly; reset it if it leaks.",
   "calendarFeedLastFetched": "Last read by a calendar: {time}",
   "calendarFeedAssignments": "Include assignment due dates",
+  "calendarFeedUrlHidden": "For safety the subscription URL is shown only once, when it is created or reset. Tap \"Reset URL\" to get a new one; calendars already subscribed keep working.",
   "calendarFeedReset": "Reset link",
   "calendarFeedResetConfirm": "The old link stops working at once; calendars subscribed to it need the new link.",
   "calendarFeedDisable": "Turn off",

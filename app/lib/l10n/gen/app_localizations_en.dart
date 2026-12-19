@@ -6663,6 +6663,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarFeedAssignments => 'Include assignment due dates';
 
   @override
+  String get calendarFeedUrlHidden =>
+      'For safety the subscription URL is shown only once, when it is created or reset. Tap \"Reset URL\" to get a new one; calendars already subscribed keep working.';
+
+  @override
   String get calendarFeedReset => 'Reset link';
 
   @override
