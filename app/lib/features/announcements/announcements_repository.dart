@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart' show idempotentCreateOptions;
 import '../../core/network/providers.dart';
 import '../courses/course_badges.dart';
 import 'announcement_models.dart';
@@ -33,6 +34,7 @@ class AnnouncementsRepository {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/announcements',
       data: {'title': d.title.trim(), 'body': d.body, 'attachment_ids': d.attachmentIds},
+      options: idempotentCreateOptions(),
     );
     return Announcement.fromJson(res.data!);
   });

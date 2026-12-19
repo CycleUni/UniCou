@@ -223,20 +223,6 @@ passkey 綁定註冊當下的主機名稱（RP ID 取自請求的網址，沒有
 - queue 仍會處理 UniAuth 事件（刪除、鎖定、合併、條款版本）。不想套用時，在 `wrangler.jsonc` 移除該 consumer
 - 因教師刪除帳號而封存的課程維持封存，管理員指派新教師的功能兩種模式都能用
 
-## 12. GitHub Actions 部署（`.github/workflows/deploy.yml`）
-
-手動（Actions 頁選 commit）或推 `v*` tag 觸發；流程與 `npm run deploy` 相同：`deploy:check` → `build:site` → 套用 migration → `wrangler deploy`。工作使用 GitHub Environment **`production`**（建議在 Environment 設定「必須經審核者核准」，並限制只有 main／tag 可部署）。
-
-需要的 secrets（放在 `production` Environment；**文件不放值，也不要提交到版控**）：
-
-| 名稱 | 用途 |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | wrangler 部署用；權限只給 Workers Scripts:Edit、Workers KV／R2／Queues／Durable Objects 與 Hyperdrive 的編輯，限定這個帳號 |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 帳號 ID |
-| `NEON_DATABASE_URL` | Neon **直連**字串（不是 pooled，也不是 Hyperdrive），`scripts/migrate.mjs` 以 `DATABASE_URL` 讀取 |
-
-Worker 執行期的 secrets（`SECRET_KEY` 等，§2）仍用 `wrangler secret put` 設定，不經 GitHub。第一次部署（`deploy:first`，先 deploy 再 migrate）與回滾（§4.3）維持手動。Actions 的 migration 與 deploy 兩步中間若失敗，照 §4.3：migration 向後相容，舊版 Worker 仍可服務。
-
 ## 備註
 
 - `*.workers.dev` 主機上 Cache API 不生效（W 階段統計與 `/config` 每次都會重算）；正式網域（D 階段）才有 Edge 快取效果。

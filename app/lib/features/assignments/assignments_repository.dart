@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart' show idempotentCreateOptions;
 import '../../core/network/providers.dart';
 import '../../shared/paging/paged.dart';
 import 'assignment_models.dart';
@@ -28,6 +29,7 @@ class AssignmentsRepository {
         'attachment_ids': d.attachmentIds,
         'max_score': d.maxScore,
       },
+      options: idempotentCreateOptions(),
     );
     return Assignment.fromJson(res.data!);
   });

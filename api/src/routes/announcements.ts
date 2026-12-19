@@ -1,4 +1,5 @@
 /** /api/v1/courses/{cid}/announcements, /api/v1/announcements/* (SDD §9.2 公告; T-FBK-01, S-FBK-01, C-FBK-01). */
+import { idempotentCreate } from '../middleware/idempotentCreate';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
@@ -58,6 +59,7 @@ export const courseAnnouncementRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('announcements', '30/min'),
     validate('json', createBody),
+    idempotentCreate(),
     async (c) =>
       c.json(await createAnnouncement(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )

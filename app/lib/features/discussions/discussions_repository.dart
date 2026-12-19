@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart' show idempotentCreateOptions;
 import '../../core/network/providers.dart';
 import '../../shared/paging/paged.dart';
 import 'discussion_models.dart';
@@ -28,7 +29,7 @@ class DiscussionsRepository {
   });
 
   Future<DiscussionTopic> create(String cid, {required String title, required String body}) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/discussions', data: {'title': title.trim(), 'body': body});
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/discussions', data: {'title': title.trim(), 'body': body}, options: idempotentCreateOptions());
     return DiscussionTopic.fromJson(res.data!);
   });
 
@@ -44,7 +45,7 @@ class DiscussionsRepository {
   Future<void> delete(String did) => apiCall(() => _api.dio.delete<void>('/discussions/$did'));
 
   Future<DiscussionReply> reply(String did, String body) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/discussions/$did/replies', data: {'body': body});
+    final res = await _api.dio.post<Map<String, dynamic>>('/discussions/$did/replies', data: {'body': body}, options: idempotentCreateOptions());
     return DiscussionReply.fromJson(res.data!);
   });
 
@@ -63,7 +64,7 @@ class DiscussionsRepository {
   });
 
   Future<DirectMessage> send(String cid, String studentId, String body) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/messages/$studentId', data: {'body': body});
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/messages/$studentId', data: {'body': body}, options: idempotentCreateOptions());
     return DirectMessage.fromJson(res.data!);
   });
 
