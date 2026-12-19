@@ -514,6 +514,18 @@ export const POLICY = {
   /** A screen that hears a `course.changed` hint reads once, after a random wait of 0..this (the App's copy: liveChangedSpread). */
   LIVE_CHANGED_SPREAD_MS: 2000,
   /**
+   * Hints aimed at individual people (`user:<id>`: "your score changed") are one tag lookup each inside the ONE call of the write.
+   * Past this many people the write sends one hint to the whole `students` audience instead (coalesced like any hint), so a
+   * 300-response bulk grade is at most this many extra targets, never 300. See docs/02-SDD.md 9.4.5.
+   */
+  LIVE_USER_HINT_MAX: 40,
+  /**
+   * The App's copy (changedReadGap, app/lib/core/realtime/changed_reader.dart): a screen that is kept current by hints (the staff
+   * grades table, exam statistics, the grading list) reads at most once per this gap however many hints arrive; a hint inside the
+   * gap becomes one trailing read. On top of the 0..LIVE_CHANGED_SPREAD_MS wait. Documented here so the cost estimate is in one place.
+   */
+  LIVE_CHANGED_READ_GAP_MS: 10_000,
+  /**
    * Home hints (SDD §9.4.1, "到課程外的人"): a new announcement, assignment, direct message or reply that concerns a member who is
    * NOT in the course's socket becomes one `home.hint` on their Home socket (UserLive, one Durable Object request each).
    * Hints of one course wait this long (trailing window, a setTimeout like the reply window: no alarm, the object may sleep

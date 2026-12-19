@@ -3,6 +3,7 @@
  * reads route by D1 status: live → DO, `closed` → D1, draft/ready → empty. D1 is never consulted to
  * decide whether an answer is accepted.
  */
+import { notifyExamReveal } from '../exams/liveExams';
 import { assertOrderingEnabled } from './ordering';
 import { specFields } from '../../durable-objects/live/policies/questionTypes';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
@@ -281,6 +282,7 @@ export async function patchLive(
       .set({ revealed: input.revealed, showNames: input.show_names, ...firstReveal, updatedAt: now() })
       .where(and(eq(activities.id, id), eq(activities.status, 'closed'), isNull(activities.makeupBaseJson)));
     const fresh = await loadActivity(env, id);
+    await notifyExamReveal(env, r, fresh.row);
     return {
       activity_id: id,
       run_no: fresh.row.run_no,

@@ -4,6 +4,7 @@
  * through openActivity() exactly like a manual play. Cancelling returns it to `ready`. Both transitions are
  * conditional UPDATEs, so a cron open racing a cancel resolves to whichever statement wins.
  */
+import { notifyExamRow } from '../exams/liveExams';
 import { assertOrderingEnabled } from './ordering';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { activities, createDb, writtenRows } from '../../db';
@@ -46,6 +47,7 @@ export async function scheduleActivity(
     .set({ status: 'scheduled', scheduledOpenAt: input.open_at, scheduledCloseAt: closeAt, statusChangedAt: t, updatedAt: t })
     .where(and(eq(activities.id, id), inArray(activities.status, ['ready', 'scheduled']), isNull(activities.deletedAt)));
   if (writtenRows(res) !== 1) throw new AppError('live.errNotSchedulable');
+  await notifyExamRow(env, { ...r, status: 'scheduled' });
   return { activity_id: id, status: 'scheduled', scheduled_open_at: input.open_at, scheduled_close_at: closeAt };
 }
 
@@ -61,5 +63,6 @@ export async function unscheduleActivity(env: Env, id: string): Promise<Schedule
   const fresh = await loadActivity(env, id);
   // Lost the race to the cron: it is already playing; the caller sees the real status.
   if (fresh.row.status !== 'ready') throw new AppError('live.errNotSchedulable');
+  await notifyExamRow(env, fresh.row);
   return { activity_id: id, status: 'ready', scheduled_open_at: null, scheduled_close_at: null };
 }

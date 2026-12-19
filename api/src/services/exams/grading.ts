@@ -28,6 +28,8 @@ import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isSettling } from '../activities/activities';
 import { bumpStatsRev } from '../roster/members';
+import { notifyContent } from '../live/liveClient';
+import { gradeRowTargets, staffGradingTarget, studentScoreTargets } from './liveExams';
 
 interface GradeTarget {
   id: string;
@@ -54,6 +56,8 @@ interface GradeTarget {
   require_image: boolean;
   /** SDD §22.58: the run in which the item is 送分. */
   full_credit_run: number | null;
+  /** Students see their scores (only then are they told their score changed, SDD 9.4.5). */
+  revealed: boolean;
 }
 
 /** A response with its activity (not deleted) and item, in the GradeTarget shape. */
@@ -81,6 +85,7 @@ function targets(db: Database, where: SQL | undefined): Promise<GradeTarget[]> {
       correct_text: activityItems.correctText,
       require_image: activityItems.requireImage,
       full_credit_run: activityItems.fullCreditRun,
+      revealed: activities.revealed,
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), isNull(activities.deletedAt)))
@@ -245,7 +250,13 @@ export async function gradeResponse(
   });
   const fresh = await targetOf(db, rid);
   if (!fresh) throw new AppError('common.errNotFound');
-  return { ...gradeJson(fresh), points: fresh.points, submission: await submissionJson(db, fresh.submission_id) };
+  const submission = await submissionJson(db, fresh.submission_id);
+  // Co-graders see the grade at once (staff only); the student only when the exam shows them scores, and then as a hint.
+  await notifyContent(env, fresh.course_id, 'grade.changed', [
+    ...gradeRowTargets(fresh.course_id, fresh.activity_id, [{ ...fresh, total_score: submission?.total_score ?? null }], actorId),
+    ...studentScoreTargets(fresh.course_id, fresh.activity_id, fresh.revealed, [fresh.user_id]),
+  ]);
+  return { ...gradeJson(fresh), points: fresh.points, submission };
 }
 
 /**
@@ -272,6 +283,7 @@ export async function bulkGrade(
       current_run: sql<number>`${activities.runNo}`.as('current_run'),
       item_type: itemType,
       points: activityItems.points,
+      revealed: activities.revealed,
     })
     .from(activities)
     .innerJoin(activityItems, and(eq(activityItems.activityId, activities.id), eq(activityItems.id, input.item_id)))
@@ -327,6 +339,17 @@ export async function bulkGrade(
       ...meta,
     });
   const after = await targets(db, inList(responses.id, ids));
+  // One hint however many rows: staff read once (the App spreads and throttles it); students only if they see scores.
+  if (applied.size > 0)
+    await notifyContent(env, a.course_id, 'course.changed', [
+      ...staffGradingTarget(a.course_id, activityId),
+      ...studentScoreTargets(
+        a.course_id,
+        activityId,
+        a.revealed,
+        after.filter((r) => applied.has(r.id)).map((r) => r.user_id),
+      ),
+    ]);
   return {
     item_id: input.item_id,
     points: a.points,
