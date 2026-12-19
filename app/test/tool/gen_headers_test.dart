@@ -11,7 +11,7 @@ void main() {
     expect(c, isNot(contains('google')));
     expect(c, isNot(contains('clarity')));
     expect(c, isNot(contains('apple')));
-    expect(c, contains("connect-src 'self'"));
+    expect(c, contains("connect-src 'self' blob:"));
   });
 
   test('GOOGLE_CLIENT_ID allows Google Identity Services', () {
@@ -35,7 +35,7 @@ void main() {
 
   test('FCM_WEB_VAPID_KEY allows only Firebase\'s two token endpoints; the SDK itself is self-hosted', () {
     final c = csp(const {'FCM_WEB_VAPID_KEY': 'BKey'});
-    expect(c, contains("connect-src 'self' https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com"));
+    expect(c, contains("connect-src 'self' blob: https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com"));
     expect(c, isNot(contains('gstatic')));
     expect(csp(const {}), isNot(contains('fcmregistrations')));
   });
