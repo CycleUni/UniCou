@@ -70,9 +70,42 @@ export const headerJson = (v: unknown): string =>
  *                            updated_at, title?, by?, item? (topic), replies? (reply_add: oldest first), reply_id?}
  *  - `message.changed`      {course_id, id, student_id, op: send, updated_at, item?, student? (staff only)}
  *  - `message.open`         {course_id, open, updated_at}
- *  - `assignment.changed`   {course_id, id, op: create|due, title, due_at, updated_at}  (students only: published or re-timed)
+ *  - `assignment.changed`   {course_id, id, op: create|due|update|delete, rev, title?, due_at?, updated_at, item?}  (item: the row as
+ *                            the REST list returns it for that audience, minus the viewer's own fields: my_submission,
+ *                            feedback_first, files_expire*; staff get stored_status, students never see a draft)
+ *  - `submission.changed`   {course_id, id (assignment), op: submit|grade, updated_at, rows?}  (staff only: one row per student,
+ *                            as the submissions list returns it minus file names; submits of one assignment are batched)
+ *  - `course.changed`       {course_id, scope, id?, rev?}  a hint with no content: "something in this scope changed, read it
+ *                            if you show it" (docs/02-SDD.md 9.4.3). `scope` is one of COURSE_CHANGED_SCOPES.
  */
-export type ContentType = 'announcement.changed' | 'discussion.changed' | 'message.changed' | 'message.open' | 'assignment.changed';
+export type ContentType =
+  | 'announcement.changed'
+  | 'discussion.changed'
+  | 'message.changed'
+  | 'message.open'
+  | 'assignment.changed'
+  | 'submission.changed'
+  | 'course.changed';
+
+/**
+ * What a `course.changed` hint is about. The one list of scopes: the App has its own copy (courseChangedScopes in
+ * app/lib/core/realtime/live/changed.dart; a test keeps the two equal) and ignores a scope it does not know. To add one:
+ * append it here and there, then call `notifyCourseChanged` after the write and `listenCourseChanged` on the screen.
+ */
+export const COURSE_CHANGED_SCOPES = [
+  'assignments',
+  'submissions',
+  'roster',
+  'groups',
+  'grades',
+  'exams',
+  'exam_grading',
+  'attendance',
+  'activities',
+  'exports',
+  'settings',
+] as const;
+export type CourseChangedScope = (typeof COURSE_CHANGED_SCOPES)[number];
 
 /** Who hears it: every staff socket, every student socket, or one person's own sockets (`user:<id>`). */
 export type HintAudience = 'staff' | 'students' | `user:${string}`;
@@ -81,4 +114,6 @@ export type HintAudience = 'staff' | 'students' | `user:${string}`;
 export interface ContentTarget {
   to: HintAudience;
   data: Record<string, unknown>;
+  /** Overrides the call's type for this audience (a write whose staff get the content and whose students get a hint). */
+  type?: ContentType;
 }

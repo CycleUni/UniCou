@@ -3823,66 +3823,86 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
-  // ── content events (announcements, discussions, messages) ──
-  /** Reply batches in their window, by topic: the trailing frame's replies per audience, empty until one is held back. */
-  private replyWindows = new Map<string, Map<HintAudience, ContentTarget>>();
+  // ── content events (announcements, discussions, messages, assignments, course hints) ──
+  /**
+   * Frames held back in their window, by key (see windowOf): the trailing frame's targets per audience, empty until one is
+   * held back. In memory only; a window is one setTimeout under waitUntil (no alarm, no storage).
+   */
+  private contentWindows = new Map<string, Map<HintAudience, ContentTarget>>();
 
   /**
    * The Worker calls this once per committed write: one call, one broadcast loop per audience, however many members.
    * Not stored (no replay buffer, no seq, no alarm): see ContentType in protocol.ts. Only `role:staff`, `role:student`
    * and `user:<id>` sockets are ever reached, so public-play guests hear nothing, and a socket the audience does not
-   * name (another student's thread) is never touched. The only timer is the reply window below.
+   * name (another student's thread) is never touched. The only timer is the window below.
    *
-   * Replies to one topic can come from a whole class at once. The first goes out immediately; the ones that follow
-   * within LIVE_HINT_COALESCE_MS are merged into ONE trailing frame (their `replies` joined), so 1,000 replies in a second
-   * are ~2 broadcasts per topic. A reply delete flushes the held ones first so order is kept.
+   * Some frames can come from a whole class at once: replies to one topic, hand-ins of one assignment, `course.changed`
+   * hints of one scope. The first goes out immediately; the ones that follow within their window are merged into ONE
+   * trailing frame, so 1,000 of them in a second are ~2 broadcasts per audience. A reply delete or a grade flushes the held
+   * frames first so order is kept.
    */
   contentEvent(input: { courseId: string; type: ContentType; targets: ContentTarget[]; home?: HomeHintSpec[] }): RpcResult<null> {
     if (this.tornDown()) return ok(null);
     this.bindCourse(input.courseId);
     this.queueHomeHints(input.home ?? []);
     const first = input.targets[0]?.data;
-    const topic = input.type === 'discussion.changed' && typeof first?.id === 'string' ? first.id : null;
-    const op = first?.op;
-    if (topic === null || (op !== 'reply_add' && op !== 'reply_delete')) {
+    const w = windowOf(input.type, first);
+    if (w === null) {
+      this.flushWindows(input.type, first);
       this.sendContent(input.type, input.targets);
       return ok(null);
     }
-    const held = this.replyWindows.get(topic);
-    if (op === 'reply_delete') {
-      if (held !== undefined && held.size > 0) this.sendContent('discussion.changed', [...held.values()]);
-      held?.clear();
-      this.sendContent(input.type, input.targets);
-      return ok(null);
-    }
+    // Targets with no window (a hint for one person) go out now; the others are held or open the window.
+    const now: ContentTarget[] = [];
+    const key = w.key;
+    const held = this.contentWindows.get(key);
+    const merge = w.merge;
     if (held !== undefined) {
       for (const t of input.targets) {
+        if (t.to.startsWith('user:')) {
+          now.push(t);
+          continue;
+        }
         const prev = held.get(t.to);
-        if (prev === undefined) held.set(t.to, t);
-        else held.set(t.to, mergeReplies(prev, t));
+        held.set(t.to, prev === undefined ? t : merge(prev, t));
       }
+      if (now.length > 0) this.sendContent(input.type, now);
       return ok(null);
     }
     this.sendContent(input.type, input.targets);
-    this.replyWindows.set(topic, new Map());
+    this.contentWindows.set(key, new Map());
     this.ctx.waitUntil(
       new Promise<void>((resolve) =>
         setTimeout(() => {
-          const rest = this.replyWindows.get(topic);
-          this.replyWindows.delete(topic);
-          if (rest !== undefined && rest.size > 0) this.sendContent('discussion.changed', [...rest.values()]);
+          const rest = this.contentWindows.get(key);
+          this.contentWindows.delete(key);
+          if (rest !== undefined && rest.size > 0) this.sendContent(input.type, [...rest.values()]);
           resolve();
-        }, POLICY.LIVE_HINT_COALESCE_MS),
+        }, w.ms),
       ),
     );
     return ok(null);
   }
 
+  /** A reply delete, a grade: what is held back for the same topic / assignment goes out first. */
+  private flushWindows(type: ContentType, first: Record<string, unknown> | undefined): void {
+    const flush = flushKeyOf(type, first);
+    if (flush === null) return;
+    const held = this.contentWindows.get(flush.key);
+    if (held === undefined || held.size === 0) return;
+    this.sendContent(flush.type, [...held.values()]);
+    held.clear();
+  }
+
   private sendContent(type: ContentType, targets: ContentTarget[]): void {
     const ts = clockNow();
-    const done = new Set<WebSocket>();
-    for (const { to, data } of targets) {
-      const msg = JSON.stringify({ v: 1, type, seq: 0, ts, data });
+    // A socket hears each type once (a person's staff and own tags may both name it), but may hear two types of one call.
+    const doneBy = new Map<ContentType, Set<WebSocket>>();
+    for (const { to, data, type: own } of targets) {
+      const kind = own ?? type;
+      const done = doneBy.get(kind) ?? new Set<WebSocket>();
+      doneBy.set(kind, done);
+      const msg = JSON.stringify({ v: 1, type: kind, seq: 0, ts, data });
       const tag = to === 'staff' ? 'role:staff' : to === 'students' ? 'role:student' : to;
       for (const ws of this.tagged(tag)) {
         if (done.has(ws)) continue;
@@ -4284,13 +4304,49 @@ for (const name of ENTRY_POINTS) {
   };
 }
 
-/** Two held-back `reply_add` frames of one audience as one: their replies joined, or dropped (a hint) past the batch cap. */
-function mergeReplies(a: ContentTarget, b: ContentTarget): ContentTarget {
-  const ra = a.data.replies;
-  const rb = b.data.replies;
+/**
+ * The window a content frame belongs to, or null when it is sent at once. `merge` joins a held frame of one audience with the
+ * next one. Keys: `reply:<topic>`, `sub:<assignment>`, `changed:<scope>`.
+ */
+function windowOf(
+  type: ContentType,
+  d: Record<string, unknown> | undefined,
+): { key: string; ms: number; merge: (a: ContentTarget, b: ContentTarget) => ContentTarget } | null {
+  if (d === undefined) return null;
+  if (type === 'discussion.changed' && d.op === 'reply_add' && typeof d.id === 'string')
+    return { key: `reply:${d.id}`, ms: POLICY.LIVE_HINT_COALESCE_MS, merge: (a, b) => mergeRows(a, b, 'replies') };
+  if (type === 'submission.changed' && d.op === 'submit' && typeof d.id === 'string')
+    return { key: `sub:${d.id}`, ms: POLICY.LIVE_CHANGED_COALESCE_MS, merge: (a, b) => mergeRows(a, b, 'rows') };
+  if (type === 'course.changed' && typeof d.scope === 'string')
+    return { key: `changed:${d.scope}`, ms: POLICY.LIVE_CHANGED_COALESCE_MS, merge: mergeChanged };
+  return null;
+}
+
+/** The window whose held frames must go out before this (non-windowed) frame, and the type they are sent as. */
+function flushKeyOf(type: ContentType, d: Record<string, unknown> | undefined): { key: string; type: ContentType } | null {
+  if (d === undefined || typeof d.id !== 'string') return null;
+  if (type === 'discussion.changed' && d.op === 'reply_delete') return { key: `reply:${d.id}`, type: 'discussion.changed' };
+  if (type === 'submission.changed' && d.op === 'grade') return { key: `sub:${d.id}`, type: 'submission.changed' };
+  return null;
+}
+
+/** Two held-back frames of one audience as one: their `field` arrays joined, or dropped (a hint) past the batch or byte cap. */
+function mergeRows(a: ContentTarget, b: ContentTarget, field: 'replies' | 'rows'): ContentTarget {
+  const ra = a.data[field];
+  const rb = b.data[field];
   const joined = Array.isArray(ra) && Array.isArray(rb) ? [...(ra as unknown[]), ...(rb as unknown[])] : null;
-  const { replies: _a, ...base } = b.data;
-  return { to: a.to, data: joined !== null && joined.length <= POLICY.LIVE_CONTENT_BATCH_MAX ? { ...base, replies: joined } : base };
+  const { [field]: _dropped, ...base } = b.data;
+  const ok =
+    joined !== null && joined.length <= POLICY.LIVE_CONTENT_BATCH_MAX && JSON.stringify(joined).length <= POLICY.LIVE_CONTENT_MAX_BYTES;
+  return { to: a.to, data: ok ? { ...base, [field]: joined } : base };
+}
+
+/** Two held-back `course.changed` hints of one scope as one: the newest `rev`; `id` only when both name the same one. */
+function mergeChanged(a: ContentTarget, b: ContentTarget): ContentTarget {
+  const { id: ia, rev: ra, ...rest } = a.data;
+  const { id: ib, rev: rb } = b.data;
+  const rev = typeof ra === 'number' && typeof rb === 'number' ? Math.max(ra, rb) : undefined;
+  return { to: a.to, data: { ...rest, ...(ia !== undefined && ia === ib ? { id: ia } : {}), ...(rev === undefined ? {} : { rev }) } };
 }
 
 /** DO name for a course (SDD §10.1). */

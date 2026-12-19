@@ -16,6 +16,7 @@ import { validationError } from '../../middleware/validate';
 import { parseNotifyPrefs } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { enqueueDeliveries } from '../notify/push';
+import { notifyCourseChanged } from '../live/liveClient';
 import { effectiveStatus } from './assignments';
 import { gatesOf, repliesOf, scoreVisible } from './reveal';
 
@@ -181,6 +182,7 @@ export async function setReveal(
       ...meta,
     }),
   ]);
+  await notifyCourseChanged(env, a.course_id, { scope: 'assignments', audience: 'both', id });
   return revealOverview(env, id);
 }
 
@@ -196,6 +198,7 @@ export async function removeReveal(env: Env, id: string, actorId: string, meta: 
     db.delete(assignmentReveals).where(eq(assignmentReveals.assignmentId, id)),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'assignment.reveal_off', targetType: 'assignment', targetId: id, ...meta }),
   ]);
+  await notifyCourseChanged(env, a.course_id, { scope: 'assignments', audience: 'both', id });
 }
 
 /** One push to those who have not responded. The text is the assignment's title: never a score or the feedback. */

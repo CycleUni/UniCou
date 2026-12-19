@@ -505,6 +505,15 @@ export const POLICY = {
   LIVE_HINT_COALESCE_MS: 1500,
   LIVE_CONTENT_BATCH_MAX: 50,
   /**
+   * `course.changed` hints (docs/02-SDD.md 9.4.3) and submission rows are coalesced the same way, per scope and audience (per
+   * assignment for rows): the first goes out at once, the rest of this window become one trailing frame (rows: at most
+   * LIVE_CONTENT_BATCH_MAX of them and LIVE_CONTENT_MAX_BYTES; more and it is a hint). A hint aimed at one person (`user:<id>`)
+   * is never held back. 1,000 hand-ins in a minute cost the staff sockets ~2 frames per window, not 1,000.
+   */
+  LIVE_CHANGED_COALESCE_MS: 1500,
+  /** A screen that hears a `course.changed` hint reads once, after a random wait of 0..this (the App's copy: liveChangedSpread). */
+  LIVE_CHANGED_SPREAD_MS: 2000,
+  /**
    * Home hints (SDD §9.4.1, "到課程外的人"): a new announcement, assignment, direct message or reply that concerns a member who is
    * NOT in the course's socket becomes one `home.hint` on their Home socket (UserLive, one Durable Object request each).
    * Hints of one course wait this long (trailing window, a setTimeout like the reply window: no alarm, the object may sleep

@@ -33,7 +33,8 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { retentionJson, retentionOf } from './fileRetention';
 import { countedStudents } from '../roster/counted';
 import { gatesOf, myReveals, notKeptByReply } from './reveal';
-import { homeSpec, notifyContent } from '../live/liveClient';
+import { changedTargets, homeSpec, notifyContent, sized } from '../live/liveClient';
+import type { ContentTarget } from '../../durable-objects/live/protocol';
 
 export interface AssignmentRow {
   id: string;
@@ -173,7 +174,10 @@ function toJson(
     scores_released: a.scores_released,
     attachments,
     created_at: a.created_at,
-    ...(staff ? { rev: a.rev, stored_status: a.status, updated_at: a.updated_at } : {}),
+    // Students get the revision too (not the stored status): a pushed row is only applied when it is newer than theirs.
+    rev: a.rev,
+    updated_at: a.updated_at,
+    ...(staff ? { stored_status: a.status } : {}),
   };
 }
 
@@ -259,27 +263,58 @@ export async function createAssignment(
     auditInsert(db, { actorId, courseId, action: 'assignment.create', targetType: 'assignment', targetId: id, ...meta }),
   ]);
   const a = await mustGet(env, id);
-  if (a.status === 'published') await notifyAssignment(env, a, 'create');
-  return toJson(a, t, (await attachmentsOf(env, [id])).get(id) ?? [], true);
+  const atts = (await attachmentsOf(env, [id])).get(id) ?? [];
+  await notifyAssignment(env, null, a, atts, actorId);
+  return toJson(a, t, atts, true);
 }
 
 /**
- * Students hear that an assignment was published (or got a new due date): on the course socket for those inside, as a Home hint
- * for those outside. Drafts and closed ones say nothing. The hint carries the title and due date only, so Home can update in place.
+ * The course's open sockets hear that an assignment was created, edited, published, re-timed, unpublished or deleted (docs/02-SDD.md
+ * 9.4.3), in ONE Durable Object call after the write committed. `before` is null for a create, `after` null for a delete.
+ *  - Staff hear everything (a draft too) with the staff row. Students hear only what they can see: a draft says nothing, a
+ *    publish is `create`, an unpublish is `delete`.
+ *  - The row is the REST list's, minus what differs per viewer (my_submission, feedback_first, files_expire*): the App keeps its
+ *    own. Over LIVE_CONTENT_MAX_BYTES it is a hint (title and due date only).
+ *  - A change that alters what a student's own row shows (full marks, release of scores) cannot be pushed as content: students
+ *    also get a `course.changed` hint and read their list once.
+ * Students outside the course socket get the Home hint for a publish or a new due date, as before.
  */
 async function notifyAssignment(
   env: Env,
-  a: Pick<AssignmentRow, 'id' | 'course_id' | 'title' | 'due_at'>,
-  op: 'create' | 'due',
+  before: AssignmentRow | null,
+  after: AssignmentRow | null,
+  atts: { file_id: string; name: string | null; content_type: string }[],
+  actorId?: string,
 ): Promise<void> {
-  const data = { course_id: a.course_id, id: a.id, op, title: a.title, due_at: a.due_at, updated_at: now() };
-  await notifyContent(
-    env,
-    a.course_id,
-    'assignment.changed',
-    [{ to: 'students', data }],
-    [homeSpec({ kind: 'assignment', to: 'students', op, id: a.id, title: a.title, dueAt: a.due_at })],
-  );
+  const a = after ?? before;
+  if (a === null) return;
+  const t = now();
+  const wasShown = before !== null && before.status !== 'draft';
+  const isShown = after !== null && after.status !== 'draft';
+  const op = after === null ? 'delete' : before === null ? 'create' : a.due_at !== before.due_at ? 'due' : 'update';
+  const base = {
+    course_id: a.course_id,
+    id: a.id,
+    op,
+    rev: after === null ? a.rev + 1 : a.rev,
+    updated_at: t,
+    title: a.title,
+    due_at: a.due_at,
+    ...(actorId === undefined ? {} : { author_id: actorId }),
+  };
+  const targets: ContentTarget[] = [{ to: 'staff', data: after === null ? base : sized(base, { item: toJson(after, t, atts, true) }) }];
+  let home: ReturnType<typeof homeSpec>[] = [];
+  if (isShown || wasShown) {
+    // What a student's list does with it: appears (publish), changes, or goes (unpublish, delete).
+    const sop = !wasShown ? 'create' : !isShown ? 'delete' : op === 'create' ? 'update' : op;
+    const sbase = { ...base, op: sop };
+    targets.push({ to: 'students', data: after === null || !isShown ? sbase : sized(sbase, { item: toJson(after, t, atts, false) }) });
+    if (isShown && (sop === 'create' || sop === 'due'))
+      home = [homeSpec({ kind: 'assignment', to: 'students', op: sop, id: a.id, title: a.title, dueAt: a.due_at })];
+  }
+  if (isShown && before !== null && (before.max_score !== after.max_score || before.scores_released !== after.scores_released))
+    targets.push(...changedTargets(a.course_id, { scope: 'assignments', audience: 'students', id: a.id, rev: a.rev }));
+  await notifyContent(env, a.course_id, 'assignment.changed', targets, home);
 }
 
 export async function updateAssignment(
@@ -324,11 +359,9 @@ export async function updateAssignment(
   const [res] = await runBatch(db, [update, ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids))]);
   if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
   const fresh = await mustGet(env, id);
-  if (fresh.status === 'published') {
-    if (a.status !== 'published') await notifyAssignment(env, fresh, 'create');
-    else if (a.due_at !== fresh.due_at) await notifyAssignment(env, fresh, 'due');
-  }
-  return toJson(fresh, t, (await attachmentsOf(env, [id])).get(id) ?? [], true);
+  const atts = (await attachmentsOf(env, [id])).get(id) ?? [];
+  await notifyAssignment(env, a, fresh, atts);
+  return toJson(fresh, t, atts, true);
 }
 
 export async function deleteAssignment(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
@@ -341,6 +374,7 @@ export async function deleteAssignment(env: Env, id: string, actorId: string, me
       .where(and(eq(assignments.id, id), isNull(assignments.deletedAt))),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'assignment.delete', targetType: 'assignment', targetId: id, ...meta }),
   ]);
+  await notifyAssignment(env, a, null, []);
 }
 
 export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
@@ -595,7 +629,21 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
       ...meta,
     }),
   ]);
-  return { file_id: first, file_ids: ids, version: (prev?.version ?? 0) + 1, replaced: prev !== undefined };
+  const version = (prev?.version ?? 0) + 1;
+  // Staff see the row change: who, when, which version. No file names or contents (they read the list for those).
+  await notifyContent(env, a.course_id, 'submission.changed', [
+    {
+      to: 'staff',
+      data: {
+        course_id: a.course_id,
+        id,
+        op: 'submit',
+        updated_at: t,
+        rows: [{ user_id: userId, submitted: true, submitted_at: t, version }],
+      },
+    },
+  ]);
+  return { file_id: first, file_ids: ids, version, replaced: prev !== undefined };
 }
 
 /**
@@ -649,5 +697,14 @@ export async function gradeSubmission(
       ...meta,
     }),
   ]);
+  // Other staff see the grade at once. The student is told only when the server would show them the grade (scores released, or
+  // 回饋先行 revealing it): a hint, so what they read goes through the same rules as the list; an unreleased grade stays unsaid.
+  const row = { user_id: userId, submitted: true, score, feedback: input.feedback, graded_at: gradedAt };
+  const targets: ContentTarget[] = [
+    { to: 'staff', data: { course_id: a.course_id, id, op: 'grade', updated_at: t, author_id: actorId, rows: [row] } },
+  ];
+  if (a.scores_released || (await gatesOf(db, [id])).has(id))
+    targets.push(...changedTargets(a.course_id, { scope: 'assignments', audience: `user:${userId}`, id }));
+  await notifyContent(env, a.course_id, 'submission.changed', targets);
   return { user_id: userId, score, feedback: input.feedback, graded_at: gradedAt };
 }
