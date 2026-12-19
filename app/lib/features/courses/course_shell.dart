@@ -87,12 +87,12 @@ class CourseShell extends ConsumerWidget {
       );
     }
     final role = course.value?.role;
-    // `course.changed roster`: staff hear it for every roster write (read only while the course is still empty: the banner), a
-    // student only for their own standing (removed, audit flag): the course is read once, which also tells a removed one.
-    listenCourseChanged(ref, courseId, 'roster', () {
-      final c = ref.read(courseProvider(courseId)).value;
-      if (c == null || c.role == CourseRole.student || c.studentCount == 0) ref.invalidate(courseProvider(courseId));
-    }, active: () => ref.context.mounted);
+    // `course.changed roster`: a student hears it only for their own standing (removed, audit flag): the course is read once,
+    // which also tells a removed one. Staff hear every roster write and read the course only while it is still empty (the
+    // "invite students" banner); no listener otherwise, so a busy roster costs the shell nothing.
+    if (role == CourseRole.student || course.value?.studentCount == 0) {
+      listenCourseChanged(ref, courseId, 'roster', () => ref.invalidate(courseProvider(courseId)), active: () => ref.context.mounted);
+    }
     // The owner archived the course while it was open (`course.archived`, then close 4010): reload it so
     // the read-only banner shows. `course.deleted` is unchanged.
     ref.listen(courseArchivedLiveProvider, (_, e) {
