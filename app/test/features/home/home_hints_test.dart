@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/home/home_hints.dart';
 import 'package:unicou_app/features/home/home_live.dart';
@@ -19,13 +19,21 @@ Map<String, Object?> hint(
   Map<String, Object?> more = const {},
 }) => {'course_id': courseId, 'course_title': '微積分', 'kind': kind, 'op': op, 'n': n, 'id': id, ...more};
 
-Future<(FakeApi, dynamic, ProviderContainer)> boot(WidgetTester tester, Map<String, dynamic> home, {Routes extra = const {}}) async {
+Future<(FakeApi, FakeLiveConnection, ProviderContainer)> boot(
+  WidgetTester tester,
+  Map<String, dynamic> home, {
+  Routes extra = const {},
+}) async {
   final api = await signedInApi({
     ...courseRoutes(
       list: [courseSummary('c1', '微積分', role: 'student', ownerName: '王老師')],
     ),
     'GET /me/home': (o) async => json(home),
-    'POST /me/live/ticket': (o) async => json({'ticket': 't', 'expires_in': 60, 'protocols': ['unicou.v1', 'ticket.t']}),
+    'POST /me/live/ticket': (o) async => json({
+      'ticket': 't',
+      'expires_in': 60,
+      'protocols': ['unicou.v1', 'ticket.t'],
+    }),
     ...extra,
   });
   final c = await bootApp(tester, api, location: '/home');
