@@ -7,6 +7,7 @@ import '../live_state.dart';
 LiveState reduceLive(LiveState s, LiveEnvelope e) {
   var n = e.type == 'snapshot' ? s.copyWith(synced: true, resyncRevision: s.synced ? s.resyncRevision + 1 : null) : s;
   if (e.type == 'roster.changed') n = n.copyWith(rosterRevision: n.rosterRevision + 1);
+  n = reduceCourseChanged(n, e);
   n = reduceAttendance(n, e);
   n = reduceActivities(n, e);
   final draw = reduceDraw(n.lastDraw, e);

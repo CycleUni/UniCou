@@ -295,6 +295,7 @@ export async function resolveReply(
       ...meta,
     }),
   ]);
+  await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
   return { user_id: userId, result, resolved_at: t };
 }
 
@@ -347,8 +348,10 @@ async function view(env: Env, id: string, userId: string) {
 
 /** The student opens the feedback: the first time is recorded (開啟率). */
 export async function openFeedback(env: Env, id: string, userId: string) {
-  const { db } = await mine(env, id, userId);
-  await db.insert(assignmentRevealReplies).values({ assignmentId: id, userId, openedAt: now() }).onConflictDoNothing();
+  const { a, db } = await mine(env, id, userId);
+  const opened = await db.insert(assignmentRevealReplies).values({ assignmentId: id, userId, openedAt: now() }).onConflictDoNothing();
+  // Only the first open changes what staff count; a burst of them (a class opening at once) is merged by the Durable Object.
+  if (writtenRows(opened) > 0) await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
   return view(env, id, userId);
 }
 
@@ -409,5 +412,6 @@ export async function respondToFeedback(
     details: { revised: fileId !== null },
     ...meta,
   });
+  await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
   return view(env, id, userId);
 }

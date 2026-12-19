@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -59,6 +60,16 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
     }
   }
 
+  Future<void> _readQuietly() async {
+    if (_busy) return;
+    try {
+      final o = await _repo.revealOverview(widget.assignmentId);
+      if (mounted && !_busy) setState(() => _overview = o);
+    } on Object {
+      // Kept as it was.
+    }
+  }
+
   Future<void> _enable(RevealOverview o) async {
     final picked = await showUDialog<({int days, bool allowRevision})>(
       context: context,
@@ -86,6 +97,9 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Another teacher switched it on or off, or a student answered: read the overview once, without the busy flicker.
+    listenCourseChanged(ref, widget.courseId, 'feedback_first', _readQuietly, active: () => mounted);
+    listenCourseChanged(ref, widget.courseId, 'assignments', _readQuietly, active: () => mounted);
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final o = _overview;

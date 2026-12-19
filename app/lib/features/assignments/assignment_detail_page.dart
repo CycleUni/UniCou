@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -23,6 +26,7 @@ import '../courses/course_badges.dart';
 import '../exam/exam_models.dart' show formatScore;
 import 'assignment_grade_dialog.dart';
 import 'assignment_labels.dart';
+import 'assignment_live.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
 import 'feedback_first_card.dart';
@@ -109,16 +113,35 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
   );
   bool _busy = false;
   Object? _error;
+  StreamSubscription<ContentEvent>? _sub;
 
   @override
   void initState() {
     super.initState();
     // The roster is at most a few hundred rows: load them all so the count is right.
     _rows.loadAll();
+    // A student's hand-in or another teacher's grade changes that row in place (docs/02-SDD.md 9.4.3); nothing moves.
+    _sub = ref
+        .read(liveProvider(widget.courseId).notifier)
+        .events
+        .map(ContentEvent.parse)
+        .where((e) => e != null && e.type == 'submission.changed')
+        .cast<ContentEvent>()
+        .listen(_onLive);
+  }
+
+  void _onLive(ContentEvent e) {
+    if (!mounted || !_rows.done) return;
+    final next = foldSubmissionRows(_rows.items, e, assignmentId: widget.assignment.id);
+    if (identical(next, _rows.items)) return;
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], _rows.items[i])) _rows.replaceWhere((x) => x.userId == next[i].userId, next[i]);
+    }
   }
 
   @override
   void dispose() {
+    unawaited(_sub?.cancel());
     _rows.dispose();
     super.dispose();
   }
@@ -193,6 +216,11 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
     final l10n = AppLocalizations.of(context);
     final a = widget.assignment;
     final stored = a.storedStatus ?? a.status;
+    // Nothing is replayed after a reconnect, and a hint for this scope has no rows: read the list again (0..2 s).
+    ref.listen(liveProvider(widget.courseId).select((s) => s.reconnectRevision), (prev, next) {
+      if (prev != null && next != prev) spreadChanged('${widget.courseId}/submissions/${a.id}', () => mounted ? _rows.reload() : null);
+    });
+    listenCourseChanged(ref, widget.courseId, 'submissions', _rows.reload, active: () => mounted);
     return UPage(
       automaticallyImplyLeading: !widget.embedded,
       title: Text(l10n.hwSubmissions),
@@ -279,18 +307,21 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                 const SizedBox(height: 8),
                 ListenableBuilder(
                   listenable: _rows,
-                  builder: (context, _) => Text(
-                    _rows.done
-                        ? [
-                            l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
-                            l10n.hwGradedCount(
-                              _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
-                              _rows.items.where((r) => r.submitted).length,
-                            ),
-                          ].join(' · ')
-                        : '',
-                    key: const ValueKey('hw-count'),
-                    style: Theme.of(context).textTheme.titleSmall,
+                  builder: (context, _) => Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _rows.done
+                          ? [
+                              l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
+                              l10n.hwGradedCount(
+                                _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
+                                _rows.items.where((r) => r.submitted).length,
+                              ),
+                            ].join(' · ')
+                          : '',
+                      key: const ValueKey('hw-count'),
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
                   ),
                 ),
               ],
@@ -302,7 +333,8 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
               controller: _rows,
               padding: EdgeInsets.zero,
               empty: EmptyView(key: const ValueKey('hw-no-students'), icon: AppIcons.users, message: l10n.hwNoStudents),
-              itemBuilder: (context, r) => _SubmissionTile(row: r, assignment: a, onGrade: _busy ? null : () => _grade(r)),
+              itemBuilder: (context, r) =>
+                  _SubmissionTile(row: r, assignment: a, onGrade: _busy ? null : () => _grade(r), onReload: _rows.reload),
             ),
           ),
         ],
@@ -312,12 +344,15 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
 }
 
 class _SubmissionTile extends ConsumerWidget {
-  const _SubmissionTile({required this.row, required this.assignment, this.onGrade});
+  const _SubmissionTile({required this.row, required this.assignment, this.onGrade, this.onReload});
   final SubmissionRow row;
   final Assignment assignment;
 
   /// Null while busy; only submitted rows can be graded.
   final VoidCallback? onGrade;
+
+  /// A row whose files changed since the list was read (a hand-in pushed over the socket): reads the list again.
+  final VoidCallback? onReload;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -358,17 +393,20 @@ class _SubmissionTile extends ConsumerWidget {
         text: r.submitted
             ? [
                 if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
-                if (r.allFiles.length > 1)
-                  l10n.hwFileCount(r.allFiles.length)
-                else
-                  [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
+                if (!r.filesStale)
+                  if (r.allFiles.length > 1)
+                    l10n.hwFileCount(r.allFiles.length)
+                  else
+                    [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
                 ?grade,
               ].join('\n')
             : l10n.hwNotSubmitted,
       ),
       threeLine: r.submitted,
       onTap: r.submitted ? onGrade : null,
-      trailing: fileId == null
+      trailing: r.filesStale
+          ? UIconButton(key: ValueKey('sub-stale-${r.userId}'), tooltip: l10n.hwFilesStale, onPressed: onReload, icon: AppIcons.refreshCw)
+          : fileId == null
           ? null
           : Row(
               mainAxisSize: MainAxisSize.min,

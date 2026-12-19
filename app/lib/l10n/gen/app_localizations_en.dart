@@ -3109,6 +3109,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveNewMessage => 'New message';
 
   @override
+  String liveNewAssignments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new assignments, tap to show',
+      one: '1 new assignment, tap to show',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get hwFilesStale => 'Handed in again. Reload to get the files';
+
+  @override
+  String get hwEditedElsewhere =>
+      'Someone else changed this assignment while you were editing. Saving will report a conflict first; save again to overwrite their change.';
+
+  @override
   String get annPickOne => 'Pick an announcement to read it';
 
   @override

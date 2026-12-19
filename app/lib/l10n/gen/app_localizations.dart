@@ -5729,6 +5729,24 @@ abstract class AppLocalizations {
   /// **'有新的私訊'**
   String get liveNewMessage;
 
+  /// No description provided for @liveNewAssignments.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{有 {count} 份新作業，點此顯示}}'**
+  String liveNewAssignments(int count);
+
+  /// No description provided for @hwFilesStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重新繳交，重新載入以取得檔案'**
+  String get hwFilesStale;
+
+  /// No description provided for @hwEditedElsewhere.
+  ///
+  /// In zh, this message translates to:
+  /// **'你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。'**
+  String get hwEditedElsewhere;
+
   /// No description provided for @annPickOne.
   ///
   /// In zh, this message translates to:

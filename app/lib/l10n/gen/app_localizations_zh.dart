@@ -3042,6 +3042,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveNewMessage => '有新的私訊';
 
   @override
+  String liveNewAssignments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '有 $count 份新作業，點此顯示');
+    return '$_temp0';
+  }
+
+  @override
+  String get hwFilesStale => '已重新繳交，重新載入以取得檔案';
+
+  @override
+  String get hwEditedElsewhere => '你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。';
+
+  @override
   String get annPickOne => '請選擇一則公告以查看內容';
 
   @override

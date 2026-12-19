@@ -313,4 +313,3 @@ describe('an old App', () => {
     expect(typeof m.data).toBe('object');
   });
 });
-

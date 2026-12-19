@@ -149,6 +149,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the detail page of a narrow screen follows an edit in place and a delete (with no read for the edit)', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(detail: courseDetail(role: 'student')),
+      ...liveTicketRoutes(),
+      'GET /announcements/n1': (o) async => json(ann('n1', title: '原標題', read: false)),
+      'PUT /announcements/n1/read': (o) async => FakeResponse(204, null),
+    }, me: meJson(id: 's1', role: 'student', name: '小明'));
+    await bootApp(tester, api, location: '/courses/c1/announcements/n1');
+    await connectLive(tester, api);
+    expect(find.text('原標題'), findsOneWidget);
+    api.live.last.push(
+      'announcement.changed',
+      data: data(
+        'n1',
+        'update',
+        rev: 1,
+        item: ann('n1', title: '新標題', updated: t0 + 9),
+        updated: t0 + 9,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('新標題'), findsOneWidget);
+    expect(find.text('原標題'), findsNothing);
+    expect(api.calls('GET', '/announcements/n1'), hasLength(1));
+    // Another announcement's event is none of this page's business.
+    api.live.last.push(
+      'announcement.changed',
+      data: data('n9', 'update', rev: 1, item: ann('n9', title: '別則')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('別則'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('after a reconnect the open list is read once more (events are not replayed)', (tester) async {
     final api = await boot(tester);
     expect(api.live.connections, hasLength(1));

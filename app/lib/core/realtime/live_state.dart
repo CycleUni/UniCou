@@ -11,6 +11,7 @@ export 'live/activity.dart';
 export 'live/activity_reducer.dart' show reduceActivities;
 export 'live/attendance.dart';
 export 'live/attendance_reducer.dart' show reduceAttendance;
+export 'live/changed.dart' show courseChangedScopes, reduceCourseChanged;
 export 'live/codec.dart' show liveCounts, liveInt, liveIntOrNull, liveMap;
 export 'live/content.dart';
 export 'live/draw.dart';
@@ -38,6 +39,9 @@ class LiveState {
     this.settled = const {},
     this.resyncRevision = 0,
     this.rosterRevision = 0,
+    this.changedRevision = const {},
+    this.changedId = const {},
+    this.changedRev = const {},
     this.reconnectRevision = 0,
     this.lastDraw,
     this.feedback = const LiveFeedback(),
@@ -79,6 +83,12 @@ class LiveState {
   /// from D1 may have changed meanwhile.
   final int resyncRevision;
   final int rosterRevision;
+
+  /// `course.changed` hints by scope (docs/02-SDD.md 9.4.3): how many this socket has heard (absent = none yet), the id the last one
+  /// named ('' = the whole scope) and its `rev` (0 = none). Screens listen with `listenCourseChanged`, not by reading these.
+  final Map<String, int> changedRevision;
+  final Map<String, String> changedId;
+  final Map<String, int> changedRev;
 
   /// Bumped each time the socket is open again after having been open before. Content events (announcements, discussions,
   /// messages) are never replayed, so the lists open on screen read themselves once more.
@@ -129,6 +139,9 @@ class LiveState {
     Map<String, LiveActivity>? settled,
     int? resyncRevision,
     int? rosterRevision,
+    Map<String, int>? changedRevision,
+    Map<String, String>? changedId,
+    Map<String, int>? changedRev,
     int? reconnectRevision,
     LiveDraw? lastDraw,
     LiveFeedback? feedback,
@@ -151,6 +164,9 @@ class LiveState {
     settled: settled ?? this.settled,
     resyncRevision: resyncRevision ?? this.resyncRevision,
     rosterRevision: rosterRevision ?? this.rosterRevision,
+    changedRevision: changedRevision ?? this.changedRevision,
+    changedId: changedId ?? this.changedId,
+    changedRev: changedRev ?? this.changedRev,
     reconnectRevision: reconnectRevision ?? this.reconnectRevision,
     lastDraw: lastDraw ?? this.lastDraw,
     feedback: feedback ?? this.feedback,

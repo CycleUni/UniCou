@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/core/realtime/course_changed.dart';
 import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/seb/seb_gate.dart';
@@ -22,6 +23,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   SharedPreferences.setMockInitialValues({});
   // Reads that a class-wide push spreads over a few seconds happen at once here (a test sets its own wait).
   liveFetchDelay = () => Duration.zero;
+  liveChangedDelay = () => Duration.zero;
   await preloadSebGateParts();
   await preloadDeferredRoutes();
   await testMain();

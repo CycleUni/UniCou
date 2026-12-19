@@ -95,6 +95,7 @@ export type ContentType =
 export const COURSE_CHANGED_SCOPES = [
   'assignments',
   'submissions',
+  'feedback_first',
   'roster',
   'groups',
   'grades',

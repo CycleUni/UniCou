@@ -23,6 +23,7 @@ class ContentEvent {
     this.studentId,
     this.student,
     this.open,
+    this.rows,
   });
 
   /// Null for a type that is not a content event (every other message of the socket, and any type this App does not know).
@@ -55,10 +56,23 @@ class ContentEvent {
       replyId: d['reply_id'] as String?,
       studentId: d['student_id'] as String?,
       student: d['student'] is Map ? Map<String, dynamic>.from(d['student'] as Map) : null,
+      rows: d['rows'] is List
+          ? [
+              for (final r in d['rows'] as List<dynamic>)
+                if (r is Map) Map<String, dynamic>.from(r),
+            ]
+          : null,
     );
   }
 
-  static const contentTypes = {'announcement.changed', 'discussion.changed', 'message.changed', 'message.open', 'assignment.changed'};
+  static const contentTypes = {
+    'announcement.changed',
+    'discussion.changed',
+    'message.changed',
+    'message.open',
+    'assignment.changed',
+    'submission.changed',
+  };
 
   final String type;
   final String op;
@@ -81,6 +95,9 @@ class ContentEvent {
   final String? studentId;
   final Map<String, dynamic>? student;
   final bool? open;
+
+  /// `submission.changed`: one entry per student (user_id, submitted, submitted_at, version, or the grade); no file names.
+  final List<Map<String, dynamic>>? rows;
 
   bool get hasContent => item != null || (replies?.isNotEmpty ?? false);
 }

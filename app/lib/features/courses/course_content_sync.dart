@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/realtime/course_changed.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveEnvelope;
 import '../../core/realtime/live_state.dart' show ContentEvent;
@@ -51,7 +52,20 @@ class CourseContentSync {
         _ref.read(courseBadgesProvider(courseId).notifier).discussionPosted();
       case ('assignment.changed', 'create'):
         _ref.read(courseBadgesProvider(courseId).notifier).assignmentPublished();
+      case ('assignment.changed', 'delete' || 'due'):
+        _settleAssignments();
+      case ('assignment.changed', 'update') when e.item == null || e.item!['status'] == 'closed':
+        _settleAssignments();
     }
+  }
+
+  /// An assignment left, moved or closed: what is still to hand in is only known to the server, so ONE read of the counts (spread over
+  /// 0..2 s, merged when several come together). A student only: staff have no such count.
+  void _settleAssignments() {
+    if (_ref.read(courseBadgesProvider(courseId))?.assignments == null) return;
+    spreadChanged('$courseId/badges', () {
+      if (_ref.mounted) unawaited(_ref.read(courseBadgesProvider(courseId).notifier).refresh());
+    });
   }
 
   void dispose() => unawaited(_sub.cancel());

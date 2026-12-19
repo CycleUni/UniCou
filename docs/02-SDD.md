@@ -1380,6 +1380,37 @@ home.hint  data: { hints: [{ course_id, course_title, kind, op: create|due, n, i
 - 200 則回覆／天的討論、約 20 人參與（主題作者＋19 位回覆者）：每則回覆對「其他參與者中首頁開著且不在課程裡」的人各 1 次；若約 35% 開著首頁 ≈ 7 人 → 200 × 7 ≈ **1,400 次／天**；最壞（19 人全部開著首頁、都不在課程）200 × 19 ≈ **3,800 次／天**。3 秒窗口：回覆密集時（例如 10 則／分鐘）每人每窗口 1 次，上限約為 20 人 × 20 窗口／分鐘；實際低於上述最壞值。另有每個窗口 2–3 條 Postgres 查詢（收件人、最近回覆者、封鎖）。
 - 以上相對 Durable Object 的免費額度（10 萬請求／天）約 1–4%。沒有新增 alarm、儲存寫入、輪詢；沒有首頁連線的人 0 次。
 
+### 9.4.3 課程提示（`course.changed`）與作業事件（`assignment.changed`、`submission.changed`）
+
+要讓「需要手動重新整理」的畫面即時更新，不為每個畫面各做一套：伺服器對課程 socket 送一個**通用提示** `course.changed`，畫面收到後（只有正開著該畫面時）自己重讀一次。內容小而且對所有人相同的項目（作業一列、一個學生的繳交列）改用 9.4.1 的內容事件，直接帶資料、不重讀。三者走同一個 `CourseLive.contentEvent` RPC（一次寫入一次呼叫，沒有 alarm、沒有儲存寫入、`seq` 恆為 0、不重播）。
+
+| type | data | 受眾 |
+|---|---|---|
+| `course.changed` | `{course_id, scope, id?, rev?}`：`scope` 範圍內有東西變了；`id` 是被改的那一列（可省）；沒有內容 | 呼叫端指定：`staff`、`students`、兩者，或 `user:<id>` |
+| `assignment.changed` | `{course_id, id, op: create\|due\|update\|delete, rev, updated_at, title, due_at, author_id?, item?}` | 老師：全部（草稿也有）；學生：只有看得到的（草稿不送；發布＝`create`、改回草稿＝`delete`） |
+| `submission.changed` | `{course_id, id（作業）, op: submit\|grade, updated_at, author_id?, rows}`：每個學生一列，`submit`＝`{user_id, submitted, submitted_at, version}`，`grade`＝`{user_id, submitted, score, feedback, graded_at}`；**沒有檔名或內容** | 只有老師 |
+
+**`course.changed` 的範圍**（伺服端 `COURSE_CHANGED_SCOPES`，`api/src/durable-objects/live/protocol.ts`；App 端 `courseChangedScopes`，`app/lib/core/realtime/live/changed.dart`；有測試確認兩邊相同）：`assignments`、`submissions`、`feedback_first`、`roster`、`groups`、`grades`、`exams`、`exam_grading`、`attendance`、`activities`、`exports`、`settings`。目前接上的是 `assignments`（作業列表、編輯頁、回饋先行頁）、`submissions`（繳交列表）、`feedback_first`（學生開啟／回應，給老師的回饋先行頁）；其餘先登記，之後各批接上。App 不認得的範圍一律忽略（不報錯、狀態不變），所以伺服器可以先新增。
+
+**伺服端怎麼呼叫**：寫入 commit 之後，一行：`notifyCourseChanged(env, courseId, { scope, audience: 'staff' | 'students' | 'both' | 'user:<id>', id?, rev? })`（`api/src/services/live/liveClient.ts`）。盡力而為，失敗只記 warn，不影響寫入。一次寫入要對不同受眾送不同東西時（例如老師拿列內容、學生只拿提示），用 `changedTargets(...)` 取得 targets，與其他 targets 放進同一個 `notifyContent` 呼叫（`ContentTarget.type` 可逐受眾覆寫 type），仍然只有一次 RPC。**提示不帶資料**：誰看得到什麼由重讀的 REST 決定；伺服器不推學生不該看到的內容（成績在公布前、回饋先行揭露前不推，只在「伺服器此刻會讓他看到」時才提示他重讀）。
+
+**合併（沿用 9.4.1 的回覆窗口）**：同一課程、同一範圍、同一受眾的提示，第一個立即送出，之後 `LIVE_CHANGED_COALESCE_MS`（1.5 秒）內的合併成**一個**尾端提示（`rev` 取最大；`id` 只在都指同一列時保留，否則拿掉＝整個範圍）；`user:<id>` 的提示不等待。同一份作業的繳交列（`submission.changed submit`）同樣合併成 `rows` 串起來的尾端事件（至多 `LIVE_CONTENT_BATCH_MAX`＝50 列且不超過 `LIVE_CONTENT_MAX_BYTES`，超過就拿掉 `rows` 變成提示）；打分（`grade`）先送出待送的繳交列以維持順序。窗口是 `setTimeout` ＋ `waitUntil`，沒有 alarm、沒有儲存寫入，窗口過後 DO 可休眠；窗口內 DO 被回收則尾端事件遺失，App 之後開啟或重新連線時會重讀。
+
+**作業的規則**
+- 列內容（`item`）與 REST 列表同一份 DTO，扣掉每位觀看者自己的欄位（`my_submission`、`feedback_first`、`files_expire_*`）：App 保留自己手上的。學生的列也帶 `rev`（不帶 `stored_status`），App 只套用比手上新的；`rev` 較舊或相同的忽略，沒帶 `item`（超過 `LIVE_CONTENT_MAX_BYTES`）就讀一次。
+- 滿分或「公布成績」改變，會讓學生自己那一列的內容變（成績可見與否），推不了內容，所以學生另收一個 `course.changed assignments` 提示，重讀列表一次（隨機錯開 0–2 秒，一個畫面一次）。回饋先行開關、保留檔案也送 `assignments` 提示。
+- 繳交：學生繳交時，老師收到該列的 `submit`（誰、何時、第幾版）；`PUT` 內容與上次相同（沒有變化）不送。檔名不在事件裡，老師端該列標為「檔案已更新」，並出現重新載入按鈕（讀一次列表），不顯示舊檔。學生的繳交不會送給任何學生。
+- 打分：其他老師立即看到分數與評語；學生**只在**成績已公布（或回饋先行已揭露給他）時才收到 `user:<他>` 的 `course.changed assignments` 提示，由重讀的 REST 套用公布規則；未公布前不送任何東西（測試：成績未公布時學生的 socket 收不到分數、評語或提示）。
+- 列表：新作業在列表上以「有 N 份新作業，點此顯示」晶片提供（live region），不在手指下重排；編輯與刪除就地套用；課程分頁徽章（待繳作業數）對新作業直接加一，刪除、改期限、關閉時讀一次 `/badges`（錯開 0–2 秒、合併）。作業編輯頁開著時，列表被別人更新，頁面顯示提醒並仍以開啟時的 `rev` 儲存（伺服器回 409，不會無聲覆蓋）。
+- 公告詳情頁（窄螢幕的獨立頁）與討論主題頁也跟著 9.4.1 的事件更新（編輯就地套用、刪除回報找不到、重新連線讀一次；回覆開關 `replies_open` 隨 `topic_update` 改變）。
+
+**App 端**：`LiveState.changedRevision[scope]`（每收到一個提示加一）、`changedId[scope]`、`changedRev[scope]`（`reduceCourseChanged`，與 `rosterRevision` 同型）。畫面一行接上：`listenCourseChanged(ref, courseId, 'groups', reload)`（在 `build()`；notifier 內用 `listenCourseChangedRef`）。它在一次提示後隨機等 0–2 秒（`liveChangedSpread`）才呼叫 `reload`，同一畫面同一範圍等待中的第二個提示不再排程。畫面沒開就沒有 listener，也就沒有讀取。
+
+**新增一個範圍**：1. 在 `COURSE_CHANGED_SCOPES` 與 `courseChangedScopes` 各加一個字串；2. 寫入處 commit 後呼叫 `notifyCourseChanged`；3. 畫面呼叫 `listenCourseChanged`；4. 若該列內容小且對所有人相同，可另外送內容事件（先看 `assignment.changed` 怎麼做），否則只送提示就好。
+
+**成本（1,000 人課程）**：每次寫入 1 次 `contentEvent` RPC（作業建立／編輯／刪除、繳交、打分、公布成績各 1 次，繳交與打分在 `submit`／`grade` 之間不額外呼叫）。1,000 人在截止前繳交：RPC 仍是 1,000 次（每次寫入一次，與以前沒有廣播時的 `PUT` 成本無關），但老師端看到的訊息被合併成每 1.5 秒約 1 則（一個窗口最多 50 列）；學生端 0 則。公布成績：1 次 RPC，約 1,000 位學生的列表各重讀 1 次（錯開 0–2 秒，約 500 次／秒的尖峰，只有正開著作業列表的學生才讀）。打分：1 次 RPC，只有已公布成績時該學生才有 1 次重讀。沒有新增儲存、alarm、輪詢。
+
+
 ## 10. 即時互動設計（CourseLive DO）
 
 ### 10.1 DO 切分（A-02，已決定）
