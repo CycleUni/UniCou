@@ -140,6 +140,8 @@ jobs:
         run: |
           npm ci
           cp .dev.vars.example .dev.vars
+          # UniCou's own accounts: the UniAuth Worker (UNICOU_AUTH) is not running here, so a "uniauth" sign-in would be 503.
+          echo 'AUTH_BACKEND=local' >> .dev.vars
           PGPASSWORD=dev psql -h 127.0.0.1 -U dev -d postgres -c 'create database unicou_dev'
           node --env-file=.dev.vars scripts/migrate.mjs
           node --env-file=.dev.vars scripts/seed-local.mjs
