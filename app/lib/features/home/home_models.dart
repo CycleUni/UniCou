@@ -136,6 +136,18 @@ class HomeTodo {
   final int rosterCount;
 
   bool get isReview => kind == 'review';
+
+  /// The same row with a new due date (and title).
+  HomeTodo withDue(int? dueAt, String newTitle) => HomeTodo(
+    kind: kind,
+    courseId: courseId,
+    courseTitle: courseTitle,
+    assignmentId: assignmentId,
+    title: newTitle.isEmpty ? title : newTitle,
+    dueAt: dueAt,
+    submittedCount: submittedCount,
+    rosterCount: rosterCount,
+  );
 }
 
 /// `GET /me/home` announcement row.
@@ -201,6 +213,7 @@ class HomeSummary {
     this.todo = const [],
     this.announcements = const [],
     this.unreadCount = 0,
+    this.courseUnread = const {},
     this.friendRequests = 0,
     this.liveTicket,
     this.study = const HomeStudy(),
@@ -220,6 +233,11 @@ class HomeSummary {
       todo: list('todo', HomeTodo.fromJson),
       announcements: list('announcements', HomeAnnouncement.fromJson),
       unreadCount: _intOrNull(j['unread_count']) ?? 0,
+      courseUnread: {
+        if (j['course_unread'] is Map)
+          for (final e in (j['course_unread'] as Map).entries)
+            if (e.key is String && e.value is num) e.key as String: (e.value as num).toInt(),
+      },
       friendRequests: _intOrNull(j['friend_requests']) ?? 0,
       liveTicket: LiveTicket.of(j, 'live_ticket', receivedAt: receivedAt),
       study: HomeStudy.fromJson(j['study']),
@@ -243,11 +261,27 @@ class HomeSummary {
       todo: todo,
       announcements: announcements,
       unreadCount: unreadCount,
+      courseUnread: courseUnread,
       friendRequests: friendRequests,
       liveTicket: liveTicket,
       study: study,
     );
   }
+
+  /// The same summary with some lists replaced (a live hint applied in place).
+  HomeSummary copyWith({List<HomeTodo>? todo, List<HomeAnnouncement>? announcements, int? unreadCount}) => HomeSummary(
+    serverNow: serverNow,
+    offsetMs: offsetMs,
+    live: live,
+    today: today,
+    todo: todo ?? this.todo,
+    announcements: announcements ?? this.announcements,
+    unreadCount: unreadCount ?? this.unreadCount,
+    courseUnread: courseUnread,
+    friendRequests: friendRequests,
+    liveTicket: liveTicket,
+    study: study,
+  );
 
   final HomeStudy study;
   final int serverNow;
@@ -259,6 +293,9 @@ class HomeSummary {
   final List<HomeTodo> todo;
   final List<HomeAnnouncement> announcements;
   final int unreadCount;
+
+  /// Unread announcements per course (only courses that have some): the course list's badges start from it.
+  final Map<String, int> courseUnread;
 
   /// Incoming friend requests (the Friends badge), so the shell needs no `GET /me/friends` of its own.
   final int friendRequests;

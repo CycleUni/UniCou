@@ -1550,6 +1550,16 @@
   "annUnread": "未讀",
   "annMarkAllRead": "全部標為已讀（{n}）",
   "annEmpty": "尚無公告",
+  "liveNewAnnouncements": "{count, plural, other{有 {count} 則新公告，點此顯示}}",
+  "@liveNewAnnouncements": {"placeholders": {"count": {"type": "int"}}},
+  "liveNewTopics": "{count, plural, other{有 {count} 個新討論，點此顯示}}",
+  "@liveNewTopics": {"placeholders": {"count": {"type": "int"}}},
+  "liveNewReply": "有新的留言",
+  "liveNewMessage": "有新的私訊",
+  "liveNewAssignments": "{count, plural, other{有 {count} 份新作業，點此顯示}}",
+  "@liveNewAssignments": {"placeholders": {"count": {"type": "int"}}},
+  "hwFilesStale": "已重新繳交，重新載入以取得檔案",
+  "hwEditedElsewhere": "你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。",
   "annPickOne": "請選擇一則公告以查看內容",
   "hwPickOne": "請選擇一份作業以查看內容",
   "attPickOne": "請選擇一場點名以查看紀錄",
@@ -2023,6 +2033,53 @@
   "examStatusSubmitted": "已交卷",
   "examHandedInNote": "答案已送出，以下是你交出的內容。",
   "examTimeLeft": "剩餘時間",
+  "hotspotAnswerAt": "目前的答案在圖片水平 {x}、垂直 {y} 處。",
+  "@hotspotAnswerAt": {
+    "placeholders": {
+      "x": {
+        "type": "String"
+      },
+      "y": {
+        "type": "String"
+      }
+    }
+  },
+  "hotspotNoAnswer": "還沒有答案。",
+  "hotspotCursorAt": "游標在水平 {x}、垂直 {y}。",
+  "@hotspotCursorAt": {
+    "placeholders": {
+      "x": {
+        "type": "String"
+      },
+      "y": {
+        "type": "String"
+      }
+    }
+  },
+  "hotspotKeyboardHint": "用方向鍵移動游標（按住 Shift 移得較遠），按 Enter 或空白鍵放下答案；也可以直接點圖片。",
+  "examTimeLeftSemantics": "剩餘 {minutes} 分 {seconds} 秒",
+  "@examTimeLeftSemantics": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "examTimeLeftFiveMin": "剩餘 5 分鐘",
+  "examTimeLeftOneMin": "剩餘 1 分鐘",
+  "examTimeLow": "時間快到了",
+  "examDraftSavedAt": "已儲存 {time}",
+  "@examDraftSavedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "examDraftSaveFailed": "這台裝置無法備份你的答案。請保持此頁開啟，並盡快交卷。",
   "examAnswerProgress": "作答進度 {answered} / {total} 題",
   "@examAnswerProgress": {
     "placeholders": {
@@ -3512,6 +3569,7 @@
     }
   },
   "calendarFeedAssignments": "包含作業截止日",
+  "calendarFeedUrlHidden": "基於安全，訂閱網址只在產生或重設時顯示一次。需要網址請按「重設網址」；已加入行事曆的訂閱不受影響。",
   "calendarFeedReset": "重設網址",
   "calendarFeedResetConfirm": "舊的網址會立刻失效，已訂閱的行事曆需要用新網址重新訂閱。",
   "calendarFeedDisable": "停用訂閱",
@@ -5130,5 +5188,46 @@
   "passkeyAddInCenter": "新增通行密鑰",
   "@passkeyCreated": {"placeholders": {"date": {"type": "String"}}},
   "@passkeyLastUsed": {"placeholders": {"date": {"type": "String"}}},
-  "@passkeyRemoveConfirm": {"placeholders": {"name": {"type": "String"}}}
+  "@passkeyRemoveConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "liveShowAllResponses": "顯示全部（{n}）",
+  "@liveShowAllResponses": {"placeholders": {"n": {"type": "int"}}},
+  "liveWallLatest": "僅顯示最新 {n} 則（共 {total} 則）",
+  "@liveWallLatest": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "actNavGrade": "批改",
+  "actNavMonitor": "監控",
+  "actNavStats": "統計",
+  "actNavLabel": "活動頁面",
+  "courseNewAnnouncements": "{count} 則新公告",
+  "@courseNewAnnouncements": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "courseNewMessages": "{count} 則新私訊",
+  "@courseNewMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "courseNewDiscussions": "{count} 則新討論",
+  "@courseNewDiscussions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "courseNewAssignments": "{count} 項待交作業",
+  "@courseNewAssignments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "courseNewSeparator": "、"
 }

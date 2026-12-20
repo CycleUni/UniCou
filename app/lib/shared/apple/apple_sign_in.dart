@@ -1,10 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
+import '../../core/platform/capabilities.dart';
 import '../../core/theme/tokens.dart';
 import '../auth/id_credential.dart';
 import '../ui/ui.dart';
@@ -24,18 +24,20 @@ final appleCredentialProvider = Provider<AppleCredentialGetter>((ref) => platfor
 ///    users with an Apple-only account sign in on the Web App, or link Google / school SSO on iOS first.
 bool appleSignInAvailable(AppConfig config) {
   if (!config.appleEnabled) return false;
-  if (kIsWeb) return Env.appleServicesId.isNotEmpty && config.appleServicesId.isNotEmpty;
-  return defaultTargetPlatform == TargetPlatform.iOS;
+  final caps = PlatformCapabilities.current();
+  if (caps.isWeb) return Env.appleServicesId.isNotEmpty && config.appleServicesId.isNotEmpty;
+  return caps.isIos;
 }
 
 Future<IdCredential?> platformAppleCredential(AppConfig config, String languageCode) async {
   final nonce = OidcNonce.generate();
-  if (kIsWeb) await loadAppleScript(languageCode);
+  final web = PlatformCapabilities.current().isWeb;
+  if (web) await loadAppleScript(languageCode);
   try {
     final c = await SignInWithApple.getAppleIDCredential(
       scopes: const [AppleIDAuthorizationScopes.email, AppleIDAuthorizationScopes.fullName],
       nonce: nonce.hashed,
-      webAuthenticationOptions: kIsWeb
+      webAuthenticationOptions: web
           ? WebAuthenticationOptions(clientId: config.appleServicesId, redirectUri: Uri.parse(appleWebRedirectUri()))
           : null,
     );
@@ -87,7 +89,7 @@ class AppleSignInButton extends StatelessWidget {
     final fontSize = height * 0.43; // Apple: the title is 43% of the button's height
     final enabled = onPressed != null && !busy;
     return SizedBox(
-      width: width ?? (kIsWeb ? 300 : 320),
+      width: width ?? (PlatformCapabilities.current().isWeb ? 300 : 320),
       height: height,
       child: UTappable(
         onTap: enabled ? onPressed : null,

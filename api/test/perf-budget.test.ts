@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { setQueryProbe } from '../src/db';
 import { call } from './helpers/app';
 import { bearer } from './helpers/fixtures';
-import { checkIn, liveCourse, openSheet } from './helpers/live';
+import { answer, checkIn, createQuestion, liveCourse, opt, openSheet, playQuestion } from './helpers/live';
 
 interface Count {
   status: number;
@@ -42,12 +42,35 @@ describe('statements per request', () => {
       ['GET /me/timetable?friends=1', () => call('GET', '/me/timetable?friends=1', { headers }), 5],
       ['POST /me/live/ticket', () => call('POST', '/me/live/ticket', { headers }), 1],
       ['GET /courses/{cid}?open=true', () => call('GET', `/courses/${lc.cid}?open=true`, { headers }), 5],
-      ['POST /attendance/{id}/check-in', () => checkIn(lc, student, sheet.id), 4],
+      // auth, the sheet (course resolver, reused by the handler), course membership: no fourth read.
+      ['POST /attendance/{id}/check-in', () => checkIn(lc, student, sheet.id), 3],
     ];
     for (const [name, send, budget] of runs) {
       const n = await counted(name, send);
       expect.soft({ name, status: n.status }).toEqual({ name, status: 200 });
       expect.soft({ name, statements: Math.min(n.statements, budget) }).toEqual({ name, statements: n.statements });
     }
+    // Opened after the loop: an open question adds a read to GET /me/home. Statements: auth, SEB settings (sebGate),
+    // the activity's course (resolver, reused by the handler), course membership.
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    // Background work of opening it (waitUntil) must be over before the answer's statements are counted.
+    await new Promise((r) => setTimeout(r, 500));
+    const n = await counted('POST /activities/{id}/responses', () => answer(student, q, { options: [opt(q, 'B')] }));
+    expect.soft(n.status).toBe(200);
+    expect.soft(n.statements).toBeLessThanOrEqual(4);
+  });
+
+  it('a create with an Idempotency-Key costs two statements more than without, a replay only the claim and the read', async () => {
+    const lc = await liveCourse(0);
+    const url = `/courses/${lc.cid}/assignments`;
+    const plain = await counted('POST assignment', () => call('POST', url, { body: { title: 'A' }, headers: lc.staffHeaders }));
+    const key = { ...lc.staffHeaders, 'Idempotency-Key': crypto.randomUUID() };
+    const first = await counted('POST assignment + key', () => call('POST', url, { body: { title: 'B' }, headers: key }));
+    const replay = await counted('POST assignment + key (replay)', () => call('POST', url, { body: { title: 'B' }, headers: key }));
+    expect(first.statements).toBe(plain.statements + 2);
+    expect(replay.status).toBe(201);
+    // auth, course role, claim (conflict), stored row
+    expect(replay.statements).toBeLessThanOrEqual(5);
   });
 });

@@ -5705,6 +5705,48 @@ abstract class AppLocalizations {
   /// **'尚無公告'**
   String get annEmpty;
 
+  /// No description provided for @liveNewAnnouncements.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{有 {count} 則新公告，點此顯示}}'**
+  String liveNewAnnouncements(int count);
+
+  /// No description provided for @liveNewTopics.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{有 {count} 個新討論，點此顯示}}'**
+  String liveNewTopics(int count);
+
+  /// No description provided for @liveNewReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'有新的留言'**
+  String get liveNewReply;
+
+  /// No description provided for @liveNewMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'有新的私訊'**
+  String get liveNewMessage;
+
+  /// No description provided for @liveNewAssignments.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count, plural, other{有 {count} 份新作業，點此顯示}}'**
+  String liveNewAssignments(int count);
+
+  /// No description provided for @hwFilesStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重新繳交，重新載入以取得檔案'**
+  String get hwFilesStale;
+
+  /// No description provided for @hwEditedElsewhere.
+  ///
+  /// In zh, this message translates to:
+  /// **'你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。'**
+  String get hwEditedElsewhere;
+
   /// No description provided for @annPickOne.
   ///
   /// In zh, this message translates to:
@@ -6952,6 +6994,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'剩餘時間'**
   String get examTimeLeft;
+
+  /// No description provided for @hotspotAnswerAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前的答案在圖片水平 {x}、垂直 {y} 處。'**
+  String hotspotAnswerAt(String x, String y);
+
+  /// No description provided for @hotspotNoAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有答案。'**
+  String get hotspotNoAnswer;
+
+  /// No description provided for @hotspotCursorAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'游標在水平 {x}、垂直 {y}。'**
+  String hotspotCursorAt(String x, String y);
+
+  /// No description provided for @hotspotKeyboardHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用方向鍵移動游標（按住 Shift 移得較遠），按 Enter 或空白鍵放下答案；也可以直接點圖片。'**
+  String get hotspotKeyboardHint;
+
+  /// No description provided for @examTimeLeftSemantics.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘 {minutes} 分 {seconds} 秒'**
+  String examTimeLeftSemantics(int minutes, int seconds);
+
+  /// No description provided for @examTimeLeftFiveMin.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘 5 分鐘'**
+  String get examTimeLeftFiveMin;
+
+  /// No description provided for @examTimeLeftOneMin.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘 1 分鐘'**
+  String get examTimeLeftOneMin;
+
+  /// No description provided for @examTimeLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間快到了'**
+  String get examTimeLow;
+
+  /// No description provided for @examDraftSavedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存 {time}'**
+  String examDraftSavedAt(String time);
+
+  /// No description provided for @examDraftSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這台裝置無法備份你的答案。請保持此頁開啟，並盡快交卷。'**
+  String get examDraftSaveFailed;
 
   /// No description provided for @examAnswerProgress.
   ///
@@ -11980,6 +12082,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'包含作業截止日'**
   String get calendarFeedAssignments;
+
+  /// No description provided for @calendarFeedUrlHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'基於安全，訂閱網址只在產生或重設時顯示一次。需要網址請按「重設網址」；已加入行事曆的訂閱不受影響。'**
+  String get calendarFeedUrlHidden;
 
   /// No description provided for @calendarFeedReset.
   ///
@@ -19138,6 +19246,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增通行密鑰'**
   String get passkeyAddInCenter;
+
+  /// No description provided for @liveShowAllResponses.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示全部（{n}）'**
+  String liveShowAllResponses(int n);
+
+  /// No description provided for @liveWallLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'僅顯示最新 {n} 則（共 {total} 則）'**
+  String liveWallLatest(int n, int total);
+
+  /// No description provided for @actNavGrade.
+  ///
+  /// In zh, this message translates to:
+  /// **'批改'**
+  String get actNavGrade;
+
+  /// No description provided for @actNavMonitor.
+  ///
+  /// In zh, this message translates to:
+  /// **'監控'**
+  String get actNavMonitor;
+
+  /// No description provided for @actNavStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'統計'**
+  String get actNavStats;
+
+  /// No description provided for @actNavLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'活動頁面'**
+  String get actNavLabel;
+
+  /// No description provided for @courseNewAnnouncements.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 則新公告'**
+  String courseNewAnnouncements(int count);
+
+  /// No description provided for @courseNewMessages.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 則新私訊'**
+  String courseNewMessages(int count);
+
+  /// No description provided for @courseNewDiscussions.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 則新討論'**
+  String courseNewDiscussions(int count);
+
+  /// No description provided for @courseNewAssignments.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 項待交作業'**
+  String courseNewAssignments(int count);
+
+  /// No description provided for @courseNewSeparator.
+  ///
+  /// In zh, this message translates to:
+  /// **'、'**
+  String get courseNewSeparator;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

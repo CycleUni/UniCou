@@ -65,7 +65,7 @@ export function specFields(
 export function storedType(item: SpecItem): {
   type: 'single' | 'multi' | 'text' | 'image';
   extType: 'hotspot' | 'numeric' | null;
-  /** Types after those two (migration 0138). */
+  /** Types after those two (migration 0001_init.sql). */
   extKind: 'ordering' | null;
   specJson: string | null;
 } {

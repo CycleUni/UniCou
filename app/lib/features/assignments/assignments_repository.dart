@@ -1,8 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart' show idempotentCreateOptions;
 import '../../core/network/providers.dart';
+import '../../core/realtime/course_changed.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../shared/paging/paged.dart';
+import 'assignment_live.dart';
 import 'assignment_models.dart';
 
 /// Assignment endpoints (SDD §9.2 作業; T-HW-01, S-HW-01).
@@ -28,6 +34,7 @@ class AssignmentsRepository {
         'attachment_ids': d.attachmentIds,
         'max_score': d.maxScore,
       },
+      options: idempotentCreateOptions(),
     );
     return Assignment.fromJson(res.data!);
   });
@@ -141,7 +148,122 @@ class AssignmentsRepository {
 
 final assignmentsRepositoryProvider = Provider<AssignmentsRepository>((ref) => AssignmentsRepository(ref.watch(apiClientProvider)));
 
-final assignmentsProvider = FutureProvider.autoDispose.family<List<Assignment>, String>(
-  (ref, cid) => ref.watch(assignmentsRepositoryProvider).list(cid),
+/// The course's assignments, kept current by the socket (docs/02-SDD.md 9.4.3) for as long as it is watched: an edit or a delete is
+/// applied in place, a new one waits in [assignmentsIncomingProvider] for the reader to ask for it (the list never moves under a
+/// finger), and what only a read can say (a row too big to push, a change to full marks or released scores, which alter the
+/// student's own row) is one read of the list after a random 0..2 s. A reconnect reads once more: nothing is replayed.
+final assignmentsProvider = AsyncNotifierProvider.autoDispose.family<AssignmentsNotifier, List<Assignment>, String>(
+  AssignmentsNotifier.new,
   retry: noRetry,
 );
+
+class AssignmentsNotifier extends AsyncNotifier<List<Assignment>> {
+  AssignmentsNotifier(this.courseId);
+  final String courseId;
+
+  @override
+  Future<List<Assignment>> build() async {
+    final sub = ref
+        .read(liveProvider(courseId).notifier)
+        .events
+        .map(ContentEvent.parse)
+        .where((e) => e != null && e.type == 'assignment.changed' && (e.courseId.isEmpty || e.courseId == courseId))
+        .cast<ContentEvent>()
+        .listen(_onEvent);
+    ref.onDispose(sub.cancel);
+    ref.listen(liveProvider(courseId).select((s) => s.reconnectRevision), (prev, next) {
+      if (prev != null && next != prev) spreadFetch(_read);
+    });
+    listenCourseChangedRef(ref, courseId, 'assignments', _read);
+    return ref.watch(assignmentsRepositoryProvider).list(courseId);
+  }
+
+  void _onEvent(ContentEvent e) {
+    final cur = state.value;
+    if (cur == null) return;
+    final fold = foldAssignments(cur, e);
+    final incoming = ref.read(assignmentsIncomingProvider(courseId).notifier);
+    if (e.op == 'delete') incoming.drop(e.id);
+    if (!identical(fold.items, cur)) state = AsyncData(fold.items);
+    // The writer's own page reloads after saving: no chip for what they just made.
+    final me = ref.read(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    if (e.op == 'create' && e.authorId != null && e.authorId == me) return;
+    final add = fold.incoming;
+    if (add != null) incoming.offer(add);
+    if (fold.fetchId != null) {
+      if (e.op == 'create') {
+        incoming.markStale();
+      } else {
+        spreadChanged('$courseId/assignments-read', _read);
+      }
+    }
+  }
+
+  /// The chip was pressed: the new assignments go in at their place (by deadline, as the server orders them) and the list reads again
+  /// when one came without its content.
+  Future<void> showIncoming() async {
+    final inc = ref.read(assignmentsIncomingProvider(courseId).notifier);
+    final taken = inc.take();
+    if (taken.stale) return _read();
+    final cur = state.value;
+    if (cur == null) return;
+    final merged = [...cur];
+    for (final a in taken.items) {
+      if (!merged.any((x) => x.id == a.id)) merged.add(a);
+    }
+    merged.sort((a, b) => (a.dueAt ?? 1 << 62).compareTo(b.dueAt ?? 1 << 62));
+    state = AsyncData(merged);
+  }
+
+  Future<void> _read() async {
+    try {
+      final l = await ref.read(assignmentsRepositoryProvider).list(courseId);
+      if (!ref.mounted) return;
+      state = AsyncData(l);
+      ref.read(assignmentsIncomingProvider(courseId).notifier).take();
+    } on Object {
+      // Kept as it was; a pull to refresh reads again.
+    }
+  }
+}
+
+/// New assignments pushed while the list is open, waiting for the reader (the "N new" chip).
+class AssignmentsIncoming {
+  const AssignmentsIncoming({this.items = const [], this.stale = false});
+  final List<Assignment> items;
+
+  /// One came without its content: pressing the chip reads the list.
+  final bool stale;
+
+  int get count => items.length + (stale ? 1 : 0);
+}
+
+final assignmentsIncomingProvider = NotifierProvider.autoDispose.family<AssignmentsIncomingNotifier, AssignmentsIncoming, String>(
+  AssignmentsIncomingNotifier.new,
+);
+
+class AssignmentsIncomingNotifier extends Notifier<AssignmentsIncoming> {
+  AssignmentsIncomingNotifier(this.courseId);
+  final String courseId;
+
+  @override
+  AssignmentsIncoming build() => const AssignmentsIncoming();
+
+  void offer(Assignment a) {
+    if (state.items.any((x) => x.id == a.id)) return;
+    state = AssignmentsIncoming(items: [...state.items, a], stale: state.stale);
+  }
+
+  void markStale() => state = AssignmentsIncoming(items: state.items, stale: true);
+
+  void drop(String id) {
+    if (!state.items.any((x) => x.id == id)) return;
+    state = AssignmentsIncoming(items: [...state.items]..removeWhere((x) => x.id == id), stale: state.stale);
+  }
+
+  AssignmentsIncoming take() {
+    final s = state;
+    state = const AssignmentsIncoming();
+    return s;
+  }
+}

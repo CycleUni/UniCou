@@ -57,7 +57,7 @@ const lines = new WeakMap<object, Line>();
  * Only a request's own client (`withDb`) queues: the one client outside it (tests only) is shared by tests and Durable Object alarms,
  * each its own I/O context, and a queue across contexts would wait forever on a query of a context that has ended.
  */
-function oneAtATime(raw: Client, watch: QueryProbe | undefined, queued: boolean): { client: Client; line: Line } {
+function oneAtATime(raw: Client, watch: QueryProbe | undefined, queued: boolean, counter?: { n: number }): { client: Client; line: Line } {
   let tail: Promise<unknown> = Promise.resolve();
   const settled = () => undefined;
   const turn = <T>(start: () => PromiseLike<T>): Promise<T> => {
@@ -67,6 +67,7 @@ function oneAtATime(raw: Client, watch: QueryProbe | undefined, queued: boolean)
     return run;
   };
   const sent = (sql: string) => {
+    if (counter) counter.n += 1;
     watch?.sent?.(sql);
   };
   // drizzle calls `unsafe(sql, params, options)`, maybe `.values()` on it, and awaits it: the query starts on that await.
@@ -97,11 +98,11 @@ function oneAtATime(raw: Client, watch: QueryProbe | undefined, queued: boolean)
   return { client, line: { raw, turn, sent } };
 }
 
-function connect(hd: Hyperdrive, queued: boolean) {
+function connect(hd: Hyperdrive, queued: boolean, counter?: { n: number }) {
   // One query at a time on the request's connection (oneAtATime); `runBatch` pipelines, but only inside BEGIN..COMMIT, which pins one
   // connection, and relies on that (below).
   const watch = probe;
-  const { client, line } = oneAtATime(openClient(hd), watch, queued);
+  const { client, line } = oneAtATime(openClient(hd), watch, queued, counter);
   // The logger runs before the query is sent, so a probe that throws rejects that query (tests' injected faults).
   const db = drizzle({
     client,
@@ -129,6 +130,14 @@ function lineOf(db: Database): Line {
 }
 
 const scope = new AsyncLocalStorage<Map<Hyperdrive, Database>>();
+/** Statements sent so far by the request (`withDb` scope), for the request metric. */
+const sentCounts = new WeakMap<Map<Hyperdrive, Database>, { n: number }>();
+
+/** How many statements the current request has sent to Postgres (BEGIN and COMMIT included); 0 outside `withDb`. */
+export function statementsSent(): number {
+  const open = scope.getStore();
+  return (open && sentCounts.get(open)?.n) || 0;
+}
 /** Outside `withDb`: one client per binding for the whole isolate. Only the tests run there (a Worker request may not reuse another's sockets). */
 const unscoped = new Map<Hyperdrive, Database>();
 
@@ -136,7 +145,7 @@ export function createDb(hd: Hyperdrive): Database {
   const open = scope.getStore() ?? unscoped;
   let db = open.get(hd);
   if (!db) {
-    db = connect(hd, open !== unscoped);
+    db = connect(hd, open !== unscoped, sentCounts.get(open));
     open.set(hd, db);
   }
   return db;
@@ -155,6 +164,7 @@ export async function closeUnscoped(): Promise<void> {
  */
 export function withDb<T>(ctx: { waitUntil(p: Promise<unknown>): void } | undefined, fn: () => Promise<T>): Promise<T> {
   const open = new Map<Hyperdrive, Database>();
+  sentCounts.set(open, { n: 0 });
   return scope.run(open, async () => {
     try {
       return await fn();

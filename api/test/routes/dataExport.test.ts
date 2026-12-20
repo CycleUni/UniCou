@@ -144,9 +144,9 @@ async function seed() {
   await homework(cid, teacher, me, 'held-hw', false);
 
   await run(
-    `INSERT INTO calendar_feeds (user_id, token, include_assignments, created_at, updated_at) VALUES (?, ?, 1, ?, ?)`,
+    `INSERT INTO calendar_feeds (user_id, token_hash, include_assignments, created_at, updated_at) VALUES (?, ?, 1, ?, ?)`,
     me.id,
-    `SECRET-${me.id}`, // 43 characters, unique
+    `SECRET-${me.id}`.padEnd(64, '0'), // 64 characters, unique
     T,
     T,
   );

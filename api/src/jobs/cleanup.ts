@@ -24,6 +24,7 @@ import {
   contentReports,
   oneTimeTokens,
   queueDedupe,
+  idempotencyKeys,
   questionImportKeys,
   refreshTokens,
   responses,
@@ -78,6 +79,7 @@ export interface CleanupReport {
   auditEvents: number;
   /** Question import Idempotency-Keys past IDEMPOTENCY_TTL (SDD §22.27). */
   questionImportKeys: number;
+  idempotencyKeys: number;
   /** Course copy jobs past IDEMPOTENCY_TTL (SDD §22.34). */
   courseCopies: number;
   /** Closed teacher applications past TEACHER_APPLICATION_RETENTION (SDD §22.33; pending ones are kept). */
@@ -312,7 +314,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const files = await safe('files', () => cleanupFiles(env), { pending: 0, orphaned: 0, more: false });
   if (files.more) backlog = true;
   await safe('slides', () => purgeSlides(env), 0);
-  const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, backlog: false });
+  const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, schedules: 0, backlog: false });
   if (coords.backlog) backlog = true;
   const t = now();
   // A rotated or revoked row is still needed for replay detection until the token itself expires.
@@ -325,6 +327,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const handoffs = await purge('ssoHandoffs', ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
   const imports = await purge('rosterImports', rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
   const importKeys = await purge('questionImportKeys', questionImportKeys, lt(questionImportKeys.createdAt, t - POLICY.IDEMPOTENCY_TTL));
+  const restKeys = await purge('idempotencyKeys', idempotencyKeys, lt(idempotencyKeys.expiresAt, new Date(t)));
   // Their uncommitted files are pending uploads, removed by the files step above.
   const copies = await purge('courseCopies', courseCopies, lt(courseCopies.createdAt, t - POLICY.IDEMPOTENCY_TTL));
   // Closed (anything but pending) for TEACHER_APPLICATION_RETENTION: the row goes, the audit event of the decision stays.
@@ -398,6 +401,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     rosterImports: imports,
     auditEvents: audit,
     questionImportKeys: importKeys,
+    idempotencyKeys: restKeys,
     courseCopies: copies,
     teacherApplications: teacherApps,
     studentNosCleared: numbers.n,

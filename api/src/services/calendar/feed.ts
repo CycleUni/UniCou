@@ -5,12 +5,14 @@
  *  - GET /calendar/{token}.ics (no sign-in): the week of the owner's active courses (each course's own period
  *    table) and hand-added classes, repeating weekly over the current term (Taiwanese semesters: August–January,
  *    February–July, Asia/Taipei), plus — when chosen — due dates of the published assignments of those courses.
- * The token is 32 random bytes and carries nothing else; deleted, banned or switched-off accounts get 404.
+ * The token is 32 random bytes and carries nothing else; only its SHA-256 is stored, so the link is shown once (when the
+ * feed is turned on or reset) and a database read does not hand out working subscriptions. Deleted, banned or switched-off
+ * accounts get 404.
  */
 import { and, asc, eq, gte, inArray, isNull, lt, ne } from 'drizzle-orm';
 import { assignments, calendarFeeds, createDb, users } from '../../db';
 import type { Env } from '../../env';
-import { randomToken } from '../../lib/crypto';
+import { randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { DAY, MINUTE, now } from '../../lib/time';
 import { termIndex, termStart } from '../admin/statsTime';
@@ -28,7 +30,7 @@ const FETCH_MARK_EVERY = 10 * MINUTE;
 
 export interface FeedJson {
   enabled: boolean;
-  /** https URL of the feed; null when off. */
+  /** https URL of the feed; set only in the answer to POST (turn on / reset), null when off or on a later read. */
   url: string | null;
   include_assignments: boolean;
   created_at: number | null;
@@ -41,11 +43,12 @@ export function feedUrl(origin: string, token: string): string {
 
 type FeedRow = typeof calendarFeeds.$inferSelect;
 
-function toJson(row: FeedRow | undefined, origin: string): FeedJson {
+/** `token` is only known right after create / reset; every later read of the feed has `url: null` (enabled stays true). */
+function toJson(row: FeedRow | undefined, origin: string, token: string | null = null): FeedJson {
   if (row === undefined) return { enabled: false, url: null, include_assignments: false, created_at: null, last_fetched_at: null };
   return {
     enabled: true,
-    url: feedUrl(origin, row.token),
+    url: token === null ? null : feedUrl(origin, token),
     include_assignments: row.includeAssignments,
     created_at: row.createdAt,
     last_fetched_at: row.lastFetchedAt,
@@ -70,16 +73,17 @@ export async function createOrResetFeed(
 ): Promise<FeedJson> {
   const t = now();
   const token = randomToken(32);
+  const tokenHash = await sha256Hex(token);
   const prev = await readFeed(env, userId);
   const include = input.include_assignments ?? prev?.includeAssignments ?? false;
   await createDb(env.UNICOU_DB)
     .insert(calendarFeeds)
-    .values({ userId, token, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null })
+    .values({ userId, tokenHash, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null })
     .onConflictDoUpdate({
       target: calendarFeeds.userId,
-      set: { token, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null },
+      set: { tokenHash, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null },
     });
-  return toJson({ userId, token, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null }, origin);
+  return toJson({ userId, tokenHash, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null }, origin, token);
 }
 
 /** PATCH: options of a feed that is on; the link stays. */
@@ -127,7 +131,14 @@ export async function renderFeed(env: Env, token: string): Promise<{ body: strin
     })
     .from(calendarFeeds)
     .innerJoin(users, eq(users.id, calendarFeeds.userId))
-    .where(and(eq(calendarFeeds.token, token), isNull(users.deletedAt), eq(users.isActive, true), eq(users.isBanned, false)))
+    .where(
+      and(
+        eq(calendarFeeds.tokenHash, await sha256Hex(token)),
+        isNull(users.deletedAt),
+        eq(users.isActive, true),
+        eq(users.isBanned, false),
+      ),
+    )
     .limit(1);
   if (row === undefined) throw new AppError('calendar.errFeedNotFound');
   const t = now();

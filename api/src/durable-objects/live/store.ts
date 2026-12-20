@@ -1,3 +1,4 @@
+import { deleteDrafts, EXAM_DRAFT_SCHEMA } from './units/examDraft';
 import { deletePeerData, PEER_SCHEMA } from './units/peerStore';
 
 /**
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS live_checkins (
   updated_by TEXT,
   updated_at INTEGER NOT NULL,
   rev INTEGER NOT NULL,
+  mock_location INTEGER,
   PRIMARY KEY (attendance_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS ix_lc_lseq ON live_checkins (attendance_id, lseq);
@@ -171,6 +173,8 @@ export type CheckinRow = {
   updated_by: string | null;
   updated_at: number;
   rev: number;
+  /** 1 = the app reported a mocked location; null = not reported. */
+  mock_location: number | null;
 };
 
 export type SubmissionRow = {
@@ -236,7 +240,11 @@ export class Store {
 
   init(): void {
     this.sql.exec(SCHEMA);
+    // DOs created before mock_location existed: CREATE IF NOT EXISTS leaves their table as it was.
+    const cols = this.sql.exec<{ name: string }>(`PRAGMA table_info(live_checkins)`).toArray();
+    if (!cols.some((c) => c.name === 'mock_location')) this.sql.exec(`ALTER TABLE live_checkins ADD COLUMN mock_location INTEGER`);
     this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
+    this.sql.exec(EXAM_DRAFT_SCHEMA); // SDD §22.70 exam drafts
   }
 
   meta(k: string): string | null {
@@ -302,6 +310,7 @@ export class Store {
     this.sql.exec(`DELETE FROM live_monitor_away WHERE activity_id = ?`, id);
     this.sql.exec(`DELETE FROM live_exam_windows WHERE activity_id = ?`, id);
     deletePeerData(this.sql, id);
+    deleteDrafts(this.sql, id);
   }
 
   checkin(attendanceId: string, userId: string): CheckinRow | null {
@@ -366,7 +375,38 @@ export class Store {
     const flagged = this.sql
       .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM live_checkins WHERE attendance_id = ? AND gps_flag = 'out_of_range'`, attendanceId)
       .one().n;
-    return { ...Object.fromEntries(rows.map((r) => [r.status, r.n])), out_of_range: flagged };
+    return {
+      ...Object.fromEntries(rows.map((r) => [r.status, r.n])),
+      out_of_range: flagged,
+      needs_review: this.needsReviewCount(attendanceId),
+    };
+  }
+
+  /** Students who checked in from a device another student of the same sheet also used. */
+  sharedDeviceUsers(attendanceId: string): string[] {
+    return this.sql
+      .exec<{ user_id: string }>(
+        `SELECT user_id FROM live_checkins
+          WHERE attendance_id = ? AND device_id IS NOT NULL
+            AND device_id IN (SELECT device_id FROM live_checkins WHERE attendance_id = ? AND device_id IS NOT NULL GROUP BY device_id HAVING COUNT(*) > 1)`,
+        attendanceId,
+        attendanceId,
+      )
+      .toArray()
+      .map((r) => r.user_id);
+  }
+
+  /** Records staff should look at: location out of range / low accuracy / mocked, or a device shared on the sheet; not those staff confirmed. */
+  private needsReviewCount(attendanceId: string): number {
+    return this.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM live_checkins c
+          WHERE c.attendance_id = ? AND c.gps_flag <> 'confirmed'
+            AND (c.gps_flag IN ('out_of_range', 'low_accuracy') OR c.mock_location = 1
+              OR (c.device_id IS NOT NULL AND EXISTS (SELECT 1 FROM live_checkins o WHERE o.attendance_id = c.attendance_id AND o.device_id = c.device_id AND o.user_id <> c.user_id)))`,
+        attendanceId,
+      )
+      .one().n;
   }
 
   // activity answers
@@ -554,7 +594,12 @@ export class Store {
   }
 
   // events ring buffer
-  appendEvent(seq: number, type: string, audience: string, data: unknown, ts: number, keep: number): void {
+  /**
+   * Two rings in one table: broadcast events (the newest `keep`) and personal `user:*` events (the newest `keepUser`,
+   * trimmed in batches). They never evict each other. The highest personal seq ever dropped is kept in meta
+   * (`user_evicted_seq`): a student that last saw something older can no longer be replayed their own events.
+   */
+  appendEvent(seq: number, type: string, audience: string, data: unknown, ts: number, keep: number, keepUser = keep): void {
     this.sql.exec(
       `INSERT INTO events (seq, type, audience, data_json, ts) VALUES (?, ?, ?, ?, ?)`,
       seq,
@@ -563,7 +608,26 @@ export class Store {
       JSON.stringify(data),
       ts,
     );
-    this.sql.exec(`DELETE FROM events WHERE seq <= ?`, seq - keep);
+    if (audience.startsWith('user:')) {
+      // About one insert in 64 trims; the ring may overshoot a little, never grows without bound.
+      if ((seq & 63) !== 0) return;
+      const cut = this.sql
+        .exec<{ seq: number }>(`SELECT seq FROM events WHERE audience LIKE 'user:%' ORDER BY seq DESC LIMIT 1 OFFSET ?`, keepUser)
+        .toArray()[0]?.seq;
+      if (cut === undefined) return;
+      this.setMeta('user_evicted_seq', String(Math.max(cut, Number(this.meta('user_evicted_seq') ?? '0'))));
+      this.sql.exec(`DELETE FROM events WHERE audience LIKE 'user:%' AND seq <= ?`, cut);
+      return;
+    }
+    const cut = this.sql
+      .exec<{ seq: number }>(`SELECT seq FROM events WHERE audience NOT LIKE 'user:%' ORDER BY seq DESC LIMIT 1 OFFSET ?`, keep)
+      .toArray()[0]?.seq;
+    if (cut !== undefined) this.sql.exec(`DELETE FROM events WHERE audience NOT LIKE 'user:%' AND seq <= ?`, cut);
+  }
+
+  /** Highest seq of a personal event that has been dropped from its ring (0 = none). */
+  userEvictedSeq(): number {
+    return Number(this.meta('user_evicted_seq') ?? '0');
   }
 
   eventsAfter(seq: number): { seq: number; type: string; audience: string; data_json: string; ts: number }[] {
@@ -576,6 +640,6 @@ export class Store {
   }
 
   oldestEventSeq(): number | null {
-    return this.sql.exec<{ s: number | null }>(`SELECT MIN(seq) AS s FROM events`).one().s;
+    return this.sql.exec<{ s: number | null }>(`SELECT MIN(seq) AS s FROM events WHERE audience NOT LIKE 'user:%'`).one().s;
   }
 }

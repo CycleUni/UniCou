@@ -34,6 +34,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
 import '../courses/courses_repository.dart' show courseProvider;
+import '../exam/draft_controller.dart';
 import '../exam/exam_answer_view.dart';
 import '../exam/exam_draft_store.dart';
 import '../exam/exam_list.dart';
@@ -304,6 +305,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// My second vote is in (the live state says so too, once it hears).
   bool _revoted = false;
 
+  /// The local draft of what is typed (debounced; flushed on leaving, backgrounding and before a send).
+  late final DraftController _drafts;
+  late final String _draftUser;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
   Outbox get _outbox => ref.read(outboxProvider.notifier);
@@ -317,6 +322,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   @override
   void initState() {
     super.initState();
+    _draftUser = _userId; // `ref` is gone by dispose(), where the pending change is still written
+    _drafts = DraftController(store: ref.read(examDraftStoreProvider), userId: _draftUser, activityId: _aid, snapshot: _draftSnapshot);
     final state = ref.read(liveProvider(widget.courseId));
     _settledLive = _usable(state.settled[_aid]);
     final live = state.activities[_aid] ?? _settledLive;
@@ -329,6 +336,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   @override
   void dispose() {
+    _drafts.dispose(); // before the inputs go: a pending change is read and written now
     for (final i in _inputs.values) {
       i.dispose();
     }
@@ -467,7 +475,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (prev != null && next.runNo != prev.runNo) {
       // Reset (T-LIVE-13): a new run starts unanswered.
       unawaited(_outbox.discard(_aid));
-      unawaited(ref.read(examDraftStoreProvider).clear(_aid));
+      unawaited(_drafts.clear());
       setState(() {
         _confidence = null;
         _reason.clear();
@@ -496,6 +504,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     String? reason,
     bool secondVote = false,
   }) async {
+    unawaited(_drafts.flush()); // the local copy first: it is what survives a refused or lost send
     setState(() {
       _busy = true;
       _error = null;
@@ -589,27 +598,20 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   }
 
   /// What is typed is kept on this device until it is accepted, so a reload does not lose it.
-  void _saveDraft() {
-    unawaited(
-      ref
-          .read(examDraftStoreProvider)
-          .save(
-            _aid,
-            ExamDraft(
-              userId: _userId,
-              runNo: _runNo,
-              savedAt: DateTime.now().millisecondsSinceEpoch,
-              answers: {
-                for (final i in _items)
-                  if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
-              },
-            ),
-          ),
-    );
-  }
+  void _saveDraft() => _drafts.changed();
+
+  ExamDraft? _draftSnapshot() => ExamDraft(
+    userId: _draftUser,
+    runNo: _runNo,
+    savedAt: DateTime.now().millisecondsSinceEpoch,
+    answers: {
+      for (final i in _items)
+        if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
+    },
+  );
 
   Future<void> _restoreDraft(int runNo) async {
-    final draft = await ref.read(examDraftStoreProvider).load(_aid);
+    final draft = await ref.read(examDraftStoreProvider).load(_userId, _aid);
     if (!mounted || draft == null || draft.userId != _userId || draft.runNo != runNo) return;
     setState(() {
       for (final i in _items) {
@@ -1008,11 +1010,15 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   ),
               const SizedBox(height: 12),
               if (held)
-                Text(
-                  l10n.decisionStudentHeld,
-                  key: const ValueKey('answer-held'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium,
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Text(
+                    l10n.decisionStudentHeld,
+                    key: const ValueKey('answer-held'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
               if (discussing) DiscussionNotice(endsAt: discussEnd, offsetMs: liveState.offsetMs, onDone: () => setState(() {})),
               if (revote)
@@ -1022,14 +1028,23 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium,
                 ),
+              // Locked / closed / time-up are announced to a screen reader when they appear (liveRegion).
               if (!open)
-                Text(
-                  settlingStatuses.contains(phase) || phase == 'closed' ? l10n.liveEnded : actStatusLabel(l10n, phase),
-                  key: const ValueKey('activity-closed'),
-                  textAlign: TextAlign.center,
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Text(
+                    settlingStatuses.contains(phase) || phase == 'closed' ? l10n.liveEnded : actStatusLabel(l10n, phase),
+                    key: const ValueKey('activity-closed'),
+                    textAlign: TextAlign.center,
+                  ),
                 )
               else if (timeUp && !answered)
-                Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
+                ),
               ErrorBanner(error: _error),
               if (canEdit && askConfidence) ...[
                 const SizedBox(height: 8),
@@ -1049,7 +1064,12 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 ),
               ],
               if (canEdit) ...[
-                if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                if (!online)
+                  Semantics(
+                    liveRegion: true,
+                    container: true,
+                    child: Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                  ),
                 const SizedBox(height: 8),
                 SubmitButton(
                   key: const ValueKey('submit-answer'),
@@ -1118,44 +1138,49 @@ class _OptionTile extends StatelessWidget {
     final correct = showCorrect && option.isCorrect == true;
     final tone = selected ? colors.accent : colors.ink;
     // A ruled row (no card): a line above, a 3px accent line and accent text when selected.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: colors.line, width: lw),
-          left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
+    return Semantics(
+      container: true,
+      inMutuallyExclusiveGroup: multi ? null : true,
+      checked: selected,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: colors.line, width: lw),
+            left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
+          ),
         ),
-      ),
-      child: URow(
-        onTap: onTap,
-        leading: Icon(
-          multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
-          color: selected ? colors.accent : null,
+        child: URow(
+          onTap: onTap,
+          leading: Icon(
+            multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
+            color: selected ? colors.accent : null,
+          ),
+          title: option.mediaFileId == null
+              ? MathText(caption, style: TextStyle(color: tone))
+              : Row(
+                  children: [
+                    Flexible(
+                      child: MathText(caption, style: TextStyle(color: tone)),
+                    ),
+                    const SizedBox(width: 8),
+                    MediaImage(fileId: option.mediaFileId!, height: 48),
+                  ],
+                ),
+          // Correct is marked with an icon and a label, never by colour alone.
+          trailing: correct
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(AppIcons.circleCheck, color: colors.success),
+                    const SizedBox(width: 4),
+                    Text(
+                      AppLocalizations.of(context).liveCorrectAnswer,
+                      style: theme.textTheme.labelLarge?.copyWith(color: colors.onSuccessContainer),
+                    ),
+                  ],
+                )
+              : null,
         ),
-        title: option.mediaFileId == null
-            ? MathText(caption, style: TextStyle(color: tone))
-            : Row(
-                children: [
-                  Flexible(
-                    child: MathText(caption, style: TextStyle(color: tone)),
-                  ),
-                  const SizedBox(width: 8),
-                  MediaImage(fileId: option.mediaFileId!, height: 48),
-                ],
-              ),
-        // Correct is marked with an icon and a label, never by colour alone.
-        trailing: correct
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(AppIcons.circleCheck, color: colors.success),
-                  const SizedBox(width: 4),
-                  Text(
-                    AppLocalizations.of(context).liveCorrectAnswer,
-                    style: theme.textTheme.labelLarge?.copyWith(color: colors.onSuccessContainer),
-                  ),
-                ],
-              )
-            : null,
       ),
     );
   }

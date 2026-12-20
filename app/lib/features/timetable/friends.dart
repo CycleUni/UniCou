@@ -47,7 +47,11 @@ class PersonAvatar extends StatelessWidget {
           backgroundColor: hue.spineOf(Theme.of(context).brightness),
           child: Text(
             initial,
-            style: TextStyle(color: Colors.white, fontSize: radius * 0.8, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: Theme.of(context).brightness == Brightness.dark ? context.appColors.paper : Colors.white,
+              fontSize: radius * 0.8,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

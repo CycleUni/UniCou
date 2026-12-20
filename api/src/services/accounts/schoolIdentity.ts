@@ -4,6 +4,7 @@
  * confirmed address, matched to a school by its domain. The account's school and student number are filled in when
  * empty, never overwritten. A student the school calls staff becomes a teacher.
  */
+import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, userSchoolIdentities, users, writtenRows } from '../../db';
 import type { Env } from '../../env';
@@ -90,7 +91,12 @@ export async function applySchoolIdentity(env: Env, user: UserRow, ctx: UniAuthE
       await fromSchoolSignIn(env, user, ctx.schoolId, ctx.schoolClaims ?? {});
     } else {
       if (user.school_id !== null || user.role === 'admin') return user;
-      const match = unwrapAuth(await env.UNICOU_AUTH.matchSchoolByEmail({ email: user.email }));
+      const match = unwrapAuth(
+        await callAuth(() => env.UNICOU_AUTH.matchSchoolByEmail({ email: user.email }), {
+          name: 'matchSchoolByEmail',
+          retries: READ_RETRIES,
+        }),
+      );
       if (match === null) return user;
       const school = await schoolForUniauthId(env, match.id);
       if (school === null) return user;

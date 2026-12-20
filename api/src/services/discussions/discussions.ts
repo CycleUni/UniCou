@@ -27,6 +27,8 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { discussionData, homeSpec, notifyContent, sized, toMembers } from '../live/liveClient';
+import type { ContentTarget } from '../../durable-objects/live/protocol';
 
 export interface Viewer {
   userId: string;
@@ -140,7 +142,21 @@ export async function createTopic(
     db.insert(t).values({ id, courseId, title: input.title, body: input.body, authorId: actorId, createdAt: at, updatedAt: at }),
     auditInsert(db, { actorId, courseId, action: 'discussion.create', targetType: 'discussion', targetId: id, ...meta }),
   ]);
-  return topicJson(await topicRow(env, id));
+  const created = topicJson(await topicRow(env, id));
+  await notifyContent(
+    env,
+    courseId,
+    'discussion.changed',
+    toMembers(
+      discussionData(
+        courseId,
+        'topic_create',
+        { id, updated_at: at, title: input.title, by: created.author.display_name, author_id: actorId },
+        { item: created },
+      ),
+    ),
+  );
+  return created;
 }
 
 export async function updateTopic(
@@ -161,7 +177,16 @@ export async function updateTopic(
       .where(and(eq(t.id, id), isNull(t.deletedAt))),
     auditInsert(db, { actorId, courseId: row.course_id, action: 'discussion.update', targetType: 'discussion', targetId: id, ...meta }),
   ]);
-  return topicJson(await topicRow(env, id));
+  const updated = topicJson(await topicRow(env, id));
+  await notifyContent(
+    env,
+    row.course_id,
+    'discussion.changed',
+    toMembers(
+      discussionData(row.course_id, 'topic_update', { id, updated_at: updated.updated_at, title: updated.title }, { item: updated }),
+    ),
+  );
+  return updated;
 }
 
 export async function deleteTopic(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
@@ -175,6 +200,12 @@ export async function deleteTopic(env: Env, id: string, actorId: string, meta: R
       .where(and(eq(t.id, id), isNull(t.deletedAt))),
     auditInsert(db, { actorId, courseId: row.course_id, action: 'discussion.delete', targetType: 'discussion', targetId: id, ...meta }),
   ]);
+  await notifyContent(
+    env,
+    row.course_id,
+    'discussion.changed',
+    toMembers(discussionData(row.course_id, 'topic_delete', { id, updated_at: at })),
+  );
 }
 
 // ── replies ─────────────────────────────────────────────
@@ -186,6 +217,12 @@ interface ReplyRow {
   author_name: string | null;
   author_role: string | null;
   student_no: string | null;
+}
+
+/** A reply as a live event carries it: the REST DTO without `mine`. Staff get the student number, classmates do not. */
+function replyEventJson(row: ReplyRow, staff: boolean) {
+  const { mine: _mine, ...rest } = replyJson(row, { userId: '', staff });
+  return rest;
 }
 
 function replyJson(row: ReplyRow, viewer: Viewer) {
@@ -210,7 +247,7 @@ export type ReplyJson = ReturnType<typeof replyJson>;
  * A member who blocked someone no longer sees that person's replies; staff see every reply, since they moderate
  * the course.
  */
-async function repliesOf(env: Env, topic: TopicRow, viewer: Viewer, only?: string): Promise<ReplyJson[]> {
+async function replyRows(env: Env, topic: TopicRow, viewer: Viewer, only?: string): Promise<ReplyRow[]> {
   const db = createDb(env.UNICOU_DB);
   const notBlocked = viewer.staff
     ? undefined
@@ -235,7 +272,11 @@ async function repliesOf(env: Env, topic: TopicRow, viewer: Viewer, only?: strin
     .leftJoin(courseMembers, and(eq(courseMembers.courseId, topic.course_id), eq(courseMembers.userId, r.authorId)))
     .where(and(eq(r.topicId, topic.id), isNull(r.deletedAt), only === undefined ? undefined : eq(r.id, only), notBlocked))
     .orderBy(asc(r.createdAt), asc(r.id));
-  return rows.map((x) => replyJson(x, viewer));
+  return rows;
+}
+
+async function repliesOf(env: Env, topic: TopicRow, viewer: Viewer, only?: string): Promise<ReplyJson[]> {
+  return (await replyRows(env, topic, viewer, only)).map((x) => replyJson(x, viewer));
 }
 
 /** The topic with every reply, oldest first. */
@@ -249,13 +290,32 @@ export async function addReply(env: Env, topicId: string, viewer: Viewer, body: 
   if (!topic.replies_open && !viewer.staff) throw new AppError('discuss.errClosed');
   const id = uuidv7();
   await createDb(env.UNICOU_DB).insert(r).values({ id, topicId, authorId: viewer.userId, body, createdAt: now() });
-  const [reply] = await repliesOf(env, topic, viewer, id);
-  if (!reply) throw new AppError('common.errNotFound');
+  const [row] = await replyRows(env, topic, viewer, id);
+  if (!row) throw new AppError('common.errNotFound');
+  const base = { id: topicId, updated_at: row.created_at, reply_id: id, author_id: viewer.userId };
+  const targets: ContentTarget[] = [
+    { to: 'staff', data: discussionData(topic.course_id, 'reply_add', base, { replies: [replyEventJson(row, true)] }) },
+    { to: 'students', data: discussionData(topic.course_id, 'reply_add', base, { replies: [replyEventJson(row, false)] }) },
+  ];
+  // Home hint: the topic's author and the people who replied before hear it outside the course (not every member).
+  await notifyContent(env, topic.course_id, 'discussion.changed', targets, [
+    homeSpec({
+      kind: 'discussion',
+      to: 'topic',
+      op: 'create',
+      id: topicId,
+      title: topic.title,
+      by: row.author_name,
+      authorId: viewer.userId,
+      userIds: [topic.author_id],
+    }),
+  ]);
+  const reply = replyJson(row, viewer);
   return reply;
 }
 
 /** Authors remove their own replies; staff remove any. */
-export async function deleteReply(env: Env, topicId: string, replyId: string, viewer: Viewer): Promise<void> {
+export async function deleteReply(env: Env, courseId: string, topicId: string, replyId: string, viewer: Viewer): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const [row] = await db
     .select({ author_id: r.authorId })
@@ -265,6 +325,12 @@ export async function deleteReply(env: Env, topicId: string, replyId: string, vi
   if (!row) throw new AppError('common.errNotFound');
   if (row.author_id !== viewer.userId && !viewer.staff) throw new AppError('common.errForbidden');
   await db.update(r).set({ deletedAt: now() }).where(eq(r.id, replyId));
+  await notifyContent(
+    env,
+    courseId,
+    'discussion.changed',
+    toMembers(discussionData(courseId, 'reply_delete', { id: topicId, reply_id: replyId })),
+  );
 }
 
 // ── messages to the teacher ─────────────────────────────
@@ -292,6 +358,7 @@ export async function setMessagesOpen(
       ...meta,
     }),
   ]);
+  await notifyContent(env, courseId, 'message.open', toMembers({ course_id: courseId, open, updated_at: now() }));
   return { open };
 }
 
@@ -379,11 +446,43 @@ export async function sendMessage(env: Env, courseId: string, studentId: string,
     if (studentId !== viewer.userId) throw new AppError('common.errNotFound');
     if (!(await messagesOpen(env, courseId))) throw new AppError('discuss.errMessagesClosed');
   }
-  await studentOf(env, courseId, studentId);
+  const student0 = await studentOf(env, courseId, studentId);
   const id = uuidv7();
   const at = now();
   const db = createDb(env.UNICOU_DB);
   await db.insert(m).values({ id, courseId, studentId, senderId: viewer.userId, body, createdAt: at });
   const [me] = await db.select({ name: users.displayName }).from(users).where(eq(users.id, viewer.userId)).limit(1);
+  // Only course staff and this student hear it: another student's socket is never named. No `mine`: each side computes it.
+  const item = {
+    id,
+    body,
+    created_at: at,
+    from_student: viewer.userId === studentId,
+    sender: { id: viewer.userId, display_name: me?.name ?? null },
+  };
+  const base = { course_id: courseId, id, student_id: studentId, op: 'send', updated_at: at };
+  const student = { id: studentId, display_name: student0.display_name, student_no: student0.student_no, seat_no: student0.seat_no };
+  await notifyContent(
+    env,
+    courseId,
+    'message.changed',
+    [
+      { to: 'staff', data: sized(base, { item, student }) },
+      { to: `user:${studentId}`, data: sized(base, { item }) },
+    ],
+    // Home hint: the student's own thread hears the teacher, the course's staff hear the student; nobody else.
+    [
+      homeSpec({
+        kind: 'message',
+        to: viewer.userId === studentId ? 'staff' : 'users',
+        op: 'create',
+        id,
+        by: me?.name,
+        authorId: viewer.userId,
+        studentId,
+        userIds: [studentId],
+      }),
+    ],
+  );
   return messageJson({ id, body, created_at: at, sender_id: viewer.userId, sender_name: me?.name ?? null }, studentId, viewer);
 }

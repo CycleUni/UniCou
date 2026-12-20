@@ -11,6 +11,7 @@ import { outcomeGuard } from '../../middleware/rateLimit';
 import { appSemver, below } from '../exams/appVersion';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
+import { capacityGuard, isCapacityExceeded, lockCourse } from '../roster/capacity';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from '../roster/members';
 import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
@@ -767,7 +768,19 @@ export async function joinByCode(
       throw new AppError('courses.errClaimInvitation', { extra: { email_domain: invited.emailDomain } });
     }
   }
-  const write = (no: string | null) => runBatch(db, [upsertStudent(db, course.id, user.id, no, 'join_code'), bumpStatsRev(db, course.id)]);
+  const write = async (no: string | null) => {
+    try {
+      await runBatch(db, [
+        lockCourse(course.id),
+        capacityGuard(course.id, 'roster', 1),
+        upsertStudent(db, course.id, user.id, no, 'join_code'),
+        bumpStatsRev(db, course.id),
+      ]);
+    } catch (e) {
+      if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
+      throw e;
+    }
+  };
   try {
     // A number someone holds (even one in conflict, which the unique index skips) is not taken a second time.
     await write(studentNo !== null && (await studentNoHeld(env, course.id, studentNo)) ? null : studentNo);

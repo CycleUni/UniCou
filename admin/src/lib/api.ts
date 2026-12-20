@@ -76,9 +76,17 @@ async function toError(res: Response): Promise<ApiError> {
  * (private mode, blocked) just means no cache. sessionStorage dies with the tab; sign-out clears it in any case.
  */
 const CACHE_KEY = 'uc-admin-cache:';
-export const CACHE_TTL_MS = 5 * 60_000;
+export const CACHE_TTL_MS = 60_000;
+/**
+ * Only these paths are ever stored: the signed-in admin's own profile, the dashboard counts and the school list. Anything
+ * else (user lists and details, teacher applications, audit and alert rows, exports) holds other people's personal data and
+ * is always fetched, never written to sessionStorage.
+ */
+const CACHEABLE = new Set(['/me', '/admin/overview', '/admin/schools']);
+export const isCacheable = (path: string): boolean => CACHEABLE.has(path);
 
 function cacheGet<T>(path: string): T | undefined {
+  if (!isCacheable(path)) return undefined;
   try {
     const raw = sessionStorage.getItem(CACHE_KEY + path);
     if (raw === null) return undefined;
@@ -93,6 +101,7 @@ function cacheGet<T>(path: string): T | undefined {
 
 /** Store [value] for [path], e.g. the user a sign-in returned (so the first page needs no `GET /me`). */
 export function remember(path: string, value: unknown): void {
+  if (!isCacheable(path)) return;
   try {
     sessionStorage.setItem(CACHE_KEY + path, JSON.stringify({ at: Date.now(), value }));
   } catch {
@@ -117,7 +126,7 @@ export async function cachedGet<T>(path: string): Promise<T> {
   const hit = cacheGet<T>(path);
   if (hit !== undefined) return hit;
   const value = await api<T>('GET', path);
-  remember(path, value);
+  remember(path, value); // a no-op for a path that is not cacheable
   return value;
 }
 

@@ -79,6 +79,12 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   bool _busy = false;
   Object? _error;
 
+  /// The revision this form was opened on. The list behind it follows the socket, so `widget.assignment` may move ahead while the
+  /// form is open (someone else saved): saving still sends THIS one, and the server answers 409 instead of silently overwriting.
+  /// After that answer the reader has seen the notice and the next save sends the current one.
+  late final int _baseRev = widget.assignment?.rev ?? 0;
+  bool _overwrite = false;
+
   /// A week from now, 23:59.
   static DateTime _defaultDue() {
     final d = DateTime.now().add(const Duration(days: 7));
@@ -221,13 +227,16 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
         final stored = a.storedStatus ?? a.status;
         final reopens =
             a.status == 'closed' && stored != 'draft' && (draft.dueAt == null || draft.dueAt! > DateTime.now().millisecondsSinceEpoch);
-        await repo.update(a.id, rev: a.rev ?? 0, draft: draft, status: publish || reopens ? 'published' : null);
+        await repo.update(a.id, rev: _overwrite ? (a.rev ?? 0) : _baseRev, draft: draft, status: publish || reopens ? 'published' : null);
       }
       container.invalidate(assignmentsProvider(widget.courseId));
       if (mounted) context.pop();
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _error = e);
+      setState(() {
+        _error = e;
+        _overwrite = true;
+      });
       // Stale rev (409): pick up the server copy's rev for the next attempt.
       ref.invalidate(assignmentsProvider(widget.courseId));
     } finally {
@@ -253,6 +262,18 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (a != null && (a.rev ?? 0) > _baseRev && !_overwrite)
+                Semantics(
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      l10n.hwEditedElsewhere,
+                      key: const ValueKey('hw-edited-elsewhere'),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                    ),
+                  ),
+                ),
               UTextField(
                 key: const ValueKey('hw-title'),
                 controller: _title,

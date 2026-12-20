@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart' show idempotentCreateOptions;
 import '../../core/network/providers.dart';
 import '../courses/course_badges.dart';
 import 'announcement_models.dart';
@@ -33,6 +34,7 @@ class AnnouncementsRepository {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/announcements',
       data: {'title': d.title.trim(), 'body': d.body, 'attachment_ids': d.attachmentIds},
+      options: idempotentCreateOptions(),
     );
     return Announcement.fromJson(res.data!);
   });
@@ -73,6 +75,9 @@ class AnnouncementUnread extends Notifier<int?> {
   }
 
   void set(int n) => state = n < 0 ? 0 : n;
+
+  /// A new announcement by someone else arrived over the socket: no read of the server.
+  void increment() => state = (state ?? 0) + 1;
 
   void decrement() {
     final s = state;

@@ -334,6 +334,27 @@ class Assignment {
 
   bool get scored => maxScore != null;
 
+  /// A row pushed over the socket ([this]) with what is the viewer's own kept from [cur], the row they already have: the pushed
+  /// row has no submission, reveal state or file-retention data (they differ per viewer or are read separately).
+  Assignment withViewerOf(Assignment cur) => Assignment(
+    id: id,
+    courseId: courseId,
+    title: title,
+    body: body,
+    dueAt: dueAt,
+    status: status,
+    attachments: attachments,
+    createdAt: createdAt,
+    rev: rev,
+    storedStatus: storedStatus,
+    mySubmission: cur.mySubmission,
+    maxScore: maxScore,
+    scoresReleased: scoresReleased,
+    feedbackFirst: cur.feedbackFirst,
+    filesExpireAt: cur.filesExpireAt,
+    filesExpired: cur.filesExpired,
+  );
+
   /// D-15: no uploads once closed — by the server's status, or by the deadline passing while the page is open.
   bool acceptsSubmissions(DateTime now) => status == 'published' && (dueAt == null || dueAt! > now.millisecondsSinceEpoch);
 }
@@ -367,6 +388,7 @@ class SubmissionRow {
     this.score,
     this.feedback = '',
     this.gradedAt,
+    this.filesStale = false,
   });
 
   factory SubmissionRow.fromJson(Map<String, dynamic> j) => SubmissionRow(
@@ -416,20 +438,38 @@ class SubmissionRow {
   /// Handed in again after it was graded: the grade may need another look.
   bool get resubmittedAfterGrade => gradedAt != null && submittedAt != null && submittedAt! > gradedAt!;
 
-  /// [gradedAt] null: the grade was cleared (neither a score nor feedback).
-  SubmissionRow withGrade({required double? score, required String feedback, required int? gradedAt}) => SubmissionRow(
+  /// A hand-in pushed over the socket: the files in this row are from the version before (the push carries no file names), so
+  /// [filesStale] is set and the row offers a reload instead of a download. The grade, if any, stays.
+  final bool filesStale;
+
+  SubmissionRow copyWith({
+    bool? submitted,
+    int? submittedAt,
+    int? version,
+    double? score,
+    String? feedback,
+    int? gradedAt,
+    bool clearGrade = false,
+    bool? filesStale,
+  }) => SubmissionRow(
     userId: userId,
     displayName: displayName,
     studentNo: studentNo,
     seatNo: seatNo,
-    submitted: submitted,
+    submitted: submitted ?? this.submitted,
     fileId: fileId,
     fileName: fileName,
     sizeBytes: sizeBytes,
-    submittedAt: submittedAt,
-    version: version,
-    score: score,
-    feedback: feedback,
-    gradedAt: gradedAt,
+    files: files,
+    submittedAt: submittedAt ?? this.submittedAt,
+    version: version ?? this.version,
+    score: clearGrade ? score : (score ?? this.score),
+    feedback: clearGrade ? (feedback ?? '') : (feedback ?? this.feedback),
+    gradedAt: clearGrade ? gradedAt : (gradedAt ?? this.gradedAt),
+    filesStale: filesStale ?? this.filesStale,
   );
+
+  /// [gradedAt] null: the grade was cleared (neither a score nor feedback).
+  SubmissionRow withGrade({required double? score, required String feedback, required int? gradedAt}) =>
+      copyWith(score: score, feedback: feedback, gradedAt: gradedAt, clearGrade: true);
 }

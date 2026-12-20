@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/storage/local_store.dart';
 import '../activities/activity_models.dart';
 import '../attendance/attendance_repository.dart' show GeoPoint;
 
@@ -164,14 +164,16 @@ class OutboxEntry {
 class OutboxStore {
   const OutboxStore();
 
-  static const _prefix = 'uc_outbox_';
+  static const _legacyPrefix = 'uc_outbox_';
+  static const _namePrefix = 'outbox.';
 
-  static String keyOf(String targetId) => '$_prefix$targetId';
+  static StoreKey keyOf(String targetId) => StoreKey.session('$_namePrefix$targetId', legacy: ['$_legacyPrefix$targetId']);
 
   Future<List<OutboxEntry>> all() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return [for (final k in prefs.getKeys().where((k) => k.startsWith(_prefix))) ?_decode(prefs.getString(k))];
+      const store = LocalStore();
+      final names = await store.names(LocalScope.session, _namePrefix, legacyPrefix: _legacyPrefix);
+      return [for (final n in names) ?_decode(await store.getString(StoreKey.session(n)))];
     } on Object {
       return const [];
     }
@@ -179,7 +181,7 @@ class OutboxStore {
 
   Future<OutboxEntry?> load(String targetId) async {
     try {
-      return _decode((await SharedPreferences.getInstance()).getString(keyOf(targetId)));
+      return _decode(await const LocalStore().getString(keyOf(targetId)));
     } on Object {
       return null;
     }
@@ -203,7 +205,7 @@ class OutboxStore {
 
   Future<void> save(OutboxEntry e) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(
+      await const LocalStore().setString(
         keyOf(e.send.targetId),
         jsonEncode({'send': e.send.toJson(), 'state': e.state.name, 'error': e.errorCode, 'verified': e.verified}),
       );
@@ -214,21 +216,14 @@ class OutboxStore {
 
   Future<void> remove(String targetId) async {
     try {
-      await (await SharedPreferences.getInstance()).remove(keyOf(targetId));
+      await const LocalStore().remove(keyOf(targetId));
     } on Object {
       // Nothing to remove.
     }
   }
 
   Future<void> clearAll() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      for (final k in prefs.getKeys().where((k) => k.startsWith(_prefix)).toList()) {
-        await prefs.remove(k);
-      }
-    } on Object {
-      // Nothing to clear.
-    }
+    await const LocalStore().clearPrefix(LocalScope.session, _namePrefix, legacyPrefix: _legacyPrefix);
   }
 }
 

@@ -8,6 +8,7 @@ import { activityItems, createDb, itemOptions, submissions } from '../../db';
 import type { Env } from '../../env';
 import type { LiveAnswer } from '../../durable-objects/live/CourseLive';
 import { examOrder, examSettingsOf, orderSeed } from '../../durable-objects/live/policies/exam';
+import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { liveStub, unwrap } from '../live/liveClient';
 import { loadActivity, readsLive, type FullActivity } from '../activities/activities';
@@ -201,7 +202,11 @@ export async function fileDrawnFor(env: Env, fileId: string, userId: string): Pr
     );
   if (refs.length === 0 || refs.some((r) => r.draw_group === null)) return true;
   for (const aid of new Set(refs.map((r) => r.activity_id))) {
-    const a = await loadActivity(env, aid).catch(() => null);
+    // Only "this activity is gone" is skipped; a database or live-store failure must surface, not read as "no access".
+    const a = await loadActivity(env, aid).catch((e: unknown) => {
+      if (e instanceof AppError && e.code === 'common.errNotFound') return null;
+      throw e;
+    });
     if (a === null) continue;
     const mine = await myAssigned(env, a, userId);
     if (mine === null || refs.some((r) => r.activity_id === aid && mine.includes(r.item_id))) return true;

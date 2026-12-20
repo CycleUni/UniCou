@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +12,7 @@ import '../config/env.dart';
 import '../network/api_base.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
+import '../platform/capabilities.dart';
 import '../platform/device_id.dart';
 import '../time/clock.dart';
 import 'live_connection.dart';
@@ -82,7 +82,7 @@ void spreadFetch(void Function() read) {
   }
 }
 
-String _clientName() => kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+String _clientName() => PlatformCapabilities.current().clientName;
 
 /// The latest course whose live channel ended because it was archived (`course.archived` + close 4010),
 /// with a serial so the same course archived twice still notifies. The course shell reloads the course.
@@ -227,10 +227,16 @@ class LiveController extends Notifier<LiveState> {
 
   void _apply(LiveEnvelope e) => state = reduceLive(state, e).copyWith(offsetMs: _socket.clockOffsetMs);
 
+  /// The socket has been open at least once (see [LiveState.reconnectRevision]).
+  bool _openedOnce = false;
+
   void _syncStatus() {
     final stop = _socket.stopReason;
     final archivedNow = stop == LiveStop.courseArchived && state.stop != LiveStop.courseArchived;
-    state = state.copyWith(status: _socket.status.value, stop: stop);
+    final status = _socket.status.value;
+    final reopened = status == LiveStatus.open && _openedOnce;
+    if (status == LiveStatus.open) _openedOnce = true;
+    state = state.copyWith(status: status, stop: stop, reconnectRevision: reopened ? state.reconnectRevision + 1 : null);
     if (archivedNow) {
       // Archiving closed every open sheet and activity on the server; no closing events follow.
       state = state.copyWith(attendance: const {}, activities: const {});
@@ -318,7 +324,7 @@ class LiveController extends Notifier<LiveState> {
         _background?.cancel();
         _background = null;
       case AppLifecycleState.paused || AppLifecycleState.hidden:
-        if (kIsWeb) return; // a background tab keeps its socket
+        if (PlatformCapabilities.current().keepsSocketInBackground) return; // a background tab keeps its socket
         _background ??= Timer(liveBackgroundGrace, () {
           _background = null;
           _socket.suspend();

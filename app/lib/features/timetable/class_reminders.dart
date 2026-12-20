@@ -3,10 +3,8 @@ import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show listEquals;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/l10n/locale.dart';
@@ -14,6 +12,7 @@ import '../../core/notifications/local_notifier.dart';
 import '../../core/push/push_service.dart';
 import '../../core/routing/router.dart';
 import '../../core/routing/routes.dart';
+import '../../core/storage/local_store.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -76,18 +75,18 @@ class SharedPrefsClassReminderStore implements ClassReminderStore {
   /// The per-device entry of earlier versions (migrated, then removed).
   static const legacyKey = 'uc_class_reminders';
 
-  static String keyOf(String userId) => '$legacyKey:$userId';
+  static StoreKey keyOf(String userId) => StoreKey.user(userId, 'class_reminders', legacy: ['$legacyKey:$userId']);
 
   @override
   Future<ClassReminderSettings?> load(String userId) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(keyOf(userId));
+      const store = LocalStore();
+      final raw = await store.getString(keyOf(userId));
       if (raw != null) return ClassReminderSettings.fromJson(jsonDecode(raw));
-      final legacy = prefs.getString(legacyKey);
+      final legacy = await store.readLegacy(legacyKey);
       if (legacy == null) return null;
-      await prefs.setString(keyOf(userId), legacy);
-      await prefs.remove(legacyKey);
+      await store.setString(keyOf(userId), legacy);
+      await store.dropLegacy(legacyKey);
       return ClassReminderSettings.fromJson(jsonDecode(legacy));
     } on Object {
       return null;
@@ -97,7 +96,7 @@ class SharedPrefsClassReminderStore implements ClassReminderStore {
   @override
   Future<void> save(String userId, ClassReminderSettings s) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(keyOf(userId), jsonEncode(s.toJson()));
+      await const LocalStore().setString(keyOf(userId), jsonEncode(s.toJson()));
     } on Object {
       // Not persisted: the choice still applies for this run.
     }
@@ -106,7 +105,7 @@ class SharedPrefsClassReminderStore implements ClassReminderStore {
   @override
   Future<void> discardLegacy() async {
     try {
-      await (await SharedPreferences.getInstance()).remove(legacyKey);
+      await const LocalStore().dropLegacy(legacyKey);
     } on Object {
       // Tried again the next time the app starts signed out.
     }

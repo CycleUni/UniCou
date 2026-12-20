@@ -1,6 +1,31 @@
 (function () {
   var el = document.getElementById('splash');
   if (!el) return;
+  // The app's saved language (shared_preferences on web: localStorage 'flutter.uc_language' = "system" | "zhTw" | "en",
+  // JSON-encoded) wins over the browser language, so the splash matches the screen that follows.
+  var zhUi = (function () {
+    var pref = '';
+    try {
+      pref = JSON.parse(localStorage.getItem('flutter.uc_language') || '""');
+    } catch (e) {}
+    if (pref === 'en') return false;
+    if (pref === 'zhTw') return true;
+    return !/^en/i.test(navigator.language || '');
+  })();
+  try { document.documentElement.lang = zhUi ? 'zh-Hant-TW' : 'en'; } catch (e) {}
+  // Screen readers: Flutter Web draws on a canvas and builds its accessibility tree only after a hidden placeholder
+  // is activated. Assistive tech usually finds it by itself; this button (first focusable element, visible only on
+  // focus) lets keyboard users turn it on. Nothing is enabled for everyone else (the tree costs performance).
+  var a11y = document.createElement('button');
+  a11y.type = 'button';
+  a11y.id = 'a11y-enable';
+  a11y.textContent = zhUi ? '啟用無障礙輔助（螢幕閱讀器）' : 'Enable accessibility (screen reader)';
+  a11y.addEventListener('click', function () {
+    var ph = document.querySelector('flt-semantics-placeholder');
+    if (ph) { ph.click(); a11y.remove(); }
+    else { a11y.textContent = zhUi ? '載入完成後再按一次' : 'Press again after the app has loaded'; }
+  });
+  document.body.insertBefore(a11y, document.body.firstChild);
   var done = false;
   // After 0.8 s the spine starts to breathe; a fast load never shows it.
   // A thin progress bar so a slow phone connection does not look stuck. Steps come from the big files finishing
@@ -9,7 +34,7 @@
   var bar = document.createElement('div');
   bar.id = 'splash-bar';
   bar.setAttribute('role', 'progressbar');
-  bar.setAttribute('aria-label', /^zh/i.test(navigator.language || '') ? '載入中' : 'Loading');
+  bar.setAttribute('aria-label', zhUi ? '載入中' : 'Loading');
   var fill = document.createElement('div');
   bar.appendChild(fill);
   el.appendChild(bar);
@@ -40,7 +65,7 @@
   // After 20 s: a short message and a reload button.
   var slow = setTimeout(function () {
     if (done) return;
-    var zh = /^zh/i.test(navigator.language || '');
+    var zh = zhUi;
     var box = document.createElement('div');
     box.id = 'splash-slow';
     box.setAttribute('role', 'status');

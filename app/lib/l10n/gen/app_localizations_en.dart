@@ -3081,6 +3081,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get annEmpty => 'No announcements yet';
 
   @override
+  String liveNewAnnouncements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new announcements, tap to show',
+      one: '1 new announcement, tap to show',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String liveNewTopics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new topics, tap to show',
+      one: '1 new topic, tap to show',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get liveNewReply => 'New reply';
+
+  @override
+  String get liveNewMessage => 'New message';
+
+  @override
+  String liveNewAssignments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new assignments, tap to show',
+      one: '1 new assignment, tap to show',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get hwFilesStale => 'Handed in again. Reload to get the files';
+
+  @override
+  String get hwEditedElsewhere =>
+      'Someone else changed this assignment while you were editing. Saving will report a conflict first; save again to overwrite their change.';
+
+  @override
   String get annPickOne => 'Pick an announcement to read it';
 
   @override
@@ -3786,6 +3832,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examTimeLeft => 'Time left';
+
+  @override
+  String hotspotAnswerAt(String x, String y) {
+    return 'Your answer is at $x across and $y down the picture.';
+  }
+
+  @override
+  String get hotspotNoAnswer => 'No answer yet.';
+
+  @override
+  String hotspotCursorAt(String x, String y) {
+    return 'Cursor at $x across, $y down.';
+  }
+
+  @override
+  String get hotspotKeyboardHint =>
+      'Move the cursor with the arrow keys (hold Shift for bigger steps) and press Enter or Space to place your answer; you can also tap the picture.';
+
+  @override
+  String examTimeLeftSemantics(int minutes, int seconds) {
+    return '$minutes min $seconds sec left';
+  }
+
+  @override
+  String get examTimeLeftFiveMin => '5 minutes left';
+
+  @override
+  String get examTimeLeftOneMin => '1 minute left';
+
+  @override
+  String get examTimeLow => 'Time is almost up';
+
+  @override
+  String examDraftSavedAt(String time) {
+    return 'Saved $time';
+  }
+
+  @override
+  String get examDraftSaveFailed => 'This device could not back up your answers. Keep this page open and hand in soon.';
 
   @override
   String examAnswerProgress(int answered, int total) {
@@ -6622,6 +6707,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarFeedAssignments => 'Include assignment due dates';
+
+  @override
+  String get calendarFeedUrlHidden =>
+      'For safety the subscription URL is shown only once, when it is created or reset. Tap \"Reset URL\" to get a new one; calendars already subscribed keep working.';
 
   @override
   String get calendarFeedReset => 'Reset link';
@@ -10753,4 +10842,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passkeyAddInCenter => 'Add a passkey';
+
+  @override
+  String liveShowAllResponses(int n) {
+    return 'Show all ($n)';
+  }
+
+  @override
+  String liveWallLatest(int n, int total) {
+    return 'Showing the latest $n of $total';
+  }
+
+  @override
+  String get actNavGrade => 'Grading';
+
+  @override
+  String get actNavMonitor => 'Monitoring';
+
+  @override
+  String get actNavStats => 'Statistics';
+
+  @override
+  String get actNavLabel => 'Activity pages';
+
+  @override
+  String courseNewAnnouncements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count new announcements', one: '1 new announcement');
+    return '$_temp0';
+  }
+
+  @override
+  String courseNewMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count new messages', one: '1 new message');
+    return '$_temp0';
+  }
+
+  @override
+  String courseNewDiscussions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count new discussion posts', one: '1 new discussion post');
+    return '$_temp0';
+  }
+
+  @override
+  String courseNewAssignments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count assignments to hand in',
+      one: '1 assignment to hand in',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get courseNewSeparator => ', ';
 }

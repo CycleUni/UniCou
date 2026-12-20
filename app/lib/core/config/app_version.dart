@@ -2,21 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../platform/capabilities.dart';
+
 /// `X-UniCou-App` (SDD §22.32.5): the App's platform and version on every request, Web included. The server only uses
 /// it to ask for a newer App on exams that need one (426 `exam.errAppUpdateRequired`); it can be forged.
 const appHeaderName = 'X-UniCou-App';
 
 /// `web` / `ios` / `android` / `macos` / `windows` / `linux`.
-String appPlatformName({bool isWeb = kIsWeb, TargetPlatform? platform}) {
-  if (isWeb) return 'web';
-  return switch (platform ?? defaultTargetPlatform) {
-    TargetPlatform.iOS => 'ios',
-    TargetPlatform.android => 'android',
-    TargetPlatform.macOS => 'macos',
-    TargetPlatform.windows => 'windows',
-    TargetPlatform.linux => 'linux',
-    TargetPlatform.fuchsia => 'other',
-  };
+String appPlatformName({bool? isWeb, TargetPlatform? platform}) {
+  final current = PlatformCapabilities.current();
+  return PlatformCapabilities(isWeb: isWeb ?? current.isWeb, platform: platform ?? current.platform).appPlatformName;
 }
 
 /// `<platform>/<semver>+<build>`, e.g. `ios/0.1.0+1` (no `+<build>` when there is none).

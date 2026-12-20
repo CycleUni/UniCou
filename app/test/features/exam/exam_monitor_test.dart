@@ -214,7 +214,7 @@ void main() {
       m.onLifecycle(AppLifecycleState.resumed);
       await Future<void>.delayed(Duration.zero);
       expect(m.pending.map((e) => e['kind']), ['open', 'leave']);
-      final saved = jsonDecode((await SharedPreferences.getInstance()).getString('uc_exam_monitor_q1')!) as Map<String, dynamic>;
+      final saved = jsonDecode((await SharedPreferences.getInstance()).getString('uc.v1.g.exam_monitor.q1')!) as Map<String, dynamic>;
       expect((saved['events'] as List).length, 2);
 
       fail = null;
@@ -222,7 +222,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(kinds(), ['open', 'leave']);
       expect(m.pending, isEmpty);
-      expect((await SharedPreferences.getInstance()).getString('uc_exam_monitor_q1'), isNull);
+      expect((await SharedPreferences.getInstance()).getString('uc.v1.g.exam_monitor.q1'), isNull);
       m.cancel();
     });
 
@@ -577,7 +577,7 @@ void main() {
     expect(bodies.first.keys, containsAll(['client', 'os']));
     expect((bodies.first['events'] as List).single, containsPair('kind', 'open'));
     // Remembered for this paper and run (a reload does not ask again).
-    expect((await SharedPreferences.getInstance()).getString('uc_exam_monitor_ack_q1'), 's1:1');
+    expect((await SharedPreferences.getInstance()).getString('uc.v1.g.exam_monitor_ack.q1'), 's1:1');
   });
 
   testWidgets('proctoring off: no notice and nothing reported (T-EXAM-11)', (tester) async {

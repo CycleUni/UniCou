@@ -13,6 +13,7 @@
  * Attendance never sends push (D-18): students see an open sheet on Home (show_on_home) or inside the course.
  */
 import { z } from 'zod';
+import { traceField } from '../../lib/requestId';
 import type { Env } from '../../env';
 import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
@@ -55,6 +56,7 @@ export const ONLINE_EXCLUDED: Record<PushEvent, boolean> = { announcement: false
 export const fanoutMessage = z.object({
   v: z.literal(1),
   kind: z.literal('fanout'),
+  traceId: z.string().max(64).optional(),
   event: z.enum(PUSH_EVENTS),
   course_id: z.string().min(1),
   ref_id: z.string().min(1),
@@ -115,6 +117,8 @@ export type DeliverItem = z.infer<typeof deliverItem>;
 export const deliverMessage = z.object({
   v: z.literal(1),
   kind: z.literal('deliver'),
+  /** Request id of the producer, for the logs only. */
+  traceId: z.string().max(64).optional(),
   /** Dedupe of the whole message (fanout chunks, retries, continuations). */
   key: z.string().min(1).max(300).optional(),
   /** When the event happened (epoch ms): the TTL counts from here, across retries. */
@@ -132,6 +136,7 @@ export type DeliverMessage = z.infer<typeof deliverMessage>;
 export const liveEndMessage = z.object({
   v: z.literal(1),
   kind: z.literal('live_end'),
+  traceId: z.string().max(64).optional(),
   course_id: z.string().min(1),
   activity_id: z.string().min(1),
   run: z.number().int().min(1),
@@ -320,7 +325,7 @@ export async function sendPushMessages(queue: Queue, bodies: readonly (DeliverMe
       batch = [];
       bytes = 0;
     }
-    batch.push({ body, contentType: 'json', ...(delaySeconds > 0 ? { delaySeconds } : {}) });
+    batch.push({ body: { ...traceField(), ...body }, contentType: 'json', ...(delaySeconds > 0 ? { delaySeconds } : {}) });
     bytes += size;
   }
   if (batch.length > 0) await queue.sendBatch(batch);
@@ -365,7 +370,9 @@ export async function enqueueDeliveries(env: Env, items: readonly (DeliverItem &
 export async function enqueuePush(env: Env, m: Omit<FanoutMessage, 'v' | 'kind' | 'at'>): Promise<void> {
   if (!env.FCM_SERVICE_ACCOUNT) return;
   try {
-    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'fanout', at: now(), ...m } satisfies FanoutMessage, { contentType: 'json' });
+    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'fanout', at: now(), ...traceField(), ...m } satisfies FanoutMessage, {
+      contentType: 'json',
+    });
   } catch (e) {
     log('warn', { msg: 'push.enqueue_failed', event: m.event, course_id: m.course_id, err: e instanceof Error ? e.name : 'unknown' });
   }

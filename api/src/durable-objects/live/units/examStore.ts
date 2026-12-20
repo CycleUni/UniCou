@@ -10,6 +10,9 @@ const COLUMNS: { table: string; column: string; type: string }[] = [
   { table: 'live_submissions', column: 'assigned_json', type: 'TEXT' },
 ];
 
+/** Part of the storage schema version: adding a column here changes it. */
+export const EXAM_COLUMNS_SIGNATURE = JSON.stringify(COLUMNS);
+
 export function ensureExamColumns(sql: SqlStorage): void {
   for (const c of COLUMNS) {
     const has = sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM pragma_table_info(?) WHERE name = ?`, c.table, c.column).one().n > 0;

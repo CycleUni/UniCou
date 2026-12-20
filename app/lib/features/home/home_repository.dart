@@ -4,6 +4,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/time/clock.dart';
+import 'home_hints.dart';
 import 'home_models.dart';
 
 class HomeRepository {
@@ -20,14 +21,74 @@ class HomeRepository {
 final homeRepositoryProvider = Provider<HomeRepository>((ref) => HomeRepository(ref.watch(apiClientProvider), ref.watch(clockProvider)));
 
 /// Home summary of the signed-in user; a different user (sign-out, sign-in) starts from scratch.
+/// How many announcement rows Home keeps when a live hint adds one (the server lists at most HOME_LIST_MAX).
+const homeAnnouncementsMax = 20;
+
 final homeProvider = AsyncNotifierProvider<HomeController, HomeSummary>(HomeController.new, retry: noRetry);
 
 class HomeController extends AsyncNotifier<HomeSummary> {
   @override
-  Future<HomeSummary> build() {
+  Future<HomeSummary> build() async {
     ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-    return ref.watch(homeRepositoryProvider).get();
+    final summary = await ref.watch(homeRepositoryProvider).get();
+    // The one reconcile of the course list's badges: the server's unread announcements per course.
+    if (ref.mounted) ref.read(courseNewProvider.notifier).reconcile(summary.courseUnread);
+    return summary;
   }
+
+  /// A `home.hint` (SDD §9.4.1): applied to what Home already shows, no request. An announcement is one more unread (the newest
+  /// row goes first, as unread ones sort first); a published assignment is a new to-do row; a new due date only changes a row
+  /// Home already has (whether this student handed it in is not known here, so a row is never added for it). False = nothing to apply.
+  bool applyHint(HomeHint h) {
+    final current = state.value;
+    if (current == null || state.isLoading) return false;
+    switch ((h.kind, h.op)) {
+      case ('announcement', 'create'):
+        if (current.announcements.any((a) => a.id == h.id)) return false;
+        final row = HomeAnnouncement(
+          courseId: h.courseId,
+          courseTitle: h.courseTitle,
+          id: h.id,
+          title: h.title,
+          publishedAt: h.publishedAt ?? current.serverNow,
+          isRead: false,
+        );
+        state = AsyncData(
+          current.copyWith(
+            announcements: [row, ...current.announcements].take(homeAnnouncementsMax).toList(),
+            unreadCount: current.unreadCount + h.n,
+          ),
+        );
+        return true;
+      case ('assignment', 'create'):
+        if (current.todo.any((t) => t.assignmentId == h.id)) return false;
+        final row = HomeTodo(
+          kind: 'submit',
+          courseId: h.courseId,
+          courseTitle: h.courseTitle,
+          assignmentId: h.id,
+          title: h.title,
+          dueAt: h.dueAt,
+        );
+        state = AsyncData(current.copyWith(todo: _byDue([...current.todo, row])));
+        return true;
+      case ('assignment', 'due'):
+        if (!current.todo.any((t) => t.assignmentId == h.id && !t.isReview)) return false;
+        state = AsyncData(
+          current.copyWith(
+            todo: _byDue([
+              for (final t in current.todo)
+                if (t.assignmentId == h.id && !t.isReview) t.withDue(h.dueAt, h.title) else t,
+            ]),
+          ),
+        );
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  static List<HomeTodo> _byDue(List<HomeTodo> l) => l..sort((a, b) => (a.dueAt ?? 1 << 52).compareTo(b.dueAt ?? 1 << 52));
 
   /// A `home.changed` nudge that carries its row (`op: upsert` / `remove`, SDD §22.10): applied in place, no request.
   /// False when it cannot be (a bare nudge, nothing loaded yet, a row that does not parse): the caller re-reads.

@@ -22,6 +22,8 @@ export interface Backoff {
   readonly maxMs: number;
   /** ± fraction, e.g. 0.2 = ±20%. */
   readonly jitter: number;
+  /** Client reconnects only: the first redial after an open socket dropped waits a random 0..this many ms. */
+  readonly firstDelayMaxMs?: number;
 }
 
 export const POLICY = {
@@ -33,9 +35,12 @@ export const POLICY = {
   REFRESH_REPLAY_GRACE: 60 * SECOND,
   REFRESH_TTL_WEB_BEARER: 12 * HOUR,
   RECENT_SIGNIN_WINDOW: 15 * MINUTE,
-  WS_TICKET_TTL: 60 * SECOND,
+  /** A ticket is fetched (or handed out with the page's first read) right before the dial; the App asks again when it is stale. */
+  WS_TICKET_TTL: 20 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
+  /** Download links of drawn-item pictures (item_media, option_media, explanation): 60 s, a leaked link is dead almost at once. */
+  EXAM_PICTURE_TOKEN_TTL: 60 * SECOND,
   /**
    * Safe Exam Browser / Take a Test sign-in (docs/05-seb-api.md §4.1): how long the one-time code in a launch, or a short
    * code typed in the exam browser, may wait to be used. A newer code of the same student and exam retires older ones.
@@ -58,6 +63,10 @@ export const POLICY = {
   UNIAUTH_CHECK_GRACE: 6 * HOUR,
   /** A UniAuth call at refresh that takes longer counts as unreachable. */
   UNIAUTH_TIMEOUT: 5 * SECOND,
+  /** This many UniAuth calls in a row failing (thrown or timed out) opens the per-isolate breaker ... */
+  UNIAUTH_BREAKER_FAILURES: 5,
+  /** ... for this long: calls answer 503 at once instead of each waiting out the timeout. */
+  UNIAUTH_BREAKER_OPEN: 10 * SECOND,
   /**
    * A roster / TA invitation (a pending, never-activated account) is claimed by signing in with Google or Apple
    * under the same verified address within this long; each re-invite extends it; then the cleanup job deletes it.
@@ -123,7 +132,18 @@ export const POLICY = {
    */
   AUTH_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   /** Public play joins per IP (a lecture hall shares one NAT, so generous); Turnstile does the rest. Binding. */
+  /** The anonymous /health answer is shared this long (a healthy one only); admins always get a live check. */
+  HEALTH_CACHE_SECONDS: 20,
+  /** Announcements that notify the class by push, per course and hour; the rest are stored and listed without a push. */
+  ANNOUNCEMENT_PUSH_LIMIT: { limit: 10, windowMs: HOUR },
+  /** The same title and body posted again within this long does not push again. */
+  ANNOUNCEMENT_PUSH_DEDUPE_MS: 5 * MINUTE,
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: MINUTE },
+  /** Wrong public-play codes per IP: past this the lookup stops (guessing a six-character code needs millions of tries). */
+  PUBLIC_CODE_FAIL_LIMIT: { limit: 20, windowMs: 10 * MINUTE },
+  /** New guests one public activity takes in total, and per minute (a lecture hall of 500 joins in a few minutes). */
+  PUBLIC_GUESTS_PER_ACTIVITY: 500,
+  PUBLIC_GUESTS_PER_MINUTE: { limit: 60, windowMs: MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
@@ -171,6 +191,8 @@ export const POLICY = {
   // ── 請求與欄位 ─────────────────────────────────────────
   JSON_BODY_MAX: 64 * KB,
   SUBMISSION_BODY_MAX: 256 * KB,
+  /** 考卷草稿（PUT /activities/{aid}/draft）一次最多多大；比交卷小，因為每 10–15 秒會送一次。 */
+  EXAM_DRAFT_BODY_MAX: 128 * KB,
   ROSTER_IMPORT_BODY_MAX: 1 * MB,
   /**
    * Active students per course (join code, manual add, roster import, school sync; SDD §22.62). A roster import
@@ -387,6 +409,10 @@ export const POLICY = {
 
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
+  /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
+  LIVE_RECEIVED_TOLERANCE_MS: 250,
+  /** A Worker receive stamp older than this (relative to the DO clock) is ignored. */
+  LIVE_RECEIVED_MAX_LAG_MS: 5 * SECOND,
   /** An open activity ends after this long without an answer or a teacher action (SDD §10.3.2). */
   LIVE_IDLE_CLOSE: 12 * HOUR,
   LIVE_FLUSH_JITTER_MS: 3000,
@@ -444,6 +470,8 @@ export const POLICY = {
   EXAM_WINDOWS_BULK_MAX: 200,
   EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
+  /** Personal (`user:<id>`) events have their own small ring, so a burst of answers cannot evict the broadcasts a reconnecting client replays. */
+  LIVE_USER_EVENT_BUFFER: 1000,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
   LIVE_CONN_AGE_JITTER: 10 * MINUTE,
@@ -455,8 +483,51 @@ export const POLICY = {
   LIVE_CONN_PER_USER: 5,
   LIVE_DURATION_MAX: 3 * HOUR,
   IDEMPOTENCY_TTL: 24 * HOUR,
-  WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 0.3 },
+  /**
+   * Redial delay after the n-th failure: a random point in [0, min(maxMs, initialMs * 2^(n-1))] (full jitter; `jitter: 1`).
+   * The first redial after an open socket dropped waits a random 0..firstDelayMaxMs, so a deploy that drops a whole class
+   * does not bring it back in one burst.
+   */
+  WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 1, firstDelayMaxMs: 5 * SECOND },
   LIVE_POLL_FALLBACK: 5 * SECOND,
+  /**
+   * A content event (announcement / discussion / message) carries the item itself so connected clients read nothing; over this
+   * many serialized bytes it goes out as a hint only (ids, title) and the client reads the item when it is on screen.
+   */
+  LIVE_CONTENT_MAX_BYTES: 8 * KB,
+  /** A hint's title / author name is cut to this many characters. */
+  LIVE_HINT_TITLE_MAX: 60,
+  /**
+   * Replies to one topic can come from the whole class at once. The first goes out immediately; the rest of the window are
+   * merged into one trailing frame (at most LIVE_CONTENT_BATCH_MAX replies; more and it is a hint), so 1,000 replies in a
+   * second cost ~2 broadcasts per topic, not 1,000. Announcements, topics and messages are not coalesced (few, or two people).
+   */
+  LIVE_HINT_COALESCE_MS: 1500,
+  LIVE_CONTENT_BATCH_MAX: 50,
+  /**
+   * `course.changed` hints (docs/02-SDD.md 9.4.3) and submission rows are coalesced the same way, per scope and audience (per
+   * assignment for rows): the first goes out at once, the rest of this window become one trailing frame (rows: at most
+   * LIVE_CONTENT_BATCH_MAX of them and LIVE_CONTENT_MAX_BYTES; more and it is a hint). A hint aimed at one person (`user:<id>`)
+   * is never held back. 1,000 hand-ins in a minute cost the staff sockets ~2 frames per window, not 1,000.
+   */
+  LIVE_CHANGED_COALESCE_MS: 1500,
+  /** A screen that hears a `course.changed` hint reads once, after a random wait of 0..this (the App's copy: liveChangedSpread). */
+  LIVE_CHANGED_SPREAD_MS: 2000,
+  /**
+   * Home hints (SDD §9.4.1, "到課程外的人"): a new announcement, assignment, direct message or reply that concerns a member who is
+   * NOT in the course's socket becomes one `home.hint` on their Home socket (UserLive, one Durable Object request each).
+   * Hints of one course wait this long (trailing window, a setTimeout like the reply window: no alarm, the object may sleep
+   * after it) and go out as ONE call per person carrying a count, so a busy discussion costs a person one request per window.
+   */
+  LIVE_HOME_HINT_WINDOW_MS: 3000,
+  /**
+   * The most people one window may hint. Over it the whole window's hint for that audience is dropped (not truncated: who
+   * hears it would be arbitrary): clients catch up when they open the course or reconnect. Set above the 350 of a 1,000-student
+   * course with ~35% on Home, and bounded so one event can never cost more than this many requests.
+   */
+  LIVE_HOME_FANOUT_MAX: 400,
+  /** A reply hints the topic's author and its most recent repliers, at most this many (the rest see it when they open 討論). */
+  LIVE_HOME_TOPIC_PEOPLE_MAX: 50,
 
   // ── 題目與計分 ─────────────────────────────────────────
   MULTI_SCORING_DEFAULT: 'all_or_nothing',
@@ -534,11 +605,11 @@ export const POLICY = {
   /**
    * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
    * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close
-   * is LIVE_IDLE_CLOSE), so 30 days is far beyond any realistic return visit. Guests that did answer are kept
+   * is LIVE_IDLE_CLOSE), so 72 hours is beyond any realistic return visit and keeps join floods from piling up rows. Guests that did answer are kept
    * as long as their activity (their rows feed its statistics and the daily consistency check). Deleting the activity or
    * its course has no undo, so its guests then go at the next cleanup run, with no grace period (jobs/deletedData.ts).
    */
-  GUEST_RETENTION: 30 * DAY,
+  GUEST_RETENTION: 72 * HOUR,
   /** Failed / expired export_jobs rows are deleted this long after they failed or expired (the file is long gone). */
   EXPORT_JOB_RETENTION: 30 * DAY,
   /** A queued / running export older than this is stuck (lost message, crashed consumer) and is marked failed so it can be requested again. */
@@ -558,7 +629,7 @@ export const POLICY = {
 /**
  * Built-in class-period table (SDD §12.5, §22.10): used when neither the course / user nor the school
  * (platform_settings `school.periods`) sets one. A common Taiwan university schedule, Asia/Taipei wall clock.
- * Migration 0017 maps the old free-time meetings onto this table, so keep the two in step.
+ * Migration 0001_init.sql maps the old free-time meetings onto this table, so keep the two in step.
  */
 export const BUILTIN_PERIODS: readonly { label: string; start_time: string; end_time: string }[] = [
   ['08:10', '09:00'],

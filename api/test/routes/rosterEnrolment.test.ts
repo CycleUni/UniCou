@@ -284,4 +284,22 @@ describe('difference reports', () => {
     expect(emails(diff.removed)).toEqual(['a@example.edu', 'c@example.edu']);
     expect(await status()).toMatchObject({ 'a@example.edu': 'active', 'c@example.edu': 'active' });
   });
+
+  it('the freeze history says when older freezes were left out (truncated)', async () => {
+    const lc = await liveCourse(0);
+    const h = lc.staffHeaders;
+    const state = () => json<{ history: unknown[]; truncated: boolean }>(call('GET', `/courses/${lc.cid}/roster-freeze`, { headers: h }));
+    expect((await state()).truncated).toBe(false);
+    for (let i = 0; i < 51; i++) {
+      await db
+        .prepare(
+          `INSERT INTO roster_freezes (id, course_id, frozen_at, frozen_by, student_count, student_ids_json, unfrozen_at, unfrozen_by) VALUES (?, ?, ?, ?, 0, '[]', ?, ?)`,
+        )
+        .bind(crypto.randomUUID(), lc.cid, 1000 + i, lc.teacher.id, 2000 + i, lc.teacher.id)
+        .run();
+    }
+    const after = await state();
+    expect(after.history).toHaveLength(50);
+    expect(after.truncated).toBe(true);
+  });
 });

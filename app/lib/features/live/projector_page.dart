@@ -838,6 +838,8 @@ class _ProjectorBars extends StatelessWidget {
   }
 }
 
+const _wallCap = 60;
+
 /// Open answers as cards (T-LIVE-10). A name appears only when the server sent one.
 class _AnswerWall extends StatelessWidget {
   const _AnswerWall({required this.entries});
@@ -863,12 +865,17 @@ class _AnswerWall extends StatelessWidget {
         ),
       );
     }
+    // A big class would put hundreds of cards in one eager Wrap on every update: the projector shows the latest
+    // [_wallCap]; the console and the review list hold the rest.
+    final shown = entries.length > _wallCap ? entries.sublist(entries.length - _wallCap) : entries;
     return Wrap(
       key: const ValueKey('answer-wall'),
       spacing: 16,
       runSpacing: 16,
       children: [
-        for (final e in entries)
+        if (shown.length < entries.length)
+          Text(l10n.liveWallLatest(shown.length, entries.length), key: const ValueKey('wall-capped'), style: theme.textTheme.titleMedium),
+        for (final e in shown)
           ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 200, maxWidth: 480),
             child: UCard(

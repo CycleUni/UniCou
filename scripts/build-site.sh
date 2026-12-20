@@ -24,6 +24,8 @@ rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
 node "$ROOT/scripts/build-welcome.mjs" "$ENV" "$OUT"
 cp -R "$ROOT/site/status" "$OUT/status"
+# Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
+cp -R "$ROOT/site/templates" "$OUT/templates"
 # pdf.js for turning slide PDFs into images in the teacher's browser (SDD §22.51.3): served from this origin because the
 # CSP allows nothing else, and fetched only when someone uploads one.
 PDFJS="$ROOT/api/node_modules/pdfjs-dist"

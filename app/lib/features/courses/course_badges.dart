@@ -57,6 +57,19 @@ class CourseBadgesNotifier extends Notifier<CourseBadges?> {
     }
   }
 
+  /// A new topic or reply by someone else arrived over the socket (no read): one more unseen post.
+  void discussionPosted() {
+    final s = state;
+    if (s != null) state = s.copyWith(discussions: s.discussions + 1);
+  }
+
+  /// A student's new assignment arrived over the socket (no read): one more to hand in.
+  void assignmentPublished() {
+    final s = state;
+    final n = s?.assignments;
+    if (s != null && n != null) state = s.copyWith(assignments: n + 1);
+  }
+
   /// 討論 was opened: its count goes away now and on the server.
   Future<void> discussionsSeen() async {
     final s = state;

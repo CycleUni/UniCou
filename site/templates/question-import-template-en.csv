@@ -1,0 +1,5 @@
+﻿type,prompt,option1,option2,option3,option4,option5,option6,correct,allow_other,chapter,tags,misconception1,misconception2,misconception3,misconception4,misconception5,misconception6
+single,What is the tallest mountain in Taiwan?,Yushan,Xueshan,Hehuanshan,,,,1,no,Chapter 1,"geography, basics",,Thinks Xueshan is higher than Yushan,Takes the best-known spot for the highest,,,
+multi,Which of these are prime numbers?,2,3,4,9,,,"A,B",,Chapter 1,math,,,Forgets that 4 divides by 2,Thinks every odd number is prime,,
+single,How do you usually get to class?,Bus,Metro,Scooter,,,,,yes,Class survey,,,,,,,
+text,Sum up this week's key idea in one sentence.,,,,,,,,,Chapter 2,reflection,,,,,,

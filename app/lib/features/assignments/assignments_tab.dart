@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/new_content_chip.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -56,6 +57,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     final archived = ref.watch(courseArchivedProvider(_cid));
     final twoPanes = ListDetail.isSideBySide(context);
     final now = DateTime.now();
+    final news = ref.watch(assignmentsIncomingProvider(_cid).select((i) => i.count));
 
     final listPane = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,6 +75,8 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
               ),
             ),
           ),
+        if (news > 0)
+          NewContentChip(label: l10n.liveNewAssignments(news), onTap: () => ref.read(assignmentsProvider(_cid).notifier).showIncoming()),
         Expanded(
           child: URefresh(
             onRefresh: () => ref.refresh(assignmentsProvider(_cid).future),

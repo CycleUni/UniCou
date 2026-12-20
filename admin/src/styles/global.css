@@ -259,3 +259,30 @@ table[aria-busy='true'] { opacity: 0.6; }
 .notice-form { display: grid; gap: 12px; max-width: 640px; }
 .notice-form textarea { font: inherit; width: 100%; min-height: 72px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-input); background: var(--card); color: var(--ink); resize: vertical; box-sizing: border-box; }
 .notice-form textarea:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Classes for what used to be inline style="" (style-src has no 'unsafe-inline': the browser drops style attributes). */
+.m-title {
+  margin: 0 0 4px;
+}
+.m-sub {
+  margin: 0 0 4px;
+}
+.m-lead {
+  margin: 0 0 12px;
+}
+.m-id {
+  margin: 0 0 12px;
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+.char-count {
+  font-size: 12px;
+  text-align: right;
+}
+.id-cell {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: monospace;
+}

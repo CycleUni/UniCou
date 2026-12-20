@@ -5,6 +5,7 @@
  *
  * The stored objects are deleted by the daily cleanup itself (expireSubmissionFiles); the file rows stay as `expired`.
  */
+import { notifyCourseChanged } from '../live/liveClient';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   assignmentFileRetention,
@@ -86,6 +87,7 @@ export async function keepFiles(env: Env, id: string, actorId: string, meta: Req
     details: { files_expire_at: next },
     ...meta,
   });
+  await notifyCourseChanged(env, a.course_id, { scope: 'assignments', audience: 'staff', id });
   return { files_expire_at: next, files_expired: false };
 }
 

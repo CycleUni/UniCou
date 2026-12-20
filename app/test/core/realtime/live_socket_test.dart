@@ -37,13 +37,15 @@ class Harness {
 }
 
 void main() {
-  test('backoff doubles from 0.5 s to a 30 s cap with ±30 % jitter', () {
+  test('backoff ceiling doubles from 0.5 s to a 30 s cap, with full jitter', () {
     final r = Random(7);
     for (var attempt = 1; attempt <= 10; attempt++) {
-      final base = min(30000, 500 * pow(2, attempt - 1));
+      final ceiling = min(30000, 500 * pow(2, attempt - 1));
       final ms = backoffDelay(attempt, r).inMilliseconds;
-      expect(ms, inInclusiveRange(base * 0.7, base * 1.3));
+      expect(ms, inInclusiveRange(250, ceiling));
     }
+    final spread = {for (var i = 0; i < 50; i++) backoffDelay(6, r).inMilliseconds};
+    expect(spread.length, greaterThan(10), reason: 'full jitter spreads over the whole range');
   });
 
   test('connect: ticket → subprotocols → hello with last_seq and device', () {
@@ -218,12 +220,28 @@ void main() {
     });
   });
 
-  for (final (code, reason) in [
-    (4003, LiveStop.forbidden),
-    (4010, LiveStop.courseGone),
-    (4009, LiveStop.replaced),
-    (1000, LiveStop.normal),
-  ]) {
+  test('a second 4001 in a row counts as a failure and backs off instead of redialling at once', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(4001);
+      t.flushMicrotasks();
+      t.elapse(Duration.zero);
+      expect(h.connector.connections, hasLength(2));
+      expect(h.socket.failures, 0);
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(4001);
+      t.flushMicrotasks();
+      t.elapse(Duration.zero);
+      expect(h.socket.failures, 1);
+      expect(h.connector.connections, hasLength(2), reason: 'the redial now waits (a failure with its jitter)');
+    });
+  });
+
+  for (final (code, reason) in [(4003, LiveStop.forbidden), (4010, LiveStop.courseGone), (4009, LiveStop.replaced)]) {
     test('close $code stops for good ($reason)', () {
       fakeAsync((t) {
         final h = Harness()..socket.start();
@@ -242,6 +260,39 @@ void main() {
       });
     });
   }
+
+  test('a server close 1000 (restart / deploy) is not terminal: it redials like any dropped socket', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(1000);
+      t.flushMicrotasks();
+      expect(h.socket.stopReason, LiveStop.none);
+      expect(h.socket.status.value, LiveStatus.reconnecting);
+      t.elapse(dropSpread + const Duration(seconds: 1));
+      t.flushMicrotasks();
+      expect(h.connector.connections, hasLength(2));
+    });
+  });
+
+  test('only a close this side asked for is terminal: dispose does not redial', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.socket.dispose();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(1000);
+      t.flushMicrotasks();
+      t.elapse(const Duration(minutes: 1));
+      expect(h.socket.stopReason, LiveStop.normal);
+      expect(h.socket.status.value, LiveStatus.closed);
+      expect(h.connector.connections, hasLength(1));
+    });
+  });
 
   for (final (event, reason) in [('course.archived', LiveStop.courseArchived), ('course.deleted', LiveStop.courseGone)]) {
     test('$event then close 4010 stops as $reason', () {

@@ -67,9 +67,9 @@ export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved
     }).catch(() => onSaved()),
   );
   dlg.append(
-    h('h3', { style: 'margin:0 0 4px' }, u.display_name),
-    h('p', { class: 'muted', style: 'margin:0 0 4px' }, shownEmail(u.email, emailRevealed)),
-    h('p', { class: 'muted', style: 'margin:0 0 12px; font-family:monospace; overflow-wrap:anywhere' }, u.id),
+    h('h3', { class: 'm-title' }, u.display_name),
+    h('p', { class: 'muted m-sub' }, shownEmail(u.email, emailRevealed)),
+    h('p', { class: 'muted m-id' }, u.id),
     h(
       'div',
       { class: 'form' },

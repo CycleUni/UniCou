@@ -32,16 +32,21 @@ import type { Env } from '../../env';
 import { dbOf } from '../../lib/faults';
 import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
+import { writeLiveMetric } from '../../lib/metrics';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import { userLiveName } from './UserLive';
 import { homeNudgesFor, homeUnitId, type HomeChange, type HomeNudgeInput } from './homeNudge';
+import { HomeHintQueue, homeHintsFor, type HomeHint, type HomeHintSpec } from './homeHints';
+import type { HomeNudge } from './UserLive';
 import { drawValues, expectedAnswer, fillPrompt, itemSeed, valueSeed } from './policies/numeric';
 import { shownCards, type OrderingSpec, type OrderingStep } from './policies/ordering';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
+import { deadlineClock } from './policies/receivedAt';
+import { SCHEMA_VERSION, schemaIsCurrent } from './schemaVersion';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
@@ -55,6 +60,9 @@ import {
   type Actor,
   type Audience,
   type CloseReason,
+  type ContentTarget,
+  type ContentType,
+  type HintAudience,
   type RpcResult,
 } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
@@ -101,6 +109,7 @@ import {
   type ExamWindowState,
 } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
+import { deleteDrafts, draftsOf, getDraft, putDraft, type StoredDraftAnswer } from './units/examDraft';
 import { studentTitle } from '../../services/activities/titles';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
@@ -204,8 +213,12 @@ export interface CheckInInput {
   actor: Actor;
   geo?: Geo;
   deviceId: string | null;
+  /** The app reported that the OS flagged the location as mocked (stored only as a flag). */
+  mockLocation?: boolean | undefined;
   idemKey: string;
   bodyHash: string;
+  /** Epoch ms the Worker received the request (policies/receivedAt.ts). Omitted = DO clock only. */
+  receivedAt?: number;
 }
 
 export interface CheckInResult {
@@ -279,6 +292,8 @@ export interface SubmitAnswerInput {
   bodyHash: string;
   /** Image answers: ids the Worker verified as the actor's committed answer_image uploads (SDD §13.1). */
   usableFileIds?: string[];
+  /** Epoch ms the Worker received the request (policies/receivedAt.ts). Omitted = DO clock only. */
+  receivedAt?: number;
 }
 
 export interface SubmitResult {
@@ -301,6 +316,30 @@ export interface SubmitSetInput {
   idemKey: string;
   bodyHash: string;
   usableFileIds?: string[];
+}
+
+/** SDD §22.70: the App's best-effort server copy of a paper still being written. */
+export interface ExamDraftInput {
+  courseId: string;
+  activityId: string;
+  actor: Actor;
+  answers: { itemId: string; answer: Answer }[];
+  /** The App's monotonic counter; an older request never replaces a newer draft. */
+  seq: number;
+  usableFileIds?: string[];
+}
+
+export interface ExamDraftResult {
+  saved_at: number;
+  seq: number;
+  /** Items the draft now holds. */
+  saved: number;
+  /** Items left out because their answer does not fit the question (the App keeps its local copy). */
+  rejected: string[];
+}
+
+export interface ExamDraftView {
+  draft: { answers: { item_id: string; answer: Answer }[]; saved_at: number; seq: number } | null;
 }
 
 export interface SubmitSetResult {
@@ -360,7 +399,8 @@ export interface ExamWindowEvent {
 export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id'>;
 export type LiveAnswer = Omit<AnswerRow, 'lseq'>;
 
-export type ReadAttendanceResult = { gone: true } | { gone: false; phase: string; records: LiveRecord[]; counts: Record<string, number> };
+export type ReadAttendanceResult =
+  { gone: true } | { gone: false; phase: string; records: LiveRecord[]; counts: Record<string, number>; shared_device_user_ids: string[] };
 
 export type ReadActivityResult =
   | { gone: true }
@@ -593,18 +633,29 @@ export class CourseLive extends DurableObject<Env> {
   private readonly qa: QaStore;
   private chain: Promise<unknown> = Promise.resolve();
 
+  /** sendKeyAfterAnswer's last computed payloads per activity (memory only: a woken object just recomputes). */
+  private readonly keyStats = new Map<
+    string,
+    { at: number; run: number; config: string; updated: Record<string, unknown>; stats: Record<string, unknown> }
+  >();
+
   /** Home changes waiting to be sent, by unit id (see nudgeHome). */
   private readonly homeChanges = new Map<string, HomeChange>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // DDL and column pragmas only when the storage was last migrated by other code (schemaVersion.ts).
+    const migrate = !schemaIsCurrent(ctx.storage.sql);
     this.store = new Store(ctx.storage.sql);
-    this.store.init();
+    if (migrate) this.store.init();
     this.peer = new PeerStore(ctx.storage.sql);
-    this.feedback = new FeedbackStore(ctx.storage.sql); // SDD §22.18
-    this.pulse = new PulseStore(ctx.storage.sql); // SDD §22.57
-    this.qa = new QaStore(ctx.storage.sql); // SDD §22.21
-    ensureExamColumns(ctx.storage.sql); // M5-B06
+    this.feedback = new FeedbackStore(ctx.storage.sql, migrate); // SDD §22.18
+    this.pulse = new PulseStore(ctx.storage.sql, migrate); // SDD §22.57
+    this.qa = new QaStore(ctx.storage.sql, migrate); // SDD §22.21
+    if (migrate) {
+      ensureExamColumns(ctx.storage.sql); // M5-B06
+      this.store.setMeta('schema_v', SCHEMA_VERSION);
+    }
     // Heartbeats never wake the object (SDD §10.8).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -640,6 +691,14 @@ export class CourseLive extends DurableObject<Env> {
     return this.ctx.getWebSockets().map((ws) => ({ ws, att: ws.deserializeAttachment() as Attachment }));
   }
 
+  /**
+   * Sockets of a group, by tag: `ctx.getWebSockets(tag)` hands out the live sockets without reading any attachment, so a
+   * broadcast to a class costs one JSON.stringify and N sends, not N deserialisations.
+   */
+  private tagged(tag: string): WebSocket[] {
+    return this.ctx.getWebSockets(tag);
+  }
+
   private push(type: string, data: unknown, audience: Audience): void {
     if (audience === 'all') {
       const kind = HOME_EVENTS.get(type);
@@ -649,13 +708,31 @@ export class CourseLive extends DurableObject<Env> {
     }
     const ts = clockNow();
     const seq = this.store.next('seq');
-    this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER);
+    this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER, POLICY.LIVE_USER_EVENT_BUFFER);
     const msg = JSON.stringify({ v: 1, type, seq, ts, data });
-    for (const { ws, att } of this.sockets()) {
-      if (!this.canSee(att, audience, type, data)) continue;
-      const personal = type === DRAW_EVENT || att.guestOf !== undefined || (KEY_EVENTS.has(type) && !att.staff);
-      this.send(ws, personal ? this.frameFor(att, type, seq, ts, data) : msg);
-    }
+    // Per-socket path: the recipient's attachment decides (canSee) and may change the frame.
+    const each = (sockets: WebSocket[]) => {
+      for (const ws of sockets) {
+        const att = ws.deserializeAttachment() as Attachment;
+        if (!this.canSee(att, audience, type, data)) continue;
+        const personal = type === DRAW_EVENT || att.guestOf !== undefined || (KEY_EVENTS.has(type) && !att.staff);
+        this.send(ws, personal ? this.frameFor(att, type, seq, ts, data) : msg);
+      }
+    };
+    // Fast path: everyone in the group sees the same frame, so no attachment is read.
+    const same = (sockets: WebSocket[]) => {
+      for (const ws of sockets) this.send(ws, msg);
+    };
+    // Students see one frame unless the event is personalised (draw, the key) or gated by their own answer (stats.update).
+    const studentsUniform = type !== DRAW_EVENT && !KEY_EVENTS.has(type) && type !== 'stats.update';
+    if (audience === 'all') {
+      (type === DRAW_EVENT ? each : same)(this.tagged('role:staff'));
+      (studentsUniform ? same : each)(this.tagged('role:student'));
+      each(this.tagged('role:guest'));
+    } else if (audience === 'staff') (type === DRAW_EVENT ? each : same)(this.tagged('role:staff'));
+    else if (audience === 'students') (studentsUniform ? same : each)(this.tagged('role:student'));
+    else if (audience === 'projector') each(this.tagged('role:staff'));
+    else each(this.tagged(audience)); // `user:<id>`: the tag is the audience string
   }
 
   /**
@@ -734,20 +811,59 @@ export class CourseLive extends DurableObject<Env> {
             sheets: new Map(sheets.map((r) => [r.id, r])),
             activities: new Map(acts.map((r) => [r.id, r])),
           };
-          const ns = this.env.UNICOU_USER_LIVE;
           const openedIds = [...sheetIds, ...activityIds];
-          for (let i = 0; i < rows.length; i += HOME_NUDGE_BATCH) {
-            await Promise.allSettled(
-              rows.slice(i, i + HOME_NUDGE_BATCH).flatMap(({ uid, role }) => {
-                const done = role === 'student' && openedIds.length > 0 ? new Set(this.doneIn(uid, openedIds)) : NONE_DONE;
-                const nudges = homeNudgesFor(input, role, done);
-                return nudges.length === 0 ? [] : [ns.get(ns.idFromName(userLiveName(uid))).notify(nudges)];
-              }),
-            );
-          }
+          await this.notifyUserLives(
+            rows.map(({ uid, role }) => {
+              const done = role === 'student' && openedIds.length > 0 ? new Set(this.doneIn(uid, openedIds)) : NONE_DONE;
+              return { uid, nudges: homeNudgesFor(input, role, done), hints: [] };
+            }),
+          );
         } catch (e) {
           // Home also refreshes on its own (pull, focus); a lost nudge only delays it.
           log('warn', { msg: 'live.home_nudge_failed', err: String(e) });
+        }
+      }),
+    );
+  }
+
+  /** One UserLive call (= one Durable Object request) per person with something to say, HOME_NUDGE_BATCH at a time. */
+  private async notifyUserLives(calls: { uid: string; nudges: HomeNudge[]; hints: HomeHint[] }[]): Promise<void> {
+    const ns = this.env.UNICOU_USER_LIVE;
+    const todo = calls.filter((c) => c.nudges.length > 0 || c.hints.length > 0);
+    for (let i = 0; i < todo.length; i += HOME_NUDGE_BATCH) {
+      await Promise.allSettled(
+        todo.slice(i, i + HOME_NUDGE_BATCH).map(({ uid, nudges, hints }) => ns.get(ns.idFromName(userLiveName(uid))).notify(nudges, hints)),
+      );
+    }
+  }
+
+  /** Home hints waiting for their window (queueHomeHints). */
+  private readonly homeHints = new HomeHintQueue();
+
+  /**
+   * A content event that concerns people outside the course socket becomes a Home hint (homeHints.ts): collected for
+   * LIVE_HOME_HINT_WINDOW_MS, then ONE recipient statement and ONE UserLive call per person. A setTimeout in waitUntil, like the
+   * reply window: no alarm and no storage write, so the object can sleep right after it.
+   */
+  private queueHomeHints(specs: readonly HomeHintSpec[]): void {
+    if (specs.length === 0) return;
+    const first = this.homeHints.size === 0;
+    for (const s of specs) this.homeHints.add(s);
+    if (!first) return;
+    this.ctx.waitUntil(
+      withDb(this.ctx, async () => {
+        await new Promise((r) => setTimeout(r, POLICY.LIVE_HOME_HINT_WINDOW_MS));
+        const pending = this.homeHints.take();
+        const courseId = this.courseId();
+        if (courseId === '' || this.tornDown()) return;
+        try {
+          // Taken now, after the wait: someone who opened the course meanwhile got the event itself.
+          const connected = this.connectedUserIds();
+          const hints = await homeHintsFor(createDb(this.d1), courseId, pending, connected, clockNow());
+          await this.notifyUserLives([...hints].map(([uid, list]) => ({ uid, nudges: [], hints: list })));
+        } catch (e) {
+          // Clients also catch up when they open the course; a lost hint only delays the badge.
+          log('warn', { msg: 'live.home_hint_failed', err: String(e) });
         }
       }),
     );
@@ -1102,6 +1218,7 @@ export class CourseLive extends DurableObject<Env> {
   /** Seal the data set at effective_end + grace; no write is accepted afterwards (SDD §10.3.3). */
   private seal(u: UnitRow): void {
     const t = clockNow();
+    if (isExamUnit(u)) this.settleExamDrafts(u); // SDD §22.70: before the counts below
     const a = adapterOf(u);
     const totals = a.totals(this.store, u);
     this.ctx.storage.transactionSync(() => {
@@ -1144,7 +1261,7 @@ export class CourseLive extends DurableObject<Env> {
     }
     const verdict = judgeCheckIn({
       phase: unit.phase,
-      now: t,
+      now: deadlineClock(t, input.receivedAt),
       effectiveEndAt: unit.effective_end_at,
       config: attCfg(unit),
       geo: input.geo,
@@ -1169,6 +1286,7 @@ export class CourseLive extends DurableObject<Env> {
         updated_by: input.actor.userId,
         updated_at: t,
         rev: (existing?.rev ?? 0) + 1,
+        mock_location: input.mockLocation === undefined ? null : input.mockLocation ? 1 : 0,
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.attendanceId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
     });
@@ -1199,6 +1317,7 @@ export class CourseLive extends DurableObject<Env> {
       distance_m: existing?.distance_m ?? null,
       gps_flag: input.gpsFlag ?? existing?.gps_flag ?? 'none',
       device_id: existing?.device_id ?? null,
+      mock_location: existing?.mock_location ?? null,
       updated_by: input.actor.userId,
       updated_at: t,
       rev: currentRev + 1,
@@ -1227,6 +1346,7 @@ export class CourseLive extends DurableObject<Env> {
       leave: c.leave ?? 0,
       absent: Math.max(0, roster - present),
       out_of_range: c.out_of_range ?? 0,
+      needs_review: c.needs_review ?? 0,
       roster,
     };
   }
@@ -1240,6 +1360,7 @@ export class CourseLive extends DurableObject<Env> {
       phase: unit.phase,
       records: this.store.checkins(input.attendanceId, input.userIds).map(toLive),
       counts: this.counts(unit),
+      shared_device_user_ids: this.store.sharedDeviceUsers(input.attendanceId),
     });
   }
 
@@ -1381,15 +1502,24 @@ export class CourseLive extends DurableObject<Env> {
   /** Revealed and still open: the respondent who just answered now gets the key and the class's answers (never for exams). */
   private sendKeyAfterAnswer(u: UnitRow, c: ActivityConfig, uids: readonly string[]): void {
     if (!c.revealed || u.phase !== 'open' || c.kind === 'exam') return;
-    const state = this.activityState(u);
-    const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
+    // The class-wide numbers are recomputed at most once per LIVE_STATS_THROTTLE_MS (like stats.update); in between
+    // the answer reuses them. The throttled stats.update that every answer arms follows with the exact counts.
+    const t = clockNow();
+    let hit = this.keyStats.get(u.unit_id);
+    if (hit === undefined || hit.run !== u.run_no || hit.config !== u.config_json || t - hit.at >= POLICY.LIVE_STATS_THROTTLE_MS) {
+      const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
+      hit = {
+        at: t,
+        run: u.run_no,
+        config: u.config_json,
+        updated: { ...this.activityState(u), items: publicItems(c, true) },
+        stats: { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
+      };
+      this.keyStats.set(u.unit_id, hit);
+    }
     for (const uid of uids) {
-      this.push('activity.updated', { ...state, items: publicItems(c, true) }, `user:${uid}`);
-      this.push(
-        'stats.update',
-        { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
-        `user:${uid}`,
-      );
+      this.push('activity.updated', hit.updated, `user:${uid}`);
+      this.push('stats.update', hit.stats, `user:${uid}`);
     }
   }
 
@@ -1485,7 +1615,7 @@ export class CourseLive extends DurableObject<Env> {
     const revoting = c.two_round !== undefined && !c.revealed && existing !== null && awaitsRevote(existing.answer_json);
     const verdict = acceptAnswer({
       phase: u.phase,
-      now: t,
+      now: deadlineClock(t, input.receivedAt),
       endsAt: u.ends_at,
       effectiveEndAt: u.effective_end_at,
       closeReason: u.close_reason,
@@ -1508,6 +1638,8 @@ export class CourseLive extends DurableObject<Env> {
     const subId = sub?.id ?? uuidv7();
     const responseId = existing?.id ?? uuidv7();
     const rev = (existing?.rev ?? 0) + 1;
+    // Only a newly set stats_due changes what the alarm must wake for; the other answers of a burst find it set.
+    let statsArmed = false as boolean;
     const result: SubmitResult = {
       response_id: responseId,
       rev,
@@ -1551,8 +1683,10 @@ export class CourseLive extends DurableObject<Env> {
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
       // Stats push is throttled (SDD §10.7): mark due, the alarm sends at most one per LIVE_STATS_THROTTLE_MS.
-      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null) {
         this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+        statsArmed = true;
+      }
     });
     // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08).
     for (const uid of membersOf(c, who, input.actor.userId))
@@ -1563,7 +1697,7 @@ export class CourseLive extends DurableObject<Env> {
       );
     this.sendKeyAfterAnswer(u, c, membersOf(c, who, input.actor.userId));
     // Await: the stats alarm must be durable before we acknowledge the answer.
-    await this.scheduleAlarm();
+    if (statsArmed) await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
   }
@@ -2082,6 +2216,174 @@ export class CourseLive extends DurableObject<Env> {
     return ok(result);
   }
 
+  /**
+   * SDD §22.70: keep the latest answers of a paper in progress on the server. Only while the exam is `open` for
+   * this student (their own window included) and before hand-in; answers that do not fit their question are
+   * left out and reported. Nothing here is a response: staff, stats and the flush never read a draft.
+   */
+  putExamDraft(input: ExamDraftInput): RpcResult<ExamDraftResult> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (c.kind !== 'exam') return fail('live.errKindMismatch');
+    if (u.phase !== 'open') return fail('live.errClosed');
+    const rk = `u:${input.actor.userId}`;
+    let sub = this.store.submission(u.unit_id, u.run_no, rk);
+    const window = examWindow({
+      ...this.examTiming(u, c, t),
+      handedIn: sub !== null && sub.status !== 'in_progress',
+      allowRevise: false,
+      personal: this.personal(u, c, input.actor.userId),
+    });
+    if (window !== null) return fail(window);
+    if (sub === null) {
+      // Saving before the paper was opened: open it now (the draw happens here, as startExam does).
+      this.startExam({ courseId: input.courseId, activityId: input.activityId, actor: input.actor });
+      sub = this.store.submission(u.unit_id, u.run_no, rk);
+      if (sub === null) return fail('live.errTimeUp');
+    }
+    const assigned = sub.assigned_json != null ? new Set(JSON.parse(sub.assigned_json) as string[]) : null;
+    const usableFiles = new Set(input.usableFileIds ?? []);
+    const kept: StoredDraftAnswer[] = [];
+    const rejected: string[] = [];
+    const seen = new Set<string>();
+    for (const a of input.answers) {
+      if (seen.has(a.itemId)) continue;
+      seen.add(a.itemId);
+      if (assigned !== null && !assigned.has(a.itemId)) return fail('exam.errItemNotAssigned');
+      const verdict = acceptAnswer({
+        phase: 'open',
+        now: t,
+        endsAt: null,
+        effectiveEndAt: null,
+        closeReason: null,
+        config: c,
+        seed: valueSeed(u.unit_id, u.run_no, rk),
+        itemId: a.itemId,
+        answer: a.answer,
+        alreadyAnswered: false,
+        usableFiles,
+      });
+      if (verdict.ok) kept.push({ itemId: a.itemId, answerJson: verdict.answerJson });
+      else rejected.push(a.itemId);
+    }
+    const row = putDraft(this.ctx.storage.sql, {
+      activity_id: u.unit_id,
+      run_no: u.run_no,
+      user_id: input.actor.userId,
+      answers_json: JSON.stringify(kept),
+      seq: input.seq,
+      saved_at: t,
+    });
+    return ok({ saved_at: row.saved_at, seq: row.seq, saved: kept.length, rejected });
+  }
+
+  /** The student's own draft (restoring a paper on another device); nobody else's, and none once the exam has settled. */
+  getExamDraft(input: { courseId: string; activityId: string; userId: string }): RpcResult<ExamDraftView> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return ok({ draft: null });
+    const row = getDraft(this.ctx.storage.sql, u.unit_id, u.run_no, input.userId);
+    if (row === null) return ok({ draft: null });
+    const answers = (JSON.parse(row.answers_json) as StoredDraftAnswer[]).map((a) => ({
+      item_id: a.itemId,
+      answer: JSON.parse(a.answerJson) as Answer,
+    }));
+    return ok({ draft: { answers, saved_at: row.saved_at, seq: row.seq } });
+  }
+
+  /**
+   * Seal-time settle of drafts (SDD §22.70): a student who never handed in but saved a draft gets it as their
+   * submission (submitted_at = when the draft was saved), scored like any hand-in. A paper already handed in is
+   * never touched. Runs before the seal counts, in one transaction; every draft of the unit is dropped after.
+   */
+  private settleExamDrafts(u: UnitRow): void {
+    const c = actCfg(u);
+    const drafts = draftsOf(this.ctx.storage.sql, u.unit_id, u.run_no);
+    if (drafts.length === 0) return;
+    const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
+    let settled = 0;
+    this.ctx.storage.transactionSync(() => {
+      for (const d of drafts) {
+        const rk = `u:${d.user_id}`;
+        const sub = this.store.submission(u.unit_id, u.run_no, rk);
+        if (sub !== null && sub.status !== 'in_progress') continue;
+        const stored = JSON.parse(d.answers_json) as StoredDraftAnswer[];
+        const usableFiles = new Set<string>();
+        for (const a of stored) {
+          const fid = (JSON.parse(a.answerJson) as { file_id?: string }).file_id;
+          if (fid !== undefined) usableFiles.add(fid);
+        }
+        const rows: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null }[] = [];
+        for (const a of stored) {
+          const item = c.items.find((x) => x.id === a.itemId);
+          if (item === undefined) continue;
+          const verdict = acceptAnswer({
+            phase: 'open',
+            now: d.saved_at,
+            endsAt: null,
+            effectiveEndAt: null,
+            closeReason: null,
+            config: c,
+            seed: valueSeed(u.unit_id, u.run_no, rk),
+            itemId: a.itemId,
+            answer: JSON.parse(a.answerJson) as Answer,
+            alreadyAnswered: false,
+            usableFiles,
+          });
+          if (!verdict.ok) continue;
+          rows.push({
+            itemId: a.itemId,
+            answerJson: verdict.answerJson,
+            isCorrect: verdict.isCorrect,
+            score: scoreAnswerJson(item, verdict.answerJson, rule),
+          });
+        }
+        if (rows.length === 0) continue;
+        const subId = sub?.id ?? uuidv7();
+        this.store.upsertSubmission({
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          respondent_key: rk,
+          id: subId,
+          lseq: this.store.next('lseq'),
+          user_id: d.user_id,
+          group_id: null,
+          status: 'submitted',
+          started_at: sub?.started_at ?? d.saved_at,
+          submitted_at: d.saved_at,
+          rev: (sub?.rev ?? 0) + 1,
+          order_seed: sub?.order_seed ?? orderSeed(u.unit_id, u.run_no, d.user_id),
+          assigned_json: sub?.assigned_json ?? null,
+        });
+        for (const r of rows) {
+          const existing = this.store.answer(r.itemId, u.run_no, rk);
+          this.store.upsertAnswer({
+            item_id: r.itemId,
+            run_no: u.run_no,
+            respondent_key: rk,
+            activity_id: u.unit_id,
+            id: existing?.id ?? uuidv7(),
+            submission_id: subId,
+            lseq: this.store.next('lseq'),
+            user_id: d.user_id,
+            group_id: null,
+            answer_json: r.answerJson,
+            is_correct: r.isCorrect,
+            submitted_at: d.saved_at,
+            rev: (existing?.rev ?? 0) + 1,
+            score: r.score,
+          });
+        }
+        settled++;
+      }
+      deleteDrafts(this.ctx.storage.sql, u.unit_id);
+    });
+    if (settled > 0) log('info', { msg: 'live.exam_drafts_settled', unit: u.unit_id, settled, drafts: drafts.length });
+  }
+
   private handedInCount(u: UnitRow): number {
     return this.ctx.storage.sql
       .exec<{ n: number }>(
@@ -2283,11 +2585,13 @@ export class CourseLive extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     try {
       await this.evaluate();
+      writeLiveMetric(this.env, 'sockets', this.ctx.getWebSockets().length);
       if (this.store.meta(ALARM_FAILURES)) this.store.setMeta(ALARM_FAILURES, '');
     } catch (e) {
       const failures = Number(this.store.meta(ALARM_FAILURES) || 0) + 1;
       this.store.setMeta(ALARM_FAILURES, String(failures));
       log('error', { msg: 'live.alarm_failed', failures, err: e instanceof Error ? e.message : String(e) });
+      writeLiveMetric(this.env, 'alarm_failed', failures);
       await this.scheduleAlarm(clockNow() + backoffDelay(failures));
     }
   }
@@ -2375,10 +2679,12 @@ export class CourseLive extends DurableObject<Env> {
         const processed = chunks.flat();
         if (processed.length > 0) {
           const db = this.db;
+          const began = Date.now();
           await runBatch(
             db,
             chunks.map((c) => a.chunkStmt(db, u, step, c)),
           );
+          writeLiveMetric(this.env, 'flush', Date.now() - began, u.kind, processed.length);
         }
         const last = processed.at(-1);
         const more = rows.length > processed.length;
@@ -2418,6 +2724,7 @@ export class CourseLive extends DurableObject<Env> {
           this.store.enqueueOutbox(u.unit_id, u.kind, 'flush_failed', ['closing', 'flushing'], {}, t);
         });
         log('error', { msg: 'live.flush_failed', unit: u.unit_id, attempts });
+        writeLiveMetric(this.env, 'flush_failed', attempts, u.kind);
         this.push(`${a.events}.settle_delayed`, { [`${a.events}_id`]: u.unit_id, attempts }, 'staff');
       }
     }
@@ -2712,8 +3019,8 @@ export class CourseLive extends DurableObject<Env> {
       candidates.push(qa.touched_at + POLICY.LIVE_IDLE_CLOSE);
       if (qa.due_at !== null) candidates.push(qa.due_at);
     }
-    const socks = this.sockets();
-    for (const { att } of socks) candidates.push(att.expiresAt);
+    const sockExpiry = this.socketExpiry();
+    if (sockExpiry !== null) candidates.push(sockExpiry);
     const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t, notBefore));
     else await this.ctx.storage.deleteAlarm();
@@ -3516,6 +3823,97 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
+  // ── content events (announcements, discussions, messages, assignments, course hints) ──
+  /**
+   * Frames held back in their window, by key (see windowOf): the trailing frame's targets per audience, empty until one is
+   * held back. In memory only; a window is one setTimeout under waitUntil (no alarm, no storage).
+   */
+  private contentWindows = new Map<string, Map<HintAudience, ContentTarget>>();
+
+  /**
+   * The Worker calls this once per committed write: one call, one broadcast loop per audience, however many members.
+   * Not stored (no replay buffer, no seq, no alarm): see ContentType in protocol.ts. Only `role:staff`, `role:student`
+   * and `user:<id>` sockets are ever reached, so public-play guests hear nothing, and a socket the audience does not
+   * name (another student's thread) is never touched. The only timer is the window below.
+   *
+   * Some frames can come from a whole class at once: replies to one topic, hand-ins of one assignment, `course.changed`
+   * hints of one scope. The first goes out immediately; the ones that follow within their window are merged into ONE
+   * trailing frame, so 1,000 of them in a second are ~2 broadcasts per audience. A reply delete or a grade flushes the held
+   * frames first so order is kept.
+   */
+  contentEvent(input: { courseId: string; type: ContentType; targets: ContentTarget[]; home?: HomeHintSpec[] }): RpcResult<null> {
+    if (this.tornDown()) return ok(null);
+    this.bindCourse(input.courseId);
+    this.queueHomeHints(input.home ?? []);
+    const first = input.targets[0]?.data;
+    const w = windowOf(input.type, first);
+    if (w === null) {
+      this.flushWindows(input.type, first);
+      this.sendContent(input.type, input.targets);
+      return ok(null);
+    }
+    // Targets with no window (a hint for one person) go out now; the others are held or open the window.
+    const now: ContentTarget[] = [];
+    const key = w.key;
+    const held = this.contentWindows.get(key);
+    const merge = w.merge;
+    if (held !== undefined) {
+      for (const t of input.targets) {
+        if (t.to.startsWith('user:')) {
+          now.push(t);
+          continue;
+        }
+        const prev = held.get(t.to);
+        held.set(t.to, prev === undefined ? t : merge(prev, t));
+      }
+      if (now.length > 0) this.sendContent(input.type, now);
+      return ok(null);
+    }
+    this.sendContent(input.type, input.targets);
+    this.contentWindows.set(key, new Map());
+    this.ctx.waitUntil(
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          const rest = this.contentWindows.get(key);
+          this.contentWindows.delete(key);
+          if (rest !== undefined && rest.size > 0) this.sendContent(input.type, [...rest.values()]);
+          resolve();
+        }, w.ms),
+      ),
+    );
+    return ok(null);
+  }
+
+  /** A reply delete, a grade: what is held back for the same topic / assignment goes out first. */
+  private flushWindows(type: ContentType, first: Record<string, unknown> | undefined): void {
+    const flush = flushKeyOf(type, first);
+    if (flush === null) return;
+    const held = this.contentWindows.get(flush.key);
+    if (held === undefined || held.size === 0) return;
+    this.sendContent(flush.type, [...held.values()]);
+    held.clear();
+  }
+
+  private sendContent(type: ContentType, targets: ContentTarget[]): void {
+    const ts = clockNow();
+    // A socket hears each type once (a person's staff and own tags may both name it), but may hear two types of one call.
+    const doneBy = new Map<ContentType, Set<WebSocket>>();
+    for (const { to, data, type: own } of targets) {
+      const kind = own ?? type;
+      const done = doneBy.get(kind) ?? new Set<WebSocket>();
+      doneBy.set(kind, done);
+      const msg = JSON.stringify({ v: 1, type: kind, seq: 0, ts, data });
+      const tag = to === 'staff' ? 'role:staff' : to === 'students' ? 'role:student' : to;
+      for (const ws of this.tagged(tag)) {
+        if (done.has(ws)) continue;
+        done.add(ws);
+        // A person's own tag also holds their public-play guest sockets; those never hear course content.
+        if (to.startsWith('user:') && (ws.deserializeAttachment() as Attachment).guestOf !== undefined) continue;
+        this.send(ws, msg);
+      }
+    }
+  }
+
   // ── roster / admin ───────────────────────────────────
   rosterChanged(input: { courseId: string }): RpcResult<null> {
     this.bindCourse(input.courseId);
@@ -3596,10 +3994,14 @@ export class CourseLive extends DurableObject<Env> {
    * writes, no course binding), so asking an idle course's DO is cheap. Used to skip push for live events.
    */
   onlineUsers(): RpcResult<string[]> {
+    return ok([...this.connectedUserIds()]);
+  }
+
+  private connectedUserIds(): Set<string> {
     const ids = new Set<string>();
     for (const { ws, att } of this.sockets())
       if (ws.readyState === WebSocket.READY_STATE_OPEN && att.guestOf === undefined) ids.add(att.uid);
-    return ok([...ids]);
+    return ids;
   }
 
   /** Public play switched off (or the activity deleted): close that activity's guest sockets (4003, no retry). */
@@ -3741,6 +4143,11 @@ export class CourseLive extends DurableObject<Env> {
       ...(guestOf !== undefined ? { guestOf } : {}),
     };
     server.serializeAttachment(att);
+    const kept = this.store.meta('sock_expiry');
+    if (kept === null)
+      this.refreshSocketExpiry(Number.NEGATIVE_INFINITY); // sockets from before the meta existed count too
+    else if (att.expiresAt < Number(kept)) this.store.setMeta('sock_expiry', String(att.expiresAt));
+    writeLiveMetric(this.env, 'connect', this.ctx.getWebSockets().length);
     await this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });
   }
@@ -3771,8 +4178,8 @@ export class CourseLive extends DurableObject<Env> {
       case 'hello': {
         const device = typeof data.device_id === 'string' ? data.device_id.slice(0, 64) : null;
         if (device !== null) {
-          for (const other of this.sockets())
-            if (other.ws !== ws && other.att.uid === att.uid && other.att.device === device) other.ws.close(CLOSE.REPLACED, 'replaced');
+          for (const other of this.tagged(`user:${att.uid}`))
+            if (other !== ws && (other.deserializeAttachment() as Attachment).device === device) other.close(CLOSE.REPLACED, 'replaced');
         }
         att.device = device;
         ws.serializeAttachment(att);
@@ -3799,7 +4206,9 @@ export class CourseLive extends DurableObject<Env> {
     const current = Number(this.store.meta('seq') ?? '0');
     const oldest = this.store.oldestEventSeq();
     const t = clockNow();
-    if (lastSeq !== null && lastSeq <= current && (lastSeq === current || (oldest !== null && oldest <= lastSeq + 1))) {
+    // Broadcasts are replayable from `oldest`; a student's own events only if none of theirs may have been dropped.
+    const covered = (from: number) => oldest !== null && oldest <= from + 1 && (att.staff || this.store.userEvictedSeq() <= from);
+    if (lastSeq !== null && lastSeq <= current && (lastSeq === current || covered(lastSeq))) {
       for (const e of this.store.eventsAfter(lastSeq)) {
         const data = JSON.parse(e.data_json) as unknown;
         if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
@@ -3815,8 +4224,31 @@ export class CourseLive extends DurableObject<Env> {
     this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: snap.ok ? snap.value : {} }));
   }
 
+  /**
+   * The earliest `expiresAt` of any socket, kept in meta so neither the alarm nor an answer has to read every
+   * attachment. It may be too early (a socket left), never too late: expireSockets recomputes it when it passes.
+   */
+  private socketExpiry(): number | null {
+    const kept = this.store.meta('sock_expiry');
+    if (kept !== null) return Number(kept);
+    // Sockets from before this meta existed: read them once.
+    return this.refreshSocketExpiry(Number.NEGATIVE_INFINITY);
+  }
+
+  /** Recomputes the earliest expiry among sockets that are not yet expired at `t`; stores and returns it (null = none). */
+  private refreshSocketExpiry(t: number): number | null {
+    let min: number | null = null;
+    for (const { att } of this.sockets()) if (att.expiresAt > t && (min === null || att.expiresAt < min)) min = att.expiresAt;
+    if (min === null) this.store.deleteMeta('sock_expiry');
+    else this.store.setMeta('sock_expiry', String(min));
+    return min;
+  }
+
   private expireSockets(t: number): void {
+    const kept = this.store.meta('sock_expiry');
+    if (kept !== null && t < Number(kept)) return;
     for (const { ws, att } of this.sockets()) if (t >= att.expiresAt) ws.close(CLOSE.EXPIRED, 'expired');
+    this.refreshSocketExpiry(t);
   }
 
   override webSocketClose(): void {
@@ -3870,6 +4302,51 @@ for (const name of ENTRY_POINTS) {
   proto[name] = function (this: CourseLive, ...args: unknown[]) {
     return withDb(this.ctx, () => original.apply(this, args));
   };
+}
+
+/**
+ * The window a content frame belongs to, or null when it is sent at once. `merge` joins a held frame of one audience with the
+ * next one. Keys: `reply:<topic>`, `sub:<assignment>`, `changed:<scope>`.
+ */
+function windowOf(
+  type: ContentType,
+  d: Record<string, unknown> | undefined,
+): { key: string; ms: number; merge: (a: ContentTarget, b: ContentTarget) => ContentTarget } | null {
+  if (d === undefined) return null;
+  if (type === 'discussion.changed' && d.op === 'reply_add' && typeof d.id === 'string')
+    return { key: `reply:${d.id}`, ms: POLICY.LIVE_HINT_COALESCE_MS, merge: (a, b) => mergeRows(a, b, 'replies') };
+  if (type === 'submission.changed' && d.op === 'submit' && typeof d.id === 'string')
+    return { key: `sub:${d.id}`, ms: POLICY.LIVE_CHANGED_COALESCE_MS, merge: (a, b) => mergeRows(a, b, 'rows') };
+  if (type === 'course.changed' && typeof d.scope === 'string')
+    return { key: `changed:${d.scope}`, ms: POLICY.LIVE_CHANGED_COALESCE_MS, merge: mergeChanged };
+  return null;
+}
+
+/** The window whose held frames must go out before this (non-windowed) frame, and the type they are sent as. */
+function flushKeyOf(type: ContentType, d: Record<string, unknown> | undefined): { key: string; type: ContentType } | null {
+  if (d === undefined || typeof d.id !== 'string') return null;
+  if (type === 'discussion.changed' && d.op === 'reply_delete') return { key: `reply:${d.id}`, type: 'discussion.changed' };
+  if (type === 'submission.changed' && d.op === 'grade') return { key: `sub:${d.id}`, type: 'submission.changed' };
+  return null;
+}
+
+/** Two held-back frames of one audience as one: their `field` arrays joined, or dropped (a hint) past the batch or byte cap. */
+function mergeRows(a: ContentTarget, b: ContentTarget, field: 'replies' | 'rows'): ContentTarget {
+  const ra = a.data[field];
+  const rb = b.data[field];
+  const joined = Array.isArray(ra) && Array.isArray(rb) ? [...(ra as unknown[]), ...(rb as unknown[])] : null;
+  const { [field]: _dropped, ...base } = b.data;
+  const ok =
+    joined !== null && joined.length <= POLICY.LIVE_CONTENT_BATCH_MAX && JSON.stringify(joined).length <= POLICY.LIVE_CONTENT_MAX_BYTES;
+  return { to: a.to, data: ok ? { ...base, [field]: joined } : base };
+}
+
+/** Two held-back `course.changed` hints of one scope as one: the newest `rev`; `id` only when both name the same one. */
+function mergeChanged(a: ContentTarget, b: ContentTarget): ContentTarget {
+  const { id: ia, rev: ra, ...rest } = a.data;
+  const { id: ib, rev: rb } = b.data;
+  const rev = typeof ra === 'number' && typeof rb === 'number' ? Math.max(ra, rb) : undefined;
+  return { to: a.to, data: { ...rest, ...(ia !== undefined && ia === ib ? { id: ia } : {}), ...(rev === undefined ? {} : { rev }) } };
 }
 
 /** DO name for a course (SDD §10.1). */

@@ -49,7 +49,8 @@ void main() {
       connector.last.serverClose(1006);
       for (var i = 0; i < 2; i++) {
         t.flushMicrotasks();
-        t.elapse(const Duration(seconds: 3));
+        // The first redial after an open socket drops waits a random 0..dropSpread.
+        t.elapse(dropSpread + const Duration(seconds: 1));
         connector.last.failHandshake();
       }
       t.flushMicrotasks();
@@ -126,7 +127,7 @@ void main() {
       api.live.last.serverClose(1006);
       for (var i = 0; i < 2; i++) {
         t.flushMicrotasks();
-        t.elapse(const Duration(seconds: 3));
+        t.elapse(dropSpread + const Duration(seconds: 1));
         api.live.last.failHandshake();
       }
       t.flushMicrotasks();

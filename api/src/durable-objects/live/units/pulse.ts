@@ -64,7 +64,7 @@ const zeroCounts = (): PulseCounts => ({
   volume: { quiet: 0, ok: 0, loud: 0 },
 });
 
-const SCHEMA = `
+export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS live_pulse (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   round INTEGER NOT NULL,
@@ -96,8 +96,11 @@ export interface RunningPulse {
 }
 
 export class PulseStore {
-  constructor(private readonly sql: SqlStorage) {
-    sql.exec(SCHEMA);
+  constructor(
+    private readonly sql: SqlStorage,
+    create = true,
+  ) {
+    if (create) sql.exec(SCHEMA);
   }
 
   running(): RunningPulse | null {

@@ -1,0 +1,57 @@
+{
+  "id": "a-5",
+  "course_id": "c-91",
+  "folder_id": "f-2",
+  "kind": "question",
+  "title": "Warm-up",
+  "status": "closed",
+  "answer_mode": "group",
+  "anonymous": true,
+  "allow_revise": true,
+  "revealed": true,
+  "show_names": true,
+  "rev": 9,
+  "response_count": 31,
+  "close_reason": "timer",
+  "scheduled_open_at": null,
+  "scheduled_close_at": null,
+  "public_enabled": false,
+  "public_code": null,
+  "tags": [
+    "limits",
+    "week1"
+  ],
+  "duration_sec": 90,
+  "opened_at": 1750000100000,
+  "ends_at": 1750000190000,
+  "closed_at": 1750000195000,
+  "run_no": 3,
+  "created_at": 1750000000500,
+  "items": [
+    {
+      "id": "i-1",
+      "type": "single",
+      "prompt": "2 + 2 = ?",
+      "max_chars": null,
+      "require_image": false,
+      "allow_other": true,
+      "media_file_id": null,
+      "options": [
+        {
+          "id": "o-1",
+          "label": "3",
+          "media_file_id": null,
+          "is_correct": false,
+          "misconception": "off by one"
+        },
+        {
+          "id": "o-2",
+          "label": "4",
+          "media_file_id": null,
+          "is_correct": true,
+          "misconception": null
+        }
+      ]
+    }
+  ]
+}

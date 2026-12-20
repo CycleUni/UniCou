@@ -24,7 +24,7 @@
 
 ## 進行中
 
-`agent/ordering`（P1-31 排序診斷題，migration 0138、§22.59）、`agent/early-warning`（P1-28 早期預警，0139、§22.60）、`agent/feedback-first`（P1-26 回饋先行，0140、§22.61）。下一個可用的 migration 號碼是 0141，SDD 下一節 §22.62。
+`agent/ordering`（P1-31 排序診斷題，migration 0001_init.sql、§22.59）、`agent/early-warning`（P1-28 早期預警，0139、§22.60）、`agent/feedback-first`（P1-26 回饋先行，0140、§22.61）。下一個可用的 migration 號碼是 0141，SDD 下一節 §22.62。
 
 ## 尚未開始
 

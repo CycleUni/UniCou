@@ -75,6 +75,8 @@ export const checkInBody = z.object({
     .regex(/^\d{6}$/, 'attendance.validation.codeFormat')
     .optional(),
   device_id: z.string().min(1).max(64).optional(),
+  /** The app's report that the OS flagged the location as mocked. Stored only as a flag for staff review. */
+  mock_location: z.boolean().optional(),
 });
 
 export const patchRecordBody = z

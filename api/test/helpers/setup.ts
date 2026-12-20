@@ -5,6 +5,7 @@
 import { afterEach } from 'vitest';
 import { closeUnscoped } from '../../src/db';
 import { d1 } from '../pg';
+import { resetAuthBreaker } from '../../src/lib/uniauthCall';
 
 await d1.exec(`SELECT test_support.restore('test_seed')`);
 
@@ -15,6 +16,7 @@ setOutboundFetch((input) =>
 );
 
 afterEach(async () => {
+  resetAuthBreaker();
   await closeUnscoped();
 });
 

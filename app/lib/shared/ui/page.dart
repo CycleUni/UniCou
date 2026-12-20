@@ -221,6 +221,7 @@ class UPage extends StatefulWidget {
     this.automaticallyImplyLeading = true,
     this.largeTitle = true,
     this.headerBottom,
+    this.strip,
     this.topBar,
     this.bottomBar,
     this.backgroundColor,
@@ -239,6 +240,9 @@ class UPage extends StatefulWidget {
 
   /// A strip under the head built from [title] (e.g. a course's contents).
   final PreferredSizeWidget? headerBottom;
+
+  /// A fixed strip between the head and the body (e.g. the staff pages' switcher); does not scroll.
+  final Widget? strip;
 
   /// Replaces the head built from [title], [leading] and [actions].
   final PreferredSizeWidget? topBar;
@@ -313,6 +317,7 @@ class _UPageState extends State<UPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   bar,
+                  ?w.strip,
                   Expanded(
                     child: MediaQuery.removePadding(context: context, removeTop: true, child: body),
                   ),

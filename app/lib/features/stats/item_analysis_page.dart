@@ -11,6 +11,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activity_labels.dart';
+import '../activities/activity_page_nav.dart';
 import 'item_analysis.dart';
 
 /// 題目健檢 (`/courses/{cid}/activities/{aid}/item-analysis`, SDD §22.35): which questions of a finished activity
@@ -35,6 +36,7 @@ class _ItemAnalysisPageState extends ConsumerState<ItemAnalysisPage> {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(itemAnalysisProvider(widget.activityId));
     return UPage(
+      strip: const ActivityPageNav(),
       title: Text(l10n.itemAnalysisTitle),
       actions: [UIconButton(key: const ValueKey('analysis-refresh'), tooltip: l10n.reload, onPressed: _reload, icon: AppIcons.refreshCw)],
       body: value.isLoading

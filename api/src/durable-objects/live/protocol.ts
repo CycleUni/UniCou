@@ -56,3 +56,65 @@ export const fail = <T = never>(code: string, extra?: Record<string, unknown>): 
  */
 export const headerJson = (v: unknown): string =>
   JSON.stringify(v).replace(/[\u007f-\uffff]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+/**
+ * Content events (announcements, discussions, direct messages). Unlike the live-class events they are NOT stored in the
+ * replay buffer and carry `seq: 0`. The payload is built by the Worker from the same DTOs as the REST endpoints, minus the
+ * per-viewer fields (read state, `mine`), so a connected client folds it into the model it already has and reads nothing.
+ * Over POLICY.LIVE_CONTENT_MAX_BYTES, or when the DTO could not be built, `item`/`replies` are left out (a hint: the
+ * client reads the item when it is on screen). Nothing replays after a reconnect; the client re-reads the lists it has
+ * open. An App that does not know a type ignores it.
+ *
+ *  - `announcement.changed` {course_id, id, op: create|update|delete, rev, updated_at, title?, by?, item?}
+ *  - `discussion.changed`   {course_id, id (topic), op: topic_create|topic_update|topic_delete|reply_add|reply_delete,
+ *                            updated_at, title?, by?, item? (topic), replies? (reply_add: oldest first), reply_id?}
+ *  - `message.changed`      {course_id, id, student_id, op: send, updated_at, item?, student? (staff only)}
+ *  - `message.open`         {course_id, open, updated_at}
+ *  - `assignment.changed`   {course_id, id, op: create|due|update|delete, rev, title?, due_at?, updated_at, item?}  (item: the row as
+ *                            the REST list returns it for that audience, minus the viewer's own fields: my_submission,
+ *                            feedback_first, files_expire*; staff get stored_status, students never see a draft)
+ *  - `submission.changed`   {course_id, id (assignment), op: submit|grade, updated_at, rows?}  (staff only: one row per student,
+ *                            as the submissions list returns it minus file names; submits of one assignment are batched)
+ *  - `course.changed`       {course_id, scope, id?, rev?}  a hint with no content: "something in this scope changed, read it
+ *                            if you show it" (docs/02-SDD.md 9.4.3). `scope` is one of COURSE_CHANGED_SCOPES.
+ */
+export type ContentType =
+  | 'announcement.changed'
+  | 'discussion.changed'
+  | 'message.changed'
+  | 'message.open'
+  | 'assignment.changed'
+  | 'submission.changed'
+  | 'course.changed';
+
+/**
+ * What a `course.changed` hint is about. The one list of scopes: the App has its own copy (courseChangedScopes in
+ * app/lib/core/realtime/live/changed.dart; a test keeps the two equal) and ignores a scope it does not know. To add one:
+ * append it here and there, then call `notifyCourseChanged` after the write and `listenCourseChanged` on the screen.
+ */
+export const COURSE_CHANGED_SCOPES = [
+  'assignments',
+  'submissions',
+  'feedback_first',
+  'roster',
+  'groups',
+  'grades',
+  'exams',
+  'exam_grading',
+  'attendance',
+  'activities',
+  'exports',
+  'settings',
+] as const;
+export type CourseChangedScope = (typeof COURSE_CHANGED_SCOPES)[number];
+
+/** Who hears it: every staff socket, every student socket, or one person's own sockets (`user:<id>`). */
+export type HintAudience = 'staff' | 'students' | `user:${string}`;
+
+/** One audience and the payload it gets (the payload may differ per audience: a student number is for staff only). */
+export interface ContentTarget {
+  to: HintAudience;
+  data: Record<string, unknown>;
+  /** Overrides the call's type for this audience (a write whose staff get the content and whose students get a hint). */
+  type?: ContentType;
+}

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart' show ContentEvent;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -15,14 +17,58 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
+import 'announcement_live.dart';
 import 'announcement_models.dart';
 import 'announcements_repository.dart';
 
-/// One announcement by id (detail route, editor).
-final announcementProvider = FutureProvider.autoDispose.family<Announcement, String>(
-  (ref, nid) => ref.watch(announcementsRepositoryProvider).get(nid),
+/// One announcement by id (detail route, editor), kept current by the course socket: an edit by someone else is applied in place
+/// (the viewer's read mark stays), a delete reads again and shows "not found", a reconnect reads once more (nothing is replayed).
+final announcementProvider = AsyncNotifierProvider.autoDispose.family<AnnouncementNotifier, Announcement, String>(
+  AnnouncementNotifier.new,
   retry: noRetry,
 );
+
+class AnnouncementNotifier extends AsyncNotifier<Announcement> {
+  AnnouncementNotifier(this.id);
+  final String id;
+
+  @override
+  Future<Announcement> build() async {
+    final a = await ref.watch(announcementsRepositoryProvider).get(id);
+    if (!ref.mounted) return a;
+    final live = liveProvider(a.courseId);
+    final sub = ref
+        .read(live.notifier)
+        .events
+        .map(ContentEvent.parse)
+        .where((e) => e != null && e.type == 'announcement.changed' && e.id == id)
+        .cast<ContentEvent>()
+        .listen(_onEvent);
+    ref.onDispose(sub.cancel);
+    ref.listen(live.select((s) => s.reconnectRevision), (prev, next) {
+      if (prev != null && next != prev) spreadFetch(_read);
+    });
+    return a;
+  }
+
+  void _onEvent(ContentEvent e) {
+    final cur = state.value;
+    if (cur == null) return;
+    if (e.op == 'delete') return ref.invalidateSelf(); // the read answers "not found"
+    final fold = foldAnnouncement([cur], e);
+    if (fold.fetchId != null) return spreadFetch(_read);
+    if (!identical(fold.items.first, cur)) state = AsyncData(fold.items.first);
+  }
+
+  Future<void> _read() async {
+    try {
+      final a = await ref.read(announcementsRepositoryProvider).get(id);
+      if (ref.mounted) state = AsyncData(a.withRead(state.value?.isRead ?? a.isRead));
+    } on Object {
+      // Kept as it was.
+    }
+  }
+}
 
 /// `/courses/{cid}/announcements/{nid}` (compact screens, push deep links to one announcement).
 class AnnouncementRoutePage extends ConsumerWidget {

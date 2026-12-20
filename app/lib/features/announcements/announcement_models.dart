@@ -78,7 +78,9 @@ class Announcement {
   /// Staff only (optimistic lock for PATCH).
   final int? rev;
 
-  Announcement asRead() => Announcement(
+  Announcement asRead() => withRead(true);
+
+  Announcement withRead(bool read) => Announcement(
     id: id,
     courseId: courseId,
     title: title,
@@ -88,7 +90,7 @@ class Announcement {
     publishedAt: publishedAt,
     updatedAt: updatedAt,
     edited: edited,
-    isRead: true,
+    isRead: read,
     attachments: attachments,
     rev: rev,
   );

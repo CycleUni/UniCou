@@ -68,6 +68,58 @@ async function forgetInRosterDiffs(db: ReturnType<typeof createDb>, userId: stri
   );
 }
 
+/**
+ * Every table with a foreign key to `users`, sorted into what deleteAccount erases and what stays under 「已刪除的使用者」 (the user row
+ * is soft-deleted, so a foreign key never blocks it). test/db/deleteCoverage.test.ts reads the schema against these two lists, so a
+ * new table that points at a user has to be put in one of them on purpose.
+ */
+export const ERASED_USER_TABLES: readonly string[] = [
+  'calendar_feeds',
+  'course_members', // student number cleared, memberships ended
+  'device_tokens',
+  'friendships',
+  'one_time_tokens',
+  'personal_timetable_entries',
+  'refresh_tokens',
+  'review_states',
+  'session_second_factors',
+  'sso_handoffs',
+  'study_exams',
+  'study_reminders',
+  'user_identities',
+  'user_passkeys',
+  'user_school_identities',
+  'webauthn_challenges',
+];
+export const RETAINED_USER_TABLES: readonly string[] = [
+  // Course records stay for the course's grades (header above).
+  'activities',
+  'announcement_reads',
+  'announcements',
+  'assignment_submissions',
+  'assignments',
+  'attendance_records',
+  'attendance_schedules',
+  'attendance_sessions',
+  'course_messages',
+  'courses',
+  'discussion_replies',
+  'discussion_topics',
+  'exam_monitor_events',
+  'exam_monitor_signals',
+  'export_jobs',
+  'files',
+  'group_members',
+  'guests',
+  'learning_alerts',
+  'responses',
+  'roster_imports',
+  'submissions',
+  // Teacher applications are closed as withdrawn (closePendingApplication); user_consents is the terms-acceptance record (version, time).
+  'teacher_applications',
+  'user_consents',
+];
+
 export async function deleteAccount(
   env: Env,
   userId: string,

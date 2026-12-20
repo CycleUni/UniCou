@@ -86,6 +86,9 @@
       margin-top: 8px; font: inherit; color: #264A7A; background: #F7F5F0; border: 0; border-radius: 6px;
       padding: 8px 16px; cursor: pointer;
     }
+    /* Keyboard-only button for screen-reader users (splash.js): off screen until focused. */
+    #a11y-enable { position: fixed; left: 8px; top: -100px; z-index: 2147483647; padding: 8px 16px; font: 14px system-ui, sans-serif; color: #264A7A; background: #F7F5F0; border: 2px solid #E08A5F; border-radius: 6px; }
+    #a11y-enable:focus { top: 8px; }
   </style>
 </head>
 <body>

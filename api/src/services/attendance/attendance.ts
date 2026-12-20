@@ -4,7 +4,17 @@
  * sheets overlay the DO's records on the D1 page.
  */
 import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
-import { attendanceRecords, attendanceSessions, classSessions, courseMembers, createDb, type Database, users, runBatch } from '../../db';
+import {
+  attendanceRecords,
+  attendanceSchedules,
+  attendanceSessions,
+  classSessions,
+  courseMembers,
+  createDb,
+  type Database,
+  users,
+  runBatch,
+} from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
@@ -110,6 +120,7 @@ function rosterAbsentRows(db: Database, attendanceId: string, courseId: string, 
       updatedBy: sql<null>`NULL`.as('updated_by'),
       updatedAt: sql<number>`${t}`.as('updated_at'),
       rev: sql<number>`0`.as('rev'),
+      mockLocation: sql<null>`NULL`.as('mock_location'),
     })
     .from(courseMembers)
     .where(activeStudents(courseId));
@@ -497,9 +508,23 @@ interface RecordRow {
   distance_m: number | null;
   gps_flag: string;
   rev: number;
+  mock_location: number | null;
+  /** Another student of the same sheet checked in from the same device. */
+  shared_device: boolean;
+}
+
+/** Why staff should look at a record (empty = nothing). Confirmed by staff = reviewed, so nothing is left. */
+export function reviewReasons(r: Pick<RecordRow, 'gps_flag' | 'mock_location' | 'shared_device'>): string[] {
+  if (r.gps_flag === 'confirmed') return [];
+  const reasons: string[] = [];
+  if (r.gps_flag === 'out_of_range' || r.gps_flag === 'low_accuracy') reasons.push(r.gps_flag);
+  if (r.mock_location === 1) reasons.push('mock_location');
+  if (r.shared_device) reasons.push('shared_device');
+  return reasons;
 }
 
 export function toRecordJson(r: RecordRow) {
+  const review_reasons = reviewReasons(r);
   return {
     user_id: r.user_id,
     display_name: r.display_name,
@@ -511,6 +536,8 @@ export function toRecordJson(r: RecordRow) {
     source: r.source,
     gps: r.lat === null ? null : { lat: r.lat, lng: r.lng, accuracy_m: r.accuracy_m, distance_m: r.distance_m },
     gps_flag: r.gps_flag,
+    needs_review: review_reasons.length > 0,
+    review_reasons,
     rev: r.rev,
   };
 }
@@ -539,6 +566,11 @@ function recordsQuery(db: Database, courseId: string, attendanceId: string, curs
       distance_m: ar.distanceM,
       gps_flag: ar.gpsFlag,
       rev: ar.rev,
+      mock_location: ar.mockLocation,
+      shared_device:
+        sql<boolean>`(${ar.deviceId} IS NOT NULL AND EXISTS (SELECT 1 FROM ${attendanceRecords} o WHERE o.attendance_id = ${ar.attendanceId} AND o.device_id = ${ar.deviceId} AND o.user_id <> ${ar.userId}))`.as(
+          'shared_device',
+        ),
     })
     .from(ar)
     .innerJoin(users, eq(users.id, ar.userId))
@@ -570,10 +602,13 @@ export async function listRecords(env: Env, id: string, q: { cursor?: Cursor | u
       phase = live.phase;
       counts = live.counts;
       const byUser = new Map(live.records.map((r) => [r.user_id, r]));
+      const shared = new Set(live.shared_device_user_ids);
       for (const r of results) {
         const o = byUser.get(r.user_id);
         if (o)
           Object.assign(r, {
+            mock_location: o.mock_location,
+            shared_device: shared.has(r.user_id),
             status: o.status,
             leave_type: o.leave_type,
             checked_in_at: o.checked_in_at,
@@ -698,10 +733,15 @@ export async function checkIn(
     accuracy_m?: number | undefined;
     code?: string | undefined;
     device_id?: string | undefined;
+    mock_location?: boolean | undefined;
   },
   idemKey: string,
+  /** The session row when the route's course resolver already read it (same id): skips the second read. */
+  known?: AttendanceRow,
+  /** Epoch ms the Worker received the request; the DO's deadline check never counts time before it. */
+  receivedAt: number = now(),
 ) {
-  const row = await mustGet(env, id);
+  const row = known?.id === id ? known : await mustGet(env, id);
   if (row.code_required === 1) {
     const guard = outcomeGuard(env, 'attend-code-fail', POLICY.ATTEND_CODE_FAIL_LIMIT, actor.userId);
     await guard.check();
@@ -721,6 +761,7 @@ export async function checkIn(
       lng: input.lng ?? null,
       accuracy_m: input.accuracy_m ?? null,
       device_id: input.device_id ?? null,
+      ...(input.mock_location === undefined ? {} : { mock_location: input.mock_location }),
     }),
   );
   return unwrap(
@@ -730,8 +771,10 @@ export async function checkIn(
       actor,
       ...(geo ? { geo } : {}),
       deviceId: input.device_id ?? null,
+      mockLocation: input.mock_location,
       idemKey,
       bodyHash,
+      receivedAt,
     }),
   );
 }
@@ -771,10 +814,13 @@ export async function listLocations(env: Env, id: string) {
     if (!live.gone) {
       phase = live.phase;
       const byUser = new Map(live.records.map((r) => [r.user_id, r]));
+      const shared = new Set(live.shared_device_user_ids);
       for (const r of results) {
         const o = byUser.get(r.user_id);
         if (o)
           Object.assign(r, {
+            mock_location: o.mock_location,
+            shared_device: shared.has(r.user_id),
             status: o.status,
             checked_in_at: o.checked_in_at,
             lat: o.lat,
@@ -811,25 +857,39 @@ export async function listLocations(env: Env, id: string) {
         accuracy_m: r.accuracy_m,
         distance_m: r.distance_m,
         gps_flag: r.gps_flag,
+        needs_review: reviewReasons(r).length > 0,
+        review_reasons: reviewReasons(r),
         rev: r.rev,
       })),
   };
 }
 
 // ── coordinate retention (ATT_GPS_RETENTION_DAYS, R-14) ─
+/** Statuses a sheet never leaves: only these may be purged (a live sheet's coordinates are still read). */
+const PURGEABLE_STATUSES = ['closed', 'cancelled', 'flush_failed'] as const;
+
 /**
- * Clears check-in and centre coordinates of every sheet that closed more than ATT_GPS_RETENTION_DAYS ago, whatever
- * the rest of its course is doing. Statuses and flags stay, and nothing reads the coordinates afterwards (only the
- * map review, which says they were cleared). At most CRON_BATCH_LIMIT sheets per run; `backlog` says more remain.
+ * Clears check-in and centre coordinates of every sheet that ended (closed, cancelled, or stuck in flush_failed) more
+ * than ATT_GPS_RETENTION_DAYS ago, whatever the rest of its course is doing, plus the fixed centre point of schedules
+ * that were deleted or whose end date is that far back. Statuses and flags stay, and nothing reads the coordinates
+ * afterwards (only the map review, which says they were cleared). At most CRON_BATCH_LIMIT sheets and schedules per
+ * run; `backlog` says more remain.
  */
-export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number; backlog: boolean }> {
+export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number; schedules: number; backlog: boolean }> {
   const cutoff = now() - POLICY.ATT_GPS_RETENTION_DAYS * 86_400_000;
   const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const results = await db
     .select({ id: s.id })
     .from(s)
-    .where(and(eq(s.status, 'closed'), isNull(s.coordsPurgedAt), sql`COALESCE(${s.closedAt}, ${s.flushedAt}, ${s.createdAt}) < ${cutoff}`))
+    .where(
+      and(
+        inArray(s.status, [...PURGEABLE_STATUSES]),
+        isNull(s.coordsPurgedAt),
+        // A cancelled sheet has no closed_at; its status change is the end of it.
+        sql`COALESCE(${s.closedAt}, ${s.flushedAt}, ${s.statusChangedAt}, ${s.createdAt}) < ${cutoff}`,
+      ),
+    )
     .limit(POLICY.CRON_BATCH_LIMIT + 1);
   const ids = results.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
   if (ids.length > 0) {
@@ -843,8 +903,29 @@ export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number;
       db
         .update(s)
         .set({ centerLat: null, centerLng: null, centerAccuracyM: null, coordsPurgedAt: t })
-        .where(and(inList(s.id, ids), eq(s.status, 'closed'), isNull(s.coordsPurgedAt))),
+        .where(and(inList(s.id, ids), inArray(s.status, [...PURGEABLE_STATUSES]), isNull(s.coordsPurgedAt))),
     ]);
   }
-  return { sheets: ids.length, backlog: results.length > POLICY.CRON_BATCH_LIMIT };
+  // The schedule's fixed centre is a classroom location the teacher typed; it is not needed once the schedule is over.
+  const sc = attendanceSchedules;
+  const endCutoff = new Date(cutoff).toISOString().slice(0, 10);
+  const schedRows = await db
+    .select({ id: sc.id })
+    .from(sc)
+    .where(
+      and(
+        or(isNotNull(sc.centerLat), isNotNull(sc.centerLng), isNotNull(sc.centerAccuracyM)),
+        or(lt(sc.endDate, endCutoff), and(isNotNull(sc.deletedAt), lt(sc.deletedAt, cutoff))),
+      ),
+    )
+    .limit(POLICY.CRON_BATCH_LIMIT + 1);
+  const schedIds = schedRows.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
+  if (schedIds.length > 0) {
+    await db.update(sc).set({ centerLat: null, centerLng: null, centerAccuracyM: null }).where(inList(sc.id, schedIds));
+  }
+  return {
+    sheets: ids.length,
+    schedules: schedIds.length,
+    backlog: results.length > POLICY.CRON_BATCH_LIMIT || schedRows.length > POLICY.CRON_BATCH_LIMIT,
+  };
 }

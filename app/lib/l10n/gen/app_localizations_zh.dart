@@ -3024,6 +3024,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get annEmpty => '尚無公告';
 
   @override
+  String liveNewAnnouncements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '有 $count 則新公告，點此顯示');
+    return '$_temp0';
+  }
+
+  @override
+  String liveNewTopics(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '有 $count 個新討論，點此顯示');
+    return '$_temp0';
+  }
+
+  @override
+  String get liveNewReply => '有新的留言';
+
+  @override
+  String get liveNewMessage => '有新的私訊';
+
+  @override
+  String liveNewAssignments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '有 $count 份新作業，點此顯示');
+    return '$_temp0';
+  }
+
+  @override
+  String get hwFilesStale => '已重新繳交，重新載入以取得檔案';
+
+  @override
+  String get hwEditedElsewhere => '你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。';
+
+  @override
   String get annPickOne => '請選擇一則公告以查看內容';
 
   @override
@@ -3716,6 +3746,44 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examTimeLeft => '剩餘時間';
+
+  @override
+  String hotspotAnswerAt(String x, String y) {
+    return '目前的答案在圖片水平 $x、垂直 $y 處。';
+  }
+
+  @override
+  String get hotspotNoAnswer => '還沒有答案。';
+
+  @override
+  String hotspotCursorAt(String x, String y) {
+    return '游標在水平 $x、垂直 $y。';
+  }
+
+  @override
+  String get hotspotKeyboardHint => '用方向鍵移動游標（按住 Shift 移得較遠），按 Enter 或空白鍵放下答案；也可以直接點圖片。';
+
+  @override
+  String examTimeLeftSemantics(int minutes, int seconds) {
+    return '剩餘 $minutes 分 $seconds 秒';
+  }
+
+  @override
+  String get examTimeLeftFiveMin => '剩餘 5 分鐘';
+
+  @override
+  String get examTimeLeftOneMin => '剩餘 1 分鐘';
+
+  @override
+  String get examTimeLow => '時間快到了';
+
+  @override
+  String examDraftSavedAt(String time) {
+    return '已儲存 $time';
+  }
+
+  @override
+  String get examDraftSaveFailed => '這台裝置無法備份你的答案。請保持此頁開啟，並盡快交卷。';
 
   @override
   String examAnswerProgress(int answered, int total) {
@@ -6488,6 +6556,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarFeedAssignments => '包含作業截止日';
+
+  @override
+  String get calendarFeedUrlHidden => '基於安全，訂閱網址只在產生或重設時顯示一次。需要網址請按「重設網址」；已加入行事曆的訂閱不受影響。';
 
   @override
   String get calendarFeedReset => '重設網址';
@@ -10506,6 +10577,51 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get passkeyAddInCenter => '新增通行密鑰';
+
+  @override
+  String liveShowAllResponses(int n) {
+    return '顯示全部（$n）';
+  }
+
+  @override
+  String liveWallLatest(int n, int total) {
+    return '僅顯示最新 $n 則（共 $total 則）';
+  }
+
+  @override
+  String get actNavGrade => '批改';
+
+  @override
+  String get actNavMonitor => '監控';
+
+  @override
+  String get actNavStats => '統計';
+
+  @override
+  String get actNavLabel => '活動頁面';
+
+  @override
+  String courseNewAnnouncements(int count) {
+    return '$count 則新公告';
+  }
+
+  @override
+  String courseNewMessages(int count) {
+    return '$count 則新私訊';
+  }
+
+  @override
+  String courseNewDiscussions(int count) {
+    return '$count 則新討論';
+  }
+
+  @override
+  String courseNewAssignments(int count) {
+    return '$count 項待交作業';
+  }
+
+  @override
+  String get courseNewSeparator => '、';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

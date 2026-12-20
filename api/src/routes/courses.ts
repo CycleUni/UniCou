@@ -7,6 +7,7 @@ import { getCourse, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from
 const OWNER = ['owner'] as const;
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
+import { idempotentCreate } from '../middleware/idempotentCreate';
 import { params } from '../schemas/common';
 import {
   copyActivitiesBody,
@@ -68,6 +69,7 @@ export const courseRoutes = new Hono<AppEnv>()
     requireGlobalRole('teacher', 'admin'),
     platformRateLimit('course-create', '30/min'),
     validate('json', createCourseBody),
+    idempotentCreate(),
     async (c) => c.json(await createCourse(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
 

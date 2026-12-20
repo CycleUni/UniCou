@@ -1,6 +1,8 @@
 # Copy to .dev.vars for `wrangler dev` (npm run dev does it for you on first run). Never commit .dev.vars.
 # wrangler.jsonc's top-level vars are production values; these override them locally.
 ENVIRONMENT=development
+# A stack trace in the body of a 500 (local debugging only; a deploy refuses this var).
+EXPOSE_STACK=1
 # Public origin of the local site (native app builds against `wrangler dev`; app/tool/defines.dart reads it).
 SITE_ORIGIN=http://localhost:8787
 # The help centre's local preview (UniCou-About, `npm run docs:dev`).

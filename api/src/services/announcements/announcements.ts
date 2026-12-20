@@ -6,7 +6,7 @@
  * list carries the viewer's unread count. Attachments removed by an edit, or belonging to a deleted
  * announcement, become `orphaned` and the cleanup cron deletes them.
  */
-import { and, desc, eq, exists, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import {
   announcementReads,
   announcements,
@@ -23,9 +23,12 @@ import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { POLICY } from '../../lib/policy';
+import { limiterStub, limitsDisabled } from '../../middleware/rateLimit';
 import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { announcementData, homeSpec, notifyContent, toMembers } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 
 interface AnnouncementRow {
@@ -118,6 +121,15 @@ function toJson(
   };
 }
 export type AnnouncementJson = ReturnType<typeof toJson>;
+
+/**
+ * The announcement as a live event carries it: the REST DTO without what is the viewer's own (`is_read`). Attachments are
+ * id / name / type / size only (no URL: that is asked for when one is opened). `rev` stays for everyone (ordering).
+ */
+function eventItem(a: AnnouncementJson): Record<string, unknown> {
+  const { is_read: _read, ...rest } = a;
+  return rest;
+}
 
 async function mustGet(env: Env, id: string): Promise<AnnouncementRow> {
   const [a] = await createDb(env.UNICOU_DB)
@@ -233,6 +245,39 @@ async function attachmentStmts(
   ];
 }
 
+/**
+ * Whether this announcement notifies the class by push. It is always stored and listed; only the fan-out is limited:
+ * the same title and body posted again within ANNOUNCEMENT_PUSH_DEDUPE_MS does not push twice, and a course gets at
+ * most ANNOUNCEMENT_PUSH_PER_HOUR push-notifying announcements per hour (a fan-out is one message per member).
+ */
+async function mayPush(
+  env: Env,
+  db: Database,
+  courseId: string,
+  id: string,
+  input: { title: string; body: string },
+  t: number,
+): Promise<boolean> {
+  const [dup] = await db
+    .select({ id: announcements.id })
+    .from(announcements)
+    .where(
+      and(
+        eq(announcements.courseId, courseId),
+        eq(announcements.title, input.title),
+        eq(announcements.body, input.body),
+        gt(announcements.publishedAt, t - POLICY.ANNOUNCEMENT_PUSH_DEDUPE_MS),
+        ne(announcements.id, id),
+      ),
+    )
+    .limit(1);
+  if (dup) return false;
+  if (limitsDisabled(env)) return true;
+  const budget = POLICY.ANNOUNCEMENT_PUSH_LIMIT;
+  const state = await limiterStub(env, `announce-push:${courseId}`).hit(budget.limit, budget.windowMs, Date.now());
+  return state.allowed;
+}
+
 // ── staff ───────────────────────────────────────────────
 export async function createAnnouncement(
   env: Env,
@@ -253,8 +298,37 @@ export async function createAnnouncement(
     db.insert(announcementReads).values({ announcementId: id, userId: actorId, readAt: t }),
     auditInsert(db, { actorId, courseId, action: 'announcement.create', targetType: 'announcement', targetId: id, ...meta }),
   ]);
-  await enqueuePush(env, { event: 'announcement', course_id: courseId, ref_id: id, actor_id: actorId });
-  return readOne(env, id, actorId, true);
+  if (await mayPush(env, db, courseId, id, input, t)) {
+    await enqueuePush(env, { event: 'announcement', course_id: courseId, ref_id: id, actor_id: actorId });
+  }
+  const created = await readOne(env, id, actorId, true);
+  await notifyContent(
+    env,
+    courseId,
+    'announcement.changed',
+    toMembers(
+      announcementData(
+        courseId,
+        'create',
+        { id, rev: created.rev ?? 0, updated_at: t, title: input.title, by: created.author.display_name, author_id: actorId },
+        eventItem(created),
+      ),
+    ),
+    // A new announcement is news for every member outside the course socket (an edit or a delete is not: they read it on open).
+    [
+      homeSpec({
+        kind: 'announcement',
+        to: 'members',
+        op: 'create',
+        id,
+        title: input.title,
+        by: created.author.display_name,
+        authorId: actorId,
+        publishedAt: t,
+      }),
+    ],
+  );
+  return created;
 }
 
 export async function updateAnnouncement(
@@ -277,7 +351,28 @@ export async function updateAnnouncement(
     auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.update', targetType: 'announcement', targetId: id, ...meta }),
   ]);
   if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
-  return readOne(env, id, actorId, true);
+  const updated = await readOne(env, id, actorId, true);
+  await notifyContent(
+    env,
+    a.course_id,
+    'announcement.changed',
+    toMembers(
+      announcementData(
+        a.course_id,
+        'update',
+        {
+          id,
+          rev: updated.rev ?? input.rev + 1,
+          updated_at: updated.updated_at,
+          title: updated.title,
+          by: updated.author.display_name,
+          author_id: updated.author.id,
+        },
+        eventItem(updated),
+      ),
+    ),
+  );
+  return updated;
 }
 
 export async function deleteAnnouncement(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
@@ -300,6 +395,12 @@ export async function deleteAnnouncement(env: Env, id: string, actorId: string, 
     db.delete(announcementReads).where(eq(announcementReads.announcementId, id)),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.delete', targetType: 'announcement', targetId: id, ...meta }),
   ]);
+  await notifyContent(
+    env,
+    a.course_id,
+    'announcement.changed',
+    toMembers(announcementData(a.course_id, 'delete', { id, rev: a.rev + 1, updated_at: t })),
+  );
 }
 
 // ── members ─────────────────────────────────────────────
@@ -375,6 +476,16 @@ export function unreadAcross(db: Database, courseIds: readonly string[], userId:
     .select({ n: sql<number>`COUNT(*)` })
     .from(n)
     .where(and(inList(n.courseId, courseIds), isNull(n.deletedAt), unreadOf(db, userId)));
+}
+
+/** Unread announcements per course (courses with none are absent), for db.batch: the Home hint badges' reconcile point. */
+export function unreadByCourse(db: Database, courseIds: readonly string[], userId: string) {
+  const n = announcements;
+  return db
+    .select({ course_id: n.courseId, n: sql<number>`COUNT(*)` })
+    .from(n)
+    .where(and(inList(n.courseId, courseIds), isNull(n.deletedAt), unreadOf(db, userId)))
+    .groupBy(n.courseId);
 }
 
 /** S-FBK-01 unread marks. Idempotent. */

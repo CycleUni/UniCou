@@ -198,8 +198,31 @@ describe('push trigger (C-FBK-01, D-18)', () => {
         ref_id: a.id,
         actor_id: s.teacher.id,
         at: expect.any(Number) as number,
+        traceId: expect.any(String) as string,
       },
     ]);
+  });
+
+  it('identical content within 5 minutes pushes once; a course pushes at most 10 announcements per hour; all are stored', async () => {
+    const s = await setup();
+    const q = capture();
+    const env = {
+      ...q.env,
+      RATE_LIMIT_IN_TEST: '1',
+      UNICOU_LIMIT_30_PER_MIN: { limit: () => Promise.resolve({ success: true }) },
+    } as unknown as Env;
+    const post = async (title: string) => {
+      expect((await call('POST', `/courses/${s.cid}/announcements`, { headers: s.th, body: { title, body: 'b' }, env })).status).toBe(201);
+    };
+    await post('same');
+    await post('same'); // duplicate: stored, no second push
+    expect(q.sent).toHaveLength(1);
+    for (let i = 0; i < 9; i++) await post(`n${i}`); // 10th distinct push
+    expect(q.sent).toHaveLength(10);
+    await post('eleventh');
+    expect(q.sent).toHaveLength(10); // over the hourly budget: stored without push
+    const list = await (await call('GET', `/courses/${s.cid}/announcements`, { headers: s.sh })).json<{ results: Ann[] }>();
+    expect(list.results).toHaveLength(12);
   });
 
   it('does not enqueue when push is not configured', async () => {

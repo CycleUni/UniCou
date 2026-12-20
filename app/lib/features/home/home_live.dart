@@ -14,6 +14,7 @@ import '../../core/network/providers.dart';
 import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider;
 import '../../core/realtime/live_socket.dart';
 import '../../core/time/clock.dart';
+import 'home_hints.dart';
 import 'home_repository.dart';
 
 /// Coalesces a burst of nudges (several courses closing at the bell) into one `GET /me/home`.
@@ -99,6 +100,13 @@ class HomeLive {
         _connectedOnce = true;
       case 'home.changed':
         if (!_ref.read(homeProvider.notifier).apply(e.data)) _refresh(spread: true);
+      case 'home.hint':
+        // Something new in a course I am not in: a badge and, where Home shows it, the row, with no request. What cannot be applied
+        // waits for the next Home load (the reconcile); a hint never makes Home re-read.
+        for (final h in HomeHint.parseAll(e.data)) {
+          _ref.read(courseNewProvider.notifier).hint(h);
+          _ref.read(homeProvider.notifier).applyHint(h);
+        }
     }
   }
 

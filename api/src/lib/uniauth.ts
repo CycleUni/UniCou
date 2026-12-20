@@ -70,7 +70,7 @@ export interface UniAuthExchange {
 export const localeHere = (l: UniAuthUser['locale']): 'zh-TW' | 'en' => (l === 'en' ? 'en' : 'zh-TW');
 
 export interface UniAuthRpc {
-  ping(): UniAuthResult<{ client: string; env: string }>;
+  ping(): Promise<UniAuthResult<{ client: string; env: string }>>;
   signInWithPassword(input: {
     email: string;
     password: string;

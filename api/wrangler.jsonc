@@ -163,6 +163,8 @@
       { "queue": "unicou-push-dlq", "max_batch_size": 100, "max_retries": 1 },
       // Events from UniAuth (the uniauth Worker produces into this queue).
       { "queue": "uniauth-events-unicou", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uniauth-events-unicou-dlq" },
+      // Logs and reports UniAuth events whose consumer kept throwing.
+      { "queue": "uniauth-events-unicou-dlq", "max_batch_size": 100, "max_retries": 1 },
     ],
   },
   "ratelimits": [
@@ -191,7 +193,7 @@
   ],
   // One cron: the account is on the Workers Free plan (5 cron triggers in all). src/index.ts cronsFor runs the daily jobs from it.
   "triggers": { "crons": ["17 * * * *"] },
-  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock", "JobAlarm"] },
     { "tag": "v2", "new_sqlite_classes": ["UserLive"] },

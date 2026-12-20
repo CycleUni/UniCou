@@ -38,6 +38,7 @@ import { inviteExpiry, renewInvitesQuietly } from '../accounts/invitations';
 import { type InviteSummary, inviteSummary } from './invites';
 import { type Duplicate, type MergeRefusal, mergeRefusals, suspectedDuplicates } from './duplicates';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, studentNoHeld, upsertStudent } from './members';
+import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
 import { frozenFlag } from './counted';
 import { assertRosterOpen, insertRosterDiff, isRosterFrozen } from './enrolment';
 
@@ -222,7 +223,7 @@ export async function addMember(
     user = await findUserByEmail(env, email);
     created = user?.id === id;
   }
-  if (user === null) throw new AppError('common.errInternal');
+  if (user === null) throw new Error('addMember: the user was just found or created, yet is missing');
   if (user.role !== 'student') throw new AppError('roster.errNotStudentAccount');
 
   const existing = await membershipOf(env, cid, user.id);
@@ -235,6 +236,8 @@ export async function addMember(
   if (input.student_no !== undefined && (await studentNoHeld(env, cid, input.student_no))) throw studentNoTaken();
   try {
     await runBatch(db, [
+      lockCourse(cid),
+      capacityGuard(cid, 'roster', 1),
       upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual', input.auditing === true),
       bumpStatsRev(db, cid),
       auditInsert(db, {
@@ -248,6 +251,7 @@ export async function addMember(
       }),
     ]);
   } catch (e) {
+    if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
   }
@@ -361,6 +365,7 @@ export async function setMemberStudentNo(
   try {
     await runBatch(db, write);
   } catch (e) {
+    if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
     if (isUniqueViolation(e, 'student_no')) throw studentNoTaken();
     throw e;
   }
@@ -586,6 +591,10 @@ export async function commitImport(
       committed,
     );
     const queries: [Statement, ...Statement[]] = [
+      // The course's write lock, then the limits, atomic with the inserts below (a join code can race the import).
+      lockCourse(cid),
+      capacityGuard(cid, 'roster', rows.length),
+      capacityGuard(cid, 'groups', newGroups.length),
       // Only one commit can flip preview → committed; the rest of the batch is a no-op otherwise.
       db
         .update(rosterImports)
@@ -619,14 +628,14 @@ export async function commitImport(
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
       // token_version 0, locale 'zh-TW', attendance_show_on_home 1, timetable_visibility 'private', friend_requests_open 1;
-      // the rest NULL (dismissed_hints_json, the last column, included), username, term_region, attendance_defaults_json and home_live_until included; invite_expires_at =
+      // the rest NULL (dismissed_hints_json and uniauth_standing_version, the last columns, included), username, term_region, attendance_defaults_json and home_live_until included; invite_expires_at =
       // INVITE_TTL from now: a pending invitation).
       db
         .insert(users)
         .select(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
                      ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, 1, NULL, NULL,
-                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL, NULL
+                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL, NULL, NULL
                 FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} WHERE ${committed}`,
         )
         .onConflictDoNothing(),
@@ -675,8 +684,10 @@ export async function commitImport(
     let results: Awaited<ReturnType<typeof runBatch>>;
     try {
       // Every query here is a write without RETURNING, so each batch result is the raw D1Result.
-      results = await runBatch(db, queries);
+      results = (await runBatch(db, queries)).slice(3);
     } catch (e) {
+      if (isCapacityExceeded(e, 'roster')) throw new AppError('courses.errRosterFull');
+      if (isCapacityExceeded(e, 'groups')) throw new AppError('group.errTooMany');
       if (isUniqueViolation(e)) throw new AppError('roster.errImportConflict');
       throw e;
     }

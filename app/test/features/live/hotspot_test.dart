@@ -1,6 +1,7 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:unicou_app/features/activities/activity_models.dart';
 import 'package:unicou_app/features/activities/media_image.dart';
 import 'package:unicou_app/features/question_types/hotspot.dart';
 import 'package:unicou_app/features/question_types/hotspot_editor.dart';
+import 'package:unicou_app/features/question_types/hotspot_view.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -122,6 +124,73 @@ void main() {
     expect(point['x'] as num, closeTo(0.25, 0.01));
     expect(point['y'] as num, closeTo(0.5, 0.01));
     expect(header, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('keyboard: arrow keys move a cursor, Enter places the answer; a screen reader can tap and hears where', (tester) async {
+    final png = (await tester.runAsync(_png))!;
+    final placed = <TapPoint>[];
+    TapPoint? mine;
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [mediaBytesProvider.overrideWith((ref, k) async => png)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 360,
+                child: StatefulBuilder(
+                  builder: (context, set) => HotspotImage(
+                    fileId: 'f1',
+                    mine: mine,
+                    onTap: (p, _) => set(() {
+                      mine = p;
+                      placed.add(p);
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _loadImage(tester);
+    // Focus the picture (a tap places an answer too), then clear it from the record.
+    await _tapAt(tester, 0.5, 0.5);
+    placed.clear();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(placed, isEmpty); // moving only moves the cursor
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(placed.single, (x: 0.54, y: 0.52));
+    // Shift moves in big steps; Space places as well.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(placed.last, (x: 0.44, y: 0.52));
+    // Never outside the picture.
+    for (var i = 0; i < 40; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(placed.last.y, 0.0);
+    // Screen reader: one node with where the answer is and a tap action.
+    final node = tester.getSemantics(find.bySemanticsLabel('Hotspot question picture'));
+    expect(node.label, 'Hotspot question picture');
+    expect(node.value, contains('44% across'));
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    handle.dispose();
     await tester.pumpWidget(const SizedBox());
   });
 

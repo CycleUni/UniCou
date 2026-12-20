@@ -175,8 +175,19 @@ class QuestionImportRepository {
   /// The file goes as raw bytes (a Uint8List, not a stream): a request replayed after a token refresh sends it again.
   Options _fileOptions(PickedSheet f) => Options(contentType: f.mime);
 
-  /// The template (`format` csv / xlsx, `lang` zh / en).
+  /// The template (`format` csv / xlsx, `lang` zh / en): the site's static file first (no Worker run); the API route
+  /// answers the same bytes where the static file is not served (an older deploy, a dev server without assets).
   Future<Uint8List> template(String cid, {String format = 'xlsx', String lang = 'zh'}) => apiCall(() async {
+    final name = lang == 'en' ? 'question-import-template-en.$format' : 'question-import-template.$format';
+    final origin = _api.dio.options.baseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+    try {
+      final res = await Dio().get<List<int>>('$origin/templates/$name', options: Options(responseType: ResponseType.bytes));
+      final bytes = res.data;
+      // A single-page-app fallback answers 200 with index.html for a missing file: only the real file is used.
+      if (bytes != null && bytes.isNotEmpty && _looksLikeTemplate(bytes, format)) return Uint8List.fromList(bytes);
+    } on DioException {
+      // Fall through to the API route.
+    }
     final res = await _api.dio.get<List<int>>(
       '/courses/$cid/question-imports/template',
       queryParameters: {'format': format, 'lang': lang},
@@ -184,6 +195,10 @@ class QuestionImportRepository {
     );
     return Uint8List.fromList(res.data ?? const []);
   });
+
+  /// xlsx is a zip (`PK`); csv must not be an HTML page.
+  static bool _looksLikeTemplate(List<int> b, String format) =>
+      format == 'xlsx' ? b.length > 2 && b[0] == 0x50 && b[1] == 0x4b : !(b.isNotEmpty && b[0] == 0x3c);
 
   Future<QuestionImportPreview> preview(String cid, PickedSheet f) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(

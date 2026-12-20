@@ -12,7 +12,7 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { openActivities } from '../activities/activities';
 import { studentTitle, withStudentTitles } from '../activities/titles';
-import { latestAcross, unreadAcross } from '../announcements/announcements';
+import { latestAcross, unreadAcross, unreadByCourse } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
 import { myWindowRows, studentExamStatus } from '../exams/windows';
@@ -85,6 +85,8 @@ export interface Home {
   todo: HomeTodo[];
   announcements: HomeAnnouncement[];
   unread_count: number;
+  /** Unread announcements per course (only courses that have some): what the course list's badges start from. */
+  course_unread: Record<string, number>;
   /** Friend requests waiting for this user's answer (the App's badge, SDD §22.13). */
   friend_requests: number;
 }
@@ -143,7 +145,16 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
 
   if (courses.length === 0) {
     const [friends] = await incomingRequestCount(createDb(env.UNICOU_DB), userId);
-    return { server_now: t, live: [], today, todo: [], announcements: [], unread_count: 0, friend_requests: friends?.n ?? 0 };
+    return {
+      server_now: t,
+      live: [],
+      today,
+      todo: [],
+      announcements: [],
+      unread_count: 0,
+      course_unread: {},
+      friend_requests: friends?.n ?? 0,
+    };
   }
 
   const ids = courses.map((c) => c.id);
@@ -151,11 +162,12 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
   const db = createDb(env.UNICOU_DB);
-  const [sheets, acts, ann, unread, studentRows, staffRows, friends] = await runBatch(db, [
+  const [sheets, acts, ann, unread, unreadBy, studentRows, staffRows, friends] = await runBatch(db, [
     openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
     openActivities(db, ids, POLICY.HOME_LIVE_MAX),
     latestAcross(db, ids, userId, N),
     unreadAcross(db, ids, userId),
+    unreadByCourse(db, ids, userId),
     studentTodo(db, studentIds, userId, t, N),
     staffTodo(db, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
     incomingRequestCount(db, userId),
@@ -253,6 +265,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     todo,
     announcements,
     unread_count: unread[0]?.n ?? 0,
+    course_unread: Object.fromEntries(unreadBy.map((r) => [r.course_id, r.n])),
     friend_requests: friends[0]?.n ?? 0,
   };
 }

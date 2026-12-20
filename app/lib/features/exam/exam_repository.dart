@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart' as idem;
 import '../../core/network/providers.dart';
+import '../activities/activity_models.dart' show Answer;
 import '../exports/export_models.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
@@ -137,6 +138,20 @@ class ExamRepository {
   /// S-EXAM-03: proctoring events of the student's open paper (409 `exam.errMonitorClosed` once closed).
   Future<void> reportMonitor(String aid, Map<String, Object?> body) => apiCall(() async {
     await _api.dio.post<Map<String, dynamic>>('/activities/$aid/monitor-events', data: body);
+  });
+
+  /// SDD §22.70: the server's copy of the paper in progress (best effort; [seq] orders the requests). Never retried
+  /// here and never shown: the caller ignores a failure.
+  Future<void> saveDraft(String aid, int seq, Map<String, Answer> answers) => apiCall(() async {
+    await _api.dio.put<Map<String, dynamic>>(
+      '/activities/$aid/draft',
+      data: {
+        'seq': seq,
+        'answers': [
+          for (final e in answers.entries) {'item_id': e.key, 'answer': e.value.toJson()},
+        ],
+      },
+    );
   });
 
   /// T-EXAM-14 individual windows of the current run (staff).

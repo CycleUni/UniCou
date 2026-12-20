@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_icons.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_repository.dart';
+import '../../shared/widgets/decode_size.dart';
 
 /// Bytes of an uploaded image: through [url] when the backend already signed one (`file_url`), else a
 /// fresh download token for [fileId] (item / option media, T-QST-10).
@@ -41,7 +42,13 @@ class MediaImage extends ConsumerWidget {
         ? placeholder
         : ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: Image.memory(data, height: height, fit: BoxFit.contain, errorBuilder: (_, _, _) => placeholder),
+            child: Image.memory(
+              data,
+              height: height,
+              cacheHeight: decodePixels(context, height),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => placeholder,
+            ),
           );
     final tap = onTap ?? (data == null || data.isEmpty ? null : () => _showFull(context, data));
     return Semantics(
@@ -55,7 +62,12 @@ class MediaImage extends ConsumerWidget {
     builder: (context) => UDialog(
       contentPadding: EdgeInsets.zero,
       content: InteractiveViewer(
-        child: Image.memory(data, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+        child: Image.memory(
+          data,
+          cacheWidth: decodePixels(context, MediaQuery.sizeOf(context).width),
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
       ),
     ),
   );

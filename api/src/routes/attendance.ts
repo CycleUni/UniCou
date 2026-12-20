@@ -20,7 +20,7 @@ import {
 import { params, uuid } from '../schemas/common';
 import { z } from 'zod';
 import {
-  attendanceCourseId,
+  getAttendance,
   checkIn,
   closeAttendance,
   createAttendance,
@@ -44,7 +44,12 @@ import type { Context } from 'hono';
 const atidParam = z.object({ atid: uuid });
 const atidUidParam = z.object({ atid: uuid, uid: uuid });
 const byAttendance = (roles: Parameters<typeof requireCourseRole>[0]) =>
-  requireCourseRole(roles, (c) => attendanceCourseId(c.env, c.req.param('atid') ?? ''));
+  requireCourseRole(roles, async (c) => {
+    const row = await getAttendance(c.env, c.req.param('atid') ?? '');
+    // Kept for the handler (check-in) so it does not read the session again.
+    if (row !== null) c.set('attendanceRow', row);
+    return row?.course_id ?? null;
+  });
 
 function actorOf(c: Context<AppEnv>): Actor {
   return { userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' };
@@ -197,7 +202,15 @@ export const attendanceRoutes = new Hono<AppEnv>()
     requireIdempotencyKey(),
     validate('json', checkInBody, { optional: true }),
     async (c) => {
-      const result = await checkIn(c.env, c.req.valid('param').atid, actorOf(c), c.req.valid('json'), c.get('idemKey') ?? '');
+      const result = await checkIn(
+        c.env,
+        c.req.valid('param').atid,
+        actorOf(c),
+        c.req.valid('json'),
+        c.get('idemKey') ?? '',
+        c.get('attendanceRow'),
+        c.get('receivedAt'),
+      );
       if (result.replayed) c.header(REPLAYED_HEADER, 'true');
       const { replayed: _r, ...body } = result;
       return c.json(body);

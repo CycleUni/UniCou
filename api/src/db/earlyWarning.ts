@@ -1,4 +1,4 @@
-/** Drizzle table of migration 0139_early_warning.sql (SDD §22.60), kept out of schema.ts like the other independent modules. */
+/** Drizzle table of migration 0001_init.sql (SDD §22.60), kept out of schema.ts like the other independent modules. */
 import { pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { integer } from './columns';
 

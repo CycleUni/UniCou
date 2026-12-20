@@ -16,6 +16,7 @@ import { validationError } from '../../middleware/validate';
 import { parseNotifyPrefs } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { enqueueDeliveries } from '../notify/push';
+import { notifyCourseChanged } from '../live/liveClient';
 import { effectiveStatus } from './assignments';
 import { gatesOf, repliesOf, scoreVisible } from './reveal';
 
@@ -181,6 +182,7 @@ export async function setReveal(
       ...meta,
     }),
   ]);
+  await notifyCourseChanged(env, a.course_id, { scope: 'assignments', audience: 'both', id });
   return revealOverview(env, id);
 }
 
@@ -196,6 +198,7 @@ export async function removeReveal(env: Env, id: string, actorId: string, meta: 
     db.delete(assignmentReveals).where(eq(assignmentReveals.assignmentId, id)),
     auditInsert(db, { actorId, courseId: a.course_id, action: 'assignment.reveal_off', targetType: 'assignment', targetId: id, ...meta }),
   ]);
+  await notifyCourseChanged(env, a.course_id, { scope: 'assignments', audience: 'both', id });
 }
 
 /** One push to those who have not responded. The text is the assignment's title: never a score or the feedback. */
@@ -292,6 +295,7 @@ export async function resolveReply(
       ...meta,
     }),
   ]);
+  await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
   return { user_id: userId, result, resolved_at: t };
 }
 
@@ -344,8 +348,10 @@ async function view(env: Env, id: string, userId: string) {
 
 /** The student opens the feedback: the first time is recorded (開啟率). */
 export async function openFeedback(env: Env, id: string, userId: string) {
-  const { db } = await mine(env, id, userId);
-  await db.insert(assignmentRevealReplies).values({ assignmentId: id, userId, openedAt: now() }).onConflictDoNothing();
+  const { a, db } = await mine(env, id, userId);
+  const opened = await db.insert(assignmentRevealReplies).values({ assignmentId: id, userId, openedAt: now() }).onConflictDoNothing();
+  // Only the first open changes what staff count; a burst of them (a class opening at once) is merged by the Durable Object.
+  if (writtenRows(opened) > 0) await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
   return view(env, id, userId);
 }
 
@@ -406,5 +412,6 @@ export async function respondToFeedback(
     details: { revised: fileId !== null },
     ...meta,
   });
+  await notifyCourseChanged(env, a.course_id, { scope: 'feedback_first', audience: 'staff', id });
   return view(env, id, userId);
 }
