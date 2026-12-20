@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/core/realtime/live_socket.dart' show dropSpread;
 import 'package:unicou_app/shared/projector/projector_qr.dart';
 import 'package:unicou_app/shared/projector/projector_shell.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -374,8 +375,9 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
     await connectLive(tester, api);
     api.live.last.serverClose(1006);
-    for (var i = 0; i < 2; i++) {
-      await tester.pump(const Duration(seconds: 3));
+    // The first redial waits a random moment up to dropSpread; the next one at most the second backoff ceiling (1 s).
+    for (final wait in [dropSpread + const Duration(seconds: 1), const Duration(seconds: 3)]) {
+      await tester.pump(wait);
       api.live.last.failHandshake();
     }
     await tester.pump(const Duration(milliseconds: 100));

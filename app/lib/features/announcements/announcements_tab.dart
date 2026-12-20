@@ -65,7 +65,9 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     switch (e.op) {
       case 'update':
         final next = fold.items.where((x) => x.id == e.id).firstOrNull;
-        if (next != null && !identical(next, _paged.items.where((x) => x.id == e.id).firstOrNull)) _paged.replaceWhere((x) => x.id == e.id, next);
+        if (next != null && !identical(next, _paged.items.where((x) => x.id == e.id).firstOrNull)) {
+          _paged.replaceWhere((x) => x.id == e.id, next);
+        }
         if (fold.fetchId != null) spreadFetch(() => _readOne(e.id));
       case 'delete':
         if (_selectedId == e.id) setState(() => _selectedId = null);

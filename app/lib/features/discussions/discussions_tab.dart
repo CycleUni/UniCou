@@ -147,7 +147,9 @@ class _TopicListState extends ConsumerState<_TopicList> {
         setState(() {});
       default:
         final next = fold.items.where((x) => x.id == e.id).firstOrNull;
-        if (next != null && !identical(next, _paged.items.where((x) => x.id == e.id).firstOrNull)) _paged.replaceWhere((x) => x.id == e.id, next);
+        if (next != null && !identical(next, _paged.items.where((x) => x.id == e.id).firstOrNull)) {
+          _paged.replaceWhere((x) => x.id == e.id, next);
+        }
         if (fold.fetchId != null) spreadFetch(_reloadIfShown);
     }
   }
