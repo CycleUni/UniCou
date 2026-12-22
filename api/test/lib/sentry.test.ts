@@ -1,5 +1,5 @@
 /** What leaves for Sentry (SDD §22.76): the error and the route, never an address, a body, a cookie or a person's details. */
-import type { ErrorEvent, EventHint } from '@sentry/cloudflare';
+import type { ErrorEvent } from '@sentry/cloudflare';
 import { describe, expect, it } from 'vitest';
 import { sentryOptions } from '../../src/lib/sentry';
 import { testEnv } from '../helpers/app';
@@ -21,7 +21,7 @@ describe('sentryOptions.beforeSend', () => {
       },
       breadcrumbs: [{ category: 'fetch', data: { url: 'https://school.example/api?cursor=secret' } }],
     };
-    const sent = await sentryOptions(testEnv()).beforeSend?.(event, {} as EventHint);
+    const sent = await sentryOptions(testEnv()).beforeSend?.(event, {});
     expect(sent).toEqual({
       type: undefined,
       tags: { route: '/api/v1/calendar/:file' },

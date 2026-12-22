@@ -357,6 +357,12 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
       ),
     },
     {
+      category: t('校務名單同步紀錄', 'School roster sync records'),
+      items: t('無法排入課程的資料列的 email 與原因', 'Email addresses of rows that could not be placed, and why'),
+      retention: t(`${days(t, POLICY.ROSTER_SYNC_RETENTION)}後刪除。`, `Deleted after ${days(t, POLICY.ROSTER_SYNC_RETENTION)}.`),
+      source: t('jobs/cleanup.ts；POLICY.ROSTER_SYNC_RETENTION', 'jobs/cleanup.ts; POLICY.ROSTER_SYNC_RETENTION'),
+    },
+    {
       category: t('匯出檔案', 'Export files'),
       items: t('教師匯出的 CSV／Excel', 'CSV/Excel files exported by teachers'),
       retention: t(
