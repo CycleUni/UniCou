@@ -5120,7 +5120,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **App 原生防護**（`app/lib/features/exam/exam_native_protection.dart`；Android `ExamProtection.kt`、`MainActivity.kt`；iOS `AppDelegate.swift` 的 `ExamProtection`）
 
-- **何時開啟**：考卷可作答時（開啟監控的考卷在接受告知之後），交卷、逾時、結束或離開頁面即關閉。擋截圖與蓋住畫面屬於防護、不是紀錄，所以**所有考卷**在 App 作答時都開；偵測到的訊號只有在作答監控開啟、回報器在跑時才送到伺服器。透過 `com.cycleuni.unicou/exam_protection`（`setActive`，回傳開啟當下的狀態）與 `…/events`（`multi_window`／`screenshot`／`recording`）兩個 channel，Dart 端轉成 `MonitorSignal`（`monitor_signals.dart`）。
+- **何時開啟**：**只在老師開啟作答監控的考卷**（`settings_json.monitor`），學生接受告知之後、考卷可作答時開啟，交卷、逾時、結束或離開頁面即關閉（業主 2026-12-18 決定；原本所有考卷都開）。沒開監控的考卷在 App 作答時可以截圖、錄影，切換器也照常顯示畫面，不偵測任何訊號。透過 `com.cycleuni.unicou/exam_protection`（`setActive`，回傳開啟當下的狀態）與 `…/events`（`multi_window`／`screenshot`／`recording`）兩個 channel，Dart 端轉成 `MonitorSignal`（`monitor_signals.dart`）。
 - **Android**：`FLAG_SECURE`（截圖、錄影、投放與最近使用畫面都看不到題目）；分割畫面或自由視窗用 `onMultiWindowModeChanged`，開啟時已在分割畫面也記一次；Android 14 以上 `registerScreenCaptureCallback`（`DETECT_SCREEN_CAPTURE`，只偵測實體按鍵截圖）；Android 15 以上 `addScreenRecordingCallback`（`DETECT_SCREEN_RECORDING`，變成「錄影中看得到本 App」時記一次）。兩個權限都是安裝時授予、不跳出詢問。
 - **iOS**：App 進入非作用中（`UIScene.willDeactivateNotification`，例如 App 切換器）時以啟動畫面蓋住視窗，回到作用中移除；`UIApplication.userDidTakeScreenshotNotification` 記截圖（iOS 無法阻止截圖）；`UIScreen.capturedDidChangeNotification`（iOS 17 以上讀 `sceneCaptureState`，以下讀 `UIScreen.isCaptured`）變成錄影或鏡像中時記一次，開啟時已在錄影也記一次。iPad 的 Split View／Slide Over／台前調度由 Dart 比對視窗與螢幕大小（`isPartialWindow`，容許 2%），每次變成只佔部分畫面記一次。
 - **未編譯**：開發環境沒有 Android SDK 與 Xcode，Kotlin／Swift 未經編譯；Dart 端以假的 method／event channel 測試。
@@ -5129,7 +5129,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **需要實機確認**：Android 14／15 在 `FLAG_SECURE` 下截圖與錄影回呼是否仍觸發（畫面被擋，回呼可能不觸發或錄影狀態一直是看不到）；Android 分割畫面與自由視窗的回呼；iOS 切換器的遮蓋、截圖通知、錄影與 AirPlay 鏡像；iPad Split View、Slide Over、台前調度的大小判斷；相機與相簿在 Android／iOS 是否觸發 `paused`（2 分鐘內不記）；各瀏覽器的全螢幕與 `fullscreenchange`。
 
-**測試**：API `api/test/routes/examMonitorSignals.test.ts`（各種訊號去重、可疑判斷、不推播、選取視窗的離開標記、驗證、上限合計與匯出、學生資料匯出、SEB 標準等級＝監控開關且開放後鎖定、SEB 不再有瀏覽器檢查的路由與欄位）、`api/test/jobs/deletedData.test.ts`（刪除後清除訊號與 SEB 紀錄）、`api/test/routes/mergeShared.test.ts`；App `test/features/exam/exam_monitor_test.dart`（5 分鐘合併與上限 1000、離開不帶動訊號提早送、重新載入後補送、網頁失焦與離開、App 的 `inactive`、選取視窗 2 分鐘、訂閱裝置訊號）、`test/features/exam/exam_native_protection_test.dart`（channel 開關、開啟當下的狀態、無 channel 時不出錯、考卷頁的開關時機、iPad 分割畫面）、`test/features/seb/seb_settings_page_test.dart`、`test/features/seb/seb_models_test.dart`。
+**測試**：API `api/test/routes/examMonitorSignals.test.ts`（各種訊號去重、可疑判斷、不推播、選取視窗的離開標記、驗證、上限合計與匯出、學生資料匯出、SEB 標準等級＝監控開關且開放後鎖定、SEB 不再有瀏覽器檢查的路由與欄位）、`api/test/jobs/deletedData.test.ts`（刪除後清除訊號與 SEB 紀錄）、`api/test/routes/mergeShared.test.ts`；App `test/features/exam/exam_monitor_test.dart`（5 分鐘合併與上限 1000、離開不帶動訊號提早送、重新載入後補送、網頁失焦與離開、App 的 `inactive`、選取視窗 2 分鐘、訂閱裝置訊號）、`test/features/exam/exam_native_protection_test.dart`（channel 開關、開啟當下的狀態、無 channel 時不出錯、未開監控的考卷不開啟、監控考卷在告知期間不開、接受後開、交卷與離開頁面關閉、iPad 分割畫面）、`test/features/seb/seb_settings_page_test.dart`、`test/features/seb/seb_models_test.dart`。
 
 ### 22.69 學號保護：自填、衝突與保留期限（migration 0001_init.sql；修訂 22.37）
 
