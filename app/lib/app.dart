@@ -7,6 +7,7 @@ import 'core/l10n/locale_sync.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/page_ground.dart';
 import 'core/theme/theme_mode.dart';
 import 'features/auth/teacher_application.dart';
 import 'features/notice/site_notice.dart';
@@ -44,7 +45,7 @@ class UniCouApp extends ConsumerWidget {
       // requires an Overlay ancestor (its toolbar/handles live there) and MaterialApp.builder sits
       // above the Navigator's Overlay, so provide one here whose OverlayEntry reads the latest child
       // through an InheritedWidget instead of closing over `initialEntries` on first mount.
-      builder: (context, child) => _RootSelectionOverlay(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => PageGround(child: _RootSelectionOverlay(child: child ?? const SizedBox.shrink())),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       // D54: follow the system unless the user pinned light / dark on this device.
