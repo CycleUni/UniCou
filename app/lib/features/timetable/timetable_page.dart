@@ -304,7 +304,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                       }
                     },
                     child: AsyncView<List<CourseSummary>>(
-                      value: archived == null ? courses : archived.whenData((a) => [...?courses.value, ...a]),
+                      value: archived == null ? courses : archived.whenData((a) => mergeArchived(courses.value ?? const [], a)),
                       loading: const SkeletonList(),
                       onRetry: () => ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider),
                       describeError: ErrorCodeMapper.describe,
@@ -961,9 +961,11 @@ class _Block extends StatelessWidget {
     final brightness = theme.brightness;
     final location = entry.meeting.location;
     final hasRoom = location != null && location.isNotEmpty;
-    final owner = _ownerName;
+    // Not running these days: its dates take the instructor's line, on plain paper instead of the course's tint.
+    final dates = running ? null : entry.dates(AppLocalizations.of(context));
+    final owner = dates ?? _ownerName;
     final titleStyle = theme.textTheme.labelMedium?.copyWith(color: c.ink, fontWeight: FontWeight.w700, height: 1.3);
-    final ground = courseBlockColor(hue, brightness, c.card);
+    final ground = dates == null ? courseBlockColor(hue, brightness, c.card) : c.card;
     return UTappable(
       key: ValueKey('timetable-block-${entry.key}'),
       // Phone: the block is too small for time and room, so a tap on a course shows them before opening it.
@@ -979,8 +981,8 @@ class _Block extends StatelessWidget {
           entry.course.title,
           if (entry.meeting.startTime.isNotEmpty) '${entry.meeting.startTime}–${entry.meeting.endTime}',
           if (hasRoom) location,
-          ?owner,
-          if (!running) ?entry.dates(AppLocalizations.of(context)),
+          ?_ownerName,
+          ?dates,
         ].join(', '),
         excludeSemantics: true,
         child: DecoratedBox(

@@ -160,6 +160,8 @@ void main() {
         'Fall 2026',
       );
       expect(_code(_terms([], november).current), '115-1');
+      // Only a course with no end: its region still tells.
+      expect(_code(_terms([_course('o', mode: 'open', region: 'us')], november).current), 'Fall 2026');
     });
 
     test('without calendars (an older server): from the courses; with none of them, unnamed', () {
@@ -319,6 +321,21 @@ void main() {
     expect(_archivedCalls(api), 1);
   });
 
+  testWidgets('a course archived between the two answers is on the past week once', (tester) async {
+    await _open(
+      tester,
+      [
+        _now1151,
+        {..._old1142, 'archived_at': null},
+      ],
+      archived: () async => json({
+        'results': [_old1142],
+      }),
+    );
+    await _choose(tester, '114-2');
+    expect(find.text('課-old'), findsOneWidget);
+  });
+
   testWidgets('past terms: a failure waits for the retry button; none at all says so', (tester) async {
     var up = false;
     final (api, _) = await _open(tester, [
@@ -344,6 +361,8 @@ void main() {
     // 08:30 on Monday, inside its class time.
     await _open(tester, [later], clock: () => DateTime.utc(2026, 12, 21, 0, 30));
     expect(find.bySemanticsLabel(RegExp('課-later.*2027/1/4 – 2027/1/15')), findsOneWidget);
+    // Seen on the block too.
+    expect(tester.widget<Text>(_key('timetable-owner-later-m-later')).data, '2027/1/4 – 2027/1/15');
     await tester.tap(_key('timetable-block-later-m-later'));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(_key('timetable-details-dates')).data, '2027/1/4 – 2027/1/15');

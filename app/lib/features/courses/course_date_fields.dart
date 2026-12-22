@@ -140,7 +140,7 @@ class CourseDateFields extends ConsumerWidget {
             required: mode == CourseDateMode.range,
             value: start,
             valueText: start == null ? null : dateText(l10n, start),
-            firstDate: today.subtract(max),
+            firstDate: today.subtract(max - const Duration(days: 1)),
             lastDate: today.add(max),
             initialDate: today,
             onChanged: enabled ? (d) => set(() => draft.start = d) : null,
@@ -155,7 +155,8 @@ class CourseDateFields extends ConsumerWidget {
             value: draft.end,
             valueText: draft.end == null ? null : dateText(l10n, draft.end!),
             firstDate: earliestEnd,
-            lastDate: today.add(max),
+            // It ends at the midnight after this day.
+            lastDate: today.add(max - const Duration(days: 1)),
             initialDate: earliestEnd,
             onChanged: enabled ? (d) => set(() => draft.end = d) : null,
             helper: l10n.courseEndDateHint,

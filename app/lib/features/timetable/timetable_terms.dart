@@ -52,6 +52,13 @@ class TimetableTerm {
   }
 }
 
+/// [active] and [archived] as one list. The nightly run may have moved a course from one to the other between the two
+/// answers: it counts once, as archived.
+List<CourseSummary> mergeArchived(List<CourseSummary> active, List<CourseSummary> archived) {
+  final moved = {for (final c in archived) c.id};
+  return [...active.where((c) => !moved.contains(c.id)), ...archived];
+}
+
 /// The terms the timetable offers, worked out from what is already on the device: the courses' own dates and the
 /// calendars of `GET /config`. Costs no request.
 class TimetableTerms {
@@ -124,13 +131,18 @@ class TimetableTerms {
   }
 
   /// Whose calendar the terms are: the one most of the running term courses are in, else most of all of them, else
-  /// Taiwan's (the server's default too). Equal counts go by id, so the answer does not depend on the list's order.
+  /// most of the courses of any kind, else Taiwan's (the server's default too). Equal counts go by id, so the answer does not depend on the list's order.
   static String _regionOf(List<CourseSummary> courses, int nowMs) {
-    for (final runningOnly in [true, false]) {
+    final passes = <bool Function(CourseSummary)>[
+      (c) => _termOf(c) != null && c.onTimetable(nowMs),
+      (c) => _termOf(c) != null,
+      (_) => true,
+    ];
+    for (final counts in passes) {
       final count = <String, int>{};
       for (final c in courses) {
         final id = c.region;
-        if (id == null || _termOf(c) == null || (runningOnly && !c.onTimetable(nowMs))) continue;
+        if (id == null || !counts(c)) continue;
         count[id] = (count[id] ?? 0) + 1;
       }
       if (count.isEmpty) continue;
