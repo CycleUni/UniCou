@@ -46,7 +46,9 @@ List<String> cspFor(Map<String, Object?> defines) {
       if (clarity) 'https://*.clarity.ms https://c.bing.com',
     ]),
     join([
-      "connect-src 'self'",
+      // blob: the photo picker on the web hands over the picked photo as a blob: URL, which is then read with a
+      // fetch; without it "choose from photos" fails before the upload starts.
+      "connect-src 'self' blob:",
       // Web push: the self-hosted Firebase SDK (web/firebase/) talks to these two to get an FCM token.
       if (fcmWeb) 'https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com',
       if (google) 'https://accounts.google.com/gsi/',
