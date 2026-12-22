@@ -70,6 +70,32 @@ describe('uploads', () => {
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(PNG);
   });
 
+  it('the edge copy (off in tests, on elsewhere) never changes what the client is told: private, five minutes (SDD §22.76)', async () => {
+    const lc = await liveCourse(1);
+    const h = await bearer(lc.students[0] ?? lc.teacher);
+    const t = await (
+      await ticket(h, { purpose: 'answer_image', course_id: lc.cid, content_type: 'image/png', size: PNG.byteLength })
+    ).json<{ file_id: string; upload_token: string }>();
+    expect((await put(t.file_id, t.upload_token, PNG, 'image/png')).status).toBe(201);
+    const dl = await (await call('POST', `/uploads/${t.file_id}/download-url`, { headers: h })).json<{ url: string }>();
+    const read = () => call('GET', dl.url.replace('/api/v1', ''), { headers: h, env: testEnv({ ENVIRONMENT: 'development' }) });
+    const first = await read();
+    expect(new Uint8Array(await first.arrayBuffer())).toEqual(PNG);
+    // Gone from R2: the second answer can only be the edge copy.
+    const row = await d1.prepare(`SELECT r2_key FROM files WHERE id = ?`).bind(t.file_id).first<{ r2_key: string }>();
+    await testEnv().UNICOU_R2_FILES.delete(row?.r2_key ?? '');
+    const second = await read();
+    expect(second.status).toBe(200);
+    expect(new Uint8Array(await second.arrayBuffer())).toEqual(PNG);
+    for (const res of [first, second]) {
+      expect(res.headers.get('Cache-Control')).toBe('private, max-age=300');
+      expect(res.headers.get('Content-Security-Policy')).toBe('sandbox');
+      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    }
+    // The copy is no way around the signed link.
+    expect((await call('GET', `/files/${t.file_id}?t=nonsense`, { env: testEnv({ ENVIRONMENT: 'development' }) })).status).toBe(404);
+  });
+
   it('rejects content that does not match the declared type, and oversize / wrong-type tickets', async () => {
     const lc = await liveCourse(1);
     const h = await bearer(lc.students[0] ?? lc.teacher);

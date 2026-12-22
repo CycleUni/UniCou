@@ -9,7 +9,7 @@ import { assignmentSubmissions, attachments, createDb, files, runBatch, writtenR
 import type { Env } from '../../env';
 import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
-import { internalCacheKey } from '../../lib/edgeCache';
+import { internalCacheKey, serveWithEdgeCopy } from '../../lib/edgeCache';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { log } from '../../lib/log';
@@ -326,7 +326,13 @@ export function rfc5987(name: string): string {
  * refused (a leaked link is useless to other signed-in users); anonymous fetches still work with the URL alone, because
  * image widgets and the native byte loader do not send credentials (see routes/uploads.ts).
  */
-export async function serveFile(env: Env, fid: string, token: string | undefined, viewer?: string): Promise<Response> {
+export async function serveFile(
+  env: Env,
+  fid: string,
+  token: string | undefined,
+  viewer: string | undefined,
+  waitUntil: (p: Promise<unknown>) => void,
+): Promise<Response> {
   try {
     const claims = await verifyJwt<DownloadExtra>(env.SECRET_KEY, 'download', token ?? '');
     if (claims.fid !== fid) throw new AppError('upload.errNotAvailable');
@@ -335,40 +341,23 @@ export async function serveFile(env: Env, fid: string, token: string | undefined
     if (e instanceof JwtError || e instanceof AppError) throw new AppError('upload.errNotAvailable');
     throw e;
   }
-  const cacheable = env.ENVIRONMENT !== 'test';
-  const cacheKey = cacheable ? internalCacheKey(`r2-file/${fid}`) : null;
-  if (cacheKey !== null) {
-    try {
-      const hit = await caches.default.match(cacheKey);
-      if (hit) return new Response(hit.body, hit);
-    } catch {
-      // Cache read failure falls back to D1/R2.
-    }
-  }
-  const file = await getFile(env, fid);
-  if (file === null || file.status !== 'committed') throw new AppError('upload.errNotAvailable');
-  const obj = await env.UNICOU_R2_FILES.get(file.r2_key);
-  if (obj === null) throw new AppError('upload.errNotAvailable');
-  const attachment = isAttachmentOnly(file.purpose);
-  const headers: Record<string, string> = {
-    'Content-Type': attachment ? 'application/octet-stream' : file.content_type,
-    'Content-Length': String(obj.size),
-    'Content-Disposition': `${attachment ? 'attachment' : 'inline'}; ${rfc5987(file.original_name ?? file.id)}`,
-    'Cache-Control': 'private, max-age=300',
-    'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': 'sandbox',
-  };
-  const res = new Response(obj.body, { headers });
-  if (cacheKey !== null) {
-    try {
-      // Store an edge-cached copy under a longer TTL while handing the client `private, max-age=300`.
-      const cachedRes = new Response(res.clone().body, { headers: { ...headers, 'Cache-Control': 'max-age=3600' } });
-      await caches.default.put(cacheKey, cachedRes);
-    } catch {
-      // Best-effort cache write.
-    }
-  }
-  return res;
+  return serveWithEdgeCopy(env, `r2-file/${fid}`, waitUntil, async () => {
+    const file = await getFile(env, fid);
+    if (file === null || file.status !== 'committed') throw new AppError('upload.errNotAvailable');
+    const obj = await env.UNICOU_R2_FILES.get(file.r2_key);
+    if (obj === null) throw new AppError('upload.errNotAvailable');
+    const attachment = isAttachmentOnly(file.purpose);
+    return {
+      body: obj.body,
+      headers: {
+        'Content-Type': attachment ? 'application/octet-stream' : file.content_type,
+        'Content-Length': String(obj.size),
+        'Content-Disposition': `${attachment ? 'attachment' : 'inline'}; ${rfc5987(file.original_name ?? file.id)}`,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': 'sandbox',
+      },
+    };
+  });
 }
 
 // ── cleanup (cron 17 * * * *) ───────────────────────────
