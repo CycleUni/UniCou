@@ -736,7 +736,7 @@ export class CourseLive extends DurableObject<Env> {
     // DDL and column pragmas only when the storage was last migrated by other code (schemaVersion.ts).
     const migrate = !schemaIsCurrent(ctx.storage.sql);
     this.store = new Store(ctx.storage.sql);
-    if (migrate) this.store.init();
+    if (migrate) ctx.storage.transactionSync(() => { this.store.init(); });
     this.peer = new PeerStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage.sql, migrate); // SDD §22.18
     this.pulse = new PulseStore(ctx.storage.sql, migrate); // SDD §22.57
@@ -3097,7 +3097,6 @@ export class CourseLive extends DurableObject<Env> {
         this.roundTrips = 0;
         try {
           const t = clockNow();
-          this.store.expireIdem(t);
           const all = this.store.units();
           const dueCount = all.filter(
             (u) =>
