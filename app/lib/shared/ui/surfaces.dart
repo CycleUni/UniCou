@@ -556,13 +556,17 @@ bool uStacksActions(BuildContext context) => MediaQuery.sizeOf(context).width < 
 
 /// A text with its action at the end of the line; the action goes under the text where both do not fit.
 class UTextAction extends StatelessWidget {
-  const UTextAction({super.key, required this.text, required this.action});
+  const UTextAction({super.key, required this.text, this.action});
 
   final Widget text;
-  final Widget action;
+
+  /// Null: the text alone, over the whole width.
+  final Widget? action;
 
   @override
-  Widget build(BuildContext context) => uStacksActions(context)
+  Widget build(BuildContext context) => action == null
+      ? text
+      : uStacksActions(context)
       ? Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -574,7 +578,7 @@ class UTextAction extends StatelessWidget {
           children: [
             Expanded(child: text),
             const SizedBox(width: AppSpacing.sm),
-            action,
+            action!,
           ],
         );
 }
