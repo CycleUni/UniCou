@@ -17,6 +17,8 @@ export const ERROR_CODES = {
   'common.errIdempotencyRequired': 400,
   'common.errIdempotencyMismatch': 422,
   'common.errConflict': 409,
+  /** SDD §22.73: there are `max` of `what` already (lib/caps.ts). */
+  'common.errLimitReached': 409,
   'common.errInternal': 500,
   'common.errUnavailable': 503,
 
@@ -123,6 +125,8 @@ export const ERROR_CODES = {
   'public.errNotAllowed': 409,
   'public.errGuestInvalid': 401,
   'courses.errRosterFull': 409,
+  /** SDD §22.73: the course has COURSE_STAFF_MAX teachers and TAs (invited ones included); `max`. */
+  'courses.errStaffLimit': 409,
   /** SDD §22.62: COURSES_PER_TERM_MAX courses created in this term already. */
   'courses.errTermCourseLimit': 409,
   /** SDD §22.51.3: the course's slide storage or deck count is full. */

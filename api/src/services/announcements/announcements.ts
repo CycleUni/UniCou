@@ -21,6 +21,7 @@ import {
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -291,9 +292,15 @@ export async function createAnnouncement(
   const t = now();
   const db = createDb(env.UNICOU_DB);
   await runBatch(db, [
-    db
-      .insert(announcements)
-      .values({ id, courseId, title: input.title, body: input.body, authorId: actorId, publishedAt: t, updatedAt: t }),
+    db.insert(announcements).values({
+      id,
+      courseId,
+      title: input.title,
+      body: input.body,
+      authorId: actorId,
+      publishedAt: capped('announcements', t, courseId),
+      updatedAt: t,
+    }),
     ...(await attachmentStmts(db, courseId, id, input.attachment_ids)),
     // The author has read their own announcement.
     db.insert(announcementReads).values({ announcementId: id, userId: actorId, readAt: t }),

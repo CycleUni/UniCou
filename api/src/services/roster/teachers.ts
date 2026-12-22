@@ -6,6 +6,7 @@
  *  - TA: the existing staff rights (no TAs, teachers, archive or delete).
  * Teachers are added by the e-mail of an existing teacher account (no account is created here). An active TA of
  * the course is promoted in place; a removed staff seat is reactivated; a student seat is never turned into staff.
+ * At most COURSE_STAFF_MAX staff in all (SDD §22.73); promoting a TA adds nobody and is never refused.
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { courseMembers, courses, createDb, users, runBatch } from '../../db';
@@ -17,6 +18,7 @@ import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { liveStub } from '../live/liveClient';
+import { lockCourse, staffBatch, staffGuard } from './capacity';
 import { membershipOf } from './members';
 
 export interface StaffJson {
@@ -74,7 +76,9 @@ export async function addTeacher(
     if (existing !== null && existing.course_role === 'student') throw new AppError('tas.errNotEligible');
     const db = createDb(env.UNICOU_DB);
     const t = now();
-    await runBatch(db, [
+    await staffBatch(db, [
+      lockCourse(cid),
+      staffGuard(cid, user.id),
       db
         .insert(courseMembers)
         .values({ courseId: cid, userId: user.id, courseRole: 'owner', joinedVia: 'invite', status: 'active', createdAt: t })

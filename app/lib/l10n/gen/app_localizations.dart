@@ -380,6 +380,12 @@ abstract class AppLocalizations {
   /// **'系統發生錯誤，請稍後再試'**
   String get err_common_errInternal;
 
+  /// No description provided for @err_common_errLimitReached.
+  ///
+  /// In zh, this message translates to:
+  /// **'數量已達上限，無法再新增'**
+  String get err_common_errLimitReached;
+
   /// No description provided for @err_common_errNotFound.
   ///
   /// In zh, this message translates to:
@@ -451,6 +457,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'課程人數已達上限'**
   String get err_courses_errRosterFull;
+
+  /// No description provided for @err_courses_errStaffLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課的教師與助教人數已達上限（含尚未接受的邀請）'**
+  String get err_courses_errStaffLimit;
 
   /// No description provided for @err_courses_errTermCourseLimit.
   ///
@@ -14123,7 +14135,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebTemplateEncryptionNotKept.
   ///
   /// In zh, this message translates to:
-  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。'**
+  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「額外限制（選用）」設定監考密碼。'**
   String get sebTemplateEncryptionNotKept;
 
   /// No description provided for @sebOptOpenBook.

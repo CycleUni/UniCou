@@ -8,6 +8,7 @@
 import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { attendanceSchedules, attendanceSessions, createDb, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -232,7 +233,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       showOnHome: input.show_on_home,
       autoOpen: input.auto_open,
       createdBy: actorId,
-      createdAt: t,
+      createdAt: capped('attendance_schedules', t, courseId),
     }),
     // Records are not created here: openAttendance() fills the class-wide `absent` rows from the roster at open time.
     // INSERT … SELECT FROM json_each: as a multi-row VALUES insert, up to ATT_SCHEDULE_MAX_SESSIONS rows would exceed
@@ -242,7 +243,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       sql`SELECT ${jsonCol('j', 'id')}, ${courseId}, NULL, ${jsonCol('j', 'title')}, ${input.mode}, 'scheduled',
                  ${input.on_time_min}, ${input.late_min}, ${Number(input.record_late)}, ${Number(input.code_required)}, ${center?.lat ?? null}, ${center?.lng ?? null},
                  ${center?.accuracy_m ?? null}, ${radius}, ${jsonCol('j', 'at')}, NULL, NULL, NULL, NULL, ${t}, NULL, 0, ${id}, 0,
-                 ${actorId}, ${t}, NULL, NULL, ${Number(input.show_on_home)}
+                 ${actorId}, ${capped('attendance_sessions', t, courseId, { extra: sessions.length })}, NULL, NULL, ${Number(input.show_on_home)}
             FROM ${jsonRows(JSON.stringify(sessions), 'j', ['at', 'id', 'title'])}`,
     ),
     auditInsert(db, {
