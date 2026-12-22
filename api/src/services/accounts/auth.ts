@@ -27,6 +27,7 @@ import { recordSecondFactor, secondFactorVerifiedAt } from './passkeys';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
+import { kickUserLiveIfOpen } from '../live/homePresence';
 import { closePendingApplication } from './teacherApplications';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
 
@@ -638,10 +639,12 @@ export async function reauthenticate(
 
 export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
+  const [account] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, userId)).limit(1);
   await runBatch(db, [
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
   ]);
+  await kickUserLiveIfOpen(env, userId, account?.homeLiveUntil, 4001);
 }
 
 // ── through UniAuth (AUTH_BACKEND=uniauth, see uniauth.ts) ──

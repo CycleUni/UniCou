@@ -6,6 +6,7 @@
  */
 import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import { createDb, users } from '../../db';
+import { userLiveName } from '../../durable-objects/live/UserLive';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -21,5 +22,20 @@ export async function markHomeLive(env: Env, userId: string): Promise<void> {
   } catch (e) {
     // Without the mark Home still refreshes on its own (pull, focus); a nudge is only a shortcut.
     console.warn(JSON.stringify({ level: 'warn', msg: 'home presence mark failed', err: String(e) }));
+  }
+}
+
+/** Kick the user's UserLive sockets only when `homeLiveUntil` indicates one may be open (0 DO calls otherwise). */
+export async function kickUserLiveIfOpen(
+  env: Env,
+  userId: string,
+  homeLiveUntil: number | null | undefined,
+  code: 4001 | 4003 = 4003,
+): Promise<void> {
+  if ((homeLiveUntil ?? 0) <= now()) return;
+  try {
+    await env.UNICOU_USER_LIVE.get(env.UNICOU_USER_LIVE.idFromName(userLiveName(userId))).kick(code);
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'home presence kick failed', err: String(e) }));
   }
 }

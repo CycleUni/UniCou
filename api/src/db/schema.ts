@@ -1455,7 +1455,7 @@ export const notifications = pgTable(
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
     courseId: text('course_id'),
     refId: text('ref_id'),
@@ -1471,7 +1471,9 @@ export const notifications = pgTable(
       .on(t.userId, t.dedupeKey)
       .where(sql`${t.dedupeKey} IS NOT NULL`),
     index('ix_notifications_user_created').on(t.userId, t.createdAt, t.id),
-    index('ix_notifications_user_read').on(t.userId, t.readAt),
+    index('ix_notifications_user_unread')
+      .on(t.userId, t.createdAt, t.id)
+      .where(sql`${t.readAt} IS NULL`),
     index('ix_notifications_created').on(t.createdAt),
   ],
 );
@@ -1480,7 +1482,7 @@ export const notifications = pgTable(
 export const userNotificationPrefs = pgTable('user_notification_prefs', {
   userId: text('user_id')
     .primaryKey()
-    .references(() => users.id),
+    .references(() => users.id, { onDelete: 'cascade' }),
   pushEnabled: integer('push_enabled', { mode: 'boolean' }).notNull().default(true),
   updatedAt: integer('updated_at').notNull(),
 });

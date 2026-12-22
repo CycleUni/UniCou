@@ -32,6 +32,7 @@ import {
   files,
   friendships,
   groupMembers,
+  notifications,
   peerReviews,
   personalTimetableEntries,
   refreshTokens,
@@ -40,6 +41,7 @@ import {
   submissions,
   teacherApplications,
   userIdentities,
+  userNotificationPrefs,
   users,
   raw,
   runBatch,
@@ -259,6 +261,8 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
         .onConflictDoNothing();
     }),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, other)),
+    db.delete(notifications).where(eq(notifications.userId, other)),
+    db.delete(userNotificationPrefs).where(eq(userNotificationPrefs.userId, other)),
     db.delete(calendarFeeds).where(eq(calendarFeeds.userId, other)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, other)),
     // Retire the old account: its address is freed (a placeholder keeps the unique index), every session ends.

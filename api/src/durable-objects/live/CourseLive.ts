@@ -956,7 +956,16 @@ export class CourseLive extends DurableObject<Env> {
             .select({ uid: courseMembers.userId, role: courseMembers.courseRole, locale: users.locale })
             .from(courseMembers)
             .innerJoin(users, eq(users.id, courseMembers.userId))
-            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow())));
+            .where(
+              and(
+                eq(courseMembers.courseId, courseId),
+                eq(courseMembers.status, 'active'),
+                gt(users.homeLiveUntil, clockNow()),
+                isNull(users.deletedAt),
+                eq(users.isActive, true),
+                eq(users.isBanned, false),
+              ),
+            );
           const course = await db
             .select({ title: courses.title, visible: courses.visibleToStudents })
             .from(courses)
@@ -3717,11 +3726,9 @@ export class CourseLive extends DurableObject<Env> {
     const desired = Math.max(next, t);
     // Only ever move the alarm earlier: an alarm already armed at or before `desired` fires first and its
     // evaluate re-derives the next one, so re-setting it later would be a wasted storage write on every
-    // answer/open/close. The in-memory `alarmAt` alone cannot prove that alarm still exists — one lost or
-    // deleted outside this instance leaves it stale — so the skip is verified against storage (a read, not
-    // a write), and a missing or later alarm is rebuilt here: this evaluation is the recovery path the
-    // sweeper's settle() relies on after a lost alarm.
-    if (this.alarmAt !== null && this.alarmAt <= desired) {
+    // answer/open/close. After hibernation `alarmAt` is null in memory even when storage still holds an
+    // earlier alarm (such as a backoff retry), so check storage whenever `alarmAt` is null OR `<= desired`.
+    if (this.alarmAt === null || this.alarmAt <= desired) {
       const armed = await this.ctx.storage.getAlarm();
       if (armed !== null && armed <= desired) {
         this.alarmAt = armed;

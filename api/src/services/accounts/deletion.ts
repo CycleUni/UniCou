@@ -43,6 +43,7 @@ import { defaultDisplayNameText } from '../../lib/defaultNames';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
+import { kickUserLiveIfOpen } from '../live/homePresence';
 import type { DiffEntry } from '../roster/enrolment';
 import { closePendingApplication } from './teacherApplications';
 
@@ -146,6 +147,7 @@ export async function deleteAccount(
   const forgetDiffs = await forgetInRosterDiffs(db, userId);
   // The placeholder name is marked (0012) and stored as the Chinese canonical text on the user row
   // (display_name is NOT NULL); it renders in each viewer's locale.
+  const [account] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, userId)).limit(1);
   const placeholder = defaultDisplayNameText('deleted', 'zh-TW');
   const t = now();
   await runBatch(db, [
@@ -205,12 +207,14 @@ export async function deleteAccount(
         notifyPrefsJson: null,
         dismissedHintsJson: null,
         periodsJson: null,
+        homeLiveUntil: null,
         tokenVersion: sql`${users.tokenVersion} + 1`,
         updatedAt: t,
       })
       .where(and(eq(users.id, userId), isNull(users.deletedAt))),
   ]);
   await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'delete', actorId: userId });
+  await kickUserLiveIfOpen(env, userId, account?.homeLiveUntil, 4003);
   await bumpVersions(env, [userCoursesNs(userId), ...memberships.map(courseNs)]);
   await audit(env, {
     actorId: userId,

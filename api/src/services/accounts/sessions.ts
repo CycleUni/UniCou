@@ -206,7 +206,7 @@ export function revokeAllForUser(db: Database, userId: string) {
   return [
     db
       .update(users)
-      .set({ tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
+      .set({ tokenVersion: sql`${users.tokenVersion} + 1`, homeLiveUntil: null, updatedAt: now() })
       .where(eq(users.id, userId)),
     db
       .update(refreshTokens)

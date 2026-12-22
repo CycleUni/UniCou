@@ -16,11 +16,13 @@ import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import type { HomeHint } from './homeHints';
 import { attNumber, CLOSE, makeRoomForSocket, readAttachment, SUBPROTOCOL } from './protocol';
+import { wsAllow, wsRatePersist, type WindowState } from './policies/wsRate';
 
 interface Attachment {
   uid: string;
   connectedAt: number;
   expiresAt: number;
+  rate: WindowState;
 }
 
 /**
@@ -32,7 +34,12 @@ function parseAttachment(raw: Record<string, unknown>): Attachment | null {
   const { uid } = raw;
   const expiresAt = attNumber(raw.expiresAt);
   if (typeof uid !== 'string' || uid === '' || expiresAt === null) return null;
-  return { uid, connectedAt: attNumber(raw.connectedAt) ?? 0, expiresAt };
+  const rawRate = typeof raw.rate === 'object' && raw.rate !== null ? (raw.rate as Record<string, unknown>) : null;
+  const rate: WindowState = {
+    start: attNumber(rawRate?.start) ?? 0,
+    count: attNumber(rawRate?.count) ?? 0,
+  };
+  return { uid, connectedAt: attNumber(raw.connectedAt) ?? 0, expiresAt, rate };
 }
 
 /** What changed (`attendance` or `activity`), and how: add / replace a row, remove one, or (no `op`) re-read Home. */
@@ -60,6 +67,9 @@ export interface NotificationLiveItem {
 export const userLiveName = (userId: string) => `user:${userId}`;
 
 export class UserLive extends DurableObject<Env> {
+  /** Rate windows not yet persisted to their socket attachment (see wsRatePersist). */
+  private readonly rateMem = new WeakMap<WebSocket, WindowState>();
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Heartbeats never wake the object: the same fixed pair as CourseLive (SDD §10.8). The App sends no ping
@@ -86,13 +96,35 @@ export class UserLive extends DurableObject<Env> {
       uid,
       connectedAt: t,
       expiresAt: t + POLICY.LIVE_CONN_MAX_AGE - Math.floor(Math.random() * POLICY.LIVE_CONN_AGE_JITTER),
+      rate: { start: t, count: 0 },
     } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });
   }
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
     const t = clockNow();
-    if (this.expired(ws, t)) return;
+    const att = readAttachment(ws, parseAttachment);
+    if (att === null) return;
+    if (t >= att.expiresAt) {
+      try {
+        ws.close(CLOSE.EXPIRED, 'expired');
+      } catch {
+        // already closing
+      }
+      return;
+    }
+    const rate = wsAllow(this.rateMem.get(ws) ?? att.rate, t);
+    att.rate = rate.state;
+    this.rateMem.set(ws, rate.state);
+    if (!rate.allowed) {
+      try {
+        ws.close(CLOSE.RATE, 'rate limited');
+      } catch {
+        // already closing
+      }
+      return;
+    }
+    if (wsRatePersist(att.rate)) ws.serializeAttachment(att);
     if (typeof message !== 'string' || message.length > 2048) return;
     let type: unknown;
     try {
@@ -103,6 +135,21 @@ export class UserLive extends DurableObject<Env> {
     // `hello` (every (re)connect): an empty snapshot — Home reloads itself after a reconnect. A heartbeat is the
     // raw `ping` the auto-response answers (constructor); a JSON `ping` frame is not part of the protocol.
     if (type === 'hello') this.send(ws, 'snapshot', {}, t);
+  }
+
+  /** Close every open Home socket of this user (revocation, ban, deletion). */
+  kick(code: 4001 | 4003 = CLOSE.FORBIDDEN): number {
+    let n = 0;
+    const reason = code === CLOSE.EXPIRED ? 'expired' : 'forbidden';
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(code, reason);
+        n++;
+      } catch {
+        // already closing
+      }
+    }
+    return n;
   }
 
   override webSocketClose(): void {

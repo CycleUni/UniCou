@@ -14,6 +14,7 @@ import { findUserById, toUserRow, userRowCols, type AdminScope, type GlobalRole,
 import { setAutoTeacherBlocked } from '../accounts/schoolIdentity';
 import { closePendingApplication } from '../accounts/teacherApplications';
 import { uniauthEnabled } from '../accounts/uniauth';
+import { kickUserLiveIfOpen } from '../live/homePresence';
 import { setUserSchool } from '../schools/schools';
 import { audit, type RequestMeta } from './audit';
 
@@ -136,6 +137,11 @@ export async function updateUser(
   if (input.school_id !== undefined) await setUserSchool(env, userId, input.school_id, { touch: false });
 
   const role = input.role;
+  const losesAccess = input.is_banned === true || input.is_active === false;
+  const homePresence = losesAccess
+    ? (await createDb(env.UNICOU_DB).select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, userId)).limit(1))[0]
+        ?.homeLiveUntil
+    : null;
   const t = now();
   const db = createDb(env.UNICOU_DB);
   // Undefined fields are left out of SET (the old COALESCE(?, col) keeps the current value).
@@ -146,6 +152,7 @@ export async function updateUser(
       adminScope: input.admin_scope,
       isBanned: input.is_banned,
       isActive: input.is_active,
+      ...(losesAccess ? { homeLiveUntil: null } : {}),
       updatedAt: t,
     })
     .where(
@@ -159,7 +166,6 @@ export async function updateUser(
     );
   // Role changes need no revocation: auth re-reads the role on every request. Bans and deactivation
   // additionally kill every session so refresh tokens die too, and forget the account's devices.
-  const losesAccess = input.is_banned === true || input.is_active === false;
   const changes = {
     role,
     admin_scope: input.admin_scope,
@@ -205,6 +211,7 @@ export async function updateUser(
       ])
     : await runBatch(db, [update]);
   if (writtenRows(res) === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
+  if (losesAccess) await kickUserLiveIfOpen(env, userId, homePresence, 4003);
   await audit(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta });
   // SDD §22.33: an admin setting the role decides any pending teacher application (approved when it is teacher); a ban
   // or deactivation closes it.

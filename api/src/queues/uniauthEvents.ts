@@ -25,6 +25,7 @@ import { recordTermsVersion } from '../services/accounts/termsVersion';
 import { mergeFromEvent, uniauthEnabled } from '../services/accounts/uniauth';
 import { findUserById } from '../services/accounts/users';
 import { archiveCoursesOfDeletedTeacher } from '../services/courses/lifecycle';
+import { kickUserLiveIfOpen } from '../services/live/homePresence';
 import { syncSchoolRegistry } from '../services/schools/registry';
 import { backoffSeconds } from '../services/notify/push';
 
@@ -175,14 +176,18 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
     }
     case 'account.signed_out': {
       // Signed out everywhere in the account center: end every session here now (no standing version on this event).
+      const [u] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, event.userId)).limit(1);
       await runBatch(db, revokeAllForUser(db, event.userId));
+      await kickUserLiveIfOpen(env, event.userId, u?.homeLiveUntil, 4001);
       return;
     }
     case 'account.locked':
     case 'sanction.created': {
       if (await isStale(db, event.userId, event.standing?.version)) return;
+      const [u] = await db.select({ homeLiveUntil: users.homeLiveUntil }).from(users).where(eq(users.id, event.userId)).limit(1);
       // The version is stored in the same transaction as the sign-out, so a retry after a failure is not taken for a repeat.
       await runBatch(db, [...revokeAllForUser(db, event.userId), ...recordStandingVersion(db, event.userId, event.standing?.version)]);
+      await kickUserLiveIfOpen(env, event.userId, u?.homeLiveUntil, 4003);
       return;
     }
     case 'account.merged':
