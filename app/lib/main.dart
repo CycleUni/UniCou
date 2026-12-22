@@ -16,6 +16,7 @@ import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
 import 'core/notifications/local_notifier.dart';
 import 'core/notifications/plugin_local_notifier.dart';
+import 'core/platform/app_binding.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
@@ -25,7 +26,7 @@ import 'features/seb/seb_lock.dart';
 import 'shared/account_center/account_center.dart' show captureAccountCenterReturn;
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  AppBinding.ensureInitialized();
   // Release builds keep only the Lucide glyphs the app draws, in every weight's font (see the package docs).
   LucideIcons.forceCompileTimeTreeShaking();
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.
