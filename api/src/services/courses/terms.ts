@@ -9,6 +9,9 @@
  * App's week, today's classes, a friend's week, the calendar feed), and neither is one whose term has ended: both are
  * checked when the timetable is read, with no write. The course itself is archived by the daily job
  * (lifecycle.archiveEndedTerms), unless its teacher took it out of the archive after its term.
+ *
+ * A course may also have dates picked by hand or no end (`date_mode`, SDD §22.71): the same two bounds, at local midnight
+ * in its region, and no term code.
  */
 import { localParts, zonedMidnight } from '../admin/statsTime';
 
@@ -18,6 +21,10 @@ export type RegionId = (typeof REGION_IDS)[number];
 export const DEFAULT_REGION: RegionId = 'tw';
 
 export const isRegion = (v: unknown): v is RegionId => typeof v === 'string' && (REGION_IDS as readonly string[]).includes(v);
+
+/** How a course's dates are set (SDD §22.71). */
+export const DATE_MODES = ['term', 'range', 'open'] as const;
+export type DateMode = (typeof DATE_MODES)[number];
 
 interface Region {
   tz: string;
@@ -191,6 +198,18 @@ export function isTermCode(region: RegionId, code: string): boolean {
   const r = REGIONS[region];
   const p = r.parse(code);
   return p !== null && p[1] >= 1 && p[1] <= r.starts.length && r.code(p[0], p[1]) === code;
+}
+
+/** Local midnight in [region] of a `YYYY-MM-DD`, or of the day after it: an end date is the last day, kept as the instant it is over. */
+export function dayStart(region: RegionId, date: string, after = 0): number {
+  const [y = 1970, m = 1, d = 1] = date.split('-').map(Number);
+  return zonedMidnight(y, m, d + after, REGIONS[region].tz);
+}
+
+/** The same calendar date at another zone's midnight: a bound of a course, for a calendar written in that zone. */
+export function sameDayIn(region: RegionId, at: number, tz: string): number {
+  const p = localParts(at, REGIONS[region].tz);
+  return zonedMidnight(p.year, p.month, p.day, tz);
 }
 
 /** Whether a course belongs on a timetable at [at]: inside its term, or it names none. */

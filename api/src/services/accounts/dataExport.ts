@@ -117,6 +117,10 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         course_id: courses.id,
         title: courses.title,
         semester: courses.semester,
+        /** SDD §22.71: a course with dates picked by hand, or no end, has no semester. */
+        date_mode: courses.dateMode,
+        starts_at: courses.termStartsAt,
+        ends_at: courses.termEndsAt,
         role: courseMembers.courseRole,
         status: courseMembers.status,
         seat_no: courseMembers.seatNo,

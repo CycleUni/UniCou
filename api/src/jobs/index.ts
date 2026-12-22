@@ -15,7 +15,7 @@ import { POLICY } from '../lib/policy';
 import { MINUTE, now } from '../lib/time';
 import { cleanupUntilDone } from './cleanup';
 import { consistencyCheck } from './consistency';
-import { archiveEndedTerms, archiveEndedTermsWithDueWork } from '../services/courses/lifecycle';
+import { archiveEndedTerms, archiveEndedTermsWithDueWork, archiveInactiveCourses } from '../services/courses/lifecycle';
 import { learningAlerts } from './learningAlerts';
 import { assignmentDueReminders, notificationCleanup } from './notifications';
 import { liveSweeper } from './liveSweeper';
@@ -57,6 +57,8 @@ export const CRON_JOBS: Record<string, Job[]> = {
     { name: 'consistency', run: consistencyCheck, ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // The archive of courses whose term has ended (SDD §22.62).
     { name: 'term-archive', run: (env) => archiveEndedTerms(env, now()), ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
+    // And of courses with no end that nobody has used for a year (SDD §22.71).
+    { name: 'inactive-archive', run: (env) => archiveInactiveCourses(env, now()), ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // Retention windows are days long, so once a day is enough; it keeps going while a step reports a backlog.
     { name: 'cleanup', run: cleanupUntilDone, ttlMs: POLICY.DAILY_JOB_LOCK_TTL },
     // Notification center: inbox rows older than 180 days.

@@ -205,6 +205,14 @@ export const POLICY = {
    * sync) are not counted.
    */
   COURSES_PER_TERM_MAX: 1000,
+  /**
+   * Courses with dates picked by hand or no end (SDD §22.71): the longest range in days, which is also how far from
+   * today a date may be. Those courses are in no term, so COURSES_PER_TERM_MAX counts them over the last
+   * COURSE_IDLE_DAYS instead.
+   */
+  COURSE_RANGE_MAX_DAYS: 1096,
+  /** A course with no end is archived after this many days without activity (lifecycle.archiveInactiveCourses). */
+  COURSE_IDLE_DAYS: 365,
   /** Weekly meeting times per course (timetable, SDD §22.10; recommended). */
   COURSE_MEETINGS_MAX: 14,
   /** Hand-added classes in one user's timetable (SDD §22.10). */
@@ -671,6 +679,8 @@ export const PUBLIC_POLICY = {
   QTI_IMPORT_BODY_MAX: POLICY.QTI_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
   COURSES_PER_TERM_MAX: POLICY.COURSES_PER_TERM_MAX,
+  COURSE_RANGE_MAX_DAYS: POLICY.COURSE_RANGE_MAX_DAYS,
+  COURSE_IDLE_DAYS: POLICY.COURSE_IDLE_DAYS,
   ASSIGNMENT_ATTACH_MAX: POLICY.ASSIGNMENT_ATTACH_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
   PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,

@@ -94,6 +94,7 @@ describe('cron dispatch', () => {
     expect(await runCron('0 19 * * *', env)).toEqual([
       { name: 'consistency', ran: true },
       { name: 'term-archive', ran: true },
+      { name: 'inactive-archive', ran: true },
       { name: 'cleanup', ran: true },
       { name: 'notification-cleanup', ran: true },
       { name: 'school-registry', ran: true },

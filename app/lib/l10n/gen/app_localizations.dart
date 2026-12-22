@@ -455,7 +455,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_courses_errTermCourseLimit.
   ///
   /// In zh, this message translates to:
-  /// **'這學期可建立的課程數已達上限'**
+  /// **'這段期間可建立的課程數已達上限'**
   String get err_courses_errTermCourseLimit;
 
   /// No description provided for @err_export_errExpired.
@@ -1015,6 +1015,60 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'學期制不正確'**
   String get v_courses_validation_regionInvalid;
+
+  /// No description provided for @v_courses_validation_dateModeInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'請重新選擇課程期間'**
+  String get v_courses_validation_dateModeInvalid;
+
+  /// No description provided for @v_courses_validation_dateModeManaged.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校管理的課程只能依學期'**
+  String get v_courses_validation_dateModeManaged;
+
+  /// No description provided for @v_courses_validation_dateNotForMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'這種課程期間不需要這個欄位'**
+  String get v_courses_validation_dateNotForMode;
+
+  /// No description provided for @v_courses_validation_dateInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期不正確'**
+  String get v_courses_validation_dateInvalid;
+
+  /// No description provided for @v_courses_validation_dateRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇日期'**
+  String get v_courses_validation_dateRequired;
+
+  /// No description provided for @v_courses_validation_dateOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期不能早於開始日期'**
+  String get v_courses_validation_dateOrder;
+
+  /// No description provided for @v_courses_validation_dateEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期不能早於今天'**
+  String get v_courses_validation_dateEnded;
+
+  /// No description provided for @v_courses_validation_dateTooFar.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期離今天太遠，最多 3 年'**
+  String get v_courses_validation_dateTooFar;
+
+  /// No description provided for @v_courses_validation_dateTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程期間最長 3 年'**
+  String get v_courses_validation_dateTooLong;
 
   /// No description provided for @v_hw_validation_titleRequired.
   ///
@@ -14123,7 +14177,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebTemplateEncryptionNotKept.
   ///
   /// In zh, this message translates to:
-  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。'**
+  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「額外限制（選用）」設定監考密碼。'**
   String get sebTemplateEncryptionNotKept;
 
   /// No description provided for @sebOptOpenBook.

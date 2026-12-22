@@ -45,14 +45,12 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { copyPeerCriteria } from '../peer/peer';
 import { isUniqueViolation } from '../roster/members';
 import { activityCopyStatements } from './copy';
-import { generateJoinCode, loadCourseView, newCourseTerm, rememberRegion, termColumns, toCourseJson, userCoursesNs } from './courses';
-import { isRegion, type RegionId } from './terms';
+import { generateJoinCode, loadCourseView, newCourseDates, rememberRegion, toCourseJson, userCoursesNs, type DatesInput } from './courses';
+import { isRegion } from './terms';
 import { copyFileObjects, QUESTION_FILE_PURPOSES, usableFiles, type SourceFile } from './mediaCopy';
 
-export interface CopyCourseInput {
+export interface CopyCourseInput extends DatesInput {
   title: string;
-  region?: RegionId | undefined;
-  semester?: string | undefined;
   description?: string | undefined;
 }
 
@@ -148,7 +146,11 @@ function nextStep(todo: readonly SourceFile[]): SourceFile[] {
 
 export async function copyCourse(env: Env, cid: string, actorId: string, key: string, input: CopyCourseInput, meta: RequestMeta) {
   const db = createDb(env.UNICOU_DB);
-  const hash = await sha256Hex(JSON.stringify([cid, input.title, input.semester ?? null, input.description ?? null, input.region ?? null]));
+  // The dates (SDD §22.71) join the hash only when sent, so a copy that was under way before they existed goes on.
+  const dates = input.date_mode === undefined ? [] : [input.date_mode, input.start_date ?? null, input.end_date ?? null];
+  const hash = await sha256Hex(
+    JSON.stringify([cid, input.title, input.semester ?? null, input.description ?? null, input.region ?? null, ...dates]),
+  );
   let job = await loadJob(db, actorId, key);
   if (job === null) {
     await db
@@ -167,13 +169,13 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
   // The new course belongs to the actor's school; content stays inside one school (as for copy-activities).
   const [actor] = await db.select({ school: users.schoolId }).from(users).where(eq(users.id, actorId)).limit(1);
   if (src.course.schoolId !== null && src.course.schoolId !== (actor?.school ?? null)) throw new AppError('courses.errCrossSchool');
-  // SDD §22.62: the new course's region (the source's unless another is picked), term (current unless the next is picked)
-  // and quota, before any file is copied.
+  // SDD §22.62, §22.71: the new course's region (the source's unless another is picked), dates (the current term unless
+  // others are picked, also when the source had its own) and quota, before any file is copied.
   const srcRegion = src.course.termRegion;
-  const picked = await newCourseTerm(
+  const picked = await newCourseDates(
     env,
     actorId,
-    { region: input.region ?? (isRegion(srcRegion) ? srcRegion : undefined), semester: input.semester },
+    { ...input, region: input.region ?? (isRegion(srcRegion) ? srcRegion : undefined) },
     now(),
   );
 
@@ -267,7 +269,7 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
       id: newCid,
       ownerId: actorId,
       title: input.title,
-      ...termColumns(picked.region, picked.term),
+      ...picked.columns,
       description: input.description ?? c.description,
       joinCode,
       visibleToStudents: c.visibleToStudents,

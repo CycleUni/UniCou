@@ -1,7 +1,7 @@
 /**
  * iCalendar (RFC 5545) writer for the personal calendar feed (C-FBK-03; SDD §22.29). Pure functions, no I/O.
- *  - Weekly classes are one VEVENT each with `RRULE:FREQ=WEEKLY;UNTIL=…` from the first matching day of the term to
- *    the term's end, local times in the Asia/Taipei VTIMEZONE (UTC+8 all year: Taiwan has no DST).
+ *  - Weekly classes are one VEVENT each with `RRULE:FREQ=WEEKLY;UNTIL=…` from the first matching day of the term (or of the
+ *    event's own dates) to its end, local times in the Asia/Taipei VTIMEZONE (UTC+8 all year: Taiwan has no DST).
  *  - Assignment due dates are zero-length events at the due instant (UTC), allowed by RFC 5545 §3.6.1.
  *  - One-off sessions (study plan, SDD §22.52.3) are the same with an end.
  * Lines end with CRLF and are folded at 75 octets without splitting a UTF-8 character; text is escaped (§3.3.11).
@@ -20,6 +20,8 @@ export interface WeeklyEvent {
   /** Asia/Taipei `HH:MM`. */
   start_time: string;
   end_time: string;
+  /** Repeats in these dates instead of the calendar's term: [start, end) epoch ms, both Asia/Taipei midnights. */
+  term?: CalendarInput['term'] | undefined;
   location?: string | null | undefined;
   description?: string | null | undefined;
 }
@@ -110,6 +112,8 @@ function weeklyLines(e: WeeklyEvent, term: CalendarInput['term']): string[] | nu
   const end = localTime(e.end_time);
   if (start === null || end === null || end <= start || e.weekday < 0 || e.weekday > 6) return null;
   const date = firstLocalDate(term.start, e.weekday);
+  // DTSTART is an occurrence whatever UNTIL says: dates with no such weekday in them hold no class.
+  if (date >= firstLocalDate(term.end, new Date(term.end + TAIPEI_OFFSET_MS).getUTCDay())) return null;
   return [
     `DTSTART;TZID=${ICS_TZID}:${date}T${start}`,
     `DTEND;TZID=${ICS_TZID}:${date}T${end}`,
@@ -146,7 +150,7 @@ export function buildCalendar(input: CalendarInput): string {
   for (const e of input.events) {
     const body =
       e.kind === 'weekly'
-        ? weeklyLines(e, input.term)
+        ? weeklyLines(e, e.term ?? input.term)
         : [`DTSTART:${utcStamp(e.at)}`, e.end === undefined ? 'TRANSP:TRANSPARENT' : `DTEND:${utcStamp(e.end)}`];
     if (body === null) continue;
     lines.push(

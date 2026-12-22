@@ -190,7 +190,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errRosterFull => '課程人數已達上限';
 
   @override
-  String get err_courses_errTermCourseLimit => '這學期可建立的課程數已達上限';
+  String get err_courses_errTermCourseLimit => '這段期間可建立的課程數已達上限';
 
   @override
   String get err_export_errExpired => '匯出檔已過期，請重新匯出';
@@ -470,6 +470,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_courses_validation_regionInvalid => '學期制不正確';
+
+  @override
+  String get v_courses_validation_dateModeInvalid => '請重新選擇課程期間';
+
+  @override
+  String get v_courses_validation_dateModeManaged => '學校管理的課程只能依學期';
+
+  @override
+  String get v_courses_validation_dateNotForMode => '這種課程期間不需要這個欄位';
+
+  @override
+  String get v_courses_validation_dateInvalid => '日期不正確';
+
+  @override
+  String get v_courses_validation_dateRequired => '請選擇日期';
+
+  @override
+  String get v_courses_validation_dateOrder => '結束日期不能早於開始日期';
+
+  @override
+  String get v_courses_validation_dateEnded => '結束日期不能早於今天';
+
+  @override
+  String get v_courses_validation_dateTooFar => '日期離今天太遠，最多 3 年';
+
+  @override
+  String get v_courses_validation_dateTooLong => '課程期間最長 3 年';
 
   @override
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
