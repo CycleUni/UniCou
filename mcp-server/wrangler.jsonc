@@ -1,0 +1,46 @@
+// UniCou's MCP server (docs/11-mcp-server.md): OAuth and the tools for AI assistants, in a Worker of its own so nothing here can
+// affect a class. It holds no database and no secret: everything it knows about UniCou comes from the API's `McpGateway`.
+//
+// One configuration, the production one, like api/. Local `wrangler dev` uses it with .dev.vars overriding the vars.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unicou-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // global_fetch_strictly_public: the OAuth library fetches client metadata documents from addresses the client names (CIMD). The
+  // flag keeps such a fetch on the public Internet; without it the library switches CIMD off.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Only mcp.unicou.app: tokens are bound to that origin, and *.workers.dev would skip the zone's WAF rules.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "mcp.unicou.app", "custom_domain": true }],
+  // Without `host`, wrangler dev rewrites requests to the route's host, and the OAuth resources would not match. 8787 is the API's.
+  "dev": { "port": 8788, "host": "localhost:8788" },
+  "vars": {
+    // The OAuth issuer, and the base of the three resources (/student, /teacher, /admin). No trailing slash.
+    "PUBLIC_ORIGIN": "https://mcp.unicou.app",
+    // Where people sign in (UniAuth). The client's redirect URIs must include <PUBLIC_ORIGIN>/callback.
+    "ACCOUNT_AUTHORIZE_URL": "https://cycleuni.com/account/authorize",
+    "UNIAUTH_CLIENT_ID": "unicou",
+    // GET / goes here.
+    "GUIDE_URL": "https://unicou.app/about/guide/mcp",
+    // "1" opens dynamic client registration: anonymous writes to the store, deprecated in MCP 2026-07-28 (docs/11 §6).
+    "DCR_ENABLED": "0",
+  },
+  // Grants, tokens (hashes only) and pending consents. Not KV: its daily writes are shared by the whole account (src/store.ts).
+  "durable_objects": { "bindings": [{ "name": "OAUTH_STORE", "class_name": "OAuthStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OAuthStore"] }],
+  // The API's RPC entrypoint for this Worker (api/src/mcp/). Deploy `unicou` first: the binding needs it to exist.
+  "services": [{ "binding": "API", "service": "unicou", "entrypoint": "McpGateway" }],
+  // namespace_id is per account: 2001+ is api/'s.
+  "ratelimits": [
+    // Consent page and callback, per IP. A campus shares one NAT.
+    { "name": "AUTHORIZE_LIMIT", "namespace_id": "4001", "simple": { "limit": 30, "period": 60 } },
+    // Token endpoint, per IP. Hosted AI apps call it for all their users from a few addresses.
+    { "name": "TOKEN_LIMIT", "namespace_id": "4002", "simple": { "limit": 300, "period": 60 } },
+    // MCP requests, per person.
+    { "name": "MCP_USER_LIMIT", "namespace_id": "4003", "simple": { "limit": 60, "period": 60 } },
+  ],
+  // No invocation logs: they record request URLs, and those of /authorize and /callback carry codes and state.
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } },
+}

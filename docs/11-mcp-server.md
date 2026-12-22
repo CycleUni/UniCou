@@ -25,7 +25,7 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
    └──瀏覽器授權──────────────┴──▶ cycleuni.com/account/authorize（登入）
 ```
 
-`mcp-server/` 沒有資料庫、沒有 `SECRET_KEY`，只有 KV（`OAUTH_KV`）與兩個 binding。
+`mcp-server/` 沒有資料庫、沒有 `SECRET_KEY`，只有一個自己的 Durable Object（`OAuthStore`，存 OAuth 的 grant、token 雜湊與等待中的同意）與指向 API 的 service binding。
 
 ### 2.1 授權流程
 
@@ -136,11 +136,14 @@ AI 工具 ──HTTPS＋Bearer──▶ unicou-mcp（mcp.unicou.app）──RPC�
 
 ## 6. 濫用與容量
 
-- 帳號在 Workers Free：KV 寫入每天 1,000 次，且和其他 Worker 共用帳號額度。每次連線約寫入數次、每次 refresh 也會寫入，所以 `/authorize`、`/oauth/token` 以 IP 限流，並預設**不開**動態註冊（DCR，匿名寫入 KV；MCP 2026-07-28 也已棄用）。只支援 CIMD 與預先註冊的 client；`DCR_ENABLED="1"` 可以開。使用量變大前要改用付費方案。
+- **不用 KV 存 OAuth**：帳號在 Workers Free，KV 寫入每天 1,000 次由整個帳號共用，UniAuth 的登入失敗計數也寫在那裡。同意頁在登入前就要寫入，一個 IP 幾分鐘就能用完額度、影響整個 CycleUni 登入。改用自己的 SQLite Durable Object（`mcp-server/src/store.ts`，對 OAuth 函式庫假裝成 KV）；一致性也比 KV 好，授權碼與同意只會被用一次。
+- 登入前的寫入每天最多 5,000 次（Durable Object 的每日寫入額度和上課用的共用）。用完時當天不能建立新連線，已建立的不受影響。
+- `/authorize`＋`/callback` 每 IP 30 次／分，`/oauth/*` 每 IP 300 次／分。
+- 預設**不開**動態註冊（DCR 是匿名寫入，MCP 2026-07-28 也已棄用）。只支援 CIMD 與預先註冊的 client；`DCR_ENABLED="1"` 可以開。
 - MCP 請求每人 60 次／分；API 端既有的每人限流照樣適用。
 
 ## 7. 部署順序
 
 1. 部署 `unicou`（多了 `McpGateway`）。
 2. UniAuth 管理後台：client `unicou` 的 redirect URI 加上 `https://mcp.unicou.app/callback`。
-3. 建立 KV namespace，把 id 填進 `mcp-server/wrangler.jsonc`，再部署 `unicou-mcp`。
+3. 部署 `unicou-mcp`。它的 Durable Object 會跟著建立。
