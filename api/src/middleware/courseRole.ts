@@ -2,12 +2,14 @@
  * requireCourseRole (SDD §6.6): re-reads course_members on every request, so removal or course deletion
  * takes effect immediately. Outsiders get 404 (no existence leak); members with the wrong role get 403.
  * Students never see a course hidden from students (404, T-CRS-06).
+ * A request made for an AI tool also needs the role its MCP server is for (docs/11-mcp-server.md §3), whatever [roles] says.
  * Mount after requireAuth. Result in c.var.course.
  */
 import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { isUuid } from '../lib/ids';
+import { mcpCourseRoleAllowed } from '../mcp/scope';
 import { loadVisibleCourseAccess, type CourseAccess, type CourseRole } from '../services/courses/membership';
 import { getAuth } from './auth';
 
@@ -27,6 +29,7 @@ export const requireCourseRole =
     const access = await loadVisibleCourseAccess(c.env, courseId, auth.userId);
     if (access === null) throw new AppError('common.errNotFound');
     if (!roles.includes(access.role)) throw new AppError('common.errForbidden');
+    if (auth.mcp !== null && !mcpCourseRoleAllowed(auth.mcp.kind, access.role)) throw new AppError('common.errForbidden');
     c.set('course', access);
     await next();
   };

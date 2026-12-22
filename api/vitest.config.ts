@@ -37,6 +37,7 @@ export default defineConfig({
           SLIDES_ENABLED: '1',
           ORDERING_ENABLED: '1',
           DECISION_CARD_ENABLED: '1',
+          MCP_ENABLED: '1',
           APPLE_CLIENT_IDS: 'com.cycleuni.unicou,app.unicou.web',
           TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
           TURNSTILE_SECRET: 'test-turnstile-secret',
