@@ -170,6 +170,8 @@ export function toCourseJson(row: CourseViewRow, role: CourseRole, timetable: Ti
     join_code: row.join_code_enabled === 1 ? row.join_code : null,
     join_code_enabled: row.join_code_enabled === 1,
     updated_at: row.updated_at,
+    /** SDD §22.75: made by the school's roster sync, so its dates follow the term (22.71). */
+    school_managed: row.school_id !== null,
   };
 }
 
@@ -582,6 +584,7 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
       join_code: courses.joinCode,
       join_code_enabled: courses.joinCodeEnabled,
       updated_at: courses.updatedAt,
+      school_id: courses.schoolId,
     })
     .from(courses)
     .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
@@ -593,6 +596,7 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
     join_code: staff.join_code_enabled ? staff.join_code : null,
     join_code_enabled: staff.join_code_enabled,
     updated_at: staff.updated_at,
+    school_managed: staff.school_id !== null,
     student_count: await activeStudentCount(env, cid),
   };
 }

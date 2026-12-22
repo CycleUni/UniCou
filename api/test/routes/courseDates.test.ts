@@ -211,6 +211,10 @@ describe('PATCH /courses/{cid}: date_mode', () => {
     expect(await fieldsOf(await patch(h, managed, { rev: 0, date_mode: 'open' }))).toEqual({
       date_mode: 'courses.validation.dateModeManaged',
     });
+    // The App keeps the choice off for it (SDD §22.75).
+    const detail = async (id: string) => (await call('GET', `/courses/${id}`, { headers: h })).json<Record<string, unknown>>();
+    expect((await detail(managed.id)).school_managed).toBe(true);
+    expect((await detail(c.id)).school_managed).toBe(false);
   });
 });
 
