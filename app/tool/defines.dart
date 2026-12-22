@@ -87,6 +87,8 @@ Map<String, String> defines({
     'ENV': production ? 'production' : 'local',
     // Left out when empty: an empty define would override Env's local default with ''.
     if (about.isNotEmpty) 'ABOUT_BASE': about,
+    // Web only, for the CSP (tool/gen_headers.dart); the App itself reads it from GET /config.
+    if (web && (vars['ACCOUNT_CENTER_URL'] ?? '').isNotEmpty) 'ACCOUNT_CENTER_URL': vars['ACCOUNT_CENTER_URL']!,
     'API_BASE': web ? '' : origin,
     'TURNSTILE_SITE_KEY': vars['TURNSTILE_SITE_KEY'] ?? '',
     'GOOGLE_CLIENT_ID': vars['GOOGLE_CLIENT_ID'] ?? '',
