@@ -1,11 +1,20 @@
 # 交接：目前進度與未完成項目
 
-> 最後更新：2026-12-11 04:15（併入更正沙盒與 QTI 之後）。接手的人（或代理）先讀這份，再看下面列的文件。
+> 最後更新：2026-12-22（帳號修正與 FedCM）。接手的人（或代理）先讀這份，再看下面列的文件。
 
 ## 現況
 
 - UniCou 分支 `feat/backlog-2026-12`：領先 `origin/main` 120 多個 commit，**尚未推送**。最後一次完整檢查全過（API 4275、App 1203 + 17 golden）。
 - UniAuth 分支 `feat/unicou-integration-2026-12`：領先 `origin/main` 8 個 commit，**尚未推送**。必須比 UniCou 先部署。
+
+## 帳號修正與 FedCM（2026-12-22，尚未推送、尚未部署）
+
+- UniCou 分支 `fix/account-names-and-deletion`；UniAuth 分支 `feat/account-center-names`。**UniAuth 先部署**，UniCou 靠它的 `deletion` 欄位與 FedCM 端點。
+- 內容：Apple 的姓與名分開傳；在 UniAuth 刪除帳號時 UniCou 一定同步刪除（事件遺失時由下次 refresh 補做，SDD §22.39）；登入頁用瀏覽器視窗顯示 CycleUni 登入狀態（SDD §22.39、UniAuth `docs/02-rpc-api.md` §4.5）。
+- UniAuth migration `0005_display_name_from_parts.sql` 會用姓與名覆寫舊的顯示名稱，不留備份：部署前先在 Neon 建還原點。
+- 部署後要實機確認：Google／Apple／學校登入、真正的 Turnstile、UniAuth 登入頁上 Google 的 FedCM 按鈕（本機網域不在 Google 允許清單，沒辦法測）、`curl https://cycleuni.com/.well-known/web-identity`。
+- 未做：UniBooks 的 `SessionCheck` 型別還沒有 `deletion`（選填，不影響功能，但 UniAuth 的 `check:contract` 會回報）；UniBooks 也只收到 Apple 的全名。
+- 已知限制：刪除事件遺失、而那個人在 UniCou 又沒有任何還有效的登入時，要手動處理。
 
 ## 該看哪些文件
 
