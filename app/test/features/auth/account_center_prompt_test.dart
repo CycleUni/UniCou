@@ -18,7 +18,6 @@ void main() {
   late int exchanged;
 
   setUp(() {
-    answer = Completer();
     asked = [];
     cancelled = exchanged = 0;
   });
@@ -38,6 +37,7 @@ void main() {
 
   final override = accountCenterPromptProvider.overrideWithValue((center) {
     asked.add(center);
+    answer = Completer(); // made inside the test's own clock, or its answer would arrive after the pumps
     return AccountCenterPrompt(result: answer.future, cancel: () => cancelled++);
   });
 
