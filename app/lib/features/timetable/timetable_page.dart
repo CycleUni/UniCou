@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
@@ -26,6 +27,7 @@ import '../periods/period_models.dart';
 import 'course_colors.dart';
 import 'friends.dart';
 import 'personal_timetable.dart';
+import 'timetable_terms.dart';
 
 /// One meeting of one course.
 class TimetableEntry {
@@ -45,6 +47,12 @@ class TimetableEntry {
 
   /// A friend's entry: details only, never opens or edits anything.
   final bool readOnly;
+
+  /// Whether its course runs at [now] (Taipei wall clock): the current term also has ones that begin later in it.
+  bool runsAt(DateTime now) => course.onTimetable(now.millisecondsSinceEpoch - 8 * Duration.millisecondsPerHour);
+
+  /// The days of a course with dates of its own, null for one of a term.
+  String? dates(AppLocalizations l10n) => course.dateMode == CourseDateMode.term ? null : course.dates.text(l10n);
 
   String get key => '${course.id}-${meeting.id.isEmpty ? '${meeting.weekday}-${meeting.periodFrom}' : meeting.id}';
 }
@@ -95,6 +103,7 @@ Future<void> showTimetableEntryDetails(BuildContext context, TimetableEntry entr
             Text(entry.course.title, style: Theme.of(sheet).textTheme.titleLarge),
             const SizedBox(height: 8),
             Text(meetingLabel(l10n, m)),
+            if (entry.dates(l10n) case final dates?) Text(dates, key: const ValueKey('timetable-details-dates')),
             if (location != null && location.isNotEmpty) Text(location),
             if (owner != null && owner.isNotEmpty)
               Text('${l10n.timetableInstructor} $owner', key: const ValueKey('timetable-details-instructor')),
@@ -143,7 +152,8 @@ List<int> timetableDays(List<TimetableEntry> entries) {
 /// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own). The vertical
 /// axis is continuous time marked at full hours; a meeting is placed by [meetingSpan] (its periods in the viewer's
 /// table). Every size opens on the whole week (days as columns, the current time drawn on today); compact can
-/// switch to a day list.
+/// switch to a day list. The switcher above it names the term shown (SDD §22.75, [TimetableTerms]): the current one unless
+/// another is picked, which lasts as long as the page.
 class TimetablePage extends ConsumerStatefulWidget {
   const TimetablePage({super.key});
 
@@ -161,6 +171,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   /// Whose week is shown: null = mine, else a friend's user id (read-only).
   String? _friend;
   Timer? _minute;
+
+  /// The term picked: null = the current one, [_earlier] = the newest past one, else a [TimetableTerm.key].
+  String? _term;
+  static const _earlier = 'earlier';
+
+  /// The archived courses once a past term was picked, so the switcher keeps offering their terms.
+  List<CourseSummary>? _archived;
+  String? _userId;
 
   @override
   void initState() {
@@ -185,12 +203,38 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final personal = ref.watch(personalTimetableProvider).value ?? const <PersonalEntry>[];
     final nowMs = ref.watch(clockProvider)().millisecondsSinceEpoch;
     final now = taipeiTime(nowMs);
-    // SDD §22.62: a course of a term that has not begun stays off the week until it does.
+    final me = ref.watch(authStateProvider);
+    final userId = me is SignedIn ? me.userId : null;
+    if (userId != _userId) {
+      _userId = userId;
+      _term = null;
+      _archived = null;
+    }
+    final calendars = ref.watch(appConfigProvider).terms;
+    TimetableTerms termsNow() =>
+        TimetableTerms.of(courses.value ?? const [], nowMs: nowMs, calendars: calendars, archived: _archived ?? const []);
+    var terms = termsNow();
+    // The next term that was picked may have begun since: it is the current one now.
+    if (_term == terms.current.key) _term = null;
+    final inPast = _term != null && _term != terms.next?.key;
+    // Archived courses are asked for only here, once a past term is picked.
+    final archived = inPast ? ref.watch(archivedCoursesProvider) : null;
+    if (archived != null && archived.hasValue && !identical(archived.value, _archived)) {
+      _archived = archived.value;
+      terms = termsNow();
+    }
+    // Null while the past terms are not known yet, or when there are none.
+    final term = _term == null
+        ? terms.current
+        : !inPast
+        ? terms.next!
+        : terms.past.where((t) => t.key == _term).firstOrNull ?? (_archived == null ? null : terms.past.firstOrNull);
+    final live = term?.isCurrent ?? false;
+    final own = live ? personal : const <PersonalEntry>[];
     List<CourseSummary> onWeek(List<CourseSummary> list) => [
       for (final c in list)
-        if (c.onTimetable(nowMs)) c,
+        if (term?.shows(c, nowMs) ?? false) c,
     ];
-    final me = ref.watch(authStateProvider);
     final staffish = (me is SignedIn && me.canCreateCourses) || (courses.value?.any((c) => c.role.isStaff) ?? false);
     final compact = !WindowSize.of(context).showsTwoPanes;
     // At a large text scale the week's narrow columns cannot hold a title: the day list (full-width rows) takes over.
@@ -207,7 +251,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             icon: _dayView ? AppIcons.calendarDays : AppIcons.rows2,
             onPressed: () => setState(() => _dayView = !_dayView),
           ),
-        if (_friend == null)
+        // Hand-added classes have no term: they are part of the current week only.
+        if (_friend == null && live)
           compact
               // Phone: icon only, so the title keeps its room.
               ? UIconButton(
@@ -227,6 +272,15 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
+          // A friend's week is always the current one. Before the courses are here their calendar is not known.
+          if (_friend == null && (courses.hasValue || courses.hasError))
+            _TermBar(
+              terms: terms,
+              selected: term,
+              // Until the archive is read (or when it has nothing) the past is one entry.
+              earlier: _archived == null || terms.past.isEmpty,
+              onSelect: (key) => setState(() => _term = key),
+            ),
           Expanded(
             child: _friend != null
                 ? _FriendWeek(
@@ -242,6 +296,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                     onRefresh: () async {
                       try {
                         ref.invalidate(personalTimetableProvider);
+                        if (inPast) ref.invalidate(archivedCoursesProvider);
                         final done = ref.refresh(coursesProvider.future);
                         await done;
                       } on Object {
@@ -249,34 +304,114 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                       }
                     },
                     child: AsyncView<List<CourseSummary>>(
-                      value: courses,
+                      value: archived == null ? courses : archived.whenData((a) => [...?courses.value, ...a]),
                       loading: const SkeletonList(),
-                      onRetry: () => ref.invalidate(coursesProvider),
+                      onRetry: () => ref.invalidate(archived == null ? coursesProvider : archivedCoursesProvider),
                       describeError: ErrorCodeMapper.describe,
-                      isEmpty: (list) => personal.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
+                      isEmpty: (list) => own.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
                       // D22: one's own timetable can always gain a hand-added class from the empty state;
                       // students also get the next step for course times.
-                      empty: EmptyView(
-                        key: const ValueKey('timetable-empty'),
-                        icon: AppIcons.calendarDays,
-                        message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
-                        hint: staffish ? null : l10n.emptyTimetableStudentHint,
-                        action: UButton(
-                          key: const ValueKey('timetable-empty-add'),
-                          onPressed: () => showPersonalEntryEditor(context),
-                          icon: AppIcons.plus,
-                          label: Text(l10n.ttPersonalAdd),
-                        ),
-                      ),
+                      empty: live
+                          ? EmptyView(
+                              key: const ValueKey('timetable-empty'),
+                              icon: AppIcons.calendarDays,
+                              message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
+                              hint: staffish ? null : l10n.emptyTimetableStudentHint,
+                              action: UButton(
+                                key: const ValueKey('timetable-empty-add'),
+                                onPressed: () => showPersonalEntryEditor(context),
+                                icon: AppIcons.plus,
+                                label: Text(l10n.ttPersonalAdd),
+                              ),
+                            )
+                          : EmptyView(
+                              key: const ValueKey('timetable-term-empty'),
+                              icon: AppIcons.calendarDays,
+                              message: term == null ? l10n.timetableEarlierEmpty : l10n.timetableTermEmpty,
+                            ),
                       data: (list) {
-                        final entries = timetableEntries(onWeek(list), personal);
-                        if (!dayView) return _WeekGrid(entries: entries, periods: periods, now: now, compact: compact);
+                        final entries = timetableEntries(onWeek(list), own);
+                        if (!dayView) {
+                          return _WeekGrid(
+                            // Another term opens at its own first class.
+                            key: ValueKey('timetable-term-${live ? '' : term?.key}'),
+                            entries: entries,
+                            periods: periods,
+                            now: now,
+                            live: live,
+                            compact: compact,
+                          );
+                        }
                         final day = _day ?? backendWeekday(now);
-                        return _DayList(entries: entries, day: day, now: now, onDay: (d) => setState(() => _day = d));
+                        return _DayList(entries: entries, day: day, now: now, live: live, onDay: (d) => setState(() => _day = d));
                       },
                     ),
                   ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The term shown, as a switcher, and the way to the next one while it is near and already has courses.
+class _TermBar extends StatelessWidget {
+  const _TermBar({required this.terms, required this.selected, required this.earlier, required this.onSelect});
+  final TimetableTerms terms;
+
+  /// null = past terms that are not known yet.
+  final TimetableTerm? selected;
+  final bool earlier;
+
+  /// A [TimetableTerm.key]; null = the current term.
+  final ValueChanged<String?> onSelect;
+
+  static const _currentValue = 'current';
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final next = terms.next;
+    final viewingNext = selected?.kind == TimetableTermKind.next;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: MergeSemantics(
+              child: Semantics(
+                label: l10n.timetableTerm,
+                child: USelect<String>(
+                  key: const ValueKey('timetable-term'),
+                  boxed: true,
+                  dense: true,
+                  value: switch (selected) {
+                    null => _TimetablePageState._earlier,
+                    final t when t.isCurrent => _currentValue,
+                    final t => t.key,
+                  },
+                  options: [
+                    if (next != null && (terms.offersNext || viewingNext)) USelectOption(next.key, next.label(l10n)),
+                    USelectOption(_currentValue, terms.current.label(l10n)),
+                    for (final t in terms.past) USelectOption(t.key, t.label(l10n)),
+                    if (earlier) USelectOption(_TimetablePageState._earlier, l10n.timetableEarlierTerms),
+                  ],
+                  onChanged: (v) => onSelect(v == _currentValue ? null : v),
+                ),
+              ),
+            ),
+          ),
+          if (next != null && terms.nextIsNear && terms.nextHasCourse && (selected?.isCurrent ?? false))
+            UButton.quiet(
+              key: const ValueKey('timetable-next-notice'),
+              icon: AppIcons.calendarDays,
+              onPressed: () => onSelect(next.key),
+              label: Text(l10n.timetableNextNotice(next.name.text(l10n) ?? '')),
+            ),
         ],
       ),
     );
@@ -391,17 +526,20 @@ const timetableMaxEndHour = 24;
 
 /// Compact / medium: a chip per day (today preselected) and that day's meetings.
 class _DayList extends StatelessWidget {
-  const _DayList({required this.entries, required this.day, required this.now, required this.onDay});
+  const _DayList({required this.entries, required this.day, required this.now, required this.onDay, this.live = true});
   final List<TimetableEntry> entries;
   final int day;
   final DateTime now;
   final ValueChanged<int> onDay;
 
+  /// False for another term than the current one: nothing is today or in progress.
+  final bool live;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final today = backendWeekday(now);
+    final today = live ? backendWeekday(now) : -1;
     final nowMin = minuteOfDayOf(now);
     final rows = entries.where((e) => e.meeting.weekday == day).toList();
     return ListView(
@@ -447,7 +585,8 @@ class _DayList extends StatelessWidget {
           Builder(
             builder: (context) {
               final colors = courseColors(context, e.course.id);
-              final current = day == today && e.meeting.startMinute <= nowMin && nowMin < e.meeting.endMinute;
+              final running = e.runsAt(now);
+              final current = day == today && running && e.meeting.startMinute <= nowMin && nowMin < e.meeting.endMinute;
               final location = e.meeting.location;
               final ink = context.appColors;
               // One day entry as a rounded object: an inset course-colour spine, start over end time,
@@ -455,6 +594,8 @@ class _DayList extends StatelessWidget {
               final subtitle = [
                 if (location != null && location.isNotEmpty) location,
                 if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
+                // On this term's week, but not today: when it is.
+                if (live && !running) ?e.dates(l10n),
               ].join(' · ');
               return Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -528,10 +669,13 @@ const _spineWidth = 3.0;
 /// per meeting sized by its minutes. Today's column head is underlined and washed; a brick line marks the current
 /// time across today's column.
 class _WeekGrid extends StatefulWidget {
-  const _WeekGrid({required this.entries, required this.periods, required this.now, this.compact = false});
+  const _WeekGrid({super.key, required this.entries, required this.periods, required this.now, this.live = true, this.compact = false});
   final List<TimetableEntry> entries;
   final PeriodTable periods;
   final DateTime now;
+
+  /// False for another term than the current one: no today, now line or class in progress.
+  final bool live;
 
   /// Phone width: narrow columns, short day names, blocks show the title and open a details sheet.
   final bool compact;
@@ -546,6 +690,9 @@ class _WeekGridState extends State<_WeekGrid> {
   /// Top padding of the scrolling area: room for the first hour label, which is centred on its line.
   static const _topPad = 8.0;
 
+  /// Today's weekday, none (-1) when the week is not the current term's.
+  int get _today => widget.live ? backendWeekday(widget.now) : -1;
+
   double get _hourHeight => widget.compact ? 56.0 : 64.0;
 
   @override
@@ -554,7 +701,7 @@ class _WeekGridState extends State<_WeekGrid> {
     // Opens an hour above the current time (today with classes, inside the range), else above the earliest meeting.
     final range = timetableHourRange(widget.periods, widget.entries);
     final nowMin = minuteOfDayOf(widget.now);
-    final today = backendWeekday(widget.now);
+    final today = _today;
     final spans = [for (final e in widget.entries) meetingSpan(e, widget.periods)];
     final earliest = spans.isEmpty ? range.startHour * 60 : spans.map((s) => s.startMin).reduce(math.min);
     final inRange = nowMin >= range.startHour * 60 && nowMin <= range.endHour * 60;
@@ -580,7 +727,7 @@ class _WeekGridState extends State<_WeekGrid> {
     final days = timetableDays(entries);
     final range = timetableHourRange(periods, entries);
     final hours = range.endHour - range.startHour;
-    final today = backendWeekday(widget.now);
+    final today = _today;
     final nowMin = minuteOfDayOf(widget.now);
     final rangeStartMin = range.startHour * 60;
     final nowVisible = nowMin >= rangeStartMin && nowMin <= range.endHour * 60;
@@ -735,7 +882,8 @@ class _WeekGridState extends State<_WeekGrid> {
               entry: dayEntries[i],
               viewer: widget.periods,
               compact: widget.compact,
-              current: day == today && spans[i].startMin <= nowMin && nowMin < spans[i].endMin,
+              running: dayEntries[i].runsAt(widget.now),
+              current: day == today && dayEntries[i].runsAt(widget.now) && spans[i].startMin <= nowMin && nowMin < spans[i].endMin,
             ),
           ),
     ];
@@ -782,12 +930,15 @@ class _WeekGridState extends State<_WeekGrid> {
 /// A filled-in cell: tint ground, 3px spine, the course title on top and the room as a small square tag at the
 /// bottom left. The class in progress gets a 1.5px brick frame.
 class _Block extends StatelessWidget {
-  const _Block({required this.entry, required this.viewer, this.compact = false, this.current = false});
+  const _Block({required this.entry, required this.viewer, this.compact = false, this.running = true, this.current = false});
   final TimetableEntry entry;
 
   /// The viewer's table: when the course's times differ, the details say the times are the course's own.
   final PeriodTable viewer;
   final bool compact;
+
+  /// The course runs these days; false = it begins later in the term, which the spoken line says.
+  final bool running;
   final bool current;
 
   /// Instructor display name, null when the server sent none or it is blank.
@@ -829,6 +980,7 @@ class _Block extends StatelessWidget {
           if (entry.meeting.startTime.isNotEmpty) '${entry.meeting.startTime}–${entry.meeting.endTime}',
           if (hasRoom) location,
           ?owner,
+          if (!running) ?entry.dates(AppLocalizations.of(context)),
         ].join(', '),
         excludeSemantics: true,
         child: DecoratedBox(
