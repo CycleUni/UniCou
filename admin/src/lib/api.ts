@@ -239,8 +239,7 @@ export interface AdminSchool extends School {
 
 export interface Me {
   id: string;
-  /** Null unless a super admin asked for addresses (`show_email=true`). */
-  email: string | null;
+  email: string;
   display_name: string;
   role: Role;
   admin_scope: AdminScope;
@@ -254,7 +253,8 @@ export interface Me {
 
 export interface AdminUser {
   id: string;
-  email: string;
+  /** Null unless a super admin asked for addresses (`show_email=true`). */
+  email: string | null;
   display_name: string;
   role: Role;
   admin_scope: AdminScope;
