@@ -24,6 +24,15 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets('from one question to another in place: the second question, not the first one again', (tester) async {
+    final api = await staffApi({'GET /activities/q2': (_) async => json(activityJson(id: 'q2', title: '第二題'))});
+    final c = await bootApp(tester, api, location: '/courses/c1/activities/q1');
+    expect(find.text('第二題'), findsNothing);
+    c.read(routerProvider).go('/courses/c1/activities/q2');
+    await tester.pumpAndSettle();
+    expect(find.text('第二題'), findsWidgets);
+  });
+
   testWidgets('new single choice: prompt, options, one key, default 60 s → POST ready', (tester) async {
     Map<String, dynamic>? sent;
     final api = await staffApi({

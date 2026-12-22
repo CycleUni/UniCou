@@ -53,6 +53,21 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/live/remote', size: phone, settle: false);
     await connectLive(tester, api, activities: [liveActivity()]);
     expect(find.byKey(const ValueKey('remote-screen-off')), findsOneWidget);
+    // The suggested button is filled: its words have the colour of its icon, not the page's ink.
+    final stop = find.byKey(const ValueKey('remote-stop'));
+    final icon = tester.widget<RichText>(
+      find.descendant(
+        of: find.descendant(of: stop, matching: find.byType(Icon)),
+        matching: find.byType(RichText),
+      ),
+    );
+    final words = tester.widget<RichText>(
+      find.descendant(
+        of: find.descendant(of: stop, matching: find.byType(Text)),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(words.text.style?.color, icon.text.style?.color);
 
     await tester.tap(find.byKey(const ValueKey('remote-reveal')));
     await tester.pumpAndSettle();

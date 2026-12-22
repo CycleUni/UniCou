@@ -330,7 +330,8 @@ class FeedbackRows extends StatelessWidget {
                     child: LinearProgressTrack(
                       value: feedback.responders == 0 ? 0 : feedback.count(choice) / feedback.responders,
                       color: feedbackColor(c, choice),
-                      track: c.line,
+                      // As on the other projector bars: `line` is pure white there and an empty bar would look full.
+                      track: big ? c.rule.withValues(alpha: 0.6) : c.line,
                       height: big ? 16 : 6,
                     ),
                   ),
@@ -338,10 +339,10 @@ class FeedbackRows extends StatelessWidget {
                 SizedBox(width: big ? 16 : 8),
                 SizedBox(
                   width: big ? 180 : 72,
-                  child: Text(
-                    l10n.feedbackShare(feedback.count(choice), feedback.share(choice)),
-                    textAlign: TextAlign.end,
-                    style: valueStyle,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(l10n.feedbackShare(feedback.count(choice), feedback.share(choice)), style: valueStyle),
                   ),
                 ),
               ],

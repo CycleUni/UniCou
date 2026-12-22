@@ -41,7 +41,7 @@ class ExamPage extends ConsumerWidget {
             : const Center(child: USpinner()),
       );
     }
-    if (role.isStaff) return ActivityEditorPage(courseId: courseId, activityId: activityId);
+    if (role.isStaff) return ActivityEditorPage(key: ValueKey(activityId), courseId: courseId, activityId: activityId);
     // Inside Safe Exam Browser the App stays on this exam: back means leaving SEB (seb_lock.dart).
     final lock = ref.watch(sebLockProvider);
     // Exam in progress: question text is not selectable/copyable (root SelectionArea in app.dart
@@ -65,7 +65,7 @@ class ExamPage extends ConsumerWidget {
         ],
         body: SebGate(
           activityId: activityId,
-          child: StudentActivityView(courseId: courseId, activityId: activityId),
+          child: StudentActivityView(key: ValueKey(activityId), courseId: courseId, activityId: activityId),
         ),
       ),
     );

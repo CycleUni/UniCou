@@ -70,7 +70,11 @@ class _SortableStatsTableState<T> extends State<SortableStatsTable<T>> {
                 // Table rows are not widgets: the first cell carries the row key (tests find rows by it).
                 i == 0
                     ? KeyedSubtree(key: widget.rowKey?.call(r), child: Text(widget.columns[i].cell(r)))
-                    : Text(widget.columns[i].cell(r)),
+                    : ConstrainedBox(
+                        // Phones: a long name wraps, so the numbers stay in sight.
+                        constraints: BoxConstraints(maxWidth: compact && !widget.columns[i].numeric ? 120 : double.infinity),
+                        child: Text(widget.columns[i].cell(r)),
+                      ),
             ],
           ),
       ],
