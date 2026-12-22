@@ -27,6 +27,7 @@ legend{float:left;width:100%;padding:12px 16px}
 .scope input{flex:none;width:20px;height:20px;margin:3px 0 0;accent-color:var(--accent)}
 .scope span{display:block}
 .name{font-weight:600}
+.scope .name .hint{display:inline;font-weight:400}
 .detail{font-size:14px;color:var(--soft)}
 .tag{font-size:14px;color:var(--on-brick)}
 .hint{font-size:14px;color:var(--muted)}
