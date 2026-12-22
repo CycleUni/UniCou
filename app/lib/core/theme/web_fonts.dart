@@ -4,6 +4,11 @@ import 'package:flutter/services.dart';
 /// The family `AppTypography.cjkFallback` names.
 const webCjkFontFamily = 'NotoSansTC';
 
+/// The Regular file again as a family of its own, second in the fallback list. A family answers bold text with its
+/// Bold file only, a subset of common characters, and nothing else may be fetched (CSP): without this a rarer character
+/// in bold text (課堂回饋, many names) is not drawn at all.
+const webCjkFullFamily = 'NotoSansTCFull';
+
 /// Regular (full TC subset) and Bold (~5.4k common characters), SIL OFL, in assets/fonts.
 const webCjkFontAssets = ['assets/fonts/NotoSansTC-Regular.otf', 'assets/fonts/NotoSansTC-Bold.otf'];
 
@@ -21,6 +26,7 @@ Future<void> loadWebCjkFont({AssetBundle? bundle}) async {
     loader.addFont(Future.value(data));
   }
   await loader.load();
+  if (files.first case final regular?) await (FontLoader(webCjkFullFamily)..addFont(Future.value(regular))).load();
 }
 
 Future<ByteData?> _download(AssetBundle bundle, String asset) async {

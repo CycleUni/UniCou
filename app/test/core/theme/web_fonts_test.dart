@@ -38,7 +38,7 @@ void main() {
     final bundle = _RecordingBundle();
     await loadWebCjkFont(bundle: bundle);
     expect(bundle.keys, webCjkFontAssets);
-    expect(AppTypography.cjkFallback, [webCjkFontFamily]);
+    expect(AppTypography.cjkFallback, [webCjkFontFamily, webCjkFullFamily], reason: 'the full Regular backs up the Bold subset');
   });
 
   test('web/index.html preloads exactly the files the app loads', () {

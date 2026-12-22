@@ -1,5 +1,5 @@
 // Every Chinese character the app writes (lib/**/*.dart and the arb files) must be in the bundled fonts, or it
-// shows as a missing glyph on the web (bold sans) or switches to another typeface mid-word (serif headings).
+// is drawn in the Regular weight on the web (bold sans, web_fonts.dart webCjkFullFamily) or switches to another typeface mid-word (serif headings).
 // Reads each font's cmap table directly, so no rendering and no font tooling is needed.
 //
 // The known gaps below are what the current subsets lack; regenerate the subsets (pyftsubset --text-file with

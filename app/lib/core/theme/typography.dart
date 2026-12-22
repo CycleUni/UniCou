@@ -12,9 +12,9 @@ class AppTypography {
 
   /// CJK glyphs on the web (assets/fonts, SIL OFL, loaded by [loadWebCjkFont]). SDD §7.1: the web build never
   /// fetches fonts from gstatic, so Chinese text needs a font shipped with the app. Regular (full) plus a Bold
-  /// subset (~5.4k common characters); characters outside the Bold subset fall back to a missing glyph in bold
-  /// text. iOS and Android do not ship it: the family is unknown there and the system CJK font takes over.
-  static const cjkFallback = [webCjkFontFamily];
+  /// subset (~5.4k common characters); characters outside the Bold subset are drawn from the full
+  /// Regular file. iOS and Android do not ship it: the family is unknown there and the system CJK font takes over.
+  static const cjkFallback = [webCjkFontFamily, webCjkFullFamily];
 
   /// Heading family: Noto Serif TC Bold subset (~4.8k glyphs), on every platform. Characters outside it fall
   /// back to the CJK fallback, so a rare character in a heading renders sans rather than as tofu.
