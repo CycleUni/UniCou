@@ -5,6 +5,9 @@ import { decideConsent, finishSignIn, flow, showConsent } from './authorize';
 import type { Env } from './env';
 import { originRefused } from './mcp';
 import { oauth } from './oauth';
+import { kvOn } from './store';
+
+export { OAuthStore } from './store';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -53,4 +56,6 @@ app.onError((error, c) => {
   return c.json({ error: 'server_error' }, 500);
 });
 
-export default app;
+export default {
+  fetch: (request, env, ctx) => app.fetch(request, { ...env, OAUTH_KV: kvOn(env.OAUTH_STORE) }, ctx),
+} satisfies ExportedHandler<Env>;

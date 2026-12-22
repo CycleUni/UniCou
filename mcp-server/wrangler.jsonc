@@ -24,20 +24,18 @@
     "UNIAUTH_CLIENT_ID": "unicou",
     // GET / goes here.
     "GUIDE_URL": "https://unicou.app/about/guide/mcp",
-    // "1" opens dynamic client registration: anonymous writes to KV, deprecated in MCP 2026-07-28 (docs/11 §6).
+    // "1" opens dynamic client registration: anonymous writes to the store, deprecated in MCP 2026-07-28 (docs/11 §6).
     "DCR_ENABLED": "0",
   },
-  "kv_namespaces": [
-    // Grants, tokens (hashes only) and pending consents. PLACEHOLDER: run `npx wrangler kv namespace create OAUTH_KV` once and paste
-    // the id here. `npm run deploy` refuses while it is the placeholder; dev and tests use a local namespace.
-    { "binding": "OAUTH_KV", "id": "TODO_OAUTH_KV_NAMESPACE_ID" },
-  ],
+  // Grants, tokens (hashes only) and pending consents. Not KV: its daily writes are shared by the whole account (src/store.ts).
+  "durable_objects": { "bindings": [{ "name": "OAUTH_STORE", "class_name": "OAuthStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OAuthStore"] }],
   // The API's RPC entrypoint for this Worker (api/src/mcp/). Deploy `unicou` first: the binding needs it to exist.
   "services": [{ "binding": "API", "service": "unicou", "entrypoint": "McpGateway" }],
   // namespace_id is per account: 2001+ is api/'s.
   "ratelimits": [
     // Consent page and callback, per IP. A campus shares one NAT.
-    { "name": "AUTHORIZE_LIMIT", "namespace_id": "4001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "AUTHORIZE_LIMIT", "namespace_id": "4001", "simple": { "limit": 30, "period": 60 } },
     // Token endpoint, per IP. Hosted AI apps call it for all their users from a few addresses.
     { "name": "TOKEN_LIMIT", "namespace_id": "4002", "simple": { "limit": 300, "period": 60 } },
     // MCP requests, per person.

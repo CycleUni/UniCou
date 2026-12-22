@@ -2,8 +2,9 @@ import { createExecutionContext } from 'cloudflare:test';
 import { env as testEnv } from 'cloudflare:workers';
 import type { McpCallInput, McpGatewayRpc, McpKind, McpRedeemInput } from '../../../api/src/mcp/contract';
 import type { Env } from '../../src/env';
-import app from '../../src/index';
+import worker from '../../src/index';
 import { oauth } from '../../src/oauth';
+import { kvOn } from '../../src/store';
 
 type LogEntry =
   { rpc: 'redeem'; input: McpRedeemInput } | { rpc: 'renew'; ticket: string } | { rpc: 'call'; ticket: string; input: McpCallInput };
@@ -16,7 +17,9 @@ interface Stub extends McpGatewayRpc {
   testLog(id: string): Promise<LogEntry[]>;
 }
 
-export const env = testEnv as unknown as Env & { API: Stub };
+const bindings = testEnv as unknown as Env & { API: Stub };
+/** With OAUTH_KV as index.ts makes it, for the tests that use the OAuth library directly. */
+export const env = { ...bindings, OAUTH_KV: kvOn(bindings.OAUTH_STORE) };
 export const ORIGIN = env.PUBLIC_ORIGIN;
 export const REDIRECT = 'https://client.example/cb';
 
@@ -25,7 +28,13 @@ export function send(path: string, init: RequestInit = {}, on: Env = env): Promi
   const headers = new Headers(init.headers);
   if (!headers.has('CF-Connecting-IP')) headers.set('CF-Connecting-IP', crypto.randomUUID());
   const url = path.startsWith('http') ? path : `${ORIGIN}${path}`;
-  return Promise.resolve(app.fetch(new Request(url, { redirect: 'manual', ...init, headers }), on, createExecutionContext()));
+  return Promise.resolve(
+    worker.fetch(
+      new Request(url, { redirect: 'manual', ...init, headers }) as Parameters<typeof worker.fetch>[0],
+      on,
+      createExecutionContext(),
+    ),
+  );
 }
 
 export async function client(name = 'Test client', redirectUri = REDIRECT): Promise<string> {

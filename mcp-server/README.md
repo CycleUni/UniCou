@@ -54,8 +54,7 @@ npm run check    # lint、typecheck、format、測試
 
 1. 先部署 `unicou`，`McpGateway` 必須已經存在。
 2. 在 UniAuth 管理後台，把 `https://mcp.unicou.app/callback` 加進 client `unicou` 的 redirect URI。
-3. `npx wrangler kv namespace create OAUTH_KV`，把 id 填進 `wrangler.jsonc`。id 還是預留值時，`npm run deploy` 會拒絕執行。
-4. `npm run deploy`。
+3. `npm run deploy`。OAuth 的儲存（Durable Object `OAuthStore`）會跟著建立，不必另外設定。
 
 要關閉所有連線，把 API 的 `MCP_ENABLED` 設為 `"0"`：已發出的 token 下一個請求就會失效。
 

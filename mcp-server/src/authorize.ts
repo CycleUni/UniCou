@@ -10,9 +10,10 @@ import { kindOf, type Env } from './env';
 import { ask, log } from './gateway';
 import { localeOf } from './i18n';
 import { oauth, type Props } from './oauth';
+import { StoreFull } from './store';
 import { consentPage, errorPage, plainName } from './pages';
 
-/** What waits in KV (encrypted) while the person signs in at CycleUni. */
+/** What waits in the store (encrypted) while the person signs in at CycleUni. */
 interface Upstream {
   verifier: string;
 }
@@ -70,6 +71,10 @@ export async function flow(
       return error.redirectTo ? redirect(error.redirectTo) : errorPage(locale, 'invalid_request', 400);
     }
     if (error instanceof CimdFetchError) return errorPage(locale, 'client_unreachable', 502);
+    if (error instanceof StoreFull) {
+      log({ event: 'store_full' });
+      return errorPage(locale, 'unavailable', 503);
+    }
     log({ event: 'authorize_failed', error: error instanceof Error ? error.name : 'unknown' });
     return errorPage(locale, 'internal', 500);
   }

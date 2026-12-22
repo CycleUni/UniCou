@@ -1,7 +1,9 @@
+import type { OAuthStore } from './store';
 import { MCP_KINDS, type McpGatewayRpc, type McpKind } from '../../api/src/mcp/contract';
 
 export interface Env {
-  /** The OAuth library's store; the name is fixed by it. */
+  OAUTH_STORE: DurableObjectNamespace<OAuthStore>;
+  /** The OAuth library's store; the name is fixed by it. Not a binding: index.ts puts OAUTH_STORE behind it. */
   OAUTH_KV: KVNamespace;
   API: McpGatewayRpc;
   AUTHORIZE_LIMIT: RateLimit;

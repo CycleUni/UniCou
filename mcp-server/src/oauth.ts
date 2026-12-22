@@ -25,7 +25,7 @@ export interface Props {
 export type McpContext = OAuthResourceContext<Props>;
 
 const ACCESS_TTL = 3600;
-/** KV's shortest expiry; the library refuses anything below. */
+/** The library refuses anything shorter. */
 const MIN_TTL = 60;
 
 const unavailable = () => new OAuthError('temporarily_unavailable', { description: 'UniCou is temporarily unavailable', statusCode: 503 });
@@ -79,7 +79,7 @@ function build(origin: string, dcr: boolean) {
         const valid = await authorizationServer.validateToken<Props>(resource, token, env);
         if (!valid || valid.props.kind !== kind || kindOf(origin, valid.audience) !== kind) return null;
         const { userId, ticket } = valid.props;
-        // Before the API is asked: a client in a loop costs one KV read, not an RPC and a database query.
+        // Before the API is asked: a client in a loop costs one read of the store, not an RPC and a database query.
         if (!(await env.MCP_USER_LIMIT.limit({ key: userId })).success) {
           throw new OAuthError('rate_limited', {
             description: 'Too many requests; wait a minute',
