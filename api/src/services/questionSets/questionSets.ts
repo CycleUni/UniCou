@@ -184,8 +184,28 @@ export function parseSetFile(bytes: Uint8Array, format: ImportFormat, locale: Ui
   return { ...preview, rows, new_folders: [], error_count: errorCount, valid_count: rows.length - errorCount };
 }
 
+/**
+ * The rows without errors as questions of a set. A file's chapter and tags are cut to what an edit accepts (QTI's come from
+ * package metadata the row checks do not cover), so a set that was imported can always be sent back.
+ */
+function validItems(preview: ImportPreview): SetItemInput[] {
+  return preview.rows
+    .filter((q) => q.errors.length === 0)
+    .map((q) => ({
+      type: q.type ?? 'text',
+      prompt: q.prompt,
+      options: q.options.map((o) => ({ label: o.label, is_correct: o.is_correct, misconception: o.misconception })),
+      allow_other: q.allow_other,
+      correct_text: null,
+      tags: [...new Set(q.tags.map((t) => t.slice(0, POLICY.TAG_MAX_CHARS).trim()))].slice(0, POLICY.TAGS_MAX),
+      chapter: q.folder?.slice(0, 50).trim() ?? null,
+    }));
+}
+
 export function previewSetFile(bytes: Uint8Array, format: ImportFormat, locale: UiLocale): ImportPreview {
   const preview = parseSetFile(bytes, format, locale);
+  // The size a create would refuse is refused here too.
+  encode(withIds(validItems(preview)));
   const checks = checkImport(preview.rows, []);
   return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
 }
@@ -203,18 +223,7 @@ export function itemsOfFile(
     throw new AppError('qimport.errInvalidRows', {
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
     });
-  const items = preview.rows
-    .filter((q) => q.errors.length === 0)
-    .map((q): SetItemInput => ({
-      type: q.type ?? 'text',
-      prompt: q.prompt,
-      options: q.options.map((o) => ({ label: o.label, is_correct: o.is_correct, misconception: o.misconception })),
-      allow_other: q.allow_other,
-      correct_text: null,
-      tags: q.tags,
-      chapter: q.folder,
-    }));
-  return { items, skipped: preview.error_count };
+  return { items: validItems(preview), skipped: preview.error_count };
 }
 
 // ── into a course ───────────────────────────────────────

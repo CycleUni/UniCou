@@ -5189,18 +5189,18 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 規則與課程匯入相同（題目必填、選擇題至少 2 個選項、單選最多 1 個正解、標籤與迷思概念的限制），所以存得進來的題目都能加入課程。選擇題可以沒有正解（調查題），App 練習時不計對錯。
 - `id` 可由 App 給 UUID，沒給由伺服器產生；選項 `id` 只在題內唯一。修改時送回原 `id` 就會保留，練習結果才對得上。
 - `correct_text` 是問答題可接受的答案（一行一個，格式同 22.31），只能由 JSON 建立或修改時填；檔案匯入的問答題不能填正解，與課程匯入一致。`null` 由本人自評。
-- `chapter` 是檔案「章節」欄的文字，只供顯示。
+- `chapter` 是檔案「章節」欄的文字，只供顯示。QTI 帶來的章節與標籤過長時截到上限（50、30 字），匯入的題目集才能原樣送回修改。
 
 | 端點（皆為本人；別人的題目集一律 404） | 說明 |
 |---|---|
 | `GET /me/question-sets` | `{sets: [{id, title, item_count, bytes, rev, created_at, updated_at}]}`，依更新時間新到舊 |
 | `GET /me/question-sets/template?format=&lang=` | 匯入範本（與課程的相同，不必是課程教師） |
-| `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫 |
+| `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫；超過 512 KB 在預覽就回 413 |
 | `POST /me/question-sets` | 原始檔案（`?title=`，QTI 可加 `skip_invalid=1`）、JSON `{title, csv}` 或 JSON `{title, items?}`。201，中繼資料加 `skipped`。可帶 `Idempotency-Key`（比對檔案位元組、名稱與 `skip_invalid`） |
 | `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress` |
 | `PATCH /me/question-sets/{id}` `{rev, title?, items?}` | `items` 整份取代。回中繼資料；有送 `items` 才回 `items`。版本不符 409 `common.errConflict`（`current_rev`） |
 | `DELETE /me/question-sets/{id}` | 204 |
-| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代，不動 `rev` 與 `updated_at`。最多 200 筆；已不在題目集裡的題目讀取時略過 |
+| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代（只練部分題目時，App 要先與讀到的 `progress` 合併再送），不動 `rev` 與 `updated_at`。最多 200 筆；已不在題目集裡的題目讀取時略過 |
 | `POST /me/question-sets/{id}/add-to-course` `{course_id, item_ids, folder_id?, status?}` | 該課程的教師或助教，課程未封存。201 `{created, activity_ids, status, text_keys_dropped}`。可帶 `Idempotency-Key` |
 
 **圖片**：課程檔案屬於課程，題目集不存圖片。QTI 的圖片略過，並在該題 `warnings` 標 `imageDropped`；選項只有圖片（沒有文字與替代文字）的題目列為錯誤，可用 `skip_invalid` 略過。

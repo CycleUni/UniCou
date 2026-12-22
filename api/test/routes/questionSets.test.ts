@@ -325,6 +325,34 @@ describe('question sets: file import', () => {
     expect(files?.n).toBe(0);
   });
 
+  it('a file over the stored size is refused by the preview already', async () => {
+    const { h } = await person();
+    const big = ['type,prompt', ...Array.from({ length: 60 }, () => `text,${'題'.repeat(3000)}`)].join('\n');
+    expect((await send(`${SETS}/preview`, big, 'text/csv', h)).status).toBe(413);
+    expect((await send(`${SETS}?title=x`, big, 'text/csv', h)).status).toBe(413);
+  });
+
+  it('an imported set can be sent back as it was read, long QTI 1.2 class numbers included', async () => {
+    const { h } = await person();
+    const n = '1234567890123456';
+    const xml = `<questestinterop><item ident="WM_ITEM1" title="Q" xmlns:wm="http://www.sun.net.tw/WisdomMaster">
+      <presentation><flow><material><mattext>Q?</mattext></material><response_lid ident="R" rcardinality="Single"><render_choice>
+        <response_label ident="A"><flow_mat><material><mattext>a</mattext></material></flow_mat></response_label>
+        <response_label ident="B"><flow_mat><material><mattext>b</mattext></material></flow_mat></response_label>
+      </render_choice></response_lid></flow></presentation>
+      <resprocessing><respcondition><conditionvar><varequal respident="R">A</varequal></conditionvar></respcondition></resprocessing>
+      <wm:class>${['version', 'volume', 'chapter', 'paragraph', 'section'].map((k) => `<wm:${k}>${n}</wm:${k}>`).join('')}</wm:class>
+    </item></questestinterop>`;
+    const res = await send(`${SETS}?title=wm`, xml, 'application/xml', h);
+    expect(res.status).toBe(201);
+    const { id } = await res.json<Meta>();
+    const { items } = await get(h, id);
+    expect(items[0]?.chapter).toHaveLength(50);
+    expect(items[0]?.tags[0]).toHaveLength(POLICY.TAG_MAX_CHARS);
+    const back = await call('PATCH', `${SETS}/${id}`, { body: { rev: 0, items }, headers: h });
+    expect((await back.json<{ items: Item[] }>()).items).toEqual(items);
+  });
+
   it('an Idempotency-Key returns the first set for the same file and refuses another file or title', async () => {
     const { h } = await person();
     const headers = { ...h, 'Idempotency-Key': crypto.randomUUID() };
