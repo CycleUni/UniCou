@@ -8,11 +8,15 @@ import { runCron } from './jobs';
 import { dispatchQueue } from './queues';
 import { CourseLive as CourseLiveClass } from './durable-objects/live/CourseLive';
 import { JobAlarm as JobAlarmClass } from './durable-objects/JobAlarm';
+import { McpGateway as McpGatewayClass } from './mcp/gateway';
 
 // The two Durable Objects that run application code (every live RPC, the job alarms) report their errors to Sentry too; disabled
 // without SENTRY_DSN like the Worker. The other three hold no logic worth the wrapper.
 export const CourseLive = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), CourseLiveClass);
 export const JobAlarm = Sentry.instrumentDurableObjectWithSentry((env: Env) => sentryOptions(env), JobAlarmClass);
+
+/** The MCP server's door (docs/11-mcp-server.md): Service Binding RPC from the Worker unicou-mcp. */
+export const McpGateway = Sentry.withSentry((env: Env) => sentryOptions(env), McpGatewayClass);
 
 export { UserLive } from './durable-objects/live/UserLive';
 export { JobLock } from './durable-objects/JobLock';

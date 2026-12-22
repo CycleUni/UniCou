@@ -1,0 +1,200 @@
+/** The MCP allowlist as a table (docs/11-mcp-server.md §4): what each scope reaches, and what none may ever reach. */
+import { describe, expect, it } from 'vitest';
+import { app } from '../../src/app';
+import { MCP_KINDS, MCP_SCOPES, type McpScope } from '../../src/mcp/contract';
+import { MCP_ALLOWED, mcpBody, mcpCourseRoleAllowed, mcpOfClaim, mcpQueryAllowed, mcpScopeAllows, mcpScopesOf } from '../../src/mcp/scope';
+
+const ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+const ALL: McpScope[] = MCP_KINDS.flatMap((k) => [...MCP_SCOPES[k]]);
+const fill = (path: string) => path.replaceAll('{id}', ID);
+
+/** The document's rows, written out again so that a change of the list has to be made on purpose in both places. */
+const DOC: Record<McpScope, string> = {
+  'student:read':
+    'GET /courses, GET /courses/{id}, GET /me/timetable, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /announcements/{id}',
+  'student:records': 'GET /courses/{id}/me/grade, GET /courses/{id}/me/attendance, GET /courses/{id}/me/stats, GET /me/study-plan',
+  'student:plan': 'POST /me/study-exams',
+  'teacher:read':
+    'GET /courses, GET /courses/{id}, GET /courses/{id}/folders, GET /courses/{id}/activities, GET /activities/{id}, GET /activities/{id}/stats, GET /activities/{id}/exam-stats, GET /activities/{id}/item-analysis, GET /courses/{id}/assignments, GET /courses/{id}/announcements, GET /courses/{id}/stats/folders, GET /courses/{id}/review-hotspots',
+  'teacher:students':
+    'GET /courses/{id}/members, GET /courses/{id}/attendance/summary, GET /courses/{id}/grades, GET /courses/{id}/stats/students, GET /activities/{id}/responses, GET /assignments/{id}/submissions, GET /courses/{id}/early-warning',
+  'teacher:draft': 'POST /courses/{id}/activities, POST /courses/{id}/assignments',
+  'teacher:announce': 'POST /courses/{id}/announcements',
+  'admin:read':
+    'GET /admin/overview, GET /admin/stats/active-users, GET /admin/stats/timeseries, GET /admin/stats/engagement, GET /admin/stats/retention, GET /admin/stats/alerts, GET /admin/schools, GET /admin/courses, GET /admin/courses/{id}',
+  'admin:people': 'GET /admin/users, GET /admin/teacher-applications',
+  'admin:audit': 'GET /admin/audit',
+};
+const ROWS = ALL.flatMap((scope) => DOC[scope].split(', ').map((call) => [scope, ...(call.split(' ') as [string, string])] as const));
+
+describe('the allowlist', () => {
+  it('is the document’s, row for row', () => {
+    for (const scope of ALL) expect(MCP_ALLOWED[scope].map((r) => r.join(' ')).join(', ')).toBe(DOC[scope]);
+  });
+
+  it.each(ROWS)('%s: %s %s', (scope, method, path) => {
+    const p = fill(path);
+    expect(mcpScopeAllows([scope], method, p)).toBe(true);
+    // Only with a scope that lists it.
+    const others = ALL.filter((s) => !DOC[s].split(', ').includes(`${method} ${path}`));
+    expect(mcpScopeAllows(others, method, p)).toBe(false);
+    expect(mcpScopeAllows([], method, p)).toBe(false);
+    // Neither another method nor anything around the path.
+    const other = method === 'GET' ? 'POST' : 'GET';
+    const both = ALL.some((s) => DOC[s].split(', ').includes(`${other} ${path}`));
+    expect(mcpScopeAllows(ALL, other, p)).toBe(both);
+    for (const m of ['HEAD', 'PUT', 'PATCH', 'DELETE', method.toLowerCase()]) expect(mcpScopeAllows(ALL, m, p)).toBe(false);
+    for (const x of [`${p}/`, `${p}/x`, `/x${p}`, `${p}?a=1`, `${p}\n`, p.toUpperCase(), `/api/v1${p}`]) {
+      expect(mcpScopeAllows(ALL, method, x), x).toBe(false);
+    }
+    // The route exists.
+    const pattern = new RegExp(`^/api/v1${path.replaceAll('{id}', ':[a-z]+')}/?$`);
+    expect(app.routes.some((r) => r.method === method && pattern.test(r.path))).toBe(true);
+  });
+
+  it.each(
+    `POST /attendance/{id}/check-in
+     GET /attendance/{id}/code
+     GET /attendance/{id}/locations
+     GET /attendance/{id}/records
+     PUT /attendance/{id}/records/{id}
+     POST /attendance/{id}/open
+     POST /attendance/{id}/close
+     POST /courses/{id}/attendance
+     POST /activities/{id}/responses
+     POST /activities/{id}/submission
+     GET /activities/{id}/draft
+     PUT /activities/{id}/draft
+     GET /activities/{id}/my-response
+     GET /activities/{id}/peer
+     PUT /activities/{id}/peer/reviews
+     POST /activities/{id}/peer/reviews
+     PUT /assignments/{id}/my-submission
+     PUT /assignments/{id}/submissions/{id}/grade
+     PUT /activities/{id}
+     DELETE /activities/{id}
+     POST /activities/{id}/open
+     POST /activities/{id}/close
+     PUT /activities/{id}/schedule
+     PATCH /activities/{id}/live
+     PATCH /activities/{id}/public
+     POST /activities/{id}/grades:bulk
+     PATCH /responses/{id}/grade
+     POST /courses/{id}/quick
+     PATCH /assignments/{id}
+     DELETE /assignments/{id}
+     PATCH /announcements/{id}
+     DELETE /announcements/{id}
+     PATCH /courses/{id}
+     DELETE /courses/{id}
+     POST /courses
+     POST /courses/join
+     POST /courses/{id}/join-code
+     POST /courses/{id}/members
+     PATCH /courses/{id}/members/{id}
+     DELETE /courses/{id}/members/{id}
+     POST /courses/{id}/roster-imports
+     PUT /courses/{id}/grade-scheme
+     PUT /courses/{id}/early-warning/{id}
+     POST /courses/{id}/early-warning/handoff
+     GET /courses/{id}/live
+     POST /courses/{id}/live/ticket
+     POST /me/live/ticket
+     GET /me/home
+     GET /me/messages
+     GET /courses/{id}/discussions
+     GET /discussions/{id}
+     GET /me
+     PATCH /me
+     DELETE /me
+     GET /me/data-export
+     POST /me/data-export
+     DELETE /me/study-exams/{id}
+     GET /me/passkeys
+     POST /auth/logout
+     POST /auth/logout-all
+     POST /auth/refresh
+     POST /auth/reauth
+     POST /auth/login
+     POST /auth/uniauth/exchange
+     POST /uploads
+     POST /uploads/{id}/download-url
+     PATCH /admin/users/{id}
+     PATCH /admin/courses/{id}
+     POST /admin/schools
+     PATCH /admin/schools/{id}
+     POST /admin/teacher-applications/{id}/approve
+     GET /admin/schools/{id}/sso
+     PUT /admin/schools/{id}/sso
+     GET /admin/schools/{id}/roster-source
+     PUT /admin/schools/{id}/roster-source
+     GET /admin/trust-pack
+     GET /admin/stats/alerts/export
+     GET /admin/reports
+     PUT /admin/site-notice`
+      .split('\n')
+      .map((l) => l.trim().split(' ') as [string, string]),
+  )('never, with every scope there is: %s %s', (method, path) => {
+    expect(mcpScopeAllows(ALL, method, fill(path))).toBe(false);
+  });
+
+  it('an id is one UUID', () => {
+    for (const id of ['x', '', '..', `${ID}${ID}`, `${ID}/me`, `${ID}%2f`, ID.replace('-', '')]) {
+      expect(mcpScopeAllows(ALL, 'GET', `/courses/${id}`), id).toBe(false);
+    }
+  });
+
+  it('refuses the query parameters that add a live ticket or the friends list', () => {
+    expect(mcpQueryAllowed({ cursor: 'a', limit: '50', archived: 'true' })).toBe(true);
+    expect(mcpQueryAllowed({ open: 'true' })).toBe(false);
+    expect(mcpQueryAllowed({ friends: '0' })).toBe(false);
+  });
+});
+
+describe('scopes and the claim', () => {
+  it('a server only has its own scopes', () => {
+    expect(mcpScopesOf('student', ['student:read', 'student:read'])).toEqual(['student:read']);
+    expect(mcpScopesOf('student', ['student:read', 'teacher:read'])).toBeNull();
+    expect(mcpScopesOf('student', [])).toBeNull();
+  });
+
+  it('a claim that is not one we write is no access', () => {
+    expect(mcpOfClaim({ kind: 'teacher', scopes: ['teacher:read'] })).toEqual({ kind: 'teacher', scopes: ['teacher:read'] });
+    for (const bad of [
+      null,
+      true,
+      'teacher',
+      {},
+      { kind: 'teacher' },
+      { kind: 'teacher', scopes: ['admin:read'] },
+      { kind: 'x', scopes: [] },
+    ]) {
+      expect(mcpOfClaim(bad)).toBeNull();
+    }
+  });
+
+  it('the role each server is for', () => {
+    const roles = ['owner', 'ta', 'student'] as const;
+    expect(roles.map((r) => mcpCourseRoleAllowed('teacher', r))).toEqual([true, true, false]);
+    expect(roles.map((r) => mcpCourseRoleAllowed('student', r))).toEqual([false, false, true]);
+    expect(roles.map((r) => mcpCourseRoleAllowed('admin', r))).toEqual([false, false, false]);
+  });
+});
+
+describe('what may be written', () => {
+  const activities = `/courses/${ID}/activities`;
+  it('questions and assignments are drafts whatever is asked', () => {
+    expect(mcpBody(activities, { items: [] })).toEqual({ items: [], kind: 'question', status: 'draft' });
+    expect(mcpBody(activities, { kind: 'set', status: 'ready' })).toEqual({ kind: 'set', status: 'draft' });
+    expect(mcpBody(`/courses/${ID}/assignments`, { title: 'a', status: 'published', due_at: 1 })).toEqual({
+      title: 'a',
+      status: 'draft',
+      due_at: 1,
+    });
+  });
+  it('no exam and no peer review', () => {
+    for (const b of [{ kind: 'exam' }, { kind: 'peer' }, { kind: 'quick' }, { kind: null, exam: {} }, { exam: {} }, { peer: {} }]) {
+      expect(mcpBody(activities, b)).toBeNull();
+    }
+  });
+});

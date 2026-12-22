@@ -12,7 +12,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import type { UniAuthUser } from '../../lib/uniauth';
+import type { UniAuthExchange, UniAuthUser } from '../../lib/uniauth';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
@@ -713,6 +713,14 @@ async function uniauthIdToken(
 }
 
 /**
+ * When the CycleUni sign-in used a passkey (ms); undefined without one. UniAuth names a passkey in `amr` and gives the session's
+ * sign-in time (it sends no `passkeyAt`); that time is never later than the passkey, so the second factor can only lapse early,
+ * never late.
+ */
+export const passkeyTime = (ctx: UniAuthExchange['ctx']): number | undefined =>
+  ctx?.passkeyAt ?? (ctx?.amr.includes('passkey') ? ctx.authTime : undefined);
+
+/**
  * POST /auth/uniauth/exchange: the browser signed in on CycleUni's own page and came back with a one-time code (PKCE).
  * It is the only way to bring a passkey along: when UniAuth says one was used, the session counts as having passed the
  * admin second factor from that moment.
@@ -724,9 +732,7 @@ export async function uniauthCodeSignIn(
 ): Promise<SessionResult & { created: boolean }> {
   const { res, user, created } = await redeemUniauthCode(env, input);
   const result = await startUniauthSession(env, user, res.user, 'account_center', input, meta, created);
-  // UniAuth names a passkey in `amr` and gives the session's sign-in time (it sends no `passkeyAt`); that time is never later
-  // than the passkey, so the second factor can only lapse early, never late.
-  const passkeyAt = res.ctx?.passkeyAt ?? (res.ctx?.amr.includes('passkey') ? res.ctx.authTime : undefined);
+  const passkeyAt = passkeyTime(res.ctx);
   if (passkeyAt !== undefined) await recordSecondFactor(env, { userId: user.id, familyId: result.session.familyId }, passkeyAt);
   return result;
 }
