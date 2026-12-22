@@ -7,12 +7,12 @@
  * except the optional Idempotency-Key of a committed import (question_import_keys, kept IDEMPOTENCY_TTL).
  */
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, files, folders, itemOptions, questionImportKeys, runBatch, users } from '../../db';
+import { activities, activityItems, courses, createDb, files, folders, itemOptions, questionImportKeys, runBatch, users } from '../../db';
 import { assertUploadQuota } from '../files/uploads';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { parseCsv, toCsv } from '../../lib/csv';
-import { capped } from '../../lib/caps';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { uiLocale, type UiLocale } from '../../lib/localeText';
@@ -585,6 +585,16 @@ async function storeImages(
   return new Map([...planned].map(([k, f]) => [k, f.id]));
 }
 
+/** Refuses an import that cannot fit before its pictures are stored; the INSERTs check again. */
+async function assertImportRoom(env: Env, courseId: string, questions: number, newFolders: number): Promise<void> {
+  const [have] = await createDb(env.UNICOU_DB)
+    .select({ activities: capCount('activities', courseId), folders: capCount('folders', courseId) })
+    .from(courses)
+    .where(eq(courses.id, courseId));
+  assertCap('activities', have?.activities ?? 0, questions);
+  if (newFolders > 0) assertCap('folders', have?.folders ?? 0, newFolders);
+}
+
 /** Rows per INSERT … SELECT FROM json_each (keeps each bound JSON well under D1's value size). */
 const CHUNK = 50;
 function chunks<T>(xs: readonly T[], n: number): T[][] {
@@ -653,6 +663,7 @@ export async function commitQuestionImport(
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
     });
   const rows = preview.rows.filter((q) => q.errors.length === 0);
+  if (parsed.images.size > 0) await assertImportRoom(env, courseId, rows.length, preview.new_folders.length);
   const fileIds = await storeImages(env, courseId, actorId, rows, parsed, t);
   const fileOf = (purpose: Purpose, path: string | null | undefined) =>
     path === null || path === undefined ? null : (fileIds.get(mediaKey(purpose, path)) ?? null);
