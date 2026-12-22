@@ -168,7 +168,12 @@ class _QuestionSetPageState extends ConsumerState<QuestionSetPage> {
     if (s.items.isEmpty) {
       return EmptyView(icon: AppIcons.fileQuestionMark, message: l10n.qsetEmptyItems, action: add);
     }
-    if (_picked != null) return Text(l10n.qsetSelectQuestions, style: text.titleMedium);
+    if (_picked != null) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(l10n.qsetSelectQuestions, style: text.titleMedium),
+      );
+    }
     final wrong = s.wrongItems.length;
     final canAdd = ref.watch(staffCoursesProvider).isNotEmpty;
     return Column(

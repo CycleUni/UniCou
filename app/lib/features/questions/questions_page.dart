@@ -56,11 +56,11 @@ class _QuestionsPageState extends ConsumerState<QuestionsPage> {
       title: Text(l10n.navQuestions),
       body: Column(
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
                 child: USegmented<QuestionsSection>(
                   key: const ValueKey('questions-sections'),
                   expand: true,
