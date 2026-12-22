@@ -20,7 +20,6 @@ import {
   folders,
   groups,
   itemOptions,
-  users,
   type Database,
   runBatch,
   writtenRows,
@@ -31,7 +30,7 @@ import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { defaultTitleText, renderActivityTitle, renderSnapshotGroupName, type DefaultTitleKind } from '../../lib/defaultNames';
-import { uiLocale, type UiLocale } from '../../lib/localeText';
+import { type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -64,11 +63,9 @@ export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
 export const isLive = (s: string) => (LIVE as readonly string[]).includes(s);
 
-/** A user's stored locale: default and neutral titles render in the viewer's (0012 markers, titles.ts). */
-export async function localeOf(env: Env, userId: string): Promise<UiLocale> {
-  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1);
-  return uiLocale(row?.locale);
-}
+import { localeOf } from '../accounts/users';
+/** A user's stored locale: reuses the authenticated request context when possible, avoiding a repeat DB read. */
+export { localeOf };
 
 /**
  * T-EXAM-14: the students of a running restricted make-up reopen (null = none running). The DO then holds only their rows;

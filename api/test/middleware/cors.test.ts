@@ -30,7 +30,7 @@ describe('CORS preflight (SDD §6.8.2)', () => {
     expect(h.get('Access-Control-Allow-Headers')).toBe(
       'Content-Type, Idempotency-Key, Authorization, X-Guest-Token, X-UniCou-App, X-UniCou-Item-Types, X-SafeExamBrowser-RequestHash, X-SafeExamBrowser-ConfigKeyHash, X-UniCou-Seb-Page, X-UniCou-Seb-Config-Key, X-UniCou-Seb-Browser-Key, X-UniCou-Tat',
     );
-    expect(h.get('Access-Control-Max-Age')).toBe('600');
+    expect(h.get('Access-Control-Max-Age')).toBe('7200');
     expect(h.get('Vary')).toContain('Origin');
     // A log-only request id (middleware/observe.ts): it is sent back, never stored.
     expect(h.get('X-Request-Id')).toMatch(/^[0-9a-f-]{36}$/);

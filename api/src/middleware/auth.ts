@@ -44,6 +44,8 @@ export interface AuthContext {
   tokenVersion: number;
   /** The account language preference (users.locale), from the same per-request user re-read. */
   locale: UiLocale;
+  /** Home socket presence expiry (users.home_live_until), from the same per-request re-read. */
+  homeLiveUntil: number | null;
   via: 'bearer' | 'cookie';
   /** Set for an exam-only session: everything but that exam's calls answers 403 auth.errExamSessionScope. */
   exam: ExamScope | null;
@@ -116,6 +118,7 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     family: claims.fam,
     tokenVersion: user.tokenVersion,
     locale: user.locale,
+    homeLiveUntil: user.homeLiveUntil,
     via: found.via,
     exam,
   };

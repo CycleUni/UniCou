@@ -95,7 +95,7 @@ export const POLICY = {
 
   // ── Deployment and cross-origin (APP_ORIGINS / WEB_AUTH_MODE are environment variables, see env.ts) ──
   APP_BASE_PATH: '/',
-  CORS_MAX_AGE_SECONDS: 600,
+  CORS_MAX_AGE_SECONDS: 7200,
 
   // ── Rate limiting ───────────────────────────────────────────────
   /**

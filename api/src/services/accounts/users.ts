@@ -1,9 +1,10 @@
 /** User lookups shared by auth middleware and account services. */
 import { and, eq, isNull, sql } from 'drizzle-orm';
+import { getContext } from 'hono/context-storage';
 import { createDb, refreshTokens, users, type Database } from '../../db';
-import type { Env } from '../../env';
+import type { AppEnv, Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import type { UiLocale } from '../../lib/localeText';
+import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
 import { effectiveAttendanceDefaults } from './prefs';
 import { effectiveTermsVersion } from './termsVersion';
@@ -29,6 +30,8 @@ export interface AuthUser {
   tokenVersion: number;
   /** The account language preference (users.locale); rides the per-request re-read, no extra query. */
   locale: UiLocale;
+  /** Expiry of the Home socket presence hint (users.home_live_until); rides the per-request re-read. */
+  homeLiveUntil: number | null;
   /** Whether the current terms version (termsVersion.ts) has been accepted (migration 0001). */
   termsAccepted: boolean;
 }
@@ -72,6 +75,7 @@ async function readAuthUser(env: Env, id: string, familyId: string | null): Prom
         isBanned: users.isBanned,
         tokenVersion: users.tokenVersion,
         locale: users.locale,
+        homeLiveUntil: users.homeLiveUntil,
         termsAcceptedAt,
         familyRevoked,
       })
@@ -84,6 +88,21 @@ async function readAuthUser(env: Env, id: string, familyId: string | null): Prom
   if (row === undefined) return null;
   const { termsAcceptedAt: at, familyRevoked: revoked, ...rest } = row;
   return { user: { ...rest, termsAccepted: at !== null }, familyRevoked: revoked };
+}
+
+/**
+ * A user's stored locale: reuses the authenticated request context when the caller already authenticated as
+ * that user (saving a redundant DB round trip), falling back to a DB lookup outside request scope or for other users.
+ */
+export async function localeOf(env: Env, userId: string): Promise<UiLocale> {
+  try {
+    const auth = getContext<AppEnv>().var.auth;
+    if (auth?.userId === userId) return auth.locale;
+  } catch {
+    // Outside a Hono request context (tests, DOs, crons)
+  }
+  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1);
+  return uiLocale(row?.locale);
 }
 
 export interface UserRow {

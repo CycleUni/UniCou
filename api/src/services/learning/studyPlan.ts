@@ -4,14 +4,15 @@
  * is not among them: students are not shown it before it opens. Titles and times only, never a question.
  */
 import { and, asc, count, eq, gt, isNull, lt, ne } from 'drizzle-orm';
-import { activities, assignments, courseMembers, courses, createDb, examWindows, users } from '../../db';
+import { activities, assignments, courseMembers, courses, createDb, examWindows } from '../../db';
 import { studyExams } from '../../db/review';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
+import { localized, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { localeOf } from '../accounts/users';
 import { withStudentTitles } from '../activities/titles';
 import { buildCalendar } from '../calendar/ics';
 import { listMyCourses } from '../courses/courses';
@@ -20,12 +21,6 @@ import { daysLeft, planSessions, sameDay, type PlanEvent } from './plan';
 import { readReminder } from './reminders';
 
 type StudyEvent = PlanEvent & { course_title: string | null };
-
-/** The student's own locale: calendar names and neutral exam titles are rendered in it, never stored. */
-async function localeOf(env: Env, userId: string): Promise<UiLocale> {
-  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1);
-  return uiLocale(row?.locale);
-}
 
 async function upcoming(env: Env, userId: string, at: number, locale: UiLocale): Promise<StudyEvent[]> {
   const db = createDb(env.UNICOU_DB);
