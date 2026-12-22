@@ -173,7 +173,7 @@ void main() {
       }),
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1/grading', size: const Size(900, 1600));
-    await tester.tap(find.text('逐生批改'));
+    await tester.tap(find.text('依學生批改'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('grade-r-s1')), findsOneWidget);
     // s3 never handed in: not in the picker, so s2 is the last.

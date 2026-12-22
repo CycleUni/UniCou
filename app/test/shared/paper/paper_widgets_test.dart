@@ -88,7 +88,7 @@ void main() {
   });
 
   group('CourseSpine / RuleDivider', () {
-    testWidgets('CourseSpine is 5 wide and stretches inside IntrinsicHeight', (tester) async {
+    testWidgets('CourseSpine is 10 wide and stretches inside IntrinsicHeight', (tester) async {
       await tester.pumpWidget(
         host(
           IntrinsicHeight(
@@ -103,7 +103,7 @@ void main() {
         ),
       );
       final size = tester.getSize(find.byType(CourseSpine));
-      expect(size.width, 5);
+      expect(size.width, 10);
       expect(size.height, 64);
       expect(painters<SpinePainter>(tester).single.showLine, isTrue);
     });

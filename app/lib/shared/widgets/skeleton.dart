@@ -26,20 +26,22 @@ class SkeletonList extends StatelessWidget {
   final double itemHeight;
 
   @override
-  Widget build(BuildContext context) => ListView.separated(
-    key: const ValueKey('skeleton'),
-    padding: const EdgeInsets.all(16),
-    itemCount: count,
-    separatorBuilder: (_, _) => const SizedBox(height: 12),
-    itemBuilder: (_, _) => UObjectCard(
+  Widget build(BuildContext context) => SelectionContainer.disabled(
+    child: ListView.separated(
+      key: const ValueKey('skeleton'),
       padding: const EdgeInsets.all(16),
-      child: SizedBox(
-        height: itemHeight - 32,
-        // Short rows (dense lists) get one bar; two bars need ≥ 36 px.
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: itemHeight - 32 >= 36 ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
-          children: [const SkeletonBox(width: 180), if (itemHeight - 32 >= 36) const SkeletonBox(width: 90, height: 12)],
+      itemCount: count,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (_, _) => UObjectCard(
+        padding: const EdgeInsets.all(16),
+        child: SizedBox(
+          height: itemHeight - 32,
+          // Short rows (dense lists) get one bar; two bars need ≥ 36 px.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: itemHeight - 32 >= 36 ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+            children: [const SkeletonBox(width: 180), if (itemHeight - 32 >= 36) const SkeletonBox(width: 90, height: 12)],
+          ),
         ),
       ),
     ),

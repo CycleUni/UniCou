@@ -238,6 +238,7 @@ Future<void> connectLive(
   List<Object> attendance = const [],
   List<Object> activities = const [],
   int seq = 1,
+  bool settle = true,
 }) async {
   await tester.pump();
   api.live.last.open();
@@ -248,7 +249,11 @@ Future<void> connectLive(
     ts: DateTime.now().millisecondsSinceEpoch,
     data: {'server_now': 0, 'attendance': attendance, 'activities': activities},
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await pumpFrames(tester);
+  }
 }
 
 /// Live ticket route every course page with a socket needs.

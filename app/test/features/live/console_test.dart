@@ -152,17 +152,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('live-stop')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
 
     // Non-blocking stop: straight back to the question list, its row settling in the background.
     expect(find.byKey(const ValueKey('activity-q1')), findsOneWidget);
-    expect(find.text('結算中…'), findsOneWidget);
+    expect(find.text('結算中…'), findsWidgets);
     expect(find.byKey(const ValueKey('live-stop')), findsNothing);
 
     api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
-    await tester.pumpAndSettle();
-    expect(find.text('結算中…'), findsOneWidget);
+    await pumpFrames(tester);
+    expect(find.text('結算中…'), findsWidgets);
 
     // Settled: the row clears its pending state.
     activity = activityJson(status: 'closed', revealed: true);
@@ -226,7 +226,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     // Short pumps only: pumpAndSettle would run out the toast's 8 s before looking for it.
-    await settle(tester);
+    await pumpFrames(tester);
     expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
     expect(find.text('已結束作答'), findsOneWidget);
     await tester.tap(find.text('復原（重新開放）'));

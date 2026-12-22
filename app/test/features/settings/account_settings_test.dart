@@ -89,7 +89,7 @@ void main() {
     final tile = find.byKey(const ValueKey('notify-activity_open'));
     await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
-    expect(find.text('推播通知'), findsOneWidget);
+    expect(find.byKey(const ValueKey('notify-push-enabled')), findsOneWidget);
     expect(tester.widget<USwitchRow>(tile).value, isTrue);
     await tester.tap(tile);
     await tester.pumpAndSettle();

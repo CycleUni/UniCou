@@ -211,7 +211,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('reauth-cancel')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('reauth-dialog')), findsNothing);
-      expect(find.text('此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。', skipOffstage: false), findsOneWidget);
+      expect(find.text('為了安全，請重新登入以確認身分後再試。', skipOffstage: false), findsOneWidget);
       expect(api.calls('POST', '/auth/logout-all'), hasLength(1));
       expect(c.read(authStateProvider), isA<SignedIn>());
     });

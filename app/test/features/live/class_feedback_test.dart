@@ -100,7 +100,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('feedback-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('重新統計').last);
+    await tester.tap(find.text('清除並重新統計').last);
     await tester.pumpAndSettle();
     // Starting over drops every vote: it asks first.
     expect(find.text('重新統計將清除目前所有學生的回饋，且無法復原。'), findsOneWidget);

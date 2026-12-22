@@ -146,12 +146,15 @@ class _CountdownState extends State<Countdown> {
         timeText,
         if (warn != null) ...[
           const SizedBox(width: 8),
-          reserved(
-            SelectionContainer.disabled(
-              child: Text(
-                warn,
-                key: const ValueKey('countdown-urgent-label'),
-                style: style.copyWith(fontSize: (style.fontSize ?? 16) * 0.6),
+          Flexible(
+            child: reserved(
+              SelectionContainer.disabled(
+                child: Text(
+                  warn,
+                  key: const ValueKey('countdown-urgent-label'),
+                  overflow: TextOverflow.ellipsis,
+                  style: style.copyWith(fontSize: (style.fontSize ?? 16) * 0.6),
+                ),
               ),
             ),
           ),
