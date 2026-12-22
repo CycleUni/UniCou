@@ -189,7 +189,13 @@
   ],
   // One cron: the account is on the Workers Free plan (5 cron triggers in all). src/index.ts cronsFor runs the daily jobs from it.
   "triggers": { "crons": ["17 * * * *"] },
-  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+  // Our own log lines only. Invocation logs would store every full URL (the calendar feed's secret path, an admin's name search) and
+  // the caller's headers (SDD §22.76). Uncaught exceptions are still kept.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "logs": { "enabled": true, "head_sampling_rate": 0.1, "invocation_logs": false },
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock", "JobAlarm"] },
     { "tag": "v2", "new_sqlite_classes": ["UserLive"] },

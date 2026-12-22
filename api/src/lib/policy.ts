@@ -662,6 +662,8 @@ export const POLICY = {
   TEACHER_APPLICATION_RETENTION: 183 * DAY,
   /** A refused account merge is shown to course staff this long (SDD §22.37). */
   MERGE_REFUSAL_RETENTION: 90 * DAY,
+  /** School roster syncs: the summary of one names the e-mail address of every row it could not place (SDD §22.76). */
+  ROSTER_SYNC_RETENTION: 90 * DAY,
   /**
    * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
    * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close

@@ -29,6 +29,7 @@ import {
   refreshTokens,
   responses,
   rosterImports,
+  schoolRosterSyncs,
   sessionSecondFactors,
   ssoFlows,
   ssoHandoffs,
@@ -88,6 +89,8 @@ export interface CleanupReport {
   studentNosCleared: number;
   /** Refused account merges past MERGE_REFUSAL_RETENTION. */
   mergeRefusals: number;
+  /** School roster sync summaries past ROSTER_SYNC_RETENTION (addresses of the rows that failed). */
+  rosterSyncs: number;
   /** Handled reports past REPORT_RETENTION (SDD §22.63; open ones are kept). */
   reports: number;
   /** Pending invitations extended because their course is being taught. */
@@ -343,6 +346,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const numbers = await safe('studentNos', () => purgeStudentNumbers(db, t), { n: 0, more: false });
   if (numbers.more) backlog = true;
   const refusals = await purge('mergeRefusals', mergeRefusals, lt(mergeRefusals.createdAt, t - POLICY.MERGE_REFUSAL_RETENTION));
+  const rosterSyncs = await purge('rosterSyncs', schoolRosterSyncs, lt(schoolRosterSyncs.createdAt, t - POLICY.ROSTER_SYNC_RETENTION));
   const reports = await purge(
     'reports',
     contentReports,
@@ -406,6 +410,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     teacherApplications: teacherApps,
     studentNosCleared: numbers.n,
     mergeRefusals: refusals,
+    rosterSyncs,
     reports,
     invitesRenewed: renewals.renewed,
     invitesExpired: invites.deleted,

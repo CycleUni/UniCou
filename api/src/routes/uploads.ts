@@ -55,7 +55,15 @@ export const fileRoutes = new Hono<AppEnv>().get(
   validate('param', fidParam),
   validate('query', z.object({ t: z.string().min(1).max(4096) })),
   async (c) =>
-    serveFile(c.env, c.req.valid('param').fid, c.req.valid('query').t, await presentedViewer(c.env.SECRET_KEY, presentedAccessToken(c))),
+    serveFile(
+      c.env,
+      c.req.valid('param').fid,
+      c.req.valid('query').t,
+      await presentedViewer(c.env.SECRET_KEY, presentedAccessToken(c)),
+      (p) => {
+        c.executionCtx.waitUntil(p);
+      },
+    ),
 );
 
 /**

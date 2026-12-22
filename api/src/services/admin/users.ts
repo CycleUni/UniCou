@@ -20,9 +20,10 @@ import { audit, type RequestMeta } from './audit';
 
 type AdminUserRow = UserRow & { school_name: string | null };
 
-const toAdminUser = (u: AdminUserRow) => ({
+/** `email` is null unless the caller may see addresses and asked to (`listUsers.byEmail`). */
+const toAdminUser = (u: AdminUserRow, withEmail: boolean) => ({
   id: u.id,
-  email: u.email,
+  email: withEmail ? u.email : null,
   display_name: u.display_name,
   role: u.role,
   admin_scope: u.admin_scope,
@@ -54,7 +55,7 @@ export async function listUsers(
     role?: GlobalRole | undefined;
     admin_scope?: AdminScope | undefined;
     school_id?: string | undefined;
-    /** Whether `q` may match e-mail addresses (otherwise: id, name and school name). */
+    /** Whether e-mail addresses are returned and `q` may match them (otherwise: null, and id, name and school name). */
     byEmail?: boolean | undefined;
     cursor?: Cursor | undefined;
     limit: number;
@@ -92,7 +93,12 @@ export async function listUsers(
       .orderBy(desc(users.createdAt), desc(users.id))
       .limit(q.limit + 1)
   ).map(toUserRow);
-  return toPage(results, q.limit, (u) => u.created_at, toAdminUser);
+  return toPage(
+    results,
+    q.limit,
+    (u) => u.created_at,
+    (u) => toAdminUser(u, q.byEmail === true),
+  );
 }
 
 export async function updateUser(
@@ -223,7 +229,7 @@ export async function updateUser(
     await setAutoTeacherBlocked(env, userId, role !== 'teacher');
   const [after] = await adminUserQuery(db).where(eq(users.id, userId)).limit(1);
   if (!after) throw new AppError('common.errNotFound');
-  return toAdminUser(toUserRow(after));
+  return toAdminUser(toUserRow(after), false);
 }
 
 interface AuditRow {

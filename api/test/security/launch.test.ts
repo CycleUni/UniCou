@@ -46,8 +46,13 @@ type Config = {
   analytics_engine_datasets: (Binding & { dataset: string })[];
   assets: { binding: string; run_worker_first: string[] };
   version_metadata: Binding;
+  observability: { logs: { invocation_logs: boolean } };
 };
 const cfg = parseJsonc(wranglerRaw) as Config;
+
+it('Workers Logs keep no invocation logs: they store full URLs, such as a calendar feed’s secret path (SDD §22.76)', () => {
+  expect(cfg.observability.logs.invocation_logs).toBe(false);
+});
 
 describe('tokens and cookies (SDD §6.3, §6.4)', () => {
   it('every HKDF info string carries the unicou/v1/ prefix (never UniBooks keys)', () => {

@@ -253,7 +253,8 @@ export interface Me {
 
 export interface AdminUser {
   id: string;
-  email: string;
+  /** Null unless a super admin asked for addresses (`show_email=true`). */
+  email: string | null;
   display_name: string;
   role: Role;
   admin_scope: AdminScope;

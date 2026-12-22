@@ -1271,6 +1271,80 @@ describe('permission matrix', () => {
 });
 
 /**
+ * What a body holds, not only who gets a 200 (SDD §22.76): no GET hands a student a classmate's e-mail address or student number, and
+ * nothing outside the public list may be kept by a shared cache. A new route joins by being in ROUTES.
+ */
+describe('student personal data sweep', () => {
+  const gets = ROUTES.filter((r) => r.method === 'GET');
+  const NO = 'SENTINEL-4242';
+  /** Answers that are the same for everyone, so an intermediary may keep them. */
+  const PUBLIC_CACHE = new Set(['config', 'error-codes', 'periods', 'schools', 'status', 'auth/sso/schools'].map((p) => `/api/v1/${p}`));
+
+  async function sweep(f: Fixture, headers: Record<string, string>): Promise<{ ok: number; leaks: string[] }> {
+    let ok = 0;
+    const leaks: string[] = [];
+    const own = `${f.users.cstudent.id}@x.edu`;
+    for (const row of gets) {
+      const res = await call('GET', resolvePath(row, f), {
+        headers: { ...(row.headers?.() ?? {}), ...headers },
+        browser: false,
+        env: testEnv(),
+      });
+      if (res.status >= 101 && res.status < 200) continue;
+      const body = (await res.text()).replaceAll(own, '');
+      if (res.ok) ok++;
+      if (body.includes('@x.edu') || body.includes(NO)) leaks.push(`${row.path}: personal data`);
+      const cc = res.headers.get('Cache-Control') ?? '';
+      if (!/private|no-store/.test(cc) && !PUBLIC_CACHE.has(row.path)) leaks.push(`${row.path}: Cache-Control "${cc}"`);
+    }
+    return { ok, leaks };
+  }
+
+  async function marked(): Promise<Fixture> {
+    const f = await fixture();
+    Object.assign(f.ids, await peerFixture(f));
+    f.ids.qid = await qaQuestion(f, f.ids.targetStudent);
+    await d1.batch([
+      d1.prepare(`UPDATE users SET default_student_no = ? WHERE id = ?`).bind(NO, f.ids.targetStudent),
+      d1
+        .prepare(`UPDATE course_members SET student_no = ?, student_no_state = 'confirmed' WHERE course_id = ? AND user_id = ?`)
+        .bind(NO, f.ids.cid, f.ids.targetStudent),
+    ]);
+    return f;
+  }
+
+  it('a classmate’s address and number are in no answer to a student', async () => {
+    const f = await marked();
+    const headers = { Authorization: `Bearer ${await accessToken(f.users.cstudent)}` };
+    const { ok, leaks } = await sweep(f, headers);
+    expect(leaks).toEqual([]);
+    expect(ok).toBeGreaterThan(40);
+    // The markers are real: staff do see them.
+    const staffView = await call('GET', `/courses/${f.ids.cid}/members`, {
+      headers: { Authorization: `Bearer ${await accessToken(f.users.owner)}` },
+      browser: false,
+    });
+    expect(await staffView.text()).toContain(NO);
+  });
+
+  it('nor to a removed student, an outsider or a signed-out visitor; course content is closed to all three', async () => {
+    const f = await marked();
+    await d1
+      .prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+      .bind(f.ids.cid, f.users.cstudent.id)
+      .run();
+    for (const who of [f.users.cstudent, null]) {
+      const headers: Record<string, string> = who === null ? {} : { Authorization: `Bearer ${await accessToken(who)}` };
+      expect((await sweep(f, headers)).leaks).toEqual([]);
+      for (const row of gets.filter((r) => r.path.startsWith('/api/v1/courses/:cid') && r.expect !== 'pub')) {
+        const res = await call('GET', resolvePath(row, f), { headers, browser: false, env: testEnv() });
+        expect(res.status, row.path).toBe(who === null ? 401 : 404);
+      }
+    }
+  });
+});
+
+/**
  * School admins (docs/04-admin.md §2): every /admin/* row × a school admin of the fixture course's school (`same`),
  * of another school (`other`) and one without a school (`none`). The course owner and the user-edit target belong to
  * the `same` school; :schoolId points at it. Filtered reads are `allow` for `other` (they only see their own school;

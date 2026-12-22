@@ -9,7 +9,7 @@ import { slideDecks, slidePages, slideQuestions } from '../../db/slides';
 import type { Env } from '../../env';
 import { readCapped } from '../../lib/body';
 import { AppError } from '../../lib/errors';
-import { internalCacheKey } from '../../lib/edgeCache';
+import { internalCacheKey, serveWithEdgeCopy } from '../../lib/edgeCache';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { sniff } from '../../lib/media';
@@ -132,7 +132,14 @@ export async function getDeck(env: Env, courseId: string, deckId: string, userId
 }
 
 /** The bytes behind a signed page URL. Credentials are optional, but when sent they must be the user it was issued to. */
-export async function servePage(env: Env, deckId: string, page: number, token: string, viewer?: string): Promise<Response> {
+export async function servePage(
+  env: Env,
+  deckId: string,
+  page: number,
+  token: string,
+  viewer: string | undefined,
+  waitUntil: (p: Promise<unknown>) => void,
+): Promise<Response> {
   try {
     const claims = await verifyJwt<PageToken>(env.SECRET_KEY, 'download', token);
     if (claims.deck !== deckId || claims.page !== page) throw new AppError('upload.errNotAvailable');
@@ -141,41 +148,25 @@ export async function servePage(env: Env, deckId: string, page: number, token: s
     if (e instanceof JwtError) throw new AppError('upload.errNotAvailable');
     throw e;
   }
-  const cacheable = env.ENVIRONMENT !== 'test';
-  const cacheKey = cacheable ? internalCacheKey(`r2-slide/${deckId}/${page}`) : null;
-  if (cacheKey !== null) {
-    try {
-      const hit = await caches.default.match(cacheKey);
-      if (hit) return new Response(hit.body, hit);
-    } catch {
-      // Cache read failure falls back to D1/R2.
-    }
-  }
-  const [d] = await createDb(env.UNICOU_DB)
-    .select({ course_id: slideDecks.courseId })
-    .from(slideDecks)
-    .innerJoin(courses, eq(courses.id, slideDecks.courseId))
-    .where(and(eq(slideDecks.id, deckId), isNull(courses.deletedAt)))
-    .limit(1);
-  const obj = d === undefined ? null : await env.UNICOU_R2_FILES.get(keyOf(d.course_id, deckId, page));
-  if (obj === null) throw new AppError('upload.errNotAvailable');
-  const headers: Record<string, string> = {
-    'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
-    'Content-Length': String(obj.size),
-    'Cache-Control': 'private, max-age=300',
-    'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': 'sandbox',
-  };
-  const res = new Response(obj.body, { headers });
-  if (cacheKey !== null) {
-    try {
-      const cachedRes = new Response(res.clone().body, { headers: { ...headers, 'Cache-Control': 'max-age=3600' } });
-      await caches.default.put(cacheKey, cachedRes);
-    } catch {
-      // Best-effort cache write.
-    }
-  }
-  return res;
+  return serveWithEdgeCopy(env, `r2-slide/${deckId}/${page}`, waitUntil, async () => {
+    const [d] = await createDb(env.UNICOU_DB)
+      .select({ course_id: slideDecks.courseId })
+      .from(slideDecks)
+      .innerJoin(courses, eq(courses.id, slideDecks.courseId))
+      .where(and(eq(slideDecks.id, deckId), isNull(courses.deletedAt)))
+      .limit(1);
+    const obj = d === undefined ? null : await env.UNICOU_R2_FILES.get(keyOf(d.course_id, deckId, page));
+    if (obj === null) throw new AppError('upload.errNotAvailable');
+    return {
+      body: obj.body,
+      headers: {
+        'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
+        'Content-Length': String(obj.size),
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': 'sandbox',
+      },
+    };
+  });
 }
 
 /** "Ask on this page": a quick question (an existing type), opened at once and remembered against the page. */
