@@ -194,6 +194,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('an activity of a kind this App does not know offers the update', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(role: 'student'),
+      'GET /activities/q1/my-response': (o) async => json({'source': 'live', 'phase': 'open', 'run_no': 1, 'results': <Object>[]}),
+    }, me: meJson(id: 's1', role: 'student'));
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api, activities: [liveActivity(kind: 'debate')]);
+    await tester.pumpAndSettle();
+    expect(find.text('這是新類型的活動，請更新 App（網頁版重新整理）後再開啟。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('get-newest-app')), findsOneWidget);
+    expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a type this App does not know asks for an update instead of showing a text box', (tester) async {
     final api = await signedInApi({
       ...activityRoutes(

@@ -44,6 +44,7 @@ import '../outbox/outbox_notices.dart';
 import '../peer/student_peer_view.dart';
 import '../question_types/hotspot.dart';
 import '../question_types/hotspot_view.dart';
+import '../question_types/item_types.dart';
 import '../question_types/numeric.dart';
 import '../question_types/numeric_answer.dart';
 import '../question_types/ordering_answer.dart';
@@ -888,6 +889,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
     _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);
     if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
+    final kind = live?.kind ?? rest?.kind;
+    if (kind != null && !knownActivityKinds.contains(kind)) {
+      return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
+    }
     if (live == null && rest == null) {
       return _restFailed
           ? EmptyView(

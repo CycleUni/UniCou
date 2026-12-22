@@ -28,6 +28,7 @@ import '../question_types/hotspot.dart';
 import '../question_types/hotspot_editor.dart';
 import '../question_types/numeric_editor.dart';
 import '../question_types/ordering_editor.dart';
+import '../question_types/update_needed.dart';
 import '../seb/seb_settings_button.dart';
 import 'activities_repository.dart';
 import 'activity_defaults.dart';
@@ -904,6 +905,10 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final editable = _contentEditable && !_busy;
+    // Saving a kind this App does not know as a question would change it.
+    if (_saved?.isUnsupported ?? false) {
+      return const SingleChildScrollView(padding: EdgeInsets.all(16), child: UpdateNeeded.activity());
+    }
     // M5-F05: a peer review has criteria instead of items.
     if (_kind == 'peer') {
       return PeerEditor(

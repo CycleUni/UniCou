@@ -54,10 +54,13 @@ class Env {
     defaultValue: name == 'production' ? '' : 'http://localhost:5173/about',
   );
 
-  /// Store pages for the "please update" notice (SDD §22.32.5): App Store and Google Play. Empty = no store button
-  /// (the notice only asks to update).
+  /// Store pages for the "please update" notices (SDD §22.32.5, §22.79): App Store (its address has a number Apple
+  /// gives out with the listing) and Google Play (known from the application id). Empty = no store button.
   static const String appStoreUrl = String.fromEnvironment('APP_STORE_URL');
-  static const String playStoreUrl = String.fromEnvironment('PLAY_STORE_URL');
+  static const String playStoreUrl = String.fromEnvironment(
+    'PLAY_STORE_URL',
+    defaultValue: 'https://play.google.com/store/apps/details?id=com.cycleuni.unicou',
+  );
 
   /// Path prefix every API call lives under, in every phase.
   static const String apiPrefix = '/api/v1';

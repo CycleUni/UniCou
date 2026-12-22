@@ -44,7 +44,7 @@ void main() {
       expect(pushRoute(m('/courses/c1/announcements')), '/courses/c1/announcements');
       expect(pushRoute(m('/courses/c1/live')), '/courses/c1/live');
       expect(pushRoute(m(null)), isNull);
-      expect(pushRoute(m('/admin/users')), isNull);
+      expect(pushRoute(m('/admin/users')), '/update', reason: 'a page this version does not know');
       expect(pushRoute(m('https://evil.example/courses/x')), isNull);
       expect(pushRoute(m('//evil.example/courses/x')), isNull);
       expect(pushRoute(m('/courses//evil')), isNull);
@@ -286,14 +286,16 @@ void main() {
       expect(currentPath(c), '/login?from=${Uri.encodeComponent('/courses/c1/announcements')}');
     });
 
-    testWidgets('a route outside /courses/ is ignored', (tester) async {
+    testWidgets('another host is ignored; a page this version does not know asks for an update', (tester) async {
       final push = FakePushMessaging();
       final api = await signedInApi({...courseRoutes(), ...pushRoutes([], [])});
       final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
-      push.opened.add(announcementPush(route: '/admin/users'));
       push.opened.add(announcementPush(route: 'https://evil.example/courses/c1'));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/home');
+      push.opened.add(announcementPush(route: '/new-things/1'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('update-needed')), findsOneWidget);
     });
 
     testWidgets('foreground message: a snack bar whose action opens the route', (tester) async {

@@ -74,6 +74,10 @@ class Routes {
   static String profile(String username, {String? pass}) =>
       Uri(path: '/@$username', queryParameters: pass == null ? null : {'pass': pass}).toString();
 
+  /// A notification leads to a page this version does not know (SDD §22.79). No route of its own: like every unknown
+  /// address it shows the "please update" page.
+  static const updateNeeded = '/update';
+
   /// Pages anyone may open, signed in or out, and stay on after signing in (profile links).
   static bool isOpen(String path) => path.startsWith('/@') && path.length > 2;
 

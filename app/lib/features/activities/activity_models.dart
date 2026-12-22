@@ -326,6 +326,9 @@ class Activity {
   final PeerSettings? peer;
   bool get isPeer => kind == 'peer';
 
+  /// A kind added after this App was built.
+  bool get isUnsupported => !knownActivityKinds.contains(kind);
+
   /// Exam extras (M5-F04): settings and Σ points; for a student also the stable order seed and the paper.
   final ExamSettings? exam;
   final double? totalPoints;
