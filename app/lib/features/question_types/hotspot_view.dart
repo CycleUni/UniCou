@@ -38,7 +38,7 @@ class HotspotImage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final bytes = ref.watch(mediaBytesProvider((fileId: fileId, url: null)));
+    final bytes = ref.watch(mediaBytesProvider(fileId));
     final data = bytes.value;
     final c = context.appColors;
     if (data == null || data.isEmpty) {

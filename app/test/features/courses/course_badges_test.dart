@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:unicou_app/core/errors/app_error.dart';
+import 'package:unicou_app/features/courses/course_badges.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
 
@@ -51,7 +54,7 @@ void main() {
       'GET /courses/c1/badges': (o) async => json({'announcements': 2, 'assignments': 1, 'discussions': 0}),
       'GET /courses/c1/discussions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
     }, me: meJson(id: 's1', role: 'student'));
-    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await pumpFrames(tester);
     expect(api.calls('GET', '/courses/c1').single.queryParameters, {'open': 'true'});
     expect(find.byKey(const ValueKey('nav-badge-公告')), findsOneWidget);
@@ -62,8 +65,11 @@ void main() {
     final course = api.live.connections.where((c) => c.uri.path.endsWith('/courses/c1/live/ws'));
     expect(course.single.protocols, ['unicou.v1', 'ticket.opened']);
 
-    // A tab switch reads the counts again, on their own.
+    // A quick tab switch skips a redundant fetch while fresh, then refreshes once stale.
     await tester.tap(find.text('討論').first);
+    await pumpFrames(tester);
+    expect(api.calls('GET', '/courses/c1/badges'), isEmpty);
+    unawaited(c.read(courseBadgesProvider('c1').notifier).refreshIfStale(Duration.zero));
     await pumpFrames(tester);
     expect(api.calls('GET', '/courses/c1/badges'), hasLength(1));
   });

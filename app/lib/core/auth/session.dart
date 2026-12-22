@@ -305,6 +305,7 @@ class SessionService {
   }
 
   Future<void> logout() async {
+    final me = _ref.read(authStateProvider);
     // While the session still authenticates the DELETE (C-FBK-01).
     await _unregisterPush();
     try {
@@ -313,17 +314,18 @@ class SessionService {
       // Signing out locally always succeeds; the family expires on its own.
     }
     await _store.clear();
-    await _clearLocalData();
+    await _clearLocalData(userId: me is SignedIn ? me.userId : null);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
 
   /// `POST /auth/logout-all` — needs a recent sign-in (401 `auth.errRecentSignInRequired` otherwise).
   Future<void> logoutAll() async {
+    final me = _ref.read(authStateProvider);
     await apiCall(() => _api.dio.post<void>('/auth/logout-all'));
     await _unregisterPush();
     await _store.clear();
-    await _clearLocalData();
+    await _clearLocalData(userId: me is SignedIn ? me.userId : null);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
   }
@@ -336,7 +338,7 @@ class SessionService {
     await apiCall(() => _api.dio.delete<void>('/me'));
     await _store.clear();
     // The account is gone: its pending sends go with it, unlike a plain sign-out (D13).
-    await _clearLocalData(keepPendingOutbox: false);
+    await _clearLocalData(userId: me is SignedIn ? me.userId : null, keepPendingOutbox: false);
     // The account is gone: so are its own settings on this device (class reminders, an unfinished course copy).
     if (me is SignedIn) await _ref.read(localStoreProvider).clearUser(me.userId);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
@@ -355,22 +357,28 @@ class SessionService {
   /// connection must not vanish silently because the session did. They are keyed by user and only restored —
   /// and sent — when that same user signs in again; settled entries are pruned here. Account deletion passes
   /// [keepPendingOutbox] false.
-  Future<void> _clearLocalData({bool keepExamDrafts = false, bool keepPendingOutbox = true}) async {
+  Future<void> _clearLocalData({String? userId, bool keepExamDrafts = false, bool keepPendingOutbox = true}) async {
     try {
+      final uid =
+          userId ??
+          switch (_ref.read(authStateProvider)) {
+            SignedIn(:final userId) => userId,
+            _ => null,
+          };
       final outbox = _ref.read(outboxStoreProvider);
-      final pending = keepPendingOutbox
-          ? [
-              for (final e in await outbox.all())
-                if (e.pending) e,
-            ]
-          : const <OutboxEntry>[];
+      if (keepPendingOutbox && uid != null && uid.isNotEmpty) {
+        // Migrate any legacy session entries owned by [uid] to user scope before clearSession(), and prune settled ones.
+        final entries = await outbox.all(userId: uid);
+        for (final e in entries) {
+          if (!e.pending) await outbox.remove(e.send.targetId, userId: uid);
+        }
+      } else if (!keepPendingOutbox) {
+        await outbox.clearAll(userId: uid);
+      }
       await _ref.read(localStoreProvider).clearSession();
       await outbox.clearAll();
-      // clearSession wipes the session scope the outbox lives in: write the pending entries back.
-      for (final e in pending) {
-        await outbox.save(e);
-      }
-      if (!keepExamDrafts) await _ref.read(examDraftStoreProvider).clearAll();
+      final drafts = _ref.read(examDraftStoreProvider);
+      if (!keepExamDrafts) await (uid != null && uid.isNotEmpty ? drafts.clearForUser(uid) : drafts.clearAll());
     } on Object {
       // Best effort: signing out must not fail on storage.
     }
@@ -412,8 +420,9 @@ class SessionService {
   }
 
   Future<void> _signedOut() async {
+    final me = _ref.read(authStateProvider);
     await _store.clear();
-    await _clearLocalData(keepExamDrafts: true);
+    await _clearLocalData(userId: me is SignedIn ? me.userId : null, keepExamDrafts: true);
     _auth.set(const SignedOut());
   }
 
@@ -421,7 +430,7 @@ class SessionService {
     final me = _ref.read(authStateProvider);
     if (me is! SignedIn) return;
     await _store.clear();
-    await _clearLocalData(keepExamDrafts: true);
+    await _clearLocalData(userId: me.userId, keepExamDrafts: true);
     _ref.read(sessionNoticeProvider.notifier).show(me.examSession == null ? SessionNotice.ended : SessionNotice.examEnded);
     _auth.set(const SignedOut());
   }

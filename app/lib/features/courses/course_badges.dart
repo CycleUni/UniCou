@@ -17,9 +17,13 @@ final _usedBadges = Expando<bool>();
 class CourseBadgesNotifier extends Notifier<CourseBadges?> {
   CourseBadgesNotifier(this.courseId);
   final String courseId;
+  DateTime? _lastFetched;
+  bool _refreshing = false;
 
   @override
   CourseBadges? build() {
+    _lastFetched = null;
+    _refreshing = false;
     unawaited(_first());
     return null;
   }
@@ -29,7 +33,10 @@ class CourseBadgesNotifier extends Notifier<CourseBadges?> {
   Future<void> _first() async {
     final opened = await _openedBadges();
     if (opened == null) return refresh();
-    if (ref.mounted) state = opened;
+    if (ref.mounted) {
+      _lastFetched = DateTime.now();
+      state = opened;
+    }
   }
 
   Future<CourseBadges?> _openedBadges() async {
@@ -46,14 +53,28 @@ class CourseBadgesNotifier extends Notifier<CourseBadges?> {
     }
   }
 
-  /// Read again: on a tab switch and after the member acts (hands in work).
+  /// Read again when the cached counts are older than [maxAge] (used on tab switches).
+  Future<void> refreshIfStale([Duration maxAge = const Duration(seconds: 60)]) async {
+    final last = _lastFetched;
+    if (last != null && DateTime.now().difference(last) < maxAge) return;
+    await refresh();
+  }
+
+  /// Read again immediately (e.g. after the member acts / hands in work).
   Future<void> refresh() async {
+    if (_refreshing) return;
+    _refreshing = true;
     try {
       final api = ref.read(apiClientProvider);
       final res = await apiCall(() => api.dio.get<Map<String, dynamic>>('/courses/$courseId/badges'));
-      if (ref.mounted) state = CourseBadges.fromJson(res.data!);
+      if (ref.mounted) {
+        _lastFetched = DateTime.now();
+        state = CourseBadges.fromJson(res.data!);
+      }
     } on Object {
       // No counts; every tab still works.
+    } finally {
+      _refreshing = false;
     }
   }
 

@@ -35,6 +35,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
   Activity? _activity;
   PeerResults? _results;
   Timer? _poll;
+  bool _refreshInFlight = false;
   LiveController? _live;
   ProjectorSync _sync = const ProjectorSync();
   final _scroll = ScrollController();
@@ -64,6 +65,8 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
   }
 
   Future<void> _refresh() async {
+    if (_refreshInFlight) return;
+    _refreshInFlight = true;
     try {
       final a = _activity ?? await ref.read(activitiesRepositoryProvider).get(widget.activityId);
       final r = await ref.read(peerRepositoryProvider).results(widget.activityId, hideReviewers: true);
@@ -76,6 +79,8 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
     } on Object {
       // Keep what is on screen (the next change refreshes) but say the data may be stale.
       if (mounted) setState(() => _sync = _sync.fail());
+    } finally {
+      _refreshInFlight = false;
     }
   }
 

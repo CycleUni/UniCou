@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -200,7 +202,7 @@ class CourseShell extends ConsumerWidget {
       // Tapping the already open slot, or the hub slot, returns to that branch's first page.
       onDestinationSelected: (i) {
         shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex);
-        ref.read(courseBadgesProvider(courseId).notifier).refresh();
+        unawaited(ref.read(courseBadgesProvider(courseId).notifier).refreshIfStale());
       },
       destinations: [
         for (final i in visible)

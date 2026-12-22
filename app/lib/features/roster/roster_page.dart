@@ -39,6 +39,7 @@ class RosterPage extends ConsumerStatefulWidget {
 class _RosterPageState extends ConsumerState<RosterPage> {
   late final PagedController<Member> _paged = PagedController(_fetcher());
   final _search = TextEditingController();
+  Timer? _searchDebounce;
   String _role = 'student';
 
   /// The course's unclaimed invitations, from the latest first page.
@@ -80,6 +81,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _paged.dispose();
     _search.dispose();
     super.dispose();
@@ -87,8 +89,12 @@ class _RosterPageState extends ConsumerState<RosterPage> {
 
   void _onSearch(String q) {
     setState(() {});
-    // Search covers the whole roster (≤ ROSTER_MAX), so pull the remaining pages once.
-    if (q.trim().isNotEmpty) _paged.loadAll();
+    _searchDebounce?.cancel();
+    // Search covers the whole roster (≤ ROSTER_MAX), so debounce keystrokes before pulling remaining pages.
+    if (q.trim().isEmpty) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted && _search.text.trim().isNotEmpty) unawaited(_paged.loadAll());
+    });
   }
 
   Future<void> _add() async {

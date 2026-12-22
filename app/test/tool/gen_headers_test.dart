@@ -31,6 +31,7 @@ void main() {
     expect(csp(const {'ABOUT_BASE': 'https://help.example/about'}), contains(' https://help.example;'));
     expect(csp(const {}), contains('frame-src https://challenges.cloudflare.com http://localhost:5173;'));
     expect(csp(const {'ENV': 'production'}), contains('frame-src https://challenges.cloudflare.com;'));
+    expect(csp(const {'ABOUT_BASE': 'not a url'}), contains('frame-src https://challenges.cloudflare.com;'));
   });
 
   test('FCM_WEB_VAPID_KEY allows only Firebase\'s two token endpoints; the SDK itself is self-hosted', () {
@@ -50,7 +51,21 @@ void main() {
 
   test('entry points revalidate and the unhashed asset trees cache for a week, never immutable', () {
     final h = headersFor(const {});
-    for (final p in ['/', '/index.html', '/sw.js', '/flutter_bootstrap.js', '/version.json']) {
+    for (final p in [
+      '/',
+      '/index.html',
+      '/sw.js',
+      '/flutter.js',
+      '/flutter_bootstrap.js',
+      '/main.dart.js',
+      '/main.dart.wasm',
+      '/main.dart.mjs',
+      '/version.json',
+      '/assets/AssetManifest.json',
+      '/assets/AssetManifest.bin',
+      '/assets/AssetManifest.bin.json',
+      '/assets/FontManifest.json',
+    ]) {
       expect(h, contains('$p\n  Cache-Control: no-cache'), reason: p);
     }
     for (final p in ['/canvaskit/*', '/assets/*', '/icons/*', '/pdfjs/*']) {
