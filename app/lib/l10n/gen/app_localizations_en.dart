@@ -4223,9 +4223,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navTimetable => 'Timetable';
 
   @override
-  String get navAccount => 'Account';
-
-  @override
   String get homeTitle => 'Home';
 
   @override
@@ -11389,4 +11386,268 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notifyPushEnabledHint =>
       'When this is off, this account will no longer receive push notifications. Notifications will still be kept in the notification center.';
+
+  @override
+  String get navQuestions => 'Questions';
+
+  @override
+  String get questionsReview => 'Review missed';
+
+  @override
+  String get questionsMine => 'My questions';
+
+  @override
+  String get qsetEmpty => 'No question sets yet';
+
+  @override
+  String get qsetEmptyHint => 'Import an Excel, CSV or QTI file to practice here. Only you can see your sets.';
+
+  @override
+  String get qsetEmptyHintTeacher =>
+      'Import an Excel, CSV or QTI file, then add questions to a course whenever you like. Only you can see your sets.';
+
+  @override
+  String get qsetImport => 'Import questions';
+
+  @override
+  String get qsetNew => 'New empty set';
+
+  @override
+  String get qsetName => 'Set name';
+
+  @override
+  String get qsetNameRequired => 'Enter a name';
+
+  @override
+  String get qsetRename => 'Rename the set';
+
+  @override
+  String qsetMenu(String title) {
+    return 'More actions for “$title”';
+  }
+
+  @override
+  String qsetCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0';
+  }
+
+  @override
+  String qsetUpdated(String date) {
+    return 'Updated $date';
+  }
+
+  @override
+  String get qsetDeleteTitle => 'Delete the set';
+
+  @override
+  String qsetDeleteMessage(String title) {
+    return '“$title” and its practice results will be deleted. This cannot be undone. Questions already added to a course stay there.';
+  }
+
+  @override
+  String get qsetDeleted => 'Set deleted';
+
+  @override
+  String qsetImportLimits(int max) {
+    return 'Up to $max questions per set and 1 MB per file; save CSV files as UTF-8.';
+  }
+
+  @override
+  String get qsetImportQtiHint =>
+      'QTI 3.0, 2.x and 1.2 question banks can also be imported (a .zip package or a single .xml file): single choice, multiple choice, true/false, fill-in-the-blank and short answer. Pictures are not kept.';
+
+  @override
+  String get qsetOpen => 'Open the set';
+
+  @override
+  String get qsetEmptyItems => 'This set has no questions';
+
+  @override
+  String get qsetAddQuestion => 'Add a question';
+
+  @override
+  String get qsetEditQuestion => 'Edit the question';
+
+  @override
+  String qsetEditQuestionAt(int n) {
+    return 'Edit question $n';
+  }
+
+  @override
+  String get qsetDeleteQuestion => 'Delete the question';
+
+  @override
+  String get qsetDeleteQuestionMessage => 'This question and its practice result will be deleted from the set. This cannot be undone.';
+
+  @override
+  String qsetFull(int max) {
+    return 'A set holds at most $max questions';
+  }
+
+  @override
+  String get qsetConflict => 'This set was changed somewhere else. The latest version is now loaded; check your change and save again.';
+
+  @override
+  String get qsetReload => 'Reload';
+
+  @override
+  String get qsetPractice => 'Practice';
+
+  @override
+  String qsetPracticeAll(int n) {
+    return 'All ($n)';
+  }
+
+  @override
+  String qsetPracticeWrong(int n) {
+    return 'Missed ($n)';
+  }
+
+  @override
+  String get qsetShuffle => 'Shuffle the order';
+
+  @override
+  String get qsetStart => 'Start practicing';
+
+  @override
+  String get qsetLastRight => 'Right last time';
+
+  @override
+  String get qsetLastWrong => 'Wrong last time';
+
+  @override
+  String get qsetNoKey => 'No answer key';
+
+  @override
+  String qsetAccepted(String answers) {
+    return 'Accepted answers: $answers';
+  }
+
+  @override
+  String get qsetYourAnswer => 'Your answer';
+
+  @override
+  String get qsetUnscored => 'This question has no answer key and is not scored.';
+
+  @override
+  String get qsetSelfAssess => 'This question has no answer key. Decide whether you got it right.';
+
+  @override
+  String get qsetIWasRight => 'I got it right';
+
+  @override
+  String get qsetIWasWrong => 'I got it wrong';
+
+  @override
+  String get qsetSkip => 'Skip';
+
+  @override
+  String get qsetFinish => 'Finish';
+
+  @override
+  String get qsetEndPractice => 'End practice';
+
+  @override
+  String qsetProgress(int i, int n) {
+    return 'Question $i of $n';
+  }
+
+  @override
+  String get qsetResultTitle => 'Practice finished';
+
+  @override
+  String qsetResult(int right, int scored) {
+    return '$right right out of $scored scored';
+  }
+
+  @override
+  String get qsetResultNone => 'No question was scored this time';
+
+  @override
+  String get qsetSaving => 'Saving your results';
+
+  @override
+  String get qsetSaved => 'Results saved';
+
+  @override
+  String get qsetSaveFailed => 'Your results could not be saved';
+
+  @override
+  String get qsetPracticeWrongAgain => 'Practice the missed ones';
+
+  @override
+  String get qsetBackToSet => 'Back to the set';
+
+  @override
+  String get qsetCorrectAnswers => 'Accepted answers';
+
+  @override
+  String get qsetCorrectAnswersHint =>
+      'One answer per line, upper or lower case alike. Leave it empty to judge your own answer while practicing.';
+
+  @override
+  String qsetCorrectOption(String letter) {
+    return 'Option $letter is correct';
+  }
+
+  @override
+  String qsetRemoveOption(String letter) {
+    return 'Remove option $letter';
+  }
+
+  @override
+  String qsetTooManyAnswers(int max) {
+    return 'At most $max accepted answers';
+  }
+
+  @override
+  String get qsetAddToCourse => 'Add to a course';
+
+  @override
+  String get qsetSelectQuestions => 'Select questions';
+
+  @override
+  String qsetSelected(int n) {
+    return '$n selected';
+  }
+
+  @override
+  String get qsetSelectAll => 'Select all';
+
+  @override
+  String get qsetSelectNone => 'Clear';
+
+  @override
+  String get qsetCourse => 'Course';
+
+  @override
+  String get qsetChapterNone => 'No chapter';
+
+  @override
+  String get qsetChapterLoadFailed => 'The chapters could not be loaded. You can still add the questions without one.';
+
+  @override
+  String qsetAdd(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return 'Add $_temp0';
+  }
+
+  @override
+  String qsetAdded(int n, String course) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0 added to “$course”';
+  }
+
+  @override
+  String qsetKeysDropped(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n open questions', one: '1 open question');
+    return 'The accepted answers of $_temp0 were not carried over: only exams keep answers for open questions.';
+  }
+
+  @override
+  String get qsetOpenBank => 'Open the question bank';
+
+  @override
+  String get qsetNoneMissed => 'No missed questions';
 }

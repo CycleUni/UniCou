@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -218,7 +220,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             UButton.secondary(
               key: const ValueKey('profile-settings'),
               icon: AppIcons.settings,
-              onPressed: () => context.go('${Routes.me}/privacy'),
+              onPressed: () => unawaited(context.push('${Routes.me}/privacy')),
               label: Text(l10n.profileEditSettings),
             ),
           ],

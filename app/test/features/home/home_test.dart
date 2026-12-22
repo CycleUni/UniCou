@@ -202,7 +202,9 @@ void main() {
             ],
           );
           expect(tester.takeException(), isNull);
-          expect(find.text('早安，王大明老師'), findsOneWidget);
+          // The greeting gives way to the date, the bell and the account button on a line this narrow.
+          expect(find.byKey(const ValueKey('home-greeting')), findsNothing);
+          expect(find.byKey(const ValueKey('account-button')), findsOneWidget);
         }
       });
     }

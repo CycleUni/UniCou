@@ -10,7 +10,7 @@ import '../home/home_models.dart' show HomeStudy;
 import '../home/home_repository.dart' show homeProvider;
 import 'study_plan.dart';
 
-/// Home's door to `/study`: the nearest countdown and what is due. Nothing at all until there is something to show
+/// Home's door to the review page: the nearest countdown and what is due. Nothing at all until there is something to show
 /// (or while it cannot be read).
 class StudyHomeCard extends ConsumerWidget {
   const StudyHomeCard({super.key});
@@ -27,7 +27,7 @@ class StudyHomeCard extends ConsumerWidget {
       padding: const EdgeInsets.only(top: 16),
       child: UObjectCard(
         key: const ValueKey('home-study'),
-        onTap: () => context.push(Routes.study),
+        onTap: () => context.go(Routes.questionsReview),
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [

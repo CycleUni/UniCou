@@ -108,7 +108,7 @@ void topLevelShellTests() {
       expect(find.byType(HomePage), findsOneWidget);
       final bar = find.byType(UNavBar);
       expect(bar, findsOneWidget);
-      for (final label in ['首頁', '課程', '課表', '帳號']) {
+      for (final label in ['首頁', '課程', '題目', '課表']) {
         expect(find.descendant(of: bar, matching: find.text(label)), findsOneWidget);
       }
     });
@@ -142,34 +142,35 @@ void topLevelShellTests() {
       expect(find.byType(DesktopSidebar), findsOneWidget);
     });
 
-    testWidgets('large: the user menu (account, language, sign out) sits at the end of the page head\'s line; phones have none', (
-      tester,
-    ) async {
-      final api = await signedInApi(courseRoutes());
-      await bootApp(tester, api, location: '/courses', size: const Size(1280, 900));
-      expect(find.byKey(const ValueKey('desktop-top-bar')), findsOneWidget);
-      // On the page head's one line, at the end, past the big title and the page's actions.
-      final titleText = find.descendant(of: find.byType(UTopBar), matching: find.text('我的課程'));
-      final bar = tester.getRect(find.ancestor(of: titleText, matching: find.byType(UTopBar)));
-      final title = tester.getRect(titleText);
-      final menu = tester.getRect(find.byKey(const ValueKey('user-menu')));
-      expect(menu.center.dy, closeTo(bar.top + UTopBar.height / 2, 4));
-      expect(menu.center.dy, closeTo(title.center.dy, 12));
-      expect(menu.left, greaterThanOrEqualTo(title.right));
-      // The page's own actions end left of the menu.
-      for (final action in find.descendant(of: find.byType(UTopBar), matching: find.byType(UIconButton)).evaluate()) {
-        expect(tester.getRect(find.byWidget(action.widget)).right, lessThanOrEqualTo(menu.left));
-      }
-      await tester.tap(find.byKey(const ValueKey('user-menu')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('user-menu-account')), findsOneWidget);
-      expect(find.byKey(const ValueKey('user-menu-language-en')), findsOneWidget);
-      expect(find.byKey(const ValueKey('user-menu-logout')), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      final api2 = await signedInApi(courseRoutes());
-      await bootApp(tester, api2, size: const Size(400, 800));
-      expect(find.byKey(const ValueKey('user-menu')), findsNothing);
-    });
+    testWidgets(
+      'large: the user menu (account, language, sign out) sits at the end of the page head\'s line; phones show the avatar alone',
+      (tester) async {
+        final api = await signedInApi(courseRoutes());
+        await bootApp(tester, api, location: '/courses', size: const Size(1280, 900));
+        // On the page head's one line, at the end, past the big title and the page's actions.
+        final titleText = find.descendant(of: find.byType(UTopBar), matching: find.text('我的課程'));
+        final bar = tester.getRect(find.ancestor(of: titleText, matching: find.byType(UTopBar)));
+        final title = tester.getRect(titleText);
+        final menu = tester.getRect(find.byKey(const ValueKey('user-menu')));
+        expect(menu.center.dy, closeTo(bar.top + UTopBar.height / 2, 4));
+        expect(menu.center.dy, closeTo(title.center.dy, 12));
+        expect(menu.left, greaterThanOrEqualTo(title.right));
+        // The page's own actions end left of the menu.
+        for (final action in find.descendant(of: find.byType(UTopBar), matching: find.byType(UIconButton)).evaluate()) {
+          expect(tester.getRect(find.byWidget(action.widget)).right, lessThanOrEqualTo(menu.left));
+        }
+        await tester.tap(find.byKey(const ValueKey('user-menu')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('user-menu-account')), findsOneWidget);
+        expect(find.byKey(const ValueKey('user-menu-language-en')), findsOneWidget);
+        expect(find.byKey(const ValueKey('user-menu-logout')), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        final api2 = await signedInApi(courseRoutes());
+        await bootApp(tester, api2, size: const Size(400, 800));
+        expect(find.byKey(const ValueKey('user-menu')), findsNothing);
+        expect(find.byKey(const ValueKey('account-button')), findsOneWidget);
+      },
+    );
 
     testWidgets('destinations switch branches and each keeps its state', (tester) async {
       final api = await signedInApi(
@@ -197,16 +198,73 @@ void topLevelShellTests() {
       expect(find.text('10:00'), findsOneWidget);
       expect(find.text('12:00'), findsOneWidget);
 
-      await tester.tap(find.text('帳號'));
+      // The account opens over the shell; back returns to the same page as it was.
+      await tester.tap(find.byKey(const ValueKey('account-button')));
       await tester.pumpAndSettle();
-      expect(currentPath(c), '/me');
+      expect(topPath(c), '/me');
       expect(find.byType(AccountPage), findsOneWidget);
-      expect(find.byType(BackButton), findsNothing);
+      expect(find.byType(UNavBar), findsNothing);
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/timetable');
 
+      await tester.tap(find.text('課程'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('課表'));
       await tester.pumpAndSettle();
       // Still on Wednesday (state kept by the StatefulShellRoute branch).
       expect(tester.widget<UChip>(find.byKey(const ValueKey('timetable-day-3'))).selected, isTrue);
+    });
+
+    testWidgets('every top-level page ends its head with the account button, a full touch target, on every window size', (tester) async {
+      for (final size in [const Size(320, 700), const Size(800, 900), const Size(1280, 900)]) {
+        final api = await signedInApi(courseRoutes());
+        final c = await bootApp(tester, api, size: size);
+        for (final path in ['/home', '/courses', '/questions?tab=sets', '/timetable']) {
+          c.read(routerProvider).go(path);
+          await tester.pumpAndSettle();
+          final button = find.byKey(ValueKey(size.width >= 1200 ? 'user-menu' : 'account-button'));
+          expect(button, findsOneWidget, reason: '$path $size');
+          final box = tester.getRect(button);
+          expect(box.width, greaterThanOrEqualTo(48));
+          expect(box.height, greaterThanOrEqualTo(36));
+          // Home's first line ends with the page's own column.
+          final end = path == '/home' ? tester.getRect(find.byKey(const ValueKey('home-header'))).right : size.width;
+          expect(box.right, greaterThan(end - 60), reason: '$path $size');
+          expect(tester.takeException(), isNull);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('signing out from the account page opened by the avatar ends on the sign-in page', (tester) async {
+      final api = await signedInApi({...courseRoutes(), 'POST /auth/logout': (o) async => const FakeResponse(204)});
+      await bootApp(tester, api, size: const Size(390, 1800));
+      await tester.tap(find.byKey(const ValueKey('account-button')));
+      await tester.pumpAndSettle();
+      // Pages opened from the menu's other rows come back to it too.
+      await tester.tap(find.byKey(const ValueKey('account-teacher-faq')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountPage), findsNothing);
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('logout')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+    });
+
+    testWidgets('a link to /me goes back to Home; /study opens the review in the questions tab', (tester) async {
+      final api = await signedInApi(courseRoutes(), me: meJson(role: 'student'));
+      final c = await bootApp(tester, api, location: '/me');
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/home');
+      c.read(routerProvider).go('/study');
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/questions?tab=review');
+      expect(tester.widget<UNavBar>(find.byType(UNavBar)).selectedIndex, 2);
+      expect(find.byKey(const ValueKey('study-page')), findsOneWidget);
     });
 
     testWidgets('course pages open full screen above the shell; back returns to the course list', (tester) async {

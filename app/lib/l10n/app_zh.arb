@@ -2506,10 +2506,6 @@
   "@navTimetable": {
     "description": "Top-level navigation destination"
   },
-  "navAccount": "帳號",
-  "@navAccount": {
-    "description": "Top-level navigation destination"
-  },
   "homeTitle": "首頁",
   "homeLiveTitle": "現在進行中",
   "homeTodayTitle": "今日課程",
@@ -7353,5 +7349,220 @@
   "notificationsEmptyRead": "目前沒有已讀通知。",
   "notificationsEmptyHint": "課程公告、作業與考試通知將顯示於此。",
   "notifyPushEnabled": "推播通知",
-  "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。"
+  "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。",
+  "navQuestions": "題目",
+  "questionsReview": "錯題複習",
+  "questionsMine": "我的題目",
+  "qsetEmpty": "目前沒有題目集",
+  "qsetEmptyHint": "匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。",
+  "qsetEmptyHintTeacher": "匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。",
+  "qsetImport": "匯入題目",
+  "qsetNew": "新增空白題目集",
+  "qsetName": "題目集名稱",
+  "qsetNameRequired": "請輸入名稱",
+  "qsetRename": "重新命名題目集",
+  "qsetMenu": "「{title}」的更多操作",
+  "@qsetMenu": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetCount": "{n} 題",
+  "@qsetCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetUpdated": "更新於 {date}",
+  "@qsetUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetDeleteTitle": "刪除題目集",
+  "qsetDeleteMessage": "將刪除「{title}」與練習結果，無法復原。已加入課程的題目不受影響。",
+  "@qsetDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetDeleted": "已刪除題目集",
+  "qsetImportLimits": "每份題目集最多 {max} 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。",
+  "@qsetImportLimits": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetImportQtiHint": "也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。",
+  "qsetOpen": "開啟題目集",
+  "qsetEmptyItems": "此題目集沒有題目",
+  "qsetAddQuestion": "新增題目",
+  "qsetEditQuestion": "編輯題目",
+  "qsetEditQuestionAt": "編輯第 {n} 題",
+  "@qsetEditQuestionAt": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetDeleteQuestion": "刪除題目",
+  "qsetDeleteQuestionMessage": "將從題目集刪除此題與其練習結果，無法復原。",
+  "qsetFull": "每份題目集最多 {max} 題",
+  "@qsetFull": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetConflict": "此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。",
+  "qsetReload": "重新載入",
+  "qsetPractice": "練習",
+  "qsetPracticeAll": "全部（{n}）",
+  "@qsetPracticeAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetPracticeWrong": "答錯的（{n}）",
+  "@qsetPracticeWrong": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetShuffle": "隨機順序",
+  "qsetStart": "開始練習",
+  "qsetLastRight": "上次答對",
+  "qsetLastWrong": "上次答錯",
+  "qsetNoKey": "無標準答案",
+  "qsetAccepted": "可接受的答案：{answers}",
+  "@qsetAccepted": {
+    "placeholders": {
+      "answers": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetYourAnswer": "你的答案",
+  "qsetUnscored": "此題沒有標準答案，不計對錯。",
+  "qsetSelfAssess": "此題沒有標準答案，請自行判斷是否答對。",
+  "qsetIWasRight": "我答對了",
+  "qsetIWasWrong": "我答錯了",
+  "qsetSkip": "略過",
+  "qsetFinish": "完成練習",
+  "qsetEndPractice": "結束練習",
+  "qsetProgress": "第 {i} 題，共 {n} 題",
+  "@qsetProgress": {
+    "placeholders": {
+      "i": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetResultTitle": "練習完成",
+  "qsetResult": "答對 {right} 題，共 {scored} 題計分",
+  "@qsetResult": {
+    "placeholders": {
+      "right": {
+        "type": "int"
+      },
+      "scored": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetResultNone": "此次沒有計分的題目",
+  "qsetSaving": "正在儲存練習結果",
+  "qsetSaved": "練習結果已儲存",
+  "qsetSaveFailed": "練習結果未能儲存",
+  "qsetPracticeWrongAgain": "再練答錯的題目",
+  "qsetBackToSet": "返回題目集",
+  "qsetCorrectAnswers": "可接受的答案",
+  "qsetCorrectAnswersHint": "一行一個答案，不分大小寫；留白則練習時自行判斷對錯。",
+  "qsetCorrectOption": "選項 {letter} 為正確答案",
+  "@qsetCorrectOption": {
+    "placeholders": {
+      "letter": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetRemoveOption": "移除選項 {letter}",
+  "@qsetRemoveOption": {
+    "placeholders": {
+      "letter": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetTooManyAnswers": "最多 {max} 個可接受的答案",
+  "@qsetTooManyAnswers": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetAddToCourse": "加入課程",
+  "qsetSelectQuestions": "選擇題目",
+  "qsetSelected": "已選 {n} 題",
+  "@qsetSelected": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetSelectAll": "全選",
+  "qsetSelectNone": "取消全選",
+  "qsetCourse": "課程",
+  "qsetChapterNone": "不指定章節",
+  "qsetChapterLoadFailed": "無法載入章節，仍可加入但不指定章節。",
+  "qsetAdd": "加入 {n} 題",
+  "@qsetAdd": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetAdded": "已將 {n} 題加入「{course}」",
+  "@qsetAdded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "course": {
+        "type": "String"
+      }
+    }
+  },
+  "qsetKeysDropped": "其中 {n} 題問答題的可接受答案未帶入，只有考卷能設定問答題的答案。",
+  "@qsetKeysDropped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qsetOpenBank": "前往課程題庫",
+  "qsetNoneMissed": "沒有答錯的題目"
 }
