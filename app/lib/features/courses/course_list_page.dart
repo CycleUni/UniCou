@@ -236,7 +236,7 @@ class CourseRuledList extends StatelessWidget {
   static String? _term(CourseSummary c) => (c.semester?.isEmpty ?? true) ? null : c.semester;
 }
 
-/// The heading above one term's archived courses; null = courses with no term.
+/// The heading above one term's archived courses; null = courses with no term (their rows show their own dates).
 class _TermHeading extends StatelessWidget {
   const _TermHeading({required this.term});
   final String? term;
@@ -284,8 +284,7 @@ class CourseRow extends StatelessWidget {
     final instructor = (c.role != CourseRole.owner && ownerName != null && ownerName.isNotEmpty)
         ? '${l10n.courseInstructor} $ownerName'
         : null;
-    final semester = c.semester;
-    final subtitle = [if (semester != null && semester.isNotEmpty) semester, ?instructor].join(' · ');
+    final subtitle = [?c.dates.text(l10n), ?instructor].join(' · ');
     final tags = [
       if (showRole) PaperTag(courseRoleLabel(l10n, c.role), variant: archived ? PaperTagVariant.muted : PaperTagVariant.normal),
       if (!c.visibleToStudents) PaperTag(l10n.courseHiddenFromStudents, icon: AppIcons.eyeOff, variant: PaperTagVariant.muted),
@@ -318,7 +317,7 @@ class CourseRow extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       subtitle,
-                      maxLines: 1,
+                      maxLines: c.dateMode == CourseDateMode.term ? 1 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium!.copyWith(color: archived ? colors.muted : colors.inkSoft),
                     ),
