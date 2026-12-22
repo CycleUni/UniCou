@@ -142,6 +142,10 @@ describe('the exam-only session', () => {
       ['POST', `/activities/${x.aid}/seb/short-code`],
       ['POST', '/auth/reauth', { provider: 'password', password: 'x' }],
       ['POST', '/me/live/ticket'],
+      // A student's own notes with answers (SDD §22.72).
+      ['GET', '/me/question-sets'],
+      ['GET', `/me/question-sets/${other}`],
+      ['POST', '/me/question-sets/preview', { csv: 'type,prompt' }],
     ] as const) {
       const res = await call(method, path, { headers: h, ...(body === undefined ? {} : { body }) });
       expect([method, path, res.status]).toEqual([method, path, 403]);

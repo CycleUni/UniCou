@@ -565,6 +565,22 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/study-exams', expect: authed, body: () => ({ title: 'Midterm', exam_at: 4_000_000_000_000 }) },
   // Only the owner of the date can delete it; an unknown id is 404 for everybody.
   { method: 'DELETE', path: '/api/v1/me/study-exams/:iid', expect: { ...all(404), anon: 401 } },
+  // Personal question sets (§22.72): any account has its own; an unknown set is 404 for everybody.
+  { method: 'GET', path: '/api/v1/me/question-sets', expect: authed },
+  { method: 'GET', path: '/api/v1/me/question-sets/template', expect: authed },
+  { method: 'POST', path: '/api/v1/me/question-sets/preview', expect: authed, body: () => ({ csv: 'type,prompt\ntext,Q' }) },
+  { method: 'POST', path: '/api/v1/me/question-sets', expect: authed, body: () => ({ title: 'Matrix' }) },
+  { method: 'GET', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
+  { method: 'PATCH', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 }, body: () => ({ rev: 0, title: 'x' }) },
+  { method: 'DELETE', path: '/api/v1/me/question-sets/:iid', expect: { ...all(404), anon: 401 } },
+  { method: 'PUT', path: '/api/v1/me/question-sets/:iid/progress', expect: { ...all(404), anon: 401 }, body: () => ({ items: {} }) },
+  // The course role is checked first (a student of it: 403), then the set is not found.
+  {
+    method: 'POST',
+    path: '/api/v1/me/question-sets/:iid/add-to-course',
+    expect: { ...staff, ta: 404, owner: 404 },
+    body: (f) => ({ course_id: f.ids.cid, item_ids: [uuidv7()] }),
+  },
   // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
   {
     method: 'POST',

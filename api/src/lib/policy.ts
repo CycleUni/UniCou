@@ -335,6 +335,15 @@ export const POLICY = {
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,
   /**
+   * Personal question sets (SDD §22.72): sets per person, stored size of one set's questions (UTF-8 JSON), and its title.
+   * Questions per set and the request size are QUESTION_IMPORT_MAX_ROWS and QUESTION_IMPORT_BODY_MAX.
+   */
+  QUESTION_SETS_MAX: 50,
+  QUESTION_SET_MAX_BYTES: 512 * KB,
+  /** Stored questions of all of one person's sets together. */
+  QUESTION_SETS_TOTAL_MAX_BYTES: 5 * MB,
+  QUESTION_SET_TITLE_MAX_CHARS: 100,
+  /**
    * QTI packages (SDD §22.56): the upload, zip entries, one XML part / all of them, everything inflated (all held in
    * memory), and pictures per package.
    */
@@ -668,6 +677,10 @@ export const PUBLIC_POLICY = {
   TEXT_KEY_MAX_CHARS: POLICY.TEXT_KEY_MAX_CHARS,
   QUESTION_IMPORT_MAX_ROWS: POLICY.QUESTION_IMPORT_MAX_ROWS,
   QUESTION_IMPORT_BODY_MAX: POLICY.QUESTION_IMPORT_BODY_MAX,
+  QUESTION_SETS_MAX: POLICY.QUESTION_SETS_MAX,
+  QUESTION_SET_MAX_BYTES: POLICY.QUESTION_SET_MAX_BYTES,
+  QUESTION_SETS_TOTAL_MAX_BYTES: POLICY.QUESTION_SETS_TOTAL_MAX_BYTES,
+  QUESTION_SET_TITLE_MAX_CHARS: POLICY.QUESTION_SET_TITLE_MAX_CHARS,
   QTI_IMPORT_BODY_MAX: POLICY.QTI_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
   COURSES_PER_TERM_MAX: POLICY.COURSES_PER_TERM_MAX,

@@ -810,6 +810,14 @@
       "status": 400
     },
     {
+      "code": "qset.errStorageFull",
+      "status": 409
+    },
+    {
+      "code": "qset.errTooMany",
+      "status": 409
+    },
+    {
       "code": "review.errNotDue",
       "status": 409
     },

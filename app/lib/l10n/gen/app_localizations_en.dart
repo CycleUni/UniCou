@@ -9740,6 +9740,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_review_errTooManyExams => 'The exam date limit has been reached. Delete some entries first.';
 
   @override
+  String get err_qset_errTooMany => 'You have reached the question set limit. Delete a set you no longer need first.';
+
+  @override
+  String get err_qset_errStorageFull =>
+      'Your question sets have used all their storage. Delete sets or questions you no longer need first.';
+
+  @override
+  String get v_qset_validation_duplicateItem => 'A question appears twice. Refresh and try again';
+
+  @override
+  String get v_qset_validation_itemIds => 'Choose questions from this set';
+
+  @override
+  String get v_qset_validation_items => 'Invalid questions';
+
+  @override
+  String get v_qset_validation_optionId => 'Invalid option data. Refresh and try again';
+
+  @override
+  String get v_qset_validation_progress => 'Invalid practice results';
+
+  @override
+  String get v_qset_validation_title => 'The name must be 1 to 100 characters';
+
+  @override
+  String get v_qset_validation_tooManyItems => 'At most 200 questions per set';
+
+  @override
   String get v_review_validation_examTitle => 'Enter an exam name (up to 100 characters)';
 
   @override
