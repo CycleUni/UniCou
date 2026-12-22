@@ -88,7 +88,7 @@ SEB（要用真的 Safe Exam Browser 考一次含圖片的考卷）、原生 App
 2. `api/wrangler.jsonc`：`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`、`PRIVACY_URL`、`TERMS_URL`、`ABOUT_BASE`（缺任一部署會中止）、`SUPPORT_EMAIL`、`PRICING_NOTE`、`ACCOUNT_CENTER_URL`、`JOIN_STUDENT_NO_MIN_APP_VERSION`；要開投影片功能設 `SLIDES_ENABLED="1"`、決策卡設 `DECISION_CARD_ENABLED="1"`。
 3. UniAuth client `unicou` 的 redirect URI：`https://<站台>/admin/login/`、`https://<站台>/api/v1/auth/sso/callback`。
 4. 各校 SSO 回呼網址改登記 `https://cycleuni.com/account/api/sso/callback`，欄位對應要含身分別與學號。
-5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。
+5. 第一次切換先設 `ADMIN_PASSKEY_REQUIRED="0"`（runbook §10）。設成 `"1"` 後後台不接受只用密碼的登入，通行密鑰、Google、Apple、學校帳號都可以（目前是 `"0"`，密碼仍可登入）。
 
 ## 做事規則
 

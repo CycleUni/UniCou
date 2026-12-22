@@ -295,7 +295,7 @@ describe('POST /auth/reauth through UniAuth', () => {
   });
 });
 
-describe('admin second factor with CycleUni passkeys', () => {
+describe('admin sign-in with CycleUni: anything but a password alone', () => {
   const REDIRECT = 'http://localhost:8787/admin/login/';
   const body = { code: 'one-time-code', code_verifier: 'v'.repeat(43), redirect_uri: REDIRECT, client: 'native' };
   const required = { ADMIN_PASSKEY_REQUIRED: '1' };
@@ -328,7 +328,25 @@ describe('admin second factor with CycleUni passkeys', () => {
     expect((await overview(await res.json<Native>())).status).toBe(200);
   });
 
-  it('one without a passkey, or with an old one, does not', async () => {
+  it.each(['google', 'apple', 'sso'])('so does one through CycleUni with %s', async (method) => {
+    const admin = await createUser({ role: 'admin' });
+    const exchangeCode = vi.fn(() => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: [method] } }));
+    const res = await call('POST', '/auth/uniauth/exchange', { body, env: withAuth({ exchangeCode }) });
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+  });
+
+  it('and the Google button of the sign-in page itself', async () => {
+    const admin = await createUser({ role: 'admin' });
+    const signInWithIdToken = vi.fn(() => ok({ user: au(admin), consentsRequired: [], ctx: { authTime: Date.now(), amr: ['google'] } }));
+    const res = await call('POST', '/auth/google', {
+      body: { credential: 'x'.repeat(40), client: 'native' },
+      env: withAuth({ signInWithIdToken }, { GOOGLE_CLIENT_ID: 'test.apps.googleusercontent.com' }),
+    });
+    expect(res.status).toBe(200);
+    expect((await overview(await res.json<Native>())).status).toBe(200);
+  });
+
+  it('a password alone, or a passkey used too long ago, does not', async () => {
     const admin = await createUser({ role: 'admin' });
     for (const at of [undefined, Date.now() - POLICY.SECOND_FACTOR_TTL - 60_000]) {
       const res = await overview(await exchange(admin, at));

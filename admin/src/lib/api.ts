@@ -160,7 +160,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     location.assign(loginUrl());
     return new Promise<T>(() => undefined); // navigating away
   }
-  // SDD §22.39: with shared accounts the passkey is used on CycleUni's page, so the console signs in again through it.
+  // SDD §22.39: with shared accounts the console wants a sign-in with more than a password: back to the sign-in page, which says so.
   if (err.code === 'auth.errSecondFactorRequired' && err.extra.via === 'account_center') {
     location.assign(loginUrl(`?passkey=1&next=${encodeURIComponent(location.pathname)}`));
     return new Promise<T>(() => undefined);
