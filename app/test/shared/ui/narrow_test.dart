@@ -1,0 +1,87 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/core/theme/app_theme.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/widgets/empty_view.dart';
+
+import '../../layout/layout_matrix.dart' show loadLayoutFonts;
+
+/// The shared parts that rearrange themselves when a window is narrow or its text large.
+void main() {
+  setUpAll(loadLayoutFonts);
+
+  Future<void> show(WidgetTester tester, Widget child, {Size size = const Size(390, 844), double text = 1}) {
+    tester.view.physicalSize = size * tester.view.devicePixelRatio;
+    tester.platformDispatcher.textScaleFactorTestValue = text;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    return tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(body: child),
+      ),
+    );
+  }
+
+  testWidgets('a segmented row on a phone drops its icons before it breaks a word', (tester) async {
+    Widget row(List<String> labels) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        USegmented<int>(
+          segments: [for (final (i, l) in labels.indexed) USegment(value: i, label: l, icon: AppIcons.image)],
+          selected: 0,
+          onChanged: (_) {},
+        ),
+      ],
+    );
+    await show(tester, row(['Question', 'Exam', 'Question set', 'Multiple']));
+    expect(find.byType(Icon), findsNothing);
+    await show(tester, row(['是', '否']));
+    expect(find.byType(Icon), findsWidgets);
+  });
+
+  testWidgets('a text and its action share a line, and stack when the text is large', (tester) async {
+    const row = UTextAction(
+      text: Text('Attachments'),
+      action: SizedBox(key: ValueKey('act'), width: 120, height: 40),
+    );
+    await show(tester, row);
+    expect(tester.getTopLeft(find.byKey(const ValueKey('act'))).dy, lessThan(tester.getBottomLeft(find.text('Attachments')).dy));
+    await show(tester, row, text: 2);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('act'))).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text('Attachments')).dy),
+    );
+  });
+
+  testWidgets('a head that is taller than the window scrolls and leaves room for the body', (tester) async {
+    await show(
+      tester,
+      const UHeadBody(
+        head: SizedBox(height: 900),
+        body: SizedBox.expand(key: ValueKey('body')),
+      ),
+      size: const Size(320, 568),
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byKey(const ValueKey('body'))).height, closeTo(568 * 0.4, 1));
+  });
+
+  testWidgets('an empty view scrolls by itself only outside a list', (tester) async {
+    const empty = EmptyView(message: 'Nothing here');
+    await show(tester, empty);
+    expect(find.byType(Scrollable), findsOneWidget);
+    await show(tester, ListView(children: const [empty]));
+    expect(find.byType(Scrollable), findsOneWidget);
+  });
+
+  testWidgets('the explanation of a switch is never cut off', (tester) async {
+    const long =
+        'Students see their own answer, the correct answer and the score as soon as the exam closes, and get a notification about it.';
+    await show(tester, USwitchRow(title: const Text('Show'), subtitle: const Text(long), value: true, onChanged: (_) {}));
+    final p = tester.renderObject<RenderParagraph>(find.text(long));
+    expect(p.didExceedMaxLines, isFalse);
+  });
+}

@@ -32,7 +32,7 @@ class ErrorView extends ConsumerWidget {
     final needsSignIn = error is AppError && (error as AppError).code == 'common.errUnauthorized';
     final forbidden = error is AppError && (error as AppError).code == 'common.errForbidden';
     return Center(
-      child: Padding(
+      child: UFitScroll(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,

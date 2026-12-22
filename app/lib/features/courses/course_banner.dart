@@ -40,15 +40,17 @@ class CourseBanner extends StatelessWidget {
               Icon(icon, color: foreground),
               const SizedBox(width: 16),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: DefaultTextStyle.merge(
-                    style: TextStyle(color: foreground),
-                    child: message,
+                child: UTextAction(
+                  text: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: foreground),
+                      child: message,
+                    ),
                   ),
+                  action: Wrap(alignment: WrapAlignment.end, children: actions),
                 ),
               ),
-              if (actions.isNotEmpty) ...[const SizedBox(width: 8), ...actions],
             ],
           ),
         ),

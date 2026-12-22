@@ -475,9 +475,9 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
               children: [
                 Icon(AppIcons.messageCircleHeart, size: 18, color: c.inkSoft),
                 const SizedBox(width: 8),
-                Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall),
-                const SizedBox(width: 12),
-                if (f.open)
+                if (f.open) ...[
+                  Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: UTappable(
                       key: const ValueKey('feedback-expand'),
@@ -494,9 +494,9 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                         ],
                       ),
                     ),
-                  )
-                else
-                  const Spacer(),
+                  ),
+                ] else
+                  Expanded(child: Text(l10n.feedbackTitle, style: theme.textTheme.titleSmall)),
                 if (!archived && live.pulse.endsAt == null)
                   UButton.quiet(
                     key: const ValueKey('pulse-start'),

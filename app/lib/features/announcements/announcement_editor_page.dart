@@ -366,16 +366,14 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
                   error: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
                 ),
                 const RuleDivider(height: 32),
-                Row(
-                  children: [
-                    Expanded(child: Text(l10n.annAttachments, style: theme.textTheme.titleMedium)),
-                    UButton.quiet(
-                      key: const ValueKey('ann-add-attachment'),
-                      onPressed: !_busy && _attachmentCount < annMaxAttachments ? _addAttachment : null,
-                      icon: AppIcons.paperclip,
-                      label: Text(l10n.annAddAttachment),
-                    ),
-                  ],
+                UTextAction(
+                  text: Text(l10n.annAttachments, style: theme.textTheme.titleMedium),
+                  action: UButton.quiet(
+                    key: const ValueKey('ann-add-attachment'),
+                    onPressed: !_busy && _attachmentCount < annMaxAttachments ? _addAttachment : null,
+                    icon: AppIcons.paperclip,
+                    label: Text(l10n.annAddAttachment),
+                  ),
                 ),
                 Text(l10n.annAttachmentsHint(annMaxAttachments), style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 8),
@@ -403,8 +401,10 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
                 const SizedBox(height: 16),
                 ErrorBanner(error: _error),
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     // D52: local draft only (title and body on this device); no backend draft yet.
                     UButton.secondary(
@@ -412,7 +412,6 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
                       onPressed: _busy ? null : _saveDraft,
                       label: Text(l10n.hwSaveDraft),
                     ),
-                    const SizedBox(width: 8),
                     UButton(
                       key: const ValueKey('ann-save'),
                       onPressed: enabled ? _save : null,

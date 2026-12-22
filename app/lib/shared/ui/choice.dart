@@ -58,6 +58,21 @@ class USegmented<T> extends StatelessWidget {
       // so segments never differ in width and selection never shifts the row. The width is
       // capped by the available space so a narrow parent squeezes labels instead of overflowing.
       double? cellWidth;
+      // Equal narrow cells (four English labels on a phone): without its icon a word stays whole instead of breaking.
+      var icons = true;
+      if (fill && segments.isNotEmpty && constraints.maxWidth.isFinite) {
+        final room = (constraints.maxWidth - lw * (segments.length - 1)) / segments.length - 16;
+        for (final word in {for (final s in segments) ...s.label.split(' ')}) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: text),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          // CJK breaks between any two characters, so only a word of another script can be cut.
+          if (RegExp(r'^[\x21-\u024F]+$').hasMatch(word) && painter.width + AppIconSize.sm + AppSpacing.sm > room) icons = false;
+          painter.dispose();
+        }
+      }
       if (!fill && segments.isNotEmpty) {
         var widest = 0.0;
         for (final seg in segments) {
@@ -103,11 +118,11 @@ class USegmented<T> extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      if (on) ...[
+                      if (on && icons) ...[
                         // Same size as the segment icon it replaces, so selection never shifts the label.
                         Icon(AppIcons.check, size: AppIconSize.sm, color: fg),
                         const SizedBox(width: AppSpacing.sm),
-                      ] else if (showIcons && seg.icon != null) ...[
+                      ] else if (icons && showIcons && seg.icon != null) ...[
                         Icon(seg.icon, size: AppIconSize.sm, color: fg),
                         const SizedBox(width: AppSpacing.sm),
                       ],
@@ -411,6 +426,8 @@ class USwitchRow extends StatelessWidget {
       // Always a control row, even while disabled: URow excludes its text from selection and
       // keeps the default cursor instead of falling back to a selectable information row.
       onTap: () => onChanged?.call(!value),
+      // What a switch does is never cut off.
+      threeLine: true,
       trailing: ExcludeFocus(
         child: USwitch(value: value, onChanged: onChanged),
       ),

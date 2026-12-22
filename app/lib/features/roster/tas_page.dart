@@ -106,8 +106,9 @@ class TasPage extends ConsumerWidget {
                       leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
                       title: Text(m.displayName),
                       subtitle: Text(m.email),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      trailing: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           PaperTag(
                             switch (m.level) {

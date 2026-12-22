@@ -22,7 +22,12 @@ class AppTypography {
 
   static const _tabular = [FontFeature.tabularFigures()];
 
+  /// null = the platform's own sans font. Tests that measure real text name a loaded font here: without a name they get
+  /// the test font, whose letters are all as wide as they are high.
+  static String? debugSans;
+
   static TextStyle _sans(double size, FontWeight w, double h, Color c, {double ls = 0}) => TextStyle(
+    fontFamily: debugSans,
     fontSize: size,
     fontWeight: w,
     height: h,

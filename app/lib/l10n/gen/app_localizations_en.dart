@@ -569,14 +569,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountMessage =>
-      'This cannot be undone: your email, name, sign-in methods, friends and own timetable are erased and every device signs out. Answers and attendance in courses stay for the teachers, shown as “Deleted user”.';
+      'This cannot be undone: your email, name, sign-in methods, friends and own timetable are erased and every device signs out. Answers and attendance in courses stay for the teachers, shown as \"Deleted user\".';
 
   @override
   String get deleteAccountWord => 'DELETE';
 
   @override
   String deleteAccountTypeToConfirm(String word) {
-    return 'Type “$word” to confirm';
+    return 'Type \"$word\" to confirm';
   }
 
   @override
@@ -811,7 +811,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get joinCodeDisabled => 'The join code is disabled; students cannot join on their own';
 
   @override
-  String get joinCodeHint => 'Students enter this code under “Join course”. Resetting it invalidates the old code immediately.';
+  String get joinCodeHint => 'Students enter this code under \"Join course\". Resetting it invalidates the old code immediately.';
 
   @override
   String get joinCodeReset => 'Reset join code';
@@ -865,7 +865,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get joinCodePresent => 'Show full screen';
 
   @override
-  String get joinCodeFullScreenHint => 'Open UniCou → “Join course” and enter the code';
+  String get joinCodeFullScreenHint => 'Open UniCou → \"Join course\" and enter the code';
 
   @override
   String get inviteStudents => 'Invite students';
@@ -878,12 +878,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String emptyCourseBanner(String code) {
-    return 'No students yet. Students can join by entering join code $code under “Join course”';
+    return 'No students yet. Students can join by entering join code $code under \"Join course\"';
   }
 
   @override
   String get emptyCourseBannerDisabled =>
-      'This course has no students yet and the join code is not enabled. Select “Invite students” to add students.';
+      'This course has no students yet and the join code is not enabled. Select \"Invite students\" to add students.';
 
   @override
   String get foldersTitle => 'Chapters';
@@ -902,7 +902,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String folderDeleteConfirm(String name) {
-    return 'Delete “$name”? Questions in it are kept.';
+    return 'Delete \"$name\"? Questions in it are kept.';
   }
 
   @override
@@ -1001,7 +1001,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String memberRemoveConfirm(String name) {
-    return 'Remove “$name” from the course? Their answers and attendance are kept.';
+    return 'Remove \"$name\" from the course? Their answers and attendance are kept.';
   }
 
   @override
@@ -1060,7 +1060,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importNotYetBanner =>
-      'Not imported yet: this is only a preview. Students on the roster will join the course after you select “Confirm import”.';
+      'Not imported yet: this is only a preview. Students on the roster will join the course after you select \"Confirm import\".';
 
   @override
   String importConfirm(int n) {
@@ -1118,7 +1118,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attModeManual => 'Manual';
 
   @override
-  String get attModeQuickHint => 'Students must select “Check in” before the time limit expires.';
+  String get attModeQuickHint => 'Students must select \"Check in\" before the time limit expires.';
 
   @override
   String get attModeGpsHint => 'Your current position is the center; check-ins outside the radius are flagged for you to confirm.';
@@ -1719,7 +1719,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveSaveAndPlay => 'Save and open for responses';
 
   @override
-  String get liveNoReady => 'There are no questions ready to open. Add questions under “Questions”.';
+  String get liveNoReady => 'There are no questions ready to open. Add questions under \"Questions\".';
 
   @override
   String get liveStop => 'Stop';
@@ -1913,7 +1913,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwEdit => 'Edit assignment';
 
   @override
-  String get hwEmpty => 'There are no assignments yet. Select “New assignment” to create one.';
+  String get hwEmpty => 'There are no assignments yet. Select \"New assignment\" to create one.';
 
   @override
   String get hwStudentEmpty => 'No assignments';
@@ -2578,7 +2578,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String teacherRemoveConfirm(String name) {
-    return 'Remove “$name” as a teacher? They will no longer manage this course.';
+    return 'Remove \"$name\" as a teacher? They will no longer manage this course.';
   }
 
   @override
@@ -2629,7 +2629,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String taRemoveConfirm(String name) {
-    return 'Remove “$name” as a TA? They will no longer be able to manage this course.';
+    return 'Remove \"$name\" as a TA? They will no longer be able to manage this course.';
   }
 
   @override
@@ -2854,7 +2854,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String courseDeleteConfirmTitle(String title) {
-    return 'Delete “$title”?';
+    return 'Delete \"$title\"?';
   }
 
   @override
@@ -2923,7 +2923,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importPasteIntro =>
-      'Copy the columns “student ID or email, name, group (optional)” from a spreadsheet and paste them, one student per line.';
+      'Copy the columns \"student ID or email, name, group (optional)\" from a spreadsheet and paste them, one student per line.';
 
   @override
   String get importPasteLabel => 'Roster';
@@ -2977,7 +2977,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String groupDeleteConfirm(String name) {
-    return 'Delete “$name”? Its members become ungrouped.';
+    return 'Delete \"$name\"? Its members become ungrouped.';
   }
 
   @override
@@ -2994,7 +2994,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String groupInOther(String name) {
-    return 'Now in “$name”';
+    return 'Now in \"$name\"';
   }
 
   @override
@@ -4297,7 +4297,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String friendsRemoveConfirm(String name) {
-    return 'You will no longer see each other\'s timetable. Remove “$name”?';
+    return 'You will no longer see each other\'s timetable. Remove \"$name\"?';
   }
 
   @override
@@ -4562,7 +4562,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String ttPersonalDeleteConfirm(String title) {
-    return 'Remove “$title” from your timetable?';
+    return 'Remove \"$title\" from your timetable?';
   }
 
   @override
@@ -5000,7 +5000,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String courseArchiveConfirmTitle(String title) {
-    return 'Archive “$title”?';
+    return 'Archive \"$title\"?';
   }
 
   @override
@@ -5012,7 +5012,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String courseLeaveConfirmTitle(String title) {
-    return 'Leave “$title”?';
+    return 'Leave \"$title\"?';
   }
 
   @override
@@ -5036,7 +5036,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String courseUnarchiveConfirmTitle(String title) {
-    return 'Restore “$title”?';
+    return 'Restore \"$title\"?';
   }
 
   @override
@@ -5118,7 +5118,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errNoPassword =>
-      'This account has no password. Use another sign-in method or set a password through “Forgot password”.';
+      'This account has no password. Use another sign-in method or set a password through \"Forgot password\".';
 
   @override
   String get reauthTitle => 'Confirm your identity';
@@ -5133,7 +5133,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reauthConfirm => 'Verify';
 
   @override
-  String get reauthNoMethod => 'None of this account’s sign-in methods can be used on this device. Sign out and sign in again.';
+  String get reauthNoMethod => 'None of this account\'s sign-in methods can be used on this device. Sign out and sign in again.';
 
   @override
   String get err_auth_errReauthWrongAccount =>
@@ -5599,7 +5599,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rebindNoMethod =>
-      'None of this account’s current sign-in methods can be used on this device, so the link cannot be switched here.';
+      'None of this account\'s current sign-in methods can be used on this device, so the link cannot be switched here.';
 
   @override
   String get rebindContinue => 'Switch';
@@ -6079,7 +6079,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examOtherEmpty(int n) {
-    return 'Question $n: “Other” is selected but no answer has been entered. Enter an answer or select another option before submitting.';
+    return 'Question $n: \"Other\" is selected but no answer has been entered. Enter an answer or select another option before submitting.';
   }
 
   @override
@@ -6409,7 +6409,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorGateDeviceType =>
-      'Your device type: platform and browser family only (such as “Web · Windows · Chrome” or “iOS App”), never the device model or full browser details';
+      'Your device type: platform and browser family only (such as \"Web · Windows · Chrome\" or \"iOS App\"), never the device model or full browser details';
 
   @override
   String get examMonitorGateNoAction => 'This is for your teacher\'s reference only. Nothing is submitted or deducted automatically.';
@@ -6432,7 +6432,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorGatePicker =>
-      'Using UniCou’s own camera, photo or file picker for an answer is not leaving; over 2 minutes it is still recorded';
+      'Using UniCou\'s own camera, photo or file picker for an answer is not leaving; over 2 minutes it is still recorded';
 
   @override
   String get examMonitorFullscreenSetting => 'Full screen on the Web';
@@ -6446,7 +6446,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebMonitorHelp =>
-      'The standard level is UniCou’s own proctoring on the Web, Android and iOS, the same switch as the exam’s Proctoring setting. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded only: nothing is blocked or done automatically.';
+      'The standard level is UniCou\'s own proctoring on the Web, Android and iOS, the same switch as the exam\'s Proctoring setting. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded only: nothing is blocked or done automatically.';
 
   @override
   String get sebMonitorLocked =>
@@ -6805,7 +6805,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarFeedUrlHidden =>
-      'For security, the subscription link is shown only once, when it is created or reset. Select “Reset link” to create a new one; existing calendar subscriptions will continue to work.';
+      'For security, the subscription link is shown only once, when it is created or reset. Select \"Reset link\" to create a new one; existing calendar subscriptions will continue to work.';
 
   @override
   String get calendarFeedReset => 'Reset link';
@@ -7299,7 +7299,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherApplySchoolNotListedHint => 'If your school is not in the list, the platform administrators review it';
 
   @override
-  String get teacherApplySchoolRequired => 'Pick a school, or “Not in the list”';
+  String get teacherApplySchoolRequired => 'Pick a school, or \"Not in the list\"';
 
   @override
   String get teacherApplySubmit => 'Submit application';
@@ -7404,7 +7404,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'UniCou’s own proctoring on the Web, Android and iOS; nothing to install. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded for the teacher to review. Answering is not blocked and nothing happens automatically.';
+      'UniCou\'s own proctoring on the Web, Android and iOS; nothing to install. Leaving the paper, more than one device, clipboard use (Web), split screen, screenshots and recording (App) are recorded for the teacher to review. Answering is not blocked and nothing happens automatically.';
 
   @override
   String get secLevelFullHelp =>
@@ -7670,7 +7670,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebGateOutsideNetwork =>
-      'You are not connected to the exam-room network. Connect to the classroom network, then select “Check again”.';
+      'You are not connected to the exam-room network. Connect to the classroom network, then select \"Check again\".';
 
   @override
   String get sebExemptTitle => 'Exempt students';
@@ -7733,7 +7733,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examCodeBody =>
-      'On your phone or another device where you are signed in to UniCou, open this exam and select “Get an exam sign-in code”, then enter the 8-character code here within 5 minutes.';
+      'On your phone or another device where you are signed in to UniCou, open this exam and select \"Get an exam sign-in code\", then enter the 8-character code here within 5 minutes.';
 
   @override
   String get examCodeLabel => 'Exam sign-in code';
@@ -8101,7 +8101,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String courseCopyDone(String title) {
-    return 'Created the new course “$title”';
+    return 'Created the new course \"$title\"';
   }
 
   @override
@@ -8300,7 +8300,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String itemOther(int n) {
-    return 'Chose “Other”: $n';
+    return 'Chose \"Other\": $n';
   }
 
   @override
@@ -8391,12 +8391,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String studentNoConfirmMessage(String name, String no) {
-    return 'Confirm that student ID $no belongs to “$name”? Anyone else with the same self-entered or conflicting ID loses it.';
+    return 'Confirm that student ID $no belongs to \"$name\"? Anyone else with the same self-entered or conflicting ID loses it.';
   }
 
   @override
   String studentNoClearMessage(String name) {
-    return 'Clear the student ID of “$name”? You can enter another one later.';
+    return 'Clear the student ID of \"$name\"? You can enter another one later.';
   }
 
   @override
@@ -8409,11 +8409,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importConflictsNote =>
-      'Rows with an ID conflict are still imported. Both sides are marked “ID conflict” on the roster, where you can settle whose ID it is.';
+      'Rows with an ID conflict are still imported. Both sides are marked \"ID conflict\" on the roster, where you can settle whose ID it is.';
 
   @override
   String importClaimConflict(String name) {
-    return 'Same student ID that “$name” entered';
+    return 'Same student ID that \"$name\" entered';
   }
 
   @override
@@ -8430,7 +8430,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String dupIntro(String name, String email) {
-    return 'These accounts may belong to the same person as “$name” ($email). This is only a guess; UniCou changes nothing by itself.';
+    return 'These accounts may belong to the same person as \"$name\" ($email). This is only a guess; UniCou changes nothing by itself.';
   }
 
   @override
@@ -8503,7 +8503,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String claimCheck(String no) {
-    return 'The class list already has an unclaimed invitation for student number “$no”. A typo can match someone else’s invitation, so first make sure this number is yours.';
+    return 'The class list already has an unclaimed invitation for student number \"$no\". A typo can match someone else\'s invitation, so first make sure this number is yours.';
   }
 
   @override
@@ -9036,7 +9036,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqJoinA =>
-      'Select “Invite students” in the course and provide the join code, or import the roster under “Roster”. Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.';
+      'Select \"Invite students\" in the course and provide the join code, or import the roster under \"Roster\". Importing does not send email, so students must sign in with the address on the roster. An invitation is valid for 90 days and is extended while the course is being taught.';
 
   @override
   String get faqZuvioQ => 'Can I import my Zuvio data?';
@@ -10093,7 +10093,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clusterKeywordGroup(String word) {
-    return 'Keyword “$word”';
+    return 'Keyword \"$word\"';
   }
 
   @override
@@ -10110,7 +10110,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clusterMergeInto(String name) {
-    return 'Merge into “$name”';
+    return 'Merge into \"$name\"';
   }
 
   @override
@@ -10118,7 +10118,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clusterMoveTo(String name) {
-    return 'Move to “$name”';
+    return 'Move to \"$name\"';
   }
 
   @override
@@ -10340,7 +10340,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String corrConfirmBody(int count) {
-    return '$count students’ scores will change. The change is recorded.';
+    return '$count students\' scores will change. The change is recorded.';
   }
 
   @override
@@ -10379,7 +10379,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get err_exam_errCorrectionUnsupported => 'This question can’t take that correction; change the key or give full credit instead';
+  String get err_exam_errCorrectionUnsupported => 'This question can\'t take that correction; change the key or give full credit instead';
 
   @override
   String get err_exam_errCorrectionNoChange => 'Nothing would change';
@@ -10445,7 +10445,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String qimpNoteOptionLabel(String label) {
-    return 'A picture-only option was given the text “$label”';
+    return 'A picture-only option was given the text \"$label\"';
   }
 
   @override
@@ -10468,7 +10468,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String qimpNoteCorrectUnmapped(String detail) {
-    return 'The correct answer “$detail” does not match any option, so no correct answer is set. Confirm and set the correct answer after importing.';
+    return 'The correct answer \"$detail\" does not match any option, so no correct answer is set. Confirm and set the correct answer after importing.';
   }
 
   @override
@@ -10696,7 +10696,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ewExportHint =>
-      'Confirmed students only: student number, name, reasons, your note, and who confirmed it when. Downloads are logged; give it only to the students’ tutor.';
+      'Confirmed students only: student number, name, reasons, your note, and who confirmed it when. Downloads are logged; give it only to the students\' tutor.';
 
   @override
   String get ewExported => 'Sheet downloaded';
@@ -10743,17 +10743,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String orderingDrag(String step) {
-    return 'Drag “$step”';
+    return 'Drag \"$step\"';
   }
 
   @override
   String orderingMoveUp(String step) {
-    return 'Move “$step” up';
+    return 'Move \"$step\" up';
   }
 
   @override
   String orderingMoveDown(String step) {
-    return 'Move “$step” down';
+    return 'Move \"$step\" down';
   }
 
   @override
@@ -10773,7 +10773,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String orderingReversedPair(String first, String second) {
-    return '“$first” belongs before “$second”';
+    return '\"$first\" belongs before \"$second\"';
   }
 
   @override
@@ -10967,7 +10967,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String passkeyRemoveConfirm(String name) {
-    return 'After removing “$name”, you can no longer sign in with it.';
+    return 'After removing \"$name\", you can no longer sign in with it.';
   }
 
   @override
@@ -11059,7 +11059,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqStudentJoinA =>
-      'Ask the teacher for the join code, then select “Join course” on the home page or under Courses and enter the code. Enter the student ID issued by your school; the teacher uses it to match the roster.';
+      'Ask the teacher for the join code, then select \"Join course\" on the home page or under Courses and enter the code. Enter the student ID issued by your school; the teacher uses it to match the roster.';
 
   @override
   String get faqStudentNoQ => 'What if my student ID shows as pending or conflicting?';
@@ -11080,7 +11080,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faqStudentMissingA =>
-      'First confirm that you joined the correct course with the join code, then check “Live” and “Exams” in the course. If it still does not appear, contact the teacher to confirm the course and opening time.';
+      'First confirm that you joined the correct course with the join code, then check \"Live\" and \"Exams\" in the course. If it still does not appear, contact the teacher to confirm the course and opening time.';
 
   @override
   String get sebGateWhy =>

@@ -156,7 +156,14 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
                   ),
                 ),
               ),
-              if (!up && actions.isNotEmpty) ...[const SizedBox(width: 8), fade(1 - 2 * t, actionBox)],
+              if (!up && actions.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                // Large text on a phone: the actions shrink rather than run off the edge.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.65),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: fade(1 - 2 * t, actionBox)),
+                ),
+              ],
             ],
           ),
         ),

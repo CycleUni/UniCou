@@ -118,41 +118,48 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
     current ??= others.containsKey(_last) || kept ? _last : (others.isEmpty ? null : others.keys.first);
     _last = current;
     if (live.activities[current]?.kind == 'peer') _peer.add(current!);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LiveBanner(courseId: widget.courseId, state: live),
-        if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
-        OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
-        TodayExams(courseId: widget.courseId),
-        Expanded(
-          child: current == null
-              ? (!live.synced
-                    ? const ULoading()
-                    : exams.isEmpty
-                    ? EmptyView(
-                        key: const ValueKey('no-open-activity'),
-                        icon: AppIcons.fileQuestionMark,
-                        kind: EmptyKind.ended,
-                        message: l10n.liveNoneOpen,
-                        hint: l10n.emptyStudentActHint,
-                      )
-                    : const SizedBox.shrink())
-              : _peer.contains(current)
-              ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
-              : live.activities[current]?.sebLocked ?? false
-              // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
-              ? SebGate(
-                  key: ValueKey('seb-$current'),
-                  activityId: current,
-                  child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
-                )
-              : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
-        ),
-        StudentPulseCard(courseId: widget.courseId),
-        StudentQaBar(courseId: widget.courseId),
-        StudentFeedbackBar(courseId: widget.courseId),
-      ],
+    return UHeadBody(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LiveBanner(courseId: widget.courseId, state: live),
+          if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+          OutboxNotices(courseId: widget.courseId, padding: const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+          TodayExams(courseId: widget.courseId),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: current == null
+                ? (!live.synced
+                      ? const ULoading()
+                      : exams.isEmpty
+                      ? EmptyView(
+                          key: const ValueKey('no-open-activity'),
+                          icon: AppIcons.fileQuestionMark,
+                          kind: EmptyKind.ended,
+                          message: l10n.liveNoneOpen,
+                          hint: l10n.emptyStudentActHint,
+                        )
+                      : const SizedBox.shrink())
+                : _peer.contains(current)
+                ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
+                : live.activities[current]?.sebLocked ?? false
+                // Requires Safe Exam Browser: outside it, the "open in SEB" screen instead of an empty question.
+                ? SebGate(
+                    key: ValueKey('seb-$current'),
+                    activityId: current,
+                    child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                  )
+                : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+          ),
+          StudentPulseCard(courseId: widget.courseId),
+          StudentQaBar(courseId: widget.courseId),
+          StudentFeedbackBar(courseId: widget.courseId),
+        ],
+      ),
     );
   }
 }
@@ -1308,12 +1315,15 @@ class _CheckInPrompt extends StatelessWidget {
             children: [
               Icon(AppIcons.userCheck, color: c.brick),
               const SizedBox(width: 12),
-              Expanded(child: Text(l10n.liveCheckInPrompt)),
-              const SizedBox(width: 8),
-              UButton(
-                key: const ValueKey('go-check-in'),
-                onPressed: () => context.go('/courses/$courseId/attendance'),
-                label: Text(l10n.liveGoCheckIn),
+              Expanded(
+                child: UTextAction(
+                  text: Text(l10n.liveCheckInPrompt),
+                  action: UButton(
+                    key: const ValueKey('go-check-in'),
+                    onPressed: () => context.go('/courses/$courseId/attendance'),
+                    label: Text(l10n.liveGoCheckIn),
+                  ),
+                ),
               ),
             ],
           ),

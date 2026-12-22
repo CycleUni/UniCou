@@ -24,7 +24,7 @@ const _scales = [1.0, 1.5, 2.0];
 const _known = <String, String>{};
 
 /// The default test font draws every letter as a full square, which makes English twice as wide as it is.
-Future<void> _loadFonts() async {
+Future<void> loadLayoutFonts() async {
   Future<ByteData> file(String name) async => ByteData.sublistView(await File('assets/fonts/$name').readAsBytes());
   final regular = await file('NotoSansTC-Regular.otf'), bold = await file('NotoSansTC-Bold.otf');
   for (final family in ['Roboto', webCjkFontFamily, webCjkFullFamily]) {
@@ -33,6 +33,7 @@ Future<void> _loadFonts() async {
           ..addFont(Future.value(bold)))
         .load();
   }
+  AppTypography.debugSans = 'Roboto';
   await (FontLoader(AppTypography.serif)..addFont(file('NotoSerifTC-Bold.otf'))).load();
 }
 
@@ -48,7 +49,7 @@ void layoutMatrix(String lang, String role) {
   final recorded = Map<String, dynamic>.from(data['routes'] as Map);
   final now = DateTime.fromMillisecondsSinceEpoch(data['recorded_at'] as int);
   final snapshot = data['snapshot'] as Map<String, dynamic>?;
-  setUpAll(_loadFonts);
+  setUpAll(loadLayoutFonts);
 
   for (final MapEntry(key: name, value: path) in (data['pages'] as Map<String, dynamic>).entries) {
     testWidgets('$lang $role/$name fits every width and text size', skip: _known.containsKey('$role/$name'), (tester) async {
