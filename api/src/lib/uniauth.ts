@@ -45,6 +45,8 @@ export interface UniAuthSessionCheck {
   tokenVersion: number;
   consentsOutdated: boolean;
   user?: UniAuthUser;
+  /** Only with 'deleted', and absent when UniAuth is not certain: deleted by the person, or merged into another account. */
+  deletion?: 'account' | 'merged';
 }
 
 export interface UniAuthExchange {

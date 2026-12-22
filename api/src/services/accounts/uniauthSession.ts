@@ -1,7 +1,7 @@
 /**
  * AUTH_BACKEND=uniauth: what UniAuth says about a session when its refresh token is rotated (SDD §22.39; UniAuth
  * docs/02-rpc-api.md §3.2). A password change or reset, a lock, a deletion or an unconfirmed address ends it; a deletion
- * also deletes the account here (confirmWithUniauth in sessions.ts), in case the account.deleted event was lost. When
+ * by the person also deletes the account here (confirmWithUniauth in sessions.ts), in case the account.deleted event was lost. When
  * UniAuth cannot be reached the session carries on for a grace period counted from its last successful check, so an
  * outage there does not sign everybody out here.
  */
@@ -21,7 +21,12 @@ export interface SessionStamp {
 export type SessionVerdict =
   | { kind: 'ok'; stamp: SessionStamp; check: UniAuthSessionCheck | null }
   /** UniAuth gave a definite answer: the session is revoked. */
-  | { kind: 'revoke'; reason: 'locked' | 'deleted' | 'not_found' | 'credentials_changed' | 'email_unverified' }
+  | { kind: 'revoke'; reason: 'locked' | 'not_found' | 'credentials_changed' | 'email_unverified' }
+  /**
+   * [byPerson]: UniAuth says the person deleted the account, so its data goes here too. False for an account merged into
+   * another one (its data belongs to that one) and when UniAuth does not say (an older version, a reason not known here).
+   */
+  | { kind: 'revoke'; reason: 'deleted'; byPerson: boolean }
   /** Nothing is issued until UniAuth answers again (503); the session stays. [reason] classifies it for logs/Sentry:
    * 'uniauth_stale' = unreachable past the grace period, 'uniauth_refused' = a definite ok:false refusal. */
   | { kind: 'stale'; reason: 'uniauth_stale' | 'uniauth_refused' };
@@ -74,6 +79,7 @@ export async function checkUniauthSession(env: Env, userId: string, stamp: Sessi
     if (stamp.authTokenVersion !== null) return { kind: 'revoke', reason: 'not_found' };
     return { kind: 'ok', stamp: { authTokenVersion: null, authCheckedAt: now() }, check: null };
   }
+  if (check.status === 'deleted') return { kind: 'revoke', reason: 'deleted', byPerson: check.deletion === 'account' };
   if (check.status !== 'ok') return { kind: 'revoke', reason: check.status };
   if (check.user?.emailVerified === false) return { kind: 'revoke', reason: 'email_unverified' };
   if (stamp.authTokenVersion !== null && stamp.authTokenVersion !== check.tokenVersion) {

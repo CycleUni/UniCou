@@ -128,13 +128,15 @@ describe('refresh asks UniAuth', () => {
       .prepare('SELECT email, username, display_name_kind, deleted_at FROM users WHERE id = ?')
       .bind(id)
       .first<{ email: string; username: string | null; display_name_kind: string | null; deleted_at: number | null }>();
-  const says = (status: string): Stub => ({ checkSession: () => ok({ status, tokenVersion: 0, consentsOutdated: false }) });
+  const says = (status: string, deletion?: string): Stub => ({
+    checkSession: () => ok({ status, tokenVersion: 0, consentsOutdated: false, ...(deletion === undefined ? {} : { deletion }) }),
+  });
 
   it('a deleted account whose account.deleted event was lost is deleted here too, its courses archived', async () => {
     const u = await createUser({ role: 'teacher' });
     const cid = await createCourse(u, { joinCode: null });
     const s = await signIn(u);
-    expect((await refresh(s.refresh_token, withAuth(says('deleted')))).status).toBe(401);
+    expect((await refresh(s.refresh_token, withAuth(says('deleted', 'account')))).status).toBe(401);
     const row = await person(u.id);
     expect(row).toMatchObject({ email: `deleted+${u.id}@invalid.unicou`, username: null, display_name_kind: 'deleted' });
     expect(row?.deleted_at).not.toBeNull();
@@ -172,12 +174,22 @@ describe('refresh asks UniAuth', () => {
     expect(await person(u.id)).toMatchObject({ email: u.email, deleted_at: null });
   });
 
-  it('a deleted answer for a session UniAuth never confirmed only signs out (a merged-away account answers the same)', async () => {
-    const u = await createUser();
+  it.each([
+    ['does not say why (an older UniAuth)', undefined],
+    ['says it was merged into another one', 'merged'],
+    ['gives a reason not known here', 'something_new'],
+  ])('a deleted account only signs out when UniAuth %s: its data may belong to another account', async (_n, deletion) => {
+    const u = await createUser({ role: 'teacher' });
+    const cid = await createCourse(u, { joinCode: null });
     const s = await signIn(u);
-    await d1.prepare('UPDATE refresh_tokens SET auth_token_version = NULL WHERE user_id = ?').bind(u.id).run();
-    expect((await refresh(s.refresh_token, withAuth(says('deleted')))).status).toBe(401);
+    const res = await refresh(s.refresh_token, withAuth(says('deleted', deletion)));
+    expect(res.status).toBe(401);
+    expect(await errCode(res)).toBe('auth.errSessionRevoked');
     expect(await person(u.id)).toMatchObject({ email: u.email, deleted_at: null });
+    expect(await d1.prepare('SELECT archived_at, owner_deleted_at FROM courses WHERE id = ?').bind(cid).first()).toEqual({
+      archived_at: null,
+      owner_deleted_at: null,
+    });
     const live = await d1.prepare('SELECT COUNT(*) AS n FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL').bind(u.id).first();
     expect(live).toEqual({ n: 0 });
   });
@@ -186,11 +198,11 @@ describe('refresh asks UniAuth', () => {
     const u = await createUser();
     const s = await signIn(u);
     const failing = vi.spyOn(deletion, 'deleteAccountOfUniauth').mockRejectedValueOnce(new Error('db'));
-    const first = await refresh(s.refresh_token, withAuth(says('deleted')));
+    const first = await refresh(s.refresh_token, withAuth(says('deleted', 'account')));
     failing.mockRestore();
     expect(first.status).toBe(503);
     expect(await person(u.id)).toMatchObject({ deleted_at: null });
-    expect((await refresh(s.refresh_token, withAuth(says('deleted')))).status).toBe(401);
+    expect((await refresh(s.refresh_token, withAuth(says('deleted', 'account')))).status).toBe(401);
     expect((await person(u.id))?.deleted_at).not.toBeNull();
   });
 

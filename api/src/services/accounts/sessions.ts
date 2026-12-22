@@ -424,7 +424,7 @@ async function expiredError(env: Env, token: string): Promise<AppError> {
 /**
  * AUTH_BACKEND=uniauth, before a rotation: revoke the family when UniAuth says so, refuse it when UniAuth has been
  * silent too long, else answer what the next row records. A changed name, address or terms are picked up here too.
- * An account UniAuth says is deleted is deleted here as well: normally its account.deleted event did that already.
+ * An account UniAuth says its owner deleted is deleted here as well: normally its account.deleted event did that already.
  */
 async function confirmWithUniauth(
   env: Env,
@@ -443,9 +443,7 @@ async function confirmWithUniauth(
   // (a page left open overnight that wakes during the outage is not sent to sign in again).
   if (verdict.kind === 'stale') throw new AppError('common.errUnavailable', { extra: { reason: verdict.reason } });
   if (verdict.kind === 'revoke') {
-    // Only for a session UniAuth has confirmed before (it then knows that UniCou has this person): an account merged away
-    // without UniCou being told answers `deleted` too, and its data must not go.
-    if (verdict.reason === 'deleted' && row.auth_token_version !== null) {
+    if (verdict.reason === 'deleted' && verdict.byPerson) {
       try {
         await deleteAccountOfUniauth(env, row.user_id);
         log('warn', { msg: 'uniauth.deleted_at_refresh', user_id: row.user_id });
