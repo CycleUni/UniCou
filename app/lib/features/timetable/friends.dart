@@ -254,7 +254,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
   void _openSettings(String path) {
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
-    router.go('${Routes.me}/$path');
+    unawaited(router.push<void>('${Routes.me}/$path'));
   }
 
   @override

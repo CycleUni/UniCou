@@ -10,6 +10,7 @@ import '../../features/friends/friends_routes.dart';
 import '../../features/home/home_routes.dart';
 import '../../features/notifications/notifications_routes.dart';
 import '../../features/onboarding/onboarding_routes.dart';
+import '../../features/questions/questions_routes.dart';
 import '../../features/seb/exam_browser.dart';
 import '../../features/seb/seb_lock.dart';
 import '../../features/seb/seb_routes.dart';
@@ -59,14 +60,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       ...authRoutes(),
       ...sebRoutes(),
       teacherFaqRoute,
+      accountRoute,
       studyRoute,
       notificationsRoute,
       profileRoute,
-      // Top level (SDD §16.5): Home / Courses / Timetable / Account, each branch keeping its own state.
+      // Top level (SDD §16.5): Home / Courses / Questions / Timetable, each branch keeping its own state.
       StatefulShellRoute(
         navigatorContainerBuilder: selectionGatedBranches,
         builder: (context, state, shell) => AppShell(shell: shell),
-        branches: [homeBranch(), coursesBranch(rootNavigatorKey), timetableBranch(), accountBranch()],
+        branches: [homeBranch(), coursesBranch(rootNavigatorKey), questionsBranch(rootNavigatorKey), timetableBranch()],
       ),
     ],
   );

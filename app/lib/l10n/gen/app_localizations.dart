@@ -7586,12 +7586,6 @@ abstract class AppLocalizations {
   /// **'課表'**
   String get navTimetable;
 
-  /// Top-level navigation destination
-  ///
-  /// In zh, this message translates to:
-  /// **'帳號'**
-  String get navAccount;
-
   /// No description provided for @homeTitle.
   ///
   /// In zh, this message translates to:
@@ -20095,6 +20089,438 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。'**
   String get notifyPushEnabledHint;
+
+  /// No description provided for @navQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get navQuestions;
+
+  /// No description provided for @questionsReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題複習'**
+  String get questionsReview;
+
+  /// No description provided for @questionsMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的題目'**
+  String get questionsMine;
+
+  /// No description provided for @qsetEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有題目集'**
+  String get qsetEmpty;
+
+  /// No description provided for @qsetEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。'**
+  String get qsetEmptyHint;
+
+  /// No description provided for @qsetEmptyHintTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。'**
+  String get qsetEmptyHintTeacher;
+
+  /// No description provided for @qsetImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入題目'**
+  String get qsetImport;
+
+  /// No description provided for @qsetNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增空白題目集'**
+  String get qsetNew;
+
+  /// No description provided for @qsetName.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集名稱'**
+  String get qsetName;
+
+  /// No description provided for @qsetNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入名稱'**
+  String get qsetNameRequired;
+
+  /// No description provided for @qsetRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新命名題目集'**
+  String get qsetRename;
+
+  /// No description provided for @qsetMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」的更多操作'**
+  String qsetMenu(String title);
+
+  /// No description provided for @qsetCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 題'**
+  String qsetCount(int n);
+
+  /// No description provided for @qsetUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新於 {date}'**
+  String qsetUpdated(String date);
+
+  /// No description provided for @qsetDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除題目集'**
+  String get qsetDeleteTitle;
+
+  /// No description provided for @qsetDeleteMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'將刪除「{title}」與練習結果，無法復原。已加入課程的題目不受影響。'**
+  String qsetDeleteMessage(String title);
+
+  /// No description provided for @qsetDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除題目集'**
+  String get qsetDeleted;
+
+  /// No description provided for @qsetImportLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **'每份題目集最多 {max} 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。'**
+  String qsetImportLimits(int max);
+
+  /// No description provided for @qsetImportQtiHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。'**
+  String get qsetImportQtiHint;
+
+  /// No description provided for @qsetOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟題目集'**
+  String get qsetOpen;
+
+  /// No description provided for @qsetEmptyItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'此題目集沒有題目'**
+  String get qsetEmptyItems;
+
+  /// No description provided for @qsetAddQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增題目'**
+  String get qsetAddQuestion;
+
+  /// No description provided for @qsetEditQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯題目'**
+  String get qsetEditQuestion;
+
+  /// No description provided for @qsetEditQuestionAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯第 {n} 題'**
+  String qsetEditQuestionAt(int n);
+
+  /// No description provided for @qsetDeleteQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除題目'**
+  String get qsetDeleteQuestion;
+
+  /// No description provided for @qsetDeleteQuestionMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'將從題目集刪除此題與其練習結果，無法復原。'**
+  String get qsetDeleteQuestionMessage;
+
+  /// No description provided for @qsetFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'每份題目集最多 {max} 題'**
+  String qsetFull(int max);
+
+  /// No description provided for @qsetConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。'**
+  String get qsetConflict;
+
+  /// No description provided for @qsetReload.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新載入'**
+  String get qsetReload;
+
+  /// No description provided for @qsetPractice.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習'**
+  String get qsetPractice;
+
+  /// No description provided for @qsetPracticeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部（{n}）'**
+  String qsetPracticeAll(int n);
+
+  /// No description provided for @qsetPracticeWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'答錯的（{n}）'**
+  String qsetPracticeWrong(int n);
+
+  /// No description provided for @qsetShuffle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隨機順序'**
+  String get qsetShuffle;
+
+  /// No description provided for @qsetStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始練習'**
+  String get qsetStart;
+
+  /// No description provided for @qsetLastRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次答對'**
+  String get qsetLastRight;
+
+  /// No description provided for @qsetLastWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次答錯'**
+  String get qsetLastWrong;
+
+  /// No description provided for @qsetNoKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'無標準答案'**
+  String get qsetNoKey;
+
+  /// No description provided for @qsetAccepted.
+  ///
+  /// In zh, this message translates to:
+  /// **'可接受的答案：{answers}'**
+  String qsetAccepted(String answers);
+
+  /// No description provided for @qsetYourAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的答案'**
+  String get qsetYourAnswer;
+
+  /// No description provided for @qsetUnscored.
+  ///
+  /// In zh, this message translates to:
+  /// **'此題沒有標準答案，不計對錯。'**
+  String get qsetUnscored;
+
+  /// No description provided for @qsetSelfAssess.
+  ///
+  /// In zh, this message translates to:
+  /// **'此題沒有標準答案，請自行判斷是否答對。'**
+  String get qsetSelfAssess;
+
+  /// No description provided for @qsetIWasRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'我答對了'**
+  String get qsetIWasRight;
+
+  /// No description provided for @qsetIWasWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'我答錯了'**
+  String get qsetIWasWrong;
+
+  /// No description provided for @qsetSkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'略過'**
+  String get qsetSkip;
+
+  /// No description provided for @qsetFinish.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成練習'**
+  String get qsetFinish;
+
+  /// No description provided for @qsetEndPractice.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束練習'**
+  String get qsetEndPractice;
+
+  /// No description provided for @qsetProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {i} 題，共 {n} 題'**
+  String qsetProgress(int i, int n);
+
+  /// No description provided for @qsetResultTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習完成'**
+  String get qsetResultTitle;
+
+  /// No description provided for @qsetResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {right} 題，共 {scored} 題計分'**
+  String qsetResult(int right, int scored);
+
+  /// No description provided for @qsetResultNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'此次沒有計分的題目'**
+  String get qsetResultNone;
+
+  /// No description provided for @qsetSaving.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在儲存練習結果'**
+  String get qsetSaving;
+
+  /// No description provided for @qsetSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習結果已儲存'**
+  String get qsetSaved;
+
+  /// No description provided for @qsetSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習結果未能儲存'**
+  String get qsetSaveFailed;
+
+  /// No description provided for @qsetPracticeWrongAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'再練答錯的題目'**
+  String get qsetPracticeWrongAgain;
+
+  /// No description provided for @qsetBackToSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回題目集'**
+  String get qsetBackToSet;
+
+  /// No description provided for @qsetCorrectAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'可接受的答案'**
+  String get qsetCorrectAnswers;
+
+  /// No description provided for @qsetCorrectAnswersHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一個答案，不分大小寫；留白則練習時自行判斷對錯。'**
+  String get qsetCorrectAnswersHint;
+
+  /// No description provided for @qsetCorrectOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項 {letter} 為正確答案'**
+  String qsetCorrectOption(String letter);
+
+  /// No description provided for @qsetRemoveOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除選項 {letter}'**
+  String qsetRemoveOption(String letter);
+
+  /// No description provided for @qsetTooManyAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 個可接受的答案'**
+  String qsetTooManyAnswers(int max);
+
+  /// No description provided for @qsetAddToCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入課程'**
+  String get qsetAddToCourse;
+
+  /// No description provided for @qsetSelectQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇題目'**
+  String get qsetSelectQuestions;
+
+  /// No description provided for @qsetSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已選 {n} 題'**
+  String qsetSelected(int n);
+
+  /// No description provided for @qsetSelectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全選'**
+  String get qsetSelectAll;
+
+  /// No description provided for @qsetSelectNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消全選'**
+  String get qsetSelectNone;
+
+  /// No description provided for @qsetCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程'**
+  String get qsetCourse;
+
+  /// No description provided for @qsetChapterNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不指定章節'**
+  String get qsetChapterNone;
+
+  /// No description provided for @qsetChapterLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法載入章節，仍可加入但不指定章節。'**
+  String get qsetChapterLoadFailed;
+
+  /// No description provided for @qsetAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入 {n} 題'**
+  String qsetAdd(int n);
+
+  /// No description provided for @qsetAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已將 {n} 題加入「{course}」'**
+  String qsetAdded(int n, String course);
+
+  /// No description provided for @qsetKeysDropped.
+  ///
+  /// In zh, this message translates to:
+  /// **'其中 {n} 題問答題的可接受答案未帶入，只有考卷能設定問答題的答案。'**
+  String qsetKeysDropped(int n);
+
+  /// No description provided for @qsetOpenBank.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往課程題庫'**
+  String get qsetOpenBank;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

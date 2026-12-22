@@ -4080,9 +4080,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navTimetable => '課表';
 
   @override
-  String get navAccount => '帳號';
-
-  @override
   String get homeTitle => '首頁';
 
   @override
@@ -11029,6 +11026,260 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notifyPushEnabledHint => '關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。';
+
+  @override
+  String get navQuestions => '題目';
+
+  @override
+  String get questionsReview => '錯題複習';
+
+  @override
+  String get questionsMine => '我的題目';
+
+  @override
+  String get qsetEmpty => '目前沒有題目集';
+
+  @override
+  String get qsetEmptyHint => '匯入 Excel、CSV 或 QTI 檔案，即可在此練習。題目集僅本人可見。';
+
+  @override
+  String get qsetEmptyHintTeacher => '匯入 Excel、CSV 或 QTI 檔案，之後可選擇題目加入課程。題目集僅本人可見。';
+
+  @override
+  String get qsetImport => '匯入題目';
+
+  @override
+  String get qsetNew => '新增空白題目集';
+
+  @override
+  String get qsetName => '題目集名稱';
+
+  @override
+  String get qsetNameRequired => '請輸入名稱';
+
+  @override
+  String get qsetRename => '重新命名題目集';
+
+  @override
+  String qsetMenu(String title) {
+    return '「$title」的更多操作';
+  }
+
+  @override
+  String qsetCount(int n) {
+    return '$n 題';
+  }
+
+  @override
+  String qsetUpdated(String date) {
+    return '更新於 $date';
+  }
+
+  @override
+  String get qsetDeleteTitle => '刪除題目集';
+
+  @override
+  String qsetDeleteMessage(String title) {
+    return '將刪除「$title」與練習結果，無法復原。已加入課程的題目不受影響。';
+  }
+
+  @override
+  String get qsetDeleted => '已刪除題目集';
+
+  @override
+  String qsetImportLimits(int max) {
+    return '每份題目集最多 $max 題，檔案上限 1 MB；CSV 請以 UTF-8 儲存。';
+  }
+
+  @override
+  String get qsetImportQtiHint => '也可匯入 QTI 3.0、2.x 與 1.2 題庫（.zip 或單一 .xml），支援單選、多選、是非、填充與簡答。圖片不會保留。';
+
+  @override
+  String get qsetOpen => '開啟題目集';
+
+  @override
+  String get qsetEmptyItems => '此題目集沒有題目';
+
+  @override
+  String get qsetAddQuestion => '新增題目';
+
+  @override
+  String get qsetEditQuestion => '編輯題目';
+
+  @override
+  String qsetEditQuestionAt(int n) {
+    return '編輯第 $n 題';
+  }
+
+  @override
+  String get qsetDeleteQuestion => '刪除題目';
+
+  @override
+  String get qsetDeleteQuestionMessage => '將從題目集刪除此題與其練習結果，無法復原。';
+
+  @override
+  String qsetFull(int max) {
+    return '每份題目集最多 $max 題';
+  }
+
+  @override
+  String get qsetConflict => '此題目集已在其他地方修改，畫面已更新為最新內容。請確認後再儲存一次。';
+
+  @override
+  String get qsetReload => '重新載入';
+
+  @override
+  String get qsetPractice => '練習';
+
+  @override
+  String qsetPracticeAll(int n) {
+    return '全部（$n）';
+  }
+
+  @override
+  String qsetPracticeWrong(int n) {
+    return '答錯的（$n）';
+  }
+
+  @override
+  String get qsetShuffle => '隨機順序';
+
+  @override
+  String get qsetStart => '開始練習';
+
+  @override
+  String get qsetLastRight => '上次答對';
+
+  @override
+  String get qsetLastWrong => '上次答錯';
+
+  @override
+  String get qsetNoKey => '無標準答案';
+
+  @override
+  String qsetAccepted(String answers) {
+    return '可接受的答案：$answers';
+  }
+
+  @override
+  String get qsetYourAnswer => '你的答案';
+
+  @override
+  String get qsetUnscored => '此題沒有標準答案，不計對錯。';
+
+  @override
+  String get qsetSelfAssess => '此題沒有標準答案，請自行判斷是否答對。';
+
+  @override
+  String get qsetIWasRight => '我答對了';
+
+  @override
+  String get qsetIWasWrong => '我答錯了';
+
+  @override
+  String get qsetSkip => '略過';
+
+  @override
+  String get qsetFinish => '完成練習';
+
+  @override
+  String get qsetEndPractice => '結束練習';
+
+  @override
+  String qsetProgress(int i, int n) {
+    return '第 $i 題，共 $n 題';
+  }
+
+  @override
+  String get qsetResultTitle => '練習完成';
+
+  @override
+  String qsetResult(int right, int scored) {
+    return '答對 $right 題，共 $scored 題計分';
+  }
+
+  @override
+  String get qsetResultNone => '此次沒有計分的題目';
+
+  @override
+  String get qsetSaving => '正在儲存練習結果';
+
+  @override
+  String get qsetSaved => '練習結果已儲存';
+
+  @override
+  String get qsetSaveFailed => '練習結果未能儲存';
+
+  @override
+  String get qsetPracticeWrongAgain => '再練答錯的題目';
+
+  @override
+  String get qsetBackToSet => '返回題目集';
+
+  @override
+  String get qsetCorrectAnswers => '可接受的答案';
+
+  @override
+  String get qsetCorrectAnswersHint => '一行一個答案，不分大小寫；留白則練習時自行判斷對錯。';
+
+  @override
+  String qsetCorrectOption(String letter) {
+    return '選項 $letter 為正確答案';
+  }
+
+  @override
+  String qsetRemoveOption(String letter) {
+    return '移除選項 $letter';
+  }
+
+  @override
+  String qsetTooManyAnswers(int max) {
+    return '最多 $max 個可接受的答案';
+  }
+
+  @override
+  String get qsetAddToCourse => '加入課程';
+
+  @override
+  String get qsetSelectQuestions => '選擇題目';
+
+  @override
+  String qsetSelected(int n) {
+    return '已選 $n 題';
+  }
+
+  @override
+  String get qsetSelectAll => '全選';
+
+  @override
+  String get qsetSelectNone => '取消全選';
+
+  @override
+  String get qsetCourse => '課程';
+
+  @override
+  String get qsetChapterNone => '不指定章節';
+
+  @override
+  String get qsetChapterLoadFailed => '無法載入章節，仍可加入但不指定章節。';
+
+  @override
+  String qsetAdd(int n) {
+    return '加入 $n 題';
+  }
+
+  @override
+  String qsetAdded(int n, String course) {
+    return '已將 $n 題加入「$course」';
+  }
+
+  @override
+  String qsetKeysDropped(int n) {
+    return '其中 $n 題問答題的可接受答案未帶入，只有考卷能設定問答題的答案。';
+  }
+
+  @override
+  String get qsetOpenBank => '前往課程題庫';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

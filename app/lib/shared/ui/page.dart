@@ -10,6 +10,20 @@ import 'button.dart';
 import 'document_title.dart';
 import 'progress.dart';
 
+/// The control at the far end of every top-level page's head (the account button), given once by the signed-in shell
+/// around its pages. A page with a way back shows none. [UTopBar] places it; a page without a head (Home) places
+/// [of] itself.
+class UHeadEnd extends InheritedWidget {
+  const UHeadEnd({super.key, required this.end, required super.child});
+
+  final Widget? end;
+
+  static Widget? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<UHeadEnd>()?.end;
+
+  @override
+  bool updateShouldNotify(UHeadEnd oldWidget) => oldWidget.end != end;
+}
+
 /// The head of a page, laid out like the top of a handout rather than an app bar.
 ///
 /// [large] (the default for [UPage] titles): a slim running-head row (back, actions) over a big serif title
@@ -58,7 +72,10 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
     final lead = leading ?? (automaticallyImplyLeading && canPop ? const UBackButton() : null);
     final hasTitle = title != null;
-    Widget head(double t) => _head(context, lead, large && hasTitle ? t : 1);
+    // Top-level pages only: a page with a way back is not where the account button belongs.
+    final end = lead == null ? UHeadEnd.of(context) : null;
+    final actions = [...this.actions, ?end];
+    Widget head(double t) => _head(context, lead, actions, large && hasTitle ? t : 1);
     // The head is chrome, not content: title and actions never join a text selection (actions are
     // buttons and already excluded; this covers the title text and any bottom strip).
     return SelectionContainer.disabled(
@@ -93,13 +110,11 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
   /// The head at fold [t]. Open (t = 0) it is one line: back (if any), the big title, the actions. Folded
   /// (t = 1) it is the slim running head: back, a small centred title, the actions. In between the big line
   /// shrinks away under a running head that grows in; back and actions move across halfway, each fading.
-  Widget _head(BuildContext context, Widget? lead, double t) {
+  Widget _head(BuildContext context, Widget? lead, List<Widget> actions, double t) {
     final c = context.appColors;
     final text = Theme.of(context).textTheme;
     // Projector mode (×1.6 text): the big title keeps to one line.
     final oneLine = MediaQuery.textScalerOf(context).scale(10) > 14;
-    // Desktop: room for the user menu laid over the end of the top line (see AdaptiveScaffold).
-    final menuPad = Theme.of(context).appBarTheme.actionsPadding?.horizontal ?? 0;
     final up = t >= 0.5;
     Widget fade(double opacity, Widget child) => Opacity(opacity: opacity.clamp(0.0, 1.0), child: child);
     final leadBox = lead == null ? null : Padding(padding: const EdgeInsetsDirectional.only(start: 4), child: lead);
@@ -124,10 +139,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
         middle: small,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            if (up) t >= 0.99 ? actionBox : fade(2 * t - 1, actionBox),
-            SizedBox(width: 4 + menuPad),
-          ],
+          children: [if (up) t >= 0.99 ? actionBox : fade(2 * t - 1, actionBox), const SizedBox(width: 4)],
         ),
         middleSpacing: 8,
       ),
@@ -136,7 +148,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     final big = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: height),
       child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(leadBox == null || up ? 20 : 0, 4, 4 + menuPad, 8),
+        padding: EdgeInsetsDirectional.fromSTEB(leadBox == null || up ? 20 : 0, 4, 4, 8),
         child: IconTheme.merge(
           data: IconThemeData(color: c.ink),
           child: Row(

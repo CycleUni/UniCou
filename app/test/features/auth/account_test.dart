@@ -1,11 +1,17 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/features/auth/account_page.dart';
+import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
+import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
 /// The account page is a long list: bring [f] on screen first.
@@ -13,6 +19,8 @@ Future<void> scrollTo(WidgetTester tester, Finder f) async {
   await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
 }
+
+final l10nZh = AppLocalizationsZh();
 
 void main() {
   group('layout (grouped like UniBooks)', () {
@@ -58,8 +66,53 @@ void main() {
       expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
       expect(find.byKey(const ValueKey('account-detail-notifications')), findsOneWidget);
       expect(tester.widget<URow>(find.byKey(const ValueKey('account-notifications'))).selected, isTrue);
-      expect(find.byType(UBackButton), findsNothing);
+      // Back leaves the account page as a whole, not to the bare menu (which looks the same here).
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/home');
     });
+
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      for (final (fromLink, size) in [
+        (false, const Size(390, 1500)),
+        (true, const Size(390, 1500)),
+        (false, const Size(1280, 1500)),
+        (true, const Size(1280, 1500)),
+      ]) {
+        testWidgets(
+          'each section opens and goes back with its content on screen (${size.width.toInt()} px, link: $fromLink, ${platform.name})',
+          (tester) async {
+            debugDefaultTargetPlatformOverride = platform;
+            final wide = size.width > 1000;
+            final c = await bootApp(tester, await signedInApi(courseRoutes()), location: fromLink ? '/me' : null, size: size);
+            if (!fromLink) {
+              unawaited(c.read(routerProvider).push('/me'));
+              await tester.pumpAndSettle();
+            }
+            for (final s in AccountSection.values) {
+              final row = find.byKey(ValueKey('account-${s.path}'));
+              expect(row, findsOneWidget, reason: s.path);
+              await tester.tap(row);
+              await tester.pumpAndSettle();
+              expect(topPath(c), '/me/${s.path}');
+              expect(find.text(s.label(l10nZh)), findsWidgets, reason: s.path);
+              expect(tester.takeException(), isNull, reason: s.path);
+              if (wide) continue;
+              expect(row, findsNothing);
+              await tester.tap(find.byType(UBackButton));
+              await tester.pumpAndSettle();
+              expect(topPath(c), '/me');
+              expect(tester.getRect(row).top, lessThan(size.height));
+            }
+            await tester.tap(find.byType(UBackButton));
+            await tester.pumpAndSettle();
+            expect(find.byKey(const ValueKey('app-shell')), findsOneWidget);
+            expect(find.byKey(const ValueKey('home-header')), findsOneWidget);
+            debugDefaultTargetPlatformOverride = null;
+          },
+        );
+      }
+    }
 
     testWidgets('an unknown section goes to the menu', (tester) async {
       final c = await bootApp(tester, await signedInApi({}), location: '/me/nope');

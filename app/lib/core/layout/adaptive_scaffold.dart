@@ -71,8 +71,8 @@ class AdaptiveScaffold extends StatelessWidget {
   final Widget? leading;
   final List<Widget> actions;
 
-  /// Desktop (large windows) only: the signed-in user's menu, in the app bar's actions, or in a slim top
-  /// strip above pages that bring their own app bar.
+  /// Desktop (large windows) only: the signed-in user's menu, at the end of this page's own head ([title]). Pages that
+  /// bring their own head get theirs from [UHeadEnd].
   final Widget? userMenu;
 
   /// Phones: the destinations are this page's own sections (a course's tabs), shown as a contents strip
@@ -89,7 +89,7 @@ class AdaptiveScaffold extends StatelessWidget {
       return UPage(
         title: title,
         leading: leading,
-        // No title: the shell has no head of its own (its pages bring theirs; the desktop menu is laid over them).
+        // No title: the shell has no head of its own (its pages bring theirs).
         actions: title == null ? const [] : [...actions, ?menu],
         headerBottom: contents
             ? UContents(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected)
@@ -132,7 +132,7 @@ class AdaptiveScaffold extends StatelessWidget {
                       alignment: Alignment.topCenter,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: desktopContentMaxWidth),
-                        child: menu != null && title == null ? _TitleRowMenu(menu: menu, child: body) : body,
+                        child: body,
                       ),
                     )
                   : body,
@@ -341,11 +341,15 @@ class UNavBar extends StatelessWidget {
                                         child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget,
                                       ),
                                       const SizedBox(height: 2),
-                                      Text(
-                                        destinations[i].label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: on ? text.labelMedium!.strong(color) : text.labelMedium!.medium(color),
+                                      // A long label (Timetable, Questions) on a narrow phone shrinks a little
+                                      // instead of losing its end.
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          destinations[i].label,
+                                          maxLines: 1,
+                                          style: on ? text.labelMedium!.strong(color) : text.labelMedium!.medium(color),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -619,60 +623,6 @@ class URail extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Desktop pages that bring their own app bar: the user menu sits at the right end of that title row
-/// (not in a strip above it). It is laid over the page, and the page's app bar actions are padded by the
-/// menu's width so they end just left of it.
-class _TitleRowMenu extends StatefulWidget {
-  const _TitleRowMenu({required this.menu, required this.child});
-  final Widget menu;
-  final Widget child;
-
-  @override
-  State<_TitleRowMenu> createState() => _TitleRowMenuState();
-}
-
-class _TitleRowMenuState extends State<_TitleRowMenu> {
-  static const _edge = 16.0;
-  final _menuKey = GlobalKey();
-  double _menuWidth = 0;
-
-  void _measure(Duration _) {
-    if (!mounted) return;
-    // Offstage branches of the shell are not laid out: nothing to measure there.
-    final box = _menuKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final w = box.size.width;
-    if (w != _menuWidth) setState(() => _menuWidth = w);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback(_measure);
-    final theme = Theme.of(context);
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Theme(
-            data: theme.copyWith(
-              appBarTheme: theme.appBarTheme.copyWith(actionsPadding: EdgeInsetsDirectional.only(end: _menuWidth + _edge)),
-            ),
-            child: widget.child,
-          ),
-        ),
-        PositionedDirectional(
-          key: const ValueKey('desktop-top-bar'),
-          top: 0,
-          end: _edge,
-          height: kToolbarHeight,
-          child: Center(
-            child: KeyedSubtree(key: _menuKey, child: widget.menu),
-          ),
-        ),
-      ],
     );
   }
 }

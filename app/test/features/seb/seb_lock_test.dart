@@ -49,6 +49,8 @@ void main() {
         '/courses/c1/activities/q1/review',
         '/me',
         '/study',
+        '/questions',
+        '/questions/s1/practice',
         '/@amy',
       ]) {
         expect(go(lock, to), '/courses/c1/exam/q1', reason: to);

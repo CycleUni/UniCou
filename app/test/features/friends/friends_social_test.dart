@@ -440,7 +440,7 @@ void main() {
       expect(find.text('這是你的個人頁面'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('profile-settings')));
       await tester.pumpAndSettle();
-      expect(currentPath(c), '/me/privacy');
+      expect(topPath(c), '/me/privacy');
     });
   });
 

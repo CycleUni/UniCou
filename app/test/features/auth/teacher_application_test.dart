@@ -143,7 +143,7 @@ void main() {
     expect(find.byKey(const ValueKey('teacher-notice-rejected')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('teacher-notice-rejected')));
     await tester.pumpAndSettle();
-    expect(currentPath(c), '/me/profile');
+    expect(topPath(c), '/me/profile');
 
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-reapply')));
     expect(find.text('退回理由：請附上系所名稱'), findsOneWidget);
@@ -169,6 +169,8 @@ void main() {
     c.read(routerProvider).go('/me/notifications');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('notify-teacher_application')), findsNothing);
+    // The section's own request starts in the last frame.
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('students can turn off the result notification', (tester) async {

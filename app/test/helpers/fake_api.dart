@@ -203,6 +203,9 @@ Future<void> pumpFrames(WidgetTester tester, [int n = 10]) async {
   }
 }
 
+/// The page in front when it was opened over another one (`push`), which [currentPath] does not show.
+String topPath(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.last.matchedLocation;
+
 String currentPath(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.uri.toString();
 
 /// A backend where the user is already signed in (bearer store pre-filled, `/me` answers [me]).
