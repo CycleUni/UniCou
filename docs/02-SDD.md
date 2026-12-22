@@ -5280,3 +5280,19 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 **檔案容量**：每人每門課 2 GB、每門課 30 GB 的配額現在也套用在複製活動與匯入題目的圖片；整門課程複製仍不檢查（有自己的檔案數與容量上限）。R2 免費額度是整個帳號 10 GB，所以 30 GB 在免費方案擋不住任何事，單一課程就能超過。配額數值未更動。`ix_files_course` 讓配額查詢不必掃描整張 `files`。
 
 **測試**：`api/test/routes/staffLimit.test.ts`、`api/test/routes/caps.test.ts`。
+
+### 22.76 學生個資與資訊安全檢查（不需 migration）
+
+給老師的說明、資料位置、控制措施、未解決風險與主控台檢查清單在 [`security-privacy.md`](security-privacy.md)。這次改了：
+
+- **錯誤訊息不帶參數值**：drizzle 把查詢參數（姓名、email、學號）寫進 `Failed query` 訊息，進而流入日誌與 Sentry。`db/index.ts` 在拋出處移除，保留 SQL 與 `cause`。
+- **日誌與 Sentry 不存網址**：`invocation_logs: false`；Sentry 事件只留 method 與 `route` 標籤。行事曆權杖在路徑裡，後台搜尋字在查詢字串裡。
+- **檔案邊緣副本**：命中時也回 `private, max-age=300`（原本回副本自己的 `max-age=3600`，共用代理可保存），寫入改用 `waitUntil`，不再先把整個檔案讀進記憶體。上傳檔與投影片共用 `serveWithEdgeCopy`。
+- **照片拍攝地點**：上傳的 JPEG 在串流經過時就地清空 GPS 與 XMP，長度與方向不變，不增加請求或 SQL。
+- **`GET /admin/users`**：`email` 只在超級管理員帶 `show_email=true` 時回傳，否則為 `null`；查詢寫稽核 `admin.user_list`（`{searched, emails_shown, results}`，不記搜尋字）。`PATCH` 的回應同樣為 `null`。
+- **學校串接密鑰**：SSO 的 `token_endpoint` 或選課 API 的 `url` 換了主機而沒有重新輸入密鑰，回 400 `schools.validation.secretAgain`。
+- **校務名單同步紀錄** 90 天後刪除（`ROSTER_SYNC_RETENTION`），摘要含無法排入者的 email。
+- **資料審查包**：改正資料庫（Neon，並列為子處理者）、刪除課程與帳號的範圍、作業檔案與學號期限。
+- **匯出**：公式防護加上全形 `＝＋－＠` 與換行。
+
+**測試**：`authz/matrix.test.ts` 的「student personal data sweep」以學生、被移除的學生與訪客讀取每一條 GET，確認沒有同學的 email 或學號，且只有六個公開端點可被共用快取。新增 GET 路由會自動納入。其他：`db/queryErrors`、`lib/photoLocation`、`lib/sentry`、`routes/uploads`、`routes/admin`、`jobs/cleanup`。
