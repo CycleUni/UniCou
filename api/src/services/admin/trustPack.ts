@@ -213,12 +213,12 @@ export function retentionRows(locale: UiLocale = 'zh-TW'): Retention[] {
     {
       category: t('帳號資料', 'Account data'),
       items: t(
-        'email、姓名、學號、使用者名稱、密碼雜湊、學校、語言',
-        'Email, name, student number, username, password hash, school, language',
+        'email、姓名、學號、使用者名稱、密碼雜湊、學校、語言、個人題目集與練習結果',
+        'Email, name, student number, username, password hash, school, language, personal question sets and practice results',
       ),
       retention: t(
-        '保留到本人刪除帳號。刪除時清除 email、姓名、預設學號、密碼、使用者名稱與登入方式（含 passkey）；各課程名冊中的學號欄位與課程紀錄保留（顯示為「已刪除的使用者」）。',
-        'Kept until the person deletes the account. Deletion clears the email, name, default student number, password, username, and sign-in methods (including passkeys); the student-number fields in course rosters and the course records are kept (shown as \u201cDeleted user\u201d).',
+        '保留到本人刪除帳號。刪除時清除 email、姓名、預設學號、密碼、使用者名稱、登入方式（含 passkey）與個人題目集；各課程名冊中的學號欄位與課程紀錄保留（顯示為「已刪除的使用者」）。',
+        'Kept until the person deletes the account. Deletion clears the email, name, default student number, password, username, sign-in methods (including passkeys), and personal question sets; the student-number fields in course rosters and the course records are kept (shown as \u201cDeleted user\u201d).',
       ),
       source: 'services/accounts/deletion.ts',
     },

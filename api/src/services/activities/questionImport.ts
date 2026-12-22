@@ -663,8 +663,7 @@ export interface ImportResult {
 
 /** Hash of what the import writes: the course, the status, the file bytes and, for QTI, whether bad items are skipped. */
 async function importHash(courseId: string, status: string, bytes: Uint8Array, skipInvalid?: boolean): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  const file = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const file = await sha256Hex(bytes);
   return sha256Hex(JSON.stringify({ courseId, status, file, ...(skipInvalid === undefined ? {} : { skipInvalid }) }));
 }
 

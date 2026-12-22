@@ -926,6 +926,8 @@ erDiagram
 
 **question_import_keys**（migration 0001_init.sql，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每日清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
 
+**question_sets**（migration 0014_question_sets.sql，22.72）：個人題目集，一列一份。`id`、`owner_id`（FK users，CASCADE）、`title`、`items_json JSONB`（整份題目，含正解）、`item_count`、`bytes`（題目 JSON 的 UTF-8 大小）、`rev`、`progress_json JSONB NULL`（題目 id → `{last_correct, wrong_count, at}`）、`created_at`／`updated_at TIMESTAMPTZ`。索引 `ix_question_sets_owner (owner_id, updated_at DESC)`。刪除帳號時刪除；合併帳號時改歸保留的帳號；列入下載我的資料。
+
 **course_copies**（migration 0001_init.sql，22.34）：整門課複製的進度與結果。`actor_id`、`idem_key`（PK 為兩者）、`source_course_id`、`body_hash`、`new_course_id`、`files_json`（來源檔 id → 副本 id）、`result_json`（NULL＝仍在複製檔案）、`created_at`。索引 `ix_course_copies_created (created_at)`。保留 `IDEMPOTENCY_TTL` 後由每日清理刪除。沒有外鍵。
 
 **audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`created_at`。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`。
@@ -4324,7 +4326,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 
 `POST /me/data-export`（本人；需近期登入；每人每小時 `DATA_EXPORT_LIMIT` = 5 次；寫稽核 `account.data_export`）回 JSON 附件（`format: "unicou.my-data"`、`version: 1`，時間皆為 epoch 毫秒）。同步組好直接回傳，不進 `export_jobs`、不寫 R2。實作：`services/accounts/dataExport.ts`。
 
-- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
+- **內容**：`profile`、`settings`（語言、通知、課表可見度、節次、行事曆訂閱是否開啟、推播裝置的平台、每日讀書提醒的時間、自己存的校務匯出格式）、`school_identity`（學校登入給的學號與身分別，§22.42）、`personal_timetable`、`study_exams`（自己填的考試日期）、`review_progress`（錯題複習進度：課程、活動、題目 id、階段、下次與上次時間，§22.52）、`question_sets`（自己的題目集，含題目、正解與練習結果，§22.72）、`terms_accepted`、`teacher_applications`、`courses`、`grades`、`attendance`、`submissions`、`answers`、`assignment_submissions`、`peer_reviews_written`、`discussion_topics`、`discussion_replies`、`messages_sent`、`exam_monitor_events`。信心度（§22.49）存在作答內容裡，隨 `answers` 一起匯出。
 - **複習進度的限制**：有一筆進度就代表那題答錯或沒把握，所以只列已結束、非匿名且正解已公布的題目（目前這一輪）。
 - **只含本人**：他人的 id、姓名與文字不在內（互評只列自己寫的、不含對象；私訊只列自己送出的）。小組作答算組內每個人的，註明是否本人送出。
 - **匿名活動整個排除**（D-05）：D1 存有作答者，但檔案不能把匿名作答連回個人。提問牆與課堂回饋本來就只在 DO 且匿名。
@@ -5175,3 +5177,38 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **不是作答**：草稿不進 `live_answers`、統計、投影、教師控制台、轉存與匯出；其他學生與教師都讀不到（GET 只回本人）。DO 重啟後仍在。
 - **結算**：考卷封存（`seal`，收尾寬限結束後）時，仍是 `in_progress`（沒交卷）且有草稿的學生，其草稿轉成一份 `submitted` 的繳交：`submitted_at` 為草稿最後儲存時間，選擇題自動計分、問答題待批改，與一般交卷相同；已交卷者不受影響（草稿丟棄）；沒有草稿者維持 `in_progress`。處理在封存計數之前、同一個交易內，之後該考卷所有草稿刪除。單一學生的作答時間先結束、考卷仍因他人延長而開放時，其草稿到整份考卷封存才結算。
 - **App**：本機草稿仍是主要備份（16.8）；伺服器草稿約每 10–15 秒、換題及進背景時送出，失敗不提示、不阻擋作答與交卷。
+
+### 22.72 個人題目集（migration 0014_question_sets.sql）
+
+不屬於任何課程的題目：學生自行匯入來練習；教師先上傳，之後再挑題加入自己教的課程。錯題複習沿用 22.52（`/me/review/*`），不在這裡。
+
+**資料與成本**：一份題目集就是一列，所有題目放在 `items_json`，讀一份是一句 SQL；清單只讀中繼資料、不讀題目。練習由 App 在本機批改，作答不送請求，練習結束才寫一次結果。不使用 Durable Object、R2，也不發即時提示。以下句數都含登入重讀 1 句：清單、讀取、修改、儲存結果各 2 句，匯入預覽 1 句，建立 5 句，加入課程（不論幾題）9 句；帶 `Idempotency-Key` 再加 2 句。
+
+**題目**：`{id, type: single|multi|text, prompt, options: [{id, label, is_correct, misconception}], allow_other, correct_text, tags, chapter}`。
+
+- 規則與課程匯入相同（題目必填、選擇題至少 2 個選項、單選最多 1 個正解、標籤與迷思概念的限制），所以存得進來的題目都能加入課程。選擇題可以沒有正解（調查題），App 練習時不計對錯。
+- `id` 可由 App 給 UUID，沒給由伺服器產生；選項 `id` 只在題內唯一。修改時送回原 `id` 就會保留，練習結果才對得上。
+- `correct_text` 是問答題可接受的答案（一行一個，格式同 22.31），只能由 JSON 建立或修改時填；檔案匯入的問答題不能填正解，與課程匯入一致。`null` 由本人自評。
+- `chapter` 是檔案「章節」欄的文字，只供顯示。
+
+| 端點（皆為本人；別人的題目集一律 404） | 說明 |
+|---|---|
+| `GET /me/question-sets` | `{sets: [{id, title, item_count, bytes, rev, created_at, updated_at}]}`，依更新時間新到舊 |
+| `GET /me/question-sets/template?format=&lang=` | 匯入範本（與課程的相同，不必是課程教師） |
+| `POST /me/question-sets/preview` | 檢查檔案，不寫入。本體與回應同 `POST /courses/{cid}/question-imports/preview`；`new_folders` 一律為空，`checks` 不比對題庫 |
+| `POST /me/question-sets` | 原始檔案（`?title=`，QTI 可加 `skip_invalid=1`）、JSON `{title, csv}` 或 JSON `{title, items?}`。201，中繼資料加 `skipped`。可帶 `Idempotency-Key`（比對檔案位元組、名稱與 `skip_invalid`） |
+| `GET /me/question-sets/{id}` | 中繼資料加 `items`、`progress` |
+| `PATCH /me/question-sets/{id}` `{rev, title?, items?}` | `items` 整份取代。回中繼資料；有送 `items` 才回 `items`。版本不符 409 `common.errConflict`（`current_rev`） |
+| `DELETE /me/question-sets/{id}` | 204 |
+| `PUT /me/question-sets/{id}/progress` `{items: {題目 id: {last_correct, wrong_count, at}}}` | 204，整份取代，不動 `rev` 與 `updated_at`。最多 200 筆；已不在題目集裡的題目讀取時略過 |
+| `POST /me/question-sets/{id}/add-to-course` `{course_id, item_ids, folder_id?, status?}` | 該課程的教師或助教，課程未封存。201 `{created, activity_ids, status, text_keys_dropped}`。可帶 `Idempotency-Key` |
+
+**圖片**：課程檔案屬於課程，題目集不存圖片。QTI 的圖片略過，並在該題 `warnings` 標 `imageDropped`；選項只有圖片（沒有文字與替代文字）的題目列為錯誤，可用 `skip_invalid` 略過。
+
+**加入課程**：複製成 `question` 活動，與課程匯入共用同一段寫入（`questionInserts`），預設 `ready`、照題目集的順序、稽核 `activity.import`（`format: question_set`）。全部成功或全部不寫。之後兩邊各自獨立。`correct_text` 只有考卷能存（22.31），加入時不帶過去，數量在 `text_keys_dropped`；`chapter` 不會自動建立章節，由 `folder_id` 指定。與課程匯入一樣不發 `course.changed`。
+
+**上限**（`POLICY`，並放進 `GET /config` 的 `policy`）：每人 `QUESTION_SETS_MAX` 50 份（409 `qset.errTooMany`；以每人一把的 advisory lock 計數，同時建立也不會超過）、每份 `QUESTION_IMPORT_MAX_ROWS` 200 題、請求 `QUESTION_IMPORT_BODY_MAX` 1 MB（QTI 也是）、題目 JSON `QUESTION_SET_MAX_BYTES` 512 KB（413）、名稱 `QUESTION_SET_TITLE_MAX_CHARS` 100 字。合併帳號後可能超過 50 份，只是不能再新增。限流只用 Rate Limiting binding（匯入、建立與加入課程 30/分，其他寫入 60/分）。
+
+**考試專用 session**（22.67）：採允許清單，這些端點不在內，一律 403 `auth.errExamSessionScope`。
+
+**測試**：`api/test/routes/questionSets.test.ts`、授權矩陣、`api/test/seb/examSession.test.ts`。

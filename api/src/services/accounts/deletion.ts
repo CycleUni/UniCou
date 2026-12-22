@@ -1,6 +1,6 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
- * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable and export layouts, devices,
+ * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable, question sets and export layouts, devices,
  * links and sessions, the notification inbox and its push switch, the student number in every course they were ever
  * in (SDD §22.69) and the e-mail and student number kept in roster difference reports, and the early-warning
  * decisions about them with the teacher's note (§22.60). Course records
@@ -35,6 +35,7 @@ import {
   runBatch,
 } from '../../db';
 import { earlyWarningReviews } from '../../db/earlyWarning';
+import { questionSets } from '../../db/questionSets';
 import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
@@ -85,6 +86,7 @@ export const ERASED_USER_TABLES: readonly string[] = [
   'notifications',
   'one_time_tokens',
   'personal_timetable_entries',
+  'question_sets',
   'refresh_tokens',
   'review_states',
   'session_second_factors',
@@ -173,6 +175,7 @@ export async function deleteAccount(
       .where(or(eq(contentReports.reporterId, userId), and(eq(contentReports.kind, 'user'), eq(contentReports.targetId, userId)))),
     db.delete(personalTimetableEntries).where(eq(personalTimetableEntries.userId, userId)),
     db.delete(reviewStates).where(eq(reviewStates.userId, userId)),
+    db.delete(questionSets).where(eq(questionSets.ownerId, userId)),
     db.delete(studyReminders).where(eq(studyReminders.userId, userId)),
     db.delete(studyExams).where(eq(studyExams.userId, userId)),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, userId)),

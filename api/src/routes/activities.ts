@@ -8,9 +8,7 @@ import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCour
 import { optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
-import { issuesToFields, noBody, validate, validationError } from '../middleware/validate';
-import { readCapped } from '../lib/body';
-import { AppError } from '../lib/errors';
+import { noBody, validate } from '../middleware/validate';
 import { BODY_LIMITS } from '../lib/limits';
 import {
   activityExportBody,
@@ -25,7 +23,6 @@ import {
   liveActivityBody,
   misconceptionsBody,
   openActivityBody,
-  questionImportBody,
   questionImportQuery,
   qtiExportQuery,
   questionTemplateQuery,
@@ -60,8 +57,9 @@ import {
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
 import { activityCourseId } from '../services/courses/membership';
-import { commitQuestionImport, previewQuestionImport, questionTemplate, type ImportFormat } from '../services/activities/questionImport';
+import { commitQuestionImport, previewQuestionImport } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
+import { readQuestionFile, sendTemplate } from './questionFile';
 import { registerLiveActivity, unregisterLiveActivity } from '../services/notify/liveActivities';
 import { exportQti } from '../services/activities/qti/export';
 import { APP_HEADER } from '../services/exams/appVersion';
@@ -101,35 +99,8 @@ const viewOf = (c: Context<AppEnv>) => {
 };
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
 
-/**
- * T-QST-14 import body: the raw file (text/csv, an xlsx type or application/octet-stream) or JSON `{csv}`, capped at
- * QUESTION_IMPORT_BODY_MAX; or a QTI package (application/zip, SDD §22.56) or item (application/xml), capped at
- * QTI_IMPORT_BODY_MAX.
- */
-async function readQuestionFile(c: Context<AppEnv>): Promise<{ bytes: Uint8Array; format: ImportFormat }> {
-  const ct = c.req.header('content-type') ?? '';
-  const qti = /^(application\/(zip|x-zip-compressed|xml)|text\/xml)\b/i.test(ct);
-  const bytes = await readCapped(c.req.raw, qti ? BODY_LIMITS.qtiImport : BODY_LIMITS.questionImport);
-  if (/^application\/json\b/i.test(ct)) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(new TextDecoder().decode(bytes));
-    } catch {
-      throw validationError({ _: 'common.validation.invalidJson' });
-    }
-    const r = questionImportBody.safeParse(parsed);
-    if (!r.success) throw validationError(issuesToFields(r.error.issues));
-    return { bytes: new TextEncoder().encode(r.data.csv), format: 'sheet' };
-  }
-  if (
-    qti ||
-    /^(text\/(csv|plain)|application\/(octet-stream|vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|vnd\.ms-excel))\b/i.test(ct)
-  ) {
-    if (bytes.byteLength === 0) throw validationError({ _: 'qimport.validation.fileEmpty' });
-    return { bytes, format: qti ? 'qti' : 'sheet' };
-  }
-  throw new AppError('common.errUnsupportedMediaType');
-}
+/** T-QST-14 import body: a sheet is capped at QUESTION_IMPORT_BODY_MAX, a QTI package (SDD §22.56) at QTI_IMPORT_BODY_MAX. */
+const IMPORT_MAX = { sheet: BODY_LIMITS.questionImport, qti: BODY_LIMITS.qtiImport };
 /** Marks the route as validated for the zod-coverage test (body checked inside readQuestionFile). */
 const questionFileBody = Object.assign(async (_c: Context<AppEnv>, next: () => Promise<void>) => next(), {
   [Symbol.for('unicou.validates')]: 'json',
@@ -176,11 +147,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     validate('query', questionTemplateQuery),
     (c) => {
       const q = c.req.valid('query');
-      const t = questionTemplate(q.format, q.lang);
-      c.header('Content-Type', t.type);
-      c.header('Content-Disposition', `attachment; filename="${t.name}"`);
-      c.header('Cache-Control', 'private, max-age=3600');
-      return c.body(typeof t.body === 'string' ? t.body : (t.body.buffer as ArrayBuffer));
+      return sendTemplate(c, q.format, q.lang);
     },
   )
   .post(
@@ -192,7 +159,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('question-import', '30/min'),
     questionFileBody,
     async (c) => {
-      const file = await readQuestionFile(c);
+      const file = await readQuestionFile(c, IMPORT_MAX);
       return c.json(await previewQuestionImport(c.env, getCourse(c).courseId, file.bytes, file.format, getAuth(c).userId));
     },
   )
@@ -208,7 +175,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     optionalIdempotencyKey(),
     questionFileBody,
     async (c) => {
-      const file = await readQuestionFile(c);
+      const file = await readQuestionFile(c, IMPORT_MAX);
       const q = c.req.valid('query');
       const { result, replayed } = await commitQuestionImport(
         c.env,

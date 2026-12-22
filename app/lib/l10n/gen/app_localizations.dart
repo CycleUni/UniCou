@@ -14123,7 +14123,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebTemplateEncryptionNotKept.
   ///
   /// In zh, this message translates to:
-  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。'**
+  /// **'上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「額外限制（選用）」設定監考密碼。'**
   String get sebTemplateEncryptionNotKept;
 
   /// No description provided for @sebOptOpenBook.
@@ -17377,6 +17377,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'考試日期數量已達上限，請先刪除部分項目。'**
   String get err_review_errTooManyExams;
+
+  /// No description provided for @err_qset_errTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集數量已達上限，請先刪除不需要的題目集。'**
+  String get err_qset_errTooMany;
+
+  /// No description provided for @v_qset_validation_duplicateItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目重複，請重新整理後再試'**
+  String get v_qset_validation_duplicateItem;
+
+  /// No description provided for @v_qset_validation_itemIds.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇這份題目集裡的題目'**
+  String get v_qset_validation_itemIds;
+
+  /// No description provided for @v_qset_validation_items.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目格式不正確'**
+  String get v_qset_validation_items;
+
+  /// No description provided for @v_qset_validation_optionId.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項資料不正確，請重新整理後再試'**
+  String get v_qset_validation_optionId;
+
+  /// No description provided for @v_qset_validation_progress.
+  ///
+  /// In zh, this message translates to:
+  /// **'練習結果格式不正確'**
+  String get v_qset_validation_progress;
+
+  /// No description provided for @v_qset_validation_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'名稱需為 1 到 100 個字'**
+  String get v_qset_validation_title;
+
+  /// No description provided for @v_qset_validation_tooManyItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'每份題目集最多 200 題'**
+  String get v_qset_validation_tooManyItems;
 
   /// No description provided for @v_review_validation_examTitle.
   ///

@@ -339,6 +339,13 @@
     "qimport.validation.qtiFormula",
     "hw.validation.revealNote",
     "hw.validation.revealPoint",
-    "hw.validation.revealUntil"
+    "hw.validation.revealUntil",
+    "qset.validation.duplicateItem",
+    "qset.validation.itemIds",
+    "qset.validation.items",
+    "qset.validation.optionId",
+    "qset.validation.progress",
+    "qset.validation.title",
+    "qset.validation.tooManyItems"
   ]
 }

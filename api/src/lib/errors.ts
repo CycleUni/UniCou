@@ -172,6 +172,9 @@ export const ERROR_CODES = {
   'qimport.errExportTooLarge': 413,
   'qimport.errNothingToExport': 409,
 
+  /** Personal question sets (SDD §22.72): the person already has QUESTION_SETS_MAX (`extra.max`). */
+  'qset.errTooMany': 409,
+
   'group.errNameTaken': 409,
   'group.errTooMany': 409,
 
