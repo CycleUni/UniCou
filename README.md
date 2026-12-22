@@ -100,7 +100,7 @@ UniCou 是為大學課堂設計的即時互動與正式計分平台：簽到、�
 
 ## 架構（與 UniBooks 相同）
 
-整個站是**一個 Worker**（`unicou`）：App 與管理後台的建置檔放在 Worker 的 Static Assets（`build/site`，由 `scripts/build-site.sh` 產生），只有 `run_worker_first` 的 `/api/*` 會執行 Hono；其餘請求直接回靜態檔，不經 Worker、不計 Worker 請求費。App、管理後台與 API 同一個 origin，所以不需要 CORS。
+整個站是**一個 Worker**（`unicou`）：App、管理後台與說明中心的示範版（`/demo/`）的建置檔放在 Worker 的 Static Assets（`build/site`，由 `scripts/build-site.sh` 產生），只有 `run_worker_first` 的 `/api/*` 會執行 Hono；其餘請求直接回靜態檔，不經 Worker、不計 Worker 請求費。App、管理後台與 API 同一個 origin，所以不需要 CORS。
 
 | | UniBooks | UniCou |
 | --- | --- | --- |

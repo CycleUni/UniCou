@@ -28,12 +28,15 @@ import '../question_types/numeric.dart';
 /// Scores may carry two decimals and never exceed the item's points; every grade is guarded by its
 /// `grade_rev`, so a grade someone else changed meanwhile is reported and reloaded instead of overwritten.
 class GradingPage extends ConsumerStatefulWidget {
-  const GradingPage({super.key, required this.courseId, required this.activityId, this.initialUserId});
+  const GradingPage({super.key, required this.courseId, required this.activityId, this.initialUserId, this.initialItemId});
   final String courseId;
   final String activityId;
 
   /// Opens straight on this student (from the statistics page).
   final String? initialUserId;
+
+  /// Opens straight on this question (`?item=`), when it is graded by hand.
+  final String? initialItemId;
 
   @override
   ConsumerState<GradingPage> createState() => _GradingPageState();
@@ -119,7 +122,9 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       setState(() {
         _activity = a;
         _students = students;
-        _itemId ??= _manualItems.isEmpty ? null : _manualItems.first.id;
+        _itemId ??= _manualItems.any((i) => i.id == widget.initialItemId)
+            ? widget.initialItemId
+            : (_manualItems.isEmpty ? null : _manualItems.first.id);
         _userId ??= _handedIn.isEmpty ? null : _handedIn.first.userId;
       });
       if (a.status == 'closed') await _loadRows();

@@ -35,6 +35,7 @@ flutter analyze && flutter test
 |---|---|
 | `dart run tool/defines.dart && flutter run -d chrome --dart-define-from-file=build/dart-defines.json` | 本機開發（API 在 `http://localhost:8787`）。設定來自 `api/wrangler.jsonc` 的 vars 加上 `api/.dev.vars`，見下方 |
 | `tool/build_web.sh --mode root --env production` | Web 建置（`<base href="/">`，一律同源 `API_BASE=""`）；部署時由 `scripts/build-site.sh <env>` 呼叫 |
+| `tool/build_demo.sh` | 說明中心「立刻體驗」的示範版（`lib/main_demo.dart`：真的 App 接上頁面裡的示範課程 `lib/demo/`，不連 API、不登入、不送分析，重新整理就重來）建到 `build/demo`，`<base href="/demo/">`；由 `scripts/build-site.sh` 放到 `unicou.app/demo/`。網址參數：`?lang=en` 英文、`#/courses/...` 開到某一頁、`?banner=0` 不顯示上方「示範模式」橫條（橫條跟著 App 語言，中文「示範模式」、英文「Demo mode」） |
 | `cd ../api && npm start` | 建置整站（App＋管理後台）並以同一個 Worker 在 `http://localhost:8787` 提供（含 SPA fallback 與 `_headers`） |
 | `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
 | `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |

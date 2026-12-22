@@ -50,6 +50,7 @@ List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
           courseId: state.pathParameters['cid']!,
           activityId: state.pathParameters['aid']!,
           initialUserId: state.uri.queryParameters['user'],
+          initialItemId: state.uri.queryParameters['item'],
         ),
       ),
       // Open answers grouped by their wording (staff, SDD §22.54).

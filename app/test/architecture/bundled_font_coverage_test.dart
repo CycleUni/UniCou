@@ -30,7 +30,9 @@ Set<int> appCharacters() {
   final files = Directory('lib')
       .listSync(recursive: true)
       .whereType<File>()
-      .where((f) => (f.path.endsWith('.dart') || f.path.endsWith('.arb')) && !f.path.contains('/l10n/gen/'));
+      .where((f) => (f.path.endsWith('.dart') || f.path.endsWith('.arb')) && !f.path.contains('/l10n/gen/'))
+      // The demo's recorded course stands in for what people type (names, answers), which the subsets never cover.
+      .where((f) => !f.path.endsWith('demo/demo_fixtures.dart'));
   for (final f in files) {
     out.addAll(f.readAsStringSync().runes.where((r) => _isCjk(r) && !_notText.contains(r)));
   }
