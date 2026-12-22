@@ -7,10 +7,29 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { getTableName, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { PgDialect } from 'drizzle-orm/pg-core';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
+import { PgDialect, PgPreparedQuery } from 'drizzle-orm/pg-core';
 import * as drizzleUtils from 'drizzle-orm/utils';
 import postgres from 'postgres';
 import * as schema from './schema';
+
+/**
+ * Drizzle writes a failed query's bound values into the error's message (`Failed query: … params: …`): names, e-mail addresses,
+ * student numbers, token hashes. Every log line, Sentry and the runtime's own report of an uncaught error print that message, so
+ * the values are taken out here, where drizzle raises it. The SQL text and `cause` (with the Postgres code) stay (SDD §22.76).
+ */
+interface Raiser {
+  queryWithCache: (sql: string, params: unknown[], run: () => Promise<unknown>) => Promise<unknown>;
+}
+const raiser = PgPreparedQuery.prototype as unknown as Raiser;
+const plain = raiser.queryWithCache;
+raiser.queryWithCache = async function (this: Raiser, query, params, run) {
+  try {
+    return await plain.call(this, query, params, run);
+  } catch (e) {
+    throw e instanceof DrizzleQueryError ? new DrizzleQueryError(e.query, ['(removed)'], e.cause) : e;
+  }
+};
 
 /** BIGINT (OID 20) and NUMERIC (1700) come back as JS numbers, like D1's integers did: every value here is far below 2^53. */
 export const asNumber = { to: 20, from: [20, 1700], serialize: (x: number) => String(x), parse: (x: string) => Number(x) };
