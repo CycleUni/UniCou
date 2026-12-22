@@ -7,7 +7,19 @@
  * except the optional Idempotency-Key of a committed import (question_import_keys, kept IDEMPOTENCY_TTL).
  */
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, files, folders, itemOptions, questionImportKeys, runBatch, users } from '../../db';
+import {
+  activities,
+  activityItems,
+  createDb,
+  files,
+  folders,
+  itemOptions,
+  questionImportKeys,
+  runBatch,
+  users,
+  type Database,
+  type Statement,
+} from '../../db';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { parseCsv, toCsv } from '../../lib/csv';
@@ -478,13 +490,13 @@ async function courseFolders(env: Env, courseId: string): Promise<Map<string, st
 }
 
 /** Where each row's pictures are in the package; sheets have none. */
-interface Parsed {
+export interface Parsed {
   preview: ImportPreview;
   media: Map<number, Pick<QtiQuestion, 'image' | 'options'>>;
   images: Map<string, QtiImage>;
 }
 
-function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFolders: ReadonlySet<string>, locale: UiLocale): Parsed {
+export function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFolders: ReadonlySet<string>, locale: UiLocale): Parsed {
   if (format === 'sheet') return { preview: parseQuestions(readRows(bytes), existingFolders), media: new Map(), images: new Map() };
   const pkg = readQti(bytes, locale);
   const rows: ImportedQuestion[] = pkg.questions.map((q) => ({
@@ -575,12 +587,70 @@ async function storeImages(
   return new Map([...planned].map(([k, f]) => [k, f.id]));
 }
 
-/** Rows per INSERT … SELECT FROM json_each (keeps each bound JSON well under D1's value size). */
-const CHUNK = 50;
-function chunks<T>(xs: readonly T[], n: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
-  return out;
+/** A question as the bank stores it: one `question` activity with one item. */
+export interface QuestionInsert {
+  type: ImportType;
+  prompt: string;
+  folderId: string | null;
+  tags: readonly string[];
+  allow_other: boolean;
+  mediaId: string | null;
+  options: readonly { label: string; is_correct: boolean; misconception: string | null; mediaId: string | null }[];
+}
+
+/**
+ * The statements that add questions to a course's bank, in one place because the inserts list every column by position:
+ * the file import and "add to a course" of a personal question set (SDD §22.72) both write through it. At most three
+ * statements however many questions (each bound as one JSON parameter). `ids`: the new activities, in `rows` order.
+ */
+export function questionInserts(
+  db: Database,
+  to: { courseId: string; actorId: string; status: 'draft' | 'ready'; t: number },
+  rows: readonly QuestionInsert[],
+): { ids: string[]; stmts: Statement[] } {
+  const acts: { id: string; f: string | null; title: string; tags: string | null }[] = [];
+  const items: { id: string; a: string; type: string; prompt: string; other: number; m: string | null }[] = [];
+  const options: { id: string; i: string; s: number; label: string; m: string | null; ok: number; c: string | null }[] = [];
+  for (const q of rows) {
+    const aid = uuidv7();
+    const iid = uuidv7();
+    acts.push({
+      id: aid,
+      f: q.folderId,
+      title: Array.from(q.prompt).slice(0, 50).join(''),
+      tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
+    });
+    items.push({ id: iid, a: aid, type: q.type, prompt: q.prompt, other: q.allow_other ? 1 : 0, m: q.mediaId });
+    q.options.forEach((o, s) =>
+      options.push({ id: uuidv7(), i: iid, s, label: o.label, m: o.mediaId, ok: o.is_correct ? 1 : 0, c: o.misconception }),
+    );
+  }
+  if (acts.length === 0) return { ids: [], stmts: [] };
+  const j = (p: string) => jsonCol('j', p);
+  const stmts: Statement[] = [
+    // activities, in table order (see copy.ts): every play / schedule / public column starts empty.
+    db.insert(activities).select(
+      sql`SELECT ${j('id')}, ${to.courseId}, ${j('f')}, 'question', ${j('title')}, ${to.status}, 'individual', 0, 0,
+                   0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${to.t}, NULL, NULL, NULL, NULL,
+                   1, NULL, 0, ${to.actorId}, ${to.t}, ${to.t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL
+              FROM ${jsonRows(JSON.stringify(acts), 'j', ['id', 'f', 'title', 'tags'])}`,
+    ),
+    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind
+    db.insert(activityItems).select(
+      sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL
+              FROM ${jsonRows(JSON.stringify(items), 'j', ['id', 'a', 'type', 'prompt', 'm', 'other'])}`,
+    ),
+  ];
+  // item_options: id, item_id, sort, label, media_file_id, is_correct, misconception
+  if (options.length > 0)
+    stmts.push(
+      db
+        .insert(itemOptions)
+        .select(
+          sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, ${j('m')}, ${j('ok')}, ${j('c')} FROM ${jsonRows(JSON.stringify(options), 'j', ['id', 'i', 's', 'label', 'm', 'ok', 'c'])}`,
+        ),
+    );
+  return { ids: acts.map((a) => a.id), stmts };
 }
 
 export interface ImportResult {
@@ -650,41 +720,23 @@ export async function commitQuestionImport(
   const newFolders = preview.new_folders.map((name) => ({ id: uuidv7(), name }));
   for (const f of newFolders) folderIds.set(f.name, f.id);
 
-  const acts: { id: string; f: string | null; title: string; tags: string | null }[] = [];
-  const items: { id: string; a: string; type: string; prompt: string; other: number; m: string | null }[] = [];
-  const options: { id: string; i: string; s: number; label: string; m: string | null; ok: number; c: string | null }[] = [];
-  for (const q of rows) {
-    const media = parsed.media.get(q.row);
-    const aid = uuidv7();
-    const iid = uuidv7();
-    acts.push({
-      id: aid,
-      f: q.folder === null ? null : (folderIds.get(q.folder) ?? null),
-      title: Array.from(q.prompt).slice(0, 50).join(''),
-      tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
-    });
-    items.push({
-      id: iid,
-      a: aid,
-      type: q.type ?? 'text',
-      prompt: q.prompt,
-      other: q.allow_other ? 1 : 0,
-      m: fileOf('item_media', media?.image),
-    });
-    q.options.forEach((o, s) =>
-      options.push({
-        id: uuidv7(),
-        i: iid,
-        s,
-        label: o.label,
-        m: fileOf('option_media', media?.options[s]?.image),
-        ok: o.is_correct ? 1 : 0,
-        c: o.misconception,
-      }),
-    );
-  }
-
   const db = createDb(env.UNICOU_DB);
+  const written = questionInserts(
+    db,
+    { courseId, actorId, status, t },
+    rows.map((q) => {
+      const media = parsed.media.get(q.row);
+      return {
+        type: q.type ?? 'text',
+        prompt: q.prompt,
+        folderId: q.folder === null ? null : (folderIds.get(q.folder) ?? null),
+        tags: q.tags,
+        allow_other: q.allow_other,
+        mediaId: fileOf('item_media', media?.image),
+        options: q.options.map((o, s) => ({ ...o, mediaId: fileOf('option_media', media?.options[s]?.image) })),
+      };
+    }),
+  );
   const j = (p: string) => jsonCol('j', p);
   const stmts = [
     // folders: id, course_id, name, sort, auto_date, created_at, deleted_at — appended after the existing ones.
@@ -698,30 +750,7 @@ export async function commitQuestionImport(
           ),
         ]
       : []),
-    // activities, in table order (see copy.ts): every play / schedule / public column starts empty.
-    ...chunks(acts, CHUNK).map((part) =>
-      db.insert(activities).select(
-        sql`SELECT ${j('id')}, ${courseId}, ${j('f')}, 'question', ${j('title')}, ${status}, 'individual', 0, 0,
-                     0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
-                     1, NULL, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL
-                FROM ${jsonRows(JSON.stringify(part), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
-      ),
-    ),
-    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind
-    ...chunks(items, CHUNK).map((part) =>
-      db.insert(activityItems).select(
-        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, ${j('m')}, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}, NULL, NULL, NULL, NULL, NULL
-                FROM ${jsonRows(JSON.stringify(part), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
-      ),
-    ),
-    // item_options: id, item_id, sort, label, media_file_id, is_correct, misconception
-    ...chunks(options, CHUNK * 4).map((part) =>
-      db
-        .insert(itemOptions)
-        .select(
-          sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, ${j('m')}, ${j('ok')}, ${j('c')} FROM ${jsonRows(JSON.stringify(part), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
-        ),
-    ),
+    ...written.stmts,
     ...(fileIds.size > 0
       ? [
           db
@@ -737,7 +766,7 @@ export async function commitQuestionImport(
       targetType: 'course',
       targetId: courseId,
       details: {
-        count: acts.length,
+        count: written.ids.length,
         status,
         folders_created: newFolders.length,
         ...(format === 'qti' ? { format, skipped: preview.error_count, files: fileIds.size } : {}),
@@ -746,7 +775,7 @@ export async function commitQuestionImport(
     }),
   ];
   const result: ImportResult = {
-    created: acts.length,
+    created: written.ids.length,
     folders_created: newFolders.length,
     status,
     ...(format === 'qti' ? { skipped: preview.error_count } : {}),
