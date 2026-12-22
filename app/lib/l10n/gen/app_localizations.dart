@@ -17384,6 +17384,12 @@ abstract class AppLocalizations {
   /// **'題目集數量已達上限，請先刪除不需要的題目集。'**
   String get err_qset_errTooMany;
 
+  /// No description provided for @err_qset_errStorageFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目集的總容量已滿，請先刪除不需要的題目集或題目。'**
+  String get err_qset_errStorageFull;
+
   /// No description provided for @v_qset_validation_duplicateItem.
   ///
   /// In zh, this message translates to:

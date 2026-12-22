@@ -5182,7 +5182,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 不屬於任何課程的題目：學生自行匯入來練習；教師先上傳，之後再挑題加入自己教的課程。錯題複習沿用 22.52（`/me/review/*`），不在這裡。
 
-**資料與成本**：一份題目集就是一列，所有題目放在 `items_json`，讀一份是一句 SQL；清單只讀中繼資料、不讀題目。練習由 App 在本機批改，作答不送請求，練習結束才寫一次結果。不使用 Durable Object、R2，也不發即時提示。以下句數都含登入重讀 1 句：清單、讀取、修改、儲存結果各 2 句，匯入預覽 1 句，建立 5 句，加入課程（不論幾題）9 句；帶 `Idempotency-Key` 再加 2 句。
+**資料與成本**：一份題目集就是一列，所有題目放在 `items_json`，讀一份是一句 SQL；清單只讀中繼資料、不讀題目。練習由 App 在本機批改，作答不送請求，練習結束才寫一次結果。不使用 Durable Object、R2，也不發即時提示。以下句數都含登入重讀 1 句：清單、讀取、改名、儲存結果各 2 句，匯入預覽 1 句，建立與修改題目各 5 句（交易與鎖，同一次來回），加入課程（不論幾題）9 句；帶 `Idempotency-Key` 再加 2 句。
 
 **題目**：`{id, type: single|multi|text, prompt, options: [{id, label, is_correct, misconception}], allow_other, correct_text, tags, chapter}`。
 
@@ -5207,7 +5207,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 
 **加入課程**：複製成 `question` 活動，與課程匯入共用同一段寫入（`questionInserts`），預設 `ready`、照題目集的順序、稽核 `activity.import`（`format: question_set`）。全部成功或全部不寫。之後兩邊各自獨立。`correct_text` 只有考卷能存（22.31），加入時不帶過去，數量在 `text_keys_dropped`；`chapter` 不會自動建立章節，由 `folder_id` 指定。與課程匯入一樣不發 `course.changed`。
 
-**上限**（`POLICY`，並放進 `GET /config` 的 `policy`）：每人 `QUESTION_SETS_MAX` 50 份（409 `qset.errTooMany`；以每人一把的 advisory lock 計數，同時建立也不會超過）、每份 `QUESTION_IMPORT_MAX_ROWS` 200 題、請求 `QUESTION_IMPORT_BODY_MAX` 1 MB（QTI 也是）、題目 JSON `QUESTION_SET_MAX_BYTES` 512 KB（413）、名稱 `QUESTION_SET_TITLE_MAX_CHARS` 100 字。合併帳號後可能超過 50 份，只是不能再新增。限流只用 Rate Limiting binding（匯入、建立與加入課程 30/分，其他寫入 60/分）。
+**上限**（`POLICY`，並放進 `GET /config` 的 `policy`）：每人 `QUESTION_SETS_MAX` 50 份（409 `qset.errTooMany`；以每人一把的 advisory lock 計數，同時建立也不會超過）、每份 `QUESTION_IMPORT_MAX_ROWS` 200 題、請求 `QUESTION_IMPORT_BODY_MAX` 1 MB（QTI 也是）、題目 JSON `QUESTION_SET_MAX_BYTES` 512 KB（413）、每人所有題目集合計 `QUESTION_SETS_TOTAL_MAX_BYTES` 5 MB（409 `qset.errStorageFull`，帶 `max_bytes`、`used_bytes`；建立與修改題目都在同一把鎖內檢查，沒有變大的修改一律可存）、名稱 `QUESTION_SET_TITLE_MAX_CHARS` 100 字。合併帳號後可能超過份數或總量，資料全部保留，只是不能再新增或變大。限流只用 Rate Limiting binding（匯入、建立與加入課程 30/分，其他寫入 60/分）。
 
 **考試專用 session**（22.67）：採允許清單，這些端點不在內，一律 403 `auth.errExamSessionScope`。
 

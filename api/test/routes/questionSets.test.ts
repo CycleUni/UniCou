@@ -81,13 +81,13 @@ async function send(path: string, body: Uint8Array | string, contentType: string
   await waitOnExecutionContext(ctx);
   return res;
 }
-async function fill(u: TestUser, n: number) {
+async function fill(u: TestUser, n: number, bytes = 2) {
   await d1
     .prepare(
       `INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
-       SELECT gen_random_uuid()::text, ?, 'x', '[]', 0, 2, now(), now() FROM generate_series(1, ?::int)`,
+       SELECT gen_random_uuid()::text, ?, 'x', '[]', 0, ?::int, now(), now() FROM generate_series(1, ?::int)`,
     )
-    .bind(u.id, n)
+    .bind(u.id, bytes, n)
     .run();
 }
 
@@ -209,6 +209,65 @@ describe('question sets: limits', () => {
     expect(await list(h)).toHaveLength(POLICY.QUESTION_SETS_MAX);
   });
 
+  describe('all sets together', () => {
+    const TOTAL = POLICY.QUESTION_SETS_TOTAL_MAX_BYTES;
+    const error = async (res: Response) => (await res.json<{ error: Record<string, unknown> }>()).error;
+    const text = (n: number) => [{ type: 'text', prompt: 'x'.repeat(n) }];
+
+    it('refuses a create past the total, and two at once cannot both take the last room', async () => {
+      const { u, h } = await person();
+      const one = (await create(h, text(1000))).bytes;
+      // Room for exactly one more of the same size.
+      await fill(u, 1, TOTAL - 2 * one);
+      const three = await Promise.all([1, 2, 3].map(() => call('POST', SETS, { body: { title: 'S', items: text(1000) }, headers: h })));
+      expect(three.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+      expect(await error(three.find((r) => r.status === 409) as Response)).toMatchObject({
+        code: 'qset.errStorageFull',
+        max_bytes: TOTAL,
+        used_bytes: TOTAL,
+      });
+      expect((await list(h)).reduce((n, s) => n + s.bytes, 0)).toBe(TOTAL);
+    });
+
+    it('refuses an edit that grows past the total; not growing is always saved, and the other refusals keep their codes', async () => {
+      const { u, h } = await person();
+      const made = await create(h, text(1000));
+      const patch = (id: string, body: unknown) => call('PATCH', `${SETS}/${id}`, { body, headers: h });
+      const { items } = await get(h, made.id);
+      const longer = [{ ...items[0], prompt: 'x'.repeat(1001) }];
+      await fill(u, 1, TOTAL - made.bytes - 1);
+      expect((await patch(made.id, { rev: 0, items: longer })).status).toBe(200); // one byte left: fits exactly
+      const grown = [{ ...items[0], prompt: 'x'.repeat(1002) }];
+      const full = await patch(made.id, { rev: 1, items: grown });
+      expect([full.status, await error(full)]).toEqual([
+        409,
+        expect.objectContaining({ code: 'qset.errStorageFull', max_bytes: TOTAL, used_bytes: TOTAL }),
+      ]);
+      expect(await error(await patch(made.id, { rev: 0, items: grown }))).toMatchObject({ code: 'common.errConflict', current_rev: 1 });
+      expect((await patch(uuidv7(), { rev: 0, items: grown })).status).toBe(404);
+      // Past the total (as after a merge): the same size, a smaller one and a new title are saved; growing is not.
+      await fill(u, 1, 1000);
+      expect((await patch(made.id, { rev: 1, items: longer })).status).toBe(200);
+      expect((await patch(made.id, { rev: 2, items })).status).toBe(200);
+      expect((await patch(made.id, { rev: 3, title: 'New' })).status).toBe(200);
+      expect(await errCode(await patch(made.id, { rev: 4, items: longer }))).toBe('qset.errStorageFull');
+      expect(await get(h, made.id)).toMatchObject({ rev: 4, title: 'New', bytes: made.bytes });
+    });
+
+    it('two edits at once cannot both take the last room', async () => {
+      const { u, h } = await person();
+      const [a, b] = [await create(h, text(1000)), await create(h, text(1000))];
+      await fill(u, 1, TOTAL - a.bytes - b.bytes - 500);
+      const grow = async (id: string) => {
+        const { items } = await get(h, id);
+        return { rev: 0, items: [{ ...items[0], prompt: 'x'.repeat(1400) }] };
+      };
+      const bodies = [await grow(a.id), await grow(b.id)];
+      const both = await Promise.all([a, b].map((s, i) => call('PATCH', `${SETS}/${s.id}`, { body: bodies[i], headers: h })));
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    });
+  });
+
   it('caps questions per set and stored bytes, counted in UTF-8', async () => {
     const { h } = await person();
     const many = Array.from({ length: POLICY.QUESTION_IMPORT_MAX_ROWS + 1 }, () => ({ type: 'text', prompt: 'q' }));
@@ -241,6 +300,8 @@ describe('question sets: limits', () => {
     expect(await count(() => call('GET', SETS, { headers: h }))).toBe(2);
     expect(await count(() => call('GET', `${SETS}/${made.id}`, { headers: h }))).toBe(2);
     expect(await count(() => call('PATCH', `${SETS}/${made.id}`, { body: { rev: 0, title: 'x' }, headers: h }))).toBe(2);
+    // auth, BEGIN, lock, update, COMMIT
+    expect(await count(() => call('PATCH', `${SETS}/${made.id}`, { body: { rev: 1, items: [TEXT] }, headers: h }))).toBe(5);
     expect(await count(() => call('PUT', `${SETS}/${made.id}/progress`, { body: { items: {} }, headers: h }))).toBe(2);
     expect(await count(() => call('POST', `${SETS}/preview`, { body: { csv: 'type,prompt\ntext,Q' }, headers: h }))).toBe(1);
     // auth, BEGIN, lock, insert, COMMIT
@@ -533,5 +594,18 @@ describe('question sets: account', () => {
     expect([await owned(keep.u), await owned(drop.u)]).toEqual([POLICY.QUESTION_SETS_MAX + 1, 0]);
     expect((await get(keep.h, made.id)).item_count).toBe(3);
     expect(await errCode(await call('POST', SETS, { body: { title: 'x' }, headers: keep.h }))).toBe('qset.errTooMany');
+  });
+
+  it('a merge past the total size keeps every set; only additions are refused', async () => {
+    const keep = await person();
+    const drop = await person();
+    await fill(keep.u, 1, POLICY.QUESTION_SETS_TOTAL_MAX_BYTES);
+    await fill(drop.u, 1, POLICY.QUESTION_SETS_TOTAL_MAX_BYTES);
+    await mergeData(env, keep.u.id, drop.u.id, {});
+    const sets = await list(keep.h);
+    expect(sets.map((s) => s.bytes)).toEqual([POLICY.QUESTION_SETS_TOTAL_MAX_BYTES, POLICY.QUESTION_SETS_TOTAL_MAX_BYTES]);
+    expect(await errCode(await call('POST', SETS, { body: { title: 'x' }, headers: keep.h }))).toBe('qset.errStorageFull');
+    const [first] = sets as [Meta];
+    expect((await call('PATCH', `${SETS}/${first.id}`, { body: { rev: 0, items: [TEXT] }, headers: keep.h })).status).toBe(200);
   });
 });

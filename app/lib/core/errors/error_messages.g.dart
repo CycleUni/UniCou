@@ -209,6 +209,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_qimport_errTooLarge' => l.err_qimport_errTooLarge,
   'err_qimport_errTooManyRows' => l.err_qimport_errTooManyRows,
   'err_qimport_errUnreadable' => l.err_qimport_errUnreadable,
+  'err_qset_errStorageFull' => l.err_qset_errStorageFull,
   'err_qset_errTooMany' => l.err_qset_errTooMany,
   'err_review_errNotDue' => l.err_review_errNotDue,
   'err_review_errTooManyExams' => l.err_review_errTooManyExams,

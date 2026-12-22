@@ -9743,6 +9743,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_qset_errTooMany => 'You have reached the question set limit. Delete a set you no longer need first.';
 
   @override
+  String get err_qset_errStorageFull =>
+      'Your question sets have used all their storage. Delete sets or questions you no longer need first.';
+
+  @override
   String get v_qset_validation_duplicateItem => 'A question appears twice. Refresh and try again';
 
   @override

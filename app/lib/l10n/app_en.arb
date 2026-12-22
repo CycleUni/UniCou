@@ -3029,6 +3029,7 @@
   "studyAddToCalendar": "Add to calendar (.ics)",
   "err_review_errTooManyExams": "The exam date limit has been reached. Delete some entries first.",
   "err_qset_errTooMany": "You have reached the question set limit. Delete a set you no longer need first.",
+  "err_qset_errStorageFull": "Your question sets have used all their storage. Delete sets or questions you no longer need first.",
   "v_qset_validation_duplicateItem": "A question appears twice. Refresh and try again",
   "v_qset_validation_itemIds": "Choose questions from this set",
   "v_qset_validation_items": "Invalid questions",

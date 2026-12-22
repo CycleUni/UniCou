@@ -9486,6 +9486,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_qset_errTooMany => '題目集數量已達上限，請先刪除不需要的題目集。';
 
   @override
+  String get err_qset_errStorageFull => '題目集的總容量已滿，請先刪除不需要的題目集或題目。';
+
+  @override
   String get v_qset_validation_duplicateItem => '題目重複，請重新整理後再試';
 
   @override

@@ -238,7 +238,7 @@ export async function mergeData(env: Env, me: string, other: string, meta: Reque
     db.update(rosterImports).set({ createdBy: me }).where(eq(rosterImports.createdBy, other)),
     db.update(exportJobs).set({ requestedBy: me }).where(eq(exportJobs.requestedBy, other)),
     db.update(personalTimetableEntries).set({ userId: me }).where(eq(personalTimetableEntries.userId, other)),
-    // Own question sets with their results (§22.72); together they may pass QUESTION_SETS_MAX, which only stops new ones.
+    // Own question sets with their results (§22.72); together they may pass the caps, which only stops additions.
     db.update(questionSets).set({ ownerId: me }).where(eq(questionSets.ownerId, other)),
     // Review dates are derived from the answers, which move; the other account's progress and reminder hour go.
     db.delete(reviewStates).where(eq(reviewStates.userId, other)),

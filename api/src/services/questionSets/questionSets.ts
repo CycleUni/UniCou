@@ -100,20 +100,38 @@ function encode(items: readonly SetItem[]): { json: string; bytes: number } {
   return { json, bytes };
 }
 
+/**
+ * First statement of a batch that adds questions: such writes of one person take turns, and each statement after the lock sees
+ * what the one before committed, so the counts and sums below are exact.
+ */
+const lockSets = (userId: string) => raw(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`question-sets:${userId}`}::text, 0))`);
+
+const usedBytes = (userId: string) => sql<number>`(SELECT COALESCE(SUM(o.bytes), 0) FROM question_sets o WHERE o.owner_id = ${userId})`;
+
+const storageFull = (used: number) =>
+  new AppError('qset.errStorageFull', { extra: { max_bytes: POLICY.QUESTION_SETS_TOTAL_MAX_BYTES, used_bytes: used } });
+
 export async function createQuestionSet(env: Env, userId: string, title: string, input: readonly SetItemInput[]): Promise<QuestionSetMeta> {
   const items = withIds(input);
   const { json, bytes } = encode(items);
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  // The lock makes the count exact: a second create of the same person waits, then counts the first one's row.
   const [, res] = await runBatch(db, [
-    raw(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`question-sets:${userId}`}::text, 0))`),
+    lockSets(userId),
     raw(sql`INSERT INTO question_sets (id, owner_id, title, items_json, item_count, bytes, created_at, updated_at)
       SELECT ${id}, ${userId}, ${title}, ${json}::jsonb, ${items.length}::int, ${bytes}::int, ${toIso(t)}::timestamptz, ${toIso(t)}::timestamptz
-       WHERE (SELECT COUNT(*) FROM question_sets WHERE owner_id = ${userId}) < ${POLICY.QUESTION_SETS_MAX}`),
+       WHERE (SELECT COUNT(*) FROM question_sets WHERE owner_id = ${userId}) < ${POLICY.QUESTION_SETS_MAX}
+         AND ${usedBytes(userId)} + ${bytes}::int <= ${POLICY.QUESTION_SETS_TOTAL_MAX_BYTES}`),
   ]);
-  if (writtenRows(res) === 0) throw new AppError('qset.errTooMany', { extra: { max: POLICY.QUESTION_SETS_MAX } });
+  if (writtenRows(res) === 0) {
+    const [cur] = await db
+      .select({ n: sql<number>`COUNT(*)`, used: sql<number>`COALESCE(SUM(${questionSets.bytes}), 0)` })
+      .from(questionSets)
+      .where(eq(questionSets.ownerId, userId));
+    if ((cur?.n ?? 0) >= POLICY.QUESTION_SETS_MAX) throw new AppError('qset.errTooMany', { extra: { max: POLICY.QUESTION_SETS_MAX } });
+    throw storageFull(cur?.used ?? 0);
+  }
   return { id, title, item_count: items.length, bytes, rev: 0, created_at: t, updated_at: t };
 }
 
@@ -127,7 +145,7 @@ export async function updateQuestionSet(
   const items = input.items === undefined ? undefined : withIds(input.items);
   const stored = items === undefined ? undefined : encode(items);
   const db = createDb(env.UNICOU_DB);
-  const [row] = await db
+  const update = db
     .update(questionSets)
     .set({
       ...(input.title === undefined ? {} : { title: input.title }),
@@ -135,11 +153,27 @@ export async function updateQuestionSet(
       rev: sql`${questionSets.rev} + 1`,
       updatedAt: new Date(now()),
     })
-    .where(and(owned(userId, id), eq(questionSets.rev, input.rev)))
+    .where(
+      and(
+        owned(userId, id),
+        eq(questionSets.rev, input.rev),
+        // Never in the way of a set that does not grow, whatever the total (a merged account may be past it).
+        stored === undefined
+          ? undefined
+          : sql`(${stored.bytes}::int <= ${questionSets.bytes} OR ${usedBytes(userId)} - ${questionSets.bytes} + ${stored.bytes}::int <= ${POLICY.QUESTION_SETS_TOTAL_MAX_BYTES})`,
+      ),
+    )
     .returning(metaCols);
+  // A new title alone adds nothing: one statement, no lock.
+  const [row] = stored === undefined ? await update : (await runBatch(db, [lockSets(userId), update]))[1];
   if (row === undefined) {
-    const [cur] = await db.select({ rev: questionSets.rev }).from(questionSets).where(owned(userId, id)).limit(1);
+    const [cur] = await db
+      .select({ rev: questionSets.rev, used: usedBytes(userId) })
+      .from(questionSets)
+      .where(owned(userId, id))
+      .limit(1);
     if (cur === undefined) throw new AppError('common.errNotFound');
+    if (cur.rev === input.rev && stored !== undefined) throw storageFull(cur.used);
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
   return { ...metaJson(row), ...(items === undefined ? {} : { items }) };
