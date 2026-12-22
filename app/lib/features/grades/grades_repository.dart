@@ -53,11 +53,35 @@ final gradeSchemeProvider = FutureProvider.autoDispose.family<GradeScheme, Strin
   retry: noRetry,
 );
 
-/// Null when the course does not show grades to students (or on any error: the card is simply absent).
-final myGradeProvider = FutureProvider.autoDispose.family<MyGrade?, String>((ref, cid) async {
+/// D28: what the student's grade card shows. "Not released" and "could not be loaded" are different
+/// states with different placeholders; neither makes the card disappear.
+sealed class MyGradeState {
+  const MyGradeState();
+}
+
+/// The course shows students their grade.
+class MyGradeReady extends MyGradeState {
+  const MyGradeReady(this.grade);
+  final MyGrade grade;
+}
+
+/// The teacher has not released the course grade to students (`grades.errHidden`).
+class MyGradeHidden extends MyGradeState {
+  const MyGradeHidden();
+}
+
+/// The grade could not be read; the card offers a retry.
+class MyGradeFailed extends MyGradeState {
+  const MyGradeFailed(this.error);
+  final Object error;
+}
+
+final myGradeProvider = FutureProvider.autoDispose.family<MyGradeState, String>((ref, cid) async {
   try {
-    return await ref.watch(gradesRepositoryProvider).mine(cid);
-  } on Object {
-    return null;
+    return MyGradeReady(await ref.watch(gradesRepositoryProvider).mine(cid));
+  } on AppError catch (e) {
+    return e.code == 'grades.errHidden' ? const MyGradeHidden() : MyGradeFailed(e);
+  } on Object catch (e) {
+    return MyGradeFailed(e);
   }
 }, retry: noRetry);

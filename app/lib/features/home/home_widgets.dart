@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -75,7 +78,7 @@ class HomeSectionHeader extends StatelessWidget {
   }
 }
 
-/// List rows between 1px rules (no card, no fill): a line above, between and below every row.
+/// A stack of rounded object cards ([UObjectCard] rows) on the 12 px list rhythm; no ruled lines.
 class HomeListCard extends StatelessWidget {
   const HomeListCard({super.key, required this.children});
   final List<Widget> children;
@@ -84,20 +87,23 @@ class HomeListCard extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const RuleDivider(strong: true),
-      for (var i = 0; i < children.length; i++) ...[if (i > 0) const RuleDivider(), children[i]],
-      const RuleDivider(),
+      for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: AppSpacing.md), children[i]],
     ],
   );
 }
 
 /// Shown instead of every section when nothing is open, due, new or scheduled today.
-class HomeAllClear extends StatelessWidget {
+/// D16: it also carries the join-by-code entry — for a new student this empty page is the whole app,
+/// and joining a course must not require finding the course list first. Accounts that may not join
+/// (a global TA) do not see it.
+class HomeAllClear extends ConsumerWidget {
   const HomeAllClear({super.key, required this.onOpenTimetable});
   final VoidCallback onOpenTimetable;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(authStateProvider);
+    final canJoin = me is SignedIn && me.canJoinCourses;
     final theme = Theme.of(context);
     final c = context.appColors;
     final l10n = AppLocalizations.of(context);
@@ -117,7 +123,20 @@ class HomeAllClear extends StatelessWidget {
             child: Text(l10n.homeAllClearBody, style: theme.textTheme.bodyLarge?.copyWith(color: c.inkSoft)),
           ),
           const SizedBox(height: 20),
-          UButton.secondary(onPressed: onOpenTimetable, icon: AppIcons.calendarDays, label: Text(l10n.homeOpenTimetable)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (canJoin)
+                UButton(
+                  key: const ValueKey('home-join-course'),
+                  onPressed: () => context.go(Routes.joinCourse),
+                  icon: AppIcons.keyRound,
+                  label: Text(l10n.courseJoin),
+                ),
+              UButton.secondary(onPressed: onOpenTimetable, icon: AppIcons.calendarDays, label: Text(l10n.homeOpenTimetable)),
+            ],
+          ),
         ],
       ),
     );
@@ -143,16 +162,17 @@ class HomeSkeleton extends StatelessWidget {
     Widget title() => Padding(padding: const EdgeInsets.only(bottom: 12), child: block(width: 120, height: 20));
     Widget timelineRow() => Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          block(width: 48, height: 32),
-          const SizedBox(width: 24),
-          Expanded(child: block(height: 64, radius: 2)),
-        ],
-      ),
+      child: block(height: 64, radius: AppRadius.object),
     );
-    final left = [title(), block(height: 132, radius: 2), const SizedBox(height: homeSectionGap), title(), timelineRow(), timelineRow()];
-    final right = [title(), block(height: 168, radius: 2)];
+    final left = [
+      title(),
+      block(height: 132, radius: AppRadius.object),
+      const SizedBox(height: homeSectionGap),
+      title(),
+      timelineRow(),
+      timelineRow(),
+    ];
+    final right = [title(), block(height: 168, radius: AppRadius.object)];
     final header = [
       block(width: 96, height: 14),
       const SizedBox(height: 10),
@@ -192,38 +212,16 @@ class HomeSkeleton extends StatelessWidget {
   }
 }
 
-/// A tappable cover on Home (a live item, the class in progress): card ground in a rounded
-/// [AppRadius.cover] frame, the frame turning accent while hovered, focused or pressed. [frame] fixes the
-/// frame's colour (the class in progress keeps its brick frame).
+/// A tappable cover on Home (a live item, the class in progress): the shared rounded object card
+/// ([UObjectCard]). [frame] fixes the border colour (the class in progress keeps its brick frame).
 class HomeCoverCard extends StatelessWidget {
-  const HomeCoverCard({super.key, required this.onTap, required this.child, this.frame, this.frameWidth});
+  const HomeCoverCard({super.key, required this.onTap, required this.child, this.frame, this.frameWidth, this.padding = EdgeInsets.zero});
   final VoidCallback onTap;
   final Widget child;
   final Color? frame;
   final double? frameWidth;
+  final EdgeInsetsGeometry padding;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    final radius = BorderRadius.circular(AppRadius.cover);
-    return UTappable(
-      onTap: onTap,
-      builder: (context, s) {
-        final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
-        return DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: ShapeDecoration(
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
-              side: BorderSide(color: frame ?? (active ? c.accent : c.lineStrong), width: frameWidth ?? context.ruleWidth),
-            ),
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: ColoredBox(color: c.card, child: child),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => UObjectCard(onTap: onTap, frame: frame, frameWidth: frameWidth, padding: padding, child: child);
 }

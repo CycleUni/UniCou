@@ -195,7 +195,7 @@ async function completeFlow(
   meta: RequestMeta,
 ): Promise<CallbackResult> {
   if (flow.client === 'web' && (input.binding === undefined || !sameHash(await sha256Hex(input.binding), flow.bindingHash))) {
-    // Started in another browser: someone else's authorisation must not sign this browser in (login CSRF).
+    // Started in another browser: someone else's authorization must not sign this browser in (login CSRF).
     throw new AppError('auth.errSchoolSsoFailed');
   }
   if (input.error !== undefined || input.code === undefined || input.code === '') throw new AppError('auth.errSchoolSsoFailed');

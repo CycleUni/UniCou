@@ -1,13 +1,19 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/storage/local_store.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/disabled_reason.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activity_page_nav.dart';
 import '../roster/roster_repository.dart';
@@ -89,8 +95,38 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   String? _proctorError;
   final _proctor = TextEditingController();
 
+  /// D33: the previous exam's saved settings on this device (no passwords, no keys), offered for reuse.
+  Map<String, dynamic>? _previous;
+
   List<SebEvent> _events = const [];
   String? _eventsCursor;
+
+  /// The form as last loaded or saved; any difference from it is an unsaved edit (D5).
+  String _baseline = '';
+
+  String _snapshot() => jsonEncode([
+    _method.name,
+    _level.name,
+    _monitor.toJson(),
+    _verify.name,
+    _options().toJson(),
+    _tat.toJson(),
+    _asIs,
+    _clearQuit,
+    _quit.text,
+    _strictNonce,
+    _bek.text,
+    _ipAllow.text,
+    _openBook,
+    _narrowFilter,
+    _clearProctor,
+    _proctor.text,
+  ]);
+
+  bool get _dirty => _settings != null && _snapshot() != _baseline;
+
+  /// Every text the form edits; the guard below rebuilds on any of them.
+  Listenable get _edits => Listenable.merge([_bek, _hosts, _prohibited, _permitted, _quit, _ipAllow, _proctor]);
 
   String get _aid => widget.activityId;
 
@@ -98,6 +134,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   void initState() {
     super.initState();
     _load();
+    _loadPrevious();
   }
 
   @override
@@ -156,6 +193,77 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _clearProctor = false;
     _proctorError = null;
     _proctor.clear();
+    _baseline = _snapshot();
+  }
+
+  StoreKey get _previousKey => switch (ref.read(authStateProvider)) {
+    final SignedIn me => StoreKey.user(me.userId, 'seb_previous_settings'),
+    _ => const StoreKey.global('seb_previous_settings'),
+  };
+
+  /// The form as the next exam may reuse it. Passwords and Browser Exam Keys are never kept.
+  Map<String, dynamic> _previousSnapshot() => {
+    'method': _method.name,
+    'level': _level.name,
+    'verify': _verify.wire,
+    'options': _options().toJson(),
+    'tat': _tat.toJson(),
+    'monitor': _monitor.toJson(),
+    'strict_nonce': _strictNonce,
+    'ip_allow': _lines(_ipAllow),
+  };
+
+  Future<void> _loadPrevious() async {
+    try {
+      final raw = await const LocalStore().getString(_previousKey);
+      if (raw == null || !mounted) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) setState(() => _previous = Map<String, dynamic>.from(decoded));
+    } on Object {
+      // No stored settings: the page works without the reuse offer.
+    }
+  }
+
+  Future<void> _rememberPrevious() async {
+    try {
+      await const LocalStore().setString(_previousKey, jsonEncode(_previousSnapshot()));
+    } on Object {
+      // Best effort only.
+    }
+  }
+
+  /// D33: fills the form from the previous exam. Nothing is saved until the teacher reviews and saves,
+  /// so the form reads as edited and the unsaved-changes guard applies.
+  void _applyPrevious() {
+    final p = _previous;
+    if (p == null) return;
+    final options = SebOptions.fromJson(Map<String, dynamic>.from(p['options'] as Map? ?? const {}));
+    setState(() {
+      _method = _Method.values.firstWhere((m) => m.name == p['method'], orElse: () => _Method.none);
+      _level = _Level.values.firstWhere((l) => l.name == p['level'], orElse: () => _Level.off);
+      _verify = SebVerify.of(p['verify'] as String?);
+      _hosts.text = options.allowedHosts.join('\n');
+      _prohibited.text = options.prohibitedProcesses.join('\n');
+      _permitted.text = options.permittedProcesses.join('\n');
+      _allowQuit = options.allowQuit;
+      _spellcheck = options.allowSpellcheck;
+      _backForward = options.allowBackForward;
+      _reload = options.allowReload;
+      _taskbar = options.showTaskbar;
+      _audio = options.audioControl;
+      _fullscreen = options.fullscreen;
+      _clearCookies = options.clearCookies;
+      _asIs = options.useTemplateAsIs;
+      _openBook = options.openBook;
+      _narrowFilter = options.narrowUrlFilter;
+      _tat = TatSettings.fromJson(Map<String, dynamic>.from(p['tat'] as Map? ?? const {}));
+      final monitor = SebMonitor.fromJson(Map<String, dynamic>.from(p['monitor'] as Map? ?? const {}));
+      _monitor = _monitor.locked ? _monitor : monitor;
+      _strictNonce = p['strict_nonce'] == true;
+      _ipAllow.text = [for (final r in (p['ip_allow'] as List<dynamic>? ?? const [])) r as String].join('\n');
+      _previous = null;
+    });
+    UToaster.of(context).show(AppLocalizations.of(context).sebPreviousApplied);
   }
 
   /// Applies a level's preset to the options of the chosen mechanism.
@@ -202,6 +310,12 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     if (m == _Method.tat && _level == _Level.strict) _level = _Level.full;
     _applyPreset();
   });
+
+  /// Reloading replaces the form with the saved copy: unsaved edits ask first (D5).
+  Future<void> _reloadSettings() async {
+    if (_dirty && !await UnsavedGuard.confirmDiscard(context)) return;
+    if (mounted) await _load();
+  }
 
   Future<void> _load() async {
     setState(() => _error = null);
@@ -299,6 +413,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           );
       if (!mounted) return;
       setState(() => _apply(s));
+      // D33: this exam's settings become the previous settings the next exam may apply.
+      unawaited(_rememberPrevious());
       toast.show(l10n.sebSaved);
     } on Object catch (e) {
       if (mounted) {
@@ -332,6 +448,9 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   }
 
   Future<void> _uploadTemplate() async {
+    // The answer replaces the form with the saved copy: unsaved edits ask first (D5).
+    if (_dirty && !await UnsavedGuard.confirmDiscard(context)) return;
+    if (!mounted) return;
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['seb']);
@@ -369,6 +488,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   }
 
   Future<void> _removeTemplate() async {
+    if (_dirty && !await UnsavedGuard.confirmDiscard(context)) return;
+    if (!mounted) return;
     final toast = UToaster.of(context);
     final l10n = AppLocalizations.of(context);
     setState(() => _busy = true);
@@ -442,13 +563,17 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                 constraints: const BoxConstraints(maxHeight: 480),
                 child: ListView(
                   shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                   children: [
                     for (final m in choices)
-                      URow(
-                        key: ValueKey('seb-exempt-pick-${m.userId}'),
-                        title: Text(m.displayName),
-                        subtitle: m.studentNo == null ? null : Text(m.studentNo!),
-                        onTap: () => Navigator.of(ctx).pop(m),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: UObjectRow(
+                          key: ValueKey('seb-exempt-pick-${m.userId}'),
+                          title: Text(m.displayName),
+                          subtitle: m.studentNo == null ? null : Text(m.studentNo!),
+                          onTap: () => Navigator.of(ctx).pop(m),
+                        ),
                       ),
                   ],
                 ),
@@ -462,8 +587,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     final theme = Theme.of(context);
     return Padding(
       key: key,
-      padding: const EdgeInsets.only(bottom: 16),
-      child: UCard(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: UObjectCard(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -480,22 +605,38 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   /// A three-way choice: not set here (the template or SEB decides), on, off.
   Widget _feature(String key, String label, bool? value, ValueChanged<bool?> onChanged) {
     final l10n = AppLocalizations.of(context);
+    Widget segmented({bool expand = false}) => USegmented<int>(
+      expand: expand,
+      key: ValueKey('seb-opt-$key'),
+      selected: value == null ? 0 : (value ? 1 : 2),
+      onChanged: _busy ? null : (v) => onChanged(v == 0 ? null : v == 1),
+      segments: [
+        USegment(value: 0, label: l10n.sebFeatureDefault),
+        USegment(value: 1, label: l10n.sebFeatureOn),
+        USegment(value: 2, label: l10n.sebFeatureOff),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(child: Text(label)),
-          USegmented<int>(
-            key: ValueKey('seb-opt-$key'),
-            selected: value == null ? 0 : (value ? 1 : 2),
-            onChanged: _busy ? null : (v) => onChanged(v == 0 ? null : v == 1),
-            segments: [
-              USegment(value: 0, label: l10n.sebFeatureDefault),
-              USegment(value: 1, label: l10n.sebFeatureOn),
-              USegment(value: 2, label: l10n.sebFeatureOff),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Narrow: label above, segments full width below, instead of squeezing the
+          // label into the leftover space beside an intrinsic-width segmented row.
+          // Chrome label beside/above a control: never selectable, never I-beam.
+          final labelText = SelectionContainer.disabled(child: Text(label));
+          if (constraints.maxWidth < 480) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [labelText, const SizedBox(height: 6), segmented(expand: true)],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: labelText),
+              segmented(),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -542,7 +683,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         _Level.standard => l10n.secLevelStandardHelp,
         _Level.full => l10n.secLevelFullHelp,
         _Level.strict => l10n.secLevelStrictHelp,
-      }, style: theme.textTheme.bodySmall),
+      }, style: theme.textTheme.bodyMedium),
       if (_method != _Method.none) ...[
         const SizedBox(height: 16),
         Text(l10n.secTitle, style: theme.textTheme.labelMedium),
@@ -561,9 +702,9 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           _Method.tat => l10n.secTatHelp,
           _Method.either => l10n.secEitherHelp,
           _ => l10n.secSebHelp,
-        }, style: theme.textTheme.bodySmall),
+        }, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 8),
-        Text(l10n.secPresetNote, style: theme.textTheme.bodySmall),
+        Text(l10n.secPresetNote, style: theme.textTheme.bodyMedium),
       ],
     ]);
   }
@@ -597,7 +738,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           value: _nonceAllowed && _strictNonce,
           onChanged: _nonceAllowed ? (v) => setState(() => _strictNonce = v) : null,
         ),
-        if (!_nonceAllowed) Text(l10n.sebStrictNonceTatOff, key: const ValueKey('seb-strict-nonce-tat'), style: theme.textTheme.bodySmall),
+        if (!_nonceAllowed) Text(l10n.sebStrictNonceTatOff, key: const ValueKey('seb-strict-nonce-tat'), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 8),
         USwitchRow(
           key: const ValueKey('seb-open-book'),
@@ -627,7 +768,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           enableSuggestions: false,
         ),
         const SizedBox(height: 4),
-        Text(l10n.sebProctorPasswordHelp, style: theme.textTheme.bodySmall),
+        Text(l10n.sebProctorPasswordHelp, style: theme.textTheme.bodyMedium),
         if (s.hasProctorPassword)
           UCheckRow(
             key: const ValueKey('seb-proctor-clear'),
@@ -639,10 +780,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     ]);
   }
 
-  /// The 標準 level is the exam monitor (SDD §22.28): the same switch as the exam editor's, fixed once the exam is played.
+  /// The Standard level is the exam monitor (SDD §22.28): the same switch as the exam editor's, fixed once the exam is played.
   Widget _monitorSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return _section(context, l10n.sebMonitorTitle, [
-      Text(l10n.sebMonitorHelp, style: theme.textTheme.bodySmall),
+      Text(l10n.sebMonitorHelp, style: theme.textTheme.bodyMedium),
       const SizedBox(height: 8),
       USwitchRow(
         key: const ValueKey('seb-monitor-fullscreen'),
@@ -652,7 +793,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         value: _monitor.fullscreen,
         onChanged: s.monitor.locked ? null : (v) => setState(() => _monitor = _monitor.copyWith(fullscreen: v)),
       ),
-      if (s.monitor.locked) Text(l10n.sebMonitorLocked, key: const ValueKey('seb-monitor-locked'), style: theme.textTheme.bodySmall),
+      if (s.monitor.locked) Text(l10n.sebMonitorLocked, key: const ValueKey('seb-monitor-locked'), style: theme.textTheme.bodyMedium),
     ]);
   }
 
@@ -672,7 +813,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         ),
         if (_verify == SebVerify.both) ...[
           const SizedBox(height: 8),
-          Text(l10n.sebVerifyBothHelp, key: const ValueKey('seb-verify-both-help'), style: theme.textTheme.bodySmall),
+          Text(l10n.sebVerifyBothHelp, key: const ValueKey('seb-verify-both-help'), style: theme.textTheme.bodyMedium),
         ],
         const SizedBox(height: 12),
         Text(l10n.sebConfigKeyLabel, style: theme.textTheme.labelMedium),
@@ -724,7 +865,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           enableSuggestions: false,
         ),
         const SizedBox(height: 4),
-        Text(l10n.sebQuitPasswordWarn, key: const ValueKey('seb-quit-warn'), style: theme.textTheme.bodySmall),
+        Text(l10n.sebQuitPasswordWarn, key: const ValueKey('seb-quit-warn'), style: theme.textTheme.bodyMedium),
         if (s.hasQuitPassword)
           UCheckRow(
             key: const ValueKey('seb-quit-clear'),
@@ -734,7 +875,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           ),
       ]),
       _section(context, l10n.sebProgramsTitle, [
-        Text(l10n.sebProgramsHelp, style: theme.textTheme.bodySmall),
+        Text(l10n.sebProgramsHelp, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 12),
         UTextField(
           key: const ValueKey('seb-prohibited'),
@@ -759,10 +900,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         ),
       ]),
       _section(context, l10n.sebTemplateTitle, [
-        Text(l10n.sebTemplateHelp, style: theme.textTheme.bodySmall),
+        Text(l10n.sebTemplateHelp, style: theme.textTheme.bodyMedium),
         if (!s.hasProctorPassword) ...[
           const SizedBox(height: 4),
-          Text(l10n.sebTemplateEncryptionNotKept, key: const ValueKey('seb-template-encryption'), style: theme.textTheme.bodySmall),
+          Text(l10n.sebTemplateEncryptionNotKept, key: const ValueKey('seb-template-encryption'), style: theme.textTheme.bodyMedium),
         ],
         const SizedBox(height: 8),
         if (s.templatePresent) Text(l10n.sebTemplatePresent, key: const ValueKey('seb-template-present')),
@@ -797,7 +938,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           Text(
             l10n.sebTemplateStartWarn(s.startUrl),
             key: const ValueKey('seb-template-start-warn'),
-            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
           ),
       ]),
     ];
@@ -844,19 +985,26 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   Widget _actionButtons(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          UButton(key: const ValueKey('seb-save'), onPressed: _busy ? null : _save, busy: _busy, label: Text(l10n.sebSave)),
-          if (s.mode != SebMode.off)
-            UButton.secondary(
-              key: const ValueKey('seb-config-download'),
-              onPressed: _busy ? null : _download,
-              icon: AppIcons.download,
-              label: Text(l10n.sebDownload),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              UButton(key: const ValueKey('seb-save'), onPressed: _busy ? null : _save, busy: _busy, label: Text(l10n.sebSave)),
+              if (s.mode != SebMode.off)
+                UButton.secondary(
+                  key: const ValueKey('seb-config-download'),
+                  onPressed: _busy ? null : _download,
+                  icon: AppIcons.download,
+                  label: Text(l10n.sebDownload),
+                ),
+            ],
+          ),
+          // D36: a disabled save says why, next to the button.
+          if (_busy) DisabledReason(key: const ValueKey('seb-save-disabled-reason'), reason: l10n.disabledReasonBusy),
         ],
       ),
     );
@@ -864,7 +1012,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   Widget _exemptSection(BuildContext context, AppLocalizations l10n, ThemeData theme, SebSettings s) {
     return _section(context, l10n.sebExemptTitle, [
-      Text(l10n.sebExemptHelp, style: theme.textTheme.bodySmall),
+      Text(l10n.sebExemptHelp, style: theme.textTheme.bodyMedium),
       const SizedBox(height: 8),
       for (final e in s.exempt)
         URow(
@@ -910,41 +1058,75 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final s = _settings;
-    return UPage(
-      strip: const ActivityPageNav(),
-      title: Text(l10n.sebTitle),
-      actions: [UIconButton(key: const ValueKey('seb-reload'), tooltip: l10n.reload, onPressed: _load, icon: AppIcons.refreshCw)],
-      body: _error != null && s == null
-          ? ErrorView(error: _error!, describe: ErrorCodeMapper.describe, onRetry: _load)
-          : s == null
-          ? const ULoading()
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
-                    ),
-                    _levelSection(context, l10n, theme, s),
-                    if (_level != _Level.off) _monitorSection(context, l10n, theme, s),
-                    if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
-                    if (_method.usesTat) _tatSection(context, l10n, theme, s),
-                    if (_method != _Method.none) _extraSection(context, l10n, theme, s),
-                    _actionButtons(context, l10n, theme, s),
-                    if (s.mode != SebMode.off)
+    return UnsavedGuard(
+      isDirty: () => _dirty,
+      listenable: _edits,
+      child: UPage(
+        strip: ActivityPageNav(beforeLeave: () async => !_dirty || await UnsavedGuard.confirmDiscard(context)),
+        title: Text(l10n.sebTitle),
+        actions: [
+          UIconButton(key: const ValueKey('seb-reload'), tooltip: l10n.reload, onPressed: _reloadSettings, icon: AppIcons.refreshCw),
+        ],
+        body: _error != null && s == null
+            ? ErrorView(error: _error!, describe: ErrorCodeMapper.describe, onRetry: _load)
+            : s == null
+            ? const ULoading()
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodySmall),
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
                       ),
-                    _exemptSection(context, l10n, theme, s),
-                    _eventsSection(context, l10n, theme, s),
-                  ],
+                      if (_previous != null && !_dirty)
+                        _section(context, l10n.sebApplyPrevious, [
+                          Text(l10n.sebApplyPreviousHint, style: theme.textTheme.bodyMedium),
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: UButton.secondary(
+                              key: const ValueKey('seb-apply-previous'),
+                              onPressed: _busy ? null : _applyPrevious,
+                              label: Text(l10n.sebApplyPrevious),
+                            ),
+                          ),
+                          if (_busy) DisabledReason(key: const ValueKey('seb-apply-disabled-reason'), reason: l10n.disabledReasonBusy),
+                        ]),
+                      _levelSection(context, l10n, theme, s),
+                      if (_level != _Level.off) _monitorSection(context, l10n, theme, s),
+                      // D33: verification, features and the optional extras fold away as advanced settings;
+                      // the level and the save action stay in view.
+                      if (_method != _Method.none)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: UExpander(
+                            key: const ValueKey('seb-advanced'),
+                            title: Text(l10n.sebAdvanced, style: theme.textTheme.titleMedium),
+                            subtitle: Text(l10n.sebAdvancedHint, style: theme.textTheme.bodyMedium),
+                            children: [
+                              const SizedBox(height: 12),
+                              if (_method.usesSeb) ..._sebSections(context, l10n, theme, s),
+                              if (_method.usesTat) _tatSection(context, l10n, theme, s),
+                              _extraSection(context, l10n, theme, s),
+                            ],
+                          ),
+                        ),
+                      _actionButtons(context, l10n, theme, s),
+                      if (s.mode != SebMode.off)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodyMedium),
+                        ),
+                      _exemptSection(context, l10n, theme, s),
+                      _eventsSection(context, l10n, theme, s),
+                    ],
+                  ),
                 ),
               ),
-            ),
+      ),
     );
   }
 }

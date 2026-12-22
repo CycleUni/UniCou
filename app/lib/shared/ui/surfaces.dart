@@ -3,11 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
+import 'inset_ground.dart';
+import 'progress.dart';
 import 'tappable.dart';
 
 /// A sheet of card stock on the page: card ground, 1px line, 8px corners. With [onTap] the frame turns
-/// interactive (lineStrong, accent on hover / press).
+/// interactive (lineStrong; hover / press deepen the ground, focus draws the ring — no accent frame). With [tint] the ground is the accent-soft tint
+/// instead of the card face, so a group reads by ground and spacing rather than by ruled lines (D37).
+/// An explicit [color] takes precedence over [tint].
 class UCard extends StatelessWidget {
   const UCard({
     super.key,
@@ -16,7 +21,9 @@ class UCard extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.margin = EdgeInsets.zero,
     this.color,
+    this.tint = false,
     this.semanticLabel,
+    this.excludeFromSelection = true,
   });
 
   final Widget child;
@@ -24,7 +31,13 @@ class UCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
   final Color? color;
+  final bool tint;
   final String? semanticLabel;
+
+  /// A tappable card's text is control text (no selection, click cursor). Set false when the card
+  /// body is real content the reader may copy. A card without [onTap] is a content container and
+  /// always stays selectable.
+  final bool excludeFromSelection;
 
   @override
   Widget build(BuildContext context) {
@@ -41,23 +54,234 @@ class UCard extends StatelessWidget {
         child: Padding(padding: padding, child: child),
       ),
     );
+    final ground = color ?? (tint ? c.accentSoft : c.card);
     final body = onTap == null
-        ? face(c.line, color ?? c.card)
+        ? face(c.line, ground)
         : UTappable(
             onTap: onTap,
             semanticLabel: semanticLabel,
+            excludeFromSelection: excludeFromSelection,
             builder: (context, s) {
-              final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
-              return face(active ? c.accent : c.lineStrong, color ?? c.card);
+              final pressed = s.contains(WidgetState.pressed);
+              final card = face(c.lineStrong, pressed ? uPressedGround(ground, c.ink) : ground);
+              return s.contains(WidgetState.focused) ? UFocusRing(radius: AppRadius.card, child: card) : card;
             },
           );
     return Padding(padding: margin, child: body);
   }
 }
 
+/// A rounded list object: one course, one home row. Raised ground, [AppRadius.object] corners, a
+/// hairline border and the same soft shadow as the phone navigation capsule, so list objects and
+/// the capsule read as one language in both themes. Selection is the accent-soft ground alone, no
+/// accent frame; with [onTap] the ground deepens one step while pressed, and focus draws the shared ring at the object
+/// radius. [frame] fixes the border color (the class in progress keeps its brick frame). Callers
+/// own the page margins and the gap between objects (12 is the list rhythm).
+class UObjectCard extends StatelessWidget {
+  const UObjectCard({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onLongPress,
+    this.padding = EdgeInsets.zero,
+    this.margin = EdgeInsets.zero,
+    this.frame,
+    this.frameWidth,
+    this.selected = false,
+    this.semanticLabel,
+    this.enabled = true,
+    this.excludeFromSelection = true,
+    this.ground,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry margin;
+
+  /// Explicit ground instead of the raised / selected face (a pending row's gray). Pressed still
+  /// deepens it one step.
+  final Color? ground;
+
+  /// Fixed border color; null follows the interaction state.
+  final Color? frame;
+  final double? frameWidth;
+
+  /// Selected object: accent-soft ground, no accent frame (focus ring aside).
+  final bool selected;
+  final String? semanticLabel;
+
+  /// False keeps the object a (disabled) control: taps ignored, text still excluded from
+  /// selection, default cursor. Distinct from having no [onTap] at all, which is a content
+  /// container whose text stays selectable.
+  final bool enabled;
+
+  /// See [UCard.excludeFromSelection].
+  final bool excludeFromSelection;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final lw = context.ui.lineWidth;
+    final radius = BorderRadius.circular(AppRadius.object);
+    Widget face(Color border, Color ground) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: ground,
+        borderRadius: radius,
+        border: Border.all(color: border, width: frameWidth ?? lw),
+        boxShadow: [BoxShadow(color: c.ink.withValues(alpha: 0.08), blurRadius: 16, offset: const Offset(0, 4))],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+    final ground = this.ground ?? (selected ? c.accentSoft : c.raised);
+    final body = onTap == null && onLongPress == null
+        ? face(frame ?? c.line, ground)
+        : UTappable(
+            onTap: enabled ? onTap : null,
+            onLongPress: enabled ? onLongPress : null,
+            selected: selected ? true : null,
+            semanticLabel: semanticLabel,
+            excludeFromSelection: excludeFromSelection,
+            // The ring is drawn here at the object radius, not UTappable's button radius.
+            focusRing: false,
+            builder: (context, s) {
+              final pressed = s.contains(WidgetState.pressed);
+              final card = face(frame ?? c.line, pressed ? uPressedGround(ground, c.ink) : ground);
+              return s.contains(WidgetState.focused) ? UFocusRing(radius: AppRadius.object, child: card) : card;
+            },
+          );
+    return Padding(padding: margin, child: body);
+  }
+}
+
+/// One list object as a row: optional [leading], a [title] over a [subtitle], optional [trailing],
+/// on the shared rounded object card. This is the default form for list entries across the app
+/// (assignments, announcements, roster, question bank, files, notifications, admin lists);
+/// [URow] remains for grouped settings and menus, and true tables keep their grid inside an
+/// object-card frame. Callers own page margins and the 12 px gap between objects.
+class UObjectRow extends StatelessWidget {
+  const UObjectRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.onLongPress,
+    this.selected = false,
+    this.dense = false,
+    this.enabled = true,
+    this.threeLine = false,
+    this.semanticLabel,
+    this.excludeFromSelection = true,
+    this.pendingLabel,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool selected;
+  final bool dense;
+  final bool enabled;
+  final bool threeLine;
+  final String? semanticLabel;
+
+  /// Pending state (e.g. settling): gray ground, muted text, a spinner with this label in place of
+  /// [trailing], and no tap / long-press — the row updates itself when the work lands, while the
+  /// rows around it stay operable. Null = a normal row.
+  final String? pendingLabel;
+
+  /// A tappable (or disabled-but-tappable) row's title/subtitle are control text. Set false only
+  /// when the subtitle is a content preview the reader may copy. A row with no [onTap] is an
+  /// information row and stays selectable either way.
+  final bool excludeFromSelection;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final text = Theme.of(context).textTheme;
+    final pending = pendingLabel != null;
+    final fg = pending || !enabled ? c.muted : (selected ? c.accent : c.ink);
+    return UObjectCard(
+      onTap: pending ? null : onTap,
+      onLongPress: pending ? null : onLongPress,
+      enabled: enabled && !pending,
+      excludeFromSelection: excludeFromSelection,
+      selected: selected && !pending,
+      ground: pending ? c.paper : null,
+      semanticLabel: semanticLabel ?? pendingLabel,
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        dense ? AppSpacing.md : AppSpacing.lg,
+        AppSpacing.md,
+        dense ? AppSpacing.md : AppSpacing.lg,
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: context.ui.minTarget - AppSpacing.lg),
+        child: Row(
+          children: [
+            if (leading != null) ...[
+              IconTheme.merge(
+                data: IconThemeData(color: pending || !enabled ? c.muted : (selected ? c.accent : c.inkSoft), size: AppIconSize.lg),
+                child: leading!,
+              ),
+              const SizedBox(width: AppSpacing.md),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DefaultTextStyle(style: (dense ? text.bodyMedium! : text.bodyLarge!).tinted(fg), child: title),
+                  if (subtitle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: DefaultTextStyle(
+                        style: text.bodyMedium!.tinted(pending || !enabled ? c.muted : c.inkSoft),
+                        maxLines: threeLine ? 6 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        child: subtitle!,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (pending) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  USpinner(size: AppIconSize.sm, color: c.muted, semanticLabel: pendingLabel),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(pendingLabel!, style: text.bodyMedium!.tinted(c.muted)),
+                ],
+              ),
+            ] else if (trailing != null) ...[
+              const SizedBox(width: AppSpacing.sm),
+              trailing!,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// One line of a list (the ListTile of this app): optional [leading], a [title] over a [subtitle], optional
-/// [trailing]. Tappable rows tint to accent-soft on hover / press. [ruled] rows draw a hairline underneath, so a
-/// list of them reads as lines on a ruled page.
+/// [trailing]. Tappable rows tint to accent-soft on hover / press. Lists group by spacing and ground,
+/// not by ruled lines (D37): [ruled] is retained for call-site compatibility and now adds grouping
+/// space below the row instead of drawing a hairline. The tint is an inset rounded ground
+/// ([AppRadius.dialog] corners, inset from the row's edges; [selected] is the ground alone, no
+/// accent frame — the same selected language as [UObjectCard]), never a square full-bleed band, so a settings menu reads in
+/// the same object language as the cards beside it. Content position and the full-row touch target
+/// are unchanged: only the painted ground is inset.
 class URow extends StatelessWidget {
   const URow({
     super.key,
@@ -73,6 +297,7 @@ class URow extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 16),
     this.threeLine = false,
     this.ruled = false,
+    this.excludeFromSelection = true,
   });
 
   final Widget title;
@@ -89,67 +314,96 @@ class URow extends StatelessWidget {
   /// Let the subtitle run to more lines (otherwise two).
   final bool threeLine;
 
-  /// A hairline along the bottom edge.
+  /// Grouping space below the row. The name is retained for call-site compatibility; no line is drawn.
   final bool ruled;
+
+  /// A tappable (or disabled-but-tappable) row is a control: its text never joins a selection and
+  /// the cursor is the click pointer (default while disabled). A row with no [onTap] is an
+  /// information row (label + value) and stays selectable; set false only for a tappable row
+  /// whose text is content the reader may copy.
+  final bool excludeFromSelection;
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
     final text = Theme.of(context).textTheme;
-    final rule = ruled
-        ? Border(
-            bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
-          )
-        : null;
+    // D37: grouping is spacing, not a ruled line.
+    final groupSpace = ruled ? AppSpacing.sm : 0.0;
     Widget content(Set<WidgetState> s) {
-      final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
       final fg = enabled ? (selected ? c.accent : c.ink) : c.muted;
-      return DecoratedBox(
-        decoration: BoxDecoration(color: selected || active ? c.accentSoft : null, border: rule),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: dense ? 44 : (subtitle == null ? 52 : 64)),
-          child: Padding(
-            padding: padding.add(EdgeInsets.symmetric(vertical: dense ? 6 : 10)),
-            child: IconTheme.merge(
-              data: IconThemeData(color: enabled ? (selected ? c.accent : c.inkSoft) : c.muted, size: 22),
-              child: Row(
-                children: [
-                  if (leading != null) ...[leading!, const SizedBox(width: 16)],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        DefaultTextStyle(
-                          style: (dense ? text.bodyMedium! : text.bodyLarge!).copyWith(color: fg),
-                          child: title,
-                        ),
-                        if (subtitle != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: DefaultTextStyle(
-                              style: text.bodySmall!.copyWith(color: enabled ? c.inkSoft : c.muted),
-                              maxLines: threeLine ? 6 : 2,
-                              overflow: TextOverflow.ellipsis,
-                              child: subtitle!,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-                ],
+      final target = context.ui.minTarget;
+      // Inset the painted ground up to 8px from each side, but never so far that it crowds the
+      // content: a side keeps at least 8px between ground edge and content, so rows nested in a
+      // padded card (small or zero horizontal padding) keep a smaller inset instead of shifting
+      // their content. The default 16px padding gives the full 8px inset on both sides.
+      final resolved = padding.resolve(Directionality.of(context));
+      double inset(double side) => (side - AppSpacing.sm).clamp(0.0, AppSpacing.sm);
+      return ConstrainedBox(
+        constraints: BoxConstraints(minHeight: dense ? target : (subtitle == null ? (target > 52 ? target : 52) : 64)),
+        child: Stack(
+          children: [
+            // The shared inset ground, childless behind the content: selected takes the
+            // accent-soft ground alone, hover / focus the ground (and ring) alone.
+            Positioned.fill(
+              child: UInsetGround(
+                states: s,
+                selected: selected,
+                inset: EdgeInsets.fromLTRB(inset(resolved.left), 2, inset(resolved.right), 2),
               ),
             ),
-          ),
+            Padding(
+              padding: padding.add(
+                EdgeInsets.only(top: dense ? AppSpacing.sm : AppSpacing.md, bottom: (dense ? AppSpacing.sm : AppSpacing.md) + groupSpace),
+              ),
+              child: IconTheme.merge(
+                data: IconThemeData(color: enabled ? (selected ? c.accent : c.inkSoft) : c.muted, size: AppIconSize.lg),
+                child: Row(
+                  children: [
+                    if (leading != null) ...[leading!, const SizedBox(width: 16)],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DefaultTextStyle(style: (dense ? text.bodyMedium! : text.bodyLarge!).tinted(fg), child: title),
+                          if (subtitle != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpacing.xs),
+                              child: DefaultTextStyle(
+                                style: text.bodyMedium!.tinted(enabled ? c.inkSoft : c.muted),
+                                maxLines: threeLine ? 6 : 2,
+                                overflow: TextOverflow.ellipsis,
+                                child: subtitle!,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
 
-    if (!enabled || (onTap == null && onLongPress == null)) {
+    if (onTap == null && onLongPress == null) {
+      // Information row: selectable content, I-beam is correct here.
       return Semantics(container: true, selected: selected ? true : null, child: content(const {}));
     }
-    return UTappable(onTap: onTap, onLongPress: onLongPress, selected: selected ? true : null, builder: (_, s) => content(s));
+    // Control row, enabled or not: UTappable excludes the text from selection; while disabled it
+    // reports the disabled state and keeps the default cursor instead of the I-beam.
+    // The ring is drawn in content() at the ground's radius, not UTappable's button radius.
+    return UTappable(
+      onTap: enabled ? onTap : null,
+      onLongPress: enabled ? onLongPress : null,
+      selected: selected ? true : null,
+      focusRing: false,
+      excludeFromSelection: excludeFromSelection,
+      builder: (_, s) => content(s),
+    );
   }
 }
 
@@ -194,8 +448,9 @@ class _UExpanderState extends State<UExpander> {
             leading: widget.leading,
             trailing: AnimatedRotation(
               turns: _open ? 0.5 : 0,
-              duration: animate ? const Duration(milliseconds: 180) : Duration.zero,
-              child: const Icon(AppIcons.chevronDown),
+              duration: animate ? AppMotion.base : Duration.zero,
+              curve: AppMotion.curve,
+              child: const Icon(AppIcons.chevronDown, size: AppIconSize.lg),
             ),
             onTap: () {
               setState(() => _open = !_open);
@@ -204,7 +459,8 @@ class _UExpanderState extends State<UExpander> {
           ),
         ),
         AnimatedSize(
-          duration: animate ? const Duration(milliseconds: 180) : Duration.zero,
+          duration: animate ? AppMotion.base : Duration.zero,
+          curve: AppMotion.curve,
           alignment: Alignment.topCenter,
           child: _open
               ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: widget.children)
@@ -218,12 +474,16 @@ class _UExpanderState extends State<UExpander> {
 /// A count or a dot on top of [child] (navigation icons), or after it when [inline] (text tabs: on top it would
 /// cover the label's last character).
 class UBadge extends StatelessWidget {
-  const UBadge({super.key, required this.child, this.count, this.dot = false, this.inline = false});
+  const UBadge({super.key, required this.child, this.count, this.dot = false, this.inline = false, this.color});
 
   final Widget child;
   final int? count;
   final bool dot;
   final bool inline;
+
+  /// The mark's ground; brick unless the caller says otherwise (the notification dot is accent:
+  /// something is waiting, nothing is wrong).
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -237,29 +497,29 @@ class UBadge extends StatelessWidget {
             height: 16,
             constraints: const BoxConstraints(minWidth: 16),
             padding: EdgeInsets.symmetric(horizontal: label.length > 1 ? 4 : 0),
-            decoration: BoxDecoration(color: c.brick, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: color ?? c.brick, borderRadius: BorderRadius.circular(AppRadius.card)),
             alignment: Alignment.center,
             // A line exactly one font size tall (height 1, applied to the font's ascent and descent too) and no
-            // letter spacing: the digit sits in the circle's centre. Noto Sans TC's own ascent + descent is ~1.45em,
-            // so letting the font keep them makes the box taller than the text and drops the digit below centre.
+            // letter spacing: the digit sits in the circle's center. Noto Sans TC's own ascent + descent is ~1.45em,
+            // so letting the font keep them makes the box taller than the text and drops the digit below center.
             child: Text(
               label,
               textAlign: TextAlign.center,
               // onTertiary is the card face: >= 4.7:1 on brick in every palette (white on the dark brick was 3.3).
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onTertiary,
-                fontWeight: FontWeight.w700,
-                height: 1,
-                letterSpacing: 0,
-                leadingDistribution: TextLeadingDistribution.even,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.strong(Theme.of(context).colorScheme.onTertiary)
+                  .copyWith(
+                    height: 1,
+                    letterSpacing: 0,
+                    leadingDistribution: TextLeadingDistribution.even,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
             ),
           )
         : Container(
             width: 8,
             height: 8,
-            decoration: BoxDecoration(color: c.brick, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: color ?? c.brick, shape: BoxShape.circle),
           );
     if (inline) {
       return Row(
@@ -268,7 +528,8 @@ class UBadge extends StatelessWidget {
           child,
           const SizedBox(width: 4),
           // Centred: inside a tab the row is as tall as the tab, and the mark keeps its own size.
-          Center(child: mark),
+          // The count is chrome: never selectable, never I-beam over the tab it sits on.
+          Center(child: SelectionContainer.disabled(child: mark)),
         ],
       );
     }
@@ -276,7 +537,11 @@ class UBadge extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         child,
-        PositionedDirectional(top: n > 0 ? -4 : -1, end: n > 0 ? -8 : -1, child: mark),
+        PositionedDirectional(
+          top: n > 0 ? -4 : -1,
+          end: n > 0 ? -8 : -1,
+          child: SelectionContainer.disabled(child: mark),
+        ),
       ],
     );
   }

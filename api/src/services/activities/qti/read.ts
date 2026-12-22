@@ -1,7 +1,10 @@
 /**
  * QTI import (P1-3, SDD §22.56.1): a QTI 3.0 content package (zip with imsmanifest.xml), a zip of item files, or one
  * item XML → questions of the three types UniCou can store, plus their pictures. The 2.x element names
- * (`choiceInteraction`) are read the same way as the 3.0 ones (`qti-choice-interaction`).
+ * (`choiceInteraction`) are read the same way as the 3.0 ones (`qti-choice-interaction`). IMS QTI v1.2 in the
+ * Wisdom Master shape (`questestinterop`, docs/09 §14) is read too: its six types map onto the same three
+ * (true/false → two-option single, fill-in/essay → text, matching → one single per left item), and the
+ * `wm:class` / `wm:hardlevel` extensions become a folder name and tags.
  *
  * The upload is untrusted: the zip is inflated in memory only, under caps on entries and sizes; references are
  * resolved inside the zip and never fetched; XML goes through lib/xml (no DTD); markup becomes plain text.
@@ -10,9 +13,10 @@
  */
 import { unzipSync } from 'fflate';
 import { AppError } from '../../../lib/errors';
+import { localized, type UiLocale } from '../../../lib/localeText';
 import { sniff } from '../../../lib/media';
 import { POLICY } from '../../../lib/policy';
-import { parseXml, XmlError, type XmlElement, type XmlNode } from '../../../lib/xml';
+import { decodeEntities, parseXml, XmlError, type XmlElement, type XmlNode } from '../../../lib/xml';
 import { isZip } from '../../../lib/xlsxRead';
 
 export interface ImportNote {
@@ -29,6 +33,10 @@ export interface QtiQuestion {
   prompt: string;
   options: { label: string; is_correct: boolean; image: string | null }[];
   image: string | null;
+  /** Folder the question is filed under (QTI 1.2 `wm:class`); null when the source names none. */
+  folder: string | null;
+  /** Source metadata kept as tags (QTI 1.2 `wm:class` / `wm:hardlevel`, matching groups). */
+  tags: string[];
   errors: { field: string; message: string; detail?: string }[];
   warnings: ImportNote[];
 }
@@ -101,8 +109,14 @@ export function resolvePath(baseDir: string, ref: string): string | null {
 const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
 
 // ── XML helpers ─────────────────────────────────────────
-/** `qti-choice-interaction` and `choiceInteraction` → `choiceinteraction`. */
-const tag = (e: XmlElement) => e.name.toLowerCase().replace(/^qti-/, '').replaceAll('-', '');
+/** `qti-choice-interaction` and `choiceInteraction` → `choiceinteraction`. lib/xml already strips a namespace
+ * prefix (`wm:hardlevel` → `hardlevel`); strip again so a prefixed name is read the same way. */
+const tag = (e: XmlElement) =>
+  e.name
+    .toLowerCase()
+    .replace(/^[^:]*:/, '')
+    .replace(/^qti-/, '')
+    .replaceAll('-', '');
 const elementsOf = (e: XmlElement): XmlElement[] => e.children.filter((c): c is XmlElement => typeof c !== 'string');
 const children = (e: XmlElement, name: string) => elementsOf(e).filter((c) => tag(c) === name);
 const child = (e: XmlElement, name: string) => children(e, name)[0];
@@ -120,7 +134,18 @@ function attr(e: XmlElement, name: string): string | undefined {
 const rawText = (n: XmlNode): string => (typeof n === 'string' ? n : n.children.map(rawText).join(''));
 
 // ── markup → plain text ─────────────────────────────────
-const SKIP = new Set(['script', 'style', 'stylesheet', 'templateblock', 'templateinline', 'companionmaterialsinfo', 'cataloginfo']);
+const SKIP = new Set([
+  'script',
+  'style',
+  'stylesheet',
+  'templateblock',
+  'templateinline',
+  'companionmaterialsinfo',
+  'cataloginfo',
+  // Wisdom Master metadata (QTI 1.2): read as folder/tags, never as question text.
+  'hardlevel',
+  'refurl',
+]);
 const FEEDBACK = new Set(['feedbackinline', 'feedbackblock', 'modalfeedback', 'rubricblock']);
 const MEDIA = new Set(['object', 'audio', 'video', 'iframe', 'embed', 'svg', 'mediainteraction']);
 const BLOCK = new Set([
@@ -265,6 +290,8 @@ interface ItemContext {
   dir: string;
   files: Map<string, Uint8Array>;
   images: Map<string, QtiImage>;
+  /** The importing teacher's locale: generated folder names and true/false labels are stored in it. */
+  locale: UiLocale;
 }
 
 /** The picture behind `src`, checked by its bytes (the same sniffing as an upload); null = cannot be used. */
@@ -314,7 +341,18 @@ function correctValues(declaration: XmlElement | undefined): { correct: string[]
 const letter = (i: number) => String.fromCharCode(65 + (i % 26));
 
 export function parseItem(root: XmlElement, row: number, source: string, ctx: ItemContext): QtiQuestion {
-  const q: QtiQuestion = { row, source, type: null, prompt: '', options: [], image: null, errors: [], warnings: [] };
+  const q: QtiQuestion = {
+    row,
+    source,
+    type: null,
+    prompt: '',
+    options: [],
+    image: null,
+    folder: null,
+    tags: [],
+    errors: [],
+    warnings: [],
+  };
   const err = (field: string, message: string, detail?: string) => {
     if (!q.errors.some((e) => e.field === field))
       q.errors.push({ field, message: `qimport.validation.${message}`, ...(detail === undefined ? {} : { detail }) });
@@ -413,6 +451,380 @@ export function parseItem(root: XmlElement, row: number, source: string, ctx: It
   return q;
 }
 
+// ── QTI 1.2 (Wisdom Master shape, docs/09 §14) ──────────
+interface Fragment {
+  text: string;
+  images: Rendered['images'];
+  overflow: boolean;
+  formulaLost: boolean;
+  feedback: boolean;
+  media: boolean;
+}
+
+/** An HTML fragment that arrived as escaped text (`&lt;b&gt;…`) → plain text; pictures are kept as references. */
+function stripHtml(t: string, images: Rendered['images']): string {
+  let s = t.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+  s = s.replace(/<img\b[^>]*>/gi, (m) => {
+    const src = /src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(m);
+    const alt = /alt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m);
+    images.push({ src: src?.[1] ?? src?.[2] ?? src?.[3] ?? '', alt: (alt?.[1] ?? alt?.[2] ?? '').trim() });
+    return ' ';
+  });
+  s = s.replace(/<(sup|sub)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, (_m, kind: string, inner: string) => {
+    const x = inner.replace(/<[^>]+>/g, '').trim();
+    return x === '' ? '' : `${kind.toLowerCase() === 'sup' ? '^' : '_'}${Array.from(x).length === 1 ? x : `{${x}}`}`;
+  });
+  s = s.replace(/<br\b[^>]*>/gi, '\n').replace(/<\/(?:p|div|li|tr|h[1-6]|blockquote|pre)\s*>/gi, '\n');
+  s = decodeEntities(s.replace(/<[^>]+>/g, ''));
+  return s
+    .split('\n')
+    .map((l) => l.replace(/[ \t\r\f]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** `material`/`mattext` (or a label/feedback element): real child markup and escaped HTML both become text. */
+function fragment(e: XmlElement): Fragment {
+  const r = new Rendered();
+  renderChildren(e, r);
+  const images = [...r.images];
+  let text = r.value();
+  if (/<\/?[a-z][^>]*>/i.test(text)) text = stripHtml(text, images);
+  const media = r.media || [...descendants(e)].some((d) => tag(d).startsWith('mat') && tag(d) !== 'material' && tag(d) !== 'mattext');
+  return { text, images, overflow: r.overflow, formulaLost: r.formulaLost, feedback: r.feedback, media };
+}
+
+const labelFragment = (label: XmlElement): Fragment => {
+  const material = [...descendants(label)].find((d) => tag(d) === 'material');
+  return fragment(material ?? label);
+};
+
+interface ConditionValues {
+  equals: { respident: string | undefined; value: string }[];
+  subsets: string[];
+}
+
+/** The answers a `respcondition` asserts. A `varequal` under `<not>` asserts the opposite and is left out. */
+function conditionValues(condition: XmlElement): ConditionValues {
+  const out: ConditionValues = { equals: [], subsets: [] };
+  const walk = (e: XmlElement, negated: boolean): void => {
+    for (const c of elementsOf(e)) {
+      const name = tag(c);
+      if (name === 'not') walk(c, true);
+      else if (name === 'varequal' && !negated) {
+        const value = rawText(c).trim();
+        if (value !== '') out.equals.push({ respident: attr(c, 'respident'), value });
+      } else if (name === 'varsubset' && !negated) {
+        const value = rawText(c).trim();
+        if (value !== '') out.subsets.push(value);
+      } else walk(c, negated);
+    }
+  };
+  for (const v of children(condition, 'conditionvar')) walk(v, false);
+  return out;
+}
+
+/**
+ * The correct-answer conditions of an item: those marked Correct/AllCorrect (title or feedback link) or scoring
+ * points; when nothing is marked, every condition that asserts an answer. Partial-credit and wrong-answer
+ * conditions are not the key.
+ */
+function correctValues12(item: XmlElement): ConditionValues {
+  const conditions = [...descendants(item)].filter((e) => tag(e) === 'respcondition');
+  const scored = conditions.map((c) => {
+    const title = attr(c, 'title') ?? '';
+    const link = [...descendants(c)].find((d) => tag(d) === 'displayfeedback');
+    const linkId = link === undefined ? '' : (attr(link, 'linkrefid') ?? '');
+    const setvar = [...descendants(c)].find((d) => tag(d) === 'setvar');
+    const points = setvar === undefined ? NaN : Number(rawText(setvar).trim());
+    const marked =
+      (/correct/i.test(title) && !/incorrect/i.test(title)) || (/correct/i.test(linkId) && !/incorrect/i.test(linkId)) || points > 0;
+    return { marked, values: conditionValues(c) };
+  });
+  const has = (s: (typeof scored)[number]) => s.values.equals.length > 0 || s.values.subsets.length > 0;
+  const chosen = scored.some((s) => s.marked && has(s)) ? scored.filter((s) => s.marked && has(s)) : scored.filter(has);
+  return {
+    equals: chosen.flatMap((s) => s.values.equals),
+    subsets: chosen.flatMap((s) => s.values.subsets),
+  };
+}
+
+/** `wm:class` (five numeric levels, 0 = unclassified) and `wm:hardlevel` → folder name and tags (docs/09 §14.8). */
+function wmMeta(item: XmlElement, locale: UiLocale): { folder: string | null; tags: string[] } {
+  const tags: string[] = [];
+  let folder: string | null = null;
+  const cls = child(item, 'class') ?? [...descendants(item)].find((e) => tag(e) === 'class');
+  if (cls !== undefined) {
+    const levels = ['version', 'volume', 'chapter', 'paragraph', 'section'].map((name) => {
+      const el = child(cls, name);
+      const n = el === undefined ? 0 : Number.parseInt(rawText(el).trim(), 10);
+      return Number.isFinite(n) ? n : 0;
+    });
+    tags.push(`wm-class:${levels.join('-')}`);
+    let deepest = -1;
+    levels.forEach((n, i) => {
+      if (n !== 0) deepest = i;
+    });
+    if (deepest >= 0)
+      folder = localized(locale, `分類 ${levels.slice(0, deepest + 1).join('-')}`, `Category ${levels.slice(0, deepest + 1).join('-')}`);
+  }
+  const hard = child(item, 'hardlevel') ?? [...descendants(item)].find((e) => tag(e) === 'hardlevel');
+  if (hard !== undefined) {
+    const n = Number.parseInt(rawText(hard).trim(), 10);
+    if (Number.isFinite(n)) tags.push(`wm-hardlevel:${n}`);
+  }
+  return { folder, tags };
+}
+
+/** Explanation / hint / reference URL from `itemfeedback`: UniCou has no field for them, so they are reported, not kept. */
+function feedbackTexts(item: XmlElement): string[] {
+  const texts: string[] = [];
+  for (const fb of children(item, 'itemfeedback')) {
+    const flowMat = child(fb, 'flow_mat');
+    const material = flowMat === undefined ? undefined : [...descendants(flowMat)].find((d) => tag(d) === 'material');
+    if (material !== undefined) texts.push(fragment(material).text);
+    for (const e of descendants(fb)) {
+      if (!['solution', 'hint', 'refurl'].includes(tag(e))) continue;
+      texts.push(fragment(e).text);
+    }
+  }
+  return [...new Set(texts.filter((t) => t !== '' && !/^https?:\/\/$/.test(t)))];
+}
+
+/** The prompt materials of a presentation, in order; fill-in blanks stay visible as ＿＿ between the fragments. */
+function presentationPrompt(presentation: XmlElement, blanks: boolean): Fragment {
+  const pieces: string[] = [];
+  const out: Fragment = { text: '', images: [], overflow: false, formulaLost: false, feedback: false, media: false };
+  const walk = (e: XmlElement): void => {
+    for (const c of elementsOf(e)) {
+      const name = tag(c);
+      if (name === 'material') {
+        const f = fragment(c);
+        if (f.text !== '') pieces.push(f.text);
+        out.images.push(...f.images);
+        out.overflow ||= f.overflow;
+        out.formulaLost ||= f.formulaLost;
+        out.feedback ||= f.feedback;
+        out.media ||= f.media;
+      } else if (name === 'response_str') {
+        if (blanks) pieces.push('＿＿');
+      } else if (name !== 'response_lid' && name !== 'response_grp') walk(c);
+    }
+  };
+  walk(presentation);
+  if (blanks) {
+    let text = '';
+    for (const p of pieces) {
+      if (text !== '' && /[A-Za-z0-9]$/.test(text) && /^[A-Za-z0-9＿]/.test(p)) text += ' ';
+      else if (text.endsWith('＿＿') && /^[A-Za-z0-9]/.test(p)) text += ' ';
+      text += p;
+    }
+    out.text = text;
+  } else out.text = pieces.join('\n');
+  return out;
+}
+
+const err12 = (q: QtiQuestion, field: string, message: string, detail?: string): void => {
+  if (!q.errors.some((e) => e.field === field))
+    q.errors.push({ field, message: `qimport.validation.${message}`, ...(detail === undefined ? {} : { detail }) });
+};
+const warn12 = (q: QtiQuestion, n: ImportNote): void => {
+  if (!q.warnings.some((w) => w.code === n.code && w.detail === n.detail)) q.warnings.push(n);
+};
+
+/** Prompt, picture and the shared limits, mirroring parseItem. */
+function finish12(q: QtiQuestion, prompt: Fragment, title: string, ctx: ItemContext): void {
+  q.prompt = prompt.text;
+  q.image = firstPicture(ctx, prompt.images, (n) => {
+    warn12(q, n);
+  });
+  if (q.prompt === '') q.prompt = prompt.images.find((x) => x.alt !== '')?.alt ?? '';
+  if (q.prompt === '') {
+    q.prompt = title;
+    if (q.errors.length === 0 && title !== '') warn12(q, { code: 'titleAsPrompt' });
+  }
+  if (q.prompt === '') err12(q, 'prompt', 'promptRequired');
+  else if (q.prompt.length > POLICY.PROMPT_MAX_CHARS) err12(q, 'prompt', 'promptTooLong');
+  if (prompt.overflow) err12(q, 'prompt', 'promptTooLong');
+  if (prompt.formulaLost) err12(q, 'prompt', 'qtiFormula');
+  if (prompt.feedback) warn12(q, { code: 'feedbackDropped' });
+  if (prompt.media) warn12(q, { code: 'mediaDropped' });
+}
+
+function validateOptions12(q: QtiQuestion, known: Set<string>, keys: Set<string>): void {
+  if ([...keys].some((k) => !known.has(k))) err12(q, 'correct', 'correctInvalid');
+  if (q.options.length < 2) err12(q, 'options', 'needTwoOptions');
+  if (q.options.length > POLICY.OPTIONS_MAX) err12(q, 'options', 'tooManyOptions');
+  if (q.type === 'single' && q.options.filter((o) => o.is_correct).length > 1) err12(q, 'correct', 'singleOneCorrect');
+}
+
+/** One QTI 1.2 `item` → one question, except matching, which splits into one single per left item (§14.7). */
+function parseItem12(item: XmlElement, row: number, source: string, ctx: ItemContext): QtiQuestion[] {
+  const meta = wmMeta(item, ctx.locale);
+  const base = (r: number, tags: string[] = meta.tags): QtiQuestion => ({
+    row: r,
+    source,
+    type: null,
+    prompt: '',
+    options: [],
+    image: null,
+    folder: meta.folder,
+    tags: [...tags],
+    errors: [],
+    warnings: [],
+  });
+  const titleRaw = (attr(item, 'title') ?? '').trim();
+  // Fill-in answers are embedded in the title as ((answer)); a prompt taken from it shows the blank, not the answer.
+  const title = stripHtml(titleRaw.replace(/\(\([\s\S]*?\)\)/g, '＿＿'), []).slice(0, 200);
+  const presentation = child(item, 'presentation') ?? [...descendants(item)].find((e) => tag(e) === 'presentation');
+  const responses =
+    presentation === undefined
+      ? []
+      : [...descendants(presentation)].filter((e) => ['response_lid', 'response_str', 'response_grp'].includes(tag(e)));
+  const feedback = feedbackTexts(item);
+  const noteFeedback = (q: QtiQuestion): void => {
+    if (feedback.length > 0) warn12(q, { code: 'feedbackDropped', detail: feedback.join(' / ').slice(0, 300) });
+  };
+  if (presentation === undefined || responses.length === 0) {
+    const q = base(row);
+    q.prompt = title;
+    err12(q, 'type', 'qtiUnsupportedType', responses[0]?.name.slice(0, 60) ?? 'item');
+    noteFeedback(q);
+    return [q];
+  }
+  const key = correctValues12(item);
+  const grp = responses.find((e) => tag(e) === 'response_grp');
+  const lid = responses.find((e) => tag(e) === 'response_lid');
+  const strs = responses.filter((e) => tag(e) === 'response_str');
+
+  if (grp !== undefined) {
+    const labels = [...descendants(grp)].filter((e) => tag(e) === 'response_label');
+    const identOf = (l: XmlElement) => (attr(l, 'ident') ?? '').trim();
+    const left = labels.filter((l) => attr(l, 'match_group') !== undefined || /^[A-Za-z]+$/.test(identOf(l)));
+    const right = labels.filter((l) => !left.includes(l));
+    const prompt = presentationPrompt(presentation, false);
+    if (left.length === 0 || right.length === 0) {
+      const q = base(row);
+      err12(q, 'type', 'qtiUnsupportedType', 'response_grp');
+      finish12(q, prompt, title, ctx);
+      noteFeedback(q);
+      return [q];
+    }
+    const groupTag = `wm-matching:${(attr(item, 'ident') ?? `row${row}`).slice(0, 100)}`;
+    const rightOptions = right.map((l) => ({ ident: identOf(l), frag: labelFragment(l) }));
+    const known = new Set(rightOptions.map((o) => o.ident));
+    // varsubset order corresponds to the left labels' order (docs/09 §14.4); varequal is read the same way.
+    const pairs = key.subsets.length > 0 ? key.subsets : key.equals.map((e) => e.value);
+    return left.map((l, i) => {
+      const q = base(row + i, [...meta.tags, groupTag]);
+      q.type = 'single';
+      const keys = new Set(
+        (pairs[i] ?? '')
+          .split(',')
+          .map((v) => v.trim())
+          .filter((v) => v !== ''),
+      );
+      rightOptions.forEach((o, j) => {
+        const image = firstPicture(ctx, o.frag.images, (n) => {
+          warn12(q, n);
+        });
+        let label = o.frag.text;
+        if (label === '') label = o.frag.images.find((x) => x.alt !== '')?.alt ?? '';
+        if (label === '' && image !== null) {
+          label = letter(j);
+          warn12(q, { code: 'optionLabelAdded', detail: label });
+        }
+        if (label === '') err12(q, 'options', 'qtiEmptyOption');
+        if (label.length > OPTION_MAX_CHARS) err12(q, 'options', 'optionTooLong');
+        if (o.frag.overflow) err12(q, 'options', 'optionTooLong');
+        if (o.frag.formulaLost) err12(q, 'prompt', 'qtiFormula');
+        if (o.frag.media) warn12(q, { code: 'mediaDropped' });
+        q.options.push({ label, is_correct: keys.has(o.ident), image });
+      });
+      validateOptions12(q, known, keys);
+      const leftFrag = labelFragment(l);
+      const text = [prompt.text, leftFrag.text].filter((t) => t !== '').join('\n');
+      finish12(q, { ...prompt, text, images: [...prompt.images, ...leftFrag.images] }, title, ctx);
+      if (i === 0) noteFeedback(q);
+      return q;
+    });
+  }
+
+  if (lid !== undefined) {
+    const q = base(row);
+    const labels = [...descendants(lid)].filter((e) => tag(e) === 'response_label');
+    const idents = labels.map((l) => (attr(l, 'ident') ?? '').trim());
+    const lidIdent = attr(lid, 'ident');
+    const own = key.equals.filter((e) => e.respident === undefined || lidIdent === undefined || e.respident === lidIdent);
+    const keys = new Set((own.length > 0 ? own : key.equals).map((e) => e.value));
+    const prompt = presentationPrompt(presentation, false);
+    const trueFalse = labels.length === 2 && idents.every((id) => id === 'T' || id === 'F') && new Set(idents).size === 2;
+    if (trueFalse) {
+      q.type = 'single';
+      q.options = [
+        { label: localized(ctx.locale, '是', 'True'), is_correct: keys.has('T'), image: null },
+        { label: localized(ctx.locale, '否', 'False'), is_correct: keys.has('F'), image: null },
+      ];
+    } else {
+      q.type = (attr(lid, 'rcardinality') ?? '').toLowerCase() === 'multiple' ? 'multi' : 'single';
+      labels.forEach((l, i) => {
+        const frag = labelFragment(l);
+        const image = firstPicture(ctx, frag.images, (n) => {
+          warn12(q, n);
+        });
+        let label = frag.text;
+        if (label === '') label = frag.images.find((x) => x.alt !== '')?.alt ?? '';
+        if (label === '' && image !== null) {
+          label = letter(i);
+          warn12(q, { code: 'optionLabelAdded', detail: label });
+        }
+        if (label === '') err12(q, 'options', 'qtiEmptyOption');
+        if (label.length > OPTION_MAX_CHARS) err12(q, 'options', 'optionTooLong');
+        if (frag.overflow) err12(q, 'options', 'optionTooLong');
+        if (frag.formulaLost) err12(q, 'prompt', 'qtiFormula');
+        if (frag.media) warn12(q, { code: 'mediaDropped' });
+        q.options.push({ label, is_correct: keys.has(idents[i] ?? ''), image });
+      });
+    }
+    validateOptions12(q, new Set(idents), keys);
+    finish12(q, prompt, title, ctx);
+    noteFeedback(q);
+    return [q];
+  }
+
+  // Fill-in (render_fib String, FIB01…) and essay (render_fib Box, FIB91) both land as text.
+  const q = base(row);
+  q.type = 'text';
+  const essay = strs.some((s) => {
+    const fib = [...descendants(s)].find((e) => tag(e) === 'render_fib');
+    return (attr(s, 'ident') ?? '') === 'FIB91' || (fib !== undefined && (attr(fib, 'prompt') ?? '').toLowerCase() === 'box');
+  });
+  const prompt = presentationPrompt(presentation, !essay);
+  prompt.text = prompt.text.replace(/\(\([\s\S]*?\)\)/g, '＿＿');
+  const byRespident = new Map(key.equals.filter((e) => e.respident !== undefined).map((e) => [e.respident as string, e.value]));
+  const ordered = strs.map((s) => byRespident.get(attr(s, 'ident') ?? '')).filter((v): v is string => v !== undefined);
+  const answers = ordered.length > 0 ? ordered : key.equals.map((e) => e.value);
+  const fromTitle = [...titleRaw.matchAll(/\(\(([\s\S]*?)\)\)/g)].map((m) => (m[1] ?? '').trim()).filter((v) => v !== '');
+  const dropped = [...new Set(answers.length > 0 ? answers : fromTitle)];
+  if (dropped.length > 0) warn12(q, { code: 'textKeyDropped', detail: dropped.join(' / ').slice(0, 300) });
+  finish12(q, prompt, title, ctx);
+  noteFeedback(q);
+  return [q];
+}
+
+/** Every `item` under a `questestinterop` root, rows numbered from `startRow` (matching splits take more). */
+function questestinteropQuestions(root: XmlElement, startRow: number, source: string, ctx: ItemContext): QtiQuestion[] {
+  const out: QtiQuestion[] = [];
+  let row = startRow;
+  for (const item of children(root, 'item')) {
+    const produced = parseItem12(item, row, source, ctx);
+    out.push(...produced);
+    row += produced.length;
+  }
+  return out;
+}
+
 // ── the package ─────────────────────────────────────────
 function decode(bytes: Uint8Array): string | null {
   const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
@@ -454,7 +866,7 @@ function manifestItems(manifest: XmlElement, base: string): { paths: string[]; o
   return { paths: [...new Set(paths)], oldFormat };
 }
 
-export function readQti(bytes: Uint8Array): QtiPackage {
+export function readQti(bytes: Uint8Array, locale: UiLocale = 'zh-TW'): QtiPackage {
   const images = new Map<string, QtiImage>();
   const one = (root: XmlElement | null, row: number, source: string, files: Map<string, Uint8Array>): QtiQuestion =>
     root === null
@@ -465,15 +877,23 @@ export function readQti(bytes: Uint8Array): QtiPackage {
           prompt: '',
           options: [],
           image: null,
+          folder: null,
+          tags: [],
           errors: [{ field: 'type', message: 'qimport.validation.qtiUnreadableItem' }],
           warnings: [],
         }
-      : parseItem(root, row, source, { dir: dirOf(source), files, images });
+      : parseItem(root, row, source, { dir: dirOf(source), files, images, locale });
 
+  const tooMany = () => new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
   if (!isZip(bytes)) {
     const root = parseDocument(bytes);
     if (root === null) throw new AppError('qimport.errUnreadable');
-    if (tag(root) === 'questestinterop') throw new AppError('qimport.errQtiVersion');
+    if (tag(root) === 'questestinterop') {
+      const questions = questestinteropQuestions(root, 1, '', { dir: '', files: new Map(), images, locale });
+      if (questions.length === 0) throw new AppError('qimport.errEmpty');
+      if (questions.length > POLICY.QUESTION_IMPORT_MAX_ROWS) throw tooMany();
+      return { questions, images };
+    }
     if (tag(root) !== 'assessmentitem') throw new AppError('qimport.errUnreadable');
     return { questions: [one(root, 1, '', new Map())], images };
   }
@@ -483,39 +903,46 @@ export function readQti(bytes: Uint8Array): QtiPackage {
     .filter((p) => p === 'imsmanifest.xml' || p.endsWith('/imsmanifest.xml'))
     .sort((a, b) => a.length - b.length)[0];
   let listed: string[] = [];
-  let oldFormat = false;
   if (manifestPath !== undefined) {
     const manifest = parseDocument(files.get(manifestPath) as Uint8Array);
     if (manifest === null) throw new AppError('qimport.errUnreadable');
-    ({ paths: listed, oldFormat } = manifestItems(manifest, dirOf(manifestPath)));
+    listed = manifestItems(manifest, dirOf(manifestPath)).paths;
   }
   const roots = new Map<string, XmlElement | null>();
   if (listed.length === 0) {
-    // No manifest (or one that names no items): every XML file that is an item.
+    // No manifest (or one that names no items): every XML file that is an item, QTI 1.2 banks included
+    // (a Wisdom Master export zip holds one questestinterop XML beside its CSV, which is not read).
     for (const [path, data] of files) {
       if (!XML_NAME.test(path) || path === manifestPath) continue;
       const root = parseDocument(data);
-      if (root !== null && tag(root) === 'questestinterop') oldFormat = true;
-      if (root !== null && tag(root) === 'assessmentitem') {
+      if (root !== null && (tag(root) === 'assessmentitem' || tag(root) === 'questestinterop')) {
         listed.push(path);
         roots.set(path, root);
       }
     }
     listed.sort();
   }
-  if (listed.length === 0) throw new AppError(oldFormat ? 'qimport.errQtiVersion' : 'qimport.errEmpty');
-  if (listed.length > POLICY.QUESTION_IMPORT_MAX_ROWS)
-    throw new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
+  if (listed.length === 0) throw new AppError('qimport.errEmpty');
+  if (listed.length > POLICY.QUESTION_IMPORT_MAX_ROWS) throw tooMany();
 
-  const questions = listed.map((path, i) => {
+  const questions: QtiQuestion[] = [];
+  for (const path of listed) {
+    const row = questions.length + 1;
     const data = files.get(path);
     if (data === undefined) {
-      const q = one(null, i + 1, path, files);
+      const q = one(null, row, path, files);
       q.errors = [{ field: 'type', message: 'qimport.validation.qtiMissingFile' }];
-      return q;
+      questions.push(q);
+    } else {
+      const root = roots.has(path) ? (roots.get(path) ?? null) : parseDocument(data);
+      if (root !== null && tag(root) === 'questestinterop')
+        questions.push(...questestinteropQuestions(root, row, path, { dir: dirOf(path), files, images, locale }));
+      else questions.push(one(root, row, path, files));
     }
-    return one(roots.has(path) ? (roots.get(path) ?? null) : parseDocument(data), i + 1, path, files);
-  });
+    // A 1.2 bank holds many items in one file, and matching splits: the cap counts questions, not files.
+    if (questions.length > POLICY.QUESTION_IMPORT_MAX_ROWS) throw tooMany();
+  }
+  if (questions.length === 0) throw new AppError('qimport.errEmpty');
   // Only the pictures a question kept (parsing also looked at the ones of questions that are not imported).
   const used = new Set(
     questions.filter((q) => q.errors.length === 0).flatMap((q) => [q.image, ...q.options.map((o) => o.image)].filter((p) => p !== null)),

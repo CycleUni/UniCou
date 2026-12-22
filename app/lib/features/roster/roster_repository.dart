@@ -69,7 +69,7 @@ class Member {
   /// The latest account merge of this member that was refused.
   final MergeRefusal? mergeRefused;
 
-  /// 試聽生 (SDD §22.43): takes part, counts in no statistic or grade.
+  /// Auditing (SDD §22.43): takes part, counts in no statistic or grade.
   final bool auditing;
 
   Member withSeat(int? seat) => Member(
@@ -220,7 +220,7 @@ class ImportRow {
   /// Validation i18n key when [status] is `error`.
   final String? error;
 
-  /// An existing member who is a 試聽生 now: importing makes them a counted student.
+  /// An existing member who is auditing now: importing makes them a counted student.
   final bool auditing;
 
   /// The member who typed this row's number in themselves (SDD §22.69): the row imports and both are marked as a conflict.
@@ -266,7 +266,7 @@ class ImportPreview {
   /// The roster is frozen: nothing can be added.
   final bool frozen;
 
-  /// Rows the commit adds, or turns from 試聽生 into counted students.
+  /// Rows the commit adds, or turns from auditing into counted students.
   int get importable => (summary['new_accounts'] ?? 0) + (summary['existing_accounts'] ?? 0) + rows.where((r) => r.auditing).length;
 }
 
@@ -395,7 +395,7 @@ class ImportResult {
   /// Students placed in a group from the file (T-ROS-10).
   final int grouped;
 
-  /// 試聽生 who became counted students because the file lists them.
+  /// Auditing members who became counted students because the file lists them.
   final int promoted;
 }
 
@@ -464,7 +464,7 @@ class RosterRepository {
     return ImportPreview.fromJson(res.data!);
   });
 
-  /// T-ROS-05: lines of "<學號 or email>\t<姓名>[\t<組別>]" pasted from a spreadsheet.
+  /// T-ROS-05: lines of `<student number or email>\t<name>[\t<group>]` pasted from a spreadsheet.
   Future<ImportPreview> previewPaste(String cid, String paste, {String? emailDomain}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/roster-imports',
@@ -496,7 +496,7 @@ class RosterRepository {
     );
   });
 
-  /// 加退選 (SDD §22.43).
+  /// Add/drop: switch a member to or from auditing (SDD §22.43).
   Future<void> setAuditing(String cid, String uid, bool auditing) =>
       apiCall(() => _api.dio.patch<void>('/courses/$cid/members/$uid', data: {'auditing': auditing}));
 

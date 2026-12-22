@@ -41,7 +41,6 @@ Map<String, Object?> message(String id, String body, {String sender = 't1', bool
 Future<FakeApi> boot(WidgetTester tester, String location, Routes extra) async {
   final api = await signedInApi({
     ...courseRoutes(detail: courseDetail(role: 'student')),
-    ...liveTicketRoutes(),
     'GET /courses/c1/announcements': (o) async => json({'results': <Object>[], 'next_cursor': null, 'unread_count': 0}),
     ...extra,
   }, me: meJson(id: 's1', role: 'student', name: '小明'));

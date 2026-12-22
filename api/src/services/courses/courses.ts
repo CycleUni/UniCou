@@ -19,6 +19,7 @@ import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery,
 import type { CourseRole } from './membership';
 import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import { DEFAULT_REGION, REGION_IDS, isRegion, isTermCode, selectableTerms, termOf, type RegionId, type Term } from './terms';
+import { notifyCourseStaff } from '../notify/inbox';
 
 export const courseNs = (cid: string) => `course:${cid}`;
 export const userCoursesNs = (uid: string) => `user-courses:${uid}`;
@@ -72,8 +73,55 @@ export function timetableOf(coursePeriodsJson: string | null, schoolPeriodsJson:
   return { periods, meetings: rows.map((m) => deriveMeeting(m, periods.periods)) };
 }
 
-export function toCourseJson(row: CourseViewRow, role: CourseRole, { periods, meetings }: Timetable) {
-  const base = {
+/**
+ * What the shared course-detail cache may hold: only the fields every member's JSON carries.
+ * Staff-only fields (join_code, join_code_enabled, rev, updated_at) and fields no JSON carries
+ * (owner_id, periods_json, school_periods_json) never enter the cache; staff reads fetch the
+ * staff-only fields live (getCourseDetail). Allowlisted field by field, so a column added to
+ * CourseRow later stays out of the cache until it is added here on purpose.
+ */
+type CachedCourseRow = Pick<
+  CourseViewRow,
+  | 'id'
+  | 'title'
+  | 'semester'
+  | 'term_region'
+  | 'term_starts_at'
+  | 'term_ends_at'
+  | 'description'
+  | 'visible_to_students'
+  | 'student_history_enabled'
+  | 'archived_at'
+  | 'owner_name'
+  | 'is_sample'
+  | 'created_at'
+>;
+
+function toCachedCourseView(view: { row: CourseViewRow } & Timetable): { row: CachedCourseRow } & Timetable {
+  const r = view.row;
+  return {
+    row: {
+      id: r.id,
+      title: r.title,
+      semester: r.semester,
+      term_region: r.term_region,
+      term_starts_at: r.term_starts_at,
+      term_ends_at: r.term_ends_at,
+      description: r.description,
+      visible_to_students: r.visible_to_students,
+      student_history_enabled: r.student_history_enabled,
+      archived_at: r.archived_at,
+      owner_name: r.owner_name,
+      is_sample: r.is_sample,
+      created_at: r.created_at,
+    },
+    periods: view.periods,
+    meetings: view.meetings,
+  };
+}
+
+function courseBaseJson(row: CachedCourseRow, role: CourseRole, { periods, meetings }: Timetable) {
+  return {
     id: row.id,
     title: row.title,
     semester: row.semester,
@@ -92,6 +140,10 @@ export function toCourseJson(row: CourseViewRow, role: CourseRole, { periods, me
     periods,
     meetings,
   };
+}
+
+export function toCourseJson(row: CourseViewRow, role: CourseRole, timetable: Timetable) {
+  const base = courseBaseJson(row, role, timetable);
   if (role === 'student') return base;
   return {
     ...base,
@@ -102,7 +154,7 @@ export function toCourseJson(row: CourseViewRow, role: CourseRole, { periods, me
   };
 }
 
-/** Course columns in the CourseRow shape (snake_case; booleans normalised back to 0/1 by courseRowOf). */
+/** Course columns in the CourseRow shape (snake_case; booleans normalized back to 0/1 by courseRowOf). */
 const courseCols = {
   id: courses.id,
   owner_id: courses.ownerId,
@@ -419,13 +471,37 @@ export async function createCourse(
 
 // ── detail / edit (T-CRS-02) ────────────────────────────
 export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
-  // Cache key 'detail6:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`.
-  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail6'), CACHE_TTL_S, () => loadCourseView(env, cid));
+  // Cache key 'detail7:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`,
+  // and no staff-only field (toCachedCourseView). detail6 entries held the raw row (join_code included); the new key
+  // orphans them unread, and they expire with their 300 s TTL.
+  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail7'), CACHE_TTL_S, async () => {
+    const view = await loadCourseView(env, cid);
+    return view === null ? null : toCachedCourseView(view);
+  });
   if (hit === null) throw new AppError('common.errNotFound');
-  const json = toCourseJson(hit.row, role, hit);
-  if (role === 'student') return json;
-  // Staff only, read live (not cached): an empty course shows the "share the join code" prompt until the first student joins.
-  return { ...json, student_count: await activeStudentCount(env, cid) };
+  const base = courseBaseJson(hit.row, role, hit);
+  if (role === 'student') return base;
+  // Staff only, read live (never cached): the join code fields, rev and updated_at, plus student_count —
+  // an empty course shows the "share the join code" prompt until the first student joins.
+  const [staff] = await createDb(env.UNICOU_DB)
+    .select({
+      rev: courses.rev,
+      join_code: courses.joinCode,
+      join_code_enabled: courses.joinCodeEnabled,
+      updated_at: courses.updatedAt,
+    })
+    .from(courses)
+    .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
+    .limit(1);
+  if (staff === undefined) throw new AppError('common.errNotFound');
+  return {
+    ...base,
+    rev: staff.rev,
+    join_code: staff.join_code_enabled ? staff.join_code : null,
+    join_code_enabled: staff.join_code_enabled,
+    updated_at: staff.updated_at,
+    student_count: await activeStudentCount(env, cid),
+  };
 }
 
 export async function updateCourse(
@@ -781,12 +857,15 @@ export async function joinByCode(
       throw e;
     }
   };
+  let joinedWithoutNo: boolean;
   try {
     // A number someone holds (even one in conflict, which the unique index skips) is not taken a second time.
-    await write(studentNo !== null && (await studentNoHeld(env, course.id, studentNo)) ? null : studentNo);
+    joinedWithoutNo = studentNo !== null && (await studentNoHeld(env, course.id, studentNo));
+    await write(joinedWithoutNo ? null : studentNo);
   } catch (e) {
     // Someone in the course already holds this student number: join without it; staff see a suspected duplicate.
     if (!isUniqueViolation(e, 'student_no')) throw e;
+    joinedWithoutNo = true;
     await write(null);
   }
   // Remember what was typed (never over a number the profile already has): for next time, and so the roster can match
@@ -794,6 +873,24 @@ export async function joinByCode(
   if (input.studentNo !== undefined && (profile?.default_student_no ?? null) === null)
     await db.update(users).set({ defaultStudentNo: input.studentNo, updatedAt: now() }).where(eq(users.id, user.id));
   await Promise.all([bumpVersions(env, [userCoursesNs(user.id), courseNs(course.id)]), notifyRosterChanged(env, course.id)]);
+  // Notification center: there is no join-approval queue (joining takes effect at once); staff are told about the
+  // two states that wait on them — a number somebody else holds, and a claimed number to confirm.
+  if (joinedWithoutNo)
+    await notifyCourseStaff(env, course.id, {
+      kind: 'student_no_conflict',
+      refId: user.id,
+      text: { template: 'student_no_conflict_join' },
+      dedupeKey: `student_no_conflict:join:${course.id}:${user.id}`,
+      actorId: user.id,
+    });
+  else if (studentNo !== null)
+    await notifyCourseStaff(env, course.id, {
+      kind: 'join_pending',
+      refId: user.id,
+      text: { template: 'join_pending' },
+      dedupeKey: `join_pending:${course.id}:${user.id}`,
+      actorId: user.id,
+    });
   return { course_id: course.id, already_member: false };
 }
 

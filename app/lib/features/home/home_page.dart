@@ -6,7 +6,6 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
@@ -101,9 +100,9 @@ class _HomeContent extends StatelessWidget {
     const gap = SizedBox(height: homeSectionGap);
     final top = <Widget>[
       HomeHeader(summary: s),
-      const TeacherApplicationNotice(margin: EdgeInsets.only(top: 16)),
+      const TeacherApplicationNotice(margin: EdgeInsets.only(top: 12)),
       // After a restart this is the first page: what is still owed to the server (SDD §22.47).
-      const OutboxNotices(padding: EdgeInsets.only(top: 16)),
+      const OutboxNotices(padding: EdgeInsets.only(top: 12)),
       const StudyHomeCard(),
       if (refreshFailed)
         Padding(
@@ -124,7 +123,8 @@ class _HomeContent extends StatelessWidget {
             ),
           ),
         ),
-      gap,
+      // D20: a shorter step from the header to what is open now; sections keep homeSectionGap between them.
+      const SizedBox(height: 16),
     ];
 
     final allClear = s.live.isEmpty && s.today.isEmpty && s.todo.isEmpty && s.announcements.isEmpty;

@@ -199,17 +199,25 @@ function defaultTitle(ms: number): string {
   return new Date(ms + 8 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
 }
 
+/** The open-path reads as statements, so callers can merge them into one round trip (runBatch/mergedSelect). */
+const classSessionFind = (db: Database, courseId: string) =>
+  db
+    .select({ id: classSessions.id })
+    .from(classSessions)
+    .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
+    .limit(1);
+const rosterCountStmt = (db: Database, courseId: string) => db.select({ n: count() }).from(courseMembers).where(activeStudents(courseId));
+const liveSessionStmt = (db: Database, courseId: string) =>
+  db
+    .select({ x: sql<number>`1` })
+    .from(attendanceSessions)
+    .where(and(eq(attendanceSessions.courseId, courseId), inArray(attendanceSessions.status, [...LIVE_STATUSES])))
+    .limit(1);
+
 /** Current class session (one open per course; SDD §8.3 class_sessions). */
 export async function ensureClassSession(env: Env, courseId: string): Promise<string> {
   const db = createDb(env.UNICOU_DB);
-  const find = async () =>
-    (
-      await db
-        .select({ id: classSessions.id })
-        .from(classSessions)
-        .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
-        .limit(1)
-    )[0];
+  const find = async () => (await classSessionFind(db, courseId))[0];
   const existing = await find();
   if (existing) return existing.id;
   const t = now();
@@ -220,20 +228,6 @@ export async function ensureClassSession(env: Env, courseId: string): Promise<st
   const created = await find();
   if (!created) throw new AppError('common.errInternal');
   return created.id;
-}
-
-async function rosterCount(env: Env, courseId: string): Promise<number> {
-  const [r] = await createDb(env.UNICOU_DB).select({ n: count() }).from(courseMembers).where(activeStudents(courseId));
-  return r?.n ?? 0;
-}
-
-async function liveSessionExists(env: Env, courseId: string): Promise<boolean> {
-  const rows = await createDb(env.UNICOU_DB)
-    .select({ x: sql<number>`1` })
-    .from(attendanceSessions)
-    .where(and(eq(attendanceSessions.courseId, courseId), inArray(attendanceSessions.status, [...LIVE_STATUSES])))
-    .limit(1);
-  return rows.length > 0;
 }
 
 // ── create (T-ATT-01～04) ───────────────────────────────
@@ -252,11 +246,23 @@ export interface CreateInput {
 
 export async function createAttendance(env: Env, courseId: string, actorId: string, input: CreateInput, meta: RequestMeta) {
   const openNow = input.mode !== 'manual' && input.open;
-  if (openNow && (await liveSessionExists(env, courseId))) throw new AppError('attendance.errAnotherOpen');
   const id = uuidv7();
   const t = now();
   const manual = input.mode === 'manual';
   const db = createDb(env.UNICOU_DB);
+  // Create+open in as few round trips as the semantics allow: the three independent reads the open needs
+  // (another live sheet?, current class session, roster size) merge into one, the insert batch returns the
+  // sheet row (no re-read), and openAttendance is handed that row instead of reading it twice more.
+  let pre: { classSessionId: string | undefined; roster: number } | undefined;
+  if (openNow) {
+    const [live, session, roster] = await runBatch(db, [
+      liveSessionStmt(db, courseId),
+      classSessionFind(db, courseId),
+      rosterCountStmt(db, courseId),
+    ]);
+    if (live.length > 0) throw new AppError('attendance.errAnotherOpen');
+    pre = { classSessionId: session[0]?.id, roster: roster[0]?.n ?? 0 };
+  }
   const audit = auditInsert(db, {
     actorId,
     courseId,
@@ -287,10 +293,12 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
   });
   // Whole class starts as absent, rev 0 (SDD §10.3.8).
   const records = db.insert(attendanceRecords).select(rosterAbsentRows(db, id, courseId, t));
-  if (manual) await runBatch(db, [sheet, records, bumpStatsRev(db, courseId), audit]);
-  else await runBatch(db, [sheet, records, audit]);
-  if (openNow) await openAttendance(env, id, { center: input.center, radius_m: input.radius_m });
-  return toAttendanceJson(await mustGet(env, id));
+  const [inserted] = manual
+    ? await runBatch(db, [sheet.returning(), records, bumpStatsRev(db, courseId), audit])
+    : await runBatch(db, [sheet.returning(), records, audit]);
+  const row = inserted[0] ? toRow(inserted[0]) : await mustGet(env, id);
+  if (openNow) return openAttendance(env, id, { center: input.center, radius_m: input.radius_m }, { row, fresh: true, ...pre });
+  return toAttendanceJson(row);
 }
 
 export async function openAttendance(
@@ -302,14 +310,16 @@ export async function openAttendance(
     /** Scheduled opens only: see OpenAttendanceInput.anchorAt. */
     anchorAt?: number | undefined;
   },
+  /** Create+open hands over what it already read/wrote, so the open re-reads nothing. */
+  known?: { row: AttendanceRow; fresh?: boolean; classSessionId?: string | undefined; roster?: number },
 ) {
-  const row = await mustGet(env, id);
+  const row = known?.row ?? (await mustGet(env, id));
   if ((LIVE_STATUSES as readonly string[]).includes(row.status) || row.status === 'closed') {
     if (row.status === 'open') return toAttendanceJson(row); // already open → 200
     throw new AppError('attendance.errClosed');
   }
   if (row.status !== 'scheduled' || row.mode === 'manual') throw new AppError('attendance.errNotOpenable');
-  // Scheduled GPS sheets carry the schedule's fixed centre (T-ATT-09); an explicit centre always wins.
+  // Scheduled GPS sheets carry the schedule's fixed center (T-ATT-09); an explicit center always wins.
   const center =
     input.center ??
     (row.center_lat !== null && row.center_lng !== null
@@ -319,30 +329,42 @@ export async function openAttendance(
     throw new AppError('common.errValidation', { extra: { fields: { center: 'attendance.validation.centerRequired' } } });
   // Sheets created ahead of time (schedules, open:false) take the roster as it is now: add `absent` rows for
   // students who joined since, drop untouched rows of students who left (SDD §10.3.8 class-wide defaults).
+  // A sheet created in this same request already holds exactly that roster, so it skips the sync. The sync
+  // batch and the merged session/roster reads are independent and run in parallel, not in sequence.
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const ar = attendanceRecords;
-  await runBatch(db, [
-    db
-      .insert(ar)
-      .select(rosterAbsentRows(db, id, row.course_id, t))
-      .onConflictDoNothing(),
-    db.delete(ar).where(
-      and(
-        eq(ar.attendanceId, id),
-        eq(ar.rev, 0),
-        notInArray(ar.userId, db.select({ userId: courseMembers.userId }).from(courseMembers).where(activeStudents(row.course_id))),
-        exists(
-          db
-            .select({ x: sql`1` })
-            .from(attendanceSessions)
-            .where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.status, 'scheduled'))),
+  const syncRoster = async (): Promise<void> => {
+    if (known?.fresh === true) return;
+    await runBatch(db, [
+      db
+        .insert(ar)
+        .select(rosterAbsentRows(db, id, row.course_id, t))
+        .onConflictDoNothing(),
+      db.delete(ar).where(
+        and(
+          eq(ar.attendanceId, id),
+          eq(ar.rev, 0),
+          notInArray(ar.userId, db.select({ userId: courseMembers.userId }).from(courseMembers).where(activeStudents(row.course_id))),
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(attendanceSessions)
+              .where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.status, 'scheduled'))),
+          ),
         ),
       ),
-    ),
+    ]);
+  };
+  const [, merged] = await Promise.all([
+    syncRoster(),
+    known?.roster === undefined
+      ? runBatch(db, [classSessionFind(db, row.course_id), rosterCountStmt(db, row.course_id)])
+      : Promise.resolve(null),
   ]);
-  const classSessionId = await ensureClassSession(env, row.course_id);
-  unwrap(
+  const classSessionId = known?.classSessionId ?? merged?.[0][0]?.id ?? (await ensureClassSession(env, row.course_id));
+  const roster = known?.roster ?? merged?.[1][0]?.n ?? 0;
+  const opened = unwrap(
     await liveStub(env, row.course_id).openAttendance({
       courseId: row.course_id,
       attendanceId: id,
@@ -354,13 +376,24 @@ export async function openAttendance(
       codeRequired: row.code_required === 1,
       radiusM: input.radius_m ?? row.radius_m,
       center: row.mode === 'gps' ? (center ?? null) : null,
-      rosterCount: await rosterCount(env, row.course_id),
+      rosterCount: roster,
       classSessionId,
       anchorAt: input.anchorAt,
     }),
   );
   // No push: attendance never notifies (D-18); students see it on Home (show_on_home) or inside the course.
-  return toAttendanceJson(await mustGet(env, id));
+  // The DO's open result plus the row already in hand is the whole response — no final re-read.
+  return toAttendanceJson({
+    ...row,
+    status: 'open',
+    class_session_id: classSessionId,
+    opened_at: opened.opened_at,
+    closes_at: opened.closes_at,
+    radius_m: input.radius_m ?? row.radius_m,
+    center_lat: row.mode === 'gps' ? (center?.lat ?? null) : row.center_lat,
+    center_lng: row.mode === 'gps' ? (center?.lng ?? null) : row.center_lng,
+    center_accuracy_m: row.mode === 'gps' ? (center?.accuracy_m ?? null) : row.center_accuracy_m,
+  });
 }
 
 export async function closeAttendance(env: Env, id: string): Promise<{ status: string; closed_at: number | null }> {
@@ -439,7 +472,21 @@ export async function updateAttendance(
 
 export async function deleteAttendance(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
   const row = await mustGet(env, id);
-  if ((LIVE_STATUSES as readonly string[]).includes(row.status)) throw new AppError('attendance.errSettling');
+  if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
+    // Live in D1: the DO decides. Settling (or closed there while D1 lags) records/applies a delete intent
+    // behind the verify and answers now; still `open` there is refused with the same errSettling as before.
+    const res = unwrap(await liveStub(env, row.course_id).requestDeleteUnit({ courseId: row.course_id, unitId: id, kind: 'attendance' }));
+    await auditInsert(createDb(env.UNICOU_DB), {
+      actorId,
+      courseId: row.course_id,
+      action: 'attendance.delete',
+      targetType: 'attendance',
+      targetId: id,
+      ...(res.pending ? { details: { pending_settle: true } } : {}),
+      ...meta,
+    });
+    return;
+  }
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
@@ -869,8 +916,8 @@ export async function listLocations(env: Env, id: string) {
 const PURGEABLE_STATUSES = ['closed', 'cancelled', 'flush_failed'] as const;
 
 /**
- * Clears check-in and centre coordinates of every sheet that ended (closed, cancelled, or stuck in flush_failed) more
- * than ATT_GPS_RETENTION_DAYS ago, whatever the rest of its course is doing, plus the fixed centre point of schedules
+ * Clears check-in and center coordinates of every sheet that ended (closed, cancelled, or stuck in flush_failed) more
+ * than ATT_GPS_RETENTION_DAYS ago, whatever the rest of its course is doing, plus the fixed center point of schedules
  * that were deleted or whose end date is that far back. Statuses and flags stay, and nothing reads the coordinates
  * afterwards (only the map review, which says they were cleared). At most CRON_BATCH_LIMIT sheets and schedules per
  * run; `backlog` says more remain.
@@ -906,7 +953,7 @@ export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number;
         .where(and(inList(s.id, ids), inArray(s.status, [...PURGEABLE_STATUSES]), isNull(s.coordsPurgedAt))),
     ]);
   }
-  // The schedule's fixed centre is a classroom location the teacher typed; it is not needed once the schedule is over.
+  // The schedule's fixed center is a classroom location the teacher typed; it is not needed once the schedule is over.
   const sc = attendanceSchedules;
   const endCutoff = new Date(cutoff).toISOString().slice(0, 10);
   const schedRows = await db

@@ -179,6 +179,8 @@ class CourseDetail {
     this.region,
     this.badges,
     this.liveTicket,
+    this.myStudentNo,
+    this.myStudentNoState,
   });
 
   /// [receivedAt] = local ms when the answer arrived (the ticket's clock).
@@ -204,6 +206,8 @@ class CourseDetail {
     isSample: j['is_sample'] as bool? ?? false,
     badges: j['badges'] is Map ? CourseBadges.fromJson(Map<String, dynamic>.from(j['badges'] as Map)) : null,
     liveTicket: LiveTicket.of(j, 'live_ticket', receivedAt: receivedAt),
+    myStudentNo: j['my_student_no'] as String?,
+    myStudentNoState: j['my_student_no_state'] as String?,
   );
 
   final String id;
@@ -254,11 +258,17 @@ class CourseDetail {
 
   /// A course socket ticket brought along with [badges], for the first connect.
   final LiveTicket? liveTicket;
+
+  /// D8: the viewer's own student number in this course and its state (`claimed` / `confirmed` / `conflict`,
+  /// as on the roster row), so a student can be told to ask the teacher when it is not confirmed. Read from
+  /// `my_student_no` / `my_student_no_state`; null until the server sends them (no banner then).
+  final String? myStudentNo;
+  final String? myStudentNoState;
 }
 
 /// Counts on a course's tabs (`GET /courses/{cid}/badges`): announcements unread, assignments still to hand in
-/// (students; null for staff) and discussion posts by others since 討論 was last opened. Exams are counted from the live
-/// channel. [invitesExpiring] (staff) is the reminder on 名單.
+/// (students; null for staff) and discussion posts by others since Discussion was last opened. Exams are counted from the live
+/// channel. [invitesExpiring] (staff) is the reminder on the Roster entry.
 class CourseBadges {
   const CourseBadges({this.announcements, this.assignments, this.discussions = 0, this.invitesExpiring});
 

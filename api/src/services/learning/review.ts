@@ -213,7 +213,7 @@ export async function reviewQueue(env: Env, userId: string, courseId: string | u
   };
 }
 
-/** 錯題本: every question in the book with the original answer and the key, newest first. */
+/** Wrong-answer book: every question in the book with the original answer and the key, newest first. */
 export async function reviewBook(env: Env, userId: string, courseId: string | undefined) {
   const all = await reviewEntries(env, userId, { courseId });
   const shown = await present(env, all.reverse().slice(0, POLICY.REVIEW_BOOK_MAX));
@@ -260,7 +260,7 @@ export async function answerReview(env: Env, userId: string, itemId: string, cho
 }
 
 /**
- * 全班錯題熱點 (staff): the questions of settled activities the class got wrong most, with the misconception tags
+ * Class wrong-answer hotspots (staff): the questions of settled activities the class got wrong most, with the misconception tags
  * behind the wrong picks (§22.41.1). Counts only; a question with too few answers is left out, anonymous or not.
  */
 export async function courseHotspots(env: Env, courseId: string) {
@@ -313,7 +313,7 @@ export async function courseHotspots(env: Env, courseId: string) {
   };
 }
 
-/** One row per misconception (spellings merged as in 題目健檢, §22.41.1), most picked first. */
+/** One row per misconception (spellings merged as in the item health check, §22.41.1), most picked first. */
 export function mergeTags(list: readonly { label: string; picks: number }[]) {
   const merged = new Map<string, { label: string; picks: number }>();
   for (const { label, picks } of list) {

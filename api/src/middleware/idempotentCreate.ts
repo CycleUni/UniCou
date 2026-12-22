@@ -29,7 +29,7 @@ interface Stored {
   body: string;
 }
 
-/** The validated JSON body re-serialised (validate('json', …) ran before; the raw stream is already consumed). */
+/** The validated JSON body re-serialized (validate('json', …) ran before; the raw stream is already consumed). */
 function bodyOf(c: Context<AppEnv>): string {
   try {
     return JSON.stringify((c.req as unknown as { valid(target: 'json'): unknown }).valid('json') ?? null);

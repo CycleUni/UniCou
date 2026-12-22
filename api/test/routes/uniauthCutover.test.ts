@@ -146,6 +146,17 @@ describe('refresh asks UniAuth', () => {
     expect((await refresh(next, withAuth({ checkSession: () => check(au(u)) }))).status).toBe(200);
   });
 
+  it('a definite refusal gets no grace, but does not end the session', async () => {
+    const u = await createUser();
+    const s = await signIn(u);
+    await age(u.id, 1 * HOUR); // well within the grace period
+    const res = await refresh(s.refresh_token, withAuth({ checkSession: () => refuse('common.errForbidden', 403) }));
+    expect(res.status).toBe(503);
+    expect(await errCode(res)).toBe('common.errUnavailable');
+    // Nothing was issued and nothing was revoked: the same token refreshes once UniAuth answers normally.
+    expect((await refresh(s.refresh_token, withAuth({ checkSession: () => check(au(u)) }))).status).toBe(200);
+  });
+
   it('the grace period is a setting', async () => {
     const u = await createUser();
     const s = await signIn(u);

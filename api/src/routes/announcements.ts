@@ -1,4 +1,4 @@
-/** /api/v1/courses/{cid}/announcements, /api/v1/announcements/* (SDD §9.2 公告; T-FBK-01, S-FBK-01, C-FBK-01). */
+/** /api/v1/courses/{cid}/announcements, /api/v1/announcements/* (SDD §9.2, announcements; T-FBK-01, S-FBK-01, C-FBK-01). */
 import { idempotentCreate } from '../middleware/idempotentCreate';
 import { Hono } from 'hono';
 import { z } from 'zod';

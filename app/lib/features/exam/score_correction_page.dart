@@ -17,7 +17,7 @@ import 'exam_models.dart';
 import 'exam_repository.dart';
 import 'score_correction_models.dart';
 
-/// SDD §22.58 成績更正 (`/courses/{cid}/activities/{aid}/corrections`, staff): pick a question of a closed exam, say
+/// SDD §22.58 score correction (`/courses/{cid}/activities/{aid}/corrections`, staff): pick a question of a closed exam, say
 /// what should have counted, see who changes (nothing is written yet), then apply with a reason. Below it, the record
 /// of earlier corrections.
 class ScoreCorrectionPage extends ConsumerStatefulWidget {
@@ -326,6 +326,7 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
                     if (_preview != null) ..._previewSection(l10n, theme, _preview!),
                     const SizedBox(height: 24),
                     Text(l10n.corrHistory, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 12),
                     if (_history.isEmpty) Text(l10n.corrHistoryEmpty, key: const ValueKey('corr-history-empty')),
                     for (final c in _history) _historyRow(context, l10n, c),
                   ],
@@ -336,12 +337,12 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
   }
 
   List<Widget> _keyInputs(AppLocalizations l10n, ThemeData theme, ActivityItem item) {
-    if (_op == 'full_credit') return [Text(l10n.corrFullCreditHint, style: theme.textTheme.bodySmall)];
+    if (_op == 'full_credit') return [Text(l10n.corrFullCreditHint, style: theme.textTheme.bodyMedium)];
     final add = _op == 'add_accepted';
     if (item.isChoice) {
       final single = item.type == 'single';
       return [
-        Text(add ? l10n.corrAlsoAccept : l10n.corrCorrectOptions, style: theme.textTheme.bodySmall),
+        Text(add ? l10n.corrAlsoAccept : l10n.corrCorrectOptions, style: theme.textTheme.bodyMedium),
         for (var i = 0; i < item.options.length; i++)
           UCheckRow(
             key: ValueKey('corr-option-$i'),
@@ -417,12 +418,12 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
       if (p.count('blank') > 0) Text(l10n.corrBlank(p.count('blank'))),
       if (p.noChange) Text(l10n.corrNoChange, key: const ValueKey('corr-no-change')),
       if (p.pendingWindows > 0) Text(l10n.corrPendingWindows(p.pendingWindows), style: caution),
-      Text(p.revealed ? l10n.corrWillNotify : l10n.corrNotRevealed, style: theme.textTheme.bodySmall),
-      Text(l10n.corrExportsStale, style: theme.textTheme.bodySmall),
+      Text(p.revealed ? l10n.corrWillNotify : l10n.corrNotRevealed, style: theme.textTheme.bodyMedium),
+      Text(l10n.corrExportsStale, style: theme.textTheme.bodyMedium),
       if (manual.isNotEmpty) ...[
         const SizedBox(height: 12),
         Text(l10n.corrManualTitle, style: theme.textTheme.titleSmall),
-        Text(l10n.corrManualHint, style: theme.textTheme.bodySmall),
+        Text(l10n.corrManualHint, style: theme.textTheme.bodyMedium),
         for (final s in manual)
           UCheckRow(
             key: ValueKey('corr-manual-${s.userId}'),
@@ -479,30 +480,36 @@ class _ScoreCorrectionPageState extends ConsumerState<ScoreCorrectionPage> {
     final when = DateTime.fromMillisecondsSinceEpoch(c.createdAt);
     final date = MaterialLocalizations.of(context).formatShortDate(when);
     final time = MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(when), alwaysUse24HourFormat: true);
-    return UExpander(
-      key: ValueKey('corr-history-${c.id}'),
-      title: Text('${l10n.actItemNo(c.itemNo)} · ${_opLabel(l10n, c.op)}'),
-      subtitle: Text(
-        [
-          '$date $time',
-          c.actorName,
-          l10n.corrChangedCount(c.changes.where((x) => x.totalChanged).length),
-          if (c.rosterFrozen) l10n.corrWhileFrozen,
-          l10n.corrReasonShown(c.reason),
-        ].join(' · '),
-      ),
-      children: [
-        for (final x in c.changes)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Text(
-              [
-                l10n.corrStudentRow(x.label, formatScore(x.totalBefore ?? 0), formatScore(x.totalAfter ?? 0)),
-                if (x.replacedManual != null) l10n.corrReplacedManual(formatScore(x.replacedManual!)),
-              ].join(' · '),
-            ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: UObjectCard(
+        child: UExpander(
+          key: ValueKey('corr-history-${c.id}'),
+          title: Text('${l10n.actItemNo(c.itemNo)} · ${_opLabel(l10n, c.op)}'),
+          subtitle: Text(
+            [
+              '$date $time',
+              c.actorName,
+              l10n.corrChangedCount(c.changes.where((x) => x.totalChanged).length),
+              if (c.rosterFrozen) l10n.corrWhileFrozen,
+              l10n.corrReasonShown(c.reason),
+            ].join(' · '),
           ),
-      ],
+          children: [
+            for (final x in c.changes)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+                child: Text(
+                  [
+                    l10n.corrStudentRow(x.label, formatScore(x.totalBefore ?? 0), formatScore(x.totalAfter ?? 0)),
+                    if (x.replacedManual != null) l10n.corrReplacedManual(formatScore(x.replacedManual!)),
+                  ].join(' · '),
+                ),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
     );
   }
 }

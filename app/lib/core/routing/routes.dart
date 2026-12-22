@@ -20,7 +20,7 @@ class Routes {
   static String courseTab(String cid, String tab) => '/courses/$cid/$tab';
 
   /// An exam on its own full-screen page (also where Safe Exam Browser and Take a Test start).
-  /// [from] `exams`: back returns to the 測驗 tab instead of the live tab.
+  /// [from] `exams`: back returns to the exams tab instead of the live tab.
   static String exam(String cid, String aid, {String? from}) => '/courses/$cid/exam/$aid${from == null ? '' : '?from=$from'}';
 
   /// An exam-only session (signed in inside Safe Exam Browser / Take a Test, docs/05-seb-api.md §4.2): its exam, and
@@ -36,12 +36,15 @@ class Routes {
     return m == null ? null : (cid: m.group(1)!, aid: m.group(2)!);
   }
 
-  /// A student's 測驗 tab: every exam of the course (today's are also on the live tab).
+  /// A student's exams tab: every exam of the course (today's are also on the live tab).
   static String exams(String cid) => '/courses/$cid/exams';
 
   /// The student's check-in screen; [sheet] = opened for that sheet by one tap (it checks in if no code is needed).
   static String checkIn(String cid, {String? sheet}) => '/courses/$cid/attendance/check-in${sheet == null ? '' : '?sheet=$sheet'}';
   static const me = '/me';
+
+  /// The notification center (the home bell and the desktop sidebar open it).
+  static const notifications = '/notifications';
 
   /// Spaced review of missed questions (SDD §22.52).
   static const study = '/study';

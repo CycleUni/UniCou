@@ -1,4 +1,4 @@
-/** /api/v1/courses, /api/v1/folders (SDD §9.2 課程). */
+/** /api/v1/courses, /api/v1/folders (SDD §9.2, courses). */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth, requireGlobalRole, requireRecentSignIn } from '../middleware/auth';

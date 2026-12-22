@@ -5,7 +5,7 @@
  */
 let table: Map<string, number> | null = null;
 
-/** Code points with two Big5 codes where the later one is the normal one (十, 卅 and the box-drawing doubles). */
+/** Code points with two Big5 codes where the later one is the normal one (the two CJK numerals and the box-drawing doubles). */
 const PREFER_LAST = new Set(['═', '╞', '╡', '╪', '十', '卅']);
 
 function big5Table(): Map<string, number> {

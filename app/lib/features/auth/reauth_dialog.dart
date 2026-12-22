@@ -29,7 +29,7 @@ final reauthPromptProvider = Provider<ReauthPrompt>(
   },
 );
 
-/// 「確認身分」: Apple or Google (when linked and offered on this device) or the school SSO password. None → sign out
+/// "Confirm your identity": Apple or Google (when linked and offered on this device) or the school SSO password. None → sign out
 /// and back in is the only way.
 class ReauthDialog extends ConsumerStatefulWidget {
   const ReauthDialog({super.key});
@@ -107,7 +107,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
             else if (methods.hasError)
               ErrorBanner(error: methods.error)
             else if (!apple && !google && !sso)
-              Text(key: const ValueKey('reauth-none'), l10n.reauthNoMethod, style: theme.textTheme.bodySmall)
+              Text(key: const ValueKey('reauth-none'), l10n.reauthNoMethod, style: theme.textTheme.bodyMedium)
             else ...[
               ProviderSignInButtons(
                 apple: apple,
@@ -145,7 +145,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
           ],
         ),
       ),
-      // 取消 and the password's 驗證 share the action row (Google verifies from its own button above).
+      // Cancel and the password's Verify share the action row (Google verifies from its own button above).
       actions: [
         if (!methods.isLoading && !apple && !google && !sso)
           UButton.quiet(key: const ValueKey('reauth-sign-out'), onPressed: _signOut, label: Text(l10n.signInAgain)),

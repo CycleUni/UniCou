@@ -12,7 +12,10 @@ class SkeletonBox extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: width,
     height: height,
-    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(6)),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(AppRadius.button),
+    ),
   );
 }
 
@@ -28,17 +31,15 @@ class SkeletonList extends StatelessWidget {
     padding: const EdgeInsets.all(16),
     itemCount: count,
     separatorBuilder: (_, _) => const SizedBox(height: 12),
-    itemBuilder: (_, _) => UCard(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: SizedBox(
-          height: itemHeight - 32,
-          // Short rows (dense lists) get one bar; two bars need ≥ 36 px.
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: itemHeight - 32 >= 36 ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
-            children: [const SkeletonBox(width: 180), if (itemHeight - 32 >= 36) const SkeletonBox(width: 90, height: 12)],
-          ),
+    itemBuilder: (_, _) => UObjectCard(
+      padding: const EdgeInsets.all(16),
+      child: SizedBox(
+        height: itemHeight - 32,
+        // Short rows (dense lists) get one bar; two bars need ≥ 36 px.
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: itemHeight - 32 >= 36 ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+          children: [const SkeletonBox(width: 180), if (itemHeight - 32 >= 36) const SkeletonBox(width: 90, height: 12)],
         ),
       ),
     ),

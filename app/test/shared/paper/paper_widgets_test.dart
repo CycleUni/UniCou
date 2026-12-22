@@ -62,7 +62,7 @@ void main() {
   });
 
   group('SectionHeading', () {
-    testWidgets('serif title, 22x2 accent rule, trailing action', (tester) async {
+    testWidgets('sans title, 22x2 accent rule, trailing action', (tester) async {
       var tapped = false;
       await tester.pumpWidget(
         host(
@@ -73,7 +73,11 @@ void main() {
         ),
       );
       final style = tester.widget<Text>(find.text('今日課程')).style!;
-      expect(style.fontFamily, 'NotoSerifTC');
+      // Title layer is sans (serif is display/headline and the wordmark/stamp/seat number):
+      // titleMedium carries no family of its own, only the CJK fallback.
+      expect(style.fontFamily, isNull);
+      expect(style.fontSize, 17);
+      expect(style.fontWeight, FontWeight.w700);
       final bar = find.byWidgetPredicate((w) => w is SizedBox && w.width == 22 && w.height == 2);
       expect(bar, findsOneWidget);
       expect(tester.widget<ColoredBox>(find.descendant(of: bar, matching: find.byType(ColoredBox))).color, AppTokens.light.accent);

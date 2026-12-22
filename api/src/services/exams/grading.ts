@@ -3,7 +3,7 @@
  * Only on a settled (`closed`) exam, only text / image items, score ≤ the item's points. Each grade is
  * guarded by `responses.grade_rev` (optimistic lock) and never touches `responses.rev`, which belongs to
  * the DO flush/verify. The submission's scores and status are recomputed and `stats_rev` bumped in the
- * same batch (SDD §12.2); every change is audited (§11.1 graded → graded: 改分（audit）).
+ * same batch (SDD §12.2); every change is audited (§11.1 graded → graded: regrade (audit)).
  */
 import { itemType } from '../../db/itemType';
 import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
@@ -52,7 +52,7 @@ interface GradeTarget {
   answer_json: string;
   correct_text: string | null;
   require_image: boolean;
-  /** SDD §22.58: the run in which the item is 送分. */
+  /** SDD §22.58: the run in which the item is free-points. */
   full_credit_run: number | null;
 }
 
@@ -93,7 +93,7 @@ async function targetOf(db: Database, rid: string): Promise<GradeTarget | undefi
   return row;
 }
 
-/** Course of a response (authorisation lookup for /responses/{rid}). */
+/** Course of a response (authorization lookup for /responses/{rid}). */
 export async function responseCourseId(env: Env, rid: string): Promise<string | null> {
   const [r] = await createDb(env.UNICOU_DB)
     .select({ course_id: activities.courseId })
@@ -131,7 +131,7 @@ function assertScore(t: Pick<GradeTarget, 'item_type' | 'points'>, score: number
 /**
  * What a grade writes. A manual score marks the response graded by hand (graded_at set), and on a keyed text
  * item (T-EXAM-07) also sets is_correct to "full points". Clearing (null) a keyed text item restores its
- * automatic score and mark; clearing any other item leaves it ungraded, unless the item is 送分 (SDD §22.58),
+ * automatic score and mark; clearing any other item leaves it ungraded, unless the item is free-points (SDD §22.58),
  * which restores its full points.
  */
 export function gradeValues(
@@ -249,7 +249,7 @@ export async function gradeResponse(
 }
 
 /**
- * POST /activities/{aid}/grades:bulk — one item for the whole class (一次批改全班某題). Every row is checked
+ * POST /activities/{aid}/grades:bulk — one item for the whole class at once. Every row is checked
  * first (belongs to this item and run, score ≤ points); then all rows apply in one transaction, each under
  * its own grade_rev guard. Rows whose rev no longer matches are reported in `conflicts` and left unchanged.
  */

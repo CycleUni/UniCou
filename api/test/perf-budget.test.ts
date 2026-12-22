@@ -38,6 +38,8 @@ describe('statements per request', () => {
     const runs: [string, () => Promise<Response>, number][] = [
       ['GET /status', () => call('GET', '/status'), 4],
       ['GET /me', () => call('GET', '/me', { headers }), 4],
+      // has_unread and friend_requests ride the merged home batch, and the nearest-exam countdown
+      // takes its locale from the auth re-read: neither adds a statement, so Home stays at 13.
       ['GET /me/home', () => call('GET', '/me/home', { headers }), 13],
       ['GET /me/timetable?friends=1', () => call('GET', '/me/timetable?friends=1', { headers }), 5],
       ['POST /me/live/ticket', () => call('POST', '/me/live/ticket', { headers }), 1],

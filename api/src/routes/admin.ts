@@ -47,8 +47,9 @@ import {
 } from '../schemas/schools';
 import { assignCourseTeacher, getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
 import { adminAlertsExportQuery, adminAlertsQuery } from '../schemas/alerts';
-import { alertStats, alertStatsRows } from '../services/alerts/alerts';
+import { alertStats, alertStatsExportRows } from '../services/alerts/alerts';
 import { toCsv } from '../lib/csv';
+import { resolveUiLocale } from '../lib/localeText';
 import { XlsxWriter } from '../lib/xlsx';
 import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
@@ -130,7 +131,7 @@ export const adminRoutes = new Hono<AppEnv>()
     const q = c.req.valid('query');
     return c.json(await retention(c.env, statsScope(getAuth(c), q.school_id), q.terms, q.role));
   })
-  // Learning alerts per department and course (SDD §22.20; 高教深耕「學習預警與輔導」). A school admin sees their school only.
+  // Learning alerts per department and course (SDD §22.20; the Higher Education Sprout Project's learning-alerts-and-tutoring program). A school admin sees their school only.
   .get('/stats/alerts', platformRateLimit('admin-stats', '60/min'), validate('query', adminAlertsQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const q = c.req.valid('query');
@@ -138,7 +139,8 @@ export const adminRoutes = new Hono<AppEnv>()
   })
   .get('/stats/alerts/export', platformRateLimit('admin-stats', '60/min'), validate('query', adminAlertsExportQuery), async (c) => {
     const q = c.req.valid('query');
-    const rows = alertStatsRows(await alertStats(c.env, { days: q.days, schoolId: statsScope(getAuth(c), q.school_id).schoolId }));
+    const stats = await alertStats(c.env, { days: q.days, schoolId: statsScope(getAuth(c), q.school_id).schoolId });
+    const rows = await alertStatsExportRows(c.env, getAuth(c).userId, stats);
     const name = `learning-alerts-${new Date().toISOString().slice(0, 10)}.${q.format}`;
     const headers = { 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, no-store' };
     if (q.format === 'csv') return c.body(toCsv(rows), 200, { ...headers, 'Content-Type': 'text/csv; charset=utf-8' });
@@ -266,11 +268,12 @@ export const adminRoutes = new Hono<AppEnv>()
       c.json(await assignCourseTeacher(c.env, c.req.valid('param').cid, getAuth(c).userId, c.req.valid('json').email, requestMeta(c))),
   )
   // School review pack (SDD §22.44): any admin; the audit log inside it only for a platform admin, like /audit.
+  // The pack follows the admin's account locale (users.locale); Accept-Language is only a fallback.
   .get('/trust-pack', platformRateLimit('trust-pack', '10/min'), validate('query', trustPackQuery), async (c) => {
     const auth = getAuth(c);
     const includeAudit = c.req.valid('query').include_audit ?? false;
     if (includeAudit && auth.adminScope === 'school') throw new AppError('common.errForbidden');
-    const zip = await reviewPackZip(c.env, { includeAudit });
+    const zip = await reviewPackZip(c.env, { includeAudit, locale: resolveUiLocale(auth.locale, c.req.header('Accept-Language')) });
     await audit(c.env, {
       actorId: auth.userId,
       action: 'admin.trust_pack_download',
@@ -303,7 +306,7 @@ export const adminRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listAudit(c.env, c.req.valid('query')));
   })
-  // 全站公告 (SDD §22.50.2): platform admins only. Anyone reads the active one at GET /status.
+  // Site-wide announcement (SDD §22.50.2): platform admins only. Anyone reads the active one at GET /status.
   .get('/site-notice', requirePlatformAdmin(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json({ notice: await storedNotice(c.env) });

@@ -23,8 +23,8 @@ import '../exam/exam_models.dart';
 import '../exam/exam_repository.dart';
 import '../question_types/numeric.dart';
 
-/// T-EXAM-05 批改 (`/courses/{cid}/activities/{aid}/grading`) of a settled exam: a whole class per item
-/// (一次批改全班某題, saved with `grades:bulk`) or one student at a time (逐生, one PATCH per answer).
+/// T-EXAM-05 grading (`/courses/{cid}/activities/{aid}/grading`) of a settled exam: a whole class per item
+/// (one item for the whole class at once, saved with `grades:bulk`) or one student at a time (per student, one PATCH per answer).
 /// Scores may carry two decimals and never exceed the item's points; every grade is guarded by its
 /// `grade_rev`, so a grade someone else changed meanwhile is reported and reloaded instead of overwritten.
 class GradingPage extends ConsumerStatefulWidget {
@@ -345,10 +345,10 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ? (r.displayName ?? '–')
         : [l10n.actItemNo(index + 1), if (item != null) actTypeLabel(l10n, item.type)].join(' · ');
     final manual = item?.isManual ?? false;
-    return UCard(
+    return UObjectCard(
       key: ValueKey('grade-row-${r.responseId}'),
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -373,7 +373,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           ),
           if (!byItem && item != null) ...[
             const SizedBox(height: 4),
-            MathText(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+            MathText(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium),
           ],
           const SizedBox(height: 8),
           _answer(context, r, item),
@@ -425,7 +425,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
             child: Text(
               item.isKeyedText ? l10n.examKeyShown(item.textKeyAnswers.join(' / ')) : l10n.examKeyNone,
               key: const ValueKey('grading-key'),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodyMedium,
             ),
           ),
           UButton.quiet(
@@ -554,7 +554,12 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         message: a.isLive ? l10n.gradingNotSettled : l10n.err_live_errNotClosed,
       );
     } else if (_manualItems.isEmpty && _mode == 'item') {
-      body = EmptyView(key: const ValueKey('grading-empty'), icon: AppIcons.circleCheckBig, message: l10n.gradingNothing);
+      body = EmptyView(
+        key: const ValueKey('grading-empty'),
+        icon: AppIcons.circleCheckBig,
+        kind: EmptyKind.ended,
+        message: l10n.gradingNothing,
+      );
     } else {
       final byItem = _mode == 'item';
       final rows = byItem

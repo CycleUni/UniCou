@@ -12,7 +12,7 @@ import 'exam_monitor_page.dart';
 import 'exam_repository.dart';
 import 'exam_windows.dart';
 
-/// `exam_scores` export of one exam (每生總分與各題得分): format, wait for the job, save the file.
+/// `exam_scores` export of one exam (each student's total and per-question scores): format, wait for the job, save the file.
 Future<void> showExamScoresExport(BuildContext context, WidgetRef ref, {required String courseId, required String activityId}) {
   final key = const Uuid().v7();
   return showActivityExport(
@@ -64,7 +64,7 @@ List<Widget> examStaffActions(
   ];
 }
 
-/// T-EXAM-14 個別時段: the windows page of an exam.
+/// T-EXAM-14 individual windows: the windows page of an exam.
 Widget examWindowsButton(BuildContext context, {required String courseId, required String activityId}) => UButton.secondary(
   key: const ValueKey('exam-windows'),
   onPressed: () => context.push('/courses/$courseId/activities/$activityId/windows'),

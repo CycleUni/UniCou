@@ -31,9 +31,9 @@ String path(ProviderContainer c) => c.read(routerProvider).routerDelegate.curren
 List<String> barLabels(WidgetTester tester) => [for (final d in tester.widget<UContents>(find.byType(UContents)).destinations) d.label];
 
 void main() {
-  testWidgets('student phone: seven slots (測驗 among them) ending in 紀錄, hub lists the four entries', (tester) async {
+  testWidgets('student phone: seven slots (exams among them) ending in records, hub lists the four entries', (tester) async {
     await boot(tester, 'student', '/courses/c1/hub');
-    expect(barLabels(tester), ['即時', '點名', '作業', '測驗', '公告', '討論', '紀錄']);
+    expect(barLabels(tester), ['即時', '點名', '作業', '考試', '公告', '討論', '紀錄']);
     expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 6);
     expect(find.byType(CourseHubPage), findsOneWidget);
     for (final k in ['hub-activities', 'hub-stats', 'hub-attendance-mine', 'hub-settings']) {
@@ -43,7 +43,7 @@ void main() {
     expect(find.byKey(const ValueKey('hub-alerts')), findsNothing); // students never see alerts
   });
 
-  testWidgets('staff phone: six slots ending in 管理, hub lists the five entries', (tester) async {
+  testWidgets('staff phone: six slots ending in manage, hub lists the five entries', (tester) async {
     await boot(tester, 'owner', '/courses/c1/hub');
     expect(barLabels(tester), ['即時', '點名', '作業', '公告', '討論', '管理']);
     for (final k in ['hub-activities', 'hub-roster', 'hub-stats', 'hub-alerts', 'hub-settings']) {
@@ -94,8 +94,8 @@ void main() {
     }
   });
 
-  testWidgets("a student's 紀錄 entries open as their own pages; back returns to 紀錄", (tester) async {
-    for (final (key, title) in [('hub-activities', '活動結果'), ('hub-stats', '我的統計'), ('hub-attendance-mine', '我的出缺席')]) {
+  testWidgets("a student's records entries open as their own pages; back returns to records", (tester) async {
+    for (final (key, title) in [('hub-activities', '作答結果'), ('hub-stats', '我的統計'), ('hub-attendance-mine', '我的出缺席')]) {
       final c = await boot(tester, 'student', '/courses/c1/hub');
       await tester.tap(find.byKey(ValueKey(key)));
       await pumpFrames(tester);
@@ -118,7 +118,7 @@ void main() {
     expect(rail.destinations.length, 9);
     await tester.pumpWidget(const SizedBox());
     await boot(tester, 'student', '/courses/c1/live', size: const Size(1280, 900), settle: false);
-    expect(tester.widgetList(find.byType(SidebarItem)).length, 9); // with 測驗 and 設定
+    expect(tester.widgetList(find.byType(SidebarItem)).length, 9); // with exams and settings
     expect(find.text('紀錄'), findsNothing);
   });
 }

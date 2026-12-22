@@ -132,11 +132,11 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       children: [
         Text(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
         const SizedBox(height: 8),
-        Text(l10n.qimpLimits(questionImportMaxRows), style: theme.textTheme.bodySmall),
+        Text(l10n.qimpLimits(questionImportMaxRows), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 4),
-        Text(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodySmall),
+        Text(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 4),
-        Text(l10n.qimpQtiHint, key: const ValueKey('qimp-qti-hint'), style: theme.textTheme.bodySmall),
+        Text(l10n.qimpQtiHint, key: const ValueKey('qimp-qti-hint'), style: theme.textTheme.bodyMedium),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
@@ -188,6 +188,10 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     'feedbackDropped' => l10n.qimpNoteFeedback,
     'mediaDropped' => l10n.qimpNoteMedia,
     'titleAsPrompt' => l10n.qimpNoteTitle,
+    'groupFlagDropped' => l10n.qimpNoteGroup,
+    'anonymousFlagDropped' => l10n.qimpNoteAnonymous,
+    'correctUnmapped' => l10n.qimpNoteCorrectUnmapped(n.detail ?? ''),
+    'answersNotImported' => l10n.qimpNoteAnswers(n.detail ?? ''),
     _ => l10n.qimpNoteOther,
   };
 
@@ -224,11 +228,11 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     // The letter and the option text, so a key typed as numbers that were meant as option texts shows up here.
     final key = [
       for (var i = 0; i < q.options.length; i++)
-        if (q.options[i].isCorrect) '${optionLetter(i)}（${q.options[i].label}）',
+        if (q.options[i].isCorrect) '${optionLetter(i)}${l10n.qimpParenthetical(q.options[i].label)}',
     ];
     final misconceptions = [
       for (var i = 0; i < q.options.length; i++)
-        if (q.options[i].misconception != null) '${optionLetter(i)}（${q.options[i].misconception}）',
+        if (q.options[i].misconception != null) '${optionLetter(i)}${l10n.qimpParenthetical(q.options[i].misconception!)}',
     ];
     final details = [
       if (q.type != null) actTypeLabel(l10n, q.type!),
@@ -241,38 +245,63 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
       if (misconceptions.isNotEmpty) l10n.qimpMisconceptions(misconceptions.join(', ')),
     ].join(' · ');
     final warnings = _warnings(q);
-    final row = URow(
-      key: ValueKey('qimp-row-${q.row}'),
-      threeLine: q.isError || warnings.isNotEmpty || q.warnings.isNotEmpty || q.checks.isNotEmpty,
-      leading: Text(qti ? l10n.qimpItem(q.row) : l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
-      title: MathText(q.prompt.isEmpty ? '–' : q.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (details.isNotEmpty) Text(details),
-          if (warnings.isNotEmpty) QualityHints(key: ValueKey('qimp-warnings-${q.row}'), warnings: warnings),
-          for (final (i, n) in q.warnings.indexed)
-            Text(
-              _noteLabel(l10n, n),
-              key: ValueKey('qimp-note-${q.row}-$i'),
-              style: TextStyle(color: scheme.tertiary),
+    // One preview row as a rounded object card; an error row keeps a red frame instead of a tinted ground.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: UObjectCard(
+        key: ValueKey('qimp-row-${q.row}'),
+        frame: q.isError ? scheme.error : null,
+        frameWidth: q.isError ? 1.5 : null,
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(qti ? l10n.qimpItem(q.row) : l10n.qimpRow(q.row), style: theme.textTheme.labelLarge),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MathText(
+                    q.prompt.isEmpty ? '–' : q.prompt,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: 4),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (details.isNotEmpty) Text(details),
+                      if (warnings.isNotEmpty) QualityHints(key: ValueKey('qimp-warnings-${q.row}'), warnings: warnings),
+                      for (final (i, n) in q.warnings.indexed)
+                        Text(
+                          _noteLabel(l10n, n),
+                          key: ValueKey('qimp-note-${q.row}-$i'),
+                          style: TextStyle(color: scheme.tertiary),
+                        ),
+                      for (final (i, c) in q.checks.indexed)
+                        Text(
+                          _checkLabel(l10n, c, qti),
+                          key: ValueKey('qimp-check-${q.row}-$i'),
+                          style: TextStyle(color: scheme.tertiary),
+                        ),
+                      for (final e in q.errors)
+                        Text(
+                          '${l10n.qimpFieldError(_fieldLabel(l10n, e.field), ErrorCodeMapper.field(l10n, e.message))}'
+                          '${e.detail == null ? '' : l10n.qimpParenthetical(e.detail!)}',
+                          key: ValueKey('qimp-error-${q.row}-${e.field}'),
+                          style: TextStyle(color: scheme.error),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          for (final (i, c) in q.checks.indexed)
-            Text(
-              _checkLabel(l10n, c, qti),
-              key: ValueKey('qimp-check-${q.row}-$i'),
-              style: TextStyle(color: scheme.tertiary),
-            ),
-          for (final e in q.errors)
-            Text(
-              '${_fieldLabel(l10n, e.field)}：${ErrorCodeMapper.field(l10n, e.message)}${e.detail == null ? '' : '（${e.detail}）'}',
-              key: ValueKey('qimp-error-${q.row}-${e.field}'),
-              style: TextStyle(color: scheme.error),
-            ),
-        ],
+          ],
+        ),
       ),
     );
-    return q.isError ? ColoredBox(color: scheme.errorContainer.withValues(alpha: 0.5), child: row) : row;
   }
 
   Widget _previewStep(AppLocalizations l10n, QuestionImportPreview p) {
@@ -307,7 +336,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
               ),
               if (p.newFolders.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(l10n.qimpNewFolders(p.newFolders.join('、')), key: const ValueKey('qimp-new-folders')),
+                Text(l10n.qimpNewFolders(p.newFolders.join(l10n.qimpListSeparator)), key: const ValueKey('qimp-new-folders')),
               ],
               if (p.errorCount > 0) ...[
                 const SizedBox(height: 8),
@@ -326,8 +355,8 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
             // The notice scrolls with the rows, so large text never pushes the list off a small screen.
             itemBuilder: (context, i) => i == 0
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Text(l10n.qchkNotice, key: const ValueKey('qimp-review-notice'), style: theme.textTheme.bodySmall),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Text(l10n.qchkNotice, key: const ValueKey('qimp-review-notice'), style: theme.textTheme.bodyMedium),
                   )
                 : _rowTile(l10n, rows[i - 1], p.isQti),
           ),

@@ -82,7 +82,7 @@ void main() {
     // Open the question: its items with a preview (key, points).
     await tester.tap(find.text('舊考卷'));
     await tester.pumpAndSettle();
-    expect(find.text('正解：Taipei'), findsOneWidget);
+    expect(find.text('正確答案：Taipei'), findsOneWidget);
     await tapKey(tester, 'pick-item-s2');
     expect(find.text('已選 1 題（最多 100 題）'), findsOneWidget);
     await tapKey(tester, 'pick-submit');

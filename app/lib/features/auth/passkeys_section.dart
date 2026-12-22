@@ -125,8 +125,8 @@ class _PasskeysSectionState extends ConsumerState<PasskeysSection> {
           child: Text(l10n.passkeysTitle, style: theme.textTheme.titleMedium),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: Text(l10n.passkeysIntro, style: theme.textTheme.bodySmall),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Text(l10n.passkeysIntro, style: theme.textTheme.bodyMedium),
         ),
         if (passkeys.isLoading && !passkeys.hasValue)
           const Padding(
@@ -135,36 +135,39 @@ class _PasskeysSectionState extends ConsumerState<PasskeysSection> {
           )
         else if (passkeys.hasValue && passkeys.requireValue.isEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Text(key: const ValueKey('passkeys-empty'), l10n.passkeysEmpty, style: theme.textTheme.bodySmall),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(key: const ValueKey('passkeys-empty'), l10n.passkeysEmpty, style: theme.textTheme.bodyMedium),
           )
         else
           for (final p in passkeys.value ?? const <PasskeyItem>[])
-            URow(
-              key: ValueKey('passkey-${p.id}'),
-              leading: const Icon(AppIcons.keyRound),
-              title: Text(p.name),
-              subtitle: Text(
-                '${l10n.passkeyCreated(when(p.createdAt))} · '
-                '${p.lastUsedAt == null ? l10n.passkeyNeverUsed : l10n.passkeyLastUsed(when(p.lastUsedAt!))}',
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  UIconButton(
-                    key: ValueKey('passkey-rename-${p.id}'),
-                    icon: AppIcons.pencil,
-                    tooltip: l10n.rename,
-                    onPressed: _busy ? null : () => _rename(p),
-                  ),
-                  UIconButton(
-                    key: ValueKey('passkey-remove-${p.id}'),
-                    icon: AppIcons.trash2,
-                    tooltip: l10n.passkeyRemove,
-                    color: theme.colorScheme.error,
-                    onPressed: _busy ? null : () => _remove(p),
-                  ),
-                ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: UObjectRow(
+                key: ValueKey('passkey-${p.id}'),
+                leading: const Icon(AppIcons.keyRound),
+                title: Text(p.name),
+                subtitle: Text(
+                  '${l10n.passkeyCreated(when(p.createdAt))} · '
+                  '${p.lastUsedAt == null ? l10n.passkeyNeverUsed : l10n.passkeyLastUsed(when(p.lastUsedAt!))}',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    UIconButton(
+                      key: ValueKey('passkey-rename-${p.id}'),
+                      icon: AppIcons.pencil,
+                      tooltip: l10n.rename,
+                      onPressed: _busy ? null : () => _rename(p),
+                    ),
+                    UIconButton(
+                      key: ValueKey('passkey-remove-${p.id}'),
+                      icon: AppIcons.trash2,
+                      tooltip: l10n.passkeyRemove,
+                      color: theme.colorScheme.error,
+                      onPressed: _busy ? null : () => _remove(p),
+                    ),
+                  ],
+                ),
               ),
             ),
         if (_error != null)
@@ -172,11 +175,14 @@ class _PasskeysSectionState extends ConsumerState<PasskeysSection> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: ErrorBanner(error: _error),
           ),
-        URow(
-          key: const ValueKey('passkey-add'),
-          leading: const Icon(AppIcons.plus),
-          title: Text(l10n.passkeyAddInCenter),
-          onTap: widget.onAdd,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: UObjectRow(
+            key: const ValueKey('passkey-add'),
+            leading: const Icon(AppIcons.plus),
+            title: Text(l10n.passkeyAddInCenter),
+            onTap: widget.onAdd,
+          ),
         ),
       ],
     );

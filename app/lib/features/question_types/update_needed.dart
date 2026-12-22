@@ -9,7 +9,7 @@ class UpdateNeeded extends StatelessWidget {
   const UpdateNeeded({super.key});
 
   @override
-  Widget build(BuildContext context) => UCard(
+  Widget build(BuildContext context) => UObjectCard(
     padding: const EdgeInsets.all(16),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,

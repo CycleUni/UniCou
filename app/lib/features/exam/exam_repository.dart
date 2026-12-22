@@ -16,7 +16,7 @@ class ExamRepository {
   ExamRepository(this._api);
   final ApiClient _api;
 
-  /// Answers of one item (全班一題) or one student (逐生), every page; settled exams read from D1.
+  /// Answers of one item (whole class) or one student, every page; settled exams read from D1.
   Future<List<GradeEntry>> responses(String aid, {String? item, String? user}) => apiCall(() async {
     final out = <GradeEntry>[];
     String? cursor;
@@ -121,7 +121,7 @@ class ExamRepository {
     return ExamStats.fromJson(res.data!);
   });
 
-  /// Queues an `exam_scores` export (每生總分與各題得分); poll the course's export history for it.
+  /// Queues an `exam_scores` export (each student's total and per-item scores); poll the course's export history for it.
   Future<ExportJob> exportScores(String cid, String aid, {required String format, required String idempotencyKey}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/exports',

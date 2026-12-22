@@ -19,8 +19,8 @@ enum DurationUnit {
   final int factor;
 }
 
-/// A time limit as a number plus a unit (不限時 / 秒 / 分鐘 / 小時): type the number, or step it with the
-/// arrows beside it or the ↑ / ↓ keys. Reports seconds (null = no limit) only while the input is valid;
+/// A time limit as a number plus a unit (no limit / seconds / minutes / hours): type the number, or
+/// step it with the arrows beside it or the ↑ / ↓ keys. Reports seconds (null = no limit) only while the input is valid;
 /// leaving the field puts back the last valid number.
 ///
 /// Keys: `$id-value` (the number), `$id-unit`, `$id-up`, `$id-down`.
@@ -200,21 +200,22 @@ class _DurationFieldState extends State<DurationField> {
               onChanged: _typed,
               label: widget.label,
               error: error,
-              suffixIcon: Column(
+              // The steppers sit side by side so each is a full touch target (D44): stacked
+              // half-height arrows were 32x20. The number is short, so the field can spare the width.
+              suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _Step(
-                    key: ValueKey('${widget.id}-up'),
-                    icon: AppIcons.chevronUp,
-                    tooltip: l10n.actDurationMore,
-                    onPressed: canEditNumber && _n < _maxN ? () => _setN(_n + 1) : null,
-                  ),
                   _Step(
                     key: ValueKey('${widget.id}-down'),
                     icon: AppIcons.chevronDown,
                     tooltip: l10n.actDurationLess,
                     onPressed: canEditNumber && _n > 1 ? () => _setN(_n - 1) : null,
+                  ),
+                  _Step(
+                    key: ValueKey('${widget.id}-up'),
+                    icon: AppIcons.chevronUp,
+                    tooltip: l10n.actDurationMore,
+                    onPressed: canEditNumber && _n < _maxN ? () => _setN(_n + 1) : null,
                   ),
                 ],
               ),
@@ -228,7 +229,8 @@ class _DurationFieldState extends State<DurationField> {
   }
 }
 
-/// A half-height arrow button of the stepper.
+/// One arrow button of the stepper: a full touch target (48, or 56 in projector mode), with the
+/// shared hover / pressed / focus states (D43, D44).
 class _Step extends StatelessWidget {
   const _Step({super.key, required this.icon, required this.tooltip, required this.onPressed});
   final IconData icon;
@@ -236,14 +238,28 @@ class _Step extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 32,
-    height: 20,
-    child: UTappable(
-      onTap: onPressed,
-      tooltip: tooltip,
-      builder: (context, s) =>
-          Icon(icon, size: 20, color: s.contains(WidgetState.disabled) ? context.appColors.muted : context.appColors.inkSoft),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return SizedBox.square(
+      dimension: context.ui.minTarget,
+      child: UTappable(
+        onTap: onPressed,
+        tooltip: tooltip,
+        builder: (context, s) {
+          final pressed = s.contains(WidgetState.pressed);
+          final active = pressed || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
+          final face = DecoratedBox(
+            decoration: BoxDecoration(
+              color: pressed ? uPressedGround(c.accentSoft, c.ink) : (active ? c.accentSoft : Colors.transparent),
+              borderRadius: BorderRadius.circular(AppRadius.button),
+            ),
+            child: Center(
+              child: Icon(icon, size: AppIconSize.md, color: s.contains(WidgetState.disabled) ? c.muted : c.inkSoft),
+            ),
+          );
+          return s.contains(WidgetState.focused) ? UFocusRing(child: face) : face;
+        },
+      ),
+    );
+  }
 }

@@ -1,4 +1,4 @@
-/// 「不使用第三方 AI 模型」 on the course settings page, with where the data goes (SDD §22.44). The badge claims only
+/// "No third-party AI models" on the course settings page, with where the data goes (SDD §22.44). The badge claims only
 /// what the code shows: UniCou calls no AI model service. Other third parties are named in the dialog; the full list is
 /// the school review pack (api/src/services/admin/trustPack.ts).
 library;

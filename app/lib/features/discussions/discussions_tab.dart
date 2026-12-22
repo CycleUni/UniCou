@@ -29,8 +29,8 @@ import 'topic_form_dialog.dart';
 
 enum _Section { topics, messages }
 
-/// Course "discussion" tab (T-FBK-04, S-FBK-03; SDD §22.24): 公開討論 (topics staff open, the class replies) and
-/// 私訊老師 (a student's own thread with the teacher) — for staff 學生私訊, every student's thread and the switch
+/// Course "discussion" tab (T-FBK-04, S-FBK-03; SDD §22.24): public discussion (topics staff open, the class replies) and
+/// message-the-teacher (a student's own thread with the teacher) — for staff student messages, every student's thread and the switch
 /// that lets students write.
 class DiscussionsTab extends ConsumerStatefulWidget {
   const DiscussionsTab({super.key, required this.courseId});
@@ -46,7 +46,7 @@ class _DiscussionsTabState extends ConsumerState<DiscussionsTab> {
   @override
   void initState() {
     super.initState();
-    // Opening 討論 clears its count.
+    // Opening Discussions clears its count.
     Future.microtask(() {
       if (mounted) ref.read(courseBadgesProvider(widget.courseId).notifier).discussionsSeen();
     });
@@ -147,7 +147,9 @@ class _TopicListState extends ConsumerState<_TopicList> {
         setState(() {});
       default:
         final next = fold.items.where((x) => x.id == e.id).firstOrNull;
-        if (next != null && !identical(next, _paged.items.where((x) => x.id == e.id).firstOrNull)) _paged.replaceWhere((x) => x.id == e.id, next);
+        if (next != null && !identical(next, _paged.items.where((x) => x.id == e.id).firstOrNull)) {
+          _paged.replaceWhere((x) => x.id == e.id, next);
+        }
         if (fold.fetchId != null) spreadFetch(_reloadIfShown);
     }
   }
@@ -226,22 +228,35 @@ class _TopicListState extends ConsumerState<_TopicList> {
             onRefresh: _paged.reload,
             child: PagedListView<DiscussionTopic>(
               controller: _paged,
-              empty: EmptyView(key: const ValueKey('disc-empty'), icon: AppIcons.messageSquareText, message: l10n.discEmpty),
-              itemBuilder: (context, t) => URow(
-                key: ValueKey('disc-${t.id}'),
-                ruled: true,
-                leading: const Icon(AppIcons.messageSquareText),
-                title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                subtitle: Text(
-                  [
-                    if (t.authorName != null && t.authorName!.isNotEmpty) t.authorName!,
-                    dateTime(t.createdAt),
-                    l10n.discReplyCount(t.replyCount),
-                    if (!t.repliesOpen) l10n.discClosed,
-                  ].join(' · '),
+              // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+              // D22: staff open the first topic from the empty state; students get the next step.
+              empty: EmptyView(
+                key: const ValueKey('disc-empty'),
+                icon: AppIcons.messageSquareText,
+                message: l10n.discEmpty,
+                hint: staff ? null : l10n.emptyStudentDiscHint,
+                action: staff && !archived
+                    ? UButton(key: const ValueKey('disc-empty-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew))
+                    : null,
+              ),
+              itemBuilder: (context, t) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UObjectRow(
+                  key: ValueKey('disc-${t.id}'),
+                  leading: const Icon(AppIcons.messageSquareText),
+                  title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    [
+                      if (t.authorName != null && t.authorName!.isNotEmpty) t.authorName!,
+                      dateTime(t.createdAt),
+                      l10n.discReplyCount(t.replyCount),
+                      if (!t.repliesOpen) l10n.discClosed,
+                    ].join(' · '),
+                  ),
+                  trailing: const Icon(AppIcons.chevronRight),
+                  onTap: () => _open(t),
                 ),
-                trailing: const Icon(AppIcons.chevronRight),
-                onTap: () => _open(t),
               ),
             ),
           ),
@@ -294,27 +309,30 @@ class _ThreadList extends ConsumerWidget {
               value: list.open,
               onChanged: archived ? null : setOpen,
             ),
-            const SizedBox(height: 8),
-            if (list.threads.isEmpty) EmptyView(icon: AppIcons.messageCircle, message: l10n.msgEmptyStaff),
+            const SizedBox(height: 12),
+            if (list.threads.isEmpty) EmptyView(icon: AppIcons.messageCircle, message: l10n.msgEmptyStaff, hint: l10n.emptyMsgStaffHint),
             for (final t in list.threads)
-              URow(
-                key: ValueKey('msg-thread-${t.student.id}'),
-                ruled: true,
-                leading: t.awaitingReply
-                    ? UBadge(dot: true, child: const Icon(AppIcons.messageCircle))
-                    : const Icon(AppIcons.messageCircle),
-                title: Text(
-                  [t.student.displayName ?? '', t.student.studentNo ?? ''].where((s) => s.isNotEmpty).join(' · '),
-                  style: t.awaitingReply ? const TextStyle(fontWeight: FontWeight.bold) : null,
+              Padding(
+                // Object cards: 16 px page margin, 12 px between objects (the switch above stays a settings row).
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: UObjectRow(
+                  key: ValueKey('msg-thread-${t.student.id}'),
+                  leading: t.awaitingReply
+                      ? UBadge(dot: true, child: const Icon(AppIcons.messageCircle))
+                      : const Icon(AppIcons.messageCircle),
+                  title: Text(
+                    [t.student.displayName ?? '', t.student.studentNo ?? ''].where((s) => s.isNotEmpty).join(' · '),
+                    style: t.awaitingReply ? const TextStyle(fontWeight: FontWeight.bold) : null,
+                  ),
+                  subtitle: Text(
+                    [if (t.awaitingReply) l10n.msgAwaiting, t.lastBody].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.awaitingReply ? TextStyle(color: context.appColors.accent) : null,
+                  ),
+                  trailing: Text(dateTime(t.lastAt), style: Theme.of(context).textTheme.bodySmall),
+                  onTap: () => open(t),
                 ),
-                subtitle: Text(
-                  [if (t.awaitingReply) l10n.msgAwaiting, t.lastBody].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.awaitingReply ? TextStyle(color: context.appColors.accent) : null,
-                ),
-                trailing: Text(dateTime(t.lastAt), style: Theme.of(context).textTheme.bodySmall),
-                onTap: () => open(t),
               ),
           ],
         ),

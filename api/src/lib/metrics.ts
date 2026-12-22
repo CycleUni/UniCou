@@ -17,9 +17,14 @@ export function statusClass(status: number): string {
 /**
  * CourseLive metrics (UNICOU_LIVE_METRICS): blobs = [event, unit kind], doubles = [value, rows], index = event.
  * Events: `flush` (value = D1 turn ms, rows = rows written), `flush_failed` (value = attempts), `alarm_failed`
- * (value = failures in a row), `sockets` (value = open sockets), `connect` (value = open sockets after it).
+ * (value = failures in a row), `sockets` (value = open sockets), `connect` (value = open sockets after it),
+ * `close_settled` (value = ms from effective end to verified closed, rows = sealed rows), `alarm_lag`
+ * (value = ms the alarm fired after its scheduled time), `evaluate_queue` (value = ms an evaluate waited
+ * behind other state-machine work, kind = targeted/full), `evaluate` (value = evaluate ms, rows = D1 round
+ * trips it made, kind = targeted/full).
  */
-export type LiveMetricEvent = 'flush' | 'flush_failed' | 'alarm_failed' | 'sockets' | 'connect';
+export type LiveMetricEvent =
+  'flush' | 'flush_failed' | 'alarm_failed' | 'sockets' | 'connect' | 'close_settled' | 'alarm_lag' | 'evaluate_queue' | 'evaluate';
 
 export function writeLiveMetric(env: Env, event: LiveMetricEvent, value: number, kind = '', rows = 0): void {
   try {

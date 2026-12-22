@@ -30,6 +30,10 @@ async function home(user: TestUser) {
 type HomeSock = Awaited<ReturnType<typeof home>>;
 const hints = (s: HomeSock) => s.messages.filter((m) => m.type === 'home.hint').flatMap((m) => (m.data as { hints: Hint[] }).hints);
 const frames = (s: HomeSock) => s.messages.filter((m) => m.type === 'home.hint');
+// A hint carries a title and a count, never a body. The same socket also carries notification.created
+// frames, whose item is the recipient's own inbox row (body included, stored capped at 500 chars) so the
+// App can insert it without a re-read; the no-body rule is therefore checked on the hint frames only.
+const hintText = (s: HomeSock) => JSON.stringify(frames(s));
 
 async function inCourse(lc: LiveCourse, user: TestUser) {
   const s = (await connect(lc, user)).socket;
@@ -72,7 +76,7 @@ describe('home hints: announcements', () => {
         author_id: lc.teacher.id,
       }),
     ]);
-    expect(JSON.stringify(sAway.messages)).not.toContain('long body');
+    expect(hintText(sAway)).not.toContain('long body');
     for (const s of [sInside, sStale, sTeacher, sOutsider]) expect(hints(s)).toEqual([]);
     expect(none.id).toBeTruthy();
   });
@@ -137,7 +141,7 @@ describe('home hints: direct messages', () => {
     expect(hints(sa)).toEqual([expect.objectContaining({ kind: 'message', n: 1, student_id: a.id, author_id: lc.teacher.id })]);
     expect(hints(sb)).toEqual([]);
     expect(hints(st)).toEqual([]); // the sender
-    expect(JSON.stringify(sa.messages)).not.toContain('secret to a');
+    expect(hintText(sa)).not.toContain('secret to a');
     // a answers: the staff hear it, b still hears nothing.
     await call('POST', `/courses/${lc.cid}/messages/${a.id}`, { body: { body: 'thanks' }, headers: await as(a) });
     await wait(WINDOW);
@@ -177,7 +181,8 @@ describe('home hints: replies', () => {
       ]);
     }
     for (const who of ['replier', 'bystander', 'blocker'] as const) expect(hints(socks[who])).toEqual([]);
-    expect(JSON.stringify(socks.teacher.messages)).not.toContain('r1');
+    expect(hintText(socks.teacher)).not.toContain('r1');
+    expect(hintText(socks.earlier)).not.toContain('r1');
   });
 
   it('a new topic hints nobody (too much volume)', async () => {

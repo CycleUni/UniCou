@@ -26,7 +26,7 @@ void main() {
   testWidgets('exam statistics: summary, distribution, items and students (T-EXAM-06)', (tester) async {
     final api = await staffApi(const {});
     await bootApp(tester, api, location: '/courses/c1/activities/q1/exam-stats', size: const Size(1280, 2000));
-    expect(find.text('測驗統計 · 期中考'), findsOneWidget);
+    expect(find.text('考試統計 · 期中考'), findsOneWidget);
     expect(find.text('已交卷 2 / 3 人'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('exam-stat-average'))).data, '6.25');
     expect(tester.widget<Text>(find.byKey(const ValueKey('exam-stat-max'))).data, '7.5');
@@ -88,7 +88,7 @@ void main() {
     expect(find.byKey(const ValueKey('exam-grading')), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-export')), findsOneWidget);
     await tapKey(tester, 'exam-stats');
-    expect(find.text('測驗統計 · 期中考'), findsOneWidget);
+    expect(find.text('考試統計 · 期中考'), findsOneWidget);
   });
 
   testWidgets('console: exam.submitted updates the hand-in count; reveal is offered for exams', (tester) async {

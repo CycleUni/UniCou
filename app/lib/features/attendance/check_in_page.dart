@@ -17,8 +17,6 @@ import '../../core/platform/location.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -37,7 +35,8 @@ import 'attendance_scan.dart';
 import 'live_banner.dart';
 import 'location_problem_text.dart';
 
-/// Online unless connectivity_plus says otherwise (no offline check-in, SDD §16.8).
+/// Online unless connectivity_plus says otherwise. Offline presses still queue in the outbox (D1); the
+/// server judges the check-in by when it arrives.
 final onlineProvider = StreamProvider<bool>((ref) async* {
   yield true;
   yield* ref.watch(connectivityChangesProvider).map((r) => !r.contains(ConnectivityResult.none));
@@ -65,14 +64,15 @@ class CheckInPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final live = ref.watch(liveProvider(courseId));
-    final sheet = live.openAttendance;
+    // Settling sheets stay: the student's receipt must survive the teacher stopping attendance.
+    final sheet = live.openOrSettlingAttendance;
     final history = UButton.quiet(
       key: const ValueKey('my-attendance'),
       onPressed: () => context.push('/courses/$courseId/attendance/mine'),
       icon: AppIcons.history,
       label: Text(l10n.myAttendance),
     );
-    // White paper page: the course shows as text, not as a colour wash.
+    // White paper page: the course shows as text, not as a color wash.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -91,6 +91,7 @@ class CheckInPage extends ConsumerWidget {
                             ? EmptyView(
                                 key: const ValueKey('no-open-attendance'),
                                 icon: AppIcons.calendarCheck,
+                                kind: EmptyKind.ended,
                                 message: l10n.attNoneOpen,
                                 // S-ATT-03: nothing to sign — the history is the useful thing here.
                                 action: UButton.secondary(
@@ -203,7 +204,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
       _code.text = code;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && (ref.read(onlineProvider).value ?? true)) _submit();
+      if (mounted) _submit();
     });
   }
 
@@ -222,7 +223,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     setState(() {
       if (!full && _error is AppError && (_error! as AppError).code == _codeInvalid) _error = null;
     });
-    if (full && !_busy && (ref.read(onlineProvider).value ?? true)) _submit();
+    if (full && !_busy) _submit();
   }
 
   /// T-ATT-05: read the projector's QR in the app; a code for this sheet fills the cells and sends itself.
@@ -243,12 +244,17 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     });
     if (r is ScannedCode && _scanProblem == null) {
       _code.text = r.code;
-      if (!_busy && (ref.read(onlineProvider).value ?? true)) await _submit();
+      if (!_busy) await _submit();
     }
   }
 
   Future<void> _submit() async {
     if (_busy) return;
+    // Already pressed and waiting: that one goes, not a second request with a newer code.
+    if (ref.read(outboxProvider)[widget.sheet.id]?.pending ?? false) {
+      unawaited(ref.read(outboxProvider.notifier).flush());
+      return;
+    }
     final s = widget.sheet;
     // The code as it stood when sent; retries resend it even if the field changes meanwhile.
     final code = s.codeRequired ? _code.text.trim() : null;
@@ -288,7 +294,8 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
               savedAt: now,
               endsAt: s.closesAt,
             ),
-            retryDelays: checkInRetryDelays,
+            // Known offline: queue at once — the rotating code's short life is not spent on retry delays (D1).
+            retryDelays: (ref.read(onlineProvider).value ?? true) ? checkInRetryDelays : const [],
           );
       // null: the server could not be reached; the notice above says it is still waiting.
       if (r is CheckInResult && mounted) _done(r);
@@ -331,6 +338,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
       if (r is CheckInResult) _done(r);
     });
     final online = ref.watch(onlineProvider).value ?? true;
+    final pending = ref.watch(outboxProvider.select((m) => m[s.id]?.pending ?? false));
     final mine = _result == null
         ? s.mine
         : MyCheckIn(status: _result!.status, checkedInAt: _result!.checkedInAt, gpsFlag: _result!.gpsFlag);
@@ -449,7 +457,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                         Icon(AppIcons.mapPin, size: 18, color: c.info),
                         const SizedBox(width: 6),
                         Expanded(
-                          child: Text(l10n.attGpsNotice, style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
+                          child: Text(l10n.attGpsNotice, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
                         ),
                       ],
                     ),
@@ -470,9 +478,15 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                   height: 52,
                   child: SubmitButton(
                     key: const ValueKey('check-in'),
-                    label: _locating ? l10n.attLocating : l10n.attCheckIn,
+                    // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
+                    label: pending ? l10n.outboxRetryNow : (_locating ? l10n.attLocating : l10n.attCheckIn),
                     busy: _busy,
-                    onPressed: online && codeOk ? _submit : null,
+                    // Offline still presses (D1): the check-in queues and goes out when the connection returns.
+                    onPressed: pending
+                        ? () => unawaited(ref.read(outboxProvider.notifier).flush())
+                        : codeOk
+                        ? _submit
+                        : null,
                   ),
                 ),
               ],
@@ -535,7 +549,7 @@ class _StatusPanel extends StatelessWidget {
                   Flexible(
                     child: Text(
                       l10n.attOnTimeUntil(clockTime(sheet.onTimeUntil)),
-                      style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft),
                     ),
                   ),
                 ],
@@ -560,7 +574,7 @@ class _StatusPanel extends StatelessWidget {
   }
 }
 
-/// "● 點名中": a small brick pill with a dot.
+/// The live attendance tag: a small brick pill with a dot.
 class _LiveTag extends StatelessWidget {
   const _LiveTag({required this.endsAt, required this.offsetMs});
   final int endsAt;
@@ -570,20 +584,23 @@ class _LiveTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     final l10n = AppLocalizations.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(color: c.brick.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(999)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(color: c.brick, shape: BoxShape.circle),
-              child: const SizedBox(width: 8, height: 8),
-            ),
-            const SizedBox(width: 6),
-            Text(l10n.attLiveTag, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.brick)),
-          ],
+    // A tag is a label, not content: never selectable, never I-beam.
+    return SelectionContainer.disabled(
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: c.brick.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(999)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(color: c.brick, shape: BoxShape.circle),
+                child: const SizedBox(width: 8, height: 8),
+              ),
+              const SizedBox(width: 6),
+              Text(l10n.attLiveTag, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.brick)),
+            ],
+          ),
         ),
       ),
     );
@@ -636,7 +653,8 @@ class _CodeBoxes extends StatelessWidget {
                         child: Center(
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(i < text.length ? text[i] : ' ', style: style),
+                            // Cells only draw the overlay field's value; excluded from selection so drags belong to that field.
+                            child: SelectionContainer.disabled(child: Text(i < text.length ? text[i] : ' ', style: style)),
                           ),
                         ),
                       ),

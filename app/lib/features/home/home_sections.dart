@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/typography.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -39,8 +38,8 @@ String homeLiveRoute(HomeLive item) {
 
 // ─── Happening now ────────────────────────────────────────────────────────────────────────────────
 
-/// Open attendance sheets and activities as paper cards with a course-colour spine. Callers leave it out
-/// when empty.
+/// Open attendance sheets and activities as rounded object cards with an inset course-colour spine.
+/// Callers leave it out when empty.
 class HomeLiveSection extends StatelessWidget {
   const HomeLiveSection({super.key, required this.summary, required this.onExpired});
   final HomeSummary summary;
@@ -102,37 +101,39 @@ class _LiveCard extends StatelessWidget {
     return HomeCoverCard(
       key: ValueKey('home-live-${item.id}'),
       onTap: open,
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            CourseSpine(color: _spineOf(context, item.courseId), width: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: CourseSpine(color: _spineOf(context, item.courseId), width: 6, rounded: true),
+            ),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(homeLiveIcon(item), size: 16, color: c.inkSoft),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            '${item.courseTitle} · ${homeLiveKindLabel(l10n, item)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium?.copyWith(color: c.inkSoft),
-                          ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(homeLiveIcon(item), size: 16, color: c.inkSoft),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${item.courseTitle} · ${homeLiveKindLabel(l10n, item)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(color: c.inkSoft),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 14),
-                    _LiveFooter(item: item, offsetMs: offsetMs, onExpired: onExpired, action: action),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 14),
+                  _LiveFooter(item: item, offsetMs: offsetMs, onExpired: onExpired, action: action),
+                ],
               ),
             ),
           ],
@@ -240,13 +241,13 @@ class _LiveFooterState extends ConsumerState<_LiveFooter> {
 
 enum _ClassState { finished, current, next, later }
 
-/// Today's meetings: the class in progress (or, failing that, the next) as a course cover, the others as
-/// ruled rows with a spine; finished ones greyed. With no classes: one short line and a link to the timetable.
+/// Today's meetings as rounded object cards: the class in progress (or, failing that, the next) larger,
+/// the others compact; finished ones greyed. With no classes: one card and a link to the timetable.
 class HomeTodaySection extends ConsumerWidget {
   const HomeTodaySection({super.key, required this.summary});
   final HomeSummary summary;
 
-  /// "N 分鐘後" shows when the next class starts within this many minutes.
+  /// "in N minutes" shows when the next class starts within this many minutes.
   static const soonMinutes = 120;
 
   @override
@@ -256,14 +257,9 @@ class HomeTodaySection extends ConsumerWidget {
     final c = context.appColors;
     final rows = summary.today;
     if (rows.isEmpty) {
-      return Container(
+      return UObjectCard(
         key: const ValueKey('home-today-empty'),
-        padding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
-        decoration: BoxDecoration(
-          border: Border.symmetric(
-            horizontal: BorderSide(color: c.line, width: context.ruleWidth),
-          ),
-        ),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.sm, AppSpacing.md),
         child: Row(
           children: [
             Icon(AppIcons.calendarCheck, color: c.muted),
@@ -286,19 +282,16 @@ class HomeTodaySection extends ConsumerWidget {
     bool hero(int i) => state(i) == _ClassState.current || (state(i) == _ClassState.next && current < 0);
     final children = <Widget>[];
     for (var i = 0; i < rows.length; i++) {
-      final h = hero(i);
-      final prevHero = i > 0 && hero(i - 1);
-      if (!h && (i == 0 || !prevHero)) children.add(RuleDivider(strong: i == 0));
+      if (i > 0) children.add(const SizedBox(height: AppSpacing.md));
       children.add(
         _TimelineRow(
           key: ValueKey('home-today-${rows[i].meetingId.isEmpty ? i : rows[i].meetingId}'),
           row: rows[i],
           state: state(i),
           now: now,
-          hero: h,
+          hero: hero(i),
         ),
       );
-      if (!h && (i == rows.length - 1)) children.add(const RuleDivider());
     }
     return Column(
       key: const ValueKey('home-today'),
@@ -311,8 +304,8 @@ class HomeTodaySection extends ConsumerWidget {
   }
 }
 
-/// One class of today. The one in progress (or, failing that, the next) is a card like the course list's; the others are
-/// quiet rows: course-colour spine, name / room, and the time in a [PaperTag] on the right.
+/// One class of today as a rounded object card. The one in progress (or, failing that, the next) is
+/// larger; the others are compact: inset course-colour spine, name / room, time in a [PaperTag].
 class _TimelineRow extends StatelessWidget {
   const _TimelineRow({super.key, required this.row, required this.state, required this.now, required this.hero});
   final HomeToday row;
@@ -366,133 +359,133 @@ class _TimelineRow extends StatelessWidget {
               style: theme.textTheme.labelLarge?.merge(remaining),
             )
           : null;
-      // Same card as the course list: course-colour spine, everything left-aligned. In progress: a brick
-      // frame, like the class in progress on the timetable.
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: HomeCoverCard(
-          onTap: open,
-          frame: current ? c.brick : null,
-          frameWidth: current ? 1.5 : null,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CourseSpine(color: spine, width: 6),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            PaperTag(
-                              current ? l10n.homeInProgress : l10n.homeNext,
-                              key: ValueKey(current ? 'home-today-current' : 'home-today-next'),
-                              variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
-                            ),
-                            const Spacer(),
-                            ?tail,
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          row.courseTitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.serifStyle(20, c.ink, height: 1.3),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          detail,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Icon(AppIcons.clock, size: 15, color: c.muted),
-                            const SizedBox(width: 6),
-                            Text(range, style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
-                          ],
-                        ),
-                        if (current && end > start) ...[
-                          const SizedBox(height: 8),
-                          UProgressBar(
-                            key: const ValueKey('home-today-progress'),
-                            value: ((now - start) / (end - start)).clamp(0.0, 1.0),
-                            height: 3,
-                            color: c.brick,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    final muted = c.muted;
-    return UTappable(
-      onTap: open,
-      builder: (context, _) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+      // Same object card as the course list: inset rounded spine, everything left-aligned.
+      // In progress: a brick frame, like the class in progress on the timetable.
+      return HomeCoverCard(
+        onTap: open,
+        frame: current ? c.brick : null,
+        frameWidth: current ? 1.5 : null,
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CourseSpine(color: finished ? c.lineStrong : spine, width: 5),
-              const SizedBox(width: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: CourseSpine(color: spine, width: 6, rounded: true),
+              ),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Row(
+                      children: [
+                        PaperTag(
+                          current ? l10n.homeInProgress : l10n.homeNext,
+                          key: ValueKey(current ? 'home-today-current' : 'home-today-next'),
+                          variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
+                        ),
+                        const Spacer(),
+                        ?tail,
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     Text(
                       row.courseTitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(color: finished ? muted : c.ink),
+                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 20, height: 1.3, color: c.ink),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       detail,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft),
                     ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(AppIcons.clock, size: 15, color: c.muted),
+                        const SizedBox(width: 6),
+                        Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: c.inkSoft)),
+                      ],
+                    ),
+                    if (current && end > start) ...[
+                      const SizedBox(height: 8),
+                      UProgressBar(
+                        key: const ValueKey('home-today-progress'),
+                        value: ((now - start) / (end - start)).clamp(0.0, 1.0),
+                        height: 3,
+                        color: c.brick,
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+            ],
+          ),
+        ),
+      );
+    }
+
+    final muted = c.muted;
+    return UObjectCard(
+      onTap: open,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.md, AppSpacing.md),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: CourseSpine(color: finished ? c.lineStrong : spine, width: 6, rounded: true),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  if (state == _ClassState.next) ...[
-                    PaperTag(l10n.homeNext, key: const ValueKey('home-today-next')),
-                    const SizedBox(height: 4),
-                  ],
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (finished) ...[
-                        Icon(AppIcons.check, size: 16, color: muted, semanticLabel: l10n.homeClassFinished),
-                        const SizedBox(width: 4),
-                      ],
-                      PaperTag(range, variant: finished ? PaperTagVariant.muted : PaperTagVariant.normal),
-                    ],
+                  Text(
+                    row.courseTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(color: finished ? muted : c.ink),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: muted),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (state == _ClassState.next) ...[
+                  PaperTag(l10n.homeNext, key: const ValueKey('home-today-next')),
+                  const SizedBox(height: 4),
+                ],
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (finished) ...[
+                      Icon(AppIcons.check, size: 16, color: muted, semanticLabel: l10n.homeClassFinished),
+                      const SizedBox(width: 4),
+                    ],
+                    PaperTag(range, variant: finished ? PaperTagVariant.muted : PaperTagVariant.normal),
+                  ],
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -551,51 +544,52 @@ class _TodoRow extends StatelessWidget {
       ),
     );
     final roster = t.rosterCount;
-    return UTappable(
+    return UObjectCard(
       key: ValueKey('home-todo-${t.assignmentId}'),
       onTap: () => context.go('${Routes.courseTab(t.courseId, 'assignments')}/${t.assignmentId}'),
-      builder: (context, _) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CourseSpine(color: _spineOf(context, t.courseId), width: 4),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${t.courseTitle} · ${t.isReview ? l10n.homeToReview : l10n.homeToSubmit}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.md, AppSpacing.md),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: CourseSpine(color: _spineOf(context, t.courseId), width: 6, rounded: true),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${t.courseTitle} · ${t.isReview ? l10n.homeToReview : l10n.homeToSubmit}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  if (t.isReview) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      key: ValueKey('home-todo-progress-${t.assignmentId}'),
+                      children: [
+                        Expanded(
+                          child: UProgressBar(value: roster > 0 ? (t.submittedCount / roster).clamp(0.0, 1.0) : 0, color: c.ink),
+                        ),
+                        const SizedBox(width: 8),
+                        // Wraps rather than overflowing on narrow rows with large text.
+                        Flexible(child: Text(l10n.homeSubmittedOf(t.submittedCount, roster), style: theme.textTheme.labelSmall)),
+                      ],
                     ),
-                    if (t.isReview) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        key: ValueKey('home-todo-progress-${t.assignmentId}'),
-                        children: [
-                          Expanded(
-                            child: UProgressBar(value: roster > 0 ? (t.submittedCount / roster).clamp(0.0, 1.0) : 0, color: c.ink),
-                          ),
-                          const SizedBox(width: 8),
-                          // Wraps rather than overflowing on narrow rows with large text.
-                          Flexible(child: Text(l10n.homeSubmittedOf(t.submittedCount, roster), style: theme.textTheme.labelSmall)),
-                        ],
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Align(alignment: Alignment.topRight, child: chip),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            Align(alignment: Alignment.topRight, child: chip),
+          ],
         ),
       ),
     );
@@ -686,51 +680,54 @@ class _AnnouncementRow extends StatelessWidget {
     final c = context.appColors;
     final l10n = AppLocalizations.of(context);
     final a = announcement;
-    return UTappable(
+    return UObjectCard(
       key: ValueKey('home-ann-${a.id}'),
       onTap: () => context.go('${Routes.courseTab(a.courseId, 'announcements')}/${a.id}'),
-      builder: (context, _) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CourseSpine(color: _spineOf(context, a.courseId), width: 4),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      a.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(fontWeight: a.isRead ? FontWeight.w400 : FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${a.courseTitle} · ${relativePast(l10n, a.publishedAt, now)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.md, AppSpacing.md),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: CourseSpine(color: _spineOf(context, a.courseId), width: 6, rounded: true),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    a.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(fontWeight: a.isRead ? FontWeight.w400 : FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${a.courseTitle} · ${relativePast(l10n, a.publishedAt, now)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
               ),
-              if (!a.isRead) ...[
-                const SizedBox(width: 12),
-                Center(
-                  child: SizedBox(
-                    key: ValueKey('home-ann-unread-${a.id}'),
-                    width: 8,
-                    height: 8,
-                    child: ColoredBox(color: c.accent),
+            ),
+            if (!a.isRead) ...[
+              const SizedBox(width: 12),
+              Center(
+                child: SizedBox(
+                  key: ValueKey('home-ann-unread-${a.id}'),
+                  width: 8,
+                  height: 8,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
                   ),
                 ),
-              ],
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );

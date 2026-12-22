@@ -6,7 +6,7 @@
  * Both courses must belong to the same school (403 courses.errCrossSchool); an archived source is fine, the
  * target must be active (route). Tags, "Other", text keys and exam settings (incl. proctoring) travel as is.
  * Pictures and explanation files are copied into the target course as its own files (SDD §22.31, mediaCopy),
- * since files are authorised per course.
+ * since files are authorized per course.
  * One D1 batch, a fixed number of statements (json_each id maps), so the copy is all-or-nothing.
  */
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
@@ -59,7 +59,7 @@ export function activityCopyStatements(db: Database, c: ActivityCopyMaps): State
                    CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END, a.answer_mode, a.anonymous, a.allow_revise,
                    0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${c.t}, NULL, NULL, NULL, NULL,
                    1, CASE WHEN a.kind = 'quick' THEN NULL ELSE a.settings_json END, 0, ${c.actorId}, ${c.t}, ${c.t}, NULL, 0, NULL,
-                   a.tags_json, NULL, NULL, NULL
+                   a.tags_json, NULL, NULL, NULL, a.title_kind, a.title_arg
               FROM ${jsonRows(JSON.stringify(part), 'm', ['a', 'f', 'i', 'n', 'o'])} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
              ORDER BY ${jsonIndex('m')}`,
       ),

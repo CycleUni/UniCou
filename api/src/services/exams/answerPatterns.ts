@@ -1,5 +1,5 @@
 /**
- * 值得查看的作答 (P1-21, SDD §22.55): GET /activities/{aid}/answer-patterns. Handed-in papers of a settled exam whose
+ * Answers worth a look (P1-21, SDD §22.55): GET /activities/{aid}/answer-patterns. Handed-in papers of a settled exam whose
  * answering looks unlike the rest of the class, with the numbers behind it, for a teacher to look at.
  *
  * It is a hint, not a finding: nothing here is stored, nothing is sent to students, and no score, grade or statistic

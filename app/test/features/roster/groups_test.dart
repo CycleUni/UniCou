@@ -81,7 +81,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('group-delete-g1')));
     await tester.pumpAndSettle();
-    expect(find.text('確定刪除「第 01 組」？組員會變成未分組。'), findsOneWidget);
+    expect(find.text('確定要刪除「第 01 組」嗎？組員將改為未分組。'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/groups/g1'), hasLength(1));
@@ -182,7 +182,6 @@ void main() {
   testWidgets('S-ROS-01: a student sees their own group from the course app bar', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(detail: courseDetail(role: 'student')),
-      ...liveTicketRoutes(),
       'GET /courses/c1/groups': (o) async => json({
         'groups': [
           group('g1', '第 01 組', [1, 2], staff: false),
@@ -201,18 +200,17 @@ void main() {
   testWidgets('a student without a group is told so; staff have no my-group button', (tester) async {
     final student = await signedInApi({
       ...courseRoutes(detail: courseDetail(role: 'student')),
-      ...liveTicketRoutes(),
       'GET /courses/c1/groups': (o) async => json({'groups': <Object>[], 'ungrouped': null}),
     }, me: meJson(role: 'student'));
     await bootApp(tester, student, location: '/courses/c1', settle: false);
     await tester.tap(find.byKey(const ValueKey('my-group')));
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('my-group-none')), findsOneWidget);
-    expect(find.text('你尚未分組'), findsOneWidget);
+    expect(find.text('尚未加入任何組別'), findsOneWidget);
   });
 
   testWidgets('staff do not get the my-group button', (tester) async {
-    final staff = await signedInApi({...courseRoutes(), ...liveTicketRoutes()});
+    final staff = await signedInApi(courseRoutes());
     await bootApp(tester, staff, location: '/courses/c1', settle: false);
     expect(find.byKey(const ValueKey('my-group')), findsNothing);
   });

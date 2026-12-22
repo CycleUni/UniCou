@@ -84,7 +84,7 @@ void main() {
     answered = true;
     api.live.last.push('answer.accepted', seq: 2, data: {'activity_id': 'q1', 'item_id': 'i1', 'rev': 1, 'group_id': 'g1'});
     await tester.pumpAndSettle();
-    expect(find.text('組員已替全組作答'), findsOneWidget);
+    expect(find.text('已有組員代表全組送出答案'), findsOneWidget);
     // the group's choice: the selected option shows the filled mark and the accent line
     expect(find.descendant(of: find.byKey(const ValueKey('option-1')), matching: find.byIcon(AppIcons.circleDot)), findsOneWidget);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
@@ -244,7 +244,7 @@ void main() {
     api.live.last.push('submission.accepted', seq: 2, data: {'activity_id': 'q1', 'submission_id': 's', 'rev': 1, 'group_id': 'g1'});
     await tester.pumpAndSettle();
     expect(calls, 2);
-    expect(find.text('組員已替全組作答'), findsOneWidget);
+    expect(find.text('已有組員代表全組送出答案'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

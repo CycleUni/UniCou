@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
@@ -117,7 +118,19 @@ class RecordsListState extends ConsumerState<RecordsList> {
       return const SkeletonList(count: 6, itemHeight: 56);
     }
     if (rows.isEmpty) {
-      return EmptyView(key: const ValueKey('records-empty'), icon: AppIcons.userPlus, message: l10n.rosterEmpty);
+      // D22: an empty sheet means an empty roster; the next step is the roster page, not this sheet.
+      return EmptyView(
+        key: const ValueKey('records-empty'),
+        icon: AppIcons.userPlus,
+        message: l10n.rosterEmpty,
+        hint: l10n.emptyRosterHint,
+        action: UButton(
+          key: const ValueKey('records-empty-roster'),
+          onPressed: () => context.go('/courses/${widget.courseId}/roster'),
+          icon: AppIcons.users,
+          label: Text(l10n.emptyGoRoster),
+        ),
+      );
     }
     return Column(
       children: [
@@ -131,30 +144,56 @@ class RecordsListState extends ConsumerState<RecordsList> {
             onRefresh: reload,
             child: ListView.builder(
               key: const ValueKey('records'),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               itemCount: rows.length,
               itemBuilder: (context, i) {
                 final r = rows[i];
                 final flag = gpsFlagLabel(l10n, r.gpsFlag);
-                final row = URow(
-                  ruled: true,
-                  leading: SeatNo(r.seatNo),
-                  title: Text(r.displayName),
-                  subtitle: Text(
-                    [
-                      if (r.studentNo != null) r.studentNo!,
-                      if (r.checkedInAt != null) clockTime(r.checkedInAt!),
-                      if (r.leaveType != null) r.leaveType!,
-                      if (flag != null) r.distanceM == null ? flag : '$flag (${r.distanceM} m)',
-                    ].join(' · '),
-                    style: r.suspicious ? TextStyle(color: suspiciousColor(context)) : null,
-                  ),
-                  trailing: PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status)),
-                  onTap: () => _override(r),
+                final subtitle = Text(
+                  [
+                    if (r.studentNo != null) r.studentNo!,
+                    if (r.checkedInAt != null) clockTime(r.checkedInAt!),
+                    if (r.leaveType != null) r.leaveType!,
+                    if (flag != null) r.distanceM == null ? flag : '$flag (${r.distanceM} m)',
+                  ].join(' · '),
+                  style: r.suspicious ? Theme.of(context).textTheme.bodyMedium?.copyWith(color: suspiciousColor(context)) : null,
                 );
-                // Suspicious GPS rows sit on a caution tint (ListTile.tileColor before).
-                return ColoredBox(
+                final trailing = PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status));
+                // Suspicious GPS rows keep a caution frame on the object card (a tint before).
+                final Widget row = r.suspicious
+                    ? UObjectCard(
+                        onTap: () => _override(r),
+                        frame: suspiciousColor(context),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                        child: Row(
+                          children: [
+                            SeatNo(r.seatNo),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(r.displayName, style: Theme.of(context).textTheme.bodyLarge),
+                                  Padding(padding: const EdgeInsets.only(top: 2), child: subtitle),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            trailing,
+                          ],
+                        ),
+                      )
+                    : UObjectRow(
+                        leading: SeatNo(r.seatNo),
+                        title: Text(r.displayName),
+                        subtitle: subtitle,
+                        trailing: trailing,
+                        onTap: () => _override(r),
+                      );
+                return Padding(
                   key: ValueKey('record-${r.userId}'),
-                  color: r.suspicious ? suspiciousColor(context).withValues(alpha: 0.12) : Colors.transparent,
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
                   child: row,
                 );
               },

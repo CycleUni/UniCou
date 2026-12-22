@@ -36,7 +36,7 @@ class MessageThreadPage extends ConsumerWidget {
 }
 
 /// A thread between a student and the course's staff, oldest first, the composer underneath. A student may write
-/// only while the teacher has messages open; staff always may (S-FBK-02 一對一回覆; SDD §22.24).
+/// only while the teacher has messages open; staff always may (S-FBK-02 one-on-one replies; SDD §22.24).
 class MessageThreadView extends ConsumerWidget {
   const MessageThreadView({super.key, required this.courseId, required this.studentId});
   final String courseId;
@@ -58,11 +58,11 @@ class MessageThreadView extends ConsumerWidget {
       }
     });
 
-    Future<bool> send(String text) async {
+    Future<bool> send(String text, String idempotencyKey) async {
       final container = ProviderScope.containerOf(context, listen: false);
       final toast = UToaster.of(context);
       try {
-        await ref.read(discussionsRepositoryProvider).send(courseId, studentId, text);
+        await ref.read(discussionsRepositoryProvider).send(courseId, studentId, text, idempotencyKey: idempotencyKey);
         container.invalidate(messageThreadProvider(key));
         return true;
       } on Object catch (e) {
@@ -79,10 +79,13 @@ class MessageThreadView extends ConsumerWidget {
         final canWrite = !archived && (staff || t.open);
         // A student facing closed messages and nothing written yet: say so, like an empty page.
         if (!canWrite && !staff && t.messages.isEmpty && !archived) {
+          // D22: messages switched off by the teacher is no-permission; the body already states the next step.
           return EmptyView(
             key: const ValueKey('msg-closed'),
             icon: AppIcons.lock,
-            message: '${l10n.msgClosedTitle}\n${l10n.msgClosedBody}',
+            kind: EmptyKind.noPermission,
+            message: l10n.msgClosedTitle,
+            hint: l10n.msgClosedBody,
           );
         }
         return Column(
@@ -93,7 +96,13 @@ class MessageThreadView extends ConsumerWidget {
                 onRefresh: () => ref.refresh(messageThreadProvider(key).future),
                 child: t.messages.isEmpty
                     ? ListView(
-                        children: [EmptyView(icon: AppIcons.messageCircle, message: staff ? l10n.msgEmptyStaff : l10n.msgEmptyStudent)],
+                        children: [
+                          EmptyView(
+                            icon: AppIcons.messageCircle,
+                            message: staff ? l10n.msgEmptyStaff : l10n.msgEmptyStudent,
+                            hint: staff ? l10n.emptyMsgStaffHint : null,
+                          ),
+                        ],
                       )
                     : ListView(
                         key: const ValueKey('msg-list'),

@@ -12,7 +12,7 @@ import '../../shared/ui/ui.dart';
 import '../activities/question_import.dart' show xlsxMime;
 import 'gradebook_repository.dart';
 
-/// 計分簿回填 (SDD §22.43): pick the school's xlsx → say which column holds the student numbers and which get which
+/// Gradebook write-back (SDD §22.43): pick the school's xlsx → say which column holds the student numbers and which get which
 /// score → read the preflight report → download the same file with those cells filled. Any change to the choices
 /// throws the report away, so what is downloaded is what was read.
 class GradebookPage extends ConsumerStatefulWidget {
@@ -280,37 +280,43 @@ class _GradebookPageState extends ConsumerState<GradebookPage> {
       Text(l10n.gbSummary(r.studentsInFile, r.changes.length, r.issues.length), key: const ValueKey('gb-summary')),
       for (final type in _issueOrder)
         if (r.issues.any((i) => i.type == type))
-          UExpander(
-            key: ValueKey('gb-issue-$type'),
-            leading: const Icon(AppIcons.circleAlert),
-            title: Text('${_issueLabel(l10n, type)}（${r.issues.where((i) => i.type == type).length}）'),
+          UObjectCard(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: UExpander(
+              key: ValueKey('gb-issue-$type'),
+              leading: const Icon(AppIcons.circleAlert),
+              title: Text('${_issueLabel(l10n, type)}（${r.issues.where((i) => i.type == type).length}）'),
+              children: [
+                for (final i in r.issues.where((i) => i.type == type))
+                  URow(
+                    dense: true,
+                    title: Text(who(i.studentNo, i.name)),
+                    subtitle: Text(
+                      [
+                        if (i.row != null) i.column == null ? l10n.gbRow(i.row!) : l10n.gbCellAt('${i.column}${i.row}'),
+                        if (i.value != null) '${i.value}',
+                        if (i.items.isNotEmpty) i.items.join('、'),
+                      ].join(' · '),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      if (r.changes.isNotEmpty)
+        UObjectCard(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: UExpander(
+            key: const ValueKey('gb-changes'),
+            title: Text(l10n.gbChanges(r.changes.length)),
             children: [
-              for (final i in r.issues.where((i) => i.type == type))
+              for (final c in r.changes)
                 URow(
                   dense: true,
-                  title: Text(who(i.studentNo, i.name)),
-                  subtitle: Text(
-                    [
-                      if (i.row != null) i.column == null ? l10n.gbRow(i.row!) : l10n.gbCellAt('${i.column}${i.row}'),
-                      if (i.value != null) '${i.value}',
-                      if (i.items.isNotEmpty) i.items.join('、'),
-                    ].join(' · '),
-                  ),
+                  title: Text(who(c.studentNo, c.name)),
+                  subtitle: Text('${c.column}${c.row}：${c.before.isEmpty ? l10n.gbEmptyCell : c.before} → ${c.after}'),
                 ),
             ],
           ),
-      if (r.changes.isNotEmpty)
-        UExpander(
-          key: const ValueKey('gb-changes'),
-          title: Text(l10n.gbChanges(r.changes.length)),
-          children: [
-            for (final c in r.changes)
-              URow(
-                dense: true,
-                title: Text(who(c.studentNo, c.name)),
-                subtitle: Text('${c.column}${c.row}：${c.before.isEmpty ? l10n.gbEmptyCell : c.before} → ${c.after}'),
-              ),
-          ],
         ),
       const SizedBox(height: 12),
       Align(

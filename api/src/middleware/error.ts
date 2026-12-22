@@ -34,10 +34,22 @@ export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
 export const notFound: NotFoundHandler<AppEnv> = (c) => c.json(body(c, 'common.errNotFound'), 404);
 
 function logError(c: Context<AppEnv>, err: unknown): void {
-  captureError(err, { userId: c.get('userId'), route: routePath(c, -1) });
+  // common.errUnavailable is a designed degradation answer (UniAuth unreachable past the grace period, the
+  // breaker open, the DB down), not a fault in this code: still captured so it stays visible in Sentry, but
+  // at warning level with a reason tag to filter and rate-alert on, so one transient blip does not page.
+  // A sustained outage still shows as a rising warning rate under its reason (uniauth_stale /
+  // uniauth_unreachable / uniauth_refused / uniauth_breaker / db).
+  const unavailable = err instanceof AppError && err.code === 'common.errUnavailable';
+  const reason = unavailable && typeof err.extra?.reason === 'string' ? err.extra.reason : undefined;
+  captureError(err, {
+    userId: c.get('userId'),
+    route: routePath(c, -1),
+    ...(unavailable ? { level: 'warning' as const, tags: { reason: reason ?? 'unavailable' } } : {}),
+  });
   console.error(
     JSON.stringify({
-      level: 'error',
+      level: unavailable ? 'warn' : 'error',
+      ...(reason === undefined ? {} : { reason }),
       method: c.req.method,
       route: routePath(c, -1),
       code: err instanceof AppError ? err.code : 'common.errInternal',

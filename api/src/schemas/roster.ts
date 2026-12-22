@@ -12,14 +12,14 @@ export const listMembersQuery = pageQuery.extend({
 /** SDD §22.69: omitted = confirm the number held, a string = set it, null = clear it. */
 export const settleStudentNoBody = z.strictObject({ student_no: studentNo.nullable().optional() });
 
-/** SDD §22.43: the 試聽生 flag. */
+/** SDD §22.43: the auditing-student flag. */
 export const updateMemberBody = z.strictObject({ auditing: z.boolean({ error: 'roster.validation.auditing' }) });
 
 export const addMemberBody = z.object({
   email,
   display_name: displayName.optional(),
   student_no: studentNo.optional(),
-  /** Add as a 試聽生 (the only way to add anyone while the roster is frozen). */
+  /** Add as an auditing student (the only way to add anyone while the roster is frozen). */
   auditing: z.boolean({ error: 'roster.validation.auditing' }).optional(),
 });
 
@@ -37,8 +37,8 @@ export const emailDomain = z
   );
 
 /**
- * Exactly one of `csv` (UTF-8, header row: name/姓名, email/帳號, student_no/學號, group/組別…) or `paste`
- * (T-ROS-05: lines of "<學號 or email>\t<姓名>[\t<組別>]"). Raw text/csv bodies are accepted too
+ * Exactly one of `csv` (UTF-8, header row: name, email, student_no, group, or their Chinese aliases…) or `paste`
+ * (T-ROS-05: lines of "<student_no or email>\t<name>[\t<group>]" (Chinese header aliases work too)). Raw text/csv bodies are accepted too
  * (`?email_domain=` in the query string).
  */
 export const rosterImportBody = z

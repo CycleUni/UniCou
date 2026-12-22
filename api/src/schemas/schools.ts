@@ -131,7 +131,7 @@ export const rosterSyncBody = z.object({
   rows: z.array(syncRow).min(1, 'schools.validation.rosterEmpty').max(2000),
 });
 
-/** PUT /admin/schools/{id}/roster-source: the school's enrolment API. */
+/** PUT /admin/schools/{id}/roster-source: the school's enrollment API. */
 export const putRosterSourceBody = z.object({
   enabled: z.boolean(),
   url: z.url({ protocol: /^https$/, error: 'schools.validation.httpsRequired' }).max(500),

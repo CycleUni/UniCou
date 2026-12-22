@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** SDD §17.1 並發: 300 parallel check-ins → DO counts 300, D1 untouched while open, 300 after settle. */
+/** SDD §17.1 concurrency: 300 parallel check-ins → DO counts 300, D1 untouched while open, 300 after settle. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { signJwt } from '../../src/lib/jwt';

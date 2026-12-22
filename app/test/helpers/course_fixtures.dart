@@ -61,14 +61,17 @@ Map<String, dynamic> homeJson({
   'friend_requests': friendRequests,
 };
 
-/// Routes every course page needs: the list (parent route), the detail (shell) and the home summary
-/// (signed-in landing).
+/// Routes every course page needs: the list (parent route), the detail (shell), the home summary
+/// (signed-in landing) and the live ticket. The shell opens the live socket on every tab; without a
+/// ticket route the fake 404 stops it as forbidden and the shell replaces the whole page. A test that
+/// wants that stop overrides the ticket route after spreading this (for example answering 403).
 Routes courseRoutes({List<Map<String, dynamic>> list = const [], Map<String, dynamic>? detail}) => {
   'GET /me/home': (o) async => json(homeJson()),
   'GET /courses': (o) async => json({'results': list}),
   'GET /courses/terms': (o) async => json(termChoicesJson()),
   'GET /courses/c1': (o) async => json(detail ?? courseDetail()),
   'GET /courses/c1/folders': (o) async => json({'results': <Object>[]}),
+  ...liveTicketRoutes(),
 };
 
 /// The backend's built-in class-period table (SDD §22.10) as JSON rows.

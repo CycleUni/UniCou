@@ -169,11 +169,23 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                   children: [
                     if (_busy) const UProgressBar(),
-                    if (v.groups.isEmpty) EmptyView(key: const ValueKey('groups-empty'), icon: AppIcons.users, message: l10n.groupsEmpty),
+                    // D22: the first group is added from the empty state.
+                    if (v.groups.isEmpty)
+                      EmptyView(
+                        key: const ValueKey('groups-empty'),
+                        icon: AppIcons.users,
+                        message: l10n.groupsEmpty,
+                        action: UButton(
+                          key: const ValueKey('groups-empty-add'),
+                          onPressed: _busy ? null : _add,
+                          icon: AppIcons.userPlus,
+                          label: Text(l10n.groupAdd),
+                        ),
+                      ),
                     for (final g in v.groups)
-                      UCard(
+                      UObjectCard(
                         key: ValueKey('group-${g.id}'),
-                        margin: const EdgeInsets.all(4),
+                        margin: const EdgeInsets.only(bottom: 12),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
                           child: Column(
@@ -208,7 +220,7 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                                 ],
                               ),
                               if (g.members.isEmpty)
-                                Text(l10n.groupNoMembers, style: Theme.of(context).textTheme.bodySmall)
+                                Text(l10n.groupNoMembers, style: Theme.of(context).textTheme.bodyMedium)
                               else
                                 Wrap(spacing: 6, runSpacing: 6, children: [for (final m in g.members) PaperTag(_memberLabel(m))]),
                             ],
@@ -216,9 +228,9 @@ class _GroupsBodyState extends ConsumerState<GroupsBody> {
                         ),
                       ),
                     if ((v.ungrouped ?? const []).isNotEmpty)
-                      UCard(
+                      UObjectCard(
                         key: const ValueKey('ungrouped'),
-                        margin: const EdgeInsets.all(4),
+                        margin: const EdgeInsets.only(bottom: 12),
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(

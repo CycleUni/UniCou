@@ -1,4 +1,4 @@
-/** Early-warning draft 第 4 週早期預警草稿 (P1-28, SDD §22.60). Messages are i18n keys (SDD §7 #16). */
+/** Week-4 early-warning draft (P1-28, SDD §22.60). Messages are i18n keys (SDD §7 #16). */
 import { z } from 'zod';
 import { uuid } from './common';
 

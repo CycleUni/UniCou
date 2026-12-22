@@ -43,7 +43,10 @@ void main() {
     await connectLive(tester, api);
     expect(find.byKey(const ValueKey('nothing-playing')), findsOneWidget);
     expect(find.byKey(const ValueKey('ready-q1')), findsOneWidget);
-    expect(api.calls('GET', '/courses/c1/activities').single.queryParameters['status'], 'ready');
+    // Ready questions and drafts (D9) are listed side by side.
+    final lists = api.calls('GET', '/courses/c1/activities');
+    expect(lists.where((r) => r.queryParameters['status'] == 'ready'), hasLength(1));
+    expect(lists.where((r) => r.queryParameters['status'] == 'draft'), hasLength(1));
 
     await tester.tap(find.byKey(const ValueKey('play-q1')));
     await settle(tester);
@@ -94,7 +97,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('controls: extend, allow revise, reveal, names on projector, stop → settling → settled → reopen', (tester) async {
+  testWidgets('controls: extend, allow revise, reveal, names on projector, stop → settling row → settled', (tester) async {
     final patches = <Map<String, dynamic>>[];
     var activity = activityJson(status: 'open');
     final api = await staffApi({
@@ -127,6 +130,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('live-show-names')));
     await tester.pumpAndSettle();
+    // Showing names on the projector asks first (the whole class sees them).
+    expect(find.text('確定要在投影畫面顯示姓名嗎？'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
     expect(patches, [
       {'extend_sec': 30},
       {'allow_revise': true},
@@ -148,21 +155,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
 
-    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('live-settling')), findsOneWidget);
+    // Non-blocking stop: straight back to the question list, its row settling in the background.
+    expect(find.byKey(const ValueKey('activity-q1')), findsOneWidget);
+    expect(find.text('結算中…'), findsOneWidget);
     expect(find.byKey(const ValueKey('live-stop')), findsNothing);
 
-    // Settled: the console keeps the question and reads the results from D1.
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
+    await tester.pumpAndSettle();
+    expect(find.text('結算中…'), findsOneWidget);
+
+    // Settled: the row clears its pending state.
     activity = activityJson(status: 'closed', revealed: true);
-    final gets = api.calls('GET', '/activities/q1').length;
     api.live.last.push('activity.settled', seq: 3, data: {'activity_id': 'q1', 'run_no': 1, 'response_count': 0});
     await tester.pumpAndSettle();
-    expect(api.calls('GET', '/activities/q1').length, gets + 1);
-    expect(find.byKey(const ValueKey('live-reopen')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('live-reopen')));
-    await tester.pumpAndSettle();
-    expect(api.calls('POST', '/activities/q1/open'), hasLength(1));
+    expect(find.text('結算中…'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -219,7 +225,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('live-stop')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
-    await tester.pumpAndSettle();
+    // Short pumps only: pumpAndSettle would run out the toast's 8 s before looking for it.
+    await settle(tester);
     expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
     expect(find.text('已結束作答'), findsOneWidget);
     await tester.tap(find.text('復原（重新開放）'));

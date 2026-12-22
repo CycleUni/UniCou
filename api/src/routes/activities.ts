@@ -1,4 +1,4 @@
-/** /api/v1/courses/{cid}/activities, /api/v1/activities/* (SDD §9.2 題目與活動). v1.1 grading, peer and draws come later. */
+/** /api/v1/courses/{cid}/activities, /api/v1/activities/* (SDD §9.2, questions and activities). v1.1 grading, peer and draws come later. */
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
@@ -193,7 +193,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     questionFileBody,
     async (c) => {
       const file = await readQuestionFile(c);
-      return c.json(await previewQuestionImport(c.env, getCourse(c).courseId, file.bytes, file.format));
+      return c.json(await previewQuestionImport(c.env, getCourse(c).courseId, file.bytes, file.format, getAuth(c).userId));
     },
   )
   .post(
@@ -204,7 +204,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('question-import', '30/min'),
     validate('query', questionImportQuery),
-    // Idempotency-Key 選填: a resend of the same file and status returns the first result without importing again.
+    // Idempotency-Key optional: a resend of the same file and status returns the first result without importing again.
     optionalIdempotencyKey(),
     questionFileBody,
     async (c) => {
@@ -243,7 +243,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
       return c.body(out.body);
     },
   )
-  // T-QST-07: create + open in one tap (Idempotency-Key 選填).
+  // T-QST-07: create + open in one tap (Idempotency-Key optional).
   .post(
     '/:cid/quick',
     requireAuth(),
@@ -288,7 +288,7 @@ export const activityRoutes = new Hono<AppEnv>()
     byActivity(STAFF),
     platformRateLimit('activities', '60/min'),
     validate('json', updateActivityBody),
-    async (c) => c.json(await updateActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+    async (c) => c.json(await updateActivity(c.env, c.req.valid('param').aid, c.req.valid('json'), getAuth(c).userId)),
   )
   // SDD §22.48.2: the one part of a question that can still change after it has been played.
   .put(
@@ -434,7 +434,7 @@ export const activityRoutes = new Hono<AppEnv>()
   // T-LIVE-11: review page data (settled runs, D1).
   .get('/:aid/review', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', reviewQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await reviewActivity(c.env, c.req.valid('param').aid, c.req.valid('query')));
+    return c.json(await reviewActivity(c.env, c.req.valid('param').aid, c.req.valid('query'), getAuth(c).userId));
   })
   // T-LIVE-12: single-activity export (activity_result job).
   .post(

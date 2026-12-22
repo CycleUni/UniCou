@@ -27,7 +27,7 @@ class SubmittedReceipt extends StatelessWidget {
         key: const ValueKey('submitted-receipt'),
         decoration: BoxDecoration(
           color: c.successContainer,
-          borderRadius: BorderRadius.circular(AppRadius.card),
+          borderRadius: BorderRadius.circular(AppRadius.object),
           border: Border.all(color: c.success),
         ),
         child: Padding(
@@ -48,7 +48,7 @@ class SubmittedReceipt extends StatelessWidget {
                     ),
                     if (note != null) ...[
                       const SizedBox(height: 2),
-                      Text(note!, style: theme.textTheme.bodySmall?.copyWith(color: c.onSuccessContainer)),
+                      Text(note!, style: theme.textTheme.bodyMedium?.copyWith(color: c.onSuccessContainer)),
                     ],
                   ],
                 ),

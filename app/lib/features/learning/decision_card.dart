@@ -225,7 +225,7 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
       );
     }
 
-    return UCard(
+    return UObjectCard(
       key: const ValueKey('decision-card'),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -264,13 +264,13 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
           ),
           const SizedBox(height: 4),
           button('discuss', enabled: card.canDiscuss),
-          if (!card.canDiscuss) Text(l10n.decisionNoDiscuss, style: text.bodySmall?.copyWith(color: c.muted)),
+          if (!card.canDiscuss) Text(l10n.decisionNoDiscuss, style: text.bodyMedium?.copyWith(color: c.muted)),
           button('verify', enabled: card.verifyTitle != null),
           if (card.verifyTitle == null)
             Text(
               l10n.decisionNoVerify,
               key: const ValueKey('decision-no-verify'),
-              style: text.bodySmall?.copyWith(color: c.muted),
+              style: text.bodyMedium?.copyWith(color: c.muted),
             ),
           button('advance', enabled: true),
           const SizedBox(height: 4),
@@ -304,7 +304,7 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
         // Optional and never in the way: the action already ran.
         if (card.teacherAction == 'changed' && card.overrideReason == null) ...[
           const SizedBox(height: 4),
-          Text(l10n.decisionWhyNot, style: Theme.of(context).textTheme.bodySmall),
+          Text(l10n.decisionWhyNot, style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 4),
           Wrap(
             spacing: 8,
@@ -340,7 +340,7 @@ class _DecisionCardPanelState extends ConsumerState<DecisionCardPanel> {
       'insufficient_data' => (l10n.decisionRepairFew, c.muted),
       _ => (l10n.decisionRepairPending, c.muted),
     };
-    return UCard(
+    return UObjectCard(
       key: ValueKey('repair-${r.verdict ?? 'pending'}'),
       padding: const EdgeInsets.all(16),
       child: Column(

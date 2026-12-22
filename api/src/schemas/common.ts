@@ -29,7 +29,7 @@ export const params = {
 /** For bodyless writes: rejects any JSON body content beyond `{}`. */
 export const emptyBody = z.strictObject({});
 
-/** A username as typed (SDD §22.13): normalised (trim, one leading `@` dropped, lowercase), then checked. */
+/** A username as typed (SDD §22.13): normalized (trim, one leading `@` dropped, lowercase), then checked. */
 export const username = z
   .string('users.validation.usernameFormat')
   .max(64, 'users.validation.usernameFormat')

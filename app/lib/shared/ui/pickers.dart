@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
+import '../../core/theme/ui_metrics.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'button.dart';
 import 'dialog.dart';
@@ -48,83 +51,92 @@ class _DatePickerState extends State<_DatePicker> {
     final today = DateUtils.dateOnly(DateTime.now());
     return UDialog(
       key: const ValueKey('u-date-picker'),
-      title: Text(ml.formatFullDate(_picked)),
-      maxWidth: 380,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(ml.formatMonthYear(_month), style: text.titleMedium)),
-              UIconButton(
-                key: const ValueKey('date-prev-month'),
-                icon: AppIcons.chevronLeft,
-                tooltip: ml.previousMonthTooltip,
-                onPressed: DateTime(prev.year, prev.month + 1, 0).isBefore(widget.first) ? null : () => setState(() => _month = prev),
-              ),
-              UIconButton(
-                key: const ValueKey('date-next-month'),
-                icon: AppIcons.chevronRight,
-                tooltip: ml.nextMonthTooltip,
-                onPressed: next.isAfter(widget.last) ? null : () => setState(() => _month = next),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (var i = 0; i < 7; i++)
-                Expanded(
-                  child: Center(
-                    child: ExcludeSemantics(
-                      child: Text(ml.narrowWeekdays[(firstDow + i) % 7], style: text.labelMedium!.copyWith(color: c.muted)),
+      // Picker chrome (the chosen day, month, weekdays, day cells): never selectable.
+      title: SelectionContainer.disabled(child: Text(ml.formatFullDate(_picked))),
+      // Seven full touch-target columns plus the dialog's content padding (D44; 56 in projector mode).
+      maxWidth: 48 + 7 * context.ui.minTarget,
+      content: SelectionContainer.disabled(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(ml.formatMonthYear(_month), style: text.titleMedium)),
+                UIconButton(
+                  key: const ValueKey('date-prev-month'),
+                  icon: AppIcons.chevronLeft,
+                  tooltip: ml.previousMonthTooltip,
+                  onPressed: DateTime(prev.year, prev.month + 1, 0).isBefore(widget.first) ? null : () => setState(() => _month = prev),
+                ),
+                UIconButton(
+                  key: const ValueKey('date-next-month'),
+                  icon: AppIcons.chevronRight,
+                  tooltip: ml.nextMonthTooltip,
+                  onPressed: next.isAfter(widget.last) ? null : () => setState(() => _month = next),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Center(
+                      child: ExcludeSemantics(child: Text(ml.narrowWeekdays[(firstDow + i) % 7], style: text.labelMedium!.tinted(c.muted))),
                     ),
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          GridView.count(
-            crossAxisCount: 7,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              for (var i = 0; i < lead; i++) const SizedBox.shrink(),
-              for (var d = 1; d <= days; d++)
-                Builder(
-                  builder: (context) {
-                    final day = DateTime(_month.year, _month.month, d);
-                    final on = DateUtils.isSameDay(day, _picked);
-                    final ok = _inRange(day);
-                    return UTappable(
-                      key: ValueKey('date-day-$d'),
-                      onTap: ok ? () => setState(() => _picked = day) : null,
-                      selected: on,
-                      semanticLabel: ml.formatFullDate(day),
-                      excludeChildSemantics: true,
-                      builder: (_, s) {
-                        final active =
-                            s.contains(WidgetState.hovered) || s.contains(WidgetState.pressed) || s.contains(WidgetState.focused);
-                        return Center(
-                          child: Container(
-                            width: 38,
-                            height: 38,
+              ],
+            ),
+            const SizedBox(height: 4),
+            GridView.count(
+              crossAxisCount: 7,
+              // Each day cell is a full touch target tall (D44), whatever the dialog width allows across.
+              mainAxisExtent: context.ui.minTarget,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (var i = 0; i < lead; i++) const SizedBox.shrink(),
+                for (var d = 1; d <= days; d++)
+                  Builder(
+                    builder: (context) {
+                      final day = DateTime(_month.year, _month.month, d);
+                      final on = DateUtils.isSameDay(day, _picked);
+                      final ok = _inRange(day);
+                      return UTappable(
+                        key: ValueKey('date-day-$d'),
+                        onTap: ok ? () => setState(() => _picked = day) : null,
+                        selected: on,
+                        semanticLabel: ml.formatFullDate(day),
+                        excludeChildSemantics: true,
+                        builder: (_, s) {
+                          final pressed = s.contains(WidgetState.pressed);
+                          final active = s.contains(WidgetState.hovered) || pressed || s.contains(WidgetState.focused);
+                          final base = on ? c.accent : (active ? c.accentSoft : Colors.transparent);
+                          final face = context.ui.minTarget - 10;
+                          final cell = Container(
+                            width: face,
+                            height: face,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: on ? c.accent : (active ? c.accentSoft : Colors.transparent),
+                              color: pressed ? uPressedGround(base, c.ink) : base,
                               shape: BoxShape.circle,
-                              border: !on && DateUtils.isSameDay(day, today) ? Border.all(color: c.accent) : null,
+                              border: !on && DateUtils.isSameDay(day, today)
+                                  ? Border.all(color: c.accent, width: context.ui.lineWidth)
+                                  : null,
                             ),
-                            child: Text('$d', style: text.bodyMedium!.copyWith(color: on ? c.onAccent : (ok ? c.ink : c.line))),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-            ],
-          ),
-        ],
+                            child: Text('$d', style: text.bodyMedium!.tinted(on ? c.onAccent : (ok ? c.ink : c.line))),
+                          );
+                          return Center(
+                            child: s.contains(WidgetState.focused) ? UFocusRing(radius: face / 2, child: cell) : cell,
+                          );
+                        },
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
       actions: [
         UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
@@ -163,7 +175,7 @@ class _TimePickerState extends State<_TimePicker> {
     final ml = MaterialLocalizations.of(context);
     return UDialog(
       key: const ValueKey('u-time-picker'),
-      title: Text('${_two(_h)}:${_two(_m)}'),
+      title: SelectionContainer.disabled(child: Text('${_two(_h)}:${_two(_m)}')),
       maxWidth: 340,
       content: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -197,6 +209,200 @@ class _TimePickerState extends State<_TimePicker> {
           label: Text(l10n.confirm),
         ),
       ],
+    );
+  }
+}
+
+/// D51: the one date trigger of the app, shaped like [USelect] (same decoration, calendar icon
+/// instead of the chevron): a label above, the chosen day as the value, tapping opens
+/// [showUDatePicker]. [valueText] overrides how the value reads (callers with their own date
+/// format); [onClear] adds a clear button for an optional date. A null [onChanged] disables it.
+class UDateField extends StatelessWidget {
+  const UDateField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+    this.hint,
+    this.helper,
+    this.error,
+    this.required = false,
+    this.boxed = false,
+    this.dense = false,
+    this.firstDate,
+    this.lastDate,
+    this.valueText,
+    this.onClear,
+    this.onTap,
+  });
+
+  final DateTime? value;
+  final ValueChanged<DateTime>? onChanged;
+  final String? label;
+  final String? hint;
+  final String? helper;
+  final String? error;
+  final bool required;
+  final bool boxed;
+  final bool dense;
+  final DateTime? firstDate;
+  final DateTime? lastDate;
+  final String? valueText;
+  final VoidCallback? onClear;
+
+  /// Replaces the date-picker flow (UDateTimeField picks a time after the day).
+  final VoidCallback? onTap;
+
+  Future<void> _pick(BuildContext context) async {
+    final now = DateTime.now();
+    final picked = await showUDatePicker(
+      context: context,
+      initialDate: value ?? now,
+      firstDate: firstDate ?? DateTime(now.year - 5),
+      lastDate: lastDate ?? DateTime(now.year + 5),
+    );
+    if (picked != null) onChanged?.call(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final ml = MaterialLocalizations.of(context);
+    final enabled = onChanged != null;
+    final text = value == null ? null : (valueText ?? ml.formatMediumDate(value!));
+    return UTappable(
+      onTap: enabled ? (onTap ?? () => _pick(context)) : null,
+      semanticLabel: [?label, ?text].join(', '),
+      excludeChildSemantics: onClear == null,
+      builder: (context, s) => InputDecorator(
+        isFocused: s.contains(WidgetState.focused),
+        isHovering: s.contains(WidgetState.hovered),
+        isEmpty: text == null,
+        decoration: uFieldDecoration(
+          context,
+          label: label,
+          hint: hint,
+          helper: helper,
+          error: error,
+          boxed: boxed,
+          dense: dense,
+          required: required,
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (onClear != null && value != null)
+                UTappable(
+                  onTap: enabled ? onClear : null,
+                  tooltip: ml.deleteButtonTooltip,
+                  // A full touch target for the clear mark (D44).
+                  builder: (_, s) => SizedBox.square(
+                    dimension: context.ui.minTarget,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: s.contains(WidgetState.pressed)
+                            ? uPressedGround(c.accentSoft, c.ink)
+                            : s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
+                            ? c.accentSoft
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(AppRadius.button),
+                      ),
+                      child: Center(
+                        child: Icon(AppIcons.x, size: AppIconSize.sm, color: c.inkSoft),
+                      ),
+                    ),
+                  ),
+                ),
+              Icon(AppIcons.calendar, size: AppIconSize.md, color: enabled ? c.inkSoft : c.muted),
+            ],
+          ),
+        ).copyWith(enabled: enabled),
+        child: text == null
+            ? null
+            : Text(
+                text,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+                style: Theme.of(context).textTheme.bodyLarge!.tinted(enabled ? c.ink : c.muted),
+              ),
+      ),
+    );
+  }
+}
+
+/// [UDateField] with a time: tapping picks the day, then the time of day (cancelling the time
+/// keeps the current time on the new day, as the assignment editor always did). The value reads
+/// as date + time unless [valueText] overrides it.
+class UDateTimeField extends StatelessWidget {
+  const UDateTimeField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+    this.hint,
+    this.helper,
+    this.error,
+    this.required = false,
+    this.boxed = false,
+    this.dense = false,
+    this.firstDate,
+    this.lastDate,
+    this.valueText,
+    this.onClear,
+  });
+
+  final DateTime? value;
+  final ValueChanged<DateTime>? onChanged;
+  final String? label;
+  final String? hint;
+  final String? helper;
+  final String? error;
+  final bool required;
+  final bool boxed;
+  final bool dense;
+  final DateTime? firstDate;
+  final DateTime? lastDate;
+  final String? valueText;
+  final VoidCallback? onClear;
+
+  Future<void> _pick(BuildContext context) async {
+    final now = DateTime.now();
+    final base = value ?? now;
+    final date = await showUDatePicker(
+      context: context,
+      initialDate: base,
+      firstDate: firstDate ?? DateTime(now.year - 5),
+      lastDate: lastDate ?? DateTime(now.year + 5),
+    );
+    if (date == null || !context.mounted) return;
+    final time = await showUTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(base));
+    final t = time ?? TimeOfDay.fromDateTime(base);
+    onChanged?.call(DateTime(date.year, date.month, date.day, t.hour, t.minute));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ml = MaterialLocalizations.of(context);
+    final v = value;
+    return UDateField(
+      key: key,
+      value: v,
+      // The date-only trigger of UDateField is replaced by the date-then-time flow above.
+      onChanged: onChanged,
+      onTap: onChanged == null ? null : () => _pick(context),
+      label: label,
+      hint: hint,
+      helper: helper,
+      error: error,
+      required: required,
+      boxed: boxed,
+      dense: dense,
+      firstDate: firstDate,
+      lastDate: lastDate,
+      valueText:
+          valueText ??
+          (v == null ? null : '${ml.formatMediumDate(v)} ${ml.formatTimeOfDay(TimeOfDay.fromDateTime(v), alwaysUse24HourFormat: true)}'),
+      onClear: onClear,
     );
   }
 }

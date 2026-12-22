@@ -88,7 +88,7 @@ export async function myFriendPass(env: Env, userId: string) {
   return { ...(await issueFriendPass(env.SECRET_KEY, userId)), username: u?.username ?? null };
 }
 
-/** Exactly one of the two (the schema enforces it); `username` already normalised. */
+/** Exactly one of the two (the schema enforces it); `username` already normalized. */
 export interface FriendRequestInput {
   username?: string | undefined;
   pass?: string | undefined;

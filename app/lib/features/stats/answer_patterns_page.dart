@@ -60,7 +60,7 @@ final answerPatternsProvider = FutureProvider.autoDispose.family<AnswerPatterns,
   };
 }
 
-/// 值得查看的作答 (`/courses/{cid}/activities/{aid}/answer-patterns`, SDD §22.55). Staff only; a hint for a teacher,
+/// Answers worth reviewing (`/courses/{cid}/activities/{aid}/answer-patterns`, SDD §22.55). Staff only; a hint for a teacher,
 /// never a verdict, and it changes no score.
 class AnswerPatternsPage extends ConsumerWidget {
   const AnswerPatternsPage({super.key, required this.courseId, required this.activityId});
@@ -87,7 +87,7 @@ class AnswerPatternsPage extends ConsumerWidget {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    UCard(
+                    UObjectCard(
                       key: const ValueKey('patterns-notice'),
                       padding: const EdgeInsets.all(16),
                       child: Row(
@@ -99,7 +99,7 @@ class AnswerPatternsPage extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     ..._results(context, l10n, theme, value.requireValue),
                   ],
                 ),
@@ -116,7 +116,7 @@ class AnswerPatternsPage extends ConsumerWidget {
       for (final s in p.students)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: UCard(
+          child: UObjectCard(
             key: ValueKey('patterns-student-${s.userId}'),
             padding: const EdgeInsets.all(16),
             child: Column(

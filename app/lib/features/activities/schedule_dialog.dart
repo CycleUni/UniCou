@@ -91,7 +91,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.actScheduleZone, style: Theme.of(context).textTheme.bodySmall),
+            Text(l10n.actScheduleZone, style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: 8),
             Row(
               children: [

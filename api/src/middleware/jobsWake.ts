@@ -8,7 +8,7 @@
  */
 import type { MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
-import { wakeJobs } from '../lib/jobAlarm';
+import { wakeJobsLater } from '../lib/jobAlarm';
 
 /** [method, path under API_PREFIX], as the routes register them. */
 export const JOB_WAKE_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DELETE', string])[] = [
@@ -27,5 +27,6 @@ export const JOB_WAKE_ROUTES: readonly (readonly ['POST' | 'PUT' | 'PATCH' | 'DE
 
 export const jobsWake = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   await next();
-  if (c.res.status < 400) await wakeJobs(c.env);
+  // Off the response path (waitUntil inside wakeJobsLater); a lost wake is reconciled hourly.
+  if (c.res.status < 400) wakeJobsLater(c.env);
 };

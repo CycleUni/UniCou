@@ -45,7 +45,6 @@ Finder key(String k) => find.byKey(ValueKey(k));
 Future<FakeApi> boot(WidgetTester tester, {Map<String, Object?>? extra}) async {
   final api = await signedInApi({
     ...courseRoutes(detail: courseDetail(role: 'student')),
-    ...liveTicketRoutes(),
     'GET /courses/c1/announcements': (o) async => json({
       'results': [ann('n1')],
       'next_cursor': null,
@@ -152,7 +151,6 @@ void main() {
   testWidgets('the detail page of a narrow screen follows an edit in place and a delete (with no read for the edit)', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(detail: courseDetail(role: 'student')),
-      ...liveTicketRoutes(),
       'GET /announcements/n1': (o) async => json(ann('n1', title: '原標題', read: false)),
       'PUT /announcements/n1/read': (o) async => FakeResponse(204, null),
     }, me: meJson(id: 's1', role: 'student', name: '小明'));

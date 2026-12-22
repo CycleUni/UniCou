@@ -4,6 +4,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/time/clock.dart';
+import '../notifications/notifications_repository.dart';
 import 'home_hints.dart';
 import 'home_models.dart';
 
@@ -29,10 +30,18 @@ final homeProvider = AsyncNotifierProvider<HomeController, HomeSummary>(HomeCont
 class HomeController extends AsyncNotifier<HomeSummary> {
   @override
   Future<HomeSummary> build() async {
-    ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    // Captured before the fetch: a live frame landing meanwhile is newer than this answer and
+    // must not be undone by its `has_unread` (see HasUnreadNotifications.seedFromHome).
+    final dot = ref.read(hasUnreadNotificationsProvider(userId).notifier);
+    final dotGeneration = dot.generation;
     final summary = await ref.watch(homeRepositoryProvider).get();
-    // The one reconcile of the course list's badges: the server's unread announcements per course.
-    if (ref.mounted) ref.read(courseNewProvider.notifier).reconcile(summary.courseUnread);
+    if (ref.mounted) {
+      // The one reconcile of the course list's badges: the server's unread announcements per course.
+      ref.read(courseNewProvider.notifier).reconcile(summary.courseUnread);
+      // The bell's dot rides on this answer, so Home asks for no unread count of its own.
+      dot.seedFromHome(summary.hasUnread, sinceGeneration: dotGeneration);
+    }
     return summary;
   }
 

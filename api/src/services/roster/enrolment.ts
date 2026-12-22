@@ -1,10 +1,10 @@
 /**
- * 加退選 (SDD §22.43, P1-17): the 試聽生 flag, freezing the official roster, and the difference reports of roster
+ * Add/drop (SDD §22.43, P1-17): the auditing-student flag, freezing the official roster, and the difference reports of roster
  * imports and school syncs.
  *
  * Freezing makes the grade denominator fixed by refusing every change to who counts: while a freeze is open nobody can
  * be added as a counted student, no counted student can be removed or leave, and the auditing flag cannot change.
- * People who join anyway (join code, or staff adding a 試聽生) come in as 試聽生. Unfreezing is allowed and recorded.
+ * People who join anyway (join code, or staff adding an auditing student) come in as auditing students. Unfreezing is allowed and recorded.
  */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { courseMembers, createDb, rosterDiffs, rosterFreezes, users, runBatch } from '../../db';

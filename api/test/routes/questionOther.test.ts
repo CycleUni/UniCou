@@ -105,7 +105,7 @@ describe('"Other" on single choice (T-QST-13)', () => {
     expect(mine.results[0]?.answer).toEqual({ options: [], other: 'secret thought' });
   });
 
-  it('exports 其他：<text>', () => {
+  it('exports "Other: <text>"', () => {
     const labels = new Map([['o1', 'A']]);
     expect(answerCell(JSON.stringify({ options: [], other: '自己的想法' }), labels)).toBe('其他：自己的想法');
     expect(answerCell(JSON.stringify({ options: ['o1'] }), labels)).toBe('A');

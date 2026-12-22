@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../courses/course_banner.dart';
 import 'roster_repository.dart';
 
 String _date(AppLocalizations l10n, int ms) => dateText(l10n, DateTime.fromMillisecondsSinceEpoch(ms));
@@ -111,6 +112,32 @@ class MemberStatus extends StatelessWidget {
   }
 }
 
+/// D8: the student's own view of an unconfirmed student number — read-only, at the top of the course, saying
+/// to ask the teacher (only staff can settle it, SDD §22.69). Nothing for a confirmed or absent number.
+/// [state] is the roster state: `claimed` (typed in when joining) or `conflict`.
+class MyStudentNoBanner extends StatelessWidget {
+  const MyStudentNoBanner({super.key, required this.studentNo, required this.state});
+
+  final String? studentNo;
+  final String? state;
+
+  @override
+  Widget build(BuildContext context) {
+    if (state != 'claimed' && state != 'conflict') return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final conflict = state == 'conflict';
+    final no = studentNo ?? '';
+    return CourseBanner(
+      key: ValueKey(conflict ? 'my-student-no-conflict' : 'my-student-no-claimed'),
+      background: conflict ? scheme.errorContainer : scheme.secondaryContainer,
+      foreground: conflict ? scheme.onErrorContainer : scheme.onSecondaryContainer,
+      icon: AppIcons.circleAlert,
+      message: Text(conflict ? l10n.studentNoMineConflict(no) : l10n.studentNoMineClaimed(no)),
+    );
+  }
+}
+
 class _Line extends StatelessWidget {
   const _Line({super.key, required this.icon, required this.text, this.urgent = false});
   final IconData icon;
@@ -190,7 +217,7 @@ class _DuplicatesDialog extends StatelessWidget {
             Text(
               '${d.activated ? l10n.dupActivated : l10n.memberNotActivated} · '
               '${d.reason == 'student_no' ? l10n.dupReasonStudentNo : l10n.dupReasonName}',
-              style: text.bodySmall,
+              style: text.bodyMedium,
             ),
             const SizedBox(height: 8),
             Text(_advice(l10n, d)),
@@ -198,7 +225,7 @@ class _DuplicatesDialog extends StatelessWidget {
           if (m.mergeRefused != null) ...[const SizedBox(height: 16), Text(mergeRefusalText(l10n, m.mergeRefused!))],
           if (center != null) ...[
             const SizedBox(height: 16),
-            Text(l10n.dupAccountCenter, style: text.bodySmall),
+            Text(l10n.dupAccountCenter, style: text.bodyMedium),
             UButton.quiet(
               key: const ValueKey('copy-account-center'),
               icon: AppIcons.copy,

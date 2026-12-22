@@ -1,10 +1,10 @@
 /**
- * Whose work counts (SDD §22.43), as SQL conditions shared by the services (stats, grades, alerts, exports, attendance, assignments, peer). A 試聽生 is an ordinary active `student` member with `auditing` set: they answer,
+ * Whose work counts (SDD §22.43), as SQL conditions shared by the services (stats, grades, alerts, exports, attendance, assignments, peer). An auditing student is an ordinary active `student` member with `auditing` set: they answer,
  * check in and hand in like anyone else, and no scoring statistic, grade, alert or grade export includes them.
  *
  * EVERY statistic, grade component, alert or export over "the class" MUST use one of these instead of
  * `course_role = 'student' AND status = 'active'`. Operational lists (taking attendance, draws, groups, make-up
- * windows, the grading queue) keep the plain filter: a 試聽生 is in the room.
+ * windows, the grading queue) keep the plain filter: an auditing student is in the room.
  */
 import { and, eq, isNotNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { courseMembers } from '../schema';
@@ -19,7 +19,7 @@ export const countedStudents = (courseId: string | SQLWrapper): SQL =>
   ) as SQL;
 
 /**
- * True unless `userId` is a 試聽生 of the course — for filtering answers, hand-ins and reviews by who wrote them.
+ * True unless `userId` is an auditing student of the course — for filtering answers, hand-ins and reviews by who wrote them.
  * (Removed students keep counting where they did before: only the auditing flag excludes.)
  */
 export const notAuditor = (courseId: string | SQLWrapper, userId: SQLWrapper): SQL =>

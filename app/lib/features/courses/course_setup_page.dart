@@ -109,7 +109,7 @@ class _Step extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                Text(hint, style: theme.textTheme.bodySmall),
+                Text(hint, style: theme.textTheme.bodyMedium),
               ],
             ),
           ),

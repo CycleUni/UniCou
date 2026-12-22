@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Design tokens ("Handout" direction): warm paper, ink-coloured text, structure drawn with 1px lines
-/// instead of shadows. No shadows, no gradients, no pills. One blue-ink accent; brick red is reserved for
+/// instead of shadows. No gradients and no pills, with two deliberate exceptions in the owner's
+/// preferred object language: the phone bottom navigation is a floating capsule, and list objects
+/// (course cards, home rows) are rounded cards — both on the raised surface with a hairline border
+/// and a soft shadow (see UNavBar and UObjectCard).
+/// One blue-ink accent; brick red is reserved for
 /// "what is happening now" (in progress, countdown) and the stamp.
 ///
 /// Sister product: UniBooks (client/src/styles.css) shares the paper / ink / line vocabulary.
@@ -9,6 +13,7 @@ class AppRadius {
   const AppRadius._();
 
   static const card = 8.0;
+  static const object = 16.0; // rounded list objects: course cards, home rows (UObjectCard)
   static const dialog = 12.0; // dialogs, sheets, floating surfaces
   static const button = 6.0;
   static const input = 6.0; // boxed inputs; the default input is underline-only
@@ -16,8 +21,54 @@ class AppRadius {
   static const tag = 2.0; // square little labels
   static const cover = 6.0; // course cover (4-8)
 
-  /// Compat alias of the previous batch's "colour block" radius; now the same as [dialog].
+  /// Compat alias of the previous batch's "color block" radius; now the same as [dialog].
   static const block = dialog;
+}
+
+/// Spacing scale (D38). Every padding and gap uses a step on this scale. Values that are not a multiple
+/// of 4 do not appear at call sites. Mainstream steps may stay as numeric literals where a token would
+/// add noise; off-scale values move to the nearest step.
+class AppSpacing {
+  const AppSpacing._();
+
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 24.0;
+  static const xxl = 32.0;
+}
+
+/// Motion tokens (D39). Interface animation uses one of these durations and [curve]. Functional timing
+/// (countdowns, polling, debounce, exam clocks) is not interface motion and keeps its own duration.
+class AppMotion {
+  const AppMotion._();
+
+  static const fast = Duration(milliseconds: 120);
+  static const base = Duration(milliseconds: 180);
+  static const slow = Duration(milliseconds: 250);
+  static const curve = Curves.easeOutCubic;
+}
+
+/// The icon size scale (D42): every [Icon] in the component library takes one of these five steps.
+/// Display-size marks (the back chevron, the wordmark) are the documented exceptions.
+class AppIconSize {
+  const AppIconSize._();
+
+  /// Inline with small text: chip leads, check ticks, table sort arrows.
+  static const xs = 16.0;
+
+  /// Inline with label text: button leads, segmented icons, menu ticks.
+  static const sm = 18.0;
+
+  /// Field and row icons: prefix icons, menu items, navigation.
+  static const md = 20.0;
+
+  /// List-row leading icons and rail navigation.
+  static const lg = 22.0;
+
+  /// Standalone icon buttons.
+  static const xl = 24.0;
 }
 
 /// One palette (light, dark or projector) of paper / ink / line / accent tokens.
@@ -56,7 +107,7 @@ class AppPalette {
   /// Body text and headings.
   final Color ink;
 
-  /// De-emphasised but still body-legible text.
+  /// De-emphasized but still body-legible text.
   final Color inkSoft;
 
   /// Captions / secondary text (>= 4.5:1 on paper and card).
@@ -183,8 +234,8 @@ class AppTokens {
   );
 }
 
-/// A "book-spine pigment" course colour (low chroma). `spine` is for light surfaces (>= 3:1 against white
-/// and paper: it is only ever a colour strip or small accent, with white text on it for tiny badges);
+/// A "book-spine pigment" course color (low chroma). `spine` is for light surfaces (>= 3:1 against white
+/// and paper: it is only ever a color strip or small accent); text on a spine ground takes [CourseHue.onSpineOf].
 /// `spineDark` is the lifted variant for dark surfaces; `tint*` are the barely-there backgrounds.
 @immutable
 class CourseHue {
@@ -197,6 +248,14 @@ class CourseHue {
 
   Color spineOf(Brightness b) => b == Brightness.dark ? spineDark : spine;
 
+  /// Text on a [spineOf] ground, for the tiny badges that sit on the pigment. White holds 4.5:1 on most
+  /// pigments, but not on the lighter ocher and brick orange (3.8:1 and 4.1:1), so those take a near-black
+  /// ink instead (5.0:1 and 4.7:1). The lifted dark pigments all take the dark paper ink.
+  Color onSpineOf(Brightness b) {
+    if (b == Brightness.dark) return AppTokens.dark.paper;
+    return spine.computeLuminance() > 0.19 ? const Color(0xFF140E04) : Colors.white;
+  }
+
   Color tintOf(Brightness b) => b == Brightness.dark ? tintDark : tint;
 
   /// Compat alias of the previous batch's `solid` (now [spine]); next batch migrates call sites.
@@ -206,17 +265,17 @@ class CourseHue {
   Color get solidDark => spineDark;
 }
 
-/// Ten pigments: ink green, crimson, indigo, ochre, tea brown, slate teal, lotus purple, olive, brick orange,
+/// Ten pigments: ink green, crimson, indigo, ocher, tea brown, slate teal, lotus purple, olive, brick orange,
 /// graphite. Brick orange sits well away from the UI [AppPalette.brick] (more orange, lighter).
 const courseHues = <CourseHue>[
-  CourseHue(spine: Color(0xFF2F6B4F), spineDark: Color(0xFF598972), tint: Color(0xFFECF2EF), tintDark: Color(0xFF2F3630)), // 墨綠
-  CourseHue(spine: Color(0xFF9B3B3B), spineDark: Color(0xFFB36A6A), tint: Color(0xFFF6EDED), tintDark: Color(0xFF3F312E)), // 絳紅
-  CourseHue(spine: Color(0xFF3C5A8C), spineDark: Color(0xFF6B82A8), tint: Color(0xFFEDF0F5), tintDark: Color(0xFF323539)), // 靛藍
-  CourseHue(spine: Color(0xFFA87A2A), spineDark: Color(0xFFAF853B), tint: Color(0xFFF7F3EC), tintDark: Color(0xFF3D3323)), // 赭黃
-  CourseHue(spine: Color(0xFF7A5236), spineDark: Color(0xFF977862), tint: Color(0xFFF3EFED), tintDark: Color(0xFF3A332D)), // 茶褐
-  CourseHue(spine: Color(0xFF4A7A80), spineDark: Color(0xFF5C878D), tint: Color(0xFFEFF3F4), tintDark: Color(0xFF303634)), // 青灰
-  CourseHue(spine: Color(0xFF7A5A7E), spineDark: Color(0xFF927895), tint: Color(0xFFF3F0F3), tintDark: Color(0xFF393336)), // 藕紫
-  CourseHue(spine: Color(0xFF6B7A2E), spineDark: Color(0xFF77853F), tint: Color(0xFFF2F3EC), tintDark: Color(0xFF353526)), // 橄欖
-  CourseHue(spine: Color(0xFFB66A2E), spineDark: Color(0xFFB76D32), tint: Color(0xFFF8F2EC), tintDark: Color(0xFF403124)), // 磚橘
-  CourseHue(spine: Color(0xFF4A5560), spineDark: Color(0xFF798189), tint: Color(0xFFEFF0F1), tintDark: Color(0xFF353534)), // 石墨
+  CourseHue(spine: Color(0xFF2F6B4F), spineDark: Color(0xFF598972), tint: Color(0xFFECF2EF), tintDark: Color(0xFF2F3630)), // ink green
+  CourseHue(spine: Color(0xFF9B3B3B), spineDark: Color(0xFFB36A6A), tint: Color(0xFFF6EDED), tintDark: Color(0xFF3F312E)), // crimson
+  CourseHue(spine: Color(0xFF3C5A8C), spineDark: Color(0xFF6B82A8), tint: Color(0xFFEDF0F5), tintDark: Color(0xFF323539)), // indigo
+  CourseHue(spine: Color(0xFFA87A2A), spineDark: Color(0xFFAF853B), tint: Color(0xFFF7F3EC), tintDark: Color(0xFF3D3323)), // ocher
+  CourseHue(spine: Color(0xFF7A5236), spineDark: Color(0xFF977862), tint: Color(0xFFF3EFED), tintDark: Color(0xFF3A332D)), // tea brown
+  CourseHue(spine: Color(0xFF4A7A80), spineDark: Color(0xFF5C878D), tint: Color(0xFFEFF3F4), tintDark: Color(0xFF303634)), // slate teal
+  CourseHue(spine: Color(0xFF7A5A7E), spineDark: Color(0xFF927895), tint: Color(0xFFF3F0F3), tintDark: Color(0xFF393336)), // lotus purple
+  CourseHue(spine: Color(0xFF6B7A2E), spineDark: Color(0xFF77853F), tint: Color(0xFFF2F3EC), tintDark: Color(0xFF353526)), // olive
+  CourseHue(spine: Color(0xFFB66A2E), spineDark: Color(0xFFB76D32), tint: Color(0xFFF8F2EC), tintDark: Color(0xFF403124)), // brick orange
+  CourseHue(spine: Color(0xFF4A5560), spineDark: Color(0xFF798189), tint: Color(0xFFEFF0F1), tintDark: Color(0xFF353534)), // graphite
 ];

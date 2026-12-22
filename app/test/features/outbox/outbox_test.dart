@@ -180,7 +180,7 @@ void main() {
     server.online = true;
     await _reconnect(tester, api);
     expect(find.byKey(const ValueKey('outbox-refused')), findsOneWidget);
-    expect(find.textContaining('沒有交卷成功'), findsOneWidget);
+    expect(find.textContaining('交卷失敗'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-submitted')), findsNothing);
     expect(await _stored('uc_exam_draft_s1_q1'), isNotNull);
     // Not tried again.

@@ -375,7 +375,7 @@ describe('grading (T-EXAM-05)', () => {
     });
     expect(await errCode(choiceBulk)).toBe('exam.errAutoScored');
 
-    // Grading list per item (T-EXAM-05) and per student (逐生) carries score and grade_rev.
+    // Grading list per item (T-EXAM-05) and per student carries score and grade_rev.
     const list = await (
       await call('GET', `/activities/${q.id}/responses?item=${itemId(q, 2)}`, { headers: lc.staffHeaders })
     ).json<{ results: { response_id: string; score: number | null; grade_rev: number }[] }>();

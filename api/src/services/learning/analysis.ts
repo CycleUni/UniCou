@@ -103,7 +103,7 @@ export function roundSummary(item: LearningItem, rows: readonly LearningRow[], d
 
 export type Verdict = 'understood' | 'needs_discussion' | 'understood_after_discussion' | 'not_understood' | 'insufficient_data';
 
-/** 全班都懂 / 討論後懂 / 討論後仍不懂, from the share answering right in each round. null = no key. */
+/** Understood by all / understood after discussion / still not understood after discussion, from the share answering right in each round. null = no key. */
 export function verdictOf(first: VoteSummary, second: VoteSummary | null): Verdict | null {
   if (first.correct_count === null) return null;
   if (first.answered < POLICY.PEER_MIN_FOR_VERDICT) return 'insufficient_data';
@@ -125,7 +125,7 @@ export interface TransferSummary {
   first_correct: number | null;
   second_correct: number;
   transfer_correct: number;
-  /** 從眾風險: of those right after discussion, how many got the new question wrong. */
+  /** Conformity risk: of those right after discussion, how many got the new question wrong. */
   conformity: { base: number; wrong: number };
   /** The same among those who went from wrong to right; null with one round. */
   gained: { base: number; wrong: number } | null;

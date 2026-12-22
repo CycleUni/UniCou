@@ -281,7 +281,7 @@ describe('live', () => {
     const mine = await (await call('POST', '/me/data-export', { headers: await bearer(s1) })).text();
     expect(mine).toContain('"order"');
 
-    // 同題重排: a new run of the same question starts without the key.
+    // Same-question reorder: a new run of the same question starts without the key.
     expect((await call('POST', `/activities/${q.id}/reset`, { headers: lc.staffHeaders, body: {} })).status).toBe(200);
     expect((await call('POST', `/activities/${q.id}/open`, { headers: lc.staffHeaders, body: {} })).status).toBe(200);
     const again = await (await get(q.id, s1)).json<Activity>();

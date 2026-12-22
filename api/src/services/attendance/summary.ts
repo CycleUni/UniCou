@@ -7,6 +7,7 @@ import { attendanceRecords, attendanceSessions, courseMembers, createDb, users, 
 import type { Env } from '../../env';
 import { toCsv } from '../../lib/csv';
 import { countedStudents } from '../roster/counted';
+import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
 
 interface StudentRow {
   user_id: string;
@@ -54,15 +55,31 @@ export async function attendanceSummary(env: Env, courseId: string) {
   };
 }
 
-const LABEL: Record<string, string> = { on_time: '準時', late: '遲到', absent: '未到', leave: '請假' };
+/** Attendance status labels, paired by locale; the Chinese variants are the historical output. */
+const LABEL: Record<UiLocale, Record<string, string>> = {
+  'zh-TW': { on_time: '準時', late: '遲到', absent: '未到', leave: '請假' },
+  en: { on_time: 'On time', late: 'Late', absent: 'Absent', leave: 'Leave' },
+};
+
+/** Student identity column titles, paired by locale. */
+const STUDENT_HEADER: Record<UiLocale, string[]> = {
+  'zh-TW': ['座號', '學號', '姓名', 'Email'],
+  en: ['Seat no.', 'Student no.', 'Name', 'Email'],
+};
 
 /** One row per active student, one column per closed sheet (oldest first), then totals. UTF-8 BOM, formula-safe. */
-export async function attendanceCsv(env: Env, courseId: string): Promise<string> {
-  return toCsv(await attendanceRows(env, courseId));
+export async function attendanceCsv(env: Env, courseId: string, actorId?: string): Promise<string> {
+  // The file is generated in the requesting operator's locale, read from their account.
+  const [operator] =
+    actorId === undefined
+      ? []
+      : await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
+  return toCsv(await attendanceRows(env, courseId, uiLocale(operator?.locale)));
 }
 
 /** Header + one row per active student (shared by the sync CSV and the export pipeline). */
-export async function attendanceRows(env: Env, courseId: string): Promise<unknown[][]> {
+export async function attendanceRows(env: Env, courseId: string, locale: UiLocale = 'zh-TW'): Promise<unknown[][]> {
+  const label = localized(locale, LABEL['zh-TW'], LABEL.en);
   const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const ar = attendanceRecords;
@@ -88,14 +105,24 @@ export async function attendanceRows(env: Env, courseId: string): Promise<unknow
   const records = new Map<string, { status: string; leave_type: string | null }>();
   for (const r of recordRows) records.set(`${r.attendance_id}:${r.user_id}`, r);
 
-  const header = ['座號', '學號', '姓名', 'Email', ...sessions.map((s) => s.title), '準時', '遲到', '未到', '請假'];
+  const header = [
+    ...localized(locale, STUDENT_HEADER['zh-TW'], STUDENT_HEADER.en),
+    ...sessions.map((s) => s.title),
+    label.on_time,
+    label.late,
+    label.absent,
+    label.leave,
+  ];
   const body = students.map((st) => {
     const totals = { on_time: 0, late: 0, absent: 0, leave: 0 } as Record<string, number>;
     const cells = sessions.map((s) => {
       const r = records.get(`${s.id}:${st.user_id}`);
       if (!r) return '';
       totals[r.status] = (totals[r.status] ?? 0) + 1;
-      return r.status === 'leave' && r.leave_type ? `${LABEL.leave ?? ''}（${r.leave_type}）` : (LABEL[r.status] ?? r.status);
+      // The leave type is entered by staff and passes through as given.
+      return r.status === 'leave' && r.leave_type
+        ? localized(locale, `${label.leave ?? ''}（${r.leave_type}）`, `${label.leave ?? ''} (${r.leave_type})`)
+        : (label[r.status] ?? r.status);
     });
     return [st.seat_no, st.student_no, st.display_name, st.email, ...cells, totals.on_time, totals.late, totals.absent, totals.leave];
   });

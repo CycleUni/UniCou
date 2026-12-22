@@ -1,12 +1,12 @@
 /**
  * Account self-deletion (SDD §22.15; App Store 5.1.1(v), UniBooks DELETE /auth/me). The personal data goes:
  * e-mail, name, password, sign-in methods (passkeys included), friends, own timetable and export layouts, devices,
- * links and sessions, the student number in every course they were ever in (SDD §22.69) and the e-mail and student number
- * kept in roster difference reports, and the early-warning
+ * links and sessions, the notification inbox and its push switch, the student number in every course they were ever
+ * in (SDD §22.69) and the e-mail and student number kept in roster difference reports, and the early-warning
  * decisions about them with the teacher's note (§22.60). Course records
- * (answers, attendance, submissions) stay for the course's grades, under 「已刪除的使用者」. A primary teacher must
+ * (answers, attendance, submissions) stay for the course's grades, under a deleted-user placeholder name. A primary teacher must
  * first delete their courses or hand them over, so no course is left without its owner. The exception is a CycleUni
- * account deleted at the account centre, which cannot be refused: its courses are archived first (SDD §22.39).
+ * account deleted at the account center, which cannot be refused: its courses are archived first (SDD §22.39).
  */
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import {
@@ -17,7 +17,9 @@ import {
   deviceTokens,
   exportLayouts,
   friendships,
+  notifications,
   userBlocks,
+  userNotificationPrefs,
   contentReports,
   oneTimeTokens,
   personalTimetableEntries,
@@ -37,6 +39,7 @@ import { reviewStates, studyExams, studyReminders } from '../../db/review';
 import type { Env } from '../../env';
 import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
+import { defaultDisplayNameText } from '../../lib/defaultNames';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
@@ -69,7 +72,7 @@ async function forgetInRosterDiffs(db: ReturnType<typeof createDb>, userId: stri
 }
 
 /**
- * Every table with a foreign key to `users`, sorted into what deleteAccount erases and what stays under 「已刪除的使用者」 (the user row
+ * Every table with a foreign key to `users`, sorted into what deleteAccount erases and what stays under the deleted-user placeholder (the user row
  * is soft-deleted, so a foreign key never blocks it). test/db/deleteCoverage.test.ts reads the schema against these two lists, so a
  * new table that points at a user has to be put in one of them on purpose.
  */
@@ -78,6 +81,7 @@ export const ERASED_USER_TABLES: readonly string[] = [
   'course_members', // student number cleared, memberships ended
   'device_tokens',
   'friendships',
+  'notifications',
   'one_time_tokens',
   'personal_timetable_entries',
   'refresh_tokens',
@@ -87,6 +91,7 @@ export const ERASED_USER_TABLES: readonly string[] = [
   'study_exams',
   'study_reminders',
   'user_identities',
+  'user_notification_prefs',
   'user_passkeys',
   'user_school_identities',
   'webauthn_challenges',
@@ -139,6 +144,9 @@ export async function deleteAccount(
       .where(and(eq(courseMembers.userId, userId), eq(courseMembers.status, 'active')))
   ).map((r) => r.c);
   const forgetDiffs = await forgetInRosterDiffs(db, userId);
+  // The placeholder name is marked (0012) and stored as the Chinese canonical text on the user row
+  // (display_name is NOT NULL); it renders in each viewer's locale.
+  const placeholder = defaultDisplayNameText('deleted', 'zh-TW');
   const t = now();
   await runBatch(db, [
     // The student number goes in EVERY course they were ever in (removed rows included), and those courses' stats / export
@@ -166,6 +174,9 @@ export async function deleteAccount(
     db.delete(studyReminders).where(eq(studyReminders.userId, userId)),
     db.delete(studyExams).where(eq(studyExams.userId, userId)),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, userId)),
+    // The inbox snapshots and their push switch are personal data, not course records.
+    db.delete(notifications).where(eq(notifications.userId, userId)),
+    db.delete(userNotificationPrefs).where(eq(userNotificationPrefs.userId, userId)),
     db.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId)),
     db.delete(oneTimeTokens).where(eq(oneTimeTokens.userId, userId)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, userId)),
@@ -185,7 +196,8 @@ export async function deleteAccount(
       .set({
         deletedAt: t,
         email: `deleted+${userId}@invalid.unicou`,
-        displayName: '已刪除的使用者',
+        displayName: placeholder,
+        displayNameKind: 'deleted',
         defaultStudentNo: null,
         passwordHash: null,
         passwordParams: null,

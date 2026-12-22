@@ -92,6 +92,43 @@ describe('an old automatic title', () => {
     socket?.ws.close();
   });
 
+  it('renders the neutral title in each viewer locale on the live channel, Home and the snapshot', async () => {
+    const lc = await liveCourse(2);
+    const [zhStudent, enStudent] = lc.students as [TestUser, TestUser];
+    // The teacher (projector) and one student read English; the other student keeps the zh-TW default.
+    await d1.prepare("UPDATE users SET locale = 'en' WHERE id IN (?, ?)").bind(lc.teacher.id, enStudent.id).run();
+    const exam = await (await create(lc, { kind: 'exam', title: 'x' })).json<Question>();
+    await d1.prepare('UPDATE activities SET title = ? WHERE id = ?').bind(PROMPT.slice(0, 50), exam.id).run();
+    const staff = (await connect(lc, lc.teacher)).socket;
+    const zh = (await connect(lc, zhStudent)).socket;
+    const en = (await connect(lc, enStudent)).socket;
+    await playQuestion(lc, exam);
+    // No hello carries a locale (an old client sends none): the Worker supplied it at dial time.
+    expect((await zh?.next('activity.opened'))?.data.title).toBe(HIDDEN_EXAM_TITLE);
+    const enOpened = await en?.next('activity.opened');
+    expect(enOpened?.data.title).toBe('Exam');
+    expect((await staff?.next('activity.opened'))?.data.title).toBe('Exam');
+
+    // Reconnect: the snapshot and a replay of the stored event keep the viewer's locale.
+    const enAgain = (await connect(lc, enStudent)).socket;
+    enAgain?.send('hello', {});
+    expect(JSON.stringify((await enAgain?.next('snapshot'))?.data)).toContain('"title":"Exam"');
+    const enReplay = (await connect(lc, enStudent)).socket;
+    enReplay?.send('hello', { last_seq: (enOpened?.seq ?? 1) - 1 });
+    expect((await enReplay?.next('activity.opened'))?.data.title).toBe('Exam');
+
+    const titleOf = async (path: string, user: TestUser) => {
+      const res = await call('GET', path, { headers: await bearer(user) });
+      expect(res.status).toBe(200);
+      return res.text();
+    };
+    for (const path of ['/me/home', `/courses/${lc.cid}/live`]) {
+      expect(await titleOf(path, enStudent), path).toContain('"title":"Exam"');
+      expect(await titleOf(path, zhStudent), path).toContain(`"title":"${HIDDEN_EXAM_TITLE}"`);
+    }
+    for (const s of [staff, zh, en, enAgain, enReplay]) s?.ws.close();
+  });
+
   it('a title the teacher wrote is shown', async () => {
     const lc = await liveCourse(1);
     const exam = await (await create(lc, { kind: 'exam', title: 'Midterm' })).json<Question>();

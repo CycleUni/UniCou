@@ -96,7 +96,7 @@ void main() {
     final tops = [for (final id in order) tester.getTopLeft(card(id)).dy];
     expect(tops, [...tops]..sort());
     expect(find.text('正確答案可能設錯了'), findsOneWidget);
-    expect(find.text('太難：答對的人不到三成'), findsOneWidget);
+    expect(find.text('難度偏高：答對率低於 30%'), findsOneWidget);
     expect(find.text('太簡單：超過九成答對'), findsOneWidget);
     expect(find.text('沒有發現問題'), findsNWidgets(2));
     expect(find.textContaining('至少需要 10 人，這題只有 4 人'), findsOneWidget);
@@ -147,9 +147,9 @@ void main() {
   });
 
   for (final (code, text) in [
-    ('live.errStillOpen', '這個活動還在作答中'),
+    ('live.errStillOpen', '此題目還在作答中'),
     ('live.errSettling', '正在整理作答結果'),
-    ('live.errNotClosed', '這個活動目前沒有已結束的作答'),
+    ('live.errNotClosed', '此題目目前沒有已結束的作答'),
   ]) {
     testWidgets('$code is a state with a reload, not an error', (tester) async {
       var ready = false;

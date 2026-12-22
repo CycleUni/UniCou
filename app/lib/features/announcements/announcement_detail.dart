@@ -225,21 +225,24 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
           if (a.attachments.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(l10n.annAttachments, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             for (final f in a.attachments)
-              URow(
-                key: ValueKey('ann-attachment-${f.fileId}'),
-                padding: EdgeInsets.zero,
-                leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
-                title: Text(f.displayName),
-                subtitle: f.sizeBytes == null ? null : Text(formatBytes(f.sizeBytes!)),
-                trailing: UIconButton(
-                  key: ValueKey('ann-download-${f.fileId}'),
-                  tooltip: l10n.uploadDownload,
-                  onPressed: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
-                  icon: AppIcons.download,
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UObjectRow(
+                  key: ValueKey('ann-attachment-${f.fileId}'),
+                  dense: true,
+                  leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
+                  title: Text(f.displayName),
+                  subtitle: f.sizeBytes == null ? null : Text(formatBytes(f.sizeBytes!)),
+                  trailing: UIconButton(
+                    key: ValueKey('ann-download-${f.fileId}'),
+                    tooltip: l10n.uploadDownload,
+                    onPressed: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
+                    icon: AppIcons.download,
+                  ),
+                  onTap: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
                 ),
-                onTap: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
               ),
           ],
         ],

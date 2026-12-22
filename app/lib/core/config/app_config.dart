@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'env.dart';
 
-/// Runtime configuration from `GET /api/v1/config` (SDD §9.2 系統), fetched once before `runApp`.
+/// Runtime configuration from `GET /api/v1/config` (SDD §9.2, system), fetched once before `runApp`.
 class AppConfig {
   const AppConfig({
     required this.turnstileSiteKey,

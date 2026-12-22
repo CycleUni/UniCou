@@ -25,9 +25,12 @@ class HubEntry {
 }
 
 /// Entries gathered into the fifth bottom-bar slot on phones. Navigation only: the pages keep their own
-/// branches and the backend still refuses what a role may not use. A student's 紀錄: each entry is its own
+/// branches and the backend still refuses what a role may not use. A student's Records section: each entry is its own
 /// page, back returns here.
 final studentHubEntries = [
+  // D29: one named place for the course grade, first in the record; the card itself says whether the
+  // teacher has released it yet (D28), so the entry is always here.
+  HubEntry('grades', 'hub/grades', (l) => l.gradeTab, standalone: true),
   HubEntry('activities', 'hub/activities', (l) => l.hubActivityResults, standalone: true),
   HubEntry('stats', 'hub/stats', (l) => l.hubMyStats, standalone: true),
   HubEntry('attendance-mine', 'attendance/mine', (l) => l.hubMyAttendance, standalone: true),
@@ -72,22 +75,32 @@ class CourseHubPage extends ConsumerWidget {
         for (final e in entries) ...[
           UTappable(
             key: ValueKey('hub-${e.key}'),
+            // The inset ground below is the focus cue; the default ring would draw square-ish corners.
+            focusRing: false,
             onTap: () => e.standalone ? context.push('/courses/$courseId/${e.path}') : context.go('/courses/$courseId/${e.path}'),
-            builder: (context, s) => ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    if (e.key == 'roster')
-                      _InviteReminder(courseId: courseId, child: _label(context, e.label(l10n)))
-                    else
-                      _label(context, e.label(l10n)),
-                    const SizedBox(width: 8),
-                    const Expanded(child: DottedLine()),
-                    const SizedBox(width: 8),
-                    Icon(AppIcons.chevronRight, size: 20, color: c.muted),
-                  ],
+            // The shared inset ground at its defaults (8 inset, dialog corners; the label stays
+            // at 20px: 8 inset + 12 padding), matching URow's language instead of no visible
+            // state at all. A hub entry is never selected, and focus shows as the ground alone.
+            builder: (context, s) => UInsetGround(
+              states: s,
+              selectedFrame: false,
+              focusStyle: UInsetFocusStyle.ground,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      if (e.key == 'roster')
+                        _InviteReminder(courseId: courseId, child: _label(context, e.label(l10n)))
+                      else
+                        _label(context, e.label(l10n)),
+                      const SizedBox(width: 8),
+                      const Expanded(child: DottedLine()),
+                      const SizedBox(width: 8),
+                      Icon(AppIcons.chevronRight, size: 20, color: c.muted),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -102,7 +115,7 @@ class CourseHubPage extends ConsumerWidget {
 Widget _label(BuildContext context, String text) =>
     Text(text, style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: context.appColors.ink));
 
-/// 名單 with the number of invitations about to expire (staff; nothing on an archived course, where none can be renewed).
+/// The Roster entry with the number of invitations about to expire (staff; nothing on an archived course, where none can be renewed).
 class _InviteReminder extends ConsumerWidget {
   const _InviteReminder({required this.courseId, required this.child});
   final String courseId;

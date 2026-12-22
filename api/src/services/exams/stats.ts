@@ -157,7 +157,7 @@ export async function examStats(env: Env, id: string) {
     total_points: total,
     items_per_student: itemsPerStudent(a),
     draw_groups: draws,
-    // T-EXAM-14: students with a window still to come (n 人待補考) and when the last one ends.
+    // T-EXAM-14: students with a window still to come (n students awaiting a make-up) and when the last one ends.
     pending_windows: windows,
     roster_count: roster.length,
     submitted_count: handedIn.length,

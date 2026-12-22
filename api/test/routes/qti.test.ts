@@ -252,10 +252,12 @@ describe('QTI import', () => {
     expect(p.rows[0]?.errors.map((e) => e.message)).toContain('qimport.validation.promptTooLong');
   });
 
-  it('says when a package is QTI 1.x or holds no items', async () => {
+  it('reports an empty QTI 1.x item as one invalid row, and says when a package holds no items', async () => {
     const { cid, headers } = await setup();
     const old = zipSync({ 'quiz.xml': strToU8('<questestinterop><item/></questestinterop>') });
-    expect(await errCode(await preview(cid, headers, old))).toBe('qimport.errQtiVersion');
+    const p = await previewOk(cid, headers, old);
+    expect(p.total).toBe(1);
+    expect(p.error_count).toBe(1);
     expect(await errCode(await preview(cid, headers, zipSync({ 'readme.xml': strToU8('<a/>') })))).toBe('qimport.errEmpty');
   });
 });

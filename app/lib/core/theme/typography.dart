@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'tokens.dart';
 import 'web_fonts.dart';
 
-/// Serif headings (Noto Serif TC Bold) over a sans body (Noto Sans TC). Tabular figures everywhere so
-/// digits never jitter. Scale: headings 22-28, section titles 16-18, body 14, captions 12.
+/// Serif display and headline text (Noto Serif TC Bold, 22 and above) over a sans title and body
+/// (Noto Sans TC). The wordmark, stamp and seat number keep the serif through [AppTypography.serifStyle].
+/// Tabular figures everywhere so digits never jitter. Scale: headings 22-28, titles 14-18, body 14,
+/// captions 12.
 class AppTypography {
   const AppTypography._();
 
@@ -40,7 +42,7 @@ class AppTypography {
     fontFeatures: _tabular,
   );
 
-  /// Serif style for ad-hoc headings (cover titles, stamps) at an explicit [size].
+  /// Serif style at an explicit [size], reserved for display text and the wordmark, stamp and seat number.
   static TextStyle serifStyle(double size, Color color, {double height = 1.3}) => _serif(size, height, color);
 
   static TextTheme textTheme(AppPalette p) => TextTheme(
@@ -50,9 +52,9 @@ class AppTypography {
     headlineLarge: _serif(28, 1.3, p.ink),
     headlineMedium: _serif(25, 1.3, p.ink),
     headlineSmall: _serif(22, 1.3, p.ink),
-    titleLarge: _serif(18, 1.35, p.ink),
-    titleMedium: _serif(16, 1.4, p.ink),
-    titleSmall: _serif(14, 1.4, p.ink),
+    titleLarge: _sans(18, FontWeight.w700, 1.35, p.ink),
+    titleMedium: _sans(16, FontWeight.w700, 1.4, p.ink),
+    titleSmall: _sans(14, FontWeight.w700, 1.4, p.ink),
     bodyLarge: _sans(16, FontWeight.w400, 1.55, p.ink),
     bodyMedium: _sans(14, FontWeight.w400, 1.55, p.ink),
     bodySmall: _sans(12, FontWeight.w400, 1.5, p.muted),
@@ -60,4 +62,31 @@ class AppTypography {
     labelMedium: _sans(12, FontWeight.w700, 1.3, p.ink),
     labelSmall: _sans(11, FontWeight.w600, 1.3, p.muted),
   );
+}
+
+/// Semantic variants of a ladder style (D41): the color / weight overrides call sites used to spell
+/// as `copyWith(color: …, fontWeight: …)` now have names, so a style's role reads at the call site and
+/// the weight steps stay on the ladder (w500 medium, w700 strong, w800 extra strong). A null color
+/// keeps the style's own.
+extension AppTextStyleX on TextStyle {
+  /// The same style in another ink (muted captions, accent selection, danger errors).
+  TextStyle tinted(Color color) => copyWith(color: color);
+
+  /// w500: the unselected half of a navigation pair.
+  TextStyle medium([Color? color]) => copyWith(color: color, fontWeight: FontWeight.w500);
+
+  /// w700: emphasis inside body text, the selected half of a pair.
+  TextStyle strong([Color? color]) => copyWith(color: color, fontWeight: FontWeight.w700);
+
+  /// w800: wordmark and the selected sidebar entry.
+  TextStyle extraStrong([Color? color]) => copyWith(color: color, fontWeight: FontWeight.w800);
+}
+
+/// Named ladder variants that are not plain Material slots (D41).
+extension AppTextThemeX on TextTheme {
+  /// Button labels: labelLarge lifted to 15/1.2 so a label sits centred in the touch target.
+  TextStyle get buttonLabel => labelLarge!.copyWith(fontSize: 15, height: 1.2);
+
+  /// The small centred title of the folded running head: titleMedium at 17.
+  TextStyle get barTitle => titleMedium!.copyWith(fontSize: 17);
 }

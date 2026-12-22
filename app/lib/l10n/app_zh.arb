@@ -4,18 +4,22 @@
   "@appTitle": {
     "description": "Application name"
   },
+  "mediaImageLabel": "圖片",
+  "@mediaImageLabel": {
+    "description": "Alternative text for an uploaded image without a more specific label"
+  },
   "retry": "重試",
   "loading": "載入中…",
   "empty": "目前沒有資料",
-  "errorGeneric": "發生錯誤，請稍後再試",
+  "errorGeneric": "發生錯誤，請稍後再試。",
   "copied": "已複製",
   "err_admin_errForbiddenTarget": "校方帳號不能修改管理員帳號，也不能授予管理員身分",
   "err_admin_errNoSchool": "你的帳號尚未指派學校，沒有可管理的內容",
   "err_admin_errApplicationClosed": "這筆教師申請已處理或已撤回",
   "err_admin_errSchoolInUse": "此學校仍有成員，無法刪除",
-  "err_admin_errSchoolNameTaken": "已有同名的學校",
+  "err_admin_errSchoolNameTaken": "已有同名學校，請使用其他名稱。",
   "err_admin_errSelfModify": "無法修改自己的帳號權限",
-  "err_attendance_errAnotherOpen": "已有進行中的點名，請先結束再開新的",
+  "err_attendance_errAnotherOpen": "已有進行中的點名。請先結束該點名，再開始新的點名。",
   "err_attendance_errClosed": "點名已結束",
   "err_attendance_errCodeInvalid": "點名碼錯誤或已過期",
   "err_attendance_errCodeNotEnabled": "這張點名單沒有啟用點名碼",
@@ -27,30 +31,30 @@
   "err_attendance_errSettling": "點名正在結算，請稍候再試",
   "err_auth_errAccountDisabled": "帳號已停用，請聯絡管理員",
   "err_auth_errClientMismatch": "登入方式不符，請重新整理頁面後再試",
-  "err_auth_errExamSessionScope": "這是考試專用的登入，只能用來作答這份考試",
+  "err_auth_errExamSessionScope": "此登入僅供本次考試作答使用。",
   "err_auth_errExamSessionEnded": "考試已結束，考試專用的登入已失效",
   "err_auth_errDuplicateRefreshCookie": "登入狀態異常，請重新登入",
   "err_auth_errInvalidCredentials": "帳號或密碼錯誤",
-  "err_auth_errRecentSignInRequired": "此操作需要先確認身分",
+  "err_auth_errRecentSignInRequired": "為了安全，請重新登入以確認身分後再試。",
   "err_auth_errPasskeyChallenge": "通行密鑰驗證已逾時，請再試一次",
-  "err_auth_errPasskeyInvalid": "通行密鑰驗證失敗",
+  "err_auth_errPasskeyInvalid": "通行密鑰驗證失敗，請再試一次。",
   "err_auth_errPasskeyLast": "管理員須至少保留一把通行密鑰",
-  "err_auth_errPasskeyLimit": "通行密鑰數量已達上限",
+  "err_auth_errPasskeyLimit": "已達通行密鑰數量上限。請先刪除未使用的通行密鑰。",
   "err_auth_errSecondFactorRequired": "請先以通行密鑰完成驗證",
   "err_auth_errSecondFactorEnrolRequired": "請先註冊通行密鑰",
   "err_auth_errSessionExpired": "登入已逾時，請重新登入",
   "err_auth_errSessionRevoked": "已在其他裝置登出或工作階段失效，請重新登入",
   "err_auth_errTokenExpired": "登入已逾時，請重新登入",
-  "err_auth_errTurnstileFailed": "機器人驗證失敗，請再試一次",
-  "err_client_errNetwork": "目前離線或網路不穩，請檢查網路後再試",
+  "err_auth_errTurnstileFailed": "人機驗證失敗，請再試一次。",
+  "err_client_errNetwork": "目前處於離線狀態，或網路連線不穩定。請檢查網路連線後再試。",
   "err_client_errUnknown": "發生未知錯誤，請稍後再試",
   "err_common_errConflict": "資料已被其他人修改，請重新載入",
-  "err_common_errForbidden": "沒有權限執行這個操作",
+  "err_common_errForbidden": "沒有權限執行此操作。",
   "err_common_errForbiddenOrigin": "請求來源不被允許",
   "err_common_errIdempotencyMismatch": "重送的內容與原本不同",
   "err_common_errIdempotencyRequired": "請求缺少必要的識別碼",
   "err_common_errInternal": "系統發生錯誤，請稍後再試",
-  "err_common_errNotFound": "找不到資料",
+  "err_common_errNotFound": "找不到此資料。請重新整理頁面後再試。",
   "err_common_errPayloadTooLarge": "資料太大，無法上傳",
   "err_common_errThrottled": "操作太頻繁，請稍後再試",
   "err_common_errUnauthorized": "請先登入",
@@ -64,21 +68,21 @@
   "err_courses_errRosterFull": "課程人數已達上限",
   "err_courses_errTermCourseLimit": "這學期可建立的課程數已達上限",
   "err_export_errExpired": "匯出檔已過期，請重新匯出",
-  "err_export_errNotReady": "匯出檔尚未完成",
+  "err_export_errNotReady": "匯出檔尚未產生完成，請稍候再試。",
   "err_hw_errFileInvalid": "檔案無效，請重新上傳",
   "err_hw_errNotPublished": "作業尚未發布",
   "err_hw_errPastDue": "已超過繳交期限",
   "err_hw_errNoMaxScore": "這份作業沒有設定滿分，不能給分",
-  "err_hw_errNotSubmitted": "學生還沒繳交，不能評分",
+  "err_hw_errNotSubmitted": "學生尚未繳交，無法批改。",
   "err_hw_errRevealClosed": "回應期限已過，分數已自動顯示，重新整理即可看到",
   "err_hw_errRevealLocked": "這份作業已開啟回饋先行，不能再重新繳交",
   "err_hw_errRevealNoResponse": "這位學生還沒回應，沒有可以確認的內容",
-  "err_hw_errRevealNoRevision": "這份作業不收修訂版",
-  "err_hw_errRevealNotGraded": "老師還沒評完你的作業",
+  "err_hw_errRevealNoRevision": "此作業不接受修訂版繳交。",
+  "err_hw_errRevealNotGraded": "教師尚未完成批改。",
   "err_hw_errRevealOff": "這份作業沒有開啟回饋先行",
   "err_hw_errRevealReleased": "成績已公布，不需要回饋先行",
   "err_hw_errRevealRemindedRecently": "剛提醒過，六小時內只能提醒一次",
-  "err_hw_errRevealResponded": "你已經回應過了，每份作業只能回應一次",
+  "err_hw_errRevealResponded": "已完成回應。每份作業僅能回應一次。",
   "err_hw_errRevealStillOpen": "作業還在收件，截止或關閉後才能開啟回饋先行",
   "err_hw_errRevealUngraded": "還有已繳交的作業沒有分數或文字評語，全部評完才能開啟回饋先行",
   "err_live_errAlreadyAnswered": "已作答，這題不開放修改",
@@ -86,14 +90,14 @@
   "err_live_errClosed": "題目已結束作答",
   "err_live_errExtendBeyondCap": "延長後會超過最長開放時間",
   "err_live_errInvalidAnswer": "答案格式不正確",
-  "err_live_errNotEditable": "題目已播放，無法修改內容",
-  "err_live_errNotOpenable": "題目尚未完成，無法播放",
+  "err_live_errNotEditable": "此題目已開放作答，無法修改內容",
+  "err_live_errNotOpenable": "題目尚未完成，無法開放作答。請完成題目內容後再試。",
   "err_live_errNotRevealed": "教師尚未公布結果",
   "err_live_errSettling": "題目正在結算，請稍候再試",
   "err_live_errStillOpen": "題目仍在進行中，請先停止",
   "err_live_errTicketInvalid": "即時連線驗證失敗，正在重新連線",
   "err_live_errTimeUp": "未於時限內送出",
-  "err_roster_errCannotRemoveStaff": "無法移除教師或助教",
+  "err_roster_errCannotRemoveStaff": "無法在此移除教師或助教。請至「教師與助教」進行管理。",
   "err_roster_errImportConflict": "匯入期間名單有變動，請重新預覽",
   "err_roster_errImportInProgress": "另一份名單正在匯入，請稍候",
   "err_roster_errImportNotPending": "這份匯入預覽已使用或已過期",
@@ -113,7 +117,7 @@
   "v_activities_validation_promptRequired": "請輸入題目",
   "v_activities_validation_promptTooLong": "題目太長",
   "v_activities_validation_questionNeedsOneItem": "至少需要一個小題",
-  "v_activities_validation_singleOneCorrect": "單選題只能有一個正解",
+  "v_activities_validation_singleOneCorrect": "單選題只能有一個正確答案",
   "v_activities_validation_textHasNoOptions": "問答題不能有選項",
   "v_activities_validation_tooManyOptions": "選項太多",
   "v_attendance_validation_centerRequired": "需要設定定位中心點",
@@ -150,7 +154,7 @@
   "v_courses_validation_studentNoRequired": "請輸入學號",
   "v_courses_validation_titleRequired": "請輸入課程名稱",
   "v_courses_validation_titleTooLong": "課程名稱最多 100 字",
-  "v_exports_validation_activityRequired": "請選擇活動",
+  "v_exports_validation_activityRequired": "請選擇題目",
   "v_folders_validation_nameRequired": "請輸入章節名稱",
   "v_folders_validation_nameTooLong": "章節名稱最多 50 字",
   "v_courses_validation_semesterInvalid": "學期格式不正確",
@@ -160,14 +164,14 @@
   "v_hw_validation_tooManyAttachments": "附件數量超過上限",
   "v_hw_validation_maxScoreRange": "滿分需大於 0、最多 1000，最多兩位小數",
   "v_hw_validation_revealUntil": "回應期限要在現在之後、60 天以內",
-  "v_hw_validation_revealPoint": "請從評語中選一點",
+  "v_hw_validation_revealPoint": "請從評語中選擇一項重點。",
   "v_hw_validation_revealNote": "說明要 20 到 200 字；上傳修訂版時可以不填",
   "v_hw_validation_scoreRange": "分數需介於 0 與滿分之間",
   "v_hw_validation_maxBelowScores": "已有分數高於這個滿分，請先調低那些分數",
   "v_live_validation_invalidAnswer": "答案格式不正確",
   "v_live_validation_upgradeRequired": "請更新 App 後再試",
   "v_roster_validation_csvEmpty": "檔案沒有資料列",
-  "v_roster_validation_csvMissingEmailColumn": "缺少 email 欄位",
+  "v_roster_validation_csvMissingEmailColumn": "缺少 Email 欄位。",
   "v_roster_validation_csvTooManyRows": "資料列超過上限",
   "v_roster_validation_duplicateEmail": "Email 重複",
   "v_roster_validation_duplicateStudentNo": "學號重複",
@@ -184,35 +188,24 @@
   "retryInSeconds": "請在 {n} 秒後再試",
   "loginTitle": "登入",
   "loginAction": "登入",
+  "signInCancelled": "已取消登入，請重新選擇登入方式",
   "deleteAccountTitle": "刪除帳號",
   "deleteAccountHint": "永久刪除帳號與個人資料",
   "deleteAccountMessage": "刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給教師，但顯示為「已刪除的使用者」。",
   "deleteAccountWord": "刪除",
   "deleteAccountTypeToConfirm": "請輸入「{word}」確認",
-  "@deleteAccountTypeToConfirm": {"placeholders": {"word": {"type": "String"}}},
+  "@deleteAccountTypeToConfirm": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
   "err_auth_errDeleteOwnsCourses": "你仍是課程的主授教師，請先刪除課程或改由其他教師主授",
-  "signInBind": "綁定",
-  "signInUnbind": "解除綁定",
-  "signInBindSso": "綁定校園帳號",
-  "signInBindSsoHint": "輸入校園帳號的 Email 與密碼。每個帳號只能綁定一個校園帳號；若它是你的另一個帳號，可以合併進來。",
-  "signInSsoUnbindConfirm": "解除後就不能再用校園帳號登入，所有裝置都會登出，請改用 Google 等其他方式重新登入。",
-  "signInMethodsTitle": "登入方式",
-  "signInMethodsIntro": "同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。",
-  "signInNotLinked": "尚未綁定",
-  "signInGoogleUnavailable": "此版本未啟用 Google 登入",
-  "signInUnlinkConfirm": "解除後就不能再用這個方式登入。帳號至少需要保留一種登入方式。",
-  "signInSso": "校園 SSO",
-  "signInContinue": "繼續",
-  "mergeTitle": "合併帳號",
-  "mergeMessage": "要把「{name}」（{email}）合併到目前的帳號嗎？它的 {count} 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。兩個帳號在同一門課時，出缺席和成績會合在一起；同一筆紀錄兩邊都有時，以學校信箱帳號的為準，另一筆會刪除。",
-  "@mergeMessage": {"placeholders": {"name": {"type": "String"}, "email": {"type": "String"}, "count": {"type": "int"}}},
-  "mergeConfirm": "合併",
-  "mergeDone": "已合併，移入 {count} 門課程",
-  "@mergeDone": {"placeholders": {"count": {"type": "int"}}},
   "err_auth_errAppleNotConfigured": "Apple 登入尚未開放",
   "err_auth_errAppleTokenInvalid": "Apple 登入驗證失敗，請再試一次",
   "err_auth_errAppleAccountMismatch": "這個 Email 的帳號已連結另一個 Apple 帳號",
-  "err_auth_errIdentityTaken": "這個登入方式屬於你的另一個帳號",
+  "err_auth_errIdentityTaken": "此登入方式已綁定另一個帳號。請改用該帳號登入，或進行帳號合併。",
   "err_auth_errLastSignInMethod": "帳號至少需要保留一種登入方式",
   "err_auth_errMergeSharedCourse": "兩個帳號在同一門課程中，請重新合併一次",
   "err_auth_errMergeRoleConflict": "兩個帳號在同一門課程中，一個是教師或助教、另一個是學生，不能合併",
@@ -220,7 +213,7 @@
   "err_auth_errMergeProviderConflict": "兩個帳號各自連結了不同的同類登入方式，請先解除其中一個",
   "err_auth_errMergeTokenInvalid": "合併確認已過期，請重新連結一次",
   "ssoSignIn": "使用校園 SSO 登入",
-  "ssoFormTitle": "校園 SSO 登入",
+  "ssoFormTitle": "帳號密碼登入",
   "sessionEnded": "已在其他裝置登出或工作階段失效，請重新登入",
   "signedOutNotice": "已登出",
   "fieldEmail": "Email",
@@ -285,8 +278,12 @@
   "@courseRegionOption": {
     "description": "A term calendar in the region picker, with the current term written its way.",
     "placeholders": {
-      "name": {"type": "String"},
-      "code": {"type": "String"}
+      "name": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
     }
   },
   "courseRegionTw": "台灣",
@@ -315,6 +312,8 @@
   "joinCodeResetConfirm": "重設後舊的加課碼會立即失效，確定要重設嗎？",
   "joinCodeEnable": "啟用加課碼",
   "joinCodeDisable": "停用加課碼",
+  "joinCodeDisableConfirm": "停用後，學生將無法使用目前的加課碼加入課程。已加入課程的學生不受影響。確定要停用嗎？",
+  "joinCodeEnableConfirm": "重新啟用後，系統將產生新的加課碼。停用前的加課碼將無法使用，學生須使用新碼加入課程。確定要重新啟用嗎？",
   "courseSetupTitle": "設定新課程",
   "courseSetupSkip": "稍後設定",
   "courseSetupIntro": "課程已建立。完成以下兩個步驟後，學生即可加入並在課表中看到本課程；之後皆可在「設定」修改。",
@@ -330,8 +329,14 @@
   "inviteByRoster": "手動新增或匯入名單",
   "inviteByRosterHint": "用 Email 或學號新增，或上傳 CSV",
   "emptyCourseBanner": "本課程尚無學生。請學生在「加入課程」輸入加課碼 {code}",
-  "@emptyCourseBanner": {"placeholders": {"code": {"type": "String"}}},
-  "emptyCourseBannerDisabled": "本課程尚無學生，加課碼也未啟用。請點「邀請學生」新增學生",
+  "@emptyCourseBanner": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "emptyCourseBannerDisabled": "本課程尚無學生，且加課碼未啟用。請點選「邀請學生」以新增學生。",
   "foldersTitle": "章節",
   "foldersEmpty": "尚無章節。章節可用於將題目分組",
   "folderAdd": "新增章節",
@@ -346,7 +351,7 @@
   "tabSettings": "設定",
   "tabHubStudent": "紀錄",
   "tabHubStaff": "管理",
-  "hubActivityResults": "活動結果",
+  "hubActivityResults": "作答結果",
   "hubMyStats": "我的統計",
   "hubMyAttendance": "我的出席紀錄",
   "hubQuestionBank": "題目",
@@ -370,15 +375,15 @@
   "rosterNoMatch": "找不到符合的成員",
   "rosterEmpty": "名單中尚無學生，可匯入名單或單筆加入學生",
   "rosterImport": "匯入名單",
-  "memberAdd": "單筆加入",
-  "memberAddAction": "加入",
+  "memberAdd": "新增學生",
+  "memberAddAction": "新增",
   "memberAdded": "已加入課程",
   "memberAddedNewAccount": "已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
   "memberAlreadyIn": "這位學生已在課程中",
   "memberRemove": "退選",
-  "memberRemoveConfirm": "確定將「{name}」退選？作答與點名紀錄會保留。",
+  "memberRemoveConfirm": "確定將「{name}」退選？作答與出缺席紀錄會保留。",
   "memberNotActivated": "邀請中",
-  "importIntro": "請選擇 UTF-8 編碼的 CSV 檔，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。email 為必填。",
+  "importIntro": "請選擇 UTF-8 編碼的 CSV 檔案，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。Email 為必填欄位。",
   "importPick": "選擇 CSV 檔",
   "importParsing": "解析中…",
   "importTotal": "共 {n} 列",
@@ -391,10 +396,17 @@
   "importStatusExisting": "既有帳號，將加入課程",
   "importStatusAlready": "已在課程中，略過",
   "importChooseAnother": "重新選擇檔案",
+  "importNotYetBanner": "尚未匯入：目前僅為預覽。點選「確認匯入」後，名單中的學生才會加入課程。",
   "importConfirm": "確認匯入 {n} 位",
   "importDone": "已加入 {n} 位學生，其中新建 {created} 個帳號",
   "importPendingInvitations": "其中 {n} 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
-  "@importPendingInvitations": {"placeholders": {"n": {"type": "int"}}},
+  "@importPendingInvitations": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "importBackToRoster": "回到名單",
   "@memberRemoveConfirm": {
     "placeholders": {
@@ -466,9 +478,9 @@
   "attModeQuick": "快速點名",
   "attModeGps": "GPS 點名",
   "attModeManual": "人工點名",
-  "attModeQuickHint": "學生在時限內按「簽到」即可。",
+  "attModeQuickHint": "學生須於時限內點選「簽到」。",
   "attModeGpsHint": "以你目前的位置為中心，超出範圍的簽到會標示為疑似場外，由你確認。",
-  "attModeManualHint": "不開放學生簽到，直接在名單上逐一標記。",
+  "attModeManualHint": "學生無法自行簽到，須於名單中逐一標記出席狀態。",
   "attPhaseOpen": "進行中",
   "attPhaseSettling": "結算中…",
   "attPhaseScheduled": "排程中",
@@ -491,29 +503,29 @@
   "attScanHint": "將投影上的 QR 對準方框",
   "attScanOtherSheet": "這不是這張點名單的 QR，請掃描投影上現在的 QR",
   "attScanNotCheckIn": "這不是 UniCou 的點名 QR",
-  "attProjectorClosed": "點名已截止",
+  "attProjectorClosed": "點名已結束",
   "attRadius": "範圍半徑 {n} 公尺",
   "attCreateManual": "建立點名單",
   "attOpenNow": "開始",
   "locServiceDisabled": "裝置的定位服務已關閉，請開啟後再試。",
-  "locDenied": "需要定位權限才能 GPS 點名，請允許後再試。",
+  "locDenied": "使用 GPS 點名需要定位權限。請允許權限後再試。",
   "locDeniedForever": "定位權限已被拒絕，請到設定中允許 UniCou 使用位置。",
-  "locUnavailable": "暫時無法取得位置，請移到收訊較好的地方再試。",
+  "locUnavailable": "暫時無法取得位置。請移至訊號較佳的位置後再試。",
   "locOpenSettings": "開啟設定",
   "locOpenBrowserSettings": "請在瀏覽器網址列的網站設定中允許位置存取。",
   "attSummary": "出缺席統計",
-  "attNoSheets": "尚無點名紀錄",
+  "attNoSheets": "尚無出缺席紀錄",
   "attRecordCount": "{n} 筆",
   "attClose": "結束點名",
-  "attCloseConfirm": "結束後學生就不能再簽到，確定結束嗎？",
+  "attCloseConfirm": "結束後，學生將無法再簽到。確定要結束點名嗎？",
   "attClosesIn": "剩餘",
   "attOnTimeUntil": "準時截止 {time}",
   "attShowCode": "投影點名碼",
   "liveDegraded": "即時連線中斷",
-  "attNoneOpen": "目前沒有開放中的點名",
+  "attNoneOpen": "目前沒有進行中的點名。",
   "attCode": "點名碼",
   "attGpsNotice": "簽到時會讀取一次你的位置。",
-  "offlineNotice": "目前離線，連線後才能簽到",
+  "offlineNotice": "目前處於離線狀態。簽到紀錄將先儲存於此裝置，連線恢復後自動送出，並以伺服器接收時間判定。",
   "attLocating": "取得位置中…",
   "attCheckIn": "簽到",
   "attLiveTag": "點名中",
@@ -524,7 +536,7 @@
   "attSubmittedTeacherWillCheck": "已送出，教師將確認你的位置",
   "attDelete": "刪除點名單",
   "attDeleteConfirm": "刪除後這張點名單與紀錄都不再列入統計，確定刪除嗎？",
-  "attRecords": "點名紀錄",
+  "attRecords": "出缺席紀錄",
   "exportCsv": "匯出 CSV",
   "exportSaved": "已匯出",
   "statsTabSummary": "成績總表",
@@ -539,10 +551,10 @@
   "statsCorrectRate": "答對率",
   "statsAttendanceRate": "出席率",
   "statsFolder": "章節",
-  "statsActivities": "活動數",
+  "statsActivities": "題目數",
   "statsUnfiled": "未分類",
   "statsAllFolders": "全部章節",
-  "statsClosedOnly": "只計入已結束的活動與點名；進行中的活動與點名結束後計入",
+  "statsClosedOnly": "只計入已結束的題目與點名；進行中的題目與點名結束後計入",
   "statsRoster": "全班 {n} 人",
   "@statsRoster": {
     "placeholders": {
@@ -551,8 +563,8 @@
       }
     }
   },
-  "statsEmpty": "尚無已結束的活動或點名",
-  "statsFolderEmpty": "這個章節尚無已結束的活動",
+  "statsEmpty": "尚無已結束的題目或點名",
+  "statsFolderEmpty": "這個章節尚無已結束的題目",
   "statsComputing": "課程資料量較大，統計計算中",
   "statsComputingRetry": "{n} 秒後自動重新整理",
   "@statsComputingRetry": {
@@ -573,7 +585,7 @@
   "exportFormatXlsx": "Excel（xlsx）",
   "exportCreate": "建立匯出",
   "exportCreating": "建立中",
-  "exportCreated": "已建立匯出，完成後可從下載紀錄取回",
+  "exportCreated": "已建立匯出。完成後將自動下載。",
   "exportHistory": "下載紀錄",
   "exportRetention": "匯出檔保留 {days} 天，過期請重新匯出",
   "@exportRetention": {
@@ -615,6 +627,16 @@
   },
   "exportDownload": "下載",
   "exportDownloaded": "已下載",
+  "exportReadyDownloaded": "匯出已完成，檔案已下載。",
+  "exportDownloadFailed": "匯出已完成，但檔案下載失敗。請重試。",
+  "toastErrorCode": "錯誤碼：{code}",
+  "@toastErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "attSummaryEmpty": "尚無已結束的點名",
   "attClosedSessions": "共 {n} 次點名（只計已結束的點名單）",
   "attCodeRefreshIn": "{n} 秒後更新",
@@ -671,9 +693,10 @@
   "actTypeMulti": "多選題",
   "actTypeText": "問答題",
   "actStatusDraft": "草稿",
-  "actStatusReady": "已儲存",
+  "actStatusReady": "可開放作答",
   "actStatusOpen": "作答中",
   "actStatusSettling": "結算中…",
+  "actStatusSettleFailed": "結算失敗",
   "actStatusClosed": "已結束",
   "actNoLimit": "不限時",
   "actUnitSeconds": "秒",
@@ -696,35 +719,37 @@
   "mathSyntaxHint": "支援公式與化學式：{examples}",
   "actOption": "選項 {letter}",
   "actAddOption": "新增選項",
-  "actMarkCorrect": "設為正解",
-  "actOptionsSingleHint": "點選圓圈標記正解（可不設正解）",
-  "actOptionsMultiHint": "勾選所有正解（可不設正解）",
+  "actMarkCorrect": "設為正確答案",
+  "actOptionsSingleHint": "點選圓圈標記正確答案（可不設正確答案）",
+  "actOptionsMultiHint": "勾選所有正確答案（可不設正確答案）",
   "actAnonymous": "匿名作答",
-  "actAnonymousHint": "教師與助教看不到作答者；播放後不能改回記名",
+  "actAnonymousHint": "教師與助教看不到作答者；開放作答後不能改回記名",
   "actAllowRevise": "開放修改答案",
   "actDuration": "作答時間",
+  "examShortDurationTitle": "作答時間過短",
+  "examShortDurationMessage": "作答時間為 5 分鐘以內，時間結束時將自動結束作答。確定要儲存嗎？",
   "actTitle": "標題",
   "actTitleHint": "留空則以題目開頭作為標題",
   "actTitleHintExam": "考卷必須有標題；開考前學生就看得到，請不要寫出題目內容",
-  "sebNeedTitle": "請先為這個活動填一個標題。目前的標題取自題目內容，學生在清單上就看得到。",
+  "sebNeedTitle": "請先為這份考卷填一個標題。目前的標題取自題目內容，學生在清單上就看得到。",
   "actFolder": "章節",
-  "actFolderAuto": "依播放日期自動歸類",
+  "actFolderAuto": "依開放作答日期自動歸類",
   "actSaveDraft": "儲存草稿",
-  "actLockedNotice": "這題已播放過，只能修改標題與章節；要改內容請先複製。",
-  "actLockedNoticeTags": "這題已播放過，題目內容已鎖定；仍可修改標題、章節與迷思概念標籤。要改內容請先複製。",
+  "actLockedNotice": "此題目已開放作答過，只能修改標題與章節；要改內容請先複製。",
+  "actLockedNoticeTags": "此題目已開放作答過，題目內容已鎖定；仍可修改標題、章節與迷思概念標籤。要改內容請先複製。",
   "actConflictTitle": "題目已被修改",
   "actConflictMessage": "這題剛在其他地方被修改。要重新載入最新版本（放棄你的修改），還是以你的版本覆蓋？",
-  "actConflictOverwrite": "以我的版本覆蓋",
-  "actPlay": "播放",
+  "actConflictOverwrite": "以目前版本覆蓋",
+  "actPlay": "開放作答",
   "actReplay": "再次開放",
   "actStatusScheduled": "已排程",
-  "actSchedule": "排程播放",
+  "actSchedule": "排程開放作答",
   "actScheduleEdit": "修改排程",
   "actScheduleCancel": "取消排程",
   "actScheduleZone": "時間以台北時間（UTC+8）計。",
-  "actScheduleTitle": "排程播放",
+  "actScheduleTitle": "排程開放作答",
   "actScheduleDuration": "開放時間（到時自動結束）",
-  "actScheduledAt": "將於 {at} 自動播放",
+  "actScheduledAt": "將於 {at} 自動開放作答",
   "@actScheduledAt": {
     "placeholders": {
       "at": {
@@ -738,18 +763,22 @@
   "actDelete": "刪除題目",
   "actDeleteConfirm": "刪除後這題與作答紀錄都不再列入統計，確定刪除嗎？",
   "liveNothingPlaying": "目前沒有作答中的題目",
-  "liveReadyToPlay": "可播放的題目",
-  "liveNoReady": "沒有已儲存的題目，請到「題目」新增",
+  "liveReadyToPlay": "可開放作答的題目",
+  "liveDraftToPlay": "草稿題目",
+  "liveSaveAndPlay": "儲存並開放作答",
+  "liveNoReady": "尚無可開放作答的題目。請至「題目」新增題目。",
   "liveStop": "停止作答",
   "liveExtend": "延長 {n} 秒",
-  "liveReveal": "公布正解",
-  "liveQuickKeyTitle": "設定正解",
+  "liveReveal": "公布正確答案",
+  "liveQuickKeyTitle": "設定正確答案",
   "liveQuickKeyHintMulti": "可複選",
   "liveQuickKeySkip": "稍後設定",
   "liveQuickStart": "開始作答",
   "liveRevealConfirm": "公布",
-  "liveChangeKey": "修改正解",
+  "liveChangeKey": "修改正確答案",
   "liveShowNames": "投影顯示姓名",
+  "liveShowNamesConfirmTitle": "確定要在投影畫面顯示姓名嗎？",
+  "liveShowNamesConfirmMessage": "投影畫面將顯示作答學生的姓名，全班均可查看。確定要開啟嗎？",
   "liveProjector": "投影模式",
   "liveAnsweredCount": "已作答 {n} 人",
   "liveAnsweredOf": "已作答 {n} / {total}",
@@ -761,17 +790,17 @@
   "liveVotes": "{n} 票 · {pct}%",
   "liveCorrectAnswer": "正確答案",
   "liveYourChoice": "你的選擇",
-  "liveCheckInPrompt": "點名進行中，你尚未簽到",
+  "liveCheckInPrompt": "點名進行中，尚未簽到",
   "liveGoCheckIn": "前往簽到",
   "liveNoneOpen": "目前沒有作答中的題目",
   "liveEnded": "作答已結束",
   "liveAnonymousNotice": "匿名作答：教師看不到你的姓名",
-  "liveTextHint": "輸入你的回答",
+  "liveTextHint": "輸入回答",
   "liveCorrect": "答對",
   "liveWrong": "答錯",
   "liveAnswered": "已作答",
   "liveAnsweredAt": "已作答 {time}",
-  "liveOfflineNotice": "目前離線，連線後才能送出",
+  "liveOfflineNotice": "目前處於離線狀態。答案將先儲存於此裝置，連線恢復後自動送出。",
   "liveSubmit": "送出",
   "liveSubmitRevision": "送出修改",
   "liveRevise": "修改答案",
@@ -879,7 +908,7 @@
   "uploadSaved": "已下載 {name}",
   "hwNew": "新增作業",
   "hwEdit": "編輯作業",
-  "hwEmpty": "尚無作業。請點「新增作業」建立",
+  "hwEmpty": "尚無作業。請點選「新增作業」以建立作業。",
   "hwStudentEmpty": "目前沒有作業",
   "hwMissing": "找不到這份作業，可能已被刪除",
   "hwTitle": "作業名稱",
@@ -887,7 +916,13 @@
   "hwHasDue": "設定截止時間",
   "hwDue": "截止時間",
   "hwFilesExpireOn": "繳交的檔案保存至 {date}，到期後會刪除檔案（成績與評語保留）",
-  "@hwFilesExpireOn": {"placeholders": {"date": {"type": "String"}}},
+  "@hwFilesExpireOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "hwFilesExpired": "繳交的檔案已超過保存期限而刪除（成績與評語保留）",
   "hwMoreOptions": "更多選項",
   "hwKeepFiles": "延長保存一年",
@@ -918,14 +953,16 @@
   "hwMySubmission": "我的繳交",
   "hwUpload": "上傳作業",
   "hwReupload": "重新上傳",
-  "hwReuploadHint": "重新提交會以這次的全部檔案取代前一次的內容",
+  "hwReuploadHint": "重新繳交後，將以本次的全部檔案取代前一次繳交的內容。",
   "hwPastDue": "已超過繳交期限，無法再上傳",
   "hwSubmitDone": "已繳交作業",
   "hwAddFile": "新增附件",
-  "hwSubmit": "提交作業",
-  "hwResubmit": "重新提交",
+  "hwSubmit": "繳交作業",
+  "hwResubmit": "重新繳交",
   "hwRemoveFile": "移除",
-  "hwFilesLimit": "最多 {max} 個檔案；選好全部檔案後，按「提交」一次送出",
+  "hwStagedTag": "尚未繳交",
+  "hwStagedHint": "檔案已上傳，尚未繳交。點選下方按鈕後才完成繳交。",
+  "hwFilesLimit": "最多 {max} 個檔案。選取全部檔案後，點選「繳交」即可一次送出全部檔案。",
   "hwFileCount": "{count} 個檔案",
   "@hwFilesLimit": {
     "placeholders": {
@@ -941,62 +978,140 @@
       }
     }
   },
-  "hwSubmitRetry": "重新送出",
-  "hwScored": "評分",
+  "hwSubmitRetry": "重新繳交",
+  "hwScored": "批改",
   "hwScoredHint": "設定滿分後可逐份給分；不設定時，平時成績只看有沒有繳交",
   "hwMaxScore": "滿分",
   "hwScoreOf": "{score} / {max} 分",
-  "@hwScoreOf": {"placeholders": {"score": {"type": "String"}, "max": {"type": "String"}}},
+  "@hwScoreOf": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
   "hwFullMarksOf": "滿分 {max} 分",
-  "@hwFullMarksOf": {"placeholders": {"max": {"type": "String"}}},
-  "hwNotGraded": "未評分",
-  "hwGradedCount": "已評分 {n} / {total} 份",
-  "@hwGradedCount": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
-  "hwGrade": "評分",
-  "hwGradeTitle": "評分：{name}",
-  "@hwGradeTitle": {"placeholders": {"name": {"type": "String"}}},
+  "@hwFullMarksOf": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "hwNotGraded": "未批改",
+  "hwGradedCount": "已批改 {n} / {total} 份",
+  "@hwGradedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "hwGrade": "批改",
+  "hwGradeTitle": "批改：{name}",
+  "@hwGradeTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "hwScore": "分數",
   "hwFeedback": "評語",
   "hwFeedbackHint": "給學生的評語（選填）",
-  "hwGiveFullMarks": "給滿分",
-  "hwGradeSaved": "已儲存評分",
+  "hwGiveFullMarks": "設定為滿分",
+  "hwGradeSaved": "已儲存批改結果",
   "hwRelease": "公布成績",
   "hwUnrelease": "取消公布",
   "hwReleaseConfirm": "公布後，學生可以看到自己的分數與評語，並計入平時成績。確定公布嗎？",
-  "hwReleaseUngraded": "還有 {n} 份已繳交但未評分，公布後在平時成績以 0 分計算。",
-  "@hwReleaseUngraded": {"placeholders": {"n": {"type": "int"}}},
+  "hwReleaseUngraded": "還有 {n} 份已繳交但未批改，公布後在平時成績以 0 分計算。",
+  "@hwReleaseUngraded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "hwUnreleaseConfirm": "取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？",
   "hwReleased": "成績已公布",
   "hwNotReleased": "成績未公布，學生還看不到",
-  "hwResubmitted": "評分後學生又重新繳交，待重新評分",
-  "hwUnscoreTitle": "關閉評分？",
-  "hwUnscoreMessage": "這份作業已有分數。關閉評分後，分數會被隱藏、不再計入平時成績；之後重新開啟評分，原本的分數會恢復。",
-  "hwUnscoreConfirm": "關閉評分",
+  "hwResubmitted": "批改後學生又重新繳交，待重新批改",
+  "hwUnscoreTitle": "關閉批改？",
+  "hwUnscoreMessage": "這份作業已有分數。關閉批改後，分數會被隱藏、不再計入平時成績；之後重新開啟批改，原本的分數會恢復。",
+  "hwUnscoreConfirm": "關閉批改",
   "hwMyGrade": "成績",
-  "hwGradePending": "老師公布後，這裡會顯示你的分數與評語",
-  "hwGradeForPrevious": "此成績對應前一版繳交，老師尚未依新版本重新評分",
+  "hwGradePending": "教師公布成績後，此處將顯示分數與評語。",
+  "hwGradeForPrevious": "此成績對應前一版繳交，教師尚未依新版本重新批改",
   "hwFfTitle": "回饋先行",
   "hwFfOnLabel": "回饋先行進行中",
-  "hwFfIntro": "開啟後，學生要先讀評語，選一點說明接下來怎麼改（或上傳一次修訂版），才看得到分數。期限一到，所有人的分數會自動顯示；你也隨時可以直接公布成績。平時成績仍在公布後才計入。",
+  "hwFfIntro": "開啟後，學生須先閱讀評語，選擇一項後續修改重點（或上傳修訂版），才能查看分數。期限屆滿後，所有學生的分數將自動顯示；教師亦可隨時直接公布成績。平時成績仍於公布後才計入。",
   "hwFfOff": "這份作業尚未開啟回饋先行",
   "hwFfUngraded": "還有 {n} 份已繳交但沒有分數或文字評語，全部評完才能開啟",
-  "@hwFfUngraded": {"placeholders": {"n": {"type": "int"}}},
+  "@hwFfUngraded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "hwFfEnable": "開啟回饋先行",
   "hwFfEdit": "調整期限",
   "hwFfDays": "回應期限",
   "hwFfDaysN": "{n} 天",
-  "@hwFfDaysN": {"placeholders": {"n": {"type": "int"}}},
+  "@hwFfDaysN": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "hwFfAllowRevision": "允許上傳一次修訂版",
   "hwFfAllowRevisionHint": "原本的繳交會保留，修訂版另外存",
   "hwFfUntil": "回應期限：{date}",
-  "@hwFfUntil": {"placeholders": {"date": {"type": "String"}}},
-  "hwFfRevisionOn": "收修訂版",
-  "hwFfRevisionOff": "不收修訂版",
+  "@hwFfUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "hwFfRevisionOn": "接受修訂版",
+  "hwFfRevisionOff": "不接受修訂版",
   "hwFfCounts": "共 {students} 人：未開啟 {notOpened}、看過未回應 {opened}、已回應 {responded}（待確認 {toReview}）",
-  "@hwFfCounts": {"placeholders": {"students": {"type": "int"}, "notOpened": {"type": "int"}, "opened": {"type": "int"}, "responded": {"type": "int"}, "toReview": {"type": "int"}}},
+  "@hwFfCounts": {
+    "placeholders": {
+      "students": {
+        "type": "int"
+      },
+      "notOpened": {
+        "type": "int"
+      },
+      "opened": {
+        "type": "int"
+      },
+      "responded": {
+        "type": "int"
+      },
+      "toReview": {
+        "type": "int"
+      }
+    }
+  },
   "hwFfRemind": "提醒未回應的學生",
   "hwFfReminded": "已提醒 {n} 位學生",
-  "@hwFfReminded": {"placeholders": {"n": {"type": "int"}}},
+  "@hwFfReminded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "hwFfRemindNone": "所有人皆已回應，無須提醒",
   "hwFfTurnOff": "關閉回饋先行",
   "hwFfTurnOffConfirm": "關閉後回到一般的公布成績方式：尚未回應的學生會看不到分數，已回應的學生照樣看得到，回應會保留。確定關閉嗎？",
@@ -1004,29 +1119,68 @@
   "hwFfStateOpened": "看過評語，尚未回應",
   "hwFfStateResponded": "已回應",
   "hwFfPoint": "要改的地方：{text}",
-  "@hwFfPoint": {"placeholders": {"text": {"type": "String"}}},
+  "@hwFfPoint": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "hwFfRevision": "修訂版",
   "hwFfAccept": "採納",
   "hwFfReject": "不採納",
   "hwFfAccepted": "已採納",
   "hwFfRejected": "未採納",
-  "hwFfLocked": "老師開啟了回饋先行：先讀評語、說明你接下來要怎麼改，就能看到分數。{date} 之後分數會自動顯示。",
-  "@hwFfLocked": {"placeholders": {"date": {"type": "String"}}},
+  "hwFfLocked": "教師已開啟回饋先行：請先閱讀評語並說明後續修改方式，即可查看分數。{date} 之後，分數將自動顯示。",
+  "@hwFfLocked": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "hwFfOpen": "查看評語",
-  "hwFfPick": "選一點你接下來要改的地方",
-  "hwFfNote": "你打算怎麼改（20 到 200 字）",
-  "hwFfNoteOptional": "你打算怎麼改（20 到 200 字；上傳修訂版時可不填）",
+  "hwFfPick": "請選擇一項後續修改重點。",
+  "hwFfNote": "修改方式說明（20 至 200 字）",
+  "hwFfNoteOptional": "修改方式說明（20 至 200 字；上傳修訂版時可免填）",
   "hwFfRevise": "上傳修訂版",
   "hwFfReviseHint": "只能上傳一次，原本的繳交會保留",
   "hwFfSubmit": "送出回應",
   "hwFfOnce": "只能回應一次，期限是 {date}",
-  "@hwFfOnce": {"placeholders": {"date": {"type": "String"}}},
+  "@hwFfOnce": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "hwFeedbackLine": "評語：{text}",
-  "@hwFeedbackLine": {"placeholders": {"text": {"type": "String"}}},
+  "@hwFeedbackLine": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "gradeHwColumn": "{title}（{marks}）",
-  "@gradeHwColumn": {"placeholders": {"title": {"type": "String"}, "marks": {"type": "String"}}},
+  "@gradeHwColumn": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "marks": {
+        "type": "String"
+      }
+    }
+  },
   "gradeHwUnreleased": "{marks}，未公布",
-  "@gradeHwUnreleased": {"placeholders": {"marks": {"type": "String"}}},
+  "@gradeHwUnreleased": {
+    "placeholders": {
+      "marks": {
+        "type": "String"
+      }
+    }
+  },
   "@uploadProgress": {
     "placeholders": {
       "pct": {
@@ -1178,24 +1332,30 @@
   "teacherAdded": "已加入教師",
   "teacherAlreadyMember": "這位已經是本課程的教師",
   "teacherRemove": "移除教師",
-  "teacherRemoveConfirm": "確定將「{name}」從教師移除？之後將無法管理這門課。",
-  "@teacherRemoveConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "teacherRemoveConfirm": "確定要移除教師「{name}」嗎？移除後，該教師將無法管理本課程。",
+  "@teacherRemoveConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "teacherRemoved": "已移除教師",
   "teacherLeave": "離開課程",
   "teacherLeaveConfirm": "離開後你將無法再管理這門課，需要主授教師重新加入。",
   "err_teachers_errNoAccount": "找不到這個 Email 的帳號，請對方先登入並改為教師帳號",
   "err_teachers_errNotTeacher": "這個帳號不是教師帳號",
   "err_teachers_errPrimary": "主授教師無法被移除",
-  "err_courses_errPrimaryOnly": "只有主授教師可以這麼做",
+  "err_courses_errPrimaryOnly": "僅主授教師可執行此操作。",
   "tasTitle": "助教",
   "tasIntro": "助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教邀請。",
   "tasEmpty": "尚無助教",
   "taInvite": "邀請助教",
   "taInvited": "已加入助教",
   "taInvitedNewAccount": "已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 90 天內有效，可在名單續期。",
-  "taAlreadyMember": "這位已經是本課程的助教",
+  "taAlreadyMember": "此使用者已是本課程的助教",
   "taRemove": "移除助教",
-  "taRemoveConfirm": "確定將「{name}」從助教移除？之後將無法管理這門課。",
+  "taRemoveConfirm": "確定要移除助教「{name}」嗎？移除後，該助教將無法管理本課程。",
   "@taRemoveConfirm": {
     "placeholders": {
       "name": {
@@ -1207,7 +1367,7 @@
   "attSchedules": "排程點名",
   "attSchedulesEmpty": "尚無排程點名",
   "attSchedulesHint": "依每週固定時間建立點名單。",
-  "attScheduleAutoOpen": "到點自動開放",
+  "attScheduleAutoOpen": "依排程自動開放",
   "attScheduleNew": "新增排程",
   "attScheduleCreate": "建立排程",
   "attScheduleStartDate": "開始日期",
@@ -1232,8 +1392,8 @@
       }
     }
   },
-  "attScheduleNoDays": "日期範圍內沒有符合的日子",
-  "attScheduleRangeTooLong": "日期範圍最長 {days} 天",
+  "attScheduleNoDays": "日期範圍內無符合所選星期的日期。請調整日期範圍或星期。",
+  "attScheduleRangeTooLong": "請將日期範圍縮短至 {days} 天以內。",
   "@attScheduleRangeTooLong": {
     "placeholders": {
       "days": {
@@ -1283,7 +1443,7 @@
     }
   },
   "attScheduleDelete": "刪除排程",
-  "attScheduleDeleteConfirm": "尚未開放的點名單會一併取消，已開放或已結束的不受影響。確定刪除嗎？",
+  "attScheduleDeleteConfirm": "尚未開放的點名單將一併取消；已開放或已結束者不受影響。確定要刪除此排程嗎？",
   "attScheduleDeleted": "已刪除排程，取消 {n} 張未開放的點名單",
   "@attScheduleDeleted": {
     "placeholders": {
@@ -1320,7 +1480,7 @@
     }
   },
   "gpsMapHint": "北方朝上，圓心是開放點名時教師的位置。點選圓點，或用下方清單（鍵盤與螢幕閱讀器請用清單）查看學生。",
-  "gpsMapNoPins": "尚無附定位的簽到",
+  "gpsMapNoPins": "尚無附定位的出缺席紀錄",
   "gpsMapPurged": "定位資料已超過保留期限，已清除",
   "gpsMapNoCenter": "這張點名單沒有中心點，無法顯示地圖",
   "gpsMapInside": "範圍內",
@@ -1354,7 +1514,7 @@
   "myNotOnRoster": "當時不在名單上",
   "myHistoryDisabled": "教師已關閉這門課的個人紀錄查詢",
   "myStats": "我的統計",
-  "myStatsEmpty": "尚無已結束的點名或活動",
+  "myStatsEmpty": "尚無已結束的點名或題目",
   "myStatsAnsweredOf": "已作答 {answered} / {total} 題",
   "@myStatsAnsweredOf": {
     "placeholders": {
@@ -1366,7 +1526,7 @@
       }
     }
   },
-  "myStatsCorrectOf": "答對 {n} 題（有標準答案的題目）",
+  "myStatsCorrectOf": "答對 {n} 題（有正確答案的題目）",
   "@myStatsCorrectOf": {
     "placeholders": {
       "n": {
@@ -1450,7 +1610,7 @@
   "importPastePreview": "預覽",
   "importEmailDomain": "Email 網域",
   "importEmailDomainHint": "只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw",
-  "importGroupNote": "可加上 group（或 組別）欄，匯入時一併分組。",
+  "importGroupNote": "可新增 group（或組別）欄，匯入時一併分組。",
   "importGroupsTitle": "組別",
   "importGroupChip": "{name}（{n} 人）",
   "@importGroupChip": {
@@ -1478,7 +1638,7 @@
   "groupName": "組別名稱",
   "groupNameHint": "留白會自動命名",
   "groupDelete": "刪除組別",
-  "groupDeleteConfirm": "確定刪除「{name}」？組員會變成未分組。",
+  "groupDeleteConfirm": "確定要刪除「{name}」嗎？組員將改為未分組。",
   "@groupDeleteConfirm": {
     "placeholders": {
       "name": {
@@ -1525,17 +1685,17 @@
   },
   "groupAutoAction": "開始分組",
   "groupDisband": "解散全部",
-  "groupDisbandConfirm": "確定解散所有組別？學生會變成未分組。",
+  "groupDisbandConfirm": "確定要解散所有組別嗎？學生將改為未分組。",
   "myGroup": "我的組別",
-  "myGroupNone": "你尚未分組",
+  "myGroupNone": "尚未加入任何組別",
   "courseNoMeetings": "尚未設定上課時間",
   "courseHiddenFromStudents": "對學生隱藏",
   "tabAnnouncements": "公告",
   "annTitle": "公告",
-  "annNew": "發布公告",
+  "annNew": "新增公告",
   "annEdit": "編輯公告",
   "annDelete": "刪除公告",
-  "annDeleteConfirm": "刪除後學生將看不到這則公告，附件也會一併移除。確定刪除嗎？",
+  "annDeleteConfirm": "刪除後，學生將無法查看此公告，附件亦將一併移除。確定要刪除此公告嗎？",
   "annDeleted": "已刪除公告",
   "annEditedAt": "已編輯 {time}",
   "annAttachments": "附件",
@@ -1551,13 +1711,31 @@
   "annMarkAllRead": "全部標為已讀（{n}）",
   "annEmpty": "尚無公告",
   "liveNewAnnouncements": "{count, plural, other{有 {count} 則新公告，點此顯示}}",
-  "@liveNewAnnouncements": {"placeholders": {"count": {"type": "int"}}},
+  "@liveNewAnnouncements": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "liveNewTopics": "{count, plural, other{有 {count} 個新討論，點此顯示}}",
-  "@liveNewTopics": {"placeholders": {"count": {"type": "int"}}},
+  "@liveNewTopics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "liveNewReply": "有新的留言",
   "liveNewMessage": "有新的私訊",
   "liveNewAssignments": "{count, plural, other{有 {count} 份新作業，點此顯示}}",
-  "@liveNewAssignments": {"placeholders": {"count": {"type": "int"}}},
+  "@liveNewAssignments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hwFilesStale": "已重新繳交，重新載入以取得檔案",
   "hwEditedElsewhere": "你編輯時，這份作業已被其他人修改。儲存時會先回報衝突，再儲存一次才會覆蓋對方的修改。",
   "annPickOne": "請選擇一則公告以查看內容",
@@ -1572,7 +1750,7 @@
   "annSaved": "已儲存公告",
   "annConflictTitle": "公告已被修改",
   "annConflictMessage": "這則公告剛在其他地方被修改。要載入最新版本（放棄你的修改），還是以你的版本覆蓋？",
-  "annConflictOverwrite": "以我的版本覆蓋",
+  "annConflictOverwrite": "以目前版本覆蓋",
   "pushOpen": "查看",
   "actTypeImage": "圖片題",
   "actKindQuestion": "單題",
@@ -1598,7 +1776,7 @@
   "actQuickShort": "快問快答",
   "actGroupShort": "分組",
   "actGroupMode": "分組作答",
-  "actGroupModeHint": "每組一份答案，以播放當下的分組為準；組員皆可查看組內答案",
+  "actGroupModeHint": "每組一份答案，以開始作答當下的分組為準；組員皆可查看組內答案",
   "actRequireImage": "需上傳圖片",
   "actRequireImageHint": "學生以照片或圖片作答，可附文字說明",
   "actImageAnswerHint": "學生上傳一張圖片作答，可附文字說明",
@@ -1649,13 +1827,13 @@
     }
   },
   "liveGroupHint": "組內任一人送出即代表全組作答",
-  "liveAnsweredByGroup": "組員已替全組作答",
+  "liveAnsweredByGroup": "已有組員代表全組送出答案",
   "liveReview": "檢討",
   "liveExport": "匯出結果",
   "liveExportDownload": "下載",
   "liveReset": "清除紀錄",
-  "liveResetConfirm": "清除後這題回到可播放狀態，重新開始新的一輪作答；先前的紀錄仍可在檢討頁查看。確定清除嗎？",
-  "liveResetDone": "已清除紀錄，可以重新播放",
+  "liveResetConfirm": "清除後，此題可再次啟用作答；先前紀錄仍可於檢討頁面查看。確定要清除紀錄嗎？",
+  "liveResetDone": "已清除紀錄，此題可再次啟用",
   "liveRunNo": "第 {n} 輪",
   "@liveRunNo": {
     "placeholders": {
@@ -1713,10 +1891,16 @@
   "drawScopeAll": "全班",
   "drawScopeGroup": "組別",
   "drawScopeAnswered": "已作答者",
-  "drawScopeOption": "選了某選項的人",
+  "drawScopeOption": "選擇特定選項的學生",
   "drawOptionLabel": "選項",
   "drawOtherOfItem": "{item}：其他",
-  "@drawOtherOfItem": {"placeholders": {"item": {"type": "String"}}},
+  "@drawOtherOfItem": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "drawCountPeople": "抽 {n} 人",
   "@drawCountPeople": {
     "placeholders": {
@@ -1735,7 +1919,7 @@
   },
   "drawGo": "開始抽籤",
   "drawResultTitle": "抽籤結果",
-  "drawYou": "你已被抽中",
+  "drawYou": "您已被抽中",
   "drawSeat": "座號 {n}",
   "@drawSeat": {
     "placeholders": {
@@ -1752,7 +1936,7 @@
       }
     }
   },
-  "err_live_errNoGroup": "你不在這題的任何組別，無法作答",
+  "err_live_errNoGroup": "未加入此題的任何組別，無法作答。請聯絡教師確認分組。",
   "v_activities_validation_answerMode": "作答方式不正確",
   "v_activities_validation_mediaNotUsable": "圖片無法使用，請重新上傳",
   "v_activities_validation_noGroups": "課程尚未分組，無法分組作答",
@@ -1762,6 +1946,11 @@
   "v_live_validation_imageNotUsable": "圖片無法使用，請重新上傳",
   "v_live_validation_imageRequired": "這題需要上傳圖片",
   "actKindPeer": "同儕互評",
+  "actKindQuestionHint": "一次開放一題，適合課堂即時作答。",
+  "actKindSetHint": "多題組成一組，一併作答與繳交。",
+  "actKindExamHint": "計分考試，可設定配分與作答時間。",
+  "actKindPeerHint": "學生依評分項目互相評分。",
+  "actKindLockedHint": "建立後無法變更類型。請確認類型後再儲存。",
   "peerMode": "互評方式",
   "peerModeInter": "組間互評",
   "peerModeIntra": "組內互評",
@@ -1884,7 +2073,7 @@
   },
   "peerCommentHint": "評語（選填）",
   "peerSubmit": "送出評分",
-  "peerScoreAll": "每個評分項目都要給分",
+  "peerScoreAll": "請為所有評分項目評分",
   "peerRated": "已為 {name} 評分",
   "@peerRated": {
     "placeholders": {
@@ -1898,7 +2087,7 @@
   "peerNoTeammates": "你的組別沒有其他組員可評分",
   "peerAnonymousNotice": "匿名評分",
   "peerResultsTeacherOnly": "互評結果僅教師可查看",
-  "err_peer_errNotPeer": "這不是同儕互評活動",
+  "err_peer_errNotPeer": "這不是同儕互評",
   "err_peer_errNotTarget": "目前不能為這個對象評分",
   "err_peer_errOwnGroup": "不能為自己的組別評分",
   "err_peer_errSelfReview": "不能為自己評分",
@@ -1973,7 +2162,7 @@
   "examExplanationRemove": "移除詳解",
   "examExplanationPdf": "下載詳解（PDF）",
   "examSubmit": "交卷",
-  "examSubmitTitle": "確定交卷？",
+  "examSubmitTitle": "確定要交卷嗎？",
   "examSubmitAnswered": "已作答 {answered} / {total} 題",
   "@examSubmitAnswered": {
     "placeholders": {
@@ -1993,7 +2182,7 @@
       }
     }
   },
-  "examSubmitFinal": "交卷後不能再修改。",
+  "examSubmitFinal": "交卷後無法再修改答案。",
   "examSubmittedAt": "已於 {time} 交卷",
   "@examSubmittedAt": {
     "placeholders": {
@@ -2003,6 +2192,15 @@
     }
   },
   "examDraftRestored": "已恢復上次未交卷的作答",
+  "liveDraftSavedAt": "草稿已儲存 {time} · 尚未送出",
+  "@liveDraftSavedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "liveDraftSaveFailed": "此裝置無法備份答案。請保持此頁面開啟，並儘速送出。",
   "examAwaitReveal": "已交卷，教師公布後可查看得分與詳解",
   "examNotHandedIn": "考試已結束，未交卷",
   "examMyScore": "我的得分",
@@ -2044,7 +2242,7 @@
       }
     }
   },
-  "hotspotNoAnswer": "還沒有答案。",
+  "hotspotNoAnswer": "尚無答案",
   "hotspotCursorAt": "游標在水平 {x}、垂直 {y}。",
   "@hotspotCursorAt": {
     "placeholders": {
@@ -2070,8 +2268,8 @@
   },
   "examTimeLeftFiveMin": "剩餘 5 分鐘",
   "examTimeLeftOneMin": "剩餘 1 分鐘",
-  "examTimeLow": "時間快到了",
-  "examDraftSavedAt": "已儲存 {time}",
+  "examTimeLow": "作答時間即將結束",
+  "examDraftSavedAt": "草稿已儲存 {time} · 尚未交卷",
   "@examDraftSavedAt": {
     "placeholders": {
       "time": {
@@ -2079,7 +2277,7 @@
       }
     }
   },
-  "examDraftSaveFailed": "這台裝置無法備份你的答案。請保持此頁開啟，並盡快交卷。",
+  "examDraftSaveFailed": "此裝置無法備份答案。請保持此頁面開啟，並儘速交卷。",
   "examAnswerProgress": "作答進度 {answered} / {total} 題",
   "@examAnswerProgress": {
     "placeholders": {
@@ -2091,7 +2289,7 @@
       }
     }
   },
-  "liveAnsweredNote": "答案已送出。",
+  "liveAnsweredNote": "答案已送出",
   "answerNotAnswered": "（未作答）",
   "examStatusGraded": "已批改",
   "examSubmittedCount": "已交卷 {n} 人",
@@ -2113,7 +2311,7 @@
       }
     }
   },
-  "examStatsTitle": "測驗統計",
+  "examStatsTitle": "考試統計",
   "examExportScores": "匯出成績",
   "examGradedPapers": "已批改 {n} 份",
   "@examGradedPapers": {
@@ -2195,8 +2393,8 @@
     }
   },
   "gradingTitle": "批改",
-  "gradingByItem": "全班一題",
-  "gradingByStudent": "逐生批改",
+  "gradingByItem": "依題目批改",
+  "gradingByStudent": "依學生批改",
   "gradingPickItem": "題目",
   "gradingPickStudent": "學生",
   "gradingPrev": "上一位",
@@ -2212,7 +2410,7 @@
       }
     }
   },
-  "gradingFullMarks": "給滿分",
+  "gradingFullMarks": "設定為滿分",
   "gradingAuto": "自動計分 {score}",
   "@gradingAuto": {
     "placeholders": {
@@ -2250,7 +2448,7 @@
   "gradingNoAnswer": "未選",
   "gradingNotSettled": "考卷結束並結算完成後才能批改",
   "gradingUnsavedTitle": "有未儲存的分數",
-  "gradingUnsavedMessage": "離開後未儲存的分數會遺失。",
+  "gradingUnsavedMessage": "若現在離開，未儲存的分數將會遺失。確定要離開嗎？",
   "gradingDiscard": "放棄變更",
   "err_exam_errAutoScored": "選擇題由系統自動計分，不能手動批改",
   "err_exam_errNotExam": "這不是計分考卷",
@@ -2259,7 +2457,7 @@
   "v_exam_validation_gradesRequired": "請至少批改一份作答",
   "v_exam_validation_individualOnly": "計分考卷只能個人作答",
   "v_exam_validation_itemNotInExam": "題目不屬於這份考卷",
-  "v_exam_validation_keyRequired": "選擇題需設定正解才能自動計分",
+  "v_exam_validation_keyRequired": "選擇題需設定正確答案才能自動計分",
   "v_exam_validation_multiScoring": "多選計分規則不正確",
   "v_exam_validation_monitor": "作答監控設定不正確",
   "v_exam_validation_notAnonymous": "計分考卷不能匿名",
@@ -2309,7 +2507,7 @@
   "homeKindPeer": "互評",
   "homeCheckedIn": "已簽到",
   "homeAnswered": "已作答",
-  "homeInProgress": "上課中",
+  "homeInProgress": "進行中",
   "homeNext": "下一堂",
   "homeDueToday": "今天 {time}",
   "@homeDueToday": {
@@ -2359,7 +2557,7 @@
   },
   "homeNoDue": "無截止期限",
   "homeDuePassed": "已截止",
-  "homeSubmittedOf": "已繳 {submitted}/{roster}",
+  "homeSubmittedOf": "已繳交 {submitted} / {roster}",
   "@homeSubmittedOf": {
     "placeholders": {
       "submitted": {
@@ -2372,7 +2570,7 @@
   },
   "homeToSubmit": "待繳交",
   "homeToReview": "待查看繳交",
-  "homeRefreshFailed": "更新失敗，顯示的是先前的資料",
+  "homeRefreshFailed": "更新失敗，目前顯示先前資料。請稍後再試。",
   "weekdayFull": "週{day}",
   "@weekdayFull": {
     "description": "Weekday name from a one-character day (attWeekdayN)",
@@ -2386,7 +2584,7 @@
   "friendsTitle": "好友",
   "friendsMe": "我",
   "friendsIntro": "分享個人連結或出示好友條碼，對方送出請求並經你接受後即成為好友。好友可依彼此的隱私設定查看課表。",
-  "friendsAdd": "加入好友",
+  "friendsAdd": "新增好友",
   "friendsIncoming": "收到的",
   "friendsOutgoing": "已送出的",
   "friendsWaiting": "等待對方接受",
@@ -2394,13 +2592,31 @@
   "friendsDecline": "拒絕",
   "friendsList": "我的好友",
   "friendsNone": "尚無好友",
-  "friendsRemove": "刪除好友",
+  "friendsRemove": "移除好友",
   "friendsRemoveConfirm": "刪除後你們將看不到彼此的課表。確定刪除「{name}」？",
-  "@friendsRemoveConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "@friendsRemoveConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "friendsRequestSent": "已送出好友請求給 {name}",
-  "@friendsRequestSent": {"placeholders": {"name": {"type": "String"}}},
+  "@friendsRequestSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "friendsNowFriends": "你和 {name} 已成為好友",
-  "@friendsNowFriends": {"placeholders": {"name": {"type": "String"}}},
+  "@friendsNowFriends": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "friendsTimetableEmpty": "此好友的課表目前沒有課程",
   "friendsMyLink": "我的個人連結",
   "friendsCopyLink": "複製連結",
@@ -2409,7 +2625,7 @@
   "friendsScan": "掃描好友條碼",
   "friendsScanHint": "將好友條碼對準方框",
   "friendsScanNoCamera": "無法使用相機，請在系統設定中允許 UniCou 使用相機",
-  "friendsScanInvalid": "這不是 UniCou 的好友條碼或個人連結",
+  "friendsScanInvalid": "此條碼或連結不是 UniCou 好友條碼或個人連結。請重新掃描。",
   "friendsNeedUsername": "設定使用者名稱後即可分享個人連結",
   "friendsSetUsername": "設定使用者名稱",
   "friendsAddByUsername": "輸入對方的使用者名稱",
@@ -2417,7 +2633,13 @@
   "friendsNoRequests": "目前沒有好友請求",
   "friendsTimetableHidden": "此好友的課表未公開",
   "friendsPassCountdown": "{s} 秒後更新",
-  "@friendsPassCountdown": {"placeholders": {"s": {"type": "int"}}},
+  "@friendsPassCountdown": {
+    "placeholders": {
+      "s": {
+        "type": "int"
+      }
+    }
+  },
   "friendsPassPaused": "好友條碼已暫停更新",
   "friendsPassRegenerate": "重新產生",
   "friendsPassHelp": "請對方以 UniCou 掃描，或以手機相機開啟",
@@ -2442,17 +2664,29 @@
   "privacyRequestsOpenOn": "任何取得你連結的人都可以送出好友請求",
   "privacyRequestsOpenOff": "只能當面掃描你的好友條碼加入",
   "gradeWhatIf": "成績試算",
-  "gradeWhatIfNote": "輸入假設的得分率，看看加權後的總成績。這只是試算，不會送出，也不會改變你的成績。缺交請輸入 0。",
-  "gradeWhatIfPending": "尚未評分，留白就不計入",
+  "gradeWhatIfNote": "輸入假設得分率以試算加權總成績。試算結果不會送出，亦不會影響正式成績。未繳交項目請輸入 0。",
+  "gradeWhatIfPending": "尚未批改，留白就不計入",
   "gradeWhatIfMissing": "目前沒有分數，以 0 計",
   "gradeWhatIfCurrent": "目前 {value}，留白就沿用",
-  "@gradeWhatIfCurrent": {"placeholders": {"value": {"type": "String"}}},
+  "@gradeWhatIfCurrent": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "gradeWhatIfInvalid": "請輸入 0 到 100",
   "gradeWhatIfTotal": "試算結果（不是正式成績）",
   "gradeWhatIfActual": "目前平時成績：{value}",
-  "@gradeWhatIfActual": {"placeholders": {"value": {"type": "String"}}},
+  "@gradeWhatIfActual": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "dataExportTitle": "下載我的資料",
-  "dataExportHint": "把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出席、成績、作答與作業繳交。不含匿名作答、考卷題目、進行中的活動，以及密碼等登入資料。",
+  "dataExportHint": "把 UniCou 裡關於你的資料存成一個 JSON 檔：個人檔案、設定、課程、出缺席、成績、作答與作業繳交。不含匿名作答、考卷題目、進行中的作答，以及密碼等登入資料。",
   "usernameTitle": "使用者名稱",
   "usernameHelper": "3–20 個字元，可使用英文小寫、數字與底線",
   "usernameSaved": "已更新使用者名稱",
@@ -2462,8 +2696,8 @@
   "err_friends_errPassInvalid": "好友條碼無效",
   "err_friends_errPassExpired": "好友條碼已過期，請對方重新出示",
   "err_friends_errTimetableHidden": "此好友的課表未公開",
-  "err_users_errUsernameTaken": "此使用者名稱已有人使用",
-  "err_users_errUsernameReserved": "此使用者名稱無法使用",
+  "err_users_errUsernameTaken": "此使用者名稱已被使用。請改用其他名稱。",
+  "err_users_errUsernameReserved": "此使用者名稱無法使用。請改用其他名稱。",
   "err_users_errAlreadyTeacher": "你已經是教師帳號",
   "err_users_errTeacherApplicationPending": "你已有一筆審核中的教師申請，請等候結果或先撤回",
   "err_users_errTeacherApplicationRequired": "轉為教師帳號需要申請並經審核，請填寫教師申請",
@@ -2473,7 +2707,7 @@
   "v_friends_validation_usernameOrPass": "請輸入使用者名稱或掃描好友條碼",
   "err_friends_errSelf": "無法將自己加為好友",
   "err_friends_errAlreadyFriends": "你們已是好友",
-  "err_friends_errTooMany": "好友與邀請已達上限",
+  "err_friends_errTooMany": "好友與邀請數量已達上限。請先移除好友或取消邀請。",
   "err_friends_errNotFriends": "你們尚未成為好友，無法查看課表",
   "ttPersonalAdd": "自行新增課程",
   "ttPersonalEdit": "編輯課程",
@@ -2485,7 +2719,13 @@
   "ttPersonalTeacher": "授課教師（選填）",
   "ttPersonalDelete": "刪除",
   "ttPersonalDeleteConfirm": "從課表移除「{title}」？",
-  "@ttPersonalDeleteConfirm": {"placeholders": {"title": {"type": "String"}}},
+  "@ttPersonalDeleteConfirm": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "v_timetable_validation_titleRequired": "請輸入課程名稱",
   "v_timetable_validation_titleTooLong": "課程名稱最多 100 字",
   "v_timetable_validation_teacherTooLong": "教師名稱最多 50 字",
@@ -2633,7 +2873,7 @@
   "myPeriodsNote": "只會改變你自己課表的列（節次與時間），不會改變任何課程的上課時間；設定課程節次時也可以當作範本帶入。",
   "myPeriodsCustomize": "自訂節次",
   "myPeriodsReset": "改回學校預設",
-  "myPeriodsResetConfirm": "你的課表將改用學校預設節次表。",
+  "myPeriodsResetConfirm": "個人課表將改用學校預設節次表。確定要變更嗎？",
   "meetingFrom": "開始節次",
   "meetingTo": "結束節次",
   "meetingSummary": "{day} {periods}（{times}）",
@@ -2654,7 +2894,7 @@
   "v_periods_validation_required": "至少需要一節",
   "v_periods_validation_tooMany": "節次太多",
   "v_periods_validation_labelRequired": "請輸入名稱",
-  "v_periods_validation_labelTooLong": "名稱太長",
+  "v_periods_validation_labelTooLong": "名稱過長，請縮短名稱。",
   "v_periods_validation_labelDuplicate": "名稱重複",
   "v_periods_validation_timeFormat": "時間格式為 HH:MM",
   "v_periods_validation_endBeforeStart": "結束時間需晚於開始時間",
@@ -2735,7 +2975,7 @@
     }
   },
   "homeOpenNoTimer": "開放中",
-  "homeClassStartsIn": "還有 {n} 分鐘",
+  "homeClassStartsIn": "{n} 分鐘後開始",
   "@homeClassStartsIn": {
     "placeholders": {
       "n": {
@@ -2836,7 +3076,7 @@
       }
     }
   },
-  "courseLeaveConfirm": "退出後本課程將從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可使用加課碼重新加入。",
+  "courseLeaveConfirm": "退出後本課程將從你的課程列表移除，作答與出缺席紀錄仍保留在課程中。之後可使用加課碼重新加入。",
   "courseLeft": "已退出課程",
   "courseMenu": "課程選單",
   "courseArchived": "已封存課程",
@@ -2864,18 +3104,24 @@
   "orDivider": "或",
   "appleSignIn": "透過 Apple 登入",
   "schoolAccountSignIn": "使用{school}帳號登入",
-  "@schoolAccountSignIn": {"placeholders": {"school": {"type": "String"}}},
+  "@schoolAccountSignIn": {
+    "placeholders": {
+      "school": {
+        "type": "String"
+      }
+    }
+  },
   "appleContinue": "透過 Apple 繼續",
   "googleSignIn": "使用 Google 帳號登入",
   "googleUnavailable": "無法載入 Google 登入，請改用 Email 與密碼。",
   "err_auth_errGoogleNotConfigured": "Google 登入目前無法使用，請改用 Email 與密碼",
   "err_auth_errGoogleTokenInvalid": "Google 登入驗證失敗，請再試一次",
-  "err_auth_errGoogleEmailUnverified": "這個 Google 帳號的 Email 尚未驗證",
-  "err_auth_errEmailNotVerified": "請先到信箱收 CycleUni 的確認信完成 Email 驗證；也可以用「忘記密碼」重設密碼來完成驗證",
+  "err_auth_errGoogleEmailUnverified": "此 Google 帳號的 Email 尚未驗證。請先完成驗證，或改用其他登入方式。",
+  "err_auth_errEmailNotVerified": "請先開啟 CycleUni 寄送的確認信以完成 Email 驗證；亦可透過「忘記密碼」重設密碼完成驗證。",
   "err_auth_errSignInCodeInvalid": "這次登入已失效，請重新登入",
   "err_auth_errGoogleAccountMismatch": "此 Email 的帳號已連結另一個 Google 帳號",
   "err_auth_errGoogleNoAccount": "找不到這個 Google 帳號 Email 對應的帳號",
-  "err_auth_errNoPassword": "此帳號未設定密碼",
+  "err_auth_errNoPassword": "此帳號尚未設定密碼。請使用其他登入方式，或透過「忘記密碼」設定密碼。",
   "reauthTitle": "確認身分",
   "reauthIntro": "此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。",
   "reauthWithGoogle": "使用 Google 驗證",
@@ -2884,8 +3130,8 @@
   "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",
   "forgotPasswordLink": "忘記密碼？",
   "registerLink": "建立 CycleUni 帳號",
-  "accountPagesHint": "在 CycleUni 網頁完成後，回到這裡用 Email 與密碼登入。",
-  "linkOpenFailed": "無法開啟網頁",
+  "accountPagesHint": "於 CycleUni 網頁完成操作後，請返回此處並使用 Email 與密碼登入。",
+  "linkOpenFailed": "無法開啟網頁。請檢查網路連線後再試一次。",
   "accountSignInTitle": "CycleUni 帳號登入",
   "accountCenterTitle": "CycleUni 帳號",
   "accountCenterIntro": "密碼、Email、登入方式與登入裝置都在 CycleUni 帳號中心管理。",
@@ -2893,115 +3139,259 @@
   "accountCenterDeleteHint": "在 CycleUni 帳號中心刪除，各服務裡的個人資料會一併移除；你主授的課程會封存。",
   "usernameFirstHint": "第一次可以在這裡設定；設定後要更改，請至 CycleUni 帳號中心。",
   "profileUsernameInAccountCenter": "使用者名稱請至 CycleUni 帳號中心修改。",
-  "profileNameInAccountCenter": "名字請到 CycleUni 帳號中心修改。",
+  "profileNameInAccountCenter": "姓名請至 CycleUni 帳號中心修改。",
   "err_auth_errManagedByAccountCenter": "請到 CycleUni 帳號中心進行這項操作",
   "pulseButton": "30 秒脈衝",
   "pulseCollecting": "{n} 人已回答",
-  "@pulseCollecting": {"placeholders": {"n": {"type": "int"}}},
+  "@pulseCollecting": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "pulseEndNow": "現在結束",
-  "pulseStudentTitle": "老師想知道現在的狀況（匿名）",
+  "pulseStudentTitle": "教師即時回饋（匿名）",
   "pulseAxisUnderstanding": "理解",
   "pulseAxisPace": "節奏",
   "pulseAxisVolume": "音量",
-  "pulseClear": "聽懂",
-  "pulsePartly": "一半",
-  "pulseLost": "聽不懂",
+  "pulseClear": "理解",
+  "pulsePartly": "部分理解",
+  "pulseLost": "不理解",
   "pulseSlow": "太慢",
   "pulseOk": "剛好",
   "pulseFast": "太快",
   "pulseQuiet": "太小聲",
   "pulseLoud": "太大聲",
-  "pulseSent": "已送出，謝謝",
-  "pulseAlertReteach": "{percent}% 聽不懂：換個方式再講一次",
-  "@pulseAlertReteach": {"placeholders": {"percent": {"type": "int"}}},
-  "pulseAlertSlowDown": "{percent}% 覺得太快：放慢一點",
-  "@pulseAlertSlowDown": {"placeholders": {"percent": {"type": "int"}}},
-  "pulseAlertSpeedUp": "{percent}% 覺得太慢：可以加快",
-  "@pulseAlertSpeedUp": {"placeholders": {"percent": {"type": "int"}}},
-  "pulseAlertLouder": "{percent}% 聽不清楚：大聲一點",
-  "@pulseAlertLouder": {"placeholders": {"percent": {"type": "int"}}},
-  "pulseAlertQuieter": "{percent}% 覺得太大聲：小聲一點",
-  "@pulseAlertQuieter": {"placeholders": {"percent": {"type": "int"}}},
-  "pulseAllFine": "大致跟得上，照原本的步調即可",
+  "pulseSent": "已送出",
+  "pulseAlertReteach": "{percent}% 學生表示不理解：建議以其他方式重新說明",
+  "@pulseAlertReteach": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "pulseAlertSlowDown": "{percent}% 學生認為進度太快：建議放慢進度",
+  "@pulseAlertSlowDown": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "pulseAlertSpeedUp": "{percent}% 學生認為進度太慢：可適度加快進度",
+  "@pulseAlertSpeedUp": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "pulseAlertLouder": "{percent}% 學生表示聽不清楚：建議提高音量",
+  "@pulseAlertLouder": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "pulseAlertQuieter": "{percent}% 學生認為音量過大：建議降低音量",
+  "@pulseAlertQuieter": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "pulseAllFine": "多數學生可跟上進度，可維持目前步調",
   "pulseTooFew": "只有 {n} 人回答，人數太少不顯示比例",
-  "@pulseTooFew": {"placeholders": {"n": {"type": "int"}}},
+  "@pulseTooFew": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "pulseResultCount": "上一次脈衝 · {n} 人回答",
-  "@pulseResultCount": {"placeholders": {"n": {"type": "int"}}},
+  "@pulseResultCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "pulseTrend": "聽不懂比例：{values}",
-  "@pulseTrend": {"placeholders": {"values": {"type": "String"}}},
+  "@pulseTrend": {
+    "placeholders": {
+      "values": {
+        "type": "String"
+      }
+    }
+  },
   "pulseHide": "收起",
   "err_feedback_errPulseOver": "這次脈衝已經結束",
   "decisionThresholds": "閾值 {version}",
-  "@decisionThresholds": {"placeholders": {"version": {"type": "String"}}},
-  "decisionAsk": "收答，看建議",
-  "decisionAskClosed": "看建議",
-  "decisionRecAdvance": "建議：公布答案，往下講",
-  "decisionRecDiscuss": "建議：讓全班討論後再投一次",
-  "decisionRecReteach": "建議：重講一次，再出驗證題",
-  "decisionRecNone": "作答太少，不給建議",
+  "@decisionThresholds": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "decisionAsk": "結束作答並查看建議",
+  "decisionAskClosed": "查看建議",
+  "decisionRecAdvance": "建議：公布答案並繼續授課",
+  "decisionRecDiscuss": "建議：全班討論後再次作答",
+  "decisionRecReteach": "建議：重新說明後，再進行驗證題作答",
+  "decisionRecNone": "作答人數不足，無法提供建議",
   "decisionWhyAdvance": "答對 {p}%，超過 70%。",
-  "@decisionWhyAdvance": {"placeholders": {"p": {"type": "int"}}},
+  "@decisionWhyAdvance": {
+    "placeholders": {
+      "p": {
+        "type": "int"
+      }
+    }
+  },
   "decisionWhyDiscuss": "答對 {p}%，在 35%–70% 之間，這時討論收穫最大。",
-  "@decisionWhyDiscuss": {"placeholders": {"p": {"type": "int"}}},
+  "@decisionWhyDiscuss": {
+    "placeholders": {
+      "p": {
+        "type": "int"
+      }
+    }
+  },
   "decisionWhyReteach": "答對只有 {p}%，不到 35%，同儕之間較難互相教學。",
-  "@decisionWhyReteach": {"placeholders": {"p": {"type": "int"}}},
+  "@decisionWhyReteach": {
+    "placeholders": {
+      "p": {
+        "type": "int"
+      }
+    }
+  },
   "decisionWhyFew": "{joined} 人中只有 {answered} 人作答，先確認網路和參與情況。",
-  "@decisionWhyFew": {"placeholders": {"answered": {"type": "int"}, "joined": {"type": "int"}}},
-  "decisionClarify": "往下講之前，先澄清 {option}。",
-  "@decisionClarify": {"placeholders": {"option": {"type": "String"}}},
-  "decisionNumbers": "已答 {answered}／{joined} 人 · 未答 {p}%",
-  "@decisionNumbers": {"placeholders": {"answered": {"type": "int"}, "joined": {"type": "int"}, "p": {"type": "int"}}},
-  "decisionDistractor": "最多人錯選 {option}（{p}%）",
-  "@decisionDistractor": {"placeholders": {"option": {"type": "String"}, "p": {"type": "int"}}},
-  "decisionLowParticipation": "參與率偏低，謹慎判讀",
+  "@decisionWhyFew": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "joined": {
+        "type": "int"
+      }
+    }
+  },
+  "decisionClarify": "繼續授課前，請先說明 {option}。",
+  "@decisionClarify": {
+    "placeholders": {
+      "option": {
+        "type": "String"
+      }
+    }
+  },
+  "decisionNumbers": "已答 {answered} / {joined} 人 · 未答 {p}%",
+  "@decisionNumbers": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "joined": {
+        "type": "int"
+      },
+      "p": {
+        "type": "int"
+      }
+    }
+  },
+  "decisionDistractor": "最多學生誤選 {option}（{p}%）",
+  "@decisionDistractor": {
+    "placeholders": {
+      "option": {
+        "type": "String"
+      },
+      "p": {
+        "type": "int"
+      }
+    }
+  },
+  "decisionLowParticipation": "參與率偏低，請謹慎解讀結果",
   "decisionConfidenceHigh": "判讀信心：高",
   "decisionConfidenceMedium": "判讀信心：中",
   "decisionConfidenceLow": "低樣本信心",
-  "decisionSureWrong": "{n} 人很有把握卻答錯",
-  "@decisionSureWrong": {"placeholders": {"n": {"type": "int"}}},
-  "decisionDiscuss": "討論 90 秒再投",
-  "decisionVerify": "重講完，出驗證題",
+  "decisionSureWrong": "{n} 人表示高度自信但答錯",
+  "@decisionSureWrong": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "decisionDiscuss": "討論 90 秒後再次作答",
+  "decisionVerify": "重新說明後開啟驗證題",
   "decisionAdvance": "公布答案",
-  "decisionIgnore": "不照建議，直接結束",
+  "decisionIgnore": "不採用建議並結束作答",
   "decisionNoVerify": "這題尚未綁定驗證題（在下方「連結變式題」設定）",
   "decisionNoDiscuss": "題目已結束或已投過第二輪，不能再討論",
-  "decisionDoneAccepted": "已照建議做：{action}",
-  "@decisionDoneAccepted": {"placeholders": {"action": {"type": "String"}}},
-  "decisionDoneChanged": "你改選了：{action}",
-  "@decisionDoneChanged": {"placeholders": {"action": {"type": "String"}}},
+  "decisionDoneAccepted": "已採用建議：{action}",
+  "@decisionDoneAccepted": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "decisionDoneChanged": "已改選：{action}",
+  "@decisionDoneChanged": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "decisionDoneIgnored": "已略過建議",
-  "decisionWhyNot": "為什麼沒照建議？（可以不填）",
+  "decisionWhyNot": "未採用建議的原因（選填）",
   "decisionReasonThreshold": "標準不適合這題",
   "decisionReasonNoTime": "時間不夠",
-  "decisionReasonUnderstood": "學生已經懂了",
+  "decisionReasonUnderstood": "學生已理解",
   "decisionReasonExplain": "需要先講解",
   "decisionReasonBadQuestion": "題目有問題",
   "decisionReasonOther": "其他",
   "decisionRepairPending": "這是驗證題，結束後顯示有沒有修好",
-  "decisionRepaired": "修好了",
-  "decisionNotRepaired": "尚未修好，要不要再教由你決定",
+  "decisionRepaired": "已改善",
+  "decisionNotRepaired": "尚未改善；是否再次說明，由教師決定",
   "decisionRepairFew": "作答人數不足，無法判定",
   "decisionRepairRate": "答對 {p}%",
-  "@decisionRepairRate": {"placeholders": {"p": {"type": "int"}}},
+  "@decisionRepairRate": {
+    "placeholders": {
+      "p": {
+        "type": "int"
+      }
+    }
+  },
   "decisionRepairCluster": "仍有原本的迷思 {p}%",
-  "@decisionRepairCluster": {"placeholders": {"p": {"type": "int"}}},
+  "@decisionRepairCluster": {
+    "placeholders": {
+      "p": {
+        "type": "int"
+      }
+    }
+  },
   "decisionRepairNoCluster": "沒有可比對的迷思標籤，只看答對率",
-  "decisionProjectorConfirming": "老師確認中",
+  "decisionProjectorConfirming": "教師確認中",
   "decisionProjectorAnswering": "作答中",
-  "decisionStudentHeld": "作答已結束，老師確認中",
+  "decisionStudentHeld": "作答已結束，教師確認中",
   "decisionSuggested": "建議的驗證題",
   "decisionSharedIdea": "有相同的迷思標籤",
   "decisionSharedTag": "有相同的題目標籤",
   "decisionSameFolder": "在同一個資料夾",
-  "err_live_errHeld": "老師已收答",
-  "err_learning_errNoCard": "沒有可以處理的建議卡",
-  "v_learning_validation_overrideReason": "原因不正確",
+  "err_live_errHeld": "教師已結束作答",
+  "err_learning_errNoCard": "目前沒有可處理的建議卡，請重新整理後再試。",
+  "v_learning_validation_overrideReason": "原因無效",
   "feedbackTitle": "課堂回饋",
   "feedbackOk": "聽懂了",
-  "feedbackLost": "聽不懂",
+  "feedbackLost": "不理解",
   "feedbackFast": "太快",
   "feedbackSlow": "太慢",
-  "feedbackReset": "重新統計",
+  "feedbackReset": "清除並重新統計",
   "feedbackTurnOff": "關閉回饋",
   "feedbackResponders": "{n} 人",
   "@feedbackResponders": {
@@ -3022,23 +3412,29 @@
       }
     }
   },
-  "err_feedback_errClosed": "老師已關閉課堂回饋",
+  "err_feedback_errClosed": "教師已關閉課堂回饋",
   "v_feedback_validation_open": "開關設定不正確",
   "v_feedback_validation_choice": "回饋選項不正確",
   "gradeTab": "平時成績",
   "gradeSettings": "權重設定",
   "gradeCompAttendance": "出席",
-  "gradeCompExam": "考卷",
+  "gradeCompExam": "考試",
   "gradeCompHomework": "作業",
   "gradeCompPeer": "互評",
   "gradeWeightTotal": "合計 {n}%",
-  "@gradeWeightTotal": {"placeholders": {"n": {"type": "int"}}},
+  "@gradeWeightTotal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "gradeLeaveExcluded": "不列入",
   "gradeVisibleToStudents": "學生可查看",
   "gradeEmpty": "尚無可計分的資料",
   "gradeSchemeSaved": "已儲存權重",
   "exportKindWeightedGrades": "平時成績",
-  "err_grades_errHidden": "老師尚未開放查看平時成績",
+  "err_grades_errHidden": "教師尚未開放查看平時成績",
   "v_grades_validation_weightRange": "權重須為 0～100 的整數",
   "v_grades_validation_weightsTotal": "權重合計須為 100%",
   "v_grades_validation_creditRange": "計分比例須為 0～100",
@@ -3046,40 +3442,46 @@
   "privacyPolicy": "隱私權政策",
   "termsOfService": "服務條款",
   "err_auth_errTermsRequired": "請先同意最新的服務條款與隱私權政策",
-  "err_auth_errTermsOutdated": "條款已更新，請重新閱讀後再同意",
+  "err_auth_errTermsOutdated": "條款已更新，請閱讀最新條款後再同意。",
   "consentTitle": "條款已更新",
   "consentBody": "我們更新了服務條款與隱私權政策。請閱讀以下文件，同意後即可繼續使用。",
   "consentAccept": "同意並繼續",
-  "legalNoticePrefix": "點擊登入即表示你同意我們的",
+  "legalNoticePrefix": "登入即表示同意",
   "legalNoticeAnd": "與",
   "legalNoticeSuffix": "。",
   "rebindTitle": "更換綁定？",
   "rebindGoogleBody": "這個 Email 的帳號已綁定另一個 Google 帳號。要改成綁定你剛才使用的 Google 帳號嗎？",
   "rebindAppleBody": "這個 Email 的帳號已綁定另一個 Apple 帳號。要改成綁定你剛才使用的 Apple 帳號嗎？",
-  "rebindVerifyIntro": "為確認你是這個帳號的擁有者，請先用它目前的登入方式驗證一次。驗證完成後即會更換綁定並登入。",
+  "rebindVerifyIntro": "為確認帳號所有權，請使用目前的登入方式驗證。驗證完成後將更換綁定並登入。",
   "rebindNoMethod": "此裝置無法使用這個帳號目前的登入方式驗證，因此無法更換綁定。",
   "rebindContinue": "更換綁定",
   "err_auth_errRebindTokenInvalid": "更換綁定的確認已過期，請重新登入一次",
   "err_auth_errSchoolAccountMismatch": "此 Email 的帳號已連結同校的另一個校務帳號，請聯絡學校管理員",
-  "err_auth_errSchoolEmailTaken": "此 Email 已有 UniCou 帳號，請先用原本的方式登入",
+  "err_auth_errSchoolEmailTaken": "此 Email 已有 UniCou 帳號，請使用原有的登入方式登入。",
   "err_auth_errSchoolSsoUnavailable": "這所學校目前沒有開放校務帳號登入",
   "err_auth_errSchoolSsoFailed": "校務帳號登入沒有完成，請再試一次",
-  "err_auth_errSchoolSsoNoEmail": "學校沒有提供你的 Email，無法登入，請聯絡學校管理員",
+  "err_auth_errSchoolSsoNoEmail": "學校未提供 Email，無法登入。請聯絡學校管理員。",
   "err_auth_errSchoolHandoffInvalid": "登入已逾時，請重新用校務帳號登入",
-  "err_admin_errSsoDiscoveryFailed": "讀不到這個網址的 OpenID 設定",
-  "err_admin_errRosterInvalid": "選課檔格式有誤",
-  "err_admin_errRosterSourceFailed": "連不上學校的選課資料服務",
+  "err_admin_errSsoDiscoveryFailed": "無法讀取此網址的 OpenID 設定，請確認網址後再試。",
+  "err_admin_errRosterInvalid": "選課檔案格式不正確，請修正後重新上傳。",
+  "err_admin_errRosterSourceFailed": "無法連線至學校的選課資料服務，請稍後再試。",
   "qaTitle": "提問牆",
   "qaQuestions": "{n} 則提問",
-  "@qaQuestions": {"placeholders": {"n": {"type": "int"}}},
+  "@qaQuestions": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qaView": "查看",
-  "qaTurnOff": "停止提問",
+  "qaTurnOff": "關閉提問牆",
   "qaClear": "清空提問牆",
   "qaClearConfirm": "所有提問與讚數都會刪除，無法復原。",
   "qaSortTop": "熱門",
   "qaSortNewest": "最新",
-  "qaAskHint": "想問什麼？",
-  "qaAnonymousNote": "匿名提問：老師和同學都不會知道是誰問的",
+  "qaAskHint": "輸入提問內容",
+  "qaAnonymousNote": "匿名提問：教師與同學無法得知提問者身分",
   "qaSend": "送出",
   "qaEmpty": "尚無人提問",
   "qaClosedNote": "提問牆已關閉，暫時不能提問或按讚",
@@ -3095,14 +3497,20 @@
   "qaWithdraw": "撤回提問",
   "qaMine": "我的提問",
   "qaUpvote": "按讚（{n}）",
-  "@qaUpvote": {"placeholders": {"n": {"type": "int"}}},
+  "@qaUpvote": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "wordCloud": "文字雲",
   "wordCloudCards": "答案卡片",
-  "err_qa_errClosed": "老師已關閉提問牆",
+  "err_qa_errClosed": "教師已關閉提問牆",
   "err_qa_errFull": "提問數已達上限",
   "err_qa_errTooFast": "提問太頻繁，請稍候再試",
   "err_qa_errOwnQuestion": "不能對自己的提問按讚",
-  "err_qa_errNotFound": "這則提問已不存在",
+  "err_qa_errNotFound": "此提問已不存在，請重新整理頁面。",
   "v_qa_validation_open": "開關設定不正確",
   "v_qa_validation_text": "請輸入提問內容",
   "v_qa_validation_textTooLong": "提問最多 200 字",
@@ -3118,27 +3526,81 @@
   "alertsShowCleared": "顯示已改善",
   "alertsCleared": "已改善",
   "alertsEmpty": "目前沒有需要關懷的學生",
-  "alertsPrivacyNote": "預警只有老師與助教看得到，學生不會知道自己被預警。",
-  "alertsDisabled": "這門課已關閉學習預警。",
+  "alertsPrivacyNote": "學習預警僅教師與助教可查看，不會通知學生。",
+  "alertsDisabled": "本課程已關閉學習預警",
   "alertRuleConsecutiveAbsence": "連續缺席",
   "alertRuleAbsenceRate": "缺席率過高",
   "alertRuleAnswerRate": "作答率過低",
   "alertRuleGrade": "平時成績偏低",
   "alertRuleOverdueHomework": "作業逾期未繳",
   "alertValueConsecutive": "連續缺席 {n} 次",
-  "@alertValueConsecutive": {"placeholders": {"n": {"type": "int"}}},
+  "@alertValueConsecutive": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "alertValueAbsenceRate": "缺席率 {value}%（門檻 {threshold}%）",
-  "@alertValueAbsenceRate": {"placeholders": {"value": {"type": "String"}, "threshold": {"type": "String"}}},
+  "@alertValueAbsenceRate": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
   "alertValueAnswerRate": "最近作答率 {value}%（門檻 {threshold}%）",
-  "@alertValueAnswerRate": {"placeholders": {"value": {"type": "String"}, "threshold": {"type": "String"}}},
+  "@alertValueAnswerRate": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
   "alertValueGrade": "平時成績 {value}（門檻 {threshold}）",
-  "@alertValueGrade": {"placeholders": {"value": {"type": "String"}, "threshold": {"type": "String"}}},
+  "@alertValueGrade": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
   "alertValueOverdue": "{n} 份作業逾期未繳",
-  "@alertValueOverdue": {"placeholders": {"n": {"type": "int"}}},
+  "@alertValueOverdue": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "alertTriggeredOn": "{date} 預警",
-  "@alertTriggeredOn": {"placeholders": {"date": {"type": "String"}}},
+  "@alertTriggeredOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "alertHandledBy": "{name} 於 {date} 標記",
-  "@alertHandledBy": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}},
+  "@alertHandledBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "alertHandle": "處理預警",
   "alertNote": "備註",
   "alertNoteHint": "例如：已於課後面談",
@@ -3146,13 +3608,19 @@
   "alertCareSend": "傳送關懷訊息",
   "alertCareSent": "已傳送關懷訊息",
   "alertCareSentOn": "{date} 已傳送關懷訊息",
-  "@alertCareSentOn": {"placeholders": {"date": {"type": "String"}}},
-  "alertCareHint": "學生會收到一則推播，內容只有你寫的訊息，不會提到預警。",
+  "@alertCareSentOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "alertCareHint": "學生將收到推播通知，內容僅包含您輸入的訊息，不會提及學習預警。",
   "alertCareMessage": "訊息",
-  "alertCareDefault": "最近還好嗎？課程上如果有需要幫忙的地方，歡迎來找我聊聊。",
+  "alertCareDefault": "近期學習狀況如何？如課程上有需要協助之處，歡迎與我聯繫。",
   "alertCareSendAction": "傳送",
   "alertSettingsEnabled": "啟用學習預警",
-  "alertSettingsDaily": "每天早上 7 點檢查，新的預警會推播通知老師與助教。",
+  "alertSettingsDaily": "每天早上 7 點檢查，新的預警會推播通知教師與助教。",
   "alertFieldConsecutiveCount": "連續缺席次數",
   "alertFieldAbsencePercent": "缺席率高於",
   "alertFieldMinSheets": "至少點名次數",
@@ -3170,7 +3638,7 @@
   "v_alerts_validation_messageLength": "訊息須為 1～200 字",
   "tabDiscussions": "討論",
   "discTopics": "公開討論",
-  "discMessagesStudent": "私訊老師",
+  "discMessagesStudent": "私訊教師",
   "discMessagesStaff": "學生私訊",
   "discNew": "新增主題",
   "discEdit": "編輯主題",
@@ -3192,24 +3660,24 @@
   "discFieldTitle": "標題",
   "discFieldBody": "說明（選填）",
   "discCreate": "建立",
-  "discReplyHint": "我要留言…",
+  "discReplyHint": "輸入留言…",
   "discSend": "送出",
   "discNoReplies": "尚無人留言",
   "discDeleteReply": "刪除留言",
   "discDeleteReplyConfirm": "確定刪除這則留言嗎？",
   "discClosedHint": "這個主題已關閉留言",
-  "discTeacher": "老師",
+  "discTeacher": "教師",
   "discRepliesHeading": "留言",
   "msgOpenSwitch": "開放學生私訊",
-  "msgOpenHint": "開啟後學生可以傳訊息給老師與助教，只有你們看得到",
+  "msgOpenHint": "開啟後，學生可傳送訊息給教師與助教，訊息僅學生、教師與助教可查看",
   "msgClosedTitle": "私訊功能關閉中",
-  "msgClosedBody": "老師開啟後才能傳訊息",
-  "msgEmptyStudent": "有問題可以直接問老師，只有老師和助教看得到",
+  "msgClosedBody": "教師開啟私訊後才能傳送訊息",
+  "msgEmptyStudent": "可在此向教師提問，訊息僅教師與助教可查看",
   "msgEmptyStaff": "尚無學生傳訊息",
   "msgAwaiting": "待回覆",
   "msgHint": "輸入訊息…",
   "err_discuss_errClosed": "這個主題已關閉留言",
-  "err_discuss_errMessagesClosed": "老師尚未開放私訊",
+  "err_discuss_errMessagesClosed": "教師尚未開放私訊",
   "v_discuss_validation_titleRequired": "請輸入標題",
   "v_discuss_validation_titleTooLong": "標題最多 100 個字",
   "v_discuss_validation_bodyTooLong": "說明最多 5000 個字",
@@ -3217,60 +3685,158 @@
   "v_discuss_validation_replyTooLong": "最多 2000 個字",
   "actAllowOther": "開放「其他」",
   "actAllowOtherHint": "學生可選「其他」自行填寫（200 字內），「其他」不算答對",
-  "actAllowOtherExam": "考卷不能開放「其他」（自由填寫無法計分）",
+  "actAllowOtherExam": "考試不支援開放「其他」選項（自由填寫無法計分）",
   "liveOtherOption": "其他",
   "liveOtherWithText": "其他：{text}",
-  "@liveOtherWithText": {"placeholders": {"text": {"type": "String"}}},
-  "liveOtherHint": "寫下你的想法（200 字內）",
+  "@liveOtherWithText": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "liveOtherHint": "輸入回答（200 字以內）",
   "liveOtherAnswers": "「其他」的回答（{n}）",
-  "@liveOtherAnswers": {"placeholders": {"n": {"type": "int"}}},
+  "@liveOtherAnswers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "liveExamResultsLater": "結束後顯示結果",
-  "examOtherEmpty": "第 {n} 題選了「其他」但沒有填寫內容，請填寫或改選選項後再交卷",
-  "@examOtherEmpty": {"placeholders": {"n": {"type": "int"}}},
+  "examOtherEmpty": "第 {n} 題已選擇「其他」但未填寫內容。請填寫內容或改選其他選項後再交卷。",
+  "@examOtherEmpty": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpTitle": "匯入題目",
-  "qimpIntro": "每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔），以及選填的迷思1、迷思2…（對應同編號的選項，只有老師看得到）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。",
+  "qimpIntro": "每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正確答案、開放其他（是／否）、章節、標籤（以逗號分隔），以及選填的迷思1、迷思2…（對應同編號的選項，只有教師看得到）。正確答案填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。",
   "qimpLimits": "最多 {max} 題，檔案 1 MB 以內；CSV 請存成 UTF-8。章節不存在時會自動新增。",
-  "@qimpLimits": {"placeholders": {"max": {"type": "int"}}},
+  "@qimpLimits": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "qimpFormats": "Excel 會把 1/2、3-4 這類內容自動變成日期，把 50% 變成 0.5、把分數變成小數，匯入時讀到的是轉換後的值。範本的欄位已設為文字格式；自己建立的檔案請先把欄位設為「文字」再輸入，或改用 CSV。",
   "qimpTemplateXlsx": "下載 Excel 範本",
   "qimpTemplateCsv": "下載 CSV 範本",
   "qimpPick": "選擇檔案（.xlsx／.csv／QTI）",
   "qimpParsing": "正在檢查檔案…",
   "qimpTotal": "共 {n} 題",
-  "@qimpTotal": {"placeholders": {"n": {"type": "int"}}},
+  "@qimpTotal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpValid": "可匯入 {n} 題",
-  "@qimpValid": {"placeholders": {"n": {"type": "int"}}},
+  "@qimpValid": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpErrors": "{n} 列有錯誤",
-  "@qimpErrors": {"placeholders": {"n": {"type": "int"}}},
+  "@qimpErrors": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpNewFolders": "將新增章節：{names}",
-  "@qimpNewFolders": {"placeholders": {"names": {"type": "String"}}},
+  "@qimpNewFolders": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "qimpFixErrors": "請先在檔案中修正有錯誤的列，再重新選擇檔案；有錯誤時不會匯入任何題目。",
   "qimpRow": "第 {n} 列",
-  "@qimpRow": {"placeholders": {"n": {"type": "int"}}},
-  "qimpKey": "正解：{answers}",
-  "@qimpKey": {"placeholders": {"answers": {"type": "String"}}},
+  "@qimpRow": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qimpKey": "正確答案：{answers}",
+  "@qimpKey": {
+    "placeholders": {
+      "answers": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpParenthetical": "（{text}）",
+  "@qimpParenthetical": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpFieldError": "{field}：{message}",
+  "@qimpFieldError": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpListSeparator": "、",
   "qimpSaveAs": "匯入為",
-  "qimpStatusReady": "已儲存（可直接播放）",
+  "qimpStatusReady": "可開放作答",
   "qimpStatusDraft": "草稿",
   "qimpConfirm": "匯入 {n} 題",
-  "@qimpConfirm": {"placeholders": {"n": {"type": "int"}}},
+  "@qimpConfirm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpDone": "已匯入 {n} 題",
-  "@qimpDone": {"placeholders": {"n": {"type": "int"}}},
+  "@qimpDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpDoneFolders": "新增了 {n} 個章節",
-  "@qimpDoneFolders": {"placeholders": {"n": {"type": "int"}}},
+  "@qimpDoneFolders": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpBack": "回到題庫",
   "qimpFieldType": "題型",
   "qimpFieldPrompt": "題目",
   "qimpFieldOptions": "選項",
-  "qimpFieldCorrect": "正解",
+  "qimpFieldCorrect": "正確答案",
   "qimpFieldOther": "開放其他",
   "qimpFieldFolder": "章節",
   "qimpFieldTags": "標籤",
   "err_qimport_errUnreadable": "無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv",
   "err_qimport_errNoHeader": "第一列需要「題型」與「題目」欄位，請參考範本",
-  "err_qimport_errEmpty": "檔案裡沒有題目",
+  "err_qimport_errEmpty": "檔案中沒有題目，請確認檔案內容後再試。",
   "err_qimport_errTooManyRows": "一次最多匯入 200 題，請分成多個檔案",
-  "err_qimport_errInvalidRows": "有些列有錯誤，沒有匯入任何題目",
+  "err_qimport_errInvalidRows": "部分列有錯誤，未匯入任何題目。請修正後重新選擇檔案。",
   "v_activities_validation_allowOther": "「開放其他」設定無效",
   "v_activities_validation_allowOtherType": "只有單選題可以開放「其他」",
   "v_activities_validation_tagRequired": "標籤不能是空白",
@@ -3286,17 +3852,17 @@
   "v_qimport_validation_tooManyOptions": "最多 20 個選項",
   "v_qimport_validation_optionTooLong": "每個選項最多 500 個字",
   "v_qimport_validation_textHasOptions": "問答題不能有選項",
-  "v_qimport_validation_textHasCorrect": "問答題不能填正解",
-  "v_qimport_validation_correctInvalid": "正解需為存在的選項編號、字母或選項文字",
-  "v_qimport_validation_correctAmbiguous": "正解的數字同時是另一個選項的文字，無法判斷是第幾個選項；請改用字母（A、B…）或直接填選項文字",
-  "v_qimport_validation_singleOneCorrect": "單選題只能有一個正解",
-  "v_qimport_validation_otherInvalid": "「開放其他」請填 是 或 否",
+  "v_qimport_validation_textHasCorrect": "問答題不能填正確答案",
+  "v_qimport_validation_correctInvalid": "正確答案需為存在的選項編號、字母或選項文字",
+  "v_qimport_validation_correctAmbiguous": "正確答案的數字同時是另一個選項的文字，無法判斷是第幾個選項；請改用字母（A、B…）或直接填選項文字",
+  "v_qimport_validation_singleOneCorrect": "單選題只能有一個正確答案",
+  "v_qimport_validation_otherInvalid": "「開放其他」請填寫「是」或「否」",
   "v_qimport_validation_otherSingleOnly": "只有單選題可以開放「其他」",
   "v_qimport_validation_folderTooLong": "章節名稱最多 50 個字",
   "v_qimport_validation_tooManyTags": "最多 10 個標籤",
   "v_qimport_validation_tagTooLong": "每個標籤最多 30 個字",
   "v_qimport_validation_fileEmpty": "請選擇檔案",
-  "v_qimport_validation_status": "匯入狀態需為草稿或儲存",
+  "v_qimport_validation_status": "匯入狀態需為草稿或可開放作答",
   "liveItemOf": "第 {n} / {total} 題",
   "@liveItemOf": {
     "placeholders": {
@@ -3320,9 +3886,9 @@
     }
   },
   "liveItemKeysHint": "← → 切換題目",
-  "examMonitorNotice": "本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間、是否在多台裝置開啟，以及裝置類型（只記平台與瀏覽器種類），供老師參考；不會因此自動交卷或扣分。",
+  "examMonitorNotice": "本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間、是否在多台裝置開啟，以及裝置類型（只記平台與瀏覽器種類），供教師參考；不會因此自動交卷或扣分。",
   "examMonitorTitle": "作答監控",
-  "examMonitorRecordOnly": "離開作答畫面超過 {seconds} 秒記為可疑。只記錄供老師參考，不會自動處置。",
+  "examMonitorRecordOnly": "離開作答畫面超過 {seconds} 秒記為可疑。只記錄供教師參考，不會自動處置。",
   "@examMonitorRecordOnly": {
     "placeholders": {
       "seconds": {
@@ -3382,16 +3948,16 @@
   "examMonitorAwayLabel": "離開中",
   "examMonitorFeed": "即時動態",
   "examMonitorByStudent": "依學生",
-  "examMonitorEmpty": "目前沒有離開作答畫面或多裝置的紀錄",
+  "examMonitorEmpty": "目前尚無離開作答畫面或多裝置開啟的紀錄",
   "examMonitorSetting": "作答監控（防作弊）",
   "examMonitorSettingHint": "預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟、裝置類型（只記平台與瀏覽器種類）、網頁的複製貼上與 App 的分割畫面、截圖與錄影，只供參考、不自動處置。",
   "examMonitorSettingLocked": "考卷已開放，作答監控設定不能變更；結束並重設為新一輪後可修改。",
   "examMonitorGateTitle": "本考卷開啟作答監控",
-  "examMonitorGateIntro": "開始作答後，老師會看到以下紀錄：",
+  "examMonitorGateIntro": "開始作答後，教師會看到以下紀錄：",
   "examMonitorGateLeave": "離開作答畫面（切換 App、分頁或視窗）的時間與次數",
   "examMonitorGateDevices": "是否在多台裝置開啟同一份考卷",
   "examMonitorGateDeviceType": "裝置類型：只記平台與瀏覽器種類（例如「Web · Windows · Chrome」「iOS App」），不記錄裝置型號或完整的瀏覽器資訊",
-  "examMonitorGateNoAction": "這些紀錄只供老師參考，不會因此自動交卷或扣分。",
+  "examMonitorGateNoAction": "這些紀錄只供教師參考，不會因此自動交卷或扣分。",
   "examMonitorGateAccept": "我已了解，開始作答",
   "examMonitorGateClipboard": "網頁：在作答頁貼上、複製或剪下的次數（不記錄內容）",
   "examMonitorGateBlur": "網頁：瀏覽器視窗失去焦點的次數（只記錄，不算可疑）",
@@ -3414,23 +3980,49 @@
   "examMonitorSignalScreenshot": "截圖",
   "examMonitorSignalRecording": "螢幕錄影或投放",
   "examMonitorSignalCount": "{label} {count} 次",
-  "@examMonitorSignalCount": {"placeholders": {"label": {"type": "String"}, "count": {"type": "int"}}},
+  "@examMonitorSignalCount": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "examMonitorPickerLeave": "在相機或檔案視窗開始",
   "examMonitorNotEnabled": "這份考卷沒有開啟作答監控",
   "examMonitorStatRoster": "應考人數",
-  "examMonitorStatNotEntered": "未進入試題",
-  "examMonitorStatEntered": "已檢視題目",
+  "examMonitorStatNotEntered": "尚未開始",
+  "examMonitorStatEntered": "已開啟考卷",
   "examMonitorStatSuspicious": "可疑動態",
-  "examMonitorStatSubmitted": "已送出",
+  "examMonitorStatSubmitted": "已交卷",
   "examMonitorStateNotEntered": "未進入",
   "examMonitorStateInProgress": "作答中",
-  "examMonitorStateSubmitted": "已送出",
+  "examMonitorStateSubmitted": "已交卷",
   "examMonitorAwayMarker": "離開作答畫面",
   "examMonitorClassTitle": "全班學生狀態",
   "examMonitorAlerts": "即時警示動態",
   "examMonitorOnlySuspicious": "只看可疑",
   "examMonitorColState": "狀態",
   "examMonitorColDevice": "裝置類型",
+  "examMonitorDeviceWeb": "Web",
+  "examMonitorDeviceIosApp": "iOS App",
+  "examMonitorDeviceAndroidApp": "Android App",
+  "examMonitorDeviceUnknown": "—",
+  "examMonitorDeviceListJoin": "、",
+  "examMonitorDeviceOsWindows": "Windows",
+  "examMonitorDeviceOsMacos": "macOS",
+  "examMonitorDeviceOsLinux": "Linux",
+  "examMonitorDeviceOsChromeos": "ChromeOS",
+  "examMonitorDeviceOsIos": "iOS",
+  "examMonitorDeviceOsAndroid": "Android",
+  "examMonitorDeviceBrowserChrome": "Chrome",
+  "examMonitorDeviceBrowserEdge": "Edge",
+  "examMonitorDeviceBrowserFirefox": "Firefox",
+  "examMonitorDeviceBrowserSafari": "Safari",
+  "examMonitorDeviceBrowserOpera": "Opera",
+  "examMonitorDeviceBrowserSamsung": "Samsung Internet",
   "examMonitorRemoved": "已不在課程中",
   "examMonitorNoStudents": "沒有符合的學生",
   "examMonitorColLeaves": "離開次數",
@@ -3482,14 +4074,14 @@
   },
   "err_exam_errMonitorClosed": "考卷已結束，不再記錄離開作答畫面",
   "err_exam_errMonitorOff": "這份考卷沒有開啟作答監控，不會記錄",
-  "err_exam_errAlreadySubmitted": "這位學生已交卷，且考卷不允許修改，不能再給時間",
+  "err_exam_errAlreadySubmitted": "此學生已交卷，且本考試不允許修改答案，無法再延長作答時間。",
   "err_exam_errAppUpdateRequired": "這份考卷需要較新版本的 App，請更新後再開啟",
   "err_exam_errEverRevealed": "這一輪曾經公布過，只能縮短或刪除個別時段",
-  "err_exam_errItemNotAssigned": "考卷中有不屬於你的題目，請重新整理後再交卷",
+  "err_exam_errItemNotAssigned": "考卷中包含不屬於您的題目。請重新整理頁面後再交卷。",
   "err_exam_errMakeupOpen": "補考進行中，暫時不能做這項操作",
   "err_exam_errMonitorSubmitted": "已交卷，不再記錄離開作答畫面",
   "err_exam_errNotStudent": "對象不是本課程的學生",
-  "err_exam_errWindowExpired": "考卷已結束，不能再延長時間，請改設補考時段",
+  "err_exam_errWindowExpired": "考試已結束，無法再延長作答時間。請改為設定補考時段。",
   "err_exam_errWindowsPending": "還有學生的延時或補考尚未結束，請等時段結束後再公布或重設",
   "v_exam_validation_drawGroups": "抽題組設定不正確（代號限小寫英數、- 或 _，最多 16 字，不可重複，最多 20 組）",
   "v_exam_validation_drawPick": "每人抽題數須介於 1 與該組題數之間",
@@ -3505,7 +4097,7 @@
   "v_monitor_validation_events": "作答監控紀錄格式不正確，請更新 App 後再試",
   "reminderTitle": "上課前提醒",
   "reminderSwitch": "上課前提醒我",
-  "reminderHelp": "依課表在每堂課開始前通知（含自行新增的課），設定只存在這台裝置、只套用到目前登入的帳號。",
+  "reminderHelp": "系統將依課表於每堂課開始前通知（包含自行新增的課程）。設定僅儲存於此裝置，並僅套用於目前登入的帳號。",
   "reminderLead": "{minutes} 分鐘",
   "@reminderLead": {
     "placeholders": {
@@ -3544,13 +4136,13 @@
   "reminderPermissionDenied": "沒有通知權限，請到系統設定允許 UniCou 傳送通知",
   "reminderUnsupported": "上課提醒由手機 App 在裝置上排程，網頁版不支援。請在 iOS 或 Android 的 UniCou App 開啟。",
   "pushChannelName": "課程通知",
-  "pushChannelDescription": "公告、活動開放等課程消息",
-  "notifyPermissionOff": "UniCou 的通知已在系統設定關閉：開關雖然開著，但收不到通知。",
+  "pushChannelDescription": "公告、題目開放作答等課程消息",
+  "notifyPermissionOff": "UniCou 通知已於系統設定中關閉，即使開啟此處開關也無法接收通知。",
   "notifyOpenSettings": "前往系統設定",
   "webPushTitle": "瀏覽器通知",
-  "webPushHelp": "公告、題目開放等通知會送到這個瀏覽器（已安裝的網頁 App 也一樣）。每個瀏覽器要各自開啟。",
+  "webPushHelp": "公告、題目開放等通知將傳送至此瀏覽器（包含已安裝的網頁 App）。每個瀏覽器須分別開啟。",
   "webPushEnable": "開啟通知",
-  "webPushOn": "這個瀏覽器已開啟通知。",
+  "webPushOn": "此瀏覽器已開啟通知",
   "webPushBlocked": "瀏覽器已封鎖 UniCou 的通知。請在網址列旁的網站設定允許通知，再重新整理頁面。",
   "webPushFailed": "沒有開啟通知，請稍後再試。",
   "calendarFeedTitle": "行事曆訂閱",
@@ -3559,7 +4151,7 @@
   "calendarFeedUrl": "訂閱網址",
   "calendarFeedCopy": "複製網址",
   "calendarFeedSubscribe": "加入行事曆",
-  "calendarFeedPrivacy": "拿到這個網址的人都能看到你的課表，請不要公開分享；外流時請重設網址。",
+  "calendarFeedPrivacy": "任何取得此網址的人均可查看您的課表，請勿公開分享。如網址外流，請重設網址。",
   "calendarFeedLastFetched": "行事曆最近讀取：{time}",
   "@calendarFeedLastFetched": {
     "placeholders": {
@@ -3575,36 +4167,63 @@
   "calendarFeedDisable": "停用訂閱",
   "calendarFeedDisableConfirm": "網址會失效，行事曆不會再收到更新。之後可以再產生新的網址。",
   "calendarFeedOpenFailed": "找不到可以開啟的行事曆 App，請複製網址後在行事曆中手動訂閱",
-  "err_calendar_errFeedNotFound": "行事曆訂閱網址無效或已停用",
+  "err_calendar_errFeedNotFound": "行事曆訂閱網址無效或已停用，請重新產生訂閱網址。",
   "gradingSourceAuto": "自動",
   "gradingSourceManual": "人工",
-  "examKeyLabel": "正解（選填）",
+  "examKeyLabel": "正確答案（選填）",
   "examKeyHint": "一行一個可接受答案；不分大小寫、去除前後空白，中間空白須完全相同。留空則人工批改。",
-  "examKeyEdit": "設定正解",
-  "examKeyNone": "未設正解：人工批改",
-  "examKeyShown": "正解：{answers}",
-  "@examKeyShown": {"placeholders": {"answers": {"type": "String"}}},
+  "examKeyEdit": "設定正確答案",
+  "examKeyNone": "未設正確答案：人工批改",
+  "examKeyShown": "正確答案：{answers}",
+  "@examKeyShown": {
+    "placeholders": {
+      "answers": {
+        "type": "String"
+      }
+    }
+  },
   "examKeyRegradeNote": "儲存後會重算本輪所有自動給分的答案；人工給過的分數不會被覆蓋。",
   "examKeySaved": "已重算 {regraded} 筆，保留 {kept} 筆人工分數",
-  "@examKeySaved": {"placeholders": {"regraded": {"type": "int"}, "kept": {"type": "int"}}},
-  "err_exam_errKeyWhileOpen": "考卷開放中不能修改正解，請在結束後修改（會自動重算）",
-  "v_exam_validation_keyText": "正解格式不正確",
-  "v_exam_validation_keyTooLong": "正解太長",
-  "v_exam_validation_keyTextOnly": "只有文字作答的問答題可以設正解",
+  "@examKeySaved": {
+    "placeholders": {
+      "regraded": {
+        "type": "int"
+      },
+      "kept": {
+        "type": "int"
+      }
+    }
+  },
+  "err_exam_errKeyWhileOpen": "考試開放期間無法修改正確答案。請於考試結束後修改，系統將自動重新計算分數。",
+  "v_exam_validation_keyText": "正確答案格式不正確",
+  "v_exam_validation_keyTooLong": "正確答案長度超過上限，請縮短後再試。",
+  "v_exam_validation_keyTextOnly": "只有文字作答的問答題可以設正確答案",
   "v_exam_validation_keyTooManyAnswers": "可接受答案最多 20 個",
-  "v_exam_validation_keyExamOnly": "只有計分考卷的問答題可以設正解",
+  "v_exam_validation_keyExamOnly": "只有計分考卷的問答題可以設正確答案",
   "v_exam_validation_titleRequired": "請輸入考卷標題",
   "pickTitle": "從其他課程加入題目",
-  "pickSourceHint": "只列出你是教師或助教、且屬於同一學校的課程（含已封存）",
+  "pickSourceHint": "僅列出同一學校中，您擔任教師或助教的課程（包含已封存課程）",
   "pickSourceArchived": "已封存",
   "pickNoSources": "沒有可挑題的課程：需要是同一學校、你擔任教師或助教的其他課程",
   "pickAllFolders": "全部章節",
   "pickSearch": "搜尋題目名稱或標籤",
   "pickItemCount": "{n} 題",
-  "@pickItemCount": {"placeholders": {"n": {"type": "int"}}},
+  "@pickItemCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "pickHasPictures": "含圖片（會複製到本課程）",
   "pickAdd": "加入 {n} 題",
-  "@pickAdd": {"placeholders": {"n": {"type": "int"}}},
+  "@pickAdd": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "err_courses_errCrossSchool": "只能從同一學校的課程複製題目",
   "v_courses_validation_pickItemNotFound": "有題目已不存在，請重新選擇",
   "v_courses_validation_pickSameCourse": "請選擇其他課程",
@@ -3615,7 +4234,13 @@
   "appUpdateMessage": "這份考卷需要較新版本的 App。請到商店更新後再開啟。",
   "appUpdateWebMessage": "這份考卷需要較新版本的網頁。請重新整理後再開啟。",
   "appUpdateMinVersion": "最低版本：{version}",
-  "@appUpdateMinVersion": {"placeholders": {"version": {"type": "String"}}},
+  "@appUpdateMinVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "appUpdateLater": "稍後",
   "appUpdateReload": "重新整理",
   "appUpdateStore": "前往更新",
@@ -3623,15 +4248,33 @@
   "appUpdateShow": "如何更新",
   "examMakeupTag": "補考時段",
   "examExtraIncluded": "含延長 {minutes} 分鐘",
-  "@examExtraIncluded": {"placeholders": {"minutes": {"type": "int"}}},
-  "examExtraAfterEnd": "老師結束作答後，你還有 {minutes} 分鐘",
-  "@examExtraAfterEnd": {"placeholders": {"minutes": {"type": "int"}}},
+  "@examExtraIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "examExtraAfterEnd": "教師結束作答後，您仍有 {minutes} 分鐘作答時間",
+  "@examExtraAfterEnd": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "examMakeupTitle": "補考時段",
   "examMakeupStartsAt": "補考開始時間：{time}",
-  "@examMakeupStartsAt": {"placeholders": {"time": {"type": "String"}}},
+  "@examMakeupStartsAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "examMakeupHint": "時間到會自動開放作答，屆時再開啟這份考卷即可。",
   "examTimeUpTitle": "作答時間已結束",
-  "examTimeUpNotHandedIn": "你沒有在時間內交卷。結果公布後可在這裡查看。",
+  "examTimeUpNotHandedIn": "您未於作答時間內交卷。結果公布後可在此查看。",
   "examWindowsTitle": "個別時段",
   "examMonitorOnlyMakeup": "只看補考中",
   "examMonitorStatWindowsActive": "延時／補考中",
@@ -3642,17 +4285,44 @@
   "examWindowStatePending": "待補考",
   "examDrawGroups": "抽題組",
   "examDrawGroupsHint": "每位學生從一組題目中隨機抽幾題（每人抽到的不同，總分相同）。同組題目的配分必須相同；考卷開放後不能再改。",
-  "examDrawGroupTitle": "組名（只有老師看得到）",
+  "examDrawGroupTitle": "組名（只有教師看得到）",
   "examDrawGroupDefaultName": "抽題組 {n}",
-  "@examDrawGroupDefaultName": {"placeholders": {"n": {"type": "int"}}},
+  "@examDrawGroupDefaultName": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "examDrawGroupRemove": "刪除抽題組",
   "examDrawGroupPick": "每人抽",
   "examDrawGroupFewer": "少抽一題",
   "examDrawGroupMore": "多抽一題",
-  "examDrawGroupSummary": "抽 {pick}／{count} 題・每題 {points} 分",
-  "@examDrawGroupSummary": {"placeholders": {"pick": {"type": "int"}, "count": {"type": "int"}, "points": {"type": "String"}}},
+  "examDrawGroupSummary": "抽 {pick}／{count} 題 · 每題 {points} 分",
+  "@examDrawGroupSummary": {
+    "placeholders": {
+      "pick": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      },
+      "points": {
+        "type": "String"
+      }
+    }
+  },
   "examDrawGroupSummaryNoPoints": "抽 {pick}／{count} 題",
-  "@examDrawGroupSummaryNoPoints": {"placeholders": {"pick": {"type": "int"}, "count": {"type": "int"}}},
+  "@examDrawGroupSummaryNoPoints": {
+    "placeholders": {
+      "pick": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "examDrawGroupEmpty": "這組尚無題目：請在題目中選擇這個抽題組",
   "examDrawGroupWhole": "抽的題數等於全組，每人都會拿到這組全部題目",
   "examDrawGroupMixed": "這組的題型不同，抽到的題目難度可能有差異",
@@ -3660,20 +4330,41 @@
   "examItemDrawGroup": "抽題組",
   "examItemFixed": "固定題（每人都考）",
   "examPerStudent": "每人 {count} 題、總分 {points} 分",
-  "@examPerStudent": {"placeholders": {"count": {"type": "int"}, "points": {"type": "String"}}},
+  "@examPerStudent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "points": {
+        "type": "String"
+      }
+    }
+  },
   "examWindowsHint": "為個別學生延長作答時間或安排補考時段。只套用在這一輪；清除紀錄後要重新設定。",
   "examWindowsEmpty": "尚無個別時段",
   "examWindowsAdd": "新增個別時段",
   "examWindowEdit": "編輯個別時段",
   "examWindowDelete": "刪除個別時段",
   "examWindowDeleteConfirm": "刪除 {name} 的個別時段？",
-  "@examWindowDeleteConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "@examWindowDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "examWindowSaved": "已儲存個別時段",
   "examWindowDeleted": "已刪除個別時段",
   "examWindowStudents": "學生",
-  "examWindowSearch": "搜尋姓名、學號或 e-mail",
+  "examWindowSearch": "搜尋姓名、學號或 Email",
   "examWindowSelected": "已選 {count} 位",
-  "@examWindowSelected": {"placeholders": {"count": {"type": "int"}}},
+  "@examWindowSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "examWindowNoStudents": "請至少選一位學生",
   "examWindowBulkOverwrite": "一次設定多位學生時，會取代他們原有的個別時段。",
   "examWindowHasOne": "已有個別時段",
@@ -3696,49 +4387,112 @@
   "examWindowEmptyInput": "請設定延長時間或補考時段",
   "examWindowMakeupOpenHint": "補考進行中：此時加的延長時間此次不生效，補考學生只看補考時段。",
   "examWindowExtraText": "延長 {minutes} 分鐘",
-  "@examWindowExtraText": {"placeholders": {"minutes": {"type": "int"}}},
+  "@examWindowExtraText": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "examWindowMultiplierText": "時間 ×{pct}%",
-  "@examWindowMultiplierText": {"placeholders": {"pct": {"type": "int"}}},
+  "@examWindowMultiplierText": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
   "examWindowMakeupText": "補考 {range}",
-  "@examWindowMakeupText": {"placeholders": {"range": {"type": "String"}}},
+  "@examWindowMakeupText": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "examWindowEndsAt": "到 {time}",
-  "@examWindowEndsAt": {"placeholders": {"time": {"type": "String"}}},
+  "@examWindowEndsAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "examWindowInactive": "已不在課程中",
   "examWindowStateClass": "班級時段",
   "examWindowStateEnded": "已結束",
   "examWindowsNamesTitle": "無法完成",
   "examWindowsLatestEnd": "最晚的時段在 {time} 結束。",
-  "@examWindowsLatestEnd": {"placeholders": {"time": {"type": "String"}}},
-  "examStopTitle": "結束考卷",
+  "@examWindowsLatestEnd": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "examStopTitle": "結束考試",
   "examStopExtended": "以下學生有延長時間，結束班級時段後他們可以繼續作答到各自的時間：",
   "examStopClassPeriod": "結束班級時段",
   "examStopEveryone": "全部結束",
-  "examStopEveryoneConfirm": "延時中的學生也會立刻結束作答，未交卷的以目前內容交卷。確定全部結束？",
-  "examStopForceOnly": "班級時段已結束，還有學生在延長時間作答。要現在全部結束嗎？",
+  "examStopEveryoneConfirm": "延時中的學生也將立即結束作答，未交卷者將以目前內容交卷。是否確定結束所有學生的作答？",
+  "examStopForceOnly": "班級時段已結束，仍有學生於延長時間作答。是否立即結束所有學生的作答？",
   "examResetWindowsTitle": "還有個別時段",
   "examResetWindows": "以下學生的延時或補考尚未結束。仍要清除紀錄嗎？",
   "examRevealPendingTitle": "還不能公布",
   "examRevealPending": "以下學生的延時或補考尚未結束，結束後才能公布結果：",
   "examConsoleExtended": "延時中 {count}",
-  "@examConsoleExtended": {"placeholders": {"count": {"type": "int"}}},
+  "@examConsoleExtended": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "examConsoleMakeup": "補考中 {count}",
-  "@examConsoleMakeup": {"placeholders": {"count": {"type": "int"}}},
+  "@examConsoleMakeup": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "examConsolePending": "待結時段 {count}",
-  "@examConsolePending": {"placeholders": {"count": {"type": "int"}}},
+  "@examConsolePending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "examProjectorPending": "還有學生在延時或補考，結果暫不顯示",
   "examStatsDrawn": "{answered} 份作答／抽到 {drawn} 人",
-  "@examStatsDrawn": {"placeholders": {"answered": {"type": "int"}, "drawn": {"type": "int"}}},
+  "@examStatsDrawn": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "drawn": {
+        "type": "int"
+      }
+    }
+  },
   "examStatsPendingWindows": "還有 {count} 位學生的延時或補考尚未結束",
-  "@examStatsPendingWindows": {"placeholders": {"count": {"type": "int"}}},
+  "@examStatsPendingWindows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "teacherApplyTitle": "成為教師",
-  "teacherApplyHint": "點選後帳號將切換為教師，可建立與管理課程",
+  "teacherApplyHint": "點選後，帳號將啟用教師身分，可建立與管理課程",
   "teacherApplySchool": "任教學校",
   "teacherApplySchoolNotListed": "不在清單中",
   "teacherApplySchoolNotListedHint": "學校不在清單中時，由平台管理者審核",
   "teacherApplySchoolRequired": "請選擇學校，或選「不在清單中」",
   "teacherApplySubmit": "送出申請",
   "teacherApplySubmitted": "已送出教師申請，請等候審核",
-  "teacherApplyApproved": "你現在是教師了，可以建立課程",
+  "teacherApplyApproved": "教師身分已啟用，現在可以建立課程。",
   "teacherApplyPendingTitle": "教師申請審核中",
   "teacherApplyPendingBody": "審核通過後即可開課，結果會以推播通知",
   "teacherApplyRejectedTitle": "教師申請未通過",
@@ -3750,17 +4504,35 @@
   "teacherApplyView": "查看",
   "teacherApplyNoSchool": "未選學校（平台審核）",
   "welcomeTitle": "歡迎使用 UniCou",
-  "welcomeBody": "你要在 UniCou 開課嗎？勾選後帳號會直接成為教師。也可以先略過，之後在「帳號 › 個人資料」切換。",
+  "welcomeBody": "如需在 UniCou 開課，請勾選下方選項，帳號將啟用教師身分。也可略過此步驟，稍後於「帳號 › 個人資料」設定。",
   "welcomeIAmTeacher": "我是教師",
   "welcomeSkip": "略過",
   "welcomeContinue": "開始使用",
   "notifyTeacherApplication": "教師申請結果",
   "teacherApplySentAt": "{date} 送出",
-  "@teacherApplySentAt": {"placeholders": {"date": {"type": "String"}}},
+  "@teacherApplySentAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "teacherApplyReviewedAt": "{date} 審核",
-  "@teacherApplyReviewedAt": {"placeholders": {"date": {"type": "String"}}},
+  "@teacherApplyReviewedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "teacherApplyReason": "退回理由：{reason}",
-  "@teacherApplyReason": {"placeholders": {"reason": {"type": "String"}}},
+  "@teacherApplyReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "sebTitle": "考場安全設定",
   "sebManage": "考場安全設定",
   "sebIntro": "設定本考試採用的考場安全機制。這些機制能提高作弊的成本，並留下紀錄供事後查核，但不能保證考生沒有作弊；重要考試仍需現場監考。設定僅適用於本份考試。",
@@ -3791,7 +4563,7 @@
   "sebConfigKeyLabel": "設定金鑰（依下方設定自動產生）",
   "sebBekLabel": "瀏覽器考試金鑰",
   "sebBekHelp": "從 SEB Config Tool 複製，一行一個。不同系統與版本各有一個金鑰。",
-  "sebBekInvalid": "每個金鑰是 64 個十六進位字元",
+  "sebBekInvalid": "每個金鑰須為 64 個十六進位字元，請修正後再試。",
   "sebBekNeeded": "這個驗證方式至少要填一個瀏覽器考試金鑰",
   "sebFeaturesTitle": "SEB 功能",
   "sebFeatureDefault": "預設",
@@ -3853,8 +4625,14 @@
   "sebStrictNonceHelp": "擋下固定或長時間重送的 SEB 標頭（例如用瀏覽器擴充套件假冒）。驗證值約一分鐘內有效，這一分鐘內仍可能被重送。尚未用真的 SEB 全面測試，正式考試前請先自己用 SEB 試考。",
   "sebStrictNonceTatOff": "Take a Test 也算數時無法使用：Take a Test 只回報頁面自己的說法，沒有雜湊可以帶驗證值。",
   "sebTemplateStartWarn": "這份範本的開始網址不是這份考試的頁面（{url}）。學生開啟後要自己從課程找到這份考試；建議把範本的開始網址改成考試頁，或取消「直接使用範本」。",
-  "@sebTemplateStartWarn": {"placeholders": {"url": {"type": "String"}}},
-  "sebGateOutsideNetwork": "你目前不在考場的網路內。請連上教室的網路，再按「重新檢查」。",
+  "@sebTemplateStartWarn": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "sebGateOutsideNetwork": "目前未連線至考場網路。請連接教室網路後，點選「重新檢查」。",
   "sebExemptTitle": "豁免名單",
   "sebExemptHelp": "名單內的學生不受考場安全機制限制，例如補考，或無法安裝所需程式的學生。",
   "sebExemptAdd": "新增豁免",
@@ -3871,9 +4649,10 @@
   "examSessionEndedTitle": "考試已結束",
   "examSessionEndedBody": "這份考試的專用登入已經失效，請離開 SEB（Safe Exam Browser）。使用 Take a Test 的話，請依畫面指示結束。",
   "examSessionQuit": "離開 SEB",
+  "examSessionNoPending": "此裝置沒有待傳送的交卷紀錄。",
   "examSessionToLogin": "回到登入畫面",
   "examCodeTitle": "輸入考試登入碼",
-  "examCodeBody": "請在已登入 UniCou 的手機或其他裝置上打開這份考試，按「取得考試登入碼」，再在 5 分鐘內把 8 碼輸入這裡。",
+  "examCodeBody": "請於已登入 UniCou 的手機或其他裝置上開啟本考試，點選「取得考試登入碼」，並於 5 分鐘內在此輸入 8 位登入碼。",
   "examCodeLabel": "考試登入碼",
   "examCodeWrong": "登入碼不對或已過期，請重新取得",
   "examCodeSubmit": "登入考試",
@@ -3881,7 +4660,13 @@
   "examShortCodeGet": "取得考試登入碼",
   "examShortCodeTitle": "考試登入碼",
   "examShortCodeHelp": "在 SEB 或 Take a Test 的考試畫面輸入這組碼就能登入；{minutes} 分鐘內有效，只能用一次。用它登入後只能作答這份考試。",
-  "@examShortCodeHelp": {"placeholders": {"minutes": {"type": "int"}}},
+  "@examShortCodeHelp": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "examShortCodeDone": "完成",
   "tatTitle": "Take a Test 選項",
   "tatEnforce": "鎖定電腦",
@@ -3896,20 +4681,26 @@
   "tatEventInsecure": "Take a Test 回報環境未鎖定",
   "tatGateTitle": "這份考試需要 Take a Test",
   "secGateTitle": "這份考試需要在電腦上作答",
-  "secGateNeedComputer": "這台裝置無法開啟這份考試，請改用 Windows 或 Mac 電腦。",
+  "secGateNeedComputer": "此裝置無法開啟這份考試，請改用 Windows 或 Mac 電腦。",
   "deferredLoadingSecurity": "正在載入考試防護…",
   "secMethodEither": "SEB 或 Take a Test（學生任選）",
   "secEitherHelp": "學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。整體強度等同 Take a Test：Take a Test 只靠頁面自行回報的一個標頭，一般瀏覽器加上這個標頭就能開啟考試。嚴格等級的額外限制只套用在 SEB。",
-  "tatGateNeedWindows": "這台裝置無法開啟這份考試，請改用 Windows 電腦。",
+  "tatGateNeedWindows": "此裝置無法開啟這份考試，請改用 Windows 電腦。",
   "secGateNeedWindowsTitle": "這份考試需要使用 Windows 電腦",
   "examProtectionLabel": "考試防護：{level}",
-  "@examProtectionLabel": {"placeholders": {"level": {"type": "String"}}},
+  "@examProtectionLabel": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
   "examProtectionHelp": "考試防護說明",
   "examProtectionFull": "這份考試需在鎖定的考試環境中作答。",
-  "examProtectionRecords": "作答期間，老師會看到以下紀錄：",
-  "examProtectionOk": "知道了",
-  "sebQuitPasswordWarn": "設定檔裡只存這組密碼未加鹽的 SHA-256（SEB 的格式），拿到檔案的人可以離線猜測。請不要用你在其他地方使用的密碼。",
-  "sebTemplateEncryptionNotKept": "上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「考場與設定檔」設定監考密碼。",
+  "examProtectionRecords": "作答期間，教師會看到以下紀錄：",
+  "examProtectionOk": "關閉",
+  "sebQuitPasswordWarn": "設定檔僅儲存此密碼未加鹽的 SHA-256 雜湊值（SEB 格式），取得檔案者可進行離線猜測。請勿使用已於其他服務使用的密碼。",
+  "sebTemplateEncryptionNotKept": "上傳的範本若有密碼加密，發給學生的設定檔不會保留這個加密。要加密，請在「額外限制（選用）」設定監考密碼。",
   "sebOptOpenBook": "開書考：在 SEB 內可以看課程公告",
   "sebOptOpenBookHelp": "預設在 SEB 內只能停在考試頁。開啟後，學生在 SEB 內也能打開這門課的公告與附件（課程教材）。",
   "sebOptNarrowFilter": "只允許考試需要的網址",
@@ -3926,15 +4717,15 @@
   "sebLeavePageBody": "請直接關閉 Safe Exam Browser。如果 SEB 要求結束密碼，請向監考人員詢問。",
   "sebLeaveBackToExam": "回到考試",
   "sebOpenBookMaterials": "課程教材",
-  "examPageTitle": "測驗",
+  "examPageTitle": "考試",
   "liveExamInProgress": "考試進行中",
   "liveExamOpen": "進入考試",
   "liveReconnecting": "即時連線中斷，正在重新連線…",
   "liveRetry": "重試",
-  "examsToday": "今天的測驗",
+  "examsToday": "今天的考試",
   "examsView": "查看",
-  "examsTitle": "測驗",
-  "examsEmpty": "目前沒有測驗",
+  "examsTitle": "考試",
+  "examsEmpty": "目前沒有考試",
   "errorGoSignIn": "前往登入",
   "drawCountDecrease": "減少抽取數量",
   "drawCountIncrease": "增加抽取數量",
@@ -3962,8 +4753,9 @@
   "liveProjectorWaitingHint": "請在手機或電腦上打開 UniCou，進入本課程作答",
   "actUnsavedTitle": "有未儲存的變更",
   "actUnsavedMessage": "離開後這題尚未儲存的內容會遺失。",
+  "unsavedChangesMessage": "離開後，尚未儲存的內容將會遺失。確定要離開嗎？",
   "actDiscard": "放棄變更",
-  "feedbackResetConfirm": "重新統計會清掉目前所有同學的回饋，無法復原。",
+  "feedbackResetConfirm": "重新統計將清除目前所有學生的回饋，且無法復原。",
   "liveStopConfirmTitle": "結束作答？",
   "liveStopConfirmMessage": "結束後同學就不能再作答。",
   "liveStopDone": "已結束作答",
@@ -3972,8 +4764,8 @@
   "liveGoAttendance": "前往點名",
   "projectorTimeUp": "時間到",
   "projectorFullscreen": "全螢幕",
-  "projectorHintStep": "空白、→、PageDown 下一步　←、PageUp 上一步",
-  "projectorHintScroll": "空白、→、PageDown 往下　←、PageUp 往上",
+  "projectorHintStep": "空白鍵、→、PageDown：下一步；←、PageUp：上一步",
+  "projectorHintScroll": "空白鍵、→、PageDown：往下；←、PageUp：往上",
   "projectorHintFullscreen": "F 全螢幕",
   "projectorHintExit": "Esc 退出",
   "projectorHintLandscape": "橫向擺放可顯示更多內容",
@@ -3988,24 +4780,24 @@
       }
     }
   },
-  "courseCopyTitle": "複製整門課到新學期",
-  "courseCopyHint": "用這門課的題目和作業開一門新課，這門課不受影響。",
+  "courseCopyTitle": "複製課程至新學期",
+  "courseCopyHint": "使用本課程的題目與作業建立新課程，本課程不受影響。",
   "courseCopyOpen": "複製課程",
   "courseCopyView": "查看複製狀態",
   "courseCopyNewTitle": "新課程名稱",
   "courseCopyStart": "開始複製",
-  "courseCopyIncludesTitle": "會帶到新課程",
+  "courseCopyIncludesTitle": "將複製至新課程",
   "courseCopyIncludesContent": "章節、所有題目與考卷（含圖片與附件）",
   "courseCopyIncludesAssignments": "作業：一律變成草稿，截止時間清空",
   "courseCopyIncludesSettings": "課程說明與設定、節次表、成績加權、學習預警規則",
-  "courseCopyExcludesTitle": "不會帶過去",
+  "courseCopyExcludesTitle": "不會複製",
   "courseCopyExcludesPeople": "學生、助教、共同教師與分組（加課碼會換新的）",
   "courseCopyExcludesRecords": "作答、成績、出缺席、公告與討論",
   "courseCopyExcludesSchedule": "每週上課時間、點名排程、依日期自動建立的章節",
   "courseCopyExcludesSeb": "考試安全設定（Safe Exam Browser 等），需在新課程重新設定",
   "courseCopyCrossSchool": "這門課屬於另一所學校，無法複製到你目前的學校。",
   "courseCopyRunning": "正在複製課程…",
-  "courseCopyRunningHint": "關閉這個視窗也會繼續複製；完成前請不要關掉或重新整理 UniCou。",
+  "courseCopyRunningHint": "關閉此視窗後，複製仍將繼續進行。完成前請勿結束或重新整理 UniCou。",
   "courseCopyFiles": "正在複製檔案：{done} / {total}",
   "@courseCopyFiles": {
     "placeholders": {
@@ -4018,9 +4810,9 @@
     }
   },
   "courseCopyInterrupted": "複製尚未完成就中斷了。",
-  "courseCopyResumeHint": "按「繼續複製」會接著上次的進度，不會多建一門課。",
+  "courseCopyResumeHint": "點選「繼續複製」將接續上次進度，不會建立第二門課程。",
   "courseCopyResume": "繼續複製",
-  "courseCopyAbandon": "放棄這次複製",
+  "courseCopyAbandon": "放棄本次複製",
   "courseCopyDone": "已建立新課程「{title}」",
   "@courseCopyDone": {
     "placeholders": {
@@ -4029,7 +4821,7 @@
       }
     }
   },
-  "courseCopyCounts": "章節 {folders}、題目活動 {activities}、作業 {assignments}、檔案 {files}",
+  "courseCopyCounts": "章節 {folders}、題目 {activities}、作業 {assignments}、檔案 {files}",
   "@courseCopyCounts": {
     "placeholders": {
       "folders": {
@@ -4047,7 +4839,7 @@
     }
   },
   "courseCopyNext": "接下來可以邀請學生、設定上課時間，並為作業設定截止時間後發布。",
-  "courseCopySebWarning": "有 {n} 個活動原本設有考試安全設定，沒有複製過去，開考前請在新課程重新設定。",
+  "courseCopySebWarning": "有 {n} 份考卷原本設有考試安全設定，沒有複製過去，開考前請在新課程重新設定。",
   "@courseCopySebWarning": {
     "placeholders": {
       "n": {
@@ -4064,11 +4856,11 @@
     }
   },
   "courseCopyGo": "前往新課程",
-  "itemAnalysisTitle": "題目健檢",
-  "itemAnalysisStillOpen": "這個活動還在作答中。結束作答後才能看題目健檢。",
+  "itemAnalysisTitle": "題目品質檢查",
+  "itemAnalysisStillOpen": "此題目還在作答中。結束作答後才能看題目健檢。",
   "itemAnalysisSettling": "正在整理作答結果，請稍後再重新整理。",
-  "itemAnalysisNotClosed": "這個活動目前沒有已結束的作答。開放作答並結束後，這裡就會有結果。",
-  "itemAnalysisNoItems": "這個活動沒有題目。",
+  "itemAnalysisNotClosed": "此題目目前沒有已結束的作答。開放作答並結束後，這裡就會有結果。",
+  "itemAnalysisNoItems": "此題目沒有題目內容。",
   "itemAnalysisToCheck": "{total} 題中有 {n} 題建議檢查",
   "@itemAnalysisToCheck": {
     "placeholders": {
@@ -4081,7 +4873,7 @@
     }
   },
   "itemAnalysisAllFine": "沒有發現需要檢查的題目",
-  "itemAnalysisCannotJudge": "目前沒有可以判斷好壞的題目",
+  "itemAnalysisCannotJudge": "目前沒有可評估的題目",
   "itemAnalysisBasis": "依 {n} 人的作答自動比對，僅供參考。",
   "@itemAnalysisBasis": {
     "placeholders": {
@@ -4124,9 +4916,9 @@
   "itemFlagMiskeyWhy": "整體表現好的同學，反而比較多選另一個選項。請核對答案。",
   "itemFlagNegative": "表現好的同學反而比較常答錯",
   "itemFlagNegativeWhy": "其他題答得好的同學，這題的答對比例比答得差的同學還低。可能題意讓人誤會，或答案有問題。",
-  "itemFlagTooHard": "太難：答對的人不到三成",
-  "itemFlagTooHardWhy": "可能尚未教熟，或敘述不清楚，建議課堂上再講一次。",
-  "itemFlagLow": "分不出誰會、誰不會",
+  "itemFlagTooHard": "難度偏高：答對率低於 30%",
+  "itemFlagTooHardWhy": "可能為相關內容尚未充分教授，或題目敘述不清楚，建議於課堂中再次說明。",
+  "itemFlagLow": "無法區分理解程度",
   "itemFlagLowWhy": "其他題答得好和答得差的同學，這題答對的比例差不多。",
   "itemFlagUnused": "有錯誤選項幾乎沒人選",
   "itemFlagUnusedWhy": "選它的人不到 5%，等於少了一個選項。可以換成更容易混淆的內容。",
@@ -4176,8 +4968,8 @@
     }
   },
   "itemNoCompareSpread": "無法比較高分組和低分組：大家在其他題的成績完全一樣，分不出高低。",
-  "itemShowDetail": "看詳細作答情形",
-  "itemHideDetail": "收起詳細作答情形",
+  "itemShowDetail": "檢視詳細作答情形",
+  "itemHideDetail": "收合詳細作答情形",
   "itemGroupsExplained": "高分組、低分組：依其他題的答對比例排序，最高和最低的各 {n} 人。",
   "@itemGroupsExplained": {
     "placeholders": {
@@ -4237,7 +5029,7 @@
   },
   "itemOptionMiskey": "高分組選它的比正確答案還多",
   "itemOptionAttractsStrong": "這個錯誤選項，高分組比低分組更常選",
-  "itemOptionUnused": "幾乎沒人選",
+  "itemOptionUnused": "選取率極低",
   "itemBlank": "沒有作答：{n} 人",
   "@itemBlank": {
     "placeholders": {
@@ -4255,95 +5047,266 @@
     }
   },
   "inviteExpiresOn": "邀請效期至 {date}",
-  "@inviteExpiresOn": {"placeholders": {"date": {"type": "String"}}},
+  "@inviteExpiresOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "inviteExpiringOn": "即將到期：邀請只到 {date}",
-  "@inviteExpiringOn": {"placeholders": {"date": {"type": "String"}}},
+  "@inviteExpiringOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "inviteExpiredOn": "邀請已於 {date} 過期",
-  "@inviteExpiredOn": {"placeholders": {"date": {"type": "String"}}},
+  "@inviteExpiredOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "inviteRenew": "續期邀請",
   "inviteRenewAll": "全部邀請續期",
   "inviteExpiringSummary": "{n} 份邀請將在 {days} 天內到期。到期未認領的成員會從名單移除。",
-  "@inviteExpiringSummary": {"placeholders": {"n": {"type": "int"}, "days": {"type": "int"}}},
+  "@inviteExpiringSummary": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "inviteRenewed": "已續期 {n} 份邀請，效期至 {date}。",
-  "@inviteRenewed": {"placeholders": {"n": {"type": "int"}, "date": {"type": "String"}}},
+  "@inviteRenewed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "inviteRenewActivated": "{n} 人已經登入啟用，不需要續期。",
-  "@inviteRenewActivated": {"placeholders": {"n": {"type": "int"}}},
+  "@inviteRenewActivated": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "inviteRenewFailed": "{n} 份無法續期：帳號服務找不到。到期移除後請重新匯入。",
-  "@inviteRenewFailed": {"placeholders": {"n": {"type": "int"}}},
-  "inviteRenewNone": "沒有待認領的邀請。",
+  "@inviteRenewFailed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "inviteRenewNone": "沒有待認領的邀請",
   "studentNoStateClaimed": "自填學號，待確認",
   "studentNoStateConflict": "學號衝突",
   "studentNoConflictsSummary": "{n, plural, =0{學號衝突都已處理。} other{{n} 位學生的學號衝突，請確認學號是誰的。}}",
-  "@studentNoConflictsSummary": {"placeholders": {"n": {"type": "int"}}},
+  "@studentNoConflictsSummary": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "studentNoConflictsOnly": "只看學號衝突",
   "rosterFilterAll": "顯示全部",
   "studentNoConfirm": "確認這個學號",
   "studentNoChange": "改成其他學號",
   "studentNoClear": "清除學號",
   "studentNoConfirmMessage": "確認學號 {no} 是「{name}」的？其他自填或衝突中使用同一學號的人，學號會被清除。",
-  "@studentNoConfirmMessage": {"placeholders": {"name": {"type": "String"}, "no": {"type": "String"}}},
-  "studentNoClearMessage": "清除「{name}」的學號？之後可再填其他學號。",
-  "@studentNoClearMessage": {"placeholders": {"name": {"type": "String"}}},
+  "@studentNoConfirmMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "no": {
+        "type": "String"
+      }
+    }
+  },
+  "studentNoClearMessage": "清除「{name}」的學號？清除後可再填寫其他學號。",
+  "@studentNoClearMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "studentNoSaved": "學號已更新",
   "importStudentNoConflicts": "學號衝突 {n}",
-  "@importStudentNoConflicts": {"placeholders": {"n": {"type": "int"}}},
+  "@importStudentNoConflicts": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "importConflictsNote": "學號衝突的列仍會匯入，名單上兩邊都會標示「學號衝突」，之後請在名單確認是誰的。",
   "importClaimConflict": "與「{name}」自填的學號相同",
-  "@importClaimConflict": {"placeholders": {"name": {"type": "String"}}},
+  "@importClaimConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "importConflictsDone": "其中 {n} 位的學號與學生自填的相同，請在名單確認。",
-  "@importConflictsDone": {"placeholders": {"n": {"type": "int"}}},
+  "@importConflictsDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "dupTag": "可能重複，查看說明",
   "dupTitle": "可能是重複的帳號",
   "dupIntro": "下列帳號可能和「{name}」（{email}）是同一個人。這只是推測，UniCou 不會自動處理。",
-  "@dupIntro": {"placeholders": {"name": {"type": "String"}, "email": {"type": "String"}}},
+  "@dupIntro": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "dupReasonStudentNo": "學號相同",
   "dupReasonName": "姓名相同，且至少一方沒有學號（也可能只是同名的兩個人）",
   "dupActivated": "已啟用",
   "dupAdviceRemoveSelfJoined": "這一筆是用加課碼自行加入的帳號，{email} 是名單上尚無人認領的邀請。向學生確認是同一人後，請學生改用 {email} 登入認領，再由本人合併兩個帳號。也可以直接移除這個自行加入的帳號，但只移除、不合併時，它在這門課的紀錄不會轉過去。",
-  "@dupAdviceRemoveSelfJoined": {"placeholders": {"email": {"type": "String"}}},
+  "@dupAdviceRemoveSelfJoined": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "dupAdviceTwinActivated": "這一筆的邀請尚無人認領，而 {email} 已經在使用。如果那是學生用加課碼自行加入的帳號，請到它那一列查看說明。",
-  "@dupAdviceTwinActivated": {"placeholders": {"email": {"type": "String"}}},
+  "@dupAdviceTwinActivated": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "dupAdviceBothActivated": "兩個帳號都已啟用。向學生確認是同一人後，請學生本人合併兩個帳號。只移除其中一個不會把它的紀錄搬到另一個。",
   "dupAdviceCheck": "請向學生確認要用哪個信箱。兩筆都是同一人時，認領邀請後可以由本人合併；只移除帳號不會把它的紀錄搬到另一個。",
   "dupRemoveSelfJoined": "移除這個自行加入的帳號",
   "dupAccountCenter": "合併要由學生本人在帳號中心操作。出缺席和成績會合在一起；同一筆紀錄兩邊都有時，以學校信箱帳號的為準，另一筆會刪除，無法復原。在同一門課裡一個是教職員、一個是學生時不能合併。",
   "dupCopyAccountCenter": "複製帳號中心網址",
   "mergeRefused": "帳號合併未成功（{date}）：{reason}",
-  "@mergeRefused": {"placeholders": {"date": {"type": "String"}, "reason": {"type": "String"}}},
+  "@mergeRefused": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "mergeRefusedSharedCourse": "當時還不能合併同一門課裡的兩個帳號，現在可以了。請學生再試一次。",
   "mergeRefusedRole": "在某一門課裡，一個帳號是教師或助教，另一個是學生，所以不能合併。",
   "mergeRefusedBusy": "當時課程正在點名或作答，或還有未結束的考試時段。請學生在結束後再試一次。",
   "mergeRefusedProvider": "兩個帳號各自連結了同一種登入方式。請學生先解除其中一個再試。",
   "mergeRefusedOther": "系統沒有接受這次合併。請學生重新操作一次。",
   "joinStudentNo": "學號",
-  "joinStudentNoHelp": "老師用學號對照名單，請填學校給你的學號",
+  "joinStudentNoHelp": "教師以學號核對名單，請填寫學校核發的學號。",
   "claimTitle": "請先確認學號",
   "claimCheck": "這門課的名單上，學號「{no}」已經有一份尚未認領的邀請。學號打錯也可能對到別人的邀請，請先確認這是你的學號。",
-  "@claimCheck": {"placeholders": {"no": {"type": "String"}}},
+  "@claimCheck": {
+    "placeholders": {
+      "no": {
+        "type": "String"
+      }
+    }
+  },
   "claimCheckNoNumber": "這門課的名單上，你的學號已經有一份尚未認領的邀請。請先確認帳號裡的學號是否正確。",
   "claimSignIn": "如果學號沒錯：登出後改用學校信箱（@{domain} 結尾）登入，即可進入課程，無須再輸入加課碼。",
-  "@claimSignIn": {"placeholders": {"domain": {"type": "String"}}},
+  "@claimSignIn": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
   "claimSignInNoDomain": "如果學號沒錯：登出後改用學校信箱登入，即可進入課程，無須再輸入加課碼。",
-  "claimAskTeacher": "沒有這個信箱，或登入後還是看不到課程，請聯絡老師。",
+  "claimAskTeacher": "若無此信箱，或登入後仍未顯示課程，請聯絡教師。",
   "claimEdit": "回去檢查學號",
   "claimSignOut": "登出，改用學校信箱登入",
   "actMisconceptionToggle": "標記錯誤選項的迷思概念（選填）",
-  "actMisconceptionHint": "寫下選這個答案的學生可能誤會了什麼，題目健檢會統計。只有老師和助教看得到。",
+  "actMisconceptionHint": "寫下選這個答案的學生可能誤會了什麼，題目健檢會統計。只有教師和助教看得到。",
   "actMisconceptionLabel": "選項 {letter} 的迷思概念",
-  "@actMisconceptionLabel": {"placeholders": {"letter": {"type": "String"}}},
+  "@actMisconceptionLabel": {
+    "placeholders": {
+      "letter": {
+        "type": "String"
+      }
+    }
+  },
   "qimpMisconceptions": "迷思概念：{list}",
-  "@qimpMisconceptions": {"placeholders": {"list": {"type": "String"}}},
+  "@qimpMisconceptions": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
   "qimpFieldMisconception": "迷思概念",
   "misconTitle": "全班最常見的迷思概念",
   "misconShare": "{n} 人（{rate}）選了這類答案，共 {total} 人作答",
-  "@misconShare": {"placeholders": {"n": {"type": "int"}, "rate": {"type": "String"}, "total": {"type": "int"}}},
+  "@misconShare": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "rate": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "misconWhere": "出現在{list}",
-  "@misconWhere": {"placeholders": {"list": {"type": "String"}}},
+  "@misconWhere": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
   "misconTooFew": "已標記迷思概念，但作答不到 {min} 人，暫不統計。",
-  "@misconTooFew": {"placeholders": {"min": {"type": "int"}}},
+  "@misconTooFew": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
   "misconNobody": "沒有人選到標了迷思概念的答案。",
   "itemOptionMisconception": "迷思概念：{label}",
-  "@itemOptionMisconception": {"placeholders": {"label": {"type": "String"}}},
+  "@itemOptionMisconception": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "v_activities_validation_misconceptionTooLong": "迷思概念最多 60 個字",
   "v_activities_validation_misconceptionInvalid": "迷思概念不能包含換行或控制字元",
   "v_qimport_validation_misconceptionTooLong": "迷思概念最多 60 個字",
@@ -4351,54 +5314,159 @@
   "v_qimport_validation_misconceptionNoOption": "填了迷思概念，但對應的選項是空白",
   "wrongConcentrated": "錯誤集中：建議重新講解",
   "wrongConcentratedWhy": "答錯的人有 {rate} 選了同一個答案「{option}」，很可能是同一個誤解。",
-  "@wrongConcentratedWhy": {"placeholders": {"rate": {"type": "String"}, "option": {"type": "String"}}},
+  "@wrongConcentratedWhy": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      },
+      "option": {
+        "type": "String"
+      }
+    }
+  },
   "wrongScattered": "錯誤分散：建議先複習基礎",
   "wrongScatteredWhy": "答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。",
   "qualityLongestKey": "正確答案（{letter}）比其他選項長很多，學生可能光看長短就猜中。",
-  "@qualityLongestKey": {"placeholders": {"letter": {"type": "String"}}},
+  "@qualityLongestKey": {
+    "placeholders": {
+      "letter": {
+        "type": "String"
+      }
+    }
+  },
   "qualitySimilar": "選項 {a} 和 {b} 幾乎一模一樣。",
-  "@qualitySimilar": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
-  "qualityIgnorable": "只是提醒，不影響儲存和使用。",
-  "qimpWarned": "{n} 題有提醒",
-  "@qimpWarned": {"placeholders": {"n": {"type": "int"}}},
+  "@qualitySimilar": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "qualityIgnorable": "此為提示，不影響儲存與使用。",
+  "qimpWarned": "{n} 題有提示",
+  "@qimpWarned": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "memberAuditing": "試聽生",
   "memberAddAuditing": "以試聽生身分加入（可作答，不計分）",
   "gradeAuditing": "你是這門課的試聽生，不計算學期成績。",
   "importFrozen": "正式名單已凍結，無法匯入新學生。如需加人，請授課教師先解除凍結。",
   "importPromotes": "檔案中有 {count} 位目前是試聽生，匯入後會改為正式學生。",
-  "@importPromotes": {"placeholders": {"count": {"type": "int"}}},
+  "@importPromotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "importPromoted": "{count} 位試聽生改為正式學生",
-  "@importPromoted": {"placeholders": {"count": {"type": "int"}}},
+  "@importPromoted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "importMissing": "{count} 位現有學生不在這份名單中",
-  "@importMissing": {"placeholders": {"count": {"type": "int"}}},
+  "@importMissing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "importMissingNote": "匯入不會移除任何人；若已退選，請自行移除。",
   "enrolTitle": "加退選對帳",
   "enrolRoster": "正式名單",
   "enrolFreeze": "凍結正式名單",
   "enrolUnfreeze": "解除凍結",
   "enrolFreezeConfirm": "目前 {count} 位計分學生。凍結後無法新增、移除正式學生或切換試聽身分；用課程代碼加入的人會成為試聽生。授課教師可以解除凍結。",
-  "@enrolFreezeConfirm": {"placeholders": {"count": {"type": "int"}}},
+  "@enrolFreezeConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "enrolUnfreezeConfirm": "解除後名單與成績分母可以再次變動。這次解除會留下紀錄。",
   "enrolNotFrozen": "尚未凍結，目前 {count} 位計分學生。",
-  "@enrolNotFrozen": {"placeholders": {"count": {"type": "int"}}},
+  "@enrolNotFrozen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "enrolFrozen": "{time} 由 {name} 凍結，{count} 位計分學生。",
-  "@enrolFrozen": {"placeholders": {"time": {"type": "String"}, "name": {"type": "String"}, "count": {"type": "int"}}},
+  "@enrolFrozen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "enrolFreezeHistory": "紀錄：{frozenAt} {frozenBy} 凍結，{unfrozenAt} {unfrozenBy} 解除。",
-  "@enrolFreezeHistory": {"placeholders": {"frozenAt": {"type": "String"}, "frozenBy": {"type": "String"}, "unfrozenAt": {"type": "String"}, "unfrozenBy": {"type": "String"}}},
+  "@enrolFreezeHistory": {
+    "placeholders": {
+      "frozenAt": {
+        "type": "String"
+      },
+      "frozenBy": {
+        "type": "String"
+      },
+      "unfrozenAt": {
+        "type": "String"
+      },
+      "unfrozenBy": {
+        "type": "String"
+      }
+    }
+  },
   "enrolDiffs": "名單差異報告",
   "enrolNoDiffs": "匯入名單或校務同步有變動時，差異會列在這裡。",
   "enrolSourceImport": "名單匯入",
   "enrolSourceSync": "校務同步",
   "enrolNotApplied": "名單已凍結，未套用",
   "enrolDiffCounts": "新增 {added}・退選 {removed}・不在名單 {missing}",
-  "@enrolDiffCounts": {"placeholders": {"added": {"type": "int"}, "removed": {"type": "int"}, "missing": {"type": "int"}}},
+  "@enrolDiffCounts": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
   "enrolAdded": "新增",
   "enrolRemoved": "退選",
   "enrolMissing": "不在名單中（未移除）",
   "enrolAuditors": "試聽生",
   "enrolAuditorsNote": "打開的學生是試聽生：可以作答、簽到、交作業，但不計分，也不列入任何成績統計。",
   "enrolWithdrawn": "已退選（{count}）",
-  "@enrolWithdrawn": {"placeholders": {"count": {"type": "int"}}},
+  "@enrolWithdrawn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "enrolNoWithdrawn": "沒有退選的學生。退選者的作答與成績紀錄會保留。",
   "gbTitle": "回填學校計分簿",
   "gbIntro": "上傳學校給的 Excel 計分簿（.xlsx），指定學號欄與要填入的欄位。系統依學號填分數，其他欄位與格式不變；下載前先看預檢報告。",
@@ -4407,7 +5475,16 @@
   "gbHeaderRow": "標題列",
   "gbNoHeader": "沒有標題列",
   "gbRowOption": "第 {row} 列：{preview}",
-  "@gbRowOption": {"placeholders": {"row": {"type": "int"}, "preview": {"type": "String"}}},
+  "@gbRowOption": {
+    "placeholders": {
+      "row": {
+        "type": "int"
+      },
+      "preview": {
+        "type": "String"
+      }
+    }
+  },
   "gbIdColumn": "學號欄",
   "gbFills": "要填入的成績",
   "gbScore": "成績",
@@ -4417,28 +5494,76 @@
   "gbCheck": "產生預檢報告",
   "gbReport": "預檢報告",
   "gbSummary": "檔案中 {students} 位學生，將填入 {changes} 格，{issues} 項需要注意。",
-  "@gbSummary": {"placeholders": {"students": {"type": "int"}, "changes": {"type": "int"}, "issues": {"type": "int"}}},
+  "@gbSummary": {
+    "placeholders": {
+      "students": {
+        "type": "int"
+      },
+      "changes": {
+        "type": "int"
+      },
+      "issues": {
+        "type": "int"
+      }
+    }
+  },
   "gbMissingScore": "缺分（不填）",
   "gbDuplicate": "學號重複",
   "gbWithdrawn": "停修／退選",
   "gbOutOfRange": "超出 0–100",
-  "gbNotSubmitted": "有未送出的項目",
+  "gbNotSubmitted": "有未繳交的項目",
   "gbFormula": "儲存格是公式（不覆蓋）",
   "gbUnknown": "課程名單中沒有這個學號",
   "gbAuditor": "試聽生（不填）",
   "gbNotInFile": "課程學生不在檔案中",
   "gbSourceComponent": "平時成績項目：{title}",
-  "@gbSourceComponent": {"placeholders": {"title": {"type": "String"}}},
+  "@gbSourceComponent": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "gbSourceExam": "考卷：{title}",
-  "@gbSourceExam": {"placeholders": {"title": {"type": "String"}}},
+  "@gbSourceExam": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "gbSourceHomework": "作業：{title}",
-  "@gbSourceHomework": {"placeholders": {"title": {"type": "String"}}},
+  "@gbSourceHomework": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "gbCellAt": "位置 {cell}",
-  "@gbCellAt": {"placeholders": {"cell": {"type": "String"}}},
+  "@gbCellAt": {
+    "placeholders": {
+      "cell": {
+        "type": "String"
+      }
+    }
+  },
   "gbRow": "第 {row} 列",
-  "@gbRow": {"placeholders": {"row": {"type": "int"}}},
+  "@gbRow": {
+    "placeholders": {
+      "row": {
+        "type": "int"
+      }
+    }
+  },
   "gbChanges": "將填入的內容（{count}）",
-  "@gbChanges": {"placeholders": {"count": {"type": "int"}}},
+  "@gbChanges": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "gbEmptyCell": "空白",
   "gbDownload": "下載回填後的檔案",
   "layoutTitle": "校務匯出格式",
@@ -4461,7 +5586,13 @@
   "layoutSave": "儲存格式",
   "layoutExport": "用這個格式匯出",
   "layoutUnencodable": "Big5 無法表示這些字，檔案中以「?」代替：{chars}",
-  "@layoutUnencodable": {"placeholders": {"chars": {"type": "String"}}},
+  "@layoutUnencodable": {
+    "placeholders": {
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
   "err_roster_errFrozen": "正式名單已凍結。如需變更，請授課教師先解除凍結。",
   "err_grades_errGradebookUnreadable": "讀不到這個計分簿。請確認是沒有巨集、大小合理的 .xlsx 檔。",
   "err_grades_errReportStale": "成績或名單在預檢之後有變動，請重新產生預檢報告。",
@@ -4484,7 +5615,7 @@
   "v_gradebook_validation_digest": "請重新產生預檢報告",
   "v_gradebook_validation_sheet": "找不到這個工作表",
   "v_gradebook_validation_sourceGone": "選擇的成績項目已不存在",
-  "onboardingTitle": "第一次開課？三個步驟",
+  "onboardingTitle": "開課設定：三個步驟",
   "onboardingStepRoster": "匯入名單",
   "onboardingStepRosterHint": "在課程的「名單」匯入 CSV，或把名單貼上。",
   "onboardingStepClass": "開第一堂課",
@@ -4495,51 +5626,63 @@
   "onboardingHide": "關閉引導",
   "onboardingShow": "開課引導",
   "sampleCreate": "建立範例課程",
-  "sampleCreateHint": "範例課程裡沒有學生，看完可以一鍵刪除。",
+  "sampleCreateHint": "範例課程不含學生資料，檢視後可直接刪除。",
   "sampleBanner": "這是範例課程，裡面沒有任何學生。",
   "sampleDelete": "刪除範例",
   "sampleDeleteConfirmTitle": "刪除範例課程？",
-  "sampleDeleteConfirm": "範例點名、題目與考卷會一起刪除。之後可以再建立一次。",
+  "sampleDeleteConfirm": "範例課程的點名、題目與考卷將一併刪除，且無法復原。刪除後可重新建立範例課程。",
   "sampleDeleted": "已刪除範例課程",
   "faqTitle": "教師常見問題",
-  "faqJoinQ": "學生怎麼加入課程？",
+  "faqJoinQ": "學生如何加入課程？",
   "faqJoinA": "可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。",
   "faqZuvioQ": "可以匯入 Zuvio 的資料嗎？",
   "faqZuvioA": "目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。",
   "faqAppQ": "學生一定要安裝 App 嗎？",
   "faqAppA": "不需要，使用手機瀏覽器即可簽到與作答。",
-  "faqProxyQ": "怎麼降低代簽？",
+  "faqProxyQ": "如何降低代為簽到的情形？",
   "faqProxyA": "快速點名可以要求輸入每 10 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。",
   "faqGpsQ": "學生的定位資料會保存多久？",
   "faqGpsA": "每次點名結束滿 30 天後清除該次的座標，出席結果會保留。",
-  "faqExportQ": "怎麼匯出成績？",
+  "faqExportQ": "如何匯出成績？",
   "faqExportA": "在課程的「統計」開啟匯出，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。",
   "faqDeleteQ": "刪除課程之後資料還在嗎？",
   "faqDeleteA": "主授教師可以在課程「設定」刪除課程，刪除後無法復原。課程會從畫面上消失，但學生的作答、成績、出席紀錄與上傳的檔案仍留在系統裡。UniCou 目前沒有永久刪除這些資料的功能。",
   "faqContactTitle": "聯絡客服",
-  "faqContactNone": "本站尚未提供客服信箱。",
+  "faqContactNone": "本服務尚未提供客服聯絡信箱，請聯絡學校或單位管理者。",
   "dataBadge": "不使用第三方 AI 模型",
-  "dataDialogTitle": "學生資料怎麼處理",
+  "dataDialogTitle": "學生資料處理方式",
   "dataDialogNoAi": "UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。",
   "dataDialogHosting": "資料存放在 Cloudflare。登入、人機驗證、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。",
   "dataDialogAnalytics": "本站另外使用網站分析服務（{names}），它會收到使用紀錄，處理方式依該服務的條款。",
-  "@dataDialogAnalytics": {"placeholders": {"names": {"type": "String"}}},
+  "@dataDialogAnalytics": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "dataDialogPack": "完整的服務清單與保存期限，請向學校的系統管理者索取資料審查包。",
-  "dataDialogClose": "知道了",
+  "dataDialogClose": "關閉",
   "err_courses_errNotSample": "這不是範例課程",
   "err_courses_errSampleHasMembers": "範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」",
-  "legalHelp": "打不開文件？請寄信到 {email}。",
-  "@legalHelp": {"placeholders": {"email": {"type": "String"}}},
-  "legalHelpNoContact": "打不開文件？請向提供本站的學校或單位回報。",
-  "legalUnavailable": "這份文件目前無法開啟。",
-  "outboxExamWaiting": "待送出：答案已保存在這台裝置，連線後自動交卷。超過考試時間才送達的話，不保證計分。",
-  "outboxAnswerWaiting": "待送出：答案已保存在這台裝置，連線後自動送出。超過作答時間才送達的話，不保證計分。",
-  "outboxCheckInWaiting": "待送出：尚未簽到成功，連線後自動再送。以伺服器收到的時間判定，可能記為遲到或缺席。",
+  "legalHelp": "文件無法開啟時，請寄送電子郵件至 {email}。",
+  "@legalHelp": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "legalHelpNoContact": "文件無法開啟時，請向提供本服務的學校或單位反映。",
+  "legalUnavailable": "此文件目前無法開啟，請稍後再試，或聯絡管理者。",
+  "outboxExamWaiting": "待送出：答案已儲存於此裝置，恢復連線後將自動送出。於考試結束後送達者，可能不予計分。",
+  "outboxAnswerWaiting": "待送出：答案已儲存於此裝置，恢復連線後將自動送出。於作答時間結束後送達者，可能不予計分。",
+  "outboxCheckInWaiting": "待送出：簽到尚未完成，恢復連線後將自動重新送出。以伺服器接收時間判定，可能記錄為遲到或缺席。",
   "outboxSending": "送出中…",
-  "outboxExamDelivered": "交卷已送達",
-  "outboxAnswerDelivered": "答案已送達",
-  "outboxCheckInDelivered": "簽到已送達",
-  "outboxExamRefused": "沒有交卷成功：{reason}。伺服器沒有收到這份答案，請向老師反映。",
+  "outboxExamDelivered": "交卷完成",
+  "outboxAnswerDelivered": "答案已送出",
+  "outboxCheckInDelivered": "簽到完成",
+  "outboxExamRefused": "交卷失敗：{reason}。伺服器未收到此考卷，請聯絡教師。",
   "@outboxExamRefused": {
     "placeholders": {
       "reason": {
@@ -4547,7 +5690,7 @@
       }
     }
   },
-  "outboxAnswerRefused": "答案沒有送出：{reason}",
+  "outboxAnswerRefused": "答案送出失敗：{reason}。請聯絡教師確認。",
   "@outboxAnswerRefused": {
     "placeholders": {
       "reason": {
@@ -4555,7 +5698,7 @@
       }
     }
   },
-  "outboxCheckInRefused": "沒有簽到成功：{reason}。如有需要請向老師反映。",
+  "outboxCheckInRefused": "簽到失敗：{reason}。如有需要，請聯絡教師。",
   "@outboxCheckInRefused": {
     "placeholders": {
       "reason": {
@@ -4563,7 +5706,7 @@
       }
     }
   },
-  "outboxUnverified": "無法確認是否已送達：{reason}。請向老師確認。",
+  "outboxUnverified": "無法確認是否已送達：{reason}。請向教師確認。",
   "@outboxUnverified": {
     "placeholders": {
       "reason": {
@@ -4572,86 +5715,207 @@
     }
   },
   "outboxExamReopened": "考試時間重新開放了，先前待送出的交卷沒有自動送出。請確認答案後再交卷。",
-  "outboxReset": "老師已重設這個題目，先前待送出的作答不會再送出。",
+  "outboxReset": "教師已重設這個題目，先前待送出的作答不會再送出。",
   "outboxCodeExpiredReason": "點名碼在送達前就過期了",
+  "outboxPeerWaiting": "待送出：評分已儲存於此裝置，連線恢復後自動送出。於作答時間結束後送達者，可能不予計入。",
+  "outboxPeerDelivered": "評分已送達",
+  "outboxPeerRefused": "評分送出失敗：{reason}。請聯絡教師。",
+  "@outboxPeerRefused": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "outboxRetryNow": "立即重送",
-  "outboxDismiss": "知道了",
+  "outboxDismiss": "關閉",
   "learnSure": "有把握",
   "learnUnsure": "不確定",
-  "learnGuess": "用猜的",
-  "learnConfidenceAsk": "你有多確定？",
+  "learnGuess": "猜測",
+  "learnConfidenceAsk": "請選擇把握程度",
   "learnDiscussTitle": "和旁邊的同學討論",
-  "learnDiscussHint": "說說你為什麼這樣選。倒數結束後可以再投一次。",
+  "learnDiscussHint": "請說明選擇此答案的理由。倒數結束後可進行第二輪投票。",
   "learnRevoteHint": "第二輪投票：可以改答案或維持原答案，再送出一次",
   "learnSubmitSecond": "送出第二輪答案",
   "learnRevoteOpen": "第二輪投票中",
   "learnYouSaid": "你當時選：{level}",
-  "@learnYouSaid": {"placeholders": {"level": {"type": "String"}}},
+  "@learnYouSaid": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
   "learnNoteSureRight": "很有把握，也答對了。",
-  "learnNoteSureWrong": "你很有把握但答錯了。這種題目看懂一次最容易記住：比較正解和你原本的想法差在哪，明天再看一次。",
-  "learnNoteUnsureRight": "答對了，只是你還不太確定。過幾天再看一次會更穩。",
-  "learnNoteUnsureWrong": "這題尚未掌握，看看正解。",
+  "learnNoteSureWrong": "本題把握度高但答錯。請比較正確答案與原先的想法，並於隔日再次複習。",
+  "learnNoteUnsureRight": "本題答對，但把握度較低。建議數日後再次複習。",
+  "learnNoteUnsureWrong": "本題尚未掌握，請查看正確答案。",
   "learnMine": "我的把握度紀錄",
   "learnClassTitle": "全班把握度校準",
   "learnHistoryOff": "這門課不開放回顧過去的作答。",
   "learnNoData": "尚未附上把握度的作答紀錄。結束且公布答案的題目才會算進來。",
   "learnTooFew": "作答還太少，暫時看不出趨勢。",
   "learnLevelRight": "選「{level}」時答對 {percent}%（{count} 次）",
-  "@learnLevelRight": {"placeholders": {"level": {"type": "String"}, "percent": {"type": "int"}, "count": {"type": "int"}}},
+  "@learnLevelRight": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "learnOverconfidentTitle": "很有把握卻答錯的概念",
   "learnOverconfidentNone": "目前沒有特別突出的題目。",
   "learnSureWrongShare": "{percent}% 有把握但答錯",
-  "@learnSureWrongShare": {"placeholders": {"percent": {"type": "int"}}},
-  "learnReviewTitle": "建議再看一次",
+  "@learnSureWrongShare": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "learnReviewTitle": "建議複習",
   "learnReviewSureWrong": "很有把握但答錯",
   "learnReviewUnsureRight": "答對但不確定",
   "learnReviewDue": "建議 {date} 起複習",
-  "@learnReviewDue": {"placeholders": {"date": {"type": "String"}}},
+  "@learnReviewDue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "learnPanelTitle": "同儕教學",
   "learnCollect": "收集把握度",
   "learnTransferLink": "連結同概念變式題",
   "learnTransferLinked": "變式題：{title}",
-  "@learnTransferLinked": {"placeholders": {"title": {"type": "String"}}},
+  "@learnTransferLinked": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "learnTransferRemove": "取消連結",
   "learnTransferPick": "選一題考同一個概念的題目",
-  "learnTransferNone": "沒有可用的題目。請先在題庫建立一題待播放的選擇題。",
+  "learnTransferNone": "沒有可用的題目。請先在題庫建立一題可開放作答的選擇題。",
   "learnTransferMixed": "兩題的匿名設定不同，不做對照。",
-  "learnStartDiscussion": "開始討論，再投一次",
+  "learnStartDiscussion": "開始討論，之後進行第二輪投票",
   "learnMinutes": "{minutes} 分鐘",
-  "@learnMinutes": {"placeholders": {"minutes": {"type": "int"}}},
+  "@learnMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "learnDiscussing": "討論中",
   "learnEndDiscussion": "提前開放第二輪",
   "learnRevoted": "第二輪進行中：{count} 人已再投",
-  "@learnRevoted": {"placeholders": {"count": {"type": "int"}}},
-  "learnPushAndEnd": "結束本題（不公布答案）並播放變式題",
-  "learnPush": "播放變式題",
+  "@learnRevoted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "learnPushAndEnd": "結束本題（不公布正確答案）並開放變式題作答",
+  "learnPush": "開放變式題作答",
   "learnSuppressed": "匿名作答人數太少，暫不顯示細部統計。",
-  "learnVerdictUnderstood": "全班大致都懂，可以往下",
+  "learnVerdictUnderstood": "全班多數已理解，可進行下一題",
   "learnVerdictDiscuss": "答對的人不到七成：適合討論後再投一次",
-  "learnVerdictAfter": "討論後懂了",
-  "learnVerdictNot": "討論後仍不懂：建議重講",
+  "learnVerdictAfter": "討論後已理解",
+  "learnVerdictNot": "討論後仍未理解：建議重新講解",
   "learnVerdictFew": "作答人數太少，還不能判斷",
   "learnRoundsHeader": "第一輪 → 第二輪",
   "learnTransitions": "錯改對 {gained} 人、對改錯 {lost} 人、一直對 {kept} 人、一直錯 {stuck} 人",
-  "@learnTransitions": {"placeholders": {"gained": {"type": "int"}, "lost": {"type": "int"}, "kept": {"type": "int"}, "stuck": {"type": "int"}}},
+  "@learnTransitions": {
+    "placeholders": {
+      "gained": {
+        "type": "int"
+      },
+      "lost": {
+        "type": "int"
+      },
+      "kept": {
+        "type": "int"
+      },
+      "stuck": {
+        "type": "int"
+      }
+    }
+  },
   "learnQuadrants": "有把握但答錯 {sureWrong}（優先重講）· 有把握且答對 {sureRight} · 沒把握但答對 {unsureRight} · 沒把握且答錯 {unsureWrong}",
-  "@learnQuadrants": {"placeholders": {"sureWrong": {"type": "int"}, "sureRight": {"type": "int"}, "unsureRight": {"type": "int"}, "unsureWrong": {"type": "int"}}},
+  "@learnQuadrants": {
+    "placeholders": {
+      "sureWrong": {
+        "type": "int"
+      },
+      "sureRight": {
+        "type": "int"
+      },
+      "unsureRight": {
+        "type": "int"
+      },
+      "unsureWrong": {
+        "type": "int"
+      }
+    }
+  },
   "learnTransferMatched": "同一批 {count} 人",
-  "@learnTransferMatched": {"placeholders": {"count": {"type": "int"}}},
+  "@learnTransferMatched": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "learnStageFirst": "首投答對 {percent}%",
-  "@learnStageFirst": {"placeholders": {"percent": {"type": "int"}}},
+  "@learnStageFirst": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "learnStageSecond": "重投 {percent}%",
-  "@learnStageSecond": {"placeholders": {"percent": {"type": "int"}}},
+  "@learnStageSecond": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "learnStageTransfer": "變式題 {percent}%",
-  "@learnStageTransfer": {"placeholders": {"percent": {"type": "int"}}},
+  "@learnStageTransfer": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "learnConformity": "從眾風險：重投答對的 {base} 人中，有 {wrong} 人在變式題答錯",
-  "@learnConformity": {"placeholders": {"wrong": {"type": "int"}, "base": {"type": "int"}}},
+  "@learnConformity": {
+    "placeholders": {
+      "wrong": {
+        "type": "int"
+      },
+      "base": {
+        "type": "int"
+      }
+    }
+  },
   "err_live_errDiscussing": "討論時間，等第二輪開放再作答",
   "err_learning_errNotSupported": "只有個人作答的單一選擇題可以使用這個功能",
   "err_learning_errRevealed": "答案已經公布，不能再開始第二輪",
   "err_learning_errNoDiscussion": "這題還沒開始討論",
   "err_learning_errNoTransfer": "還沒有連結變式題",
-  "err_learning_errTransferNotReady": "變式題已經播放過，請先清除它的紀錄或改連結另一題",
+  "err_learning_errTransferNotReady": "變式題已經開放作答過，請先清除它的紀錄或改連結另一題",
   "v_learning_validation_confidence": "請選擇把握程度",
   "v_learning_validation_confidenceFlag": "把握度設定不正確",
   "v_learning_validation_action": "操作不正確",
@@ -4668,11 +5932,11 @@
   "remoteReveal": "公布答案",
   "remoteRevealed": "答案已公布",
   "remoteNext": "下一題",
-  "remoteUpNext": "待出題目（點選後投影至螢幕，不會開放作答）",
-  "remoteNothing": "尚無可出的題目。請先至「題庫」新增，或在主控台出快速題。",
-  "remoteConsoleOnly": "測驗與互評請在主控台操作。",
+  "remoteUpNext": "可開放作答的題目（點選後投影至螢幕，不會開放作答）",
+  "remoteNothing": "尚無可開放作答的題目。請先於「題庫」新增題目，或於主控台建立快速題。",
+  "remoteConsoleOnly": "考試與互評請於主控台操作。",
   "remoteHeldTitle": "下一題準備好了",
-  "remoteHeldHint": "老師開放作答後，題目會出現在這裡",
+  "remoteHeldHint": "教師開放作答後，題目會出現在這裡",
   "qrCodeExpired": "QR code 裡的簽到碼已過期，請重新掃描，或輸入畫面上現在的代碼。",
   "slidesEntry": "投影片提問",
   "slidesTitle": "投影片提問",
@@ -4682,33 +5946,84 @@
   "slidesLimits": "只接受 PDF，最大 20 MB、50 頁。檔案在你的瀏覽器裡轉成圖片，原始 PDF 不會上傳。",
   "slidesWebOnly": "上傳 PDF 請在電腦瀏覽器開啟網頁版。已上傳的投影片可以直接投影。",
   "slidesConverting": "轉換頁面中 {done}／{total}",
-  "@slidesConverting": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+  "@slidesConverting": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "slidesUploading": "上傳中 {done}／{total}",
-  "@slidesUploading": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+  "@slidesUploading": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "slidesTooLarge": "PDF 超過 20 MB",
   "slidesTooManyPages": "PDF 超過 50 頁",
   "slidesPageTooLarge": "有一頁的圖片太大，無法壓縮到上限內",
-  "slidesBadPdf": "無法讀取這個 PDF（可能已加密或損毀）",
+  "slidesBadPdf": "無法讀取此 PDF（可能已加密或損毀）。請確認檔案後重新上傳。",
   "slidesEmpty": "這門課尚無投影片",
   "slidesDeckInfo": "{pages} 頁・{size} MB",
-  "@slidesDeckInfo": {"placeholders": {"pages": {"type": "int"}, "size": {"type": "String"}}},
-  "slidesIncomplete": "上傳未完成，刪除後重新上傳",
+  "@slidesDeckInfo": {
+    "placeholders": {
+      "pages": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "slidesIncomplete": "上傳未完成，請刪除此投影片後重新上傳。",
   "slidesPresent": "投影",
   "slidesDelete": "刪除",
   "slidesDeleteTitle": "刪除「{title}」？",
-  "@slidesDeleteTitle": {"placeholders": {"title": {"type": "String"}}},
-  "slidesDeleteMessage": "頁面圖片會立即刪除。已出過的題目與作答仍保留在題庫。",
+  "@slidesDeleteTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "slidesDeleteMessage": "頁面圖片將立即刪除且無法復原。已建立的題目與作答紀錄仍保留於題庫。",
   "slidesUsage": "這門課已用 {used} MB，上限 {quota} MB",
-  "@slidesUsage": {"placeholders": {"used": {"type": "String"}, "quota": {"type": "String"}}},
+  "@slidesUsage": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "quota": {
+        "type": "String"
+      }
+    }
+  },
   "slidesRetention": "學期結束後，請刪除不再使用的投影片。",
   "slidesPageOf": "第 {page} 頁／共 {total} 頁",
-  "@slidesPageOf": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
+  "@slidesPageOf": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "slidesPrev": "上一頁",
   "slidesNext": "下一頁",
   "slidesAskSingle": "出單選題",
   "slidesAskMulti": "出複選題",
   "slidesAskText": "出簡答題",
-  "slidesResults": "看結果",
+  "slidesResults": "檢視結果",
   "slidesBadPage": "這一頁無法顯示",
   "err_slides_errQuota": "這門課的投影片空間已滿，請先刪除舊的投影片",
   "v_slides_validation_titleRequired": "請輸入標題",
@@ -4719,22 +6034,43 @@
   "v_slides_validation_noPages": "PDF 沒有任何頁面",
   "v_slides_validation_tooManyPages": "超過 50 頁",
   "joinLinkCopy": "複製邀請連結",
-  "joinLinkCopied": "已複製邀請連結，貼給學生就能加入",
+  "joinLinkCopied": "已複製邀請連結。學生開啟連結即可加入課程。",
   "studyTitle": "錯題複習",
   "studyEmpty": "目前沒有要複習的題目。答案公布後，答錯或沒把握的題目會出現在這裡。",
   "studyDueCount": "今天有 {count} 題要複習",
-  "@studyDueCount": {"placeholders": {"count": {"type": "int"}}},
+  "@studyDueCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "studyCounts": "之後排定 {scheduled} 題 · 已熟練 {learned} 題",
-  "@studyCounts": {"placeholders": {"scheduled": {"type": "int"}, "learned": {"type": "int"}}},
+  "@studyCounts": {
+    "placeholders": {
+      "scheduled": {
+        "type": "int"
+      },
+      "learned": {
+        "type": "int"
+      }
+    }
+  },
   "studyStart": "開始複習",
   "studyPickAll": "可複選",
-  "studyCheck": "對答案",
+  "studyCheck": "核對答案",
   "studyNext": "下一題",
   "studyRight": "答對了",
   "studyWrong": "答錯了",
   "studyLearned": "已熟練，不再出現",
   "studyNextOn": "下次複習：{date}",
-  "@studyNextOn": {"placeholders": {"date": {"type": "String"}}},
+  "@studyNextOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "studyCorrectOption": "正確答案",
   "studyMyAnswer": "你當時的答案",
   "studyBook": "錯題本",
@@ -4744,68 +6080,200 @@
   "studyHotspots": "錯題熱點",
   "studyHotspotsNone": "尚無足夠的作答可供統計",
   "studyWrongShare": "{percent}% 答錯（{answered} 人作答）",
-  "@studyWrongShare": {"placeholders": {"percent": {"type": "int"}, "answered": {"type": "int"}}},
+  "@studyWrongShare": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "answered": {
+        "type": "int"
+      }
+    }
+  },
   "err_review_errNotDue": "這題還沒到複習時間",
   "v_review_validation_options": "請選擇答案",
   "v_review_validation_hour": "提醒時間不正確",
   "v_review_validation_enabled": "提醒開關設定不正確",
   "studyCountdown": "考試倒數",
-  "studyCountdownEmpty": "新增考試日期，就會幫你排考前兩週的複習時段。作業截止日會自動列出。",
+  "studyCountdownEmpty": "新增考試日期後，系統將安排考前兩週的複習時段。作業截止日將自動列出。",
   "studyToday": "就是今天",
   "studyDaysLeft": "還有 {days} 天",
-  "@studyDaysLeft": {"placeholders": {"days": {"type": "int"}}},
+  "@studyDaysLeft": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "studySessions": "建議複習時段（避開你的課表）",
   "studyAddExam": "新增考試日期",
   "studyRemoveExam": "刪除這個考試日期",
   "studyExamName": "考試名稱",
   "studyExamDate": "選擇日期",
   "studyAddToCalendar": "加入行事曆（.ics）",
-  "err_review_errTooManyExams": "考試日期太多了，請先刪掉一些",
+  "err_review_errTooManyExams": "考試日期數量已達上限，請先刪除部分項目。",
   "v_review_validation_examTitle": "請輸入考試名稱（100 字以內）",
   "v_review_validation_examAt": "考試時間不正確",
   "reportTitle": "課後報告",
   "reportEmpty": "尚無可統計的課堂。上課時開放的題目結束後，這裡會有報告。",
   "reportSession": "哪一堂課",
-  "reportActivities": "{count} 個活動",
-  "@reportActivities": {"placeholders": {"count": {"type": "int"}}},
+  "reportActivities": "{count} 道題目",
+  "@reportActivities": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "reportSummary": "參與率 {participation} · 答對率 {correct} · 全班 {students} 人",
-  "@reportSummary": {"placeholders": {"participation": {"type": "String"}, "correct": {"type": "String"}, "students": {"type": "int"}}},
+  "@reportSummary": {
+    "placeholders": {
+      "participation": {
+        "type": "String"
+      },
+      "correct": {
+        "type": "String"
+      },
+      "students": {
+        "type": "int"
+      }
+    }
+  },
   "reportTimeline": "課堂節奏",
   "reportMinute": "第 {minute} 分鐘",
-  "@reportMinute": {"placeholders": {"minute": {"type": "int"}}},
+  "@reportMinute": {
+    "placeholders": {
+      "minute": {
+        "type": "int"
+      }
+    }
+  },
   "reportAnswered": "{count} 人作答",
-  "@reportAnswered": {"placeholders": {"count": {"type": "int"}}},
+  "@reportAnswered": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "reportSuppressed": "匿名作答人數太少，不顯示答對率",
   "reportMisconceptions": "迷思概念排行",
   "reportPicks": "被選 {count} 次",
-  "@reportPicks": {"placeholders": {"count": {"type": "int"}}},
+  "@reportPicks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "reportGainTitle": "前後測比較",
   "reportPre": "前測",
   "reportPost": "後測",
   "reportGain": "答對率 {pre} → {post}（兩題都作答的 {matched} 人）",
-  "@reportGain": {"placeholders": {"pre": {"type": "String"}, "post": {"type": "String"}, "matched": {"type": "int"}}},
+  "@reportGain": {
+    "placeholders": {
+      "pre": {
+        "type": "String"
+      },
+      "post": {
+        "type": "String"
+      },
+      "matched": {
+        "type": "int"
+      }
+    }
+  },
   "reportGainNormalised": "標準化學習增益 {percent}%",
-  "@reportGainNormalised": {"placeholders": {"percent": {"type": "int"}}},
-  "reportNotComparable": "這兩個活動不能逐人比較（匿名設定不同，或是小組作答）",
+  "@reportGainNormalised": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "reportNotComparable": "這兩道題目不能逐人比較（匿名設定不同，或是小組作答）",
   "reportGainTooFew": "兩題都作答的人不到 5 位，不顯示",
-  "patternsTitle": "值得查看的作答",
+  "patternsTitle": "建議檢視的作答",
   "patternsNotice": "僅供複查。這些是依作答型態算出的提示，不代表作弊，也不會影響任何分數。背後的原因可能很單純，例如趕時間、放棄作答，或只複習了部分範圍。學生看不到這個頁面。",
   "patternsTooFew": "交卷人數不到 {min} 人，沒有足夠的資料可以跟全班比較。",
-  "@patternsTooFew": {"placeholders": {"min": {"type": "int"}}},
+  "@patternsTooFew": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
   "patternsNone": "{total} 份考卷裡沒有需要特別查看的項目。",
-  "@patternsNone": {"placeholders": {"total": {"type": "int"}}},
+  "@patternsNone": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "patternsCount": "{total} 份考卷中有 {count} 份建議檢視",
-  "@patternsCount": {"placeholders": {"count": {"type": "int"}, "total": {"type": "int"}}},
+  "@patternsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "patternsOpenPaper": "查看考卷",
   "patternFast": "作答時間很短",
   "patternFastWhy": "平均每題 {seconds} 秒，全班中位數是 {median} 秒。自動計分的 {scored} 題中答對 {correct} 題。",
-  "@patternFastWhy": {"placeholders": {"seconds": {"type": "String"}, "median": {"type": "String"}, "scored": {"type": "int"}, "correct": {"type": "int"}}},
+  "@patternFastWhy": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      },
+      "median": {
+        "type": "String"
+      },
+      "scored": {
+        "type": "int"
+      },
+      "correct": {
+        "type": "int"
+      }
+    }
+  },
   "patternSamePosition": "連續選同一個位置",
   "patternSamePositionWhy": "連續 {run} 題單選題都選畫面上的第 {position} 個選項，其中答對 {correct} 題。",
-  "@patternSamePositionWhy": {"placeholders": {"run": {"type": "int"}, "position": {"type": "int"}, "correct": {"type": "int"}}},
+  "@patternSamePositionWhy": {
+    "placeholders": {
+      "run": {
+        "type": "int"
+      },
+      "position": {
+        "type": "int"
+      },
+      "correct": {
+        "type": "int"
+      }
+    }
+  },
   "patternReversed": "容易的題目答錯、較難的題目答對",
   "patternReversedWhy": "全班答對率較高的 {easy} 題中答對 {easyCorrect} 題，答對率較低的 {hard} 題中卻答對 {hardCorrect} 題。",
-  "@patternReversedWhy": {"placeholders": {"easy": {"type": "int"}, "easyCorrect": {"type": "int"}, "hard": {"type": "int"}, "hardCorrect": {"type": "int"}}},
+  "@patternReversedWhy": {
+    "placeholders": {
+      "easy": {
+        "type": "int"
+      },
+      "easyCorrect": {
+        "type": "int"
+      },
+      "hard": {
+        "type": "int"
+      },
+      "hardCorrect": {
+        "type": "int"
+      }
+    }
+  },
   "v_activities_validation_hotspotRegion": "熱點區域的設定不正確",
   "v_activities_validation_hotspotTolerance": "容許誤差需介於 0% 到 10%",
   "v_activities_validation_hotspotTooManyRegions": "正確區域最多 10 個",
@@ -4824,7 +6292,13 @@
   "hotspotMedium": "中",
   "hotspotLarge": "大",
   "hotspotRegionCount": "正確區域 {count} 個",
-  "@hotspotRegionCount": {"placeholders": {"count": {"type": "int"}}},
+  "@hotspotRegionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "hotspotRemoveLast": "移除最後一個",
   "hotspotTolerance": "容許誤差（區域外多遠仍算對，以圖寬計）",
   "hotspotTapHint": "點圖片上你認為正確的位置",
@@ -4833,9 +6307,21 @@
   "numericYourAnswer": "你的答案（數字）",
   "numericNotNumber": "請輸入數字",
   "numericExpected": "正確答案：{value}",
-  "@numericExpected": {"placeholders": {"value": {"type": "String"}}},
+  "@numericExpected": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "numericEditorHint": "在題目裡寫 {example} 代入變數，每位學生拿到不同的數值。",
-  "@numericEditorHint": {"placeholders": {"example": {"type": "String"}}},
+  "@numericEditorHint": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
   "numericName": "變數",
   "numericMin": "最小",
   "numericMax": "最大",
@@ -4845,7 +6331,13 @@
   "numericRemoveVariable": "移除變數",
   "numericFormula": "答案公式",
   "numericFormulaHint": "可用：{functions}",
-  "@numericFormulaHint": {"placeholders": {"functions": {"type": "String"}}},
+  "@numericFormulaHint": {
+    "placeholders": {
+      "functions": {
+        "type": "String"
+      }
+    }
+  },
   "numericTolerance": "容許誤差",
   "numericAbsolute": "絕對值",
   "numericPercent": "百分比",
@@ -4862,15 +6354,42 @@
   "clusterTitle": "答案分群",
   "clusterOpen": "分群",
   "clusterCount": "{n} 則",
-  "@clusterCount": {"placeholders": {"n": {"type": "int"}}},
+  "@clusterCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "clusterSummary": "{total} 則答案 · {groups} 群 · 未分類 {pool} 則（{percent}%）",
-  "@clusterSummary": {"placeholders": {"total": {"type": "int"}, "groups": {"type": "int"}, "pool": {"type": "int"}, "percent": {"type": "int"}}},
+  "@clusterSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "groups": {
+        "type": "int"
+      },
+      "pool": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "clusterRuleNote": "依用字重疊分群，不理解語意：換句話說的答案可能分開，用字相近但意思不同的可能放在一起。請自行確認。",
   "clusterSkipped": "另有 {n} 則超過上限，未納入分群",
-  "@clusterSkipped": {"placeholders": {"n": {"type": "int"}}},
+  "@clusterSkipped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "clusterRefresh": "重新抓取答案",
   "clusterRegroup": "重新分群",
-  "clusterRegroupConfirm": "你手動合併、移動過的結果會被清除，確定重新分群？",
+  "clusterRegroupConfirm": "重新分群將清除手動合併與移動的結果。確定要重新分群嗎？",
   "clusterWall": "投影釘選的群組",
   "clusterPoll": "轉成追問投票",
   "clusterPollAfterClose": "停止作答後才能轉成追問投票，避免尚未作答的學生先看到別人的答案。",
@@ -4878,53 +6397,128 @@
   "clusterPollPrompt": "你最同意哪一個說法？",
   "clusterPollQuestion": "題目",
   "clusterPollOption": "選項 {n}",
-  "@clusterPollOption": {"placeholders": {"n": {"type": "int"}}},
+  "@clusterPollOption": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "clusterPollCreate": "建立題目",
-  "clusterPollCreated": "已建立投票題，請到活動清單開放",
+  "clusterPollCreated": "已建立投票題，請到題目清單開放作答",
   "clusterKeywordLabel": "自訂關鍵詞（含這個詞的答案歸成一群）",
   "clusterKeywordAdd": "加入關鍵詞",
   "clusterKeywordGroup": "關鍵詞「{word}」",
-  "@clusterKeywordGroup": {"placeholders": {"word": {"type": "String"}}},
+  "@clusterKeywordGroup": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
   "clusterMixed": "這一群裡有否定、數字或增減方向不同的答案，請逐則看過",
   "clusterPin": "釘選",
   "clusterUnpin": "取消釘選",
   "clusterMerge": "合併群組",
   "clusterMergeInto": "併入「{name}」",
-  "@clusterMergeInto": {"placeholders": {"name": {"type": "String"}}},
+  "@clusterMergeInto": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "clusterMove": "移動這則答案",
   "clusterMoveTo": "移到「{name}」",
-  "@clusterMoveTo": {"placeholders": {"name": {"type": "String"}}},
+  "@clusterMoveTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "clusterMoveNew": "拆成新群組",
   "clusterMovePool": "移到未分類",
-  "clusterShowAnswers": "看全部答案",
+  "clusterShowAnswers": "顯示全部答案",
   "clusterHideAnswers": "收合",
   "clusterPool": "未分類 {n} 則（{percent}%）",
-  "@clusterPool": {"placeholders": {"n": {"type": "int"}, "percent": {"type": "int"}}},
+  "@clusterPool": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "clusterAssign": "全部指派到最接近的群組",
   "clusterAssigned": "已指派 {n} 則，其餘和任何群組都沒有共同用字",
-  "@clusterAssigned": {"placeholders": {"n": {"type": "int"}}},
+  "@clusterAssigned": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "clusterEmpty": "尚無可分群的文字答案",
   "clusterGradeToggle": "依相似答案分群批改",
-  "clusterGradeNote": "群組分數只會填進每個人的分數欄當草稿，按「儲存」才會生效。已手動批改、標準答案已給分、或你剛自己改過的欄位不會被覆蓋。儲存前請展開逐則看過。",
+  "clusterGradeNote": "群組分數只會填進每個人的分數欄當草稿，按「儲存」才會生效。已手動批改、正確答案已給分、或你剛自己改過的欄位不會被覆蓋。儲存前請展開逐則看過。",
   "clusterGroupNo": "第 {n} 群",
-  "@clusterGroupNo": {"placeholders": {"n": {"type": "int"}}},
+  "@clusterGroupNo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "clusterGradeScore": "本群分數",
   "clusterGradeFill": "填入本群（草稿）",
   "clusterGradeFilled": "已填入 {n} 則草稿，保留原分數 {kept} 則",
-  "@clusterGradeFilled": {"placeholders": {"n": {"type": "int"}, "kept": {"type": "int"}}},
+  "@clusterGradeFilled": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "kept": {
+        "type": "int"
+      }
+    }
+  },
   "clusterGradeMixedConfirm": "這一群裡有否定、數字或增減方向不同的答案。確定要給整群同樣的分數嗎？",
   "clusterGradeUndo": "復原上一次填入",
-  "reasonLabel": "為什麼？（選填）",
-  "reasonHelper": "老師看到的理由不顯示姓名。請不要寫能認出你的內容。",
-  "reasonAsk": "請學生寫一句理由",
+  "reasonLabel": "理由（選填）",
+  "reasonHelper": "教師看到的理由不顯示姓名。請不要寫能認出你的內容。",
+  "reasonAsk": "要求學生填寫理由",
   "reasonOpen": "看理由分群（{n} 則）",
-  "@reasonOpen": {"placeholders": {"n": {"type": "int"}}},
+  "@reasonOpen": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "reasonTooFew": "只有 {n} 則理由；少於 {min} 則時不顯示，以免認出是誰寫的",
-  "@reasonTooFew": {"placeholders": {"n": {"type": "int"}, "min": {"type": "int"}}},
+  "@reasonTooFew": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "min": {
+        "type": "int"
+      }
+    }
+  },
   "reasonAfterClose": "停止作答後才看得到理由",
   "reasonTitle": "理由分群",
   "reasonChose": "選 {options}",
-  "@reasonChose": {"placeholders": {"options": {"type": "String"}}},
+  "@reasonChose": {
+    "placeholders": {
+      "options": {
+        "type": "String"
+      }
+    }
+  },
   "reasonEmpty": "沒有可以顯示的理由",
   "v_explain_validation_reason": "理由最多 30 個字",
   "v_explain_validation_enabled": "設定值不正確",
@@ -4932,13 +6526,13 @@
   "corrTitle": "成績更正",
   "corrIntro": "考卷結束後更正某一題。先試算看誰的分數會變，確認前不會寫入任何資料。",
   "corrQuestion": "題目",
-  "corrOpSetKey": "改正解",
+  "corrOpSetKey": "更正正確答案",
   "corrOpAdd": "新增多解",
-  "corrOpFullCredit": "整題送分",
+  "corrOpFullCredit": "整題給滿分",
   "corrFullCreditHint": "有交卷且拿到這一題的學生都給滿分，包含空白作答。答對與否的紀錄不變。",
   "corrCorrectOptions": "正確選項",
   "corrAlsoAccept": "另外也算對",
-  "corrAlreadyCorrect": "原本就是正解",
+  "corrAlreadyCorrect": "原為正確答案",
   "corrAcceptedAnswers": "正確答案",
   "corrOnePerLine": "一行一個答案",
   "corrFormula": "公式",
@@ -4948,21 +6542,69 @@
   "corrNeedKey": "請先填寫要更正的答案",
   "corrPreview": "試算",
   "corrSummary": "{papers} 份考卷中，{changed} 人分數會變（加分 {up} 人、減分 {down} 人）",
-  "@corrSummary": {"placeholders": {"papers": {"type": "int"}, "changed": {"type": "int"}, "up": {"type": "int"}, "down": {"type": "int"}}},
+  "@corrSummary": {
+    "placeholders": {
+      "papers": {
+        "type": "int"
+      },
+      "changed": {
+        "type": "int"
+      },
+      "up": {
+        "type": "int"
+      },
+      "down": {
+        "type": "int"
+      }
+    }
+  },
   "corrBlank": "其中 {count} 份這一題空白",
-  "@corrBlank": {"placeholders": {"count": {"type": "int"}}},
-  "corrNoChange": "和目前的正解與分數相同，沒有需要套用的內容",
+  "@corrBlank": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "corrNoChange": "和目前的正確答案與分數相同，沒有需要套用的內容",
   "corrPendingWindows": "還有 {count} 位學生的補考尚未結束；他們會用更正後的答案計分，但不會列在這次紀錄裡",
-  "@corrPendingWindows": {"placeholders": {"count": {"type": "int"}}},
+  "@corrPendingWindows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "corrWillNotify": "套用後，分數有變的學生會收到通知，並看得到自己更正前後的分數。",
   "corrNotRevealed": "成績尚未公布，不會通知學生；公布後他們看得到自己的更正紀錄。",
   "corrExportsStale": "先前下載的成績檔不會自動更新，需要時請重新匯出。",
   "corrManualTitle": "人工給過分的作答",
   "corrManualHint": "預設保留人工分數；勾選的才改用更正後的分數。",
   "corrManualRow": "人工 {manual} 分，更正後為 {corrected} 分",
-  "@corrManualRow": {"placeholders": {"manual": {"type": "String"}, "corrected": {"type": "String"}}},
+  "@corrManualRow": {
+    "placeholders": {
+      "manual": {
+        "type": "String"
+      },
+      "corrected": {
+        "type": "String"
+      }
+    }
+  },
   "corrStudentRow": "{name}：總分 {before} → {after}",
-  "@corrStudentRow": {"placeholders": {"name": {"type": "String"}, "before": {"type": "String"}, "after": {"type": "String"}}},
+  "@corrStudentRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
   "corrFrozen": "這門課的名單已凍結，成績可能已經送交校務。套用後請自行確認是否需要辦理成績更正。",
   "corrFrozenAck": "我了解，仍要更正",
   "corrReason": "更正理由",
@@ -4970,58 +6612,184 @@
   "corrApply": "套用更正",
   "corrConfirmTitle": "套用更正？",
   "corrConfirmBody": "{count} 位學生的分數會改變，並留下紀錄。",
-  "@corrConfirmBody": {"placeholders": {"count": {"type": "int"}}},
+  "@corrConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "corrApplied": "已套用更正",
   "corrHistory": "更正紀錄",
   "corrHistoryEmpty": "尚未更正過",
   "corrChangedCount": "{count} 人分數變動",
-  "@corrChangedCount": {"placeholders": {"count": {"type": "int"}}},
+  "@corrChangedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "corrWhileFrozen": "名單凍結期間",
   "corrReplacedManual": "取代原人工分 {score}",
-  "@corrReplacedManual": {"placeholders": {"score": {"type": "String"}}},
+  "@corrReplacedManual": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      }
+    }
+  },
   "corrReasonShown": "理由：{reason}",
-  "@corrReasonShown": {"placeholders": {"reason": {"type": "String"}}},
+  "@corrReasonShown": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "corrMineTitle": "成績更正",
   "corrMineLine": "第 {number} 題 {before} → {after} 分，總分 {totalBefore} → {totalAfter}",
-  "@corrMineLine": {"placeholders": {"number": {"type": "int"}, "before": {"type": "String"}, "after": {"type": "String"}, "totalBefore": {"type": "String"}, "totalAfter": {"type": "String"}}},
-  "err_exam_errCorrectionUnsupported": "這種題目不能做這項更正，請改用「改正解」或「整題送分」",
+  "@corrMineLine": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      },
+      "totalBefore": {
+        "type": "String"
+      },
+      "totalAfter": {
+        "type": "String"
+      }
+    }
+  },
+  "err_exam_errCorrectionUnsupported": "此題型不支援此項更正，請改用「更正正確答案」或「整題給滿分」。",
   "err_exam_errCorrectionNoChange": "沒有任何內容會改變",
   "err_exam_errCorrectionStale": "作答或成績在試算後有變動，請重新試算",
   "err_exam_errCorrectionRosterFrozen": "名單已凍結，請先勾選確認再套用",
   "v_exam_validation_correctionKey": "更正的內容格式不正確",
   "v_exam_validation_correctionReason": "請填寫更正理由（200 字以內）",
   "v_exam_validation_correctionOverride": "選取的人工分數已不適用，請重新試算",
-  "qimpQtiHint": "也可以匯入 QTI 3.0／2.x 題庫（.zip 套件或單一 .xml，含圖片），最多 200 題、20 MB。支援單選、多選、是非、填空與簡答；其他題型會在預覽中列出。",
+  "qimpQtiHint": "也可以匯入 QTI 3.0／2.x／1.2 題庫（.zip 套件或單一 .xml，含圖片），最多 200 題、20 MB。智慧大師題庫的 QTI 1.2 形狀亦可匯入，其分類將對應為章節與標籤。支援單選、多選、是非、填空與簡答；其他題型會在預覽中列出。",
   "qimpItem": "第 {n} 題",
-  "@qimpItem": {"placeholders": {"n": {"type": "int"}}},
+  "@qimpItem": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpHasImage": "含圖片",
   "qimpSkipNote": "{n} 題無法匯入（原因列在下方），匯入時會略過。",
-  "@qimpSkipNote": {"placeholders": {"n": {"type": "int"}}},
+  "@qimpSkipNote": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qimpConfirmSkip": "匯入 {n} 題（略過 {skipped} 題）",
-  "@qimpConfirmSkip": {"placeholders": {"n": {"type": "int"}, "skipped": {"type": "int"}}},
+  "@qimpConfirmSkip": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
   "qimpDoneSkipped": "略過了 {n} 題",
-  "@qimpDoneSkipped": {"placeholders": {"n": {"type": "int"}}},
-  "qimpNoteTextKey": "標準答案不會匯入（只有考卷能自動批改）：{answers}",
-  "@qimpNoteTextKey": {"placeholders": {"answers": {"type": "String"}}},
+  "@qimpDoneSkipped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "qimpNoteTextKey": "正確答案不會匯入（只有考卷能自動批改）：{answers}",
+  "@qimpNoteTextKey": {
+    "placeholders": {
+      "answers": {
+        "type": "String"
+      }
+    }
+  },
   "qimpNoteImage": "圖片無法使用，未匯入：{file}",
-  "@qimpNoteImage": {"placeholders": {"file": {"type": "String"}}},
+  "@qimpNoteImage": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "qimpNoteExtraImage": "每題與每個選項只保留一張圖片，未匯入：{file}",
-  "@qimpNoteExtraImage": {"placeholders": {"file": {"type": "String"}}},
+  "@qimpNoteExtraImage": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "qimpNoteOptionLabel": "選項只有圖片，文字補上「{label}」",
-  "@qimpNoteOptionLabel": {"placeholders": {"label": {"type": "String"}}},
+  "@qimpNoteOptionLabel": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "qimpNoteFeedback": "作答回饋與評分說明不會匯入",
   "qimpNoteMedia": "影音或嵌入內容不會匯入",
   "qimpNoteTitle": "沒有題目內文，以標題代替",
   "qimpNoteOther": "部分內容不會匯入",
+  "qimpNoteGroup": "原題目為分組作答，分組設定不會匯入。",
+  "qimpNoteAnonymous": "原題目為匿名作答，匿名設定不會匯入。",
+  "qimpNoteCorrectUnmapped": "正確答案「{detail}」無法對應至任何選項，未設定正確答案。請於匯入後確認並設定正確答案。",
+  "@qimpNoteCorrectUnmapped": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpNoteAnswers": "學生作答紀錄不會匯入（共 {detail} 筆）。",
+  "@qimpNoteAnswers": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "qexpQti": "匯出題庫（QTI）",
   "qexpDone": "已匯出 {n} 題",
-  "@qexpDone": {"placeholders": {"n": {"type": "int"}}},
+  "@qexpDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "qexpDoneSkipped": "已匯出 {n} 題；{skipped} 題的題型不支援匯出，清單在壓縮檔的 export-report.txt",
-  "@qexpDoneSkipped": {"placeholders": {"n": {"type": "int"}, "skipped": {"type": "int"}}},
+  "@qexpDoneSkipped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
   "err_qimport_errTooLarge": "題庫套件解開後太大（或檔案、圖片太多），請分成幾份匯入",
   "err_qimport_errQtiVersion": "這是 QTI 1.x 格式，目前只支援 QTI 2.x 與 3.0",
   "err_qimport_errExportTooLarge": "題庫太大，無法一次匯出；請先選一個章節再匯出",
-  "err_qimport_errNothingToExport": "沒有可匯出的題目",
+  "err_qimport_errNothingToExport": "沒有可匯出的題目，請先建立或選取題目。",
   "v_qimport_validation_skipInvalid": "略過設定不正確",
   "v_qimport_validation_qtiUnreadableItem": "這個題目檔無法讀取",
   "v_qimport_validation_qtiMissingFile": "套件裡找不到這個題目檔",
@@ -5030,19 +6798,50 @@
   "v_qimport_validation_qtiUnsupportedType": "不支援的題型",
   "v_qimport_validation_qtiEmptyOption": "有選項沒有可匯入的文字或圖片",
   "v_qimport_validation_qtiFormula": "公式沒有附 LaTeX 原始碼，匯入會讓題目失真",
-  "qchkNotice": "匯入檢核只找重複、答案矛盾與格式殘留，不驗證題目內容是否正確。UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請老師逐題審閱。",
+  "v_qimport_validation_notQuestionFile": "此檔案為作答或出缺席紀錄，不是題目檔，無法匯入為題目。請改選題目檔案。",
+  "qchkNotice": "匯入檢核只找重複、答案矛盾與格式殘留，不驗證題目內容是否正確。UniCou 不驗證 AI（或任何來源）題目的正確性，匯入前請教師逐題審閱。",
   "qchkDuplicateInFile": "和{label}重複",
-  "@qchkDuplicateInFile": {"placeholders": {"label": {"type": "String"}}},
-  "qchkDuplicateInFileKey": "和{label}相同，但正解不一樣",
-  "@qchkDuplicateInFileKey": {"placeholders": {"label": {"type": "String"}}},
+  "@qchkDuplicateInFile": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "qchkDuplicateInFileKey": "和{label}相同，但正確答案不一樣",
+  "@qchkDuplicateInFileKey": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "qchkDuplicateInBank": "題庫已經有這一題：{title}",
-  "@qchkDuplicateInBank": {"placeholders": {"title": {"type": "String"}}},
-  "qchkDuplicateInBankKey": "題庫有同一題但正解不一樣：{title}",
-  "@qchkDuplicateInBankKey": {"placeholders": {"title": {"type": "String"}}},
-  "qchkNoKey": "沒有標正解（調查題可忽略）",
-  "qchkAllCorrect": "多選題的每個選項都是正解",
+  "@qchkDuplicateInBank": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "qchkDuplicateInBankKey": "題庫有同一題但正確答案不一樣：{title}",
+  "@qchkDuplicateInBankKey": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "qchkNoKey": "沒有標正確答案（調查題可忽略）",
+  "qchkAllCorrect": "多選題的每個選項都是正確答案",
   "qchkConflictingOptions": "選項 {letters} 一樣，卻一個算對、一個算錯",
-  "@qchkConflictingOptions": {"placeholders": {"letters": {"type": "String"}}},
+  "@qchkConflictingOptions": {
+    "placeholders": {
+      "letters": {
+        "type": "String"
+      }
+    }
+  },
   "qchkAnswerInText": "題目或選項裡疑似寫出了答案",
   "qchkOptionPrefix": "選項開頭帶著自己的編號（A.、1.），顯示時會和系統的編號重複",
   "qchkMarkdown": "含有 Markdown 符號（**、```、#），會原樣顯示",
@@ -5053,16 +6852,46 @@
   "ewTitle": "第 4 週預警草稿",
   "ewIntro": "這是依出席、作答、答對與繳交紀錄列出的草稿。系統不會通知任何人，也不影響成績；只有你確認的學生會列入給導師的交接單。",
   "ewWeek": "從這門課最早的紀錄算起，目前是第 {week} 週。",
-  "@ewWeek": {"placeholders": {"week": {"type": "int"}}},
+  "@ewWeek": {
+    "placeholders": {
+      "week": {
+        "type": "int"
+      }
+    }
+  },
   "ewWeekEarly": "目前是第 {week} 週（從最早的紀錄算起），紀錄還少，建議第 4 週後再看。",
-  "@ewWeekEarly": {"placeholders": {"week": {"type": "int"}}},
+  "@ewWeekEarly": {
+    "placeholders": {
+      "week": {
+        "type": "int"
+      }
+    }
+  },
   "ewNoData": "這門課尚無可判斷的紀錄。",
   "ewTabPending": "待確認 {n}",
-  "@ewTabPending": {"placeholders": {"n": {"type": "int"}}},
+  "@ewTabPending": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "ewTabConfirmed": "已確認 {n}",
-  "@ewTabConfirmed": {"placeholders": {"n": {"type": "int"}}},
+  "@ewTabConfirmed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "ewTabExcluded": "已排除 {n}",
-  "@ewTabExcluded": {"placeholders": {"n": {"type": "int"}}},
+  "@ewTabExcluded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "ewEmptyPending": "沒有待確認的學生",
   "ewEmptyConfirmed": "尚未確認任何學生",
   "ewEmptyExcluded": "沒有排除任何學生",
@@ -5075,49 +6904,136 @@
   "ewNoteHelper": "會原樣印在交接單上，只寫導師需要知道的事。",
   "ewRuleCorrectRate": "答對率過低",
   "ewValueCorrectRate": "最近答對率 {value}%（門檻 {threshold}%）",
-  "@ewValueCorrectRate": {"placeholders": {"value": {"type": "String"}, "threshold": {"type": "String"}}},
+  "@ewValueCorrectRate": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
   "ewRecords": "依據 {n} 筆紀錄",
-  "@ewRecords": {"placeholders": {"n": {"type": "int"}}},
+  "@ewRecords": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "ewMoreRecords": "另有 {n} 筆較早的紀錄",
-  "@ewMoreRecords": {"placeholders": {"n": {"type": "int"}}},
+  "@ewMoreRecords": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "ewRecordAttendance": "點名",
   "ewRecordActivity": "題目",
   "ewRecordAssignment": "作業",
   "ewListSeparator": "、",
   "ewDecidedBy": "{name} 於 {date} 決定",
-  "@ewDecidedBy": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}},
+  "@ewDecidedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "ewNewRules": "決定之後又出現：{rules}",
-  "@ewNewRules": {"placeholders": {"rules": {"type": "String"}}},
+  "@ewNewRules": {
+    "placeholders": {
+      "rules": {
+        "type": "String"
+      }
+    }
+  },
   "ewExport": "下載導師交接單（CSV）",
   "ewExportHint": "只含已確認的學生：學號、姓名、原因、你的說明、確認日期與確認教師。下載會留下紀錄，請只交給該生的導師。",
   "ewExported": "已下載交接單",
   "actTypeOrdering": "排序",
   "orderingEditorHint": "依「正確順序」輸入 4–6 個步驟；學生看到的是打亂的卡片。僅供課堂診斷，不計分。",
   "orderingStep": "步驟 {n}",
-  "@orderingStep": {"placeholders": {"n": {"type": "int"}}},
+  "@orderingStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "orderingStepUp": "步驟 {n} 上移",
-  "@orderingStepUp": {"placeholders": {"n": {"type": "int"}}},
+  "@orderingStepUp": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "orderingStepDown": "步驟 {n} 下移",
-  "@orderingStepDown": {"placeholders": {"n": {"type": "int"}}},
+  "@orderingStepDown": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "orderingRemoveStep": "刪除步驟 {n}",
-  "@orderingRemoveStep": {"placeholders": {"n": {"type": "int"}}},
+  "@orderingRemoveStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "orderingAddStep": "新增步驟",
   "orderingInterchangeable": "順序可互換",
   "orderingInterchangeableHint": "先後都算對的步驟請勾選「順序可互換」：限一組，而且要相鄰。",
   "orderingAnswerHint": "拖曳卡片或用上下按鈕排出順序，移動過卡片後即可送出。可以標記一個最不確定的步驟。",
   "orderingDrag": "拖曳「{step}」",
-  "@orderingDrag": {"placeholders": {"step": {"type": "String"}}},
+  "@orderingDrag": {
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
   "orderingMoveUp": "把「{step}」上移",
-  "@orderingMoveUp": {"placeholders": {"step": {"type": "String"}}},
+  "@orderingMoveUp": {
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
   "orderingMoveDown": "把「{step}」下移",
-  "@orderingMoveDown": {"placeholders": {"step": {"type": "String"}}},
+  "@orderingMoveDown": {
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
   "orderingUnsure": "最不確定",
   "orderingCorrectOrder": "正確順序",
-  "orderingAfterClose": "停止作答後顯示診斷。",
-  "orderingAfterReveal": "公布後顯示診斷。",
+  "orderingAfterClose": "停止作答後顯示診斷",
+  "orderingAfterReveal": "公布後顯示診斷",
   "orderingReversedTitle": "最常被顛倒的相鄰步驟",
   "orderingReversedPair": "「{first}」應排在「{second}」之前",
-  "@orderingReversedPair": {"placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}},
+  "@orderingReversedPair": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
   "orderingNoReversed": "沒有人把相鄰的步驟排反。",
   "orderingStepRateTitle": "每一步放對位置的比例",
   "orderingDistanceTitle": "和正確順序差多少",
@@ -5125,11 +7041,32 @@
   "orderingDistanceNear": "有 1–2 對順序相反",
   "orderingDistanceFar": "有 3 對以上順序相反",
   "orderingPeople": "{n} 人（{percent}%）",
-  "@orderingPeople": {"placeholders": {"n": {"type": "int"}, "percent": {"type": "int"}}},
+  "@orderingPeople": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "orderingUnsureCount": "{n} 人最不確定",
-  "@orderingUnsureCount": {"placeholders": {"n": {"type": "int"}}},
+  "@orderingUnsureCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "orderingPartialPreview": "部分給分預覽：全班平均 {percent}%（只供參考，不計分）",
-  "@orderingPartialPreview": {"placeholders": {"percent": {"type": "int"}}},
+  "@orderingPartialPreview": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "orderingRerun": "同題重排",
   "v_activities_validation_orderingDisabled": "目前未開放排序題",
   "v_activities_validation_orderingDuplicate": "步驟不能重複",
@@ -5143,7 +7080,7 @@
   "safetyReportReply": "檢舉這則留言",
   "safetyReportQuestion": "檢舉這個提問",
   "safetyReportUser": "檢舉這個人",
-  "safetyReportHint": "老師和 UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。",
+  "safetyReportHint": "教師和 UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。",
   "safetyReportUserHint": "UniCou 團隊會看到這則檢舉，對方不會知道是誰檢舉的。",
   "safetyReasonSpam": "垃圾訊息或廣告",
   "safetyReasonHarassment": "騷擾或霸凌",
@@ -5151,15 +7088,33 @@
   "safetyReasonOther": "其他",
   "safetyReportNote": "補充說明（選填）",
   "safetyReportSend": "送出檢舉",
-  "safetyReportSent": "已送出檢舉，謝謝你告訴我們",
+  "safetyReportSent": "檢舉已送出。",
   "safetyBlock": "封鎖",
   "safetyBlockConfirm": "封鎖後，「{name}」不能再加你好友、看不到你的個人頁，你也不會再看到對方在課程討論的留言。對方不會收到通知。",
-  "@safetyBlockConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "@safetyBlockConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "safetyBlocked": "已封鎖「{name}」",
-  "@safetyBlocked": {"placeholders": {"name": {"type": "String"}}},
+  "@safetyBlocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "safetyUnblock": "解除封鎖",
   "safetyUnblocked": "已解除封鎖「{name}」",
-  "@safetyUnblocked": {"placeholders": {"name": {"type": "String"}}},
+  "@safetyUnblocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "safetyYouBlocked": "你已封鎖這個人",
   "safetyBlockedListTitle": "已封鎖的人",
   "safetyBlockedListHint": "封鎖的人不能加你好友或看你的個人頁",
@@ -5181,22 +7136,55 @@
   "passkeyNeverUsed": "從未使用",
   "passkeyRenameTitle": "重新命名通行密鑰",
   "passkeyRemoveTitle": "移除通行密鑰",
-  "passkeyRemoveConfirm": "移除「{name}」後，就不能再用它登入。",
+  "passkeyRemoveConfirm": "移除「{name}」後，將無法再以此通行密鑰登入。確定要移除嗎？",
   "passkeyRemove": "移除",
   "passkeyRenamed": "已重新命名通行密鑰",
   "passkeyRemoved": "已移除通行密鑰",
   "passkeyAddInCenter": "新增通行密鑰",
-  "@passkeyCreated": {"placeholders": {"date": {"type": "String"}}},
-  "@passkeyLastUsed": {"placeholders": {"date": {"type": "String"}}},
-  "@passkeyRemoveConfirm": {"placeholders": {"name": {"type": "String"}}},
+  "@passkeyCreated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@passkeyLastUsed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@passkeyRemoveConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "liveShowAllResponses": "顯示全部（{n}）",
-  "@liveShowAllResponses": {"placeholders": {"n": {"type": "int"}}},
+  "@liveShowAllResponses": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "liveWallLatest": "僅顯示最新 {n} 則（共 {total} 則）",
-  "@liveWallLatest": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "@liveWallLatest": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "actNavGrade": "批改",
   "actNavMonitor": "監控",
   "actNavStats": "統計",
-  "actNavLabel": "活動頁面",
+  "actNavLabel": "題目頁面",
   "courseNewAnnouncements": "{count} 則新公告",
   "@courseNewAnnouncements": {
     "placeholders": {
@@ -5229,5 +7217,100 @@
       }
     }
   },
-  "courseNewSeparator": "、"
+  "courseNewSeparator": "、",
+  "actDraftPlayHint": "此題目仍為草稿，無法開放作答。請先儲存，儲存完成後即可開放作答。",
+  "actKindAll": "全部類型",
+  "actSearchEmpty": "沒有符合搜尋或篩選條件的題目",
+  "studentNoMineClaimed": "學號 {no} 為自行填寫，尚未經教師確認。請聯絡教師確認，以免成績無法對應至本人帳號。",
+  "@studentNoMineClaimed": {
+    "placeholders": {
+      "no": {
+        "type": "String"
+      }
+    }
+  },
+  "studentNoMineConflict": "學號 {no} 與名單中的另一筆資料衝突。請聯絡教師處理，以免成績記錄至其他帳號。",
+  "@studentNoMineConflict": {
+    "placeholders": {
+      "no": {
+        "type": "String"
+      }
+    }
+  },
+  "faqStudentTitle": "學生常見問題",
+  "faqStudentJoinQ": "如何加入課程？",
+  "faqStudentJoinA": "請向教師取得加課碼，於首頁或「課程」點選「加入課程」並輸入代碼。加入時請填寫學校核發的學號，教師將以學號核對名單。",
+  "faqStudentNoQ": "學號顯示待確認或衝突時，應如何處理？",
+  "faqStudentNoA": "學號僅能由教師確認或更正，請聯絡教師處理。確認前，成績可能無法對應至本人帳號。",
+  "faqStudentSebQ": "考試為什麼要安裝 Safe Exam Browser（SEB）？",
+  "faqStudentSebA": "教師已為本次考試啟用考試保護。SEB 將於作答期間限制切換至其他程式與網站。請於考試前安裝並測試開啟；無法安裝時，請事先聯絡教師，勿於開考時才處理。",
+  "faqStudentMissingQ": "找不到課程或考試時，應如何處理？",
+  "faqStudentMissingA": "請先確認已以加課碼加入正確課程，再查看課程中的「即時」與「考試」。仍未顯示時，請聯絡教師確認課程與開放時間。",
+  "sebGateWhy": "教師已為本次考試啟用考試保護，SEB 將於作答期間限制切換至其他程式與網站。請於考試前安裝並測試開啟；無法安裝時，請事先聯絡教師，勿於開考時才處理。",
+  "emptyClearFilters": "清除搜尋與篩選",
+  "emptyStudentAnnHint": "教師發布公告後，將顯示於此。",
+  "emptyStudentHwHint": "教師發布作業後，將顯示於此。請留意繳交期限。",
+  "emptyStudentDiscHint": "教師建立討論主題後，將顯示於此。",
+  "emptyStudentActHint": "教師開放題目後，將顯示於此。",
+  "emptyStudentExamHint": "教師開放考試後，將顯示於此。考試開始前，請確認已加入正確課程。",
+  "emptyNoPermissionHint": "如需使用此頁面，請聯絡課程教師。",
+  "emptyHiddenHint": "對方公開後，才能查看此內容。",
+  "emptyArchivedHint": "課程封存後，將顯示於此。",
+  "emptyGoRoster": "前往名單",
+  "emptyRosterHint": "請至「名單」匯入名單或加入學生。",
+  "emptyStatsHint": "題目或點名結束後，這裡將顯示統計資料。",
+  "emptyEndedHint": "本次作答已結束。結果公布後，可於課程中查看。",
+  "emptyNotFoundHint": "請確認連結是否正確，或返回上一頁。",
+  "emptyMsgStaffHint": "學生傳送訊息後，將顯示於此。",
+  "emptyTimetableStudentHint": "加入課程後，上課時間將顯示於此。",
+  "teacherApplyConfirmMessage": "啟用後，帳號將具有教師身分，可建立與管理課程。若需審核，申請將送交審核，通過後才會啟用教師身分。確定要繼續嗎？",
+  "gradeNotReleased": "教師尚未開放平時成績。開放後，成績將顯示於此。",
+  "gradeLoadFailed": "平時成績讀取失敗。請檢查網路連線後重試。",
+  "onboardingStepCreateHint": "建立課程後，即可匯入名單並開放學生加入。",
+  "onboardingStepDone": "已完成",
+  "courseRemovedTitle": "本課程已不存在",
+  "courseRemovedHint": "本課程可能已被刪除。請回到課程列表，選擇其他課程。",
+  "courseForbiddenTitle": "您已無法存取本課程",
+  "courseForbiddenHint": "您的課程權限可能已被移除。如需恢復存取，請聯絡課程教師。",
+  "sebApplyPrevious": "套用上一份試卷的設定",
+  "sebApplyPreviousHint": "套用後請確認設定，再儲存。密碼與金鑰不會套用。",
+  "sebPreviousApplied": "已套用上一份試卷的設定。請確認後儲存。",
+  "sebAdvanced": "進階設定",
+  "sebAdvancedHint": "驗證方式、Safe Exam Browser 功能與其他選項。",
+  "statsEmptyGoActivities": "前往題目",
+  "disabledReasonBusy": "處理中，請稍候。",
+  "actSaveDisabledDrawGroups": "抽題組設定尚未完成。修正後即可儲存。",
+  "formRequired": "此欄位為必填。",
+  "appearanceTitle": "外觀",
+  "appearanceLight": "淺色",
+  "appearanceDark": "深色",
+  "appearanceHint": "此設定僅保存在本裝置。",
+  "annDraftSaved": "草稿已保存在本裝置。",
+  "annDraftRestored": "已載入本裝置保存的草稿。",
+  "annDiscardDraft": "捨棄草稿",
+  "annDraftHint": "草稿僅保存標題與內容於本裝置，附件不包含在內。",
+  "hwGradeSaveNext": "儲存並批改下一位",
+  "drawTapToReveal": "點按可直接顯示結果。",
+  "errorRequestId": "請求編號：{id}",
+  "@errorRequestId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationsTitle": "通知",
+  "notificationsUnreadLabel": "通知，有未讀通知",
+  "notificationsMarkAllRead": "全部標為已讀",
+  "notificationsAllRead": "已全部標為已讀。",
+  "notificationsFilterAll": "全部",
+  "notificationsFilterUnread": "未讀",
+  "notificationsFilterRead": "已讀",
+  "notificationsAllCourses": "全部課程",
+  "notificationsEmpty": "目前沒有通知。",
+  "notificationsEmptyUnread": "目前沒有未讀通知。",
+  "notificationsEmptyRead": "目前沒有已讀通知。",
+  "notificationsEmptyHint": "課程公告、作業與考試通知將顯示於此。",
+  "notifyPushEnabled": "推播通知",
+  "notifyPushEnabledHint": "關閉後，此帳號將不再接收推播通知。通知仍會保留於通知中心。"
 }

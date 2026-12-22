@@ -37,6 +37,7 @@ class LiveState {
     this.settledRevision = 0,
     this.lastActivityChange,
     this.settled = const {},
+    this.settlements = const {},
     this.resyncRevision = 0,
     this.rosterRevision = 0,
     this.changedRevision = const {},
@@ -79,6 +80,12 @@ class LiveState {
   /// marks (phase `closed`): a student's page stays on the question instead of re-reading it. The newest few only.
   final Map<String, LiveActivity> settled;
 
+  /// Entities whose settlement this device is tracking (stopped here, or seen closing), keyed by
+  /// `EntitySettlement.settlementKey(kind, id)`: pending rows show as settling in their list, failed
+  /// rows show a settlement failure with a retry. Cleared by the entity's `*.settled`, by a snapshot that no longer
+  /// carries it, or by it opening again. Read one with [settlementFor], never by bare id.
+  final Map<String, EntitySettlement> settlements;
+
   /// Bumped by a snapshot after the first: the socket came back from a gap too long to replay, so what lists read
   /// from D1 may have changed meanwhile.
   final int resyncRevision;
@@ -109,12 +116,39 @@ class LiveState {
 
   int serverNow([DateTime? local]) => (local ?? DateTime.now()).millisecondsSinceEpoch + offsetMs;
 
+  /// The sheet still taking check-ins, if any. A settling sheet is NOT current: the console falls
+  /// back to the history list, where its pending settlement row shows as settling or
+  /// settlement-failed instead of trapping the teacher on the settling panel.
   LiveAttendance? get openAttendance {
     for (final a in attendance.values) {
       if (a.isOpen) return a;
     }
-    return attendance.values.isEmpty ? null : attendance.values.first;
+    return null;
   }
+
+  /// Open, or settling after the teacher stopped it: the student's check-in page keeps showing
+  /// this sheet (and their receipt on it) until settlement removes it. Staff surfaces use
+  /// [openAttendance] instead, so they are never trapped on the settling panel.
+  LiveAttendance? get openOrSettlingAttendance {
+    LiveAttendance? settling;
+    for (final a in attendance.values) {
+      if (a.isOpen) return a;
+      settling ??= a;
+    }
+    return settling;
+  }
+
+  /// The tracked settlement of one entity (`activity` / `attendance`, id), if any.
+  EntitySettlement? settlementFor(String kind, String id) => settlements[EntitySettlement.settlementKey(kind, id)];
+
+  /// Every tracked settlement of [kind], oldest first (for pending rows above a list).
+  List<EntitySettlement> settlementsOf(String kind) => [
+    for (final s in settlements.values)
+      if (s.kind == kind) s,
+  ]..sort((a, b) => a.startedAtMs.compareTo(b.startedAtMs));
+
+  /// Any settlement still pending (not failed): degraded polling must keep hearing about it.
+  bool get hasPendingSettlement => settlements.values.any((s) => !s.failed);
 
   /// An open sheet this student has not signed yet: drives the course "attendance" dot and the Live prompt.
   LiveAttendance? get pendingCheckIn {
@@ -137,6 +171,7 @@ class LiveState {
     int? settledRevision,
     ActivityChange? lastActivityChange,
     Map<String, LiveActivity>? settled,
+    Map<String, EntitySettlement>? settlements,
     int? resyncRevision,
     int? rosterRevision,
     Map<String, int>? changedRevision,
@@ -162,6 +197,7 @@ class LiveState {
     settledRevision: settledRevision ?? this.settledRevision,
     lastActivityChange: lastActivityChange ?? this.lastActivityChange,
     settled: settled ?? this.settled,
+    settlements: settlements ?? this.settlements,
     resyncRevision: resyncRevision ?? this.resyncRevision,
     rosterRevision: rosterRevision ?? this.rosterRevision,
     changedRevision: changedRevision ?? this.changedRevision,

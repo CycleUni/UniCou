@@ -208,7 +208,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('ann-save')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ann-title')), findsOneWidget);
-      expect(api.calls('POST', '/courses/c1/announcements'), hasLength(1));
+      // D51: validated on submit, before anything is sent.
+      expect(find.text('此欄位為必填。'), findsOneWidget);
+      expect(api.calls('POST', '/courses/c1/announcements'), isEmpty);
     });
 
     testWidgets('edit: a stale rev offers overwrite, which resends with the server rev', (tester) async {

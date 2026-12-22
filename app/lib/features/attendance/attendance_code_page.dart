@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
-import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/projector/projector_qr.dart';
 import '../../shared/projector/projector_shell.dart';
@@ -74,12 +74,26 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   int get _deviceNow => DateTime.now().millisecondsSinceEpoch;
   int get _serverNow => _deviceNow + (_batch?.offsetMs ?? 0);
 
-  /// Stops the codes for good and leaves the page (or, with nothing to go back to, shows that it ended).
+  /// Stops the codes for good and leaves the page: back to the console when there is a route under
+  /// this one, else to the attendance tab, so a reloaded projector page never sits on the ended
+  /// screen with a dead close button. The shell's own way out covers the manual paths the same way.
   void _close() {
     if (_closed || !mounted) return;
+    _closed = true;
     _tick?.cancel();
-    setState(() => _closed = true);
-    unawaited(Navigator.of(context).maybePop());
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      // Direct pop: the shell's PopScope would hold a maybePop and route it to its own leave,
+      // which is the same exit, but this page is already closing and must not wait on it.
+      navigator.pop();
+    } else {
+      setState(() {});
+      try {
+        context.go('/courses/${widget.courseId}/attendance');
+      } on Object {
+        // No router above (a test): the ended screen stays, with the shell's close as the way out.
+      }
+    }
   }
 
   void _onTick() {
@@ -139,6 +153,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
         child: ProjectorShell(
           courseId: widget.courseId,
           title: l10n.attCode,
+          fallbackLocation: '/courses/${widget.courseId}/attendance',
           child: Center(
             child: Builder(
               builder: (context) => Text(
@@ -167,6 +182,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
           return ProjectorShell(
             courseId: widget.courseId,
             title: l10n.attCode,
+            fallbackLocation: '/courses/${widget.courseId}/attendance',
             // Out of codes (every fetch failed for a whole batch) counts as a failed refresh too.
             sync: slot == null && _batch != null ? _sync.fail() : _sync,
             // The QR opens the student's check-in screen with the code shown now; it changes when the code does.

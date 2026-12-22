@@ -1,5 +1,5 @@
 /**
- * 計分簿回填 (SDD §22.43, P1-18): the teacher uploads the school's gradebook, says which column holds the student
+ * Gradebook backfill (SDD §22.43, P1-18): the teacher uploads the school's gradebook, says which column holds the student
  * numbers and which columns get which score, reads the preflight report, and downloads the same file with those cells
  * filled. Nothing is stored: every call carries the file.
  *
@@ -16,6 +16,7 @@ import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
+import { localized, uiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -111,13 +112,14 @@ export function inspectGradebook(input: { file: string; sheet?: string | undefin
   };
 }
 
-const COMPONENT_TITLE: Record<GradeComponent, string> = {
-  attendance: '出席',
-  answer_rate: '作答率',
-  correct_rate: '答對率',
-  exam: '考卷',
-  homework: '作業',
-  peer: '互評',
+/** Component labels shown to the operator, paired Chinese / English (the English follows the app's grade terms). */
+const COMPONENT_TITLE: Record<GradeComponent, readonly [string, string]> = {
+  attendance: ['出席', 'Attendance'],
+  answer_rate: ['作答率', 'Answer rate'],
+  correct_rate: ['答對率', 'Correct rate'],
+  exam: ['考卷', 'Exams'],
+  homework: ['作業', 'Homework'],
+  peer: ['互評', 'Peer review'],
 };
 
 async function examsOf(env: Env, courseId: string) {
@@ -136,16 +138,22 @@ async function examsOf(env: Env, courseId: string) {
     .orderBy(activities.createdAt, activities.id);
 }
 
-/** The scores a column can be filled with. `kind` tells the client how to label them. */
-export async function gradebookSources(env: Env, courseId: string) {
-  const [scheme, exams, hw] = await Promise.all([getScheme(env, courseId), examsOf(env, courseId), homeworkColumns(env, courseId, [])]);
+/** The scores a column can be filled with. `kind` tells the client how to label them; titles follow the operator's locale. */
+export async function gradebookSources(env: Env, courseId: string, actorId: string) {
+  const [scheme, exams, hw, actor] = await Promise.all([
+    getScheme(env, courseId),
+    examsOf(env, courseId),
+    homeworkColumns(env, courseId, []),
+    createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1),
+  ]);
+  const locale = uiLocale(actor[0]?.locale);
   return {
     sources: [
-      { key: 'total', kind: 'total' as const, title: '平時成績' },
+      { key: 'total', kind: 'total' as const, title: localized(locale, '平時成績', 'Course grade') },
       ...GRADE_COMPONENTS.filter((k) => scheme.weights[k] > 0).map((k) => ({
         key: `component:${k}`,
         kind: 'component' as const,
-        title: COMPONENT_TITLE[k],
+        title: localized(locale, COMPONENT_TITLE[k][0], COMPONENT_TITLE[k][1]),
       })),
       ...exams.map((e) => ({ key: `exam:${e.id}`, kind: 'exam' as const, title: e.title })),
       ...hw.assignments

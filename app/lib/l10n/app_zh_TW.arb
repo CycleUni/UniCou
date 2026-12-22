@@ -1,3 +1,85 @@
 {
-  "@@locale": "zh_TW"
+  "@@locale": "zh_TW",
+  "actDraftPlayHint": "此題目仍為草稿，無法開放作答。請先儲存，儲存完成後即可開放作答。",
+  "actKindAll": "全部類型",
+  "actSearchEmpty": "沒有符合搜尋或篩選條件的題目",
+  "studentNoMineClaimed": "學號 {no} 為自行填寫，尚未經教師確認。請聯絡教師確認，以免成績無法對應至本人帳號。",
+  "@studentNoMineClaimed": {
+    "placeholders": {
+      "no": {
+        "type": "String"
+      }
+    }
+  },
+  "studentNoMineConflict": "學號 {no} 與名單中的另一筆資料衝突。請聯絡教師處理，以免成績記錄至其他帳號。",
+  "@studentNoMineConflict": {
+    "placeholders": {
+      "no": {
+        "type": "String"
+      }
+    }
+  },
+  "faqStudentTitle": "學生常見問題",
+  "faqStudentJoinQ": "如何加入課程？",
+  "faqStudentJoinA": "請向教師取得加課碼，於首頁或「課程」點選「加入課程」並輸入代碼。加入時請填寫學校核發的學號，教師將以學號核對名單。",
+  "faqStudentNoQ": "學號顯示待確認或衝突時，應如何處理？",
+  "faqStudentNoA": "學號僅能由教師確認或更正，請聯絡教師處理。確認前，成績可能無法對應至本人帳號。",
+  "faqStudentSebQ": "考試為什麼要安裝 Safe Exam Browser（SEB）？",
+  "faqStudentSebA": "教師已為本次考試啟用考試保護。SEB 將於作答期間限制切換至其他程式與網站。請於考試前安裝並測試開啟；無法安裝時，請事先聯絡教師，勿於開考時才處理。",
+  "faqStudentMissingQ": "找不到課程或考試時，應如何處理？",
+  "faqStudentMissingA": "請先確認已以加課碼加入正確課程，再查看課程中的「即時」與「考試」。仍未顯示時，請聯絡教師確認課程與開放時間。",
+  "sebGateWhy": "教師已為本次考試啟用考試保護，SEB 將於作答期間限制切換至其他程式與網站。請於考試前安裝並測試開啟；無法安裝時，請事先聯絡教師，勿於開考時才處理。",
+  "liveOfflineNotice": "目前處於離線狀態。答案將先儲存於此裝置，連線恢復後自動送出。",
+  "offlineNotice": "目前處於離線狀態。簽到紀錄將先儲存於此裝置，連線恢復後自動送出，並以伺服器接收時間判定。",
+  "examDraftSavedAt": "草稿已儲存 {time} · 尚未交卷",
+  "liveDraftSavedAt": "草稿已儲存 {time} · 尚未送出",
+  "@liveDraftSavedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "liveDraftSaveFailed": "此裝置無法備份答案。請保持此頁面開啟，並儘速送出。",
+  "outboxPeerWaiting": "待送出：評分已儲存於此裝置，連線恢復後自動送出。於作答時間結束後送達者，可能不予計入。",
+  "outboxPeerDelivered": "評分已送達",
+  "outboxPeerRefused": "評分送出失敗：{reason}。請聯絡教師。",
+  "@outboxPeerRefused": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "hwStagedTag": "尚未繳交",
+  "hwStagedHint": "檔案已上傳，尚未繳交。點選下方按鈕後才完成繳交。",
+  "examSessionNoPending": "此裝置沒有待傳送的交卷紀錄。",
+  "importNotYetBanner": "尚未匯入：目前僅為預覽。點選「確認匯入」後，名單中的學生才會加入課程。",
+  "examShortDurationTitle": "作答時間過短",
+  "examShortDurationMessage": "作答時間為 5 分鐘以內，時間結束時將自動結束作答。確定要儲存嗎？",
+  "liveDraftToPlay": "草稿題目",
+  "liveSaveAndPlay": "儲存並開放作答",
+  "liveShowNamesConfirmTitle": "確定要在投影畫面顯示姓名嗎？",
+  "liveShowNamesConfirmMessage": "投影畫面將顯示作答學生的姓名，全班均可查看。確定要開啟嗎？",
+  "unsavedChangesMessage": "離開後，尚未儲存的內容將會遺失。確定要離開嗎？",
+  "qimpQtiHint": "也可以匯入 QTI 3.0／2.x／1.2 題庫（.zip 套件或單一 .xml，含圖片），最多 200 題、20 MB。智慧大師題庫的 QTI 1.2 形狀亦可匯入，其分類將對應為章節與標籤。支援單選、多選、是非、填空與簡答；其他題型會在預覽中列出。",
+  "qimpNoteGroup": "原題目為分組作答，分組設定不會匯入。",
+  "qimpNoteAnonymous": "原題目為匿名作答，匿名設定不會匯入。",
+  "qimpNoteCorrectUnmapped": "正確答案「{detail}」無法對應至任何選項，未設定正確答案。請於匯入後確認並設定正確答案。",
+  "@qimpNoteCorrectUnmapped": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "qimpNoteAnswers": "學生作答紀錄不會匯入（共 {detail} 筆）。",
+  "@qimpNoteAnswers": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "v_qimport_validation_notQuestionFile": "此檔案為作答或出缺席紀錄，不是題目檔，無法匯入為題目。請改選題目檔案。"
 }

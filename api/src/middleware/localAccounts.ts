@@ -1,7 +1,7 @@
 /**
- * For routes that change the account itself (sign-in methods, merging, deletion). With AUTH_BACKEND=uniauth the local
+ * For routes that change the account itself (deletion, passkeys). With AUTH_BACKEND=uniauth the local
  * row only mirrors UniAuth's account (no password, no identities), so these are refused; the person does them in the
- * account centre (`account_center_url` of GET /config). Goes after requireAuth and before requireRecentSignIn, so
+ * account center (`account_center_url` of GET /config). Goes after requireAuth and before requireRecentSignIn, so
  * nobody is asked to sign in again for something that is refused anyway.
  */
 import type { MiddlewareHandler } from 'hono';

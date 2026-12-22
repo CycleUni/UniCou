@@ -1,5 +1,5 @@
 /**
- * Course terms by region (學年期, SDD §22.62). Schools in different places split the year differently and name the
+ * Course terms by region (academic terms, SDD §22.62). Schools in different places split the year differently and name the
  * parts differently: Taiwan's "115-1" (ROC academic year 115, first semester) means nothing elsewhere. A region here
  * is a preset term calendar: where each term begins (local midnight in the region's time zone, a date in the break
  * before it) and how its terms are written. The course keeps its region, its term code and the term's start and end,
@@ -46,7 +46,7 @@ const named = (names: readonly string[]) => ({
 });
 
 const REGIONS: Record<RegionId, Region> = {
-  // 第一學期 8/1 起、第二學期 2/1 起（與 admin/statsTime 相同）；"115-1"，學校的 "1151" 也讀得懂。
+  // Semester 1 from Aug 1, semester 2 from Feb 1 (same as admin/statsTime); "115-1", and a school's "1151" also parses.
   tw: {
     tz: 'Asia/Taipei',
     starts: [
@@ -73,7 +73,7 @@ const REGIONS: Record<RegionId, Region> = {
       return [num(m, 1), num(m, 3)] as const;
     },
   },
-  // 第一學期 9 月、第二學期 2 月底或 3 月開學：「2026-2027-1」。
+  // Semester 1 starts in September, semester 2 in late February or March: "2026-2027-1".
   cn: {
     tz: 'Asia/Shanghai',
     starts: [
@@ -87,7 +87,7 @@ const REGIONS: Record<RegionId, Region> = {
       return [num(m, 1), num(m, 3)] as const;
     },
   },
-  // 前期 from April, 後期 from late September: "2026-1", "2026-2" (年度 = the April year).
+  // First term from April, second term from late September: "2026-1", "2026-2" (the year is the April year).
   jp: {
     tz: 'Asia/Tokyo',
     starts: [
@@ -97,7 +97,7 @@ const REGIONS: Record<RegionId, Region> = {
     code: (y, n) => `${y}-${n}`,
     parse: yearDash(/^(\d{4})-([12])$/),
   },
-  // 1학기 from March, 2학기 from September: "2026-1", "2026-2".
+  // Semester 1 from March, semester 2 from September: "2026-1", "2026-2".
   kr: {
     tz: 'Asia/Seoul',
     starts: [

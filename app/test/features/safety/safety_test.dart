@@ -46,7 +46,7 @@ void main() {
       expect(tester.widget<UButton>(key('report-send')).onPressed, isNull);
       await pickReasonAndSend(tester, 'harassment', note: ' 罵人 ');
       expect(bodyOf(api.calls('POST', '/reports').single), {'kind': 'reply', 'target_id': 'r1', 'reason': 'harassment', 'note': '罵人'});
-      expect(find.text('已送出檢舉，謝謝你告訴我們'), findsOneWidget);
+      expect(find.text('檢舉已送出。'), findsOneWidget);
 
       await tester.tap(key('disc-reply-menu-r1'));
       await tester.pumpAndSettle();
@@ -109,7 +109,7 @@ void main() {
   });
 
   group('profile', () {
-    testWidgets('report and block from the menu; a blocked person shows with 解除封鎖', (tester) async {
+    testWidgets('report and block from the menu; a blocked person shows with unblock', (tester) async {
       var blocked = false;
       final api = await signedInApi({
         'GET /users/@lin.wei': (o) async => json({...profileJson(), 'blocked': blocked, if (blocked) 'timetable': null}),

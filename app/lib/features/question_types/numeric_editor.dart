@@ -173,11 +173,12 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.numericEditorHint('{{a}}'), style: theme.textTheme.bodySmall),
+        Text(l10n.numericEditorHint('{{a}}'), style: theme.textTheme.bodyMedium),
         for (final (i, v) in d.variables.indexed)
-          Padding(
+          UObjectCard(
             key: v.key,
-            padding: const EdgeInsets.only(top: 8),
+            margin: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.all(16),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -266,14 +267,15 @@ class _NumericEditorState extends ConsumerState<NumericEditor> {
         ),
         if (_samples case final samples?)
           for (final (i, s) in samples.indexed)
-            Padding(
+            UObjectCard(
               key: ValueKey('numeric-sample-$i'),
-              padding: const EdgeInsets.only(top: 8),
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(s.prompt),
-                  Text(l10n.numericExpected(formatNumber(s.answer)), style: theme.textTheme.bodySmall),
+                  Text(l10n.numericExpected(formatNumber(s.answer)), style: theme.textTheme.bodyMedium),
                 ],
               ),
             ),

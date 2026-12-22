@@ -5,12 +5,13 @@
  */
 import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from 'fflate';
-import { activities, activityItems, createDb, files, itemOptions } from '../../../db';
+import { activities, activityItems, createDb, files, itemOptions, users } from '../../../db';
 import { itemType } from '../../../db/itemType';
 import { textKeyAnswers } from '../../../durable-objects/live/policies/exam';
 import { isNewItemType } from '../../../durable-objects/live/policies/questionTypes';
 import type { Env } from '../../../env';
 import { AppError } from '../../../lib/errors';
+import { localized, uiLocale, type UiLocale } from '../../../lib/localeText';
 import { POLICY } from '../../../lib/policy';
 import { inList } from '../../../lib/sql';
 import { escapeXml } from '../../../lib/xml';
@@ -107,13 +108,20 @@ ${resources.join('\n')}
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' };
 
+/**
+ * Skip reasons stay bilingual in the report (it may be read in another system): the operator's locale only
+ * decides which language comes first, so the Chinese report is unchanged and no information is dropped.
+ */
 const SKIP_REASONS = {
-  image: '要學生上傳圖片作答 / image answer',
-  hotspot: '圖片熱點題 / image hotspot',
-  numeric: '參數化數值題 / parametric numeric',
-  ordering: '排序題 / ordering',
-  empty: '沒有題目文字 / no question text',
+  image: ['要學生上傳圖片作答 / image answer', 'image answer / 要學生上傳圖片作答'],
+  hotspot: ['圖片熱點題 / image hotspot', 'image hotspot / 圖片熱點題'],
+  numeric: ['參數化數值題 / parametric numeric', 'parametric numeric / 參數化數值題'],
+  ordering: ['排序題 / ordering', 'ordering / 排序題'],
+  empty: ['沒有題目文字 / no question text', 'no question text / 沒有題目文字'],
 } as const;
+
+const skipReason = (locale: UiLocale, reason: keyof typeof SKIP_REASONS): string =>
+  localized(locale, SKIP_REASONS[reason][0], SKIP_REASONS[reason][1]);
 
 export async function exportQti(
   env: Env,
@@ -123,6 +131,8 @@ export async function exportQti(
   meta: RequestMeta,
 ): Promise<{ body: ReadableStream<Uint8Array>; skipped: number; count: number }> {
   const db = createDb(env.UNICOU_DB);
+  const [actor] = await db.select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
+  const locale = uiLocale(actor?.locale);
   const inBank = and(
     eq(activities.courseId, courseId),
     isNull(activities.deletedAt),
@@ -172,7 +182,7 @@ export async function exportQti(
           ? 'empty'
           : null;
     if (reason !== null)
-      skipped.push(`- ${Array.from(r.prompt.replace(/\s+/g, ' ')).slice(0, 60).join('') || r.id}: ${SKIP_REASONS[reason]}`);
+      skipped.push(`- ${Array.from(r.prompt.replace(/\s+/g, ' ')).slice(0, 60).join('') || r.id}: ${skipReason(locale, reason)}`);
     return reason === null;
   });
   if (kept.length === 0) throw new AppError('qimport.errNothingToExport', { extra: { skipped: skipped.length } });
@@ -255,17 +265,31 @@ export async function exportQti(
     const other = kept.filter((r) => r.allow_other).length;
     text(
       'export-report.txt',
-      [
-        `匯出題數 / questions exported: ${items.length}`,
-        `未匯出 / not exported: ${skipped.length}`,
-        ...skipped,
-        ...(missing > 0 ? [`找不到的圖片 / missing pictures: ${missing}`] : []),
-        ...(other > 0 ? [`「其他」自由填答選項未匯出的題數 / questions whose "Other" choice was left out: ${other}`] : []),
-        '',
-        '不包含：章節、標籤、迷思概念標籤、詳解檔案、配分與活動設定。',
-        'Not included: chapters, tags, misconception labels, explanation files, points and activity settings.',
-        '',
-      ].join('\r\n'),
+      localized(
+        locale,
+        [
+          `匯出題數 / questions exported: ${items.length}`,
+          `未匯出 / not exported: ${skipped.length}`,
+          ...skipped,
+          ...(missing > 0 ? [`找不到的圖片 / missing pictures: ${missing}`] : []),
+          ...(other > 0 ? [`「其他」自由填答選項未匯出的題數 / questions whose "Other" choice was left out: ${other}`] : []),
+          '',
+          '不包含：章節、標籤、迷思概念標籤、詳解檔案、配分與活動設定。',
+          'Not included: chapters, tags, misconception labels, explanation files, points and activity settings.',
+          '',
+        ],
+        [
+          `questions exported / 匯出題數: ${items.length}`,
+          `not exported / 未匯出: ${skipped.length}`,
+          ...skipped,
+          ...(missing > 0 ? [`missing pictures / 找不到的圖片: ${missing}`] : []),
+          ...(other > 0 ? [`questions whose "Other" choice was left out / 「其他」自由填答選項未匯出的題數: ${other}`] : []),
+          '',
+          'Not included: chapters, tags, misconception labels, explanation files, points and activity settings.',
+          '不包含：章節、標籤、迷思概念標籤、詳解檔案、配分與活動設定。',
+          '',
+        ],
+      ).join('\r\n'),
     );
     zip.end();
     yield* out.splice(0);

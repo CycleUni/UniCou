@@ -44,7 +44,7 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(await meOf(c, user));
   })
 
-  // Opening the account page: pull the name, address, language and username as the account centre holds them now (they
+  // Opening the account page: pull the name, address, language and username as the account center holds them now (they
   // are changed there only, and would otherwise arrive with the next sign-in or token rotation); answers like GET /me.
   .post('/sync', requireAuth({ pendingTerms: true }), platformRateLimit('me-sync', '10/min'), noBody(), async (c) => {
     const userId = getAuth(c).userId;
@@ -74,13 +74,16 @@ export const meRoutes = new Hono<AppEnv>()
   // Home page summary (SDD §22.10). Fans out to CourseLive for `done`, hence a per-user limit on top of R.
   .get('/home', requireAuth(), platformRateLimit('me-home', '120/min'), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    // The home socket ticket and the study card (what is due, the nearest exam) ride along: one request, not four.
+    // The home socket ticket and the study card (what is due, the nearest exam) ride along, and the
+    // summary itself carries has_unread: one request, not five. Private, no-store (above): the
+    // personalized fields never enter a shared cache.
     const userId = getAuth(c).userId;
     const [summary, live_ticket, review, exam] = await Promise.all([
       homeSummary(c.env, userId),
       homeTicket(c),
       reviewCounts(c.env, userId),
-      nearestExam(c.env, userId),
+      // The auth re-read already loaded the locale; passing it keeps Home inside its statement budget.
+      nearestExam(c.env, userId, getAuth(c).locale),
     ]);
     return c.json({ ...summary, live_ticket, study: { review, exam } });
   })
@@ -137,7 +140,7 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(await becomeTeacher(c.env, getAuth(c).userId));
   })
 
-  // 下載我的資料 (SDD §22.50.1). POST: it writes an audit row, and a link must not trigger it.
+  // Download my data (SDD §22.50.1). POST: it writes an audit row, and a link must not trigger it.
   .post('/data-export', requireAuth(), requireRecentSignIn(), rateLimit('data-export', POLICY.DATA_EXPORT_LIMIT), noBody(), async (c) => {
     const data = await exportMyData(c.env, getAuth(c).userId, requestMeta(c));
     c.header('Cache-Control', 'private, no-store');

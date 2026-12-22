@@ -85,7 +85,7 @@ void main() {
 
   testWidgets('without Google the school SSO form shows directly, with no stand-in hint or e-mail-only links', (tester) async {
     await bootApp(tester, FakeApi({}), location: '/login');
-    expect(find.text('校園 SSO 登入'), findsOneWidget);
+    expect(find.text('帳號密碼登入'), findsOneWidget);
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
     expect(find.byKey(const ValueKey('sso-open')), findsNothing);
     expect(find.byKey(const ValueKey('sso-hint')), findsNothing);
@@ -172,7 +172,7 @@ void main() {
       await tester.pump();
       challenges.last(null);
       await tester.pumpAndSettle();
-      expect(find.text('機器人驗證失敗，請再試一次'), findsOneWidget);
+      expect(find.text('人機驗證失敗，請再試一次。'), findsOneWidget);
       expect(api.calls('POST', '/auth/login'), isEmpty);
       // Trying again starts a fresh challenge.
       expect(find.byKey(const ValueKey('turnstile-0')), findsOneWidget);

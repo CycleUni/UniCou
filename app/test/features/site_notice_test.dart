@@ -15,7 +15,7 @@ Map<String, Object?> statusJson(String id) => {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('全站公告: shows on any page, closes, and stays closed on this device', (tester) async {
+  testWidgets('site notice: shows on any page, closes, and stays closed on this device', (tester) async {
     final api = await signedInApi({'GET /status': (o) async => json(statusJson('n1'))});
     await bootApp(tester, api, location: '/me');
     expect(find.byKey(banner), findsOneWidget);
@@ -28,7 +28,7 @@ void main() {
     expect((await SharedPreferences.getInstance()).getString(siteNoticeDismissedKey.physical), 'n1');
   });
 
-  testWidgets('全站公告: one closed earlier is not shown again, a newly published one is', (tester) async {
+  testWidgets('site notice: one closed earlier is not shown again, a newly published one is', (tester) async {
     SharedPreferences.setMockInitialValues({'uc_notice_dismissed': 'n1'});
     var id = 'n1';
     final c = await bootApp(tester, await signedInApi({'GET /status': (o) async => json(statusJson(id))}), location: '/me');
@@ -39,7 +39,7 @@ void main() {
     expect(find.byKey(banner), findsOneWidget);
   });
 
-  testWidgets('全站公告: nothing shows when the server cannot be asked', (tester) async {
+  testWidgets('site notice: nothing shows when the server cannot be asked', (tester) async {
     await bootApp(tester, await signedInApi({}), location: '/me');
     expect(find.byKey(banner), findsNothing);
     expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);

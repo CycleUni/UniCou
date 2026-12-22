@@ -53,6 +53,7 @@ describe('alarm recovery', () => {
     await runInDurableObject(lc.stub, (instance) => instance.alarm());
     await drainAlarms(lc.stub);
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 2 });
-    expect(await failures(lc.stub)).toBe('');
+    // A successful alarm deletes the failure-count key outright, so no count remains (null, not '').
+    expect(await failures(lc.stub)).toBeNull();
   });
 });

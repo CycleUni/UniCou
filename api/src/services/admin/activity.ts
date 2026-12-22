@@ -99,7 +99,7 @@ export const rollingActiveSql = (start: number, end: number, schoolId: string | 
 export const roleActiveSql = (start: number, end: number, schoolId: string | null) =>
   `SELECT blob3 AS role, COUNT(DISTINCT blob2) AS active_users FROM ${ACTIVITY_DATASET} WHERE ${where(start, end, schoolId)} GROUP BY role FORMAT JSON`;
 
-/** Cache API (per data centre, no write quota), not KV: an admin opening the stats page should not spend KV writes. */
+/** Cache API (per data center, no write quota), not KV: an admin opening the stats page should not spend KV writes. */
 async function cachedJson<T>(key: string, load: () => Promise<T | undefined>): Promise<T | undefined> {
   const req = new Request(`${INTERNAL_CACHE_ORIGIN}/admin/${encodeURIComponent(key)}`);
   try {

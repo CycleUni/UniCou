@@ -1,5 +1,5 @@
 /**
- * SQL fragments (SDD §12.3, 承襲 UniBooks). List predicates bind ONE JSON array and expand it in SQL, so a statement's parameter
+ * SQL fragments (SDD §12.3, carried over from UniBooks). List predicates bind ONE JSON array and expand it in SQL, so a statement's parameter
  * count does not grow with the list (D1 capped it at 100; Postgres allows 65535, but one parameter also keeps the query text,
  * and so the prepared statement, the same for any length).
  */
@@ -31,7 +31,7 @@ export function notInList(column: SQLWrapper, values: readonly (string | number)
 }
 
 /**
- * `"table"."column"`, for an outer column inside a correlated subquery used as a select field (承襲 UniBooks).
+ * `"table"."column"`, for an outer column inside a correlated subquery used as a select field (carried over from UniBooks).
  * Drizzle leaves select fields of a single-table query unqualified, so `${t.id}` inside
  * `(SELECT … FROM other WHERE … = ${t.id})` renders `"id"` and SQLite binds it to the subquery's own table.
  */

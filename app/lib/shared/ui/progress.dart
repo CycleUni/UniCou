@@ -3,10 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/tokens.dart';
 
 /// A thin turning arc in ink-blue. With reduce-motion on it holds still.
 class USpinner extends StatefulWidget {
-  const USpinner({super.key, this.size = 24, this.strokeWidth = 2.5, this.color, this.semanticLabel});
+  const USpinner({super.key, this.size = AppIconSize.xl, this.strokeWidth = 2.5, this.color, this.semanticLabel});
 
   final double size;
   final double strokeWidth;

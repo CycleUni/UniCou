@@ -4,11 +4,12 @@
  * is not among them: students are not shown it before it opens. Titles and times only, never a question.
  */
 import { and, asc, count, eq, gt, isNull, lt, ne } from 'drizzle-orm';
-import { activities, assignments, courseMembers, courses, createDb, examWindows } from '../../db';
+import { activities, assignments, courseMembers, courses, createDb, examWindows, users } from '../../db';
 import { studyExams } from '../../db/review';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { withStudentTitles } from '../activities/titles';
@@ -20,7 +21,13 @@ import { readReminder } from './reminders';
 
 type StudyEvent = PlanEvent & { course_title: string | null };
 
-async function upcoming(env: Env, userId: string, at: number): Promise<StudyEvent[]> {
+/** The student's own locale: calendar names and neutral exam titles are rendered in it, never stored. */
+async function localeOf(env: Env, userId: string): Promise<UiLocale> {
+  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1);
+  return uiLocale(row?.locale);
+}
+
+async function upcoming(env: Env, userId: string, at: number, locale: UiLocale): Promise<StudyEvent[]> {
   const db = createDb(env.UNICOU_DB);
   const until = at + POLICY.STUDY_HORIZON;
   /** The caller is an active student of a course that shows itself to students. */
@@ -69,7 +76,7 @@ async function upcoming(env: Env, userId: string, at: number): Promise<StudyEven
   return [
     ...own.map((e) => ({ ...e, kind: 'exam' as const, course_title: null })),
     ...due.map((a) => ({ id: a.id, kind: 'assignment' as const, title: a.title, at: a.at as number, course_title: a.course_title })),
-    ...(await withStudentTitles(db, makeups)).map((m) => ({
+    ...(await withStudentTitles(db, makeups, locale)).map((m) => ({
       id: m.id,
       kind: 'makeup' as const,
       title: m.title,
@@ -93,14 +100,23 @@ const startOfToday = (at: number) => Math.floor((at + 8 * 3_600_000) / 86_400_00
 
 async function build(env: Env, userId: string) {
   const at = now();
-  const [events, busy, reminder] = await Promise.all([upcoming(env, userId, at), timetable(env, userId), readReminder(env, userId)]);
-  return { at, events, reminder, sessions: planSessions(events, busy, reminder.hour, startOfToday(at)) };
+  const locale = await localeOf(env, userId);
+  const [events, busy, reminder] = await Promise.all([
+    upcoming(env, userId, at, locale),
+    timetable(env, userId),
+    readReminder(env, userId),
+  ]);
+  return { at, events, reminder, locale, sessions: planSessions(events, busy, reminder.hour, startOfToday(at)) };
 }
 
-/** The nearest exam date (not an assignment): Home's countdown, without building the plan around it. */
-export async function nearestExam(env: Env, userId: string) {
+/**
+ * The nearest exam date (not an assignment): Home's countdown, without building the plan around it.
+ * Home passes the locale its auth re-read already loaded, so the countdown costs no extra statement
+ * (test/perf-budget.test.ts pins GET /me/home); other callers let it be read here.
+ */
+export async function nearestExam(env: Env, userId: string, locale?: UiLocale) {
   const at = now();
-  const e = (await upcoming(env, userId, at)).find((x) => x.kind !== 'assignment');
+  const e = (await upcoming(env, userId, at, locale ?? (await localeOf(env, userId)))).find((x) => x.kind !== 'assignment');
   return e === undefined ? null : { ...e, days_left: daysLeft(e.at, at) };
 }
 
@@ -124,17 +140,18 @@ export async function examToday(env: Env, userId: string): Promise<{ title: stri
 
 /** The sessions still ahead and the dates themselves, as a calendar file to import. */
 export async function studyPlanCalendar(env: Env, userId: string): Promise<string> {
-  const plan = await studyPlan(env, userId);
+  const { at, events, sessions, locale } = await build(env, userId);
   const t = now();
+  const plan = { events, sessions: sessions.filter((s) => s.end_at > at) };
   return buildCalendar({
-    name: 'UniCou 複習計畫',
+    name: localized(locale, 'UniCou 複習計畫', 'UniCou review plan'),
     stamp: t,
     term: { start: t, end: t + POLICY.STUDY_HORIZON },
     events: [
       ...plan.sessions.map((s) => ({
         kind: 'instant' as const,
         uid: `study-${s.event_id}-${s.start_at}@unicou`,
-        summary: `複習：${s.title}`,
+        summary: localized(locale, `複習：${s.title}`, `Review: ${s.title}`),
         at: s.start_at,
         end: s.end_at,
       })),

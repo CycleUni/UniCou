@@ -5,7 +5,6 @@ import '../../core/realtime/course_changed.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
-import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/file_download.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -13,7 +12,7 @@ import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
 
-/// The teacher's 回饋先行 page for one assignment (P1-26, SDD §22.61): switch it on with a response deadline, see who
+/// The teacher's Feedback first page for one assignment (P1-26, SDD §22.61): switch it on with a response deadline, see who
 /// opened and who answered, remind, accept or reject a response, switch it off.
 class FeedbackFirstPage extends ConsumerStatefulWidget {
   const FeedbackFirstPage({super.key, required this.courseId, required this.assignmentId});
@@ -121,7 +120,7 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
                   Text(l10n.hwFfOff, key: const ValueKey('hw-ff-off-state'), style: theme.textTheme.titleSmall),
                   if (o.ungraded > 0) ...[
                     const SizedBox(height: 4),
-                    Text(l10n.hwFfUngraded(o.ungraded), key: const ValueKey('hw-ff-ungraded'), style: theme.textTheme.bodySmall),
+                    Text(l10n.hwFfUngraded(o.ungraded), key: const ValueKey('hw-ff-ungraded'), style: theme.textTheme.bodyMedium),
                   ],
                   const SizedBox(height: 12),
                   Align(
@@ -175,7 +174,7 @@ class _FeedbackFirstPageState extends ConsumerState<FeedbackFirstPage> {
                 ],
                 if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
                 if (o.results.isNotEmpty) ...[
-                  const RuleDivider(height: 32),
+                  const SizedBox(height: 24),
                   for (final r in o.results) _ReplyTile(row: r, assignmentId: widget.assignmentId, busy: _busy, act: _act),
                 ],
               ],
@@ -204,53 +203,63 @@ class _ReplyTile extends ConsumerWidget {
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          URow(
-            padding: EdgeInsets.zero,
-            title: Text(r.displayName),
-            subtitle: Text([if (r.studentNo != null) r.studentNo!, state].join(' · ')),
-          ),
-          if (r.state == 'responded') ...[
-            if (r.point != null) Text(l10n.hwFfPoint(r.point!), style: theme.textTheme.bodySmall),
-            if (r.note.isNotEmpty) ...[const SizedBox(height: 4), SelectableText(r.note)],
-            if (r.revisionFileId != null)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: UButton.quiet(
-                  key: ValueKey('hw-ff-revision-${r.userId}'),
-                  onPressed: () => downloadFile(context, ref, fileId: r.revisionFileId!, name: r.revisionFileName ?? r.revisionFileId!),
-                  icon: AppIcons.download,
-                  label: Text(r.revisionFileName ?? l10n.hwFfRevision),
+      child: UObjectCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(r.displayName, style: theme.textTheme.bodyLarge),
+            Text(
+              [if (r.studentNo != null) r.studentNo!, state].join(' · '),
+              style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.inkSoft),
+            ),
+            const SizedBox(height: 8),
+            if (r.state == 'responded') ...[
+              if (r.point != null) Text(l10n.hwFfPoint(r.point!), style: theme.textTheme.bodyMedium),
+              if (r.note.isNotEmpty) ...[const SizedBox(height: 4), SelectableText(r.note)],
+              const SizedBox(height: 4),
+              // One action row: the revision download beside the accept / reject decision, wrapping
+              // under it when a long file name or large text leaves no room side by side.
+              if (r.revisionFileId != null || r.result == null)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (r.revisionFileId != null)
+                      UButton.quiet(
+                        key: ValueKey('hw-ff-revision-${r.userId}'),
+                        onPressed: () =>
+                            downloadFile(context, ref, fileId: r.revisionFileId!, name: r.revisionFileName ?? r.revisionFileId!),
+                        icon: AppIcons.download,
+                        label: Text(r.revisionFileName ?? l10n.hwFfRevision),
+                      ),
+                    if (r.result == null) ...[
+                      UButton.secondary(
+                        key: ValueKey('hw-ff-accept-${r.userId}'),
+                        onPressed: busy ? null : () => act(() => repo.resolveReveal(assignmentId, r.userId, 'accepted')),
+                        icon: AppIcons.check,
+                        label: Text(l10n.hwFfAccept),
+                      ),
+                      UButton.quiet(
+                        key: ValueKey('hw-ff-reject-${r.userId}'),
+                        onPressed: busy ? null : () => act(() => repo.resolveReveal(assignmentId, r.userId, 'rejected')),
+                        label: Text(l10n.hwFfReject),
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-            const SizedBox(height: 4),
-            if (r.result == null)
-              Wrap(
-                spacing: 8,
-                children: [
-                  UButton.secondary(
-                    key: ValueKey('hw-ff-accept-${r.userId}'),
-                    onPressed: busy ? null : () => act(() => repo.resolveReveal(assignmentId, r.userId, 'accepted')),
-                    icon: AppIcons.check,
-                    label: Text(l10n.hwFfAccept),
-                  ),
-                  UButton.quiet(
-                    key: ValueKey('hw-ff-reject-${r.userId}'),
-                    onPressed: busy ? null : () => act(() => repo.resolveReveal(assignmentId, r.userId, 'rejected')),
-                    label: Text(l10n.hwFfReject),
-                  ),
-                ],
-              )
-            else
-              Text(
-                r.result == 'accepted' ? l10n.hwFfAccepted : l10n.hwFfRejected,
-                key: ValueKey('hw-ff-result-${r.userId}'),
-                style: theme.textTheme.labelLarge,
-              ),
+              if (r.result != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  r.result == 'accepted' ? l10n.hwFfAccepted : l10n.hwFfRejected,
+                  key: ValueKey('hw-ff-result-${r.userId}'),
+                  style: theme.textTheme.labelLarge,
+                ),
+              ],
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

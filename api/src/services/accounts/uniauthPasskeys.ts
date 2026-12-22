@@ -1,5 +1,5 @@
 /**
- * Passkeys through UniAuth (AUTH_BACKEND=uniauth; same behaviour as UniBooks): the credentials live there with RP ID
+ * Passkeys through UniAuth (AUTH_BACKEND=uniauth; same behavior as UniBooks): the credentials live there with RP ID
  * cycleuni.com, and the browser runs the ceremony on UniCou's own origin through Related Origin Requests. These handlers
  * keep the request and response shapes of the local passkey routes (services/accounts/passkeys.ts), so the clients talk
  * to the same paths. UniAuth does not check session recency for management calls: the routes do (requireRecentSignIn).

@@ -9,7 +9,6 @@ import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
-import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import 'sample_course.dart';
 
@@ -33,16 +32,17 @@ class TeacherFaqPage extends ConsumerWidget {
       (l.faqDeleteQ, l.faqDeleteA),
     ];
     Widget entry(String q, Widget a) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(header: true, child: Text(q, style: theme.textTheme.titleMedium)),
-          const SizedBox(height: 4),
-          a,
-          const SizedBox(height: 16),
-          const RuleDivider(),
-        ],
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: UObjectCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(header: true, child: Text(q, style: theme.textTheme.titleMedium)),
+            const SizedBox(height: 4),
+            a,
+          ],
+        ),
       ),
     );
     return UPage(
@@ -65,12 +65,13 @@ class TeacherFaqPage extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(l.sampleCreateHint, style: theme.textTheme.bodySmall),
+                          Text(l.sampleCreateHint, style: theme.textTheme.bodyMedium),
                           const SizedBox(height: 8),
                           const CreateSampleCourseButton(),
                         ],
                       ),
                     ),
+                  const SizedBox(height: 16),
                   for (final (q, a) in questions) entry(q, Text(a, style: theme.textTheme.bodyMedium)),
                   entry(
                     l.faqContactTitle,

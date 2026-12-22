@@ -1,4 +1,4 @@
-/** T-HW-03 作業評分 / S-HW-02 查看作業成績 (SDD §22.26) and their effect on 平時成績 (T-GRD-08, §22.19). */
+/** T-HW-03 assignment grading / S-HW-02 viewing assignment grades (SDD §22.26) and their effect on the weighted course grade (T-GRD-08, §22.19). */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
@@ -194,7 +194,7 @@ describe('assignment grading', () => {
     expect(await errCode(await grade(lc, hw.id, 1, { score: 5 }))).toBe('common.errNotFound');
   });
 
-  it('平時成績 uses the score rate of released scored assignments and the submission rate of the others', async () => {
+  it('the weighted course grade uses the score rate of released scored assignments and the submission rate of the others', async () => {
     const lc = await liveCourse(2);
     await call('PUT', `/courses/${lc.cid}/grade-scheme`, {
       body: {

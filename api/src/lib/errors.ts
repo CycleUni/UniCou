@@ -75,7 +75,7 @@ export const ERROR_CODES = {
   /** Password change on an account without a password (created by Google / Apple sign-in). */
   'auth.errNoPassword': 409,
   'auth.errReauthWrongAccount': 403,
-  /** AUTH_BACKEND=uniauth: sign-in methods, merging and deleting the account are done in UniAuth's account centre. */
+  /** AUTH_BACKEND=uniauth: sign-in methods, merging and deleting the account are done in UniAuth's account center. */
   'auth.errManagedByAccountCenter': 409,
   /** School sign-in (SDD §22.20): the account with this address is linked to another account at the same school. */
   'auth.errSchoolAccountMismatch': 409,
@@ -158,7 +158,7 @@ export const ERROR_CODES = {
   'roster.errImportConflict': 409,
   'roster.errFrozen': 409,
 
-  /** T-QST-14 question import (SDD §22.27): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
+  /** T-QST-14 question import (SDD §22.27): the file is not a readable csv / xlsx, lacks the question-type / question columns, or has no rows. */
   'qimport.errUnreadable': 400,
   'qimport.errNoHeader': 400,
   'qimport.errEmpty': 400,
@@ -189,7 +189,7 @@ export const ERROR_CODES = {
   'admin.errSsoDiscoveryFailed': 422,
   /** Roster file: a row is missing a required column, or the file has no rows (details in extra.rows). */
   'admin.errRosterInvalid': 400,
-  /** The school's enrolment API could not be reached or answered something other than the expected JSON. */
+  /** The school's enrollment API could not be reached or answered something other than the expected JSON. */
   'admin.errRosterSourceFailed': 502,
 
   'attendance.errClosed': 409,
@@ -283,7 +283,7 @@ export const ERROR_CODES = {
   'hw.errNoMaxScore': 409,
   /** Only a submission can be graded (T-HW-03). */
   'hw.errNotSubmitted': 409,
-  /** 回饋先行 (SDD §22.61): not switched on for this assignment. */
+  /** Feedback-first (SDD §22.61): not switched on for this assignment. */
   'hw.errRevealOff': 409,
   /** Switching it on: scores already released / the assignment still takes submissions / `count` submissions lack a score or feedback. */
   'hw.errRevealReleased': 409,

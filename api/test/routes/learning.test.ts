@@ -267,7 +267,9 @@ describe('transfer question', () => {
     await vote(s2, q, 'B');
     await vote(s3, q, 'B');
     await ok(await call('POST', `/activities/${q.id}/transfer/push`, { headers: lc.staffHeaders }));
-    await drainAlarms(lc.stub, { max: 5, until: Number.MAX_SAFE_INTEGER });
+    // The default horizon settles the source question and stops short of the 24-hour purge alarm;
+    // draining to it would jump the fake clock a day and expire every token minted before the push.
+    await drainAlarms(lc.stub);
     const source = await ok<{ revealed: boolean }>(await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders }));
     expect(source.revealed).toBe(false);
     expect((await vote(s1, t, 'B')).status).toBe(200);

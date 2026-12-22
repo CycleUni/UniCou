@@ -112,7 +112,7 @@ void main() {
     expect(find.text('題型：題型需為 single、multi 或 text（單選、多選、問答）'), findsOneWidget);
     expect(find.text('第 3 列'), findsOneWidget);
     // The key shows the option text next to its letter (a numeric key meant as option texts is visible here).
-    expect(find.textContaining('正解：A（玉山）'), findsWidgets);
+    expect(find.textContaining('正確答案：A（玉山）'), findsWidgets);
     final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));
     expect(commit.onPressed, isNull);
 
@@ -190,7 +190,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
-    expect(find.text('1 題有提醒'), findsOneWidget);
+    expect(find.text('1 題有提示'), findsOneWidget);
     expect(find.byKey(const ValueKey('qimp-warnings-2')), findsNothing);
     expect(find.textContaining('正確答案（A）比其他選項長很多'), findsOneWidget);
     expect(find.text('選項 B 和 C 幾乎一模一樣。'), findsOneWidget);
@@ -248,7 +248,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
     expect(contentType, 'application/zip');
-    expect(find.textContaining('標準答案不會匯入（只有考卷能自動批改）：Paris'), findsOneWidget);
+    expect(find.textContaining('正確答案不會匯入（只有考卷能自動批改）：Paris'), findsOneWidget);
     expect(find.textContaining('不支援的題型（qti-match-interaction）'), findsOneWidget);
     expect(find.text('匯入 1 題（略過 1 題）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('qimp-commit')));
@@ -303,10 +303,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('qimp-pick')));
     await tester.pumpAndSettle();
     expect(find.textContaining('UniCou 不驗證 AI（或任何來源）題目的正確性'), findsOneWidget);
-    expect(find.text('題庫有同一題但正解不一樣：最高峰'), findsOneWidget);
+    expect(find.text('題庫有同一題但正確答案不一樣：最高峰'), findsOneWidget);
     expect(find.text('題目或選項裡疑似寫出了答案'), findsOneWidget);
     expect(find.text('和第 4 列重複'), findsOneWidget);
-    expect(find.text('1 題有提醒'), findsOneWidget);
+    expect(find.text('1 題有提示'), findsOneWidget);
     final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));
     expect(commit.onPressed, isNotNull);
     expect(tester.takeException(), isNull);

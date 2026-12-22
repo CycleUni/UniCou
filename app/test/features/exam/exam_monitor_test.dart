@@ -12,6 +12,7 @@ import 'package:unicou_app/core/realtime/live_state.dart';
 import 'package:unicou_app/features/exam/exam_monitor.dart';
 import 'package:unicou_app/features/exam/monitor_device.dart';
 import 'package:unicou_app/features/exam/monitor_signals.dart';
+import 'package:unicou_app/l10n/gen/app_localizations.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -142,12 +143,36 @@ void main() {
       expect((monitorOsOf('curl/8'), monitorBrowserOf('curl/8')), ('other', 'other'));
     });
 
-    test('labels', () {
-      expect(monitorDeviceLabel(client: 'web', os: 'windows', browser: 'chrome'), 'Web · Windows · Chrome');
-      expect(monitorDeviceLabel(client: 'web', os: 'other', browser: 'other'), 'Web');
-      expect(monitorDeviceLabel(client: 'ios', os: 'ios'), 'iOS App');
-      expect(monitorDeviceLabel(client: 'android'), 'Android App');
-      expect(monitorDeviceLabel(), '—');
+    test('labels follow the viewer locale (Chinese unchanged, English fallback and list join)', () {
+      final zh = lookupAppLocalizations(const Locale('zh', 'TW'));
+      final en = lookupAppLocalizations(const Locale('en'));
+      // Product names read the same in both locales; the Chinese output is the historical one.
+      for (final l10n in [zh, en]) {
+        expect(monitorDeviceLabel(l10n, client: 'web', os: 'windows', browser: 'chrome'), 'Web · Windows · Chrome');
+        expect(monitorDeviceLabel(l10n, client: 'web', os: 'macos', browser: 'safari'), 'Web · macOS · Safari');
+        expect(monitorDeviceLabel(l10n, client: 'web', os: 'android', browser: 'samsung'), 'Web · Android · Samsung Internet');
+        expect(monitorDeviceLabel(l10n, client: 'ios', os: 'ios'), 'iOS App');
+        expect(monitorDeviceLabel(l10n, client: 'android'), 'Android App');
+        // Unknown OS / browser families are left out, never shown raw.
+        expect(monitorDeviceLabel(l10n, client: 'web', os: 'other', browser: 'other'), 'Web');
+        expect(monitorDeviceLabel(l10n, client: 'web', os: 'beos', browser: 'netscape'), 'Web');
+      }
+      // An unknown client falls back per locale.
+      expect(monitorDeviceLabel(zh), '—');
+      expect(monitorDeviceLabel(zh, client: 'other', os: 'other'), '—');
+      expect(monitorDeviceLabel(en), 'Unknown device');
+      expect(monitorDeviceLabel(en, client: 'other', os: 'other'), 'Unknown device');
+      // Several device types join per locale.
+      const student = MonitorStudent(
+        userId: 's1',
+        displayName: 'A',
+        devices: [
+          MonitorDeviceInfo(client: 'web', os: 'windows', browser: 'chrome'),
+          MonitorDeviceInfo(client: 'ios', os: 'ios'),
+        ],
+      );
+      expect(student.deviceLabel(zh), 'Web · Windows · Chrome、iOS App');
+      expect(student.deviceLabel(en), 'Web · Windows · Chrome, iOS App');
     });
   });
 
@@ -570,7 +595,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-protection-dialog')), findsOneWidget);
     expect(find.textContaining('裝置類型：只記平台與瀏覽器種類'), findsOneWidget);
-    await tester.tap(find.text('知道了'));
+    await tester.tap(find.text('關閉'));
     await tester.pumpAndSettle();
     expect(bodies, isNotEmpty);
     expect(bodies.first['device_id'], isA<String>());
@@ -605,7 +630,7 @@ void main() {
     expect([stat('roster'), stat('not-entered'), stat('entered'), stat('suspicious'), stat('submitted')], ['3', '1', '2', '2', '1']);
 
     // Class: state, device types, and s3 away (from the server's state when the page opened).
-    expect(tester.widget<Text>(find.byKey(const ValueKey('exam-monitor-student-s1-state'))).data, '已送出');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('exam-monitor-student-s1-state'))).data, '已交卷');
     expect(tester.widget<Text>(find.byKey(const ValueKey('exam-monitor-student-s1-device'))).data, 'Web · Windows · Chrome、iOS App');
     expect(tester.widget<Text>(find.byKey(const ValueKey('exam-monitor-student-s2-device'))).data, 'Android App');
     expect(find.byKey(const ValueKey('exam-monitor-student-s3-away-now')), findsOneWidget);
@@ -695,7 +720,7 @@ void main() {
     expect(find.byKey(const ValueKey('exam-monitor-tag-away')), findsNothing); // closed: nobody "away"
     await tester.tap(find.byKey(const ValueKey('exam-monitor-tab-feed')));
     await tester.pumpAndSettle();
-    expect(find.text('目前沒有離開作答畫面或多裝置的紀錄'), findsOneWidget);
+    expect(find.text('目前尚無離開作答畫面或多裝置開啟的紀錄'), findsOneWidget);
   });
 
   testWidgets('exam statistics of an exam without proctoring: no entry', (tester) async {

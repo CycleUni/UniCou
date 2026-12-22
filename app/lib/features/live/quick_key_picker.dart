@@ -9,7 +9,8 @@ const quickLabels = ['A', 'B', 'C', 'D'];
 /// Asks for a quick question's answer key: one letter (single) or several (multi), or none.
 ///
 /// Returns the chosen letters in A–D order — empty when the teacher leaves it for later (the key can be set
-/// when revealing) — or null when the dialog is dismissed. [confirmLabel] names what happens next ("開始作答", "公布", "儲存").
+/// when revealing) — or null when the dialog is dismissed. [confirmLabel] names what happens next ("Start", "Reveal",
+/// "Save").
 Future<List<String>?> showQuickKeyPicker(
   BuildContext context, {
   required bool multi,

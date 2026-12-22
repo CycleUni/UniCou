@@ -46,7 +46,7 @@ class CopyCourseCard extends ConsumerWidget {
                 : copy.job != null
                 ? l10n.courseCopyInterrupted
                 : l10n.courseCopyHint,
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 8),
           UButton.secondary(
@@ -262,7 +262,7 @@ class _Progress extends StatelessWidget {
         const SizedBox(height: 8),
         UProgressBar(value: total == 0 ? null : copy.filesDone / total, height: 8, semanticLabel: text),
         const SizedBox(height: 12),
-        Text(l10n.courseCopyRunningHint, style: Theme.of(context).textTheme.bodySmall),
+        Text(l10n.courseCopyRunningHint, style: Theme.of(context).textTheme.bodyMedium),
       ],
     );
   }

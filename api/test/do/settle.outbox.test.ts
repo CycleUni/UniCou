@@ -15,7 +15,8 @@ describe('status outbox', () => {
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
     expect(await unitPhase(lc.stub, s.id)).toBe('closing');
     expect((await d1Sheet(s.id))?.status).toBe('open'); // lagging, not ahead
-    // Verify accepts closing/flushing/flush_failed, so the unit closes even though `closing`/`flushing` never landed.
+    // The `flushing` write leads the flush batch, so while status writes fail the whole batch retries and
+    // nothing lands; once they heal, flushing + rows + verify commit together (verify accepts closing too).
     await drainAlarms(lc.stub);
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'open' }); // verify requires closing+ in D1
     healD1();

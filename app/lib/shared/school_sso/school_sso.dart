@@ -19,7 +19,7 @@ class SsoSchool {
   final String id;
   final String name;
 
-  /// The school's own wording for the button (e.g. 「校務系統帳號」); null = "Sign in with `name`".
+  /// The school's own wording for the button (e.g. "School system account" in Chinese); null = "Sign in with `name`".
   final String? buttonLabel;
 }
 

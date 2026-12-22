@@ -26,6 +26,12 @@ Future<FakeApi> _api(Map<String, Object?> settings, {List<Map<String, Object?>> 
   'GET /activities/a1/seb/events': (o) async => json({'results': events, 'next_cursor': null}),
 });
 
+// D33: verification, features and the optional extras fold into the advanced section.
+Future<void> expandAdvanced(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('seb-advanced')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   const route = '/courses/c1/activities/a1/seb';
 
@@ -37,6 +43,7 @@ void main() {
       ],
     );
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    await expandAdvanced(tester);
     for (final k in [
       'sec-level',
       'sec-method',
@@ -92,6 +99,7 @@ void main() {
       }),
     });
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    await expandAdvanced(tester);
     expect(find.textContaining('用 Config Key 進入'), findsOneWidget);
     expect(find.textContaining('不在教室網路'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('sec-ip-allow')), '10.0.0.0/8\n192.168.1.0/24');
@@ -105,6 +113,7 @@ void main() {
   testWidgets('one optional section holds the network, the nonce and the exam-room options', (tester) async {
     final api = await _api({..._settings(), 'verify': 'config_key'});
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    await expandAdvanced(tester);
     expect(find.text('考場與設定檔'), findsNothing);
     final section = find.ancestor(of: find.byKey(const ValueKey('sec-ip-allow')), matching: find.byKey(const ValueKey('sec-extra')));
     for (final k in ['sec-ip-allow', 'seb-strict-nonce', 'seb-open-book', 'seb-narrow-filter', 'seb-proctor-password']) {
@@ -129,6 +138,7 @@ void main() {
       'GET /activities/a1/seb/events': (o) async => json({'results': <Object>[], 'next_cursor': null}),
     });
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    await expandAdvanced(tester);
     expect(find.byKey(const ValueKey('seb-strict-nonce-tat')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('seb-save')));
     await tester.pumpAndSettle();
@@ -144,6 +154,7 @@ void main() {
     };
     final api = await _api(withStart('https://x.test/'));
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    await expandAdvanced(tester);
     expect(find.byKey(const ValueKey('seb-template-start-warn')), findsOneWidget);
   });
 
@@ -155,6 +166,7 @@ void main() {
       'template': {'present': true, 'start_url': 'https://x.test/a'},
     });
     await bootApp(tester, api, location: route, size: const Size(900, 7000));
+    await expandAdvanced(tester);
     expect(find.byKey(const ValueKey('seb-template-start-warn')), findsNothing);
   });
 

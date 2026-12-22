@@ -92,7 +92,7 @@ export interface CleanupReport {
   reports: number;
   /** Pending invitations extended because their course is being taught. */
   invitesRenewed: number;
-  /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
+  /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrollments). */
   invitesExpired: number;
   /** Expired passkey challenges and second-factor marks of sessions older than any refresh token. */
   passkeyRows: number;
@@ -294,7 +294,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     return r.n;
   };
 
-  // Fetch limit + 1 keys to learn whether a backlog remains (承襲 UniBooks), delete at most `limit`.
+  // Fetch limit + 1 keys to learn whether a backlog remains (following UniBooks), delete at most `limit`.
   const queueDedupeN = await safe(
     'queueDedupe',
     async () => {

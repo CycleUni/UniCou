@@ -2758,9 +2758,9 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **帳密登入＝校園 SSO 的暫代**：App 把 Email／密碼登入標示為「使用校園 SSO 登入」（有 Google 時收合在按鈕後），後端行為不變；測試帳號、管理後台照常使用。
 - **登入方式**（migration 0001，`user_identities`，PK `(provider, subject)`、`UNIQUE(user_id, provider)`）：一個帳號最多一個 Google、一個 Apple、一個校園 SSO。
 - **Apple 登入**：`POST /auth/apple {credential, nonce, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS ∪ APPLE_SERVICES_ID`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端：iOS 用系統的 Sign in with Apple；Web 用 Apple JS（popup，Services ID 由 `/config` 的 `apple_services_id` 提供）；Android 不提供（需要伺服器轉址端點，Apple 帳號的使用者可改用 Web 版）。
-- **Nonce**：App 每次登入產生隨機 nonce（32 bytes，base64url），把 SHA-256（hex）交給 Apple／Google，原值隨 token 送到 API（`nonce` 欄位，`/auth/google`、`/auth/apple`、`/auth/reauth`、`/me/identities/*` 皆同）。API 比對 token 的 `nonce` claim 與原值的 SHA-256：Apple 一律必填；Google 只要 token 帶 nonce 就必須相符，沒帶 nonce 的 token（舊版 App）仍接受。google_sign_in 與 GIS 只在初始化時收 nonce，因此 Google 的 nonce 是每次啟動（Web：每次載入頁面）一個。
+- **Nonce**：App 每次登入產生隨機 nonce（32 bytes，base64url），把 SHA-256（hex）交給 Apple／Google，原值隨 token 送到 API（`nonce` 欄位，`/auth/google`、`/auth/apple`、`/auth/reauth` 皆同）。API 比對 token 的 `nonce` claim 與原值的 SHA-256：Apple 一律必填；Google 只要 token 帶 nonce 就必須相符，沒帶 nonce 的 token（舊版 App）仍接受。google_sign_in 與 GIS 只在初始化時收 nonce，因此 Google 的 nonce 是每次啟動（Web：每次載入頁面）一個。
 - **登入時的綁定衝突**：Google／Apple 登入以帳號 ID（`sub`）比對；未綁定時才用已驗證的 Email 找帳號並自動綁上。若該 Email 的帳號已綁定同一家的另一個帳號，回 409 `auth.errGoogleAccountMismatch`／`auth.errAppleAccountMismatch`，附 `rebind_token`（10 分鐘，記下新舊 `sub`）、帳號 Email 與現有登入方式 `methods`。App 詢問是否更換綁定，使用者同意後須以帳號現有的登入方式（舊的 Google／Apple 或校園 SSO 密碼）驗證，`POST /auth/rebind` 才把舊的身分換成新的並登入；只憑 Email 不換綁，以防回收信箱接管帳號。權杖過期、或帳號的綁定已變動時回 `auth.errRebindTokenInvalid`。
-- **連結與合併**（皆需 `requireRecentSignIn`）：`GET /me/identities`；`POST /me/identities/google|apple {credential}`；`POST /me/identities/sso {email, password}`（證明擁有另一個帳密帳號）；`DELETE /me/identities/{provider}`（不可移除最後一種登入方式，`auth.errLastSignInMethod`）。校園 SSO 每個帳號只能綁定一個：已綁定時 `POST /me/identities/sso` 回 `auth.errMergeProviderConflict`；目前以帳密暫代，`DELETE /me/identities/sso` 會清除密碼並讓所有工作階段失效。連結的登入方式若屬於另一個帳號 B，回 409 `auth.errIdentityTaken`，附 `merge_token`（10 分鐘、綁定目前帳號）與 B 的名稱、Email、課程數；使用者確認後 `POST /me/merge {merge_token}` 把 B 併入目前帳號：課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）與登入方式移到 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。兩帳號同在一門課時逐筆合併（22.40）。拒絕條件：同一門課裡一個是教職員、一個是學生（`auth.errMergeRoleConflict`）、有進行中的點名或作答或未結束的考試時段（`auth.errMergeBusy`）、兩邊各有不同的同類登入方式（`auth.errMergeProviderConflict`）。
+- **登入方式查詢與帳號合併**：`GET /me/identities` 回目前帳號的登入方式（重新驗證身分時供 App 選擇證明方式；`uniauth` 模式回 UniAuth 的）。UniCou 不提供連結／解除連結登入方式的 API：身分管理在 UniAuth，`local` 模式的登入方式在登入時自動連結（見上）。帳號合併只由 UniAuth 的 `account.merged` 事件觸發：`mergeData` 把被併入帳號 B 的課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）與登入方式移到保留帳號 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。兩帳號同在一門課時逐筆合併（22.40）。拒絕條件：同一門課裡一個是教職員、一個是學生（`auth.errMergeRoleConflict`）、有進行中的點名或作答或未結束的考試時段（`auth.errMergeBusy`）。
 
 - **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段，以及早期預警裡關於本人的決定與老師說明（22.60）；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
 - **服務條款與隱私權政策同意**（migration 0001，`user_consents`，PK `(user_id, version)`）：文件另行發布，網址為 vars `PRIVACY_URL`／`TERMS_URL`，由 `GET /config` 的 `privacy_url`／`terms_url` 提供（空字串＝改用說明中心的 `/terms`、`/privacy`），目前版本 `POLICY.TERMS_VERSION` 見 `terms_version`。`GET /me` 回 `terms: {version, accepted_at}`（`accepted_at` 為同意目前版本的時間，未同意為 null）。未同意目前版本時，除 `GET /me`、`POST /me/terms`、`DELETE /me`、`DELETE /me/push-tokens/{token}`、`POST /auth/logout|logout-all|reauth` 外一律 403 `auth.errTermsRequired`；`POST /me/terms {version}` 記錄版本與時間（重複同意保留第一次；版本不是目前版本回 409 `auth.errTermsOutdated`），寫入稽核 `account.terms_accept`。文件有實質變更時調高 `TERMS_VERSION`，所有人下次使用時重新同意。App 在首次登入或版本更新後顯示 `/consent`，登入頁與帳號頁連到兩份文件；登入頁按鈕下方寫「點擊登入即表示你同意我們的服務條款與隱私權政策。」。刪除帳號後同意紀錄保留（使用者列匿名化，非刪除）。
@@ -3715,7 +3715,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | admin `PATCH /admin/users/{uid}` 設 `role` | 依設定 | 設 teacher → approved；設 ta／admin → withdrawn（皆 `admin`）；設 student 不動 |
 | admin 停權（`is_banned: true`）或停用（`is_active: false`） | 不變 | withdrawn，`ban` |
 | 本人刪除帳號 | — | withdrawn，`delete` |
-| 帳號合併（`POST /me/merge`） | 任一方是 teacher 且目前帳號是 student 或 global ta → teacher（admin 不動；稽核 `account.merge` `details.became_teacher`） | 合併後是 teacher：兩邊待審都 approved（`merge`）；否則兩邊都待審時保留目前帳號的、另一筆 withdrawn（`merge`）；只有被併入的一方待審時移到目前帳號、仍待審；歷次紀錄都移到目前帳號 |
+| 帳號合併（UniAuth `account.merged` 事件） | 任一方是 teacher 且目前帳號是 student 或 global ta → teacher（admin 不動；稽核 `account.merge` `details.became_teacher`） | 合併後是 teacher：兩邊待審都 approved（`merge`）；否則兩邊都待審時保留目前帳號的、另一筆 withdrawn（`merge`）；只有被併入的一方待審時移到目前帳號、仍待審；歷次紀錄都移到目前帳號 |
 | 刪除學校 | — | 該校申請的 `school_id` 改 NULL，改由平台 admin 審 |
 
 老師以加課碼加入他人課程的行為不變。
@@ -3864,7 +3864,7 @@ App：
 
 - **`GET /config`**：`account_center_url`（`ACCOUNT_CENTER_URL`，例 `https://cycleuni.com/account/`）、`register_url`（`…/account/register`）、`password_reset_url`（`…/account/forgot-password`）。後兩者由前者推導（結尾斜線不拘）。`local` 模式或未設定時三者皆為空字串。`signup_enabled` ＝ `register_url` 非空。
 - **註冊與忘記密碼**：一律在 UniAuth 的託管頁完成，UniCou 不提供對應 API。登入頁（App／Web）有 `register_url` 時顯示「建立 CycleUni 帳號」，Email／密碼表單內有 `password_reset_url` 時顯示「忘記密碼？」，以外部瀏覽器開啟（只允許 https）。管理後台登入頁只顯示「忘記密碼？」。託管頁目前沒有「返回 UniCou」：使用者完成後自行回到 UniCou 用 Email 與密碼登入（頁面上有說明）。
-- **本地帳號管理停用**：`POST /me/identities/google|apple|sso`、`DELETE /me/identities/{provider}`、`POST /me/merge`、`DELETE /me` 回 409 `auth.errManagedByAccountCenter`（在近期登入檢查之前）。App 的「登入與安全」改為帳號中心連結（管理、刪除帳號）。在 UniAuth 刪除帳號後由 `account.deleted` 事件匿名化 UniCou 資料。
+- **本地帳號管理停用**：`DELETE /me` 回 409 `auth.errManagedByAccountCenter`（在近期登入檢查之前）。連結／解除連結登入方式與帳號合併的 API 已移除，兩種模式皆回 404，身分管理一律在帳號中心。App 的「登入與安全」改為帳號中心連結（管理、刪除帳號）。在 UniAuth 刪除帳號後由 `account.deleted` 事件匿名化 UniCou 資料。
 - **仍由 UniCou 處理**：`POST /auth/logout-all`（撤銷的是 UniCou 自己的工作階段）。工作階段查核、重新驗證身分與通行密鑰見 22.39。
 
 **測試**：`api/test/routes/uniauthAccount.test.ts`、`api/test/routes/uniauthInviteExpiry.test.ts`、`app/test/features/auth/uniauth_account_test.dart`。
@@ -3892,7 +3892,7 @@ App：
 
 ### 22.40 同一門課的兩個帳號合併（修訂 22.15、22.37；不需 migration）
 
-出缺席和成績合在一起；**兩邊同一筆紀錄衝突時，以學校信箱那個帳號為準**。只有一邊有的紀錄一律保留。`local`（`POST /me/merge`）與 `uniauth`（`account.merged` 事件）共用 `mergeData`，兩種模式都適用。實作：`services/accounts/mergeShared.ts`。
+出缺席和成績合在一起；**兩邊同一筆紀錄衝突時，以學校信箱那個帳號為準**。只有一邊有的紀錄一律保留。合併由 `uniauth` 的 `account.merged` 事件觸發，執行 `mergeData`。實作：`services/accounts/mergeShared.ts`。
 
 #### 22.40.1 哪個是「學校信箱帳號」
 
@@ -3907,7 +3907,6 @@ App：
 
 - 任一共同課程中一個是教職員（`owner`／`ta`）、另一個是學生，**包括已移出的紀錄**：`auth.errMergeRoleConflict`。不可藉合併把學生紀錄變成教職員的，或讓學生帳號取得教職員身分。
 - 被併入帳號的任一課程（含全部共同課程）有進行中的點名或活動；被併入帳號（共同課程中也包括保留的帳號）還有未結束的考試時段：`auth.errMergeBusy`。
-- `local` 模式：兩邊各有不同的同類登入方式（`auth.errMergeProviderConflict`，不變）。
 - `auth.errMergeSharedCourse` 不再回傳；錯誤碼保留，供顯示 `merge_refusals` 裡 90 天內的舊紀錄。
 
 #### 22.40.3 逐表規則

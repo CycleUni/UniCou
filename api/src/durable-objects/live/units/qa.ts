@@ -144,8 +144,9 @@ export class QaStore {
     this.sql.exec(`UPDATE live_qa_state SET touched_at = ? WHERE id = 1`, t);
   }
 
-  markDue(at: number): void {
-    this.sql.exec(`UPDATE live_qa_state SET due_at = ? WHERE id = 1 AND due_at IS NULL`, at);
+  /** True only when this call set the due time — the caller arms the alarm then, and only then. */
+  markDue(at: number): boolean {
+    return this.sql.exec(`UPDATE live_qa_state SET due_at = ? WHERE id = 1 AND due_at IS NULL`, at).rowsWritten > 0;
   }
 
   question(id: string): QuestionRow | null {

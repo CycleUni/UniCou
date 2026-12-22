@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import worker from '../../src/index';
 import { POLICY } from '../../src/lib/policy';
 import { contentDisposition, exportFileName } from '../../src/services/exports/exports';
+import { deviceLabel } from '../../src/services/exams/monitor';
+import { answerCell, homeworkCell, homeworkHeader } from '../../src/services/exports/generators';
 import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { answer, createQuestion, drainAlarms, liveCourse, opt, playQuestion } from '../helpers/live';
@@ -91,11 +93,58 @@ describe('export routes', () => {
     ).toBe(429);
   });
 
-  it('file names follow <課程名>_<類型>_<YYYYMMDD-HHmm> with RFC 5987 encoding', () => {
+  it('file names follow <course name>_<type>_<YYYYMMDD-HHmm> with RFC 5987 encoding', () => {
     const name = exportFileName('微積分/甲班', 'grade_summary', 'csv', Date.UTC(2026, 10, 20, 1, 5));
     expect(name).toBe('微積分_甲班_成績總表_20261120-0905.csv');
     const cd = contentDisposition(name);
     expect(cd).toMatch(/^attachment; filename="[\x20-\x7e]+_20261120-0905\.csv"; /); // ASCII fallback
     expect(cd.endsWith(`filename*=UTF-8''${encodeURIComponent(name)}`)).toBe(true);
+    expect(exportFileName('Calculus', 'grade_summary', 'csv', Date.UTC(2026, 10, 20, 1, 5), 'en')).toBe(
+      'Calculus_Grade summary_20261120-0905.csv',
+    );
+  });
+
+  it('labels homework and answer cells in English when asked, Chinese by default', () => {
+    const scored = { id: 'a', title: 'HW1', due_at: null, status: 'published' as const, max_score: 100, scores_released: false };
+    expect(homeworkHeader(scored)).toBe('作業：HW1（滿分 100，未公布）');
+    expect(homeworkHeader(scored, 'en')).toBe('Assignment: HW1 (full marks 100, not published)');
+    expect(homeworkCell(scored, undefined, 'en')).toBe('Not submitted');
+    expect(homeworkCell(scored, { submitted: true, score: null }, 'en')).toBe('Not graded');
+    expect(answerCell(JSON.stringify({ other: 'mine' }), new Map(), 'en')).toBe('Other: mine');
+    expect(answerCell(JSON.stringify({ file_id: 'f' }), new Map(), 'en')).toBe('[Image]');
+  });
+
+  it('labels proctoring device types in the viewer locale, Chinese unchanged', () => {
+    // Product names read the same in both locales; the Chinese output is the historical one.
+    for (const locale of ['zh-TW', 'en'] as const) {
+      expect(deviceLabel({ client: 'web', os: 'windows', browser: 'chrome' }, locale)).toBe('Web · Windows · Chrome');
+      expect(deviceLabel({ client: 'web', os: 'android', browser: 'samsung' }, locale)).toBe('Web · Android · Samsung Internet');
+      expect(deviceLabel({ client: 'ios', os: 'ios', browser: null }, locale)).toBe('iOS App');
+      expect(deviceLabel({ client: 'android', os: 'android', browser: null }, locale)).toBe('Android App');
+      // Unknown OS / browser families are left out, never shown raw.
+      expect(deviceLabel({ client: 'web', os: 'other', browser: 'other' }, locale)).toBe('Web');
+      expect(deviceLabel({ client: 'web', os: 'beos', browser: 'netscape' }, locale)).toBe('Web');
+    }
+    expect(deviceLabel({ client: 'web', os: 'windows', browser: 'chrome' })).toBe('Web · Windows · Chrome');
+    // An unknown client falls back per locale.
+    expect(deviceLabel({ client: 'other', os: 'other', browser: null })).toBe('—');
+    expect(deviceLabel({ client: null, os: null, browser: null }, 'zh-TW')).toBe('—');
+    expect(deviceLabel({ client: 'other', os: 'other', browser: null }, 'en')).toBe('Unknown device');
+    expect(deviceLabel({ client: null, os: null, browser: null }, 'en')).toBe('Unknown device');
+  });
+
+  it('generates the file in the requesting teacher locale', async () => {
+    const lc = await liveCourse(1);
+    await d1.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(lc.teacher.id).run();
+    const created = await (
+      await call('POST', `/courses/${lc.cid}/exports`, { body: { kind: 'attendance' }, headers: lc.staffHeaders, env: quiet() })
+    ).json<{ id: string }>();
+    await runJob(created.id);
+    const dl = await call('GET', `/exports/${created.id}/download`, { headers: lc.staffHeaders });
+    expect(dl.status).toBe(200);
+    expect(dl.headers.get('Content-Disposition')).toContain('Attendance');
+    const text = await dl.text();
+    expect(text).toContain('Seat no.,Student no.,Name,Email');
+    expect(text).toContain('On time,Late,Absent,Leave');
   });
 });

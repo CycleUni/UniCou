@@ -1,10 +1,10 @@
 /**
  * Invitations (roster import / add by e-mail / add TA) now that no e-mail is sent. Inviting an unknown address still
- * pre-creates the account, unactivated (activated_at NULL, no password), with its enrolment or TA seat; nothing is
+ * pre-creates the account, unactivated (activated_at NULL, no password), with its enrollment or TA seat; nothing is
  * mailed. The invitee claims it by signing in with Google or Apple under the same verified address
  * (accounts/auth.ts providerSignIn), which activates it and clears invite_expires_at. An invitation expires after
  * POLICY.INVITE_TTL; re-inviting, staff renewal and a course being taught extend it. The hourly cleanup job then
- * deletes the account and everything keyed to it (enrolments, group seats, attendance marks, …). An activated account
+ * deletes the account and everything keyed to it (enrollments, group seats, attendance marks, …). An activated account
  * is never deleted here.
  */
 import { callAuth } from '../../lib/uniauthCall';
@@ -157,7 +157,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     (r) => r.c,
   );
   const queries: [Statement, ...Statement[]] = [
-    // Course-side records of an account that never signed in (staff-made marks, group seats, enrolments).
+    // Course-side records of an account that never signed in (staff-made marks, group seats, enrollments).
     db.delete(attendanceRecords).where(and(eq(attendanceRecords.userId, userId), guard)),
     db.delete(submissions).where(and(eq(submissions.userId, userId), guard)),
     db.delete(responses).where(and(eq(responses.userId, userId), guard)),

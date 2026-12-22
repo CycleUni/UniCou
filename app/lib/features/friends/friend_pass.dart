@@ -12,7 +12,7 @@ import '../../shared/ui/ui.dart';
 import 'friends_repository.dart';
 import 'site_base.dart';
 
-/// 「我的好友條碼」: a QR of `<site>/@username?pass=<token>` (SDD §22.13), as UniBooks' member pass.
+/// The friend-pass barcode: a QR of `<site>/@username?pass=<token>` (SDD §22.13), as UniBooks' member pass.
 Future<void> showFriendPass(BuildContext context) => showUDialog<void>(context: context, builder: (_) => const FriendPassDialog());
 
 /// How many codes are shown in a row before the pass pauses (one fetch each), as in UniBooks.
@@ -147,7 +147,7 @@ class _FriendPassDialogState extends ConsumerState<FriendPassDialog> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: qrPaper,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.dialog),
                   border: Border.all(color: c.line),
                 ),
                 child: Stack(
@@ -203,14 +203,14 @@ class _FriendPassDialogState extends ConsumerState<FriendPassDialog> {
             Text(
               l10n.friendsPassCountdown(seconds),
               key: const ValueKey('friend-pass-countdown'),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
           ],
           const SizedBox(height: 8),
           Text(
             l10n.friendsPassHelp,
-            style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+            style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
             textAlign: TextAlign.center,
           ),
         ],

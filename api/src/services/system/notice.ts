@@ -1,9 +1,10 @@
 /**
- * 全站公告 (SDD §22.50.2): at most one notice, written by a platform admin and read by anyone (the App's banner and
+ * Site notice (SDD §22.50.2): at most one notice, written by a platform admin and read by anyone (the App's banner and
  * the status page). Kept in platform_settings; the audit log is its history. Plain text, never push.
  */
-import { eq } from 'drizzle-orm';
-import { createDb, platformSettings, runBatch } from '../../db';
+import { and, eq, isNull } from 'drizzle-orm';
+import { createDb, platformSettings, runBatch, users } from '../../db';
+import { notifyMany } from '../notify/inbox';
 import type { Env } from '../../env';
 import { bumpVersion, cached } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -64,6 +65,23 @@ export async function publishNotice(env: Env, actorId: string, input: PutSiteNot
     }),
   ]);
   await bumpVersion(env, CACHE_NS);
+  // Notification center: the notice also lands in every active account's inbox. Still never push (file comment).
+  const everyone = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(isNull(users.deletedAt), eq(users.isActive, true), eq(users.isBanned, false)));
+  await notifyMany(
+    env,
+    everyone.map((u) => u.id),
+    {
+      kind: 'site_notice',
+      refId: notice.id,
+      text: { template: 'site_notice', zh: notice.message_zh, en: notice.message_en },
+      dedupeKey: `site_notice:${notice.id}`,
+      push: false,
+      actorId,
+    },
+  );
   return notice;
 }
 

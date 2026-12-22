@@ -63,9 +63,9 @@ class LivePulse {
 
   bool runningAt(int serverNow) => endsAt != null && endsAt! > serverNow;
 
-  LivePulse copyWith({int? responders, bool? answered}) => LivePulse(
-    round: round,
-    endsAt: endsAt,
+  LivePulse copyWith({int? round, int? endsAt, bool clearEndsAt = false, int? responders, bool? answered}) => LivePulse(
+    round: round ?? this.round,
+    endsAt: clearEndsAt ? null : (endsAt ?? this.endsAt),
     responders: responders ?? this.responders,
     answered: answered ?? this.answered,
     results: results,

@@ -1,11 +1,11 @@
 /**
- * Early-warning draft 第 4 週早期預警草稿 and the tutor hand-off sheet (P1-28, SDD §22.60). It sits on the learning alerts
+ * Week-4 early-warning draft and the tutor hand-off sheet (P1-28, SDD §22.60). It sits on the learning alerts
  * (§22.23): same course rules and thresholds, same "whose work counts", plus one signal of its own (correct rate), and
  * every reason carries the records behind it.
  *
  * It is a draft: computed when staff open it, nothing is scheduled, pushed or written to learning_alerts. A teacher
  * confirms or excludes each student; only confirmed students go on the sheet they hand to the tutor.
- * Anonymous activities and peer reviews are never read (D-05). 試聽生 and removed students never appear.
+ * Anonymous activities and peer reviews are never read (D-05). Auditing students and removed students never appear.
  * The `grade` rule is left out: a weighted total cannot be traced to particular records, and in week 4 it is mostly
  * the same attendance and answers counted again.
  */
@@ -23,6 +23,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import { attributedResponses, countedStudents } from '../roster/counted';
 import { applicableItems } from '../stats/applicable';
 import { attendanceRows, byUser, courseCandidates, getAlertSettings, overdueRows, recentAnswerSet, type RecentAnswerSet } from './alerts';
+import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
 
 /** Correct rate over the student's latest `recent` auto-marked answers, judged once there are `min` of them. */
 export const CORRECT_RATE = { recent: 10, min: 5, below: 40 } as const;
@@ -334,17 +335,29 @@ export async function decideEarlyWarning(
 /** Dates on the sheet are Taipei dates. */
 const day = (t: number) => new Date(t + 8 * 3_600_000).toISOString().slice(0, 10);
 
-function reasonText(r: Reason): string {
-  const head = {
-    consecutive_absence: `連續缺席 ${r.value} 次`,
-    absence_rate: `缺席率 ${r.value}%（${r.total ?? 0} 次點名中缺席 ${r.record_count} 次）`,
-    answer_rate: `最近 ${r.total ?? 0} 題作答率 ${r.value}%`,
-    correct_rate: `最近 ${r.total ?? 0} 題答對率 ${r.value}%`,
-    overdue_homework: `作業逾期未繳 ${r.value} 份`,
-  }[r.rule];
+function reasonText(r: Reason, locale: UiLocale = 'zh-TW'): string {
+  // Record titles are teacher-written and pass through as given; only the frame is localized.
+  const head = localized(
+    locale,
+    {
+      consecutive_absence: `連續缺席 ${r.value} 次`,
+      absence_rate: `缺席率 ${r.value}%（${r.total ?? 0} 次點名中缺席 ${r.record_count} 次）`,
+      answer_rate: `最近 ${r.total ?? 0} 題作答率 ${r.value}%`,
+      correct_rate: `最近 ${r.total ?? 0} 題答對率 ${r.value}%`,
+      overdue_homework: `作業逾期未繳 ${r.value} 份`,
+    },
+    {
+      consecutive_absence: `${r.value} consecutive absences`,
+      absence_rate: `Absence rate ${r.value}% (absent ${r.record_count} of ${r.total ?? 0} attendance sheets)`,
+      answer_rate: `Response rate ${r.value}% on the latest ${r.total ?? 0} questions`,
+      correct_rate: `Correct rate ${r.value}% on the latest ${r.total ?? 0} questions`,
+      overdue_homework: `${r.value} overdue assignments not submitted`,
+    },
+  )[r.rule];
   const shown = r.records.slice(0, 5).map((x) => `${day(x.at)} ${x.title}`.trim());
-  const more = r.record_count > shown.length ? `等 ${r.record_count} 筆` : '';
-  return shown.length === 0 ? head : `${head}：${shown.join('、')}${more}`;
+  if (shown.length === 0) return head;
+  const more = r.record_count > shown.length ? localized(locale, `等 ${r.record_count} 筆`, ` (${r.record_count} records in total)`) : '';
+  return localized(locale, `${head}：${shown.join('、')}${more}`, `${head}: ${shown.join(', ')}${more}`);
 }
 
 /**
@@ -354,10 +367,13 @@ function reasonText(r: Reason): string {
  */
 export async function earlyWarningHandoff(env: Env, courseId: string, actorId: string, meta: RequestMeta = {}): Promise<string> {
   const db = createDb(env.UNICOU_DB);
-  const [rows, [course]] = await Promise.all([
+  // The sheet is generated in the requesting operator's locale, read from their account.
+  const [rows, [course], [operator]] = await Promise.all([
     studentsWithReviews(db, courseId),
     db.select({ title: courses.title, semester: courses.semester }).from(courses).where(eq(courses.id, courseId)).limit(1),
+    db.select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1),
   ]);
+  const locale = uiLocale(operator?.locale);
   const confirmed = rows.filter((r) => r.decision === 'confirmed');
   if (!course || confirmed.length === 0) throw new AppError('earlyWarning.errNothingConfirmed');
   await auditInsert(db, {
@@ -370,15 +386,19 @@ export async function earlyWarningHandoff(env: Env, courseId: string, actorId: s
     ...meta,
   });
   return toCsv([
-    ['課程', '學期', '學號', '姓名', '需要關心的原因', '教師說明', '確認日期', '確認教師'],
+    localized(
+      locale,
+      ['課程', '學期', '學號', '姓名', '需要關心的原因', '教師說明', '確認日期', '確認教師'],
+      ['Course', 'Semester', 'Student no.', 'Name', 'Reason for concern', 'Teacher note', 'Confirmation date', 'Confirmed by'],
+    ),
     ...confirmed.map((r) => [
       course.title,
       course.semester ?? '',
       r.student_no ?? '',
       r.display_name,
       parseReasons(r.reasons_json ?? '')
-        .map(reasonText)
-        .join('；'),
+        .map((r) => reasonText(r, locale))
+        .join(localized(locale, '；', '; ')),
       r.note ?? '',
       r.decided_at === null ? '' : day(r.decided_at),
       r.decided_by_name ?? '',

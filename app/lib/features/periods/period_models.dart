@@ -101,13 +101,13 @@ class PeriodTable {
   }
 }
 
-/// Short labels (numbers, letters such as A–D) read as 「第 N 節」; anything longer is shown as written.
+/// Short labels (numbers, letters such as A–D) read as "Period N"; anything longer is shown as written.
 bool _isShortLabel(String label) => RegExp(r'^[0-9A-Za-z]{1,2}$').hasMatch(label);
 
-/// 「第3節」 or a custom label as written.
+/// "Period 3" or a custom label as written.
 String periodName(AppLocalizations l, String label) => _isShortLabel(label) ? l.periodNth(label) : label;
 
-/// 「第3–4節」, 「第3節」 (one period) or 「午休–A」 for custom labels.
+/// "Periods 3–4", "Period 3" (one period) or "Lunch–A" for custom labels.
 String periodRangeName(AppLocalizations l, String from, String to) {
   if (from == to) return periodName(l, from);
   if (_isShortLabel(from) && _isShortLabel(to)) return l.periodRangeNth(from, to);

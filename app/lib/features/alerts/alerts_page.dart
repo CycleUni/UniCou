@@ -8,7 +8,6 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
-import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -50,8 +49,6 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
   bool _includeCleared = false;
   bool _openingSettings = false;
 
-  (String, String?, bool) get _key => (widget.courseId, _status, _includeCleared);
-
   Future<void> _settings() async {
     final toast = UToaster.of(context);
     setState(() => _openingSettings = true);
@@ -79,7 +76,19 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
-    final list = ref.watch(alertListProvider(_key));
+    // The superset (every status, cleared included) filtered in memory: switching the
+    // status segments or the cleared toggle below makes no request. Counts follow the
+    // cleared toggle, as the server's did for the same view.
+    final list = ref.watch(alertListProvider(widget.courseId)).whenData((d) {
+      bool shown(LearningAlert a) => _includeCleared || a.clearedAt == null;
+      return AlertList(
+        results: [
+          for (final a in d.results)
+            if (shown(a) && (_status == null || a.status == _status)) a,
+        ],
+        counts: {for (final s in alertStatuses) s: d.results.where((a) => shown(a) && a.status == s).length},
+      );
+    });
     final counts = list.value?.counts;
     String withCount(String label, String s) => counts == null ? label : '$label ${counts[s]}';
     return UPage(
@@ -100,7 +109,7 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(l10n.alertsPrivacyNote, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
+                Text(l10n.alertsPrivacyNote, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.muted)),
                 const SizedBox(height: 8),
                 UButton.secondary(
                   key: const ValueKey('alert-early-warning'),
@@ -137,43 +146,43 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
           Expanded(
             child: AsyncView(
               value: list,
-              loading: const SkeletonList(count: 4, itemHeight: 64),
-              onRetry: () => ref.invalidate(alertListProvider(_key)),
+              loading: const SkeletonList(count: 4, itemHeight: 80),
+              onRetry: () => ref.invalidate(alertListProvider(widget.courseId)),
               describeError: ErrorCodeMapper.describe,
               isEmpty: (d) => d.results.isEmpty,
-              empty: EmptyView(key: const ValueKey('alerts-empty'), icon: AppIcons.circleCheck, message: l10n.alertsEmpty),
+              // D22: nobody needing attention is an all-clear (ended) state, not missing data.
+              empty: EmptyView(
+                key: const ValueKey('alerts-empty'),
+                icon: AppIcons.circleCheck,
+                kind: EmptyKind.ended,
+                message: l10n.alertsEmpty,
+              ),
               data: (d) => ListView(
                 key: const ValueKey('alerts-list'),
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 children: [
-                  UCard(
-                    child: Column(
-                      children: [
-                        for (final a in d.results) ...[
-                          if (a != d.results.first) const RuleDivider(),
-                          URow(
-                            key: ValueKey('alert-${a.id}'),
-                            onTap: () => _open(a),
-                            threeLine: true,
-                            title: Text('${a.studentLabel} · ${alertRuleLabel(l10n, a.rule)}'),
-                            subtitle: Text(
-                              [
-                                alertValueText(l10n, a),
-                                l10n.alertTriggeredOn(_date(l10n, a.triggeredAt)),
-                                if (a.careSentAt != null) l10n.alertCareSentOn(_date(l10n, a.careSentAt!)),
-                                if (a.note != null) a.note!,
-                              ].join('\n'),
-                            ),
-                            trailing: Text(
-                              a.clearedAt != null ? l10n.alertsCleared : alertStatusLabel(l10n, a.status),
-                              key: ValueKey('alert-status-${a.id}'),
-                              style: TextStyle(color: a.status == 'open' && a.clearedAt == null ? c.danger : c.inkSoft),
-                            ),
-                          ),
-                        ],
-                      ],
+                  for (var i = 0; i < d.results.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    UObjectRow(
+                      key: ValueKey('alert-${d.results[i].id}'),
+                      onTap: () => _open(d.results[i]),
+                      threeLine: true,
+                      title: Text('${d.results[i].studentLabel} · ${alertRuleLabel(l10n, d.results[i].rule)}'),
+                      subtitle: Text(
+                        [
+                          alertValueText(l10n, d.results[i]),
+                          l10n.alertTriggeredOn(_date(l10n, d.results[i].triggeredAt)),
+                          if (d.results[i].careSentAt != null) l10n.alertCareSentOn(_date(l10n, d.results[i].careSentAt!)),
+                          if (d.results[i].note != null) d.results[i].note!,
+                        ].join('\n'),
+                      ),
+                      trailing: Text(
+                        d.results[i].clearedAt != null ? l10n.alertsCleared : alertStatusLabel(l10n, d.results[i].status),
+                        key: ValueKey('alert-status-${d.results[i].id}'),
+                        style: TextStyle(color: d.results[i].status == 'open' && d.results[i].clearedAt == null ? c.danger : c.inkSoft),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

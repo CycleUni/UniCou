@@ -203,6 +203,9 @@ void main() {
     await tapKey(tester, 'live-reveal');
     expect(find.byKey(const ValueKey('quick-key-dialog')), findsNothing);
     expect(patches.last, {'revealed': true});
+    // Revealing loads the peer-instruction report; let its request timer fire before disposing.
+    await tester.pump(Duration.zero);
+    await tester.pump();
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -315,13 +318,13 @@ void main() {
       greaterThan(tester.getBottomLeft(find.byKey(const ValueKey('live-export'))).dy),
     );
     await tapKey(tester, 'live-reset');
-    expect(find.text('清除後這題回到可播放狀態，重新開始新的一輪作答；先前的紀錄仍可在檢討頁查看。確定清除嗎？'), findsOneWidget);
+    expect(find.text('清除後，此題可再次啟用作答；先前紀錄仍可於檢討頁面查看。確定要清除紀錄嗎？'), findsOneWidget);
     await tester.tap(find.text('清除紀錄').last);
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/activities/q1/reset'), hasLength(1));
-    expect(find.text('已清除紀錄，可以重新播放'), findsOneWidget);
+    expect(find.text('已清除紀錄，此題可再次啟用'), findsOneWidget);
     expect(find.byKey(const ValueKey('live-reset')), findsNothing);
-    expect(find.descendant(of: find.byKey(const ValueKey('live-reopen')), matching: find.text('播放')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('live-reopen')), matching: find.text('開放作答')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -408,7 +411,7 @@ void main() {
       ],
     );
     await tapKey(tester, 'live-draw');
-    await tester.tap(find.text('選了某選項的人'));
+    await tester.tap(find.text('選擇特定選項的學生'));
     await tester.pumpAndSettle();
     await tapKey(tester, 'draw-option');
     await tester.tap(find.text('其他').last);

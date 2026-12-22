@@ -120,7 +120,7 @@ void main() {
         },
       }, me: meWith());
       await bootApp(tester, api, location: '/timetable', size: const Size(1280, 900), extra: extras());
-      // Badge on the bar's friends button, and on 課表 in the navigation.
+      // Badge on the bar's friends button, and on timetable in the navigation.
       final friendsBadge = find.ancestor(of: find.byKey(const ValueKey('friends-open')), matching: find.byType(UBadge));
       expect(find.descendant(of: friendsBadge, matching: find.text('1')), findsOneWidget);
       expect(tester.widget<UBadge>(find.byKey(const ValueKey('nav-badge-課表'))).count, 1);
@@ -230,7 +230,7 @@ void main() {
       await openSheet(tester);
       await tester.tap(find.byKey(const ValueKey('friends-scan')));
       await tester.pumpAndSettle();
-      expect(find.text('這不是 UniCou 的好友條碼或個人連結'), findsOneWidget);
+      expect(find.text('此條碼或連結不是 UniCou 好友條碼或個人連結。請重新掃描。'), findsOneWidget);
     });
   });
 
@@ -339,7 +339,7 @@ void main() {
       expect(find.text('找不到此使用者'), findsOneWidget);
     });
 
-    testWidgets('none: 加入好友 sends the username', (tester) async {
+    testWidgets('none: add friend sends the username', (tester) async {
       var rel = 'none';
       Map<String, dynamic>? sent;
       final api = await signedInApi({
@@ -470,7 +470,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('username-save')));
       await tester.pumpAndSettle();
       expect(sent.last, {'username': 'taken'});
-      expect(find.text('此使用者名稱已有人使用'), findsOneWidget);
+      expect(find.text('此使用者名稱已被使用。請改用其他名稱。'), findsOneWidget);
 
       await tester.enterText(field, '@Ken.Chou');
       await tester.tap(find.byKey(const ValueKey('username-save')));

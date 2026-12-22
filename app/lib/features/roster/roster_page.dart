@@ -111,7 +111,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     if (done == true) await _paged.reload();
   }
 
-  /// 加退選: 試聽生, freezing the roster, difference reports and withdrawn students (SDD §22.43).
+  /// Add/drop: auditors, freezing the roster, difference reports and withdrawn students (SDD §22.43).
   Future<void> _enrolment() async {
     await context.push<void>('/courses/${widget.courseId}/roster/enrolment');
     if (mounted) await _reload();
@@ -169,13 +169,15 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     if (seats == null) return const ULoading();
     Widget tile(int i, {Widget? trailing}) {
       final m = seats[i];
-      return URow(
-        key: ValueKey('seat-${m.userId}'),
-        ruled: true,
-        leading: SeatNo(m.seatNo),
-        title: Text(m.displayName),
-        subtitle: m.studentNo == null ? null : Text(m.studentNo!),
-        trailing: trailing,
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: UObjectRow(
+          key: ValueKey('seat-${m.userId}'),
+          leading: SeatNo(m.seatNo),
+          title: Text(m.displayName),
+          subtitle: m.studentNo == null ? null : Text(m.studentNo!),
+          trailing: trailing,
+        ),
       );
     }
 
@@ -287,43 +289,50 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final student = m.courseRole == 'student';
     final settle = !archived && student && (m.isClaimed || m.isConflict);
     final remove = UIconButton(tooltip: l10n.memberRemove, icon: AppIcons.userMinus, onPressed: () => _remove(m));
-    return URow(
-      key: ValueKey('member-${m.userId}'),
-      ruled: true,
-      threeLine: true,
-      leading: SeatNo(m.seatNo),
-      title: Text(m.displayName),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text([if (m.studentNo != null) m.studentNo!, m.email].join(' · ')),
-          MemberStatus(member: m, warningDays: _invites.warningDays, onShowDuplicates: () => _showDuplicates(m)),
-        ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: UObjectRow(
+        key: ValueKey('member-${m.userId}'),
+        threeLine: true,
+        leading: SeatNo(m.seatNo),
+        title: Text(m.displayName),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text([if (m.studentNo != null) m.studentNo!, m.email].join(' · ')),
+            MemberStatus(member: m, warningDays: _invites.warningDays, onShowDuplicates: () => _showDuplicates(m)),
+          ],
+        ),
+        // A pending invitation or a number to settle puts the actions behind "more"; anyone else has only "remove".
+        trailing: renewable || settle
+            ? UMenuButton<VoidCallback>(
+                key: ValueKey('member-menu-${m.userId}'),
+                tooltip: l10n.actMore,
+                onSelected: (run) => run(),
+                items: [
+                  if (settle) ...studentNoMenuItems(l10n, (a) => _settleNo(m, a)),
+                  if (renewable)
+                    UMenuItem(
+                      key: const ValueKey('renew-invite'),
+                      value: () => _renew(m),
+                      icon: AppIcons.refreshCw,
+                      label: l10n.inviteRenew,
+                    ),
+                  if (student)
+                    UMenuItem(
+                      key: const ValueKey('remove-member'),
+                      value: () => _remove(m),
+                      icon: AppIcons.userMinus,
+                      label: l10n.memberRemove,
+                      destructive: true,
+                    ),
+                ],
+              )
+            : student
+            ? remove
+            : null,
       ),
-      // A pending invitation or a number to settle puts the actions behind "more"; anyone else has only "remove".
-      trailing: renewable || settle
-          ? UMenuButton<VoidCallback>(
-              key: ValueKey('member-menu-${m.userId}'),
-              tooltip: l10n.actMore,
-              onSelected: (run) => run(),
-              items: [
-                if (settle) ...studentNoMenuItems(l10n, (a) => _settleNo(m, a)),
-                if (renewable)
-                  UMenuItem(key: const ValueKey('renew-invite'), value: () => _renew(m), icon: AppIcons.refreshCw, label: l10n.inviteRenew),
-                if (student)
-                  UMenuItem(
-                    key: const ValueKey('remove-member'),
-                    value: () => _remove(m),
-                    icon: AppIcons.userMinus,
-                    label: l10n.memberRemove,
-                    destructive: true,
-                  ),
-              ],
-            )
-          : student
-          ? remove
-          : null,
     );
   }
 
@@ -505,8 +514,21 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                 : PagedListView<Member>(
                     controller: _paged,
                     filter: _search.text.trim().isEmpty ? null : (m) => m.matches(_search.text),
+                    // D22: no search match is not an empty roster; it offers clearing the search instead.
                     empty: _search.text.trim().isNotEmpty
-                        ? EmptyView(icon: AppIcons.searchX, message: l10n.rosterNoMatch)
+                        ? EmptyView(
+                            icon: AppIcons.searchX,
+                            kind: EmptyKind.notFound,
+                            message: l10n.rosterNoMatch,
+                            action: UButton.secondary(
+                              key: const ValueKey('roster-clear-search'),
+                              onPressed: () {
+                                _search.clear();
+                                setState(() {});
+                              },
+                              label: Text(l10n.emptyClearFilters),
+                            ),
+                          )
                         : EmptyView(
                             key: const ValueKey('roster-empty'),
                             icon: AppIcons.userPlus,

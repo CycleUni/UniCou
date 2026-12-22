@@ -15,7 +15,7 @@ import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'exam_models.dart' show formatScore;
 
-/// T-EXAM-08 「從其他課程加入題目」 (SDD §22.31): pick a source course (staff there, same school; archived
+/// T-EXAM-08 add questions from another course (SDD §22.31): pick a source course (staff there, same school; archived
 /// ones too) → filter by chapter or text → open a question to preview and tick its items → add. Pops the
 /// picked items as editor input — a snapshot whose pictures the server already copied into [courseId]; the
 /// exam keeps them only once it is saved. At most [room] items (what the exam still holds).
@@ -122,11 +122,11 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
         for (var i = 0; i < item.options.length; i++)
           MathText(
             '${optionLetter(i)}. ${item.options[i].label}${item.options[i].isCorrect == true ? ' ✓' : ''}',
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodyMedium,
           ),
-        if (item.isKeyedText) Text(l10n.examKeyShown(item.textKeyAnswers.join(' / ')), style: theme.textTheme.bodySmall),
+        if (item.isKeyedText) Text(l10n.examKeyShown(item.textKeyAnswers.join(' / ')), style: theme.textTheme.bodyMedium),
         if (item.mediaFileId != null || item.options.any((o) => o.mediaFileId != null))
-          Text(l10n.pickHasPictures, style: theme.textTheme.bodySmall),
+          Text(l10n.pickHasPictures, style: theme.textTheme.bodyMedium),
       ],
     );
   }
@@ -135,30 +135,35 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
     final l10n = AppLocalizations.of(context);
     final full = _full[a.id];
     final full0 = _picked.length >= widget.room;
-    return UExpander(
-      key: ValueKey('pick-activity-${a.id}'),
-      leading: Icon(actTypeIcon(a.itemType), size: 20),
-      title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text([actKindLabel(l10n, a), if (a.itemCount != null) l10n.pickItemCount(a.itemCount!)].join(' · ')),
-      onExpansionChanged: (open) {
-        if (open) _open(a.id);
-      },
-      children: [
-        if (full == null)
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(child: USpinner()),
-          )
-        else
-          for (var i = 0; i < full.items.length; i++)
-            UCheckRow(
-              key: ValueKey('pick-item-${full.items[i].id}'),
-              value: _picked.contains(full.items[i].id),
-              title: MathText([l10n.actItemNo(i + 1), full.items[i].prompt].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
-              subtitle: _preview(context, full.items[i]),
-              onChanged: _busy || (!_picked.contains(full.items[i].id) && full0) ? null : (v) => _toggle(full.items[i].id!, v),
-            ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: UObjectCard(
+        child: UExpander(
+          key: ValueKey('pick-activity-${a.id}'),
+          leading: Icon(actTypeIcon(a.itemType), size: 20),
+          title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text([actKindLabel(l10n, a), if (a.itemCount != null) l10n.pickItemCount(a.itemCount!)].join(' · ')),
+          onExpansionChanged: (open) {
+            if (open) _open(a.id);
+          },
+          children: [
+            if (full == null)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: USpinner()),
+              )
+            else
+              for (var i = 0; i < full.items.length; i++)
+                UCheckRow(
+                  key: ValueKey('pick-item-${full.items[i].id}'),
+                  value: _picked.contains(full.items[i].id),
+                  title: MathText([l10n.actItemNo(i + 1), full.items[i].prompt].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
+                  subtitle: _preview(context, full.items[i]),
+                  onChanged: _busy || (!_picked.contains(full.items[i].id) && full0) ? null : (v) => _toggle(full.items[i].id!, v),
+                ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -210,7 +215,7 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
             if (sources.hasValue && (sources.value?.isEmpty ?? true))
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(l10n.pickNoSources, key: const ValueKey('pick-no-sources'), style: theme.textTheme.bodySmall),
+                child: Text(l10n.pickNoSources, key: const ValueKey('pick-no-sources'), style: theme.textTheme.bodyMedium),
               ),
             if (_source != null) ...[
               const SizedBox(height: 8),
@@ -255,7 +260,11 @@ class _QuestionPickerDialogState extends ConsumerState<QuestionPickerDialog> {
                   ? const SizedBox.shrink()
                   : acts.isEmpty
                   ? Center(child: Text(l10n.copyNoActivities, key: const ValueKey('pick-empty')))
-                  : ListView.builder(itemCount: acts.length, itemBuilder: (context, i) => _activityTile(context, acts[i])),
+                  : ListView.builder(
+                      padding: const EdgeInsets.only(top: 12),
+                      itemCount: acts.length,
+                      itemBuilder: (context, i) => _activityTile(context, acts[i]),
+                    ),
             ),
             if (fieldError != null) Text(fieldError, style: TextStyle(color: theme.colorScheme.error)),
             ErrorBanner(error: _error is Object && fieldError == null ? _error : null),

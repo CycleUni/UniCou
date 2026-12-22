@@ -21,8 +21,8 @@ class CloudTerm {
 /// Open answers → word-cloud terms (T-LIVE-17, SDD §22.22), computed on the device: nothing new on the server.
 ///
 /// Chinese has no spaces, so a run of Han characters is cut into overlapping two-character terms (bigrams),
-/// skipping pairs with a particle such as 的 / 了; Latin words are taken whole, minus common stop words. A
-/// short answer with no spaces (≤ [wholeMax] characters, e.g. 「機器學習」) counts as one term as typed, the
+/// skipping pairs with a particle (see [_hanStop]); Latin words are taken whole, minus common stop words. A
+/// short answer with no spaces (≤ [wholeMax] characters, e.g. "machine learning" in Chinese) counts as one term as typed, the
 /// usual shape of a "one word for…" prompt. Each answer counts a term once, so repeating a word in one
 /// answer cannot inflate it.
 class WordCloudTerms {
@@ -93,7 +93,7 @@ class WordCloud extends StatelessWidget {
   static double sizeFor(int count, int lo, int hi, double minSize, double maxSize) =>
       hi == lo ? (minSize + maxSize) / 2 : minSize + (maxSize - minSize) * (count - lo) / (hi - lo);
 
-  /// Biggest in the middle: alternate the ranked terms right and left of the centre.
+  /// Biggest in the middle: alternate the ranked terms right and left of the center.
   static List<CloudTerm> arrange(List<CloudTerm> ranked) {
     final left = <CloudTerm>[];
     final right = <CloudTerm>[];
@@ -113,7 +113,7 @@ class WordCloud extends StatelessWidget {
     final hi = terms.map((t) => t.count).reduce((a, b) => a > b ? a : b);
     final lo = terms.map((t) => t.count).reduce((a, b) => a < b ? a : b);
     final tones = [c.ink, c.brick, c.info, c.success, c.warning, c.inkSoft];
-    // A screen reader gets the ranked list ("機器學習 12, 演算法 9, …"), not forty loose words in cloud order.
+    // A screen reader gets the ranked list ("machine learning 12, algorithms 9, …"), not forty loose words in cloud order.
     return Semantics(
       container: true,
       label: [for (final t in terms.take(10)) '${t.text} ${t.count}'].join(', '),

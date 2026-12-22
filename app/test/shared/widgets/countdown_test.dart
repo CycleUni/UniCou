@@ -23,8 +23,12 @@ Widget _cd(int leftMs, {List<CountdownAnnouncement> announce = const []}) => Ali
 void main() {
   testWidgets('calm above five minutes: digits only, tabular figures', (tester) async {
     await pumpApp(tester, _cd(10 * 60 * 1000));
-    expect(find.byKey(const ValueKey('countdown-urgent-icon')), findsNothing);
-    expect(find.text('時間快到了'), findsNothing);
+    // The icon and label keep their places while hidden, so the digits do not move when they appear.
+    for (final f in [find.byKey(const ValueKey('countdown-urgent-icon')), find.text('時間快到了')]) {
+      expect(f, findsOneWidget);
+      final gate = find.ancestor(of: f, matching: find.byType(Visibility));
+      expect(tester.widget<Visibility>(gate).visible, isFalse);
+    }
     final style = tester.widget<Text>(find.byKey(const ValueKey('countdown'))).style!;
     expect(style.fontFeatures, contains(const FontFeature.tabularFigures()));
     await tester.pumpWidget(const SizedBox());

@@ -64,11 +64,15 @@ void main() {
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
     await tester.tap(find.byKey(const ValueKey('teacher-apply')));
     await tester.pumpAndSettle();
+    // D26: one confirmation stating the consequence comes before anything is sent.
+    expect(sent, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('teacher-apply-form')), findsNothing);
     expect(sent, [
       {'school_id': null},
     ]);
-    expect(find.text('你現在是教師了，可以建立課程'), findsOneWidget);
+    expect(find.text('教師身分已啟用，現在可以建立課程。'), findsOneWidget);
     expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.teacher);
     expect(find.byKey(const ValueKey('teacher-application')), findsNothing);
   });
@@ -81,6 +85,8 @@ void main() {
     await bootApp(tester, api, location: '/me/profile');
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply')));
     await tester.tap(find.byKey(const ValueKey('teacher-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
     expect(find.text('你已有一筆審核中的教師申請，請等候結果或先撤回'), findsOneWidget);
   });

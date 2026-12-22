@@ -17,7 +17,7 @@ export interface CourseBadges {
   announcements: number;
   /** Students: published assignments still open and not handed in. Staff: null (no count). */
   assignments: number | null;
-  /** Topics and replies by others since the member last opened 討論 (or joined the course). */
+  /** Topics and replies by others since the member last opened the discussion (or joined the course). */
   discussions: number;
   /** Staff: unclaimed invitations about to expire (the in-app reminder). Students: null. */
   invites_expiring: number | null;
@@ -56,7 +56,7 @@ export async function courseBadges(env: Env, courseId: string, userId: string, s
   };
 }
 
-/** The member opened 討論: everything up to now is seen. */
+/** The member opened the discussion: everything up to now is seen. */
 export async function markDiscussionsSeen(env: Env, courseId: string, userId: string): Promise<void> {
   const at = now();
   await createDb(env.UNICOU_DB)

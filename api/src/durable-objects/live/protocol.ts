@@ -1,4 +1,6 @@
 /** CourseLive wire protocol and RPC types (SDD §9.4, §10.2). */
+import { log } from '../../lib/log';
+import type { UiLocale } from '../../lib/localeText';
 
 export const SUBPROTOCOL = 'unicou.v1';
 
@@ -13,12 +15,57 @@ export const CLOSE = {
 
 /**
  * Make room for one more socket of a person: close their oldest open ones (4009 replaced, which the app does not
- * redial) so at most `max - 1` stay open. `sockets` are that person's sockets on this DO.
+ * redial) so at most `max - 1` stay open. `sockets` are that person's sockets on this DO. `connectedAt` reads
+ * each socket's attachment (readAttachment), which closes a socket whose attachment is unusable, so it is
+ * evaluated once per socket up front: inside a sort comparator it would run an implementation-defined number
+ * of times — never for a single socket, repeatedly for many — and a bad attachment could survive the connect
+ * that was supposed to clear it.
  */
 export function makeRoomForSocket(sockets: WebSocket[], connectedAt: (ws: WebSocket) => number, max: number): void {
-  const open = sockets.filter((ws) => ws.readyState === WebSocket.OPEN).sort((a, b) => connectedAt(a) - connectedAt(b));
-  for (const ws of open.slice(0, Math.max(0, open.length - max + 1))) ws.close(CLOSE.REPLACED, 'replaced');
+  const open = sockets
+    .filter((ws) => ws.readyState === WebSocket.OPEN)
+    .map((ws) => ({ ws, at: connectedAt(ws) }))
+    // A socket with no usable attachment reports -Infinity and is already closed by the read above: it
+    // holds no slot, so it neither counts toward the cap nor gets a second, replaced close.
+    .filter(({ at }) => Number.isFinite(at))
+    .sort((a, b) => a.at - b.at)
+    .map(({ ws }) => ws);
+  for (const ws of open.slice(0, Math.max(0, open.length - max + 1))) {
+    try {
+      ws.close(CLOSE.REPLACED, 'replaced');
+    } catch {
+      // already closing
+    }
+  }
 }
+
+/**
+ * Read a hibernated socket's attachment through the owning object's `parse`, which returns null when a field the
+ * object cannot safely default is missing or mistyped (an attachment serialized by older code, or none at all).
+ * A bad attachment never throws into the caller — one stale socket must not break a broadcast to the rest — so it
+ * is logged (no ids, no payload) and the socket is closed as expired: the client redials at once and the fresh
+ * socket carries a current attachment. Fields an older version simply did not have are `parse`'s to default.
+ */
+export function readAttachment<T>(ws: WebSocket, parse: (raw: Record<string, unknown>) => T | null): T | null {
+  let raw: unknown;
+  try {
+    raw = ws.deserializeAttachment();
+  } catch {
+    raw = null;
+  }
+  const att = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? parse(raw as Record<string, unknown>) : null;
+  if (att !== null) return att;
+  log('warn', { msg: 'live.bad_attachment' });
+  try {
+    ws.close(CLOSE.EXPIRED, 'expired');
+  } catch {
+    // already closing
+  }
+  return null;
+}
+
+/** A finite number field of a raw attachment, or null when it is missing or mistyped. */
+export const attNumber = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 export type CourseRole = 'owner' | 'ta' | 'student';
 
@@ -27,6 +74,12 @@ export interface Actor {
   userId: string;
   courseRole: CourseRole;
   displayName: string;
+  /**
+   * The viewer's stored locale (users.locale), for server-rendered neutral titles. Set by the Worker from the
+   * account read it already does at dial time; omitted by callers with no viewer (guests, internal RPC), which
+   * the DO renders as zh-TW. Never taken from the client, so an old app version needs no change.
+   */
+  locale?: UiLocale;
 }
 
 export const isStaffRole = (r: CourseRole) => r === 'owner' || r === 'ta';
@@ -51,7 +104,7 @@ export const fail = <T = never>(code: string, extra?: Record<string, unknown>): 
   extra ? { ok: false, code, extra } : { ok: false, code };
 
 /**
- * JSON for an internal header: non-ASCII (a display name such as 王老師) as \uXXXX escapes, so the header stays
+ * JSON for an internal header: non-ASCII (a Chinese display name) as \uXXXX escapes, so the header stays
  * ASCII as the Fetch spec requires; JSON.parse on the other side restores it unchanged.
  */
 export const headerJson = (v: unknown): string =>

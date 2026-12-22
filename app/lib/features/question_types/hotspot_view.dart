@@ -162,6 +162,10 @@ class _HotspotSurfaceState extends State<_HotspotSurface> {
       if (mine != null) l10n.hotspotAnswerAt(_percent(mine.x), _percent(mine.y)) else l10n.hotspotNoAnswer,
       if (_cursor != null) l10n.hotspotCursorAt(_percent(_cursor!.x), _percent(_cursor!.y)),
     ].join(' ');
+    final paint = ListenableBuilder(
+      listenable: _focus,
+      builder: (context, _) => CustomPaint(painter: widget.painter(_focus.hasFocus ? shown : null, _focus.hasFocus)),
+    );
     return Focus(
       focusNode: _focus,
       canRequestFocus: _interactive,
@@ -186,10 +190,10 @@ class _HotspotSurfaceState extends State<_HotspotSurface> {
                   setState(() => _cursor = null);
                   _place(p);
                 },
-          child: ListenableBuilder(
-            listenable: _focus,
-            builder: (context, _) => CustomPaint(painter: widget.painter(_focus.hasFocus ? shown : null, _focus.hasFocus)),
-          ),
+          // Answerable, the picture is a tap target and shows a pointer cursor; read-only, it is just a picture.
+          child: _interactive
+              ? MouseRegion(cursor: SystemMouseCursors.click, hitTestBehavior: HitTestBehavior.opaque, child: paint)
+              : paint,
         ),
       ),
     );

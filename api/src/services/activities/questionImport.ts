@@ -7,12 +7,13 @@
  * except the optional Idempotency-Key of a committed import (question_import_keys, kept IDEMPOTENCY_TTL).
  */
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import { activities, activityItems, createDb, files, folders, itemOptions, questionImportKeys, runBatch } from '../../db';
+import { activities, activityItems, createDb, files, folders, itemOptions, questionImportKeys, runBatch, users } from '../../db';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { parseCsv, toCsv } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -46,7 +47,8 @@ export interface ImportedQuestion {
   errors: { field: string; message: string; detail?: string }[];
   /** Preview only (SDD §22.56.3): what the teacher should look at before importing. */
   checks?: ImportCheck[];
-  /** QTI only: the item's file in the package, whether the question has a picture, and what is left behind. */
+  /** QTI: the item's file in the package and whether the question has a picture. `warnings` is also used by the
+   * Zuvio single-question sheet compatibility path below (what could not be carried over). */
   source?: string;
   has_image?: boolean;
   warnings?: ImportNote[];
@@ -73,7 +75,7 @@ const ALIASES: Record<Column, readonly string[]> = {
   folder: ['章節', 'chapter', 'folder'],
   tags: ['標籤', 'tags', 'tag'],
 };
-/** 選項1… / option1…, 選項A… / optionA… (A = 1, up to T = 20), or a bare A…T (after norm: no spaces, lower case). */
+/** Option headers in Chinese or English: option1…, optionA… (A = 1, up to T = 20), or a bare A…T (after norm: no spaces, lowercase). */
 const OPTION_HEADER = /^(?:(?:選項|option)(\d{1,2}|[a-t])|([a-t]))$/;
 const optionNo = (m: RegExpExecArray): number | null => {
   const v = m[1] ?? m[2];
@@ -81,11 +83,11 @@ const optionNo = (m: RegExpExecArray): number | null => {
   return /^\d+$/.test(v) ? Number(v) : v.charCodeAt(0) - 96;
 };
 const norm = (s: string) => s.replace(/[\s_]+/g, '').toLowerCase();
-/** SDD §22.41.1: 迷思1… / misconception1… / 選項A迷思 / option1 misconception — the number names the option column. */
+/** SDD §22.41.1: misconception headers in Chinese or English (misconception1…, option1 misconception) — the number names the option column. */
 const MISCONCEPTION_HEADER =
   /^(?:(?:迷思概念|迷思|misconception)(\d{1,2}|[a-t])|(?:選項|option)(\d{1,2}|[a-t])(?:迷思概念|迷思|misconception))$/;
 
-/** The file's rows (index = row number − 1, blank rows []). xlsx is recognised by its zip signature. */
+/** The file's rows (index = row number − 1, blank rows []). xlsx is recognized by its zip signature. */
 export function readRows(bytes: Uint8Array): string[][] {
   if (isZip(bytes)) {
     try {
@@ -147,8 +149,191 @@ function keyIndex(token: string, labels: readonly string[]): number | 'ambiguous
   return i < 0 ? null : i;
 }
 
+// ── Zuvio single-question sheet compatibility (docs/09 §2–§8) ─────────────
+// A teacher who only has the per-question result download (metadata block +
+// result sections) can still recover the question itself. Only the question
+// is rebuilt; student answers are never imported. Sections are located by
+// their header text, never by row number (blank-row counts differ per type).
+const ZUVIO_META_LABELS = new Set(['資料夾名稱', '問題題型', '是否分組', '是否匿名', '問題敘述', '正解']);
+const NO_CORRECT = '無正解';
+/** Per-option correct-answer cell values that plausibly mark that row as the key (encoding unverified, docs/09 §8). */
+const CORRECT_MARKERS = new Set(['正解', '正確', '是', '1', 'o', 'O', '○', '✓', '✔', 'y', 'Y', 'true']);
+const NOT_CORRECT_MARKERS = new Set(['0', '否', 'x', 'X', '✕', '✗', '錯', '錯誤', 'n', 'N', 'false', '-']);
+
+const blankRow = (r: readonly string[]) => !r.some((c) => c.trim() !== '');
+const trimmed = (r: readonly string[]) => r.map((c) => c.trim());
+
+function sheetPreview(out: ImportedQuestion[], existingFolders: ReadonlySet<string>): ImportPreview {
+  const newFolders = [...new Set(out.flatMap((q) => (q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : [])))];
+  const errorCount = out.filter((q) => q.errors.length > 0).length;
+  return {
+    format: 'sheet',
+    total: out.length,
+    valid_count: out.length - errorCount,
+    error_count: errorCount,
+    new_folders: newFolders,
+    rows: out,
+  };
+}
+
+/** A recognized file that holds no importable question (peer evaluation, attendance): one invalid row, never a throw. */
+function notQuestionPreview(row: number, format: string, prompt: string, folder: string | null, warnings: ImportNote[]): ImportPreview {
+  const q: ImportedQuestion = {
+    row,
+    type: null,
+    prompt,
+    options: [],
+    allow_other: false,
+    folder,
+    tags: [],
+    errors: [{ field: 'type', message: 'qimport.validation.notQuestionFile', detail: format }],
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
+  // The folder of a rejected file is reported for context but must not be created.
+  return sheetPreview([q], new Set(folder === null ? [] : [folder]));
+}
+
+/** Attendance summary header (docs/09 §7): no metadata block, recognized by its count columns. */
+function isAttendanceHeader(cells: readonly string[]): boolean {
+  const t = trimmed(cells);
+  return t.includes('學號') && t.includes('全部（記錄次數）') && t.includes('準時次數');
+}
+
+interface ZuvioOption {
+  no: number;
+  label: string;
+  correctCell: string;
+}
+
 /**
- * Header + per-row validation. Throws for file-level problems (no 題型 / 題目 columns, no rows, too many).
+ * The key of a choice/choices question. Observed files say "no correct answer" everywhere; any other value is mapped by
+ * option number, letter or exact option text (metadata cell, split on separators incl. the backslash of
+ * docs/09 §5) or read as a per-option marker. Anything unmappable is reported, never guessed: the whole
+ * key is left empty rather than risk a wrong or partial one.
+ */
+function zuvioCorrect(metaCorrect: string, options: readonly ZuvioOption[], type: ImportType): { key: Set<number>; unmapped: string[] } {
+  const labels = options.map((o) => o.label);
+  const key = new Set<number>();
+  const unmapped: string[] = [];
+  const mapToken = (token: string): number | null => {
+    if (/^\d+$/.test(token)) {
+      const byNo = options.findIndex((o) => o.no === Number(token));
+      if (byNo >= 0) return byNo;
+    }
+    const i = keyIndex(token, labels);
+    return i === null || i === 'ambiguous' ? null : i;
+  };
+  for (const token of metaCorrect.split(/[,，、;；\\/|]+/).map((t) => t.trim())) {
+    if (token === '' || token === NO_CORRECT) continue;
+    const i = mapToken(token);
+    if (i === null) unmapped.push(token);
+    else key.add(i);
+  }
+  options.forEach((o, i) => {
+    const v = o.correctCell;
+    if (v === '' || v === NO_CORRECT || NOT_CORRECT_MARKERS.has(v)) return;
+    if (CORRECT_MARKERS.has(v)) {
+      key.add(i);
+      return;
+    }
+    const at = mapToken(v);
+    if (at === null) unmapped.push(v);
+    else key.add(at);
+  });
+  if (type === 'single' && key.size > 1) unmapped.push([...key].map((i) => String(options[i]?.no ?? i + 1)).join(','));
+  if (unmapped.length > 0) key.clear();
+  return { key, unmapped };
+}
+
+/**
+ * One Zuvio single-question file → one rebuilt question (or one invalid row for evaluation). Returns null
+ * when the rows are not that layout, so the caller falls through to the native header path / errNoHeader.
+ */
+function parseZuvioSheet(rows: string[][], start: number, existingFolders: ReadonlySet<string>): ImportPreview | null {
+  const meta = new Map<string, { value: string; row: number }>();
+  for (let i = start; i < rows.length; i++) {
+    const cells = rows[i] ?? [];
+    const label = (cells[0] ?? '').trim();
+    if (!ZUVIO_META_LABELS.has(label)) break;
+    if (!meta.has(label)) meta.set(label, { value: (cells[1] ?? '').trim(), row: i + 1 });
+  }
+  if (meta.size < 2 || (!meta.has('問題題型') && !meta.has('問題敘述'))) return null;
+
+  const get = (label: string) => meta.get(label)?.value ?? '';
+  const prompt = get('問題敘述');
+  const folderRaw = get('資料夾名稱');
+  const folder = folderRaw === '' || folderRaw === '未分類題目' ? null : folderRaw;
+  const row = meta.get('問題敘述')?.row ?? start + 1;
+  // Group/anonymous flags have no question-level field to land in; say so instead of dropping them silently.
+  const warnings: ImportNote[] = [];
+  if (get('是否分組') === '是') warnings.push({ code: 'groupFlagDropped' });
+  if (get('是否匿名') === '是') warnings.push({ code: 'anonymousFlagDropped' });
+
+  const rawType = get('問題題型');
+  if (rawType === '同儕互評') return notQuestionPreview(row, 'evaluation', prompt, folder, warnings);
+  const type: ImportType | null = rawType === '單選題' ? 'single' : rawType === '多選題' ? 'multi' : rawType === '問答題' ? 'text' : null;
+
+  const errors: { field: string; message: string; detail?: string }[] = [];
+  if (type === null) errors.push({ field: 'type', message: 'qimport.validation.typeInvalid', detail: rawType });
+  if (prompt === '') errors.push({ field: 'prompt', message: 'qimport.validation.promptRequired' });
+  else if (prompt.length > POLICY.PROMPT_MAX_CHARS) errors.push({ field: 'prompt', message: 'qimport.validation.promptTooLong' });
+  if (folder !== null && folder.length > 50) errors.push({ field: 'folder', message: 'qimport.validation.folderTooLong' });
+
+  const base: ImportedQuestion = { row, type, prompt, options: [], allow_other: false, folder, tags: [], errors };
+  const finish = (q: ImportedQuestion) => sheetPreview([{ ...q, ...(warnings.length > 0 ? { warnings } : {}) }], existingFolders);
+  if (type === null) return finish(base);
+
+  if (type === 'text') {
+    // Essay answers stay behind; only the question is restored. The answer header may be shifted one
+    // column right of its data (docs/09 §4), so locate it by text and count data rows, not columns.
+    const headIdx = rows.findIndex((r) => trimmed(r).includes('作答時間') && trimmed(r).includes('回答'));
+    let answers = 0;
+    if (headIdx >= 0)
+      for (let i = headIdx + 1; i < rows.length; i++) {
+        const cells = trimmed(rows[i] ?? []);
+        if (cells[0] === '未作答學生' || (cells.includes('學號') && cells.includes('姓名'))) break;
+        if (!blankRow(cells)) answers++;
+      }
+    warnings.push({ code: 'answersNotImported', detail: String(answers) });
+    return finish(base);
+  }
+
+  // choice/choices: the option section is located by its header; option rows may be consecutive (choice)
+  // or blank-separated (choices). The section ends at the next section header (answer combinations,
+  // per-student rows, unanswered list) or any row that is not an option row — combination codes and
+  // student answers are never read as options.
+  const headIdx = rows.findIndex((r) => trimmed(r).includes('選項編號') && trimmed(r).includes('選項'));
+  const options: ZuvioOption[] = [];
+  if (headIdx >= 0) {
+    const head = trimmed(rows[headIdx] ?? []);
+    const noCol = head.indexOf('選項編號');
+    const labelCol = head.indexOf('選項');
+    const correctCol = head.indexOf('正解');
+    for (let i = headIdx + 1; i < rows.length; i++) {
+      const cells = rows[i] ?? [];
+      if (blankRow(cells)) continue;
+      const t = trimmed(cells);
+      const no = t[noCol] ?? '';
+      if (!/^\d+$/.test(no)) break;
+      const label = t[labelCol] ?? '';
+      if (label === '') continue;
+      options.push({ no: Number(no), label, correctCell: correctCol < 0 ? '' : (t[correctCol] ?? '') });
+    }
+    options.sort((a, b) => a.no - b.no);
+  }
+  if (options.length < 2) errors.push({ field: 'options', message: 'qimport.validation.needTwoOptions' });
+  if (options.length > POLICY.OPTIONS_MAX) errors.push({ field: 'options', message: 'qimport.validation.tooManyOptions' });
+  if (options.some((o) => o.label.length > 500)) errors.push({ field: 'options', message: 'qimport.validation.optionTooLong' });
+  const { key, unmapped } = zuvioCorrect(get('正解'), options, type);
+  if (unmapped.length > 0) warnings.push({ code: 'correctUnmapped', detail: [...new Set(unmapped)].join(',') });
+  return finish({
+    ...base,
+    options: options.map((o, i) => ({ label: o.label, is_correct: key.has(i), misconception: null })),
+  });
+}
+
+/**
+ * Header + per-row validation. Throws for file-level problems (no type / prompt columns, no rows, too many).
  * `existingFolders` are the course's chapter names (to report which ones the commit would create).
  */
 export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<string>): ImportPreview {
@@ -156,6 +341,15 @@ export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<st
   const headerIdx = rows.findIndex((r) => !blank(r));
   if (headerIdx < 0) throw new AppError('qimport.errEmpty');
   const header = rows[headerIdx] ?? [];
+  // A native type/prompt header always wins; otherwise a Zuvio single-question download (metadata block,
+  // or the attendance summary) is recognized and rebuilt / refused with a reason instead of errNoHeader.
+  const firstNorm = header.map(norm);
+  const native = ALIASES.type.some((a) => firstNorm.includes(a)) && ALIASES.prompt.some((a) => firstNorm.includes(a));
+  if (!native) {
+    if (isAttendanceHeader(header)) return notQuestionPreview(headerIdx + 1, 'attendance', '', null, []);
+    const compat = parseZuvioSheet(rows, headerIdx, existingFolders);
+    if (compat !== null) return compat;
+  }
   const col: Partial<Record<Column, number>> = {};
   const optionCols: { n: number; at: number }[] = [];
   const noteCols = new Map<number, number>();
@@ -186,16 +380,7 @@ export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<st
     throw new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
 
   const out = data.map(({ row, cells }) => parseRow(row, cells, col, optionCols, noteCols));
-  const newFolders = [...new Set(out.flatMap((q) => (q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : [])))];
-  const errorCount = out.filter((q) => q.errors.length > 0).length;
-  return {
-    format: 'sheet',
-    total: out.length,
-    valid_count: out.length - errorCount,
-    error_count: errorCount,
-    new_folders: newFolders,
-    rows: out,
-  };
+  return sheetPreview(out, existingFolders);
 }
 
 function parseRow(
@@ -299,28 +484,36 @@ interface Parsed {
   images: Map<string, QtiImage>;
 }
 
-function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFolders: ReadonlySet<string>): Parsed {
+function parseUpload(bytes: Uint8Array, format: ImportFormat, existingFolders: ReadonlySet<string>, locale: UiLocale): Parsed {
   if (format === 'sheet') return { preview: parseQuestions(readRows(bytes), existingFolders), media: new Map(), images: new Map() };
-  const pkg = readQti(bytes);
+  const pkg = readQti(bytes, locale);
   const rows: ImportedQuestion[] = pkg.questions.map((q) => ({
     row: q.row,
     type: q.type,
     prompt: q.prompt,
     options: q.options.map((o) => ({ label: o.label, is_correct: o.is_correct, misconception: null, has_image: o.image !== null })),
     allow_other: false,
-    folder: null,
-    tags: [],
+    folder: q.folder,
+    tags: q.tags,
     errors: q.errors,
     source: q.source,
     has_image: q.image !== null,
     warnings: q.warnings,
   }));
   const errorCount = rows.filter((r) => r.errors.length > 0).length;
+  const newFolders = [...new Set(rows.flatMap((q) => (q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : [])))];
   return {
-    preview: { format, total: rows.length, valid_count: rows.length - errorCount, error_count: errorCount, new_folders: [], rows },
+    preview: { format, total: rows.length, valid_count: rows.length - errorCount, error_count: errorCount, new_folders: newFolders, rows },
     media: new Map(pkg.questions.map((q) => [q.row, q])),
     images: pkg.images,
   };
+}
+
+/** The importing teacher's locale, for generated folder names and true/false labels. */
+async function actorLocale(env: Env, actorId: string | undefined): Promise<UiLocale> {
+  if (actorId === undefined) return 'zh-TW';
+  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
+  return uiLocale(row?.locale);
 }
 
 export async function previewQuestionImport(
@@ -328,8 +521,9 @@ export async function previewQuestionImport(
   courseId: string,
   bytes: Uint8Array,
   format: ImportFormat = 'sheet',
+  actorId?: string,
 ): Promise<ImportPreview> {
-  const { preview } = parseUpload(bytes, format, new Set((await courseFolders(env, courseId)).keys()));
+  const { preview } = parseUpload(bytes, format, new Set((await courseFolders(env, courseId)).keys()), await actorLocale(env, actorId));
   const checks = checkImport(preview.rows, await bankMatches(env, courseId, preview.rows));
   return { ...preview, rows: preview.rows.map((r) => ({ ...r, checks: checks.get(r.row) ?? [] })) };
 }
@@ -440,7 +634,7 @@ export async function commitQuestionImport(
     if (hit !== null) return { result: hit, replayed: true };
   }
   const existing = await courseFolders(env, courseId);
-  const parsed = parseUpload(bytes, format, new Set(existing.keys()));
+  const parsed = parseUpload(bytes, format, new Set(existing.keys()), await actorLocale(env, actorId));
   const { preview } = parsed;
   // A sheet can be fixed and sent again; a package from another system usually cannot, so its bad items may be left out.
   const skip = format === 'qti' && opts.skipInvalid === true && preview.valid_count > 0;
@@ -509,7 +703,7 @@ export async function commitQuestionImport(
       db.insert(activities).select(
         sql`SELECT ${j('id')}, ${courseId}, ${j('f')}, 'question', ${j('title')}, ${status}, 'individual', 0, 0,
                      0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
-                     1, NULL, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL
+                     1, NULL, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL
                 FROM ${jsonRows(JSON.stringify(part), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
       ),
     ),

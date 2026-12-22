@@ -73,14 +73,14 @@ class MySubmission {
   /// [files], or just the first file for an older server.
   List<HwFile> get allFiles => files.isEmpty ? [HwFile(fileId: fileId)] : files;
 
-  /// Only once staff release the scores and graded this submission (T-HW-03, S-HW-02), or once 回饋先行 reveals it.
+  /// Only once staff release the scores and graded this submission (T-HW-03, S-HW-02), or once Feedback first reveals it.
   final HwGrade? grade;
 
-  /// Present only while the assignment has 回饋先行 on (SDD §22.61).
+  /// Present only while the assignment has Feedback first on (SDD §22.61).
   final MyReveal? feedbackFirst;
 }
 
-/// 回饋先行 switched on for an assignment (SDD §22.61): the response deadline and whether a revised file is taken.
+/// Feedback first switched on for an assignment (SDD §22.61): the response deadline and whether a revised file is taken.
 class RevealGate {
   const RevealGate({required this.until, this.allowRevision = false});
 
@@ -91,7 +91,7 @@ class RevealGate {
   final bool allowRevision;
 }
 
-/// Where the student stands on a 回饋先行 assignment.
+/// Where the student stands on a Feedback first assignment.
 class MyReveal {
   const MyReveal({this.graded = false, this.opened = false, this.responded = false});
 
@@ -162,7 +162,7 @@ class RevealView {
   final RevealResponse? response;
 }
 
-/// One student of the teacher's 回饋先行 list.
+/// One student of the teacher's Feedback first list.
 class RevealRow {
   const RevealRow({
     required this.userId,
@@ -323,7 +323,7 @@ class Assignment {
   /// Students see their score and feedback only once this is on (S-HW-02).
   final bool scoresReleased;
 
-  /// 回饋先行 (SDD §22.61) is on: graded students read the feedback before the score.
+  /// Feedback first (SDD §22.61) is on: graded students read the feedback before the score.
   final RevealGate? feedbackFirst;
 
   /// Epoch ms when the submitted files are removed (a year after the deadline unless staff kept them longer); null = unknown (older server).
@@ -333,6 +333,27 @@ class Assignment {
   final bool filesExpired;
 
   bool get scored => maxScore != null;
+
+  /// Optimistic flip of the instant-effect fields (publish / close / release scores); the server
+  /// copy then replaces this row, a failure restores the previous one.
+  Assignment copyWith({String? status, String? storedStatus, bool? scoresReleased, int? rev}) => Assignment(
+    id: id,
+    courseId: courseId,
+    title: title,
+    body: body,
+    dueAt: dueAt,
+    status: status ?? this.status,
+    attachments: attachments,
+    createdAt: createdAt,
+    rev: rev ?? this.rev,
+    storedStatus: storedStatus ?? this.storedStatus,
+    mySubmission: mySubmission,
+    maxScore: maxScore,
+    scoresReleased: scoresReleased ?? this.scoresReleased,
+    feedbackFirst: feedbackFirst,
+    filesExpireAt: filesExpireAt,
+    filesExpired: filesExpired,
+  );
 
   /// A row pushed over the socket ([this]) with what is the viewer's own kept from [cur], the row they already have: the pushed
   /// row has no submission, reveal state or file-retention data (they differ per viewer or are read separately).
@@ -432,7 +453,7 @@ class SubmissionRow {
   bool get graded => gradedAt != null;
 
   /// Graded as the staff list counts it: a scored assignment needs a score (feedback alone leaves it
-  /// 「未評分」, and it counts as 0 once released); an unscored one any grade.
+  /// "Not graded", and it counts as 0 once released); an unscored one any grade.
   bool gradedFor(double? maxScore) => maxScore != null ? score != null : graded;
 
   /// Handed in again after it was graded: the grade may need another look.

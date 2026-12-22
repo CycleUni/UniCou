@@ -12,6 +12,8 @@ import type { Actor } from '../../durable-objects/live/protocol';
 import { randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { defaultDisplayNameText, renderDisplayName } from '../../lib/defaultNames';
+import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { verifyTurnstile } from '../../lib/turnstile';
@@ -74,16 +76,37 @@ export interface Guest {
   id: string;
   activityId: string;
   displayName: string;
+  /** Placeholder marker (0012): 'guest' when no nickname was typed; null = the guest's own nickname. */
+  displayNameKind: string | null;
+  locale: UiLocale;
 }
+
+/** A guest's name as a viewer in `locale` reads it; a typed nickname is never translated. */
+export const guestDisplayName = (g: Guest, locale: UiLocale = g.locale): string =>
+  renderDisplayName(g.displayName, g.displayNameKind, locale);
 
 async function guestByToken(env: Env, token: string): Promise<Guest | null> {
   const [row] = await createDb(env.UNICOU_DB)
-    .select({ id: guests.id, activity_id: guests.activityId, display_name: users.displayName })
+    .select({
+      id: guests.id,
+      activity_id: guests.activityId,
+      display_name: users.displayName,
+      display_name_kind: users.displayNameKind,
+      locale: users.locale,
+    })
     .from(guests)
     .innerJoin(users, eq(users.id, guests.id))
     .where(eq(guests.tokenHash, await sha256Hex(token)))
     .limit(1);
-  return !row ? null : { id: row.id, activityId: row.activity_id, displayName: row.display_name };
+  return !row
+    ? null
+    : {
+        id: row.id,
+        activityId: row.activity_id,
+        displayName: row.display_name,
+        displayNameKind: row.display_name_kind,
+        locale: uiLocale(row.locale),
+      };
 }
 
 async function publicActivityByCode(env: Env, code: string): Promise<string> {
@@ -104,6 +127,8 @@ export async function joinPublic(
   env: Env,
   input: { code: string; nickname?: string | undefined; turnstile_token?: string | undefined; guest_token?: string | undefined },
   ip: string | undefined,
+  /** A guest has no account locale; the request's language is stored and renders the default name. */
+  locale: UiLocale = 'zh-TW',
 ): Promise<{ activity_id: string; guest_token: string; display_name: string }> {
   // Wrong codes are counted per IP before the lookup is repeated: a bot cannot walk the code space for free.
   const codeGuard = outcomeGuard(env, 'public-code-fail', POLICY.PUBLIC_CODE_FAIL_LIMIT, ip ?? 'unknown');
@@ -118,7 +143,7 @@ export async function joinPublic(
   if (input.guest_token !== undefined) {
     const g = await guestByToken(env, input.guest_token);
     if (g !== null && g.activityId === activityId)
-      return { activity_id: activityId, guest_token: input.guest_token, display_name: g.displayName };
+      return { activity_id: activityId, guest_token: input.guest_token, display_name: guestDisplayName(g, locale) };
   }
   await verifyTurnstile(env, input.turnstile_token, ip);
   // Caps on new guests only (a guest token that is still good returned above): a rate per minute and a total.
@@ -127,17 +152,32 @@ export async function joinPublic(
   if ((total?.n ?? 0) >= POLICY.PUBLIC_GUESTS_PER_ACTIVITY) throw throttled(60);
   const id = uuidv7();
   const token = randomToken();
-  const name = input.nickname !== undefined && input.nickname !== '' ? input.nickname : '訪客';
+  // No nickname: a marked placeholder (0012), stored canonically and rendered per viewer locale. A
+  // nickname the guest typed is never marked, even when it reads as the placeholder.
+  const nickname = input.nickname !== undefined && input.nickname !== '' ? input.nickname : null;
+  const name = nickname ?? defaultDisplayNameText('guest', 'zh-TW');
   const t = now();
   const tokenHash = await sha256Hex(token);
   const db = createDb(env.UNICOU_DB);
   await runBatch(db, [
-    db
-      .insert(users)
-      .values({ id, email: `guest-${id}@guest.invalid`, displayName: name, role: 'student', isActive: true, createdAt: t, updatedAt: t }),
+    db.insert(users).values({
+      id,
+      email: `guest-${id}@guest.invalid`,
+      displayName: name,
+      displayNameKind: nickname === null ? 'guest' : null,
+      role: 'student',
+      isActive: true,
+      locale,
+      createdAt: t,
+      updatedAt: t,
+    }),
     db.insert(guests).values({ id, activityId, tokenHash, createdAt: t }),
   ]);
-  return { activity_id: activityId, guest_token: token, display_name: name };
+  return {
+    activity_id: activityId,
+    guest_token: token,
+    display_name: nickname ?? defaultDisplayNameText('guest', locale),
+  };
 }
 
 /** The guest behind a request for activity [activityId]; the activity must still be public. */
@@ -160,6 +200,8 @@ export async function requireGuestById(env: Env, activityId: string, guestId: st
       id: guests.id,
       activity_id: guests.activityId,
       display_name: users.displayName,
+      display_name_kind: users.displayNameKind,
+      locale: users.locale,
       course_id: activities.courseId,
       public_enabled: activities.publicEnabled,
     })
@@ -170,7 +212,14 @@ export async function requireGuestById(env: Env, activityId: string, guestId: st
     .limit(1);
   if (!row) throw new AppError('public.errGuestInvalid');
   if (!row.public_enabled) throw new AppError('public.errCodeInvalid');
-  return { id: row.id, activityId: row.activity_id, displayName: row.display_name, courseId: row.course_id };
+  return {
+    id: row.id,
+    activityId: row.activity_id,
+    displayName: row.display_name,
+    displayNameKind: row.display_name_kind,
+    locale: uiLocale(row.locale),
+    courseId: row.course_id,
+  };
 }
 
 /** GET /public/activities/{aid}: the question (key only once revealed), the guest's answer, and results once revealed. */
@@ -187,11 +236,12 @@ export async function publicView(env: Env, activityId: string, guest: Guest) {
       if (!(e instanceof AppError)) throw e;
     }
   }
-  return { activity, mine, stats, display_name: guest.displayName };
+  return { activity, mine, stats, display_name: guestDisplayName(guest) };
 }
 
 export function guestActor(g: Guest): Actor {
-  return { userId: g.id, courseRole: 'student', displayName: g.displayName };
+  // The live channel shows this name as-is; render the placeholder in the guest's own locale.
+  return { userId: g.id, courseRole: 'student', displayName: guestDisplayName(g) };
 }
 
 export const submitPublicAnswer = (

@@ -28,7 +28,7 @@ class PickedSheet {
   };
 }
 
-/// Opens the platform picker for one question file; null when cancelled. Overridden in tests.
+/// Opens the platform picker for one question file; null when canceled. Overridden in tests.
 final questionFilePickerProvider = Provider<Future<PickedSheet?> Function()>(
   (ref) => () async {
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['csv', 'xlsx', 'zip', 'xml']);
@@ -106,7 +106,7 @@ class ImportedQuestion {
   /// Row number in the file (the header is row 1 in the template).
   final int row;
 
-  /// single / multi / text; null when the 題型 cell is not recognised.
+  /// single / multi / text; null when the question-type cell is not recognized.
   final String? type;
   final String prompt;
   final List<ImportedOption> options;

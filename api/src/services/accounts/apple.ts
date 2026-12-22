@@ -2,7 +2,7 @@
  * Sign in with Apple (SDD §22.15): the identity token Apple hands the app (iOS natively, or the web services id),
  * verified like Google's — RS256 against Apple's published keys, issuer, audience (APPLE_CLIENT_IDS: the iOS
  * bundle id; APPLE_SERVICES_ID: the web services id), expiry, and the nonce (nonce.ts). Apple sends the e-mail (possibly a private relay address) on every
- * token but the name only to the app on the first authorisation, so the client may pass it along.
+ * token but the name only to the app on the first authorization, so the client may pass it along.
  */
 import type { Env } from '../../env';
 import { verifyRs256IdToken } from './google';

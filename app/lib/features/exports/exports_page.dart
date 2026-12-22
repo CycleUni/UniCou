@@ -61,6 +61,14 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
   Object? _error;
   String? _idempotencyKey;
   final _downloading = <String>{};
+
+  /// Jobs created on this page visit (D24): only these download automatically when they finish, so
+  /// opening the history never triggers downloads for jobs started elsewhere or on an earlier visit.
+  final _autoEligible = <String>{};
+  final _autoStarted = <String>{};
+
+  /// Serialises automatic downloads so two jobs finishing together do not open two save dialogs at once.
+  Future<void> _autoChain = Future<void>.value();
   Timer? _poll;
 
   @override
@@ -96,10 +104,29 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
       final page = await ref.read(exportsRepositoryProvider).list(widget.courseId);
       if (!mounted) return;
       for (final j in page.items) {
-        if (_history.items.any((x) => x.id == j.id)) _history.replaceWhere((x) => x.id == j.id, j);
+        ExportJob? old;
+        for (final x in _history.items) {
+          if (x.id == j.id) old = x;
+        }
+        if (old == null) continue;
+        _history.replaceWhere((x) => x.id == j.id, j);
+        if (old.isPending && !j.isPending && _autoEligible.contains(j.id)) _onJobFinished(j);
       }
     } on Object {
       // Transient: the next tick tries again.
+    }
+  }
+
+  /// A job created here has finished (D24): download it without another tap, or report the failure.
+  /// The manual download button stays available either way.
+  void _onJobFinished(ExportJob job) {
+    if (job.status == 'done' && job.canDownload(DateTime.now().millisecondsSinceEpoch)) {
+      if (!_autoStarted.add(job.id)) return;
+      _autoChain = _autoChain.then((_) => _download(job, auto: true));
+    } else if (job.status == 'failed') {
+      final l10n = AppLocalizations.of(context);
+      final code = job.errorCode ?? 'common.errInternal';
+      UToaster.of(context).showError(l10n, AppError(code: code), message: l10n.exportFailedReason(ErrorCodeMapper.message(l10n, code)));
     }
   }
 
@@ -139,7 +166,13 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
       }
       // replaceWhere notifies listeners (the list and the poller).
       _history.replaceWhere((j) => j.id == job.id, job);
-      toast.show(l10n.exportCreated);
+      _autoEligible.add(job.id);
+      if (job.isPending) {
+        toast.showSuccess(l10n.exportCreated);
+      } else {
+        // Already finished when created: download now instead of waiting for a poll transition.
+        _onJobFinished(job);
+      }
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -147,21 +180,47 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
     }
   }
 
-  Future<void> _download(ExportJob job) async {
+  /// Downloads [job] through the shared file saver (a browser download on Web, a save dialog on
+  /// native). [auto] marks the D24 automatic download: its success toast names the completed export,
+  /// and a failure offers a retry in the error toast while the manual button remains in the list.
+  Future<void> _download(ExportJob job, {bool auto = false}) async {
+    if (!mounted || _downloading.contains(job.id)) return;
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
     final save = ref.read(fileSaverProvider);
+    final repo = ref.read(exportsRepositoryProvider);
     setState(() => _downloading.add(job.id));
     try {
-      final bytes = await ref.read(exportsRepositoryProvider).download(job.id);
-      await save(job.saveName, bytes, job.mimeType);
-      if (mounted) toast.show(l10n.exportDownloaded);
-    } on Object catch (e) {
-      if (!mounted) return;
-      if (e is AppError && e.code == 'export.errExpired') _history.replaceWhere((j) => j.id == job.id, job.withStatus('expired'));
-      toast.show(ErrorCodeMapper.describe(context, e));
+      await _saveJob(job, auto: auto, l10n: l10n, toast: toast, save: save, repo: repo);
     } finally {
       if (mounted) setState(() => _downloading.remove(job.id));
+    }
+  }
+
+  /// The download itself, on dependencies captured before any `await`, so the error toast's retry
+  /// still works after the user leaves this page. The expired-row update needs the page and is skipped then.
+  Future<void> _saveJob(
+    ExportJob job, {
+    required bool auto,
+    required AppLocalizations l10n,
+    required UToaster toast,
+    required FileSaver save,
+    required ExportsRepository repo,
+  }) async {
+    try {
+      final bytes = await repo.download(job.id);
+      await save(job.saveName, bytes, job.mimeType);
+      toast.showSuccess(auto ? l10n.exportReadyDownloaded : l10n.exportDownloaded);
+    } on Object catch (e) {
+      final expired = e is AppError && e.code == 'export.errExpired';
+      if (expired && mounted) _history.replaceWhere((j) => j.id == job.id, job.withStatus('expired'));
+      toast.showError(
+        l10n,
+        e,
+        message: expired ? null : l10n.exportDownloadFailed,
+        actionLabel: expired ? null : l10n.retry,
+        onAction: expired ? null : () => _saveJob(job, auto: auto, l10n: l10n, toast: toast, save: save, repo: repo).ignore(),
+      );
     }
   }
 
@@ -234,7 +293,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-            child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodySmall),
+            child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodyMedium),
           ),
           Expanded(
             child: ColoredBox(
@@ -242,7 +301,18 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
               child: PagedListView<ExportJob>(
                 controller: _history,
                 padding: EdgeInsets.zero,
-                empty: EmptyView(key: const ValueKey('exports-empty'), icon: AppIcons.history, message: l10n.exportEmpty),
+                // D22: the first export is created from the empty state, with the kind/format chosen above.
+                empty: EmptyView(
+                  key: const ValueKey('exports-empty'),
+                  icon: AppIcons.history,
+                  message: l10n.exportEmpty,
+                  action: UButton(
+                    key: const ValueKey('exports-empty-create'),
+                    onPressed: _creating ? null : () => _create(),
+                    icon: AppIcons.download,
+                    label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
+                  ),
+                ),
                 itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
               ),
             ),
@@ -263,7 +333,8 @@ class _Labeled extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: Theme.of(context).textTheme.labelMedium),
+      // Chrome label above a control: never selectable, never I-beam.
+      SelectionContainer.disabled(child: Text(label, style: Theme.of(context).textTheme.labelMedium)),
       const SizedBox(height: 4),
       child,
     ],
@@ -290,36 +361,40 @@ class _JobTile extends StatelessWidget {
       if (status == 'done' && job.rowCount != null) l10n.exportRows(job.rowCount!),
       if (status == 'done' && job.expiresAt != null) l10n.exportExpiresAt(dateTime(job.expiresAt!)),
     ];
-    return URow(
-      key: ValueKey('export-${job.id}'),
-      leading: Icon(job.format == 'xlsx' ? AppIcons.grid3x3 : AppIcons.fileText),
-      title: Text('${exportKindLabel(l10n, job.kind)} · ${job.format.toUpperCase()}'),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(details.join(' · ')),
-          if (job.unencodable.isNotEmpty)
-            Text(l10n.layoutUnencodable(job.unencodable.join(' ')), key: ValueKey('export-unencodable-${job.id}')),
-          if (failed)
-            Text(
-              l10n.exportFailedReason(ErrorCodeMapper.message(l10n, job.errorCode ?? 'common.errInternal')),
-              key: ValueKey('export-error-${job.id}'),
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-        ],
-      ),
-      trailing: switch (status) {
-        'done' => UIconButton(
-          key: ValueKey('download-${job.id}'),
-          tooltip: l10n.exportDownload,
-          onPressed: downloading ? null : onDownload,
-          icon: AppIcons.download,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: UObjectRow(
+        key: ValueKey('export-${job.id}'),
+        threeLine: true,
+        leading: Icon(job.format == 'xlsx' ? AppIcons.grid3x3 : AppIcons.fileText),
+        title: Text('${exportKindLabel(l10n, job.kind)} · ${job.format.toUpperCase()}'),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(details.join(' · ')),
+            if (job.unencodable.isNotEmpty)
+              Text(l10n.layoutUnencodable(job.unencodable.join(' ')), key: ValueKey('export-unencodable-${job.id}')),
+            if (failed)
+              Text(
+                l10n.exportFailedReason(ErrorCodeMapper.message(l10n, job.errorCode ?? 'common.errInternal')),
+                key: ValueKey('export-error-${job.id}'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+          ],
         ),
-        // Static icon, not a spinner: the poller updates the row.
-        'queued' || 'running' => Icon(AppIcons.hourglass, key: ValueKey('export-pending-${job.id}'), color: theme.colorScheme.primary),
-        'failed' => Icon(AppIcons.circleAlert, color: theme.colorScheme.error),
-        _ => Icon(AppIcons.timerOff, color: theme.colorScheme.outline),
-      },
+        trailing: switch (status) {
+          'done' => UIconButton(
+            key: ValueKey('download-${job.id}'),
+            tooltip: l10n.exportDownload,
+            onPressed: downloading ? null : onDownload,
+            icon: AppIcons.download,
+          ),
+          // Static icon, not a spinner: the poller updates the row.
+          'queued' || 'running' => Icon(AppIcons.hourglass, key: ValueKey('export-pending-${job.id}'), color: theme.colorScheme.primary),
+          'failed' => Icon(AppIcons.circleAlert, color: theme.colorScheme.error),
+          _ => Icon(AppIcons.timerOff, color: theme.colorScheme.outline),
+        },
+      ),
     );
   }
 }

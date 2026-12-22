@@ -46,8 +46,12 @@ class AlertsRepository {
 
 final alertsRepositoryProvider = Provider<AlertsRepository>((ref) => AlertsRepository(ref.watch(apiClientProvider)));
 
-/// Key: (course id, status filter or null for all, include cleared).
-final alertListProvider = FutureProvider.autoDispose.family<AlertList, (String, String?, bool)>(
-  (ref, k) => ref.watch(alertsRepositoryProvider).list(k.$1, status: k.$2, includeCleared: k.$3),
+/// Every alert of a course, cleared ones included: the superset the alerts page filters in
+/// memory by status and the cleared toggle, so switching those makes no request. The list
+/// endpoint returns the whole course at once (no cursor), so the superset is complete and
+/// the local filter cannot miss a row. Auto-disposed: leaving the page drops it, and
+/// returning re-reads — the entry correction, not a filter switch.
+final alertListProvider = FutureProvider.autoDispose.family<AlertList, String>(
+  (ref, cid) => ref.watch(alertsRepositoryProvider).list(cid, includeCleared: true),
   retry: noRetry,
 );

@@ -126,7 +126,7 @@ class StatsComputingView extends StatelessWidget {
             const SizedBox(height: 12),
             Text(l10n.statsComputing, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
             const SizedBox(height: 4),
-            Text(l10n.statsComputingRetry(seconds), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+            Text(l10n.statsComputingRetry(seconds), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
             const SizedBox(height: 16),
             UButton.secondary(
               key: const ValueKey('stats-refresh'),
@@ -148,10 +148,13 @@ class StatsPageError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => URow(
-    key: const ValueKey('stats-page-error'),
-    leading: const Icon(AppIcons.circleAlert),
-    title: Text(ErrorCodeMapper.describe(context, error)),
-    trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: AppLocalizations.of(context).retry, onPressed: onRetry),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: UObjectRow(
+      key: const ValueKey('stats-page-error'),
+      leading: const Icon(AppIcons.circleAlert),
+      title: Text(ErrorCodeMapper.describe(context, error)),
+      trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: AppLocalizations.of(context).retry, onPressed: onRetry),
+    ),
   );
 }

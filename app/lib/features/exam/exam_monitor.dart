@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
 import '../../core/storage/local_store.dart';
+import '../../l10n/gen/app_localizations.dart';
 import '../activities/activity_models.dart' show MyExamWindow;
 import 'monitor_browser.dart';
 import 'monitor_device.dart';
@@ -28,8 +29,8 @@ class MonitorDeviceInfo {
   final String? os;
   final String? browser;
 
-  /// "Web · Windows · Chrome", "iOS App".
-  String get label => monitorDeviceLabel(client: client, os: os, browser: browser);
+  /// "Web · Windows · Chrome", "iOS App", in the viewer's locale.
+  String label(AppLocalizations l10n) => monitorDeviceLabel(l10n, client: client, os: os, browser: browser);
 }
 
 /// Where a student's paper is (SDD §22.30): `not_entered` (no paper), `in_progress`, `submitted`.
@@ -111,8 +112,8 @@ class MonitorStudent {
 
   bool get multiDevice => deviceCount > 1;
 
-  /// Distinct device types, in the order they opened the paper.
-  String get deviceLabel => {for (final d in devices) d.label}.join('、');
+  /// Distinct device types, in the order they opened the paper, in the viewer's locale.
+  String deviceLabel(AppLocalizations l10n) => {for (final d in devices) d.label(l10n)}.join(l10n.examMonitorDeviceListJoin);
 }
 
 /// The dashboard counts (SDD §22.30).
@@ -144,19 +145,19 @@ class MonitorSummary {
   final int windowsActive;
   final int windowsPending;
 
-  /// 應考人數: active students of the course.
+  /// Expected examinees: active students of the course.
   final int roster;
 
-  /// 未進入試題: no paper.
+  /// Not entered yet: no paper.
   final int notEntered;
 
-  /// 已檢視題目: opened the paper (handed-in papers included).
+  /// Viewed the questions: opened the paper (handed-in papers included).
   final int entered;
 
-  /// 已送出.
+  /// Submitted.
   final int submitted;
 
-  /// 可疑動態數.
+  /// Suspicious events.
   final int suspicious;
 }
 
@@ -317,7 +318,7 @@ const examMonitorFoldWindow = Duration(minutes: 5);
 /// The API's largest `count`.
 const _maxCount = 1000;
 
-/// S-EXAM-03 離開畫面偵測回報: while a paper is being answered, notices it leaving the screen — the App
+/// S-EXAM-03 leave-screen detection report: while a paper is being answered, notices it leaving the screen — the App
 /// going to the background or another app in front (paused / hidden), a hidden browser tab — and reports, when the
 /// student is back, one `leave` with the device's start and end time. The moment it leaves, a best-effort `away` goes
 /// out so staff see it live. On start it reports `open` with this device's id, which the server turns into a

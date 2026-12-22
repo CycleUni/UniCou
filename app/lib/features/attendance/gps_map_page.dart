@@ -16,7 +16,7 @@ import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
 
-/// Pin colour by `gps_flag` (orange = suspected out of range, SDD §16.10).
+/// Pin color by `gps_flag` (orange = suspected out of range, SDD §16.10).
 Color gpsFlagColor(BuildContext context, String flag) => gpsFlagColorOf(Theme.of(context).colorScheme, context.appColors, flag);
 
 Color gpsFlagColorOf(ColorScheme scheme, AppColors c, String flag) => switch (flag) {
@@ -26,14 +26,14 @@ Color gpsFlagColorOf(ColorScheme scheme, AppColors c, String flag) => switch (fl
   _ => c.success,
 };
 
-/// Metres east / north of the centre (equirectangular; exact enough within a few km).
+/// Meters east / north of the center (equirectangular; exact enough within a few km).
 Offset metresFrom(double lat0, double lng0, double lat, double lng) {
   const mPerDegLat = 110574.0;
   final mPerDegLng = 111320.0 * math.cos(lat0 * math.pi / 180);
   return Offset((lng - lng0) * mPerDegLng, (lat - lat0) * mPerDegLat);
 }
 
-/// Where the plot maps metres to pixels: the circle plus nearby pins, never zoomed out so far that the
+/// Where the plot maps meters to pixels: the circle plus nearby pins, never zoomed out so far that the
 /// circle becomes a dot (pins farther away sit on the edge, hollow).
 class GpsPlotGeometry {
   GpsPlotGeometry(this.size, {required this.radiusM, required this.offsets}) {
@@ -50,7 +50,7 @@ class GpsPlotGeometry {
   Offset get center => size.center(Offset.zero);
   double get scale => (math.min(size.width, size.height) / 2 - pad) / extentM;
 
-  /// Pixel position of [m] metres east/north; `clamped` when it lies beyond the plot.
+  /// Pixel position of [m] meters east/north; `clamped` when it lies beyond the plot.
   ({Offset at, bool clamped}) toPixel(Offset m) {
     var v = m;
     final clamped = v.distance > extentM;
@@ -59,7 +59,7 @@ class GpsPlotGeometry {
   }
 }
 
-/// T-ATT-08: every check-in position relative to the circle centre, without map tiles (the web CSP allows
+/// T-ATT-08: every check-in position relative to the circle center, without map tiles (the web CSP allows
 /// no external image host, SDD §7.1). Tap a pin (or a list row) to confirm the location or mark absent
 /// through the same staff override as the records list.
 class GpsMapPage extends ConsumerStatefulWidget {
@@ -160,9 +160,12 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
       if (_loadError != null) return ErrorView(error: _loadError!, onRetry: _load, describe: ErrorCodeMapper.describe);
       return const ULoading();
     }
-    if (d.purged) return EmptyView(key: const ValueKey('gps-purged'), icon: AppIcons.mapPinOff, message: l10n.gpsMapPurged);
+    // D22: purged positions are ended data; a missing center is an error state. Neither offers creating.
+    if (d.purged) {
+      return EmptyView(key: const ValueKey('gps-purged'), icon: AppIcons.mapPinOff, kind: EmptyKind.ended, message: l10n.gpsMapPurged);
+    }
     if (!d.hasCenter) {
-      return EmptyView(key: const ValueKey('gps-no-center'), icon: AppIcons.mapPinOff, message: l10n.gpsMapNoCenter);
+      return EmptyView(key: const ValueKey('gps-no-center'), icon: AppIcons.mapPinOff, kind: EmptyKind.error, message: l10n.gpsMapNoCenter);
     }
     final theme = Theme.of(context);
     final radius = (d.radiusM ?? 100).toDouble();
@@ -176,7 +179,7 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
       padding: const EdgeInsets.all(16),
       children: [
         Text(l10n.gpsMapSummary(radius.round(), d.pins.length), style: theme.textTheme.titleMedium),
-        Text(l10n.gpsMapHint, style: theme.textTheme.bodySmall),
+        Text(l10n.gpsMapHint, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 8),
         if (_actionError != null) ErrorBanner(error: _actionError),
         Center(
@@ -211,29 +214,30 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
               ),
           ],
         ),
-        const RuleDivider(height: 24),
+        const SizedBox(height: 16),
         if (pins.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(l10n.gpsMapNoPins, key: const ValueKey('gps-no-pins'), textAlign: TextAlign.center),
           ),
-        for (final p in pins)
-          URow(
-            key: ValueKey('pin-${p.userId}'),
-            padding: EdgeInsets.zero,
-            leading: CircleAvatar(radius: 8, backgroundColor: gpsFlagColor(context, p.gpsFlag)),
-            title: Text([?p.studentNo, p.displayName].join(' ')),
+        for (var i = 0; i < pins.length; i++) ...[
+          if (i > 0) const SizedBox(height: 12),
+          UObjectRow(
+            key: ValueKey('pin-${pins[i].userId}'),
+            leading: CircleAvatar(radius: 8, backgroundColor: gpsFlagColor(context, pins[i].gpsFlag)),
+            title: Text([?pins[i].studentNo, pins[i].displayName].join(' ')),
             subtitle: Text(
               [
-                if (p.distanceM != null) l10n.gpsMapDistance(p.distanceM!.round()),
-                if (p.accuracyM != null) l10n.gpsMapAccuracy(p.accuracyM!.round()),
-                ?gpsFlagLabel(l10n, p.gpsFlag),
+                if (pins[i].distanceM != null) l10n.gpsMapDistance(pins[i].distanceM!.round()),
+                if (pins[i].accuracyM != null) l10n.gpsMapAccuracy(pins[i].accuracyM!.round()),
+                ?gpsFlagLabel(l10n, pins[i].gpsFlag),
               ].join(' · '),
-              style: p.suspicious ? TextStyle(color: suspiciousColor(context)) : null,
+              style: pins[i].suspicious ? TextStyle(color: suspiciousColor(context)) : null,
             ),
-            trailing: PaperTag(attStatusLabel(l10n, p.status), variant: statusTagVariant(p.status)),
-            onTap: () => _open(p),
+            trailing: PaperTag(attStatusLabel(l10n, pins[i].status), variant: statusTagVariant(pins[i].status)),
+            onTap: () => _open(pins[i]),
           ),
+        ],
       ],
     );
   }
@@ -267,6 +271,10 @@ class GpsPlot extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final geo = GpsPlotGeometry(box.biggest, radiusM: radiusM, offsets: offsets);
+        final plot = CustomPaint(
+          size: box.biggest,
+          painter: _GpsPainter(geo: geo, pins: pins, scheme: scheme, colors: context.appColors),
+        );
         // The dots are a picture: the list under it (focusable rows with the same action) is the way in for a
         // keyboard or a screen reader, and the hint says so.
         return Semantics(
@@ -287,10 +295,10 @@ class GpsPlot extends StatelessWidget {
               }
               if (best != null) onTapPin(best);
             },
-            child: CustomPaint(
-              size: box.biggest,
-              painter: _GpsPainter(geo: geo, pins: pins, scheme: scheme, colors: context.appColors),
-            ),
+            // Pins are tap targets, so the plot shows a pointer cursor while there are any; with none it is just a picture.
+            child: pins.isEmpty
+                ? plot
+                : MouseRegion(cursor: SystemMouseCursors.click, hitTestBehavior: HitTestBehavior.opaque, child: plot),
           ),
         );
       },

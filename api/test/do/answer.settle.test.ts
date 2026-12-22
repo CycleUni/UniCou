@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** SDD §17.1 並發: 300 parallel answers → DO 300, D1 0 while open; after settle D1 300, closed, response_count 300. */
+/** SDD §17.1 concurrency: 300 parallel answers → DO 300, D1 0 while open; after settle D1 300, closed, response_count 300. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { signJwt } from '../../src/lib/jwt';

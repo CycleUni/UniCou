@@ -28,7 +28,7 @@ String _clock(DateTime t) {
 }
 
 /// A conspicuous strip for the classroom: shown only while the live socket is reconnecting or closed, or
-/// the last REST refresh failed. It says so in words with an icon (never colour alone) and gives the time
+/// the last REST refresh failed. It says so in words with an icon (never color alone) and gives the time
 /// of the data still on screen: [lastUpdated] when the page knows it, else the moment the connection was lost.
 /// Renders nothing while everything is fine.
 class ProjectorStatusBadge extends StatefulWidget {
@@ -81,32 +81,34 @@ class _ProjectorStatusBadgeState extends State<ProjectorStatusBadge> {
         : l10n.projectorReconnecting;
     final at = widget.lastUpdated ?? _wentBadAt;
     final label = at == null ? text : '$text · ${l10n.projectorLastUpdated(_clock(at))}';
-    return Semantics(
-      liveRegion: true,
-      label: label,
-      excludeSemantics: true,
-      child: Container(
-        key: const ValueKey('projector-status'),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: c.brickSoft,
-          border: Border.all(color: c.brick, width: 2),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(offline ? AppIcons.wifiOff : AppIcons.refreshCw, color: c.brick, size: 28),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(color: c.brick, fontWeight: FontWeight.w700),
+    return SelectionContainer.disabled(
+      child: Semantics(
+        liveRegion: true,
+        label: label,
+        excludeSemantics: true,
+        child: Container(
+          key: const ValueKey('projector-status'),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: c.brickSoft,
+            border: Border.all(color: c.brick, width: 2),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(offline ? AppIcons.wifiOff : AppIcons.refreshCw, color: c.brick, size: 28),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(color: c.brick, fontWeight: FontWeight.w700),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -119,13 +121,24 @@ class _ProjectorStatusBadgeState extends State<ProjectorStatusBadge> {
 /// course (the join code) has no live connection, so no badge for it (a failed refresh still shows).
 /// [onFullscreen] adds a full-screen button (the browser only allows it from a click or a key).
 class ProjectorTopBar extends ConsumerWidget {
-  const ProjectorTopBar({super.key, this.courseId, this.title, this.trailing, this.sync = const ProjectorSync(), this.onFullscreen});
+  const ProjectorTopBar({
+    super.key,
+    this.courseId,
+    this.title,
+    this.trailing,
+    this.sync = const ProjectorSync(),
+    this.onFullscreen,
+    this.onClose,
+  });
 
   final String? courseId;
   final String? title;
   final Widget? trailing;
   final ProjectorSync sync;
   final VoidCallback? onFullscreen;
+
+  /// Leaving the projector; the shell passes its one guarded way out. Without it the button pops.
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -134,42 +147,48 @@ class ProjectorTopBar extends ConsumerWidget {
     final theme = Theme.of(context);
     final c = context.appColors;
     final t = title?.trim() ?? '';
-    return Row(
-      children: [
-        UIconButton(
-          key: const ValueKey('projector-close'),
-          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          icon: AppIcons.x,
-          color: c.muted,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        if (t.isNotEmpty) ...[
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              t,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-            ),
-          ),
-        ] else
-          const Spacer(),
-        // Capped, so a narrow (portrait) screen ellipsizes the badge instead of overflowing the strip.
-        ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-          child: ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
-        ),
-        if (onFullscreen != null)
+    // Projector chrome, like the page head: title, badge and trailing count never join a selection.
+    return SelectionContainer.disabled(
+      child: Row(
+        children: [
           UIconButton(
-            key: const ValueKey('projector-fullscreen'),
-            tooltip: AppLocalizations.of(context).projectorFullscreen,
-            icon: AppIcons.maximize,
+            key: const ValueKey('projector-close'),
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            icon: AppIcons.x,
             color: c.muted,
-            onPressed: onFullscreen,
+            onPressed: onClose ?? () => Navigator.of(context).maybePop(),
           ),
-        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-      ],
+          if (t.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  t,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                ),
+              ),
+            ),
+          ] else
+            const Spacer(),
+          // Capped, so a narrow (portrait) screen ellipsizes the badge instead of overflowing the strip.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+            child: ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
+          ),
+          if (onFullscreen != null)
+            UIconButton(
+              key: const ValueKey('projector-fullscreen'),
+              tooltip: AppLocalizations.of(context).projectorFullscreen,
+              icon: AppIcons.maximize,
+              color: c.muted,
+              onPressed: onFullscreen,
+            ),
+          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+        ],
+      ),
     );
   }
 }

@@ -1,9 +1,9 @@
 /**
- * Exam submission scores (M5-B06; SDD §8.3 submissions, §11.1 交卷子狀態). One statement recomputes
+ * Exam submission scores (M5-B06; SDD §8.3 submissions, §11.1 submission states). One statement recomputes
  * auto / manual / total score and the submitted ↔ graded status from responses.score:
  *  - auto_score   = Σ score set automatically (graded_at NULL): single / multi items (T-EXAM-03/04) and keyed
  *                   text items (T-EXAM-07), all computed by the DO at accept time or by a key-change regrade;
- *                   Plus the points of a 送分 item (SDD §22.58) the paper left blank;
+ *                   Plus the points of a free-points item (SDD §22.58) the paper left blank;
  *  - manual_score = Σ score given by hand (graded_at set, T-EXAM-05), NULL while none is;
  *  - total_score  = auto + manual;
  *  - status       = graded when no answered text / image item is still without a score, else submitted.
@@ -18,7 +18,7 @@ import { inList, jsonColumnRows, jsonValue } from '../../../lib/sql';
 const sum = (where: SQL) =>
   sql`(SELECT SUM(${responses.score}) FROM ${responses} JOIN ${activityItems} ON ${activityItems.id} = ${responses.itemId} WHERE ${responses.submissionId} = ${submissions.id} AND ${where})`;
 
-/** 整題送分 (SDD §22.58) for a paper that left the item blank: an answered one carries the points on its response. */
+/** Full points for the whole item (SDD §22.58) for a paper that left the item blank: an answered one carries the points on its response. */
 const blankCredit = sql`(SELECT SUM(fc.points) FROM activity_items fc
   WHERE fc.activity_id = ${submissions.activityId} AND fc.full_credit_run = ${submissions.runNo}
     AND (fc.draw_group IS NULL OR EXISTS (SELECT 1 FROM ${jsonColumnRows(submissions.assignedJson, 'd')} WHERE ${jsonValue('d')} = fc.id))

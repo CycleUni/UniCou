@@ -4,7 +4,8 @@ import { d1 } from '../pg';
 /** GET /me/home — the App's home summary (SDD §22.10). */
 import { describe, expect, it } from 'vitest';
 import { taipeiWeekday } from '../../src/services/courses/meetings';
-import { call } from '../helpers/app';
+import { notify } from '../../src/services/notify/inbox';
+import { call, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser, type TestUser } from '../helpers/fixtures';
 import { answer, checkIn, clock, createQuestion, liveCourse, openSheet, openSocket, opt, playQuestion, uploadFile } from '../helpers/live';
 
@@ -26,6 +27,7 @@ interface Home {
   announcements: { id: string; title: string; is_read: boolean; course_id: string }[];
   unread_count: number;
   course_unread: Record<string, number>;
+  has_unread: boolean;
   friend_requests: number;
   live_ticket: { ticket: string; expires_in: number; protocols: string[] };
 }
@@ -50,11 +52,29 @@ describe('GET /me/home', () => {
       announcements: [],
       unread_count: 0,
       course_unread: {},
+      has_unread: false,
       friend_requests: 0,
       live_ticket: { ticket: expect.any(String), expires_in: POLICY.WS_TICKET_TTL / 1000, protocols: expect.any(Array) },
       // The study card (what is due, the nearest exam) rides along so Home is one request.
       study: { review: expect.anything(), exam: null },
     });
+  });
+
+  it('has_unread: the notification dot rides along, apart from the announcement unread_count', async () => {
+    // No courses: the early path still answers the dot, so Home needs no unread-count request.
+    const u = await createUser();
+    expect((await home(u)).has_unread).toBe(false);
+    await notify(testEnv(), u.id, { kind: 'site_notice', text: { template: 'site_notice', zh: 'Hi', en: 'Hi' }, push: false });
+    const h = await home(u);
+    expect(h.has_unread).toBe(true);
+    expect(h.unread_count).toBe(0); // announcements, not notifications
+    // Another user's dot is not mine.
+    expect((await home(await createUser())).has_unread).toBe(false);
+    // The standalone endpoint agrees, and marking all read clears the dot on Home too.
+    const uh = await bearer(u);
+    expect(await (await call('GET', '/notifications/unread-count', { headers: uh })).json()).toEqual({ has_unread: true });
+    expect((await call('POST', '/notifications/read-all', { headers: uh })).status).toBe(200);
+    expect((await home(u)).has_unread).toBe(false);
   });
 
   it('counts incoming friend requests (the App badge), and hands out a home socket ticket that opens the socket', async () => {
@@ -210,6 +230,7 @@ describe('GET /me/home', () => {
     ]);
     expect(h.unread_count).toBe(2);
     expect(h.course_unread).toEqual({ [lc.cid]: 2 }); // per course: where the course list's badges start
+    expect(h.has_unread).toBe(true); // the announcements also landed in the notification inbox
   });
 
   it('todo (student): published, still open, not yet submitted; soonest first, no due date last', async () => {

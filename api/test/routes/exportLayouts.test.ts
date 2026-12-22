@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** 校務匯出格式 (SDD §22.43, P1-10): chosen columns, headings and encoding, remembered per teacher and per course. */
+/** School export formats (SDD §22.43, P1-10): chosen columns, headings and encoding, remembered per teacher and per course. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
@@ -81,7 +81,7 @@ describe('school export format', () => {
     expect(type).toBe('text/csv; charset=big5');
     expect(new TextDecoder('big5').decode(bytes)).toBe('姓名\r\n王小明\r\n陳?方\r\n');
     expect(job?.params.unencodable).toEqual(['\u{20000}']);
-    // 十 has two Big5 codes; the standard one is A4 51.
+    // The character for "ten" has two Big5 codes; the standard one is A4 51.
     expect([...encodeBig5('中十', new Set())]).toEqual([0xa4, 0xa4, 0xa4, 0x51]);
   });
 

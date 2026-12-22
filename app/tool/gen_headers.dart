@@ -1,4 +1,4 @@
-// Writes the Web build's `_headers` (SDD §7.1): CSP and document security headers.
+// Writes the Web build's `_headers` (SDD §7.1): CSP, document security headers and the static-asset cache policy.
 // The App, the Admin console and the API are one Worker on one origin, so every source is 'self'
 // ('self' also covers the same-host ws:/wss: live socket, CSP Level 3). Third parties are allowed only for what the
 // build turns on (read from build/dart-defines.json, written by tool/defines.dart):
@@ -73,6 +73,38 @@ String headersFor(Map<String, Object?> defines) => [
   // strict-origin-when-cross-origin also lets Google Identity Services see the page's origin.
   '  Referrer-Policy: strict-origin-when-cross-origin',
   '  Permissions-Policy: geolocation=(self), camera=(self)',
+  '',
+  // Cache policy. The entry points keep their names across releases, so they must revalidate on every load:
+  // a stale index.html / flutter_bootstrap.js / sw.js / version.json would pin a client to the old build
+  // (no-cache still allows a stored copy, it only forces revalidation, so unchanged files answer 304).
+  // '/' is the same document as /index.html (html_handling auto-trailing-slash, SPA fallback), so it needs
+  // the rule too: _headers matches the request path, not the file served for it.
+  '/',
+  '  Cache-Control: no-cache',
+  '/index.html',
+  '  Cache-Control: no-cache',
+  '/sw.js',
+  '  Cache-Control: no-cache',
+  '/flutter_bootstrap.js',
+  '  Cache-Control: no-cache',
+  '/version.json',
+  '  Cache-Control: no-cache',
+  '',
+  // The large, rarely-changing trees. Their file names carry no content hash (canvaskit.wasm,
+  // AssetManifest.bin, Icon-512.png, pdf.min.mjs all keep their name when their content changes), so no
+  // immutable and no year-long max-age: a Flutter upgrade serving a year-cached canvaskit against a new
+  // main.dart.js, or a week-plus-stale asset manifest, breaks the App. Seven days plus a day of
+  // stale-while-revalidate bounds that staleness while still skipping the multi-MB re-download on most
+  // visits. /pdfjs/ is copied in by scripts/build-site.sh (pdfjs-dist, pinned by api/package.json), not by
+  // the Flutter build; the rule lives here so the whole cache policy is in one place.
+  '/canvaskit/*',
+  '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+  '/assets/*',
+  '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+  '/icons/*',
+  '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+  '/pdfjs/*',
+  '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '',
 ].join('\n');
 

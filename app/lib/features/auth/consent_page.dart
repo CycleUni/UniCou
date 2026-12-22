@@ -57,19 +57,21 @@ class _ConsentPageState extends ConsumerState<ConsentPage> {
         Text(l10n.consentBody, key: const ValueKey('consent-body')),
         const SizedBox(height: 12),
         for (final d in [LegalDocument.terms, LegalDocument.privacy])
-          URow(
-            key: ValueKey('consent-${d.name}'),
-            leading: const Icon(AppIcons.fileText),
-            title: Text(d.label(l10n)),
-            trailing: const Icon(AppIcons.chevronRight),
-            onTap: () => open(context, d.url(context, config), d.label(l10n)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: UObjectRow(
+              key: ValueKey('consent-${d.name}'),
+              leading: const Icon(AppIcons.fileText),
+              title: Text(d.label(l10n)),
+              trailing: const Icon(AppIcons.chevronRight),
+              onTap: () => open(context, d.url(context, config), d.label(l10n)),
+            ),
           ),
-        const SizedBox(height: 8),
         // Always shown: a page that fails inside a browser tab or frame cannot be detected from here.
         SelectableText(
           config.supportEmail.isEmpty ? l10n.legalHelpNoContact : l10n.legalHelp(config.supportEmail),
           key: const ValueKey('consent-help'),
-          style: Theme.of(context).textTheme.bodySmall,
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 16),
         if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],

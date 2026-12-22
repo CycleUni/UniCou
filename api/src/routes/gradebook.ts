@@ -13,7 +13,7 @@ import { requestMeta } from './helpers';
 export const gradebookRoutes = new Hono<AppEnv>()
   .get('/:cid/gradebook/sources', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await gradebookSources(c.env, getCourse(c).courseId));
+    return c.json(await gradebookSources(c.env, getCourse(c).courseId, getAuth(c).userId));
   })
   .post(
     '/:cid/gradebook/inspect',

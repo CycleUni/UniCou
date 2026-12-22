@@ -43,27 +43,34 @@ export function decodeCursor(raw: string): Cursor | null {
   }
 }
 
-/** zod query schema fragment: `?cursor=&limit=` for cursor-paginated lists. */
-export const pageQuery = z.object({
-  cursor: z
-    .string()
-    .optional()
-    .transform((v, ctx) => {
-      if (v === undefined || v === '') return undefined;
-      const c = decodeCursor(v);
-      if (c === null) {
-        ctx.addIssue({ code: 'custom', message: 'common.validation.invalidCursor' });
-        return z.NEVER;
-      }
-      return c;
-    }),
-  limit: z.coerce
-    .number()
-    .int('common.validation.invalidLimit')
-    .min(1, 'common.validation.invalidLimit')
-    .max(POLICY.PAGE_LIMIT_MAX, 'common.validation.invalidLimit')
-    .default(POLICY.PAGE_LIMIT_DEFAULT),
-});
+/**
+ * zod query schema fragment: `?cursor=&limit=` for cursor-paginated lists. The cap is always
+ * POLICY.PAGE_LIMIT_MAX; a list whose rows are small may pass a larger default page size.
+ */
+export function pageQueryWithDefault(defaultLimit: number) {
+  return z.object({
+    cursor: z
+      .string()
+      .optional()
+      .transform((v, ctx) => {
+        if (v === undefined || v === '') return undefined;
+        const c = decodeCursor(v);
+        if (c === null) {
+          ctx.addIssue({ code: 'custom', message: 'common.validation.invalidCursor' });
+          return z.NEVER;
+        }
+        return c;
+      }),
+    limit: z.coerce
+      .number()
+      .int('common.validation.invalidLimit')
+      .min(1, 'common.validation.invalidLimit')
+      .max(POLICY.PAGE_LIMIT_MAX, 'common.validation.invalidLimit')
+      .default(defaultLimit),
+  });
+}
+
+export const pageQuery = pageQueryWithDefault(POLICY.PAGE_LIMIT_DEFAULT);
 export type PageQuery = z.output<typeof pageQuery>;
 
 export interface Page<T> {

@@ -14,13 +14,13 @@ Routes routes({int? expiring = 3, bool archived = false}) => {
 Finder rosterEntryCount(String n) => find.descendant(of: find.byKey(const ValueKey('hub-roster')), matching: find.text(n));
 
 void main() {
-  test('opening 討論 keeps the invitation count; /config without an account center reads as none', () {
+  test('opening discussions keeps the invitation count; /config without an account center reads as none', () {
     expect(CourseBadges.fromJson({'discussions': 2, 'invites_expiring': 3}).copyWith(discussions: 0).invitesExpiring, 3);
     expect(AppConfig.fromJson(const {}).accountCenterUrl, '');
     expect(AppConfig.fromJson(const {'account_center_url': 'https://a.example/'}).accountCenterUrl, 'https://a.example/');
   });
 
-  testWidgets('staff on a wide window: 名單 carries the count of invitations about to expire', (tester) async {
+  testWidgets('staff on a wide window: roster carries the count of invitations about to expire', (tester) async {
     final api = await signedInApi(routes());
     await bootApp(tester, api, location: '/courses/c1/live', size: const Size(1280, 900), settle: false);
     await pumpFrames(tester);
@@ -28,7 +28,7 @@ void main() {
   });
 
   for (final scale in [1.0, 2.0]) {
-    testWidgets('staff on a phone (text ×$scale): the count shows on the 名單 entry of the hub', (tester) async {
+    testWidgets('staff on a phone (text ×$scale): the count shows on the roster entry of the hub', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final api = await signedInApi(routes());

@@ -293,7 +293,7 @@ void main() {
       await boot(tester, local);
       await tester.pumpAndSettle();
       expect(local.created, {
-        courseUpdatesChannelId: const NotificationChannelSpec(id: 'course_updates', name: '課程通知', description: '公告、活動開放等課程消息'),
+        courseUpdatesChannelId: const NotificationChannelSpec(id: 'course_updates', name: '課程通知', description: '公告、題目開放作答等課程消息'),
         classReminderChannelId: const NotificationChannelSpec(id: 'class_reminders', name: '上課提醒', description: '每堂課開始前的提醒'),
       });
     });
@@ -350,7 +350,7 @@ void main() {
       final note = find.byKey(const ValueKey('notify-permission-off'));
       await tester.scrollUntilVisible(note, 200, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
-      expect(find.text('UniCou 的通知已在系統設定關閉：開關雖然開著，但收不到通知。'), findsOneWidget);
+      expect(find.text('UniCou 通知已於系統設定中關閉，即使開啟此處開關也無法接收通知。'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('notify-open-settings')));
       await tester.pumpAndSettle();
       expect(local.settingsOpened, 1);

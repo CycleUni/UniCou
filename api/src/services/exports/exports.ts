@@ -5,7 +5,7 @@
  */
 import { traceField } from '../../lib/requestId';
 import { and, desc, eq, lt, lte, or, sql } from 'drizzle-orm';
-import { courses, createDb, exportJobs, runBatch } from '../../db';
+import { courses, createDb, exportJobs, runBatch, users } from '../../db';
 import type { Env } from '../../env';
 import { csvCell } from '../../lib/csv';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
@@ -19,10 +19,12 @@ import { XlsxWriter } from '../../lib/xlsx';
 import { viewerCacheKey } from '../../middleware/cache';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import { computeStatsRoute } from '../stats/stats';
-import { assertActivityExportable, exportColumns, KIND_LABEL, rowsFor, type ExportKind } from './generators';
+import { assertActivityExportable, exportColumns, kindLabel, rowsFor, type ExportKind } from './generators';
+import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { applyLayout } from './layouts';
 import { encodeBig5 } from '../../lib/big5';
 import { type ExportLayout, LAYOUT_KINDS, type LayoutKind } from '../../schemas/exports';
+import { notify } from '../notify/inbox';
 
 export interface ExportRow {
   id: string;
@@ -82,11 +84,11 @@ function stamp(ms: number): string {
   return `${d.slice(0, 10).replace(/-/g, '')}-${d.slice(11, 16).replace(':', '')}`;
 }
 
-/** `<課程名>_<類型>_<YYYYMMDD-HHmm>.<ext>` (Taipei time). Path separators and control chars removed. */
-export function exportFileName(courseTitle: string, kind: ExportKind, format: string, at: number): string {
+/** `<course title>_<kind>_<YYYYMMDD-HHmm>.<ext>` (Taipei time). Path separators and control chars removed. */
+export function exportFileName(courseTitle: string, kind: ExportKind, format: string, at: number, locale: UiLocale = 'zh-TW'): string {
   // eslint-disable-next-line no-control-regex
   const safe = courseTitle.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 60);
-  return `${safe}_${KIND_LABEL[kind]}_${stamp(at)}.${format}`;
+  return `${safe}_${kindLabel(kind, locale)}_${stamp(at)}.${format}`;
 }
 
 /** RFC 6266 / 5987: ASCII fallback plus UTF-8 `filename*`. */
@@ -202,12 +204,17 @@ export async function downloadExport(env: Env, id: string, actorId: string, meta
 }
 
 // ── consumer ────────────────────────────────────────────
-async function generate(env: Env, job: ExportRow, writer: R2MultipartWriter): Promise<{ rows: number; unencodable: string[] }> {
+async function generate(
+  env: Env,
+  job: ExportRow,
+  writer: R2MultipartWriter,
+  locale: UiLocale,
+): Promise<{ rows: number; unencodable: string[] }> {
   const params = JSON.parse(job.params_json) as ExportParams & { activity_id?: string };
   const layout = params.layout;
-  const source = rowsFor(env, job.course_id, job.kind, params, { note: layout === undefined });
+  const source = rowsFor(env, job.course_id, job.kind, params, { note: layout === undefined, locale });
   const batches =
-    layout === undefined ? source : applyLayout(source, await exportColumns(env, job.course_id, job.kind as LayoutKind), layout);
+    layout === undefined ? source : applyLayout(source, await exportColumns(env, job.course_id, job.kind as LayoutKind, locale), layout);
   let rows = 0;
   if (job.format === 'csv') {
     const encoding = layout?.encoding ?? 'utf-8-bom';
@@ -244,11 +251,16 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
   // no-op. A consumer that crashed mid-run leaves `running`, which cleanup marks failed (EXPORT_STUCK_AFTER).
   if (!claimedRow) return 'skip';
   const claimed = asExportRow(claimedRow);
-  const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, claimed.course_id)).limit(1);
+  // The file is generated in the requesting operator's locale, read from their account at generation time.
+  const [[course], [requester]] = await runBatch(db, [
+    db.select({ title: courses.title }).from(courses).where(eq(courses.id, claimed.course_id)).limit(1),
+    db.select({ locale: users.locale }).from(users).where(eq(users.id, claimed.requested_by)).limit(1),
+  ]);
+  const locale = uiLocale(requester?.locale);
   const key = `exports/${claimed.course_id}/${jobId}.${claimed.format}`;
   const writer = new R2MultipartWriter(env.UNICOU_R2_EXPORTS, key, contentType(claimed));
   try {
-    const { rows, unencodable } = await generate(env, claimed, writer);
+    const { rows, unencodable } = await generate(env, claimed, writer, locale);
     await writer.finish();
     const params = JSON.parse(claimed.params_json) as ExportParams;
     await db
@@ -256,13 +268,21 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
       .set({
         status: 'done',
         r2Key: key,
-        fileName: exportFileName(course?.title ?? 'course', claimed.kind, claimed.format, t),
+        fileName: exportFileName(course?.title ?? 'course', claimed.kind, claimed.format, t, locale),
         rowCount: rows,
         ...(unencodable.length > 0 ? { paramsJson: JSON.stringify({ ...params, unencodable }) } : {}),
         finishedAt: now(),
         expiresAt: now() + POLICY.EXPORT_RETENTION_DAYS * DAY,
       })
       .where(and(eq(exportJobs.id, jobId), eq(exportJobs.status, 'running')));
+    // Notification center: tell the requester the file is ready (the claim above runs this once; dedupe backs it up).
+    await notify(env, claimed.requested_by, {
+      kind: 'export_done',
+      courseId: claimed.course_id,
+      refId: jobId,
+      text: { template: 'export_done', exportKind: claimed.kind },
+      dedupeKey: `export_done:${jobId}`,
+    });
     return 'done';
   } catch (e) {
     await writer.abort();

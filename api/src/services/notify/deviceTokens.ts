@@ -8,7 +8,7 @@
  * the daily cleanup drops devices whose app has not registered again for PUSH_TOKEN_STALE.
  */
 import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
-import { createDb, deviceTokens, users, type Database, runBatch } from '../../db';
+import { createDb, deviceTokens, userNotificationPrefs, users, type Database, runBatch } from '../../db';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -71,12 +71,19 @@ export async function unregisterDeviceToken(env: Env, userId: string, token: str
 export async function sendableTokens(
   db: Database,
   userIds: readonly string[],
-): Promise<{ token: string; user_id: string; prefs: string | null }[]> {
+): Promise<{ token: string; user_id: string; prefs: string | null; push_enabled: boolean | null }[]> {
   if (userIds.length === 0) return [];
   return db
-    .select({ token: deviceTokens.token, user_id: deviceTokens.userId, prefs: users.notifyPrefsJson })
+    .select({
+      token: deviceTokens.token,
+      user_id: deviceTokens.userId,
+      prefs: users.notifyPrefsJson,
+      // Notification-center push switch (migration 0011); null = no row = on.
+      push_enabled: userNotificationPrefs.pushEnabled,
+    })
     .from(deviceTokens)
     .innerJoin(users, eq(users.id, deviceTokens.userId))
+    .leftJoin(userNotificationPrefs, eq(userNotificationPrefs.userId, deviceTokens.userId))
     .where(
       and(
         inArray(deviceTokens.userId, [...new Set(userIds)]),

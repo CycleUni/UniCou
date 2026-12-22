@@ -377,6 +377,12 @@ describe('anti-cheat setting (T-EXAM-11) and dashboard (T-EXAM-12)', () => {
     expect(csv).toContain('裝置類型');
     // 1 leave, 1 suspicious leave (the multi-device event is not a leave), 9 s, 2 devices, both types.
     expect(csv).toMatch(/,1,1,9,2,"?Web · macOS · Safari、Android App"?/);
+    // The same stored codes render in the requesting teacher's locale: English header and list join.
+    await d1.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(lc.teacher.id).run();
+    const enCsv = await examScoresCsv(lc, q.id);
+    expect(enCsv).toContain('Device types');
+    expect(enCsv).toContain('"Web · macOS · Safari, Android App"');
+    expect(enCsv).not.toContain('、');
   });
 
   it('rejects an unknown device family', async () => {

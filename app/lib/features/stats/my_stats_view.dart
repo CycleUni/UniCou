@@ -5,7 +5,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
-import '../../shared/widgets/fill_scrollable.dart';
+import '../../shared/widgets/skeleton.dart';
 import '../attendance/attendance_labels.dart';
 import '../attendance/my_attendance_page.dart' show historyErrorView;
 import '../grades/grade_models.dart';
@@ -28,20 +28,17 @@ class MyStatsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(myStatsProvider(courseId));
-    // T-GRD-08: shown only when the course turned it on (otherwise the provider yields null).
-    final grade = ref.watch(myGradeProvider(courseId)).value;
     void retry() => ref.invalidate(myStatsProvider(courseId));
-    // Empty and error states still show the grade card above them.
-    Widget alone(Widget child) => grade == null
-        ? FillScrollable(child: child)
-        : ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              MyGradeCard(grade: grade),
-              const SizedBox(height: 32),
-              child,
-            ],
-          );
+    // D28: the grade card is always present (placeholder until released, retry on failure), including
+    // above the empty and error states of the statistics below it.
+    Widget alone(Widget child) => ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        MyGradeSection(courseId: courseId),
+        const SizedBox(height: 32),
+        child,
+      ],
+    );
     return URefresh(
       onRefresh: () {
         ref.invalidate(myGradeProvider(courseId));
@@ -51,17 +48,25 @@ class MyStatsView extends ConsumerWidget {
         loading: () => const ULoading(),
         error: (e, _) => alone(historyErrorView(context, e, retry)),
         data: (s) => s.isEmpty
-            ? alone(EmptyView(key: const ValueKey('my-stats-empty'), icon: AppIcons.chartColumn, message: l10n.myStatsEmpty))
-            : _Body(stats: s, grade: grade, heading: heading),
+            ? alone(
+                EmptyView(
+                  key: const ValueKey('my-stats-empty'),
+                  icon: AppIcons.chartColumn,
+                  kind: EmptyKind.ended,
+                  message: l10n.myStatsEmpty,
+                  hint: l10n.emptyStatsHint,
+                ),
+              )
+            : _Body(stats: s, courseId: courseId, heading: heading),
       ),
     );
   }
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.stats, this.grade, this.heading = true});
+  const _Body({required this.stats, required this.courseId, this.heading = true});
   final MyStats stats;
-  final MyGrade? grade;
+  final String courseId;
   final bool heading;
 
   @override
@@ -73,7 +78,8 @@ class _Body extends StatelessWidget {
       key: const ValueKey('my-stats'),
       padding: const EdgeInsets.all(16),
       children: [
-        if (grade != null) ...[MyGradeCard(grade: grade!), const SizedBox(height: 16)],
+        MyGradeSection(courseId: courseId),
+        const SizedBox(height: 16),
         if (heading) ...[Text(l10n.myStats, style: theme.textTheme.titleLarge), const SizedBox(height: 8)],
         LayoutBuilder(
           builder: (context, box) {
@@ -118,21 +124,24 @@ class _Body extends StatelessWidget {
         if (s.folders.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(l10n.myStatsByFolder, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 12),
           for (final f in s.folders)
-            URow(
-              key: ValueKey('my-folder-${f.folderId ?? 'none'}'),
-              padding: EdgeInsets.zero,
-              title: Text(f.folderName ?? l10n.statsUnfiled),
-              subtitle: Text(l10n.myStatsAnsweredOf(f.answered, f.totalItems)),
-              trailing: Text(
-                '${l10n.statsAnswerRate} ${formatRate(f.answerRate)}\n${l10n.statsCorrectRate} ${formatRate(f.correctRate)}',
-                textAlign: TextAlign.end,
-                style: theme.textTheme.bodySmall,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: UObjectRow(
+                key: ValueKey('my-folder-${f.folderId ?? 'none'}'),
+                title: Text(f.folderName ?? l10n.statsUnfiled),
+                subtitle: Text(l10n.myStatsAnsweredOf(f.answered, f.totalItems)),
+                trailing: Text(
+                  '${l10n.statsAnswerRate} ${formatRate(f.answerRate)}\n${l10n.statsCorrectRate} ${formatRate(f.correctRate)}',
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodySmall,
+                ),
               ),
             ),
         ],
         const SizedBox(height: 8),
-        Text(l10n.statsClosedOnly, style: theme.textTheme.bodySmall),
+        Text(l10n.statsClosedOnly, style: theme.textTheme.bodyMedium),
       ],
     );
   }
@@ -151,7 +160,7 @@ class _RateCard extends StatelessWidget {
     final theme = Theme.of(context);
     return SizedBox(
       width: width,
-      child: UCard(
+      child: UObjectCard(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,11 +170,72 @@ class _RateCard extends StatelessWidget {
             const SizedBox(height: 6),
             UProgressBar(value: rate ?? 0, color: color, height: 6),
             const SizedBox(height: 6),
-            for (final t in detail) Text(t, style: theme.textTheme.bodySmall),
+            for (final t in detail) Text(t, style: theme.textTheme.bodyMedium),
           ],
         ),
       ),
     );
+  }
+}
+
+/// D28/D29: the student's course-grade card in every state — a skeleton while it loads, a placeholder
+/// until the teacher releases it, a retry when it cannot be read, and the grade itself once released.
+/// The card never disappears, so the grade always has the same place. Used by the statistics view and
+/// by the hub's coursework-grade entry.
+class MyGradeSection extends ConsumerWidget {
+  const MyGradeSection({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    Widget placeholder(String key, String message, {bool retry = false}) => UObjectCard(
+      key: ValueKey(key),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.gradeTab, style: theme.textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Text(message, style: theme.textTheme.bodyMedium),
+          if (retry) ...[
+            const SizedBox(height: 12),
+            UButton.secondary(
+              key: const ValueKey('my-grade-retry'),
+              compact: true,
+              onPressed: () => ref.invalidate(myGradeProvider(courseId)),
+              icon: AppIcons.refreshCw,
+              label: Text(l10n.retry),
+            ),
+          ],
+        ],
+      ),
+    );
+    return ref
+        .watch(myGradeProvider(courseId))
+        .when(
+          loading: () => UObjectCard(
+            key: const ValueKey('my-grade-loading'),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.gradeTab, style: theme.textTheme.labelLarge),
+                const SizedBox(height: 12),
+                const SkeletonBox(width: 120, height: 28),
+                const SizedBox(height: 12),
+                const SkeletonBox(width: 200, height: 12),
+              ],
+            ),
+          ),
+          error: (_, _) => placeholder('my-grade-error', l10n.gradeLoadFailed, retry: true),
+          data: (state) => switch (state) {
+            MyGradeReady(:final grade) => MyGradeCard(grade: grade),
+            MyGradeHidden() => placeholder('my-grade-hidden', l10n.gradeNotReleased),
+            MyGradeFailed() => placeholder('my-grade-error', l10n.gradeLoadFailed, retry: true),
+          },
+        );
   }
 }
 
@@ -178,7 +248,7 @@ class MyGradeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return UCard(
+    return UObjectCard(
       key: const ValueKey('my-grade'),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -186,7 +256,7 @@ class MyGradeCard extends StatelessWidget {
         children: [
           Text(l10n.gradeTab, style: theme.textTheme.labelLarge),
           Text(formatScore(grade.total), key: const ValueKey('my-grade-total'), style: theme.textTheme.headlineMedium),
-          if (grade.auditing) Text(l10n.gradeAuditing, key: const ValueKey('my-grade-auditing'), style: theme.textTheme.bodySmall),
+          if (grade.auditing) Text(l10n.gradeAuditing, key: const ValueKey('my-grade-auditing'), style: theme.textTheme.bodyMedium),
           const SizedBox(height: 8),
           Wrap(
             spacing: 16,
@@ -199,7 +269,7 @@ class MyGradeCard extends StatelessWidget {
                 ),
             ],
           ),
-          // 成績試算 (SDD §22.50.3): not for a 試聽生, who has no course grade.
+          // Grade what-if (SDD §22.50.3): not for an auditor, who has no course grade.
           if (!grade.auditing && grade.components.isNotEmpty) ...[
             const SizedBox(height: 8),
             UButton.secondary(

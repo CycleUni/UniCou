@@ -153,4 +153,8 @@ abstract final class AppIcons {
   static const IconData cloud = LucideIcons.cloud;
   static const IconData messageCircleQuestion = LucideIcons.messageCircleQuestionMark;
   static const IconData eraser = LucideIcons.eraser;
+  // D54 appearance (follow system / light / dark).
+  static const IconData contrast = LucideIcons.contrast;
+  static const IconData sun = LucideIcons.sun;
+  static const IconData moon = LucideIcons.moon;
 }

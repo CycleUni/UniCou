@@ -101,7 +101,7 @@ void main() {
     expect([prefs.announcement, prefs.activityOpen], [true, false]);
   });
 
-  testWidgets('notify prefs: only 新公告 and 題目開放; no attendance switch (D-18), old key tolerated', (tester) async {
+  testWidgets('notify prefs: only new announcements and questions open; no attendance switch (D-18), old key tolerated', (tester) async {
     final me = studentMe()..['notify_prefs'] = {'announcement': false, 'attendance_open': false, 'activity_open': true};
     final api = await signedInApi({}, me: me);
     final c = await bootApp(tester, api, location: '/me/notifications');
@@ -115,7 +115,7 @@ void main() {
     expect([prefs.announcement, prefs.activityOpen], [false, true]);
   });
 
-  testWidgets('notify prefs: 補考開始 (exam_makeup) is on by default and saves its own key (T-EXAM-14)', (tester) async {
+  testWidgets('notify prefs: makeup exam starts (exam_makeup) is on by default and saves its own key (T-EXAM-14)', (tester) async {
     final me = studentMe();
     final sent = <Map<String, dynamic>>[];
     final api = await signedInApi({'PATCH /me': patchMe(me, sent)}, me: me);

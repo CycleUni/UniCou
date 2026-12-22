@@ -63,7 +63,7 @@ void main() {
   });
 
   for (final (problem, text) in [
-    (LocationProblem.denied, '需要定位權限才能 GPS 點名，請允許後再試。'),
+    (LocationProblem.denied, '使用 GPS 點名需要定位權限。請允許權限後再試。'),
     (LocationProblem.serviceDisabled, '裝置的定位服務已關閉，請開啟後再試。'),
   ]) {
     testWidgets('gps with $problem: guidance, no request', (tester) async {
@@ -197,7 +197,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('offline: the button is disabled with an explanation', (tester) async {
+  testWidgets('offline: the notice shows and the button still presses (the check-in queues, D1)', (tester) async {
     final api = await studentApi();
     await open(tester, api, liveSheet());
     api.connectivity.add([ConnectivityResult.none]);
@@ -205,7 +205,7 @@ void main() {
     expect(find.byKey(const ValueKey('offline')), findsOneWidget);
     expect(
       tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('check-in')), matching: find.byType(UButton))).onPressed,
-      isNull,
+      isNotNull,
     );
     await tester.pumpWidget(const SizedBox());
   });

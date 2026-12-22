@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/typography.dart';
 import '../ui/ui.dart';
 
 /// A code for the classroom projector: serif characters on 4 px underlines, as large as the width allows

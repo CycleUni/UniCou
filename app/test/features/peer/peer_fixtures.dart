@@ -3,7 +3,7 @@ import '../../helpers/fake_api.dart';
 
 final _now = DateTime.now().millisecondsSinceEpoch;
 
-/// 內容 (1–5, described), 表達 (1–10), 建議 (comment only).
+/// Content (1–5, described), expression (1–10), suggestion (comment only).
 List<Map<String, Object?>> peerCriteriaJson() => [
   {
     'id': 'c1',
@@ -17,7 +17,7 @@ List<Map<String, Object?>> peerCriteriaJson() => [
   {'id': 'c3', 'name': '建議', 'max_score': 10, 'descriptions': null, 'rating_enabled': false, 'comment_enabled': true},
 ];
 
-/// Student s1 is in 第一組 with 學生乙 (s2) and 學生丙 (s3).
+/// Student s1 is in group 1 with student B (s2) and student C (s3).
 Map<String, Object?> myPeerGroupJson() => {
   'group_id': 'g1',
   'group_name': '第一組',
@@ -129,7 +129,7 @@ Map<String, Object?> peerTargetResult(
   'comments': comments,
 };
 
-/// `GET /activities/p1/peer/results`: 第二組 first (12.5), 第一組 second (10), 第三組 unrated.
+/// `GET /activities/p1/peer/results`: group 2 first (12.5), group 1 second (10), group 3 unrated.
 Map<String, Object?> peerResultsJson({
   String phase = 'open',
   List<Map<String, Object?>> current = const [],

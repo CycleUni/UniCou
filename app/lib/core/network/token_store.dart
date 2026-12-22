@@ -55,17 +55,37 @@ abstract class TokenStore {
 
 /// Shared refresh call: the cookie channel sends `{}` (an empty body with a JSON content type was once
 /// rejected as malformed), the others send their refresh token.
+///
+/// A 503 `common.errUnavailable` is retried twice with a short backoff before it surfaces: past the UniAuth
+/// grace period the first refresh after opening the app is one-shot on the server, so a single transient
+/// failure there used to land on the splash as "service unavailable" with only a manual retry. This one
+/// place covers both the bootstrap and the mid-session interceptor (which shares one in-flight refresh),
+/// so a loaded page is not interrupted either. Retrying is safe: a 503 rotated nothing, and a rotation
+/// whose answer was lost is answered again inside the server's replay grace. A definite UniAuth refusal
+/// (`reason: uniauth_refused`) is not transient and is not retried.
 Future<SessionTokens?> postRefresh(Dio raw, {String? refreshToken}) async {
-  try {
-    final res = await raw.post<Map<String, dynamic>>(
-      '/auth/refresh',
-      data: refreshToken == null ? const <String, Object?>{} : {'refresh_token': refreshToken},
-    );
-    return SessionTokens.fromJson(res.data ?? const {});
-  } on DioException catch (e) {
-    final status = e.response?.statusCode;
-    // 401 / 403 / 400: the session is really gone. Anything else (5xx, network) is not a logout.
-    if (status == 401 || status == 403 || status == 400) return null;
-    rethrow;
+  for (var attempt = 0; ; attempt++) {
+    try {
+      final res = await raw.post<Map<String, dynamic>>(
+        '/auth/refresh',
+        data: refreshToken == null ? const <String, Object?>{} : {'refresh_token': refreshToken},
+      );
+      return SessionTokens.fromJson(res.data ?? const {});
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      // 401 / 403 / 400: the session is really gone. Anything else (5xx, network) is not a logout.
+      if (status == 401 || status == 403 || status == 400) return null;
+      if (status == 503 && attempt < 2 && !_refused(e)) {
+        await Future<void>.delayed(Duration(milliseconds: attempt == 0 ? 400 : 1200));
+        continue;
+      }
+      rethrow;
+    }
   }
+}
+
+/// The error body's `reason` says UniAuth definitively refused (misconfigured client): retrying cannot help.
+bool _refused(DioException e) {
+  final data = e.response?.data;
+  return data is Map && data['error'] is Map && (data['error'] as Map)['reason'] == 'uniauth_refused';
 }

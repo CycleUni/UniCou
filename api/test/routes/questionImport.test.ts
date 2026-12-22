@@ -102,7 +102,7 @@ describe('question import (T-QST-14)', () => {
     }
   });
 
-  it('accepts option columns as 選項A…, Option A… or a bare A…; a number that is also another option is ambiguous', async () => {
+  it('accepts option columns as the Chinese "Option A" header, "Option A…" or a bare "A…"; a number that is also another option is ambiguous', async () => {
     const { cid, headers } = await setup();
     const pv = async (csv: string) => (await raw(`/courses/${cid}/question-imports/preview`, csv, 'text/csv', headers)).json<Preview>();
     for (const head of ['選項A,選項B,選項C', 'Option A,Option B,Option C', 'A,B,C', 'option_a,option_b,option_c']) {
@@ -268,7 +268,7 @@ describe('question import (T-QST-14)', () => {
     const tooMany = await pv(many);
     expect(await errCode(tooMany)).toBe('qimport.errTooManyRows');
     expect(await errCode(await pv('x', 'image/png'))).toBe('common.errUnsupportedMediaType');
-    // A Big5 csv (Excel's default "CSV" in zh-TW) is refused, not imported as garbled text: 題型,題目 in Big5.
+    // A Big5 csv (Excel's default "CSV" in zh-TW) is refused, not imported as garbled text (the type and question headers in Big5).
     expect(await errCode(await pv(new Uint8Array([0xc3, 0x44, 0xab, 0xac, 0x2c, 0xc3, 0x44, 0xa5, 0xd8, 0x0a, 0x74, 0x2c, 0x51])))).toBe(
       'qimport.errUnreadable',
     );

@@ -51,7 +51,7 @@ async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
 }
 
 /**
- * The exam monitor (SDD §22.28) is the SEB page's 標準 level (migration 0001_init.sql): one switch and its full-screen option, kept
+ * The exam monitor (SDD §22.28) is the SEB page's standard level (migration 0001_init.sql): one switch and its full-screen option, kept
  * in the exam's own settings and frozen like them once the exam is played (`locked`). Null for an activity that is not
  * an exam.
  */
@@ -158,7 +158,7 @@ async function examOf(env: Env, activityId: string): Promise<ExamRef | null> {
 }
 
 /**
- * The 標準 level's switch is the exam monitor's, and its full-screen option the monitor's (migration 0001_init.sql). Written only
+ * The standard level's switch is the exam monitor's, and its full-screen option the monitor's (migration 0001_init.sql). Written only
  * while the exam's settings may change (draft / ready, the same guard as the exam editor, whose next save then sees a
  * new rev); once played the monitor stays as it is and the rest of the SEB settings still save. Nothing is written when
  * nothing changes.

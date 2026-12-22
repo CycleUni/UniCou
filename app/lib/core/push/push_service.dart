@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/notifications/notifications_repository.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../auth/auth_state.dart';
@@ -34,16 +35,27 @@ final pushServiceProvider = Provider<PushService>((ref) {
 });
 
 /// The in-app route of a push, or null when it is not one the app should open. Only course pages
-/// (`/courses/…`), the review page (`/study`, SDD §22.52) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
+/// (`/courses/…`), the review page (`/study`, SDD §22.52), the notification center
+/// (`/notifications`) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
 /// another host or a path escaping it.
 String? pushRoute(PushMessage m) {
   final r = m.route;
-  if (r == null || !(r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study')) return null;
+  if (r == null || !(r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/') || r == '/study' || r == '/notifications')) {
+    return null;
+  }
   if (r.contains('//') || r.contains('..') || r.contains('\\')) return null;
   final uri = Uri.tryParse(r);
   if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
   return r;
 }
+
+final _inClassRoute = RegExp(r'^/courses/[^/]+/(exam/[^/]+|live(/.*)?|attendance/check-in)/?$');
+
+/// Whether [path] is a class or exam in progress: an exam page, a course's live tab (and the
+/// pages under it, the projector included), a check-in screen, or the exam-only session.
+/// Foreground pushes never toast over these (classroom zero noise); the unread dot still lights
+/// and the notice waits in the notification center.
+bool isInClassRoute(String path) => path == '/exam-session' || _inClassRoute.hasMatch(path);
 
 /// Whether the user's notify prefs (S-AUTH-02) allow this kind of push. The backend already skips
 /// disabled kinds; this only keeps the foreground banner consistent with the settings.
@@ -277,6 +289,10 @@ class PushService {
   /// Opens a notification's deep link; waits for the session bootstrap on a cold start.
   void open(PushMessage m) {
     _refreshAccount(m);
+    final auth = _ref.read(authStateProvider);
+    // The tapped push is an unread notification until it is read: light the dot locally, with
+    // no unread-count request; reading it (or the next Home load) settles the dot again.
+    if (auth is SignedIn) _ref.read(hasUnreadNotificationsProvider(auth.userId).notifier).markHasUnread();
     final route = pushRoute(m);
     if (route == null) return;
     if (_ref.read(authStateProvider) is AuthUnknown) {
@@ -299,8 +315,15 @@ class PushService {
   void _onForeground(PushMessage m) {
     _refreshAccount(m);
     final auth = _ref.read(authStateProvider);
-    if (auth is! SignedIn || !pushAllowedByPrefs(auth.notifyPrefs, m.type)) return;
-    final overlay = _ref.read(routerProvider).routerDelegate.navigatorKey.currentState?.overlay;
+    if (auth is! SignedIn) return;
+    // The notice is kept in the notification center either way: light the unread dot now, so
+    // the bell agrees with it even when no toast is shown.
+    _ref.read(hasUnreadNotificationsProvider(auth.userId).notifier).markHasUnread();
+    if (!pushAllowedByPrefs(auth.notifyPrefs, m.type)) return;
+    final router = _ref.read(routerProvider);
+    // Classroom zero noise: no toast over a class or exam in progress (or an exam-only session).
+    if (auth.examSession != null || isInClassRoute(router.routerDelegate.currentConfiguration.uri.path)) return;
+    final overlay = router.routerDelegate.navigatorKey.currentState?.overlay;
     if (overlay == null) return;
     final text = [?m.title, ?m.body].join('\n');
     if (text.isEmpty) return;

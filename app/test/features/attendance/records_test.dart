@@ -34,7 +34,7 @@ void main() {
     await connectLive(tester, api);
     await tester.tap(find.byKey(const ValueKey('sheet-a1')));
     await tester.pumpAndSettle();
-    expect(find.text('點名紀錄'), findsOneWidget);
+    expect(find.text('出缺席紀錄'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('record-u1')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('leave-type')), '病假');

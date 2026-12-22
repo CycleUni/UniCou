@@ -61,12 +61,13 @@ class OrderingEditor extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.orderingEditorHint, style: theme.textTheme.bodySmall),
+        Text(l10n.orderingEditorHint, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 8),
         for (var i = 0; i < steps.length; i++)
-          Padding(
+          UObjectCard(
             key: steps[i].key,
-            padding: const EdgeInsets.only(bottom: 12),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -135,7 +136,7 @@ class OrderingEditor extends StatelessWidget {
               label: Text(l10n.orderingAddStep),
             ),
           ),
-        Text(l10n.orderingInterchangeableHint, style: theme.textTheme.bodySmall),
+        Text(l10n.orderingInterchangeableHint, style: theme.textTheme.bodyMedium),
         if (error != null) Text(error!, style: TextStyle(color: context.appColors.danger)),
       ],
     );

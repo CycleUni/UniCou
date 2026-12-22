@@ -389,7 +389,7 @@ describe('full credit', () => {
     expect(await processExport(env, job.id, 1)).toBe('done');
     const stored = await d1.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
     const csv = (await (await env.UNICOU_R2_EXPORTS.get(stored?.r2_key ?? ''))?.text()) ?? '';
-    // 自動計分, 人工批改, 總分, 第 1 題, 第 2 題 — the blank paper (c) has the 4 points in its first-item column.
+    // Auto-graded, hand-graded, total, question 1, question 2 — the blank paper (c) has the 4 points in its first-item column.
     expect(csv).toContain(',4,6,10,4,6');
     // Opened again: whatever d answers earns the points.
     await playQuestion(lc, q as unknown as Question);
@@ -575,7 +575,7 @@ describe('who sees it', () => {
 });
 
 /**
- * Replay (P1-24 驗收): three past papers — multiple accepted answers, per-option partial credit, 送分 with hand grades —
+ * Replay (P1-24 acceptance): three past papers — multiple accepted answers, per-option partial credit, free points with hand grades —
  * corrected after the fact must end exactly where the same answers would have landed with the right key from the start,
  * and the totals must equal what the stored item scores add up to.
  */

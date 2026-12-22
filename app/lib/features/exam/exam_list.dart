@@ -103,18 +103,18 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
     final list = entries.values.toList()..sort((a, b) => (a.open == b.open) ? 0 : (a.open ? -1 : 1));
     return Padding(
       key: const ValueKey('today-exams'),
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The whole list is the 測驗 tab beside 即時; this is only today's.
+          // The whole list is the exams tab beside live; this is only today's.
           Padding(
-            padding: const EdgeInsets.only(right: 8, bottom: 8),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Text(l10n.examsToday, style: theme.textTheme.titleSmall),
           ),
           for (final e in list)
             Padding(
-              padding: const EdgeInsets.only(right: 8, bottom: 8),
+              padding: const EdgeInsets.only(bottom: 12),
               child: _ExamCard(courseId: widget.courseId, exam: e, offsetMs: live.offsetMs),
             ),
         ],
@@ -135,12 +135,13 @@ class _ExamCard extends StatelessWidget {
     final theme = Theme.of(context);
     final endsAt = exam.endsAt;
     void open() => context.go(Routes.exam(courseId, exam.id));
-    return UCard(
+    return UObjectCard(
       key: ValueKey('live-exam-${exam.id}'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      // Same inset as UObjectRow (16 / 16 / 12 / 16) so today's card lines up with the exam list rows.
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
       child: Row(
         children: [
-          Icon(AppIcons.fileCheck, color: exam.open ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
+          Icon(AppIcons.fileCheck, size: AppIconSize.lg, color: exam.open ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -149,10 +150,10 @@ class _ExamCard extends StatelessWidget {
                 Text(exam.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
                 Row(
                   children: [
-                    Text(exam.open ? l10n.liveExamInProgress : l10n.actStatusClosed, style: theme.textTheme.bodySmall),
+                    Text(exam.open ? l10n.liveExamInProgress : l10n.actStatusClosed, style: theme.textTheme.bodyMedium),
                     if (exam.open && endsAt != null) ...[
-                      Text(' · ', style: theme.textTheme.bodySmall),
-                      Countdown(endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.bodySmall),
+                      Text(' · ', style: theme.textTheme.bodyMedium),
+                      Countdown(endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.bodyMedium),
                     ],
                   ],
                 ),
@@ -169,7 +170,7 @@ class _ExamCard extends StatelessWidget {
   }
 }
 
-/// The student's 測驗 tab: every exam of the course they may see, newest first (the live tab shows today's).
+/// The student's exams tab: every exam of the course they may see, newest first (the live tab shows today's).
 /// Only an exam itself opens full screen.
 class ExamsTab extends ConsumerStatefulWidget {
   const ExamsTab({super.key, required this.courseId});
@@ -211,19 +212,29 @@ class _ExamsTabState extends ConsumerState<ExamsTab> {
       key: const ValueKey('exams-tab'),
       child: PagedListView<Activity>(
         controller: _list,
-        padding: EdgeInsets.zero,
-        empty: EmptyView(key: const ValueKey('exams-empty'), icon: AppIcons.fileCheck, message: l10n.examsEmpty),
-        itemBuilder: (context, a) => URow(
-          key: ValueKey('exam-row-${a.id}'),
-          // A running exam stands out (it is also on 即時); the list keeps the newest-first order.
-          leading: Icon(AppIcons.fileCheck, color: a.status == 'open' ? Theme.of(context).colorScheme.primary : null),
-          title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            a.status == 'open' ? l10n.liveExamInProgress : actStatusLabel(l10n, a.status),
-            style: a.status == 'open' ? TextStyle(color: Theme.of(context).colorScheme.primary) : null,
+        // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+        // D22: this is the student exam list; no create button, only the next step.
+        empty: EmptyView(
+          key: const ValueKey('exams-empty'),
+          icon: AppIcons.fileCheck,
+          message: l10n.examsEmpty,
+          hint: l10n.emptyStudentExamHint,
+        ),
+        itemBuilder: (context, a) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: UObjectRow(
+            key: ValueKey('exam-row-${a.id}'),
+            // A running exam stands out (it is also on live); the list keeps the newest-first order.
+            leading: Icon(AppIcons.fileCheck, color: a.status == 'open' ? Theme.of(context).colorScheme.primary : null),
+            title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              a.status == 'open' ? l10n.liveExamInProgress : actStatusLabel(l10n, a.status),
+              style: a.status == 'open' ? TextStyle(color: Theme.of(context).colorScheme.primary) : null,
+            ),
+            trailing: const Icon(AppIcons.chevronRight),
+            onTap: () => context.go(Routes.exam(widget.courseId, a.id, from: 'exams')),
           ),
-          trailing: const Icon(AppIcons.chevronRight),
-          onTap: () => context.go(Routes.exam(widget.courseId, a.id, from: 'exams')),
         ),
       ),
     );

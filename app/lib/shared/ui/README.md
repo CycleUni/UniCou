@@ -43,5 +43,6 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `Badge` | `UBadge(count:, dot:)` | |
 | `Tooltip` | `UTooltip(message:)` or a control's `tooltip:` | |
 | `InkWell` / `Material` / `Ink` | `UTappable(onTap:, builder: (context, states) => …)` / `ColoredBox` / `DecoratedBox` | |
+| a hand-painted selected/hover row ground | `UInsetGround(states:, selected:, child:)` | the inset rounded accent-soft ground behind `URow`, menu rows and hub entries; `inset:`/`radius:`/`focusStyle:` for nested surfaces |
 | Material `Icons.*` | `AppIcons.*` (`lib/core/theme/app_icons.dart`, Lucide line icons) | add a glyph there when a page needs a new one |
 | `Divider` / `VerticalDivider` | `RuleDivider(height: 16)` / `RuleDivider(vertical: true)` | `Divider()` took 16 px; pass `height:` to keep spacing |

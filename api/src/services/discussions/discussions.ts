@@ -1,5 +1,5 @@
 /**
- * Course discussion board and private messages to the teacher (T-FBK-02 一對一回覆, T-FBK-04, S-FBK-03; SDD §22.24).
+ * Course discussion board and private messages to the teacher (T-FBK-02, T-FBK-04, S-FBK-03; SDD §22.24).
  *
  * Topics: staff open a topic (title, body); every member replies while `replies_open` (staff always may). Replies are
  * listed oldest first with the author's name; staff also see the student number. Authors delete their own replies,
@@ -29,6 +29,7 @@ import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { discussionData, homeSpec, notifyContent, sized, toMembers } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
+import { notify } from '../notify/inbox';
 
 export interface Viewer {
   userId: string;
@@ -310,6 +311,16 @@ export async function addReply(env: Env, topicId: string, viewer: Viewer, body: 
       userIds: [topic.author_id],
     }),
   ]);
+  // Notification center (inbox only): the topic's author hears about a reply to their own post.
+  if (topic.author_id !== viewer.userId)
+    await notify(env, topic.author_id, {
+      kind: 'discussion_reply',
+      courseId: topic.course_id,
+      refId: topicId,
+      text: { template: 'discussion_reply', topic: topic.title, body },
+      dedupeKey: `discussion_reply:${id}`,
+      actorId: viewer.userId,
+    });
   const reply = replyJson(row, viewer);
   return reply;
 }

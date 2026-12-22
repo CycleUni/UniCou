@@ -22,6 +22,7 @@ import '../../shared/paper/rule_divider.dart';
 import '../../shared/school_sso/school_sso.dart';
 import '../../shared/turnstile/turnstile.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/page_return.dart';
 import 'rebind_dialog.dart';
 
 /// C-AUTH-01: every sign-in is third-party — Apple, Google and school SSO (SDD §22.15). Apple sits above Google
@@ -44,6 +45,14 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   String? _schoolBusy;
   Object? _error;
 
+  /// Leaving for a full-page sign-in redirect (CycleUni's page, or a school's on the web): the busy state stays
+  /// until the page unloads, and is cleared if the browser brings this page back instead (Back / cancel there).
+  bool _leaving = false;
+
+  /// The last redirect sign-in was cancelled or backed out of; shown until the next attempt starts.
+  bool _cancelled = false;
+  void Function()? _stopPageReturn;
+
   /// The school SSO form, one tap away below Apple / Google; open from the start when neither is offered.
   bool _ssoOpen = false;
 
@@ -53,6 +62,17 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     // Web: a school sign-in that failed comes back as /login?sso_error=<code> (a full page load).
     final ssoError = kIsWeb ? Uri.base.queryParameters['sso_error'] : null;
     if (ssoError != null) _error = AppError(code: ssoError);
+    // Web: cancelling on CycleUni's sign-in page comes back as /login?error=access_denied (OAuth); any other
+    // error there is shown as a failed sign-in. Either way the page is usable again, never left busy.
+    final oauthError = kIsWeb ? Uri.base.queryParameters['error'] : null;
+    if (oauthError == 'access_denied') {
+      _cancelled = true;
+    } else if (oauthError != null) {
+      _error = AppError(code: oauthError);
+    }
+    // Back from a full-page redirect sign-in, restored from the browser's back/forward cache with the busy
+    // state it left with: clear it so the page can be used again.
+    _stopPageReturn = onPageRestored(_onPageRestored);
     // Web, shared accounts: back from CycleUni's sign-in page with ?code&state — exchange it for the session.
     final back = takeAccountCenterReturn();
     if (back != null) {
@@ -71,17 +91,42 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     }
   }
 
+  /// The browser restored this page after a redirect sign-in was backed out of: no longer busy, and say so.
+  void _onPageRestored() {
+    if (!mounted || !_leaving) return;
+    setState(() {
+      _leaving = false;
+      _busy = false;
+      _schoolBusy = null;
+      _cancelled = true;
+    });
+  }
+
   /// Leave for the CycleUni sign-in page (web): one clear way in instead of per-provider buttons that each end up there.
+  /// The busy state is deliberately not cleared on success: the page is unloading, and [_onPageRestored] clears
+  /// it if the user comes back instead of signing in.
   Future<void> _goAccountCenter(String center, {String? method}) async {
     setState(() {
       _busy = true;
+      _leaving = true;
       _beginAttempt();
     });
-    await goToAccountCenter(center, method: method);
+    try {
+      await goToAccountCenter(center, method: method);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _leaving = false;
+          _error = e;
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
+    _stopPageReturn?.call();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -132,14 +177,22 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     setState(() {
       _busy = true;
       _schoolBusy = school.id;
+      // On the web this leaves the page (see _goAccountCenter); in the app the auth browser returns through
+      // the future below, closing it included, and the finally clears the busy state.
+      _leaving = kIsWeb;
       _beginAttempt();
     });
     try {
       await signInWithSchool(ref, school.id, returnTo: from);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
       if (mounted) {
+        setState(() {
+          _leaving = false;
+          _error = e;
+        });
+      }
+    } finally {
+      if (mounted && !_leaving) {
         setState(() {
           _busy = false;
           _schoolBusy = null;
@@ -152,6 +205,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   /// message, the latest.
   void _beginAttempt() {
     _error = null;
+    _cancelled = false;
     ref.read(sessionNoticeProvider.notifier).clear();
   }
 
@@ -186,6 +240,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
         title: l10n.loginTitle,
         children: [
           if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],
+          if (_error == null && _cancelled) ...[
+            UCard(key: const ValueKey('sign-in-cancelled'), padding: const EdgeInsets.all(12), child: Text(l10n.signInCancelled)),
+            const SizedBox(height: 12),
+          ],
           if (config.appleEnabled) ...[
             UButton.secondary(
               key: const ValueKey('apple-button'),
@@ -234,6 +292,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
         // One message slot above the buttons: the latest of a sign-in error and the session notice.
         if (_error != null) ...[
           ErrorBanner(error: _error),
+          const SizedBox(height: 12),
+        ] else if (_cancelled) ...[
+          UCard(key: const ValueKey('sign-in-cancelled'), padding: const EdgeInsets.all(12), child: Text(l10n.signInCancelled)),
           const SizedBox(height: 12),
         ] else if (notice != null) ...[
           UCard(
@@ -347,7 +408,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           Text(
             l10n.accountPagesHint,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
         const SizedBox(height: 20),

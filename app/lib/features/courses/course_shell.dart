@@ -6,16 +6,19 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/adaptive_scaffold.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_socket.dart' show LiveStop;
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/skeleton.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../announcements/announcements_repository.dart';
 import '../onboarding/sample_course.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
+import '../roster/member_status.dart' show MyStudentNoBanner;
 import 'course_archive.dart';
 import 'course_badges.dart';
 import 'course_content_sync.dart';
@@ -35,7 +38,7 @@ class CourseTab {
   /// Hidden from students; the backend refuses the data anyway (this is only navigation).
   final bool staffOnly;
 
-  /// Only students' (their exams); staff build and run exams from 題目.
+  /// Only students' (their exams); staff build and run exams from Activities.
   final bool studentOnly;
 
   /// The phone-only directory branch: never listed on tablet/desktop.
@@ -62,9 +65,9 @@ final courseTabs = [
 /// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
 const _phonePrimary = ['live', 'attendance', 'assignments', 'exams', 'announcements', 'discussions'];
 
-/// Course frame: title from the course, tabs filtered by the course role. Until the role is known the
-/// staff tabs stay visible (most course pages are opened by their staff); a student never sees them
-/// once the course has loaded.
+/// Course frame: title from the course, tabs filtered by the course role. D26: until the role is known
+/// no tabs are shown (a skeleton holds their place), so the frame never flashes the staff tabs at a
+/// student or the student tabs at staff before settling.
 class CourseShell extends ConsumerWidget {
   const CourseShell({super.key, required this.courseId, required this.shell});
 
@@ -75,6 +78,27 @@ class CourseShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final course = ref.watch(courseProvider(courseId));
+    // D35: removed from the course, or the course was deleted, while it was open: a full-page explanation
+    // with a way back, never the stale course left on screen.
+    final stop = ref.watch(liveProvider(courseId).select((s) => s.stop));
+    if (stop == LiveStop.forbidden || stop == LiveStop.courseGone) {
+      final gone = stop == LiveStop.courseGone;
+      return UPage(
+        leading: UBackButton(onPressed: () => context.go(Routes.courses)),
+        body: EmptyView(
+          key: ValueKey(gone ? 'course-gone' : 'course-forbidden'),
+          icon: gone ? AppIcons.searchX : AppIcons.lock,
+          kind: gone ? EmptyKind.notFound : EmptyKind.noPermission,
+          message: gone ? l10n.courseRemovedTitle : l10n.courseForbiddenTitle,
+          hint: gone ? l10n.courseRemovedHint : l10n.courseForbiddenHint,
+          action: UButton(
+            key: const ValueKey('course-gone-back'),
+            onPressed: () => context.go(Routes.courses),
+            label: Text(l10n.backToCourses),
+          ),
+        ),
+      );
+    }
     if (course.hasError && !course.hasValue) {
       return UPage(
         leading: UBackButton(onPressed: () => context.go(Routes.courses)),
@@ -94,7 +118,7 @@ class CourseShell extends ConsumerWidget {
     }
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
-    // Counts on 作業 (to hand in), 測驗 (running now) and 討論 (new posts by others).
+    // Counts on Assignments (to hand in), Exams (running now) and Discussions (new posts by others).
     final badges = ref.watch(courseBadgesProvider(courseId));
     final openExams = ref.watch(liveProvider(courseId).select((s) => s.activities.values.where((a) => a.isExam && a.isOpen).length));
     // Renewal is refused on an archived course, so there is nothing to remind about there.
@@ -104,7 +128,7 @@ class CourseShell extends ConsumerWidget {
       'assignments' => badges?.assignments,
       'exams' => openExams,
       'discussions' => badges?.discussions,
-      // On phones 名單 sits inside the hub, so its slot carries the count.
+      // On phones Roster sits inside the hub, so its slot carries the count.
       'roster' || 'hub' => invitesExpiring,
       _ => null,
     };
@@ -114,7 +138,10 @@ class CourseShell extends ConsumerWidget {
     final compact = WindowSize.of(context).isCompact;
     final hubIndex = courseTabs.indexWhere((t) => t.hubOnly);
     // Phone: five primary tabs plus the role-named hub; wider: every tab (the hub stays hidden).
-    final visible = compact
+    // D26: role unknown = no destinations at all; the skeleton strip in the body holds the tab bar's place.
+    final visible = role == null
+        ? const <int>[]
+        : compact
         ? [
             for (final p in _phonePrimary)
               if (isStudent || !courseTabs.firstWhere((t) => t.path == p).studentOnly) courseTabs.indexWhere((t) => t.path == p),
@@ -132,7 +159,35 @@ class CourseShell extends ConsumerWidget {
     final blocked = isStudent && courseTabs[current].staffOnly;
     return AdaptiveScaffold(
       leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
-      title: Text(course.value?.title ?? '', key: const ValueKey('course-title')),
+      // D26: the title carries the viewer's role in this course (teacher / TA / student), so the frame says
+      // which side of the course this is without opening a tab.
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(course.value?.title ?? '', key: const ValueKey('course-title'), overflow: TextOverflow.ellipsis),
+          ),
+          if (role != null) ...[
+            const SizedBox(width: 8),
+            // Role badge is chrome, not content: never selectable, never I-beam.
+            SelectionContainer.disabled(
+              child: Container(
+                key: const ValueKey('course-role-badge'),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(switch (role) {
+                  CourseRole.owner => l10n.roleTeacher,
+                  CourseRole.ta => l10n.roleTa,
+                  CourseRole.student => l10n.roleStudent,
+                }, style: Theme.of(context).textTheme.labelSmall),
+              ),
+            ),
+          ],
+        ],
+      ),
       actions: [
         if (role != null && role.isStaff && !archived) InviteStudentsButton(courseId: courseId),
         MeetingTimesButton(courseId: courseId),
@@ -160,12 +215,34 @@ class CourseShell extends ConsumerWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // D26: skeleton where the tab bar will be, until the role decides which tabs exist.
+          if (role == null)
+            const Padding(
+              key: ValueKey('course-tabs-skeleton'),
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Row(
+                children: [
+                  SkeletonBox(width: 56, height: 14),
+                  SizedBox(width: 20),
+                  SkeletonBox(width: 56, height: 14),
+                  SizedBox(width: 20),
+                  SkeletonBox(width: 56, height: 14),
+                  SizedBox(width: 20),
+                  SkeletonBox(width: 56, height: 14),
+                ],
+              ),
+            ),
           if (archived) ArchivedCourseBanner(course: course.value!),
           // A sample course has no join code to share; its banner says what it is and removes it (SDD §22.44).
           if (!archived && course.value?.isSample == true && course.value!.isPrimary) SampleCourseBanner(course: course.value!),
           if (!archived && course.value?.studentCount == 0 && !course.value!.isSample) EmptyCourseBanner(course: course.value!),
+          // D8: a student whose number is claimed/conflicting sees it on every tab, not only staff on Roster.
+          if (isStudent) MyStudentNoBanner(studentNo: course.value?.myStudentNo, state: course.value?.myStudentNoState),
           Expanded(
-            child: blocked ? EmptyView(icon: AppIcons.lock, message: l10n.staffOnly) : shell,
+            // D22: a staff-only page for a student is no-permission, never a create empty state.
+            child: blocked
+                ? EmptyView(icon: AppIcons.lock, kind: EmptyKind.noPermission, message: l10n.staffOnly, hint: l10n.emptyNoPermissionHint)
+                : shell,
           ),
         ],
       ),

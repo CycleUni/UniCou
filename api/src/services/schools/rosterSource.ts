@@ -1,7 +1,7 @@
 /**
- * The school's enrolment API (SDD §22.20), polled by the hourly job: once a day per school, page by page.
+ * The school's enrollment API (SDD §22.20), polled by the hourly job: once a day per school, page by page.
  *
- * Contract the school implements (or puts an adapter in front of its 校務系統):
+ * Contract the school implements (or puts an adapter in front of its school administration system):
  *   GET {url}?term={term}[&cursor={next_cursor}]    Authorization: Bearer {token}
  *   → 200 { "rows": [{ course_code, course_title, role: teacher|ta|student, email, name?, student_no? }],
  *           "next_cursor": "…" | null }

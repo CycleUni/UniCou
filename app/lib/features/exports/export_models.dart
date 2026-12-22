@@ -55,7 +55,7 @@ class ExportJob {
 
   String get mimeType => format == 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv';
 
-  /// Name to save under: the server's `<課程名>_<類型>_<時間>.<ext>`, or a fallback.
+  /// Name to save under: the server's `<course>_<kind>_<time>.<ext>`, or a fallback.
   String get saveName => fileName ?? 'export-$id.$format';
 
   ExportJob withStatus(String s) => ExportJob(

@@ -89,7 +89,7 @@ class _Due extends ConsumerWidget {
               Text(q.isEmpty ? l10n.studyEmpty : l10n.studyDueCount(q.due), key: const ValueKey('study-due'), style: text.titleMedium),
               if (!q.isEmpty) Text(l10n.studyCounts(q.scheduled, q.learned), style: text.bodySmall),
               if (q.due == 0 && q.nextDueAt != null)
-                Text(l10n.studyNextOn(dateText(l10n, taipeiTime(q.nextDueAt!))), style: text.bodySmall),
+                Text(l10n.studyNextOn(dateText(l10n, taipeiTime(q.nextDueAt!))), style: text.bodyMedium),
               if (q.items.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 UButton(key: const ValueKey('study-start'), onPressed: () => onStart(q.items), label: Text(l10n.studyStart)),
@@ -123,12 +123,14 @@ class _Reminder extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        USwitchRow(
-          key: const ValueKey('study-reminder'),
-          title: Text(l10n.studyReminder),
-          subtitle: Text(l10n.studyReminderHint),
-          value: value.enabled,
-          onChanged: (v) => save(enabled: v),
+        UObjectCard(
+          child: USwitchRow(
+            key: const ValueKey('study-reminder'),
+            title: Text(l10n.studyReminder),
+            subtitle: Text(l10n.studyReminderHint),
+            value: value.enabled,
+            onChanged: (v) => save(enabled: v),
+          ),
         ),
         if (value.enabled)
           Padding(
@@ -160,22 +162,25 @@ class _Book extends ConsumerWidget {
       children: [
         Text(l10n.studyBook, style: text.titleMedium),
         for (final q in items)
-          UExpander(
-            key: ValueKey('book-${q.itemId}'),
-            title: Text(q.prompt.isEmpty ? q.activityTitle : q.prompt),
-            subtitle: Text(
-              '${q.courseTitle} · ${q.dueAt == null ? l10n.studyLearned : l10n.studyNextOn(dateText(l10n, taipeiTime(q.dueAt!)))}',
-            ),
-            children: [
-              for (final o in q.options)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                  child: Text(
-                    [o.label, if (o.correct) l10n.studyCorrectOption, if (q.mine.contains(o.id)) l10n.studyMyAnswer].join(' · '),
-                    style: o.correct ? text.titleSmall : text.bodyMedium,
+          UObjectCard(
+            margin: const EdgeInsets.only(top: 12),
+            child: UExpander(
+              key: ValueKey('book-${q.itemId}'),
+              title: Text(q.prompt.isEmpty ? q.activityTitle : q.prompt),
+              subtitle: Text(
+                '${q.courseTitle} · ${q.dueAt == null ? l10n.studyLearned : l10n.studyNextOn(dateText(l10n, taipeiTime(q.dueAt!)))}',
+              ),
+              children: [
+                for (final o in q.options)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                    child: Text(
+                      [o.label, if (o.correct) l10n.studyCorrectOption, if (q.mine.contains(o.id)) l10n.studyMyAnswer].join(' · '),
+                      style: o.correct ? text.titleSmall : text.bodyMedium,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
       ],
     );

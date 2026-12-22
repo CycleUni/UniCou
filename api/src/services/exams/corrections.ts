@@ -56,7 +56,7 @@ import { activeWindows, isPending } from './windows';
 
 type Item = FullActivity['items'][number];
 
-/** An item's answer key as stored in the history: only the field of its type, plus whether it is 送分. */
+/** An item's answer key as stored in the history: only the field of its type, plus whether it is a free-points item. */
 export interface ItemKey {
   option_ids?: string[];
   correct_text?: string | null;
@@ -78,9 +78,9 @@ function keyOf(item: Item, runNo: number): ItemKey {
 const badKey = (field: string, message = 'exam.validation.correctionKey') =>
   new AppError('common.errValidation', { extra: { fields: { [`change.${field}`]: message } } });
 
-/** The key after the change. Giving a key again (either way) ends an earlier 送分. */
+/** The key after the change. Giving a key again (either way) ends an earlier free-points award. */
 function nextKey(item: Item, before: ItemKey, change: CorrectionChange): ItemKey {
-  // P1-31: ordering is never scored (no exam can hold one), so there is nothing to correct, 送分 included.
+  // P1-31: ordering is never scored (no exam can hold one), so there is nothing to correct, free-points awards included.
   if (item.type === 'ordering') throw new AppError('exam.errCorrectionUnsupported');
   if (change.op === 'full_credit') return { ...before, full_credit: true };
   const add = change.op === 'add_accepted';
@@ -139,7 +139,7 @@ function scoringItem(item: Item, key: ItemKey) {
   };
 }
 
-/** Right (1) / wrong (0) / no key (null) of a stored answer, whatever 送分 says about its score. */
+/** Right (1) / wrong (0) / no key (null) of a stored answer, whatever the free-points award says about its score. */
 function mark(item: ReturnType<typeof scoringItem>, answerJson: string): number | null {
   if (isNewItemType(item.type)) return hasSpecKey(item) ? Number(markSpecAnswer(item, answerJson)) : null;
   const a = JSON.parse(answerJson) as { options?: string[]; other?: string; text?: string };
@@ -256,7 +256,7 @@ async function plan(env: Env, activityId: string, itemId: string, input: Correct
       itemBefore = x.score;
       correctBefore = x.is_correct;
       const auto = scoreAnswerJson(scoring, x.answer_json, rule);
-      // 送分 changes the score only: whether the answer was right stays what it was.
+      // The free-points award changes the score only: whether the answer was right stays what it was.
       const autoMark = input.change.op === 'full_credit' ? x.is_correct : mark(scoring, x.answer_json);
       if (x.graded_at !== null && auto !== null && auto !== x.score) {
         manual = { score: x.score, auto };

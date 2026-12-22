@@ -48,7 +48,7 @@ async function activityRow(c: Context<AppEnv>) {
 }
 
 export const examActivityRoutes = new Hono<AppEnv>()
-  // T-EXAM-05 一次批改全班某題.
+  // T-EXAM-05: grade one item for the whole class at once.
   .post(
     '/:aid/grades:bulk',
     requireAuth(),
@@ -119,11 +119,11 @@ export const examActivityRoutes = new Hono<AppEnv>()
   .get('/:aid/exam-stats', requireAuth(), validate('param', aidParam), byActivity, examStatsCache, async (c) =>
     c.json(await examStats(c.env, c.req.valid('param').aid)),
   )
-  // 題目健檢 (SDD §22.35): per-question quality of the settled run; aggregates only, any activity kind.
+  // Item health check (SDD §22.35): per-question quality of the settled run; aggregates only, any activity kind.
   .get('/:aid/item-analysis', requireAuth(), validate('param', aidParam), byActivity, itemAnalysisCache, async (c) =>
     c.json(await itemAnalysis(c.env, c.req.valid('param').aid)),
   )
-  // 值得查看的作答 (SDD §22.55): names students, so never cached. Computed on request; changes nothing.
+  // Answers worth a look (SDD §22.55): names students, so never cached. Computed on request; changes nothing.
   .get('/:aid/answer-patterns', requireAuth(), validate('param', aidParam), byActivity, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await answerPatterns(c.env, c.req.valid('param').aid));

@@ -8,7 +8,7 @@ type Badges = { announcements: number; assignments: number | null; discussions: 
 type Opened = { id: string; badges: Badges; live_ticket: { ticket: string; expires_in: number; protocols: string[] } };
 
 describe('GET /courses/{cid}/badges', () => {
-  it('assignments: published and not handed in; discussions: others’ posts since 討論 was opened', async () => {
+  it('assignments: published and not handed in; discussions: others’ posts since the discussion board was opened', async () => {
     const lc = await liveCourse(2);
     const [a, b] = lc.students;
     if (!a || !b) throw new Error('two students');
@@ -33,7 +33,7 @@ describe('GET /courses/{cid}/badges', () => {
     // Staff: no assignment count.
     expect((await badges(lc.staffHeaders)).assignments).toBeNull();
 
-    // Handing in clears it; opening 討論 clears that.
+    // Handing in clears it; opening the discussion board clears that.
     const f = await uploadFile(lc, a, 'assignment_submission');
     await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f }, headers: ah });
     expect((await call('PUT', `/courses/${lc.cid}/discussions/seen`, { headers: ah })).status).toBe(204);

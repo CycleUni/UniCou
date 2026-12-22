@@ -1,4 +1,4 @@
-/** Learning alerts 學習預警 (T-ALT-01～05, SDD §22.23). Messages are i18n keys (SDD §7 #16). */
+/** Learning alerts (T-ALT-01–05, SDD §22.23). Messages are i18n keys (SDD §7 #16). */
 import { z } from 'zod';
 import { ALERT_RULES, ALERT_STATUSES } from '../db/schema';
 import { uuid } from './common';

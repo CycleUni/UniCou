@@ -3,11 +3,13 @@
  * (`user-courses:<uid>`) and the school period tables and the site notice (`site-notice`); never for answers, correct answers (student view) or attendance.
  *  - Versions live in the cache_versions table (no row = 0); a bump is ONE upsert for any number of namespaces,
  *    so invalidating every member of a course costs one statement, not a KV write per member (KV allows 1000 a day).
- *  - Entries live in the Cache API (caches.default, per data centre, no write quota) under
- *    `<internal origin>/rt/<ns>/<version>/<key>`; a bump makes every data centre miss, since the key changes.
+ *  - Entries live in the Cache API (caches.default, per data center, no write quota) under
+ *    `<internal origin>/rt/<ns>/<version>/<key>`; a bump makes every data center miss, since the key changes.
  *  - Versions are memoised in-isolate for 30 s; a bump in this isolate drops the memo at once.
  *  - A cache or version failure never fails the request: fall back to computing.
  *  - Authorisation must happen BEFORE calling cached().
+ *  - Entries are shared across viewers of a namespace: never cache staff-only fields (e.g. a course's
+ *    join_code); strip them before cached() and read them live for the viewers allowed to see them.
  */
 import { inArray, sql } from 'drizzle-orm';
 import { cacheVersions, createDb } from '../db';

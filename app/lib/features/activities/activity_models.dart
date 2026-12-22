@@ -423,7 +423,7 @@ class Activity {
 }
 
 /// `my_window` of a student's exam (SDD §22.32.12): `class` / `extended` / `makeup` / `pending` / `ended`, the
-/// deadline (null = none), the make-up start and the extension in seconds ("含延長 N 分鐘"; the GET has it, the WS
+/// deadline (null = none), the make-up start and the extension in seconds ("includes an N-minute extension"; the GET has it, the WS
 /// copy does not).
 class MyExamWindow {
   const MyExamWindow({required this.state, this.endsAt, this.startsAt, this.extraSec});
@@ -977,14 +977,14 @@ class ExamSettings {
   /// `all_or_nothing` / `per_option`.
   final String multiScoring;
 
-  /// T-EXAM-11 防作弊設定 (SDD §22.30): proctoring (作答監控) on. Off by default; fixed once the exam is played.
+  /// T-EXAM-11 proctoring setting (SDD §22.30): proctoring on. Off by default; fixed once the exam is played.
   final bool monitor;
 
   /// SDD §22.28: with [monitor] on, the Web asks for full screen when the paper starts and records leaving it. Off by
   /// default; fixed like [monitor].
   final bool monitorFullscreen;
 
-  /// T-EXAM-13 每人抽題 (SDD §22.32.2): staff only; [] = everyone gets every item. Fixed once played.
+  /// T-EXAM-13 per-student question draw (SDD §22.32.2): staff only; [] = everyone gets every item. Fixed once played.
   final List<DrawGroup> drawGroups;
 
   ExamSettings copyWith({

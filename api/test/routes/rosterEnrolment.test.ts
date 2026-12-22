@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** 加退選 (SDD §22.43, P1-17): 試聽生 left out of every scoring statistic, freezing the roster, difference reports. */
+/** Add/drop (SDD §22.43, P1-17): auditing students left out of every scoring statistic, freezing the roster, difference reports. */
 import { describe, expect, it } from 'vitest';
 import { courseCandidates } from '../../src/services/alerts/alerts';
 import { DEFAULT_ALERT_CONFIG } from '../../src/schemas/alerts';
@@ -60,7 +60,7 @@ async function exported(lc: LiveCourse, kind: Parameters<typeof rowsFor>[2], par
   return JSON.stringify(out);
 }
 
-describe('試聽生', () => {
+describe('auditing students', () => {
   it('answers like anyone, and is in no statistic, grade, alert or export', async () => {
     const lc = await liveCourse(3);
     for (const [i, s] of lc.students.entries())
@@ -171,13 +171,13 @@ describe('frozen roster', () => {
     expect(preview.frozen).toBe(true);
     expect(await errCode(await call('POST', `/roster-imports/${preview.import_id}/commit`, { headers: h }))).toBe('roster.errFrozen');
 
-    // Joining by code still works, as a 試聽生: the denominator does not move.
+    // Joining by code still works, as an auditing student: the denominator does not move.
     await json(call('POST', '/courses/join', { headers: await bearer(newcomer), body: { code: 'FREEZ2', student_no: 'N1' } }), 201);
     expect(await counted()).toBe(1);
     const late = await createUser();
     await json(call('POST', `/courses/${lc.cid}/members`, { headers: h, body: { email: late.email, auditing: true } }), 201);
     expect(await counted()).toBe(1);
-    // A 試聽生 is not part of the frozen roster, so they can be removed.
+    // An auditing student is not part of the frozen roster, so they can be removed.
     expect((await call('DELETE', `/courses/${lc.cid}/members/${late.id}`, { headers: h })).status).toBe(204);
 
     const open = await json<State>(call('DELETE', `/courses/${lc.cid}/roster-freeze`, { headers: h }));
@@ -205,7 +205,7 @@ interface Diffs {
 const emails = (p: Person[]) => p.map((x) => x.email).sort();
 
 describe('difference reports', () => {
-  it('an import reports who it added and who is not in the file, and makes listed 試聽生 count', async () => {
+  it('an import reports who it added and who is not in the file, and makes listed auditing students count', async () => {
     const lc = await liveCourse(2);
     const h = lc.staffHeaders;
     await json(audit(lc, 1, true));
@@ -225,7 +225,7 @@ describe('difference reports', () => {
     expect(emails(diff.missing)).toEqual([at(lc, 0).email]);
   });
 
-  it('a school sync reports additions and drops, never removes a 試聽生, and only reports while frozen', async () => {
+  it('a school sync reports additions and drops, never removes an auditing student, and only reports while frozen', async () => {
     const schoolId = await createSchool();
     const teacher = await createUser({ role: 'teacher' });
     const row = (role: SyncRow['role'], email: string, student_no?: string): SyncRow => ({

@@ -1,5 +1,5 @@
 /**
- * Learning alerts 學習預警 (T-ALT-01～05, SDD §22.23). Staff only: students never see alerts.
+ * Learning alerts (T-ALT-01–05, SDD §22.23). Staff only: students never see alerts.
  *   GET|PUT /courses/{cid}/alert-settings          rules, thresholds, on/off, the course's department
  *   GET     /courses/{cid}/alerts                  the alert list (?status=, ?include_cleared=1) and counts
  *   PATCH   /courses/{cid}/alerts/{aid}            mark cared / resolved / open, note

@@ -259,7 +259,7 @@ void main() {
       await openConsole(tester, api);
       expect(find.byKey(const ValueKey('exam-console-extended')), findsOneWidget);
       await tapKey(tester, 'live-stop');
-      expect(find.text('班級時段已結束，還有學生在延長時間作答。要現在全部結束嗎？'), findsOneWidget);
+      expect(find.text('班級時段已結束，仍有學生於延長時間作答。是否立即結束所有學生的作答？'), findsOneWidget);
       await tapKey(tester, 'confirm-ok');
       expect(api.calls('POST', '/activities/q1/close').map(bodyOf).single, {'force': true});
       // The list itself is one tap away (no hover on phones).

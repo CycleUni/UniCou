@@ -12,7 +12,7 @@ String languageLabel(AppLocalizations l10n, LanguagePref p) => switch (p) {
   LanguagePref.en => l10n.languageEn,
 };
 
-/// Globe button with the three choices, for the sign-in screens (signed in, 帳號 › 語言 has its own page).
+/// Globe button with the three choices, for the sign-in screens (signed in, Account › Language has its own page).
 class LanguageMenuButton extends ConsumerWidget {
   const LanguageMenuButton({super.key});
 

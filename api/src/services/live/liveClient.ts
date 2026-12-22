@@ -6,7 +6,7 @@ import type { HomeHintSpec } from '../../durable-objects/live/homeHints';
 import type { ContentTarget, ContentType, CourseChangedScope, RpcResult } from '../../durable-objects/live/protocol';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { wakeJobs } from '../../lib/jobAlarm';
+import { wakeJobsLater } from '../../lib/jobAlarm';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 
 /**
@@ -23,6 +23,7 @@ export const WAKING_CALLS = new Set<string>([
   'startDiscussion',
   'holdForDecision',
   'resetActivity',
+  'requestDeleteUnit',
   'endClassSession',
   'openMakeup',
   'syncExamWindows',
@@ -46,7 +47,8 @@ export function liveStub(env: Env, courseId: string): DurableObjectStub<CourseLi
       const call: unknown = Reflect.get(target, prop);
       return async (...args: unknown[]) => {
         const result: unknown = await Reflect.apply(call as (...a: unknown[]) => Promise<unknown>, target, args);
-        if ((result as { ok?: unknown } | null)?.ok === true) await wakeJobs(env);
+        // Off the response path (waitUntil): the unit already moved; a lost wake is reconciled hourly.
+        if ((result as { ok?: unknown } | null)?.ok === true) wakeJobsLater(env);
         return result;
       };
     },

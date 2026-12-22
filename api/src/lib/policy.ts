@@ -1,7 +1,7 @@
 /**
  * Policy values — the single source of truth for SDD §12.5.
  * Durations are milliseconds unless the name says otherwise. Sizes are bytes.
- * Values marked "建議" in the SDD are proposals pending confirmation; change them here only.
+ * Values marked "recommended" in the SDD are proposals pending confirmation; change them here only.
  * The frontend receives the subset in {@link PUBLIC_POLICY} via GET /api/v1/config.
  */
 import { DAY, HOUR, MINUTE, SECOND } from './time';
@@ -27,7 +27,7 @@ export interface Backoff {
 }
 
 export const POLICY = {
-  // ── 認證 ───────────────────────────────────────────────
+  // ── Authentication ───────────────────────────────────────────────
   ACCESS_TTL: 15 * MINUTE,
   /** The App's access token (kept in secure storage, so a cold start needs no refresh); see sessions.accessTtlSeconds. */
   ACCESS_TTL_NATIVE: 60 * MINUTE,
@@ -93,18 +93,18 @@ export const POLICY = {
    */
   TERMS_VERSION: '2026-12-03',
 
-  // ── 部署與跨 origin（APP_ORIGINS / WEB_AUTH_MODE 是環境變數，見 env.ts）──
+  // ── Deployment and cross-origin (APP_ORIGINS / WEB_AUTH_MODE are environment variables, see env.ts) ──
   APP_BASE_PATH: '/',
   CORS_MAX_AGE_SECONDS: 600,
 
-  // ── 限流 ───────────────────────────────────────────────
+  // ── Rate limiting ───────────────────────────────────────────────
   /**
-   * 第 1 層 (apiThrottle). Sizing (致理, 115-2; head count assumed, egress IPs measured): ~13,000 students, all
+   * Layer 1 (apiThrottle). Sizing (Chihlee, 115-2; head count assumed, egress IPs measured): ~13,000 students, all
    * online at the 08:10 roll call, behind ~4 campus egress IPs → ~3,250 per IP, ×1.5 for uneven NAT spread ≈ 5,000
    * people on one IP. Re-check against the real head count (SDD §12.5, runbook §3).
    *  - API_USER_*: requests with a genuine access token, per user. One client's worst minute: home fan-out
    *    (~20 GETs) + live polling (LIVE_POLL_FALLBACK, 12/min) + staff dashboards; writes are bounded again by the
-   *    per-route 第 2/3 層 (ANSWER_SUBMIT_LIMIT 30/min, CHECKIN_LIMIT 10/min …).
+   *    per-route layers 2/3 (ANSWER_SUBMIT_LIMIT 30/min, CHECKIN_LIMIT 10/min …).
    *  - API_*: everything else, per IP — /config, /health, login, refresh, public play, and stray tokens. About
    *    2 reads + 2 writes per person in the peak minute (config, refresh, sign-in, one retry) × 5,000 = 10,000,
    *    +50% headroom. Still an abuse ceiling: one IP at 250 rps.
@@ -149,7 +149,7 @@ export const POLICY = {
   TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
   /** SDD §22.42: a pending application older than this is marked overdue in the admin queue. */
   TEACHER_REVIEW_SLA: 48 * HOUR,
-  /** /auth/reauth: DO fail:5/15分 (per user). */
+  /** /auth/reauth: DO fail:5/15 min (per user). */
   REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
   /**
@@ -169,7 +169,7 @@ export const POLICY = {
   CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },
   ATTEND_CODE_FAIL_LIMIT: { limit: 10, windowMs: 10 * MINUTE },
   /**
-   * /calendar/{token}.ics: 120/分 per IP on a binding (UNICOU_LIMIT_120_PER_MIN), counting only links that are not found (404); once spent, only
+   * /calendar/{token}.ics: 120/min per IP on a binding (UNICOU_LIMIT_120_PER_MIN), counting only links that are not found (404); once spent, only
    * not-found requests from that IP get 429. Calendar services poll from shared addresses, so working links are
    * limited per link only and are never refused by it.
    */
@@ -184,14 +184,14 @@ export const POLICY = {
   /** A committed homework/announcement file nothing refers to after this long is orphaned and then deleted. */
   UNREFERENCED_FILE_TTL: 7 * 24 * HOUR,
   EXPORT_LIMIT: { limit: 20, windowMs: HOUR },
-  /** 下載我的資料 (SDD §22.50.1): reads many tables, and a person needs it rarely. */
+  /** Download my data (SDD §22.50.1): reads many tables, and a person needs it rarely. */
   DATA_EXPORT_LIMIT: { limit: 5, windowMs: HOUR },
   WS_MSG_LIMIT: { limit: 20, windowMs: 10 * SECOND },
 
-  // ── 請求與欄位 ─────────────────────────────────────────
+  // ── Requests and fields ─────────────────────────────────────────
   JSON_BODY_MAX: 64 * KB,
   SUBMISSION_BODY_MAX: 256 * KB,
-  /** 考卷草稿（PUT /activities/{aid}/draft）一次最多多大；比交卷小，因為每 10–15 秒會送一次。 */
+  /** Exam draft (PUT /activities/{aid}/draft): max size per request; smaller than a submission, because it is sent every 10-15 seconds. */
   EXAM_DRAFT_BODY_MAX: 128 * KB,
   ROSTER_IMPORT_BODY_MAX: 1 * MB,
   /**
@@ -205,7 +205,7 @@ export const POLICY = {
    * sync) are not counted.
    */
   COURSES_PER_TERM_MAX: 1000,
-  /** Weekly meeting times per course (timetable, SDD §22.10; 建議). */
+  /** Weekly meeting times per course (timetable, SDD §22.10; recommended). */
   COURSE_MEETINGS_MAX: 14,
   /** Hand-added classes in one user's timetable (SDD §22.10). */
   PERSONAL_ENTRIES_MAX: 40,
@@ -223,11 +223,11 @@ export const POLICY = {
   /** Class-period tables (school / course / personal, SDD §22.10): periods per table, label length in characters. */
   PERIODS_MAX: 20,
   PERIOD_LABEL_MAX: 8,
-  /** GET /me/home: entries per list (todo, announcements) / live entries / courses asked for `done` (建議). */
+  /** GET /me/home: entries per list (todo, announcements) / live entries / courses asked for `done` (recommended). */
   HOME_LIST_MAX: 10,
   HOME_LIVE_MAX: 20,
   HOME_LIVE_COURSES_MAX: 10,
-  /** GET /me/home staff todo: assignments with submissions, open or due within this long ago (建議). */
+  /** GET /me/home staff todo: assignments with submissions, open or due within this long ago (recommended). */
   HOME_REVIEW_WINDOW: 7 * DAY,
   TEXT_ANSWER_MAX_CHARS: 1000,
   PROMPT_MAX_CHARS: 5000,
@@ -260,7 +260,7 @@ export const POLICY = {
   COPY_MEDIA_FILES_MAX: 100,
   COPY_MEDIA_BYTES_MAX: 200 * MB,
   /**
-   * Item analysis 題目健檢 (SDD §22.35). Below MIN_RESPONDENTS no rate is given; discrimination also needs
+   * Item analysis (question health check, SDD §22.35). Below MIN_RESPONDENTS no rate is given; discrimination also needs
    * MIN_FOR_DISCRIMINATION respondents and MIN_ITEMS scored questions per paper. The rest are the flag thresholds.
    */
   ITEM_ANALYSIS_MIN_RESPONDENTS: 10,
@@ -273,11 +273,11 @@ export const POLICY = {
   ITEM_ANALYSIS_UNUSED_OPTION_BELOW: 0.05,
   ITEM_ANALYSIS_ATTRACTS_STRONG_GAP: 0.1,
   /**
-   * 誘答分流 (SDD §22.41.3): how the wrong answers of a single-choice question spread over its wrong options.
+   * Distractor distribution (SDD §22.41.3): how the wrong answers of a single-choice question spread over its wrong options.
    * Judged only with at least MIN_OPTIONS wrong options, MIN_WRONG wrong picks, and MIN_WRONG_SHARE of respondents
    * picking wrong. Concentrated: one option takes CONCENTRATED_AT of the wrong picks — if students picked among 3
    * wrong options at random, 10 picks would reach that (7 of 10) only about 6 % of the time (4 options: 1.4 %).
-   * Scattered: the spread is at least SCATTERED_EVENNESS of a perfectly even one (normalised Shannon entropy) and no
+   * Scattered: the spread is at least SCATTERED_EVENNESS of a perfectly even one (normalized Shannon entropy) and no
    * option takes more than SCATTERED_TOP_AT_MOST. Anything between gets no advice.
    */
   DISTRACTOR_MIN_OPTIONS: 3,
@@ -350,7 +350,7 @@ export const POLICY = {
   QTI_EXPORT_BYTES_MAX: 200 * MB,
   /** Import check (SDD §22.56.3): the newest questions of the course an import is compared with. */
   IMPORT_CHECK_BANK_MAX: 2000,
-  /** 計分簿回填 (SDD §22.43): the request carries the xlsx as base64, so the file itself may be about three quarters of this. */
+  /** Gradebook backfill (SDD §22.43): the request carries the xlsx as base64, so the file itself may be about three quarters of this. */
   GRADEBOOK_BODY_MAX: 3 * MB,
   GRADEBOOK_ROWS_MAX: 2000,
   ANNOUNCEMENT_TITLE_MAX: 100,
@@ -363,8 +363,10 @@ export const POLICY = {
   GROUP_DEFAULT_NAME: '第 01 組',
   PAGE_LIMIT_DEFAULT: 20,
   PAGE_LIMIT_MAX: 100,
+  /** GET /notifications page size when no `limit` is sent; the App sends the same number explicitly. */
+  NOTIFICATIONS_PAGE_LIMIT_DEFAULT: 30,
 
-  // ── 課程與點名 ─────────────────────────────────────────
+  // ── Courses and attendance ─────────────────────────────────────────
   JOIN_CODE_LENGTH: 6,
   /** Uppercase alphanumerics without 0, O, 1, I (D-10). */
   JOIN_CODE_ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
@@ -407,7 +409,7 @@ export const POLICY = {
   ACTIVITY_SCHEDULE_GRACE_MS: 10 * MINUTE,
   ACTIVITY_SCHEDULE_CLAIM_STALE: 5 * MINUTE,
 
-  // ── 即時互動（DO）──────────────────────────────────────
+  // ── Live interaction (DO) ──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
   /** Deadline checks use min(DO clock, Worker receive time + this): skew allowance between Worker and DO (policies/receivedAt.ts). */
   LIVE_RECEIVED_TOLERANCE_MS: 250,
@@ -415,10 +417,16 @@ export const POLICY = {
   LIVE_RECEIVED_MAX_LAG_MS: 5 * SECOND,
   /** An open activity ends after this long without an answer or a teacher action (SDD §10.3.2). */
   LIVE_IDLE_CLOSE: 12 * HOUR,
+  /** Spread of the first flush after a timer/hard-cap close; a manual or session-end close flushes at once. */
   LIVE_FLUSH_JITTER_MS: 3000,
   LIVE_FLUSH_CHUNK_ROWS: 200,
   LIVE_FLUSH_CHUNK_BYTES: 256 * KB,
   LIVE_FLUSH_CHUNKS_PER_TURN: 4,
+  /** One evaluate keeps flushing a unit batch after batch until verify, bounded by these two budgets. */
+  LIVE_FLUSH_TURN_BUDGET_MS: 2000,
+  LIVE_FLUSH_CHUNKS_PER_EVALUATE: 16,
+  /** At or below this many remaining rows, the rest of the flush and verify share one runBatch. */
+  LIVE_FLUSH_COMBINED_MAX_ROWS: 800,
   LIVE_FLUSH_BACKOFF: { initialMs: 1 * SECOND, maxMs: 5 * MINUTE, jitter: 0.2 },
   LIVE_FLUSH_FAILED_AFTER: 5 * MINUTE,
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
@@ -426,9 +434,9 @@ export const POLICY = {
   /** Deleted / archived courses whose open units the sweeper tears down again, per run. */
   LIVE_TEARDOWN_RETRY_LIMIT: 20,
   LIVE_STATS_THROTTLE_MS: 500,
-  /** 課堂回饋（T-FBK-03、S-FBK-02，SDD §22.18）：一票的有效時間，過了就不算進比例。 */
+  /** Class feedback (T-FBK-03, S-FBK-02, SDD §22.18): how long a vote stays valid; after that it no longer counts toward the share. */
   LIVE_FEEDBACK_TTL: 10 * MINUTE,
-  /** 趨勢的時間粒度與保留的點數（2 小時）。 */
+  /** Trend time granularity and number of points kept (2 hours). */
   LIVE_FEEDBACK_TREND_BUCKET_MS: 1 * MINUTE,
   LIVE_FEEDBACK_TREND_MAX: 120,
   // Class pulse (SDD §22.57). The thresholds are starting values, not yet checked against real classes.
@@ -437,36 +445,36 @@ export const POLICY = {
   /** Fewer answers than this: no breakdown, and none is kept. */
   PULSE_MIN_RESPONDERS: 5,
   PULSE_RESULTS_MAX: 20,
-  /** Share answering 聽不懂 from which the teacher is told to explain again. */
+  /** Share answering "don't understand" from which the teacher is told to explain again. */
   PULSE_LOST_AT: 0.3,
-  /** Share answering 太快 (or 太慢) from which the teacher is told to change pace. */
+  /** Share answering "too fast" (or "too slow") from which the teacher is told to change pace. */
   PULSE_PACE_AT: 0.4,
   PULSE_VOLUME_AT: 0.3,
-  /** 匿名提問牆（T-INT-05..03、S-INT-03..02，SDD §22.21）：每題字數上限、整面牆的題數上限、每位學生的題數上限、兩題之間的冷卻。 */
+  /** Anonymous question wall (T-INT-05..03, S-INT-03..02, SDD §22.21): max characters per question, max questions on the whole wall, max per student, cooldown between two questions. */
   LIVE_QA_MAX_CHARS: 200,
   LIVE_QA_MAX_QUESTIONS: 300,
   LIVE_QA_MAX_PER_USER: 10,
   LIVE_QA_ASK_COOLDOWN: 10 * SECOND,
-  /** 作答監控（T-EXAM-09、S-EXAM-03，D-07，SDD §22.28）：離開作答畫面超過這個時間記為可疑；只記錄，不自動處置。 */
+  /** Exam monitoring (T-EXAM-09, S-EXAM-03, D-07, SDD §22.28): leaving the answering screen longer than this is marked suspicious; recorded only, no automatic action. */
   EXAM_MONITOR_SUSPICIOUS_MS: 5 * SECOND,
-  /** 一次回報最多幾則事件（弱網補送時分批）。 */
+  /** Max events per report (batched when resending on a weak connection). */
   EXAM_MONITOR_BATCH_MAX: 50,
-  /** 每位學生每份考卷（每輪）最多存幾則事件，超過的只推播不存，避免灌爆紀錄。 */
+  /** Max events stored per student per exam paper (per round); beyond that, push only, not stored, so records cannot be flooded. */
   EXAM_MONITOR_MAX_PER_USER: 500,
-  /** 教師端動態流最多回傳幾則（新到舊）。 */
+  /** Max entries returned in the teacher activity feed (newest first). */
   EXAM_MONITOR_FEED_LIMIT: 300,
   /** SDD §22.32.5: an event up to this long after the hand-in is still taken (the last leave before handing in). */
   EXAM_MONITOR_POST_SUBMIT_GRACE: 60 * SECOND,
-  /** 每人抽題（T-EXAM-13，SDD §22.32）：一份考卷最多幾個抽題組。 */
+  /** Per-person item draw (T-EXAM-13, SDD §22.32): max draw groups per exam paper. */
   EXAM_DRAW_GROUPS_MAX: 20,
-  /** 個別延時（T-EXAM-14）：延長秒數上限與倍率範圍（百分比，以 5 為級距）。 */
+  /** Individual time extension (T-EXAM-14): max extension seconds and multiplier range (percent, in steps of 5). */
   EXAM_WINDOW_EXTRA_MAX_SEC: 3 * 3600,
   EXAM_WINDOW_MULTIPLIER_MIN: 110,
   EXAM_WINDOW_MULTIPLIER_MAX: 300,
-  /** 補考時段最遠可排到幾天後；建立時開始時間最多可早於現在多久（時鐘誤差）。 */
+  /** How far ahead a makeup-exam window may be scheduled; how far before now its start may be at creation (clock skew). */
   EXAM_MAKEUP_AHEAD_MAX: 60 * DAY,
   EXAM_MAKEUP_PAST_SLACK: 60 * SECOND,
-  /** 一次 windows:bulk 最多幾位學生；note 最多幾字。 */
+  /** Max students per windows:bulk call; max note length in characters. */
   EXAM_WINDOWS_BULK_MAX: 200,
   EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
@@ -514,7 +522,7 @@ export const POLICY = {
   /** A screen that hears a `course.changed` hint reads once, after a random wait of 0..this (the App's copy: liveChangedSpread). */
   LIVE_CHANGED_SPREAD_MS: 2000,
   /**
-   * Home hints (SDD §9.4.1, "到課程外的人"): a new announcement, assignment, direct message or reply that concerns a member who is
+   * Home hints (SDD §9.4.1, "people outside the course"): a new announcement, assignment, direct message or reply that concerns a member who is
    * NOT in the course's socket becomes one `home.hint` on their Home socket (UserLive, one Durable Object request each).
    * Hints of one course wait this long (trailing window, a setTimeout like the reply window: no alarm, the object may sleep
    * after it) and go out as ONE call per person carrying a count, so a busy discussion costs a person one request per window.
@@ -526,10 +534,10 @@ export const POLICY = {
    * course with ~35% on Home, and bounded so one event can never cost more than this many requests.
    */
   LIVE_HOME_FANOUT_MAX: 400,
-  /** A reply hints the topic's author and its most recent repliers, at most this many (the rest see it when they open 討論). */
+  /** A reply hints the topic's author and its most recent repliers, at most this many (the rest see it when they open the discussion board). */
   LIVE_HOME_TOPIC_PEOPLE_MAX: 50,
 
-  // ── 題目與計分 ─────────────────────────────────────────
+  // ── Questions and scoring ─────────────────────────────────────────
   MULTI_SCORING_DEFAULT: 'all_or_nothing',
   SCORE_DECIMALS: 2,
   /** M5-B06: upper bound of one exam item's points (T-EXAM-01, decimals allowed). */
@@ -543,7 +551,7 @@ export const POLICY = {
   STATS_SYNC_MAX_ROWS: 50_000,
   STATS_CACHE_TTL_SECONDS: 600,
 
-  // ── 檔案 ───────────────────────────────────────────────
+  // ── Files ───────────────────────────────────────────────
   IMAGE_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
   IMAGE_MAX_BYTES: 10 * MB,
   AUDIO_TYPES: ['audio/mpeg', 'audio/wav'],
@@ -567,10 +575,10 @@ export const POLICY = {
   HW_FILE_NOTICE_DAYS: 30,
   HW_FILE_MAX_KEEP_DAYS: 730,
   PENDING_UPLOAD_TTL: 24 * HOUR,
-  /** Roster import preview lifetime (建議; SDD leaves it open). */
+  /** Roster import preview lifetime (recommended; SDD leaves it open). */
   ROSTER_IMPORT_PREVIEW_TTL: 1 * HOUR,
 
-  // ── 匯出、通知、保存 ───────────────────────────────────
+  // ── Export, notifications, retention ───────────────────────────────────
   EXPORT_RETENTION_DAYS: 7,
   HOMEWORK_ZIP_MAX: 2 * GB,
   CSV_ENCODING: 'utf-8-bom',
@@ -579,7 +587,7 @@ export const POLICY = {
   /** FCM OAuth access token cache in KV `fcm-token` (SDD §12.1, §14.2: 50 minutes). */
   FCM_TOKEN_CACHE_TTL: 50 * MINUTE,
   PUSH_SEND_TIMEOUT: 10 * SECOND,
-  /** Oldest device tokens beyond this are dropped on registration (建議). */
+  /** Oldest device tokens beyond this are dropped on registration (recommended). */
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
@@ -615,9 +623,9 @@ export const POLICY = {
   /** A queued / running export older than this is stuck (lost message, crashed consumer) and is marked failed so it can be requested again. */
   EXPORT_STUCK_AFTER: 1 * HOUR,
   CRON_BATCH_LIMIT: 200,
-  /** Hourly cron jobs (cleanup, roster sources) may run this long before their lock lease lapses (Workers cron limit: 15 min). */
+  /** Hourly cron lock lease ttl. runAlone renews it during the run, so this bounds takeover delay after a crash, not run length. */
   HOURLY_JOB_LOCK_TTL: 15 * MINUTE,
-  /** Daily cron jobs (cleanup keeps going while it has a backlog, up to CLEANUP_BUDGET): the Workers cron limit, 15 min. */
+  /** Daily cron lock lease ttl, renewed during the run like the hourly one (cleanup itself budgets CLEANUP_BUDGET). */
   DAILY_JOB_LOCK_TTL: 15 * MINUTE,
   /** The daily cleanup stops starting new rounds after this long (each round deletes up to CRON_BATCH_LIMIT rows per step). */
   CLEANUP_BUDGET: 10 * MINUTE,

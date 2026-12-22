@@ -147,8 +147,8 @@ class TatSettings {
   };
 }
 
-/// The 標準 level: the exam monitor (SDD §22.28) on the Web, Android and iOS, and its Web full-screen option. Kept in the
-/// exam's own settings (the exam editor's 防作弊設定 is the same switch) and fixed once the exam is played ([locked]).
+/// The standard level: the exam monitor (SDD §22.28) on the Web, Android and iOS, and its Web full-screen option. Kept in the
+/// exam's own settings (the exam editor's proctoring setting is the same switch) and fixed once the exam is played ([locked]).
 class SebMonitor {
   const SebMonitor({this.enabled = false, this.fullscreen = false, this.locked = false});
 

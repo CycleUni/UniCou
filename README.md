@@ -136,6 +136,14 @@ cd api && npm start
 
 第一次另外在 `api/` 執行 `node scripts/seed-local.mjs` 建立本機測試帳號（帳號清單見 [`api/README.md`](api/README.md)）。`npm run dev`（`npm start` 也會呼叫）第一次會自動建立 `api/.dev.vars`，每次啟動前套用本機 Postgres migration（需先啟動本機 Postgres，見 docs/database.md）。
 
+手動套用本機 migration（只套 migration、不啟動 dev server）時，在 `api/` 執行：
+
+```bash
+node --env-file=.dev.vars scripts/migrate.mjs   # DATABASE_URL 取自 .dev.vars，連本機 Postgres
+```
+
+不要用 `npm run migrate` 跑本機：它不載入 `.dev.vars`，是給正式環境帶 Neon direct 連線字串用的。已套用的 migration 檔案連註解都不能改（checksum 檢查會擋）；本機若因註解修改被擋，更新本機 `schema_migrations` 的 checksum 即可，正式環境已套用的檔案則必須還原。
+
 `npm start` 提供的是建置好的前端，沒有熱重載。改前端時用各自的開發伺服器：`api/` 執行 `npm run dev`（API 在 8787），再依 [`admin/README.md`](admin/README.md)（`astro dev`，4321）或 [`app/README.md`](app/README.md)（`flutter run`，8080）啟動。只有這兩個開發 port 是跨 origin，所以本機 `.dev.vars` 的 `APP_ORIGINS` 為它們開 CORS。
 
 ## App 的 API 網址與建置設定

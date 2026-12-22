@@ -27,11 +27,6 @@ describe('GET /config: sign-up and password reset pages', () => {
 });
 
 const REFUSED: [string, string, unknown?][] = [
-  ['POST', '/me/identities/google', { credential: 'x'.repeat(40) }],
-  ['POST', '/me/identities/apple', { credential: 'x'.repeat(40) }],
-  ['POST', '/me/identities/sso', { email: 'other@example.com', password: 'whatever-password' }],
-  ['DELETE', '/me/identities/google'],
-  ['POST', '/me/merge', { merge_token: 'x'.repeat(40) }],
   ['DELETE', '/me'],
   // The admin second step is not UniCou's with UniAuth accounts (the CycleUni sign-in carries the passkey); the passkeys
   // themselves are listed, renamed, removed and added through UniCou (test/routes/uniauthPasskeys.test.ts).

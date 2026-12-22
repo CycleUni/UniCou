@@ -124,41 +124,53 @@ class VoteBars extends StatelessWidget {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
+                                        // Reserved height: an option without text (image only) keeps one text line,
+                                        // and the choice / correct labels keep their line before they appear at
+                                        // reveal, so revealing the answer does not push the rows below it.
                                         if (isOther ? o.label : optionText(o.label, i) case final text?)
                                           MathText(
                                             text,
                                             style: (big ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge)?.copyWith(
                                               color: chosen ? c.accent : c.ink,
                                             ),
-                                          ),
-                                        if (chosen || correct)
-                                          Wrap(
-                                            spacing: 12,
-                                            crossAxisAlignment: WrapCrossAlignment.center,
-                                            children: [
-                                              if (chosen)
-                                                Text(l10n.liveYourChoice, style: theme.textTheme.labelLarge?.copyWith(color: c.accent)),
-                                              // Correct is marked with a circled letter, an icon and a label, never by colour alone.
-                                              if (correct)
-                                                Text.rich(
-                                                  TextSpan(
-                                                    children: [
-                                                      WidgetSpan(
-                                                        alignment: PlaceholderAlignment.middle,
-                                                        child: Icon(
-                                                          AppIcons.circleCheck,
-                                                          key: ValueKey('correct-$i'),
-                                                          size: 18,
-                                                          color: c.success,
-                                                        ),
+                                          )
+                                        else
+                                          SizedBox(height: MediaQuery.textScalerOf(context).scale(25)),
+                                        ConstrainedBox(
+                                          constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(19)),
+                                          child: (chosen || correct)
+                                              ? Wrap(
+                                                  spacing: 12,
+                                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                                  children: [
+                                                    if (chosen)
+                                                      Text(
+                                                        l10n.liveYourChoice,
+                                                        style: theme.textTheme.labelLarge?.copyWith(color: c.accent),
                                                       ),
-                                                      TextSpan(text: ' ${l10n.liveCorrectAnswer}'),
-                                                    ],
-                                                  ),
-                                                  style: theme.textTheme.labelLarge?.copyWith(color: c.onSuccessContainer),
-                                                ),
-                                            ],
-                                          ),
+                                                    // Correct is marked with a circled letter, an icon and a label, never by color alone.
+                                                    if (correct)
+                                                      Text.rich(
+                                                        TextSpan(
+                                                          children: [
+                                                            WidgetSpan(
+                                                              alignment: PlaceholderAlignment.middle,
+                                                              child: Icon(
+                                                                AppIcons.circleCheck,
+                                                                key: ValueKey('correct-$i'),
+                                                                size: 18,
+                                                                color: c.success,
+                                                              ),
+                                                            ),
+                                                            TextSpan(text: ' ${l10n.liveCorrectAnswer}'),
+                                                          ],
+                                                        ),
+                                                        style: theme.textTheme.labelLarge?.copyWith(color: c.onSuccessContainer),
+                                                      ),
+                                                  ],
+                                                )
+                                              : const SizedBox.shrink(),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -210,8 +222,10 @@ class VoteBars extends StatelessWidget {
   }
 }
 
-/// "A, C" / the text of an answer / "Other: …" (T-QST-13), as shown in answer lists.
-String answerSummary(Answer a, ActivityItem? item, {String Function(String text)? otherText}) {
+/// "A, C" / the text of an answer / the localized "Other" label with the student's words (T-QST-13),
+/// as shown in answer lists. Callers pass [otherText] from l10n (e.g. `l10n.liveOtherWithText`) so the
+/// label follows the interface locale instead of a hardcoded fallback.
+String answerSummary(Answer a, ActivityItem? item, {required String Function(String text) otherText}) {
   if (a.text != null) return a.text!;
   if (a.number case final n?) return numberSummary(n, a.vars);
   if (a.order case final order?) {
@@ -219,7 +233,7 @@ String answerSummary(Answer a, ActivityItem? item, {String Function(String text)
     return [for (final id in order) text[id] ?? item?.ordering?.textOf(id) ?? '?'].join(' → ');
   }
   if (a.point case final p?) return '(${(p.x * 100).round()}%, ${(p.y * 100).round()}%)';
-  if (a.other != null) return otherText?.call(a.other!) ?? 'Other: ${a.other}';
+  if (a.other != null) return otherText(a.other!);
   final opts = item?.options ?? const <ActivityOption>[];
   final letters = <String>[];
   for (var i = 0; i < opts.length; i++) {

@@ -1,5 +1,5 @@
 /**
- * Course-roster sync from the school (SDD §22.20): the term's enrolments, from a file the school admin uploads or the
+ * Course-roster sync from the school (SDD §22.20): the term's enrollments, from a file the school admin uploads or the
  * school's own API, become school-managed courses (one per term + course code) with their teachers, TAs and students.
  *
  * Each call takes whole courses (every row of a course in the same batch) and, per course:
@@ -8,7 +8,7 @@
  *    sign-in or Google claims it later);
  *  - adds students through the ordinary roster import (same validation, student numbers, pending invitations);
  *  - removes students who came from an import and are no longer listed (dropped the course). Students who joined
- *    by code or were added by hand, and staff, are never removed by a sync, and neither are 試聽生.
+ *    by code or were added by hand, and staff, are never removed by a sync, and neither are auditing students.
  *  - writes a difference report (added / removed / in the course but not listed, SDD §22.43); on a frozen roster it
  *    changes no student and only reports what the school's list would have changed.
  * Problems are per row or per course and do not stop the batch; they come back in the summary.

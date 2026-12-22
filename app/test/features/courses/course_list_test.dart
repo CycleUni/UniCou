@@ -14,7 +14,7 @@ void main() {
     final api = await signedInApi({'GET /courses': (o) => pending.future});
     await bootApp(tester, api, location: '/courses');
     expect(find.byKey(const ValueKey('skeleton')), findsOneWidget);
-    expect(find.byType(UCard), findsNWidgets(3));
+    expect(find.byType(UObjectCard), findsNWidgets(3));
     pending.complete(json({'results': <Object>[]}));
     await tester.pumpAndSettle();
   });
@@ -161,6 +161,8 @@ void main() {
           : json({
               'results': [courseSummary('c1', '微積分')],
             }),
+      // The onboarding card reads the first course's student count once the list lands.
+      'GET /courses/c1': (o) async => json(courseDetail()),
     });
     await bootApp(tester, api, location: '/courses');
     await tester.tap(find.text('重試'));

@@ -14,6 +14,8 @@ import '../../core/network/providers.dart';
 import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider;
 import '../../core/realtime/live_socket.dart';
 import '../../core/time/clock.dart';
+import '../notifications/notification_models.dart';
+import '../notifications/notifications_repository.dart';
 import 'home_hints.dart';
 import 'home_repository.dart';
 
@@ -27,6 +29,10 @@ const homeNudgeSpread = Duration(seconds: 3);
 /// Home's live channel (one socket per user, `GET /me/live/ws`): the server nudges `home.changed` when any of
 /// the user's courses opens or closes attendance or an activity. A nudge that carries its row is applied in place;
 /// a bare one makes Home re-read `GET /me/home`. A reconnect also re-reads once, for what was missed meanwhile.
+/// The same socket carries the notification center's frames (`notification.created` / `notification.read`):
+/// they light or clear the unread dot and reach the open notification page, never a toast — in class or in an
+/// exam a push only lights the dot. The signed-in shell keeps this provider alive, so the socket (and the dot)
+/// stays up on course pages above the shell too, not only while Home is showing.
 /// The first connect uses the ticket `GET /me/home` handed out, so opening Home costs no ticket request. Same dialing rules as the course channel:
 /// retries only while someone is using the app, native apps drop it after a while in the background.
 final homeLiveProvider = Provider.autoDispose<HomeLive>((ref) {
@@ -91,12 +97,23 @@ class HomeLive {
     }
   }
 
+  String? get _userId {
+    final auth = _ref.read(authStateProvider);
+    return auth is SignedIn ? auth.userId : null;
+  }
+
   void _onEvent(LiveEnvelope e) {
     switch (e.type) {
       case 'snapshot':
         // The first connect follows Home's own fetch; a reconnect may have missed nudges. A deploy drops every
-        // Home socket at once, so the re-read after a reconnect is spread like a nudge's.
-        if (_connectedOnce) _refresh(spread: true);
+        // Home socket at once, so the re-read after a reconnect is spread like a nudge's. That re-read also
+        // settles the unread dot (its `has_unread`): a notification that arrived while the socket was down
+        // never lit it, and no unread-count request is made for it. The notification cache re-reads its
+        // first page the same way, for frames missed while the socket was down.
+        if (_connectedOnce) {
+          _refresh(spread: true);
+          unawaited(_ref.read(notificationsCacheProvider(_userId).notifier).refreshAfterReconnect());
+        }
         _connectedOnce = true;
       case 'home.changed':
         if (!_ref.read(homeProvider.notifier).apply(e.data)) _refresh(spread: true);
@@ -106,6 +123,38 @@ class HomeLive {
         for (final h in HomeHint.parseAll(e.data)) {
           _ref.read(courseNewProvider.notifier).hint(h);
           _ref.read(homeProvider.notifier).applyHint(h);
+        }
+      case 'notification.created':
+        // `data: {item: {id, kind, course_id, course_name, course_color, ref_id, title, body,
+        // created_at, read_at, link}}` — the same row `GET /notifications` returns. Light the dot
+        // at once (no request, no toast) and merge the row into the notification cache, open
+        // page or not, so the center shows it without a re-read.
+        final raw = e.data['item'];
+        if (raw is! Map) return;
+        final item = AppNotification.fromJson(Map<String, dynamic>.from(raw));
+        if (item.id.isEmpty) return;
+        if (item.isUnread) _ref.read(hasUnreadNotificationsProvider(_userId).notifier).markHasUnread();
+        final event = NotificationCreatedEvent(item);
+        _ref.read(notificationsCacheProvider(_userId).notifier).applyLive(event);
+        _ref.read(notificationLiveEventsProvider.notifier).emit(event);
+      case 'notification.read':
+        // `data: {id, all}` — marked read here or on another device. All read clears the dot
+        // outright. One read cannot say whether others are still unread, and asking would cost
+        // the request this dot no longer makes: the cache settles it from its loaded rows when
+        // they prove the unread view complete, and otherwise the next Home load's `has_unread`
+        // does. The cache applies the same change to its rows either way; this device's own
+        // optimistic update makes that a no-op for its own taps.
+        if (e.data['all'] == true) {
+          _ref.read(hasUnreadNotificationsProvider(_userId).notifier).markAllRead();
+          const event = NotificationAllReadEvent();
+          _ref.read(notificationsCacheProvider(_userId).notifier).applyLive(event);
+          _ref.read(notificationLiveEventsProvider.notifier).emit(event);
+        } else {
+          final id = e.data['id']?.toString();
+          if (id == null || id.isEmpty) return;
+          final event = NotificationReadEvent(id);
+          _ref.read(notificationsCacheProvider(_userId).notifier).applyLive(event);
+          _ref.read(notificationLiveEventsProvider.notifier).emit(event);
         }
     }
   }

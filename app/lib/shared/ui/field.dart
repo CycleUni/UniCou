@@ -4,9 +4,46 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
+import '../../l10n/gen/app_localizations.dart';
 import 'menu.dart';
 import 'tappable.dart';
+
+/// D51: the required-field mark: the label followed by a danger-coloured asterisk. Screen readers
+/// hear the label plus the localized "required" instead of the asterisk. Used by every field with
+/// `required: true`, and directly above custom controls that are not fields.
+class URequiredLabel extends StatelessWidget {
+  const URequiredLabel(this.label, {super.key, this.style});
+
+  final String label;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    // A field label is chrome, not content: never selectable, never I-beam.
+    return SelectionContainer.disabled(
+      child: Semantics(
+        label: l10n == null ? label : '$label, ${l10n.formRequired}',
+        excludeSemantics: true,
+        child: Text.rich(
+          TextSpan(
+            text: label,
+            children: [
+              TextSpan(
+                text: ' *',
+                style: TextStyle(color: c.danger, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          style: style,
+        ),
+      ),
+    );
+  }
+}
 
 /// Everything a UniCou field draws around its text: a label above, a 1px ruled line underneath (2px accent
 /// when focused, danger on error) or, [boxed], a 1px frame; helper or error text below. Built from the tokens
@@ -25,6 +62,7 @@ InputDecoration uFieldDecoration(
   bool dense = false,
   bool showCounter = true,
   int? helperMaxLines,
+  bool required = false,
 }) {
   final c = context.appColors;
   final lw = context.ui.lineWidth;
@@ -38,13 +76,20 @@ InputDecoration uFieldDecoration(
           borderSide: BorderSide(color: color, width: w),
         );
   return InputDecoration(
-    labelText: label,
+    // D51: a required field's label carries the asterisk mark (URequiredLabel). The label is
+    // chrome, so it is a widget wrapped out of the text selection (labelText could not be);
+    // the decorator still applies labelStyle / floatingLabelStyle to it.
+    label: label == null
+        ? null
+        : required
+        ? URequiredLabel(label)
+        : SelectionContainer.disabled(child: Text(label)),
     hintText: hint,
     helperText: helper,
     helperMaxLines: helperMaxLines ?? 3,
     errorText: error,
     errorMaxLines: 3,
-    prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 20),
+    prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: AppIconSize.md),
     suffixIcon: suffixIcon,
     prefixText: prefixText,
     suffixText: suffixText,
@@ -61,16 +106,18 @@ InputDecoration uFieldDecoration(
     errorBorder: edge(c.danger, lw * 2),
     focusedErrorBorder: edge(c.danger, lw * 2),
     disabledBorder: edge(c.line, lw),
-    labelStyle: text.bodyMedium!.copyWith(color: c.inkSoft),
-    floatingLabelStyle: text.bodyMedium!.copyWith(color: c.accent),
-    hintStyle: text.bodyMedium!.copyWith(color: c.muted),
-    helperStyle: text.bodySmall!.copyWith(color: c.muted),
-    errorStyle: text.bodySmall!.copyWith(color: c.danger),
-    prefixIconColor: c.inkSoft,
+    // On error the label itself turns danger (D45), resting and floating, not only the line and
+    // the message below: the label is what the eye lands on when scanning a form for the fault.
+    labelStyle: text.bodyMedium!.tinted(error != null ? c.danger : c.inkSoft),
+    floatingLabelStyle: text.bodyMedium!.tinted(error != null ? c.danger : c.accent),
+    hintStyle: text.bodyMedium!.tinted(c.muted),
+    helperStyle: text.bodyMedium!.tinted(c.muted),
+    errorStyle: text.bodyMedium!.tinted(c.danger),
+    prefixIconColor: error != null ? c.danger : c.inkSoft,
     suffixIconColor: c.inkSoft,
-    prefixStyle: text.bodyLarge!.copyWith(color: c.inkSoft),
-    suffixStyle: text.bodyMedium!.copyWith(color: c.inkSoft),
-    counterStyle: text.bodySmall!.copyWith(color: c.muted),
+    prefixStyle: text.bodyLarge!.tinted(c.inkSoft),
+    suffixStyle: text.bodyMedium!.tinted(c.inkSoft),
+    counterStyle: text.bodySmall!.tinted(c.muted),
     hoverColor: Colors.transparent,
     focusColor: Colors.transparent,
   );
@@ -116,6 +163,7 @@ class UTextField extends StatelessWidget {
     this.style,
     this.textAlign = TextAlign.start,
     this.helperMaxLines,
+    this.required = false,
   });
 
   final TextEditingController? controller;
@@ -154,6 +202,10 @@ class UTextField extends StatelessWidget {
   final TextAlign textAlign;
   final int? helperMaxLines;
 
+  /// D51: marks the label with the required asterisk. Validation itself stays with the form
+  /// (see UFormValidation for the shared timing).
+  final bool required;
+
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
@@ -174,6 +226,7 @@ class UTextField extends StatelessWidget {
         dense: dense,
         showCounter: showCounter,
         helperMaxLines: helperMaxLines,
+        required: required,
       ),
       keyboardType: keyboardType,
       textInputAction: textInputAction,
@@ -195,9 +248,10 @@ class UTextField extends StatelessWidget {
       onEditingComplete: onEditingComplete,
       onTap: onTap,
       textAlign: textAlign,
-      style: style ?? Theme.of(context).textTheme.bodyLarge!.copyWith(color: c.ink),
-      cursorColor: c.accent,
-      cursorWidth: 2,
+      style: style ?? Theme.of(context).textTheme.bodyLarge!.tinted(c.ink),
+      cursorColor: error != null ? c.danger : c.accent,
+      // The cursor is a line like the others: it thickens with ui.lineWidth in projector mode (D45).
+      cursorWidth: context.ui.lineWidth + 1,
     );
   }
 }
@@ -225,6 +279,7 @@ class USelect<T> extends StatelessWidget {
     this.helper,
     this.boxed = false,
     this.dense = false,
+    this.required = false,
   });
 
   final List<USelectOption<T>> options;
@@ -238,6 +293,9 @@ class USelect<T> extends StatelessWidget {
   final String? helper;
   final bool boxed;
   final bool dense;
+
+  /// D51: marks the label with the required asterisk.
+  final bool required;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +332,8 @@ class USelect<T> extends StatelessWidget {
           helper: helper,
           boxed: boxed,
           dense: dense,
-          suffixIcon: Icon(AppIcons.chevronDown, color: enabled ? c.inkSoft : c.muted),
+          required: required,
+          suffixIcon: Icon(AppIcons.chevronDown, size: AppIconSize.md, color: enabled ? c.inkSoft : c.muted),
         ).copyWith(enabled: enabled),
         child: current == null
             ? null
@@ -282,8 +341,10 @@ class USelect<T> extends StatelessWidget {
                 current.short ?? current.label,
                 maxLines: 1,
                 softWrap: false,
-                overflow: TextOverflow.fade,
-                style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: enabled ? c.ink : c.muted),
+                // Ellipsis, not fade: a squeezed select must show that its label continues, not
+                // dissolve it until only the chevron reads as the control.
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyLarge!.tinted(enabled ? c.ink : c.muted),
               ),
       ),
     );

@@ -1,4 +1,4 @@
-/** /api/v1/courses/{cid}/attendance*, /api/v1/attendance/*, /api/v1/attendance-schedules/* (SDD §9.2 點名). */
+/** /api/v1/courses/{cid}/attendance*, /api/v1/attendance/*, /api/v1/attendance-schedules/* (SDD §9.2, attendance). */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
@@ -114,7 +114,7 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     platformRateLimit('attendance-export', '10/min'),
     async (c) => {
       const cid = getCourse(c).courseId;
-      return c.body(await attendanceCsv(c.env, cid), 200, {
+      return c.body(await attendanceCsv(c.env, cid, getAuth(c).userId), 200, {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': `attachment; filename="attendance-${cid}.csv"`,
         'Cache-Control': 'private, no-store',

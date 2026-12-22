@@ -1,6 +1,6 @@
 /**
  * Edge cache (Cache API) for viewer-independent responses only (SDD §12.2): /config, /error-codes,
- * and — after authorisation — immutable file objects. Per-viewer statistics use viewerEdgeCache (M4-B08).
+ * and — after authorization — immutable file objects. Per-viewer statistics use viewerEdgeCache (M4-B08).
  * Keys are synthetic internal URLs; cache failures fall back to computing.
  */
 import type { Context } from 'hono';

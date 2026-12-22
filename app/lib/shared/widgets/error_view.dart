@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
+import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/providers.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
@@ -39,6 +40,11 @@ class ErrorView extends ConsumerWidget {
             Icon(needsSignIn ? AppIcons.lock : AppIcons.circleAlert, size: 48, color: needsSignIn ? null : theme.colorScheme.error),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+            // D53: unknown-code / request-id detail for support, selectable so it can be copied.
+            if (ErrorCodeMapper.supportDetail(l10n, error) case final detail?) ...[
+              const SizedBox(height: 8),
+              SelectableText(detail, key: const ValueKey('error-detail'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+            ],
             if (needsSignIn) ...[
               const SizedBox(height: 16),
               UButton(

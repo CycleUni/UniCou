@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** POST /me/data-export (下載我的資料, SDD §22.50.1): own data only, and nothing the app would not show. */
+/** POST /me/data-export (download my data, SDD §22.50.1): own data only, and nothing the app would not show. */
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '../../src/lib/ids';
 import { nowSeconds } from '../../src/lib/time';

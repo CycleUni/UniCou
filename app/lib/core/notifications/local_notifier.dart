@@ -40,7 +40,7 @@ class WeeklyNotification {
   String toString() => 'WeeklyNotification($id, $weekday, $minuteOfDay, $title, $body, $route)';
 }
 
-/// Notifications scheduled on the device itself (C-FBK-02 上課提醒): no server, no push. iOS / Android only;
+/// Notifications scheduled on the device itself (C-FBK-02, class reminders): no server, no push. iOS / Android only;
 /// the web build (and tests) use [NoLocalNotifier]. Behind an interface so tests use a fake.
 abstract class LocalNotifier {
   /// false on the web, or when the platform plugin failed to start: reminders are then not offered.

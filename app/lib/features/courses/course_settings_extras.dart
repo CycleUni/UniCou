@@ -112,7 +112,7 @@ class CopyActivitiesCard extends ConsumerWidget {
         children: [
           Text(l10n.copyActivities, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text(l10n.copyActivitiesHint, style: Theme.of(context).textTheme.bodySmall),
+          Text(l10n.copyActivitiesHint, style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 8),
           UButton.secondary(
             key: const ValueKey('copy-activities'),
@@ -349,7 +349,7 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
         children: [
           Text(l10n.courseDelete, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.error)),
           const SizedBox(height: 4),
-          Text(owner ? l10n.courseDeleteHint : l10n.courseDeleteOwnerOnly, style: theme.textTheme.bodySmall),
+          Text(owner ? l10n.courseDeleteHint : l10n.courseDeleteOwnerOnly, style: theme.textTheme.bodyMedium),
           if (owner) ...[
             const SizedBox(height: 8),
             UButton.danger(

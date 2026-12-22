@@ -3,7 +3,8 @@
  * the env a run passes to its jobs (their own opens and closes need no wake: the run computes the next due time after
  * they finish).
  */
-import type { Env } from '../env';
+import { getContext } from 'hono/context-storage';
+import type { AppEnv, Env } from '../env';
 import { now } from './time';
 
 export function jobAlarmStub(env: Env) {
@@ -33,5 +34,21 @@ export async function wakeJobs(env: Env, at: number = now()): Promise<void> {
     await jobAlarmStub(env).wake(at, now());
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'jobs.wake_failed', err: String(e) }));
+  }
+}
+
+/**
+ * wakeJobs off the response path: the write that triggered it has already committed, so the teacher does not
+ * wait for one more DO request. Inside a request it rides waitUntil (the runtime keeps the Worker alive for
+ * it after the response); outside one (a job, a queue consumer) it is fire-and-forget. Either way the
+ * failure semantics are wakeJobs' own — it never throws, and a lost wake is caught by the hourly reconcile.
+ */
+export function wakeJobsLater(env: Env, at: number = now()): void {
+  if (isQuiet(env)) return;
+  const wake = wakeJobs(env, at);
+  try {
+    getContext<AppEnv>().executionCtx.waitUntil(wake);
+  } catch {
+    void wake; // no request context (or no executionCtx): best effort, as above
   }
 }

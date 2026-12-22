@@ -21,7 +21,6 @@ Map<String, Object?> event(String id, String op, {Map<String, Object?>? item, in
 Future<FakeApi> student(WidgetTester tester) async {
   final api = await signedInApi({
     ...courseRoutes(detail: courseDetail(role: 'student')),
-    ...liveTicketRoutes(),
     'GET /courses/c1/assignments': (o) async => json({
       'results': [hwJson('h1', staff: false)],
       'next_cursor': null,
@@ -36,7 +35,6 @@ Future<FakeApi> student(WidgetTester tester) async {
 Future<FakeApi> staff(WidgetTester tester) async {
   final api = await signedInApi({
     ...courseRoutes(),
-    ...liveTicketRoutes(),
     'GET /courses/c1/assignments': (o) async => json({
       'results': [hwJson('h1')],
       'next_cursor': null,
@@ -115,7 +113,7 @@ void main() {
     final api = await staff(tester);
     await tester.tap(key('hw-h1'));
     await tester.pumpAndSettle();
-    expect(find.text('已繳 1 / 2 人 · 已評分 0 / 1 份'), findsOneWidget);
+    expect(find.text('已繳 1 / 2 人 · 已批改 0 / 1 份'), findsOneWidget);
     expect(find.descendant(of: key('sub-u2'), matching: find.text('未繳交')), findsOneWidget);
     api.live.last.push(
       'submission.changed',
@@ -130,7 +128,7 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-    expect(find.text('已繳 2 / 2 人 · 已評分 0 / 2 份'), findsOneWidget);
+    expect(find.text('已繳 2 / 2 人 · 已批改 0 / 2 份'), findsOneWidget);
     expect(find.descendant(of: key('sub-u2'), matching: find.text('未繳交')), findsNothing);
     expect(key('sub-stale-u2'), findsOneWidget); // its files are not known until the list is read again
     expect(key('sub-download-u2'), findsNothing);
@@ -172,7 +170,6 @@ void main() {
     final patches = <Map<String, dynamic>>[];
     final api = await signedInApi({
       ...courseRoutes(),
-      ...liveTicketRoutes(),
       'GET /courses/c1/assignments': (o) async => json({
         'results': [hwJson('h1')],
         'next_cursor': null,

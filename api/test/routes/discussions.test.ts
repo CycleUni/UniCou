@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** Discussion board and messages to the teacher (SDD §22.24; T-FBK-04, S-FBK-03, T-FBK-02 一對一回覆). */
+/** Discussion board and messages to the teacher (SDD §22.24; T-FBK-04, S-FBK-03, T-FBK-02 one-to-one replies). */
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';

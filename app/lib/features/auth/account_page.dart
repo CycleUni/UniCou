@@ -12,11 +12,11 @@ import '../../core/l10n/locale.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/theme_mode.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/auth/account_pages.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/legal/legal_links.dart';
-import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/language_menu.dart';
 import '../periods/personal_periods.dart';
@@ -25,7 +25,6 @@ import '../timetable/calendar_feed.dart';
 import '../timetable/class_reminders.dart';
 import 'account_settings.dart';
 import 'passkeys_section.dart';
-import 'sign_in_methods.dart';
 import 'teacher_application.dart';
 
 String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
@@ -34,6 +33,41 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.teacher => l10n.roleTeacher,
   GlobalRole.admin => l10n.roleAdmin,
 };
+
+/// D16: the student FAQ, in a scrollable dialog (the teacher FAQ is its own page, SDD §22.44).
+/// Every answer describes what the app does today.
+Future<void> _showStudentFaq(BuildContext context) {
+  final l10n = AppLocalizations.of(context);
+  final questions = [
+    (l10n.faqStudentJoinQ, l10n.faqStudentJoinA),
+    (l10n.faqStudentNoQ, l10n.faqStudentNoA),
+    (l10n.faqStudentSebQ, l10n.faqStudentSebA),
+    (l10n.faqStudentMissingQ, l10n.faqStudentMissingA),
+  ];
+  return showUDialog<void>(
+    context: context,
+    builder: (context) {
+      final theme = Theme.of(context);
+      return UDialog(
+        key: const ValueKey('student-faq'),
+        title: Text(l10n.faqStudentTitle),
+        scrollable: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (q, a) in questions) ...[
+              Semantics(header: true, child: Text(q, style: theme.textTheme.titleMedium)),
+              const SizedBox(height: 4),
+              Text(a, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 16),
+            ],
+          ],
+        ),
+        actions: [UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.close))],
+      );
+    },
+  );
+}
 
 /// The pages of `/me`, grouped as UniBooks groups its account menu: each group answers one question
 /// (who I am and how I sign in / how my classes reach me / how the app looks).
@@ -45,7 +79,8 @@ enum AccountSection {
   periods('periods', AppIcons.clock),
   notifications('notifications', AppIcons.bell),
   calendar('calendar', AppIcons.calendarSync),
-  language('language', AppIcons.globe);
+  language('language', AppIcons.globe),
+  appearance('appearance', AppIcons.contrast);
 
   const AccountSection(this.path, this.icon);
 
@@ -64,21 +99,22 @@ enum AccountSection {
     notifications => l10n.notifyTitle,
     calendar => l10n.calendarFeedTitle,
     language => l10n.languageTitle,
+    appearance => l10n.appearanceTitle,
   };
 }
 
 const _groups = <(String Function(AppLocalizations), List<AccountSection>)>[
   (_groupAccount, [AccountSection.profile, AccountSection.privacy, AccountSection.security]),
   (_groupClasses, [AccountSection.school, AccountSection.periods, AccountSection.notifications, AccountSection.calendar]),
-  (_groupPrefs, [AccountSection.language]),
+  (_groupPrefs, [AccountSection.language, AccountSection.appearance]),
 ];
 String _groupAccount(AppLocalizations l) => l.accountGroupAccount;
 String _groupClasses(AppLocalizations l) => l.accountGroupClasses;
 String _groupPrefs(AppLocalizations l) => l.accountGroupPrefs;
 
-/// `/me` (top-level 帳號) and `/me/<section>`, laid out like UniBooks' account dashboard: a profile card,
-/// then a menu in titled groups — 我的 (profile with the teacher application, sign-in & security), 上課 (school, class periods, push
-/// notifications and class reminders, calendar subscription), 偏好 (language) — ending with sign out. Wide windows show the menu beside
+/// `/me` (top-level Account) and `/me/<section>`, laid out like UniBooks' account dashboard: a profile card,
+/// then a menu in titled groups — Mine (profile with the teacher application, sign-in & security), Classes (school, class periods, push
+/// notifications and class reminders, calendar subscription), Preferences (language) — ending with sign out. Wide windows show the menu beside
 /// the open section (the first one by default); phones show the menu at `/me` and each section as a
 /// page of its own with a back button.
 class AccountPage extends ConsumerStatefulWidget {
@@ -95,7 +131,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   @override
   void initState() {
     super.initState();
-    // Name, address, language and username are changed in the account centre: fetch them as they are now.
+    // Name, address, language and username are changed in the account center: fetch them as they are now.
     unawaited(ref.read(sessionProvider).syncMe());
   }
 
@@ -118,7 +154,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final open = section ?? AccountSection.profile;
     final menu = _AccountMenu(me: me, selected: twoPanes ? open : null);
     return UPage(
-      // A top-level destination (帳號): no back button, also when a wide window shows `/me/<section>`.
+      // A top-level destination (Account): no back button, also when a wide window shows `/me/<section>`.
       title: Text(l10n.accountTitle),
       automaticallyImplyLeading: false,
       body: twoPanes
@@ -148,13 +184,20 @@ class _AccountMenu extends ConsumerWidget {
       key: const ValueKey('account-menu'),
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
-        URow(
-          leading: const Icon(AppIcons.circleUser, size: 40),
-          title: Text(me.displayName),
-          subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: UObjectRow(
+            leading: const Icon(AppIcons.circleUser, size: 40),
+            title: Text(me.displayName),
+            subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
+          ),
         ),
-        if (!me.emailVerified) URow(leading: const Icon(AppIcons.mailWarning), title: Text(l10n.emailNotVerified)),
-        const TeacherApplicationNotice(margin: EdgeInsets.fromLTRB(16, 8, 16, 0)),
+        if (!me.emailVerified)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: UObjectRow(leading: const Icon(AppIcons.mailWarning), title: Text(l10n.emailNotVerified)),
+          ),
+        const TeacherApplicationNotice(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
         for (final (title, all) in _groups) ...[
           if (all.any((s) => s != AccountSection.language || !systemLanguageOnly)) _GroupTitle(title(l10n)),
           for (final s in all.where((s) => s != AccountSection.language || !systemLanguageOnly))
@@ -163,13 +206,17 @@ class _AccountMenu extends ConsumerWidget {
               leading: Icon(s.icon),
               title: Text(s.label(l10n)),
               // The current choice at a glance, as settings lists show it.
-              subtitle: s == AccountSection.language ? Text(languageLabel(l10n, ref.watch(languageProvider))) : null,
+              subtitle: switch (s) {
+                AccountSection.language => Text(languageLabel(l10n, ref.watch(languageProvider))),
+                AccountSection.appearance => Text(appearanceLabel(l10n, ref.watch(appearanceProvider))),
+                _ => null,
+              },
               trailing: selected == null ? const Icon(AppIcons.chevronRight) : null,
               selected: s == selected,
               onTap: () => context.go('${Routes.me}/${s.path}'),
             ),
         ],
-        const RuleDivider(height: 16),
+        const SizedBox(height: 12),
         if (Env.aboutBase.isNotEmpty)
           URow(
             key: const ValueKey('account-about'),
@@ -183,6 +230,14 @@ class _AccountMenu extends ConsumerWidget {
             leading: const Icon(AppIcons.info),
             title: Text(l10n.faqTitle),
             onTap: () => context.push(Routes.teacherFaq),
+          )
+        else
+          // D16: students get their own FAQ (joining, student number, SEB), not only teachers.
+          URow(
+            key: const ValueKey('account-student-faq'),
+            leading: const Icon(AppIcons.info),
+            title: Text(l10n.faqStudentTitle),
+            onTap: () => _showStudentFaq(context),
           ),
         for (final d in LegalDocument.values)
           URow(
@@ -234,10 +289,10 @@ class _SectionBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me, showTitle: showTitle),
-          const RuleDivider(height: 16),
+          const SizedBox(height: 12),
           UsernameSettings(key: ValueKey('username-${me.userId}'), me: me),
           if (me.showsTeacherApplication) ...[
-            const RuleDivider(height: 16),
+            const SizedBox(height: 12),
             TeacherApplicationSection(key: ValueKey('teacher-application-${me.userId}'), me: me),
           ],
         ],
@@ -250,12 +305,13 @@ class _SectionBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           NotifySettings(me: me, showTitle: showTitle),
-          const RuleDivider(height: 16),
+          const SizedBox(height: 12),
           const ClassReminderSettingsSection(),
         ],
       ),
       AccountSection.calendar => CalendarFeedSettings(showTitle: showTitle),
       AccountSection.language => _LanguageChoices(showTitle: showTitle),
+      AccountSection.appearance => _AppearanceChoices(showTitle: showTitle),
     };
     return Align(
       alignment: Alignment.topCenter,
@@ -299,8 +355,56 @@ class _LanguageChoices extends ConsumerWidget {
   }
 }
 
-/// Sign-in methods, signing out everywhere and deleting the account. With UniAuth accounts everything but UniCou's own
-/// sessions belongs to the account center (the server refuses it here: `auth.errManagedByAccountCenter`).
+String appearanceLabel(AppLocalizations l10n, AppearancePref p) => switch (p) {
+  AppearancePref.system => l10n.languageSystem,
+  AppearancePref.light => l10n.appearanceLight,
+  AppearancePref.dark => l10n.appearanceDark,
+};
+
+/// D54: follow the system, or pin light / dark. The choice is kept on this device only and
+/// applies at once (see AppearanceController).
+class _AppearanceChoices extends ConsumerWidget {
+  const _AppearanceChoices({required this.showTitle});
+  final bool showTitle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final current = ref.watch(appearanceProvider);
+    return Column(
+      key: const ValueKey('appearance-choices'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showTitle)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(l10n.appearanceTitle, style: Theme.of(context).textTheme.titleMedium),
+          ),
+        for (final p in AppearancePref.values)
+          URow(
+            key: ValueKey('appearance-${p.name}'),
+            leading: Icon(switch (p) {
+              AppearancePref.system => AppIcons.contrast,
+              AppearancePref.light => AppIcons.sun,
+              AppearancePref.dark => AppIcons.moon,
+            }),
+            title: Text(appearanceLabel(l10n, p)),
+            selected: p == current,
+            trailing: p == current ? const Icon(AppIcons.check) : null,
+            onTap: () => ref.read(appearanceProvider.notifier).set(p),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(l10n.appearanceHint, style: Theme.of(context).textTheme.bodyMedium),
+        ),
+      ],
+    );
+  }
+}
+
+/// Signing out everywhere and deleting the account. Linked sign-in identities are managed in the UniAuth account
+/// center, not here: with UniAuth accounts this links there (the server refuses it here:
+/// `auth.errManagedByAccountCenter`); local accounts keep only UniCou's own sessions and deletion.
 class _Security extends ConsumerWidget {
   const _Security();
 
@@ -310,10 +414,9 @@ class _Security extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (center.isEmpty) const SignInMethodsSection() else _AccountCenter(url: center),
-        const RuleDivider(height: 16),
+        if (center.isNotEmpty) ...[_AccountCenter(url: center), const SizedBox(height: 12)],
         _LogoutAll(),
-        const RuleDivider(height: 16),
+        const SizedBox(height: 12),
         if (center.isEmpty) const _DeleteAccount() else _DeleteInAccountCenter(url: center),
       ],
     );
@@ -337,16 +440,18 @@ class _AccountCenter extends ConsumerWidget {
           child: Text(l10n.accountCenterTitle, style: theme.textTheme.titleMedium),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: Text(l10n.accountCenterIntro, style: theme.textTheme.bodySmall),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Text(l10n.accountCenterIntro, style: theme.textTheme.bodyMedium),
         ),
-        URow(
-          key: const ValueKey('account-center-manage'),
-          leading: const Icon(AppIcons.circleUser),
-          title: Text(l10n.accountCenterManage),
-          onTap: () => openAccountPage(context, ref, url),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: UObjectRow(
+            key: const ValueKey('account-center-manage'),
+            leading: const Icon(AppIcons.circleUser),
+            title: Text(l10n.accountCenterManage),
+            onTap: () => openAccountPage(context, ref, url),
+          ),
         ),
-        const RuleDivider(height: 16),
         PasskeysSection(onAdd: () => openAccountPage(context, ref, url)),
       ],
     );
@@ -362,12 +467,15 @@ class _DeleteInAccountCenter extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final danger = Theme.of(context).colorScheme.error;
-    return URow(
-      key: const ValueKey('account-center-delete'),
-      leading: Icon(AppIcons.trash2, color: danger),
-      title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
-      subtitle: Text(l10n.accountCenterDeleteHint),
-      onTap: () => openAccountPage(context, ref, url),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: UObjectRow(
+        key: const ValueKey('account-center-delete'),
+        leading: Icon(AppIcons.trash2, color: danger),
+        title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
+        subtitle: Text(l10n.accountCenterDeleteHint),
+        onTap: () => openAccountPage(context, ref, url),
+      ),
     );
   }
 }
@@ -385,17 +493,20 @@ class _LogoutAllState extends ConsumerState<_LogoutAll> {
     final l10n = AppLocalizations.of(context);
     return Column(
       children: [
-        URow(
-          key: const ValueKey('logout-all'),
-          leading: const Icon(AppIcons.monitorSmartphone),
-          title: Text(l10n.logoutAll),
-          onTap: () async {
-            try {
-              await ref.read(sessionProvider).logoutAll();
-            } on Object catch (e) {
-              if (mounted) setState(() => _error = e);
-            }
-          },
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: UObjectRow(
+            key: const ValueKey('logout-all'),
+            leading: const Icon(AppIcons.monitorSmartphone),
+            title: Text(l10n.logoutAll),
+            onTap: () async {
+              try {
+                await ref.read(sessionProvider).logoutAll();
+              } on Object catch (e) {
+                if (mounted) setState(() => _error = e);
+              }
+            },
+          ),
         ),
         ErrorBanner(error: _error),
       ],
@@ -403,7 +514,7 @@ class _LogoutAllState extends ConsumerState<_LogoutAll> {
   }
 }
 
-/// SDD §22.15: delete the account (asks twice: a confirm, then typing 刪除).
+/// SDD §22.15: delete the account (asks twice: a confirm, then typing the confirmation word).
 class _DeleteAccount extends ConsumerStatefulWidget {
   const _DeleteAccount();
 
@@ -463,12 +574,15 @@ class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
     final danger = Theme.of(context).colorScheme.error;
     return Column(
       children: [
-        URow(
-          key: const ValueKey('delete-account'),
-          leading: Icon(AppIcons.trash2, color: danger),
-          title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
-          subtitle: Text(l10n.deleteAccountHint),
-          onTap: _delete,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: UObjectRow(
+            key: const ValueKey('delete-account'),
+            leading: Icon(AppIcons.trash2, color: danger),
+            title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
+            subtitle: Text(l10n.deleteAccountHint),
+            onTap: _delete,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -129,7 +129,7 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
       );
     }
   }
-  // T-EXAM-14 (SDD §22.32.3 關閉觸發): make-up starts belong to this per-minute job; their ends to the DO alarm.
+  // T-EXAM-14 (SDD §22.32.3, close trigger): make-up starts belong to this per-minute job; their ends to the DO alarm.
   report.makeups = (await scheduledMakeups(env)).opened;
   return report;
 }

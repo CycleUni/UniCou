@@ -28,12 +28,53 @@ typedef ExamKey = ({String courseId, String activityId});
 
 /// T-EXAM-14 `GET /activities/{aid}/windows`: read again when the live channel says a window changed (`exam.window`)
 /// or the exam moved (`activity.updated`: class period over, make-up open, closed).
-final examWindowsProvider = FutureProvider.autoDispose.family<ExamWindowsView, ExamKey>((ref, k) {
-  final live = liveProvider(k.courseId);
-  ref.watch(live.select((s) => s.examWindows[k.activityId]?.serial));
-  ref.watch(live.select((s) => s.activities[k.activityId]?.phase));
-  return ref.watch(examRepositoryProvider).windows(k.activityId);
-}, retry: noRetry);
+final examWindowsProvider = AsyncNotifierProvider.autoDispose.family<ExamWindowsNotifier, ExamWindowsView, ExamKey>(
+  ExamWindowsNotifier.new,
+  retry: noRetry,
+);
+
+class ExamWindowsNotifier extends AsyncNotifier<ExamWindowsView> {
+  ExamWindowsNotifier(this.key);
+  final ExamKey key;
+
+  /// Windows removed optimistically whose delete has not been confirmed by a server read yet:
+  /// a live-triggered re-read mid-delete must not resurrect the row.
+  final Set<String> _removed = {};
+
+  @override
+  Future<ExamWindowsView> build() async {
+    final live = liveProvider(key.courseId);
+    ref.watch(live.select((s) => s.examWindows[key.activityId]?.serial));
+    ref.watch(live.select((s) => s.activities[key.activityId]?.phase));
+    final view = await ref.watch(examRepositoryProvider).windows(key.activityId);
+    _removed.removeWhere((id) => view.of(id) == null);
+    if (_removed.isEmpty) return view;
+    final results = [
+      for (final w in view.results)
+        if (!_removed.contains(w.userId)) w,
+    ];
+    return view.copyWith(results: results, pendingCount: results.where((w) => w.active && w.pending).length);
+  }
+
+  void removeWindow(ExamWindow w) {
+    _removed.add(w.userId);
+    final cur = state.value;
+    if (cur == null) return;
+    final results = [
+      for (final x in cur.results)
+        if (x.userId != w.userId) x,
+    ];
+    state = AsyncData(cur.copyWith(results: results, pendingCount: results.where((x) => x.active && x.pending).length));
+  }
+
+  void restoreWindow(ExamWindow w) {
+    _removed.remove(w.userId);
+    final cur = state.value;
+    if (cur == null || cur.of(w.userId) != null) return;
+    final results = [...cur.results, w];
+    state = AsyncData(cur.copyWith(results: results, pendingCount: results.where((x) => x.active && x.pending).length));
+  }
+}
 
 /// The exam the windows belong to (title, duration for the multiplier, status).
 final _examActivityProvider = FutureProvider.autoDispose.family<Activity, String>(
@@ -60,7 +101,7 @@ const examWindowsBulkMax = 200;
 /// `MM-dd HH:mm` in Taipei time.
 String examWindowTime(int epochMs) => taipeiText(epochMs).substring(5);
 
-/// "延長 15 分鐘 · 補考 06-01 10:00–11:00".
+/// Localized extension / make-up summary line.
 String examWindowSummary(AppLocalizations l10n, ExamWindow w) => [
   if (w.extraSec != null) l10n.examWindowExtraText((w.extraSec! / 60).ceil()),
   if (w.multiplierPct != null) l10n.examWindowMultiplierText(w.multiplierPct!),
@@ -119,7 +160,7 @@ class ExamWindowNames extends StatelessWidget {
           Text(
             l10n.examWindowsLatestEnd(taipeiText(latestEndAt!)),
             key: const ValueKey('exam-window-latest'),
-            style: Theme.of(context).textTheme.bodySmall,
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
       ],
@@ -182,11 +223,13 @@ Future<bool> explainExamWindowError(
   return true;
 }
 
-/// What "stop" does to an exam (SDD §22.32.4): with students on extra time it asks whether to end only the class period
-/// (they go on) or everyone (confirmed); once the class period is over only "everyone" is left. Null = cancelled.
-Future<Map<String, dynamic>?> stopExam(BuildContext context, WidgetRef ref, String activityId) async {
+/// What "stop" does to an exam (SDD §22.32.4), decided BEFORE any settlement is marked: with
+/// students on extra time it asks whether to end only the class period (they go on) or everyone
+/// (confirmed); once the class period is over only "everyone" is left. Returns the `force` flag
+/// for the close, or null when canceled. The caller then stops through
+/// `LiveController.stopEntity` (non-blocking), never by closing directly here.
+Future<bool?> decideExamStop(BuildContext context, WidgetRef ref, String activityId) async {
   final l10n = AppLocalizations.of(context);
-  final repo = ref.read(activitiesRepositoryProvider);
   ExamWindowsView? view;
   try {
     view = await ref.read(examRepositoryProvider).windows(activityId);
@@ -203,9 +246,9 @@ Future<Map<String, dynamic>?> stopExam(BuildContext context, WidgetRef ref, Stri
       confirmLabel: l10n.examStopEveryone,
       destructive: true,
     );
-    return ok ? repo.close(activityId, force: true) : null;
+    return ok ? true : null;
   }
-  if (holders.isEmpty) return repo.close(activityId);
+  if (holders.isEmpty) return false;
   final choice = await showUDialog<bool>(
     context: context,
     builder: (context) => UDialog(
@@ -231,7 +274,7 @@ Future<Map<String, dynamic>?> stopExam(BuildContext context, WidgetRef ref, Stri
     ),
   );
   if (choice == null || !context.mounted) return null;
-  if (!choice) return repo.close(activityId);
+  if (!choice) return false;
   final ok = await confirm(
     context,
     title: l10n.examStopEveryone,
@@ -239,10 +282,10 @@ Future<Map<String, dynamic>?> stopExam(BuildContext context, WidgetRef ref, Stri
     confirmLabel: l10n.examStopEveryone,
     destructive: true,
   );
-  return ok ? repo.close(activityId, force: true) : null;
+  return ok ? true : null;
 }
 
-/// T-EXAM-14 個別時段 (`/courses/{cid}/activities/{aid}/windows`, teachers and TAs): who has extra time or a make-up,
+/// T-EXAM-14 individual windows (`/courses/{cid}/activities/{aid}/windows`, teachers and TAs): who has extra time or a make-up,
 /// where each stands now; add (one or many students), edit, remove.
 class ExamWindowsPage extends ConsumerWidget {
   const ExamWindowsPage({super.key, required this.courseId, required this.activityId});
@@ -295,16 +338,19 @@ class ExamWindowsPanel extends ConsumerWidget {
     );
     if (!ok || !context.mounted) return;
     final toast = UToaster.of(context);
-    final container = ProviderScope.containerOf(context, listen: false);
+    // Optimistic delete: the row leaves at once, the request runs behind it, a failure restores
+    // the row (and explains itself when the error names students). No whole-list re-read.
+    final notifier = ref.read(examWindowsProvider(_key).notifier);
+    notifier.removeWindow(w);
     try {
       await ref.read(examRepositoryProvider).deleteWindow(activityId, w.userId);
       toast.show(l10n.examWindowDeleted);
     } on Object catch (e) {
+      notifier.restoreWindow(w);
       if (context.mounted && !await explainExamWindowError(context, ref, activityId, e)) {
         if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
       }
     }
-    container.invalidate(examWindowsProvider(_key));
   }
 
   @override
@@ -335,11 +381,11 @@ class ExamWindowsPanel extends ConsumerWidget {
         constraints: const BoxConstraints(maxWidth: 1000),
         child: ListView(
           key: const ValueKey('exam-windows-panel'),
-          padding: EdgeInsets.all(compact ? 12 : 16),
+          padding: const EdgeInsets.all(16),
           children: [
             Text(exam.title, style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
-            Text(l10n.examWindowsHint, style: theme.textTheme.bodySmall),
+            Text(l10n.examWindowsHint, style: theme.textTheme.bodyMedium),
             if (view.makeupOpen) ...[
               const SizedBox(height: 8),
               PaperTag(l10n.examWindowMakeupOpenHint, key: const ValueKey('exam-windows-makeup-open'), variant: PaperTagVariant.brick),
@@ -373,8 +419,8 @@ class ExamWindowsPanel extends ConsumerWidget {
             else if (compact)
               for (final w in rows)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: UCard(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: UObjectCard(
                     key: ValueKey('exam-window-${w.userId}'),
                     onTap: () => _edit(context, ref, exam, view, window: w),
                     padding: const EdgeInsets.all(12),
@@ -389,7 +435,7 @@ class ExamWindowsPanel extends ConsumerWidget {
                               Text(
                                 '${examWindowReasonLabel(l10n, w.reason)} · ${examWindowNowLabel(l10n, w)}',
                                 key: ValueKey('exam-window-${w.userId}-state'),
-                                style: theme.textTheme.bodySmall,
+                                style: theme.textTheme.bodyMedium,
                               ),
                             ],
                           ),
@@ -677,7 +723,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
           Text(
             l10n.examWindowBulkOverwrite,
             key: const ValueKey('window-bulk-overwrite'),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.appColors.caution),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
           ),
       ],
     );
@@ -750,7 +796,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
               Text(
                 l10n.examWindowMakeupOpenHint,
                 key: const ValueKey('window-makeup-open-hint'),
-                style: theme.textTheme.bodySmall?.copyWith(color: context.appColors.caution),
+                style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
               ),
             ],
             const SizedBox(height: 12),
@@ -766,7 +812,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
                     }),
             ),
             if (_makeup) ...[
-              Text(l10n.examWindowZone, style: theme.textTheme.bodySmall),
+              Text(l10n.examWindowZone, style: theme.textTheme.bodyMedium),
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -827,7 +873,7 @@ class _ExamWindowDialogState extends ConsumerState<ExamWindowDialog> {
                 child: Text(
                   formError,
                   key: const ValueKey('window-form-error'),
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
                 ),
               ),
             ErrorBanner(error: _error),
@@ -855,7 +901,7 @@ class ExamWindowsConsoleSummary extends ConsumerWidget {
     final extended = view?.extendedNow ?? const <ExamWindow>[];
     final makeup = view?.makeupNow ?? const <ExamWindow>[];
     final pending = view?.pendingCount ?? 0;
-    String names(List<ExamWindow> ws) => ws.map((w) => w.name).join('、');
+    String names(List<ExamWindow> ws) => ws.map((w) => w.name).join(', ');
     // Phones have no hover: a tap opens the full list.
     void open(bool _) => context.push('/courses/$courseId/activities/$activityId/windows');
     return Wrap(

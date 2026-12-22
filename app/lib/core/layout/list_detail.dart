@@ -20,7 +20,8 @@ class ListDetail extends StatefulWidget {
   final Widget? detail;
   final Widget? placeholder;
 
-  /// The list's width from `expanded` up; on `medium` it takes at most 40 % of the space.
+  /// The list's preferred width. It is capped at [WindowSize.listDetailMaxListFraction] of the available
+  /// width at every size class, so crossing into `expanded` at 840 never narrows the detail pane.
   final double listWidth;
 
   /// Whether callers show the selection beside the list (true) or push a page for it (false). Decided by the window
@@ -69,7 +70,9 @@ class _ListDetailState extends State<ListDetail> {
     return LayoutBuilder(
       builder: (context, c) {
         final width = c.maxWidth;
-        var list = size == WindowSize.medium ? (width * 0.4).clamp(0.0, widget.listWidth) : widget.listWidth;
+        // The proportional cap applies at `expanded` too: a fixed 360 list at 840 would leave the detail
+        // narrower than it was at 839, where the list took 40 % of the space.
+        var list = (width * WindowSize.listDetailMaxListFraction).clamp(0.0, widget.listWidth);
         double? gap;
         final left = _left;
         if (fold != null && left != null) {

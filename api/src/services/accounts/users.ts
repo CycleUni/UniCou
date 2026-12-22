@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, refreshTokens, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
+import type { UiLocale } from '../../lib/localeText';
 import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
 import { effectiveAttendanceDefaults } from './prefs';
 import { effectiveTermsVersion } from './termsVersion';
@@ -26,6 +27,8 @@ export interface AuthUser {
   isActive: boolean;
   isBanned: boolean;
   tokenVersion: number;
+  /** The account language preference (users.locale); rides the per-request re-read, no extra query. */
+  locale: UiLocale;
   /** Whether the current terms version (termsVersion.ts) has been accepted (migration 0001). */
   termsAccepted: boolean;
 }
@@ -68,6 +71,7 @@ async function readAuthUser(env: Env, id: string, familyId: string | null): Prom
         isActive: users.isActive,
         isBanned: users.isBanned,
         tokenVersion: users.tokenVersion,
+        locale: users.locale,
         termsAcceptedAt,
         familyRevoked,
       })

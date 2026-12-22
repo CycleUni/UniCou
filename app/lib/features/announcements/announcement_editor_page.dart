@@ -1,12 +1,18 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_validation.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_controller.dart';
@@ -66,10 +72,86 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
   bool _busy = false;
   Object? _error;
 
+  /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
+
+  /// The form as opened (or as last reloaded after a conflict); any difference is an unsaved edit (D5).
+  late String _baseline;
+
+  /// D51: local errors show from the first submit attempt, then clear as fields are corrected.
+  final _validation = UFormValidation();
+
+  /// D52: a draft restored from this device is showing (the note offers to discard it).
+  bool _draftRestored = false;
+
+  /// D52 local draft key: one per course and announcement (new announcements share the `new` slot).
+  /// Backend drafts do not exist yet (to be added): the draft lives in shared_preferences on this device
+  /// only, holds title and body (not attachments), and is cleared once the announcement is saved.
+  String get _draftKey => 'uc_ann_draft_${widget.courseId}_${widget.announcement?.id ?? 'new'}';
+
+  @override
+  void initState() {
+    super.initState();
+    _baseline = _snapshot();
+    unawaited(_restoreDraft());
+  }
+
+  Future<void> _restoreDraft() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_draftKey);
+      if (raw == null || !mounted) return;
+      final j = jsonDecode(raw);
+      if (j is! Map) return;
+      final title = j['title'] as String? ?? '';
+      final body = j['body'] as String? ?? '';
+      if (title == _title.text && body == _body.text) return;
+      setState(() {
+        _title.text = title;
+        _body.text = body;
+        _draftRestored = true;
+      });
+    } on Object {
+      // A broken or blocked local draft never blocks the editor.
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    final toast = UToaster.of(context);
+    final l10n = AppLocalizations.of(context);
+    try {
+      await (await SharedPreferences.getInstance()).setString(
+        _draftKey,
+        jsonEncode({'title': _title.text, 'body': _body.text, 'saved_at': DateTime.now().millisecondsSinceEpoch}),
+      );
+      if (mounted) toast.show(l10n.annDraftSaved);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _discardDraft() async {
+    try {
+      await (await SharedPreferences.getInstance()).remove(_draftKey);
+    } on Object {
+      // Nothing to discard if storage is blocked.
+    }
+    if (mounted) setState(() => _draftRestored = false);
+  }
+
+  String _snapshot() => jsonEncode([
+    _title.text,
+    _body.text,
+    [for (final a in _kept) a.fileId],
+    [for (final u in _uploads) u.fileId],
+  ]);
+
+  bool get _dirty => _snapshot() != _baseline;
+
   @override
   void dispose() {
     _title.dispose();
     _body.dispose();
+    _validation.dispose();
     for (final u in _uploads) {
       u.dispose();
     }
@@ -115,6 +197,11 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
   );
 
   Future<void> _save() async {
+    // D51: validate on submit; the title error then clears as it is typed.
+    if (!_validation.attempt(_title.text.trim().isNotEmpty)) {
+      setState(() {});
+      return;
+    }
     final container = ProviderScope.containerOf(context, listen: false);
     final toast = UToaster.of(context);
     setState(() {
@@ -125,11 +212,14 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
     final a = widget.announcement;
     try {
       if (a == null) {
-        await repo.create(widget.courseId, _draft);
+        await repo.create(widget.courseId, _draft, idempotencyKey: _createKey.value);
+        _createKey.rotate();
       } else {
         await repo.update(a.id, rev: _rev, draft: _draft);
         container.invalidate(announcementProvider(a.id));
       }
+      // D52: saved on the server, so the local draft has served its purpose.
+      unawaited(_discardDraft());
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
       toast.show(a == null ? l10n.annPosted : l10n.annSaved);
@@ -194,6 +284,7 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
               ..dispose();
           }
           _uploads.clear();
+          _baseline = _snapshot();
         });
       case _ConflictChoice.overwrite:
         setState(() => _busy = false);
@@ -208,79 +299,118 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final enabled = !_busy && !_uploading && _uploads.every((u) => u.fileId != null);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              UTextField(
-                key: const ValueKey('ann-title'),
-                controller: _title,
-                enabled: !_busy,
-                maxLength: annTitleMax,
-                boxed: true,
-                label: l10n.annFieldTitle,
-                error: ErrorCodeMapper.fieldError(l10n, _error, 'title'),
-              ),
-              const SizedBox(height: 8),
-              UTextField(
-                key: const ValueKey('ann-body'),
-                controller: _body,
-                enabled: !_busy,
-                minLines: 4,
-                maxLines: 12,
-                maxLength: annBodyMax,
-                boxed: true,
-                label: l10n.annFieldBody,
-                error: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
-              ),
-              const RuleDivider(height: 32),
-              Row(
-                children: [
-                  Expanded(child: Text(l10n.annAttachments, style: theme.textTheme.titleMedium)),
-                  UButton.quiet(
-                    key: const ValueKey('ann-add-attachment'),
-                    onPressed: !_busy && _attachmentCount < annMaxAttachments ? _addAttachment : null,
-                    icon: AppIcons.paperclip,
-                    label: Text(l10n.annAddAttachment),
+    return UnsavedGuard(
+      isDirty: () => _dirty,
+      listenable: Listenable.merge([_title, _body]),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_draftRestored)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(l10n.annDraftRestored, key: const ValueKey('ann-draft-restored'))),
+                        UButton.quiet(
+                          key: const ValueKey('ann-draft-discard'),
+                          onPressed: _busy ? null : _discardDraft,
+                          label: Text(l10n.annDiscardDraft),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-              Text(l10n.annAttachmentsHint(annMaxAttachments), style: theme.textTheme.bodySmall),
-              const SizedBox(height: 8),
-              for (final f in _kept)
-                URow(
-                  key: ValueKey('ann-kept-${f.fileId}'),
-                  padding: EdgeInsets.zero,
-                  leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
-                  title: Text(f.displayName),
-                  trailing: UIconButton(
-                    key: ValueKey('ann-kept-remove-${f.fileId}'),
-                    tooltip: l10n.uploadRemove,
-                    onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
-                    icon: AppIcons.trash2,
+                UTextField(
+                  key: const ValueKey('ann-title'),
+                  controller: _title,
+                  enabled: !_busy,
+                  maxLength: annTitleMax,
+                  boxed: true,
+                  required: true,
+                  label: l10n.annFieldTitle,
+                  error:
+                      _validation.show(_title.text.trim().isEmpty ? l10n.formRequired : null) ??
+                      ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 8),
+                UTextField(
+                  key: const ValueKey('ann-body'),
+                  controller: _body,
+                  enabled: !_busy,
+                  minLines: 4,
+                  maxLines: 12,
+                  maxLength: annBodyMax,
+                  boxed: true,
+                  label: l10n.annFieldBody,
+                  error: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
+                ),
+                const RuleDivider(height: 32),
+                Row(
+                  children: [
+                    Expanded(child: Text(l10n.annAttachments, style: theme.textTheme.titleMedium)),
+                    UButton.quiet(
+                      key: const ValueKey('ann-add-attachment'),
+                      onPressed: !_busy && _attachmentCount < annMaxAttachments ? _addAttachment : null,
+                      icon: AppIcons.paperclip,
+                      label: Text(l10n.annAddAttachment),
+                    ),
+                  ],
+                ),
+                Text(l10n.annAttachmentsHint(annMaxAttachments), style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 8),
+                for (final f in _kept)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: UObjectRow(
+                      key: ValueKey('ann-kept-${f.fileId}'),
+                      dense: true,
+                      leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
+                      title: Text(f.displayName),
+                      trailing: UIconButton(
+                        key: ValueKey('ann-kept-remove-${f.fileId}'),
+                        tooltip: l10n.uploadRemove,
+                        onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
+                        icon: AppIcons.trash2,
+                      ),
+                    ),
                   ),
+                for (final u in _uploads)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: UploadTile(controller: u, onRemove: _busy ? null : () => _removeUpload(u)),
+                  ),
+                const SizedBox(height: 16),
+                ErrorBanner(error: _error),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    // D52: local draft only (title and body on this device); no backend draft yet.
+                    UButton.secondary(
+                      key: const ValueKey('ann-save-draft'),
+                      onPressed: _busy ? null : _saveDraft,
+                      label: Text(l10n.hwSaveDraft),
+                    ),
+                    const SizedBox(width: 8),
+                    UButton(
+                      key: const ValueKey('ann-save'),
+                      onPressed: enabled ? _save : null,
+                      label: Text(widget.announcement == null ? l10n.annPost : l10n.save),
+                    ),
+                  ],
                 ),
-              for (final u in _uploads)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: UploadTile(controller: u, onRemove: _busy ? null : () => _removeUpload(u)),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(l10n.annDraftHint, style: theme.textTheme.bodySmall),
                 ),
-              const SizedBox(height: 16),
-              ErrorBanner(error: _error),
-              const SizedBox(height: 16),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: UButton(
-                  key: const ValueKey('ann-save'),
-                  onPressed: enabled ? _save : null,
-                  label: Text(widget.announcement == null ? l10n.annPost : l10n.save),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

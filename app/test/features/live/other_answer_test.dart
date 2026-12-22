@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
 import 'package:unicou_app/features/grading/grading_page.dart';
+import 'package:unicou_app/features/live/vote_bars.dart';
+import 'package:unicou_app/l10n/gen/app_localizations_en.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -44,8 +46,11 @@ void main() {
       'other_count': 2,
     });
     expect(s.otherCount, 2);
-    // Exam grading (per student) reads it as "Other: …", not "no answer".
+    // Exam grading (per student) reads it with the localized "Other" label, not "no answer";
+    // the answer-list summary follows the same locale (Chinese UI shows Chinese, English unchanged).
     expect(answerSummaryOrEmpty(AppLocalizationsZh(), a, item), '其他：自己的想法');
+    expect(answerSummary(a, item, otherText: AppLocalizationsZh().liveOtherWithText), '其他：自己的想法');
+    expect(answerSummary(a, item, otherText: AppLocalizationsEn().liveOtherWithText), 'Other: 自己的想法');
   });
 
   testWidgets('student: after reveal the bars mark "Other" and still show my own words', (tester) async {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCalendar, escapeText, firstLocalDate, foldLine, utcStamp } from '../../src/services/calendar/ics';
 import { currentTerm } from '../../src/services/calendar/feed';
 
-// 2026-09-02 10:00 Asia/Taipei (a Wednesday), inside 115 學年度第 1 學期.
+// 2026-09-02 10:00 Asia/Taipei (a Wednesday), inside the first semester of the 115 academic year.
 const AT = Date.UTC(2026, 8, 2, 2, 0, 0);
 
 describe('ics', () => {

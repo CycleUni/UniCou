@@ -1,11 +1,11 @@
-/** 計分簿回填 (SDD §22.43, P1-18): the school's xlsx (base64) and which column gets which score. */
+/** Gradebook backfill (SDD §22.43, P1-18): the school's xlsx (base64) and which column gets which score. */
 import { z } from 'zod';
 
 export const GRADEBOOK_FILLS_MAX = 20;
 
 const column = z.string({ error: 'gradebook.validation.column' }).regex(/^[A-Z]{1,2}$/, 'gradebook.validation.column');
 
-/** `total` (平時成績), `component:<name>` (a percentage), `exam:<id>` or `homework:<id>` (the score as given). */
+/** `total` (coursework grade), `component:<name>` (a percentage), `exam:<id>` or `homework:<id>` (the score as given). */
 const source = z
   .string({ error: 'gradebook.validation.source' })
   .regex(/^(total|component:[a-z_]{1,20}|(exam|homework):[0-9a-f-]{36})$/, 'gradebook.validation.source');

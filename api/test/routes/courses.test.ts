@@ -2,7 +2,10 @@ import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { now } from '../../src/lib/time';
-import { generateJoinCode } from '../../src/services/courses/courses';
+import { getVersion } from '../../src/lib/cache';
+import { INTERNAL_CACHE_ORIGIN } from '../../src/lib/edgeCache';
+import { courseNs, generateJoinCode } from '../../src/services/courses/courses';
+import { schoolPeriodsRev } from '../../src/services/periods/periods';
 import { selectableTerms } from '../../src/services/courses/terms';
 import { call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
@@ -260,5 +263,38 @@ describe('GET /courses/{cid} student_count', () => {
     await addMember(course.id, s, 'student');
     expect((await get(t)).student_count).toBe(1);
     expect(await get(s)).not.toHaveProperty('student_count');
+  });
+});
+
+describe('GET /courses/{cid} cache contents', () => {
+  it('the shared cache entry holds no staff-only fields; staff still get them live', async () => {
+    const { t, course } = await teacherWithCourse();
+    const s = await createUser();
+    await addMember(course.id, s, 'student', 1);
+    const get = async (u: { id: string }) =>
+      (await call('GET', `/courses/${course.id}`, { headers: await bearer(u) })).json<Record<string, unknown>>();
+    const staffOnly = ['join_code', 'join_code_enabled', 'rev', 'updated_at', 'student_count'];
+    // The student read populates the shared entry; the staff read then hits it.
+    const studentBody = await get(s);
+    for (const k of staffOnly) expect(studentBody).not.toHaveProperty(k);
+    expect(Object.values(studentBody)).not.toContain(course.join_code);
+    const staffBody = await get(t);
+    expect(staffBody).toMatchObject({ join_code: course.join_code, join_code_enabled: true, rev: 0 });
+    expect(typeof staffBody.updated_at).toBe('number');
+    // The entry itself: no staff-only field, and none of the fields no JSON carries.
+    const env = testEnv();
+    const ns = courseNs(course.id);
+    const key = `detail7:${await schoolPeriodsRev(env)}`;
+    const entry = new Request(
+      `${INTERNAL_CACHE_ORIGIN}/rt/${encodeURIComponent(ns)}/${await getVersion(env, ns)}/${encodeURIComponent(key)}`,
+    );
+    const hit = await caches.default.match(entry);
+    if (hit === undefined) throw new Error('course detail cache entry missing');
+    const cachedRow = (JSON.parse(await hit.text()) as { row: Record<string, unknown> }).row;
+    for (const k of [...staffOnly, 'owner_id', 'periods_json', 'school_periods_json']) expect(cachedRow).not.toHaveProperty(k);
+    expect(Object.values(cachedRow)).not.toContain(course.join_code);
+    // Disabling the code is reflected for staff at once (read live, not from the cache).
+    expect((await call('DELETE', `/courses/${course.id}/join-code`, { headers: await bearer(t) })).status).toBe(204);
+    expect(await get(t)).toMatchObject({ join_code: null, join_code_enabled: false });
   });
 });

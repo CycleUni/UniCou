@@ -23,4 +23,9 @@ enum WindowSize {
 
   /// List + detail (core/layout/list_detail.dart) side by side from `medium` up: a foldable opened, a tablet upright.
   bool get showsListDetail => index >= medium.index;
+
+  /// The list pane of a list + detail layout takes at most this share of the available width, at every size
+  /// class. The cap keeps the detail pane from narrowing at the 840 breakpoint, where the fixed list width
+  /// would otherwise replace the proportional width used just below it.
+  static const listDetailMaxListFraction = 0.4;
 }

@@ -34,16 +34,21 @@ describe('GET /api/v1/health', () => {
     }
   });
 
-  it('a platform admin sees D1, KV and the deployment version', async () => {
+  it('a platform admin sees core and external checks and the deployment version', async () => {
     const admin = await createUser({ role: 'admin', adminScope: 'platform' });
     const body = await (
       await get('/health', testEnv(), await bearer(admin))
     ).json<{
       status: string;
-      checks: Record<string, string>;
+      checks: { core: Record<string, string>; external: Record<string, string> };
       version: string;
     }>();
-    expect(body).toMatchObject({ status: 'ok', checks: { d1: 'ok', kv: 'ok' } });
+    // Core gates the status; external (UniAuth) is reported apart and is 'off' with local accounts in tests.
+    expect(body).toMatchObject({
+      status: 'ok',
+      checks: { core: { d1: 'ok', kv: 'ok', migrations: 'ok' }, external: { uniauth: 'off' } },
+    });
+    expect(body).not.toHaveProperty('missing_migrations');
     expect(typeof body.version).toBe('string');
   });
 
@@ -76,7 +81,10 @@ describe('GET /api/v1/health', () => {
     const admin = await createUser({ role: 'admin', adminScope: 'platform' });
     const live = await get('/health', e(), await bearer(admin));
     expect(live.headers.get('X-Edge-Cache')).toBeNull(); // never the shared copy
-    expect(await live.json()).toMatchObject({ status: 'ok', checks: { d1: 'ok', kv: 'ok' } });
+    expect(await live.json()).toMatchObject({
+      status: 'ok',
+      checks: { core: { d1: 'ok', kv: 'ok', migrations: 'ok' }, external: { uniauth: 'off' } },
+    });
   });
 
   it('returns 503 degraded when D1 fails', async () => {
@@ -142,8 +150,10 @@ describe('observability', () => {
     });
     await get('/health', env);
     await get('/status', env);
-    // /health pings Postgres once; /status reads more than that.
-    expect(points[0]?.doubles?.[1]).toBe(1);
+    // /health sends two statements: the Postgres ping and the schema_migrations check (KV and the
+    // UniAuth ping are not Postgres; anonymous answers are edge-cached, so this is per cache window).
+    // /status reads more than that.
+    expect(points[0]?.doubles?.[1]).toBe(2);
     expect(points[1]?.doubles?.[1]).toBeGreaterThan(1);
   });
 });

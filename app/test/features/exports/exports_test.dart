@@ -59,7 +59,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(body, {'kind': 'grade_summary', 'format': 'xlsx'});
     expect(api.calls('POST', '/courses/c1/exports').single.headers['Idempotency-Key'], isNotNull);
-    expect(find.text('已建立匯出，完成後可從下載紀錄取回'), findsOneWidget);
+    expect(find.text('已建立匯出。完成後將自動下載。'), findsOneWidget);
     expect(find.byKey(const ValueKey('export-pending-e1')), findsOneWidget);
     expect(find.textContaining('排隊中'), findsOneWidget);
 

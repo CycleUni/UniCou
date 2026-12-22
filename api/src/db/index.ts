@@ -54,8 +54,9 @@ const lines = new WeakMap<object, Line>();
  * The client drizzle is given: postgres.js' own, except that `unsafe` (every query drizzle sends goes through it) waits its turn.
  * Queries awaited together (Promise.all) outside a transaction were pipelined on the one connection and stayed pending forever through
  * Hyperdrive (found in UniAuth, 2026-12), so a query starts only once the one before it has settled, whoever awaits them.
- * Only a request's own client (`withDb`) queues: the one client outside it (tests only) is shared by tests and Durable Object alarms,
- * each its own I/O context, and a queue across contexts would wait forever on a query of a context that has ended.
+ * Only a request's own client (`withDb`) queues: the one client outside it (tests only; every production entry point
+ * runs inside `withDb`, the JobAlarm's alarm included) is shared by a test's direct service calls, and a queue across
+ * contexts would wait forever on a query of a context that has ended.
  */
 function oneAtATime(raw: Client, watch: QueryProbe | undefined, queued: boolean, counter?: { n: number }): { client: Client; line: Line } {
   let tail: Promise<unknown> = Promise.resolve();
@@ -138,7 +139,12 @@ export function statementsSent(): number {
   const open = scope.getStore();
   return (open && sentCounts.get(open)?.n) || 0;
 }
-/** Outside `withDb`: one client per binding for the whole isolate. Only the tests run there (a Worker request may not reuse another's sockets). */
+/**
+ * Outside `withDb`: one client per binding for the whole isolate. Only the tests run there (a Worker request may not reuse
+ * another's sockets, and neither may a Durable Object: a socket belongs to the I/O context that opened it, so a client
+ * opened here must never be the one a Durable Object alarm or RPC finds). Every production entry point therefore opens
+ * its own scope: fetch (src/app.ts), cron and queue (src/index.ts), CourseLive's entry points, and the JobAlarm's run.
+ */
 const unscoped = new Map<Hyperdrive, Database>();
 
 export function createDb(hd: Hyperdrive): Database {

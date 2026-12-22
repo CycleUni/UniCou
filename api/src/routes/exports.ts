@@ -22,7 +22,7 @@ const exportBody = z.object({
 });
 
 export const courseExportRoutes = new Hono<AppEnv>()
-  // 校務匯出格式 (SDD §22.43).
+  // School-administration export format (SDD §22.43).
   .get('/:cid/export-layouts/:kind', requireAuth(), validate('param', layoutKindParam), requireCourseRole(STAFF), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await getExportLayouts(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').kind));

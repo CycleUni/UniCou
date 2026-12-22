@@ -50,7 +50,7 @@ export async function setTextKey(
           .from(responses)
           .where(and(eq(responses.activityId, activityId), eq(responses.itemId, itemId), eq(responses.runNo, r.run_no)))
       : [];
-  // A 送分 item (SDD §22.58) keeps its full points; only the right / wrong marks follow the new key.
+  // A free-points item (SDD §22.58) keeps its full points; only the right / wrong marks follow the new key.
   const scoring = {
     type: item.type,
     points: item.points,

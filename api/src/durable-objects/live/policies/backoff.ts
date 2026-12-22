@@ -8,6 +8,11 @@ export function backoffDelay(attempts: number, rand: () => number = Math.random)
   return Math.round(base * jitter);
 }
 
-export function flushJitter(rand: () => number = Math.random): number {
-  return Math.floor(rand() * POLICY.LIVE_FLUSH_JITTER_MS);
+/**
+ * Flush-start jitter for timer/hard-cap seals. `scale` follows the load sealing at once (units due in the
+ * same evaluate, rows to flush): a lone small unit waits at most a quarter of the cap, a bell-time pile-up
+ * spreads over up to four caps. Manual/session/course-deleted closes never jitter (see CourseLive.seal).
+ */
+export function flushJitter(rand: () => number = Math.random, scale = 1): number {
+  return Math.floor(rand() * POLICY.LIVE_FLUSH_JITTER_MS * Math.min(4, Math.max(0.25, scale)));
 }

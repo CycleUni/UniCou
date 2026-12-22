@@ -33,7 +33,7 @@ describe('DELETE /me', () => {
     expect(seat?.status).toBe('removed');
   });
 
-  it('removes passkeys and the other sign-in rows, and only their own export layouts', async () => {
+  it('removes passkeys, the notification inbox and the other sign-in rows, and only their own export layouts', async () => {
     const teacher = await createUser({ role: 'teacher' });
     const cid = await createCourse(teacher);
     const s = await createUser();
@@ -48,6 +48,10 @@ describe('DELETE /me', () => {
       d1
         .prepare(`INSERT INTO session_second_factors (family_id, user_id, verified_at) VALUES (?, ?, ?)`)
         .bind(crypto.randomUUID(), s.id, t),
+      d1
+        .prepare(`INSERT INTO notifications (id, user_id, kind, course_id, title, created_at) VALUES (?, ?, 'announcement', ?, 'News', ?)`)
+        .bind(crypto.randomUUID(), s.id, cid, t),
+      d1.prepare(`INSERT INTO user_notification_prefs (user_id, push_enabled, updated_at) VALUES (?, 0, ?)`).bind(s.id, t),
       ...[s.id, ''].map((owner) =>
         d1
           .prepare(
@@ -57,7 +61,14 @@ describe('DELETE /me', () => {
       ),
     ]);
     expect((await call('DELETE', '/me', { headers: await bearer(s) })).status).toBe(204);
-    for (const table of ['user_passkeys', 'webauthn_challenges', 'session_second_factors', 'export_layouts']) {
+    for (const table of [
+      'user_passkeys',
+      'webauthn_challenges',
+      'session_second_factors',
+      'export_layouts',
+      'notifications',
+      'user_notification_prefs',
+    ]) {
       const row = await d1.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).bind(s.id).first<{ n: number }>();
       expect(row?.n, table).toBe(0);
     }

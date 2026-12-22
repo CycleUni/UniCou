@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** SDD §12.2 / §17.1 統計快取: authorise first, per-student keys, stats_rev versioning, private to browsers. */
+/** SDD §12.2 / §17.1 statistics cache: authorize first, per-student keys, stats_rev versioning, private to browsers. */
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';

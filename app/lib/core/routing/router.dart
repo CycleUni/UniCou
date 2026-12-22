@@ -8,6 +8,7 @@ import '../../features/auth/auth_routes.dart';
 import '../../features/courses/courses_routes.dart';
 import '../../features/friends/friends_routes.dart';
 import '../../features/home/home_routes.dart';
+import '../../features/notifications/notifications_routes.dart';
 import '../../features/onboarding/onboarding_routes.dart';
 import '../../features/seb/exam_browser.dart';
 import '../../features/seb/seb_lock.dart';
@@ -16,6 +17,7 @@ import '../../features/study/study_routes.dart';
 import '../../features/timetable/timetable_routes.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
+import '../layout/selection_gate.dart';
 import 'app_shell.dart';
 import 'guards.dart';
 import 'routes.dart';
@@ -58,9 +60,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ...sebRoutes(),
       teacherFaqRoute,
       studyRoute,
+      notificationsRoute,
       profileRoute,
-      // Top level (SDD §16.5): 首頁 / 課程 / 課表 / 帳號, each branch keeping its own state.
-      StatefulShellRoute.indexedStack(
+      // Top level (SDD §16.5): Home / Courses / Timetable / Account, each branch keeping its own state.
+      StatefulShellRoute(
+        navigatorContainerBuilder: selectionGatedBranches,
         builder: (context, state, shell) => AppShell(shell: shell),
         branches: [homeBranch(), coursesBranch(rootNavigatorKey), timetableBranch(), accountBranch()],
       ),

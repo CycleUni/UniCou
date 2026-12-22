@@ -116,7 +116,7 @@ class SessionService {
   /// the account on first use (201) or signs into / links the one with that address.
   Future<void> googleSignIn({required IdCredential credential}) => _startSession('/auth/google', credential.toBody(withName: false));
 
-  /// `POST /auth/apple` (SDD §22.15): an Apple identity token, its nonce and, on the first authorisation, the name.
+  /// `POST /auth/apple` (SDD §22.15): an Apple identity token, its nonce and, on the first authorization, the name.
   /// Like Google: creates the account on first use or signs into / links the one with that address.
   Future<void> appleSignIn({required IdCredential credential}) => _startSession('/auth/apple', credential.toBody());
 
@@ -199,7 +199,7 @@ class SessionService {
 
   DateTime? _lastSync;
 
-  /// `POST /me/sync`: the account centre's name, address, language and username as they are now (they are changed there
+  /// `POST /me/sync`: the account center's name, address, language and username as they are now (they are changed there
   /// only). At most once a minute; offline or refused leaves the account as it was.
   Future<void> syncMe() async {
     final before = _ref.read(authStateProvider);
@@ -335,7 +335,8 @@ class SessionService {
     final me = _ref.read(authStateProvider);
     await apiCall(() => _api.dio.delete<void>('/me'));
     await _store.clear();
-    await _clearLocalData();
+    // The account is gone: its pending sends go with it, unlike a plain sign-out (D13).
+    await _clearLocalData(keepPendingOutbox: false);
     // The account is gone: so are its own settings on this device (class reminders, an unfinished course copy).
     if (me is SignedIn) await _ref.read(localStoreProvider).clearUser(me.userId);
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
@@ -343,16 +344,32 @@ class SessionService {
   }
 
   /// What stays on the device after the user leaves: the signed-in person's own local data goes, whatever the way out
-  /// (sign-out, sign-out everywhere, account deletion, a session that ended on its own): the outbox and the exam
-  /// proctoring backlog ([LocalStore.clearSession]) and, unless [keepExamDrafts], the exam drafts.
+  /// (sign-out, sign-out everywhere, account deletion, a session that ended on its own): the session scope
+  /// ([LocalStore.clearSession]) and, unless [keepExamDrafts], the exam drafts.
   ///
   /// [keepExamDrafts] is for a session that ended on its own (expired refresh): a student mid-exam who is sent back
   /// to sign-in must find the answers they typed. Drafts are keyed by user, so nobody else can open them, and the
   /// next explicit sign-out removes them.
-  Future<void> _clearLocalData({bool keepExamDrafts = false}) async {
+  ///
+  /// Pending outbox entries are kept across sign-out and a session ending (D13): a hand-in still waiting for the
+  /// connection must not vanish silently because the session did. They are keyed by user and only restored —
+  /// and sent — when that same user signs in again; settled entries are pruned here. Account deletion passes
+  /// [keepPendingOutbox] false.
+  Future<void> _clearLocalData({bool keepExamDrafts = false, bool keepPendingOutbox = true}) async {
     try {
+      final outbox = _ref.read(outboxStoreProvider);
+      final pending = keepPendingOutbox
+          ? [
+              for (final e in await outbox.all())
+                if (e.pending) e,
+            ]
+          : const <OutboxEntry>[];
       await _ref.read(localStoreProvider).clearSession();
-      await _ref.read(outboxStoreProvider).clearAll();
+      await outbox.clearAll();
+      // clearSession wipes the session scope the outbox lives in: write the pending entries back.
+      for (final e in pending) {
+        await outbox.save(e);
+      }
       if (!keepExamDrafts) await _ref.read(examDraftStoreProvider).clearAll();
     } on Object {
       // Best effort: signing out must not fail on storage.

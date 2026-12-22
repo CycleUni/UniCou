@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 
-/// 計分簿回填 (SDD §22.43): the server stores nothing, so every call carries the file.
+/// Filling the school gradebook (SDD §22.43): the server stores nothing, so every call carries the file.
 
 class PickedGradebook {
   const PickedGradebook(this.name, this.bytes);
@@ -16,7 +16,7 @@ class PickedGradebook {
   final Uint8List bytes;
 }
 
-/// Opens the platform picker for one .xlsx file; null when cancelled. Overridden in tests.
+/// Opens the platform picker for one .xlsx file; null when canceled. Overridden in tests.
 final gradebookPickerProvider = Provider<Future<PickedGradebook?> Function()>(
   (ref) => () async {
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['xlsx']);
@@ -57,7 +57,7 @@ class GradebookLook {
   final int headerRow;
   final String? idColumn;
 
-  /// `C（平時成績）`: the column letter with its heading in row [header].
+  /// `C (regular grade)`: the column letter with its heading in row [header].
   String columnLabel(String column, int header) {
     final i = columns.indexOf(column);
     final row = header >= 1 && header <= rows.length ? rows[header - 1] : const <String>[];

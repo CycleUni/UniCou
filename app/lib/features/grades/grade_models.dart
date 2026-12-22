@@ -1,4 +1,4 @@
-/// Weighted course grade 平時成績 (T-GRD-08, SDD §22.19). Component fractions are 0..1; totals 0..100.
+/// Weighted course grade (regular grade, T-GRD-08, SDD §22.19). Component fractions are 0..1; totals 0..100.
 library;
 
 /// Components in display / export order (the API's GRADE_COMPONENTS).
@@ -135,7 +135,7 @@ class MyGrade {
     auditing: j['auditing'] as bool? ?? false,
   );
 
-  /// 試聽生: no course grade.
+  /// Auditing: no course grade.
   final bool auditing;
 
   final List<GradeComponentInfo> components;

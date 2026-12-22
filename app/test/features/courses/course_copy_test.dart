@@ -58,8 +58,8 @@ void main() {
     var calls = 0;
     final api = await teacher((o) async => ++calls < 3 ? json({...copying, 'files_done': calls * 100}, 202) : json(doneJson(), 201));
     await openDialog(tester, api);
-    expect(find.text('會帶到新課程'), findsOneWidget);
-    expect(find.text('不會帶過去'), findsOneWidget);
+    expect(find.text('將複製至新課程'), findsOneWidget);
+    expect(find.text('不會複製'), findsOneWidget);
     await fill(tester);
     await tapKey(tester, 'copy-start');
 
@@ -94,7 +94,7 @@ void main() {
     await tapKey(tester, 'copy-start');
     // Untouched, the server puts the copy in the current term of the course's calendar (SDD §22.62).
     expect(bodyOf(api.calls('POST', '/courses/c1/copy').single), {'title': '微積分'});
-    expect(find.textContaining('2 個活動原本設有考試安全設定'), findsOneWidget);
+    expect(find.textContaining('有 2 份考卷原本設有考試安全設定'), findsOneWidget);
     expect(find.textContaining('1 個檔案'), findsOneWidget);
   });
 

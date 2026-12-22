@@ -6,7 +6,6 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/math/math_text.dart';
-import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
@@ -17,7 +16,7 @@ import 'exam_actions.dart';
 import 'exam_models.dart';
 import 'exam_repository.dart';
 
-/// T-EXAM-06 測驗統計 (`/courses/{cid}/activities/{aid}/exam-stats`): class average, median, spread, the
+/// T-EXAM-06 exam statistics (`/courses/{cid}/activities/{aid}/exam-stats`): class average, median, spread, the
 /// score distribution, every item's answer status (correct rate / grading progress, average score) and
 /// each student's score. Settled data only (409 while the exam is open or settling). A student row opens
 /// their paper in grading; the score export is one tap away.
@@ -112,7 +111,7 @@ class _Tile extends StatelessWidget {
     final theme = Theme.of(context);
     return SizedBox(
       width: 132,
-      child: UCard(
+      child: UObjectCard(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -240,49 +239,56 @@ class _StatsBody extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
             for (var i = 0; i < s.items.length; i++)
-              URow(
-                key: ValueKey('exam-stat-item-$i'),
-                padding: EdgeInsets.zero,
-                threeLine: true,
-                title: Text(
-                  [
-                    l10n.actItemNo(i + 1),
-                    actTypeLabel(l10n, s.items[i].type),
-                    l10n.examPointsValue(formatScore(s.items[i].points)),
-                  ].join(' · '),
-                  style: theme.textTheme.labelLarge,
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    // T-EXAM-13: a drawn item counts only the students who got it.
-                    if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
-                      Text(l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!), key: ValueKey('exam-stat-item-$i-drawn')),
-                    if (s.items[i].keyed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UObjectRow(
+                  key: ValueKey('exam-stat-item-$i'),
+                  threeLine: true,
+                  title: Text(
+                    [
+                      l10n.actItemNo(i + 1),
+                      actTypeLabel(l10n, s.items[i].type),
+                      l10n.examPointsValue(formatScore(s.items[i].points)),
+                    ].join(' · '),
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MathText(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      // T-EXAM-13: a drawn item counts only the students who got it.
+                      if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
+                        Text(
+                          l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!),
+                          key: ValueKey('exam-stat-item-$i-drawn'),
+                        ),
+                      if (s.items[i].keyed)
+                        Text(
+                          l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                          key: ValueKey('exam-stat-item-$i-correct'),
+                        ),
                       Text(
-                        l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
-                        key: ValueKey('exam-stat-item-$i-correct'),
+                        s.items[i].isManual
+                            ? l10n.examItemGraded(
+                                s.items[i].gradedCount ?? 0,
+                                (s.items[i].gradedCount ?? 0) + (s.items[i].ungradedCount ?? 0),
+                              )
+                            : l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                        key: ValueKey('exam-stat-item-$i-status'),
                       ),
-                    Text(
-                      s.items[i].isManual
-                          ? l10n.examItemGraded(
-                              s.items[i].gradedCount ?? 0,
-                              (s.items[i].gradedCount ?? 0) + (s.items[i].ungradedCount ?? 0),
-                            )
-                          : l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
-                      key: ValueKey('exam-stat-item-$i-status'),
-                    ),
-                  ],
-                ),
-                trailing: Text(
-                  l10n.examItemAverage(formatScore(s.items[i].averageScore), pct(s.items[i].scoreRate)),
-                  key: ValueKey('exam-stat-item-$i-avg'),
+                    ],
+                  ),
+                  trailing: Text(
+                    l10n.examItemAverage(formatScore(s.items[i].averageScore), pct(s.items[i].scoreRate)),
+                    key: ValueKey('exam-stat-item-$i-avg'),
+                  ),
                 ),
               ),
-            const RuleDivider(height: 32),
+            const SizedBox(height: 20),
             Text(l10n.examByStudent, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
             // UTable scrolls sideways itself.
             UTable(
               key: const ValueKey('exam-students'),

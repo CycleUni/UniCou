@@ -82,7 +82,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('create: 「顯示在學生首頁」 is on by default, can be unticked, and is not offered for manual sheets', (tester) async {
+  testWidgets('create: "show on student home" is on by default, can be unticked, and is not offered for manual sheets', (tester) async {
     Map<String, dynamic>? created;
     final api = await staffApi({
       'POST /courses/c1/attendance': (o) async {
@@ -111,7 +111,7 @@ void main() {
     expect(created!['show_on_home'], isFalse);
   });
 
-  testWidgets('live panel: shows the sheet\'s 「顯示在學生首頁」 and toggles it while open', (tester) async {
+  testWidgets('live panel: shows the sheet\'s "show on student home" and toggles it while open', (tester) async {
     final patches = <Map<String, dynamic>>[];
     var fail = false;
     final api = await staffApi(
@@ -205,7 +205,9 @@ void main() {
     expect(api.calls('POST', '/attendance/a1/close'), hasLength(1));
     api.live.last.push('attendance.closed', seq: 2, data: {'attendance_id': 'a1', 'closed_at': 1, 'reason': 'manual'});
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('settling')), findsOneWidget);
+    // Non-blocking stop: back on the history with the sheet's settling row above it.
+    expect(find.byKey(const ValueKey('settling-sheet-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-sheet')), findsNothing);
     final listsBefore = api.calls('GET', '/courses/c1/attendance').length;
     api.live.last.push('attendance.settled', seq: 3, data: {'attendance_id': 'a1', 'record_count': 1});
     await tester.pumpAndSettle();
@@ -247,18 +249,15 @@ void main() {
     expect(find.textContaining('位置已確認'), findsOneWidget);
   });
 
-  testWidgets('an override while settling shows why it failed', (tester) async {
-    final api = await staffApi(
-      {'PATCH /attendance/a1/records/u1': (o) async => FakeResponse.error(409, 'attendance.errSettling')},
-      [recordJson('u1')],
-    );
+  testWidgets('while settling there is no record to override: the settling row stands in for the sheet', (tester) async {
+    final api = await staffApi({}, [recordJson('u1')]);
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
     await connectLive(tester, api, attendance: [liveSheet(phase: 'closing')]);
-    await tester.tap(find.byKey(const ValueKey('record-u1')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('set-late')));
-    await tester.pumpAndSettle();
-    expect(find.text('點名正在結算，請稍候再試'), findsOneWidget);
+    // Non-blocking settlement: the console is back on the history, so no override can be
+    // attempted (and refused with attendance.errSettling) until the sheet lands there settled.
+    expect(find.byKey(const ValueKey('settling-sheet-a1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('record-u1')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('projector page shows the code and rolls to the next prefetched one without another request', (tester) async {
@@ -328,7 +327,8 @@ void main() {
     api.live.last.push('attendance.closed', seq: 2, data: {'attendance_id': 'a1', 'closed_at': 1});
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('projected-code')), findsNothing);
-    expect(find.byKey(const ValueKey('live-sheet')), findsOneWidget);
+    // Back on the console, where the stopped sheet is now its settling row (non-blocking stop).
+    expect(find.byKey(const ValueKey('settling-sheet-a1')), findsOneWidget);
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'console'});
     // No more code fetches after it closed.
     final fetches = api.calls('GET', '/attendance/a1/code').length;
@@ -375,7 +375,9 @@ void main() {
     await connectLive(tester, api);
     api.live.last.serverClose(1006);
     for (var i = 0; i < 2; i++) {
-      await tester.pump(const Duration(seconds: 3));
+      // The first retry waits out the drop spread (up to 5 s, random); pump past it so a fresh
+      // connection exists before failing its handshake.
+      await tester.pump(const Duration(seconds: 6));
       api.live.last.failHandshake();
     }
     await tester.pump(const Duration(milliseconds: 100));

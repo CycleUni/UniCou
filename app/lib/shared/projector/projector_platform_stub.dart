@@ -16,6 +16,10 @@ class NativeProjectorPlatform implements ProjectorPlatform {
   /// Projector pages on the stack: a results page opened over the slides must not bring the bars back.
   int _pages = 0;
 
+  /// Bumped on every enter: an exit still awaiting the platform when the teacher re-enters must not
+  /// then turn the new page's keep-awake or immersive mode back off.
+  int _generation = 0;
+
   @override
   bool get isMobile => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -24,7 +28,9 @@ class NativeProjectorPlatform implements ProjectorPlatform {
 
   @override
   Future<void> enter() async {
-    if (!isMobile || _pages++ > 0) return;
+    if (!isMobile) return;
+    _generation++;
+    if (_pages++ > 0) return;
     await _keepAwake(true);
     await _setImmersive(true);
   }
@@ -32,7 +38,10 @@ class NativeProjectorPlatform implements ProjectorPlatform {
   @override
   Future<void> exit() async {
     if (!isMobile || _pages == 0 || --_pages > 0) return;
+    final generation = _generation;
     await _setImmersive(false);
+    // Re-entered meanwhile: the new page owns the screen; do not turn its keep-awake back off.
+    if (generation != _generation) return;
     await _keepAwake(false);
   }
 

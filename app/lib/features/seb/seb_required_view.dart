@@ -178,6 +178,12 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
               ),
+              // D16: why an install is being asked for at all, and to sort it out before the exam —
+              // not only what to tap. Only where SEB itself is the way in.
+              if (seb) ...[
+                const SizedBox(height: 8),
+                Text(l10n.sebGateWhy, key: const ValueKey('seb-gate-why'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+              ],
               if (widget.reason == 'seb.network') ...[
                 const SizedBox(height: 8),
                 Text(

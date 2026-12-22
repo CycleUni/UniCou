@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
+import 'surfaces.dart';
 import 'tappable.dart';
 
 /// A column of a [UTable]. [numeric] right-aligns it; [onSort] makes the heading a sort toggle
@@ -28,7 +31,9 @@ class URowData {
   final bool highlight;
 }
 
-/// A ruled table: a bold heading row over hairline-separated rows; wide tables scroll sideways.
+/// A ruled table inside a rounded object-card frame: a bold heading row over hairline-separated
+/// rows; wide tables scroll sideways inside the frame. Tabular data (grades, rosters) keeps its
+/// grid — only the outer frame joins the object language.
 class UTable extends StatelessWidget {
   const UTable({
     super.key,
@@ -56,8 +61,8 @@ class UTable extends StatelessWidget {
       start: i == 0 ? horizontalMargin : columnSpacing / 2,
       end: i == columns.length - 1 ? horizontalMargin : columnSpacing / 2,
     ).resolve(Directionality.of(context));
-    Widget cell(int i, Widget child, {double minHeight = 48}) => ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight),
+    Widget cell(int i, Widget child, {double? minHeight}) => ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight ?? context.ui.minTarget),
       child: Padding(
         padding: pad(i),
         child: Align(
@@ -70,58 +75,73 @@ class UTable extends StatelessWidget {
     Widget heading(int i) {
       final col = columns[i];
       final sorted = sortColumn == i;
-      final label = Text(col.label, style: text.labelLarge!.copyWith(color: sorted ? c.accent : c.inkSoft));
-      final arrow = Icon(sortAscending ? AppIcons.arrowUp : AppIcons.arrowDown, size: 14, color: sorted ? c.accent : Colors.transparent);
+      final label = Text(col.label, style: text.labelLarge!.tinted(sorted ? c.accent : c.inkSoft));
+      final arrow = Icon(
+        sortAscending ? AppIcons.arrowUp : AppIcons.arrowDown,
+        size: AppIconSize.xs,
+        color: sorted ? c.accent : Colors.transparent,
+      );
       final face = Row(
         mainAxisSize: MainAxisSize.min,
         children: col.numeric ? [arrow, const SizedBox(width: 2), label] : [label, const SizedBox(width: 2), arrow],
       );
       final body = col.onSort == null
           ? face
-          : UTappable(onTap: () => col.onSort!(i, sorted ? !sortAscending : true), tooltip: col.tooltip, builder: (_, _) => face);
-      return cell(i, body, minHeight: 44);
+          : UTappable(
+              onTap: () => col.onSort!(i, sorted ? !sortAscending : true),
+              tooltip: col.tooltip,
+              builder: (_, s) {
+                final pressed = s.contains(WidgetState.pressed);
+                final active = pressed || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
+                final ground = DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: pressed ? uPressedGround(c.accentSoft, c.ink) : (active ? c.accentSoft : Colors.transparent),
+                    borderRadius: BorderRadius.circular(AppRadius.button),
+                  ),
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2), child: face),
+                );
+                return s.contains(WidgetState.focused) ? UFocusRing(child: ground) : ground;
+              },
+            );
+      return cell(i, body);
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Table(
-        defaultColumnWidth: const IntrinsicColumnWidth(),
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        children: [
-          TableRow(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: c.lineStrong, width: lw),
-              ),
-            ),
-            children: [for (var i = 0; i < columns.length; i++) heading(i)],
-          ),
-          for (final r in rows)
+    return UObjectCard(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          children: [
             TableRow(
-              key: r.key,
               decoration: BoxDecoration(
-                color: r.highlight ? c.brickSoft : null,
                 border: Border(
-                  bottom: BorderSide(color: c.line, width: lw),
+                  bottom: BorderSide(color: c.lineStrong, width: lw),
                 ),
               ),
-              children: [
-                for (var i = 0; i < columns.length; i++)
-                  r.onTap == null
-                      ? DefaultTextStyle(
-                          style: text.bodyMedium!.copyWith(color: c.ink),
-                          child: cell(i, r.cells[i]),
-                        )
-                      : TableRowInkless(
-                          onTap: r.onTap!,
-                          child: DefaultTextStyle(
-                            style: text.bodyMedium!.copyWith(color: c.ink),
-                            child: cell(i, r.cells[i]),
-                          ),
-                        ),
-              ],
+              children: [for (var i = 0; i < columns.length; i++) heading(i)],
             ),
-        ],
+            for (final r in rows)
+              TableRow(
+                key: r.key,
+                decoration: BoxDecoration(
+                  color: r.highlight ? c.brickSoft : null,
+                  border: Border(
+                    bottom: BorderSide(color: c.line, width: lw),
+                  ),
+                ),
+                children: [
+                  for (var i = 0; i < columns.length; i++)
+                    r.onTap == null
+                        ? DefaultTextStyle(style: text.bodyMedium!.tinted(c.ink), child: cell(i, r.cells[i]))
+                        : TableRowInkless(
+                            onTap: r.onTap!,
+                            child: DefaultTextStyle(style: text.bodyMedium!.tinted(c.ink), child: cell(i, r.cells[i])),
+                          ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

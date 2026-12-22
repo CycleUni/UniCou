@@ -69,13 +69,13 @@ void main() {
     expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
   });
 
-  group('today on the live tab, every exam on 測驗', () {
+  group('today on the live tab, every exam on exams', () {
     Map<String, dynamic> examRow(String id, String title, String status) => {
       ...activityJson(id: id, title: title, status: status),
       'kind': 'exam',
     };
 
-    testWidgets('live tab: an exam that ended today stays listed to look at; the 測驗 tab lists every exam', (tester) async {
+    testWidgets('live tab: an exam that ended today stays listed to look at; the exams tab lists every exam', (tester) async {
       final api = await studentApi({
         'GET /courses/c1/activities': (o) async {
           final q = o.queryParameters;
@@ -92,11 +92,11 @@ void main() {
       expect(find.byKey(const ValueKey('today-exams')), findsOneWidget);
       expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget); // open, from the live channel
       expect(find.byKey(const ValueKey('live-exam-am')), findsOneWidget); // ended today
-      expect(find.byKey(const ValueKey('live-exam-old')), findsNothing); // not today: on 測驗 only
+      expect(find.byKey(const ValueKey('live-exam-old')), findsNothing); // not today: on exams only
       final sinceSent = api.calls('GET', '/courses/c1/activities').map((o) => o.queryParameters['opened_since']).whereType<Object>();
       expect(sinceSent, isNotEmpty);
 
-      await tester.tap(find.text('測驗').first);
+      await tester.tap(find.text('考試').first);
       await tester.pumpAndSettle();
       expect(currentPath(c), '/courses/c1/exams');
       expect(find.byKey(const ValueKey('exams-tab')), findsOneWidget);

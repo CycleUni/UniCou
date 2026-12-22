@@ -80,7 +80,7 @@ export async function refreshMirror(env: Env, existing: UserRow, au: UniAuthUser
 }
 
 /**
- * Pull what the account centre holds now (name, address, language, username) into this account, without waiting for the
+ * Pull what the account center holds now (name, address, language, username) into this account, without waiting for the
  * next sign-in or token rotation. Best effort: UniAuth being slow or unreachable, or an account it does not have, leaves
  * the local copy as it was. Does nothing without AUTH_BACKEND=uniauth.
  */
@@ -89,7 +89,7 @@ export async function syncFromAccountCenter(env: Env, userId: string): Promise<v
   const existing = await findUserById(env, userId);
   if (existing === null) return;
   const check = await ask(env, userId);
-  if (check?.status !== 'ok' || check.user === undefined) return;
+  if (check === 'unreachable' || check === 'refused' || check.status !== 'ok' || check.user === undefined) return;
   try {
     await refreshMirror(env, existing, check.user);
   } catch (e) {
@@ -199,7 +199,7 @@ export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserI
           })
           .onConflictDoNothing();
       }
-      await mergeData(env, e.toUserId, e.fromUserId, {}, { checkProviders: false });
+      await mergeData(env, e.toUserId, e.fromUserId, {});
       await createDb(env.UNICOU_DB)
         .delete(mergeRefusals)
         .where(or(eq(mergeRefusals.fromUserId, e.fromUserId), eq(mergeRefusals.toUserId, e.fromUserId)));
@@ -248,7 +248,7 @@ export async function acceptInUniauth(env: Env, userId: string): Promise<void> {
 
 /**
  * PATCH /me name and language with UniAuth accounts. The language is set there first (setLocale) and stored as it
- * answers. A new name belongs to the account centre (409 auth.errManagedByAccountCenter); the name as it is passes, so a
+ * answers. A new name belongs to the account center (409 auth.errManagedByAccountCenter); the name as it is passes, so a
  * form that sends every field still saves the rest. An account UniAuth does not have (a UniCou school sign-in from
  * before the switch) keeps both edits here.
  */

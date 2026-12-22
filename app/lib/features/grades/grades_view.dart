@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -105,6 +106,14 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
                   ),
                 ),
               ),
+              // D52: export entry on the grades page itself (the exports page under stats).
+              UButton.secondary(
+                key: const ValueKey('grade-export'),
+                onPressed: () => context.push('/courses/${widget.courseId}/stats/exports'),
+                icon: AppIcons.download,
+                label: Text(l10n.exportTitle),
+              ),
+              const SizedBox(width: 8),
               UButton.secondary(
                 key: const ValueKey('grade-settings'),
                 onPressed: _editScheme,
@@ -118,7 +127,13 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
           child: StatsStateView<GradeRow>(
             controller: _c,
             isEmpty: (c) => c.items.isEmpty || !_components.any((k) => k.available),
-            empty: EmptyView(key: const ValueKey('grades-empty'), icon: AppIcons.table, message: l10n.gradeEmpty),
+            empty: EmptyView(
+              key: const ValueKey('grades-empty'),
+              icon: AppIcons.table,
+              kind: EmptyKind.ended,
+              message: l10n.gradeEmpty,
+              hint: l10n.emptyStatsHint,
+            ),
             data: (context, c) => ListView(
               key: const ValueKey('grades'),
               padding: const EdgeInsets.all(16),
@@ -148,7 +163,7 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
                 if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(l10n.statsClosedOnly, style: theme.textTheme.bodySmall),
+                  child: Text(l10n.statsClosedOnly, style: theme.textTheme.bodyMedium),
                 ),
               ],
             ),

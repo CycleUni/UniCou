@@ -25,13 +25,13 @@ import { inList } from '../../lib/sql';
 import { summaryStats } from '../stats/stats';
 import { decodeCursor } from '../../lib/cursor';
 import { gradePage, homeworkColumns, type HomeworkCell, type HomeworkColumn } from '../grades/grades';
-import type { GradeComponent } from '../../schemas/grades';
 import { POLICY } from '../../lib/policy';
 import { deviceLabel, monitorTotals, type MonitorDevice, type MonitorTotals } from '../exams/monitor';
 import { examSettingsOf, paperShape } from '../../durable-objects/live/policies/exam';
 import { now } from '../../lib/time';
 import { activeWindows, isPending, type WindowRecord } from '../exams/windows';
 import { countedResponse, countedStudents } from '../roster/counted';
+import { localized, type UiLocale } from '../../lib/localeText';
 
 export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
 /** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
@@ -44,6 +44,182 @@ export const KIND_LABEL: Record<ExportKind, string> = {
   exam_scores: '考卷成績',
   weighted_grades: '平時成績',
 };
+
+/** English kind labels, matching the notification export labels. */
+const KIND_LABEL_EN: Record<ExportKind, string> = {
+  attendance: 'Attendance',
+  grade_summary: 'Grade summary',
+  activity_result: 'Response results',
+  exam_scores: 'Exam scores',
+  weighted_grades: 'Coursework grades',
+};
+
+/** The export kind label in the operator's locale (used in file names). */
+export function kindLabel(kind: ExportKind, locale: UiLocale = 'zh-TW'): string {
+  return localized(locale, KIND_LABEL[kind], KIND_LABEL_EN[kind]);
+}
+
+/**
+ * Every server-generated label and template in an export file, paired by locale. Teacher- and
+ * student-written content (course, assignment, question and option text) is inserted as given.
+ * The Chinese variants are the historical output and must stay byte-for-byte identical.
+ */
+const TEXT = {
+  'zh-TW': {
+    note: '註：進行中或結算中的活動與點名未納入',
+    homeworkSubmission: (title: string) => `作業：${title}（繳交）`,
+    homeworkScored: (title: string, max: number, unpublished: boolean) => `作業：${title}（滿分 ${max}${unpublished ? '，未公布' : ''}）`,
+    notSubmitted: '未繳',
+    submitted: '已繳',
+    notGraded: '未評分',
+    seatNo: '座號',
+    studentNo: '學號',
+    name: '姓名',
+    onTime: '準時',
+    late: '遲到',
+    absent: '未到',
+    leave: '請假',
+    attendanceRate: '出席率',
+    answered: '作答數',
+    totalItems: '題數',
+    answerRate: '作答率',
+    correctCount: '答對數',
+    correctRate: '答對率',
+    componentHeader: (label: string, weight: number, excluded: boolean) => `${label}（${weight}%${excluded ? '，未納入' : ''}）`,
+    courseworkGrades: '平時成績',
+    components: { attendance: '出席', answer_rate: '作答率', correct_rate: '答對率', exam: '考卷', homework: '作業', peer: '互評' },
+    leastCertain: (step: string) => `（最不確定：${step}）`,
+    numberWithVars: (value: number, vars: string[]) => `${value}（${vars.join('、')}）`,
+    point: (x: number, y: number) => `[圖上位置] 左 ${x}%、上 ${y}%`,
+    image: '[圖片]',
+    other: (text: string) => `其他：${text}`,
+    listJoin: '、',
+    group: '組別',
+    question: '題目',
+    answer: '回答',
+    isCorrect: '是否正確',
+    submittedAt: '送出時間',
+    correct: '正確',
+    incorrect: '錯誤',
+    examStatus: { in_progress: '作答中未交卷', submitted: '已交卷（待批改）', graded: '已批改' } as Record<string, string>,
+    status: '狀態',
+    handInTime: '交卷時間',
+    autoScore: '自動計分',
+    manualScore: '人工批改',
+    total: (total: number) => `總分（滿分 ${total}）`,
+    answerWindow: '作答時段',
+    drawnItems: '抽到的題目',
+    item: (no: number, points: number, drawGroup: string | null) =>
+      `第 ${no} 題（${points} 分）${drawGroup === null ? '' : `〔抽題 ${drawGroup}〕`}`,
+    leaveCount: '離開作答畫面次數',
+    suspiciousLeaves: (seconds: number) => `可疑離開次數（超過 ${seconds} 秒）`,
+    awaySeconds: '累計離開秒數',
+    deviceCount: '作答裝置數',
+    deviceTypes: '裝置類型',
+    otherRecords: '其他紀錄',
+    awaitingMakeup: '待補考',
+    notAttempted: '未作答',
+    wholeClass: '班級',
+    extensionMinutes: (minutes: number) => `延時 +${minutes} 分`,
+    extensionMultiplier: (factor: number) => `延時 ×${factor}`,
+    makeup: (start: string, end: string) => `補考 ${start}～${end}`,
+    partJoin: '／',
+    signals: {
+      'clipboard:paste': '貼上',
+      'clipboard:copy': '複製',
+      'clipboard:cut': '剪下',
+      fullscreen_exit: '離開全螢幕',
+      blur: '失焦',
+      multi_window: '分割畫面',
+      screenshot: '截圖',
+      recording: '錄影',
+    } as Record<string, string>,
+  },
+  en: {
+    note: 'Note: activities and attendance sheets in progress or being settled are not included',
+    homeworkSubmission: (title: string) => `Assignment: ${title} (submission)`,
+    homeworkScored: (title: string, max: number, unpublished: boolean) =>
+      `Assignment: ${title} (full marks ${max}${unpublished ? ', not published' : ''})`,
+    notSubmitted: 'Not submitted',
+    submitted: 'Submitted',
+    notGraded: 'Not graded',
+    seatNo: 'Seat no.',
+    studentNo: 'Student no.',
+    name: 'Name',
+    onTime: 'On time',
+    late: 'Late',
+    absent: 'Absent',
+    leave: 'Leave',
+    attendanceRate: 'Attendance rate',
+    answered: 'Answered',
+    totalItems: 'Questions',
+    answerRate: 'Response rate',
+    correctCount: 'Correct',
+    correctRate: 'Correct rate',
+    componentHeader: (label: string, weight: number, excluded: boolean) => `${label} (${weight}%${excluded ? ', not included' : ''})`,
+    courseworkGrades: 'Coursework grades',
+    components: {
+      attendance: 'Attendance',
+      answer_rate: 'Response rate',
+      correct_rate: 'Correct rate',
+      exam: 'Exam',
+      homework: 'Assignments',
+      peer: 'Peer review',
+    },
+    leastCertain: (step: string) => ` (least certain: ${step})`,
+    numberWithVars: (value: number, vars: string[]) => `${value} (${vars.join(', ')})`,
+    point: (x: number, y: number) => `[Image position] left ${x}%, top ${y}%`,
+    image: '[Image]',
+    other: (text: string) => `Other: ${text}`,
+    listJoin: ', ',
+    group: 'Group',
+    question: 'Question',
+    answer: 'Answer',
+    isCorrect: 'Correct?',
+    submittedAt: 'Submitted at',
+    correct: 'Correct',
+    incorrect: 'Incorrect',
+    examStatus: {
+      in_progress: 'In progress, not handed in',
+      submitted: 'Handed in (awaiting grading)',
+      graded: 'Graded',
+    } as Record<string, string>,
+    status: 'Status',
+    handInTime: 'Hand-in time',
+    autoScore: 'Auto-graded score',
+    manualScore: 'Manually graded score',
+    total: (total: number) => `Total (full marks ${total})`,
+    answerWindow: 'Answer window',
+    drawnItems: 'Drawn questions',
+    item: (no: number, points: number, drawGroup: string | null) =>
+      `Question ${no} (${points} points)${drawGroup === null ? '' : ` [draw group ${drawGroup}]`}`,
+    leaveCount: 'Times leaving the answer screen',
+    suspiciousLeaves: (seconds: number) => `Suspicious leaves (over ${seconds} seconds)`,
+    awaySeconds: 'Total seconds away',
+    deviceCount: 'Answer devices',
+    deviceTypes: 'Device types',
+    otherRecords: 'Other records',
+    awaitingMakeup: 'Awaiting make-up exam',
+    notAttempted: 'Not attempted',
+    wholeClass: 'Whole class',
+    extensionMinutes: (minutes: number) => `Extension +${minutes} min`,
+    extensionMultiplier: (factor: number) => `Extension ×${factor}`,
+    makeup: (start: string, end: string) => `Make-up exam ${start}–${end}`,
+    partJoin: ' / ',
+    signals: {
+      'clipboard:paste': 'Paste',
+      'clipboard:copy': 'Copy',
+      'clipboard:cut': 'Cut',
+      fullscreen_exit: 'Left full screen',
+      blur: 'Lost focus',
+      multi_window: 'Split screen',
+      screenshot: 'Screenshot',
+      recording: 'Screen recording',
+    } as Record<string, string>,
+  },
+};
+
+const textOf = (locale: UiLocale) => localized(locale, TEXT['zh-TW'], TEXT.en);
 
 const BATCH = 500;
 
@@ -67,27 +243,27 @@ async function hasLiveUnits(env: Env, courseId: string): Promise<boolean> {
   return r?.live === 1;
 }
 
-const NOTE = '註：進行中或結算中的活動與點名未納入';
-
-async function* attendance(env: Env, courseId: string): AsyncGenerator<unknown[][]> {
-  if (await hasLiveUnits(env, courseId)) yield [[NOTE]];
-  yield await attendanceRows(env, courseId);
+async function* attendance(env: Env, courseId: string, locale: UiLocale): AsyncGenerator<unknown[][]> {
+  if (await hasLiveUnits(env, courseId)) yield [[textOf(locale).note]];
+  yield await attendanceRows(env, courseId, locale);
 }
 
 /**
- * Per-assignment columns (T-HW-03, SDD §22.26), in due order: a scored assignment gives the score (「未評分」
- * when submitted but not graded yet, 「未繳」 otherwise) and its header names the full marks — 「未公布」 while
- * students cannot see the scores; an unscored one gives 「已繳」／「未繳」.
+ * Per-assignment columns (T-HW-03, SDD §22.26), in due order: a scored assignment gives the score (ungraded
+ * when submitted but not graded yet, not handed in otherwise) and its header names the full marks — marked
+ * unpublished while students cannot see the scores; an unscored one gives handed in / not handed in.
  */
-export function homeworkHeader(a: HomeworkColumn): string {
-  if (a.max_score === null) return `作業：${a.title}（繳交）`;
-  return `作業：${a.title}（滿分 ${a.max_score}${a.scores_released ? '' : '，未公布'}）`;
+export function homeworkHeader(a: HomeworkColumn, locale: UiLocale = 'zh-TW'): string {
+  const t = textOf(locale);
+  if (a.max_score === null) return t.homeworkSubmission(a.title);
+  return t.homeworkScored(a.title, a.max_score, !a.scores_released);
 }
 
-export function homeworkCell(a: HomeworkColumn, c: HomeworkCell | undefined): string | number {
-  if (!c?.submitted) return '未繳';
-  if (a.max_score === null) return '已繳';
-  return c.score ?? '未評分';
+export function homeworkCell(a: HomeworkColumn, c: HomeworkCell | undefined, locale: UiLocale = 'zh-TW'): string | number {
+  const t = textOf(locale);
+  if (!c?.submitted) return t.notSubmitted;
+  if (a.max_score === null) return t.submitted;
+  return c.score ?? t.notGraded;
 }
 
 export interface ExportColumn {
@@ -95,47 +271,63 @@ export interface ExportColumn {
   title: string;
 }
 
-const STUDENT_COLUMNS: ExportColumn[] = [
-  { key: 'seat_no', title: '座號' },
-  { key: 'student_no', title: '學號' },
-  { key: 'name', title: '姓名' },
-];
+const studentColumns = (locale: UiLocale): ExportColumn[] => {
+  const t = textOf(locale);
+  return [
+    { key: 'seat_no', title: t.seatNo },
+    { key: 'student_no', title: t.studentNo },
+    { key: 'name', title: t.name },
+  ];
+};
 
-const SUMMARY_COLUMNS: ExportColumn[] = [
-  ...STUDENT_COLUMNS,
-  { key: 'on_time', title: '準時' },
-  { key: 'late', title: '遲到' },
-  { key: 'absent', title: '未到' },
-  { key: 'leave', title: '請假' },
-  { key: 'attendance_rate', title: '出席率' },
-  { key: 'answered', title: '作答數' },
-  { key: 'total_items', title: '題數' },
-  { key: 'answer_rate', title: '作答率' },
-  { key: 'correct', title: '答對數' },
-  { key: 'correct_rate', title: '答對率' },
-];
+const summaryColumns = (locale: UiLocale): ExportColumn[] => {
+  const t = textOf(locale);
+  return [
+    ...studentColumns(locale),
+    { key: 'on_time', title: t.onTime },
+    { key: 'late', title: t.late },
+    { key: 'absent', title: t.absent },
+    { key: 'leave', title: t.leave },
+    { key: 'attendance_rate', title: t.attendanceRate },
+    { key: 'answered', title: t.answered },
+    { key: 'total_items', title: t.totalItems },
+    { key: 'answer_rate', title: t.answerRate },
+    { key: 'correct', title: t.correctCount },
+    { key: 'correct_rate', title: t.correctRate },
+  ];
+};
 
-const homeworkColumn = (a: HomeworkColumn): ExportColumn => ({ key: `homework:${a.id}`, title: homeworkHeader(a) });
+const homeworkColumn =
+  (locale: UiLocale) =>
+  (a: HomeworkColumn): ExportColumn => ({ key: `homework:${a.id}`, title: homeworkHeader(a, locale) });
 
-const weightedColumns = (page: Awaited<ReturnType<typeof gradePage>>): ExportColumn[] => [
-  ...STUDENT_COLUMNS,
-  ...page.components.map((c) => ({
-    key: `component:${c.key}`,
-    title: `${COMPONENT_LABEL[c.key]}（${c.weight}%${c.available ? '' : '，未納入'}）`,
-  })),
-  { key: 'total', title: '平時成績' },
-  ...page.assignments.map(homeworkColumn),
-];
+const weightedColumns = (page: Awaited<ReturnType<typeof gradePage>>, locale: UiLocale): ExportColumn[] => {
+  const t = textOf(locale);
+  return [
+    ...studentColumns(locale),
+    ...page.components.map((c) => ({
+      key: `component:${c.key}`,
+      title: t.componentHeader(t.components[c.key], c.weight, !c.available),
+    })),
+    { key: 'total', title: t.courseworkGrades },
+    ...page.assignments.map(homeworkColumn(locale)),
+  ];
+};
 
 /** The columns of a grade export, in the order its rows have them (what a school format picks from). */
-export async function exportColumns(env: Env, courseId: string, kind: 'grade_summary' | 'weighted_grades'): Promise<ExportColumn[]> {
-  if (kind === 'weighted_grades') return weightedColumns(await gradePage(env, courseId, { limit: 1 }));
-  return [...SUMMARY_COLUMNS, ...(await homeworkColumns(env, courseId, [])).assignments.map(homeworkColumn)];
+export async function exportColumns(
+  env: Env,
+  courseId: string,
+  kind: 'grade_summary' | 'weighted_grades',
+  locale: UiLocale = 'zh-TW',
+): Promise<ExportColumn[]> {
+  if (kind === 'weighted_grades') return weightedColumns(await gradePage(env, courseId, { limit: 1 }), locale);
+  return [...summaryColumns(locale), ...(await homeworkColumns(env, courseId, [])).assignments.map(homeworkColumn(locale))];
 }
 
 /** `note`: say that running activities are not counted. A file for the school's system must not carry that line. */
-async function* gradeSummary(env: Env, courseId: string, note: boolean): AsyncGenerator<unknown[][]> {
-  if (note && (await hasLiveUnits(env, courseId))) yield [[NOTE]];
+async function* gradeSummary(env: Env, courseId: string, note: boolean, locale: UiLocale): AsyncGenerator<unknown[][]> {
+  if (note && (await hasLiveUnits(env, courseId))) yield [[textOf(locale).note]];
   let cursor;
   let header = false;
   for (;;) {
@@ -147,7 +339,7 @@ async function* gradeSummary(env: Env, courseId: string, note: boolean): AsyncGe
     );
     if (!header) {
       header = true;
-      yield [[...SUMMARY_COLUMNS, ...hw.assignments.map(homeworkColumn)].map((c) => c.title)];
+      yield [[...summaryColumns(locale), ...hw.assignments.map(homeworkColumn(locale))].map((c) => c.title)];
     }
     yield page.results.map((r) => [
       r.seat_no,
@@ -163,7 +355,7 @@ async function* gradeSummary(env: Env, courseId: string, note: boolean): AsyncGe
       r.answer_rate,
       r.correct,
       r.correct_rate,
-      ...hw.assignments.map((a) => homeworkCell(a, hw.of(r.user_id, a.id))),
+      ...hw.assignments.map((a) => homeworkCell(a, hw.of(r.user_id, a.id), locale)),
     ]);
     if (page.next_cursor === null) break;
     const { decodeCursor } = await import('../../lib/cursor');
@@ -172,31 +364,22 @@ async function* gradeSummary(env: Env, courseId: string, note: boolean): AsyncGe
   }
 }
 
-const COMPONENT_LABEL: Record<GradeComponent, string> = {
-  attendance: '出席',
-  answer_rate: '作答率',
-  correct_rate: '答對率',
-  exam: '考卷',
-  homework: '作業',
-  peer: '互評',
-};
-
 const pct = (f: number | null) => (f === null ? null : Math.round(f * 10_000) / 100);
 
 /**
  * weighted_grades (T-GRD-08, SDD §22.19): one row per active student by seat — each weighted component as a
  * percentage, then the weighted total, then one column per assignment (homeworkCell). A component without data
- * yet is marked 「未納入」 in its header.
+ * yet is marked as not included in its header.
  */
-async function* weightedGrades(env: Env, courseId: string, note: boolean): AsyncGenerator<unknown[][]> {
-  if (note && (await hasLiveUnits(env, courseId))) yield [[NOTE]];
+async function* weightedGrades(env: Env, courseId: string, note: boolean, locale: UiLocale): AsyncGenerator<unknown[][]> {
+  if (note && (await hasLiveUnits(env, courseId))) yield [[textOf(locale).note]];
   let cursor;
   let header = false;
   for (;;) {
     const page = await gradePage(env, courseId, { cursor, limit: 100 });
     if (!header) {
       header = true;
-      yield [weightedColumns(page).map((c) => c.title)];
+      yield [weightedColumns(page, locale).map((c) => c.title)];
     }
     yield page.results.map((r) => [
       r.seat_no,
@@ -204,7 +387,7 @@ async function* weightedGrades(env: Env, courseId: string, note: boolean): Async
       r.display_name,
       ...page.components.map((c) => pct(r.scores[c.key])),
       r.total,
-      ...page.assignments.map((a) => homeworkCell(a, r.homework[a.id])),
+      ...page.assignments.map((a) => homeworkCell(a, r.homework[a.id], locale)),
     ]);
     if (page.next_cursor === null) break;
     cursor = decodeCursor(page.next_cursor) ?? undefined;
@@ -234,8 +417,9 @@ export async function assertActivityExportable(
     );
 }
 
-/** The answer column of activity_result: option labels, the text, an image marker, or 其他：<text> (T-QST-13). */
-export function answerCell(answerJson: string, labels: ReadonlyMap<string, string>): string {
+/** The answer column of activity_result: option labels, the text, an image marker, or an "other" entry: <text> (T-QST-13). */
+export function answerCell(answerJson: string, labels: ReadonlyMap<string, string>, locale: UiLocale = 'zh-TW'): string {
+  const t = textOf(locale);
   const a = JSON.parse(answerJson) as {
     options?: string[];
     text?: string;
@@ -251,21 +435,22 @@ export function answerCell(answerJson: string, labels: ReadonlyMap<string, strin
   // P1-31: the steps in the order given (`labels` holds their text).
   if (a.order !== undefined) {
     const text = (id: string) => labels.get(id) ?? id;
-    return `${a.order.map(text).join(' → ')}${a.unsure === undefined ? '' : `（最不確定：${text(a.unsure)}）`}`;
+    return `${a.order.map(text).join(' → ')}${a.unsure === undefined ? '' : t.leastCertain(text(a.unsure))}`;
   }
   // P1-6: the answer with the values that student was given.
   if (a.number !== undefined) {
     const vars = Object.entries(a.vars ?? {}).map(([k, v]) => `${k}=${v}`);
-    return vars.length === 0 ? String(a.number) : `${a.number}（${vars.join('、')}）`;
+    return vars.length === 0 ? String(a.number) : t.numberWithVars(a.number, vars);
   }
   // P1-5: where on the image, in percent from the left and the top.
-  if (a.point !== undefined) return `[圖上位置] 左 ${Math.round(a.point.x * 100)}%、上 ${Math.round(a.point.y * 100)}%`;
-  if (a.file_id !== undefined) return `[圖片]${a.note ? ` ${a.note}` : ''}`; // image answer (T-QST-08): the file itself is viewed in the app
-  if (a.other !== undefined) return `其他：${a.other}`;
-  return a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、');
+  if (a.point !== undefined) return t.point(Math.round(a.point.x * 100), Math.round(a.point.y * 100));
+  if (a.file_id !== undefined) return `${t.image}${a.note ? ` ${a.note}` : ''}`; // image answer (T-QST-08): the file itself is viewed in the app
+  if (a.other !== undefined) return t.other(a.other);
+  return a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join(t.listJoin);
 }
 
-async function* activityResult(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
+async function* activityResult(env: Env, courseId: string, activityId: string, locale: UiLocale): AsyncGenerator<unknown[][]> {
+  const t = textOf(locale);
   const db = createDb(env.UNICOU_DB);
   const [act] = await db
     .select({ run_no: activities.runNo, anonymous: activities.anonymous, answer_mode: activities.answerMode })
@@ -292,8 +477,8 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
   for (const s of specs) for (const step of specFields('ordering', s.spec_json).ordering?.steps ?? []) labels.set(step.id, step.text);
   yield [
     anonymous
-      ? ['題目', '回答', '是否正確', '送出時間']
-      : [...(group ? ['組別'] : []), '座號', '學號', '姓名', '題目', '回答', '是否正確', '送出時間'],
+      ? [t.question, t.answer, t.isCorrect, t.submittedAt]
+      : [...(group ? [t.group] : []), t.seatNo, t.studentNo, t.name, t.question, t.answer, t.isCorrect, t.submittedAt],
   ];
   // Anonymous rows are ordered by response id, never by seat (ordering by seat would leak identity).
   const order = anonymous
@@ -329,8 +514,8 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
       .limit(BATCH)
       .offset(offset);
     yield results.map((r) => {
-      const answer = answerCell(r.answer_json, labels);
-      const correct = r.is_correct === null ? '' : r.is_correct ? '正確' : '錯誤';
+      const answer = answerCell(r.answer_json, labels, locale);
+      const correct = r.is_correct === null ? '' : r.is_correct ? t.correct : t.incorrect;
       const at = new Date(r.submitted_at + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
       return anonymous
         ? [r.prompt, answer, correct, at]
@@ -346,7 +531,8 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
  * (T-EXAM-11) — the proctoring totals (T-EXAM-09, SDD §22.28 / §22.30): times left, suspicious leaves, seconds
  * away, devices and device types.
  */
-async function* examScores(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
+async function* examScores(env: Env, courseId: string, activityId: string, locale: UiLocale): AsyncGenerator<unknown[][]> {
+  const t = textOf(locale);
   const db = createDb(env.UNICOU_DB);
   const [act] = await db
     .select({
@@ -384,32 +570,31 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
   const windows = new Map(
     (await activeWindows(db, { id: activityId, course_id: courseId, run_no: act.run_no })).map((w) => [w.user_id, w]),
   );
-  const t = now();
-  const pendingUsers = new Set([...windows.values()].filter((w) => isPending(act, w, t)).map((w) => w.user_id));
+  const nowMs = now();
+  const pendingUsers = new Set([...windows.values()].filter((w) => isPending(act, w, nowMs)).map((w) => w.user_id));
   const itemNo = new Map(items.map((i, k) => [i.id, k + 1]));
   const monitor = monitored ? await monitorTotals(env, activityId, act.run_no) : null;
-  const STATUS: Record<string, string> = { in_progress: '作答中未交卷', submitted: '已交卷（待批改）', graded: '已批改' };
   yield [
     [
-      '座號',
-      '學號',
-      '姓名',
-      '狀態',
-      '交卷時間',
-      '自動計分',
-      '人工批改',
-      `總分（滿分 ${total}）`,
-      ...(windows.size > 0 ? ['作答時段'] : []),
-      ...(drawing ? ['抽到的題目'] : []),
-      ...items.map((i, k) => `第 ${k + 1} 題（${i.points ?? 0} 分）${i.draw_group === null ? '' : `〔抽題 ${i.draw_group}〕`}`),
+      t.seatNo,
+      t.studentNo,
+      t.name,
+      t.status,
+      t.handInTime,
+      t.autoScore,
+      t.manualScore,
+      t.total(total),
+      ...(windows.size > 0 ? [t.answerWindow] : []),
+      ...(drawing ? [t.drawnItems] : []),
+      ...items.map((i, k) => t.item(k + 1, i.points ?? 0, i.draw_group)),
       ...(monitored
         ? [
-            '離開作答畫面次數',
-            `可疑離開次數（超過 ${POLICY.EXAM_MONITOR_SUSPICIOUS_MS / 1000} 秒）`,
-            '累計離開秒數',
-            '作答裝置數',
-            '裝置類型',
-            '其他紀錄',
+            t.leaveCount,
+            t.suspiciousLeaves(POLICY.EXAM_MONITOR_SUSPICIOUS_MS / 1000),
+            t.awaySeconds,
+            t.deviceCount,
+            t.deviceTypes,
+            t.otherRecords,
           ]
         : []),
     ],
@@ -465,12 +650,12 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
         r.seat_no,
         r.student_no,
         r.display_name,
-        pending && r.status === null ? '待補考' : r.status === null ? '未作答' : (STATUS[r.status] ?? r.status),
+        pending && r.status === null ? t.awaitingMakeup : r.status === null ? t.notAttempted : (t.examStatus[r.status] ?? r.status),
         r.submitted_at === null ? '' : taipeiTime(r.submitted_at),
         r.auto_score,
         r.manual_score,
-        pending ? '待補考' : r.total_score,
-        ...(windows.size > 0 ? [windowLabel(windows.get(r.user_id))] : []),
+        pending ? t.awaitingMakeup : r.total_score,
+        ...(windows.size > 0 ? [windowLabel(windows.get(r.user_id), locale)] : []),
         ...(drawing
           ? [
               mine === null
@@ -479,7 +664,7 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
                     .map((id) => itemNo.get(id))
                     .filter((n): n is number => n !== undefined)
                     .sort((a, b) => a - b)
-                    .join('、'),
+                    .join(t.listJoin),
             ]
           : []),
         // A drawn item the student did not get reads "—" (not unanswered).
@@ -490,12 +675,12 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
               ? null
               : scores.has(`${r.sid}:${i.id}`)
                 ? (scores.get(`${r.sid}:${i.id}`) ?? null)
-                : // 整題送分 (SDD §22.58): a blank handed-in paper has the points too.
+                : // Full credit for the whole item (SDD §22.58): a blank handed-in paper has the points too.
                   i.full_credit_run === act.run_no && r.status !== 'in_progress'
                   ? i.points
                   : null,
         ),
-        ...(monitor === null ? [] : monitorCells(monitor.get(r.user_id))),
+        ...(monitor === null ? [] : monitorCells(monitor.get(r.user_id), locale)),
       ];
     });
     if (results.length < BATCH) break;
@@ -504,41 +689,32 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
 
 const taipeiTime = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
 
-/** 作答時段 (SDD §22.32.9): 班級, 延時 +N 分 / ×1.5, 補考 起～迄 — both when a student has both. */
-function windowLabel(w: WindowRecord | undefined): string {
-  if (w === undefined) return '班級';
+/** Answer window (SDD §22.32.9): whole class, extension +N min / ×1.5, make-up start–end — both when a student has both. */
+function windowLabel(w: WindowRecord | undefined, locale: UiLocale): string {
+  const t = textOf(locale);
+  if (w === undefined) return t.wholeClass;
   const parts: string[] = [];
-  if (w.extra_sec !== null) parts.push(`延時 +${Math.round(w.extra_sec / 60)} 分`);
-  if (w.multiplier_pct !== null) parts.push(`延時 ×${w.multiplier_pct / 100}`);
+  if (w.extra_sec !== null) parts.push(t.extensionMinutes(Math.round(w.extra_sec / 60)));
+  if (w.multiplier_pct !== null) parts.push(t.extensionMultiplier(w.multiplier_pct / 100));
   if (w.makeup_starts_at !== null && w.makeup_ends_at !== null)
-    parts.push(`補考 ${taipeiTime(w.makeup_starts_at).slice(5, 16)}～${taipeiTime(w.makeup_ends_at).slice(11, 16)}`);
-  return parts.join('／');
+    parts.push(t.makeup(taipeiTime(w.makeup_starts_at).slice(5, 16), taipeiTime(w.makeup_ends_at).slice(11, 16)));
+  return parts.join(t.partJoin);
 }
 
-/** 其他紀錄 (migration 0001_init.sql): the signals by kind with their repeats, e.g. 「貼上 2、離開全螢幕 1、失焦 1」. */
-const SIGNAL_LABELS: Record<string, string> = {
-  'clipboard:paste': '貼上',
-  'clipboard:copy': '複製',
-  'clipboard:cut': '剪下',
-  fullscreen_exit: '離開全螢幕',
-  blur: '失焦',
-  multi_window: '分割畫面',
-  screenshot: '截圖',
-  recording: '錄影',
-};
-
+/** Other records (migration 0001_init.sql): the signals by kind with their repeats, e.g. "paste 2, fullscreen exit 1, blur 1". */
 /** Proctoring totals; a student with no event left nothing (0), devices unknown (blank). */
-function monitorCells(m: (MonitorTotals & { devices: MonitorDevice[] }) | undefined): (number | string | null)[] {
+function monitorCells(m: (MonitorTotals & { devices: MonitorDevice[] }) | undefined, locale: UiLocale): (number | string | null)[] {
+  const t = textOf(locale);
   if (m === undefined) return [0, 0, 0, null, null, null];
   return [
     m.leave_count,
     m.suspicious_leave_count,
     Math.round(m.away_ms / 1000),
     m.device_count === 0 ? null : m.device_count,
-    m.devices.length === 0 ? null : [...new Set(m.devices.map(deviceLabel))].join('、'),
+    m.devices.length === 0 ? null : [...new Set(m.devices.map((d) => deviceLabel(d, locale)))].join(t.listJoin),
     m.signals.length === 0
       ? null
-      : m.signals.map((k) => `${SIGNAL_LABELS[k.action === null ? k.kind : `${k.kind}:${k.action}`] ?? k.kind} ${k.count}`).join('、'),
+      : m.signals.map((k) => `${t.signals[k.action === null ? k.kind : `${k.kind}:${k.action}`] ?? k.kind} ${k.count}`).join(t.listJoin),
   ];
 }
 
@@ -547,19 +723,20 @@ export function rowsFor(
   courseId: string,
   kind: ExportKind,
   params: { activity_id?: string },
-  opts: { note?: boolean } = {},
+  opts: { note?: boolean; locale?: UiLocale } = {},
 ): AsyncGenerator<unknown[][]> {
   const note = opts.note ?? true;
+  const locale = opts.locale ?? 'zh-TW';
   switch (kind) {
     case 'attendance':
-      return attendance(env, courseId);
+      return attendance(env, courseId, locale);
     case 'grade_summary':
-      return gradeSummary(env, courseId, note);
+      return gradeSummary(env, courseId, note, locale);
     case 'activity_result':
-      return activityResult(env, courseId, params.activity_id ?? '');
+      return activityResult(env, courseId, params.activity_id ?? '', locale);
     case 'exam_scores':
-      return examScores(env, courseId, params.activity_id ?? '');
+      return examScores(env, courseId, params.activity_id ?? '', locale);
     case 'weighted_grades':
-      return weightedGrades(env, courseId, note);
+      return weightedGrades(env, courseId, note, locale);
   }
 }

@@ -1,5 +1,5 @@
 /**
- * /api/v1/courses/{cid}/live* (SDD §6.2 #5, §9.2 即時連線, §9.4).
+ * /api/v1/courses/{cid}/live* (SDD §6.2 #5, §9.2 live connection, §9.4).
  * WebSocket auth: a 20 s `ws` ticket travels in Sec-WebSocket-Protocol (never the query string); the
  * Worker re-checks membership, then forwards a fresh internal request whose only identity is the
  * Worker-built Actor header — no client header reaches the DO.
@@ -7,7 +7,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { headerJson, SUBPROTOCOL, type Actor } from '../durable-objects/live/protocol';
+import { headerJson, isStaffRole, SUBPROTOCOL, type Actor } from '../durable-objects/live/protocol';
 import { AppError } from '../lib/errors';
 import { JwtError, signJwt, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
@@ -22,6 +22,8 @@ import { liveStub, unwrap } from '../services/live/liveClient';
 import { findUserById } from '../services/accounts/users';
 import { userLiveName } from '../durable-objects/live/UserLive';
 import { markHomeLive } from '../services/live/homePresence';
+import { uiLocale } from '../lib/localeText';
+import { localeOf } from '../services/activities/activities';
 
 interface TicketExtra {
   cid: string;
@@ -71,7 +73,10 @@ export function parseSubprotocols(header: string | undefined): { hasV1: boolean;
 export const liveRoutes = new Hono<AppEnv>()
   .get('/:cid/live', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
     const course = getCourse(c);
-    const actor: Actor = { userId: getAuth(c).userId, courseRole: course.role, displayName: '' };
+    const userId = getAuth(c).userId;
+    // One column for a student (the neutral exam title renders in their locale); staff see stored titles as-is.
+    const locale = isStaffRole(course.role) ? undefined : await localeOf(c.env, userId);
+    const actor: Actor = { userId, courseRole: course.role, displayName: '', ...(locale === undefined ? {} : { locale }) };
     c.header('Cache-Control', 'private, no-store');
     return c.json(unwrap(await liveStub(c.env, course.courseId).snapshot(actor)));
   })
@@ -108,7 +113,9 @@ export const liveRoutes = new Hono<AppEnv>()
     if (user === null || user.is_banned || !user.is_active) throw new AppError('common.errForbidden');
     if (claims.tv !== user.token_version) throw new AppError('live.errTicketInvalid');
     if (access === null) throw new AppError('common.errForbidden');
-    const actor: Actor = { userId: user.id, courseRole: access.role, displayName: user.display_name };
+    // The account read above already carries users.locale: the DO stores it on the socket attachment, so no
+    // message (and no old client hello) ever has to supply or look it up again.
+    const actor: Actor = { userId: user.id, courseRole: access.role, displayName: user.display_name, locale: uiLocale(user.locale) };
     const internal = new Request('https://course-live.internal/ws', {
       headers: { Upgrade: 'websocket', 'X-UniCou-Actor': headerJson(actor), 'X-UniCou-Course': cid },
     });

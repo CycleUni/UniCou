@@ -117,7 +117,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('ta-email')), 't1@example.edu');
     await tester.tap(find.byKey(const ValueKey('ta-save')));
     await tester.pumpAndSettle();
-    expect(find.text('這位已經是本課程的助教'), findsOneWidget);
+    expect(find.text('此使用者已是本課程的助教'), findsOneWidget);
   });
 
   testWidgets('invite: student accounts and the owner are refused with an explanation', (tester) async {
@@ -164,7 +164,7 @@ void main() {
     await openTas(tester);
     await tester.tap(find.byKey(const ValueKey('remove-ta-t1')));
     await tester.pumpAndSettle();
-    expect(find.text('確定將「陳助教」從助教移除？之後將無法管理這門課。'), findsOneWidget);
+    expect(find.text('確定要移除助教「陳助教」嗎？移除後，該助教將無法管理本課程。'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/courses/c1/tas/t1'), isEmpty);
@@ -199,7 +199,7 @@ void main() {
     expect(find.byKey(const ValueKey('manage-tas')), findsNothing);
   });
 
-  testWidgets('add a teacher: pick 教師, POST /teachers with the e-mail only', (tester) async {
+  testWidgets('add a teacher: pick teacher, POST /teachers with the e-mail only', (tester) async {
     Map<String, dynamic>? sent;
     final api = await signedInApi(
       tasRoutes(

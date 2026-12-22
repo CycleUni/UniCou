@@ -1,6 +1,6 @@
 import { DOWN } from '../pg';
 import { d1 } from '../pg';
-/** 全站公告與公開狀態 (SDD §22.50.2). */
+/** Site notice and public status (SDD §22.50.2). */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { _resetCacheMemo, bumpVersion } from '../../src/lib/cache';

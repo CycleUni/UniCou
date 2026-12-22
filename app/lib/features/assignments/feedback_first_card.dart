@@ -15,7 +15,7 @@ import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
 
-/// 回饋先行 (P1-26, SDD §22.61): a graded student reads the feedback, picks one line of it to work on and says how
+/// Feedback first (P1-26, SDD §22.61): a graded student reads the feedback, picks one line of it to work on and says how
 /// (or uploads one revised file, when the teacher allows it); only then is the score shown. The score also shows by
 /// itself once the deadline passes, or when the teacher releases scores.
 class FeedbackFirstCard extends ConsumerStatefulWidget {
@@ -145,7 +145,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
               ],
               if (v.response != null) ...[
                 const SizedBox(height: 8),
-                Text(l10n.hwFfPoint(v.response!.point), style: theme.textTheme.bodySmall),
+                Text(l10n.hwFfPoint(v.response!.point), style: theme.textTheme.bodyMedium),
               ],
             ] else ...[
               Text(l10n.hwFfPick, style: theme.textTheme.labelLarge),
@@ -192,7 +192,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(l10n.hwFfReviseHint, style: theme.textTheme.bodySmall),
+                Text(l10n.hwFfReviseHint, style: theme.textTheme.bodyMedium),
               ],
               const SizedBox(height: 12),
               Align(
@@ -214,7 +214,7 @@ class _FeedbackFirstCardState extends ConsumerState<FeedbackFirstCard> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(l10n.hwFfOnce(dateTime(v.until)), style: theme.textTheme.bodySmall),
+              Text(l10n.hwFfOnce(dateTime(v.until)), style: theme.textTheme.bodyMedium),
             ],
             if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
           ],

@@ -2,14 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../shared/brand/unicou_mark.dart';
 import '../../shared/ui/ui.dart';
-import '../theme/tokens.dart';
 import 'breakpoints.dart';
 
 /// Widest the page area grows on a desktop window; wider monitors get side margins.
 const desktopContentMaxWidth = 1440.0;
 
 class AdaptiveDestination {
-  const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon, this.badge, this.dot = false});
+  const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon, this.badge, this.dot = false, this.dotColor});
 
   final IconData icon;
   final IconData? selectedIcon;
@@ -21,6 +20,9 @@ class AdaptiveDestination {
   /// A plain dot without a number (e.g. attendance open and not signed yet); a count badge wins.
   final bool dot;
 
+  /// The dot's color; brick unless set (the notification dot is accent).
+  final Color? dotColor;
+
   Widget get iconWidget => _badged(icon);
   Widget get selectedIconWidget => _badged(selectedIcon ?? icon);
 
@@ -28,19 +30,25 @@ class AdaptiveDestination {
   Widget labelWidget(TextStyle style) {
     final t = Text(label, maxLines: 1, style: style);
     final n = badge ?? 0;
-    if (n <= 0) return dot ? UBadge(key: ValueKey('nav-dot-$label'), dot: true, inline: true, child: t) : t;
+    if (n <= 0) return dot ? UBadge(key: ValueKey('nav-dot-$label'), dot: true, inline: true, color: dotColor, child: t) : t;
     return UBadge(key: ValueKey('nav-badge-$label'), count: n, inline: true, child: t);
   }
 
   Widget _badged(IconData i) {
     final n = badge ?? 0;
-    if (n <= 0) return dot ? UBadge(key: ValueKey('nav-dot-$label'), dot: true, child: Icon(i)) : Icon(i);
+    if (n <= 0) return dot ? UBadge(key: ValueKey('nav-dot-$label'), dot: true, color: dotColor, child: Icon(i)) : Icon(i);
     return UBadge(key: ValueKey('nav-badge-$label'), count: n, child: Icon(i));
   }
 }
 
+/// Navigation chrome is controls, not content: its labels never join a text selection (no I-beam cursor;
+/// UTappable's click cursor shows instead), so drag-selecting page text across the bar, rail, sidebar or
+/// contents strip cannot pick up destination labels. Every navigation component below wraps its root in
+/// this; page content stays selectable under the root SelectionArea.
+Widget _navChrome(Widget child) => SelectionContainer.disabled(child: child);
+
 /// Navigation that follows the window size (SDD §16.5):
-/// compact → bottom bar ([UNavBar]); medium → icon rail ([URail]); expanded → labelled rail; large → permanent sidebar.
+/// compact → bottom bar ([UNavBar]); medium → icon rail ([URail]); expanded → labeled rail; large → permanent sidebar.
 class AdaptiveScaffold extends StatelessWidget {
   const AdaptiveScaffold({
     super.key,
@@ -157,33 +165,36 @@ class DesktopSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.appColors.palette;
-    final text = Theme.of(context).textTheme;
-    return ColoredBox(
-      color: p.paper,
-      child: SizedBox(
-        width: width,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
-          children: [
-            if (showBrand)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 20),
-                child: Row(
-                  children: [
-                    const UniCouMark(size: 32),
-                    const SizedBox(width: 10),
-                    Text('UniCou', style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-                  ],
+    return _navChrome(
+      ColoredBox(
+        color: p.paper,
+        child: SizedBox(
+          width: width,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+            children: [
+              if (showBrand)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 20),
+                  child: Row(
+                    children: [
+                      const UniCouMark(size: 32),
+                      const SizedBox(width: 10),
+                      // The wordmark keeps its serif face, independent of the sans title ladder:
+                      // it used to borrow titleLarge, so retitling that rung silently rebranded it.
+                      Text('UniCou', style: AppTypography.serifStyle(18, p.ink, height: 1.35).copyWith(fontWeight: FontWeight.w800)),
+                    ],
+                  ),
                 ),
-              ),
-            for (var i = 0; i < destinations.length; i++)
-              SidebarItem(
-                key: ValueKey('sidebar-${destinations[i].label}'),
-                destination: destinations[i],
-                selected: i == selectedIndex,
-                onTap: () => onSelected(i),
-              ),
-          ],
+              for (var i = 0; i < destinations.length; i++)
+                SidebarItem(
+                  key: ValueKey('sidebar-${destinations[i].label}'),
+                  destination: destinations[i],
+                  selected: i == selectedIndex,
+                  onTap: () => onSelected(i),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -202,53 +213,63 @@ class SidebarItem extends StatelessWidget {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
     final color = selected ? p.accent : p.inkSoft;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: UTappable(
-        onTap: onTap,
-        selected: selected,
-        builder: (context, st) {
-          final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || st.contains(WidgetState.pressed);
-          return Container(
-            height: 40,
-            // An index entry, not a pill: the selected one is marked by the ink bar and bold ink-blue text.
-            decoration: BoxDecoration(
-              color: hover && !selected ? p.accentSoft.withValues(alpha: 0.5) : null,
-              borderRadius: BorderRadius.circular(AppRadius.tag),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 3,
-                  height: 18,
-                  margin: const EdgeInsets.only(left: 2, right: 10),
-                  decoration: BoxDecoration(color: selected ? p.accent : null, borderRadius: BorderRadius.circular(2)),
-                ),
-                IconTheme(
-                  data: IconThemeData(color: color, size: 20),
-                  child: selected ? destination.selectedIconWidget : destination.iconWidget,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    destination.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelLarge?.copyWith(color: color, fontWeight: selected ? FontWeight.w800 : FontWeight.w500),
+    return _navChrome(
+      Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: UTappable(
+          onTap: onTap,
+          selected: selected,
+          builder: (context, st) {
+            final pressed = st.contains(WidgetState.pressed);
+            final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || pressed;
+            final base = hover ? p.accentSoft.withValues(alpha: selected ? 0.35 : 0.5) : Colors.transparent;
+            return Container(
+              height: context.ui.minTarget,
+              // An index entry, not a pill: the selected one is marked by the ink bar and bold ink-blue text.
+              // Pressed deepens the ground one step; focus takes the inset accent frame (D43).
+              decoration: BoxDecoration(
+                color: pressed ? uPressedGround(base, p.ink) : base,
+                borderRadius: BorderRadius.circular(AppRadius.tag),
+                border: st.contains(WidgetState.focused) ? Border.all(color: p.accent, width: context.ui.lineWidth * 2) : null,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: context.ui.lineWidth + 2,
+                    height: 18,
+                    margin: const EdgeInsets.only(left: 2, right: 10),
+                    decoration: BoxDecoration(color: selected ? p.accent : null, borderRadius: BorderRadius.circular(2)),
                   ),
-                ),
-              ],
-            ),
-          );
-        },
+                  IconTheme(
+                    data: IconThemeData(color: color, size: AppIconSize.md),
+                    child: selected ? destination.selectedIconWidget : destination.iconWidget,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      destination.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: selected ? text.labelLarge?.extraStrong(color) : text.labelLarge?.medium(color),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-/// Phone navigation: a full-width bar on the bottom edge, the page's paper under a 1px [AppPalette.lineStrong]
-/// top rule (tokens.dart: no shadows, no pills). Small icon over the label; the selected one is ink-blue and bold
-/// with a 2px ink-blue rule along its top edge, the same mark as the selected entry of [UContents].
+/// Phone navigation: a floating capsule above the bottom edge (the owner's preferred form for the phone
+/// bar; the rail and sidebar keep the flat Handout treatment). The capsule sits on the raised surface with a
+/// hairline border and a soft shadow so it reads as floating over the page in both themes. Small icon over
+/// the label; the selected destination gets an ink-blue tint pill behind it, bold ink-blue text and the
+/// filled icon, so selection never rests on color alone. The bar lives in the scaffold's
+/// bottomNavigationBar slot, which reserves its full height (capsule plus margins plus safe area), so page
+/// content is never hidden underneath it.
 class UNavBar extends StatelessWidget {
   const UNavBar({super.key, required this.destinations, required this.selectedIndex, required this.onSelected});
 
@@ -256,70 +277,87 @@ class UNavBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  /// Height of the bar above the home indicator.
-  static const height = 56.0;
+  /// Height of the capsule itself; the slot adds [margin] around it and the safe area below.
+  static const height = 64.0;
+
+  /// Gap between the capsule and the screen edges (the bottom gap sits above the safe area).
+  static const margin = EdgeInsets.fromLTRB(16, 8, 16, 12);
 
   @override
   Widget build(BuildContext context) {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
     final lw = context.ui.lineWidth;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.paper,
-        border: Border(
-          top: BorderSide(color: p.lineStrong, width: lw),
-        ),
-      ),
-      child: SafeArea(
+    return _navChrome(
+      SafeArea(
         top: false,
-        // Labels grow with the text size only so far (like the platform bars): the bar keeps its height.
-        child: MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.3,
-          child: SizedBox(
-            height: height,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < destinations.length; i++)
-                  Expanded(
-                    child: UTappable(
-                      key: ValueKey('nav-${destinations[i].label}'),
-                      onTap: () => onSelected(i),
-                      selected: i == selectedIndex,
-                      semanticLabel: destinations[i].label,
-                      excludeChildSemantics: true,
-                      builder: (context, st) {
-                        final on = i == selectedIndex;
-                        final pressed = st.contains(WidgetState.pressed);
-                        final color = on ? p.accent : (pressed ? p.ink : p.inkSoft);
-                        return DecoratedBox(
-                          decoration: BoxDecoration(
-                            border: Border(top: BorderSide(color: on ? p.accent : Colors.transparent, width: 2)),
-                          ),
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconTheme(
-                                  data: IconThemeData(color: color, size: 20),
-                                  child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget,
+        child: Padding(
+          padding: margin,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: p.raised,
+              borderRadius: BorderRadius.circular(height / 2),
+              border: Border.all(color: p.line, width: lw),
+              boxShadow: [BoxShadow(color: p.ink.withValues(alpha: 0.10), blurRadius: 16, offset: const Offset(0, 4))],
+            ),
+            // Labels grow with the text size only so far (like the platform bars): the capsule keeps its height.
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: SizedBox(
+                height: height,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < destinations.length; i++)
+                      Expanded(
+                        child: UTappable(
+                          key: ValueKey('nav-${destinations[i].label}'),
+                          onTap: () => onSelected(i),
+                          selected: i == selectedIndex,
+                          semanticLabel: destinations[i].label,
+                          excludeChildSemantics: true,
+                          builder: (context, st) {
+                            final on = i == selectedIndex;
+                            final pressed = st.contains(WidgetState.pressed);
+                            final focused = st.contains(WidgetState.focused);
+                            final color = on ? p.accent : (pressed || focused ? p.ink : p.inkSoft);
+                            // The selected destination's pill: tint ground plus bold text and the filled icon.
+                            // Focus draws the same pill as an accent outline; pressed deepens the ground.
+                            final ground = on || focused || st.contains(WidgetState.hovered) ? p.accentSoft : null;
+                            return Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: pressed ? uPressedGround(p.accentSoft, p.ink) : ground,
+                                  borderRadius: BorderRadius.circular(height / 2),
+                                  border: Border.all(color: focused ? p.accent : Colors.transparent, width: context.ui.lineWidth * 2),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  destinations[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.labelMedium!.copyWith(color: color, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
+                                child: Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconTheme(
+                                        data: IconThemeData(color: color, size: AppIconSize.md),
+                                        child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        destinations[i].label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: on ? text.labelMedium!.strong(color) : text.labelMedium!.medium(color),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -427,7 +465,9 @@ class _UContentsState extends State<UContents> {
                 excludeChildSemantics: true,
                 builder: (context, st) {
                   final on = i == widget.selectedIndex;
-                  final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || st.contains(WidgetState.pressed);
+                  final pressed = st.contains(WidgetState.pressed);
+                  final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || pressed;
+                  final fg = on ? p.accent : (hover ? p.ink : p.inkSoft);
                   return ConstrainedBox(
                     key: _key(i),
                     constraints: BoxConstraints(minWidth: context.ui.minTarget),
@@ -435,14 +475,12 @@ class _UContentsState extends State<UContents> {
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: on ? p.accent : Colors.transparent, width: 2)),
-                      ),
-                      child: destinations[i].labelWidget(
-                        text.labelLarge!.copyWith(
-                          color: on ? p.accent : (hover ? p.ink : p.inkSoft),
-                          fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                        color: pressed ? uPressedGround(p.accentSoft, p.ink) : (st.contains(WidgetState.focused) ? p.accentSoft : null),
+                        border: Border(
+                          bottom: BorderSide(color: on ? p.accent : Colors.transparent, width: context.ui.lineWidth * 2),
                         ),
                       ),
+                      child: destinations[i].labelWidget(on ? text.labelLarge!.strong(fg) : text.labelLarge!.medium(fg)),
                     ),
                   );
                 },
@@ -469,9 +507,12 @@ class _UContentsState extends State<UContents> {
       },
       child: strip,
     );
-    return SizedBox(
-      height: UContents.height,
-      child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: strip),
+    return _navChrome(
+      SizedBox(
+        // The strip grows to the projector touch target; preferredSize stays the phone height.
+        height: context.ui.minTarget > UContents.height ? context.ui.minTarget : UContents.height,
+        child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: strip),
+      ),
     );
   }
 }
@@ -490,77 +531,92 @@ class URail extends StatelessWidget {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
     if (extended) {
-      return ColoredBox(
-        color: p.paper,
-        child: SizedBox(
-          width: 200,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
-            children: [
-              for (var i = 0; i < destinations.length; i++)
-                SidebarItem(
-                  key: ValueKey('rail-${destinations[i].label}'),
-                  destination: destinations[i],
-                  selected: i == selectedIndex,
-                  onTap: () => onSelected(i),
-                ),
-            ],
+      return _navChrome(
+        ColoredBox(
+          color: p.paper,
+          child: SizedBox(
+            width: 200,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+              children: [
+                for (var i = 0; i < destinations.length; i++)
+                  SidebarItem(
+                    key: ValueKey('rail-${destinations[i].label}'),
+                    destination: destinations[i],
+                    selected: i == selectedIndex,
+                    onTap: () => onSelected(i),
+                  ),
+              ],
+            ),
           ),
         ),
       );
     }
-    return ColoredBox(
-      color: p.paper,
-      child: SizedBox(
-        width: 80,
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          children: [
-            for (var i = 0; i < destinations.length; i++)
-              UTappable(
-                key: ValueKey('rail-${destinations[i].label}'),
-                onTap: () => onSelected(i),
-                selected: i == selectedIndex,
-                semanticLabel: destinations[i].label,
-                excludeChildSemantics: true,
-                builder: (context, st) {
-                  final on = i == selectedIndex;
-                  final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused);
-                  final color = on ? p.accent : (hover ? p.ink : p.inkSoft);
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      children: [
-                        // No pill behind the icon: hover darkens it, the selected one is ink-blue with a bar on
-                        // the page side.
-                        Container(
-                          width: 80,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            border: Border(right: BorderSide(color: on ? p.accent : Colors.transparent, width: 3)),
-                          ),
-                          child: IconTheme(
-                            data: IconThemeData(color: color, size: 22),
-                            child: Center(child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget),
+    return _navChrome(
+      ColoredBox(
+        color: p.paper,
+        child: SizedBox(
+          width: 80,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            children: [
+              for (var i = 0; i < destinations.length; i++)
+                UTappable(
+                  key: ValueKey('rail-${destinations[i].label}'),
+                  onTap: () => onSelected(i),
+                  selected: i == selectedIndex,
+                  semanticLabel: destinations[i].label,
+                  excludeChildSemantics: true,
+                  builder: (context, st) {
+                    final on = i == selectedIndex;
+                    final pressed = st.contains(WidgetState.pressed);
+                    final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || pressed;
+                    final color = on ? p.accent : (hover ? p.ink : p.inkSoft);
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: pressed ? uPressedGround(p.accentSoft, p.ink) : (st.contains(WidgetState.focused) ? p.accentSoft : null),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: context.ui.minTarget),
+                          child: Column(
+                            children: [
+                              // No pill behind the icon: hover darkens it, the selected one is ink-blue with a bar on
+                              // the page side.
+                              Container(
+                                width: 80,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    right: BorderSide(color: on ? p.accent : Colors.transparent, width: context.ui.lineWidth + 2),
+                                  ),
+                                ),
+                                child: IconTheme(
+                                  data: IconThemeData(color: color, size: AppIconSize.lg),
+                                  child: Center(child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: Text(
+                                  destinations[i].label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: on ? text.labelSmall!.strong(color) : text.labelSmall!.medium(color),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            destinations[i].label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: text.labelSmall!.copyWith(color: color, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-          ],
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );

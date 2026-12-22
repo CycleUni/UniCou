@@ -63,6 +63,18 @@ class LiveFeedback {
   /// [mine] unless it has expired by [serverNow].
   String? mineAt(int serverNow) => mine != null && (mineExpiresAt == null || mineExpiresAt! > serverNow) ? mine : null;
 
+  /// Optimistic switch flip (the response / push then confirms it; a failure restores the old copy).
+  LiveFeedback copyWith({bool? open, int? openedAt, bool clearCounts = false}) => LiveFeedback(
+    open: open ?? this.open,
+    openedAt: openedAt ?? this.openedAt,
+    round: round,
+    counts: clearCounts ? const {} : counts,
+    responders: clearCounts ? 0 : responders,
+    trend: clearCounts ? const [] : trend,
+    mine: clearCounts ? null : mine,
+    mineExpiresAt: clearCounts ? null : mineExpiresAt,
+  );
+
   LiveFeedback withMine(String? choice, int? expiresAt) => LiveFeedback(
     open: open,
     openedAt: openedAt,

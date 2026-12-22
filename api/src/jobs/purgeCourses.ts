@@ -52,6 +52,9 @@ function rowStatements(cid: string) {
   ];
   const byCourse = (table: string) => del(table, sql`course_id = ${cid}`);
   const steps: [string, Statement][] = [
+    // Inbox snapshots naming this course (course_id carries no foreign key, so nothing cascades them);
+    // first, before the guest accounts below go (notifications point at users).
+    byCourse('notifications'),
     // Activities: what hangs off them without a cascade.
     del('score_correction_changes', sql`correction_id IN (SELECT id FROM score_corrections WHERE course_id = ${cid})`),
     byCourse('score_corrections'),

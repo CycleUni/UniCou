@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'button.dart';
 import 'document_title.dart';
@@ -58,27 +59,31 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     final lead = leading ?? (automaticallyImplyLeading && canPop ? const UBackButton() : null);
     final hasTitle = title != null;
     Widget head(double t) => _head(context, lead, large && hasTitle ? t : 1);
-    return Semantics(
-      container: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: backgroundColor ?? c.paper,
-          border: Border(
-            bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
+    // The head is chrome, not content: title and actions never join a text selection (actions are
+    // buttons and already excluded; this covers the title text and any bottom strip).
+    return SelectionContainer.disabled(
+      child: Semantics(
+        container: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: backgroundColor ?? c.paper,
+            border: Border(
+              bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
+            ),
           ),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (collapse == null || !large)
-                head(0)
-              else
-                ValueListenableBuilder<double>(valueListenable: collapse!, builder: (_, t, _) => head(t)),
-              ?bottom,
-            ],
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (collapse == null || !large)
+                  head(0)
+                else
+                  ValueListenableBuilder<double>(valueListenable: collapse!, builder: (_, t, _) => head(t)),
+                ?bottom,
+              ],
+            ),
           ),
         ),
       ),
@@ -104,7 +109,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
         : Opacity(
             opacity: ((t - 0.4) / 0.6).clamp(0.0, 1.0),
             child: DefaultTextStyle(
-              style: text.titleMedium!.copyWith(fontSize: 17, color: c.ink),
+              style: text.barTitle.tinted(c.ink),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -143,7 +148,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
                   child: Semantics(
                     header: true,
                     child: DefaultTextStyle(
-                      style: text.headlineSmall!.copyWith(color: c.ink),
+                      style: text.headlineSmall!.tinted(c.ink),
                       maxLines: oneLine ? 1 : 2,
                       overflow: TextOverflow.ellipsis,
                       child: title ?? const SizedBox.shrink(),
@@ -183,7 +188,8 @@ class UBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => UIconButton(
-    // A plain chevron: neither the platform-specific Android arrow nor the iOS one.
+    // A plain chevron: neither the platform-specific Android arrow nor the iOS one. Display size,
+    // above the AppIconSize scale on purpose: it is the page's one way back.
     icon: AppIcons.chevronLeft,
     size: 28,
     tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -317,7 +323,8 @@ class _UPageState extends State<UPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   bar,
-                  ?w.strip,
+                  // The strip is chrome (a switcher), like the head: never part of a text selection.
+                  if (w.strip != null) SelectionContainer.disabled(child: w.strip!),
                   Expanded(
                     child: MediaQuery.removePadding(context: context, removeTop: true, child: body),
                   ),
@@ -418,7 +425,8 @@ class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin
               liveRegion: true,
               label: _busy ? MaterialLocalizations.of(context).refreshIndicatorSemanticLabel : null,
               child: SizedBox(
-                height: 2,
+                // The refresh line thickens with ui.lineWidth in projector mode (D45).
+                height: context.ui.lineWidth * 2,
                 child: AnimatedBuilder(
                   animation: Listenable.merge([_pull, _run]),
                   builder: (context, _) => CustomPaint(
@@ -485,7 +493,9 @@ class ULoading extends StatelessWidget {
 }
 
 /// Scrolling that feels the same on every platform: paper gives a little at the edge and settles back (the
-/// rubber band, not Android's stretch or glow), and mouse / trackpad drags scroll on desktop and the web.
+/// rubber band, not Android's stretch or glow). Mouse drag deliberately does NOT scroll: it selects text
+/// (root SelectionArea), and adding PointerDeviceKind.mouse to dragDevices would let Scrollable win the
+/// gesture arena and break drag selection on desktop and the web.
 class UScrollBehavior extends ScrollBehavior {
   const UScrollBehavior();
 

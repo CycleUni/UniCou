@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/platform/location.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -17,8 +18,8 @@ import 'attendance_repository.dart';
 import 'location_problem_text.dart';
 import 'show_on_home_switch.dart';
 
-/// T-ATT-01～04: start a sheet. Quick and GPS open at once; GPS first reads the teacher's position as
-/// the circle centre (D-03). Manual creates a closed sheet to mark by hand.
+/// T-ATT-01–04: start a sheet. Quick and GPS open at once; GPS first reads the teacher's position as
+/// the circle center (D-03). Manual creates a closed sheet to mark by hand.
 Future<AttendanceSheet?> showCreateAttendanceDialog(BuildContext context, {required String courseId}) => showUDialog<AttendanceSheet>(
   context: context,
   builder: (_) => _CreateAttendanceDialog(courseId: courseId),
@@ -45,6 +46,9 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
   bool _busy = false;
   Object? _error;
   LocationProblem? _locationProblem;
+
+  /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
 
   @override
   void dispose() {
@@ -77,7 +81,9 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
             radiusM: _mode == 'gps' ? _radius.round() : null,
             center: center,
             showOnHome: _showOnHome,
+            idempotencyKey: _createKey.value,
           );
+      _createKey.rotate();
       rememberShowOnHome(ref, _showOnHome);
       if (_mode != 'manual') {
         rememberAttendanceDefaults(
@@ -121,7 +127,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
                 'gps' => l10n.attModeGpsHint,
                 'manual' => l10n.attModeManualHint,
                 _ => l10n.attModeQuickHint,
-              }, style: Theme.of(context).textTheme.bodySmall),
+              }, style: Theme.of(context).textTheme.bodyMedium),
               if (timed) ...[
                 const SizedBox(height: 12),
                 Row(

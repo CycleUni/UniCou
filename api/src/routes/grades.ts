@@ -1,5 +1,5 @@
 /**
- * Weighted course grade 平時成績 (T-GRD-08, SDD §22.19).
+ * Weighted course grade (coursework grade, T-GRD-08, SDD §22.19).
  *   GET|PUT /courses/{cid}/grade-scheme   staff: weights, attendance credit rules, student visibility
  *   GET     /courses/{cid}/grades         staff: one row per student by seat, cursor-paged
  *   GET     /courses/{cid}/me/grade       course students, only when the course shows it (403 grades.errHidden)

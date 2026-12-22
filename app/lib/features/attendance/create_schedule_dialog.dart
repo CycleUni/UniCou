@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/platform/location.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -33,7 +34,7 @@ int countScheduleDates(DateTime start, DateTime end, Set<int> weekdays) {
 }
 
 /// T-ATT-09: a weekly pattern of quick / GPS sheets that open by themselves. GPS schedules take the
-/// teacher's current position as every sheet's centre (nobody is at the device when they open, D-03).
+/// teacher's current position as every sheet's center (nobody is at the device when they open, D-03).
 Future<AttendanceSchedule?> showCreateScheduleDialog(BuildContext context, {required String courseId}) => showUDialog<AttendanceSchedule>(
   context: context,
   builder: (_) => _CreateScheduleDialog(courseId: courseId),
@@ -66,6 +67,9 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   bool _busy = false;
   Object? _error;
   LocationProblem? _locationProblem;
+
+  /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
 
   static DateTime _today() {
     final n = DateTime.now();
@@ -146,7 +150,9 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               showOnHome: _showOnHome,
               autoOpen: _autoOpen,
             ),
+            idempotencyKey: _createKey.value,
           );
+      _createKey.rotate();
       rememberShowOnHome(ref, _showOnHome);
       rememberAttendanceDefaults(
         ref,
@@ -186,7 +192,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                 onChanged: _busy ? null : (m) => setState(() => _mode = m),
               ),
               const SizedBox(height: 8),
-              Text(_mode == 'gps' ? l10n.attScheduleGpsHint : l10n.attModeQuickHint, style: theme.textTheme.bodySmall),
+              Text(_mode == 'gps' ? l10n.attScheduleGpsHint : l10n.attModeQuickHint, style: theme.textTheme.bodyMedium),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 12,
@@ -236,7 +242,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               ),
               if (err('weekdays') != null) Text(err('weekdays')!, style: TextStyle(color: theme.colorScheme.error)),
               const SizedBox(height: 4),
-              Text(l10n.attScheduleTimezoneNote, style: theme.textTheme.bodySmall),
+              Text(l10n.attScheduleTimezoneNote, style: theme.textTheme.bodyMedium),
               const SizedBox(height: 12),
               Row(
                 children: [

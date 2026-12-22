@@ -81,7 +81,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('time up without a window: "作答時間已結束", no paper', (tester) async {
+    testWidgets('time up without a window: "answering time has ended", no paper', (tester) async {
       final api = await studentApi(
         const {},
         exam: studentExam(status: 'closed', endedReason: 'time_up', withItems: false),

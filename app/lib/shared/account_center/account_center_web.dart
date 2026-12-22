@@ -57,7 +57,13 @@ AccountCenterReturn? _read() {
   final params = Uri.base.queryParameters;
   final code = params['code'];
   final saved = web.window.sessionStorage.getItem(_key);
-  if (code == null || saved == null) return null;
+  if (code == null) {
+    // Canceled or refused on CycleUni's page (?error=…): the attempt is over, so its PKCE pair goes too;
+    // the login page reads the error itself and shows it.
+    if (params['error'] != null) web.window.sessionStorage.removeItem(_key);
+    return null;
+  }
+  if (saved == null) return null;
   web.window.sessionStorage.removeItem(_key);
   final m = jsonDecode(saved) as Map<String, dynamic>;
   if (params['state'] != m['state']) return null;

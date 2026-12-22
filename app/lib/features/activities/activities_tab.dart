@@ -86,21 +86,31 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
     final l10n = AppLocalizations.of(context);
     // Every student of the class hears an activity open or settle at once: the push patches the row.
     listenLiveRows(ref, widget.courseId, _list, keeps: (k) => k != 'exam', reload: _reload);
-    // Exams have their own tab (測驗); this list keeps questions, sets and peer reviews.
+    // Exams have their own tab; this list keeps questions, sets and peer reviews.
     return PagedListView<Activity>(
       controller: _list,
-      padding: EdgeInsets.zero,
+      // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
       filter: (a) => a.kind != 'exam',
-      empty: EmptyView(key: const ValueKey('student-activities-empty'), icon: AppIcons.fileQuestionMark, message: l10n.actStudentEmpty),
-      itemBuilder: (context, a) => URow(
-        key: ValueKey('activity-${a.id}'),
-        leading: Icon(actIcon(a)),
-        title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
-        trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
-        onTap: () => a.status == 'open'
-            ? context.go('/courses/${widget.courseId}/live')
-            : context.push('/courses/${widget.courseId}/activities/${a.id}'),
+      // D22: students cannot create questions; the empty state states what will appear instead.
+      empty: EmptyView(
+        key: const ValueKey('student-activities-empty'),
+        icon: AppIcons.fileQuestionMark,
+        message: l10n.actStudentEmpty,
+        hint: l10n.emptyStudentActHint,
+      ),
+      itemBuilder: (context, a) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: UObjectRow(
+          key: ValueKey('activity-${a.id}'),
+          leading: Icon(actIcon(a)),
+          title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
+          trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
+          onTap: () => a.status == 'open'
+              ? context.go('/courses/${widget.courseId}/live')
+              : context.push('/courses/${widget.courseId}/activities/${a.id}'),
+        ),
       ),
     );
   }

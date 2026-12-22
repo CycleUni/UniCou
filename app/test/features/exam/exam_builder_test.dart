@@ -190,7 +190,7 @@ void main() {
     await tapKey(tester, 'act-save');
     expect(posts, 1);
     expect(find.text('請設定配分'), findsOneWidget);
-    expect(find.text('選擇題需設定正解才能自動計分'), findsOneWidget);
+    expect(find.text('選擇題需設定正確答案才能自動計分'), findsOneWidget);
   });
 
   testWidgets('an existing exam loads its settings, points and explanation', (tester) async {
@@ -286,7 +286,7 @@ void main() {
       await typeIn(tester, 'item2-exam-points', '5');
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('draw-group-0-error')), findsNothing);
-      expect(find.text('抽 1／2 題・每題 5 分'), findsOneWidget);
+      expect(find.text('抽 1／2 題 · 每題 5 分'), findsOneWidget);
       expect(find.text('每人 2 題、總分 10 分'), findsOneWidget);
       // Drawing the whole group is allowed, with a note.
       await tapKey(tester, 'draw-group-0-plus');

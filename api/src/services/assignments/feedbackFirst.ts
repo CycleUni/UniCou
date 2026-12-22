@@ -1,5 +1,5 @@
 /**
- * 回饋先行揭曉與一次修訂重繳 (P1-26 pilot, SDD §22.61): assignments only, switched on one assignment at a time.
+ * Feedback-first reveal and one revision resubmission (P1-26 pilot, SDD §22.61): assignments only, switched on one assignment at a time.
  * While on, a graded student reads the feedback first; the score appears once they pick one line of it to work on and
  * write what they will change (or upload a revised file), once, before the deadline. The teacher may release all
  * scores at any time (the ordinary `scores_released`), and after the deadline every score shows by itself.
@@ -94,7 +94,7 @@ const ready = (r: Pick<RosterRow, 'score' | 'feedback' | 'graded_at'>) =>
 
 // ── staff ───────────────────────────────────────────────
 
-/** The switch and the tracking list: 未開啟 / 已開啟未回應 / 已完成. Records stay listed after switching off. */
+/** The switch and the tracking list: not opened / opened with no response / completed. Records stay listed after switching off. */
 export async function revealOverview(env: Env, id: string) {
   const a = await assignmentOf(env, id);
   const db = createDb(env.UNICOU_DB);
@@ -267,7 +267,7 @@ export async function remindReveal(env: Env, id: string, actorId: string, meta: 
   return { students: waiting.length, pushed };
 }
 
-/** 接受 / 不接受 a response. It records the teacher's decision only; any score change is an ordinary regrade. */
+/** Accept / decline a response. It records the teacher's decision only; any score change is an ordinary regrade. */
 export async function resolveReply(
   env: Env,
   id: string,
@@ -346,7 +346,7 @@ async function view(env: Env, id: string, userId: string) {
   };
 }
 
-/** The student opens the feedback: the first time is recorded (開啟率). */
+/** The student opens the feedback: the first time is recorded (open rate). */
 export async function openFeedback(env: Env, id: string, userId: string) {
   const { a, db } = await mine(env, id, userId);
   const opened = await db.insert(assignmentRevealReplies).values({ assignmentId: id, userId, openedAt: now() }).onConflictDoNothing();

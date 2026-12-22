@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'overlay_depth.dart';
 import 'progress.dart';
@@ -97,7 +98,8 @@ class UButton extends StatefulWidget {
   /// Fill the available width.
   final bool expand;
 
-  /// 36 px tall instead of the full touch target (toolbars, table rows); the tap area stays 48.
+  /// 36 px tall instead of the full touch target (toolbars, table rows); the tap area stays the full
+  /// touch target (48, or 56 in projector mode).
   final bool compact;
   final String? semanticLabel;
   final FocusNode? focusNode;
@@ -147,42 +149,56 @@ class _UButtonState extends State<UButton> {
     final c = context.appColors;
     final ui = context.ui;
     final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 15, height: 1.2);
+    final text = Theme.of(context).textTheme.buttonLabel;
     final quiet = w.variant == UButtonVariant.quiet || w.variant == UButtonVariant.dangerQuiet;
     return UTappable(
-      onTap: w.busy || _running || w.onPressed == null ? null : _tap,
+      onTap: w.onPressed == null ? null : _tap,
+      // The button draws the focus ring around its face below; the default ring would double it.
+      focusRing: false,
+      busy: w.busy || _running,
       semanticLabel: w.semanticLabel,
       focusNode: w.focusNode,
       autofocus: w.autofocus,
       builder: (context, s) {
         final disabled = s.contains(WidgetState.disabled) && !w.busy && !_running;
-        final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered);
+        final hovered = s.contains(WidgetState.hovered);
+        final pressed = s.contains(WidgetState.pressed);
+        final active = hovered || pressed;
+        // Pressed is one step deeper than hovered (D43): the hover ground blended towards the ink.
+        Color deep(Color ground) => pressed ? uPressedGround(ground, c.ink) : ground;
         final (Color ground, Color fg, BorderSide side) = switch (w.variant) {
+          // A disabled secondary keeps its frame (D45): the outline is what says "button" when the
+          // fill and label have gone quiet.
+          _ when disabled && w.variant == UButtonVariant.secondary => (c.card, c.muted, BorderSide(color: c.line, width: ui.lineWidth)),
           _ when disabled && !quiet => (c.line, c.muted, BorderSide.none),
           _ when disabled => (Colors.transparent, c.muted, BorderSide.none),
-          UButtonVariant.primary => (active ? c.accentInk : c.accent, c.onAccent, BorderSide.none),
+          UButtonVariant.primary => (deep(active ? c.accentInk : c.accent), c.onAccent, BorderSide.none),
           // onError is white on the light danger and paper on the lifted dark one; pressing moves the ground
           // towards the ink (darker in light, lighter in dark), so the label only gains contrast.
           UButtonVariant.danger => (
-            active ? Color.alphaBlend(c.ink.withValues(alpha: 0.26), c.danger) : c.danger,
+            pressed
+                ? Color.alphaBlend(c.ink.withValues(alpha: 0.26), c.danger)
+                : hovered
+                ? Color.alphaBlend(c.ink.withValues(alpha: 0.12), c.danger)
+                : c.danger,
             scheme.onError,
             BorderSide.none,
           ),
           UButtonVariant.secondary => (
-            active ? c.accentSoft : c.card,
+            deep(active ? c.accentSoft : c.card),
             c.ink,
             BorderSide(color: active ? c.accent : c.lineStrong, width: ui.lineWidth),
           ),
-          UButtonVariant.quiet => (active ? c.accentSoft : Colors.transparent, active ? c.accentInk : c.accent, BorderSide.none),
-          UButtonVariant.dangerQuiet => (active ? c.dangerContainer : Colors.transparent, c.danger, BorderSide.none),
+          UButtonVariant.quiet => (deep(active ? c.accentSoft : Colors.transparent), active ? c.accentInk : c.accent, BorderSide.none),
+          UButtonVariant.dangerQuiet => (deep(active ? c.dangerContainer : Colors.transparent), c.danger, BorderSide.none),
         };
         final focused = s.contains(WidgetState.focused);
         final height = w.compact ? 36.0 : ui.minTarget;
         final lead = busy
-            ? USpinner(size: 16, color: fg, strokeWidth: 2)
+            ? USpinner(size: AppIconSize.xs, color: fg, strokeWidth: 2)
             : w.icon == null
             ? null
-            : Icon(w.icon, size: 18, color: fg);
+            : Icon(w.icon, size: AppIconSize.sm, color: fg);
         Widget body = DecoratedBox(
           decoration: BoxDecoration(
             color: ground,
@@ -190,9 +206,9 @@ class _UButtonState extends State<UButton> {
             border: side == BorderSide.none ? null : Border.fromBorderSide(side),
           ),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: height, minWidth: quiet ? 48 : 64),
+            constraints: BoxConstraints(minHeight: height, minWidth: quiet ? ui.minTarget : 64),
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: quiet ? 12 : 18),
+              padding: EdgeInsets.symmetric(horizontal: quiet ? AppSpacing.md : AppSpacing.lg),
               child: Row(
                 mainAxisSize: w.expand ? MainAxisSize.max : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -200,12 +216,12 @@ class _UButtonState extends State<UButton> {
                   if (lead != null) ...[lead, const SizedBox(width: 8)],
                   Flexible(
                     child: DefaultTextStyle(
-                      style: text.copyWith(color: fg),
+                      style: text.tinted(fg),
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       child: IconTheme.merge(
-                        data: IconThemeData(color: fg, size: 18),
+                        data: IconThemeData(color: fg, size: AppIconSize.sm),
                         child: w.label,
                       ),
                     ),
@@ -215,15 +231,17 @@ class _UButtonState extends State<UButton> {
             ),
           ),
         );
-        if (focused) body = _FocusRing(child: body);
-        // Compact buttons keep a 48 px tall tap area around the smaller face.
+        if (focused) body = UFocusRing(child: body);
+        // Compact buttons keep a full touch-target tap area around the smaller face (56 in projector mode).
         if (w.compact) {
           body = ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: BoxConstraints(minHeight: ui.minTarget, minWidth: ui.minTarget),
             child: Center(widthFactor: 1, child: body),
           );
         }
-        return body;
+        // Button labels are controls, not content: no I-beam cursor, never part of a text selection.
+        // UTappable's FocusableActionDetector already sets the click cursor.
+        return SelectionContainer.disabled(child: body);
       },
     );
   }
@@ -237,7 +255,7 @@ class UIconButton extends StatefulWidget {
     required this.onPressed,
     required this.tooltip,
     this.color,
-    this.size = 24,
+    this.size = AppIconSize.xl,
     this.selected = false,
     this.filled = false,
     this.compact = false,
@@ -254,7 +272,7 @@ class UIconButton extends StatefulWidget {
   /// Accent-soft ground at rest (a quiet emphasis, e.g. "add friend").
   final bool filled;
 
-  /// 36 px instead of the full touch target.
+  /// A 36 px face instead of the full touch target; the tap area stays the full touch target.
   final bool compact;
   final FocusNode? focusNode;
 
@@ -297,46 +315,42 @@ class _UIconButtonState extends State<UIconButton> {
     final w = widget;
     final covered = overlayDepth.value > 0;
     final c = context.appColors;
-    final box = w.compact ? 36.0 : context.ui.minTarget;
+    final target = context.ui.minTarget;
+    final box = w.compact ? 36.0 : target;
     return UTappable(
-      onTap: _running || w.onPressed == null ? null : _tap,
+      onTap: w.onPressed == null ? null : _tap,
+      focusRing: false,
+      busy: _running,
       tooltip: w.tooltip,
       selected: w.selected ? true : null,
       focusNode: w.focusNode,
       builder: (context, s) {
         final disabled = s.contains(WidgetState.disabled) && !_running;
-        final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered);
+        final pressed = s.contains(WidgetState.pressed);
+        final active = pressed || s.contains(WidgetState.hovered);
         final fg = disabled ? c.muted : (w.selected ? c.accent : (w.color ?? IconTheme.of(context).color ?? c.ink));
-        final ground = active || w.selected || w.filled ? c.accentSoft : Colors.transparent;
+        final base = active || w.selected || w.filled ? c.accentSoft : Colors.transparent;
+        final ground = pressed ? uPressedGround(base, c.ink) : base;
         Widget body = SizedBox.square(
           dimension: box,
           child: DecoratedBox(
-            decoration: BoxDecoration(color: ground, borderRadius: BorderRadius.circular(box / 2)),
+            // D40: no pills. The icon button ground uses the button radius, not a full circle.
+            decoration: BoxDecoration(color: ground, borderRadius: BorderRadius.circular(AppRadius.button)),
             child: Center(
               child: _running && !covered ? USpinner(size: w.size * 0.7, color: fg, strokeWidth: 2) : Icon(w.icon, size: w.size, color: fg),
             ),
           ),
         );
-        if (s.contains(WidgetState.focused)) body = _FocusRing(radius: box / 2, child: body);
+        if (s.contains(WidgetState.focused)) body = UFocusRing(child: body);
+        // Compact keeps a full touch-target tap area around the 36 px face (D44).
+        if (w.compact) {
+          body = SizedBox.square(
+            dimension: target,
+            child: Center(child: body),
+          );
+        }
         return body;
       },
     );
   }
-}
-
-class _FocusRing extends StatelessWidget {
-  const _FocusRing({required this.child, this.radius = AppRadius.button});
-
-  final Widget child;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    position: DecorationPosition.foreground,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(radius + 2),
-      border: Border.all(color: context.appColors.accent, width: 2, strokeAlign: BorderSide.strokeAlignOutside),
-    ),
-    child: child,
-  );
 }

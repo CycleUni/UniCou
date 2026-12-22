@@ -168,7 +168,7 @@ class _AlertSettingsDialogState extends ConsumerState<_AlertSettingsDialog> {
             maxLength: 60,
           ),
           const SizedBox(height: 8),
-          Text(l10n.alertsPrivacyNote, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+          Text(l10n.alertsPrivacyNote, style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
         ],
       ),
       actions: [

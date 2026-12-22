@@ -61,6 +61,9 @@ class LiveAttendance {
 
   bool get isOpen => phase == 'open';
 
+  /// Stopped but not settled yet (`closing` / `flushing` / `flush_failed`), as activities define it.
+  bool get isSettling => const {'closing', 'flushing', 'flush_failed'}.contains(phase);
+
   LiveAttendance copyWith({String? phase, Map<String, int>? counts, MyCheckIn? mine}) => LiveAttendance(
     id: id,
     phase: phase ?? this.phase,

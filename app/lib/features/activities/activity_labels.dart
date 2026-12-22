@@ -42,12 +42,17 @@ IconData actTypeIcon(String? t) => switch (t) {
   _ => AppIcons.circleDot,
 };
 
+/// Status wording is shared across question, set, exam, and peer screens:
+/// draft = Draft (not yet saved as usable), ready = Ready to open (saved and
+/// openable), scheduled = Scheduled, open = Live, settling = Finalizing,
+/// otherwise Closed. Saving is the action (Save); ready is the state.
 String actStatusLabel(AppLocalizations l, String s) => switch (s) {
   'draft' => l.actStatusDraft,
   'ready' => l.actStatusReady,
   'scheduled' => l.actStatusScheduled,
   'open' => l.actStatusOpen,
-  'closing' || 'flushing' || 'flush_failed' => l.actStatusSettling,
+  'closing' || 'flushing' => l.actStatusSettling,
+  'flush_failed' => l.actStatusSettleFailed,
   _ => l.actStatusClosed,
 };
 

@@ -199,7 +199,7 @@ export async function verifiedAppleClaims(env: Env, credential: string, nonce: s
 /**
  * Sign in with Apple (SDD §22.15). Same rules as Google: the linked account signs in; else an account with the
  * same verified address is linked (a private relay address matches nothing, so it makes a new account); else a new
- * student account. [name] is what the app received on the first authorisation (Apple sends it only once).
+ * student account. [name] is what the app received on the first authorization (Apple sends it only once).
  */
 export async function appleSignIn(
   env: Env,
@@ -279,7 +279,7 @@ export async function resolveProviderAccount(
     throw new AppError(mismatch);
   }
   if (user !== null && user.activated_at === null && user.invite_expires_at !== null && user.invite_expires_at < t) {
-    // An expired invitation is not claimed: it goes (with its enrolments), and this is a sign-in for a new address.
+    // An expired invitation is not claimed: it goes (with its enrollments), and this is a sign-in for a new address.
     if ((await deleteExpiredInvitation(env, user.id, 'sign_in')) === 'deleted') user = null;
   }
 
@@ -619,7 +619,7 @@ export async function reauthenticate(
   const session = await issueSession(env, user.id, user.token_version, kind, {
     ...(authTokenVersion === undefined ? {} : { authTokenVersion }),
   });
-  // UniAuth mode: the passkey was used when the session was opened at the account centre; the new session keeps that.
+  // UniAuth mode: the passkey was used when the session was opened at the account center; the new session keeps that.
   const passkeyAt = authTokenVersion === undefined ? null : await secondFactorVerifiedAt(env, auth.familyId, user.id);
   if (passkeyAt !== null) await recordSecondFactor(env, { userId: user.id, familyId: session.familyId }, passkeyAt);
   await runBatch(db, [

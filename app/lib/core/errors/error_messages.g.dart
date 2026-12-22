@@ -527,6 +527,7 @@ String? validationMessageFor(AppLocalizations l, String key) => switch (key) {
   'v_qimport_validation_misconceptionNoOption' => l.v_qimport_validation_misconceptionNoOption,
   'v_qimport_validation_misconceptionTooLong' => l.v_qimport_validation_misconceptionTooLong,
   'v_qimport_validation_needTwoOptions' => l.v_qimport_validation_needTwoOptions,
+  'v_qimport_validation_notQuestionFile' => l.v_qimport_validation_notQuestionFile,
   'v_qimport_validation_optionTooLong' => l.v_qimport_validation_optionTooLong,
   'v_qimport_validation_otherInvalid' => l.v_qimport_validation_otherInvalid,
   'v_qimport_validation_otherSingleOnly' => l.v_qimport_validation_otherSingleOnly,

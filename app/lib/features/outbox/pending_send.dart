@@ -5,9 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/storage/local_store.dart';
 import '../activities/activity_models.dart';
 import '../attendance/attendance_repository.dart' show GeoPoint;
+import '../peer/peer_models.dart' show PeerScore;
 
-/// What the student pressed: hand in an exam, submit a question set, answer one question, check in.
-enum SendKind { exam, set, answer, checkIn }
+/// What the student pressed: hand in an exam, submit a question set, answer one question, check in, rate a peer target.
+enum SendKind { exam, set, answer, checkIn, peer }
 
 /// `waiting` / `sending`: still owed to the server. `delivered`: the server has it. `refused`: the server said no.
 /// `reopened`: my time was extended or a make-up granted, so the old paper was not sent. `reset`: a new run.
@@ -35,6 +36,10 @@ class PendingSend {
     this.savedAt = 0,
     this.endsAt,
     this.auto = false,
+    this.peerActivityId,
+    this.peerTargetGroupId,
+    this.peerTargetUserId,
+    this.peerScores = const [],
   });
 
   factory PendingSend.fromJson(Map<String, dynamic> j) {
@@ -59,6 +64,17 @@ class PendingSend {
       savedAt: (j['saved_at'] as num?)?.toInt() ?? 0,
       endsAt: (j['ends_at'] as num?)?.toInt(),
       auto: j['auto'] == true,
+      peerActivityId: j['peer_activity'] as String?,
+      peerTargetGroupId: j['peer_group'] as String?,
+      peerTargetUserId: j['peer_user'] as String?,
+      peerScores: [
+        for (final s in (j['peer_scores'] as List? ?? const []))
+          PeerScore(
+            criterionId: (s as Map)['criterion_id'] as String? ?? '',
+            score: (s['score'] as num?)?.toInt(),
+            comment: s['comment'] as String?,
+          ),
+      ],
     );
   }
 
@@ -100,6 +116,13 @@ class PendingSend {
   /// Handed in by the countdown, not by the student.
   final bool auto;
 
+  /// [SendKind.peer]: the activity, while [targetId] is `activityId:targetKey` so each rated target queues
+  /// separately; who is rated and the scores as they are sent.
+  final String? peerActivityId;
+  final String? peerTargetGroupId;
+  final String? peerTargetUserId;
+  final List<PeerScore> peerScores;
+
   /// Without the position and the attendance code: nothing is sent again once an entry is settled.
   PendingSend scrubbed() => PendingSend(
     kind: kind,
@@ -116,6 +139,7 @@ class PendingSend {
     savedAt: savedAt,
     endsAt: endsAt,
     auto: auto,
+    peerActivityId: peerActivityId,
   );
 
   Map<String, Object?> toJson() => {
@@ -136,6 +160,10 @@ class PendingSend {
     'saved_at': savedAt,
     'ends_at': endsAt,
     'auto': auto,
+    'peer_activity': peerActivityId,
+    'peer_group': peerTargetGroupId,
+    'peer_user': peerTargetUserId,
+    'peer_scores': [for (final s in peerScores) s.toJson()],
   };
 }
 
@@ -160,7 +188,8 @@ class OutboxEntry {
   bool get pending => state == SendState.waiting || state == SendState.sending;
 }
 
-/// Entries kept over a reload or a killed app (Web `localStorage`), one per activity / sheet. Cleared on sign-out.
+/// Entries kept over a reload or a killed app (Web `localStorage`), one per activity / sheet / peer target.
+/// Pending entries survive sign-out (keyed by user, restored only for that user); settled ones are pruned then.
 class OutboxStore {
   const OutboxStore();
 

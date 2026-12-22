@@ -7,7 +7,7 @@ import '../../shared/ui/ui.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
 
-/// 轉成追問投票: a single-choice question whose options start as the groups' representative answers. The teacher
+/// Turn into a follow-up poll: a single-choice question whose options start as the groups' representative answers. The teacher
 /// edits them first (students will read them), and the question is only created, not opened.
 Future<void> showClusterPoll(
   BuildContext context, {

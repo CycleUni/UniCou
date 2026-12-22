@@ -47,4 +47,16 @@ void main() {
     expect(c, contains('https://www.clarity.ms'));
     expect(headersFor(const {}), contains('Referrer-Policy: strict-origin-when-cross-origin'));
   });
+
+  test('entry points revalidate and the unhashed asset trees cache for a week, never immutable', () {
+    final h = headersFor(const {});
+    for (final p in ['/', '/index.html', '/sw.js', '/flutter_bootstrap.js', '/version.json']) {
+      expect(h, contains('$p\n  Cache-Control: no-cache'), reason: p);
+    }
+    for (final p in ['/canvaskit/*', '/assets/*', '/icons/*', '/pdfjs/*']) {
+      expect(h, contains('$p\n  Cache-Control: public, max-age=604800, stale-while-revalidate=86400'), reason: p);
+    }
+    // File names carry no content hash, so immutable (or a year-long max-age) would pin stale content.
+    expect(h, isNot(contains('immutable')));
+  });
 }

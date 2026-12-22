@@ -80,10 +80,12 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.showTitle) ...[Text(l10n.schoolTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 4)],
-          Text(l10n.schoolNote, style: theme.textTheme.bodySmall),
-          URow(
+          Text(l10n.schoolNote, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          // A UObjectRow like the other account objects (the parent already carries the 16px inset),
+          // not a bare URow: same raised ground, radius and hover frame as its neighbours.
+          UObjectRow(
             key: const ValueKey('school-tile'),
-            padding: EdgeInsets.zero,
             leading: const Icon(AppIcons.landmark),
             title: Text(widget.me.school?.name ?? l10n.schoolNone),
             trailing: _busy ? const USpinner(size: 20, strokeWidth: 2) : const Icon(AppIcons.chevronRight),
@@ -94,7 +96,7 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
             Text(
               fieldError,
               key: const ValueKey('school-error'),
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
             ),
           // Field errors are shown above; everything else (offline, 5xx…) goes into the banner.
           if (fieldError == null) ErrorBanner(error: _error),
@@ -151,22 +153,25 @@ class _SchoolPickerDialogState extends ConsumerState<_SchoolPickerDialog> {
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
+                    padding: const EdgeInsets.only(top: 12),
                     children: [
-                      URow(
+                      UObjectRow(
                         key: const ValueKey('school-option-none'),
                         title: Text(l10n.schoolPickerNone),
                         selected: widget.selectedId == null,
                         trailing: widget.selectedId == null ? const Icon(AppIcons.check) : null,
                         onTap: () => Navigator.of(context).pop(const _Choice(null)),
                       ),
-                      for (final s in shown)
-                        URow(
+                      for (final s in shown) ...[
+                        const SizedBox(height: 12),
+                        UObjectRow(
                           key: ValueKey('school-option-${s.id}'),
                           title: Text(s.name),
                           selected: s.id == widget.selectedId,
                           trailing: s.id == widget.selectedId ? const Icon(AppIcons.check) : null,
                           onTap: () => Navigator.of(context).pop(_Choice(s)),
                         ),
+                      ],
                       if (all.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text(l10n.schoolsEmpty)),
                     ],
                   ),

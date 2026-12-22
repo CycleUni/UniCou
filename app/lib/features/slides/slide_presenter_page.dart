@@ -47,7 +47,9 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
   /// Page → the activity last asked on it.
   final Map<int, String> _questions = {};
   Activity? _activity;
-  bool _busy = false;
+
+  /// Busy per action (`ask`, `reveal`), never one lock: stopping must unlock page turns at once.
+  final Set<String> _busy = {};
 
   /// One key per attempt: a retry after a lost reply does not open a second question.
   String? _askKey;
@@ -126,10 +128,10 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
     }
   }
 
-  Future<void> _run(Future<void> Function() action) async {
-    if (_busy) return;
+  Future<void> _run(Future<void> Function() action, {String name = 'slides'}) async {
+    if (_busy.contains(name)) return;
     setState(() {
-      _busy = true;
+      _busy.add(name);
       _error = null;
     });
     try {
@@ -137,11 +139,11 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy.remove(name));
     }
   }
 
-  Future<void> _ask(String type) => _run(() async {
+  Future<void> _ask(String type) => _run(name: 'ask', () async {
     final page = _page;
     final a = await _repo.ask(_cid, widget.deckId, page, type, idempotencyKey: _askKey ??= const Uuid().v7());
     if (!mounted) return;
@@ -152,10 +154,17 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
     });
   });
 
-  Future<void> _stop(String aid) => _run(() async {
-    await _activities.close(aid);
-    await _loadActivity();
-  });
+  void _stop(String aid) {
+    // Non-blocking stop, no navigation: the pending settlement registers and the phase flips to
+    // closing in the same frame, so page turns (and asking the next question) unlock at once
+    // while settlement finishes behind it; a failure shows a settlement-failed state with a retry below.
+    unawaited(
+      ref
+          .read(liveProvider(_cid).notifier)
+          .stopEntity(kind: 'activity', id: aid, title: _activity?.title ?? '', closeCall: () => _activities.close(aid)),
+    );
+    unawaited(_loadActivity());
+  }
 
   Future<void> _reveal(Activity a) async {
     final item = a.item;
@@ -169,7 +178,7 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
       );
       if (key == null || !mounted) return;
     }
-    await _run(() async {
+    await _run(name: 'reveal', () async {
       await _activities.patchLive(a.id, revealed: true, correct: key);
       await _loadActivity();
     });
@@ -226,12 +235,14 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
     final revealed = live?.revealed ?? a?.revealed ?? false;
     final open = phase == 'open';
     final answered = live?.answeredCount;
-    Widget button(String id, String label, VoidCallback? onPressed, {IconData? icon, bool primary = false}) => UButton(
+    final settlement = aid == null ? null : ref.watch(liveProvider(_cid).select((s) => s.settlementFor('activity', aid)));
+    // Page turns are never busy-locked; ask / reveal lock only themselves.
+    Widget button(String id, String label, VoidCallback? onPressed, {IconData? icon, bool primary = false, String? busyKey}) => UButton(
       key: ValueKey('slides-$id'),
       variant: primary ? UButtonVariant.primary : UButtonVariant.secondary,
       icon: icon,
       label: Text(label),
-      onPressed: _busy ? null : onPressed,
+      onPressed: busyKey != null && _busy.contains(busyKey) ? null : onPressed,
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -244,23 +255,43 @@ class _SlidePresenterPageState extends ConsumerState<SlidePresenterPage> {
           runSpacing: 8,
           children: [
             button('prev', l10n.slidesPrev, _page > 1 ? () => _show(_page - 1) : null, icon: AppIcons.chevronLeft),
-            Text(
-              l10n.slidesPageOf(_page, deck.pageCount),
-              key: const ValueKey('slides-page-number'),
-              style: Theme.of(context).textTheme.titleLarge,
+            // Chrome control-row labels: never selectable, never I-beam.
+            SelectionContainer.disabled(
+              child: Text(
+                l10n.slidesPageOf(_page, deck.pageCount),
+                key: const ValueKey('slides-page-number'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
             button('next', l10n.slidesNext, _page < deck.pageCount ? () => _show(_page + 1) : null, icon: AppIcons.chevronRight),
             const SizedBox(width: 24),
             if (a != null && answered != null)
-              Text(l10n.liveAnsweredCount(answered), key: const ValueKey('slides-answered'), style: Theme.of(context).textTheme.titleLarge),
+              SelectionContainer.disabled(
+                child: Text(
+                  l10n.liveAnsweredCount(answered),
+                  key: const ValueKey('slides-answered'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
             if (a != null && open) button('stop', l10n.liveStop, () => _stop(a.id), icon: AppIcons.square, primary: true),
-            if (a != null && !open && !revealed && a.items.any((i) => i.isChoice))
-              button('reveal', l10n.remoteReveal, () => _reveal(a), icon: AppIcons.eye),
+            if (settlement != null && !settlement.failed)
+              Text(l10n.actStatusSettling, key: const ValueKey('slides-settling'), style: Theme.of(context).textTheme.titleLarge),
+            if (settlement?.failed == true) ...[
+              Text(l10n.actStatusSettleFailed, key: const ValueKey('slides-settle-failed'), style: Theme.of(context).textTheme.titleLarge),
+              button(
+                'retry-settle',
+                l10n.retry,
+                () => unawaited(ref.read(liveProvider(_cid).notifier).retrySettlement(aid!, title: a?.title ?? '')),
+                icon: AppIcons.refreshCw,
+              ),
+            ],
+            if (a != null && phase == 'closed' && !revealed && a.items.any((i) => i.isChoice))
+              button('reveal', l10n.remoteReveal, () => _reveal(a), icon: AppIcons.eye, busyKey: 'reveal'),
             if (a != null) button('results', l10n.slidesResults, () => _results(a.id)),
             if (!open) ...[
-              button('ask-single', l10n.slidesAskSingle, () => _ask('single'), primary: a == null),
-              button('ask-multi', l10n.slidesAskMulti, () => _ask('multi')),
-              button('ask-text', l10n.slidesAskText, () => _ask('text')),
+              button('ask-single', l10n.slidesAskSingle, () => _ask('single'), primary: a == null, busyKey: 'ask'),
+              button('ask-multi', l10n.slidesAskMulti, () => _ask('multi'), busyKey: 'ask'),
+              button('ask-text', l10n.slidesAskText, () => _ask('text'), busyKey: 'ask'),
             ],
           ],
         ),

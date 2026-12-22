@@ -1,12 +1,13 @@
 /**
  * Hono app and global middleware chain (SDD §5.3):
- *   observe → secureHeaders → configGuard → cors → apiThrottle → sameOriginGuard → routes
+ *   defaultCacheControl → observe → secureHeaders → configGuard → cors → apiThrottle → sameOriginGuard → routes
  * Everything outside /api/v1 is 404 (the workers.dev host only serves /api/*).
  */
 import { Hono } from 'hono';
 import { contextStorage } from 'hono/context-storage';
 import { withDb } from './db';
 import type { AppEnv } from './env';
+import { defaultCacheControl } from './middleware/cacheControl';
 import { configGuard } from './middleware/config';
 import { cors } from './middleware/cors';
 import { errorHandler, notFound } from './middleware/error';
@@ -30,6 +31,7 @@ import { adminRoutes } from './routes/admin';
 import { announcementRoutes, courseAnnouncementRoutes } from './routes/announcements';
 import { courseDiscussionRoutes, discussionRoutes } from './routes/discussions';
 import { pushTokenRoutes } from './routes/pushTokens';
+import { notificationRoutes } from './routes/notifications';
 import { calendarFeedRoutes, meCalendarRoutes } from './routes/calendar';
 import { assignmentRoutes, courseAssignmentRoutes } from './routes/assignments';
 import { feedbackFirstRoutes } from './routes/feedbackFirst';
@@ -65,6 +67,10 @@ export const API_PREFIX = '/api/v1';
 export function createApp(): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
+  // Outermost: after next() it adds `private, no-store` to any response that set no Cache-Control of
+  // its own (middleware/cacheControl.ts). First so short-circuits and errors from every layer inside
+  // are covered, and last to run so explicit public/private headers are already in place to keep.
+  app.use('*', defaultCacheControl());
   // Lets request-scoped helpers read the current request without threading it through.
   app.use('*', contextStorage());
   // One set of database clients per request (src/db/index.ts), closed after the response.
@@ -94,6 +100,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/auth/sso', schoolSsoRoutes);
   api.route('/me', meRoutes);
   api.route('/me/push-tokens', pushTokenRoutes);
+  api.route('/notifications', notificationRoutes);
   api.route('/me/calendar-feed', meCalendarRoutes);
   api.route('/calendar', calendarFeedRoutes);
   api.route('/me/live', userLiveRoutes);

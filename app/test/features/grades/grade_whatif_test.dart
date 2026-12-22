@@ -37,7 +37,7 @@ void main() {
     expect(whatIfTotal(grade, {'attendance': 1}), 100); // the exam still does not count
   });
 
-  testWidgets('student: 成績試算 recalculates as they type and sends nothing', (tester) async {
+  testWidgets('student: grade what-if recalculates as they type and sends nothing', (tester) async {
     final api = await studentApi({
       'GET /courses/c1/me/stats': (o) async => json(myStatsJson()),
       'GET /courses/c1/me/grade': (o) async => json(myGradeJson()),
@@ -62,7 +62,7 @@ void main() {
     expect(api.adapter.requests.length, requests);
   });
 
-  testWidgets('a 試聽生 gets no what-if', (tester) async {
+  testWidgets('an auditing student gets no what-if', (tester) async {
     final api = await studentApi({
       'GET /courses/c1/me/stats': (o) async => json(myStatsJson()),
       'GET /courses/c1/me/grade': (o) async => json(myGradeJson(auditing: true)),

@@ -3,7 +3,7 @@ import { d1 } from '../pg';
  * Proctoring signals other than a leave (migration 0001_init.sql; SDD §22.28 / §22.30): clipboard use, leaving the full screen,
  * a blurred window and the native App's split screen / screenshot / recording. They go through the monitor's one
  * endpoint (batched and folded by the App, idempotent, only while the paper is open), are never pushed live (no Durable
- * Object write: staff see them on their next reload), and the SEB page's 標準 level is the monitor's switch.
+ * Object write: staff see them on their next reload), and the SEB page's standard level is the monitor's switch.
  */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
@@ -174,7 +174,7 @@ describe('a student’s data export (0154)', () => {
   });
 });
 
-describe('the SEB page’s 標準 level is the monitor (0154)', () => {
+describe('the SEB page’s standard level is the monitor (0154)', () => {
   const seb = (aid: string, lc: LiveCourse, monitor?: Record<string, unknown>) =>
     call('PUT', `/activities/${aid}/seb/settings`, { body: { mode: 'off', ...(monitor ? { monitor } : {}) }, headers: lc.staffHeaders });
 

@@ -89,7 +89,7 @@ async function d1<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    throw new AppError('common.errUnavailable', { cause: e });
+    throw new AppError('common.errUnavailable', { cause: e, extra: { reason: 'db' } });
   }
 }
 
@@ -438,7 +438,7 @@ async function confirmWithUniauth(
   );
   // An outage, not a verdict on the account: issue nothing, but keep the session, so it carries on once UniAuth answers
   // (a page left open overnight that wakes during the outage is not sent to sign in again).
-  if (verdict.kind === 'stale') throw new AppError('common.errUnavailable');
+  if (verdict.kind === 'stale') throw new AppError('common.errUnavailable', { extra: { reason: verdict.reason } });
   if (verdict.kind === 'revoke') {
     const db = createDb(env.UNICOU_DB);
     await d1(() =>

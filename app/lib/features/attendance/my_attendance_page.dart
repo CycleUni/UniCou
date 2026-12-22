@@ -20,7 +20,14 @@ bool isHistoryDisabled(Object e) => e is AppError && e.code == 'courses.errHisto
 
 /// The clear "history is off" state shared by S-ATT-03 and S-GRD-01, or the generic error view.
 Widget historyErrorView(BuildContext context, Object error, VoidCallback onRetry) => isHistoryDisabled(error)
-    ? EmptyView(key: const ValueKey('history-disabled'), icon: AppIcons.eyeOff, message: AppLocalizations.of(context).myHistoryDisabled)
+    // D22: the teacher turned this record off — no-permission, with who to ask; never a retry or create.
+    ? EmptyView(
+        key: const ValueKey('history-disabled'),
+        icon: AppIcons.eyeOff,
+        kind: EmptyKind.noPermission,
+        message: AppLocalizations.of(context).myHistoryDisabled,
+        hint: AppLocalizations.of(context).emptyNoPermissionHint,
+      )
     : ErrorView(error: error, onRetry: onRetry, describe: ErrorCodeMapper.describe);
 
 /// S-ATT-03: the student's own record on every settled sheet, newest first, with totals.
@@ -45,16 +52,17 @@ class MyAttendancePage extends ConsumerWidget {
                   child: EmptyView(
                     key: const ValueKey('my-attendance-empty'),
                     icon: AppIcons.calendarCheck,
+                    kind: EmptyKind.ended,
                     message: l10n.myAttendanceEmpty,
+                    hint: l10n.emptyStatsHint,
                   ),
                 )
               : ListView(
                   key: const ValueKey('my-attendance'),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   children: [
                     _Totals(data: d),
-                    const RuleDivider(strong: true),
-                    for (final r in d.rows) _Row(row: r),
+                    for (var i = 0; i < d.rows.length; i++) ...[if (i > 0) const SizedBox(height: 12), _Row(row: d.rows[i])],
                   ],
                 ),
         ),
@@ -73,10 +81,10 @@ class _Totals extends StatelessWidget {
     final theme = Theme.of(context);
     final d = data;
     Widget count(String label, int n, Color color) => StatusCountTag(label: label, value: n, color: color);
-    // The head of the record: the rate and the counts on the page itself, a strong rule underneath.
+    // The head of the record: the rate and the counts on the page itself, above the object rows.
     return Padding(
       key: const ValueKey('my-attendance-totals'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -110,9 +118,8 @@ class _Row extends StatelessWidget {
     final r = row;
     final at = r.openedAt ?? r.closedAt;
     final status = r.status;
-    return URow(
+    return UObjectRow(
       key: ValueKey('my-att-${r.attendanceId}'),
-      ruled: true,
       leading: Icon(r.mode == 'gps' ? AppIcons.mapPin : (r.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),
       subtitle: Text(

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/typography.dart';
 
-/// Brand-only colours that have no UI token (the UI brick #A34A2A is reserved for "now" states; the logo
+/// Brand-only colors that have no UI token (the UI brick #A34A2A is reserved for "now" states; the logo
 /// spine uses the lighter brand brick). Everything else comes from the theme.
 class BrandColors {
   const BrandColors._();
@@ -117,7 +117,10 @@ class UniCouLogo extends StatelessWidget {
           children: [
             UniCouMark(size: markSize),
             SizedBox(width: markSize * 0.2),
-            Text('UniCou', style: AppTypography.serifStyle(markSize * 0.5333, textColor ?? context.appColors.ink, height: 1.0)),
+            // Wordmark is chrome, not content: never selectable, never I-beam.
+            SelectionContainer.disabled(
+              child: Text('UniCou', style: AppTypography.serifStyle(markSize * 0.5333, textColor ?? context.appColors.ink, height: 1.0)),
+            ),
           ],
         ),
       ),

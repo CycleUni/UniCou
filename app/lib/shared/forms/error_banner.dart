@@ -78,6 +78,13 @@ class _ErrorBannerState extends State<ErrorBanner> {
           children: [
             Text(message, style: TextStyle(color: scheme.onErrorContainer)),
             if (_left > 0) Text(l10n.retryInSeconds(_left), style: TextStyle(color: scheme.onErrorContainer)),
+            // D53: unknown-code / request-id detail for support, selectable so it can be copied.
+            if (ErrorCodeMapper.supportDetail(l10n, e) case final detail?)
+              SelectableText(
+                detail,
+                key: const ValueKey('error-banner-detail'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
+              ),
           ],
         ),
       ),

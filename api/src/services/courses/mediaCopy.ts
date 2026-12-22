@@ -2,7 +2,7 @@
  * Copying questions between courses (T-CRS-07 copy-activities, T-EXAM-08 question picks; SDD §22.31).
  *  - Same school: a course belongs to `courses.school_id` (school-managed) or else its primary teacher's
  *    school (as for class periods, SDD §22.10). Two courses without any school count as the same "no school".
- *  - Pictures: files are authorised per course (download needs membership of `files.course_id`, SDD §13), so a
+ *  - Pictures: files are authorized per course (download needs membership of `files.course_id`, SDD §13), so a
  *    reference to the source course's file would not open for the target course's students — and must not:
  *    pointing at it would let them read another course's file. Each referenced file (item / option /
  *    explanation) that is a committed upload of the source course is copied to a new R2 object and a new

@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/selection_gate.dart';
 import '../../core/routing/placeholder_page.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -31,7 +32,7 @@ import '../roster/roster_routes.dart';
 import '../stats/stats_routes.dart';
 import '../stats/stats_tab.dart';
 
-/// The 課程 branch of the top-level shell: the list, join / archived, and one course (`:cid`) with its setup, its exam page
+/// The courses branch of the top-level shell: the list, join / archived, and one course (`:cid`) with its setup, its exam page
 /// and the course frame whose tabs each bring their own sub-pages from their feature's `*_routes.dart`.
 StatefulShellBranch coursesBranch(GlobalKey<NavigatorState> rootNavigatorKey) => StatefulShellBranch(
   routes: [
@@ -70,7 +71,8 @@ StatefulShellBranch coursesBranch(GlobalKey<NavigatorState> rootNavigatorKey) =>
             ),
             // Course pages open full screen above the top-level shell (their own navigation, back button);
             // the course list stays underneath, so popping returns to it.
-            StatefulShellRoute.indexedStack(
+            StatefulShellRoute(
+              navigatorContainerBuilder: selectionGatedBranches,
               parentNavigatorKey: rootNavigatorKey,
               builder: (context, state, shell) => CourseShell(courseId: state.pathParameters['cid']!, shell: shell),
               branches: [

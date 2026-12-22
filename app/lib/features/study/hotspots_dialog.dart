@@ -6,14 +6,13 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import 'study_repository.dart';
 
-/// 全班錯題熱點 (staff): the questions the class missed most, with the misunderstandings behind them.
+/// Class error hotspots (staff): the questions the class missed most, with the misunderstandings behind them.
 Future<void> showHotspots(BuildContext context, WidgetRef ref, String courseId) {
   final load = ref.read(studyRepositoryProvider).hotspots(courseId);
   return showUDialog<void>(
     context: context,
     builder: (context) {
       final l10n = AppLocalizations.of(context);
-      final text = Theme.of(context).textTheme;
       return UDialog(
         title: Text(l10n.studyHotspots),
         scrollable: true,
@@ -29,14 +28,12 @@ Future<void> showHotspots(BuildContext context, WidgetRef ref, String courseId) 
               children: [
                 for (final (i, h) in items.indexed)
                   Padding(
-                    key: ValueKey('hotspot-$i'),
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(h.prompt.isEmpty ? h.title : h.prompt, style: text.bodyLarge),
-                        Text([l10n.studyWrongShare(h.percentWrong, h.answered), ...h.misconceptions].join(' · '), style: text.bodySmall),
-                      ],
+                    child: UObjectRow(
+                      key: ValueKey('hotspot-$i'),
+                      threeLine: true,
+                      title: Text(h.prompt.isEmpty ? h.title : h.prompt),
+                      subtitle: Text([l10n.studyWrongShare(h.percentWrong, h.answered), ...h.misconceptions].join(' · ')),
                     ),
                   ),
               ],

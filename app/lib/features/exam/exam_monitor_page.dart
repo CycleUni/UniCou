@@ -88,7 +88,7 @@ class ExamMonitorController extends AsyncNotifier<MonitorView> {
   }
 }
 
-/// "12 秒" / "1 分 5 秒".
+/// Localized duration (seconds, or minutes and seconds).
 String monitorDuration(AppLocalizations l10n, int ms) {
   final total = (ms / 1000).round();
   return total < 60 ? l10n.examMonitorSeconds(total) : l10n.examMonitorMinutes(total ~/ 60, total % 60);
@@ -116,7 +116,7 @@ String monitorEventText(AppLocalizations l10n, MonitorEvent e) {
 
 String _who(MonitorEvent e) => [if (e.seatNo != null) '${e.seatNo}', e.displayName].join(' ');
 
-/// A student's individual window now (T-EXAM-14): 延時中 / 補考中 / 待補考; null for the class period or an ended one.
+/// A student's individual window now (T-EXAM-14): extended / make-up / make-up pending; null for the class period or an ended one.
 String? examWindowStateLabel(AppLocalizations l10n, String? state) => switch (state) {
   'extended' => l10n.examWindowStateExtended,
   'makeup' => l10n.examWindowStateMakeup,
@@ -151,7 +151,7 @@ class ExamMonitorSummary extends ConsumerWidget {
       for (final s in view.students)
         if (s.awaySince != null) s.userId,
     }.length;
-    return UCard(
+    return UObjectCard(
       key: const ValueKey('exam-monitor-summary'),
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -182,7 +182,7 @@ class ExamMonitorSummary extends ConsumerWidget {
             Text(
               l10n.examMonitorLatest('${_who(latest)} ${monitorEventText(l10n, latest)}'),
               key: const ValueKey('exam-monitor-latest'),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodyMedium,
             ),
           UButton.quiet(
             key: const ValueKey('exam-monitor-open'),
@@ -196,7 +196,7 @@ class ExamMonitorSummary extends ConsumerWidget {
   }
 }
 
-/// T-EXAM-09 / T-EXAM-12 作答監控 (`/courses/{cid}/activities/{aid}/monitor`): live while the exam is open,
+/// T-EXAM-09 / T-EXAM-12 proctoring (`/courses/{cid}/activities/{aid}/monitor`): live while the exam is open,
 /// the same dashboard afterwards (from the console, the exam statistics page and the staff actions of a
 /// settled exam). Only reachable from the App when proctoring is on (T-EXAM-11).
 class ExamMonitorPage extends ConsumerWidget {
@@ -260,14 +260,14 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
 
   ({String courseId, String activityId}) get _key => (courseId: widget.courseId, activityId: widget.activityId);
 
-  List<MonitorStudent> _sorted(List<MonitorStudent> list, bool Function(MonitorStudent) away) {
+  List<MonitorStudent> _sorted(AppLocalizations l10n, List<MonitorStudent> list, bool Function(MonitorStudent) away) {
     int bySeat(MonitorStudent a, MonitorStudent b) => (a.seatNo ?? 1 << 30).compareTo(b.seatNo ?? 1 << 30);
     int cmp(MonitorStudent a, MonitorStudent b) => switch (_sort) {
       _Sort.seat => bySeat(a, b),
       _Sort.name => a.displayName.compareTo(b.displayName),
       // Away now first, then by how far along the paper is.
       _Sort.state => (away(a) ? 3 : a.state.index).compareTo(away(b) ? 3 : b.state.index),
-      _Sort.device => a.deviceLabel.compareTo(b.deviceLabel),
+      _Sort.device => a.deviceLabel(l10n).compareTo(b.deviceLabel(l10n)),
       _Sort.leaves => a.leaveCount.compareTo(b.leaveCount),
       _Sort.suspicious => a.suspiciousCount.compareTo(b.suspiciousCount),
       _Sort.away => a.awayMs.compareTo(b.awayMs),
@@ -307,7 +307,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     // Off the paper right now: the server's view as of the last read, or a live "away" since.
     bool away(MonitorStudent s) => open && s.state != PaperState.submitted && (live.away.containsKey(s.userId) || s.awaySince != null);
     bool suspicious(MonitorStudent s) => s.suspiciousCount > 0 || s.multiDevice || away(s);
-    final shown = _sorted([
+    final shown = _sorted(l10n, [
       for (final s in v.students)
         if ((!_onlySuspicious || suspicious(s)) && (!_onlyMakeup || s.inMakeup)) s,
     ], away);
@@ -318,12 +318,12 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
         constraints: const BoxConstraints(maxWidth: 1100),
         child: ListView(
           key: const ValueKey('exam-monitor-panel'),
-          padding: EdgeInsets.all(compact ? 12 : 16),
+          padding: const EdgeInsets.all(16),
           children: [
             Text(
               l10n.examMonitorRecordOnly(v.suspiciousAfterMs ~/ 1000),
               key: const ValueKey('exam-monitor-rule'),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 12),
             _Stats(summary: v.summary, compact: compact),
@@ -435,7 +435,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
               Text(s.seatNo?.toString() ?? '–'),
               Text([s.displayName, if (s.studentNo != null) s.studentNo!].join(' ')),
               _StateCell(student: s, away: away(s)),
-              Text(s.devices.isEmpty ? '–' : s.deviceLabel, key: ValueKey('exam-monitor-student-${s.userId}-device')),
+              Text(s.devices.isEmpty ? '–' : s.deviceLabel(l10n), key: ValueKey('exam-monitor-student-${s.userId}-device')),
               Text('${s.leaveCount}', key: ValueKey('exam-monitor-student-${s.userId}-leaves')),
               Text('${s.suspiciousCount}', key: ValueKey('exam-monitor-student-${s.userId}-suspicious')),
               Text(monitorDuration(l10n, s.awayMs), key: ValueKey('exam-monitor-student-${s.userId}-away')),
@@ -459,35 +459,38 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     }
     return [
       for (final e in v.events)
-        URow(
-          key: ValueKey('exam-monitor-event-${e.id}'),
-          padding: EdgeInsets.zero,
-          leading: Icon(
-            e.isMultiDevice || e.isSignal ? AppIcons.monitorSmartphone : AppIcons.eyeOff,
-            color: e.suspicious || e.isMultiDevice ? c.danger : theme.colorScheme.onSurfaceVariant,
-          ),
-          title: Text([_who(e), if (e.studentNo != null) e.studentNo!].join(' ')),
-          subtitle: Text(
-            [
-              monitorEventText(l10n, e),
-              if (e.leftAt != null) l10n.examMonitorDeviceTime('${clockTime(e.leftAt!)}–${clockTime(e.returnedAt ?? e.leftAt!)}'),
-            ].join(' · '),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (e.suspicious || e.isMultiDevice) ...[
-                PaperTag(l10n.examMonitorSuspicious, variant: PaperTagVariant.brick, key: ValueKey('exam-monitor-flag-${e.id}')),
-                const SizedBox(width: 8),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: UObjectRow(
+            key: ValueKey('exam-monitor-event-${e.id}'),
+            dense: true,
+            leading: Icon(
+              e.isMultiDevice || e.isSignal ? AppIcons.monitorSmartphone : AppIcons.eyeOff,
+              color: e.suspicious || e.isMultiDevice ? c.danger : theme.colorScheme.onSurfaceVariant,
+            ),
+            title: Text([_who(e), if (e.studentNo != null) e.studentNo!].join(' ')),
+            subtitle: Text(
+              [
+                monitorEventText(l10n, e),
+                if (e.leftAt != null) l10n.examMonitorDeviceTime('${clockTime(e.leftAt!)}–${clockTime(e.returnedAt ?? e.leftAt!)}'),
+              ].join(' · '),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (e.suspicious || e.isMultiDevice) ...[
+                  PaperTag(l10n.examMonitorSuspicious, variant: PaperTagVariant.brick, key: ValueKey('exam-monitor-flag-${e.id}')),
+                  const SizedBox(width: 8),
+                ],
+                Text(clockTime(e.receivedAt), style: theme.textTheme.bodySmall),
               ],
-              Text(clockTime(e.receivedAt), style: theme.textTheme.bodySmall),
-            ],
+            ),
           ),
         ),
       if (v.truncated)
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(l10n.examMonitorTruncated(v.events.length), style: theme.textTheme.bodySmall),
+          child: Text(l10n.examMonitorTruncated(v.events.length), style: theme.textTheme.bodyMedium),
         ),
     ];
   }
@@ -495,7 +498,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
 
 String _name(MonitorStudent s) => [if (s.seatNo != null) '${s.seatNo}', s.displayName].join(' ');
 
-/// The five counts: 應考人數, 未進入試題, 已檢視題目, 可疑動態, 已送出.
+/// The five counts: roster, not entered, entered, suspicious, submitted.
 class _Stats extends StatelessWidget {
   const _Stats({required this.summary, required this.compact});
   final MonitorSummary summary;
@@ -508,7 +511,7 @@ class _Stats extends StatelessWidget {
     final c = context.appColors;
     Widget tile(String key, String label, int n, {bool danger = false}) => SizedBox(
       width: compact ? 104 : 150,
-      child: UCard(
+      child: UObjectCard(
         key: ValueKey('exam-monitor-stat-$key'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Column(
@@ -543,7 +546,7 @@ class _Stats extends StatelessWidget {
   }
 }
 
-/// 未進入 / 作答中 / 已送出, and the red "離開作答畫面" while off the paper right now.
+/// Not entered / in progress / submitted, and the red away marker while off the paper right now.
 class _StateCell extends StatelessWidget {
   const _StateCell({required this.student, required this.away});
   final MonitorStudent student;
@@ -572,7 +575,7 @@ class _StateCell extends StatelessWidget {
           Text(
             l10n.examMonitorCapped,
             key: ValueKey('exam-monitor-student-${student.userId}-capped'),
-            style: theme.textTheme.bodySmall?.copyWith(color: c.caution),
+            style: theme.textTheme.bodyMedium?.copyWith(color: c.caution),
           ),
       ],
     );
@@ -592,10 +595,12 @@ class _StudentCard extends StatelessWidget {
     final c = context.appColors;
     final s = student;
     final flagged = s.suspiciousCount > 0 || s.multiDevice;
-    return UCard(
+    return UObjectCard(
       key: ValueKey('exam-monitor-student-${s.userId}'),
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      color: flagged ? c.cautionContainer : null,
+      margin: const EdgeInsets.only(bottom: 12),
+      // Flagged students keep a caution frame (the object card has no tinted ground).
+      frame: flagged ? c.caution : null,
+      frameWidth: flagged ? 1.5 : null,
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -609,9 +614,9 @@ class _StudentCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            s.devices.isEmpty ? '–' : s.deviceLabel,
+            s.devices.isEmpty ? '–' : s.deviceLabel(l10n),
             key: ValueKey('exam-monitor-student-${s.userId}-device'),
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 4),
           Text(
@@ -621,7 +626,7 @@ class _StudentCard extends StatelessWidget {
               '${l10n.examMonitorColAway} ${monitorDuration(l10n, s.awayMs)}',
             ].join(' · '),
             key: ValueKey('exam-monitor-student-${s.userId}-totals'),
-            style: theme.textTheme.bodySmall?.copyWith(color: flagged ? c.danger : null),
+            style: theme.textTheme.bodyMedium?.copyWith(color: flagged ? c.danger : null),
           ),
         ],
       ),

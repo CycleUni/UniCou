@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/tokens.dart';
-import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
@@ -106,7 +104,7 @@ class PeerResultsView extends StatelessWidget {
               ),
           Text(l10n.peerComments, style: theme.textTheme.labelLarge),
           if (t.comments.isEmpty)
-            Text(l10n.peerNoComments, style: theme.textTheme.bodySmall)
+            Text(l10n.peerNoComments, style: theme.textTheme.bodyMedium)
           else
             for (final m in t.comments)
               URow(
@@ -176,24 +174,38 @@ class PeerResultsView extends StatelessWidget {
         );
       }
       // The expander's trailing slot holds its chevron, so the total sits at the end of the title line.
-      return UExpander(
+      // One ranked target per object card; the criteria and comments stay grouped inside it.
+      return UObjectCard(
         key: ValueKey('peer-result-${t.key}'),
-        leading: _rankBadge(context, t.rank),
-        title: Row(
-          children: [
-            Expanded(child: Text(label)),
-            const SizedBox(width: 12),
-            total,
-          ],
+        child: UExpander(
+          leading: _rankBadge(context, t.rank),
+          title: Row(
+            children: [
+              Expanded(child: Text(label)),
+              const SizedBox(width: 12),
+              total,
+            ],
+          ),
+          subtitle: subtitle,
+          children: [_details(context, t)],
         ),
-        subtitle: subtitle,
-        children: [_details(context, t)],
       );
     }
 
     final rows = [for (var i = 0; i < results.targets.length; i++) row(results.targets[i], i)];
+    if (large) {
+      return inline
+          ? Column(key: const ValueKey('peer-results'), crossAxisAlignment: CrossAxisAlignment.stretch, children: rows)
+          : ListView(key: const ValueKey('peer-results'), children: rows);
+    }
+    final spaced = [
+      for (var i = 0; i < rows.length; i++) ...[if (i > 0) const SizedBox(height: 12), rows[i]],
+    ];
     return inline
-        ? Column(key: const ValueKey('peer-results'), crossAxisAlignment: CrossAxisAlignment.stretch, children: rows)
-        : ListView(key: const ValueKey('peer-results'), children: rows);
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(key: const ValueKey('peer-results'), crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced),
+          )
+        : ListView(key: const ValueKey('peer-results'), padding: const EdgeInsets.all(16), children: spaced);
   }
 }

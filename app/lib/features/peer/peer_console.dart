@@ -32,10 +32,14 @@ String peerModeLabel(AppLocalizations l10n, String mode) => mode == 'intra' ? l1
 /// group(s), switched live; intra: every group starts open), live reviewer count, stop / extend / replay,
 /// and the results with ranking, averages and comments (reviewer names hideable; never for anonymous).
 class PeerConsole extends ConsumerStatefulWidget {
-  const PeerConsole({super.key, required this.courseId, required this.activity, this.onDone});
+  const PeerConsole({super.key, required this.courseId, required this.activity, this.onDone, this.scrollHeader = const []});
   final String courseId;
   final Activity activity;
   final VoidCallback? onDone;
+
+  /// Strips above the console that scroll with it on one-pane widths (empty on two panes, where
+  /// the caller keeps them fixed above the columns).
+  final List<Widget> scrollHeader;
 
   @override
   ConsumerState<PeerConsole> createState() => _PeerConsoleState();
@@ -49,7 +53,9 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
   bool _multi = false;
   bool? _allowRevise;
   Set<String>? _pending;
-  bool _busy = false;
+
+  /// Busy per action (`stop`, `targets`, `extend`, …), never one lock for the whole console.
+  final Set<String> _busy = {};
   Object? _error;
   Timer? _poll;
   bool _loading = false;
@@ -104,9 +110,10 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     }
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(Future<void> Function() action, {String name = 'peer'}) async {
+    if (_busy.contains(name)) return;
     setState(() {
-      _busy = true;
+      _busy.add(name);
       _error = null;
     });
     try {
@@ -114,12 +121,34 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy.remove(name));
     }
   }
 
-  /// Replaces the whole set of reviewable groups (換組須先取消上一組: the server closes the dropped ones).
-  Future<void> _setTargets(Set<String> ids) => _run(() async {
+  /// Non-blocking stop: register the pending settlement and flip to closing in the same frame;
+  /// the console unlocks (results / refresh / projector stay usable) while settlement finishes
+  /// behind it, or shows a settlement-failed state with a retry in the controls row.
+  Future<void> _stop() async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(
+      context,
+      title: l10n.liveStopConfirmTitle,
+      message: l10n.liveStopConfirmMessage,
+      confirmLabel: l10n.liveStop,
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    unawaited(
+      ref
+          .read(liveProvider(widget.courseId).notifier)
+          .stopEntity(kind: 'activity', id: _aid, title: widget.activity.title, closeCall: () => _repo.close(_aid)),
+    );
+  }
+
+  /// Replaces the whole set of reviewable groups (switching groups requires canceling the previous one first: the server closes the dropped ones).
+  Future<void> _setTargets(Set<String> ids) => _run(name: 'targets', () async {
+    // Optimistic: the chips flip at once; a failure drops the overlay back to the server's set
+    // and the error banner says why.
     setState(() => _pending = ids);
     try {
       await _peer.setTargets(_aid, ids.toList());
@@ -129,10 +158,17 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     unawaited(_loadResults());
   });
 
-  Future<void> _patch(Future<Map<String, dynamic>> Function() call) => _run(() async {
+  Future<void> _patch(Future<Map<String, dynamic>> Function() call, {String name = 'patch'}) => _run(name: name, () async {
     final s = await call();
     if (mounted && s['allow_revise'] is bool) setState(() => _allowRevise = s['allow_revise'] as bool);
   });
+
+  Future<void> _setAllowRevise(bool v) async {
+    final before = _allowRevise;
+    setState(() => _allowRevise = v);
+    await _patch(() => _repo.patchLive(_aid, allowRevise: v), name: 'allow-revise');
+    if (mounted && _error != null) setState(() => _allowRevise = before);
+  }
 
   Future<void> _reset() async {
     final reset = await confirmResetActivity(context, ref, _aid);
@@ -196,43 +232,42 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
         if (open) ...[
           UButton.danger(
             key: const ValueKey('live-stop'),
-            onPressed: _busy
-                ? null
-                : () async {
-                    final ok = await confirm(
-                      context,
-                      title: l10n.liveStopConfirmTitle,
-                      message: l10n.liveStopConfirmMessage,
-                      confirmLabel: l10n.liveStop,
-                      destructive: true,
-                    );
-                    if (ok && mounted) await _run(() => _repo.close(_aid));
-                  },
+            onPressed: _busy.contains('stop') ? null : _stop,
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
           UButton.secondary(
             key: const ValueKey('live-extend-60'),
-            onPressed: _busy ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60)),
+            onPressed: _busy.contains('extend') ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60), name: 'extend'),
             label: Text(l10n.liveExtend(60)),
           ),
           UChip(
             key: const ValueKey('live-allow-revise'),
             label: l10n.actAllowRevise,
             selected: allowRevise,
-            onSelected: _busy ? null : (v) => _patch(() => _repo.patchLive(_aid, allowRevise: v)),
+            onSelected: _busy.contains('allow-revise') ? null : _setAllowRevise,
           ),
         ],
         if (phase == 'closed' || phase == 'ready')
           UButton(
             key: const ValueKey('live-reopen'),
-            onPressed: _busy ? null : () => _run(() => _repo.open(_aid)),
+            onPressed: _busy.contains('reopen') ? null : () => _run(name: 'reopen', () => _repo.open(_aid)),
             icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
         if (phase == 'closed' && widget.onDone != null)
           UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: AppIcons.check, label: Text(l10n.liveDone)),
-        if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
+        if (settling && liveState.settlementFor('activity', _aid)?.failed != true)
+          Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
+        if (liveState.settlementFor('activity', _aid)?.failed == true) ...[
+          Text(l10n.actStatusSettleFailed, key: const ValueKey('live-settle-failed')),
+          UButton.secondary(
+            key: const ValueKey('live-retry-settle'),
+            onPressed: () => unawaited(ref.read(liveProvider(widget.courseId).notifier).retrySettlement(_aid, title: a.title)),
+            icon: AppIcons.refreshCw,
+            label: Text(l10n.retry),
+          ),
+        ],
         if (!a.anonymous)
           UChip(
             key: const ValueKey('peer-hide-reviewers'),
@@ -263,7 +298,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           UButton(
             key: const ValueKey('live-reset'),
             variant: UButtonVariant.dangerQuiet,
-            onPressed: _busy ? null : _reset,
+            onPressed: _busy.contains('reset') ? null : _reset,
             icon: AppIcons.rotateCcw,
             label: Text(l10n.liveReset),
           ),
@@ -281,7 +316,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
               Text(
                 current.isEmpty ? l10n.peerNoTargets : l10n.peerTargetsHint,
                 key: const ValueKey('peer-targets-hint'),
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -293,7 +328,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
                       key: ValueKey('peer-target-${g.groupId}'),
                       label: g.groupName,
                       selected: current.contains(g.groupId),
-                      onSelected: _busy
+                      onSelected: _busy.contains('targets')
                           ? null
                           : (v) => _setTargets(
                               mode == 'inter' && v && !_multi
@@ -317,12 +352,12 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
                     ),
                   UButton.quiet(
                     key: const ValueKey('peer-open-all'),
-                    onPressed: _busy || groups.isEmpty ? null : () => _setTargets({for (final g in groups) g.groupId}),
+                    onPressed: _busy.contains('targets') || groups.isEmpty ? null : () => _setTargets({for (final g in groups) g.groupId}),
                     label: Text(l10n.peerOpenAll),
                   ),
                   UButton.quiet(
                     key: const ValueKey('peer-close-all'),
-                    onPressed: _busy || current.isEmpty ? null : () => _setTargets(const {}),
+                    onPressed: _busy.contains('targets') || current.isEmpty ? null : () => _setTargets(const {}),
                     label: Text(l10n.peerCloseAll),
                   ),
                 ],
@@ -378,9 +413,10 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
+        ...widget.scrollHeader,
         top,
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targets),
-        const RuleDivider(height: 32),
+        const SizedBox(height: 16),
         resultsTitle,
         resultsView,
       ],

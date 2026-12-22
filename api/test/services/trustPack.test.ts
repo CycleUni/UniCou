@@ -3,6 +3,7 @@ import { d1 } from '../pg';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../../src/env';
+import { resolveUiLocale } from '../../src/lib/localeText';
 import { POLICY } from '../../src/lib/policy';
 import { processors, renderReviewPack, retentionRows, reviewPackZip } from '../../src/services/admin/trustPack';
 import { call, errCode, testEnv } from '../helpers/app';
@@ -91,6 +92,37 @@ describe('review pack', () => {
     expect(csv).not.toContain('UA/1');
   });
 
+  it('renders the whole pack in English, with no Chinese left in the template frame', () => {
+    const html = renderReviewPack(withVars({ GA_MEASUREMENT_ID: 'G-TEST' }), 0, 'en');
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<title>UniCou Data Review Pack</title>');
+    expect(html).toContain('1. Data flows');
+    expect(html).toContain('2. Personal data categories and retention periods');
+    expect(html).toContain('3. Sub-processor list');
+    expect(html).toContain('4. Data return and destruction process');
+    expect(html).toContain('not a compliance statement');
+    expect(html).toContain('pending legal review');
+    expect(html).toContain('7. Thirty-minute POC acceptance checklist');
+    expect(html).toContain('Contact: [To be completed]');
+    expect(html).toContain('Google Analytics 4');
+    // The frame, tables, and footnotes are fully translated; only user-written content could carry Chinese, and none is in this fixture.
+    expect(html).not.toMatch(/[\u3400-\u9fff\uf900-\ufaff]/);
+    expect(JSON.stringify(processors(withVars({}), 'en'))).not.toMatch(/[\u3400-\u9fff\uf900-\ufaff]/);
+    const retention = retentionRows('en')
+      .map((r) => r.retention)
+      .join('\n');
+    expect(retention).toContain(`${POLICY.AUDIT_RETENTION_DAYS} days`);
+    expect(retention).not.toMatch(/[\u3400-\u9fff\uf900-\ufaff]/);
+  });
+
+  it('defaults to the Chinese pack, and localizes the audit CSV header in the zip', async () => {
+    expect(renderReviewPack(withVars({}), 0)).toBe(renderReviewPack(withVars({}), 0, 'zh-TW'));
+    expect(renderReviewPack(withVars({}), 0)).toContain('UniCou 資料審查包');
+    const files = unzipSync(await reviewPackZip(testEnv(), { includeAudit: true, locale: 'en' }));
+    expect(strFromU8(files['unicou-review-pack.html'] ?? new Uint8Array())).toContain('UniCou Data Review Pack');
+    expect(strFromU8(files['audit-log.csv'] ?? new Uint8Array())).toContain('Time (UTC)');
+  });
+
   it('GET /admin/trust-pack: a zip for admins, the audit log for platform admins only, and the download is audited', async () => {
     const platform = await createUser({ role: 'admin' });
     const school = await createUser({ role: 'admin', adminScope: 'school', schoolId: await createSchool() });
@@ -109,5 +141,44 @@ describe('review pack', () => {
       n: number;
     }>();
     expect(n?.n).toBe(2);
+  });
+
+  it('GET /admin/trust-pack follows the account locale, not Accept-Language', async () => {
+    const packHtml = async (res: Response) =>
+      strFromU8(unzipSync(new Uint8Array(await res.arrayBuffer()))['unicou-review-pack.html'] ?? new Uint8Array());
+
+    // An English account gets the English pack even when the browser asks for Chinese.
+    const english = await createUser({ role: 'admin', locale: 'en' });
+    const enRes = await call('GET', '/admin/trust-pack', {
+      headers: { ...(await bearer(english)), 'Accept-Language': 'zh-TW,zh;q=0.9' },
+    });
+    expect(enRes.status).toBe(200);
+    const enHtml = await packHtml(enRes);
+    expect(enHtml).toContain('<html lang="en">');
+    expect(enHtml).toContain('UniCou Data Review Pack');
+
+    // A Chinese account gets the Chinese pack even when the browser asks for English.
+    const chinese = await createUser({ role: 'admin', locale: 'zh-TW' });
+    const zhRes = await call('GET', '/admin/trust-pack', {
+      headers: { ...(await bearer(chinese)), 'Accept-Language': 'en-US,en;q=0.9' },
+    });
+    expect(zhRes.status).toBe(200);
+    const zhHtml = await packHtml(zhRes);
+    expect(zhHtml).toContain('UniCou 資料審查包');
+    expect(zhHtml).not.toContain('UniCou Data Review Pack');
+  });
+
+  it('resolves the pack locale as account, then Accept-Language, then Traditional Chinese', () => {
+    // The account preference wins over the header in both directions.
+    expect(resolveUiLocale('en', 'zh-TW,zh;q=0.9')).toBe('en');
+    expect(resolveUiLocale('zh-TW', 'en-US,en;q=0.9')).toBe('zh-TW');
+    // No account preference (signed out or no stored value): the header decides.
+    // The route itself requires an admin sign-in, so this branch is the fallback only.
+    expect(resolveUiLocale(null, 'en-US,en;q=0.9')).toBe('en');
+    expect(resolveUiLocale(undefined, 'zh-TW,zh;q=0.9')).toBe('zh-TW');
+    expect(resolveUiLocale(null, 'zh-TW;q=0.8,en;q=0.9')).toBe('en');
+    // Neither source names a supported language: Traditional Chinese.
+    expect(resolveUiLocale(null, undefined)).toBe('zh-TW');
+    expect(resolveUiLocale(null, 'fr-FR,fr;q=0.9')).toBe('zh-TW');
   });
 });

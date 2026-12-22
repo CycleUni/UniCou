@@ -166,7 +166,7 @@ void main() {
       }),
     });
     await bootApp(tester, api, location: '/courses/c1/activities');
-    expect(find.text('題組 · 5 題 · 已儲存'), findsOneWidget);
-    expect(find.text('單選題 · 快問快答 · 分組 · 已儲存'), findsOneWidget);
+    expect(find.text('題組 · 5 題 · 可開放作答'), findsOneWidget);
+    expect(find.text('單選題 · 快問快答 · 分組 · 可開放作答'), findsOneWidget);
   });
 }

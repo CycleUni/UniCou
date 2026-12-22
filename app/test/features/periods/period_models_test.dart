@@ -40,7 +40,7 @@ void main() {
     });
   });
 
-  test('period names: short labels read 第N節, longer ones as written', () {
+  test('period names: short labels read "period N", longer ones as written', () {
     final l = AppLocalizationsZh();
     expect(periodName(l, '3'), '第3節');
     expect(periodName(l, 'A'), '第A節');

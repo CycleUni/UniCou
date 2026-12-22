@@ -12,7 +12,7 @@ const timestamps = {
   deletedAt: integer('deleted_at'),
 };
 
-// ── 帳號 ────────────────────────────────────────────────
+// ── Accounts ────────────────────────────────────────────────
 export const users = pgTable(
   'users',
   {
@@ -72,6 +72,8 @@ export const users = pgTable(
     dismissedHintsJson: text('dismissed_hints_json'),
     /** Newest UniAuth `standing.version` applied from a queue event (migration 0009); NULL = none yet. An event is applied only when its version is larger. */
     uniauthStandingVersion: integer('uniauth_standing_version'),
+    /** Placeholder display name marker (migration 0012): 'guest' | 'deleted'; NULL = a chosen name, shown as stored. Last, as ALTER TABLE puts it. */
+    displayNameKind: text('display_name_kind', { enum: ['guest', 'deleted'] }),
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
@@ -126,7 +128,7 @@ export const oneTimeTokens = pgTable(
   (t) => [index('ix_ott_user_purpose').on(t.userId, t.purpose, t.consumedAt)],
 );
 
-// ── 課程與名單 ──────────────────────────────────────────
+// ── Courses and rosters ──────────────────────────────────────────
 export const courses = pgTable('courses', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id')
@@ -184,7 +186,7 @@ export const courseMembers = pgTable(
       .default('active'),
     createdAt: integer('created_at').notNull(),
     removedAt: integer('removed_at'),
-    /** 試聽生 (SDD §22.43): takes part like any student, counts in no scoring statistic. */
+    /** Auditing student (SDD §22.43): takes part like any student, counts in no scoring statistic. */
     auditing: integer('auditing', { mode: 'boolean' }).notNull().default(false),
     /** Trust in `studentNo` (SDD §22.69): claimed (typed at joining) / confirmed (staff or roster) / conflict. NULL = no number. */
     studentNoState: text('student_no_state', { enum: ['claimed', 'confirmed', 'conflict'] }),
@@ -213,7 +215,7 @@ export const rosterImports = pgTable('roster_imports', {
   createdAt: integer('created_at').notNull(),
 });
 
-// ── 名單凍結與加退選對帳（SDD §22.43）──────────────
+// ── Roster freezes and add/drop reconciliation (SDD §22.43)──────────────
 export const rosterFreezes = pgTable('roster_freezes', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
@@ -241,7 +243,7 @@ export const rosterDiffs = pgTable('roster_diffs', {
   createdAt: integer('created_at').notNull(),
 });
 
-// ── 分組（T-ROS-08～10）─────────────────────────────
+// ── Groups (T-ROS-08 to 10)─────────────────────────────
 export const groups = pgTable('groups', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
@@ -251,6 +253,8 @@ export const groups = pgTable('groups', {
   sort: integer('sort').notNull().default(0),
   createdAt: integer('created_at').notNull(),
   deletedAt: integer('deleted_at'),
+  /** Number of a system default group name (migration 0012), rendered per viewer locale; NULL = a chosen name. Last, as ALTER TABLE puts it. */
+  defaultNumber: integer('default_number'),
 });
 
 export const groupMembers = pgTable(
@@ -538,7 +542,7 @@ export const ssoHandoffs = pgTable('sso_handoffs', {
   createdAt: integer('created_at').notNull(),
 });
 
-/** A school's enrolment API, polled by the roster-sync job (migration 0001). */
+/** A school's enrollment API, polled by the roster-sync job (migration 0001). */
 export const schoolRosterSources = pgTable('school_roster_sources', {
   schoolId: text('school_id')
     .primaryKey()
@@ -576,7 +580,7 @@ export const platformSettings = pgTable('platform_settings', {
   updatedBy: text('updated_by'),
 });
 
-// ── 稽核與佇列 ──────────────────────────────────────────
+// ── Audit and queues ──────────────────────────────────────────
 export const auditEvents = pgTable('audit_events', {
   id: text('id').primaryKey(),
   actorId: text('actor_id'),
@@ -590,7 +594,7 @@ export const auditEvents = pgTable('audit_events', {
   createdAt: integer('created_at').notNull(),
 });
 
-// ── 檢舉與封鎖（SDD §22.63）──────────────────────────
+// ── Reports and blocks (SDD §22.63)──────────────────────────
 export const userBlocks = pgTable(
   'user_blocks',
   {
@@ -636,7 +640,7 @@ export const queueDedupe = pgTable('queue_dedupe', {
   createdAt: integer('created_at').notNull(),
 });
 
-// ── 點名（0002）──────────────────────────────────────────
+// ── Attendance (0002)──────────────────────────────────────────
 export const classSessions = pgTable('class_sessions', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
@@ -667,7 +671,7 @@ export const attendanceSchedules = pgTable('attendance_schedules', {
     .references(() => users.id),
   createdAt: integer('created_at').notNull(),
   deletedAt: integer('deleted_at'),
-  // fixed classroom centre for unattended GPS sheets.
+  // fixed classroom center for unattended GPS sheets.
   centerLat: real('center_lat'),
   centerLng: real('center_lng'),
   centerAccuracyM: real('center_accuracy_m'),
@@ -757,7 +761,7 @@ export const attendanceRecords = pgTable(
   ],
 );
 
-// ── 題目與作答（0003）────────────────────────────────────
+// ── Questions and answers (0003)────────────────────────────────────
 export const ACTIVITY_STATUSES = ['draft', 'ready', 'scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed'] as const;
 
 export const activities = pgTable('activities', {
@@ -807,6 +811,10 @@ export const activities = pgTable('activities', {
   firstRevealedAt: integer('first_revealed_at'),
   /** restricted make-up reopen in progress — JSON {user_ids}: whose rows the DO holds. NULL otherwise. */
   makeupBaseJson: text('makeup_base_json'),
+  /** System default title marker (migration 0012): 'untitled' | 'untitled_peer' | 'quick'; NULL = a chosen title, shown as stored. Last, as ALTER TABLE puts it. */
+  titleKind: text('title_kind', { enum: ['untitled', 'untitled_peer', 'quick'] }),
+  /** The HH:MM stamp of a 'quick' default title (migration 0012); NULL otherwise. */
+  titleArg: text('title_arg'),
 });
 
 /** Public-play guests (0002): a users row per guest of one activity; the token is only stored hashed. */
@@ -957,7 +965,7 @@ export const responses = pgTable('responses', {
   gradeRev: integer('grade_rev').notNull().default(0),
 });
 
-// ── 同儕互評（v1.1）────────────────────────────────
+// ── Peer review (v1.1)────────────────────────────────
 export const peerCriteria = pgTable(
   'peer_criteria',
   {
@@ -1006,7 +1014,7 @@ export const peerReviews = pgTable(
   (t) => [index('ix_pr_activity').on(t.activityId, t.runNo, t.submittedAt)],
 );
 
-// ── 匯出、檔案、作業（0004～0006）─────────────────────────
+// ── Exports, files, assignments (0004 to 0006)─────────────────────────
 export const exportJobs = pgTable('export_jobs', {
   id: text('id').primaryKey(),
   courseId: text('course_id').notNull(),
@@ -1119,7 +1127,7 @@ export const assignmentSubmissions = pgTable(
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );
 
-// ── 平時成績（T-GRD-08）────────────────────────────
+// ── Weighted grades (T-GRD-08)────────────────────────────
 /** One weighted-grade scheme per course (SDD §22.19); config_json is validated by schemas/grades.ts. */
 export const gradeSchemes = pgTable('grade_schemes', {
   courseId: text('course_id')
@@ -1132,7 +1140,7 @@ export const gradeSchemes = pgTable('grade_schemes', {
   updatedAt: integer('updated_at').notNull(),
 });
 
-// ── 校務匯出格式（SDD §22.43）───────────────────────
+// ── School export layouts (SDD §22.43)───────────────────────
 /** user_id '' = the course's shared layout. config_json is validated by schemas/exports.ts. */
 export const exportLayouts = pgTable(
   'export_layouts',
@@ -1149,7 +1157,7 @@ export const exportLayouts = pgTable(
   (t) => [primaryKey({ columns: [t.courseId, t.kind, t.userId] })],
 );
 
-// ── 學習預警（T-ALT-01）────────────────────────────
+// ── Learning alerts (T-ALT-01)────────────────────────────
 /** Per-course alert rules (SDD §22.23); config_json is validated by schemas/alerts.ts. No row = defaults. */
 export const alertSettings = pgTable('alert_settings', {
   courseId: text('course_id')
@@ -1198,7 +1206,7 @@ export const learningAlerts = pgTable(
   ],
 );
 
-// ── 公告與推播（M5-B10）──────────────────────────────────
+// ── Announcements and push (M5-B10)──────────────────────────────────
 export const announcements = pgTable('announcements', {
   id: text('id').primaryKey(),
   courseId: text('course_id').notNull(),
@@ -1233,7 +1241,7 @@ export const courseSeen = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.courseId, t.tab] })],
 );
 
-// ── 討論區與私訊老師（migration 0002, SDD §22.24）────────────
+// ── Discussions and messages to staff (migration 0002, SDD §22.24)────────────
 export const discussionTopics = pgTable(
   'discussion_topics',
   {
@@ -1359,7 +1367,7 @@ export const liveActivityDevices = pgTable(
 );
 
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
-// ── 匯入題目的冪等鍵────────────────────────────
+// ── Question-import idempotency keys────────────────────────────
 /** Question import Idempotency-Key (SDD §22.27): the result of a committed import, kept IDEMPOTENCY_TTL. */
 export const questionImportKeys = pgTable(
   'question_import_keys',
@@ -1440,6 +1448,43 @@ export const idempotencyKeys = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.key] }), index('ix_idempotency_keys_expires').on(t.expiresAt)],
 );
 
+/** Notification center inbox (migration 0011): one row per recipient; title/body/link are event-time snapshots. */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    kind: text('kind').notNull(),
+    courseId: text('course_id'),
+    refId: text('ref_id'),
+    title: text('title').notNull(),
+    body: text('body'),
+    link: text('link').notNull().default('/notifications'),
+    dedupeKey: text('dedupe_key'),
+    createdAt: integer('created_at').notNull(),
+    readAt: integer('read_at'),
+  },
+  (t) => [
+    uniqueIndex('ux_notifications_dedupe')
+      .on(t.userId, t.dedupeKey)
+      .where(sql`${t.dedupeKey} IS NOT NULL`),
+    index('ix_notifications_user_created').on(t.userId, t.createdAt, t.id),
+    index('ix_notifications_user_read').on(t.userId, t.readAt),
+    index('ix_notifications_created').on(t.createdAt),
+  ],
+);
+
+/** The inbox push switch (migration 0011); no row = on. Per-kind switches stay in users.notify_prefs_json. */
+export const userNotificationPrefs = pgTable('user_notification_prefs', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  pushEnabled: integer('push_enabled', { mode: 'boolean' }).notNull().default(true),
+  updatedAt: integer('updated_at').notNull(),
+});
+
 export const allTables = {
   guests,
   exportJobs,
@@ -1491,4 +1536,6 @@ export const allTables = {
   uniauthTerms,
   teacherApplications,
   idempotencyKeys,
+  notifications,
+  userNotificationPrefs,
 };

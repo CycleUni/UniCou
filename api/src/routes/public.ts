@@ -4,6 +4,7 @@ import type { AppEnv } from '../env';
 import { headerJson, SUBPROTOCOL, type Actor } from '../durable-objects/live/protocol';
 import { AppError } from '../lib/errors';
 import { JwtError, signJwt, verifyJwt } from '../lib/jwt';
+import { uiLocale } from '../lib/localeText';
 import { POLICY } from '../lib/policy';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { ipRateLimit, platformRateLimit } from '../middleware/rateLimit';
@@ -44,7 +45,15 @@ const currentGuest = (c: { get: (k: 'guest') => AppEnv['Variables']['guest'] }) 
 
 export const publicRoutes = new Hono<AppEnv>()
   .post('/join', ipRateLimit('public-join', '300/min'), validate('json', publicJoinBody), async (c) =>
-    c.json(await joinPublic(c.env, c.req.valid('json'), c.req.header('CF-Connecting-IP'))),
+    c.json(
+      await joinPublic(
+        c.env,
+        c.req.valid('json'),
+        c.req.header('CF-Connecting-IP'),
+        // Guests have no stored locale: the first Accept-Language tag decides (only English selects English).
+        uiLocale(c.req.header('Accept-Language')?.split(/[-,;]/)[0]?.trim().toLowerCase()),
+      ),
+    ),
   )
   .get('/activities/:aid', validate('param', aidParam), guestAuth(), platformRateLimit('public-read', '120/min'), async (c) => {
     const aid = c.req.valid('param').aid;

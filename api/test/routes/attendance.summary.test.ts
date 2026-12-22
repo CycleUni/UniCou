@@ -1,4 +1,5 @@
 /** T-ATT-06 statistics and T-ATT-07 CSV export: only closed sheets count. */
+import { d1 } from '../pg';
 import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
@@ -39,6 +40,15 @@ describe('attendance summary and export', () => {
     expect(text).toContain(`"'=HYPERLINK(""x"")"`); // sheet title neutralised
     expect(text).toContain('請假（公假）');
     expect(text.split('\r\n').filter(Boolean)).toHaveLength(3); // header + 2 students
+  });
+
+  it('exports English labels for an English-locale teacher', async () => {
+    const lc = await liveCourse(1);
+    await d1.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(lc.teacher.id).run();
+    const csv = await call('GET', `/courses/${lc.cid}/attendance/export`, { headers: lc.staffHeaders });
+    expect(csv.status).toBe(200);
+    const text = await csv.text();
+    expect(text).toContain('Seat no.,Student no.,Name,Email,On time,Late,Absent,Leave');
   });
 
   it('is staff-only', async () => {

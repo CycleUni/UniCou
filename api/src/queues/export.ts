@@ -19,7 +19,7 @@ const exportMessage = z.discriminatedUnion('type', [
 export async function handleExportBatch(batch: MessageBatch, env: Env): Promise<void> {
   for (const message of batch.messages) {
     const parsed = exportMessage.safeParse(message.body);
-    // Bodies come only from our own producers; anything unrecognised is acked rather than retried forever.
+    // Bodies come only from our own producers; anything unrecognized is acked rather than retried forever.
     if (!parsed.success) {
       message.ack();
       continue;

@@ -5,13 +5,12 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
 import '../../core/platform/capabilities.dart';
-import '../../core/theme/tokens.dart';
 import '../auth/id_credential.dart';
 import '../ui/ui.dart';
 import 'apple_script_stub.dart' if (dart.library.js_interop) 'apple_script_web.dart';
 
 /// Opens Sign in with Apple (the system sheet on iOS, Apple's popup on the web) and returns the identity token with
-/// its raw nonce and, on the first authorisation only, the user's name; null when the user closes it.
+/// its raw nonce and, on the first authorization only, the user's name; null when the user closes it.
 /// Tests override this.
 typedef AppleCredentialGetter = Future<IdCredential?> Function(AppConfig config, String languageCode);
 
@@ -48,7 +47,7 @@ Future<IdCredential?> platformAppleCredential(AppConfig config, String languageC
     if (e.code == AuthorizationErrorCode.canceled) return null;
     rethrow;
   } on SignInWithAppleCredentialsException catch (e) {
-    // Apple JS: the user closed the popup or cancelled on Apple's page.
+    // Apple JS: the user closed the popup or canceled on Apple's page.
     if (e.message.contains('popup_closed_by_user') || e.message.contains('user_cancelled_authorize')) return null;
     rethrow;
   }
@@ -56,7 +55,7 @@ Future<IdCredential?> platformAppleCredential(AppConfig config, String languageC
 
 final _cjk = RegExp(r'[぀-ヿ㐀-鿿가-힯豈-﫿]');
 
-/// The name Apple shares on the first authorisation: 王小明 (family name first, no space) for CJK names,
+/// The name Apple shares on the first authorization: family name first with no space for CJK names,
 /// "Ada Lovelace" otherwise; null when the user shared none.
 String? appleDisplayName(String? given, String? family) {
   final g = given?.trim() ?? '';
@@ -96,7 +95,7 @@ class AppleSignInButton extends StatelessWidget {
         semanticLabel: label,
         excludeChildSemantics: true,
         builder: (context, states) {
-          // Apple's colours stay as they are; pressing dims the button a little, like the system one.
+          // Apple's colors stay as they are; pressing dims the button a little, like the system one.
           final pressed = states.contains(WidgetState.pressed);
           return AnimatedOpacity(
             opacity: pressed ? 0.8 : 1,

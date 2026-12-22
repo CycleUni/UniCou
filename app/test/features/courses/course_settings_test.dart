@@ -22,7 +22,7 @@ void main() {
     );
     await bootApp(tester, student, location: '/courses/c1', size: const Size(1280, 800), settle: false);
     expect(find.text('名單'), findsNothing);
-    // 設定 is the student's own page now: the course details and leaving it.
+    // Settings is the student's own page now: the course details and leaving it.
     expect(find.text('設定'), findsWidgets);
     expect(find.text('即時'), findsWidgets);
     expect(find.text('作業'), findsWidgets);
@@ -80,6 +80,9 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('disable-join-code')));
     await tester.pumpAndSettle();
+    // D31: disabling asks first, with the consequence stated.
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('join-code-disabled')), findsOneWidget);
     expect(find.text('啟用加課碼'), findsOneWidget);
   });
@@ -134,7 +137,9 @@ void main() {
       'GET /courses/c1': (o) async => FakeResponse.error(403, 'common.errForbidden'),
     });
     final c = await bootApp(tester, api, location: '/courses/c1');
-    expect(find.text('沒有權限執行這個操作'), findsOneWidget);
+    // D35: a full-page explanation with a way back, not the raw forbidden error.
+    expect(find.byKey(const ValueKey('course-forbidden')), findsOneWidget);
+    expect(find.text('您已無法存取本課程'), findsOneWidget);
     await tester.tap(find.byType(UBackButton));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses');

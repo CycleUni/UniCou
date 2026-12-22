@@ -74,7 +74,7 @@ void main() {
     }
   });
 
-  testWidgets('a question whose time ran out while still open shows one still "時間到" in the top bar, on every shape', (tester) async {
+  testWidgets('a question whose time ran out while still open shows one still "time\'s up" in the top bar, on every shape', (tester) async {
     for (final e in projectorSizes.entries) {
       final a = await api();
       await bootApp(tester, a, location: '/courses/c1/live/q1/projector', size: e.value, settle: false);

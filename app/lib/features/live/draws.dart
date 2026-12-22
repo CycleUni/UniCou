@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -226,7 +227,8 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.drawScope, style: Theme.of(context).textTheme.labelLarge),
+            // Control label is chrome, not content: never selectable, never I-beam.
+            SelectionContainer.disabled(child: Text(l10n.drawScope, style: Theme.of(context).textTheme.labelLarge)),
             const SizedBox(height: 8),
             USegmented<String>(
               key: const ValueKey('draw-scope'),
@@ -259,9 +261,12 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    _scope == 'group' ? l10n.drawCountGroups(_count) : l10n.drawCountPeople(_count),
-                    key: const ValueKey('draw-count'),
+                  // Stepper value is chrome, not content: never selectable, never I-beam.
+                  child: SelectionContainer.disabled(
+                    child: Text(
+                      _scope == 'group' ? l10n.drawCountGroups(_count) : l10n.drawCountPeople(_count),
+                      key: const ValueKey('draw-count'),
+                    ),
                   ),
                 ),
                 UIconButton(
@@ -327,8 +332,21 @@ class DrawReveal extends StatefulWidget {
 
 class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateMixin {
   static const _perCard = Duration(milliseconds: 600);
+
+  /// D53: the whole reveal is capped at 1.5 s however many cards there are; the stagger and the
+  /// flip compress proportionally instead of stretching the wait. Tapping the cards skips to the
+  /// result at once.
+  static const _maxTotal = Duration(milliseconds: 1500);
   late final int _cards = math.max(1, widget.result.groups.isNotEmpty ? widget.result.groups.length : widget.result.users.length);
-  late final AnimationController _flip = AnimationController(vsync: this, duration: _perCard * _cards + const Duration(milliseconds: 300));
+
+  /// Uncapped timeline: 300 ms lead, cards start 360 ms apart, each flips in [_perCard].
+  int get _naturalMs => 300 + (_cards - 1) * 360 + _perCard.inMilliseconds;
+  int get _totalMs => math.min(_naturalMs, _maxTotal.inMilliseconds);
+  double get _scale => _totalMs / _naturalMs;
+  late final AnimationController _flip = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _totalMs),
+  );
   var _started = false;
 
   /// With the system's reduce-motion setting on, the cards are dealt face up instead of flipped.
@@ -342,6 +360,14 @@ class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateM
     } else {
       unawaited(_flip.forward());
     }
+    // D53: a short buzz when this device was drawn, so the student notices without watching.
+    // (No-op on platforms without haptics, such as desktop web.)
+    if (widget.result.you) unawaited(HapticFeedback.mediumImpact());
+  }
+
+  /// Tap to skip: every card face up now.
+  void _skip() {
+    if (_flip.value < 1) _flip.value = 1;
   }
 
   @override
@@ -350,11 +376,10 @@ class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  /// 0 (face down) … 1 (face up) for card [i]: cards start 0.3 s apart-ish, each flips in [_perCard].
+  /// 0 (face down) … 1 (face up) for card [i] on the capped timeline (see [_maxTotal]).
   double _progress(int i) {
-    final total = _flip.duration!.inMilliseconds;
-    final start = 300 + i * _perCard.inMilliseconds * 0.6;
-    final t = (_flip.value * total - start) / _perCard.inMilliseconds;
+    final start = (300 + i * 360) * _scale;
+    final t = (_flip.value * _totalMs - start) / (_perCard.inMilliseconds * _scale);
     return Curves.easeInOut.transform(t.clamp(0.0, 1.0));
   }
 
@@ -365,7 +390,7 @@ class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateM
     final r = widget.result;
     final faces = <({String title, String? subtitle})>[
       if (r.groups.isNotEmpty)
-        for (final g in r.groups) (title: g.name, subtitle: g.members.map((m) => m.displayName).join('、'))
+        for (final g in r.groups) (title: g.name, subtitle: g.members.map((m) => m.displayName).join(', '))
       else
         for (final u in r.users) (title: u.displayName, subtitle: u.seatNo == null ? null : l10n.drawSeat(u.seatNo!)),
     ];
@@ -387,19 +412,46 @@ class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateM
                     style: theme.textTheme.headlineSmall?.copyWith(color: theme.colorScheme.primary),
                   ),
                 ),
-              AnimatedBuilder(
-                animation: _flip,
-                builder: (context, _) => Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    for (var i = 0; i < faces.length; i++)
-                      _FlipCard(key: ValueKey('draw-card-$i'), progress: _progress(i), title: faces[i].title, subtitle: faces[i].subtitle),
-                  ],
+              // D53: tapping the cards skips the flip; the hint shows only while it runs.
+              GestureDetector(
+                key: const ValueKey('draw-skip'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _skip,
+                child: AnimatedBuilder(
+                  animation: _flip,
+                  builder: (context, _) {
+                    final cards = Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (var i = 0; i < faces.length; i++)
+                          _FlipCard(
+                            key: ValueKey('draw-card-$i'),
+                            progress: _progress(i),
+                            title: faces[i].title,
+                            subtitle: faces[i].subtitle,
+                          ),
+                      ],
+                    );
+                    // While the flip runs the cards are a tap-to-skip control: no text selection, pointer cursor.
+                    // Face up, the names are the result and stay selectable like other content.
+                    if (_flip.value >= 1) return cards;
+                    return MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      hitTestBehavior: HitTestBehavior.opaque,
+                      child: SelectionContainer.disabled(child: cards),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 12),
+              AnimatedBuilder(
+                animation: _flip,
+                builder: (context, _) => _flip.value < 1
+                    ? Text(l10n.drawTapToReveal, key: const ValueKey('draw-tap-hint'), style: theme.textTheme.bodySmall)
+                    : const SizedBox.shrink(),
+              ),
               Text(l10n.drawPool(r.poolSize), style: theme.textTheme.bodySmall),
             ],
           ),
@@ -453,7 +505,7 @@ class _FlipCard extends StatelessWidget {
                       textAlign: TextAlign.center,
                       maxLines: 4,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onPrimaryContainer),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onPrimaryContainer),
                     ),
                   ],
                 ],

@@ -1,7 +1,7 @@
 /**
  * (A deleted course is now purged whole, rows and stored files, by jobs/purgeCourses.ts; the steps below still cover a deleted activity and any
  * course that purge has not reached yet.)
- * What goes once a teacher deletes an activity or a course (SDD §12.5 資料保存). Both are soft deletes with no undo, so the next
+ * What goes once a teacher deletes an activity or a course (SDD §12.5, data retention). Both are soft deletes with no undo, so the next
  * hourly cleanup removes: that activity's exam monitor events and signals, its SEB page events and public-play guests (with their
  * answers), and, for a course, those of all its activities plus its learning alerts and private messages. Nothing here expires by age, archiving or
  * resetting an activity removes nothing, and no row of a registered account's answers, scores or attendance is touched.

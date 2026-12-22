@@ -9,7 +9,7 @@ import '../exam/exam_models.dart';
 import 'answer_clusters.dart';
 import 'cluster_page.dart';
 
-/// P2-14 分群批改 (SDD §22.54.2): the answers to one open item, grouped, inside the grading page. A group score is
+/// P2-14 cluster grading (SDD §22.54.2): the answers to one open item, grouped, inside the grading page. A group score is
 /// only typed into the members' score fields (a draft): nothing reaches the server until the teacher presses the
 /// page's own save, every field stays editable, and each fill can be undone.
 ///
@@ -158,10 +158,10 @@ class _ClusterGradingState extends ConsumerState<ClusterGrading> {
     final open = _open.contains(g.key);
     final field = _field(g.key);
     final parsed = parseScore(field.text, max: widget.points);
-    return UCard(
+    return UObjectCard(
       key: ValueKey('cluster-group-${g.key}'),
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -185,7 +185,7 @@ class _ClusterGradingState extends ConsumerState<ClusterGrading> {
             Text(
               l10n.clusterMixed,
               key: ValueKey('cluster-mixed-${g.key}'),
-              style: theme.textTheme.bodySmall?.copyWith(color: context.appColors.warning),
+              style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.warning),
             ),
           const SizedBox(height: 8),
           Wrap(
@@ -235,8 +235,8 @@ class _ClusterGradingState extends ConsumerState<ClusterGrading> {
       key: const ValueKey('cluster-grading'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.clusterGradeNote, style: theme.textTheme.bodySmall),
-        Text(l10n.clusterRuleNote, style: theme.textTheme.bodySmall?.copyWith(color: context.appColors.muted)),
+        Text(l10n.clusterGradeNote, style: theme.textTheme.bodyMedium),
+        Text(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
         const SizedBox(height: 8),
         Row(
           children: [

@@ -1,5 +1,5 @@
 /**
- * Two-step uploads (C-SYS-04; SDD §13, 承襲 UniBooks). 1) POST /uploads checks role, purpose, type and size,
+ * Two-step uploads (C-SYS-04; SDD §13, carried over from UniBooks). 1) POST /uploads checks role, purpose, type and size,
  * creates a `pending` row with a server-chosen R2 key and returns an upload token bound to user, file,
  * content type and max bytes. 2) PUT /uploads/{fid} streams the body to R2 with a fixed length, sniffs the
  * first bytes, writes once (If-None-Match: *) and commits. Downloads use 5-minute download tokens.
@@ -231,7 +231,7 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
     log('warn', { msg: 'upload.stream_failed', file_id: fid, err: e instanceof Error ? e.message : String(e) });
     throw new AppError('common.errValidation', { extra: { fields: { body: 'upload.validation.lengthMismatch' } } });
   }
-  if (stored === null) throw new AppError('upload.errAlreadyUploaded'); // replayed PUT (承襲: If-None-Match: *)
+  if (stored === null) throw new AppError('upload.errAlreadyUploaded'); // replayed PUT (carried over: If-None-Match: *)
   const db = createDb(env.UNICOU_DB);
   const [res] = await runBatch(db, [
     db
@@ -286,7 +286,7 @@ export async function createDownloadUrl(env: Env, userId: string, fid: string, r
 }
 
 /**
- * A 5-minute download URL, for a viewer the caller has already authorised (e.g. answer images embedded in
+ * A 5-minute download URL, for a viewer the caller has already authorized (e.g. answer images embedded in
  * a group's my-response or a staff answer list, SDD §13.3).
  */
 export async function downloadUrlFor(

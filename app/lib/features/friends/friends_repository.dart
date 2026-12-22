@@ -212,7 +212,7 @@ Future<FriendsState?> _seeded(Ref ref) async {
   return ref.mounted ? ref.read(friendsSeedProvider.notifier).take() : null;
 }
 
-/// Reloaded when the app comes back to the foreground, so the request badge on 課表 picks up new requests.
+/// Reloaded when the app comes back to the foreground, so the request badge on the timetable picks up new requests.
 final friendsProvider = FutureProvider<FriendsState>((ref) async {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
   var loadedAt = DateTime.now();

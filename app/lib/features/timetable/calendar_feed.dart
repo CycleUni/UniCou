@@ -92,7 +92,7 @@ final openCalendarSubscriptionProvider = Provider<Future<bool> Function(Uri)>(
   },
 );
 
-/// 行事曆訂閱 (C-FBK-03): turn the feed on, copy its link or add it to a calendar app in one tap, include due
+/// Calendar subscription (C-FBK-03): turn the feed on, copy its link or add it to a calendar app in one tap, include due
 /// dates, reset the link, or turn it off.
 class CalendarFeedSettings extends ConsumerStatefulWidget {
   const CalendarFeedSettings({super.key, this.showTitle = true});
@@ -163,7 +163,7 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.showTitle) ...[Text(l10n.calendarFeedTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 8)],
-          Text(l10n.calendarFeedHelp, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+          Text(l10n.calendarFeedHelp, style: theme.textTheme.bodyMedium?.copyWith(color: muted)),
           const SizedBox(height: 12),
           if (f == null && feed.hasError)
             ErrorBanner(error: feed.error)
@@ -183,9 +183,8 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
             ),
           ] else ...[
             if (f.url != null)
-              URow(
+              UObjectRow(
                 key: const ValueKey('calendar-feed-url'),
-                padding: EdgeInsets.zero,
                 leading: const Icon(AppIcons.link),
                 title: Text(l10n.calendarFeedUrl),
                 subtitle: SelectableText(f.url ?? ''),
@@ -204,8 +203,8 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(l10n.calendarFeedUrlHidden, key: const ValueKey('calendar-feed-url-hidden'), style: theme.textTheme.bodyMedium),
               ),
-            const SizedBox(height: 4),
-            Text(l10n.calendarFeedPrivacy, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+            const SizedBox(height: 12),
+            Text(l10n.calendarFeedPrivacy, style: theme.textTheme.bodyMedium?.copyWith(color: muted)),
             if (f.lastFetchedAt != null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -216,9 +215,10 @@ class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
                 ),
               ),
             const SizedBox(height: 8),
+            // Default row padding (not zero): the inset rounded hover ground needs it, and the
+            // label then aligns with the URL object card's content above.
             USwitchRow(
               key: const ValueKey('calendar-feed-assignments'),
-              padding: EdgeInsets.zero,
               title: Text(l10n.calendarFeedAssignments),
               value: f.includeAssignments,
               onChanged: _busy ? null : (v) => _run(() => _repo.setIncludeAssignments(v)),

@@ -15,8 +15,9 @@ export const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 export const GOOGLE_TOKEN_URI = 'https://oauth2.googleapis.com/token';
 export const FCM_SEND_BASE = 'https://fcm.googleapis.com/v1/projects';
 /**
- * Android notification channel of every server push (SDD §22.29): 課程通知. The app creates it at start-up with a
- * localised name and makes it the FCM default (AndroidManifest); class reminders use their own `class_reminders`.
+ * Android notification channel of every server push (SDD §22.29), shown as "Course notifications" in zh-TW.
+ * The app creates it at startup with a localized name and makes it the FCM default (AndroidManifest);
+ * class reminders use their own `class_reminders`.
  * Must match `courseUpdatesChannelId` in app/lib/core/notifications/android_channels.dart.
  */
 export const ANDROID_CHANNEL_ID = 'course_updates';

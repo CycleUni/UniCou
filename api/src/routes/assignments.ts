@@ -1,4 +1,4 @@
-/** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2 作業, §22.26 評分; T-HW-01, T-HW-03, S-HW-01, S-HW-02). */
+/** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2, assignments, §22.26 grading; T-HW-01, T-HW-03, S-HW-01, S-HW-02). */
 import { keepFiles } from '../services/assignments/fileRetention';
 import { Hono } from 'hono';
 import { z } from 'zod';

@@ -61,7 +61,7 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1/grading', size: const Size(900, 1600));
-    expect(find.text('正解：Taipei / 台北'), findsOneWidget);
+    expect(find.text('正確答案：Taipei / 台北'), findsOneWidget);
     expect(find.byKey(const ValueKey('grade-source-r1')), findsOneWidget);
     expect(find.text('自動'), findsOneWidget);
     expect(find.text('人工'), findsOneWidget);
@@ -78,7 +78,7 @@ void main() {
     await tapKey(tester, 'grading-key-save');
     expect(put, {'correct_text': 'taipei', 'rev': 3});
     expect(find.text('已重算 1 筆，保留 1 筆人工分數'), findsOneWidget);
-    expect(find.text('正解：taipei'), findsOneWidget);
+    expect(find.text('正確答案：taipei'), findsOneWidget);
   });
 
   testWidgets('a key change while the exam is open is refused with its message', (tester) async {
@@ -91,11 +91,11 @@ void main() {
       'PUT /activities/q1/items/i2/correct-text': (o) async => FakeResponse.error(409, 'exam.errKeyWhileOpen'),
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1/grading', size: const Size(900, 1600));
-    expect(find.text('未設正解：人工批改'), findsOneWidget);
+    expect(find.text('未設正確答案：人工批改'), findsOneWidget);
     await tapKey(tester, 'grading-edit-key');
     await typeIn(tester, 'grading-key-field', 'a');
     await tapKey(tester, 'grading-key-save');
-    expect(find.text('考卷開放中不能修改正解，請在結束後修改（會自動重算）'), findsOneWidget);
+    expect(find.text('考試開放期間無法修改正確答案。請於考試結束後修改，系統將自動重新計算分數。'), findsOneWidget);
   });
 
   testWidgets('the editor sends an exam text item key; image answers have none', (tester) async {

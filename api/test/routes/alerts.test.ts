@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** Learning alerts 學習預警 (T-ALT-01～05, SDD §22.20): rules, daily evaluation, staff handling, school statistics. */
+/** Learning alerts (T-ALT-01–05, SDD §22.20): rules, daily evaluation, staff handling, school statistics. */
 import { env } from 'cloudflare:workers';
 import { unzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
@@ -321,7 +321,7 @@ describe('staff handling', () => {
     ).toBe(404);
   });
 
-  it('sends one care message per episode to the student, without the word 預警', async () => {
+  it('sends one care message per episode to the student, without the word "alert"', async () => {
     const { lc, alert } = await alerted();
     const student = lc.students[0]?.id ?? '';
     const p = pushEnv();
@@ -364,7 +364,8 @@ describe('GET /admin/stats/alerts', () => {
     const foreign = await liveCourse(0);
     await run(`UPDATE courses SET owner_id = ? WHERE id = ?`, foreignTeacher.id, foreign.cid);
 
-    const sa = await bearer(await createUser({ role: 'admin', adminScope: 'school', schoolId: school }));
+    const admin = await createUser({ role: 'admin', adminScope: 'school', schoolId: school });
+    const sa = await bearer(admin);
     const res = await call('GET', '/admin/stats/alerts?days=30', { headers: sa });
     expect(res.status).toBe(200);
     const body = await res.json<{
@@ -388,5 +389,14 @@ describe('GET /admin/stats/alerts', () => {
     const xlsx = await call('GET', '/admin/stats/alerts/export?format=xlsx', { headers: sa });
     const files = unzipSync(new Uint8Array(await xlsx.arrayBuffer()));
     expect(strFromU8(files['xl/worksheets/sheet1.xml'] ?? new Uint8Array())).toContain('微積分');
+
+    // An English-locale admin gets English headers and rule labels; course content passes through as given.
+    await run(`UPDATE users SET locale = 'en' WHERE id = ?`, admin.id);
+    const enText = await (await call('GET', '/admin/stats/alerts/export?format=csv', { headers: sa })).text();
+    expect(enText).toContain(
+      'School,Department,Course,Semester,Instructor,Students enrolled,Students flagged,Alerts,Consecutive absences,High absence rate',
+    );
+    expect(enText).toContain('Care sent,Resolved,Handled rate (%)');
+    expect(enText).toContain('微積分');
   });
 });

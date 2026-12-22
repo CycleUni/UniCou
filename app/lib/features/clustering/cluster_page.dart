@@ -27,7 +27,7 @@ final clusterBoardsProvider = Provider<Map<String, ClusterBoard>>((ref) {
   return {};
 });
 
-/// P1-15 分群工作台 (`/courses/{cid}/activities/{aid}/clusters?item=`, staff; SDD §22.54): the open answers of one
+/// P1-15 clustering workspace (`/courses/{cid}/activities/{aid}/clusters?item=`, staff; SDD §22.54): the open answers of one
 /// question grouped on this device. Never shows who wrote what, also when the activity is not anonymous.
 ///
 /// Answers are read when the page opens and when the teacher presses refresh, never on every live update.
@@ -179,19 +179,31 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
   static const _newGroup = -1;
   static const _pool = -2;
 
-  Widget _answerRow(AppLocalizations l10n, ClusterBoard board, String id, int? from) => URow(
-    key: ValueKey('cluster-answer-$id'),
-    dense: true,
-    padding: EdgeInsets.zero,
-    title: Text(board.doc(id).text),
-    subtitle: _tags[id] == null ? null : Text(l10n.reasonChose(_tags[id]!)),
-    trailing: UMenuButton<int>(
+  /// Inside a group card the answers stay grouped rows; in the pool each answer is its own object.
+  Widget _answerRow(AppLocalizations l10n, ClusterBoard board, String id, int? from) {
+    final trailing = UMenuButton<int>(
       key: ValueKey('cluster-move-$id'),
       tooltip: l10n.clusterMove,
       items: _targets(l10n, board, from),
       onSelected: (to) => _change(() => to == _newGroup ? board.split(id) : board.move(id, to == _pool ? null : to)),
-    ),
-  );
+    );
+    if (from == null) {
+      return UObjectRow(
+        key: ValueKey('cluster-answer-$id'),
+        title: Text(board.doc(id).text),
+        subtitle: _tags[id] == null ? null : Text(l10n.reasonChose(_tags[id]!)),
+        trailing: trailing,
+      );
+    }
+    return URow(
+      key: ValueKey('cluster-answer-$id'),
+      dense: true,
+      padding: EdgeInsets.zero,
+      title: Text(board.doc(id).text),
+      subtitle: _tags[id] == null ? null : Text(l10n.reasonChose(_tags[id]!)),
+      trailing: trailing,
+    );
+  }
 
   /// "A × 3　B × 1": which options the reasons of a group came with.
   String _tagCounts(ClusterGroup g) {
@@ -241,7 +253,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                   child: Text(
                     l10n.clusterMixed,
                     key: ValueKey('cluster-mixed-${g.key}'),
-                    style: theme.textTheme.bodySmall?.copyWith(color: c.warning),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: c.warning),
                   ),
                 ),
             ],
@@ -269,22 +281,28 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
     return DragTarget<int>(
       onWillAcceptWithDetails: (d) => d.data != g.key,
       onAcceptWithDetails: (d) => _change(() => board.merge(d.data, g.key)),
-      builder: (context, candidates, _) => UCard(
+      builder: (context, candidates, _) => UObjectCard(
         key: ValueKey('cluster-group-${g.key}'),
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        color: candidates.isEmpty ? null : c.accentSoft,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        selected: candidates.isNotEmpty,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Long press and drop on another group to merge; the menu does the same without dragging.
+            // Long press and drop on another group to merge; the menu does the same without dragging. The head is that
+            // drag handle, so its text stays out of selection and it shows a grab cursor (the buttons in it keep their
+            // own pointer cursor); the answers below remain selectable content.
             LongPressDraggable<int>(
               data: g.key,
               feedback: DefaultTextStyle(
                 style: theme.textTheme.bodyMedium!.copyWith(decoration: TextDecoration.none),
                 child: UChip(label: _groupName(l10n, board, g), selected: true, showCheck: false),
               ),
-              child: head,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.grab,
+                hitTestBehavior: HitTestBehavior.opaque,
+                child: SelectionContainer.disabled(child: head),
+              ),
             ),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -325,8 +343,8 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
               l10n.clusterSummary(board.total, board.groups.length, board.loose.length, (board.looseRatio * 100).round()),
               key: const ValueKey('cluster-summary'),
             ),
-            Text(l10n.clusterRuleNote, style: theme.textTheme.bodySmall?.copyWith(color: context.appColors.muted)),
-            if (board.skipped > 0) Text(l10n.clusterSkipped(board.skipped), style: theme.textTheme.bodySmall),
+            Text(l10n.clusterRuleNote, style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted)),
+            if (board.skipped > 0) Text(l10n.clusterSkipped(board.skipped), style: theme.textTheme.bodyMedium),
             const SizedBox(height: 8),
             ErrorBanner(error: _refreshError),
             Wrap(
@@ -368,7 +386,7 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                 ),
               ],
             ),
-            if (answering) Text(l10n.clusterPollAfterClose, style: theme.textTheme.bodySmall),
+            if (answering) Text(l10n.clusterPollAfterClose, style: theme.textTheme.bodyMedium),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -431,7 +449,10 @@ class _ClusterPageState extends ConsumerState<ClusterPage> {
                     ),
                 ],
               ),
-              for (final id in board.loose) _answerRow(l10n, board, id, null),
+              for (var i = 0; i < board.loose.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                _answerRow(l10n, board, board.loose[i], null),
+              ],
             ],
           ],
         ),

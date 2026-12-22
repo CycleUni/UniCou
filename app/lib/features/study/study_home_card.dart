@@ -25,10 +25,10 @@ class StudyHomeCard extends ConsumerWidget {
     if (!hasReviews && examTitle == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 16),
-      child: UCard(
+      child: UObjectCard(
         key: const ValueKey('home-study'),
         onTap: () => context.push(Routes.study),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Row(
           children: [
             Icon(examTitle == null ? AppIcons.rotateCcw : AppIcons.calendarClock, size: 20),

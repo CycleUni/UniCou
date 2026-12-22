@@ -1,4 +1,4 @@
-// 回饋先行 (P1-26, SDD §22.61): the student reads the feedback before the score; the teacher switches it on per
+// Feedback first (P1-26, SDD §22.61): the student reads the feedback before the score; the teacher switches it on per
 // assignment and follows who opened and who answered.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,7 +88,8 @@ void main() {
         },
         list: [_gated()],
       );
-      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      // Desktop size: on a phone the submit button sits under the bottom bar and taps miss it.
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', size: const Size(1280, 900));
       expect(find.byKey(const ValueKey('hw-grade-pending')), findsNothing);
       expect(find.byKey(const ValueKey('hw-ff-card')), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-my-score')), findsNothing);
@@ -154,7 +155,7 @@ void main() {
         },
         list: [_gated(opened: true)],
       );
-      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', size: const Size(1280, 900));
       await tester.tap(find.byKey(const ValueKey('hw-ff-open')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-ff-point-0')));
@@ -166,6 +167,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('hw-ff-score')), findsNothing);
       expect(find.byKey(const ValueKey('hw-ff-submit')), findsOneWidget); // still there to try again
+      expect(api.calls('PUT', '/assignments/h1/my-feedback/response'), hasLength(1));
       expect(api.calls('PUT', '/assignments/h1/my-feedback/open'), hasLength(1));
     });
 
@@ -179,7 +181,7 @@ void main() {
           },
           list: [_gated(opened: true)],
         );
-        await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+        await bootApp(tester, api, location: '/courses/c1/assignments/h1', size: const Size(1280, 900));
         await tester.tap(find.byKey(const ValueKey('hw-ff-open')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('hw-ff-point-0')));

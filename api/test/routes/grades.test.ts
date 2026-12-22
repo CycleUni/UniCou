@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** Weighted course grade 平時成績 (T-GRD-08, SDD §22.19): scheme, staff table, student view, export. */
+/** Weighted course grade (T-GRD-08, SDD §22.19): scheme, staff table, student view, export. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';

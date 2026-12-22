@@ -144,15 +144,15 @@ class ExamSettingsFields extends StatelessWidget {
           padding: const EdgeInsets.only(top: 4),
           child: Text(
             settings.multiScoring == 'per_option' ? l10n.examMultiPerOptionHint : l10n.examMultiAllOrNothingHint,
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodyMedium,
           ),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(l10n.examNamedNotice, key: const ValueKey('exam-named'), style: theme.textTheme.bodySmall),
+          child: Text(l10n.examNamedNotice, key: const ValueKey('exam-named'), style: theme.textTheme.bodyMedium),
         ),
         const SizedBox(height: 8),
-        // T-EXAM-11 防作弊設定 (SDD §22.30): off by default; fixed while the exam is played.
+        // T-EXAM-11 proctoring settings (SDD §22.30): off by default; fixed while the exam is played.
         USwitchRow(
           key: const ValueKey('exam-monitor-setting'),
           padding: EdgeInsets.zero,
@@ -197,7 +197,7 @@ String nextDrawGroupKey(Iterable<DrawGroup> groups) {
   return 'g$n';
 }
 
-/// The group's name in pickers: its title, else "抽題組 n".
+/// The group's name in pickers: its title, else the localized default draw-group name.
 String drawGroupLabel(AppLocalizations l10n, List<DrawGroup> groups, DrawGroup g) {
   final t = g.title?.trim() ?? '';
   return t.isNotEmpty ? t : l10n.examDrawGroupDefaultName(groups.indexOf(g) + 1);
@@ -245,7 +245,7 @@ const drawGroupEmpty = 'empty';
 /// Whether every group passes (saving is blocked otherwise).
 bool drawGroupsValid(List<DrawGroup> groups, List<DrawItemInfo> items) => groups.every((g) => checkDrawGroup(g, items).error == null);
 
-/// T-EXAM-13 抽題組 (SDD §22.32.7): each group's title, how many items every student draws, "抽 N／M 題・每題 x 分", and
+/// T-EXAM-13 draw groups (SDD §22.32.7): each group's title, how many items every student draws, the draw summary, and
 /// what blocks saving (no items, pick out of range, points that differ). Items join a group from their own card.
 /// Fixed once the exam is played.
 class ExamDrawGroupsFields extends StatelessWidget {
@@ -282,7 +282,7 @@ class ExamDrawGroupsFields extends StatelessWidget {
       children: [
         Text(l10n.examDrawGroups, style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
-        Text(l10n.examDrawGroupsHint, style: theme.textTheme.bodySmall),
+        Text(l10n.examDrawGroupsHint, style: theme.textTheme.bodyMedium),
         for (var i = 0; i < groups.length; i++) ...[
           const SizedBox(height: 12),
           Builder(
@@ -294,7 +294,7 @@ class ExamDrawGroupsFields extends StatelessWidget {
                 drawGroupEmpty => l10n.examDrawGroupEmpty,
                 final e => ErrorCodeMapper.field(l10n, e),
               };
-              return UCard(
+              return UObjectCard(
                 key: ValueKey('draw-group-$i'),
                 padding: const EdgeInsets.all(12),
                 child: Column(
@@ -330,14 +330,18 @@ class ExamDrawGroupsFields extends StatelessWidget {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(l10n.examDrawGroupPick, style: theme.textTheme.labelLarge),
+                        // Stepper label is chrome, not content: never selectable, never I-beam.
+                        SelectionContainer.disabled(child: Text(l10n.examDrawGroupPick, style: theme.textTheme.labelLarge)),
                         UIconButton(
                           key: ValueKey('draw-group-$i-minus'),
                           tooltip: l10n.examDrawGroupFewer,
                           onPressed: enabled && g.pick > 1 ? () => set(i, g.copyWith(pick: g.pick - 1)) : null,
                           icon: AppIcons.minus,
                         ),
-                        Text('${g.pick}', key: ValueKey('draw-group-$i-pick'), style: theme.textTheme.titleMedium),
+                        // Stepper value is chrome, not content: never selectable, never I-beam.
+                        SelectionContainer.disabled(
+                          child: Text('${g.pick}', key: ValueKey('draw-group-$i-pick'), style: theme.textTheme.titleMedium),
+                        ),
                         UIconButton(
                           key: ValueKey('draw-group-$i-plus'),
                           tooltip: l10n.examDrawGroupMore,
@@ -357,15 +361,15 @@ class ExamDrawGroupsFields extends StatelessWidget {
                       Text(
                         error,
                         key: ValueKey('draw-group-$i-error'),
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
                       ),
                     if (check.error == null && check.wholeGroup)
-                      Text(l10n.examDrawGroupWhole, key: ValueKey('draw-group-$i-whole'), style: theme.textTheme.bodySmall),
+                      Text(l10n.examDrawGroupWhole, key: ValueKey('draw-group-$i-whole'), style: theme.textTheme.bodyMedium),
                     if (check.mixedTypes)
                       Text(
                         l10n.examDrawGroupMixed,
                         key: ValueKey('draw-group-$i-mixed'),
-                        style: theme.textTheme.bodySmall?.copyWith(color: c.caution),
+                        style: theme.textTheme.bodyMedium?.copyWith(color: c.caution),
                       ),
                   ],
                 ),

@@ -33,22 +33,25 @@ class PaperTag extends StatelessWidget {
       PaperTagVariant.muted => (c.lineStrong, c.muted),
     };
     final style = Theme.of(context).textTheme.labelMedium!.copyWith(color: text, fontWeight: FontWeight.w600, height: 1.2);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.paper,
-        border: Border.all(color: frame, width: context.ruleWidth),
-        borderRadius: BorderRadius.circular(AppRadius.tag),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[Icon(icon, size: (style.fontSize ?? 12) + 1, color: text), const SizedBox(width: 3)],
-            Flexible(
-              child: Text(label, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ],
+    // A tag is a label, not content: never selectable, never I-beam (also inside tappable rows).
+    return SelectionContainer.disabled(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.paper,
+          border: Border.all(color: frame, width: context.ruleWidth),
+          borderRadius: BorderRadius.circular(AppRadius.tag),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: (style.fontSize ?? 12) + 1, color: text), const SizedBox(width: 3)],
+              Flexible(
+                child: Text(label, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,4 +1,4 @@
-/** /api/v1/auth/* (SDD §9.2 帳號). */
+/** /api/v1/auth/* (SDD §9.2, accounts). */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';

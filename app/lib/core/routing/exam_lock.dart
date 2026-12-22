@@ -8,7 +8,7 @@ final _examLists = RegExp(r'^/courses(/[^/]+(/(live|exams))?)?/?$');
 ///  - [home], the page that shows the exam, and the [open] pages (start-up, sign-in, the exam browser's own pages);
 ///  - an open-book exam: its course's announcements, the list and each one ([courseId], [openBook]);
 ///  - [pickExam], SEB opened at a page that is not an exam's (a teacher's template): any exam page, and the course
-///    pages that list exams (the course list, a course, its live and 測驗 tabs), so the student can pick theirs.
+///    pages that list exams (the course list, a course, its live and exams tabs), so the student can pick theirs.
 /// Null when [path] may be shown; else [home]. The server keeps enforcing everything: this keeps a student from
 /// wandering into the rest of the App.
 String? examLockRedirect(

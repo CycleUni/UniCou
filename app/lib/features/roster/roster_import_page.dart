@@ -98,20 +98,30 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     _error = null;
   });
 
+  /// Pasted rows not previewed yet, or a preview not confirmed yet: leaving loses them (D5/D12).
+  /// Once imported (done) there is nothing left to lose, whatever is still in the paste box.
+  bool get _dirty => _step == _Step.preview || (_step == _Step.pick && _paste.text.trim().isNotEmpty);
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return UPage(
-      leading: UBackButton(onPressed: () => context.pop(_step == _Step.done)),
-      title: Text(l10n.rosterImport),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: switch (_step) {
-            _Step.pick => _pickStep(l10n),
-            _Step.preview => _previewStep(l10n, _preview!),
-            _Step.done => _doneStep(l10n, _result!),
-          },
+    return UnsavedGuard(
+      isDirty: () => _dirty,
+      listenable: _paste,
+      popResult: false,
+      child: UPage(
+        // maybePop, not pop: the guard above holds the leave until discarding is confirmed.
+        leading: UBackButton(onPressed: () => _step == _Step.done ? context.pop(true) : Navigator.of(context).maybePop()),
+        title: Text(l10n.rosterImport),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: switch (_step) {
+              _Step.pick => _pickStep(l10n),
+              _Step.preview => _previewStep(l10n, _preview!),
+              _Step.done => _doneStep(l10n, _result!),
+            },
+          ),
         ),
       ),
     );
@@ -181,15 +191,15 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   List<Widget> _fileInput(AppLocalizations l10n) => [
     Text(l10n.importIntro),
     const SizedBox(height: 8),
-    UCard(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      padding: const EdgeInsets.all(12),
+    UObjectCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
       child: SelectableText(
         'name,email,student_no\n王小明,s1@example.edu,B11200001',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
       ),
     ),
-    Text(l10n.importGroupNote, style: Theme.of(context).textTheme.bodySmall),
+    Text(l10n.importGroupNote, style: Theme.of(context).textTheme.bodyMedium),
     const SizedBox(height: 16),
     ErrorBanner(error: _error),
     const SizedBox(height: 16),
@@ -207,6 +217,28 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Nothing is in the course yet: the preview reads like a result, so say so first (D12).
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Semantics(
+            liveRegion: true,
+            child: UCard(
+              key: const ValueKey('import-not-yet'),
+              color: context.appColors.cautionSoft,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(AppIcons.circleAlert, size: 18, color: context.appColors.onCautionSoft),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(l10n.importNotYetBanner, style: TextStyle(color: context.appColors.onCautionSoft)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Column(
@@ -275,21 +307,24 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
             itemCount: p.rows.length,
             itemBuilder: (context, i) {
               final r = p.rows[i];
-              final row = URow(
+              final row = UObjectCard(
                 key: ValueKey('import-row-${r.line}'),
-                leading: Text('${r.line}'),
-                title: Text([if (r.name != null && r.name!.isNotEmpty) r.name!, r.email].join(' · ')),
-                subtitle: Text(
-                  r.isError
-                      ? ErrorCodeMapper.field(l10n, r.error ?? '')
-                      : [_statusLabel(l10n, r.status), if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!)].join('\n'),
-                  style: r.isError ? TextStyle(color: scheme.error) : null,
+                frame: r.isError ? scheme.error : null,
+                child: URow(
+                  leading: Text('${r.line}'),
+                  title: Text([if (r.name != null && r.name!.isNotEmpty) r.name!, r.email].join(' · ')),
+                  subtitle: Text(
+                    r.isError
+                        ? ErrorCodeMapper.field(l10n, r.error ?? '')
+                        : [_statusLabel(l10n, r.status), if (r.claimedBy != null) l10n.importClaimConflict(r.claimedBy!)].join('\n'),
+                    style: r.isError ? TextStyle(color: scheme.error) : null,
+                  ),
+                  trailing: r.studentNo == null && r.group == null
+                      ? null
+                      : Text([if (r.studentNo != null) r.studentNo!, if (r.group != null) r.group!].join(' · ')),
                 ),
-                trailing: r.studentNo == null && r.group == null
-                    ? null
-                    : Text([if (r.studentNo != null) r.studentNo!, if (r.group != null) r.group!].join(' · ')),
               );
-              return r.isError ? ColoredBox(color: scheme.errorContainer.withValues(alpha: 0.5), child: row) : row;
+              return Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: row);
             },
           ),
         ),

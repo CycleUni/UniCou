@@ -1,5 +1,5 @@
 /**
- * Learning alerts 學習預警 (T-ALT-01～05, SDD §22.23). Rules per course (alert_settings, defaults all on), evaluated
+ * Learning alerts (T-ALT-01 to 05, SDD §22.23). Rules per course (alert_settings, defaults all on), evaluated
  * by the daily cron (jobs/learningAlerts.ts) from the same D1 data as the statistics — only `closed`, non-deleted
  * units count and anonymous activities are never attributed (D-05):
  *   consecutive_absence  the student's latest N counted sheets were all `absent` (value = the streak)
@@ -39,8 +39,10 @@ import { ALERT_RULES, alertConfig, DEFAULT_ALERT_CONFIG, type AlertConfig, type 
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { gradePage } from '../grades/grades';
 import { enqueueDeliveries } from '../notify/push';
+import { notifyCourseStaff } from '../notify/inbox';
 import { applicableItems } from '../stats/applicable';
 import { attributedResponses, countedStudents } from '../roster/counted';
+import { localized, uiLocale, type UiLocale } from '../../lib/localeText';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -431,7 +433,17 @@ export async function evaluateCourse(env: Env, courseId: string, t: number = now
     if (first) await runBatch(db, [first, ...rest]);
   }
   report.created = fresh.size;
-  if (fresh.size > 0) report.notified = await notifyStaff(env, db, courseId, course.title, fresh.size, t);
+  if (fresh.size > 0) {
+    // Notification center: every staff member gets the inbox row (count only, never who); notifyStaff is the push.
+    const day = new Date(t + 8 * 3_600_000).toISOString().slice(0, 10);
+    await notifyCourseStaff(env, courseId, {
+      kind: 'learning_alert',
+      text: { template: 'learning_alert', count: fresh.size },
+      dedupeKey: `learning_alert:${courseId}:${day}`,
+      push: false,
+    });
+    report.notified = await notifyStaff(env, db, courseId, course.title, fresh.size, t);
+  }
   return report;
 }
 
@@ -705,7 +717,7 @@ const zeroRules = (): Record<AlertRule, number> => Object.fromEntries(ALERT_RULE
 const rate = (handled: number, total: number) => (total === 0 ? null : Math.round((handled / total) * 1000) / 1000);
 
 /**
- * Alerts triggered in the last `days` days, per course and per department (高教深耕「學習預警與輔導」). `schoolId`
+ * Alerts triggered in the last `days` days, per course and per department (for the school's alert report). `schoolId`
  * confines it to courses whose owner belongs to the school (null = every school, platform admins).
  */
 export async function alertStats(env: Env, q: { days: number; schoolId: string | null }) {
@@ -837,26 +849,39 @@ export const RULE_LABELS: Record<AlertRule, string> = {
   overdue_homework: '作業逾期未繳',
 };
 
-/** Export rows: one per course (header first), Chinese headers for the school's report. */
-export function alertStatsRows(stats: Awaited<ReturnType<typeof alertStats>>): unknown[][] {
+/** English rule labels, paired with RULE_LABELS. */
+const RULE_LABELS_EN: Record<AlertRule, string> = {
+  consecutive_absence: 'Consecutive absences',
+  absence_rate: 'High absence rate',
+  answer_rate: 'Low response rate',
+  grade: 'Low coursework grade',
+  overdue_homework: 'Overdue assignments not submitted',
+};
+
+/** The alert rule label in the operator's locale. */
+export function ruleLabel(rule: AlertRule, locale: UiLocale = 'zh-TW'): string {
+  return localized(locale, RULE_LABELS[rule], RULE_LABELS_EN[rule]);
+}
+
+/** Export rows in the requesting operator's locale, read from their account. */
+export async function alertStatsExportRows(env: Env, actorId: string, stats: Awaited<ReturnType<typeof alertStats>>): Promise<unknown[][]> {
+  const [operator] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
+  return alertStatsRows(stats, uiLocale(operator?.locale));
+}
+
+/** Export rows: one per course (header first), in the operator's locale for the school's report. */
+export function alertStatsRows(stats: Awaited<ReturnType<typeof alertStats>>, locale: UiLocale = 'zh-TW'): unknown[][] {
+  const header = localized(
+    locale,
+    ['學校', '系所', '課程', '學期', '授課教師', '修課人數', '預警學生數', '預警次數'],
+    ['School', 'Department', 'Course', 'Semester', 'Instructor', 'Students enrolled', 'Students flagged', 'Alerts'],
+  );
+  const tail = localized(locale, ['已關懷', '已處理', '處理率(%)'], ['Care sent', 'Resolved', 'Handled rate (%)']);
   return [
-    [
-      '學校',
-      '系所',
-      '課程',
-      '學期',
-      '授課教師',
-      '修課人數',
-      '預警學生數',
-      '預警次數',
-      ...ALERT_RULES.map((r) => RULE_LABELS[r]),
-      '已關懷',
-      '已處理',
-      '處理率(%)',
-    ],
+    [...header, ...ALERT_RULES.map((r) => ruleLabel(r, locale)), ...tail],
     ...stats.courses.map((c) => [
       c.school_name ?? '',
-      c.department ?? '未填系所',
+      c.department ?? localized(locale, '未填系所', 'Department not specified'),
       c.title,
       c.semester ?? '',
       c.owner_name,

@@ -1,6 +1,6 @@
 /**
  * SECRET_KEY rotation (SDD §22.46, runbook §8): the secrets sealed at rest (a school's SSO client secret and its
- * enrolment API token, an exam's SEB proctor password) are re-sealed under the new key while SECRET_KEY_PREVIOUS still opens them.
+ * enrollment API token, an exam's SEB proctor password) are re-sealed under the new key while SECRET_KEY_PREVIOUS still opens them.
  */
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { createDb, schoolRosterSources, schoolSso, writtenRows } from '../../db';

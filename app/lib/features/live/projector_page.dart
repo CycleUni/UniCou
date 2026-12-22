@@ -603,7 +603,7 @@ class _BarsGrid extends StatelessWidget {
   static const _minScale = 0.7;
   static const _columnGap = 40.0;
 
-  /// A column needs room for the letter, the widest count ("12 票 · 100%", measured) and a bar of at least ~140 px;
+  /// A column needs room for the letter, the widest count ("12 votes · 100%", measured) and a bar of at least ~140 px;
   /// narrower than that the label wraps to pieces, so fewer columns (up to three) however many options there are.
   int _fittingColumns(BuildContext context, double width) {
     final l10n = AppLocalizations.of(context);
@@ -667,8 +667,8 @@ class _BarsGrid extends StatelessWidget {
 }
 
 /// The vote chart for the room: per option a framed letter (the option text beside it only when it says more
-/// than the letter, so quick questions read "A", not "A A"), a thick bar and "n 票 · p%". After the reveal
-/// the correct options turn green with a check and the others dim; correct is never shown by colour alone.
+/// than the letter, so quick questions read "A", not "A A"), a thick bar and "n votes · p%". After the reveal
+/// the correct options turn green with a check and the others dim; correct is never shown by color alone.
 class _ProjectorBars extends StatelessWidget {
   const _ProjectorBars({
     super.key,

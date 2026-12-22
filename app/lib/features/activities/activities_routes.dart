@@ -80,19 +80,19 @@ List<RouteBase> activityRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
         path: 'exam-stats',
         builder: (_, state) => ExamStatsPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
       ),
-      // 成績更正 (SDD §22.58, staff).
+      // Score correction (SDD §22.58, staff).
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'corrections',
         builder: (_, state) => ScoreCorrectionPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
       ),
-      // 題目健檢 (SDD §22.35, staff).
+      // Question checkup (SDD §22.35, staff).
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'item-analysis',
         builder: (_, state) => ItemAnalysisPage(activityId: state.pathParameters['aid']!),
       ),
-      // 值得查看的作答 (SDD §22.55, staff).
+      // Answers worth reviewing (SDD §22.55, staff).
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'answer-patterns',

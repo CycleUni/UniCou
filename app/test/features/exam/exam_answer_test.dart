@@ -159,7 +159,7 @@ void main() {
     });
 
     await tapKey(tester, 'exam-submit');
-    expect(find.text('確定交卷？'), findsOneWidget);
+    expect(find.text('確定要交卷嗎？'), findsOneWidget);
     expect(find.textContaining('已作答 2 / 2 題'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pump();
@@ -244,7 +244,7 @@ void main() {
     await tapKey(tester, 'item1-exam-option-1');
     await tapKey(tester, 'exam-submit');
     expect(find.textContaining('尚有 1 題未作答'), findsOneWidget);
-    expect(find.textContaining('交卷後不能再修改'), findsOneWidget);
+    expect(find.textContaining('交卷後無法再修改答案'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
@@ -303,7 +303,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(find.text('確定交卷？'), findsNothing);
+    expect(find.text('確定要交卷嗎？'), findsNothing);
     expect(api.calls('POST', '/activities/q1/submission'), hasLength(1));
     expect(find.byKey(const ValueKey('exam-submitted')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -331,7 +331,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('exam-text')), '第二版');
     await tester.pump();
     await tapKey(tester, 'exam-submit');
-    expect(find.textContaining('交卷後不能再修改'), findsNothing);
+    expect(find.textContaining('交卷後無法再修改答案'), findsNothing);
     await tapKey(tester, 'confirm-ok');
     expect(bodyOf(api.calls('POST', '/activities/q1/submission').single)['answers'], [
       {
@@ -370,7 +370,7 @@ void main() {
     await tapKey(tester, 'exam-revise');
     await tapKey(tester, 'item1-exam-option-other');
     await tapKey(tester, 'exam-submit');
-    expect(find.text('第 2 題選了「其他」但沒有填寫內容，請填寫或改選選項後再交卷'), findsOneWidget);
+    expect(find.text('第 2 題已選擇「其他」但未填寫內容。請填寫內容或改選其他選項後再交卷。'), findsOneWidget);
     expect(find.byKey(const ValueKey('confirm-ok')), findsNothing);
     expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
 

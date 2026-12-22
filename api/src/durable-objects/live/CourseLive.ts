@@ -7,6 +7,9 @@
  *    BEFORE replying.
  *  - No D1 writes happen while a unit is open, except the synchronous open itself.
  *  - The only way D1 reaches `closed` is the verification statement (counts + rev sum must match the seal).
+ *  - Closing is decoupled from settling: close/end-session/teardown answer after beginClose + the `closing`
+ *    status write; grace, seal, flush and verify run on the alarm. Delete/reset asked for while a unit
+ *    settles are recorded as intents and applied at markClosed, behind that same verify.
  *  - All state needed to resume lives in DO storage; the alarm is re-derived from it after every step.
  */
 import { specFields, type HotspotSpec } from './policies/questionTypes';
@@ -48,14 +51,16 @@ import { chunkRows } from './policies/chunk';
 import { deadlineClock } from './policies/receivedAt';
 import { SCHEMA_VERSION, schemaIsCurrent } from './schemaVersion';
 import { computeStats, type ActivityStats } from './policies/stats';
-import { wsAllow, type WindowState } from './policies/wsRate';
+import { wsAllow, wsRatePersist, type WindowState } from './policies/wsRate';
 import { projectorCursor, type ProjectorCursor, type ProjectorState } from './projector';
 import {
+  attNumber,
   CLOSE,
   fail,
   isStaffRole,
   makeRoomForSocket,
   ok,
+  readAttachment,
   SUBPROTOCOL,
   type Actor,
   type Audience,
@@ -66,7 +71,7 @@ import {
   type RpcResult,
 } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
-import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
+import { runBatch, statusRank, type Stmt, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { awaitsRevote, markFirst, parseAnswer, storedAnswer, supportsLearning, type Confidence, type TwoRound } from './units/learning';
 import { asksReason } from '../../services/learning/explainSetting';
@@ -110,13 +115,28 @@ import {
 } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
 import { deleteDrafts, draftsOf, getDraft, putDraft, type StoredDraftAnswer } from './units/examDraft';
-import { studentTitle } from '../../services/activities/titles';
+import { hiddenExamTitle, isAutoTitle, studentTitle } from '../../services/activities/titles';
+import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { isUniqueViolation } from '../../services/roster/members';
 import { liveLock, type LiveLock } from '../../services/seb/access';
 import { enqueueLiveEnd } from '../../services/notify/liveActivities';
 
 /** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
 const ALARM_FAILURES = 'alarm_failures';
+
+/** Phases where the unit is settling: accepted writes are sealed/flushing, D1 is not verified `closed` yet. */
+const SETTLING_PHASES = ['closing', 'flushing', 'flush_failed'];
+
+/**
+ * A teacher action taken while its unit settles, recorded in meta (`intent:<unitId>`) and applied the moment
+ * the unit verifies `closed` (markClosed) — delete/reset no longer wait for the flush, and the flush itself
+ * is never shortcut: the intent only ever runs behind the same verify as any other close. `next_at` /
+ * `attempts` drive the alarm retry when applying fails or the unit is not known here yet.
+ */
+type PendingIntent =
+  | { type: 'delete'; kind: UnitKind; course_id: string; next_at: number; attempts: number }
+  | { type: 'reset'; course_id: string; run_no: number; next_at: number; attempts: number };
+const intentKey = (unitId: string) => `intent:${unitId}`;
 
 const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
 // M5-B07: a `peer` activity flushes reviews instead of answers.
@@ -126,17 +146,52 @@ interface Attachment {
   uid: string;
   staff: boolean;
   name: string;
+  /**
+   * The viewer's locale, set by the Worker at dial time (Actor.locale) and kept here so it survives hibernation
+   * with the socket; rendering never queries the database per message. Optional: a socket serialized before
+   * this field existed (or a guest) has none and renders as zh-TW, exactly as before.
+   */
+  locale?: UiLocale;
   device: string | null;
   connectedAt: number;
   expiresAt: number;
   view: 'console' | 'projector' | 'student';
   rate: WindowState;
   /**
-   * Public-play guest (SDD 公開作答): the one activity this socket may hear about. Guests get only events of
+   * Public-play guest (SDD public answering): the one activity this socket may hear about. Guests get only events of
    * that activity, stripped to `{activity_id}` — a nudge to re-read GET /public/activities/{aid} — and an
    * empty snapshot; never course data, other activities, attendance, rosters or draws.
    */
   guestOf?: string;
+}
+
+/**
+ * An attachment as older code may have left it (readAttachment in protocol.ts). Identity, role and expiry cannot
+ * be defaulted — a socket without them is closed and redials with a current attachment — and neither can a
+ * mistyped `guestOf`, which must never be dropped into a member socket. The rest defaults the way the readers
+ * already treat it: no locale renders zh-TW (uiLocale), no view is the role's plain view, no rate window is a
+ * fresh one, and no connect time makes the socket the oldest when room is made for a new one.
+ */
+function parseAttachment(raw: Record<string, unknown>): Attachment | null {
+  const { uid, staff, guestOf } = raw;
+  const expiresAt = attNumber(raw.expiresAt);
+  if (typeof uid !== 'string' || uid === '' || typeof staff !== 'boolean' || expiresAt === null) return null;
+  if (guestOf !== undefined && (typeof guestOf !== 'string' || guestOf === '')) return null;
+  const rate = raw.rate as { start?: unknown; count?: unknown } | null;
+  const rateStart = attNumber(rate?.start);
+  const rateCount = attNumber(rate?.count);
+  return {
+    uid,
+    staff,
+    name: typeof raw.name === 'string' ? raw.name : '',
+    locale: uiLocale(typeof raw.locale === 'string' ? raw.locale : undefined),
+    device: typeof raw.device === 'string' ? raw.device : null,
+    connectedAt: attNumber(raw.connectedAt) ?? 0,
+    expiresAt,
+    view: raw.view === 'console' || raw.view === 'projector' || raw.view === 'student' ? raw.view : staff ? 'console' : 'student',
+    rate: rateStart !== null && rateCount !== null ? { start: rateStart, count: rateCount } : { start: 0, count: 0 },
+    ...(guestOf !== undefined ? { guestOf } : {}),
+  };
 }
 
 /** Events a guest is nudged by (its activity's lifecycle, reveal / key changes, results, its own answer). */
@@ -631,7 +686,22 @@ export class CourseLive extends DurableObject<Env> {
   private readonly feedback: FeedbackStore;
   private readonly pulse: PulseStore;
   private readonly qa: QaStore;
-  private chain: Promise<unknown> = Promise.resolve();
+  /** Queued state-machine work (see exclusive): targeted evaluates outrank a full sweep. */
+  private readonly queue: {
+    key: string | null;
+    priority: number;
+    enqueuedAt: number;
+    label: string;
+    run: () => Promise<unknown>;
+    resolve: (v: never) => void;
+    reject: (e: unknown) => void;
+    promise: Promise<unknown>;
+  }[] = [];
+  private queueRunning = false;
+  /** When the armed alarm fires, as last set by scheduleAlarm (memory only; null after a wake). */
+  private alarmAt: number | null = null;
+  /** D1 round trips made by the evaluate now running (metric; reset at its start). */
+  private roundTrips = 0;
 
   /** sendKeyAfterAnswer's last computed payloads per activity (memory only: a woken object just recomputes). */
   private readonly keyStats = new Map<
@@ -641,6 +711,25 @@ export class CourseLive extends DurableObject<Env> {
 
   /** Home changes waiting to be sent, by unit id (see nudgeHome). */
   private readonly homeChanges = new Map<string, HomeChange>();
+
+  /** The course this object is bound to, once read or written (memory only; meta stays authoritative). */
+  private boundCourseId: string | null = null;
+
+  /**
+   * Per-push frame lookups (unit rows, key-lock verdicts, SEB locks), live only while one push or replay
+   * runs synchronously: a class-wide frame otherwise re-reads the same unit and lock once per student.
+   */
+  private frameCache: {
+    units: Map<string, UnitRow | null>;
+    locked: Map<string, boolean>;
+    seb: Map<string, string | null>;
+  } | null = null;
+
+  /**
+   * Rate windows not yet persisted to their socket attachment (see wsRatePersist). Weak, so a closed
+   * socket's entry goes with it; lost on hibernation, when the attachment's last persisted window resumes.
+   */
+  private readonly rateMem = new WeakMap<WebSocket, WindowState>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -670,25 +759,103 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private bindCourse(courseId: string): void {
+    // The binding never changes once set, so after the first read or write it is checked from memory:
+    // every RPC used to spend a meta read on it.
+    if (this.boundCourseId !== null) {
+      if (this.boundCourseId !== courseId) throw new Error('CourseLive course mismatch');
+      return;
+    }
     const current = this.store.meta('course_id');
     if (current === null) this.store.setMeta('course_id', courseId);
     else if (current !== courseId) throw new Error('CourseLive course mismatch');
+    this.boundCourseId = courseId;
   }
 
   private courseId(): string {
-    return this.store.meta('course_id') ?? '';
+    if (this.boundCourseId !== null) return this.boundCourseId;
+    const current = this.store.meta('course_id');
+    if (current !== null) this.boundCourseId = current;
+    return current ?? '';
   }
 
-  /** Serialise state-machine work (alarm, settle RPC) so two flush turns never overlap. */
-  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const p = this.chain.then(fn, fn);
-    this.chain = p.catch(() => undefined);
-    return p;
+  /**
+   * Serialize state-machine work (alarm, settle RPC) so two flush turns never overlap — as a priority queue,
+   * not a FIFO chain: a targeted evaluate (one unit: settle RPC, a close's follow-up) jumps ahead of a queued
+   * full sweep, and a running flush yields at its next batch boundary while targeted work waits (flushTurn),
+   * so closing one unit never queues behind another unit's flush. Same-key work already queued coalesces
+   * (it reads state when it runs, so the second caller needs no turn of its own).
+   */
+  private exclusive<T>(fn: () => Promise<T>, opts: { priority?: number; key?: string; label?: string } = {}): Promise<T> {
+    const key = opts.key ?? null;
+    if (key !== null) {
+      const queued = this.queue.find((q) => q.key === key);
+      if (queued !== undefined) return queued.promise as Promise<T>;
+    }
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    const entry = {
+      key,
+      priority: opts.priority ?? 1,
+      enqueuedAt: Date.now(),
+      label: opts.label ?? 'full',
+      run: fn as () => Promise<unknown>,
+      resolve: resolve as (v: never) => void,
+      reject,
+      promise: promise as Promise<unknown>,
+    };
+    this.queue.push(entry);
+    void this.pumpQueue();
+    return promise;
+  }
+
+  private async pumpQueue(): Promise<void> {
+    if (this.queueRunning) return;
+    this.queueRunning = true;
+    try {
+      for (;;) {
+        // Highest priority first; FIFO inside one priority.
+        let best = -1;
+        for (let i = 0; i < this.queue.length; i++)
+          if (best < 0 || (this.queue[i]?.priority ?? 0) > (this.queue[best]?.priority ?? 0)) best = i;
+        if (best < 0) return;
+        const [entry] = this.queue.splice(best, 1);
+        if (entry === undefined) return;
+        writeLiveMetric(this.env, 'evaluate_queue', Date.now() - entry.enqueuedAt, entry.label);
+        try {
+          entry.resolve((await entry.run()) as never);
+        } catch (e) {
+          entry.reject(e);
+        }
+      }
+    } finally {
+      this.queueRunning = false;
+    }
+  }
+
+  /** Targeted work is waiting: a running flush yields at its next batch boundary. */
+  private urgentQueued(): boolean {
+    return this.queue.some((q) => q.priority >= 2);
+  }
+
+  /** One D1 round trip, counted for the evaluate metric. The explicit return type mirrors runBatch's overload. */
+  private batch<const T extends readonly Stmt[]>(db: Database, stmts: T): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+    this.roundTrips++;
+    return runBatch(db, stmts);
   }
 
   // ── events ───────────────────────────────────────────
+  /** Every socket with a usable attachment; a bad one is logged, closed and left out (readAttachment). */
   private sockets(): { ws: WebSocket; att: Attachment }[] {
-    return this.ctx.getWebSockets().map((ws) => ({ ws, att: ws.deserializeAttachment() as Attachment }));
+    const out: { ws: WebSocket; att: Attachment }[] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = readAttachment(ws, parseAttachment);
+      if (att !== null) out.push({ ws, att });
+    }
+    return out;
   }
 
   /**
@@ -700,6 +867,21 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private push(type: string, data: unknown, audience: Audience): void {
+    // One frame cache for the whole synchronous fan-out; a nested push (none today) shares it, since
+    // storage cannot change between the two.
+    if (this.frameCache !== null) {
+      this.pushInner(type, data, audience);
+      return;
+    }
+    this.frameCache = { units: new Map(), locked: new Map(), seb: new Map() };
+    try {
+      this.pushInner(type, data, audience);
+    } finally {
+      this.frameCache = null;
+    }
+  }
+
+  private pushInner(type: string, data: unknown, audience: Audience): void {
     if (audience === 'all') {
       const kind = HOME_EVENTS.get(type);
       const unitId = homeUnitId(kind, data);
@@ -713,23 +895,30 @@ export class CourseLive extends DurableObject<Env> {
     // Per-socket path: the recipient's attachment decides (canSee) and may change the frame.
     const each = (sockets: WebSocket[]) => {
       for (const ws of sockets) {
-        const att = ws.deserializeAttachment() as Attachment;
-        if (!this.canSee(att, audience, type, data)) continue;
-        const personal = type === DRAW_EVENT || att.guestOf !== undefined || (KEY_EVENTS.has(type) && !att.staff);
-        this.send(ws, personal ? this.frameFor(att, type, seq, ts, data) : msg);
+        // One bad attachment (or one frame that fails to build) skips that socket, never the rest of the class.
+        try {
+          const att = readAttachment(ws, parseAttachment);
+          if (att === null || !this.canSee(att, audience, type, data)) continue;
+          // activity.opened is personal for staff too: its neutral exam title renders in each viewer's locale.
+          const personal =
+            type === DRAW_EVENT || type === 'activity.opened' || att.guestOf !== undefined || (KEY_EVENTS.has(type) && !att.staff);
+          this.send(ws, personal ? this.frameFor(att, type, seq, ts, data) : msg);
+        } catch (e) {
+          log('warn', { msg: 'live.push_socket_failed', type, err: String(e) });
+        }
       }
     };
     // Fast path: everyone in the group sees the same frame, so no attachment is read.
     const same = (sockets: WebSocket[]) => {
       for (const ws of sockets) this.send(ws, msg);
     };
-    // Students see one frame unless the event is personalised (draw, the key) or gated by their own answer (stats.update).
+    // Students see one frame unless the event is personalized (draw, the key) or gated by their own answer (stats.update).
     const studentsUniform = type !== DRAW_EVENT && !KEY_EVENTS.has(type) && type !== 'stats.update';
     if (audience === 'all') {
-      (type === DRAW_EVENT ? each : same)(this.tagged('role:staff'));
+      (type === DRAW_EVENT || type === 'activity.opened' ? each : same)(this.tagged('role:staff'));
       (studentsUniform ? same : each)(this.tagged('role:student'));
       each(this.tagged('role:guest'));
-    } else if (audience === 'staff') (type === DRAW_EVENT ? each : same)(this.tagged('role:staff'));
+    } else if (audience === 'staff') (type === DRAW_EVENT || type === 'activity.opened' ? each : same)(this.tagged('role:staff'));
     else if (audience === 'students') (studentsUniform ? same : each)(this.tagged('role:student'));
     else if (audience === 'projector') each(this.tagged('role:staff'));
     else each(this.tagged(audience)); // `user:<id>`: the tag is the audience string
@@ -764,7 +953,7 @@ export class CourseLive extends DurableObject<Env> {
           const activityIds = opened('activity');
           // One after another: reads awaited together outside a transaction stay pending through Hyperdrive.
           const rows = await db
-            .select({ uid: courseMembers.userId, role: courseMembers.courseRole })
+            .select({ uid: courseMembers.userId, role: courseMembers.courseRole, locale: users.locale })
             .from(courseMembers)
             .innerJoin(users, eq(users.id, courseMembers.userId))
             .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active'), gt(users.homeLiveUntil, clockNow())));
@@ -813,9 +1002,9 @@ export class CourseLive extends DurableObject<Env> {
           };
           const openedIds = [...sheetIds, ...activityIds];
           await this.notifyUserLives(
-            rows.map(({ uid, role }) => {
+            rows.map(({ uid, role, locale }) => {
               const done = role === 'student' && openedIds.length > 0 ? new Set(this.doneIn(uid, openedIds)) : NONE_DONE;
-              return { uid, nudges: homeNudgesFor(input, role, done), hints: [] };
+              return { uid, nudges: homeNudgesFor(input, role, done, uiLocale(locale)), hints: [] };
             }),
           );
         } catch (e) {
@@ -869,6 +1058,18 @@ export class CourseLive extends DurableObject<Env> {
     );
   }
 
+  /** A unit row through the frame cache when one is live (push / replay), straight from storage otherwise. */
+  private unitCached(unitId: string): UnitRow | null {
+    const cache = this.frameCache;
+    if (cache === null) return this.store.unit(unitId);
+    let u = cache.units.get(unitId);
+    if (u === undefined) {
+      u = this.store.unit(unitId);
+      cache.units.set(unitId, u);
+    }
+    return u;
+  }
+
   /**
    * Revealed while still open: a student sees the key (and the class's answers) only once they — or their
    * group — have answered, so revealing never hands it to someone who has yet to answer. Closed: everyone.
@@ -877,20 +1078,32 @@ export class CourseLive extends DurableObject<Env> {
    */
   private keyLocked(activityId: unknown, uid: string): boolean {
     if (typeof activityId !== 'string') return false;
-    const u = this.store.unit(activityId);
-    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return false;
-    const c = actCfg(u);
-    if (c.kind === 'exam') return true;
-    const who = respondentOf(c, uid);
-    return who === null || this.store.submission(u.unit_id, u.run_no, who.key) === null;
+    const cache = this.frameCache;
+    const key = `${activityId}\n${uid}`;
+    const hit = cache?.locked.get(key);
+    if (hit !== undefined) return hit;
+    const u = this.unitCached(activityId);
+    let locked: boolean;
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') locked = false;
+    else {
+      const c = actCfg(u);
+      if (c.kind === 'exam') locked = true;
+      else {
+        const who = respondentOf(c, uid);
+        locked = who === null || this.store.submission(u.unit_id, u.run_no, who.key) === null;
+      }
+    }
+    cache?.locked.set(key, locked);
+    return locked;
   }
 
   /** Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). */
   private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
     if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, data: { activity_id: att.guestOf } });
     let d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
+    if (type === 'activity.opened') d = this.titleFrame(d, att.locale);
     if (KEY_EVENTS.has(type) && !att.staff) {
-      d = this.keyLocked((data as { activity_id?: unknown }).activity_id, att.uid) ? withoutKey(data) : data;
+      d = this.keyLocked((data as { activity_id?: unknown }).activity_id, att.uid) ? withoutKey(d) : d;
       // A settled exam's event is the bare settlement (settledView): no paper, no window to fill in.
       if (type !== 'activity.settled') d = this.examFrame(d, att.uid);
       d = this.sebFrame(d, att.uid);
@@ -898,6 +1111,31 @@ export class CourseLive extends DurableObject<Env> {
       d = this.marksFrame(type, d, att.uid);
     }
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
+  }
+
+  /**
+   * One viewer's copy of activity.opened: the stored event carries the zh-TW neutral exam title plus
+   * `title_neutral` when that title is the neutral one (never a teacher's own title, which is shown as written).
+   * An event stored before the marker existed is re-derived from the unit while it is still here; after the unit
+   * is purged such a replay keeps the stored zh-TW title, as it did before locales.
+   */
+  private titleFrame(data: unknown, locale: UiLocale | undefined): unknown {
+    const loc = uiLocale(locale);
+    if (loc === 'zh-TW') return data;
+    const d = data as { activity_id?: unknown; title?: unknown; title_neutral?: unknown } | null;
+    if (typeof d?.title !== 'string') return data;
+    if (d.title_neutral === true) return { ...d, title: hiddenExamTitle(loc) };
+    if (typeof d.activity_id !== 'string') return data;
+    const u = this.unitCached(d.activity_id);
+    if (u === null || u.kind !== 'activity') return data;
+    const c = actCfg(u);
+    const title = studentTitle(
+      c.kind,
+      c.title,
+      c.items.map((i) => i.prompt),
+      loc,
+    );
+    return title === d.title ? data : { ...d, title };
   }
 
   /** A snapshot's items for one viewer: the key once it reaches them, a drawn paper's own items, their own numbers. */
@@ -913,7 +1151,7 @@ export class CourseLive extends DurableObject<Env> {
   private numbersFrame(data: unknown, uid: string): unknown {
     const d = data as { activity_id?: unknown; items?: { id: string; prompt: string; pending_values?: true }[] } | null;
     if (typeof d?.activity_id !== 'string' || d.items === undefined) return data;
-    const u = this.store.unit(d.activity_id);
+    const u = this.unitCached(d.activity_id);
     if (u === null || u.kind !== 'activity') return data;
     const c = actCfg(u);
     const who = respondentOf(c, uid);
@@ -924,24 +1162,23 @@ export class CourseLive extends DurableObject<Env> {
 
   /**
    * A student's marks, once the key reaches them (revealed, settled or a changed key): item id → is_correct of their
-   * (group's) answers. One indexed read per item, sent with the class's event, so a class does not re-read
+   * (group's) answers. One read of the respondent's answers, sent with the class's event, so a class does not re-read
    * `GET …/responses/me` the moment a teacher reveals. Never for exams or peer reviews (their results stay on REST),
    * nor in a copy without the key. A replay after the run left DO storage carries none: the client reads REST then.
    */
   private marksFrame(type: string, data: unknown, uid: string): unknown {
     const d = data as { activity_id?: unknown; items?: unknown } | null;
     if (typeof d?.activity_id !== 'string' || (type !== 'activity.settled' && d.items === undefined)) return data;
-    const u = this.store.unit(d.activity_id);
+    const u = this.unitCached(d.activity_id);
     if (u === null || u.kind !== 'activity') return data;
     const c = actCfg(u);
     if (!c.revealed || c.kind === 'exam' || c.kind === 'peer' || this.keyLocked(u.unit_id, uid)) return data;
     const who = respondentOf(c, uid);
     if (who === null) return data;
+    const itemIds = new Set(c.items.map((i) => i.id));
     const marks: Record<string, boolean | null> = {};
-    for (const i of c.items) {
-      const a = this.store.answer(i.id, u.run_no, who.key);
-      if (a !== null) marks[i.id] = a.is_correct === null ? null : a.is_correct === 1;
-    }
+    for (const a of this.store.answersFor(u.unit_id, u.run_no, who.key))
+      if (itemIds.has(a.item_id)) marks[a.item_id] = a.is_correct === null ? null : a.is_correct === 1;
     return { ...d, my_correct: marks };
   }
 
@@ -953,7 +1190,7 @@ export class CourseLive extends DurableObject<Env> {
   private examFrame(data: unknown, uid: string): unknown {
     const d = data as { activity_id?: unknown; items?: { id: string }[]; phase?: unknown } | null;
     if (typeof d?.activity_id !== 'string') return data;
-    const u = this.store.unit(d.activity_id);
+    const u = this.unitCached(d.activity_id);
     if (u === null || u.kind !== 'activity') return data;
     const c = actCfg(u);
     if (c.kind !== 'exam') return data;
@@ -978,7 +1215,12 @@ export class CourseLive extends DurableObject<Env> {
    * No copy (not loaded, or the load failed) withholds too.
    */
   private sebWithholds(activityId: string, uid: string): boolean {
-    const raw = this.store.meta(sebKey(activityId));
+    const cache = this.frameCache;
+    let raw = cache?.seb.get(activityId);
+    if (raw === undefined) {
+      raw = this.store.meta(sebKey(activityId));
+      cache?.seb.set(activityId, raw);
+    }
     if (raw === null) return true;
     const lock = JSON.parse(raw) as LiveLock;
     return lock.enforced && !lock.exempt.includes(uid);
@@ -1168,7 +1410,11 @@ export class CourseLive extends DurableObject<Env> {
     const unit = this.store.unit(unitId) ?? (await this.adopt(unitId, kind));
     if (unit === null) return fail('common.errNotFound');
     if (unit.phase === 'open') this.beginClose(unit, reason, clockNow());
-    await this.evaluate();
+    // Decoupled from settlement: the grace, seal, flush and verify run on the alarm, not on this response.
+    // Only the `closing` status write goes out now (one batched round trip), so D1 readers see the close at
+    // once; a failure leaves it in the outbox for the alarm and never fails the close itself.
+    await this.processOutbox(clockNow(), new Set([unitId]));
+    await this.scheduleAlarm();
     const u = this.store.unit(unitId);
     return ok({ status: u?.phase ?? 'closed', closed_at: u?.effective_end_at ?? unit.effective_end_at });
   }
@@ -1215,26 +1461,35 @@ export class CourseLive extends DurableObject<Env> {
     for (const uid of users) this.push(type, data, `user:${uid}`);
   }
 
-  /** Seal the data set at effective_end + grace; no write is accepted afterwards (SDD §10.3.3). */
-  private seal(u: UnitRow): void {
+  /**
+   * Seal the data set at effective_end + grace; no write is accepted afterwards (SDD §10.3.3). A teacher who
+   * stopped the unit by hand (or ended the class, or deleted the course) is waiting on the result, so the
+   * flush is due at once; the jitter only spreads timer/hard-cap closes, which nobody is watching and which
+   * can land together — scaled by how much seals at once (`dueCount` units due in this evaluate, and the
+   * rows this unit will flush), so a lone small unit barely waits and a pile-up spreads wider. The
+   * `flushing` status write rides the first flush batch (see flushingLead) instead of its own outbox turn.
+   * The seal stays one step on purpose: the sealed totals must describe exactly the set the flush copies,
+   * and a two-stage seal (provisional counts, then final) would let verify pass against a set that was
+   * still changing — the grace already bounds the wait, so the risk buys nothing.
+   */
+  private seal(u: UnitRow, dueCount = 1): void {
     const t = clockNow();
     if (isExamUnit(u)) this.settleExamDrafts(u); // SDD §22.70: before the counts below
     const a = adapterOf(u);
     const totals = a.totals(this.store, u);
-    this.ctx.storage.transactionSync(() => {
-      this.store.patchUnit(u.unit_id, {
-        phase: 'flushing',
-        sealed_at: t,
-        sealed_count: totals.count,
-        sealed_rev_sum: totals.revSum,
-        sealed_sub_count: totals.subCount,
-        flush_step: a.steps[0] ?? 'verify',
-        flush_cursor: 0,
-        flush_attempts: 0,
-        next_retry_at: t + flushJitter(),
-        phase_changed_at: t,
-      });
-      this.store.enqueueOutbox(u.unit_id, u.kind, 'flushing', ['open', 'closing'], {}, t);
+    const immediate = u.close_reason === 'manual' || u.close_reason === 'session_end' || u.close_reason === 'course_deleted';
+    const load = Math.max(dueCount, Math.ceil(totals.count / POLICY.LIVE_FLUSH_CHUNK_ROWS));
+    this.store.patchUnit(u.unit_id, {
+      phase: 'flushing',
+      sealed_at: t,
+      sealed_count: totals.count,
+      sealed_rev_sum: totals.revSum,
+      sealed_sub_count: totals.subCount,
+      flush_step: a.steps[0] ?? 'verify',
+      flush_cursor: 0,
+      flush_attempts: 0,
+      next_retry_at: immediate ? t : t + flushJitter(Math.random, load / 2),
+      phase_changed_at: t,
     });
     if (u.kind === 'activity' && !isPeerUnit(u)) this.store.setMeta(`stats_due:${u.unit_id}`, String(t)); // final counts to staff
   }
@@ -1396,7 +1651,7 @@ export class CourseLive extends DurableObject<Env> {
       for (const s of hydrated.subs) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
       for (const a of hydrated.answers) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
       for (const r of peerReviews) this.peer.upsertReview({ ...r, lseq: this.store.next('lseq') });
-      // Intra-group review starts with every group open (組內互評預設全選所有組別); inter waits for the teacher.
+      // Intra-group review starts with every group open; inter waits for the teacher.
       if (peer && peerOf(input.config).mode === 'intra')
         for (const g of input.config.groups ?? [])
           this.peer.upsertTarget({
@@ -1446,12 +1701,20 @@ export class CourseLive extends DurableObject<Env> {
       {
         activity_id: input.activityId,
         run_no: input.runNo,
-        // Sent to students too (titles.ts).
+        // Sent to students too (titles.ts). The stored event keeps the zh-TW rendering; titleFrame re-renders
+        // a neutral exam title per viewer, and the marker is what tells it apart from a teacher's own title.
         title: studentTitle(
           c.kind,
           c.title,
           c.items.map((i) => i.prompt),
         ),
+        ...(c.kind === 'exam' &&
+        isAutoTitle(
+          c.title,
+          c.items.map((i) => i.prompt),
+        )
+          ? { title_neutral: true }
+          : {}),
         kind: c.kind,
         answer_mode: answerModeOf(c),
         anonymous: c.anonymous,
@@ -1484,7 +1747,7 @@ export class CourseLive extends DurableObject<Env> {
     const u = this.store.unit(input.activityId);
     if (u !== null && u.phase === 'open' && input.force !== true) {
       const c = actCfg(u);
-      // SDD §22.32.3: "結束" ends the class period; students with an extension (or a running make-up) go on.
+      // SDD §22.32.3: the "end" action ends the class period; students with an extension (or a running make-up) go on.
       if (c.kind === 'exam' && c.makeup === undefined) {
         const t = clockNow();
         if (c.general_ended_at != null) return ok({ status: 'open', closed_at: null, general_ended_at: c.general_ended_at });
@@ -1592,6 +1855,17 @@ export class CourseLive extends DurableObject<Env> {
     return ok(this.activityState(this.store.unit(u.unit_id) ?? u));
   }
 
+  /**
+   * Marks the throttled stats push due, inside the caller's transaction. True only when this call set it:
+   * only then can the alarm need re-arming, so a burst of answers pays one scheduleAlarm, not one each
+   * (scheduleAlarm re-reads every unit, the outbox and the intent/feedback/pulse/qa state).
+   */
+  private armStats(unitId: string, t: number): boolean {
+    if (this.store.meta(`stats_due:${unitId}`) !== null) return false;
+    this.store.setMeta(`stats_due:${unitId}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+    return true;
+  }
+
   async submitAnswer(input: SubmitAnswerInput): Promise<RpcResult<SubmitResult>> {
     this.bindCourse(input.courseId);
     const t = clockNow();
@@ -1683,10 +1957,7 @@ export class CourseLive extends DurableObject<Env> {
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
       // Stats push is throttled (SDD §10.7): mark due, the alarm sends at most one per LIVE_STATS_THROTTLE_MS.
-      if (this.store.meta(`stats_due:${u.unit_id}`) === null) {
-        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
-        statsArmed = true;
-      }
+      statsArmed = this.armStats(u.unit_id, t);
     });
     // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08).
     for (const uid of membersOf(c, who, input.actor.userId))
@@ -1894,6 +2165,7 @@ export class CourseLive extends DurableObject<Env> {
       answers,
       replayed: false,
     };
+    let statsArmed = false as boolean;
     this.ctx.storage.transactionSync(() => {
       this.store.upsertSubmission({
         activity_id: u.unit_id,
@@ -1928,8 +2200,7 @@ export class CourseLive extends DurableObject<Env> {
         });
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
-      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
-        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+      statsArmed = this.armStats(u.unit_id, t);
     });
     for (const uid of membersOf(c, who, input.actor.userId))
       this.push(
@@ -1938,89 +2209,299 @@ export class CourseLive extends DurableObject<Env> {
         `user:${uid}`,
       );
     this.sendKeyAfterAnswer(u, c, membersOf(c, who, input.actor.userId));
-    await this.scheduleAlarm();
+    if (statsArmed) await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
   }
 
   /**
-   * T-LIVE-13 清除紀錄: `closed` → `ready` with run_no + 1 (SDD §11.1). Only a settled run may be reset;
+   * T-LIVE-13 clear records: `closed` → `ready` with run_no + 1 (SDD §11.1). Only a settled run may be reset;
    * the DO is the writer of every post-open transition, so the conditional D1 flip happens here. Earlier
    * runs stay in D1 under their run_no; the local closed copy is dropped and everyone is told.
    */
-  async resetActivity(input: { courseId: string; activityId: string; runNo: number }): Promise<RpcResult<{ run_no: number }>> {
+  async resetActivity(input: {
+    courseId: string;
+    activityId: string;
+    runNo: number;
+  }): Promise<RpcResult<{ run_no: number; pending?: boolean }>> {
     this.bindCourse(input.courseId);
     const u = this.store.unit(input.activityId);
-    if (u !== null && u.phase !== 'closed') return fail(u.phase === 'open' ? 'live.errStillOpen' : 'live.errSettling');
+    if (u !== null && u.phase === 'open') return fail('live.errStillOpen');
+    const next = input.runNo + 1;
+    if (u !== null && SETTLING_PHASES.includes(u.phase)) {
+      // Still settling: record the intent and answer now; markClosed applies it behind the verify, so no
+      // accepted answer is lost and the teacher does not wait out the grace/flush to ask for the reset.
+      if (u.run_no !== input.runNo) return fail('live.errNotClosed');
+      this.recordIntent(input.activityId, {
+        type: 'reset',
+        course_id: input.courseId,
+        run_no: input.runNo,
+        next_at: clockNow(),
+        attempts: 0,
+      });
+      await this.scheduleAlarm();
+      return ok({ run_no: next, pending: true });
+    }
     // Drop the closed local copy first (it is never a data source again, SDD §10.3.5), so an open that
     // interleaves with the D1 round trip below cannot have its fresh unit deleted afterwards.
     if (u !== null) this.store.deleteUnit(input.activityId);
-    const t = clockNow();
-    const next = input.runNo + 1;
     try {
-      const db = this.db;
-      const [res] = await runBatch(db, [
-        db
-          .update(activities)
-          .set({
-            status: 'ready',
-            runNo: next,
-            revealed: false,
-            openedAt: null,
-            endsAt: null,
-            closedAt: null,
-            hardCloseAt: null,
-            closeReason: null,
-            flushedAt: null,
-            responseCount: null,
-            submissionCount: null,
-            classSessionId: null,
-            // SDD §22.32: windows, draws and the first reveal belong to the run; the next run starts clean.
-            generalEndedAt: null,
-            firstRevealedAt: null,
-            makeupBaseJson: null,
-            statusChangedAt: t,
-            rev: sql`${activities.rev} + 1`,
-            updatedAt: t,
-          })
-          .where(
-            and(
-              eq(activities.id, input.activityId),
-              eq(activities.courseId, input.courseId),
-              eq(activities.runNo, input.runNo),
-              eq(activities.status, 'closed'),
-              isNull(activities.deletedAt),
-            ),
-          ),
-        // The closed run leaves the course statistics (SDD §12.2).
-        db
-          .update(courses)
-          .set({ statsRev: sql`${courses.statsRev} + 1` })
-          .where(
-            and(
-              eq(courses.id, input.courseId),
-              exists(
-                db
-                  .select({ one: sql`1` })
-                  .from(activities)
-                  .where(and(eq(activities.id, input.activityId), eq(activities.runNo, next), eq(activities.statusChangedAt, t))),
-              ),
-            ),
-          ),
-      ]);
-      if (writtenRows(res) !== 1) return fail('live.errNotClosed');
+      if (!(await this.applyReset(input.courseId, input.activityId, input.runNo))) return fail('live.errNotClosed');
     } catch (e) {
       log('error', { msg: 'live.reset_d1_failed', unit: input.activityId, err: String(e) });
       return fail('common.errUnavailable');
     }
+    this.store.deleteMeta(intentKey(input.activityId));
     this.push('activity.reset', { activity_id: input.activityId, run_no: next }, 'all');
     await this.scheduleAlarm();
     return ok({ run_no: next });
   }
 
+  /**
+   * Delete an attendance sheet / activity whose unit is still settling: record the intent, answer now, and
+   * soft-delete behind the verify at markClosed. A unit already `closed` here is deleted at once; a unit
+   * this object does not know (D1 says settling) still records the intent — the sweeper adopts and settles
+   * it, or the intent retry finds D1 `closed`, and either way the delete lands. `open` is refused: the
+   * teacher stops the unit first, as before.
+   */
+  async requestDeleteUnit(input: { courseId: string; unitId: string; kind: UnitKind }): Promise<RpcResult<{ pending: boolean }>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.unitId) ?? (await this.adopt(input.unitId, input.kind));
+    if (u !== null && u.phase === 'open') return fail(input.kind === 'attendance' ? 'attendance.errSettling' : 'live.errStillOpen');
+    const intent: PendingIntent = {
+      type: 'delete',
+      kind: input.kind,
+      course_id: input.courseId,
+      next_at: clockNow(),
+      attempts: 0,
+    };
+    if (u !== null && u.phase === 'closed') {
+      try {
+        if (await this.applyDeleteIntent(input.unitId, intent)) {
+          this.store.deleteMeta(intentKey(input.unitId));
+          await this.scheduleAlarm();
+          return ok({ pending: false });
+        }
+      } catch (e) {
+        log('error', { msg: 'live.delete_d1_failed', unit: input.unitId, err: String(e) });
+        return fail('common.errUnavailable');
+      }
+    }
+    this.recordIntent(input.unitId, intent);
+    await this.scheduleAlarm();
+    return ok({ pending: true });
+  }
+
+  /**
+   * Record a pending intent; idempotent per unit and type. A different intent for the same unit replaces
+   * the earlier one — the teacher's latest action wins (delete after reset deletes; reset after delete
+   * keeps the activity for its next run).
+   */
+  private recordIntent(unitId: string, intent: PendingIntent): void {
+    const existing = this.intentOf(unitId);
+    if (existing !== null && existing.type === intent.type) return;
+    this.store.setMeta(intentKey(unitId), JSON.stringify(intent));
+  }
+
+  private intentOf(unitId: string): PendingIntent | null {
+    const raw = this.store.meta(intentKey(unitId));
+    if (raw === null) return null;
+    try {
+      return JSON.parse(raw) as PendingIntent;
+    } catch {
+      return null;
+    }
+  }
+
+  private pendingIntents(): { unitId: string; intent: PendingIntent }[] {
+    return this.ctx.storage.sql
+      .exec<{ k: string; v: string }>(`SELECT k, v FROM meta WHERE k LIKE 'intent:%'`)
+      .toArray()
+      .flatMap((r) => {
+        try {
+          return [{ unitId: r.k.slice('intent:'.length), intent: JSON.parse(r.v) as PendingIntent }];
+        } catch {
+          return [];
+        }
+      });
+  }
+
+  /**
+   * Apply every due intent whose unit is no longer settling (closed here, or unknown here with D1 already
+   * closed). Intents of settling units wait for markClosed. A failure defers with backoff; the alarm
+   * candidate in scheduleAlarm guarantees the retry.
+   */
+  private async applyPendingIntents(t: number, onlyUnitId?: string): Promise<void> {
+    for (const { unitId, intent } of this.pendingIntents()) {
+      if (onlyUnitId !== undefined && unitId !== onlyUnitId) continue;
+      if (intent.next_at > t) continue;
+      const u = this.store.unit(unitId);
+      if (u !== null && u.phase !== 'closed') continue;
+      await this.applyIntent(unitId, intent, t);
+    }
+  }
+
+  /** Apply one intent now (markClosed, or a due retry). Never throws: failure defers with backoff. */
+  private async applyIntent(unitId: string, intent: PendingIntent, t: number): Promise<void> {
+    try {
+      const done = intent.type === 'reset' ? await this.applyResetIntent(unitId, intent) : await this.applyDeleteIntent(unitId, intent);
+      if (done) {
+        this.store.deleteMeta(intentKey(unitId));
+        log('info', { msg: 'live.intent_applied', unit: unitId, intent: intent.type, attempts: intent.attempts });
+        return;
+      }
+    } catch (e) {
+      log('warn', { msg: 'live.intent_retry', unit: unitId, intent: intent.type, err: String(e) });
+    }
+    const attempts = intent.attempts + 1;
+    this.store.setMeta(intentKey(unitId), JSON.stringify({ ...intent, attempts, next_at: t + backoffDelay(attempts) }));
+  }
+
+  /** Reset behind the verify. True when applied or already superseded (reset/deleted by another path). */
+  private async applyResetIntent(unitId: string, intent: Extract<PendingIntent, { type: 'reset' }>): Promise<boolean> {
+    if (await this.applyReset(intent.course_id, unitId, intent.run_no)) {
+      if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+      this.push('activity.reset', { activity_id: unitId, run_no: intent.run_no + 1 }, 'all');
+      return true;
+    }
+    const [row] = await this.db
+      .select({ status: activities.status, run_no: activities.runNo, deleted_at: activities.deletedAt })
+      .from(activities)
+      .where(eq(activities.id, unitId))
+      .limit(1);
+    this.roundTrips++;
+    // Already reset (ready at the next run), deleted, or gone: the intent is moot. Still settling: retry.
+    return row === undefined || row.deleted_at !== null || row.run_no !== intent.run_no || row.status === 'ready';
+  }
+
+  /**
+   * Soft-delete behind the verify, with the statistics bump only when this statement is the one that
+   * deletes. True when deleted or already deleted/gone; false while D1 has not reached `closed` yet.
+   */
+  private async applyDeleteIntent(unitId: string, intent: Extract<PendingIntent, { type: 'delete' }>): Promise<boolean> {
+    const t = clockNow();
+    const db = this.db;
+    if (intent.kind === 'attendance') {
+      const s = attendanceSessions;
+      const [res] = await this.batch(db, [
+        db
+          .update(s)
+          .set({ deletedAt: t })
+          .where(and(eq(s.id, unitId), eq(s.status, 'closed'), isNull(s.deletedAt))),
+        db
+          .update(courses)
+          .set({ statsRev: sql`${courses.statsRev} + 1` })
+          .where(
+            and(
+              eq(courses.id, intent.course_id),
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(s)
+                  .where(and(eq(s.id, unitId), eq(s.deletedAt, t))),
+              ),
+            ),
+          ),
+      ]);
+      if (writtenRows(res) === 1) {
+        if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+        return true;
+      }
+      const [row] = await db.select({ status: s.status, deleted_at: s.deletedAt }).from(s).where(eq(s.id, unitId)).limit(1);
+      this.roundTrips++;
+      return row === undefined || row.deleted_at !== null;
+    }
+    const a = activities;
+    const [res] = await this.batch(db, [
+      db
+        .update(a)
+        .set({ deletedAt: t, updatedAt: t })
+        .where(and(eq(a.id, unitId), eq(a.status, 'closed'), isNull(a.deletedAt))),
+      db
+        .update(courses)
+        .set({ statsRev: sql`${courses.statsRev} + 1` })
+        .where(
+          and(
+            eq(courses.id, intent.course_id),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(a)
+                .where(and(eq(a.id, unitId), eq(a.deletedAt, t))),
+            ),
+          ),
+        ),
+    ]);
+    if (writtenRows(res) === 1) {
+      if (this.store.unit(unitId) !== null) this.store.deleteUnit(unitId);
+      return true;
+    }
+    const [row] = await db.select({ status: a.status, deleted_at: a.deletedAt }).from(a).where(eq(a.id, unitId)).limit(1);
+    this.roundTrips++;
+    return row === undefined || row.deleted_at !== null;
+  }
+
+  /** `closed` → `ready` with run_no + 1 (T-LIVE-13), conditional on the run still being the closed one. */
+  private async applyReset(courseId: string, activityId: string, runNo: number): Promise<boolean> {
+    const t = clockNow();
+    const next = runNo + 1;
+    const input = { courseId, activityId, runNo };
+    const db = this.db;
+    const [res] = await this.batch(db, [
+      db
+        .update(activities)
+        .set({
+          status: 'ready',
+          runNo: next,
+          revealed: false,
+          openedAt: null,
+          endsAt: null,
+          closedAt: null,
+          hardCloseAt: null,
+          closeReason: null,
+          flushedAt: null,
+          responseCount: null,
+          submissionCount: null,
+          classSessionId: null,
+          // SDD §22.32: windows, draws and the first reveal belong to the run; the next run starts clean.
+          generalEndedAt: null,
+          firstRevealedAt: null,
+          makeupBaseJson: null,
+          statusChangedAt: t,
+          rev: sql`${activities.rev} + 1`,
+          updatedAt: t,
+        })
+        .where(
+          and(
+            eq(activities.id, input.activityId),
+            eq(activities.courseId, input.courseId),
+            eq(activities.runNo, input.runNo),
+            eq(activities.status, 'closed'),
+            isNull(activities.deletedAt),
+          ),
+        ),
+      // The closed run leaves the course statistics (SDD §12.2).
+      db
+        .update(courses)
+        .set({ statsRev: sql`${courses.statsRev} + 1` })
+        .where(
+          and(
+            eq(courses.id, input.courseId),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(activities)
+                .where(and(eq(activities.id, input.activityId), eq(activities.runNo, next), eq(activities.statusChangedAt, t))),
+            ),
+          ),
+        ),
+    ]);
+    return writtenRows(res) === 1;
+  }
+
   // ── M5-B06: scored exams (T-EXAM-01～04, S-EXAM-01) ──
   /**
-   * The student opened the paper (SDD §11.1 交卷子狀態 `[*] → in_progress`): record started_at and the
+   * The student opened the paper (SDD §11.1 paper-submission state `[*] → in_progress`): record started_at and the
    * order seed once. Idempotent; never creates anything outside `open`. `{gone: true}` = not live here.
    */
   startExam(input: { courseId: string; activityId: string; actor: Actor; create?: boolean }): RpcResult<ExamStartResult> {
@@ -2152,6 +2633,7 @@ export class CourseLive extends DurableObject<Env> {
       answers,
       replayed: false,
     };
+    let statsArmed = false as boolean;
     this.ctx.storage.transactionSync(() => {
       this.store.upsertSubmission({
         activity_id: u.unit_id,
@@ -2189,8 +2671,7 @@ export class CourseLive extends DurableObject<Env> {
         });
       });
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
-      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
-        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+      statsArmed = this.armStats(u.unit_id, t);
     });
     this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
     this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
@@ -2211,7 +2692,7 @@ export class CourseLive extends DurableObject<Env> {
         },
         'staff',
       );
-    await this.scheduleAlarm();
+    if (statsArmed) await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
   }
@@ -2423,13 +2904,7 @@ export class CourseLive extends DurableObject<Env> {
       return ok({
         ...base,
         view: 'mine',
-        answers:
-          who === null
-            ? []
-            : this.store
-                .answers(u.unit_id, u.run_no)
-                .filter((a) => a.respondent_key === who.key)
-                .map(toLiveAnswer),
+        answers: who === null ? [] : this.store.answersFor(u.unit_id, u.run_no, who.key).map(toLiveAnswer),
       });
     }
     return ok({
@@ -2457,7 +2932,9 @@ export class CourseLive extends DurableObject<Env> {
     this.closeFeedback(); // feedback belongs to the class (SDD §22.18)
     this.clearPulse();
     this.clearQa(); // so does the Q&A wall (SDD §22.21)
-    await this.evaluate();
+    // Settlement runs on the alarm (see closeUnit); only the `closing` writes go out with this response.
+    if (closed.length > 0) await this.processOutbox(clockNow(), new Set(closed));
+    await this.scheduleAlarm();
     return ok({ closed });
   }
 
@@ -2503,8 +2980,10 @@ export class CourseLive extends DurableObject<Env> {
         const acc = !staff && c.kind === 'exam' ? this.access(u, c, actor.userId, t) : null;
         const drawn = acc !== null && (c.exam?.draw_groups.length ?? 0) > 0;
         const mine = drawn ? new Set(this.assignedOf(this.store.submission(u.unit_id, u.run_no, `u:${actor.userId}`)) ?? []) : null;
-        const answers = this.store.answers(u.unit_id, u.run_no);
         const who = respondentOf(c, actor.userId);
+        // A snapshot is per viewer: staff need the respondent count, a student their own answers. Reading
+        // the class's answers for either made every reconnect cost a full scan of the run.
+        const myAnswers = staff || who === null ? [] : this.store.answersFor(u.unit_id, u.run_no, who.key);
         const group = groupOf(c, actor.userId);
         return {
           activity_id: u.unit_id,
@@ -2516,6 +2995,7 @@ export class CourseLive extends DurableObject<Env> {
                 c.kind,
                 c.title,
                 c.items.map((i) => i.prompt),
+                uiLocale(actor.locale),
               ),
           kind: c.kind,
           answer_mode: answerModeOf(c),
@@ -2530,15 +3010,13 @@ export class CourseLive extends DurableObject<Env> {
             : { items: this.snapshotItems(u, c, actor.userId, staff, mine) }),
           ...(acc !== null ? { my_window: { state: acc.state, ends_at: acc.ends_at }, my_ends_at: acc.ends_at } : {}),
           ...(staff
-            ? { answered_count: new Set(answers.map((a) => a.respondent_key)).size }
+            ? { answered_count: this.store.respondentCount(u.unit_id, u.run_no) }
             : {
-                mine: answers
-                  .filter((a) => a.respondent_key === who?.key)
-                  .map((a) => ({
-                    item_id: a.item_id,
-                    rev: a.rev,
-                    ...(c.two_round !== undefined && parseAnswer(a.answer_json).revoted === true ? { revoted: true as const } : {}),
-                  })),
+                mine: myAnswers.map((a) => ({
+                  item_id: a.item_id,
+                  rev: a.rev,
+                  ...(c.two_round !== undefined && parseAnswer(a.answer_json).revoted === true ? { revoted: true as const } : {}),
+                })),
                 ...(answerModeOf(c) === 'group' ? { group: group ? { group_id: group.id, group_name: group.name } : null } : {}),
               }),
           ...(isPeerConfig(c) ? { peer: this.peerSnapshot(u, c, actor.userId, staff) } : {}),
@@ -2559,7 +3037,7 @@ export class CourseLive extends DurableObject<Env> {
   }): Promise<RpcResult<{ units: { unit_id: string; phase: string; hard_close_at: number }[] }>> {
     this.bindCourse(input.courseId);
     if (input.unitId !== undefined && this.store.unit(input.unitId) === null) await this.adopt(input.unitId, input.kind ?? 'attendance');
-    await this.evaluate();
+    await this.evaluate(input.unitId);
     // hard_close_at: an open activity's current idle deadline, for the sweeper to copy to D1.
     return ok({ units: this.store.units().map((u) => ({ unit_id: u.unit_id, phase: u.phase, hard_close_at: u.hard_close_at })) });
   }
@@ -2570,10 +3048,9 @@ export class CourseLive extends DurableObject<Env> {
    * earlier alarm just re-evaluates and reschedules. D1's copy is refreshed by the sweeper (see settle).
    */
   private touchActivity(unitId: string): void {
-    const u = this.store.unit(unitId);
-    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return;
-    const idleAt = clockNow() + POLICY.LIVE_IDLE_CLOSE;
-    if (idleAt > u.hard_close_at) this.store.patchUnit(u.unit_id, { hard_close_at: idleAt });
+    // One conditional update instead of a read plus a write on every answer (extendIdle keeps the
+    // open-activity and only-later guards in the statement itself).
+    this.store.extendIdle(unitId, clockNow() + POLICY.LIVE_IDLE_CLOSE);
   }
 
   /**
@@ -2583,10 +3060,12 @@ export class CourseLive extends DurableObject<Env> {
    * the last resort for an alarm lost any other way.
    */
   override async alarm(): Promise<void> {
+    if (this.alarmAt !== null) writeLiveMetric(this.env, 'alarm_lag', Math.max(0, clockNow() - this.alarmAt));
+    this.alarmAt = null;
     try {
       await this.evaluate();
       writeLiveMetric(this.env, 'sockets', this.ctx.getWebSockets().length);
-      if (this.store.meta(ALARM_FAILURES)) this.store.setMeta(ALARM_FAILURES, '');
+      if (this.store.meta(ALARM_FAILURES)) this.store.deleteMeta(ALARM_FAILURES);
     } catch (e) {
       const failures = Number(this.store.meta(ALARM_FAILURES) || 0) + 1;
       this.store.setMeta(ALARM_FAILURES, String(failures));
@@ -2596,48 +3075,84 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
-  private evaluate(): Promise<void> {
-    return this.exclusive(async () => {
-      const t = clockNow();
-      this.store.expireIdem(t);
-      for (const initial of this.store.units()) {
-        let u: UnitRow | null = initial;
-        if (u.phase === 'open' && isExamUnit(u)) {
-          await this.evaluateExam(u, t);
-          u = this.store.unit(u.unit_id);
-        } else if (u.phase === 'open') {
-          const deadline = Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at);
-          if (t >= deadline) this.beginClose(u, u.ends_at !== null && u.ends_at <= u.hard_close_at ? 'timer' : 'hard_cap', deadline);
-          u = this.store.unit(u.unit_id);
+  /**
+   * One state-machine turn. With `unitId` it is targeted: only that unit (and its outbox/intent) moves, at
+   * queue priority above a full sweep, so one unit's close never waits on — or drags along — every other
+   * unit's flush. Without it (alarm, sweeper) every unit is considered, due settling work first.
+   */
+  private evaluate(unitId?: string): Promise<void> {
+    const label = unitId === undefined ? 'full' : 'targeted';
+    return this.exclusive(
+      async () => {
+        const began = Date.now();
+        this.roundTrips = 0;
+        try {
+          const t = clockNow();
+          this.store.expireIdem(t);
+          const all = this.store.units();
+          const dueCount = all.filter(
+            (u) =>
+              (u.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS) ||
+              ((u.phase === 'flushing' || u.phase === 'flush_failed') && (u.next_retry_at ?? 0) <= t),
+          ).length;
+          const rank = (u: UnitRow): number =>
+            u.phase === 'flushing' || u.phase === 'flush_failed' ? 0 : u.phase === 'closing' ? 1 : u.phase === 'open' ? 2 : 3;
+          const units = (unitId === undefined ? all : all.filter((u) => u.unit_id === unitId)).sort(
+            (a, b) => rank(a) - rank(b) || a.opened_at - b.opened_at,
+          );
+          let yielded = false;
+          for (const initial of units) {
+            let u: UnitRow | null = initial;
+            if (u.phase === 'open' && isExamUnit(u)) {
+              await this.evaluateExam(u, t);
+              u = this.store.unit(u.unit_id);
+            } else if (u.phase === 'open') {
+              const deadline = Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at);
+              if (t >= deadline) this.beginClose(u, u.ends_at !== null && u.ends_at <= u.hard_close_at ? 'timer' : 'hard_cap', deadline);
+              u = this.store.unit(u.unit_id);
+            }
+            if (u?.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS) {
+              this.seal(u, dueCount);
+              u = this.store.unit(u.unit_id);
+            }
+            // Fresh clock: a unit sealed just above with no jitter is due in this same evaluate, not the next alarm.
+            if (u && (u.phase === 'flushing' || u.phase === 'flush_failed') && (u.next_retry_at ?? 0) <= clockNow()) {
+              await this.flushTurn(u);
+              u = this.store.unit(u.unit_id);
+            }
+            if (u?.phase === 'closed' && u.purge_after !== null && t >= u.purge_after) this.store.deleteUnit(u.unit_id);
+            // Targeted work queued while this sweep ran: stop here; the alarm (next_retry_at is due) resumes
+            // the rest, and the targeted turn runs next instead of behind every remaining unit.
+            if (unitId === undefined && this.urgentQueued()) {
+              yielded = true;
+              break;
+            }
+          }
+          this.pushDueStats(t, unitId);
+          if (unitId === undefined) {
+            this.evaluateFeedback(t);
+            this.evaluatePulse(t);
+            this.evaluateQa(t);
+          }
+          await this.processOutbox(clockNow(), unitId === undefined ? undefined : new Set([unitId]));
+          if (!yielded) await this.applyPendingIntents(clockNow(), unitId);
+          if (unitId === undefined) this.expireSockets(t);
+          await this.scheduleAlarm();
+        } finally {
+          writeLiveMetric(this.env, 'evaluate', Date.now() - began, label, this.roundTrips);
         }
-        if (u?.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS) {
-          this.seal(u);
-          u = this.store.unit(u.unit_id);
-        }
-        if (u && (u.phase === 'flushing' || u.phase === 'flush_failed') && (u.next_retry_at ?? 0) <= t) {
-          await this.flushTurn(u);
-          u = this.store.unit(u.unit_id);
-        }
-        if (u?.phase === 'closed' && u.purge_after !== null && t >= u.purge_after) this.store.deleteUnit(u.unit_id);
-      }
-      this.pushDueStats(t);
-      this.evaluateFeedback(t);
-      this.evaluatePulse(t);
-      this.evaluateQa(t);
-      await this.processOutbox(t);
-      this.expireSockets(t);
-      await this.scheduleAlarm();
-    });
+      },
+      { priority: unitId === undefined ? 1 : 2, key: unitId === undefined ? 'eval:full' : `eval:${unitId}`, label },
+    );
   }
 
   /** Throttled stats.update (SDD §10.7): staff always; students only after reveal. Peer units: `peer.progress` to staff. */
-  private pushDueStats(t: number): void {
+  private pushDueStats(t: number, onlyUnitId?: string): void {
     for (const u of this.store.units()) {
-      if (u.kind !== 'activity') continue;
+      if (u.kind !== 'activity' || (onlyUnitId !== undefined && u.unit_id !== onlyUnitId)) continue;
       const due = this.store.meta(`stats_due:${u.unit_id}`);
       if (due === null || Number(due) > t) continue;
-      this.store.setMeta(`stats_due:${u.unit_id}`, '');
-      this.ctx.storage.sql.exec(`DELETE FROM meta WHERE k = ?`, `stats_due:${u.unit_id}`);
+      this.store.deleteMeta(`stats_due:${u.unit_id}`);
       if (isPeerUnit(u)) {
         // Counts only (never scores): staff screens re-read the results when this arrives.
         const reviews = this.peer.reviews(u.unit_id, u.run_no);
@@ -2655,36 +3170,129 @@ export class CourseLive extends DurableObject<Env> {
       }
       const c = actCfg(u);
       const answers = this.store.answers(u.unit_id, u.run_no);
-      this.push('stats.update', { activity_id: u.unit_id, run_no: u.run_no, ...computeStats(c, answers, { includeUsers: true }) }, 'staff');
+      const stats = computeStats(c, answers, { includeUsers: true });
+      this.push('stats.update', { activity_id: u.unit_id, run_no: u.run_no, ...stats }, 'staff');
       if (c.revealed) {
-        const { items, answered_count, roster_count } = computeStats(c, answers, { includeUsers: false });
+        // The students' copy is the same computation without the respondent lists; strip them instead of
+        // recomputing over every answer a second time in the same alarm turn.
+        const items = stats.items.map(({ answered_user_ids: _u, answered_group_ids: _g, ...item }) => item);
         this.push(
           'stats.update',
-          { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
+          {
+            activity_id: u.unit_id,
+            run_no: u.run_no,
+            items,
+            answered_count: stats.answered_count,
+            roster_count: stats.roster_count,
+            audience: 'students',
+          },
           'all',
         );
       }
     }
   }
 
-  private async flushTurn(u: UnitRow): Promise<void> {
+  /**
+   * The `flushing` status write, as the lead statement of the first flush batch instead of an outbox turn of
+   * its own: same D1 observability (closing → flushing → closed), one round trip fewer. Only the first batch
+   * carries it (first step, cursor 0); a retry of that batch re-carries it and writes 0 rows if it already
+   * landed, and a unit resumed mid-flush already has the status in D1. Verify accepts `closing` too, so a
+   * batch that somehow skipped it could still close the unit.
+   */
+  private flushingLead(a: UnitAdapter, u: UnitRow, db: Database, t: number): Stmt[] {
+    return u.flush_step === a.steps[0] && u.flush_cursor === 0 ? [a.statusStmt(db, u.unit_id, 'flushing', ['open', 'closing'], {}, t)] : [];
+  }
+
+  /**
+   * Every remaining flush row as chunk statements, when they fit the combined cap — then they and verify go
+   * in one runBatch. That is safe because runBatch runs its statements in order in one transaction: verify's
+   * count/rev-sum subqueries see the upserts ahead of it, the step order is the foreign-key order, and the
+   * per-row rev guards are the same statements as the chunked path. Null when too much remains (the caller
+   * flushes one bounded batch and loops). Row counts come from the rows themselves, not the sealed totals:
+   * a peer unit's totals do not count its target rows.
+   */
+  private combinedFlush(a: UnitAdapter, u: UnitRow, db: Database, t: number): { stmts: Stmt[]; rows: number } | null {
+    const start = a.steps.indexOf(u.flush_step ?? '');
+    if (start < 0) return null;
+    let budget = POLICY.LIVE_FLUSH_COMBINED_MAX_ROWS;
+    const stmts: Stmt[] = [...this.flushingLead(a, u, db, t)];
+    let rows = 0;
+    let chunks = 0;
+    for (let i = start; i < a.steps.length; i++) {
+      const step = a.steps[i] as string;
+      const stepRows = a.rows(this.store, u, step, i === start ? u.flush_cursor : 0, budget + 1);
+      if (stepRows.length > budget) return null;
+      budget -= stepRows.length;
+      rows += stepRows.length;
+      for (const chunk of chunkRows(stepRows)) {
+        // Byte-heavy rows can split past the chunk budget even under the row cap; stay chunked then.
+        if (++chunks > POLICY.LIVE_FLUSH_CHUNKS_PER_EVALUATE) return null;
+        stmts.push(a.chunkStmt(db, u, step, chunk));
+      }
+    }
+    return { stmts, rows };
+  }
+
+  /**
+   * Verify, optionally behind the combined flush statements in the same batch. A verify that writes 0 rows
+   * still commits those upserts (as the separate turns did) and lands in the same mismatch path: restart
+   * from the first step and let the backoff retry re-run the idempotent flush.
+   */
+  private async verifyFlush(a: UnitAdapter, u: UnitRow, lead: readonly Stmt[], leadRows: number): Promise<void> {
     const t = clockNow();
-    const a = adapterOf(u);
+    const db = this.db;
+    const began = Date.now();
+    const results = await this.batch(db, [...lead, ...a.verifyStmts(db, u, this.courseId(), t)]);
+    if (leadRows > 0) writeLiveMetric(this.env, 'flush', Date.now() - began, u.kind, leadRows);
+    if (writtenRows(results[lead.length]) === 1) {
+      await this.markClosed(u, t);
+      return;
+    }
+    const row = await a.d1Status(db, u.unit_id);
+    this.roundTrips++;
+    if (row?.status === 'closed' && row.flushed_at !== null) {
+      // verified earlier; the DO restarted before recording it
+      await this.markClosed(u, t);
+      return;
+    }
+    log('error', { msg: 'live.flushMismatch', unit: u.unit_id, sealed_count: u.sealed_count, d1_status: row?.status ?? null });
+    this.store.patchUnit(u.unit_id, { flush_step: a.steps[0] ?? 'verify', flush_cursor: 0 });
+    throw new Error('flush verification mismatch');
+  }
+
+  /**
+   * Flush one sealed unit as far as one evaluate may: bounded batches back to back — each its own runBatch
+   * with the cursor persisted after it, so a crash resumes mid-flush exactly as before — until verify,
+   * instead of one step per alarm turn. The time/chunk budgets bound how long a huge unit can hold the
+   * evaluate chain; past them next_retry_at stays due and the alarm resumes the loop.
+   */
+  private async flushTurn(first: UnitRow): Promise<void> {
+    const a = adapterOf(first);
+    let u = first;
+    const deadline = Date.now() + POLICY.LIVE_FLUSH_TURN_BUDGET_MS;
+    let chunksUsed = 0;
     try {
-      const step = u.flush_step ?? 'verify';
-      if (step !== 'verify') {
+      for (;;) {
+        const step = u.flush_step ?? 'verify';
+        if (step === 'verify') {
+          await this.verifyFlush(a, u, [], 0);
+          return;
+        }
+        const db = this.db;
+        const combined = this.combinedFlush(a, u, db, clockNow());
+        if (combined !== null) {
+          await this.verifyFlush(a, u, combined.stmts, combined.rows);
+          return;
+        }
         const maxRows = POLICY.LIVE_FLUSH_CHUNK_ROWS * POLICY.LIVE_FLUSH_CHUNKS_PER_TURN;
         const rows = a.rows(this.store, u, step, u.flush_cursor, maxRows + 1);
         const chunks = chunkRows(rows.slice(0, maxRows)).slice(0, POLICY.LIVE_FLUSH_CHUNKS_PER_TURN);
         const processed = chunks.flat();
-        if (processed.length > 0) {
-          const db = this.db;
+        const lead = this.flushingLead(a, u, db, clockNow());
+        if (lead.length > 0 || processed.length > 0) {
           const began = Date.now();
-          await runBatch(
-            db,
-            chunks.map((c) => a.chunkStmt(db, u, step, c)),
-          );
-          writeLiveMetric(this.env, 'flush', Date.now() - began, u.kind, processed.length);
+          await this.batch(db, [...lead, ...chunks.map((c) => a.chunkStmt(db, u, step, c))]);
+          if (processed.length > 0) writeLiveMetric(this.env, 'flush', Date.now() - began, u.kind, processed.length);
         }
         const last = processed.at(-1);
         const more = rows.length > processed.length;
@@ -2694,26 +3302,18 @@ export class CourseLive extends DurableObject<Env> {
           flush_cursor: more ? (last?.lseq ?? u.flush_cursor) : 0,
           flush_step: nextStep,
           flush_attempts: 0,
-          next_retry_at: t,
+          next_retry_at: clockNow(),
         });
-        return;
+        chunksUsed += chunks.length;
+        const fresh = this.store.unit(u.unit_id);
+        if (fresh === null) return;
+        u = fresh;
+        // Cursor persisted above and next_retry_at is due: yield to targeted work, the alarm resumes here.
+        if (this.urgentQueued()) return;
+        if (chunksUsed >= POLICY.LIVE_FLUSH_CHUNKS_PER_EVALUATE || Date.now() >= deadline) return;
       }
-      const db = this.db;
-      const [verified] = await runBatch(db, a.verifyStmts(db, u, this.courseId(), t));
-      if (writtenRows(verified) === 1) {
-        this.markClosed(u, t);
-        return;
-      }
-      const row = await a.d1Status(db, u.unit_id);
-      if (row?.status === 'closed' && row.flushed_at !== null) {
-        // verified earlier; the DO restarted before recording it
-        this.markClosed(u, t);
-        return;
-      }
-      log('error', { msg: 'live.flushMismatch', unit: u.unit_id, sealed_count: u.sealed_count, d1_status: row?.status ?? null });
-      this.store.patchUnit(u.unit_id, { flush_step: a.steps[0] ?? 'verify', flush_cursor: 0 });
-      throw new Error('flush verification mismatch');
     } catch (e) {
+      const t = clockNow();
       const attempts = u.flush_attempts + 1;
       this.store.patchUnit(u.unit_id, { flush_attempts: attempts, next_retry_at: t + backoffDelay(attempts) });
       log('warn', { msg: 'live.flush_retry', unit: u.unit_id, attempts, err: e instanceof Error ? e.message : String(e) });
@@ -2730,7 +3330,7 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
-  private markClosed(u: UnitRow, t: number): void {
+  private async markClosed(u: UnitRow, t: number): Promise<void> {
     this.ctx.storage.transactionSync(() => {
       this.store.patchUnit(u.unit_id, {
         phase: 'closed',
@@ -2745,6 +3345,20 @@ export class CourseLive extends DurableObject<Env> {
     // Attendance results are staff-only (SDD §9.4).
     if (u.kind === 'attendance') this.push(`${adapterOf(u).events}.settled`, adapterOf(u).settledData(u), 'staff');
     else this.pushTo(`${adapterOf(u).events}.settled`, { ...adapterOf(u).settledData(u), ...this.settledView(u) }, this.makeupUsers(u));
+    const closeToSettledMs = u.effective_end_at === null ? null : t - u.effective_end_at;
+    if (closeToSettledMs !== null) writeLiveMetric(this.env, 'close_settled', closeToSettledMs, u.kind, u.sealed_count ?? 0);
+    log('info', {
+      msg: 'live.settled',
+      unit: u.unit_id,
+      kind: u.kind,
+      reason: u.close_reason,
+      close_to_settled_ms: closeToSettledMs,
+      seal_to_settled_ms: u.sealed_at === null ? null : t - u.sealed_at,
+      sealed_count: u.sealed_count,
+    });
+    // A delete/reset asked for while settling applies now, behind the verify that just landed.
+    const intent = this.intentOf(u.unit_id);
+    if (intent !== null) await this.applyIntent(u.unit_id, intent, t);
   }
 
   /**
@@ -2765,42 +3379,97 @@ export class CourseLive extends DurableObject<Env> {
     };
   }
 
-  private async processOutbox(t: number): Promise<void> {
-    for (const o of this.store.outbox()) {
-      if (o.next_at > t) continue;
-      const a = ADAPTERS[o.kind];
-      try {
-        const db = this.db;
-        const res = await a.statusStmt(
-          db,
-          o.unit_id,
-          o.target,
-          JSON.parse(o.allowed_from) as string[],
-          JSON.parse(o.fields_json) as Record<string, unknown>,
-          t,
-        );
-        if (writtenRows(res) === 1) {
-          this.store.deleteOutbox(o.id);
-          continue;
-        }
-        const row = await a.d1Status(db, o.unit_id);
-        if (row === null || statusRank(row.status) >= statusRank(o.target)) {
-          this.store.deleteOutbox(o.id);
-          continue;
-        }
-        throw new Error(`d1 status ${row.status} not in ${o.allowed_from}`);
-      } catch (e) {
-        const attempts = o.attempts + 1;
-        this.store.deferOutbox(o.id, attempts, t + backoffDelay(attempts));
-        log('warn', {
-          msg: 'live.outbox_retry',
-          unit: o.unit_id,
-          target: o.target,
-          attempts,
-          err: e instanceof Error ? e.message : String(e),
-        });
+  /**
+   * Status write-back: every due row in ONE batched round trip (the statements are rank-guarded, so a row
+   * D1 has already passed writes 0 and is dropped after one status read). A batch failure is all-or-nothing,
+   * so it falls back to one row at a time — one bad row then defers alone instead of blocking the rest.
+   * Safe to call outside the evaluate queue (closeUnit/teardown): the guards make a concurrent evaluate's
+   * copy of the same row write 0 and drop, never move D1 backwards.
+   */
+  private async processOutbox(t: number, only?: ReadonlySet<string>): Promise<void> {
+    const due = this.store.outbox().filter((o) => o.next_at <= t && (only === undefined || only.has(o.unit_id)));
+    if (due.length === 0) return;
+    const db = this.db;
+    const stmtOf = (o: (typeof due)[number]) =>
+      ADAPTERS[o.kind].statusStmt(
+        db,
+        o.unit_id,
+        o.target,
+        JSON.parse(o.allowed_from) as string[],
+        JSON.parse(o.fields_json) as Record<string, unknown>,
+        t,
+      );
+    let results: unknown[];
+    try {
+      results = await this.batch(db, due.map(stmtOf));
+    } catch (e) {
+      if (due.length === 1) {
+        const o = due[0] as (typeof due)[number];
+        this.deferOutbox(o, t, e);
+        return;
       }
+      for (const o of due) await this.processOutboxRow(o, t);
+      return;
     }
+    const zeros: typeof due = [];
+    due.forEach((o, i) => {
+      if (writtenRows(results[i]) === 1) this.store.deleteOutbox(o.id);
+      else zeros.push(o);
+    });
+    if (zeros.length === 0) return;
+    try {
+      const rows = await Promise.all(zeros.map((o) => ADAPTERS[o.kind].d1Status(db, o.unit_id)));
+      this.roundTrips += zeros.length;
+      zeros.forEach((o, i) => {
+        const row = rows[i] ?? null;
+        if (row === null || statusRank(row.status) >= statusRank(o.target)) this.store.deleteOutbox(o.id);
+        else this.deferOutbox(o, t, new Error(`d1 status ${row.status} not in ${o.allowed_from}`));
+      });
+    } catch (e) {
+      for (const o of zeros) this.deferOutbox(o, t, e);
+    }
+  }
+
+  /** One outbox row on its own (the batch-failure fallback). */
+  private async processOutboxRow(o: ReturnType<Store['outbox']>[number], t: number): Promise<void> {
+    const a = ADAPTERS[o.kind];
+    try {
+      const db = this.db;
+      this.roundTrips++;
+      const res = await a.statusStmt(
+        db,
+        o.unit_id,
+        o.target,
+        JSON.parse(o.allowed_from) as string[],
+        JSON.parse(o.fields_json) as Record<string, unknown>,
+        t,
+      );
+      if (writtenRows(res) === 1) {
+        this.store.deleteOutbox(o.id);
+        return;
+      }
+      const row = await a.d1Status(db, o.unit_id);
+      this.roundTrips++;
+      if (row === null || statusRank(row.status) >= statusRank(o.target)) {
+        this.store.deleteOutbox(o.id);
+        return;
+      }
+      throw new Error(`d1 status ${row.status} not in ${o.allowed_from}`);
+    } catch (e) {
+      this.deferOutbox(o, t, e);
+    }
+  }
+
+  private deferOutbox(o: ReturnType<Store['outbox']>[number], t: number, e: unknown): void {
+    const attempts = o.attempts + 1;
+    this.store.deferOutbox(o.id, attempts, t + backoffDelay(attempts));
+    log('warn', {
+      msg: 'live.outbox_retry',
+      unit: o.unit_id,
+      target: o.target,
+      attempts,
+      err: e instanceof Error ? e.message : String(e),
+    });
   }
 
   /** D1 says the unit is live but this DO has no local copy (storage loss): adopt it so it can converge. */
@@ -2987,7 +3656,7 @@ export class CourseLive extends DurableObject<Env> {
     };
   }
 
-  /** Arms the alarm for the earliest due work; `notBefore` delays it (backoff after a failed alarm). */
+  /** Arms the alarm for the earliest due work; `notBefore` is a failed alarm's backoff retry time, armed as-is. */
   private async scheduleAlarm(notBefore = 0): Promise<void> {
     const t = clockNow();
     const candidates: number[] = [];
@@ -3002,6 +3671,12 @@ export class CourseLive extends DurableObject<Env> {
       if (due !== null && due !== '') candidates.push(Number(due));
     }
     for (const o of this.store.outbox()) candidates.push(o.next_at);
+    // An intent whose unit is still settling is applied at markClosed; its own next_at must not arm an
+    // immediate alarm that re-evaluates, skips it, and re-arms — the unit's grace/flush candidates cover it.
+    for (const { unitId, intent } of this.pendingIntents()) {
+      const u = this.store.unit(unitId);
+      if (u === null || u.phase === 'closed') candidates.push(intent.next_at);
+    }
     const fb = this.feedback.state();
     if (fb !== null) {
       candidates.push(fb.touched_at + POLICY.LIVE_IDLE_CLOSE);
@@ -3021,9 +3696,40 @@ export class CourseLive extends DurableObject<Env> {
     }
     const sockExpiry = this.socketExpiry();
     if (sockExpiry !== null) candidates.push(sockExpiry);
+    // A backoff retry is armed at `notBefore` whatever the candidates say: a later candidate (a closed
+    // unit's purge) must not push the retry out to it, an earlier or past one must not pull it in and spin,
+    // and no candidate at all must not drop it — the failed evaluate may have left work (the outbox,
+    // intents) that only the retry re-runs, and the failure count only clears on a successful alarm.
+    if (notBefore > 0) {
+      const retryAt = Math.max(notBefore, t);
+      this.alarmAt = retryAt;
+      await this.ctx.storage.setAlarm(retryAt);
+      return;
+    }
     const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
-    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t, notBefore));
-    else await this.ctx.storage.deleteAlarm();
+    if (!Number.isFinite(next)) {
+      // No work due: clear any alarm still armed, including one this instance did not set (`alarmAt` is
+      // memory only and null after a wake, while storage may still hold an alarm from before it).
+      this.alarmAt = null;
+      if ((await this.ctx.storage.getAlarm()) !== null) await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    const desired = Math.max(next, t);
+    // Only ever move the alarm earlier: an alarm already armed at or before `desired` fires first and its
+    // evaluate re-derives the next one, so re-setting it later would be a wasted storage write on every
+    // answer/open/close. The in-memory `alarmAt` alone cannot prove that alarm still exists — one lost or
+    // deleted outside this instance leaves it stale — so the skip is verified against storage (a read, not
+    // a write), and a missing or later alarm is rebuilt here: this evaluation is the recovery path the
+    // sweeper's settle() relies on after a lost alarm.
+    if (this.alarmAt !== null && this.alarmAt <= desired) {
+      const armed = await this.ctx.storage.getAlarm();
+      if (armed !== null && armed <= desired) {
+        this.alarmAt = armed;
+        return;
+      }
+    }
+    this.alarmAt = desired;
+    await this.ctx.storage.setAlarm(desired);
   }
 
   // ── per-student draws and individual windows (T-EXAM-13/14; SDD §22.32) ──
@@ -3194,7 +3900,9 @@ export class CourseLive extends DurableObject<Env> {
       this.push('exam.window', e, 'staff');
       this.push('exam.window', e, `user:${e.user_id}`);
     }
-    if (live) await this.evaluate();
+    // The windows are already authoritative here; if they moved the deadline into the past the alarm is due
+    // at once and evaluateExam closes the unit there, not on this response.
+    if (live) await this.scheduleAlarm();
     return ok({ live });
   }
 
@@ -3382,7 +4090,7 @@ export class CourseLive extends DurableObject<Env> {
 
   /**
    * T-PEER-03: replace the set of reviewable groups (naturally idempotent). Groups no longer listed are
-   * closed first (換組須先取消上一組), new ones opened; everyone gets `peer.targets`. Only while `open`;
+   * closed first (switching groups requires deselecting the previous group first), new ones opened; everyone gets `peer.targets`. Only while `open`;
    * the switches are flushed to D1 peer_targets when the activity settles.
    */
   setPeerTargets(input: PeerTargetsInput): RpcResult<PeerTargetsState> {
@@ -3460,6 +4168,7 @@ export class CourseLive extends DurableObject<Env> {
       revise_allowed: c.allow_revise,
       replayed: false,
     };
+    let statsArmed = false as boolean;
     this.ctx.storage.transactionSync(() => {
       for (const r of verdict.rows) {
         const prev = existing.get(r.criterion_id);
@@ -3481,8 +4190,7 @@ export class CourseLive extends DurableObject<Env> {
       }
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
       // Staff progress (`peer.progress`) rides the throttled stats alarm, like answers' `stats.update`.
-      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
-        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+      statsArmed = this.armStats(u.unit_id, t);
     });
     // The reviewer's other devices mark the target as rated (key only, never the scores).
     this.push(
@@ -3497,7 +4205,7 @@ export class CourseLive extends DurableObject<Env> {
       `user:${input.actor.userId}`,
     );
     this.touchActivity(input.activityId);
-    await this.scheduleAlarm();
+    if (statsArmed) await this.scheduleAlarm();
     return ok(result);
   }
 
@@ -3587,15 +4295,15 @@ export class CourseLive extends DurableObject<Env> {
     if (isStaffRole(input.actor.courseRole)) return fail('common.errForbidden');
     if (this.feedback.state() === null) return fail('feedback.errClosed');
     const t = clockNow();
-    this.ctx.storage.transactionSync(() => {
+    const dueArmed = this.ctx.storage.transactionSync(() => {
       this.feedback.vote(input.actor.userId, input.choice, t);
       this.feedback.touch(t);
-      this.feedback.markDue(t + POLICY.LIVE_STATS_THROTTLE_MS);
+      return this.feedback.markDue(t + POLICY.LIVE_STATS_THROTTLE_MS);
     });
     const view = this.feedback.view(input.actor.userId, t);
     // The student's other devices.
     this.push('feedback.mine', { round: view.round, mine: view.mine }, `user:${input.actor.userId}`);
-    await this.scheduleAlarm();
+    if (dueArmed) await this.scheduleAlarm();
     return ok(view);
   }
 
@@ -3766,14 +4474,13 @@ export class CourseLive extends DurableObject<Env> {
     if (r === null || r.hidden === 1) return fail('qa.errNotFound');
     if (r.user_id === uid) return fail('qa.errOwnQuestion');
     const t = clockNow();
-    const changed = this.ctx.storage.transactionSync(() => {
+    const { changed, dueArmed } = this.ctx.storage.transactionSync(() => {
       const c = this.qa.vote(r.id, uid, input.up);
       this.qa.touch(t);
-      if (c) this.qa.markDue(t + POLICY.LIVE_STATS_THROTTLE_MS);
-      return c;
+      return { changed: c, dueArmed: c && this.qa.markDue(t + POLICY.LIVE_STATS_THROTTLE_MS) };
     });
     if (changed) this.push('qa.voted', { id: r.id, voted: input.up }, `user:${uid}`);
-    await this.scheduleAlarm();
+    if (dueArmed) await this.scheduleAlarm();
     const now = this.qa.question(r.id);
     return now === null ? fail('qa.errNotFound') : ok(this.qa.viewOne(now, uid, false));
   }
@@ -3907,8 +4614,12 @@ export class CourseLive extends DurableObject<Env> {
       for (const ws of this.tagged(tag)) {
         if (done.has(ws)) continue;
         done.add(ws);
-        // A person's own tag also holds their public-play guest sockets; those never hear course content.
-        if (to.startsWith('user:') && (ws.deserializeAttachment() as Attachment).guestOf !== undefined) continue;
+        // A person's own tag also holds their public-play guest sockets; those never hear course content. A bad
+        // attachment is closed and skipped the same way, without stopping the rest of the target list.
+        if (to.startsWith('user:')) {
+          const att = readAttachment(ws, parseAttachment);
+          if (att === null || att.guestOf !== undefined) continue;
+        }
         this.send(ws, msg);
       }
     }
@@ -3959,7 +4670,7 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
-   * T-EXAM-12 作答監控 dashboard (SDD §22.30): every paper of the current run (not entered = no paper;
+   * T-EXAM-12 answering-monitor dashboard (SDD §22.30): every paper of the current run (not entered = no paper;
    * in_progress = opened; anything else = handed in) and who is off the paper right now (only while open,
    * never a student who handed in). `{gone: true}` = not live here (read D1 instead).
    */
@@ -4055,9 +4766,12 @@ export class CourseLive extends DurableObject<Env> {
   kick(input: { userId: string; code: 4001 | 4003 | 4010 }): RpcResult<number> {
     let n = 0;
     for (const { ws, att } of this.sockets()) {
-      if (att.uid === input.userId) {
+      if (att.uid !== input.userId) continue;
+      try {
         ws.close(input.code, input.code === CLOSE.COURSE_ENDED ? 'course ended' : input.code === CLOSE.EXPIRED ? 'expired' : 'forbidden');
         n++;
+      } catch {
+        // already closing
       }
     }
     return ok(n);
@@ -4078,7 +4792,7 @@ export class CourseLive extends DurableObject<Env> {
     units?: { unitId: string; kind: UnitKind }[];
   }): Promise<RpcResult<{ closed: string[]; kicked: number }>> {
     this.bindCourse(input.courseId);
-    for (const r of input.units ?? []) if (this.store.unit(r.unitId) === null) await this.adopt(r.unitId, r.kind);
+    await Promise.all((input.units ?? []).filter((r) => this.store.unit(r.unitId) === null).map((r) => this.adopt(r.unitId, r.kind)));
     const t = clockNow();
     const deleted = input.reason === 'course_deleted';
     if (deleted && this.store.meta('torn_down_at') === null) this.store.setMeta('torn_down_at', String(t));
@@ -4092,7 +4806,8 @@ export class CourseLive extends DurableObject<Env> {
     this.clearPulse();
     this.clearQa();
     this.push(deleted ? 'course.deleted' : 'course.archived', { course_id: input.courseId }, 'all');
-    await this.evaluate();
+    // Kick first: nobody stays connected while settlement runs. Seal/flush/verify continue on the alarm
+    // exactly as for any other close, so no accepted write is lost; only the `closing` writes go out now.
     let kicked = 0;
     for (const { ws } of this.sockets()) {
       try {
@@ -4102,6 +4817,8 @@ export class CourseLive extends DurableObject<Env> {
         // already closing
       }
     }
+    if (closed.length > 0) await this.processOutbox(clockNow(), new Set(closed));
+    await this.scheduleAlarm();
     return ok({ closed, kicked });
   }
 
@@ -4124,7 +4841,7 @@ export class CourseLive extends DurableObject<Env> {
     const t = clockNow();
     makeRoomForSocket(
       this.ctx.getWebSockets(`user:${actor.userId}`),
-      (ws) => (ws.deserializeAttachment() as Attachment).connectedAt,
+      (ws) => readAttachment(ws, parseAttachment)?.connectedAt ?? Number.NEGATIVE_INFINITY,
       POLICY.LIVE_CONN_PER_USER,
     );
     this.ctx.acceptWebSocket(server, [
@@ -4135,6 +4852,7 @@ export class CourseLive extends DurableObject<Env> {
       uid: actor.userId,
       staff,
       name: actor.displayName,
+      locale: uiLocale(actor.locale),
       device: null,
       connectedAt: t,
       expiresAt: t + POLICY.LIVE_CONN_MAX_AGE - Math.floor(Math.random() * POLICY.LIVE_CONN_AGE_JITTER),
@@ -4154,22 +4872,29 @@ export class CourseLive extends DurableObject<Env> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const t = clockNow();
-    const att = ws.deserializeAttachment() as Attachment;
+    const att = readAttachment(ws, parseAttachment);
+    if (att === null) return; // logged and closed as expired; the client redials with a current attachment
     if (t >= att.expiresAt) {
       ws.close(CLOSE.EXPIRED, 'expired');
       return;
     }
-    const rate = wsAllow(att.rate, t);
+    // The window resumes from memory while the object is awake, else from the attachment's last persisted
+    // state; it is written back only once wsRatePersist says so, or with another field's change below.
+    const rate = wsAllow(this.rateMem.get(ws) ?? att.rate, t);
     att.rate = rate.state;
+    this.rateMem.set(ws, rate.state);
     if (!rate.allowed) {
       ws.close(CLOSE.RATE, 'rate limited');
       return;
     }
+    const persist = (force = false): void => {
+      if (force || wsRatePersist(att.rate)) ws.serializeAttachment(att);
+    };
     let msg: { type?: unknown; data?: Record<string, unknown> };
     try {
       msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message)) as typeof msg;
     } catch {
-      ws.serializeAttachment(att);
+      persist();
       this.send(ws, JSON.stringify({ v: 1, type: 'error', seq: 0, ts: t, data: { code: 'live.errBadMessage' } }));
       return;
     }
@@ -4178,11 +4903,17 @@ export class CourseLive extends DurableObject<Env> {
       case 'hello': {
         const device = typeof data.device_id === 'string' ? data.device_id.slice(0, 64) : null;
         if (device !== null) {
-          for (const other of this.tagged(`user:${att.uid}`))
-            if (other !== ws && (other.deserializeAttachment() as Attachment).device === device) other.close(CLOSE.REPLACED, 'replaced');
+          for (const other of this.tagged(`user:${att.uid}`)) {
+            if (other === ws || readAttachment(other, parseAttachment)?.device !== device) continue;
+            try {
+              other.close(CLOSE.REPLACED, 'replaced');
+            } catch {
+              // already closing
+            }
+          }
         }
         att.device = device;
-        ws.serializeAttachment(att);
+        persist(true);
         await this.ensureSeb();
         this.resume(ws, att, typeof data.last_seq === 'number' ? data.last_seq : null);
         return;
@@ -4190,28 +4921,36 @@ export class CourseLive extends DurableObject<Env> {
       case 'view': {
         if (att.staff && (data.mode === 'console' || data.mode === 'projector')) {
           att.view = data.mode;
-          ws.serializeAttachment(att);
+          persist(true);
           await this.scheduleAlarm();
-        } else ws.serializeAttachment(att);
+        } else persist();
         return;
       }
       default:
-        ws.serializeAttachment(att);
+        persist();
         this.send(ws, JSON.stringify({ v: 1, type: 'error', seq: 0, ts: t, data: { code: 'live.errBadMessage' } }));
     }
   }
 
   /** Replay missed events if the buffer still covers last_seq, else send a snapshot (SDD §10.8). */
   private resume(ws: WebSocket, att: Attachment, lastSeq: number | null): void {
-    const current = Number(this.store.meta('seq') ?? '0');
+    // The newest stored event, not meta: seq is block-allocated, so meta is a ceiling ahead of it and a
+    // snapshot stamped with the ceiling would swallow the next events' lower seqs on the client.
+    const current = this.store.lastEventSeq();
     const oldest = this.store.oldestEventSeq();
     const t = clockNow();
     // Broadcasts are replayable from `oldest`; a student's own events only if none of theirs may have been dropped.
     const covered = (from: number) => oldest !== null && oldest <= from + 1 && (att.staff || this.store.userEvictedSeq() <= from);
     if (lastSeq !== null && lastSeq <= current && (lastSeq === current || covered(lastSeq))) {
-      for (const e of this.store.eventsAfter(lastSeq)) {
-        const data = JSON.parse(e.data_json) as unknown;
-        if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
+      // The same per-frame lookups as a push, shared across the replayed events.
+      this.frameCache = { units: new Map(), locked: new Map(), seb: new Map() };
+      try {
+        for (const e of this.store.eventsAfter(lastSeq)) {
+          const data = JSON.parse(e.data_json) as unknown;
+          if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
+        }
+      } finally {
+        this.frameCache = null;
       }
       return;
     }
@@ -4220,7 +4959,12 @@ export class CourseLive extends DurableObject<Env> {
       this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: { activity_id: att.guestOf } }));
       return;
     }
-    const snap = this.buildSnapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });
+    const snap = this.buildSnapshot({
+      userId: att.uid,
+      courseRole: att.staff ? 'ta' : 'student',
+      displayName: att.name,
+      locale: uiLocale(att.locale),
+    });
     this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: snap.ok ? snap.value : {} }));
   }
 
@@ -4247,7 +4991,14 @@ export class CourseLive extends DurableObject<Env> {
   private expireSockets(t: number): void {
     const kept = this.store.meta('sock_expiry');
     if (kept !== null && t < Number(kept)) return;
-    for (const { ws, att } of this.sockets()) if (t >= att.expiresAt) ws.close(CLOSE.EXPIRED, 'expired');
+    for (const { ws, att } of this.sockets()) {
+      if (t < att.expiresAt) continue;
+      try {
+        ws.close(CLOSE.EXPIRED, 'expired');
+      } catch {
+        // already closing
+      }
+    }
     this.refreshSocketExpiry(t);
   }
 
@@ -4272,6 +5023,7 @@ const ENTRY_POINTS = [
   'holdForDecision',
   'submitSet',
   'resetActivity',
+  'requestDeleteUnit',
   'submitExam',
   'endClassSession',
   'snapshot',

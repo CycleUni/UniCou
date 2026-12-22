@@ -16,10 +16,10 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/auth/account_pages.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
-import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../friends/friends_repository.dart';
 import '../friends/site_base.dart';
+import '../notifications/notifications_repository.dart';
 import '../safety/safety_widgets.dart';
 import 'data_export.dart';
 
@@ -42,7 +42,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
   bool _busy = false;
   Object? _error;
 
-  /// The account centre (`GET /config`), as last built; empty when the name is changed here.
+  /// The account center (`GET /config`), as last built; empty when the name is changed here.
   String _center = '';
 
   bool get _showStudentNo => widget.me.canJoinCourses;
@@ -126,7 +126,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
           ],
           const SizedBox(height: 8),
           ErrorBanner(error: _error),
-          // Only where something here can be changed: the name is kept in the account centre (read-only here, like the
+          // Only where something here can be changed: the name is kept in the account center (read-only here, like the
           // username), so without the student number field there is nothing to save.
           if (center.isEmpty || _showStudentNo) ...[
             const SizedBox(height: 8),
@@ -141,7 +141,10 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
   }
 }
 
-/// S-AUTH-02 / D-18: one switch per push kind; each change is saved right away and undone on failure.
+/// S-AUTH-02 / D-18: the master push switch (`GET|PUT /notifications/preferences`) over one
+/// switch per push kind; each change is saved right away and undone on failure. Turning the
+/// master switch off stops push delivery and disables the kind switches without clearing them;
+/// notices are still kept in the notification center.
 class NotifySettings extends ConsumerStatefulWidget {
   const NotifySettings({super.key, required this.me, this.showTitle = true});
   final SignedIn me;
@@ -156,6 +159,19 @@ class NotifySettings extends ConsumerStatefulWidget {
 class _NotifySettingsState extends ConsumerState<NotifySettings> {
   /// Shown while a save is in flight (optimistic); null → the account's value.
   NotifyPrefs? _pending;
+
+  bool _savingPush = false;
+
+  Future<void> _togglePush(bool value) async {
+    setState(() => _savingPush = true);
+    try {
+      await ref.read(pushEnabledProvider(widget.me.userId).notifier).setEnabled(value);
+    } on Object catch (e) {
+      if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));
+    } finally {
+      if (mounted) setState(() => _savingPush = false);
+    }
+  }
 
   Future<void> _toggle(String key, bool value) async {
     final before = _pending ?? widget.me.notifyPrefs;
@@ -174,6 +190,8 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final prefs = _pending ?? widget.me.notifyPrefs;
+    final push = ref.watch(pushEnabledProvider(widget.me.userId));
+    final pushEnabled = push.value ?? true;
     String label(String key) => switch (key) {
       'announcement' => l10n.notifyAnnouncement,
       'exam_makeup' => l10n.notifyExamMakeup,
@@ -189,6 +207,13 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(l10n.notifyTitle, style: Theme.of(context).textTheme.titleMedium),
           ),
+        USwitchRow(
+          key: const ValueKey('notify-push-enabled'),
+          title: Text(l10n.notifyPushEnabled),
+          subtitle: Text(l10n.notifyPushEnabledHint),
+          value: pushEnabled,
+          onChanged: _savingPush || push.isLoading ? null : (v) => _togglePush(v),
+        ),
         if (ref.watch(pushServiceProvider).webPushAvailable) const WebPushRow(),
         // The teacher application result only concerns students (a teacher has nothing to apply for).
         for (final key in NotifyPrefs.keys)
@@ -197,7 +222,7 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
               key: ValueKey('notify-$key'),
               title: Text(label(key)),
               value: prefs[key],
-              onChanged: _pending == null ? (v) => _toggle(key, v) : null,
+              onChanged: _pending == null && pushEnabled ? (v) => _toggle(key, v) : null,
             ),
       ],
     );
@@ -253,16 +278,16 @@ class _WebPushRowState extends ConsumerState<WebPushRow> {
           Text(l10n.webPushTitle, style: theme.textTheme.titleSmall),
           const SizedBox(height: 4),
           switch (state) {
-            PushPermission.granted => Text(l10n.webPushOn, key: const ValueKey('web-push-on'), style: theme.textTheme.bodySmall),
+            PushPermission.granted => Text(l10n.webPushOn, key: const ValueKey('web-push-on'), style: theme.textTheme.bodyMedium),
             PushPermission.denied => Text(
               l10n.webPushBlocked,
               key: const ValueKey('web-push-blocked'),
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
             ),
             PushPermission.undetermined => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(l10n.webPushHelp, style: theme.textTheme.bodySmall),
+                Text(l10n.webPushHelp, style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 8),
                 UButton.secondary(
                   key: const ValueKey('web-push-enable'),
@@ -345,7 +370,7 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
     final current = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.username : null));
     final fieldError = _fieldError(l10n);
     final center = ref.watch(appConfigProvider).accountCenterUrl; // the username is kept there, like the name
-    // The first one is typed here; once it exists, changing it is the account centre's.
+    // The first one is typed here; once it exists, changing it is the account center's.
     final managed = center.isNotEmpty && current != null;
     final link = current == null ? null : profileLink(ref.watch(siteBaseProvider), current).toString();
     return Padding(
@@ -387,10 +412,10 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
                 onPressed: () => openAccountPage(context, ref, center),
               ),
             ),
-          if (link != null)
-            URow(
+          if (link != null) ...[
+            const SizedBox(height: 12),
+            UObjectRow(
               key: const ValueKey('username-link'),
-              padding: EdgeInsets.zero,
               leading: const Icon(AppIcons.link),
               title: Text(l10n.usernameLink),
               subtitle: Text(link),
@@ -403,6 +428,7 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
                 },
               ),
             ),
+          ],
           if (!managed) ...[
             const SizedBox(height: 8),
             Align(
@@ -416,7 +442,7 @@ class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
   }
 }
 
-/// 隱私 (SDD §22.13): who sees my week, and whether my link takes friend requests. Saved at once, undone on failure.
+/// Privacy (SDD §22.13): who sees my week, and whether my link takes friend requests. Saved at once, undone on failure.
 class PrivacySettings extends ConsumerStatefulWidget {
   const PrivacySettings({super.key, required this.me, this.showTitle = true});
   final SignedIn me;
@@ -492,7 +518,7 @@ class _PrivacySettingsState extends ConsumerState<PrivacySettings> {
               TimetableVisibility.public => l10n.visibilityHelpPublic,
             },
             key: const ValueKey('privacy-visibility-help'),
-            style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+            style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
           ),
         ),
         USwitchRow(
@@ -502,8 +528,10 @@ class _PrivacySettingsState extends ConsumerState<PrivacySettings> {
           value: open,
           onChanged: saving ? null : (v) => _save(open: v),
         ),
-        const RuleDivider(height: 16),
-        const BlockedUsersRow(),
+        const SizedBox(height: 12),
+        // Both rows are UObjectRows at the same level: same 16px page inset (DataExportRow carries
+        // its own) and the 12px object gap, so neither reads wider or plainer than the other.
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: BlockedUsersRow()),
         const DataExportRow(),
       ],
     );

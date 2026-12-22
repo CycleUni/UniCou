@@ -20,7 +20,7 @@ export const sebSettingsBody = z.object({
   options: sebOptions.default({}),
   take_a_test: tatOptions.default(tatOptions.parse({})),
   /**
-   * The SEB page's 標準 level is the exam monitor (SDD §22.28): its switch and its full-screen option, kept in the exam's
+   * The SEB page's standard level is the exam monitor (SDD §22.28): its switch and its full-screen option, kept in the exam's
    * own settings (migration 0001_init.sql). Absent leaves them as they are.
    */
   monitor: z.strictObject({ enabled: z.boolean(V), fullscreen: z.boolean(V).default(false) }, V).optional(),

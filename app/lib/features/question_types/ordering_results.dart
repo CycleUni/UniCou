@@ -105,8 +105,9 @@ class _OrderingResultsState extends ConsumerState<OrderingResults> {
         // The class sees the same cards, in the same shuffled order, as on their phones.
         if (large)
           for (final c in widget.item.cards)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
+            UObjectCard(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(16),
               child: Text('• ${c.text}', style: theme.textTheme.titleLarge),
             ),
       ],
@@ -135,14 +136,17 @@ class OrderingDiagnosisView extends StatelessWidget {
       return i < 0 ? spec.textOf(id) : '${i + 1}. ${spec.steps[i].text}';
     }
 
-    Widget chart(String key, String title, List<Widget> rows) => Column(
+    Widget chart(String key, String title, List<Widget> rows) => UObjectCard(
       key: ValueKey(key),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(title, style: wide ? theme.textTheme.titleLarge : theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        ...rows,
-      ],
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: wide ? theme.textTheme.titleLarge : theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          ...rows,
+        ],
+      ),
     );
 
     final charts = [
@@ -177,7 +181,7 @@ class OrderingDiagnosisView extends StatelessWidget {
         if (d.partialCreditAvg case final avg?)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(l10n.orderingPartialPreview((avg * 100).round()), style: theme.textTheme.bodySmall),
+            child: Text(l10n.orderingPartialPreview((avg * 100).round()), style: theme.textTheme.bodyMedium),
           ),
       ]),
     ];
@@ -191,7 +195,7 @@ class OrderingDiagnosisView extends StatelessWidget {
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < charts.length; i++) ...[if (i > 0) const SizedBox(height: 16), charts[i]],
+              for (var i = 0; i < charts.length; i++) ...[if (i > 0) const SizedBox(height: 12), charts[i]],
             ],
           );
   }

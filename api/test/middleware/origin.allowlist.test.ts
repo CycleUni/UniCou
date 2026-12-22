@@ -1,4 +1,4 @@
-/** SDD §17.1 必測情境 — CORS／Origin allowlist edge cases, end to end through the real app. */
+/** SDD §17.1 Required scenarios — CORS/Origin allowlist edge cases, end to end through the real app. */
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { testEnv } from '../helpers/app';

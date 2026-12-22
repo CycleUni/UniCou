@@ -1,6 +1,6 @@
 /**
  * Origin allowlist parsing (SDD §4.3 startup checks, §6.2 #4, §6.8.2).
- * Config entries are normalised (lowercase); request Origins are compared byte-for-byte against them,
+ * Config entries are normalized (lowercase); request Origins are compared byte-for-byte against them,
  * so case variants, trailing slashes and paths in a request Origin never match.
  */
 import type { Env } from '../env';
@@ -22,7 +22,7 @@ export class ConfigError extends Error {
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/** Parse and normalise one `scheme://host[:port]` origin. Throws ConfigError when invalid. */
+/** Parse and normalize one `scheme://host[:port]` origin. Throws ConfigError when invalid. */
 export function normaliseOrigin(raw: string, opts: { allowLocalHttp: boolean }): string {
   const value = raw.trim();
   if (value === '' || value.includes('*')) throw new ConfigError(`invalid origin "${raw}": wildcards are not allowed`);

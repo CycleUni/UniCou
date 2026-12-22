@@ -42,7 +42,7 @@ class QualityHints extends StatelessWidget {
                 ],
               ),
             ),
-          Text(l10n.qualityIgnorable, style: theme.textTheme.bodySmall),
+          Text(l10n.qualityIgnorable, style: theme.textTheme.bodyMedium),
         ],
       ),
     );

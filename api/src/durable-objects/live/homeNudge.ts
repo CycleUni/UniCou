@@ -9,6 +9,7 @@
  * A student who must not see the unit gets nothing at all.
  */
 import { studentTitle } from '../../services/activities/titles';
+import type { UiLocale } from '../../lib/localeText';
 import type { CourseRole } from '../../services/courses/membership';
 import type { HomeLive } from '../../services/home/home';
 import type { HomeNudge } from './UserLive';
@@ -42,8 +43,16 @@ export function homeUnitId(kind: string | undefined, data: unknown): string | nu
   return typeof v === 'string' && v !== '' ? v : null;
 }
 
-/** `done`: the opened units this member already did (a student re-opening a unit they finished), as /me/home marks them. */
-export function homeNudgesFor(input: HomeNudgeInput, role: CourseRole, done: ReadonlySet<string> = new Set()): HomeNudge[] {
+/**
+ * `done`: the opened units this member already did (a student re-opening a unit they finished), as /me/home marks them.
+ * `locale`: this member's, so a row title renders as /me/home renders it for them (a student's exam stays bare).
+ */
+export function homeNudgesFor(
+  input: HomeNudgeInput,
+  role: CourseRole,
+  done: ReadonlySet<string> = new Set(),
+  locale: UiLocale = 'zh-TW',
+): HomeNudge[] {
   const staff = role !== 'student';
   if (!staff && !input.visibleToStudents) return [];
   const out: HomeNudge[] = [];
@@ -94,7 +103,7 @@ export function homeNudgesFor(input: HomeNudgeInput, role: CourseRole, done: Rea
         item: row({
           kind: 'activity',
           id,
-          title: staff ? a.title : studentTitle(a.kind, a.title, []),
+          title: staff ? a.title : studentTitle(a.kind, a.title, [], locale),
           activity_kind: a.kind,
           phase: a.status,
           opened_at: a.opened_at,

@@ -39,7 +39,7 @@ void main() {
     expect(find.text('已有 4 人評分'), findsOneWidget);
     expect(find.byKey(const ValueKey('peer-targets-hint')), findsOneWidget);
     expect(find.text('尚未開放任何組別'), findsOneWidget);
-    // Ranking: 第二組 (#1, 12.5 / 15), 第一組 (#2), 第三組 unrated.
+    // Ranking: group 2 (#1, 12.5 / 15), group 1 (#2), group 3 unrated.
     expect(tester.widget<Text>(find.byKey(const ValueKey('peer-total-g:g2'))).data, '12.5 / 15');
     expect(find.text('10 / 15'), findsOneWidget);
     expect(find.text('未獲評分'), findsOneWidget);
@@ -48,7 +48,7 @@ void main() {
     ];
     expect(order, orderedEquals([...order]..sort()));
 
-    // Single presenter: picking 第一組 then 第二組 replaces it.
+    // Single presenter: picking group 1 then group 2 replaces it.
     await tapKey(tester, 'peer-target-g1');
     expect(puts.last, {
       'group_ids': ['g1'],

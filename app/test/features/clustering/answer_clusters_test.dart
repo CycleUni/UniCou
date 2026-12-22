@@ -44,7 +44,7 @@ void main() {
     expect(groupOf(b, '溫度上升時氣體體積會減少'), {'溫度上升時氣體體積會減少', '溫度上升氣體的體積減少'});
     expect(groupOf(b, '答案是 12 公尺'), {'答案是 12 公尺', '答案是12公尺'});
     expect(groupOf(b, '答案是 21 公尺'), {'答案是 21 公尺', '答案是２１公尺'});
-    // "非常" is not a negation.
+    // "very" is not a negation.
     expect(answerSignature('非常重要'), answerSignature('重要'));
     expect(answerSignature("it doesn't grow"), isNot(answerSignature('it does grow')));
     expect(answerSignature('3.14'), isNot(answerSignature('3.15')));

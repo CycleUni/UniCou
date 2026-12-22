@@ -54,7 +54,7 @@ Future<bool> showRebindDialog(BuildContext context, RebindOffer offer) async =>
     ) ??
     false;
 
-/// 「更換綁定？」: first asks, then has the user prove the account with one of its current sign-in methods (its
+/// "Change linked account?": first asks, then has the user prove the account with one of its current sign-in methods (its
 /// Apple / Google account where offered on this device, or the school SSO password) — the address alone may be a
 /// recycled mailbox. Success signs in (`POST /auth/rebind`); the router moves on by itself.
 class RebindDialog extends ConsumerStatefulWidget {
@@ -132,9 +132,9 @@ class _RebindDialogState extends ConsumerState<RebindDialog> {
             if (_confirmed) ...[
               const SizedBox(height: 16),
               if (none)
-                Text(key: const ValueKey('rebind-none'), l10n.rebindNoMethod, style: theme.textTheme.bodySmall)
+                Text(key: const ValueKey('rebind-none'), l10n.rebindNoMethod, style: theme.textTheme.bodyMedium)
               else ...[
-                Text(l10n.rebindVerifyIntro, style: theme.textTheme.bodySmall),
+                Text(l10n.rebindVerifyIntro, style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 16),
                 ProviderSignInButtons(
                   apple: apple,

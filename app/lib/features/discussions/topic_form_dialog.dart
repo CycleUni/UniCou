@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_validation.dart';
 import '../../shared/ui/ui.dart';
 import 'discussion_models.dart';
 import 'discussions_repository.dart';
@@ -30,14 +32,26 @@ class _TopicFormState extends ConsumerState<_TopicForm> {
   bool _saving = false;
   Object? _error;
 
+  /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
+
+  /// D51: local errors show from the first submit attempt, then clear as fields are corrected.
+  final _validation = UFormValidation();
+
   @override
   void dispose() {
     _title.dispose();
     _body.dispose();
+    _validation.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
+    // D51: validate on submit instead of disabling the button for an empty title.
+    if (!_validation.attempt(_title.text.trim().isNotEmpty)) {
+      setState(() {});
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -46,8 +60,9 @@ class _TopicFormState extends ConsumerState<_TopicForm> {
     final topic = widget.topic;
     try {
       final saved = topic == null
-          ? await repo.create(widget.courseId, title: _title.text, body: _body.text)
+          ? await repo.create(widget.courseId, title: _title.text, body: _body.text, idempotencyKey: _createKey.value)
           : await repo.update(topic.id, title: _title.text, body: _body.text);
+      if (topic == null) _createKey.rotate();
       if (mounted) Navigator.of(context).pop(saved);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -71,9 +86,13 @@ class _TopicFormState extends ConsumerState<_TopicForm> {
             key: const ValueKey('disc-title'),
             controller: _title,
             label: l10n.discFieldTitle,
+            required: true,
             maxLength: discTitleMax,
             autofocus: !editing,
-            error: ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+            error:
+                _validation.show(_title.text.trim().isEmpty ? l10n.formRequired : null) ??
+                ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 12),
           UTextField(
@@ -90,14 +109,7 @@ class _TopicFormState extends ConsumerState<_TopicForm> {
       ),
       actions: [
         UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
-        ListenableBuilder(
-          listenable: _title,
-          builder: (context, _) => UButton(
-            key: const ValueKey('disc-save'),
-            onPressed: _saving || _title.text.trim().isEmpty ? null : _save,
-            label: Text(editing ? l10n.save : l10n.discCreate),
-          ),
-        ),
+        UButton(key: const ValueKey('disc-save'), onPressed: _saving ? null : _save, label: Text(editing ? l10n.save : l10n.discCreate)),
       ],
     );
   }

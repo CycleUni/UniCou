@@ -1,9 +1,16 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/theme/app_theme.dart';
 import 'package:unicou_app/core/theme/projector_scale.dart';
+import 'package:unicou_app/l10n/gen/app_localizations.dart';
+import 'package:unicou_app/shared/projector/projector_platform.dart';
 import 'package:unicou_app/shared/projector/projector_shell.dart';
 
+import '../../helpers/fake_projector_platform.dart';
 import '../../helpers/pump.dart';
 
 /// The three shapes a classroom has: a 16:9 wall display, a 4:3 projector and an upright tablet.
@@ -104,5 +111,86 @@ void main() {
       tester.getSize(find.descendant(of: find.byType(ProjectorFit), matching: find.byType(FittedBox))).height,
       lessThanOrEqualTo(100.01),
     );
+  });
+
+  // Leaving: every path (close button, Esc, system back) goes through the shell's one guarded
+  // exit, so a double tap cannot pop the page under the projector as well.
+  Future<void> pumpPushed(WidgetTester tester, FakePlatform platform) async {
+    await pumpApp(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          key: const ValueKey('open-projector'),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => shell())),
+          child: const Text('console'),
+        ),
+      ),
+      size: projectorSizes['16:9']!,
+      overrides: [projectorPlatformProvider.overrideWithValue(platform)],
+    );
+    await tester.tap(find.byKey(const ValueKey('open-projector')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('projector-close')), findsOneWidget);
+  }
+
+  testWidgets('the close button leaves once, even tapped twice', (tester) async {
+    final platform = FakePlatform();
+    await pumpPushed(tester, platform);
+    await tester.tap(find.byKey(const ValueKey('projector-close')));
+    await tester.tap(find.byKey(const ValueKey('projector-close')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('console'), findsOneWidget);
+    expect(platform.calls, ['enter', 'exit']);
+  });
+
+  testWidgets('Esc leaves', (tester) async {
+    await pumpPushed(tester, FakePlatform());
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('console'), findsOneWidget);
+  });
+
+  testWidgets('the system back leaves', (tester) async {
+    await pumpPushed(tester, FakePlatform());
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('console'), findsOneWidget);
+  });
+
+  testWidgets('with nothing to pop, leaving goes to the fallback instead of sticking', (tester) async {
+    final router = GoRouter(
+      initialLocation: '/projector',
+      routes: [
+        GoRoute(
+          path: '/projector',
+          builder: (_, _) => ProjectorMode(
+            child: ProjectorShell(
+              courseId: 'c1',
+              child: const Center(child: Text('Hello')),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/courses/:cid/live',
+          builder: (_, _) => const Scaffold(body: Text('live tab')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [projectorPlatformProvider.overrideWithValue(FakePlatform())],
+        child: MaterialApp.router(
+          routerConfig: router,
+          locale: const Locale('zh', 'TW'),
+          supportedLocales: supportedLocales,
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('projector-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('live tab'), findsOneWidget);
   });
 }

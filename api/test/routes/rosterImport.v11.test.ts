@@ -44,7 +44,7 @@ async function groupsOf(cid: string) {
 }
 
 describe('paste import (T-ROS-05) with email domain (T-ROS-06)', () => {
-  it('turns pasted "學號<TAB>姓名" lines into accounts at the school domain', async () => {
+  it('turns pasted "student number<TAB>name" lines into accounts at the school domain', async () => {
     const { cid, h } = await setup();
     const x = tag();
     const paste = `學號\t姓名\nA${x}1\t王小明\n\nA${x}2\t李小華\nb${x}3@other.edu\t陳同學\n`;

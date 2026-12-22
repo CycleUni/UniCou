@@ -1,9 +1,53 @@
-/** GET /health probes (SDD §9.2 系統). Routes must not touch db directly (SDD §5.1). */
+/** GET /health probes (SDD §9.2 system). Routes must not touch db directly (SDD §5.1). */
 import { sql } from 'drizzle-orm';
 import { createDb } from '../../db';
 import type { Env } from '../../env';
+import { callAuth } from '../../lib/uniauthCall';
 
 /** One round trip to the database; rejects when it is unreachable. */
 export async function pingD1(env: Env): Promise<void> {
   await createDb(env.UNICOU_DB).execute(sql`SELECT 1`);
+}
+
+/**
+ * The migrations this build expects (src/db/migrations). Keep in step when adding one: /health compares
+ * schema_migrations against this list, so a deploy that skipped the migration step reports degraded
+ * instead of failing later inside a queue consumer. Extra applied rows (a newer release) are fine.
+ */
+export const EXPECTED_MIGRATIONS: readonly string[] = [
+  '0001_init.sql',
+  '0002_super_admin.sql',
+  '0003_push_web.sql',
+  '0004_submission_files.sql',
+  '0005_dismissed_hints.sql',
+  '0006_assignment_file_retention.sql',
+  '0007_attendance_review.sql',
+  '0008_calendar_feed_token_hash.sql',
+  '0009_uniauth_standing_version.sql',
+  '0010_idempotency_keys.sql',
+  '0011_notifications.sql',
+  '0012_default_names.sql',
+];
+
+/** Expected migrations not yet applied; rejects when schema_migrations cannot be read. */
+export async function missingMigrations(env: Env): Promise<string[]> {
+  const result: unknown = await createDb(env.UNICOU_DB).execute(sql`SELECT name FROM schema_migrations`);
+  const rows = (Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])) as { name?: unknown }[];
+  const applied = new Set(rows.map((r) => String(r.name)));
+  return EXPECTED_MIGRATIONS.filter((name) => !applied.has(name));
+}
+
+/**
+ * UniAuth reachability through the service binding (external dependency, reported apart from core).
+ * 'off' when accounts are local. ping proves the binding and entrypoint answer; it does not prove
+ * UniAuth's own database, which is why this never gates the core status by itself.
+ */
+export async function pingUniauth(env: Env): Promise<'ok' | 'fail' | 'off'> {
+  if (env.AUTH_BACKEND !== 'uniauth') return 'off';
+  try {
+    const r = await callAuth(() => env.UNICOU_AUTH.ping(), { name: 'ping' });
+    return r.ok ? 'ok' : 'fail';
+  } catch {
+    return 'fail';
+  }
 }

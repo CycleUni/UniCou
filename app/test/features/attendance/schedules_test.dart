@@ -83,7 +83,7 @@ void main() {
     final today = DateTime.now().weekday % 7;
     await tester.tap(find.byKey(ValueKey('weekday-$today')));
     await tester.pumpAndSettle();
-    expect(find.text('日期範圍內沒有符合的日子'), findsOneWidget);
+    expect(find.text('日期範圍內無符合所選星期的日期。請調整日期範圍或星期。'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('create-schedule')));
     await tester.pumpAndSettle();
     expect(body, isNull);
@@ -114,7 +114,7 @@ void main() {
     expect(find.byKey(const ValueKey('schedule-sc1')), findsOneWidget);
   });
 
-  testWidgets('create with "到點自動開放" turned on sends auto_open', (tester) async {
+  testWidgets('create with "auto-open at the scheduled time" turned on sends auto_open', (tester) async {
     Map<String, dynamic>? body;
     final api = await staffApi([], {
       'POST /courses/c1/attendance-schedules': (o) async {
@@ -193,7 +193,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('以你現在的位置作為每一次點名的中心點，請在上課地點建立。'), findsOneWidget);
     await onlyWeekday(tester, 3);
-    // 「顯示在學生首頁」 is on by default; unticked, every sheet of the schedule stays off students' Home page.
+    // "Show on student home" is on by default; unticked, every sheet of the schedule stays off students' Home page.
     final showOnHome = find.byKey(const ValueKey('show-on-home'));
     await tester.ensureVisible(showOnHome);
     await tester.pumpAndSettle();
@@ -241,7 +241,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
     await tester.tap(find.byKey(const ValueKey('delete-schedule-sc1')));
     await tester.pumpAndSettle();
-    expect(find.text('尚未開放的點名單會一併取消，已開放或已結束的不受影響。確定刪除嗎？'), findsOneWidget);
+    expect(find.text('尚未開放的點名單將一併取消；已開放或已結束者不受影響。確定要刪除此排程嗎？'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/attendance-schedules/sc1'), hasLength(1));

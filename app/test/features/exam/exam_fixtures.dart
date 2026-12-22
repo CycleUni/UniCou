@@ -26,7 +26,16 @@ Map<String, dynamic> examJson({
 }) {
   final its = items ?? [examItem('i1'), examItem('i2', type: 'text', prompt: '說明理由', points: 5)];
   return {
-    ...activityJson(id: 'q1', status: status, title: '期中考', revealed: revealed, allowRevise: allowRevise, endsAt: endsAt),
+    // An exam runs 30 minutes by default (D6), not the single-question 60 seconds.
+    ...activityJson(
+      id: 'q1',
+      status: status,
+      title: '期中考',
+      revealed: revealed,
+      allowRevise: allowRevise,
+      endsAt: endsAt,
+      durationSec: 30 * 60,
+    ),
     'kind': 'exam',
     'run_no': runNo,
     'exam': exam,

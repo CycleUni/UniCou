@@ -1,5 +1,5 @@
 /**
- * A school's sign-in provider (SDD §22.20): the school's account system (校務系統 / 單一入口) as an OAuth 2.0 or
+ * A school's sign-in provider (SDD §22.20): the school's account system (school administration system / single-entry portal) as an OAuth 2.0 or
  * OpenID Connect provider. Platform admins set it up (the provider may vouch for e-mail addresses, so it is not a
  * school admin's to point elsewhere); school admins can read their own school's settings. The client secret is
  * sealed at rest and never returned.

@@ -98,7 +98,7 @@ export interface UniAuthRpc {
     userId: string;
     proof: { type: 'password'; password: string } | { type: 'google' | 'apple'; credential: string; nonce?: string | undefined };
   }): Promise<UniAuthResult<{ user: UniAuthUser }>>;
-  /** The account's language; the name and the rest of the profile are changed in the account centre only. */
+  /** The account's language; the name and the rest of the profile are changed in the account center only. */
   setLocale(input: { userId: string; locale: 'zh-TW' | 'zh-HK' | 'en' }): Promise<UniAuthResult<UniAuthSetLocaleResult>>;
   /** The first username, typed in the product: stored only while the account has none (409 `common.errConflict` otherwise). */
   setInitialUsername(input: { userId: string; username: string }): Promise<UniAuthResult<{ username: string; profileVersion: number }>>;

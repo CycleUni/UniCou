@@ -1,12 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_validation.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_controller.dart';
@@ -15,6 +19,7 @@ import '../../shared/uploads/upload_repository.dart';
 import '../../shared/uploads/upload_tile.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/error_view.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
 import 'assignment_labels.dart';
 import 'assignment_models.dart';
@@ -40,11 +45,22 @@ class AssignmentEditorPage extends ConsumerWidget {
       final list = ref.watch(assignmentsProvider(courseId));
       current = list.value?.where((a) => a.id == id).firstOrNull;
       if (list.hasError && !list.hasValue) {
-        body = EmptyView(icon: AppIcons.circleAlert, message: ErrorCodeMapper.describe(context, list.error!));
+        // D22: a load failure is an error with a retry, not an empty state.
+        body = ErrorView(
+          error: list.error!,
+          describe: ErrorCodeMapper.describe,
+          onRetry: () => ref.invalidate(assignmentsProvider(courseId)),
+        );
       } else if (!list.hasValue) {
         body = const ULoading();
       } else if (current == null) {
-        body = EmptyView(key: const ValueKey('hw-missing'), icon: AppIcons.clipboardX, message: l10n.hwMissing);
+        body = EmptyView(
+          key: const ValueKey('hw-missing'),
+          icon: AppIcons.clipboardX,
+          kind: EmptyKind.notFound,
+          message: l10n.hwMissing,
+          hint: l10n.emptyNotFoundHint,
+        );
       } else {
         body = AssignmentEditor(courseId: courseId, assignment: current);
       }
@@ -79,11 +95,39 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   bool _busy = false;
   Object? _error;
 
+  /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
+
+  /// D51: local errors show from the first submit attempt, then clear as fields are corrected.
+  final _validation = UFormValidation();
+
   /// The revision this form was opened on. The list behind it follows the socket, so `widget.assignment` may move ahead while the
   /// form is open (someone else saved): saving still sends THIS one, and the server answers 409 instead of silently overwriting.
   /// After that answer the reader has seen the notice and the next save sends the current one.
   late final int _baseRev = widget.assignment?.rev ?? 0;
   bool _overwrite = false;
+
+  /// The form as opened; any difference from it is an unsaved edit (D5).
+  late String _baseline;
+
+  @override
+  void initState() {
+    super.initState();
+    _baseline = _snapshot();
+  }
+
+  String _snapshot() => jsonEncode([
+    _title.text,
+    _body.text,
+    _hasDue,
+    _due.millisecondsSinceEpoch,
+    _scored,
+    _maxScore.text,
+    [for (final a in _kept) a.fileId],
+    [for (final u in _uploads) u.fileId],
+  ]);
+
+  bool get _dirty => _snapshot() != _baseline;
 
   /// A week from now, 23:59.
   static DateTime _defaultDue() {
@@ -96,6 +140,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     _title.dispose();
     _body.dispose();
     _maxScore.dispose();
+    _validation.dispose();
     for (final u in _uploads) {
       u.dispose();
     }
@@ -128,20 +173,6 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     c
       ..removeListener(_onUploadChanged)
       ..dispose();
-  }
-
-  Future<void> _pickDue() async {
-    final date = await showUDatePicker(
-      context: context,
-      initialDate: _due,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
-    );
-    if (date == null || !mounted) return;
-    final time = await showUTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_due));
-    if (!mounted) return;
-    final t = time ?? TimeOfDay.fromDateTime(_due);
-    setState(() => _due = DateTime(date.year, date.month, date.day, t.hour, t.minute));
   }
 
   /// Turning grading off on an assignment that already has scores hides them (T-HW-03): confirm first. They stay
@@ -212,6 +243,11 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
 
   /// [publish]: create as published / publish a draft. Otherwise create a draft or keep the status.
   Future<void> _save({required bool publish}) async {
+    // D51: validate on submit (title, full marks); errors then clear as fields are corrected.
+    if (!_validation.attempt(_title.text.trim().isNotEmpty && _maxScoreError == null)) {
+      setState(() {});
+      return;
+    }
     final container = ProviderScope.containerOf(context, listen: false);
     setState(() {
       _busy = true;
@@ -222,7 +258,8 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     final draft = _draft;
     try {
       if (a == null) {
-        await repo.create(widget.courseId, draft, publish: publish);
+        await repo.create(widget.courseId, draft, publish: publish, idempotencyKey: _createKey.value);
+        _createKey.rotate();
       } else {
         final stored = a.storedStatus ?? a.status;
         final reopens =
@@ -253,160 +290,175 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     final a = widget.assignment;
     final isDraft = a == null || (a.storedStatus ?? a.status) == 'draft';
     final maxError = _maxScoreError;
-    final enabled = !_busy && !_uploading && maxError == null;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (a != null && (a.rev ?? 0) > _baseRev && !_overwrite)
-                Semantics(
-                  liveRegion: true,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      l10n.hwEditedElsewhere,
-                      key: const ValueKey('hw-edited-elsewhere'),
-                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+    // D51: an invalid field no longer disables saving; the submit attempt shows its error.
+    final enabled = !_busy && !_uploading;
+    return UnsavedGuard(
+      isDirty: () => _dirty,
+      listenable: Listenable.merge([_title, _body, _maxScore]),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (a != null && (a.rev ?? 0) > _baseRev && !_overwrite)
+                  Semantics(
+                    liveRegion: true,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        l10n.hwEditedElsewhere,
+                        key: const ValueKey('hw-edited-elsewhere'),
+                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                      ),
                     ),
                   ),
+                UTextField(
+                  key: const ValueKey('hw-title'),
+                  controller: _title,
+                  enabled: !_busy,
+                  maxLength: 200,
+                  boxed: true,
+                  required: true,
+                  label: l10n.hwTitle,
+                  error:
+                      _validation.show(_title.text.trim().isEmpty ? l10n.formRequired : null) ??
+                      ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+                  onChanged: (_) => setState(() {}),
                 ),
-              UTextField(
-                key: const ValueKey('hw-title'),
-                controller: _title,
-                enabled: !_busy,
-                maxLength: 200,
-                boxed: true,
-                label: l10n.hwTitle,
-                error: ErrorCodeMapper.fieldError(l10n, _error, 'title'),
-              ),
-              const SizedBox(height: 8),
-              UTextField(
-                key: const ValueKey('hw-body'),
-                controller: _body,
-                enabled: !_busy,
-                minLines: 3,
-                maxLines: 10,
-                maxLength: 10000,
-                boxed: true,
-                label: l10n.hwBody,
-                error: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
-              ),
-              USwitchRow(
-                key: const ValueKey('hw-has-due'),
-                padding: EdgeInsets.zero,
-                title: Text(l10n.hwHasDue),
-                subtitle: _hasDue ? null : Text(l10n.hwNoDue),
-                value: _hasDue,
-                onChanged: _busy ? null : (v) => setState(() => _hasDue = v),
-              ),
-              if (_hasDue)
-                URow(
-                  key: const ValueKey('hw-due-field'),
+                const SizedBox(height: 8),
+                UTextField(
+                  key: const ValueKey('hw-body'),
+                  controller: _body,
+                  enabled: !_busy,
+                  minLines: 3,
+                  maxLines: 10,
+                  maxLength: 10000,
+                  boxed: true,
+                  label: l10n.hwBody,
+                  error: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
+                ),
+                USwitchRow(
+                  key: const ValueKey('hw-has-due'),
                   padding: EdgeInsets.zero,
-                  leading: const Icon(AppIcons.calendar),
-                  title: Text(l10n.hwDue),
-                  subtitle: Text(dateTime(_due.millisecondsSinceEpoch), key: const ValueKey('hw-due-value')),
-                  trailing: const Icon(AppIcons.calendarCog),
-                  onTap: _busy ? null : _pickDue,
+                  title: Text(l10n.hwHasDue),
+                  subtitle: _hasDue ? null : Text(l10n.hwNoDue),
+                  value: _hasDue,
+                  onChanged: _busy ? null : (v) => setState(() => _hasDue = v),
                 ),
-              if (_hasDue && _due.isBefore(DateTime.now()))
-                Text(
-                  l10n.hwDueInPast,
-                  key: const ValueKey('hw-due-past'),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              USwitchRow(
-                key: const ValueKey('hw-scored'),
-                padding: EdgeInsets.zero,
-                title: Text(l10n.hwScored),
-                subtitle: Text(l10n.hwScoredHint),
-                value: _scored,
-                onChanged: _busy ? null : _setScored,
-              ),
-              if (_scored)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox(
-                    width: 200,
-                    child: UTextField(
-                      key: const ValueKey('hw-max-score'),
-                      controller: _maxScore,
-                      enabled: !_busy,
-                      boxed: true,
-                      label: l10n.hwMaxScore,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      error: maxError != null
-                          ? ErrorCodeMapper.field(l10n, maxError)
-                          : ErrorCodeMapper.fieldError(l10n, _error, 'max_score'),
-                      onChanged: (_) => setState(() {}),
-                    ),
+                if (_hasDue)
+                  // D51: the shared date-time trigger (UDateTimeField), not a one-off row.
+                  UDateTimeField(
+                    key: const ValueKey('hw-due-field'),
+                    value: _due,
+                    valueText: dateTime(_due.millisecondsSinceEpoch),
+                    label: l10n.hwDue,
+                    boxed: true,
+                    firstDate: DateTime.now().subtract(const Duration(days: 365)),
+                    lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
+                    onChanged: _busy ? null : (v) => setState(() => _due = v),
                   ),
-                ),
-              const RuleDivider(height: 32),
-              Row(
-                children: [
-                  Expanded(child: Text(l10n.hwAttachments, style: theme.textTheme.titleMedium)),
-                  UButton.quiet(
-                    key: const ValueKey('hw-add-attachment'),
-                    onPressed: !_busy && _attachmentCount < hwMaxAttachments ? _addAttachment : null,
-                    icon: AppIcons.paperclip,
-                    label: Text(l10n.hwAddAttachment),
+                if (_hasDue && _due.isBefore(DateTime.now()))
+                  Text(
+                    l10n.hwDueInPast,
+                    key: const ValueKey('hw-due-past'),
+                    style: TextStyle(color: theme.colorScheme.error),
                   ),
-                ],
-              ),
-              Text(l10n.hwAttachmentsHint(hwMaxAttachments), style: theme.textTheme.bodySmall),
-              const SizedBox(height: 8),
-              for (final f in _kept)
-                URow(
-                  key: ValueKey('hw-kept-${f.fileId}'),
+                USwitchRow(
+                  key: const ValueKey('hw-scored'),
                   padding: EdgeInsets.zero,
-                  leading: const Icon(AppIcons.file),
-                  title: Text(f.displayName),
-                  trailing: UIconButton(
-                    key: ValueKey('hw-kept-remove-${f.fileId}'),
-                    tooltip: l10n.uploadRemove,
-                    onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
-                    icon: AppIcons.trash2,
+                  title: Text(l10n.hwScored),
+                  subtitle: Text(l10n.hwScoredHint),
+                  value: _scored,
+                  onChanged: _busy ? null : _setScored,
+                ),
+                if (_scored)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SizedBox(
+                      width: 200,
+                      child: UTextField(
+                        key: const ValueKey('hw-max-score'),
+                        controller: _maxScore,
+                        enabled: !_busy,
+                        boxed: true,
+                        required: true,
+                        label: l10n.hwMaxScore,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        error:
+                            _validation.show(maxError == null ? null : ErrorCodeMapper.field(l10n, maxError)) ??
+                            ErrorCodeMapper.fieldError(l10n, _error, 'max_score'),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
                   ),
-                ),
-              for (final u in _uploads)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: UploadTile(controller: u, onRemove: _busy ? null : () => _removeUpload(u)),
-                ),
-              const SizedBox(height: 16),
-              ErrorBanner(error: _error),
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (a == null)
-                    UButton.secondary(
-                      key: const ValueKey('hw-save-draft'),
-                      onPressed: enabled ? () => _save(publish: false) : null,
-                      label: Text(l10n.hwSaveDraft),
-                    )
-                  else
-                    UButton.secondary(
-                      key: const ValueKey('hw-save'),
-                      onPressed: enabled ? () => _save(publish: false) : null,
-                      label: Text(l10n.save),
+                const RuleDivider(height: 32),
+                Row(
+                  children: [
+                    Expanded(child: Text(l10n.hwAttachments, style: theme.textTheme.titleMedium)),
+                    UButton.quiet(
+                      key: const ValueKey('hw-add-attachment'),
+                      onPressed: !_busy && _attachmentCount < hwMaxAttachments ? _addAttachment : null,
+                      icon: AppIcons.paperclip,
+                      label: Text(l10n.hwAddAttachment),
                     ),
-                  if (isDraft)
-                    UButton(
-                      key: const ValueKey('hw-save-publish'),
-                      onPressed: enabled ? () => _save(publish: true) : null,
-                      label: Text(l10n.hwPublish),
+                  ],
+                ),
+                Text(l10n.hwAttachmentsHint(hwMaxAttachments), style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 8),
+                for (final f in _kept)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: UObjectRow(
+                      key: ValueKey('hw-kept-${f.fileId}'),
+                      dense: true,
+                      leading: const Icon(AppIcons.file),
+                      title: Text(f.displayName),
+                      trailing: UIconButton(
+                        key: ValueKey('hw-kept-remove-${f.fileId}'),
+                        tooltip: l10n.uploadRemove,
+                        onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
+                        icon: AppIcons.trash2,
+                      ),
                     ),
-                ],
-              ),
-            ],
+                  ),
+                for (final u in _uploads)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: UploadTile(controller: u, onRemove: _busy ? null : () => _removeUpload(u)),
+                  ),
+                const SizedBox(height: 16),
+                ErrorBanner(error: _error),
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (a == null)
+                      UButton.secondary(
+                        key: const ValueKey('hw-save-draft'),
+                        onPressed: enabled ? () => _save(publish: false) : null,
+                        label: Text(l10n.hwSaveDraft),
+                      )
+                    else
+                      UButton.secondary(
+                        key: const ValueKey('hw-save'),
+                        onPressed: enabled ? () => _save(publish: false) : null,
+                        label: Text(l10n.save),
+                      ),
+                    if (isDraft)
+                      UButton(
+                        key: const ValueKey('hw-save-publish'),
+                        onPressed: enabled ? () => _save(publish: true) : null,
+                        label: Text(l10n.hwPublish),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

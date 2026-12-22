@@ -12,7 +12,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
 import type { SchoolRow } from './registry';
 
 /**
- * Affiliation values that make a teacher unless the school has its own list. Teaching roles only: "staff" and 教職員
+ * Affiliation values that make a teacher unless the school has its own list. Teaching roles only: "staff" and its Chinese equivalent
  * include office staff, and "employee" and "member" also cover students.
  */
 export const DEFAULT_STAFF_AFFILIATIONS = ['faculty', 'teacher', '教師', '專任教師', '兼任教師'];

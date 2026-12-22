@@ -272,7 +272,7 @@ class ExamStudentScore {
   /// T-EXAM-13: the items drawn for this student (null = every item).
   final List<String>? assignedItemIds;
 
-  /// T-EXAM-14: still has a window to come (待補考).
+  /// T-EXAM-14: still has a window to come (make-up pending).
   final bool makeupPending;
 
   /// null (never opened) / `in_progress` / `submitted` / `graded`.
@@ -366,7 +366,7 @@ String examSubmissionStatusLabel(AppLocalizations l, String? status) => switch (
   _ => l.examStatusNotStarted,
 };
 
-/// `x / y 分`.
+/// Localized "x / y points".
 String examScoreOf(AppLocalizations l, num? score, num? points) => l.examScoreOf(formatScore(score), formatScore(points));
 
 /// Students whose extension or make-up is still to come (`pending_windows`, or the `details` of 409
@@ -447,7 +447,7 @@ class ExamWindow {
   final String state;
   final int? myEndsAt;
 
-  /// Still to come (待結時段): blocks the reveal.
+  /// Still to come (pending window): blocks the reveal.
   final bool pending;
   final String displayName;
   final int? seatNo;
@@ -527,6 +527,18 @@ class ExamWindowsView {
     for (final w in results)
       if (w.active && w.hasExtension && w.pending && (w.state == 'class' || w.state == 'extended') && !_handedIn(w.submissionStatus)) w,
   ];
+
+  /// Optimistic window removal / restore; the next server read then confirms it.
+  ExamWindowsView copyWith({List<ExamWindow>? results, int? pendingCount}) => ExamWindowsView(
+    activityId: activityId,
+    runNo: runNo,
+    status: status,
+    generalEndedAt: generalEndedAt,
+    makeupOpen: makeupOpen,
+    firstRevealedAt: firstRevealedAt,
+    pendingCount: pendingCount ?? this.pendingCount,
+    results: results ?? this.results,
+  );
 
   ExamWindow? of(String userId) {
     for (final w in results) {

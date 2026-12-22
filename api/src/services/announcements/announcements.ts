@@ -1,5 +1,5 @@
 /**
- * Course announcements (T-FBK-01, S-FBK-01, C-FBK-01; SDD §8.3, §9.2 公告, §13).
+ * Course announcements (T-FBK-01, S-FBK-01, C-FBK-01; SDD §8.3, §9.2, §13).
  * Staff post a title, body and up to ANNOUNCEMENT_ATTACH_MAX attachments (committed `announcement`
  * uploads of the same course, each attached to one announcement only). Posting enqueues a push to the
  * course's students (D-18). Every member sees `is_read`; reading is explicit (PUT …/read), and the
@@ -30,6 +30,7 @@ import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { announcementData, homeSpec, notifyContent, toMembers } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
+import { notifyCourseStudents } from '../notify/inbox';
 
 interface AnnouncementRow {
   id: string;
@@ -301,6 +302,15 @@ export async function createAnnouncement(
   if (await mayPush(env, db, courseId, id, input, t)) {
     await enqueuePush(env, { event: 'announcement', course_id: courseId, ref_id: id, actor_id: actorId });
   }
+  // Notification center: every student gets the inbox row; the fan-out above stays the push path (no double push).
+  await notifyCourseStudents(env, courseId, {
+    kind: 'announcement',
+    refId: id,
+    text: { template: 'announcement', title: input.title, body: input.body || null },
+    dedupeKey: `announcement:${id}`,
+    push: false,
+    actorId,
+  });
   const created = await readOne(env, id, actorId, true);
   await notifyContent(
     env,

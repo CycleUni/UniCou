@@ -1,4 +1,4 @@
-/** /api/v1/uploads*, /api/v1/files/{fid} (SDD §9.2 檔案, §13). */
+/** /api/v1/uploads*, /api/v1/files/{fid} (SDD §9.2, files, §13). */
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';

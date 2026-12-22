@@ -1,5 +1,5 @@
 /**
- * PBKDF2-SHA256 password hashing (SDD §7 #7, 承襲): 100k iterations (Workers' maximum), 16-byte salt,
+ * PBKDF2-SHA256 password hashing (SDD §7 #7, carried over): 100k iterations (Workers' maximum), 16-byte salt,
  * 32-byte hash, constant-time verify, needsRehash when parameters fall behind policy, and a dummy
  * verify for unknown accounts so response time does not reveal whether an e-mail exists.
  */

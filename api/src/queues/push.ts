@@ -307,7 +307,13 @@ async function handleDeliver(env: Env, session: FcmSession, message: Message, m:
   for (const item of items) {
     const only = item.only === undefined ? null : new Set(item.only);
     for (const d of devices)
-      if (d.user_id === item.user_id && pushAllowed(d.prefs, item.event) && (only === null || only.has(hashes.get(d.token) ?? '')))
+      if (
+        d.user_id === item.user_id &&
+        pushAllowed(d.prefs, item.event) &&
+        // Notification center: the inbox push switch, re-checked at send time like the per-kind switches.
+        (item.event !== 'inbox' || d.push_enabled !== false) &&
+        (only === null || only.has(hashes.get(d.token) ?? ''))
+      )
         sends.push({ item, token: d.token });
   }
 

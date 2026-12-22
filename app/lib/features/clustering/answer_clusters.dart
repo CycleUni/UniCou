@@ -3,8 +3,9 @@
 ///
 /// Chinese has no spaces, so a run of Han characters is read as single characters and overlapping pairs; Latin
 /// words and numbers are taken whole. Each answer becomes a TF-IDF vector and joins the most similar group
-/// (cosine). Answers that differ in negation (不／沒／not…), in the numbers they name or in a direction word
-/// (增加／減少…) are never grouped automatically, since they share almost every character and mean the opposite.
+/// (cosine). Answers that differ in negation (Chinese negation characters, "not", …), in the numbers they name or in a
+/// direction word ("increase" / "decrease" and their Chinese counterparts) are never grouped automatically, since they
+/// share almost every character and mean the opposite.
 ///
 /// This only sees shared wording: a paraphrase in other words lands in another group or in the unclustered
 /// pool, and an answer that reuses the words to say something wrong lands with the right ones. The teacher reads
@@ -45,7 +46,7 @@ class ClusterRules {
   /// Only the start of a long answer is compared.
   static const maxChars = 200;
 
-  /// Cosine similarity to a group's centre needed to join it on its own.
+  /// Cosine similarity to a group's center needed to join it on its own.
   static const join = 0.3;
 
   /// Lower bar for "assign the unclustered ones", which the teacher asks for.
@@ -139,7 +140,7 @@ double _dot(_Vector a, _Vector b) {
 }
 
 /// The running sum of a group's vectors, with its length kept up to date.
-class _Centre {
+class _Center {
   final _Vector sum = {};
   double _square = 0;
 
@@ -252,7 +253,7 @@ class ClusterBoard {
       (same['${_signatures[d.id]}\n${text.isEmpty ? d.text.trim() : text}'] ??= []).add(d.id);
     }
     final entries = same.entries.toList();
-    // Start from the answers with the most near neighbours, so a group forms around its typical wording and the
+    // Start from the answers with the most near neighbors, so a group forms around its typical wording and the
     // result does not depend on who answered first.
     final near = List<double>.filled(entries.length, 0);
     for (var i = 0; i < entries.length; i++) {
@@ -271,7 +272,7 @@ class ClusterBoard {
     final order = List<int>.generate(entries.length, (i) => i)
       ..sort((a, b) => near[a] != near[b] ? near[b].compareTo(near[a]) : entries[a].key.compareTo(entries[b].key));
 
-    final made = <({String signature, _Centre centre, List<String> ids})>[];
+    final made = <({String signature, _Center center, List<String> ids})>[];
     for (final i in order) {
       final ids = entries[i].value;
       final v = _vectors[ids.first]!;
@@ -280,17 +281,17 @@ class ClusterBoard {
       var score = ClusterRules.join;
       for (var c = 0; c < made.length; c++) {
         if (made[c].signature != signature) continue;
-        final s = made[c].centre.similarity(v);
+        final s = made[c].center.similarity(v);
         if (s >= score) {
           best = c;
           score = s;
         }
       }
       if (best < 0) {
-        made.add((signature: signature, centre: _Centre(), ids: []));
+        made.add((signature: signature, center: _Center(), ids: []));
         best = made.length - 1;
       }
-      made[best].centre.add(v, ids.length.toDouble());
+      made[best].center.add(v, ids.length.toDouble());
       made[best].ids.addAll(ids);
     }
     for (final m in made) {
@@ -336,9 +337,9 @@ class ClusterBoard {
       for (final id in _docs.keys)
         if (!placed.contains(id)) id,
     ];
-    final centres = _centres();
+    final centers = _centers();
     for (final id in fresh) {
-      final g = _closest(id, centres, ClusterRules.join);
+      final g = _closest(id, centers, ClusterRules.join);
       if (g == null) {
         loose.add(id);
       } else {
@@ -347,10 +348,10 @@ class ClusterBoard {
     }
   }
 
-  Map<int, _Centre> _centres() => {for (final g in groups) g.key: _centreOf(g.ids)};
+  Map<int, _Center> _centers() => {for (final g in groups) g.key: _centerOf(g.ids)};
 
-  _Centre _centreOf(List<String> ids) {
-    final c = _Centre();
+  _Center _centerOf(List<String> ids) {
+    final c = _Center();
     for (final id in ids) {
       c.add(_vectors[id]!);
     }
@@ -358,12 +359,12 @@ class ClusterBoard {
   }
 
   /// The most similar group that agrees with [id] on negation, numbers and direction.
-  ClusterGroup? _closest(String id, Map<int, _Centre> centres, double atLeast) {
+  ClusterGroup? _closest(String id, Map<int, _Center> centers, double atLeast) {
     ClusterGroup? best;
     var score = atLeast;
     for (final g in groups) {
       if (!g.ids.any((o) => _signatures[o] == _signatures[id])) continue;
-      final s = centres[g.key]!.similarity(_vectors[id]!);
+      final s = centers[g.key]!.similarity(_vectors[id]!);
       if (s >= score) {
         best = g;
         score = s;
@@ -374,11 +375,11 @@ class ClusterBoard {
 
   /// The answer closest to the middle of the group (ties: the shorter one).
   ClusterDoc representative(ClusterGroup g) {
-    final centre = _centreOf(g.ids);
+    final center = _centerOf(g.ids);
     var best = g.ids.first;
     var score = -1.0;
     for (final id in g.ids) {
-      final s = centre.similarity(_vectors[id]!);
+      final s = center.similarity(_vectors[id]!);
       if (s > score + 1e-9 || (s > score - 1e-9 && _docs[id]!.text.length < _docs[best]!.text.length)) {
         best = id;
         score = s;
@@ -449,10 +450,10 @@ class ClusterBoard {
   /// Sends each unclustered answer to its closest group; those sharing nothing with any group stay. Returns how
   /// many moved.
   int assignLoose() {
-    final centres = _centres();
+    final centers = _centers();
     var moved = 0;
     for (final id in [...loose]) {
-      final g = _closest(id, centres, ClusterRules.assign);
+      final g = _closest(id, centers, ClusterRules.assign);
       if (g == null) continue;
       loose.remove(id);
       g.ids.add(id);

@@ -106,7 +106,7 @@ describe('stop triggers', () => {
     });
   });
 
-  it('settling refuses re-open, edits and deletion with live.errSettling', async () => {
+  it('settling refuses re-open and edits with live.errSettling (delete/reset are intents, see settle.flush)', async () => {
     const lc = await liveCourse(0);
     const q = await createQuestion(lc);
     await playQuestion(lc, q);

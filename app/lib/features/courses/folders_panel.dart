@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -24,6 +25,9 @@ class FoldersPanel extends ConsumerStatefulWidget {
 class _FoldersPanelState extends ConsumerState<FoldersPanel> {
   bool _busy = false;
   Object? _error;
+
+  /// D30: held by the panel; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
 
   CoursesRepository get _repo => ref.read(coursesRepositoryProvider);
 
@@ -81,7 +85,10 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
                         final name = await _askName(l10n.folderAdd);
                         if (name == null || name.isEmpty) return;
                         final count = folders.value?.length ?? 0;
-                        await _run(() => _repo.createFolder(widget.courseId, name: name, sort: count * 10));
+                        await _run(() async {
+                          await _repo.createFolder(widget.courseId, name: name, sort: count * 10, idempotencyKey: _createKey.value);
+                          _createKey.rotate();
+                        });
                       },
               ),
             ],

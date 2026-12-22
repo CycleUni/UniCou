@@ -15,13 +15,15 @@ Future<FakeApi> _api() => signedInApi({
 }, me: meJson(id: 's1', role: 'student'));
 
 void main() {
-  testWidgets('student: 測驗 is a course tab beside 題目 (exams leave 題目); an exam opens full screen, back returns to 測驗', (tester) async {
+  testWidgets('student: exams is a course tab beside questions (exams leave questions); an exam opens full screen, back returns to exams', (
+    tester,
+  ) async {
     final api = await _api();
     final c = await bootApp(tester, api, location: '/courses/c1/activities', size: const Size(1280, 900));
     expect(find.byKey(const ValueKey('activity-q1')), findsOneWidget);
     expect(find.byKey(const ValueKey('activity-e1')), findsNothing);
 
-    await tester.tap(find.text('測驗').first);
+    await tester.tap(find.text('考試').first);
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses/c1/exams');
     expect(find.byKey(const ValueKey('exams-tab')), findsOneWidget);
@@ -36,18 +38,18 @@ void main() {
     expect(currentPath(c), '/courses/c1/exams');
   });
 
-  testWidgets('phone: 測驗 is among the course tabs at the top', (tester) async {
+  testWidgets('phone: exams is among the course tabs at the top', (tester) async {
     final api = await _api();
     await bootApp(tester, api, location: '/courses/c1/exams');
     expect(find.byKey(const ValueKey('exams-tab')), findsOneWidget);
-    expect(find.text('測驗'), findsWidgets);
+    expect(find.text('考試'), findsWidgets);
   });
 
-  testWidgets('staff have no 測驗 tab (they build exams in 題目)', (tester) async {
+  testWidgets('staff have no exams tab (they build exams in questions)', (tester) async {
     final api = await signedInApi({
       ...activityRoutes(list: [activityRow()]),
     });
     await bootApp(tester, api, location: '/courses/c1/activities', size: const Size(1280, 900));
-    expect(find.text('測驗'), findsNothing);
+    expect(find.text('考試'), findsNothing);
   });
 }

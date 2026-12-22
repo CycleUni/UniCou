@@ -1,6 +1,13 @@
 import { cronsFor } from '../../src/index';
 import { env } from 'cloudflare:workers';
-import { createScheduledController, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import {
+  createScheduledController,
+  createExecutionContext,
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+  waitOnExecutionContext,
+} from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import { JobLock } from '../../src/durable-objects/JobLock';
 import worker from '../../src/index';
@@ -82,11 +89,13 @@ describe('cron dispatch', () => {
       { name: 'job-alarm-reconcile', ran: true },
       { name: 'study-reminders', ran: true },
       { name: 'roster-sources', ran: true },
+      { name: 'assignment-due-reminders', ran: true },
     ]);
     expect(await runCron('0 19 * * *', env)).toEqual([
       { name: 'consistency', ran: true },
       { name: 'term-archive', ran: true },
       { name: 'cleanup', ran: true },
+      { name: 'notification-cleanup', ran: true },
       { name: 'school-registry', ran: true },
     ]);
   });
@@ -98,13 +107,14 @@ describe('cron dispatch', () => {
 
   it('takes one lock per run: an overlapping run of the same trigger runs nothing, another trigger is not blocked', async () => {
     const stub = lockStub(env, 'cron:17 * * * *');
-    const acquire = vi.spyOn(JobLock.prototype, 'acquire');
+    const acquire = vi.spyOn(JobLock.prototype, 'acquireLease');
     expect(await stub.acquire('someone-else', 60_000)).toBe(true);
     try {
       expect(await runCron('17 * * * *', env)).toEqual([
         { name: 'job-alarm-reconcile', ran: false },
         { name: 'study-reminders', ran: false },
         { name: 'roster-sources', ran: false },
+        { name: 'assignment-due-reminders', ran: false },
       ]);
       expect((await runCron('0 23 * * *', env)).every((o) => o.ran)).toBe(true);
     } finally {
@@ -148,5 +158,112 @@ describe('cron lock leases', () => {
       { ttlMs: 15 * 60_000 },
     );
     expect(heldFor).toBe(10);
+  });
+});
+
+describe('lease renewal and fencing', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('renewal holds past the original ttl; a successor gets a higher token and the stale holder is fenced out', async () => {
+    const s = lockStub(env, name());
+    const first = await s.acquireLease('a', 1000, T0);
+    expect(first).toEqual({ token: 1, expiresAt: T0 + 1000 });
+    // Renewed before expiry, the hold now runs past where the original lease would have lapsed.
+    expect(await s.renew('a', 1, 1000, T0 + 900)).toEqual({ token: 1, expiresAt: T0 + 1900 });
+    expect(await s.acquireLease('b', 1000, T0 + 1500)).toBeNull();
+    expect(await s.validate('a', 1, T0 + 1500)).toBe(true);
+    // No renewal after that: the lease lapses and a successor takes it with the next token.
+    expect(await s.acquireLease('b', 1000, T0 + 1900)).toEqual({ token: 2, expiresAt: T0 + 2900 });
+    expect(await s.renew('a', 1, 1000, T0 + 1950)).toBeNull();
+    expect(await s.validate('a', 1, T0 + 1950)).toBe(false);
+    expect(await s.validate('b', 2, T0 + 1950)).toBe(true);
+    expect(await s.release('a', 1)).toBe(false);
+    expect(await s.release('b', 1)).toBe(false);
+    expect(await s.release('b', 2)).toBe(true);
+    // The counter survives release: tokens are never reused for this lock name.
+    expect((await s.acquireLease('c', 1000, T0 + 2000))?.token).toBe(3);
+  });
+
+  it('re-acquiring as the same live owner keeps the token; renewing an expired but untaken lease succeeds', async () => {
+    const s = lockStub(env, name());
+    await s.acquireLease('a', 1000, T0);
+    expect(await s.acquireLease('a', 1000, T0 + 500)).toEqual({ token: 1, expiresAt: T0 + 1500 });
+    expect(await s.renew('a', 1, 1000, T0 + 2000)).toEqual({ token: 1, expiresAt: T0 + 3000 });
+    expect(await s.acquireLease('b', 1000, T0 + 2500)).toBeNull();
+  });
+
+  it('runAlone renews during the work, so work outlasting one ttl still excludes a second run', async () => {
+    const n = name();
+    let lostAtEnd: boolean | null = null;
+    const first = runAlone(
+      env,
+      n,
+      async (lease) => {
+        await sleep(700);
+        lostAtEnd = lease.lost;
+        return lease.token;
+      },
+      { ttlMs: 300 },
+    );
+    await sleep(450); // past the original 300 ms ttl: only renewal keeps the second run out
+    expect(await runAlone(env, n, () => Promise.resolve('second'), { ttlMs: 300 })).toEqual({ ran: false });
+    const done = await first;
+    expect(done.ran).toBe(true);
+    expect(lostAtEnd).toBe(false);
+    // Released at the end, so the next run goes ahead at once.
+    expect((await runAlone(env, n, () => Promise.resolve('third'), { ttlMs: 300 })).ran).toBe(true);
+  });
+
+  it('a holder whose lease is taken over learns it lost the lock', async () => {
+    const n = name();
+    const seen: { lost: boolean; aborted: boolean; assertThrew: boolean } = { lost: false, aborted: false, assertThrew: false };
+    await runAlone(
+      env,
+      n,
+      async (lease) => {
+        // Simulate the lease lapsing and a successor taking over while this holder was stalled.
+        const stub = lockStub(env, n);
+        await runInDurableObject(stub, (_inst, state) => state.storage.delete('lease'));
+        await stub.acquireLease('successor', 60_000);
+        await sleep(350); // at least one renewal attempt (ttl / 3 = 100 ms) must observe the takeover
+        seen.lost = lease.lost;
+        seen.aborted = lease.signal.aborted;
+        try {
+          lease.assertHeld();
+        } catch {
+          seen.assertThrew = true;
+        }
+      },
+      { ttlMs: 300 },
+    );
+    expect(seen).toEqual({ lost: true, aborted: true, assertThrew: true });
+    // The stale holder's release did not free the successor.
+    expect(await lockStub(env, n).holder()).toBe('successor');
+  });
+
+  it('a crashed holder blocks only until expiry, and the alarm recycles the lease row', async () => {
+    const s = lockStub(env, name());
+    const first = await s.acquireLease('crashed', 50);
+    await sleep(90);
+    expect(await s.holder()).toBeNull();
+    await runDurableObjectAlarm(s); // may already have fired on its own; either way the row is gone
+    const keys = await runInDurableObject(s, async (_inst, state) => [...(await state.storage.list()).keys()]);
+    expect(keys).toEqual(['fence']);
+    expect((await s.acquireLease('next', 1000))?.token).toBe((first?.token ?? 0) + 1);
+  });
+
+  it('lease and fencing counter survive eviction', async () => {
+    const s = lockStub(env, name());
+    const first = await s.acquireLease('a', 60_000);
+    try {
+      await evictDurableObject(s);
+    } catch {
+      // Not running right now is equivalent to having been evicted.
+    }
+    expect(await s.holder()).toBe('a');
+    expect(await s.validate('a', first?.token ?? -1)).toBe(true);
+    expect((await s.renew('a', first?.token ?? -1, 60_000))?.token).toBe(first?.token);
+    expect(await s.release('a', first?.token)).toBe(true);
+    expect((await s.acquireLease('b', 60_000))?.token).toBe((first?.token ?? 0) + 1);
   });
 });

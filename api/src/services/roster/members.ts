@@ -12,7 +12,7 @@ export type JoinedVia = 'import' | 'manual' | 'join_code';
  * No-op when the user is already an active member or is staff of the course.
  * Seat = max(seat)+1 computed inside the statement. Put `lockCourse` first and `capacityGuard` second in the same batch: the lock
  * makes the MAX exact (no two joins share a seat) and the guard makes the roster limit atomic with this insert.
- * Anyone coming in while the roster is frozen is a 試聽生 (SDD §22.43); `auditing` forces it either way.
+ * Anyone coming in while the roster is frozen is an auditing student (SDD §22.43); `auditing` forces it either way.
  */
 export function upsertStudent(db: Database, courseId: string, userId: string, studentNo: string | null, via: JoinedVia, auditing = false) {
   return db

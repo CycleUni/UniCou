@@ -10,7 +10,7 @@ import '../../helpers/fake_api.dart';
 import '../../helpers/pump.dart';
 
 void main() {
-  testWidgets('student phone: 作業 and 討論 carry counts; opening 討論 clears its count', (tester) async {
+  testWidgets('student phone: assignments and discussions carry counts; opening discussions clears its count', (tester) async {
     var discussions = 3;
     final api = await signedInApi({
       ...courseRoutes(detail: courseDetail(role: 'student')),
@@ -25,7 +25,7 @@ void main() {
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('nav-badge-作業')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-badge-討論')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-badge-測驗')), findsNothing); // no exam running
+    expect(find.byKey(const ValueKey('nav-badge-考試')), findsNothing); // no exam running
 
     await tester.tap(find.text('討論').first);
     await pumpFrames(tester);
@@ -75,7 +75,7 @@ void main() {
     expect(find.text('7'), findsOneWidget);
   });
 
-  testWidgets('不是登入狀態的錯誤頁給「前往登入」而不是只有重試', (tester) async {
+  testWidgets('an error page that is not a signed-out state offers "go to sign in", not only retry', (tester) async {
     await pumpApp(
       tester,
       ErrorView(

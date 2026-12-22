@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 import '../../core/theme/ui_metrics.dart';
 import '../paper/rule_divider.dart';
+import 'inset_ground.dart';
 import 'overlay_depth.dart';
 import 'tappable.dart';
 
@@ -58,11 +60,14 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: c.raised,
-                borderRadius: BorderRadius.circular(AppRadius.button),
+                // A floating surface takes the dialog radius; the rows inside inset their own
+                // ground by 4 with concentric 8px corners (see _MenuRow), so a selected row is
+                // a rounded object, not a square band. Only the vertical 4 stays here.
+                borderRadius: BorderRadius.circular(AppRadius.dialog),
                 border: Border.all(color: c.lineStrong, width: ctx.ui.lineWidth),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.button),
+                borderRadius: BorderRadius.circular(AppRadius.dialog),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: IntrinsicWidth(
@@ -72,7 +77,10 @@ Future<UMenuItem<T>?> showUMenuAt<T>(
                       children: [
                         for (var n = 0; n < items.length; n++) ...[
                           // Destructive lines sit last (callers order them so) behind a rule that sets them apart.
-                          if (items[n].destructive && n > 0 && !items[n - 1].destructive) const RuleDivider(height: 9),
+                          if (items[n].destructive && n > 0 && !items[n - 1].destructive)
+                            // Inset like the row grounds, so the rule spans the same width it did
+                            // when the menu padded all four sides by 4.
+                            const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: RuleDivider(height: 9)),
                           items[n].selected ? _ShowOnOpen(child: _MenuRow(item: items[n])) : _MenuRow(item: items[n]),
                         ],
                       ],
@@ -123,26 +131,36 @@ class _MenuRow<T> extends StatelessWidget {
       onTap: item.enabled ? () => Navigator.of(context).pop(item) : null,
       selected: item.selected ? true : null,
       builder: (context, s) {
-        final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
         final fg = !item.enabled ? c.muted : (item.destructive ? c.danger : (item.selected ? c.accent : c.ink));
-        return ColoredBox(
-          color: active || item.selected ? c.accentSoft : Colors.transparent,
+        // The shared inset ground at the menu's scale: inset 4 inside the menu's dialog-radius
+        // (12) frame, so the row's 8px corners are concentric with it (12 - 4 = 8, same center)
+        // instead of the row language's 8 inset / 12 corners. Selection is the tick and the
+        // tint, no frame; focus is the inset frame, inside the menu's clip (D43).
+        final body = UInsetGround(
+          states: s,
+          selected: item.selected,
+          inset: const EdgeInsets.symmetric(horizontal: 4),
+          radius: AppRadius.card,
+          selectedFrame: false,
+          focusStyle: UInsetFocusStyle.frame,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
+            constraints: BoxConstraints(minHeight: context.ui.minTarget),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              // 10 + the menu's 4px inset keeps the label at its old 14px from the menu edge.
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
                 children: [
-                  if (item.icon != null) ...[Icon(item.icon, size: 20, color: fg), const SizedBox(width: 12)],
-                  Expanded(
-                    child: Text(item.label, style: text.bodyMedium!.copyWith(color: fg)),
-                  ),
-                  if (item.selected) ...[const SizedBox(width: 12), Icon(AppIcons.check, size: 18, color: c.accent)],
+                  if (item.icon != null) ...[Icon(item.icon, size: AppIconSize.md, color: fg), const SizedBox(width: 12)],
+                  Expanded(child: Text(item.label, style: text.bodyMedium!.tinted(fg))),
+                  if (item.selected) ...[const SizedBox(width: 12), Icon(AppIcons.check, size: AppIconSize.sm, color: c.accent)],
                 ],
               ),
             ),
           ),
         );
+        // Menu row labels are controls, not content: no I-beam cursor, never part of a text selection.
+        // UTappable already sets the click cursor.
+        return SelectionContainer.disabled(child: body);
       },
     );
   }
@@ -205,15 +223,24 @@ class UMenuButton<T> extends StatelessWidget {
         onTap: items.isEmpty ? null : () => _open(context),
         tooltip: tooltip ?? MaterialLocalizations.of(context).showMenuTooltip,
         builder: (context, s) {
-          final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
-          return child ??
+          final pressed = s.contains(WidgetState.pressed);
+          final active = pressed || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
+          final base = active ? c.accentSoft : Colors.transparent;
+          final face =
+              child ??
               SizedBox.square(
                 dimension: box,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(color: active ? c.accentSoft : Colors.transparent, shape: BoxShape.circle),
-                  child: Icon(icon, color: IconTheme.of(context).color ?? c.ink),
+                  decoration: BoxDecoration(
+                    color: pressed ? uPressedGround(base, c.ink) : base,
+                    borderRadius: BorderRadius.circular(AppRadius.button),
+                  ),
+                  child: Icon(icon, size: AppIconSize.xl, color: IconTheme.of(context).color ?? c.ink),
                 ),
               );
+          // The face is a control (e.g. the user menu's avatar and name), not content: no I-beam
+          // cursor, never part of a text selection. UTappable already sets the click cursor.
+          return SelectionContainer.disabled(child: s.contains(WidgetState.focused) ? UFocusRing(child: face) : face);
         },
       ),
     );

@@ -3,10 +3,38 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 
-/// The press / hover / focus behaviour every UniCou control shares, without any Material ink: [builder] gets
+/// The pressed ground (D43): one step deeper than the hover ground it is derived from, in whichever
+/// direction [ink] lies (darker on light paper, lighter on dark), so press never reads as hover.
+Color uPressedGround(Color ground, Color ink) => Color.alphaBlend(ink.withValues(alpha: 0.12), ground);
+
+/// The one focus ring (D43): a 2px accent outline drawn outside the control, so focus looks the same
+/// on buttons, chips, menu rows and navigation and never shifts layout. Controls clipped by their
+/// parent (segmented cells, full-width rows) draw the same accent as an inset frame or ground instead.
+class UFocusRing extends StatelessWidget {
+  const UFocusRing({super.key, required this.child, this.radius = AppRadius.button});
+
+  final Widget child;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(radius + 2),
+      border: Border.all(color: context.appColors.accent, width: 2, strokeAlign: BorderSide.strokeAlignOutside),
+    ),
+    child: child,
+  );
+}
+
+/// The press / hover / focus behavior every UniCou control shares, without any Material ink: [builder] gets
 /// the current [WidgetState]s and draws the control itself. Enter and Space activate it when focused. An [onTap]
-/// that returns a Future (an `async` callback) is not run again until that Future completes.
+/// that returns a Future (an `async` callback) is not run again until that Future completes; while it runs
+/// (or while [busy] is set from outside) the control reports [WidgetState.disabled] to its builder and
+/// announces itself as disabled and busy to assistive technology, without losing keyboard focus.
 class UTappable extends StatefulWidget {
   const UTappable({
     super.key,
@@ -21,6 +49,10 @@ class UTappable extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.excludeChildSemantics = false,
+    this.busy = false,
+    this.busySemanticLabel,
+    this.focusRing = true,
+    this.excludeFromSelection = true,
   });
 
   final FutureOr<void> Function()? onTap;
@@ -37,6 +69,25 @@ class UTappable extends StatefulWidget {
   final bool autofocus;
   final bool excludeChildSemantics;
 
+  /// Work is running (set by the owner, e.g. a button's spinner): taps are ignored and the busy state
+  /// is exposed to the builder and to assistive technology. An async [onTap] sets this on its own.
+  final bool busy;
+
+  /// Announced as the control's value while busy (localized by the caller); null announces only the
+  /// disabled state.
+  final String? busySemanticLabel;
+
+  /// Draw the shared [UFocusRing] around the control while it has keyboard focus. This is the default, so a
+  /// control built directly on [UTappable] is never focusable without a visible focus indicator. A control
+  /// that draws the same ring itself (a button) passes false to avoid a second ring.
+  final bool focusRing;
+
+  /// Control text never joins the page text selection and never shows the I-beam: the builder's
+  /// result is wrapped in [SelectionContainer.disabled], so the click cursor stands. Set false only
+  /// for a tappable container whose inner text is real content the reader may copy (a tappable
+  /// announcement card's body); the container then keeps the I-beam over that text on purpose.
+  final bool excludeFromSelection;
+
   @override
   State<UTappable> createState() => _UTappableState();
 }
@@ -47,14 +98,17 @@ class _UTappableState extends State<UTappable> {
   var _focus = false;
   var _running = false;
 
+  bool get _busy => widget.busy || _running;
+
   void _tap() {
-    if (_running) return;
+    if (_busy) return;
     final r = widget.onTap?.call();
     if (r is! Future) return;
-    _running = true;
+    // Rebuild so the builder and the semantics see the busy state while the Future runs.
+    setState(() => _running = true);
     unawaited(
       r.whenComplete(() {
-        _running = false;
+        if (mounted) setState(() => _running = false);
       }),
     );
   }
@@ -68,10 +122,11 @@ class _UTappableState extends State<UTappable> {
   @override
   Widget build(BuildContext context) {
     final enabled = _enabled;
+    final busy = _busy;
     final states = <WidgetState>{
-      if (!enabled) WidgetState.disabled,
-      if (enabled && _hover) WidgetState.hovered,
-      if (enabled && _pressed) WidgetState.pressed,
+      if (!enabled || busy) WidgetState.disabled,
+      if (enabled && !busy && _hover) WidgetState.hovered,
+      if (enabled && !busy && _pressed) WidgetState.pressed,
       if (enabled && _focus) WidgetState.focused,
       if (widget.selected ?? widget.toggled ?? false) WidgetState.selected,
     };
@@ -95,25 +150,35 @@ class _UTappableState extends State<UTappable> {
         excludeFromSemantics: true,
         // No haptic on every tap: the pressed fill is the feedback. Confirming actions (submit, check in)
         // buzz on their own with HapticFeedback.lightImpact.
-        onTap: widget.onTap == null ? null : _tap,
-        onLongPress: widget.onLongPress,
-        onTapDown: enabled ? (_) => _press(true) : null,
-        onTapUp: enabled ? (_) => _press(false) : null,
-        onTapCancel: enabled ? () => _press(false) : null,
-        child: widget.builder(context, states),
+        onTap: widget.onTap == null || busy ? null : _tap,
+        onLongPress: busy ? null : widget.onLongPress,
+        onTapDown: enabled && !busy ? (_) => _press(true) : null,
+        onTapUp: enabled && !busy ? (_) => _press(false) : null,
+        onTapCancel: enabled && !busy ? () => _press(false) : null,
+        child: Builder(
+          builder: (context) {
+            Widget face = widget.builder(context, states);
+            if (widget.excludeFromSelection) face = SelectionContainer.disabled(child: face);
+            return widget.focusRing && states.contains(WidgetState.focused) ? UFocusRing(child: face) : face;
+          },
+        ),
       ),
     );
     child = Semantics(
       container: true,
       button: widget.button,
-      enabled: enabled,
+      // Busy reads as disabled to assistive technology, with the busy label as its value and a live
+      // region so the change is announced; keyboard focus is kept (see FocusableActionDetector above).
+      enabled: enabled && !busy,
+      liveRegion: busy,
+      value: busy ? widget.busySemanticLabel : null,
       selected: widget.selected,
       toggled: widget.toggled,
       label: widget.semanticLabel,
       tooltip: widget.tooltip,
       excludeSemantics: widget.excludeChildSemantics,
-      onTap: widget.onTap == null ? null : _tap,
-      onLongPress: widget.onLongPress,
+      onTap: widget.onTap == null || busy ? null : _tap,
+      onLongPress: busy ? null : widget.onLongPress,
       child: child,
     );
     if (widget.tooltip != null && widget.tooltip!.isNotEmpty) child = UTooltip(message: widget.tooltip!, child: child);
@@ -161,14 +226,16 @@ class _UTooltipState extends State<UTooltip> {
             link: _link,
             targetAnchor: Alignment.bottomCenter,
             followerAnchor: Alignment.topCenter,
-            offset: const Offset(0, 6),
+            offset: const Offset(0, AppSpacing.sm),
             child: IgnorePointer(
               child: ExcludeSemantics(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(4)),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    child: Text(widget.message, style: theme.textTheme.labelMedium?.copyWith(color: onInk)),
+                child: SelectionContainer.disabled(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(AppRadius.button)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Text(widget.message, style: theme.textTheme.labelMedium?.tinted(onInk)),
+                    ),
                   ),
                 ),
               ),

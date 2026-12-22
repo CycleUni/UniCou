@@ -143,8 +143,8 @@ export async function classReport(env: Env, courseId: string, sessionId: string)
 }
 
 /**
- * 前後測: two settled activities of the course, compared over the students who answered both. Each student's score is
- * the share of keyed questions they got right; `gain` is the normalised gain (post − pre) / (1 − pre).
+ * Pre/post test: two settled activities of the course, compared over the students who answered both. Each student's score is
+ * the share of keyed questions they got right; `gain` is the normalized gain (post − pre) / (1 − pre).
  */
 export async function learningGain(env: Env, courseId: string, preId: string, postId: string) {
   const rows = await createDb(env.UNICOU_DB)

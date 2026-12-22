@@ -1,5 +1,5 @@
 /**
- * System routes (SDD §9.2 系統): /health, /config, /error-codes, /periods.
+ * System routes (SDD §9.2 system): /health, /config, /error-codes, /periods.
  * /config and /error-codes are viewer-independent and edge-cached (SDD §12.2); the cache key embeds the
  * deployment version, so a deploy never serves a previous version's config. (Cache API is a no-op on
  * *.workers.dev hosts, so in the W phase these are simply computed per request.)
@@ -18,7 +18,7 @@ import { uuid } from '../schemas/common';
 import { appleAudiences } from '../services/accounts/apple';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
-import { pingD1 } from '../services/system/health';
+import { missingMigrations, pingD1, pingUniauth } from '../services/system/health';
 import { activeNotice } from '../services/system/notice';
 import { publicSsoSchools } from './schoolSso';
 
@@ -42,7 +42,7 @@ export function errorCodesDocument() {
   };
 }
 
-/** UniAuth's account centre and its hosted pages; all "" with local accounts or when no centre is configured. */
+/** UniAuth's account center and its hosted pages; all "" with local accounts or when no center is configured. */
 function accountPages(env: Env) {
   const center = env.AUTH_BACKEND === 'uniauth' ? (env.ACCOUNT_CENTER_URL?.trim() ?? '') : '';
   const base = center.replace(/\/+$/, '');
@@ -72,7 +72,7 @@ export function configDocument(env: Env) {
     // SDD §22.32.5: null = exams never ask for a newer App.
     exam_min_app_version: env.EXAM_MIN_APP_VERSION?.trim() || null,
     web_auth_mode: env.WEB_AUTH_MODE,
-    /** UniAuth's account centre (password, e-mail, sign-in methods, devices, deletion, merging duplicate accounts) and
+    /** UniAuth's account center (password, e-mail, sign-in methods, devices, deletion, merging duplicate accounts) and
      *  its hosted sign-up / forgot-password pages; "" = not linked, or UniCou keeps its own accounts. */
     ...pages,
     /** Where passkeys live: 'uniauth' = UniAuth's (UniCou lists, renames and removes them; adding needs Related Origin
@@ -108,9 +108,18 @@ export const systemRoutes = new Hono<AppEnv>()
     await optionalAuth()(c, () => Promise.resolve()).catch(() => undefined);
     const auth = c.get('auth');
     const detail = auth?.role === 'admin' && auth.adminScope !== 'school';
+    // Core (this Worker's own database, schema and KV) gates the status; external (UniAuth) is reported
+    // apart for admins and never turns an anonymous probe red on its own: existing sessions ride the
+    // refresh grace period through a UniAuth outage.
     const probe = async () => {
-      const [d1, kv] = await Promise.all([check(() => pingD1(c.env)), check(() => c.env.UNICOU_KV.get('health:probe'))]);
-      return { d1, kv, ok: d1 === 'ok' && kv === 'ok' };
+      const [d1, kv, missing, uniauth] = await Promise.all([
+        check(() => pingD1(c.env)),
+        check(() => c.env.UNICOU_KV.get('health:probe')),
+        missingMigrations(c.env).catch(() => null),
+        pingUniauth(c.env),
+      ]);
+      const migrations = missing === null ? 'fail' : missing.length === 0 ? 'ok' : 'missing';
+      return { d1, kv, migrations, missing: missing ?? [], uniauth, ok: d1 === 'ok' && kv === 'ok' && migrations === 'ok' };
     };
     if (!detail) {
       // Anonymous probes share one result for HEALTH_CACHE_SECONDS (a monitor or a flood costs one D1 + KV check per window
@@ -125,7 +134,7 @@ export const systemRoutes = new Hono<AppEnv>()
       res.headers.set('Cache-Control', 'no-store');
       return res;
     }
-    const { d1, kv, ok } = await probe();
+    const { d1, kv, migrations, missing, uniauth, ok } = await probe();
     c.header('Cache-Control', 'no-store');
     const status = ok ? 'ok' : 'degraded';
     // Production settings that are missing or still placeholders (never their values); the key is absent when there are none.
@@ -133,7 +142,8 @@ export const systemRoutes = new Hono<AppEnv>()
     return c.json(
       {
         status,
-        checks: { d1, kv },
+        checks: { core: { d1, kv, migrations }, external: { uniauth } },
+        ...(missing.length > 0 ? { missing_migrations: missing } : {}),
         version: c.env.UNICOU_VERSION_METADATA.id,
         ...(warnings.length > 0 ? { config_warnings: warnings } : {}),
       },

@@ -13,6 +13,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { JwtError, verifyJwt } from '../lib/jwt';
+import type { UiLocale } from '../lib/localeText';
 import { POLICY } from '../lib/policy';
 import { COOKIE_ACCESS, cookieValues } from '../lib/session';
 import { nowSeconds } from '../lib/time';
@@ -41,6 +42,8 @@ export interface AuthContext {
   family: string;
   /** users.token_version this request was authenticated against (WS tickets carry it). */
   tokenVersion: number;
+  /** The account language preference (users.locale), from the same per-request user re-read. */
+  locale: UiLocale;
   via: 'bearer' | 'cookie';
   /** Set for an exam-only session: everything but that exam's calls answers 403 auth.errExamSessionScope. */
   exam: ExamScope | null;
@@ -112,6 +115,7 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     authTime: claims.auth_time,
     family: claims.fam,
     tokenVersion: user.tokenVersion,
+    locale: user.locale,
     via: found.via,
     exam,
   };

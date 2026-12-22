@@ -1,8 +1,8 @@
 import { d1 } from '../pg';
 /** A-07 / SDD §22.33: teacher applications — the applicant, the reviewers, and the trusted sources that close them. */
-import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { signJwt } from '../../src/lib/jwt';
+import type { UniAuthRpc } from '../../src/lib/uniauth';
+import { handleUniAuthEvents } from '../../src/queues/uniauthEvents';
 import { resolveProviderAccount } from '../../src/services/accounts/auth';
 import { pushContent } from '../../src/services/notify/push';
 import { call, errCode, fakeQueue, pushItems, testEnv } from '../helpers/app';
@@ -318,7 +318,7 @@ describe('trusted sources and account changes close the pending application', ()
     const school = await createSchool();
     const { u, appId } = await applicant(school);
     await resolveProviderAccount(
-      env,
+      testEnv(),
       {
         provider: 'school',
         subject: `${school}:${u.id}`,
@@ -338,7 +338,7 @@ describe('trusted sources and account changes close the pending application', ()
     const school = await createSchool();
     const { u, appId } = await applicant(school);
     await resolveProviderAccount(
-      env,
+      testEnv(),
       {
         provider: 'school',
         subject: `${school}:${u.id}`,
@@ -397,10 +397,34 @@ describe('trusted sources and account changes close the pending application', ()
 });
 
 describe('account merge', () => {
+  // Merging belongs to UniAuth now (no in-app merge endpoint): its account.merged event moves the other
+  // account into this one (from = other, to = me), and UniCou acknowledges the merge back to UniAuth.
   async function merge(me: { id: string }, other: { id: string }) {
-    const token = await signJwt(env.SECRET_KEY, 'merge', me.id, { other: other.id }, { ttlSeconds: 600 });
-    const res = await call('POST', '/me/merge', { headers: await bearer(me), body: { merge_token: token } });
-    expect(res.status, await res.clone().text()).toBe(200);
+    const eventId = crypto.randomUUID();
+    const requestId = `req-${eventId}`;
+    const acks: unknown[] = [];
+    const ackMerge = (input: unknown) => {
+      acks.push(input);
+      return Promise.resolve({ ok: true as const, data: { status: 'done' } });
+    };
+    const acked: string[] = [];
+    const batch = {
+      queue: 'uniauth-events-unicou',
+      messages: [
+        {
+          body: { type: 'account.merged', eventId, at: Date.now(), requestId, fromUserId: other.id, toUserId: me.id },
+          id: `m-${eventId}`,
+          attempts: 1,
+          ack: () => acked.push(eventId),
+          retry: () => {
+            throw new Error('merge event was retried');
+          },
+        },
+      ],
+    } as unknown as MessageBatch;
+    await handleUniAuthEvents(batch, testEnv({ UNICOU_AUTH: { ackMerge } as unknown as UniAuthRpc }));
+    expect(acked).toEqual([eventId]);
+    expect(acks).toEqual([{ requestId, ok: true }]);
   }
 
   it('a teacher on the other side makes a teacher; the pending application closes', async () => {

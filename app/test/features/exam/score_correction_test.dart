@@ -83,7 +83,7 @@ void main() {
     expect(find.byKey(const ValueKey('corr-history-empty')), findsOneWidget);
     expect(find.byKey(const ValueKey('corr-apply')), findsNothing);
 
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('corr-op')), matching: find.text('整題送分')));
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('corr-op')), matching: find.text('整題給滿分')));
     await tester.pumpAndSettle();
     await _tap(tester, 'corr-preview');
     expect(previews.single, {

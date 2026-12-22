@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
@@ -16,6 +18,7 @@ import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/disabled_reason.dart';
 import '../courses/courses_repository.dart';
 import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
@@ -27,6 +30,7 @@ import '../question_types/numeric_editor.dart';
 import '../question_types/ordering_editor.dart';
 import '../seb/seb_settings_button.dart';
 import 'activities_repository.dart';
+import 'activity_defaults.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
 import 'image_upload_field.dart';
@@ -149,7 +153,7 @@ class _ItemEdit {
   }
 }
 
-/// Item types the editor offers (T-QST-02～04, T-QST-08). Ordering is never scored, so not on exam papers (P1-31).
+/// Item types the editor offers (T-QST-02–04, T-QST-08). Ordering is never scored, so not on exam papers (P1-31).
 List<List<String>> _itemTypeRows({required bool ordering}) => [
   ['single', 'multi', 'text', 'image'],
   ['hotspot', 'numeric', if (ordering) 'ordering'],
@@ -161,7 +165,7 @@ const maxSetItems = 100;
 /// Keys of the first item stay unprefixed (a plain question has only that one); later items get `item{i}-`.
 String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
 
-/// T-QST-01～11 editor: a `question` (one item) or a question `set` (several items, T-QST-11); per item
+/// T-QST-01–11 editor: a `question` (one item) or a question `set` (several items, T-QST-11); per item
 /// the type (single / multi / text / image), prompt, options with the key, "require an image" (T-QST-08)
 /// and pictures for the prompt and options (T-QST-10); answering alone or per group (T-QST-09),
 /// anonymity, revising, time limit, title and folder. Saves as draft or ready; a stale `rev` asks whether
@@ -219,6 +223,9 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   bool _busy = false;
   Object? _error;
 
+  /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
+
   /// A save of an exam was tried with no title.
   bool _titleMissing = false;
 
@@ -229,10 +236,28 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   String _baseline = '';
   bool _reportedDirty = false;
 
+  /// The peer form keeps its own edits; told here so switching kind can ask first (D5).
+  bool _peerDirty = false;
+
   @override
   void initState() {
     super.initState();
     _load(widget.activity);
+    // D33: a new activity starts from the teacher's last choices for its kind.
+    if (widget.activity == null) _applyRemembered(_kind);
+  }
+
+  /// Applies the remembered time limit / anonymous answers / allow changing answers for [kind]. Only while the form is still
+  /// untouched, and the baseline moves with it, so remembered defaults never read as unsaved edits.
+  Future<void> _applyRemembered(String kind, {bool untouched = true}) async {
+    final remembered = await loadActivityDefaults(ref, kind);
+    if (!mounted || remembered == null || _saved != null || _kind != kind || !untouched) return;
+    setState(() {
+      _durationSec = remembered.durationSec;
+      _anonymous = remembered.anonymous && !_isExam;
+      _allowRevise = remembered.allowRevise;
+      _baseline = _snapshot();
+    });
   }
 
   void _load(Activity? a) {
@@ -256,7 +281,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _folderId = a?.folderId;
     _anonymous = a?.anonymous ?? false;
     _allowRevise = a?.allowRevise ?? false;
-    _durationSec = a?.durationSec ?? (a == null ? 60 : null);
+    // A new exam starts at 30 minutes, not the single-question 60 seconds (D6).
+    _durationSec = a?.durationSec ?? (a == null ? (_kind == 'exam' ? 30 * 60 : 60) : null);
     _rev = a?.rev ?? 0;
     _baseline = _snapshot();
   }
@@ -405,6 +431,18 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       setState(() => _titleMissing = true);
       return;
     }
+    // Five minutes or less collects the whole class almost at once: confirm it is meant (D6).
+    if (_isExam && _durationSec != null && _durationSec! <= 5 * 60) {
+      final l10n = AppLocalizations.of(context);
+      final ok = await confirm(
+        context,
+        title: l10n.examShortDurationTitle,
+        message: l10n.examShortDurationMessage,
+        confirmLabel: l10n.save,
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
     setState(() {
       _titleMissing = false;
       _busy = true;
@@ -414,8 +452,19 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     final draft = _draft(status);
     try {
       final saved = _saved;
-      final result = saved == null ? await repo.create(widget.courseId, draft) : await _update(repo, saved, _rev, draft);
+      final result = saved == null
+          ? await repo.create(widget.courseId, draft, idempotencyKey: _createKey.value)
+          : await _update(repo, saved, _rev, draft);
+      _createKey.rotate();
       if (!mounted) return;
+      // D33: the choices just saved start the next new activity of this kind.
+      unawaited(
+        rememberActivityDefaults(
+          ref,
+          _kind,
+          ActivityDefaults(durationSec: _durationSec, anonymous: _anonymous && !_isExam, allowRevise: _allowRevise),
+        ),
+      );
       setState(() => _load(result));
       widget.onSaved(result);
     } on AppError catch (e) {
@@ -640,11 +689,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         if (item.type == 'image')
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(l10n.actImageAnswerHint, style: theme.textTheme.bodySmall),
+            child: Text(l10n.actImageAnswerHint, style: theme.textTheme.bodyMedium),
           ),
         if (isChoice) ...[
           const SizedBox(height: 16),
-          Text(item.type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: theme.textTheme.bodySmall),
+          Text(item.type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 8),
           for (var i = 0; i < item.options.length; i++) ...[
             Padding(
@@ -793,19 +842,62 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     );
   }
 
-  /// Kind of a new activity: question / set / peer review (M5-F05).
-  Widget _kindPicker(AppLocalizations l10n, bool editable) => USegmented<String>(
-    key: const ValueKey('act-kind'),
-    expand: true,
-    segments: [
-      USegment(value: 'question', icon: AppIcons.fileQuestionMark, label: l10n.actKindQuestion),
-      USegment(value: 'set', icon: AppIcons.library, label: l10n.actKindSet),
-      USegment(value: 'exam', icon: AppIcons.clipboardList, label: l10n.examKind),
-      USegment(value: 'peer', icon: actTypeIcon('peer'), label: l10n.actKindPeer),
-    ],
-    selected: _kind,
-    onChanged: editable ? (k) => setState(() => _kind = k) : null,
-  );
+  /// Switching the kind of a new activity. Leaving the peer form unmounts it, so its unsaved
+  /// edits ask first (D5). An exam inherits 30 minutes instead of the single-question 60
+  /// seconds, unless the teacher already set a time of their own (D6).
+  Future<void> _setKind(String kind) async {
+    if (kind == _kind) return;
+    if (_kind == 'peer' && _peerDirty && !await UnsavedGuard.confirmDiscard(context)) return;
+    if (!mounted) return;
+    final untouched = !_dirty;
+    setState(() {
+      _kind = kind;
+      if (kind == 'exam' && (_durationSec == null || _durationSec == 60)) _durationSec = 30 * 60;
+      // Switching kind alone is not an edit: the new kind's baseline is its remembered defaults.
+      if (untouched) _baseline = _snapshot();
+    });
+    // Remembered defaults land in the background: nothing after this depends on them, and
+    // _applyRemembered itself checks the form is still untouched and on this kind before applying.
+    if (kind != 'peer') unawaited(_applyRemembered(kind, untouched: untouched));
+  }
+
+  /// Kind of a new activity: question / set / exam / peer review (M5-F05). D32: the selected kind carries
+  /// one line on how it differs, and the form states that the kind cannot change after creation (the picker
+  /// is only shown for a new activity, so saving is the point of no return).
+  Widget _kindPicker(BuildContext context, AppLocalizations l10n, bool editable) {
+    final theme = Theme.of(context);
+    final hint = switch (_kind) {
+      'set' => l10n.actKindSetHint,
+      'exam' => l10n.actKindExamHint,
+      'peer' => l10n.actKindPeerHint,
+      _ => l10n.actKindQuestionHint,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        USegmented<String>(
+          key: const ValueKey('act-kind'),
+          expand: true,
+          segments: [
+            USegment(value: 'question', icon: AppIcons.fileQuestionMark, label: l10n.actKindQuestion),
+            USegment(value: 'set', icon: AppIcons.library, label: l10n.actKindSet),
+            USegment(value: 'exam', icon: AppIcons.clipboardList, label: l10n.examKind),
+            USegment(value: 'peer', icon: actTypeIcon('peer'), label: l10n.actKindPeer),
+          ],
+          selected: _kind,
+          onChanged: editable ? _setKind : null,
+        ),
+        const SizedBox(height: 8),
+        Text(hint, key: const ValueKey('act-kind-hint'), style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 4),
+        Text(
+          l10n.actKindLockedHint,
+          key: const ValueKey('act-kind-locked'),
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -819,7 +911,12 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         courseId: widget.courseId,
         activity: _saved,
         onSaved: widget.onSaved,
-        header: _saved == null ? _kindPicker(l10n, editable) : null,
+        header: _saved == null ? _kindPicker(context, l10n, editable) : null,
+        onDirtyChanged: (dirty) {
+          if (dirty == _peerDirty) return;
+          setState(() => _peerDirty = dirty);
+          widget.onDirtyChanged?.call(dirty);
+        },
       );
     }
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
@@ -836,9 +933,25 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               if (_itemsFrozen)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(l10n.actLockedNoticeTags, key: const ValueKey('act-locked'), style: theme.textTheme.bodySmall),
+                  child: Text(l10n.actLockedNoticeTags, key: const ValueKey('act-locked'), style: theme.textTheme.bodyMedium),
                 ),
-              if (_saved == null) ...[_kindPicker(l10n, editable), const SizedBox(height: 16)],
+              if (_saved == null) ...[_kindPicker(context, l10n, editable), const SizedBox(height: 16)],
+              // The title first, where a required exam title is seen before the items (D6).
+              UTextField(
+                key: const ValueKey('act-title'),
+                controller: _title,
+                enabled: !_busy,
+                maxLength: 200,
+                label: l10n.actTitle,
+                helper: _isExam ? l10n.actTitleHintExam : l10n.actTitleHint,
+                error: _titleMissing
+                    ? ErrorCodeMapper.field(l10n, 'exam.validation.titleRequired')
+                    : ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+                onChanged: (_) {
+                  if (_titleMissing) setState(() => _titleMissing = false);
+                },
+              ),
+              const SizedBox(height: 16),
               if (!isSet)
                 _itemEditor(context, 0, editable)
               else ...[
@@ -849,30 +962,28 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 for (var i = 0; i < _items.length; i++)
-                  UCard(
+                  UObjectCard(
                     key: ValueKey('set-item-$i'),
                     margin: const EdgeInsets.only(bottom: 12),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(child: Text(l10n.actItemNo(i + 1), style: theme.textTheme.titleSmall)),
-                              UIconButton(
-                                key: ValueKey('item-del-$i'),
-                                tooltip: l10n.actRemoveItem,
-                                onPressed: editable && !_itemsFrozen && _items.length > 1
-                                    ? () => setState(() => _items.removeAt(i).dispose())
-                                    : null,
-                                icon: AppIcons.trash2,
-                              ),
-                            ],
-                          ),
-                          _itemEditor(context, i, editable),
-                        ],
-                      ),
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: Text(l10n.actItemNo(i + 1), style: theme.textTheme.titleSmall)),
+                            UIconButton(
+                              key: ValueKey('item-del-$i'),
+                              tooltip: l10n.actRemoveItem,
+                              onPressed: editable && !_itemsFrozen && _items.length > 1
+                                  ? () => setState(() => _items.removeAt(i).dispose())
+                                  : null,
+                              icon: AppIcons.trash2,
+                            ),
+                          ],
+                        ),
+                        _itemEditor(context, i, editable),
+                      ],
                     ),
                   ),
                 Wrap(
@@ -967,20 +1078,6 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
               ),
               const SizedBox(height: 16),
-              UTextField(
-                key: const ValueKey('act-title'),
-                controller: _title,
-                enabled: !_busy,
-                maxLength: 200,
-                label: l10n.actTitle,
-                helper: _isExam ? l10n.actTitleHintExam : l10n.actTitleHint,
-                error: _titleMissing
-                    ? ErrorCodeMapper.field(l10n, 'exam.validation.titleRequired')
-                    : ErrorCodeMapper.fieldError(l10n, _error, 'title'),
-                onChanged: (_) {
-                  if (_titleMissing) setState(() => _titleMissing = false);
-                },
-              ),
               USelect<String?>(
                 key: const ValueKey('act-folder'),
                 value: folders.any((f) => f.id == _folderId) ? _folderId : null,
@@ -1022,6 +1119,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   ),
                 ],
               ),
+              // D36: a disabled save says why, next to the button.
+              if (_busy)
+                DisabledReason(key: const ValueKey('act-save-disabled-reason'), reason: l10n.disabledReasonBusy)
+              else if (_contentEditable && !_drawGroupsOk)
+                DisabledReason(key: const ValueKey('act-save-disabled-reason'), reason: l10n.actSaveDisabledDrawGroups),
             ],
           ),
         ),

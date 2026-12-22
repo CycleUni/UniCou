@@ -88,6 +88,22 @@ async function seed(lc: LiveCourse): Promise<Seeded> {
     .bind(nid, ann.id)
     .run();
   await db.prepare(`INSERT INTO announcement_reads (announcement_id, user_id, read_at) VALUES (?, ?, ?)`).bind(nid, student.id, t).run();
+  // An inbox snapshot of it in the student's notification center (course_id has no foreign key to cascade it).
+  await db
+    .prepare(
+      `INSERT INTO notifications (id, user_id, kind, course_id, ref_id, title, created_at) VALUES (?, ?, 'announcement', ?, ?, 'n', ?)`,
+    )
+    .bind(id(), student.id, lc.cid, nid, t)
+    .run();
+  // Account-level inbox data is not course data: the purge must leave both of these alone.
+  await db
+    .prepare(`INSERT INTO user_notification_prefs (user_id, push_enabled, updated_at) VALUES (?, 1, ?) ON CONFLICT (user_id) DO NOTHING`)
+    .bind(student.id, t)
+    .run();
+  await db
+    .prepare(`INSERT INTO notifications (id, user_id, kind, title, created_at) VALUES (?, ?, 'site_notice', 'keep', ?)`)
+    .bind(id(), student.id, t)
+    .run();
   // Discussion, message, alert, group, folder.
   const topic = id();
   await db
@@ -197,6 +213,17 @@ describe('cleanup: a deleted course is purged whole', () => {
     expect(await leftovers(mine.ids)).toEqual([]);
     for (const k of [...mine.keys, mine.pendingKey]) expect(await exists(k), k).toBe(false);
     expect(await env.UNICOU_R2_EXPORTS.head(mine.exportKey)).toBeNull();
+    // The course's inbox snapshots went with it (the leftovers sweep above); account-level ones stay.
+    const keptInbox = await db
+      .prepare(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND course_id IS NULL`)
+      .bind(lc.students[0]?.id)
+      .first<{ n: number }>();
+    expect(keptInbox?.n).toBe(1);
+    const keptPrefs = await db
+      .prepare(`SELECT COUNT(*) AS n FROM user_notification_prefs WHERE user_id = ?`)
+      .bind(lc.students[0]?.id)
+      .first<{ n: number }>();
+    expect(keptPrefs?.n).toBe(1);
     // Accounts are not course data.
     for (const u of [lc.teacher, ...lc.students]) {
       expect((await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE id = ?`).bind(u.id).first<{ n: number }>())?.n).toBe(1);

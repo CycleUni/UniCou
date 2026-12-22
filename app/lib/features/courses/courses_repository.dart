@@ -47,18 +47,21 @@ class CoursesRepository {
   });
 
   /// [region]/[semester] null = the server's default (the teacher's calendar and its current term).
-  Future<CourseDetail> create({required String title, String? region, String? semester, String? description}) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses',
-      data: {
-        'title': title,
-        'region': ?region,
-        if (semester != null && semester.isNotEmpty) 'semester': semester,
-        if (description != null && description.isNotEmpty) 'description': description,
-      },
-    );
-    return CourseDetail.fromJson(res.data!);
-  });
+  /// [idempotencyKey]: the form's key (D30), reused on a manual retry so it cannot create twice.
+  Future<CourseDetail> create({required String title, String? region, String? semester, String? description, String? idempotencyKey}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses',
+          data: {
+            'title': title,
+            'region': ?region,
+            if (semester != null && semester.isNotEmpty) 'semester': semester,
+            if (description != null && description.isNotEmpty) 'description': description,
+          },
+          options: idempotentCreateOptions(idempotencyKey),
+        );
+        return CourseDetail.fromJson(res.data!);
+      });
 
   /// SDD §22.44: the teacher's sample course, made if there is none.
   Future<CourseDetail> createSample() => apiCall(() async {
@@ -216,8 +219,13 @@ class CoursesRepository {
     return _results(res.data).map(Folder.fromJson).toList();
   });
 
-  Future<Folder> createFolder(String cid, {required String name, int? sort}) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/folders', data: {'name': name, 'sort': ?sort});
+  /// [idempotencyKey]: the panel's key (D30), reused on a manual retry so it cannot create twice.
+  Future<Folder> createFolder(String cid, {required String name, int? sort, String? idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/folders',
+      data: {'name': name, 'sort': ?sort},
+      options: idempotentCreateOptions(idempotencyKey),
+    );
     return Folder.fromJson(res.data!);
   });
 

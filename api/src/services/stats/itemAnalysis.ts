@@ -1,5 +1,5 @@
 /**
- * Item analysis 題目健檢 (SDD §22.35): GET /activities/{aid}/item-analysis. Per question of the settled run: how many
+ * Item analysis / item health check (SDD §22.35): GET /activities/{aid}/item-analysis. Per question of the settled run: how many
  * answered, difficulty (share correct), discrimination, how often each option was picked overall and by the strongest
  * and weakest respondents, and rule-based flags. Aggregates only: nothing identifies a respondent, so it is the same
  * for anonymous activities.
@@ -71,7 +71,7 @@ const membersOf = (item: AnalysisItem, papers: readonly Paper[], unanswered: 'wr
 export const tagKey = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
- * 迷思概念分布 (SDD §22.41.1): per tag, how many respondents picked a wrong option carrying it, out of those who were
+ * Misconception distribution (SDD §22.41.1): per tag, how many respondents picked a wrong option carrying it, out of those who were
  * asked a question that offers it. A respondent counts once per tag however many questions they fell for it on.
  * Questions below the minimum sample are left out, like every other rate here.
  */
@@ -128,7 +128,7 @@ export function misconceptionSummary(items: readonly AnalysisItem[], papers: rea
 export type WrongPatternKind = 'concentrated' | 'scattered' | 'mixed' | 'insufficient_data';
 
 /**
- * 誘答分流 (SDD §22.41.3; thresholds in POLICY): from the picks of each wrong option, whether the wrong answers pile up
+ * Distractor split (SDD §22.41.3; thresholds in POLICY): from the picks of each wrong option, whether the wrong answers pile up
  * on one (teach that point again) or spread evenly (check the groundwork). Blank and "Other" answers are not picks.
  * Null when there is nothing to say: too few wrong options, or only a small share got it wrong.
  */
@@ -302,7 +302,7 @@ export async function itemAnalysis(env: Env, id: string) {
         and(
           eq(responses.activityId, id),
           eq(responses.runNo, r.run_no),
-          // 試聽生 are left out (SDD §22.43).
+          // Auditing students are left out (SDD §22.43).
           countedResponse(r.course_id, responses.groupId, responses.userId),
           // Public-play guests are not the class (as in course statistics).
           notExists(

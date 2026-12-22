@@ -13,7 +13,6 @@ import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -131,7 +130,13 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
               ? (!live.synced
                     ? const ULoading()
                     : exams.isEmpty
-                    ? EmptyView(key: const ValueKey('no-open-activity'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoneOpen)
+                    ? EmptyView(
+                        key: const ValueKey('no-open-activity'),
+                        icon: AppIcons.fileQuestionMark,
+                        kind: EmptyKind.ended,
+                        message: l10n.liveNoneOpen,
+                        hint: l10n.emptyStudentActHint,
+                      )
                     : const SizedBox.shrink())
               : _peer.contains(current)
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
@@ -243,10 +248,15 @@ class _ItemInput {
 /// Keys of the first item stay unprefixed (a plain question has only that one); later items get `item{i}-`.
 String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
 
+String _hourMinute(int ms) {
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+}
+
 /// T-QST-13: longest "Other" answer (POLICY.OTHER_TEXT_MAX_CHARS).
 const otherTextMaxChars = 200;
 
-/// S-LIVE-02～10 for one activity: single / multi / text / image answers (S-LIVE-07), a whole question set
+/// S-LIVE-02–10 for one activity: single / multi / text / image answers (S-LIVE-07), a whole question set
 /// submitted at once (T-QST-11), group answering with the group's shared answer (S-LIVE-08), countdown,
 /// "answered", revise when allowed, the anonymity notice and, after reveal, the key and the class
 /// distribution (S-LIVE-09, also from the history). Works from the live state while the activity is
@@ -307,6 +317,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   /// The local draft of what is typed (debounced; flushed on leaving, backgrounding and before a send).
   late final DraftController _drafts;
+
+  /// The receipt and the outbox notice sit at the top; a send from the bottom scrolls back to them (D2).
+  final _scroll = ScrollController();
   late final String _draftUser;
 
   String get _aid => widget.activityId;
@@ -336,6 +349,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _drafts.dispose(); // before the inputs go: a pending change is read and written now
     for (final i in _inputs.values) {
       i.dispose();
@@ -496,6 +510,12 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   /// Written down, then sent with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
   /// When the server cannot be reached it goes on in the background (SDD §22.47).
+  void _scrollToReceipt() {
+    if (!_scroll.hasClients) return;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    unawaited(_scroll.animateTo(0, duration: reduce ? Duration.zero : const Duration(milliseconds: 250), curve: Curves.easeOut));
+  }
+
   Future<void> _send(
     SendKind kind,
     Map<String, Answer> answers,
@@ -527,9 +547,13 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           savedAt: DateTime.now().millisecondsSinceEpoch,
           endsAt: _endsAt,
         ),
-        retryDelays: answerRetryDelays,
+        // Known offline: queue at once instead of spending the retry delays proving it (D1).
+        retryDelays: (ref.read(onlineProvider).value ?? true) ? answerRetryDelays : const [],
       );
-      if (r == null || !mounted) return;
+      if (!mounted) return;
+      // Queued (null) or accepted: either way the notice / receipt at the top is the answer to "did it go?".
+      _scrollToReceipt();
+      if (r == null) return;
       setState(() {
         accepted(r);
         _editing = false;
@@ -625,6 +649,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
   /// A send that went on in the background was settled.
   void _onSent(SendState? prev, SendState? next) {
     if (next == null || next == SendState.waiting || next == SendState.sending) return;
+    // Settled in the background: the notice at the top must not sit unseen below a long set (D2).
+    if (mounted) _scrollToReceipt();
     setState(() {
       _key = null;
       if (next == SendState.delivered) _editing = false;
@@ -864,7 +890,13 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
     if (live == null && rest == null) {
       return _restFailed
-          ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
+          ? EmptyView(
+              key: const ValueKey('activity-ended'),
+              icon: AppIcons.circleCheckBig,
+              kind: EmptyKind.ended,
+              message: l10n.liveEnded,
+              hint: l10n.emptyEndedHint,
+            )
           : const ULoading();
     }
     final locked = live?.needsRest ?? false;
@@ -918,6 +950,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final askConfidence = (live?.confidence ?? false) && !isSet && !group && items.first.isChoice;
     final askReason = (live?.reason ?? false) && !isSet && !group && items.first.isChoice;
     final online = ref.watch(onlineProvider).value ?? true;
+    final pending = ref.watch(outboxProvider.select((m) => m[_aid]?.pending ?? false));
     final statsMap = live?.stats;
     final stats = statsMap != null ? ActivityStats.fromJson(statsMap) : _restStats;
     final ready = isSet
@@ -933,6 +966,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     return Align(
       alignment: Alignment.topCenter,
       child: SingleChildScrollView(
+        controller: _scroll,
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
@@ -967,7 +1001,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                     l10n.liveGroupHint,
                     key: const ValueKey('group-hint'),
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodyMedium,
                   ),
                 ),
               if (noGroup)
@@ -1064,6 +1098,34 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 ),
               ],
               if (canEdit) ...[
+                // D10: a saved draft is not a sent answer, and says so next to the button.
+                ValueListenableBuilder<DraftStatus>(
+                  valueListenable: _drafts.status,
+                  builder: (context, st, _) {
+                    if (st.failed) {
+                      return Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          l10n.liveDraftSaveFailed,
+                          key: const ValueKey('live-draft-failed'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.brick),
+                        ),
+                      );
+                    }
+                    final at = st.savedAt;
+                    if (at == null || pending) return const SizedBox.shrink();
+                    return Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        l10n.liveDraftSavedAt(_hourMinute(at)),
+                        key: const ValueKey('live-draft-saved'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    );
+                  },
+                ),
                 if (!online)
                   Semantics(
                     liveRegion: true,
@@ -1073,13 +1135,19 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 const SizedBox(height: 8),
                 SubmitButton(
                   key: const ValueKey('submit-answer'),
-                  label: revote
+                  // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
+                  label: pending
+                      ? l10n.outboxRetryNow
+                      : revote
                       ? l10n.learnSubmitSecond
                       : _editing
                       ? l10n.liveSubmitRevision
                       : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
                   busy: _busy,
-                  onPressed: online && ready
+                  // Offline still presses (D1): the answer goes into the outbox and out when the connection returns.
+                  onPressed: pending
+                      ? () => unawaited(_outbox.flush())
+                      : ready
                       ? () => isSet ? _submitSet(items) : _submitOne(items.first, askConfidence: askConfidence, askReason: askReason)
                       : null,
                 ),
@@ -1166,7 +1234,7 @@ class _OptionTile extends StatelessWidget {
                     MediaImage(fileId: option.mediaFileId!, height: 48),
                   ],
                 ),
-          // Correct is marked with an icon and a label, never by colour alone.
+          // Correct is marked with an icon and a label, never by color alone.
           trailing: correct
               ? Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1226,7 +1294,7 @@ class _CheckInPrompt extends StatelessWidget {
     final c = context.appColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      // A card framed in brick (UCard has no frame colour of its own).
+      // A card framed in brick (UCard has no frame color of its own).
       child: DecoratedBox(
         key: const ValueKey('check-in-prompt'),
         decoration: BoxDecoration(

@@ -215,6 +215,7 @@ class HomeSummary {
     this.unreadCount = 0,
     this.courseUnread = const {},
     this.friendRequests = 0,
+    this.hasUnread,
     this.liveTicket,
     this.study = const HomeStudy(),
   });
@@ -239,6 +240,9 @@ class HomeSummary {
             if (e.key is String && e.value is num) e.key as String: (e.value as num).toInt(),
       },
       friendRequests: _intOrNull(j['friend_requests']) ?? 0,
+      // Top-level `has_unread`: the bell's dot, so Home needs no unread-count request of its own.
+      // Null when the field is absent (an older backend): the dot keeps its local state then.
+      hasUnread: j['has_unread'] is bool ? j['has_unread'] as bool : null,
       liveTicket: LiveTicket.of(j, 'live_ticket', receivedAt: receivedAt),
       study: HomeStudy.fromJson(j['study']),
     );
@@ -263,6 +267,7 @@ class HomeSummary {
       unreadCount: unreadCount,
       courseUnread: courseUnread,
       friendRequests: friendRequests,
+      hasUnread: hasUnread,
       liveTicket: liveTicket,
       study: study,
     );
@@ -279,6 +284,7 @@ class HomeSummary {
     unreadCount: unreadCount ?? this.unreadCount,
     courseUnread: courseUnread,
     friendRequests: friendRequests,
+    hasUnread: hasUnread,
     liveTicket: liveTicket,
     study: study,
   );
@@ -299,6 +305,10 @@ class HomeSummary {
 
   /// Incoming friend requests (the Friends badge), so the shell needs no `GET /me/friends` of its own.
   final int friendRequests;
+
+  /// Whether any notification is unread (`has_unread`): the bell's dot starts from it, so opening
+  /// Home asks for no unread count of its own. Null = the answer carried no such field.
+  final bool? hasUnread;
 
   /// A Home socket ticket handed out with the summary: the first connect needs no `POST /me/live/ticket`.
   final LiveTicket? liveTicket;

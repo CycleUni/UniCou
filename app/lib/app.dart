@@ -7,6 +7,7 @@ import 'core/l10n/locale_sync.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_mode.dart';
 import 'features/auth/teacher_application.dart';
 import 'features/notice/site_notice.dart';
 import 'features/outbox/outbox.dart';
@@ -37,10 +38,22 @@ class UniCouApp extends ConsumerWidget {
       scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),
       // One look and scroll feel on every platform (lib/shared/ui).
       scrollBehavior: const UScrollBehavior(),
-      // SDD §22.50.2: the platform's notice sits above every page.
-      builder: (context, child) => SiteNoticeFrame(child: child ?? const SizedBox.shrink()),
+      // SDD §22.50.2: the platform's notice sits above every page. SelectionArea at the root makes
+      // text selectable/copyable everywhere (Flutter Web text is not selectable by default);
+      // the student exam page opts out locally with SelectionContainer.disabled. SelectableRegion
+      // requires an Overlay ancestor (its toolbar/handles live there) and MaterialApp.builder sits
+      // above the Navigator's Overlay, so provide one here or selection gestures break on web.
+      builder: (context, child) => Overlay(
+        initialEntries: [
+          OverlayEntry(
+            builder: (_) => SelectionArea(child: SiteNoticeFrame(child: child ?? const SizedBox.shrink())),
+          ),
+        ],
+      ),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
+      // D54: follow the system unless the user pinned light / dark on this device.
+      themeMode: ref.watch(appearanceProvider).themeMode,
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       locale: ref.watch(l10n.languageProvider).locale,
       localeListResolutionCallback: (device, _) => l10n.resolveLocale(device),

@@ -14,12 +14,39 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
   final actId = d['activity_id'] as String?;
   switch (e.type) {
     case 'snapshot':
-      return s.copyWith(
-        activities: {
-          for (final a in (d['activities'] as List<dynamic>? ?? const []))
-            if (a is Map) (a['activity_id'] as String): LiveActivity.fromJson(liveMap(a)),
-        },
-      );
+      final activities = {
+        for (final a in (d['activities'] as List<dynamic>? ?? const []))
+          if (a is Map) (a['activity_id'] as String): LiveActivity.fromJson(liveMap(a)),
+      };
+      // Settlement tracking follows the snapshot (the degraded-poll path): closing / flushing is
+      // pending, flush_failed is failed, open again clears it, and a tracked activity the snapshot
+      // no longer carries settled while this device was away — lists re-read their rows. An entry
+      // whose close request is still in flight is left alone: the snapshot may predate it.
+      final settlements = {...s.settlements};
+      var settledWhileAway = false;
+      for (final a in activities.values) {
+        final key = EntitySettlement.settlementKey('activity', a.id);
+        final cur = settlements[key];
+        if (cur?.inFlight == true) continue;
+        if (a.phase == 'flush_failed') {
+          settlements[key] = (cur ?? EntitySettlement(startedAtMs: e.ts, kind: 'activity', id: a.id, title: a.title)).copyWith(
+            failed: true,
+            clearError: true,
+            title: a.title.isEmpty ? null : a.title,
+          );
+        } else if (a.isSettling) {
+          settlements.putIfAbsent(key, () => EntitySettlement(startedAtMs: e.ts, kind: 'activity', id: a.id, title: a.title));
+        } else if (a.isOpen) {
+          settlements.remove(key);
+        }
+      }
+      for (final entry in settlements.entries.toList()) {
+        if (entry.value.kind == 'activity' && !activities.containsKey(entry.value.id) && entry.value.inFlight != true) {
+          settlements.remove(entry.key);
+          settledWhileAway = true;
+        }
+      }
+      return s.copyWith(activities: activities, settlements: settlements, settledRevision: settledWhileAway ? s.settledRevision + 1 : null);
     case 'activity.opened' when actId != null:
       final opened = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open');
       return s.copyWith(
@@ -33,18 +60,36 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
           serial: (s.lastActivityChange?.serial ?? 0) + 1,
         ),
         settled: s.settled.containsKey(actId) ? ({...s.settled}..remove(actId)) : null,
+        settlements: s.settlementFor('activity', actId) == null
+            ? null
+            : ({...s.settlements}..remove(EntitySettlement.settlementKey('activity', actId))),
       );
     case 'activity.updated' when actId != null:
       final cur = s.activities[actId];
       if (cur == null) return s;
       // SDD §22.32.3: a student's copy of an exam carries their window, and reads `closed` / `time_up` once their time
       // is over while others still write. Other activities keep their phase from the open / close events.
+      // A full state can also report the settling phase (closing / flushing / flush_failed).
+      final phase = d['phase'] as String?;
+      final settleKey = EntitySettlement.settlementKey('activity', actId);
+      final settlements = switch (phase) {
+        'flush_failed' => {
+          ...s.settlements,
+          settleKey: (s.settlements[settleKey] ?? EntitySettlement(startedAtMs: e.ts, kind: 'activity', id: actId, title: cur.title))
+              .copyWith(failed: true, clearError: true),
+        },
+        'closing' || 'flushing' when !s.settlements.containsKey(settleKey) => {
+          ...s.settlements,
+          settleKey: EntitySettlement(startedAtMs: e.ts, kind: 'activity', id: actId, title: cur.title),
+        },
+        _ => null,
+      };
       final mine = d['my_window'] is Map ? liveMap(d['my_window']) : null;
       final timeUp = cur.isExam && d['ended_reason'] == 'time_up' && d['phase'] is String;
       return s.copyWith(
         activities: act(
           (m) => m[actId] = cur.copyWith(
-            phase: timeUp ? d['phase'] as String : null,
+            phase: timeUp ? d['phase'] as String : (settlingPhases.contains(phase) ? phase : null),
             endedReason: timeUp ? 'time_up' : null,
             endsAt: liveIntOrNull(d['ends_at']),
             allowRevise: d['allow_revise'] as bool?,
@@ -65,10 +110,34 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
             myCorrect: LiveActivity.parseMarks(d['my_correct']),
           ),
         ),
+        settlements: settlements,
       );
     case 'activity.closed' when actId != null:
       final cur = s.activities[actId];
-      return cur == null ? s : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(phase: 'closing')));
+      if (cur == null) return s;
+      return s.copyWith(
+        activities: act((m) => m[actId] = cur.copyWith(phase: 'closing')),
+        // Track the settlement even when another device stopped it: the question list row shows
+        // as settling until `activity.settled` clears it. A failed entry stays failed until a retry.
+        settlements: s.settlementFor('activity', actId) != null
+            ? null
+            : {
+                ...s.settlements,
+                EntitySettlement.settlementKey('activity', actId): EntitySettlement(
+                  startedAtMs: e.ts,
+                  kind: 'activity',
+                  id: actId,
+                  title: cur.title,
+                ),
+              },
+      );
+    // The flush has been retrying past the server's limit (staff only): the row offers a retry
+    // instead of spinning on settling. A later `activity.settled` still clears it.
+    case 'activity.settle_delayed' when actId != null:
+      final key = EntitySettlement.settlementKey('activity', actId);
+      final cur =
+          s.settlements[key] ?? EntitySettlement(startedAtMs: e.ts, kind: 'activity', id: actId, title: s.activities[actId]?.title ?? '');
+      return s.copyWith(settlements: {...s.settlements, key: cur.copyWith(failed: true, clearError: true)});
     case 'activity.settled' when actId != null:
       final cur = s.activities[actId];
       final items = d['items'] is List ? [for (final i in d['items'] as List<dynamic>) liveMap(i)] : null;
@@ -91,6 +160,9 @@ LiveState reduceActivities(LiveState s, LiveEnvelope e) {
           serial: (s.lastActivityChange?.serial ?? 0) + 1,
         ),
         settled: last == null ? null : keepNewestSettled({...s.settled}..remove(actId), actId, last),
+        settlements: s.settlementFor('activity', actId) == null
+            ? null
+            : ({...s.settlements}..remove(EntitySettlement.settlementKey('activity', actId))),
       );
     case 'activity.reset' when actId != null:
       final cur = s.activities[actId];

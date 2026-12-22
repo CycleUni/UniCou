@@ -1,4 +1,4 @@
-/** /api/v1/assignments/{hid}/feedback-first*, …/my-feedback/* (SDD §22.61 回饋先行; P1-26). */
+/** /api/v1/assignments/{hid}/feedback-first*, …/my-feedback/* (SDD §22.61, feedback-first; P1-26). */
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';

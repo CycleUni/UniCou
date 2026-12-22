@@ -20,7 +20,7 @@ void main() {
     expect(_digits(tester).style!.fontWeight, FontWeight.w700);
   });
 
-  testWidgets('last ten seconds: bolder, other colour and, beyond colour, a timer icon and a draining bar', (tester) async {
+  testWidgets('last ten seconds: bolder, other color and, beyond color, a timer icon and a draining bar', (tester) async {
     await pumpApp(tester, _cd(8000));
     final calm = Theme.of(tester.element(find.byKey(const ValueKey('countdown')))).colorScheme.onSurface;
     expect(_digits(tester).style!.fontWeight, FontWeight.w800);
@@ -42,7 +42,7 @@ void main() {
     expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).duration, Duration.zero);
   });
 
-  testWidgets('at zero it settles into one still state: icon and "時間到", no digits, no scale, no ticker', (tester) async {
+  testWidgets('at zero it settles into one still state: icon and "time\'s up", no digits, no scale, no ticker', (tester) async {
     await pumpApp(tester, _cd(-500));
     expect(find.text('時間到'), findsOneWidget);
     expect(find.byIcon(AppIcons.timerOff), findsOneWidget);

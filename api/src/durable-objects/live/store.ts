@@ -236,6 +236,9 @@ export type OutboxRow = {
 };
 
 export class Store {
+  /** Counter blocks reserved by next(), per key: next value to hand out and the reserved ceiling. */
+  private readonly counters = new Map<'lseq' | 'seq', { next: number; ceiling: number }>();
+
   constructor(readonly sql: SqlStorage) {}
 
   init(): void {
@@ -260,11 +263,25 @@ export class Store {
     this.sql.exec(`DELETE FROM meta WHERE k = ?`, k);
   }
 
-  /** Monotonic counter in meta (lseq, seq). */
+  /**
+   * Monotonic counter in meta (lseq, seq), allocated in blocks: meta holds the reserved ceiling, written
+   * once per block instead of once per row or event (a class hands out thousands). Values are unique and
+   * increasing within a wake; a wake resumes above the ceiling, so the unused tail of a block is skipped
+   * and gaps are normal — readers must not treat the ceiling as the last value handed out (resume reads
+   * the newest event's seq, not meta). A transaction that rolls back after reserving leaves the in-memory
+   * block ahead of meta, which only skips values; reuse after an eviction is then safe because the
+   * rolled-back rows never existed. One Store per object is assumed, as in CourseLive: a second live
+   * instance would reserve its own block above the ceiling, still unique, but interleaved.
+   */
   next(k: 'lseq' | 'seq'): number {
-    const n = Number(this.meta(k) ?? '0') + 1;
-    this.setMeta(k, String(n));
-    return n;
+    let block = this.counters.get(k);
+    if (block === undefined || block.next > block.ceiling) {
+      const ceiling = Number(this.meta(k) ?? '0') + 64;
+      this.setMeta(k, String(ceiling));
+      block = { next: ceiling - 63, ceiling };
+      this.counters.set(k, block);
+    }
+    return block.next++;
   }
 
   unit(id: string): UnitRow | null {
@@ -283,6 +300,16 @@ export class Store {
       `UPDATE live_units SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE unit_id = ?`,
       ...keys.map((k) => (patch as Record<string, SqlStorageValue>)[k] ?? null),
       id,
+    );
+  }
+
+  /** Moves an open activity's idle deadline later, never earlier; a no-op once it is already past `idleAt`. */
+  extendIdle(unitId: string, idleAt: number): void {
+    this.sql.exec(
+      `UPDATE live_units SET hard_close_at = ? WHERE unit_id = ? AND kind = 'activity' AND phase = 'open' AND hard_close_at < ?`,
+      idleAt,
+      unitId,
+      idleAt,
     );
   }
 
@@ -365,20 +392,34 @@ export class Store {
     return { count: r.n, revSum: r.s };
   }
 
+  /**
+   * Per-status counts plus the flagged totals, in one scan of the sheet (this runs on every check-in, so
+   * the old three scans — the review count with a per-row EXISTS over the same sheet — were quadratic in
+   * class size). needs_review: location out of range / low accuracy / mocked, or a device another student
+   * of the same sheet also used; not those staff confirmed. A shared device is the duplicate-device set
+   * joined once, which is the same set the EXISTS found row by row (one row per student on a sheet).
+   */
   statusCounts(attendanceId: string): Record<string, number> {
     const rows = this.sql
-      .exec<{ status: string; n: number }>(
-        `SELECT status, COUNT(*) AS n FROM live_checkins WHERE attendance_id = ? GROUP BY status`,
+      .exec<{ status: string; n: number; flagged: number | null; needs: number | null }>(
+        `SELECT c.status AS status, COUNT(*) AS n,
+                SUM(c.gps_flag = 'out_of_range') AS flagged,
+                SUM(c.gps_flag <> 'confirmed' AND (c.gps_flag IN ('out_of_range', 'low_accuracy')
+                    OR c.mock_location = 1 OR dup.device_id IS NOT NULL)) AS needs
+           FROM live_checkins c
+           LEFT JOIN (SELECT device_id FROM live_checkins
+                       WHERE attendance_id = ? AND device_id IS NOT NULL
+                       GROUP BY device_id HAVING COUNT(*) > 1) dup ON dup.device_id = c.device_id
+          WHERE c.attendance_id = ?
+          GROUP BY c.status`,
+        attendanceId,
         attendanceId,
       )
       .toArray();
-    const flagged = this.sql
-      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM live_checkins WHERE attendance_id = ? AND gps_flag = 'out_of_range'`, attendanceId)
-      .one().n;
     return {
       ...Object.fromEntries(rows.map((r) => [r.status, r.n])),
-      out_of_range: flagged,
-      needs_review: this.needsReviewCount(attendanceId),
+      out_of_range: rows.reduce((sum, r) => sum + (r.flagged ?? 0), 0),
+      needs_review: rows.reduce((sum, r) => sum + (r.needs ?? 0), 0),
     };
   }
 
@@ -394,19 +435,6 @@ export class Store {
       )
       .toArray()
       .map((r) => r.user_id);
-  }
-
-  /** Records staff should look at: location out of range / low accuracy / mocked, or a device shared on the sheet; not those staff confirmed. */
-  private needsReviewCount(attendanceId: string): number {
-    return this.sql
-      .exec<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM live_checkins c
-          WHERE c.attendance_id = ? AND c.gps_flag <> 'confirmed'
-            AND (c.gps_flag IN ('out_of_range', 'low_accuracy') OR c.mock_location = 1
-              OR (c.device_id IS NOT NULL AND EXISTS (SELECT 1 FROM live_checkins o WHERE o.attendance_id = c.attendance_id AND o.device_id = c.device_id AND o.user_id <> c.user_id)))`,
-        attendanceId,
-      )
-      .one().n;
   }
 
   // activity answers
@@ -435,6 +463,29 @@ export class Store {
     return this.sql
       .exec<AnswerRow>(`SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ? ORDER BY submitted_at, id`, activityId, runNo)
       .toArray();
+  }
+
+  /** One respondent's answers in a run (a student's snapshot / own view reads theirs, not the class's). */
+  answersFor(activityId: string, runNo: number, respondentKey: string): AnswerRow[] {
+    return this.sql
+      .exec<AnswerRow>(
+        `SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ? AND respondent_key = ? ORDER BY submitted_at, id`,
+        activityId,
+        runNo,
+        respondentKey,
+      )
+      .toArray();
+  }
+
+  /** Distinct respondents in a run, counted in storage instead of by reading every answer. */
+  respondentCount(activityId: string, runNo: number): number {
+    return this.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(DISTINCT respondent_key) AS n FROM live_answers WHERE activity_id = ? AND run_no = ?`,
+        activityId,
+        runNo,
+      )
+      .one().n;
   }
 
   /** Re-marks every answer to [itemId] in this run against a new key (a quick question's key set later). */
@@ -637,6 +688,11 @@ export class Store {
         seq,
       )
       .toArray();
+  }
+
+  /** Newest event seq actually stored (meta holds the reserved ceiling, which runs ahead of it). */
+  lastEventSeq(): number {
+    return this.sql.exec<{ s: number | null }>(`SELECT MAX(seq) AS s FROM events`).one().s ?? 0;
   }
 
   oldestEventSeq(): number | null {

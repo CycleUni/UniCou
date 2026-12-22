@@ -69,7 +69,7 @@ void main() {
     expect(find.textContaining('連續缺席 3 次'), findsOneWidget);
     expect(find.textContaining('最近作答率 33.3%（門檻 50%）'), findsOneWidget);
     expect(find.text('待關懷 2'), findsOneWidget);
-    expect(find.textContaining('學生不會知道自己被預警'), findsOneWidget);
+    expect(find.textContaining('不會通知學生'), findsOneWidget);
     expect(api.calls('GET', '/courses/c1/alerts').single.queryParameters, {'status': 'open'});
 
     await tester.tap(find.byKey(const ValueKey('alert-filter-resolved')));
@@ -117,7 +117,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('alert-care')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('不會提到預警'), findsOneWidget);
+    expect(find.textContaining('不會提及學習預警'), findsOneWidget);
     await tester.enterText(
       find.descendant(of: find.byKey(const ValueKey('alert-care-message')), matching: find.byType(EditableText)),
       '最近還好嗎？',

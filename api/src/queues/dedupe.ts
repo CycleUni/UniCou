@@ -1,6 +1,6 @@
 /**
  * Queue de-duplication (SDD §14.3, §7 #25). Queues deliver at least once, so consumers check
- * queue_dedupe before work and record the key only AFTER the work succeeded (承襲 UniBooks
+ * queue_dedupe before work and record the key only AFTER the work succeeded (following UniBooks
  * `email_sent` ordering): a crash between work and record re-runs the work, never drops it.
  */
 import { eq, sql } from 'drizzle-orm';

@@ -265,7 +265,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('staff: 開啟控制台 opens the console, even for items marked done', (tester) async {
+    testWidgets('staff: open console opens the console, even for items marked done', (tester) async {
       final api = await homeApi(() => homeJson(live: [live('q1', role: 'owner', done: true)]));
       final c = await bootApp(tester, api);
       expect(find.byKey(const ValueKey('home-live-done-q1')), findsNothing);
@@ -310,15 +310,15 @@ void main() {
     testWidgets('timeline: finished muted, the class in progress filled, the next marked; tap opens the course', (tester) async {
       final c = await bootAt(tester, mondayMorning, () => homeJson(serverNow: mondayMorning.millisecondsSinceEpoch, today: rows));
       Finder inRow(String id, Finder f) => find.descendant(of: find.byKey(ValueKey('home-today-$id')), matching: f);
-      expect(inRow('m2', find.text('上課中')), findsOneWidget);
+      expect(inRow('m2', find.text('進行中')), findsOneWidget);
       expect(inRow('m3', find.text('下一堂')), findsOneWidget);
-      expect(find.text('上課中'), findsOneWidget);
+      expect(find.text('進行中'), findsOneWidget);
       expect(find.text('下一堂'), findsOneWidget);
       // 10:30 in 10:20–12:10: 10 of 110 minutes, 100 left.
       final p = tester.widget<UProgressBar>(inRow('m2', find.byKey(const ValueKey('home-today-progress'))));
       expect(p.value, closeTo(10 / 110, 0.001));
       expect(inRow('m2', find.text('剩餘 100 分鐘')), findsOneWidget);
-      // The next class starts in 170 minutes: more than 2 h, so no "還有 N 分鐘".
+      // The next class starts in 170 minutes: more than 2 h, so no "in N minutes".
       expect(find.byKey(const ValueKey('home-today-starts-in')), findsNothing);
       // Finished: a check, labelled for screen readers.
       expect(inRow('m1', find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == '已結束')), findsOneWidget);
@@ -418,7 +418,7 @@ void main() {
       expect(inRow('h4', find.text('無截止期限')), findsOneWidget);
       await tester.scrollUntilVisible(find.text('期中報告'), 200);
       expect(inRow('r1', find.text('線性代數 · 待查看繳交')), findsOneWidget);
-      expect(inRow('r1', find.text('已繳 12/40')), findsOneWidget);
+      expect(inRow('r1', find.text('已繳交 12 / 40')), findsOneWidget);
       final bar = tester.widget<UProgressBar>(inRow('r1', find.byType(UProgressBar)));
       expect(bar.value, closeTo(0.3, 0.001));
       expect(inRow('h1', find.byType(UProgressBar)), findsNothing);
@@ -575,5 +575,8 @@ void main() {
     await tester.fling(find.byKey(const ValueKey('home-greeting')), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
     expect(calls(), 2);
+    // The resume above started the activity monitor's idle ticker; dispose the tree so it stops.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 }

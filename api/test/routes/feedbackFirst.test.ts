@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** 回饋先行揭曉與一次修訂重繳 (P1-26, SDD §22.61): the score must not leave by any student path before it is revealed. */
+/** Feedback-first reveal and one revision resubmission (P1-26, SDD §22.61): the score must not leave by any student path before it is revealed. */
 import { describe, expect, it } from 'vitest';
 import { scoreVisible } from '../../src/services/assignments/reveal';
 import { call, errCode } from '../helpers/app';
@@ -100,7 +100,7 @@ const SCORE_TEXT = /7\.37|0\.737|73\.7/;
 describe('scoreVisible', () => {
   const reply = { opened_at: 1, responded_at: null, point: null, note: '', revision_file_id: null, revision_file_name: null, result: null };
   const gate = { until: 100, allow_revision: false };
-  it('is the release switch when 回饋先行 is off, apart from a response already made', () => {
+  it('is the release switch when feedback-first is off, apart from a response already made', () => {
     expect(scoreVisible(false, undefined, reply, 1_000)).toBe(false);
     expect(scoreVisible(true, undefined, undefined, 0)).toBe(true);
     // except that a score already shown through a response stays shown
@@ -115,7 +115,7 @@ describe('scoreVisible', () => {
   });
 });
 
-describe('回饋先行', () => {
+describe('feedback-first', () => {
   it('is off by default and adds nothing while off', async () => {
     const { lc } = await graded(1);
     const a = await list(lc, 0);
@@ -159,7 +159,7 @@ describe('回饋先行', () => {
     expect((await respond(lc, hid, 0, { point, note: NOTE })).status).toBe(200);
     expect(await errCode(await respond(lc, hid, 0, { point, note: `${NOTE} again` }))).toBe('hw.errRevealResponded');
 
-    // 平時成績 waits for the teacher's release, as before
+    // The weighted course grade waits for the teacher's release, as before
     const gradeOf = async () =>
       (await call('GET', `/courses/${lc.cid}/me/grade`, { headers: await as(lc, 0) })).json<{ scores: { homework: number | null } }>();
     expect((await gradeOf()).scores.homework).toBeNull();

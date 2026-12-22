@@ -42,6 +42,6 @@ describe('edge/_headers', () => {
   it('keeps style-src free of unsafe-inline and caches the hashed assets for a year', () => {
     expect(text).toMatch(/style-src 'self'/);
     expect(text).not.toMatch(/style-src[^;]*unsafe-inline/);
-    expect(text).toMatch(/\/admin\/_astro\/\*\s+Cache-Control: public, max-age=31536000, immutable/);
+    expect(text).toMatch(/\/admin\/_astro\/\*\s+(! Cache-Control\s+)?Cache-Control: public, max-age=31536000, immutable/);
   });
 });

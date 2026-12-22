@@ -1,6 +1,6 @@
 /**
- * Exam proctoring (T-EXAM-09 作答監控, S-EXAM-03 離開畫面偵測回報; D-07; SDD §22.28) — a per-exam setting,
- * off by default (T-EXAM-11 防作弊設定), with a class dashboard for staff (T-EXAM-12; SDD §22.30).
+ * Exam proctoring (T-EXAM-09 proctoring while answering, S-EXAM-03 leaving-the-screen detection reports; D-07; SDD §22.28) — a per-exam setting,
+ * off by default (T-EXAM-11 anti-cheating settings), with a class dashboard for staff (T-EXAM-12; SDD §22.30).
  *
  * The student's App reports when the paper left the screen and when it came back, and which devices opened
  * it (with the device type as families only). Events are stored in D1 (exam_monitor_events) so staff can
@@ -37,6 +37,7 @@ import type { Env } from '../../env';
 import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { localized, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -107,11 +108,11 @@ export interface MonitorTotals {
   leave_count: number;
   /** Suspicious events: leaves over the threshold, multi-device events and suspicious signals. */
   suspicious_count: number;
-  /** Leaves over the threshold only (export column "可疑離開次數"). */
+  /** Leaves over the threshold only (the suspicious-leaves export column). */
   suspicious_leave_count: number;
   away_ms: number;
   device_count: number;
-  /** Signals by kind (and clipboard action), repeats included (export column "其他紀錄"). */
+  /** Signals by kind (and clipboard action), repeats included (the other-records export column). */
   signals: { kind: SignalKind; action: string | null; count: number }[];
 }
 
@@ -427,34 +428,72 @@ async function devicesOf(env: Env, activityId: string, runNo: number): Promise<M
   return out;
 }
 
-const OS_NAMES: Record<string, string> = {
-  windows: 'Windows',
-  macos: 'macOS',
-  linux: 'Linux',
-  chromeos: 'ChromeOS',
-  ios: 'iOS',
-  android: 'Android',
-};
-const BROWSER_NAMES: Record<string, string> = {
-  chrome: 'Chrome',
-  edge: 'Edge',
-  firefox: 'Firefox',
-  safari: 'Safari',
-  opera: 'Opera',
-  samsung: 'Samsung Internet',
+/**
+ * Device-type labels paired by viewer locale. The stored codes stay as they are; only this display
+ * rendering is localized. Client, OS and browser families are product names, spelled the same in
+ * Chinese and English (the historical Chinese output), so the paired tables differ only in the
+ * unknown-device fallback. An unknown OS or browser family (`other`, or a code this build does not
+ * know) is left out rather than shown raw.
+ */
+const DEVICE_TEXT = {
+  'zh-TW': {
+    web: 'Web',
+    iosApp: 'iOS App',
+    androidApp: 'Android App',
+    unknown: '—',
+    os: {
+      windows: 'Windows',
+      macos: 'macOS',
+      linux: 'Linux',
+      chromeos: 'ChromeOS',
+      ios: 'iOS',
+      android: 'Android',
+    } as Record<string, string>,
+    browser: {
+      chrome: 'Chrome',
+      edge: 'Edge',
+      firefox: 'Firefox',
+      safari: 'Safari',
+      opera: 'Opera',
+      samsung: 'Samsung Internet',
+    } as Record<string, string>,
+  },
+  en: {
+    web: 'Web',
+    iosApp: 'iOS App',
+    androidApp: 'Android App',
+    unknown: 'Unknown device',
+    os: {
+      windows: 'Windows',
+      macos: 'macOS',
+      linux: 'Linux',
+      chromeos: 'ChromeOS',
+      ios: 'iOS',
+      android: 'Android',
+    } as Record<string, string>,
+    browser: {
+      chrome: 'Chrome',
+      edge: 'Edge',
+      firefox: 'Firefox',
+      safari: 'Safari',
+      opera: 'Opera',
+      samsung: 'Samsung Internet',
+    } as Record<string, string>,
+  },
 };
 
-/** "Web · Windows · Chrome", "iOS App", "Android App" (product names; the same in every language). */
-export function deviceLabel(d: MonitorDevice): string {
-  if (d.client === 'ios') return 'iOS App';
-  if (d.client === 'android') return 'Android App';
+/** "Web · Windows · Chrome", "iOS App", "Android App" in the viewer's locale (Chinese by default). */
+export function deviceLabel(d: MonitorDevice, locale: UiLocale = 'zh-TW'): string {
+  const t = localized(locale, DEVICE_TEXT['zh-TW'], DEVICE_TEXT.en);
+  if (d.client === 'ios') return t.iosApp;
+  if (d.client === 'android') return t.androidApp;
   if (d.client === 'web')
     return [
-      'Web',
-      ...(d.os !== null && OS_NAMES[d.os] ? [OS_NAMES[d.os]] : []),
-      ...(d.browser !== null && BROWSER_NAMES[d.browser] ? [BROWSER_NAMES[d.browser]] : []),
+      t.web,
+      ...(d.os !== null && t.os[d.os] ? [t.os[d.os]] : []),
+      ...(d.browser !== null && t.browser[d.browser] ? [t.browser[d.browser]] : []),
     ].join(' · ');
-  return '—';
+  return t.unknown;
 }
 
 /** Per-student totals and device types of one run (exam_scores export). */

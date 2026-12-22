@@ -374,6 +374,13 @@ describe('POST /courses/:cid/early-warning/handoff', () => {
       await rows(`SELECT details_json AS d FROM audit_events WHERE course_id = ? AND action = 'early_warning.export'`, lc.cid),
     ).toEqual([{ d: '{"students":1}' }]);
 
+    // An English-locale teacher gets English labels; teacher-written content passes through as given.
+    await run(`UPDATE users SET locale = 'en' WHERE id = ?`, lc.teacher.id);
+    const enText = await (await handoff(lc)).text();
+    expect(enText).toContain('Course,Semester,Student no.,Name,Reason for concern,Teacher note,Confirmation date,Confirmed by');
+    expect(enText).toContain('2 consecutive absences');
+    expect(enText).toContain("'=已約談");
+
     // A student who withdraws after being confirmed drops off the sheet.
     await run(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`, lc.cid, id(lc, 0));
     expect(await errCode(await handoff(lc))).toBe('earlyWarning.errNothingConfirmed');

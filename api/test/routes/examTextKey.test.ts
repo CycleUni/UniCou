@@ -70,7 +70,7 @@ describe('text key rule (pure)', () => {
     expect(normalizeTextKey(' \n ')).toBeNull();
     expect(matchTextKey('Taipei\n台北', ' TAIPEI ')).toBe(true);
     expect(matchTextKey('Taipei\n台北', '台北')).toBe(true);
-    expect(matchTextKey('New York', 'new  york')).toBe(false); // 多空格算零分
+    expect(matchTextKey('New York', 'new  york')).toBe(false); // extra spaces score zero
     expect(matchTextKey('New York', 'NewYork')).toBe(false);
     expect(matchTextKey('ＡＢＣ', 'abc')).toBe(false); // no width folding
     expect(matchTextKey('café', 'CAFÉ')).toBe(true); // NFC

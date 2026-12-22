@@ -10,7 +10,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import 'period_models.dart';
 
-/// A table to start from ("從學校預設帶入", …): replaces the rows being edited.
+/// A table to start from ("Use school default", …): replaces the rows being edited.
 class PeriodTemplate {
   const PeriodTemplate({required this.id, required this.label, required this.load});
 
@@ -224,7 +224,7 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
     final theme = Theme.of(context);
     final config = ref.watch(appConfigProvider);
     final fields = _fields;
-    final errorStyle = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error);
+    final errorStyle = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error);
     final e = _error;
     final extra = e is AppError ? widget.errorNote?.call(l10n, e) : null;
     final top = fields['periods'];
@@ -246,7 +246,7 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
             children: [
               if (_busy) const UProgressBar(),
               if (widget.note != null) ...[Text(widget.note!, style: theme.textTheme.bodyMedium), const SizedBox(height: 8)],
-              Text(l10n.periodEditorHint(config.periodLabelMax), style: theme.textTheme.bodySmall),
+              Text(l10n.periodEditorHint(config.periodLabelMax), style: theme.textTheme.bodyMedium),
               if (widget.templates.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Wrap(
@@ -298,7 +298,7 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
                     onPressed: _busy || _rows.length >= config.periodsMax ? null : _add,
                   ),
                   if (_rows.length >= config.periodsMax)
-                    Text(l10n.periodsMax(config.periodsMax), key: const ValueKey('periods-max'), style: theme.textTheme.bodySmall),
+                    Text(l10n.periodsMax(config.periodsMax), key: const ValueKey('periods-max'), style: theme.textTheme.bodyMedium),
                 ],
               ),
               const SizedBox(height: 8),
@@ -342,21 +342,17 @@ class _PeriodRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final c = context.appColors;
     final i = index;
     String? f(String name) => fields['periods.$i.$name'];
     final rowErrors = [
       for (final k in [f('label'), f('start_time'), f('end_time'), fields['periods.$i']])
         if (k != null) ErrorCodeMapper.field(l10n, k),
     ];
-    return Container(
+    return UObjectCard(
       key: ValueKey('period-row-$i'),
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
-      decoration: BoxDecoration(
-        border: Border.all(color: rowErrors.isEmpty ? c.line : c.danger),
-        borderRadius: BorderRadius.circular(8),
-      ),
+      frame: rowErrors.isEmpty ? null : context.appColors.danger,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -380,7 +376,8 @@ class _PeriodRow extends StatelessWidget {
                 onPressed: enabled ? onPickStart : null,
                 label: Semantics(label: l10n.periodStart, child: Text(hhmmOf(row.start))),
               ),
-              const Text('–'),
+              // Chrome separator between controls: never selectable, never I-beam.
+              const SelectionContainer.disabled(child: Text('–')),
               UButton.quiet(
                 key: ValueKey('period-end-$i'),
                 compact: true,
@@ -422,7 +419,7 @@ class _PeriodRow extends StatelessWidget {
   }
 }
 
-/// Read-only table: one line per period, 「第1節  08:10–09:00」.
+/// Read-only table: one line per period, "Period 1  08:10–09:00".
 class PeriodTableList extends StatelessWidget {
   const PeriodTableList({super.key, required this.periods, this.highlight});
   final List<ClassPeriod> periods;
@@ -453,7 +450,7 @@ class PeriodTableList extends StatelessWidget {
   }
 }
 
-/// 「共 14 節，08:10–22:00」.
+/// "14 periods, 08:10–22:00".
 String periodSummary(AppLocalizations l, List<ClassPeriod> periods) =>
     periods.isEmpty ? '' : l.periodsSummary(periods.length, periods.first.startTime, periods.last.endTime);
 
@@ -462,7 +459,7 @@ class PeriodTableOverview extends StatelessWidget {
   const PeriodTableOverview({super.key, required this.table, this.sourceText});
   final PeriodTable table;
 
-  /// Replaces the plain source label (e.g. 「學校預設（尚未自訂）」).
+  /// Replaces the plain source label (e.g. "School default (not customized yet)").
   final String? sourceText;
 
   @override

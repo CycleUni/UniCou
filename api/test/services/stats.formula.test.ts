@@ -1,4 +1,4 @@
-/** GRD rules: 作答率, 答對率 (keyless excluded from the denominator), 出席率; only closed units; anonymous excluded per student. */
+/** GRD rules: answer rate, correct rate (keyless excluded from the denominator), attendance rate; only closed units; anonymous excluded per student. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { folderStats, studentStats, summaryStats } from '../../src/services/stats/stats';

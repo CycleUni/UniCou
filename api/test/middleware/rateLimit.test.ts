@@ -41,7 +41,7 @@ function fakeLimits(budget: Partial<Record<string, number>> = {}) {
 const API = 'http://localhost:8787';
 type ErrBody = { error: { code: string; wait: number } };
 
-describe('apiThrottle (第 1 層)', () => {
+describe('apiThrottle (layer 1)', () => {
   it('is skipped under ENVIRONMENT=test by default', async () => {
     const { calls, bindings } = fakeLimits({ UNICOU_API_READ_LIMIT: 0 });
     const res = await app.request(`${API}/api/v1/health`, {}, testEnv(bindings));
@@ -103,7 +103,7 @@ function accessToken(sub: string, opts: { secret?: string; exp?: number; type?: 
   );
 }
 
-describe('apiThrottle subject (第 1 層, per user)', () => {
+describe('apiThrottle subject (layer 1, per user)', () => {
   const IP = '203.0.113.50';
   const send = async (env: Env, init: { method?: string; token?: string; cookie?: string; path?: string } = {}) => {
     const headers: Record<string, string> = { 'CF-Connecting-IP': IP };
@@ -209,7 +209,7 @@ function harness(setUser?: string) {
   return h;
 }
 
-describe('platformRateLimit (第 2 層)', () => {
+describe('platformRateLimit (layer 2)', () => {
   it('keys by scope and user id, falling back to IP', async () => {
     const { calls, bindings } = fakeLimits();
     const env = testEnv({ ...bindings, RATE_LIMIT_IN_TEST: '1' });
@@ -222,7 +222,7 @@ describe('platformRateLimit (第 2 層)', () => {
   });
 });
 
-describe('rateLimit / outcomeLimit (第 3 層, RateLimiter DO)', () => {
+describe('rateLimit / outcomeLimit (layer 3, RateLimiter DO)', () => {
   const env = testEnv({ RATE_LIMIT_IN_TEST: '1' });
 
   it('rateLimit counts every request and returns 429 with the remaining window', async () => {

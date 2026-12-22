@@ -10,6 +10,8 @@ import { courseMembers, createDb, type Database, groupMembers, groups, rosterImp
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { defaultGroupNameText, renderDisplayName, renderGroupName } from '../../lib/defaultNames';
+import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -24,12 +26,15 @@ interface GroupRow {
   name: string;
   sort: number;
   created_at: number;
+  /** Number of a system default group name (0012); null = a chosen name. */
+  default_number: number | null;
 }
 
 interface MemberRow {
   group_id: string | null;
   user_id: string;
   display_name: string;
+  display_name_kind: string | null;
   student_no: string | null;
   seat_no: number | null;
 }
@@ -50,16 +55,23 @@ export interface GroupJson {
   members: GroupMemberJson[];
 }
 
-const toMember = (m: MemberRow, staff: boolean): GroupMemberJson => ({
+const toMember = (m: MemberRow, staff: boolean, locale: UiLocale): GroupMemberJson => ({
   user_id: m.user_id,
-  display_name: m.display_name,
+  display_name: renderDisplayName(m.display_name, m.display_name_kind, locale),
   student_no: staff ? m.student_no : null,
   seat_no: m.seat_no,
 });
 
-/** "第 01 組", "第 02 組", … (GROUP_DEFAULT_NAME). */
-export function defaultGroupName(n: number): string {
-  return POLICY.GROUP_DEFAULT_NAME.replace('01', String(n).padStart(2, '0'));
+/**
+ * Default group names, numbered from 01 (GROUP_DEFAULT_NAME). Only the number is the marker (0012:
+ * groups.default_number); the stored name is the Chinese canonical text and each viewer reads their own.
+ */
+export const defaultGroupName = defaultGroupNameText;
+
+/** The viewer's stored locale, for rendering default group and placeholder names. */
+async function actorLocale(env: Env, actorId: string): Promise<UiLocale> {
+  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, actorId)).limit(1);
+  return uiLocale(row?.locale);
 }
 
 export async function groupCourseId(env: Env, gid: string): Promise<string | null> {
@@ -90,6 +102,7 @@ const groupCols = {
   name: groups.name,
   sort: groups.sort,
   created_at: groups.createdAt,
+  default_number: groups.defaultNumber,
 };
 
 /** Active students in groups (group_id set), joined to their course seat and name; `where` narrows group_members. */
@@ -99,6 +112,7 @@ function groupedMembers(db: Database, where: SQL | undefined) {
       group_id: groupMembers.groupId,
       user_id: courseMembers.userId,
       display_name: users.displayName,
+      display_name_kind: users.displayNameKind,
       student_no: courseMembers.studentNo,
       seat_no: courseMembers.seatNo,
     })
@@ -141,6 +155,7 @@ export async function listGroups(
       group_id: sql<string | null>`NULL`,
       user_id: courseMembers.userId,
       display_name: users.displayName,
+      display_name_kind: users.displayNameKind,
       student_no: courseMembers.studentNo,
       seat_no: courseMembers.seatNo,
     })
@@ -165,17 +180,18 @@ export async function listGroups(
   let u: MemberRow[] | null = null;
   if (viewer.staff) [g, m, u] = await runBatch(db, [gQuery, mQuery, uQuery]);
   else [g, m] = await runBatch(db, [gQuery, mQuery]);
+  const locale = await actorLocale(env, viewer.userId);
   const groupsOut = g.map((row) => ({
     id: row.id,
-    name: row.name,
+    name: renderGroupName(row.name, row.default_number, locale),
     sort: row.sort,
     created_at: row.created_at,
-    members: m.filter((x) => x.group_id === row.id).map((x) => toMember(x, viewer.staff)),
+    members: m.filter((x) => x.group_id === row.id).map((x) => toMember(x, viewer.staff, locale)),
   }));
-  return { groups: groupsOut, ungrouped: u !== null ? u.map((x) => toMember(x, true)) : null };
+  return { groups: groupsOut, ungrouped: u !== null ? u.map((x) => toMember(x, true, locale)) : null };
 }
 
-async function getGroup(env: Env, gid: string): Promise<GroupJson> {
+async function getGroup(env: Env, gid: string, locale: UiLocale = 'zh-TW'): Promise<GroupJson> {
   const db = createDb(env.UNICOU_DB);
   const [row] = await db
     .select(groupCols)
@@ -184,7 +200,13 @@ async function getGroup(env: Env, gid: string): Promise<GroupJson> {
     .limit(1);
   if (!row) throw new AppError('common.errNotFound');
   const results = await groupedMembers(db, eq(groupMembers.groupId, gid));
-  return { id: row.id, name: row.name, sort: row.sort, created_at: row.created_at, members: results.map((x) => toMember(x, true)) };
+  return {
+    id: row.id,
+    name: renderGroupName(row.name, row.default_number, locale),
+    sort: row.sort,
+    created_at: row.created_at,
+    members: results.map((x) => toMember(x, true, locale)),
+  };
 }
 
 /** Every id must be an active student of the course (400 fields.user_ids otherwise). */
@@ -217,15 +239,21 @@ function moveMembers(db: Database, cid: string, gid: string, userIds: readonly s
   ];
 }
 
-async function nextDefaultName(env: Env, cid: string): Promise<string> {
+/**
+ * The next default group number: past the group count, skipping any number already used — by a marked
+ * default group, or by a chosen name that reads as that default in either language (rows from before
+ * 0012 included) — so a course never shows two groups with the same number.
+ */
+async function nextDefaultNumber(env: Env, cid: string): Promise<number> {
   const results = await createDb(env.UNICOU_DB)
-    .select({ name: groups.name })
+    .select({ name: groups.name, default_number: groups.defaultNumber })
     .from(groups)
     .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)));
   const taken = new Set(results.map((r) => r.name));
+  const used = new Set(results.map((r) => r.default_number).filter((n) => n !== null));
   let n = results.length + 1;
-  while (taken.has(defaultGroupName(n))) n++;
-  return defaultGroupName(n);
+  while (used.has(n) || taken.has(defaultGroupName(n, 'zh-TW')) || taken.has(defaultGroupName(n, 'en'))) n++;
+  return n;
 }
 
 async function runGroupBatch(db: Database, queries: Batch): Promise<void> {
@@ -250,7 +278,9 @@ export async function createGroup(
   const userIds = input.user_ids ?? [];
   await assertStudents(env, cid, userIds);
   const id = uuidv7();
-  const name = input.name ?? (await nextDefaultName(env, cid));
+  // No name typed: a marked default group (0012), stored canonically and rendered per viewer locale.
+  const defaultNumber = input.name === undefined ? await nextDefaultNumber(env, cid) : null;
+  const name = input.name ?? defaultGroupName(defaultNumber ?? 1);
   const db = createDb(env.UNICOU_DB);
   await runGroupBatch(db, [
     lockCourse(cid),
@@ -259,6 +289,7 @@ export async function createGroup(
       id,
       courseId: cid,
       name,
+      defaultNumber,
       sort: sql`(SELECT COALESCE(MAX(${groups.sort}), 0) + 1 FROM ${groups} WHERE ${groups.courseId} = ${cid} AND ${groups.deletedAt} IS NULL)`,
       createdAt: now(),
     }),
@@ -273,7 +304,7 @@ export async function createGroup(
       ...meta,
     }),
   ]);
-  return getGroup(env, id);
+  return getGroup(env, id, await actorLocale(env, actorId));
 }
 
 export async function updateGroup(
@@ -291,12 +322,14 @@ export async function updateGroup(
       .update(groups)
       .set({
         name: sql`COALESCE(${input.name ?? null}, ${groups.name})`,
+        // A typed name is the teacher's own, even when it matches a default: the number goes (0012).
+        ...(input.name !== undefined ? { defaultNumber: null } : {}),
         sort: sql`COALESCE(${input.sort ?? null}, ${groups.sort})`,
       })
       .where(and(eq(groups.id, gid), isNull(groups.deletedAt))),
     auditInsert(db, { actorId, courseId: cid, action: 'group.update', targetType: 'group', targetId: gid, ...meta }),
   ]);
-  return getGroup(env, gid);
+  return getGroup(env, gid, await actorLocale(env, actorId));
 }
 
 /** PUT semantics: the group ends up with exactly `userIds` (others leave it; newcomers leave their old group). */
@@ -318,7 +351,7 @@ export async function setGroupMembers(env: Env, gid: string, actorId: string, us
       ...meta,
     }),
   ]);
-  return getGroup(env, gid);
+  return getGroup(env, gid, await actorLocale(env, actorId));
 }
 
 export async function deleteGroup(env: Env, gid: string, actorId: string, meta: RequestMeta): Promise<void> {
@@ -374,7 +407,7 @@ export function shuffle<T>(xs: readonly T[]): T[] {
   return a;
 }
 
-/** Replaces all groups with `groupCount` new ones ("第 01 組"…) and deals the shuffled class round-robin. */
+/** Replaces all groups with `groupCount` new ones (default numbered names) and deals the shuffled class round-robin. */
 export async function autoGroups(
   env: Env,
   cid: string,
@@ -391,16 +424,22 @@ export async function autoGroups(
     throw new AppError('common.errValidation', {
       extra: { fields: { group_count: 'group.validation.countTooLarge' }, students: results.length },
     });
-  const newGroups = Array.from({ length: input.group_count }, (_, i) => ({ id: uuidv7(), name: defaultGroupName(i + 1), sort: i + 1 }));
+  // Marked default groups (0012): the number is stored, the name canonically, rendered per viewer.
+  const newGroups = Array.from({ length: input.group_count }, (_, i) => ({
+    id: uuidv7(),
+    name: defaultGroupName(i + 1),
+    sort: i + 1,
+    number: i + 1,
+  }));
   const members = shuffle(results.map((r) => r.user_id)).map((uid, i) => ({ g: newGroups[i % newGroups.length]?.id ?? '', u: uid }));
   const t = now();
   // INSERT … SELECT FROM json_each: the class can exceed D1's 100-parameter cap as a multi-row VALUES list.
   await runGroupBatch(db, [
     ...disband(db, cid, t),
-    // insert().select(sql) lists every column in table order; deleted_at (left to its default before) is NULL.
+    // insert().select(sql) lists every column in table order; deleted_at is NULL, default_number last (0012).
     db.insert(groups).select(
-      sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')}, ${jsonCol('j', 'sort')}, ${t}, NULL
-              FROM ${jsonRows(JSON.stringify(newGroups), 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}`,
+      sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')}, ${jsonCol('j', 'sort')}, ${t}, NULL, ${jsonCol('j', 'number')}
+              FROM ${jsonRows(JSON.stringify(newGroups), 'j', ['email', 'g', 'group', 'id', 'name', 'number', 'sort', 'u'])}`,
     ),
     db
       .insert(groupMembers)
@@ -452,7 +491,7 @@ export function importGroupQueries(
   return [
     db.insert(groups).select(
       sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')},
-                 (SELECT COALESCE(MAX(sort), 0) FROM ${groups} WHERE course_id = ${cid} AND deleted_at IS NULL) + j.ord, ${t}, NULL
+                 (SELECT COALESCE(MAX(sort), 0) FROM ${groups} WHERE course_id = ${cid} AND deleted_at IS NULL) + j.ord, ${t}, NULL, NULL
             FROM ${jsonRows(JSON.stringify(names.map((name) => ({ id: uuidv7(), name }))), 'j', ['email', 'g', 'group', 'id', 'name', 'sort', 'u'])}
            WHERE ${guard}
              AND NOT EXISTS (SELECT 1 FROM ${groups} g WHERE g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = ${jsonCol('j', 'name')})`,

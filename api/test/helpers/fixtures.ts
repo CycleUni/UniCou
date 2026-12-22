@@ -28,6 +28,8 @@ export async function createUser(
     schoolId?: string | null;
     /** Accepted the current POLICY.TERMS_VERSION (default true; false = must accept before using the API). */
     termsAccepted?: boolean;
+    /** Notification/UI language (default 'zh-TW', matching the column default). */
+    locale?: 'zh-TW' | 'en';
   } = {},
 ): Promise<TestUser> {
   const id = uuidv7();
@@ -35,8 +37,8 @@ export async function createUser(
   const role = opts.role ?? 'student';
   await d1
     .prepare(
-      `INSERT INTO users (id, email, display_name, role, admin_scope, school_id, is_active, is_banned, token_version, activated_at, email_verified_at, password_hash, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (id, email, display_name, role, admin_scope, school_id, is_active, is_banned, token_version, activated_at, email_verified_at, password_hash, locale, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       id,
@@ -51,6 +53,7 @@ export async function createUser(
       opts.activated === false ? null : T(),
       opts.activated === false ? null : T(),
       opts.passwordHash ?? null,
+      opts.locale ?? 'zh-TW',
       T(),
       T(),
     )

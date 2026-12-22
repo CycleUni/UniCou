@@ -12,6 +12,11 @@ AppError toAppError(DioException e) {
   final err = body is Map && body['error'] is Map ? Map<String, dynamic>.from(body['error'] as Map) : const <String, dynamic>{};
   final retryHeader = int.tryParse(res.headers.value('retry-after') ?? '');
   final wait = err['wait'] is int ? err['wait'] as int : retryHeader;
+  // D53: the request id for support, wherever the backend puts it (error body, envelope, or
+  // header). Absent today: the field stays null and nothing extra is shown (backend dependency:
+  // waiting for the backend to provide request_id; frontend parsing and display are ready, and
+  // the data format is unchanged).
+  final requestId = err['request_id'] ?? (body is Map ? body['request_id'] : null) ?? res.headers.value('x-request-id');
   return AppError(
     code: err['code'] is String ? err['code'] as String : 'client.errHttp${res.statusCode ?? 0}',
     status: res.statusCode,
@@ -19,6 +24,7 @@ AppError toAppError(DioException e) {
     retryAfter: wait == null ? null : Duration(seconds: wait),
     courseCount: err['course_count'] is int ? err['course_count'] as int : null,
     extra: err,
+    requestId: requestId is String && requestId.isNotEmpty ? requestId : null,
   );
 }
 

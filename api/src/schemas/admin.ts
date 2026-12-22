@@ -112,7 +112,7 @@ export const retentionQuery = z.object({
   school_id: uuid.optional(),
 });
 
-// ── 全站公告 (SDD §22.50.2) ──
+// ── site-wide announcement (SDD §22.50.2) ──
 export const putSiteNoticeBody = z.strictObject({
   level: z.enum(['info', 'warning']),
   message_zh: z.string().trim().min(1).max(300),

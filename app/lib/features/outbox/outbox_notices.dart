@@ -29,14 +29,20 @@ class OutboxNotices extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [for (final e in entries) _Notice(key: ValueKey('outbox-${e.send.targetId}'), entry: e)],
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            OutboxNotice(key: ValueKey('outbox-${entries[i].send.targetId}'), entry: entries[i]),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _Notice extends ConsumerWidget {
-  const _Notice({super.key, required this.entry});
+/// One send's notice on its own (the SEB exam-ended page shows the hand-in's from the receipt snapshot).
+class OutboxNotice extends ConsumerWidget {
+  const OutboxNotice({super.key, required this.entry});
   final OutboxEntry entry;
 
   @override
@@ -51,28 +57,33 @@ class _Notice extends ConsumerWidget {
       SendState.waiting => switch (kind) {
         SendKind.exam => l10n.outboxExamWaiting,
         SendKind.checkIn => l10n.outboxCheckInWaiting,
+        SendKind.peer => l10n.outboxPeerWaiting,
         _ => l10n.outboxAnswerWaiting,
       },
       SendState.sending => l10n.outboxSending,
       SendState.delivered => switch (kind) {
         SendKind.exam => l10n.outboxExamDelivered,
         SendKind.checkIn => l10n.outboxCheckInDelivered,
+        SendKind.peer => l10n.outboxPeerDelivered,
         _ => l10n.outboxAnswerDelivered,
       },
       SendState.refused when !entry.verified => l10n.outboxUnverified(reason),
       SendState.refused => switch (kind) {
         SendKind.exam => l10n.outboxExamRefused(reason),
         SendKind.checkIn => l10n.outboxCheckInRefused(reason),
+        SendKind.peer => l10n.outboxPeerRefused(reason),
         _ => l10n.outboxAnswerRefused(reason),
       },
       SendState.reopened => l10n.outboxExamReopened,
       SendState.reset => l10n.outboxReset,
     };
     final delivered = entry.state == SendState.delivered;
-    return UCard(
-      color: delivered ? c.accentSoft : c.cautionSoft,
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+    // Object card: delivered keeps the accent-soft ground (selected); anything still owed or refused
+    // keeps a caution frame and icon instead of the old caution tint.
+    return UObjectCard(
+      selected: delivered,
+      frame: delivered ? null : c.caution,
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -82,14 +93,14 @@ class _Notice extends ConsumerWidget {
               Icon(
                 delivered ? AppIcons.circleCheck : (entry.pending ? AppIcons.wifiOff : AppIcons.circleAlert),
                 size: 18,
-                color: delivered ? c.accent : c.onCautionSoft,
+                color: delivered ? c.accent : c.caution,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   message,
                   key: ValueKey('outbox-${entry.state.name}'),
-                  style: TextStyle(color: delivered ? c.ink : c.onCautionSoft),
+                  style: TextStyle(color: c.ink),
                 ),
               ),
             ],

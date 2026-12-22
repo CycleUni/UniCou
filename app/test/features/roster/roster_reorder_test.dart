@@ -21,7 +21,9 @@ Map<String, dynamic> applyMove(List<String> order, Map<String, dynamic> body) {
 }
 
 List<String> shownOrder(WidgetTester tester) => [
-  for (final e in tester.widgetList<URow>(find.descendant(of: find.byKey(const ValueKey('seat-list')), matching: find.byType(URow))))
+  for (final e in tester.widgetList<UObjectRow>(
+    find.descendant(of: find.byKey(const ValueKey('seat-list')), matching: find.byType(UObjectRow)),
+  ))
     (e.title as Text).data!,
 ];
 
@@ -108,6 +110,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('seat-down-u1')));
     await tester.pumpAndSettle();
     expect(shownOrder(tester), ['學生1', '學生2', '學生3']);
-    expect(find.text('沒有權限執行這個操作'), findsOneWidget);
+    expect(find.text('沒有權限執行此操作。'), findsOneWidget);
   });
 }

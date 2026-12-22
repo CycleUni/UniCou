@@ -135,26 +135,32 @@ class StudyPlanSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.studyCountdown, style: text.titleMedium),
-        if (plan.events.isEmpty) Text(l10n.studyCountdownEmpty, style: text.bodySmall),
+        if (plan.events.isEmpty) Text(l10n.studyCountdownEmpty, style: text.bodyMedium),
         for (final e in plan.events)
-          URow(
-            key: ValueKey('study-event-${e.id}'),
-            padding: EdgeInsets.zero,
-            title: Text('${e.title} · ${daysLeftText(l10n, e.daysLeft)}'),
-            subtitle: Text([?e.courseTitle, when(e.at)].join(' · ')),
-            trailing: e.kind == 'exam'
-                ? UIconButton(
-                    key: ValueKey('study-remove-${e.id}'),
-                    icon: AppIcons.trash2,
-                    tooltip: l10n.studyRemoveExam,
-                    onPressed: () => run(() => ref.read(studyPlanRepositoryProvider).deleteExam(e.id)),
-                  )
-                : null,
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: UObjectRow(
+              key: ValueKey('study-event-${e.id}'),
+              title: Text('${e.title} · ${daysLeftText(l10n, e.daysLeft)}'),
+              subtitle: Text([?e.courseTitle, when(e.at)].join(' · ')),
+              trailing: e.kind == 'exam'
+                  ? UIconButton(
+                      key: ValueKey('study-remove-${e.id}'),
+                      icon: AppIcons.trash2,
+                      tooltip: l10n.studyRemoveExam,
+                      onPressed: () => run(() => ref.read(studyPlanRepositoryProvider).deleteExam(e.id)),
+                    )
+                  : null,
+            ),
           ),
         if (plan.sessions.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(l10n.studySessions, style: text.titleSmall),
-          for (final s in plan.sessions.take(7)) Text('${when(s.startAt)} · ${s.title}', style: text.bodyMedium),
+          for (final s in plan.sessions.take(7))
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: UObjectRow(dense: true, title: Text('${when(s.startAt)} · ${s.title}')),
+            ),
         ],
         const SizedBox(height: 8),
         Wrap(

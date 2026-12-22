@@ -1,4 +1,4 @@
-/** Streaming, size-capped body reader (承襲 UniBooks readCapped; SDD §7 #16). */
+/** Streaming, size-capped body reader (carried over from UniBooks' readCapped; SDD §7 #16). */
 import { AppError } from './errors';
 
 /**

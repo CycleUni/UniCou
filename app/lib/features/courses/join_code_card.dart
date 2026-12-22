@@ -96,7 +96,7 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
           else
             Text(l10n.joinCodeDisabled, key: const ValueKey('join-code-disabled')),
           const SizedBox(height: 8),
-          Text(l10n.joinCodeHint, style: theme.textTheme.bodySmall),
+          Text(l10n.joinCodeHint, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -115,7 +115,20 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
               if (code == null)
                 UButton(
                   key: const ValueKey('reset-join-code'),
-                  onPressed: _busy ? null : () => _run(() => repo.resetJoinCode(c.id)),
+                  // D31: re-enabling issues a new code; the old one stays invalid. Say so before it happens.
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          if (!await confirm(
+                            context,
+                            title: l10n.joinCodeEnable,
+                            message: l10n.joinCodeEnableConfirm,
+                            confirmLabel: l10n.joinCodeEnable,
+                          )) {
+                            return;
+                          }
+                          await _run(() => repo.resetJoinCode(c.id));
+                        },
                   label: Text(l10n.joinCodeEnable),
                 )
               else
@@ -132,7 +145,21 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
               if (code != null)
                 UButton.quiet(
                   key: const ValueKey('disable-join-code'),
-                  onPressed: _busy ? null : () => _run(() => repo.disableJoinCode(c.id)),
+                  // D31: disabling stops new joins at once; confirm with the consequence stated.
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          if (!await confirm(
+                            context,
+                            title: l10n.joinCodeDisable,
+                            message: l10n.joinCodeDisableConfirm,
+                            confirmLabel: l10n.joinCodeDisable,
+                            destructive: true,
+                          )) {
+                            return;
+                          }
+                          await _run(() => repo.disableJoinCode(c.id));
+                        },
                   label: Text(l10n.joinCodeDisable),
                 ),
             ],

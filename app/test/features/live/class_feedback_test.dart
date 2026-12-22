@@ -39,7 +39,7 @@ void main() {
     api.live.last.push('feedback.state', seq: 2, data: {'open': true, 'opened_at': 0, 'round': 1});
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feedback-bar')), findsOneWidget);
-    expect(find.text('聽不懂'), findsOneWidget);
+    expect(find.text('不理解'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('feedback-lost')));
     await tester.pumpAndSettle();
@@ -103,7 +103,7 @@ void main() {
     await tester.tap(find.text('重新統計').last);
     await tester.pumpAndSettle();
     // Starting over drops every vote: it asks first.
-    expect(find.text('重新統計會清掉目前所有同學的回饋，無法復原。'), findsOneWidget);
+    expect(find.text('重新統計將清除目前所有學生的回饋，且無法復原。'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
     expect(find.text('0 人'), findsOneWidget);

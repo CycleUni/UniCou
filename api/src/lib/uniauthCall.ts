@@ -8,6 +8,8 @@
  *  - `retries` (default 0) only for read-type RPCs (see READ_RETRIES): another try after a short jittered pause.
  *  - A per-isolate breaker: BREAKER_FAILURES calls in a row that threw or timed out open it for BREAKER_OPEN; while open
  *    every call answers 503 at once, so an unreachable UniAuth costs one timeout per isolate, not one per request. A
+ *    call counts once however many tries its retries gave it: counting tries would open the breaker after half as
+ *    many read calls as the threshold says, and then block the first call that could have shown UniAuth is back. A
  *    `{ok:false}` Result is a definite answer from UniAuth and counts as a success here. State is per isolate and
  *    best-effort; it needs no storage.
  */
@@ -74,15 +76,15 @@ export async function callAuth<T>(fn: () => Promise<T>, opts: CallOptions = {}):
       return r;
     } catch (e) {
       last = e;
-      failures++;
-      if (failures >= POLICY.UNIAUTH_BREAKER_FAILURES) {
-        openUntil = Date.now() + POLICY.UNIAUTH_BREAKER_OPEN;
-        log('warn', { msg: 'uniauth.breaker_open', fn: opts.name, failures });
-        break;
-      }
       if (i + 1 < tries) await pause(RETRY_BASE_MS * 2 ** i * (0.5 + Math.random()));
     }
   }
+  // One failed call, one count (see the header): the tries above were this call's retries, not separate calls.
+  failures++;
+  if (failures >= POLICY.UNIAUTH_BREAKER_FAILURES) {
+    openUntil = Date.now() + POLICY.UNIAUTH_BREAKER_OPEN;
+    log('warn', { msg: 'uniauth.breaker_open', fn: opts.name, failures });
+  }
   log('warn', { msg: 'uniauth.call_failed', fn: opts.name, err: last instanceof Error ? last.message : String(last) });
-  throw new AppError('common.errUnavailable', { cause: last });
+  throw new AppError('common.errUnavailable', { cause: last, extra: { reason: 'uniauth_unreachable' } });
 }

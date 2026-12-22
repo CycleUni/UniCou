@@ -35,6 +35,7 @@ import { countedStudents } from '../roster/counted';
 import { gatesOf, myReveals, notKeptByReply } from './reveal';
 import { changedTargets, homeSpec, notifyContent, sized } from '../live/liveClient';
 import type { ContentTarget } from '../../durable-objects/live/protocol';
+import { notifyCourseStudents } from '../notify/inbox';
 
 export interface AssignmentRow {
   id: string;
@@ -101,7 +102,7 @@ export function staffTodo(db: Database, courseIds: readonly string[], since: num
   const a = assignments;
   const s = assignmentSubmissions;
   const cm = courseMembers;
-  // Counted students only: a 試聽生's hand-in is in the grading list but not in these numbers (SDD §22.43).
+  // Counted students only: an auditing student's hand-in is in the grading list but not in these numbers (SDD §22.43).
   const activeStudent = countedStudents(outer(a.courseId));
   const submitted = db
     .select({ n: sql<number>`COUNT(*)` })
@@ -315,6 +316,31 @@ async function notifyAssignment(
   if (isShown && before !== null && (before.max_score !== after.max_score || before.scores_released !== after.scores_released))
     targets.push(...changedTargets(a.course_id, { scope: 'assignments', audience: 'students', id: a.id, rev: a.rev }));
   await notifyContent(env, a.course_id, 'assignment.changed', targets, home);
+  // Notification center (inbox; the 24 h due reminder is the push): publish, a moved deadline, released scores.
+  if (after !== null && isShown && !wasShown)
+    await notifyCourseStudents(env, a.course_id, {
+      kind: 'assignment_published',
+      refId: a.id,
+      text: { template: 'assignment_published', name: a.title },
+      dedupeKey: `assignment_published:${a.id}:${a.rev}`,
+      actorId,
+    });
+  else if (after !== null && isShown && wasShown && before.due_at !== after.due_at)
+    await notifyCourseStudents(env, a.course_id, {
+      kind: 'assignment_due_changed',
+      refId: a.id,
+      text: { template: 'assignment_due_changed', name: a.title },
+      dedupeKey: `assignment_due_changed:${a.id}:${after.due_at ?? 'none'}`,
+      actorId,
+    });
+  if (after !== null && before !== null && !before.scores_released && after.scores_released)
+    await notifyCourseStudents(env, a.course_id, {
+      kind: 'grade_published',
+      refId: a.id,
+      text: { template: 'grade_published', name: a.title },
+      dedupeKey: `grade_published:assignment:${a.id}:${a.rev}`,
+      actorId,
+    });
 }
 
 export async function updateAssignment(
@@ -488,7 +514,7 @@ export async function listAssignments(
           r.my_file_id === null ? [] : submissionFileIds({ fileId: r.my_file_id, fileIdsJson: r.my_file_ids_json ?? '[]' }),
         ),
       );
-  // 回饋先行 (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
+  // Feedback-first (§22.61): nothing is added, and nothing changes, for an assignment that does not have it on.
   // Staff need only the switches; a student's replies matter beyond them only for a graded score not released.
   const db = createDb(env.UNICOU_DB);
   const hidden = results.filter((r) => !r.scores_released && r.my_graded_at !== null).map((r) => r.id);
@@ -650,7 +676,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
  * T-HW-03: grade one student's submission (PUT semantics; staff may change it any time). `score` needs the
  * assignment's full marks (409 hw.errNoMaxScore) and must be within 0..max_score; a student without a
  * submission cannot be graded (409 hw.errNotSubmitted), nor a removed one (404). Scores are kept to 2 decimals.
- * Neither a score nor feedback clears the grade (graded_at null: 「未評分」 again).
+ * Neither a score nor feedback clears the grade (graded_at null: ungraded again).
  */
 export async function gradeSubmission(
   env: Env,
@@ -698,7 +724,7 @@ export async function gradeSubmission(
     }),
   ]);
   // Other staff see the grade at once. The student is told only when the server would show them the grade (scores released, or
-  // 回饋先行 revealing it): a hint, so what they read goes through the same rules as the list; an unreleased grade stays unsaid.
+  // feedback-first revealing it): a hint, so what they read goes through the same rules as the list; an unreleased grade stays unsaid.
   const row = { user_id: userId, submitted: true, score, feedback: input.feedback, graded_at: gradedAt };
   const targets: ContentTarget[] = [
     { to: 'staff', data: { course_id: a.course_id, id, op: 'grade', updated_at: t, author_id: actorId, rows: [row] } },

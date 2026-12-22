@@ -105,7 +105,7 @@ class _ArchiveCourseCardState extends ConsumerState<ArchiveCourseCard> {
           const SizedBox(height: 4),
           Text(
             !owner ? l10n.courseArchiveOwnerOnly : (archived ? l10n.courseUnarchiveHint : l10n.courseArchiveHint),
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodyMedium,
           ),
           if (owner) ...[
             const SizedBox(height: 8),

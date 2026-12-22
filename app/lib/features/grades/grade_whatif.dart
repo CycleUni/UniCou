@@ -28,7 +28,7 @@ double? whatIfTotal(MyGrade grade, Map<String, double> guesses) => weightedTotal
   {...grade.scores, ...guesses},
 );
 
-/// 成績試算 (SDD §22.50.3). Computed on the device; nothing is sent.
+/// Grade what-if (SDD §22.50.3). Computed on the device; nothing is sent.
 Future<void> showGradeWhatIf(BuildContext context, MyGrade grade) =>
     showUDialog<void>(context: context, builder: (_) => _WhatIfDialog(grade));
 
@@ -99,7 +99,7 @@ class _WhatIfDialogState extends State<_WhatIfDialog> {
             const SizedBox(height: 16),
             Text(l10n.gradeWhatIfTotal, style: theme.textTheme.labelLarge),
             Text(formatScore(whatIfTotal(grade, guesses)), key: const ValueKey('whatif-total'), style: theme.textTheme.headlineMedium),
-            Text(l10n.gradeWhatIfActual(formatScore(grade.total)), style: theme.textTheme.bodySmall),
+            Text(l10n.gradeWhatIfActual(formatScore(grade.total)), style: theme.textTheme.bodyMedium),
           ],
         ),
       ),

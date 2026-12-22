@@ -67,35 +67,39 @@ class _ReviewSessionState extends ConsumerState<ReviewSession> {
         Text(q.prompt, style: text.titleMedium),
         if (q.mediaFileId != null) ...[const SizedBox(height: 8), MediaImage(fileId: q.mediaFileId!)],
         const SizedBox(height: 8),
-        if (q.multi) Text(l10n.studyPickAll, style: text.bodySmall),
+        if (q.multi) Text(l10n.studyPickAll, style: text.bodyMedium),
         for (final o in q.options)
-          UCheckRow(
-            key: ValueKey('review-option-${o.id}'),
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(o.label),
-                if (o.mediaFileId != null) MediaImage(fileId: o.mediaFileId!, height: 48),
-              ],
+          UObjectCard(
+            margin: const EdgeInsets.only(bottom: 12),
+            selected: _picked.contains(o.id),
+            child: UCheckRow(
+              key: ValueKey('review-option-${o.id}'),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(o.label),
+                  if (o.mediaFileId != null) MediaImage(fileId: o.mediaFileId!, height: 48),
+                ],
+              ),
+              subtitle: f != null && f.key.contains(o.id) ? Text(l10n.studyCorrectOption) : null,
+              value: _picked.contains(o.id),
+              onChanged: f != null || _sending
+                  ? null
+                  : (v) => setState(() {
+                      if (!q.multi) _picked.clear();
+                      if (v == true) {
+                        _picked.add(o.id);
+                      } else {
+                        _picked.remove(o.id);
+                      }
+                    }),
             ),
-            subtitle: f != null && f.key.contains(o.id) ? Text(l10n.studyCorrectOption) : null,
-            value: _picked.contains(o.id),
-            onChanged: f != null || _sending
-                ? null
-                : (v) => setState(() {
-                    if (!q.multi) _picked.clear();
-                    if (v == true) {
-                      _picked.add(o.id);
-                    } else {
-                      _picked.remove(o.id);
-                    }
-                  }),
           ),
         const SizedBox(height: 8),
         if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 8)],
         if (f != null) ...[
           Text(f.correct ? l10n.studyRight : l10n.studyWrong, key: const ValueKey('review-feedback'), style: text.titleSmall),
-          Text(f.dueAt == null ? l10n.studyLearned : l10n.studyNextOn(dateText(l10n, taipeiTime(f.dueAt!))), style: text.bodySmall),
+          Text(f.dueAt == null ? l10n.studyLearned : l10n.studyNextOn(dateText(l10n, taipeiTime(f.dueAt!))), style: text.bodyMedium),
           const SizedBox(height: 8),
         ],
         if (f == null && _error == null)

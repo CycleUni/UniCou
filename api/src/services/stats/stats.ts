@@ -1,9 +1,9 @@
 /**
  * Grade statistics (T-GRD-01～04; D-16; feature list GRD rules), computed live from D1 — only `closed`,
  * non-deleted activities and attendance sheets count (SDD §10.6).
- *   作答率 = answered / items
- *   答對率 = correct / (answered − answered-on-keyless-items)   (NULL when the denominator is 0)
- *   出席率 = (on_time + late) / closed sheets                   (MVP: roll call only, no T-ATT-10)
+ *   answer rate = answered / items
+ *   correct rate = correct / (answered − answered-on-keyless-items)   (NULL when the denominator is 0)
+ *   attendance rate = (on_time + late) / closed sheets                   (MVP: roll call only, no T-ATT-10)
  * Per-student numbers exclude anonymous activities: attributing them to a student would de-anonymise
  * the answers (D-05). Folder-level aggregates include them.
  */

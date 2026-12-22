@@ -4,6 +4,9 @@
  * (an attendance sheet or activity opened or closed) and every open Home socket of that user gets a
  * `home.changed` nudge. Most nudges carry the row to add or the id to remove, already filtered for this member the
  * way GET /me/home filters it (homeNudge.ts); a bare one (course id and kind only) makes Home re-read GET /me/home.
+ * The same channel also carries the notification center (services/notify/inbox.ts): a new inbox row is pushed as
+ * `notification.created` with the row itself, and marking one (or all) read on any device is pushed as
+ * `notification.read`, so every open socket lights or clears its unread dot without re-reading GET /notifications.
  * With no socket open, a nudge costs nothing.
  */
 import { DurableObject } from 'cloudflare:workers';
@@ -12,12 +15,24 @@ import type { HomeLive } from '../../services/home/home';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
 import type { HomeHint } from './homeHints';
-import { CLOSE, makeRoomForSocket, SUBPROTOCOL } from './protocol';
+import { attNumber, CLOSE, makeRoomForSocket, readAttachment, SUBPROTOCOL } from './protocol';
 
 interface Attachment {
   uid: string;
   connectedAt: number;
   expiresAt: number;
+}
+
+/**
+ * An attachment as older code may have left it (readAttachment in protocol.ts): identity and expiry cannot be
+ * defaulted — a socket without them is closed and redials — while a missing connect time only makes it the
+ * oldest socket when room is made for a new one.
+ */
+function parseAttachment(raw: Record<string, unknown>): Attachment | null {
+  const { uid } = raw;
+  const expiresAt = attNumber(raw.expiresAt);
+  if (typeof uid !== 'string' || uid === '' || expiresAt === null) return null;
+  return { uid, connectedAt: attNumber(raw.connectedAt) ?? 0, expiresAt };
 }
 
 /** What changed (`attendance` or `activity`), and how: add / replace a row, remove one, or (no `op`) re-read Home. */
@@ -26,10 +41,32 @@ export type HomeNudge =
   | { course_id: string; kind: 'attendance' | 'activity'; op: 'upsert'; item: HomeLive }
   | { course_id: string; kind: 'attendance' | 'activity'; op: 'remove'; id: string };
 
+/** One notification-center row, the same shape GET /notifications lists (NotificationJson in inbox.ts). */
+export interface NotificationLiveItem {
+  id: string;
+  kind: string;
+  course_id: string | null;
+  course_name: string | null;
+  course_color: string | null;
+  ref_id: string | null;
+  title: string;
+  body: string | null;
+  created_at: number;
+  read_at: number | null;
+  link: string;
+}
+
 /** DO name for a user. */
 export const userLiveName = (userId: string) => `user:${userId}`;
 
 export class UserLive extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Heartbeats never wake the object: the same fixed pair as CourseLive (SDD §10.8). The App sends no ping
+    // today and reads no pong; a raw `ping` is answered `pong` by the runtime, with no timestamp to parse.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
   /** Upgrade forwarded by the Worker after the ticket check; the user id comes from the Worker, never the client. */
   override fetch(request: Request): Response {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response(null, { status: 426 });
@@ -38,7 +75,11 @@ export class UserLive extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     // The DO is one person's, so every socket here is theirs.
-    makeRoomForSocket(this.ctx.getWebSockets(), (ws) => (ws.deserializeAttachment() as Attachment).connectedAt, POLICY.LIVE_CONN_PER_USER);
+    makeRoomForSocket(
+      this.ctx.getWebSockets(),
+      (ws) => readAttachment(ws, parseAttachment)?.connectedAt ?? Number.NEGATIVE_INFINITY,
+      POLICY.LIVE_CONN_PER_USER,
+    );
     this.ctx.acceptWebSocket(server);
     const t = clockNow();
     server.serializeAttachment({
@@ -59,9 +100,9 @@ export class UserLive extends DurableObject<Env> {
     } catch {
       return;
     }
-    // `hello` (every (re)connect): an empty snapshot — Home reloads itself after a reconnect.
+    // `hello` (every (re)connect): an empty snapshot — Home reloads itself after a reconnect. A heartbeat is the
+    // raw `ping` the auto-response answers (constructor); a JSON `ping` frame is not part of the protocol.
     if (type === 'hello') this.send(ws, 'snapshot', {}, t);
-    else if (type === 'ping') this.send(ws, 'pong', {}, t);
   }
 
   override webSocketClose(): void {
@@ -75,17 +116,37 @@ export class UserLive extends DurableObject<Env> {
    */
   notify(nudges: HomeNudge[], hints: HomeHint[] = []): void {
     const t = clockNow();
-    for (const ws of this.ctx.getWebSockets()) {
-      if (this.expired(ws, t)) continue;
-      for (const n of nudges) this.send(ws, 'home.changed', n, t);
-      if (hints.length > 0) this.send(ws, 'home.hint', { hints }, t);
-    }
+    // Every socket of this user gets the same frames: serialize once, not once per socket.
+    const frames = nudges.map((n) => this.frame('home.changed', n, t));
+    if (hints.length > 0) frames.push(this.frame('home.hint', { hints }, t));
+    this.broadcast(frames, t);
   }
 
-  /** Connections are re-authorised periodically (a banned user's socket must not live forever). */
+  /**
+   * Called by notifyMany after the inbox row lands; a no-op when the user has no socket open. Every kind is
+   * pushed, inbox-only ones included, and neither push_enabled nor sitting an exam holds it: this is the App
+   * updating itself, not an FCM push. The row travels whole, so the App can prepend it and light the dot.
+   */
+  notifyNotification(item: NotificationLiveItem): void {
+    const t = clockNow();
+    this.broadcast([this.frame('notification.created', { item }, t)], t);
+  }
+
+  /**
+   * Called after a mark-read lands, so the user's other devices clear the dot too (the marking device gets it
+   * as well and treats it as already done). `id` null means read-all.
+   */
+  notifyNotificationRead(id: string | null): void {
+    const t = clockNow();
+    this.broadcast([this.frame('notification.read', { id, all: id === null }, t)], t);
+  }
+
+  /** Connections are re-authorized periodically (a banned user's socket must not live forever). */
   private expired(ws: WebSocket, t: number): boolean {
-    const att = ws.deserializeAttachment() as Attachment | null;
-    if (att !== null && t < att.expiresAt) return false;
+    // A bad attachment is already logged and closed by readAttachment; only a valid but stale one closes here.
+    const att = readAttachment(ws, parseAttachment);
+    if (att === null) return true;
+    if (t < att.expiresAt) return false;
     try {
       ws.close(CLOSE.EXPIRED, 'expired');
     } catch {
@@ -94,9 +155,26 @@ export class UserLive extends DurableObject<Env> {
     return true;
   }
 
+  private frame(type: string, data: unknown, ts: number): string {
+    return JSON.stringify({ v: 1, type, seq: 0, ts, data });
+  }
+
+  /** Send already-serialized frames to every live socket of this user. */
+  private broadcast(frames: string[], t: number): void {
+    if (frames.length === 0) return;
+    for (const ws of this.ctx.getWebSockets()) {
+      if (this.expired(ws, t)) continue;
+      for (const f of frames) this.sendFrame(ws, f);
+    }
+  }
+
   private send(ws: WebSocket, type: string, data: unknown, ts: number): void {
+    this.sendFrame(ws, this.frame(type, data, ts));
+  }
+
+  private sendFrame(ws: WebSocket, frame: string): void {
     try {
-      ws.send(JSON.stringify({ v: 1, type, seq: 0, ts, data }));
+      ws.send(frame);
     } catch {
       // socket already closing
     }

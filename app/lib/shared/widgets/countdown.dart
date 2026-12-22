@@ -14,10 +14,11 @@ class CountdownAnnouncement {
 
 /// mm:ss until [endsAt] (server ms), using the live clock offset (C-SYS-03). Shows 00:00 when past.
 ///
-/// Urgency is never colour alone: within [urgentWithin] the digits take [urgentColor] and an icon plus
-/// [urgentLabel] appear beside them. A screen reader reads [semanticsLabel] (for example "剩餘 4 分 30 秒") instead
-/// of the digits, and hears each of [announcements] once as the time passes it; the time left is not read every
-/// second. Digits are tabular so the figure does not jitter as it counts down.
+/// Urgency is never color alone: within [urgentWithin] the digits take [urgentColor] and an icon plus
+/// [urgentLabel] appear beside them. A screen reader reads [semanticsLabel] (for example
+/// "4 minutes 30 seconds remaining") instead of the digits, and hears each of [announcements] once as
+/// the time passes it; the time left is not read every second. Digits are tabular so the figure does
+/// not jitter as it counts down.
 class Countdown extends StatefulWidget {
   const Countdown({
     super.key,
@@ -41,7 +42,7 @@ class Countdown extends StatefulWidget {
   final Duration? urgentWithin;
   final Color? urgentColor;
 
-  /// Shown with a warning icon beside the digits while urgent (colour alone is not a signal).
+  /// Shown with a warning icon beside the digits while urgent (color alone is not a signal).
   final String? urgentLabel;
 
   /// What a screen reader reads for the time left, from whole minutes and the seconds past them.
@@ -115,26 +116,44 @@ class _CountdownState extends State<Countdown> {
     final digits = Text(Countdown.format(left), key: const ValueKey('countdown'), style: style);
     final label = widget.semanticsLabel;
     final secs = (left / 1000).ceil().clamp(0, 359999);
-    final timeText = label == null ? digits : Semantics(label: label(secs ~/ 60, secs % 60), excludeSemantics: true, child: digits);
-    if (!urgent) return timeText;
-    // Icon + words next to the digits: the last minutes are told apart without colour.
+    // A ticking clock is chrome, not content: never selectable, never I-beam.
+    final timeText = SelectionContainer.disabled(
+      child: label == null ? digits : Semantics(label: label(secs ~/ 60, secs % 60), excludeSemantics: true, child: digits),
+    );
+    if (within == null || widget.urgentColor == null) return timeText;
+    // Icon + words next to the digits: the last minutes are told apart without color. Their places are
+    // reserved from the start (Visibility keeps the size while hidden), so the icon and label appearing in
+    // the last minutes do not push the digits or anything beside them.
     final warn = widget.urgentLabel;
+    Widget reserved(Widget child) =>
+        Visibility(visible: urgent, maintainSize: true, maintainAnimation: true, maintainState: true, child: child);
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        ExcludeSemantics(
-          child: Icon(AppIcons.circleAlert, key: const ValueKey('countdown-urgent-icon'), size: style.fontSize, color: widget.urgentColor),
+        reserved(
+          ExcludeSemantics(
+            child: Icon(
+              AppIcons.circleAlert,
+              key: const ValueKey('countdown-urgent-icon'),
+              size: style.fontSize,
+              color: widget.urgentColor,
+            ),
+          ),
         ),
         const SizedBox(width: 4),
         timeText,
         if (warn != null) ...[
           const SizedBox(width: 8),
-          Text(
-            warn,
-            key: const ValueKey('countdown-urgent-label'),
-            style: style.copyWith(fontSize: (style.fontSize ?? 16) * 0.6),
+          reserved(
+            SelectionContainer.disabled(
+              child: Text(
+                warn,
+                key: const ValueKey('countdown-urgent-label'),
+                style: style.copyWith(fontSize: (style.fontSize ?? 16) * 0.6),
+              ),
+            ),
           ),
         ],
       ],

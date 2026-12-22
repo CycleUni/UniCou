@@ -64,6 +64,41 @@ final qaRepositoryProvider = Provider<QaRepository>((ref) => QaRepository(ref.wa
 
 void _showError(BuildContext context, Object e) => showToast(context, ErrorCodeMapper.describe(context, e));
 
+/// A frozen question order for the wall and the projector.
+///
+/// Votes arrive while people read and tap, so re-sorting on every vote moves the question under the
+/// reader's finger. The order is taken once (and again when the sort is chosen again); after that, votes
+/// update in place and existing questions keep their places. A new question is inserted at its sorted
+/// position, a removed one drops out, and pinning still floats a question to the top, because pinning is a
+/// deliberate moderation action rather than a vote.
+class _FrozenQaOrder {
+  QaSort? _sort;
+  final List<String> _ids = [];
+
+  /// Take the sorted order again on the next [apply].
+  void reset() => _sort = null;
+
+  List<QaQuestion> apply(LiveQa qa, QaSort sort) {
+    final sorted = qa.sorted(sort);
+    if (_sort != sort) {
+      _sort = sort;
+      _ids
+        ..clear()
+        ..addAll(sorted.map((q) => q.id));
+    } else {
+      final present = sorted.map((q) => q.id).toSet();
+      _ids.removeWhere((id) => !present.contains(id));
+      for (var i = 0; i < sorted.length; i++) {
+        final id = sorted[i].id;
+        if (!_ids.contains(id)) _ids.insert(i.clamp(0, _ids.length), id);
+      }
+    }
+    final byId = qa.questions;
+    final ordered = [for (final id in _ids) ?byId[id]];
+    return [...ordered.where((q) => q.pinned), ...ordered.where((q) => !q.pinned)];
+  }
+}
+
 // ── entry points ─────────────────────────────────────
 
 /// S-INT-03: a slim bar on the student's live page while the wall is on (or still shows questions).
@@ -120,11 +155,17 @@ class _QaStripState extends ConsumerState<QaStrip> {
   bool _busy = false;
 
   Future<void> _switch(bool open) async {
+    if (_busy) return;
+    final live = ref.read(liveProvider(widget.courseId).notifier);
+    final prev = ref.read(liveProvider(widget.courseId)).qa;
     setState(() => _busy = true);
+    // Optimistic flip; the response confirms, a failure restores the wall with a toast.
+    live.recordQa(prev.copyWith(open: open));
     try {
       final qa = await ref.read(qaRepositoryProvider).setOpen(widget.courseId, open: open);
-      ref.read(liveProvider(widget.courseId).notifier).recordQa(qa);
+      live.recordQa(qa);
     } on Object catch (e) {
+      live.recordQa(prev);
       if (mounted) _showError(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -204,6 +245,7 @@ class QaWallPage extends ConsumerStatefulWidget {
 class _QaWallPageState extends ConsumerState<QaWallPage> {
   final _text = TextEditingController();
   QaSort _sort = QaSort.top;
+  final _order = _FrozenQaOrder();
   bool _sending = false;
   final Set<String> _busy = {};
 
@@ -251,15 +293,17 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
 
   Future<void> _staffAction(String v) async {
     final l10n = AppLocalizations.of(context);
+    if (v == 'clear') {
+      final ok = await confirm(context, title: l10n.qaClear, message: l10n.qaClearConfirm, confirmLabel: l10n.qaClear, destructive: true);
+      if (!ok) return;
+    }
+    // Optimistic flip / clear; the response confirms, a failure restores the wall with a toast.
+    final prev = ref.read(liveProvider(cid)).qa;
+    _live.recordQa(v == 'clear' ? prev.copyWith(questions: const {}) : prev.copyWith(open: v == 'on'));
     try {
-      if (v == 'clear') {
-        final ok = await confirm(context, title: l10n.qaClear, message: l10n.qaClearConfirm, confirmLabel: l10n.qaClear, destructive: true);
-        if (!ok) return;
-        _live.recordQa(await _repo.clear(cid));
-      } else {
-        _live.recordQa(await _repo.setOpen(cid, open: v == 'on'));
-      }
+      _live.recordQa(v == 'clear' ? await _repo.clear(cid) : await _repo.setOpen(cid, open: v == 'on'));
     } on Object catch (e) {
+      _live.recordQa(prev);
       if (mounted) _showError(context, e);
     }
   }
@@ -273,7 +317,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(cid));
     final qa = ref.watch(liveProvider(cid).select((s) => s.qa));
-    final list = qa.sorted(_sort);
+    final list = _order.apply(qa, _sort);
     return UPage(
       title: Text(l10n.qaTitle),
       actions: [
@@ -297,18 +341,39 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(
               children: [
-                for (final s in QaSort.values) ...[
-                  UChip(
-                    key: ValueKey('qa-sort-${s.name}'),
-                    label: s == QaSort.top ? l10n.qaSortTop : l10n.qaSortNewest,
-                    selected: _sort == s,
-                    showCheck: false,
-                    onSelected: (_) => setState(() => _sort = s),
+                // Chips wrap and the count ellipsizes: narrow screens at large text sizes
+                // squeeze instead of overflowing the row.
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final s in QaSort.values) ...[
+                        UChip(
+                          key: ValueKey('qa-sort-${s.name}'),
+                          label: s == QaSort.top ? l10n.qaSortTop : l10n.qaSortNewest,
+                          selected: _sort == s,
+                          showCheck: false,
+                          // Choosing a sort (including the current one) takes the order again; votes alone never move a row.
+                          onSelected: (_) => setState(() {
+                            _sort = s;
+                            _order.reset();
+                          }),
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                ],
-                const Spacer(),
-                Text(l10n.qaQuestions(list.length), style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    l10n.qaQuestions(list.length),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                  ),
+                ),
               ],
             ),
           ),
@@ -318,7 +383,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
               child: Text(
                 l10n.qaClosedNote,
                 key: const ValueKey('qa-closed'),
-                style: theme.textTheme.bodySmall?.copyWith(color: c.brick),
+                style: theme.textTheme.bodyMedium?.copyWith(color: c.brick),
               ),
             ),
           Expanded(
@@ -388,7 +453,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
                 UIconButton(key: const ValueKey('qa-send'), tooltip: l10n.qaSend, icon: AppIcons.send, onPressed: _sending ? null : _ask),
               ],
             ),
-            Text(l10n.qaAnonymousNote, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+            Text(l10n.qaAnonymousNote, style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
           ],
         ),
       ),
@@ -437,94 +502,95 @@ class QaQuestionTile extends StatelessWidget {
       if (q.hidden) (AppIcons.eyeOff, l10n.qaHidden, c.muted),
       if (q.mine) (AppIcons.user, l10n.qaMine, c.info),
     ];
-    final voteTone = q.voted ? c.brick : c.inkSoft;
-    return Opacity(
-      opacity: q.hidden || q.answered ? 0.6 : 1,
-      child: UCard(
-        padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Upvotes: a button for others' questions, a plain count otherwise.
-            SizedBox(
-              width: 52,
-              child: UTappable(
-                key: ValueKey('qa-vote-${q.id}'),
-                selected: q.voted,
-                semanticLabel: l10n.qaUpvote(q.votes),
-                onTap: !staff && !q.mine && canAct && !busy ? onVote : null,
-                builder: (context, _) => Column(
-                  children: [
-                    Icon(AppIcons.thumbsUp, size: 20, color: voteTone),
-                    Text(
-                      '${q.votes}',
-                      key: ValueKey('qa-votes-${q.id}'),
-                      style: theme.textTheme.titleSmall?.copyWith(color: voteTone, fontFeatures: const [FontFeature.tabularFigures()]),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    // Answered and hidden questions recede through the muted ink, not through opacity: fading the whole
+    // tile would take its text and badges below a readable contrast.
+    final dimmed = q.hidden || q.answered;
+    final voteTone = dimmed ? c.muted : (q.voted ? c.brick : c.inkSoft);
+    return UCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Upvotes: a button for others' questions, a plain count otherwise.
+          SizedBox(
+            width: 52,
+            child: UTappable(
+              key: ValueKey('qa-vote-${q.id}'),
+              selected: q.voted,
+              semanticLabel: l10n.qaUpvote(q.votes),
+              onTap: !staff && !q.mine && canAct && !busy ? onVote : null,
+              builder: (context, _) => Column(
                 children: [
-                  Text(q.text, style: theme.textTheme.bodyLarge),
-                  if (badges.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 10,
-                      children: [
-                        for (final (icon, label, tone) in badges)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(icon, size: 14, color: tone),
-                              const SizedBox(width: 3),
-                              Text(label, style: theme.textTheme.labelSmall?.copyWith(color: tone)),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (staff && canModerate)
-              UMenuButton<String>(
-                key: ValueKey('qa-mod-${q.id}'),
-                items: [
-                  UMenuItem(value: 'answered', label: q.answered ? l10n.qaUnmarkAnswered : l10n.qaMarkAnswered, icon: AppIcons.check),
-                  UMenuItem(value: 'pinned', label: q.pinned ? l10n.qaUnpin : l10n.qaPin, icon: q.pinned ? AppIcons.pinOff : AppIcons.pin),
-                  UMenuItem(
-                    value: 'hidden',
-                    label: q.hidden ? l10n.qaUnhide : l10n.qaHide,
-                    icon: q.hidden ? AppIcons.eye : AppIcons.eyeOff,
+                  Icon(AppIcons.thumbsUp, size: 20, color: voteTone),
+                  Text(
+                    '${q.votes}',
+                    key: ValueKey('qa-votes-${q.id}'),
+                    style: theme.textTheme.titleSmall?.copyWith(color: voteTone, fontFeatures: const [FontFeature.tabularFigures()]),
                   ),
                 ],
-                onSelected: (v) => busy
-                    ? null
-                    : onModerate(v == 'answered' ? !q.answered : null, v == 'pinned' ? !q.pinned : null, v == 'hidden' ? !q.hidden : null),
-              )
-            else if (!staff && q.mine && canModerate)
-              UIconButton(
-                key: ValueKey('qa-withdraw-${q.id}'),
-                tooltip: l10n.qaWithdraw,
-                icon: AppIcons.trash2,
-                color: c.muted,
-                onPressed: busy ? null : onWithdraw,
-              )
-            else if (!staff && !q.mine && onReport != null)
-              UIconButton(
-                key: ValueKey('qa-report-${q.id}'),
-                tooltip: l10n.safetyReportQuestion,
-                icon: AppIcons.flag,
-                color: c.muted,
-                onPressed: onReport,
               ),
-          ],
-        ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(q.text, style: theme.textTheme.bodyLarge?.copyWith(color: dimmed ? c.muted : null)),
+                // Reserved height: the badge line keeps its space before any badge appears, so pinning,
+                // answering or hiding a question does not push the questions below it.
+                const SizedBox(height: 6),
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(15)),
+                  child: badges.isEmpty
+                      ? const SizedBox.shrink()
+                      : Wrap(
+                          spacing: 10,
+                          children: [
+                            for (final (icon, label, tone) in badges)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(icon, size: 14, color: tone),
+                                  const SizedBox(width: 3),
+                                  Text(label, style: theme.textTheme.labelSmall?.copyWith(color: tone)),
+                                ],
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+          if (staff && canModerate)
+            UMenuButton<String>(
+              key: ValueKey('qa-mod-${q.id}'),
+              items: [
+                UMenuItem(value: 'answered', label: q.answered ? l10n.qaUnmarkAnswered : l10n.qaMarkAnswered, icon: AppIcons.check),
+                UMenuItem(value: 'pinned', label: q.pinned ? l10n.qaUnpin : l10n.qaPin, icon: q.pinned ? AppIcons.pinOff : AppIcons.pin),
+                UMenuItem(value: 'hidden', label: q.hidden ? l10n.qaUnhide : l10n.qaHide, icon: q.hidden ? AppIcons.eye : AppIcons.eyeOff),
+              ],
+              onSelected: (v) => busy
+                  ? null
+                  : onModerate(v == 'answered' ? !q.answered : null, v == 'pinned' ? !q.pinned : null, v == 'hidden' ? !q.hidden : null),
+            )
+          else if (!staff && q.mine && canModerate)
+            UIconButton(
+              key: ValueKey('qa-withdraw-${q.id}'),
+              tooltip: l10n.qaWithdraw,
+              icon: AppIcons.trash2,
+              color: c.muted,
+              onPressed: busy ? null : onWithdraw,
+            )
+          else if (!staff && !q.mine && onReport != null)
+            UIconButton(
+              key: ValueKey('qa-report-${q.id}'),
+              tooltip: l10n.safetyReportQuestion,
+              icon: AppIcons.flag,
+              color: c.muted,
+              onPressed: onReport,
+            ),
+        ],
       ),
     );
   }
@@ -544,6 +610,7 @@ class QaProjectorPage extends ConsumerStatefulWidget {
 class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
   LiveController? _live;
   final _scroll = ScrollController();
+  final _order = _FrozenQaOrder();
 
   @override
   void initState() {
@@ -567,7 +634,7 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final qa = ref.watch(liveProvider(widget.courseId).select((s) => s.qa));
-    final list = qa.sorted(QaSort.top).where((q) => !q.hidden).toList();
+    final list = _order.apply(qa, QaSort.top).where((q) => !q.hidden).toList();
     return ProjectorMode(
       child: Builder(
         builder: (context) {
@@ -586,7 +653,10 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 16),
-                Text(l10n.qaTitle, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Semantics(
+                  header: true,
+                  child: Text(l10n.qaTitle, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+                ),
                 const SizedBox(height: 24),
                 Expanded(
                   child: ListView.separated(

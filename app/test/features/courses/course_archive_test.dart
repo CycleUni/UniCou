@@ -14,10 +14,11 @@ Routes announcementRoutes() => {
 };
 
 void main() {
-  testWidgets('course list → 封存的課程 lists GET /courses?archived=true with semester and date; a row opens the course', (tester) async {
+  testWidgets('course list → archived courses lists GET /courses?archived=true with semester and date; a row opens the course', (
+    tester,
+  ) async {
     final api = await signedInApi({
       ...courseRoutes(detail: {...courseDetail(), 'archived_at': archivedAt}),
-      ...liveTicketRoutes(),
       'GET /courses': (o) async => json({
         'results': o.queryParameters['archived'] == 'true'
             ? [
@@ -215,7 +216,6 @@ void main() {
     final api = await signedInApi({
       ...courseRoutes(detail: courseDetail(role: 'student')),
       'GET /courses/c1': (o) async => json({...courseDetail(role: 'student'), 'archived_at': archived ? archivedAt : null}),
-      ...liveTicketRoutes(),
     }, me: meJson(role: 'student'));
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);

@@ -93,7 +93,7 @@ class _ImageUploadFieldState extends ConsumerState<ImageUploadField> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-            child: MediaImage(fileId: fid, height: widget.compact ? 40 : 120),
+            child: MediaImage(fileId: fid, height: widget.compact ? 40 : 120, label: widget.label),
           ),
           UIconButton(
             key: ValueKey('$p-remove'),

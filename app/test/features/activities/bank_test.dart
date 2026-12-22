@@ -97,7 +97,7 @@ void main() {
     expect((put.single.data as Map)['open_at'], isA<int>());
     expect((put.single.data as Map)['close_at'], isNull);
     expect(find.text('已排程'), findsWidgets);
-    expect(find.text('將於 2030-01-02 09:30 自動播放'), findsOneWidget);
+    expect(find.text('將於 2030-01-02 09:30 自動開放作答'), findsOneWidget);
     expect(find.byKey(const ValueKey('act-schedule')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('act-unschedule')));
@@ -116,7 +116,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities', size: large);
     await tester.tap(find.byKey(const ValueKey('activity-q1')));
     await tester.pumpAndSettle();
-    // List + detail: the detail has its own "編輯題目" title with the status beside it.
+    // List + detail: the detail has its own "edit question" title with the status beside it.
     expect(find.byKey(const ValueKey('act-status')), findsOneWidget);
     expect(find.text('編輯題目'), findsOneWidget);
     // Copy and delete sit in the "more" menu, not in the action row.

@@ -58,7 +58,7 @@ class DiscussionNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return UCard(
+    return UObjectCard(
       key: const ValueKey('discussion-notice'),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -73,7 +73,7 @@ class DiscussionNotice extends StatelessWidget {
             onDone: onDone,
           ),
           const SizedBox(height: 8),
-          Text(l10n.learnDiscussHint, style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
+          Text(l10n.learnDiscussHint, style: theme.textTheme.bodyMedium, textAlign: TextAlign.center),
         ],
       ),
     );

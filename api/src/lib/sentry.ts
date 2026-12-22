@@ -25,10 +25,19 @@ export function sentryOptions(env: Env): Sentry.CloudflareOptions {
   };
 }
 
-/** Report an error with request context. Safe to call when Sentry is disabled. */
-export function captureError(err: unknown, ctx: { userId?: string; route?: string }): void {
+/**
+ * Report an error with request context. Safe to call when Sentry is disabled.
+ * [level] 'warning' keeps an expected degradation (e.g. common.errUnavailable while UniAuth is unreachable)
+ * visible and filterable in Sentry without paging like a fault; [tags] carries its classification (reason).
+ */
+export function captureError(
+  err: unknown,
+  ctx: { userId?: string; route?: string; level?: 'error' | 'warning'; tags?: Record<string, string> },
+): void {
   Sentry.withScope((scope) => {
     if (ctx.route) scope.setTag('route', ctx.route);
+    for (const [k, v] of Object.entries(ctx.tags ?? {})) scope.setTag(k, v);
+    if (ctx.level) scope.setLevel(ctx.level);
     if (ctx.userId) scope.setUser({ id: ctx.userId });
     Sentry.captureException(err);
   });

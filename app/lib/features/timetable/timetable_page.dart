@@ -10,9 +10,9 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/typography.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -104,7 +104,7 @@ Future<void> showTimetableEntryDetails(BuildContext context, TimetableEntry entr
                 child: Text(
                   l10n.timetableCourseOwnTimes,
                   key: const ValueKey('timetable-own-times'),
-                  style: Theme.of(sheet).textTheme.bodySmall,
+                  style: Theme.of(sheet).textTheme.bodyMedium,
                 ),
               ),
             const SizedBox(height: 16),
@@ -254,10 +254,19 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                       onRetry: () => ref.invalidate(coursesProvider),
                       describeError: ErrorCodeMapper.describe,
                       isEmpty: (list) => personal.isEmpty && onWeek(list).every((c) => c.meetings.isEmpty),
+                      // D22: one's own timetable can always gain a hand-added class from the empty state;
+                      // students also get the next step for course times.
                       empty: EmptyView(
                         key: const ValueKey('timetable-empty'),
                         icon: AppIcons.calendarDays,
                         message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
+                        hint: staffish ? null : l10n.emptyTimetableStudentHint,
+                        action: UButton(
+                          key: const ValueKey('timetable-empty-add'),
+                          onPressed: () => showPersonalEntryEditor(context),
+                          icon: AppIcons.plus,
+                          label: Text(l10n.ttPersonalAdd),
+                        ),
                       ),
                       data: (list) {
                         final entries = timetableEntries(onWeek(list), personal);
@@ -298,7 +307,13 @@ class _FriendWeek extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final hiddenView = FillScrollable(
-      child: EmptyView(key: const ValueKey('friend-timetable-hidden'), icon: AppIcons.eyeOff, message: l10n.friendsTimetableHidden),
+      child: EmptyView(
+        key: const ValueKey('friend-timetable-hidden'),
+        icon: AppIcons.eyeOff,
+        kind: EmptyKind.noPermission,
+        message: l10n.friendsTimetableHidden,
+        hint: l10n.emptyHiddenHint,
+      ),
     );
     final friend = ref.watch(friendsProvider).value?.friends.where((f) => f.userId == userId).firstOrNull;
     if (friend != null && !friend.timetableVisible) return hiddenView;
@@ -414,7 +429,7 @@ class _DayList extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Text(l10n.weekdayFull(weekdayLabel(l10n, day)), style: theme.textTheme.titleMedium),
         ),
         if (rows.isEmpty)
@@ -435,44 +450,68 @@ class _DayList extends StatelessWidget {
               final current = day == today && e.meeting.startMinute <= nowMin && nowMin < e.meeting.endMinute;
               final location = e.meeting.location;
               final ink = context.appColors;
-              // One line of the ruled day: start over end time, a short course-colour mark in the margin, the
-              // course and room; the class in progress is marked in brick.
-              return URow(
-                key: ValueKey('timetable-item-${e.key}'),
-                ruled: true,
-                leading: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(width: 4, height: 30, color: colors.accent),
-                    const SizedBox(width: 8),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              // One day entry as a rounded object: an inset course-colour spine, start over end time,
+              // the course and room; the class in progress keeps its brick frame.
+              final subtitle = [
+                if (location != null && location.isNotEmpty) location,
+                if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
+              ].join(' · ');
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: UObjectCard(
+                  key: ValueKey('timetable-item-${e.key}'),
+                  frame: current ? ink.brick : null,
+                  frameWidth: current ? 1.5 : null,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                  onTap: () => openTimetableEntry(context, e),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          e.meeting.startTime,
-                          key: ValueKey('timetable-item-start-${e.key}'),
-                          style: AppTypography.serifStyle(16, current ? ink.brick : ink.ink),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: CourseSpine(color: colors.accent, width: 6, rounded: true),
                         ),
-                        Text(e.meeting.endTime, style: theme.textTheme.labelSmall?.copyWith(color: ink.muted)),
+                        const SizedBox(width: 12),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              e.meeting.startTime,
+                              key: ValueKey('timetable-item-start-${e.key}'),
+                              style: AppTypography.serifStyle(16, current ? ink.brick : ink.ink),
+                            ),
+                            Text(e.meeting.endTime, style: theme.textTheme.labelSmall?.copyWith(color: ink.muted)),
+                          ],
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: ink.ink)),
+                              if (subtitle.isNotEmpty) Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: ink.inkSoft)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Align(
+                          alignment: Alignment.center,
+                          child: current
+                              ? Text(
+                                  AppLocalizations.of(context).homeInProgress,
+                                  style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
+                                )
+                              : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
+                        ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-                title: Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: ink.ink)),
-                subtitle: Text(
-                  [
-                    if (location != null && location.isNotEmpty) location,
-                    if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
-                  ].join(' · '),
-                ),
-                trailing: current
-                    ? Text(
-                        AppLocalizations.of(context).homeInProgress,
-                        style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
-                      )
-                    : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
-                onTap: () => openTimetableEntry(context, e),
               );
             },
           ),
@@ -565,9 +604,12 @@ class _WeekGridState extends State<_WeekGrid> {
                       decoration: BoxDecoration(color: d == today ? c.ink : Colors.transparent, borderRadius: BorderRadius.circular(999)),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        child: Text(
-                          compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
-                          style: AppTypography.serifStyle(compact ? 15 : 16, d == today ? c.paper : c.inkSoft),
+                        // Axis label, not content: never selectable, never I-beam.
+                        child: SelectionContainer.disabled(
+                          child: Text(
+                            compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
+                            style: AppTypography.serifStyle(compact ? 15 : 16, d == today ? c.paper : c.inkSoft),
+                          ),
                         ),
                       ),
                     ),
@@ -597,7 +639,7 @@ class _WeekGridState extends State<_WeekGrid> {
                         clipBehavior: Clip.none,
                         children: [
                           // No grid lines. Today's column gets a faint wash; a dot sits where each full hour meets
-                          // each column's centre (dot-grid paper); the hour numbers on the left give the scale.
+                          // each column's center (dot-grid paper); the hour numbers on the left give the scale.
                           if (todayIndex >= 0)
                             Positioned(
                               key: const ValueKey('timetable-today-wash'),
@@ -625,7 +667,10 @@ class _WeekGridState extends State<_WeekGrid> {
                               height: 16,
                               child: Align(
                                 alignment: Alignment.centerRight,
-                                child: Text('$h', maxLines: 1, style: AppTypography.serifStyle(compact ? 13 : 14, c.muted)),
+                                // Axis label, not content: never selectable, never I-beam.
+                                child: SelectionContainer.disabled(
+                                  child: Text('$h', maxLines: 1, style: AppTypography.serifStyle(compact ? 13 : 14, c.muted)),
+                                ),
                               ),
                             ),
                           // The now line sits under the course blocks: it shows in the gaps only, never across a
@@ -881,7 +926,7 @@ class _Block extends StatelessWidget {
   }
 }
 
-/// One small dot where every full hour meets every day column's centre: the paper's texture instead of grid lines.
+/// One small dot where every full hour meets every day column's center: the paper's texture instead of grid lines.
 class _DotGridPainter extends CustomPainter {
   const _DotGridPainter({required this.hours, required this.hourHeight, required this.cols, required this.color});
 

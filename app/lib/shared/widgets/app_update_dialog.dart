@@ -70,7 +70,7 @@ class AppUpdateDialog extends StatelessWidget {
               child: Text(
                 l10n.appUpdateMinVersion(minVersion!),
                 key: const ValueKey('app-update-min'),
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
         ],

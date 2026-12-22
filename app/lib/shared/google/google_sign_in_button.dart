@@ -45,7 +45,7 @@ bool googleSignInAvailable(String clientId) {
 class GoogleSignInSection extends ConsumerWidget {
   const GoogleSignInSection({super.key, required this.onCredential, required this.onError, this.busy = false, this.divider = true});
 
-  /// The 「或」 rule above the button (off when Google is the first option on the page).
+  /// The "or" divider above the button (off when Google is the first option on the page).
   final bool divider;
 
   final ValueChanged<IdCredential> onCredential;

@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_socket.dart' show LiveStop;
 import '../../core/realtime/live_state.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -17,9 +20,28 @@ class LiveBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!state.degraded) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
+    // D35: a terminal stop is not a reconnect problem. Say what happened and offer the way back;
+    // inside a course the shell replaces the page with the full explanation.
+    if (state.stop == LiveStop.forbidden || state.stop == LiveStop.courseGone) {
+      final gone = state.stop == LiveStop.courseGone;
+      return CourseBanner(
+        key: ValueKey(gone ? 'live-course-gone' : 'live-course-forbidden'),
+        icon: gone ? AppIcons.searchX : AppIcons.lock,
+        message: Text(gone ? l10n.courseRemovedTitle : l10n.courseForbiddenTitle),
+        background: c.cautionSoft,
+        foreground: c.onCautionSoft,
+        actions: [
+          UButton.quiet(
+            key: const ValueKey('live-course-back'),
+            onPressed: () => context.go(Routes.courses),
+            label: Text(l10n.backToCourses),
+          ),
+        ],
+      );
+    }
+    if (!state.degraded) return const SizedBox.shrink();
     return CourseBanner(
       key: const ValueKey('live-banner'),
       icon: AppIcons.wifiOff,

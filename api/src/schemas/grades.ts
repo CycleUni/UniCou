@@ -32,7 +32,7 @@ export type GradeConfig = z.infer<typeof gradeConfig>;
 
 export const putGradeSchemeBody = gradeConfig.extend({ rev: z.number().int().min(0), visible_to_students: z.boolean() }).strict();
 
-/** Used until the course saves its own scheme: late counts as present, leave as absent (matches 出席率). */
+/** Used until the course saves its own scheme: late counts as present, leave as absent (matches the attendance rate). */
 export const DEFAULT_GRADE_CONFIG: GradeConfig = {
   weights: { attendance: 40, answer_rate: 30, correct_rate: 0, exam: 30, homework: 0, peer: 0 },
   attendance: { late_credit: 100, leave_credit: 0 },

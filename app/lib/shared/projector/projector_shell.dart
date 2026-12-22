@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
@@ -36,6 +37,7 @@ class ProjectorShell extends ConsumerStatefulWidget {
     this.bottom,
     this.onStep,
     this.pager,
+    this.fallbackLocation,
   });
 
   final String? courseId;
@@ -55,6 +57,12 @@ class ProjectorShell extends ConsumerStatefulWidget {
 
   /// A scrolling body: with no [onStep], next / previous page it.
   final ScrollController? pager;
+
+  /// Where leaving goes when there is nothing to pop (the page was reloaded or deep-linked, so it is
+  /// the only route): without it the close button, Esc and the system back would all do nothing and
+  /// the teacher would be stuck on the projector. Defaults to the course's live tab, or Home with
+  /// no course; the attendance code passes its own tab.
+  final String? fallbackLocation;
 
   /// How long the shortcut hint stays, and how long the pointer may rest before it hides.
   static const hintDuration = Duration(seconds: 6);
@@ -93,6 +101,32 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
 
   bool get _canStep => widget.onStep != null || widget.pager != null;
 
+  /// Leaving is already under way: a second close tap, Esc or system back in the same moment must
+  /// not pop a second route under the projector (the console, then the course list).
+  bool _leaving = false;
+
+  /// The one way out, shared by the close button, Esc and the system back (through the [PopScope]
+  /// in [build]): pop when there is a route under this one, else go to [ProjectorShell.fallbackLocation]
+  /// so a reloaded or deep-linked projector page is never a dead end. A direct `pop` is deliberate:
+  /// `maybePop` would ask this page's own [PopScope] and loop back here.
+  void _leave() {
+    if (_leaving || !mounted) return;
+    _leaving = true;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    final fallback = widget.fallbackLocation ?? (widget.courseId == null ? '/home' : '/courses/${widget.courseId}/live');
+    try {
+      context.go(fallback);
+    } on Object {
+      // No router above this page (a test, an imperative route): nothing to fall back to, and the
+      // page stays rather than throwing in the teacher's face.
+      _leaving = false;
+    }
+  }
+
   void _pointerMoved() {
     _cursorHidden.value = false;
     _cursorTimer?.cancel();
@@ -128,7 +162,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
         if (!_canStep) return KeyEventResult.ignored;
         _step(action == ProjectorKey.next ? 1 : -1);
       case ProjectorKey.exit:
-        Navigator.of(context).maybePop();
+        _leave();
       case ProjectorKey.fullscreen:
         if (!_platform.canFullscreen) return KeyEventResult.ignored;
         unawaited(_platform.toggleFullscreen());
@@ -172,6 +206,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
                     title: widget.title,
                     sync: widget.sync,
                     trailing: widget.trailing,
+                    onClose: _leave,
                     onFullscreen: _platform.canFullscreen ? () => unawaited(_platform.toggleFullscreen()) : null,
                   ),
                   Expanded(child: widget.empty ?? widget.child),
@@ -199,11 +234,20 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
         ],
       ),
     );
-    return ValueListenableBuilder<bool>(
-      valueListenable: _cursorHidden,
-      child: content,
-      builder: (context, hidden, child) =>
-          MouseRegion(cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer, onHover: (_) => _pointerMoved(), child: child),
+    // The system back takes the same way out as the close button and Esc ([_leave]): held here so
+    // it also works when there is nothing to pop, instead of leaving the app or doing nothing.
+    // A dialog above this page is its own route and still pops first.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _cursorHidden,
+        child: content,
+        builder: (context, hidden, child) =>
+            MouseRegion(cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer, onHover: (_) => _pointerMoved(), child: child),
+      ),
     );
   }
 }
@@ -231,26 +275,29 @@ class _ShortcutHint extends StatelessWidget {
     ];
     if (parts.isEmpty) return const SizedBox.shrink();
     final text = parts.join('  ·  ');
-    return IgnorePointer(
-      child: Semantics(
-        label: text,
-        excludeSemantics: true,
-        child: Center(
-          child: DecoratedBox(
-            key: const ValueKey('projector-hint'),
-            decoration: BoxDecoration(
-              color: c.card,
-              border: Border.all(color: c.rule),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Text(
-                text,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+    // Chrome hint pill: never selectable, never I-beam.
+    return SelectionContainer.disabled(
+      child: IgnorePointer(
+        child: Semantics(
+          label: text,
+          excludeSemantics: true,
+          child: Center(
+            child: DecoratedBox(
+              key: const ValueKey('projector-hint'),
+              decoration: BoxDecoration(
+                color: c.card,
+                border: Border.all(color: c.rule),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+                ),
               ),
             ),
           ),
@@ -280,10 +327,13 @@ class ProjectorEmpty extends StatelessWidget {
           children: [
             Icon(icon, size: 56, color: c.muted),
             const SizedBox(height: 16),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+            Semantics(
+              header: true,
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
             ),
             if (hint != null) ...[
               const SizedBox(height: 12),

@@ -10,7 +10,7 @@ import '../../core/network/providers.dart';
 import '../../shared/paging/paged.dart';
 import 'attendance_models.dart';
 
-/// Teacher's position as the GPS circle centre (D-03).
+/// Teacher's position as the GPS circle center (D-03).
 class GeoPoint {
   const GeoPoint({required this.lat, required this.lng, required this.accuracyM});
   final double lat;
@@ -29,6 +29,7 @@ class AttendanceRepository {
   });
 
   /// quick / gps open immediately; manual is created `closed` for marking by hand (SDD §11.2).
+  /// [idempotencyKey]: the form's key (D30), reused on a manual retry so it cannot create twice.
   Future<AttendanceSheet> create(
     String cid, {
     required String mode,
@@ -39,6 +40,7 @@ class AttendanceRepository {
     int? radiusM,
     GeoPoint? center,
     bool showOnHome = true,
+    String? idempotencyKey,
   }) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/attendance',
@@ -52,6 +54,7 @@ class AttendanceRepository {
         'center': ?center?.toJson(),
         'show_on_home': showOnHome,
       },
+      options: idem.idempotentCreateOptions(idempotencyKey),
     );
     return AttendanceSheet.fromJson(res.data!);
   });
@@ -256,8 +259,13 @@ extension AttendanceExtras on AttendanceRepository {
     return [for (final r in res.data!['results'] as List<dynamic>) AttendanceSchedule.fromJson(Map<String, dynamic>.from(r as Map))];
   });
 
-  Future<AttendanceSchedule> createSchedule(String cid, ScheduleInput input) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/attendance-schedules', data: input.toJson());
+  /// [idempotencyKey]: the form's key (D30), reused on a manual retry so it cannot create twice.
+  Future<AttendanceSchedule> createSchedule(String cid, ScheduleInput input, {String? idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/attendance-schedules',
+      data: input.toJson(),
+      options: idem.idempotentCreateOptions(idempotencyKey),
+    );
     return AttendanceSchedule.fromJson(res.data!);
   });
 

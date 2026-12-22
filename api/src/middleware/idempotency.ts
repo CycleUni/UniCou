@@ -1,5 +1,5 @@
 /**
- * Idempotency-Key (SDD §7 #33, §9.1): a UUID. `requireIdempotencyKey()` for endpoints marked 必填
+ * Idempotency-Key (SDD §7 #33, §9.1): a UUID. `requireIdempotencyKey()` for endpoints where it is required
  * (answers, exam submission, check-in, peer review). Replay/mismatch handling lives with the writer
  * (the CourseLive DO keeps `(user_id, key)` for IDEMPOTENCY_TTL).
  */
@@ -20,7 +20,7 @@ export const requireIdempotencyKey = (): MiddlewareHandler<AppEnv> => async (c, 
   await next();
 };
 
-/** For endpoints where the key is 選填 (e.g. POST /courses/{cid}/quick): validated when present. */
+/** For endpoints where the key is optional (e.g. POST /courses/{cid}/quick): validated when present. */
 export const optionalIdempotencyKey = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const key = c.req.header(IDEMPOTENCY_HEADER);
   if (key !== undefined && key !== '') {

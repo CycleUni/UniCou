@@ -125,11 +125,11 @@ export interface MyWindow {
   ends_at: number | null;
   /** Make-up start (pending / makeup). */
   starts_at: number | null;
-  /** The extension in seconds, for "含延長 N 分鐘" (null = none). */
+  /** The extension in seconds, for the "includes an N-minute extension" label (null = none). */
   extra_sec: number | null;
 }
 
-/** A student's window state now, from D1 (SDD §22.32.3 學生端顯示). */
+/** A student's window state now, from D1 (SDD §22.32.3, student-side display). */
 export function windowStateOf(row: WindowActivity, r: WindowRecord | null, t: number): MyWindow {
   const personal = personalOf(row, r);
   const extra = personal?.extra_ms == null ? null : Math.round(personal.extra_ms / 1000);
@@ -145,7 +145,7 @@ export function windowStateOf(row: WindowActivity, r: WindowRecord | null, t: nu
 }
 
 /**
- * Whether a window still has time to come (待結時段, SDD §22.32.1): a make-up not yet over, or an extension of a live exam not
+ * Whether a window still has time to come (pending window, SDD §22.32.1): a make-up not yet over, or an extension of a live exam not
  * yet run out. Before the exam is played every window is pending.
  */
 export function isPending(row: WindowActivity, r: WindowRecord, t: number): boolean {
@@ -267,7 +267,7 @@ async function activeStudentIds(db: Database, courseId: string, ids: readonly st
   return new Set(rows.map((r) => r.id));
 }
 
-/** Rules that depend on the student and the run (SDD §22.32.3 特殊情況). */
+/** Rules that depend on the student and the run (SDD §22.32.3, special cases). */
 async function assertAllowed(env: Env, row: ActivityRow, userId: string, input: WindowFields, existing: WindowRecord | null, t: number) {
   const shrink = onlyShrinks(row, input, existing);
   if (row.first_revealed_at != null && !shrink) throw new AppError('exam.errEverRevealed', { extra: { user_id: userId } });
@@ -556,7 +556,7 @@ async function afterChange(env: Env, row: ActivityRow, changed: readonly string[
 
 // ── make-up start ───────────────────────────────────────
 /**
- * Open the make-up of every student whose period runs now (SDD §22.32.3 補考：限定重新開放). Idempotent: the DO adds students to
+ * Open the make-up of every student whose period runs now (SDD §22.32.3, make-up: limited reopening). Idempotent: the DO adds students to
  * a running make-up, the D1 conditional UPDATE opens a closed run once. Null when nothing is due (or it may not open).
  */
 export async function startMakeup(env: Env, aid: string): Promise<{ opened: boolean; added: string[] } | null> {
@@ -715,7 +715,7 @@ export async function myWindowRow(env: Env, row: ActivityRow, userId: string): P
 }
 
 /**
- * The student's view of a live or closed exam in lists and on home (SDD §22.32.3 學生端顯示): `open` while inside their time,
+ * The student's view of a live or closed exam in lists and on home (SDD §22.32.3, student-side display): `open` while inside their time,
  * otherwise `closed` / `time_up` / results pending, with `my_window` when they have one. Null = shown as stored.
  */
 export function studentExamStatus(

@@ -1,5 +1,5 @@
 import { d1 } from '../pg';
-/** 計分簿回填 (SDD §22.43, P1-18): a school's gradebook comes back with its layout kept and the five problems flagged. */
+/** Gradebook fill-back (SDD §22.43, P1-18): a school's gradebook comes back with its layout kept and the five problems flagged. */
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
@@ -113,6 +113,14 @@ describe('gradebook backfill', () => {
       await call('GET', `/courses/${lc.cid}/gradebook/sources`, { headers: lc.staffHeaders })
     ).json<{ sources: { key: string }[] }>();
     expect(sources.sources.map((s) => s.key)).toEqual(expect.arrayContaining(['total', 'component:exam', `exam:${examId}`]));
+    // Source titles follow the operator locale; teacher-written titles are left as they are.
+    await run(`UPDATE users SET locale = 'en' WHERE id = ?`, lc.teacher.id);
+    const english = await (
+      await call('GET', `/courses/${lc.cid}/gradebook/sources`, { headers: lc.staffHeaders })
+    ).json<{ sources: { key: string; title: string }[] }>();
+    expect(english.sources.find((s) => s.key === 'total')?.title).toBe('Course grade');
+    expect(english.sources.find((s) => s.key === 'component:exam')?.title).toBe('Exams');
+    expect(english.sources.find((s) => s.key === `exam:${examId}`)?.title).toBe('期中考');
   });
 
   it('flags every planted problem before anything is downloaded', async () => {

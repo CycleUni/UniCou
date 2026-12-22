@@ -150,6 +150,40 @@ void main() {
     expect(a.requests.where((r) => r.path == '/x').map((r) => r.headers['Authorization']).toSet(), {'Bearer new'});
   });
 
+  test('a transient 503 on refresh is retried automatically and the session carries on', () async {
+    var refreshes = 0;
+    final a = FakeAdapter((o) async {
+      if (o.path == '/auth/refresh') {
+        refreshes++;
+        return refreshes < 3
+            ? FakeResponse.error(503, 'common.errUnavailable', extra: {'reason': 'uniauth_stale'})
+            : const FakeResponse(200, {'access_token': 'new', 'refresh_token': 'r2', 'access_expires_at': 1});
+      }
+      return FakeResponse.error(401, 'auth.errTokenExpired');
+    });
+    final store = MemoryTokenStore();
+    await store.save(const SessionTokens(accessToken: 'old', refreshToken: 'r1'));
+    final c = ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a);
+    final t = await c.refreshSession();
+    expect(t?.accessToken, 'new');
+    expect(refreshes, 3);
+  });
+
+  test('a definite UniAuth refusal (503 uniauth_refused) is not retried', () async {
+    var refreshes = 0;
+    final a = FakeAdapter((o) async {
+      refreshes++;
+      return FakeResponse.error(503, 'common.errUnavailable', extra: {'reason': 'uniauth_refused'});
+    });
+    final store = MemoryTokenStore();
+    await store.save(const SessionTokens(accessToken: 'old', refreshToken: 'r1'));
+    final c = ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a);
+    final e = await failureOf(c.refreshSession());
+    expect(e?.code, 'common.errUnavailable');
+    expect(refreshes, 1);
+    expect(await store.mayHaveSession(), isTrue);
+  });
+
   group('early refresh is tried once per expired token', () {
     final now = DateTime(2030, 1, 1, 9);
     final expired = SessionTokens(accessToken: 'old', refreshToken: 'r1', accessExpiresAt: now.subtract(const Duration(minutes: 5)));

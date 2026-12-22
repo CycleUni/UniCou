@@ -28,7 +28,7 @@ void main() {
   testWidgets('the login page says signing in is agreeing, and links both documents', (tester) async {
     final api = FakeApi({});
     await bootApp(tester, api, location: '/login', config: _legalConfig);
-    expect(find.textContaining('點擊登入即表示你同意我們的', findRichText: true), findsOneWidget);
+    expect(find.textContaining('登入即表示同意', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('legal-terms')));
     await tester.tap(find.byKey(const ValueKey('legal-privacy')));
     expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
@@ -135,7 +135,7 @@ void main() {
     expect(api.calls('POST', '/auth/logout'), isEmpty);
     expect(find.text('同意並繼續'), findsOneWidget);
     // A document that will not open is not a dead end: the page says whom to tell.
-    expect(find.text('打不開文件？請向提供本站的學校或單位回報。'), findsOneWidget);
+    expect(find.text('文件無法開啟時，請向提供本服務的學校或單位反映。'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('consent-terms')));
     await tester.tap(find.byKey(const ValueKey('consent-privacy')));
     expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
@@ -149,7 +149,7 @@ void main() {
       location: '/courses',
       config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', supportEmail: 'help@example.edu'),
     );
-    expect(find.text('打不開文件？請寄信到 help@example.edu。'), findsOneWidget);
+    expect(find.text('文件無法開啟時，請寄送電子郵件至 help@example.edu。'), findsOneWidget);
   });
 
   testWidgets('agreeing on the consent page sends the version and goes on', (tester) async {
@@ -190,7 +190,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('consent-accept')));
     await tester.pumpAndSettle();
     expect(currentPath(c), startsWith('/consent'));
-    expect(find.text('條款已更新，請重新閱讀後再同意'), findsOneWidget);
+    expect(find.text('條款已更新，請閱讀最新條款後再同意。'), findsOneWidget);
     expect((c.read(authStateProvider) as SignedIn).termsVersion, '2027-01-01');
     await tester.tap(find.byKey(const ValueKey('consent-accept')));
     await tester.pumpAndSettle();

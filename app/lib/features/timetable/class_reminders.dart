@@ -28,7 +28,7 @@ const reminderLeadChoices = [5, 10, 15, 30];
 const reminderIdBase = 7100;
 const reminderMax = 60;
 
-/// 上課前提醒 (C-FBK-02, SDD §22.29): per account on each device, off by default, 10 minutes before when turned on.
+/// Class reminders (C-FBK-02, SDD §22.29): per account on each device, off by default, 10 minutes before when turned on.
 class ClassReminderSettings {
   const ClassReminderSettings({this.enabled = false, this.leadMinutes = 10});
 
@@ -292,7 +292,7 @@ class ClassReminderService {
     await _local.init();
     if (_disposed) return;
     _taps = _local.onTap.listen(_open);
-    // Android channels (課程通知 for pushes, 上課提醒) exist from the first start, named in the app's language.
+    // Android channels (course notifications for pushes, class reminders) exist from the first start, named in the app's language.
     _ref.listen<LanguagePref>(languageProvider, (_, _) => unawaited(_ensureChannels()));
     unawaited(_ensureChannels());
     _ref.listen<AuthState>(authStateProvider, (prev, next) {
@@ -357,7 +357,7 @@ class ClassReminderService {
   }
 }
 
-/// 上課前提醒 in 通知 settings (C-FBK-02): on/off and the lead time, for the signed-in account on this device.
+/// Class reminders in notification settings (C-FBK-02): on/off and the lead time, for the signed-in account on this device.
 /// Turning it on asks for notification permission and stays off when refused. When notifications were later turned
 /// off in the system settings while reminders (or pushes) are still on here, a note says nothing will arrive and
 /// offers the system settings; checked again whenever the app comes back to the foreground. The web has no local
@@ -443,7 +443,7 @@ class _ClassReminderSettingsSectionState extends ConsumerState<ClassReminderSett
             child: Text(
               l10n.reminderUnsupported,
               key: const ValueKey('reminder-unsupported'),
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
             ),
           )
         else ...[
@@ -454,7 +454,7 @@ class _ClassReminderSettingsSectionState extends ConsumerState<ClassReminderSett
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(l10n.notifyPermissionOff, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+                  Text(l10n.notifyPermissionOff, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error)),
                   const SizedBox(height: 8),
                   UButton.secondary(
                     key: const ValueKey('notify-open-settings'),

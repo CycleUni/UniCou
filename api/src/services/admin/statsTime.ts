@@ -135,7 +135,7 @@ export class SeriesBuckets {
   }
 }
 
-/** The last `count` calendar months (oldest first), labelled YYYY-MM. */
+/** The last `count` calendar months (oldest first), labeled YYYY-MM. */
 export function calendarMonthBounds(count = 3, now = Date.now(), tz = STATS_TZ): Bucket[] {
   const p = localParts(now, tz);
   const out: Bucket[] = [];
@@ -175,7 +175,7 @@ export function termStart(index: number, tz = STATS_TZ): number {
 
 /**
  * `year` is the calendar year the term starts in; `roc_year` / `semester` are how Taiwanese schools name it
- * (113 學年度第 1 學期 starts in August 2024; its second semester in February 2025).
+ * (academic year 113, semester 1, starts in August 2024; its second semester in February 2025).
  */
 export function termLabel(index: number) {
   const first = index % 2 === 1;

@@ -16,6 +16,7 @@ import '../attendance/attendance_models.dart';
 import '../attendance/attendance_repository.dart';
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../exam/exam_draft_store.dart';
+import '../peer/peer_repository.dart';
 import 'pending_send.dart';
 
 export 'pending_send.dart';
@@ -87,6 +88,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
           return receipt;
         } on AppError catch (e) {
           if (!_unreachable(e)) {
+            ref.read(sendReceiptsProvider.notifier).keep(OutboxEntry(s, SendState.refused, errorCode: e.code));
             await _forget(s);
             rethrow;
           }
@@ -99,7 +101,9 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
         }
       }
       if (_current(s)) {
-        await _put(OutboxEntry(s, SendState.waiting));
+        final waiting = OutboxEntry(s, SendState.waiting);
+        await _put(waiting);
+        ref.read(sendReceiptsProvider.notifier).keep(waiting);
         _arm();
       }
       return null;
@@ -112,6 +116,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   Future<void> discard(String targetId) async {
     if (!state.containsKey(targetId) && await _store.load(targetId) == null) return;
     if (!ref.mounted) return;
+    ref.read(sendReceiptsProvider.notifier).forget(targetId);
     state = {...state}..remove(targetId);
     await _store.remove(targetId);
   }
@@ -177,6 +182,20 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       return false;
     }
     final repo = ref.read(activitiesRepositoryProvider);
+    if (s.kind == SendKind.peer) {
+      // No my-response to compare a rating against: only the run and the age can settle it here; whether the
+      // target is still open is the server's call when the rating arrives.
+      if (age >= outboxMaxAge.inMilliseconds) {
+        await _settle(s, SendState.refused, errorCode: 'live.errTimeUp', verified: true);
+        return false;
+      }
+      final a = await repo.get(s.peerActivityId ?? s.targetId);
+      if (a.runNo != s.runNo) {
+        await _settle(s, SendState.reset);
+        return false;
+      }
+      return true;
+    }
     final mine = await repo.myResponse(s.targetId);
     if (mine.runNo != s.runNo) {
       await _settle(s, SendState.reset);
@@ -227,6 +246,11 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   /// The server said no. It may still have an earlier try (its Idempotency-Key record goes once the results are
   /// stored), so look before telling the student.
   Future<void> _refused(PendingSend s, AppError e) async {
+    if (s.kind == SendKind.peer) {
+      // Nothing to ask the server: an earlier try may still have arrived, so this stays unverified.
+      await _settle(s, SendState.refused, errorCode: e.code, verified: e.code == 'live.errAlreadyAnswered');
+      return;
+    }
     var verified = false;
     try {
       if (s.kind == SendKind.checkIn) {
@@ -252,6 +276,17 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       return ref
           .read(attendanceRepositoryProvider)
           .checkIn(s.targetId, idempotencyKey: s.key, deviceId: s.deviceId, position: s.position, code: s.code);
+    }
+    if (s.kind == SendKind.peer) {
+      return ref
+          .read(peerRepositoryProvider)
+          .review(
+            s.peerActivityId ?? s.targetId,
+            targetGroupId: s.peerTargetGroupId,
+            targetUserId: s.peerTargetUserId,
+            scores: s.peerScores,
+            idempotencyKey: s.key,
+          );
     }
     final repo = ref.read(activitiesRepositoryProvider);
     if (s.kind == SendKind.answer) {
@@ -310,7 +345,11 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   }
 
   Future<void> _wait(PendingSend s) async {
-    if (_current(s)) await _put(OutboxEntry(s, SendState.waiting));
+    if (_current(s)) {
+      final waiting = OutboxEntry(s, SendState.waiting);
+      await _put(waiting);
+      ref.read(sendReceiptsProvider.notifier).keep(waiting);
+    }
   }
 
   Future<void> _forget(PendingSend s) async {
@@ -323,6 +362,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   Future<void> _delivered(PendingSend s, Object? receipt) async {
     if (!ref.mounted) return;
     final drafts = ref.read(examDraftStoreProvider);
+    ref.read(sendReceiptsProvider.notifier).keep(OutboxEntry(s, SendState.delivered, receipt: receipt));
     if (_current(s)) {
       if (state[s.targetId]!.queued) {
         state = {...state, s.targetId: OutboxEntry(s, SendState.delivered, receipt: receipt)};
@@ -330,7 +370,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
         state = {...state}..remove(s.targetId);
       }
       await _store.remove(s.targetId);
-      if (s.kind != SendKind.checkIn) await drafts.clear(s.userId, s.targetId);
+      if (s.kind != SendKind.checkIn && s.kind != SendKind.peer) await drafts.clear(s.userId, s.targetId);
     }
     // A course page that is open learns of its check-in at once (no event carries it back).
     // (The replacement the deprecation names, `provider.exist`, is not in this Riverpod version.)
@@ -343,8 +383,40 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   }
 
   Future<void> _settle(PendingSend s, SendState to, {String? errorCode, bool verified = false}) async {
-    if (_current(s)) await _put(OutboxEntry(s.scrubbed(), to, errorCode: errorCode, verified: verified));
+    if (_current(s)) {
+      final settled = OutboxEntry(s.scrubbed(), to, errorCode: errorCode, verified: verified);
+      await _put(settled);
+      ref.read(sendReceiptsProvider.notifier).keep(settled);
+    }
   }
 }
 
 final outboxProvider = NotifierProvider<Outbox, Map<String, OutboxEntry>>(Outbox.new);
+
+/// The last settled (or waiting) outcome per target, kept in memory past sign-out so a page that can no longer
+/// read the outbox — the SEB exam-ended page — can still say whether the hand-in arrived. Answers are not kept:
+/// only the kind, state and refusal reason a notice needs.
+class SendReceipts extends Notifier<Map<String, OutboxEntry>> {
+  @override
+  Map<String, OutboxEntry> build() => const {};
+
+  void keep(OutboxEntry e) {
+    final s = e.send;
+    state = {
+      ...state,
+      s.targetId: OutboxEntry(
+        PendingSend(kind: s.kind, targetId: s.targetId, courseId: s.courseId, userId: s.userId, key: s.key, pressedAt: s.pressedAt),
+        e.state,
+        errorCode: e.errorCode,
+        verified: e.verified,
+        receipt: e.receipt,
+      ),
+    };
+  }
+
+  void forget(String targetId) {
+    if (state.containsKey(targetId)) state = {...state}..remove(targetId);
+  }
+}
+
+final sendReceiptsProvider = NotifierProvider<SendReceipts, Map<String, OutboxEntry>>(SendReceipts.new);

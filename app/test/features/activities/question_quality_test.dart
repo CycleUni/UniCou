@@ -103,7 +103,7 @@ void main() {
     await fillChoice(tester, options: ['二', '二。']);
     await tester.pump();
     expect(find.text('選項 A 和 B 幾乎一模一樣。'), findsOneWidget);
-    expect(find.text('只是提醒，不影響儲存和使用。'), findsOneWidget);
+    expect(find.text('此為提示，不影響儲存與使用。'), findsOneWidget);
     await tapKey(tester, 'act-save');
     expect(sent!['status'], 'ready');
   });

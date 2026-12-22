@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/platform/file_saver.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -29,7 +32,7 @@ import 'schedule_dialog.dart';
 /// Marker for "new question" in the selection.
 const _newId = 'new';
 
-/// T-QST-01～06 staff question bank: folder filter, list, and the editor beside it from `expanded` up
+/// T-QST-01–06 staff question bank: folder filter, list, and the editor beside it from `expanded` up
 /// (SDD §16.5); on smaller windows a row opens its own page.
 class QuestionBankPage extends ConsumerStatefulWidget {
   const QuestionBankPage({super.key, required this.courseId});
@@ -41,6 +44,12 @@ class QuestionBankPage extends ConsumerStatefulWidget {
 
 class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   String? _folder;
+
+  /// D15: kind filter (`question` / `set` / `exam` / `peer` / `quick`); null = all. Sent to the server
+  /// (`kind` on the list endpoint, as the student exam list already does).
+  String? _kind;
+  final _search = TextEditingController();
+  bool _creatingFolder = false;
   String? _selected;
 
   /// The open editor has edits that are not saved.
@@ -48,7 +57,38 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   late final PagedController<Activity> _list = PagedController(_fetch);
 
   PageFetcher<Activity> get _fetch =>
-      (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, folder: _folder, cursor: cursor);
+      (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, folder: _folder, kind: _kind, cursor: cursor);
+
+  /// D15: keyword search over the loaded rows (title and tags); the list endpoint has no keyword
+  /// parameter, so a search first pulls the remaining pages, as the roster search does.
+  void _onSearch(String q) {
+    setState(() {});
+    if (q.trim().isNotEmpty) _list.loadAll();
+  }
+
+  bool _matches(Activity a) {
+    final q = _search.text.trim().toLowerCase();
+    return q.isEmpty || a.title.toLowerCase().contains(q) || a.tags.any((t) => t.toLowerCase().contains(q));
+  }
+
+  /// D15: create a chapter folder here, where folders are used, not only in course settings
+  /// (the settings panel keeps rename/reorder/delete).
+  Future<void> _createFolder(int folderCount) async {
+    final name = await showUDialog<String>(context: context, builder: (_) => const _FolderNameDialog());
+    if (name == null || name.isEmpty || !mounted) return;
+    setState(() => _creatingFolder = true);
+    try {
+      final folder = await ref.read(coursesRepositoryProvider).createFolder(widget.courseId, name: name, sort: folderCount * 10);
+      if (!mounted) return;
+      ref.invalidate(foldersProvider(widget.courseId));
+      setState(() => _folder = folder.id);
+      await _list.setFetcher(_fetch);
+    } on Object catch (e) {
+      if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));
+    } finally {
+      if (mounted) setState(() => _creatingFolder = false);
+    }
+  }
 
   @override
   void initState() {
@@ -59,10 +99,24 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   @override
   void dispose() {
     _list.dispose();
+    _search.dispose();
     super.dispose();
   }
 
+  /// The Finalization failed row's retry: snapshot first, then the close again (see LiveController), then
+  /// re-read the list so the row shows the server's status either way.
+  void _retrySettlement(String id) {
+    // The row flips back to Finalizing synchronously; settlement and the list re-read finish behind it.
+    unawaited(
+      ref.read(liveProvider(widget.courseId).notifier).retrySettlement(id).then((_) {
+        if (mounted) unawaited(_list.reload());
+      }),
+    );
+  }
+
   Future<void> _open(String id) async {
+    // A settling / failed row is not opened: its actions wait for the settlement (or the retry).
+    if (ref.read(liveProvider(widget.courseId)).settlementFor('activity', id) != null) return;
     if (ListDetail.isSideBySide(context)) {
       if (id == _selected) return;
       // Picking another question (or a new one) would drop the edits: ask first.
@@ -121,78 +175,282 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
+    // Settlement overlay on the REST rows: a stopped question shows Finalizing / Finalization failed in place
+    // while the teacher works on other rows, and a just-settled one shows Closed with the settled
+    // event's count at once — the settledRevision reload above then corrects the row from REST
+    // in the background.
+    final settlements = ref.watch(liveProvider(widget.courseId).select((s) => s.settlements));
+    final settled = ref.watch(liveProvider(widget.courseId).select((s) => s.settled));
     ref.listen(activitiesCopiedProvider, (_, _) => _list.reload());
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
+    // D22: a filtered-to-nothing bank is not an empty bank; the two empty states offer different actions.
+    final filtering = _search.text.trim().isNotEmpty || _kind != null || _folder != null;
+    // Toolbar controls, built once and arranged by the available width below. The master column is at most
+    // 360 wide, so a single row of folder select + three icon buttons + the new-question button left the
+    // select only its chevron; narrow columns stack instead (see the LayoutBuilder).
+    final folderSelect = USelect<String?>(
+      key: const ValueKey('folder-filter'),
+      dense: true,
+      value: folders.any((f) => f.id == _folder) ? _folder : null,
+      options: [USelectOption(null, l10n.actAllFolders), for (final f in folders) USelectOption(f.id, f.name)],
+      onChanged: (v) {
+        setState(() => _folder = v);
+        _list.setFetcher(_fetch);
+      },
+    );
+    final exportButton = UIconButton(
+      key: const ValueKey('export-qti'),
+      tooltip: l10n.qexpQti,
+      icon: AppIcons.download,
+      onPressed: _exporting ? null : _exportQti,
+    );
+    // D15: new chapter folder from the bank itself.
+    final addFolderButton = UIconButton(
+      key: const ValueKey('bank-add-folder'),
+      tooltip: l10n.folderAdd,
+      icon: AppIcons.folderPlus,
+      onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
+    );
+    // T-QST-14: import questions from an .xlsx / .csv file.
+    final importButton = UIconButton(
+      key: const ValueKey('import-questions'),
+      tooltip: l10n.qimpTitle,
+      icon: AppIcons.fileUp,
+      onPressed: () async {
+        await context.push<bool>('/courses/${widget.courseId}/activities/import');
+        // Reload however the wizard was left (its back button, a system back or swipe after importing).
+        if (mounted) {
+          ref.invalidate(foldersProvider(widget.courseId));
+          await _list.reload();
+        }
+      },
+    );
+    final newButton = UButton(
+      key: const ValueKey('new-activity'),
+      onPressed: () => _open(_newId),
+      icon: AppIcons.plus,
+      label: Text(l10n.actNew),
+    );
+    // D15: keyword search and kind filter, so an exam can be found without scrolling the whole bank.
+    final searchField = UTextField(
+      key: const ValueKey('bank-search'),
+      controller: _search,
+      dense: true,
+      prefixIcon: AppIcons.search,
+      hint: l10n.pickSearch,
+      onChanged: _onSearch,
+    );
+    final kindSelect = USelect<String?>(
+      key: const ValueKey('kind-filter'),
+      dense: true,
+      value: _kind,
+      options: [
+        USelectOption(null, l10n.actKindAll),
+        USelectOption('question', l10n.actKindQuestion),
+        USelectOption('set', l10n.actKindSet),
+        USelectOption('exam', l10n.examKind),
+        USelectOption('peer', l10n.actKindPeer),
+        USelectOption('quick', l10n.actQuickShort),
+      ],
+      onChanged: (v) {
+        setState(() => _kind = v);
+        _list.setFetcher(_fetch);
+        if (_search.text.trim().isNotEmpty) _list.loadAll();
+      },
+    );
+    final toolbar = LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final actions = Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [exportButton, if (!archived) addFolderButton, if (!archived) importButton],
+        );
+        // Large text (or a very narrow column): every field takes its own full-width row, so no label is
+        // squeezed; the icon actions and the new-question button share a wrapping row under them.
+        if (textScale > 1.6 || width < 300) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                folderSelect,
+                const SizedBox(height: 8),
+                searchField,
+                const SizedBox(height: 8),
+                kindSelect,
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [actions, if (!archived) newButton],
+                ),
+              ],
+            ),
+          );
+        }
+        // Narrow column (the master pane, phones): the folder select keeps the width the icon buttons
+        // leave it, search and kind split the next row evenly, and the new-question button gets its own
+        // row instead of crushing the select to its chevron.
+        if (width < 560 || textScale > 1.3) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: folderSelect),
+                    const SizedBox(width: 8),
+                    actions,
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: searchField),
+                    const SizedBox(width: 12),
+                    Expanded(child: kindSelect),
+                  ],
+                ),
+                if (!archived) ...[const SizedBox(height: 8), Align(alignment: Alignment.centerRight, child: newButton)],
+              ],
+            ),
+          );
+        }
+        // Wide single column: everything fits on the original two rows.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Row(
+                children: [
+                  Expanded(child: folderSelect),
+                  const SizedBox(width: 12),
+                  actions,
+                  if (!archived) ...[const SizedBox(width: 4), newButton],
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(flex: 3, child: searchField),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 2, child: kindSelect),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: USelect<String?>(
-                  key: const ValueKey('folder-filter'),
-                  dense: true,
-                  value: folders.any((f) => f.id == _folder) ? _folder : null,
-                  options: [USelectOption(null, l10n.actAllFolders), for (final f in folders) USelectOption(f.id, f.name)],
-                  onChanged: (v) {
-                    setState(() => _folder = v);
-                    _list.setFetcher(_fetch);
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
-              UIconButton(
-                key: const ValueKey('export-qti'),
-                tooltip: l10n.qexpQti,
-                icon: AppIcons.download,
-                onPressed: _exporting ? null : _exportQti,
-              ),
-              if (!archived) ...[
-                const SizedBox(width: 4),
-                // T-QST-14: import questions from an .xlsx / .csv file.
-                UIconButton(
-                  key: const ValueKey('import-questions'),
-                  tooltip: l10n.qimpTitle,
-                  icon: AppIcons.fileUp,
-                  onPressed: () async {
-                    await context.push<bool>('/courses/${widget.courseId}/activities/import');
-                    // Reload however the wizard was left (its back button, a system back or swipe after importing).
-                    if (mounted) {
-                      ref.invalidate(foldersProvider(widget.courseId));
-                      await _list.reload();
-                    }
-                  },
-                ),
-                const SizedBox(width: 4),
-                UButton(key: const ValueKey('new-activity'), onPressed: () => _open(_newId), icon: AppIcons.plus, label: Text(l10n.actNew)),
-              ],
-            ],
-          ),
-        ),
+        toolbar,
         Expanded(
           child: PagedListView<Activity>(
             controller: _list,
-            padding: EdgeInsets.zero,
-            empty: EmptyView(key: const ValueKey('activities-empty'), icon: AppIcons.fileQuestionMark, message: l10n.actEmpty),
-            itemBuilder: (context, a) => URow(
-              key: ValueKey('activity-${a.id}'),
-              selected: a.id == _selected,
-              leading: Icon(actIcon(a)),
-              title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(
-                [
-                  actKindLabel(l10n, a),
-                  actStatusLabel(l10n, a.status),
-                  if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
-                  if (a.anonymous) l10n.actAnonymousShort,
-                ].join(' · '),
-              ),
-              trailing: a.responseCount == null ? null : Text(l10n.actResponseCount(a.responseCount!)),
-              onTap: () => _open(a.id),
+            // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+            filter: _search.text.trim().isEmpty ? null : _matches,
+            empty: EmptyView(
+              key: const ValueKey('activities-empty'),
+              icon: filtering ? AppIcons.searchX : AppIcons.fileQuestionMark,
+              kind: filtering ? EmptyKind.notFound : EmptyKind.empty,
+              message: filtering ? l10n.actSearchEmpty : l10n.actEmpty,
+              // D22: no match offers clearing the filters; a truly empty bank offers creating the first
+              // question or chapter folder. An archived course offers neither.
+              action: filtering
+                  ? UButton.secondary(
+                      key: const ValueKey('activities-clear-filters'),
+                      onPressed: () {
+                        _search.clear();
+                        setState(() {
+                          _kind = null;
+                          _folder = null;
+                        });
+                        _list.setFetcher(_fetch);
+                      },
+                      label: Text(l10n.emptyClearFilters),
+                    )
+                  : archived
+                  ? null
+                  : Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        UButton(
+                          key: const ValueKey('activities-empty-new'),
+                          onPressed: () => _open(_newId),
+                          icon: AppIcons.plus,
+                          label: Text(l10n.actNew),
+                        ),
+                        UButton.secondary(
+                          key: const ValueKey('activities-empty-folder'),
+                          onPressed: _creatingFolder ? null : () => _createFolder(folders.length),
+                          icon: AppIcons.folderPlus,
+                          label: Text(l10n.folderAdd),
+                        ),
+                      ],
+                    ),
             ),
+            itemBuilder: (context, a) {
+              final settlement = settlements[EntitySettlement.settlementKey('activity', a.id)];
+              final failed = settlement?.failed == true || a.status == 'flush_failed';
+              final pending = !failed && (settlement != null || a.status == 'closing' || a.status == 'flushing');
+              final justSettled = settled[a.id];
+              final settledCount = (justSettled?.stats?['answered_count'] as num?)?.toInt() ?? justSettled?.answeredCount;
+              final count = settledCount ?? a.responseCount;
+              final status = failed
+                  ? l10n.actStatusSettleFailed
+                  : pending
+                  ? l10n.actStatusSettling
+                  : justSettled != null && a.status != 'closed'
+                  ? l10n.actStatusClosed
+                  : actStatusLabel(l10n, a.status);
+              final error = settlement?.error;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UObjectRow(
+                  key: ValueKey('activity-${a.id}'),
+                  selected: a.id == _selected,
+                  leading: Icon(actIcon(a)),
+                  title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    [
+                      actKindLabel(l10n, a),
+                      status,
+                      if (failed && error != null && error is! SettlementTimeout) ErrorCodeMapper.describe(context, error),
+                      if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
+                      if (a.anonymous) l10n.actAnonymousShort,
+                    ].join(' · '),
+                  ),
+                  // Pending: gray ground + spinner + Finalizing, row disabled. Failed: the retry is
+                  // the row's one action. Other rows are unaffected either way.
+                  pendingLabel: pending ? l10n.actStatusSettling : null,
+                  trailing: failed
+                      ? UButton.secondary(
+                          key: ValueKey('retry-settle-${a.id}'),
+                          onPressed: () => _retrySettlement(a.id),
+                          icon: AppIcons.refreshCw,
+                          label: Text(l10n.retry),
+                        )
+                      : count == null
+                      ? null
+                      : Text(l10n.actResponseCount(count)),
+                  onTap: pending || failed ? null : () => _open(a.id),
+                ),
+              );
+            },
           ),
         ),
       ],
@@ -248,7 +506,7 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
   final VoidCallback onDeleted;
   final ValueChanged<Activity> onDuplicated;
 
-  /// The phone page shows the status next to its "編輯題目" title: it is told the activity whenever its
+  /// The phone page shows the status next to its "Edit question" title: it is told the activity whenever its
   /// status changes. Without it (list + detail) the panel shows that title row itself.
   final ValueChanged<Activity>? onActivity;
 
@@ -388,6 +646,10 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     icon: AppIcons.play,
                     label: Text(a.status == 'closed' ? l10n.actReplay : l10n.actPlay),
                   ),
+                // D9: a draft cannot play; say why and where the way out is (the editor's save below),
+                // instead of a silently disabled play button.
+                if (a.status == 'draft')
+                  Text(l10n.actDraftPlayHint, key: const ValueKey('act-draft-play-hint'), style: Theme.of(context).textTheme.bodyMedium),
                 if (a.status == 'ready')
                   UButton.secondary(
                     key: const ValueKey('act-schedule'),
@@ -528,7 +790,7 @@ class _ActivityEditorPageState extends State<ActivityEditorPage> {
   }
 }
 
-/// "編輯題目" with the activity's status (已結束, 作答中…) right beside it.
+/// "Edit question" with the activity's status (Closed, Live…) right beside it.
 class ActivityTitle extends StatelessWidget {
   const ActivityTitle({super.key, required this.activity, this.style});
   final Activity activity;
@@ -581,4 +843,47 @@ class _EditorPageBodyState extends State<_EditorPageBody> {
     onDeleted: () => Navigator.of(context).maybePop(),
     onDuplicated: (a) => context.pushReplacement('/courses/${widget.courseId}/activities/${a.id}'),
   );
+}
+
+/// D15: name for a new chapter folder (same shape as the settings panel's dialog; owns its controller so
+/// it is disposed only after the dialog's exit animation).
+class _FolderNameDialog extends StatefulWidget {
+  const _FolderNameDialog();
+
+  @override
+  State<_FolderNameDialog> createState() => _FolderNameDialogState();
+}
+
+class _FolderNameDialogState extends State<_FolderNameDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return UDialog(
+      title: Text(l10n.folderAdd),
+      content: UTextField(
+        key: const ValueKey('bank-folder-name'),
+        controller: _controller,
+        autofocus: true,
+        maxLength: 50,
+        label: l10n.folderName,
+        onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
+      ),
+      actions: [
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
+        UButton(
+          key: const ValueKey('bank-folder-save'),
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          label: Text(l10n.save),
+        ),
+      ],
+    );
+  }
 }

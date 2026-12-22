@@ -31,7 +31,7 @@ IconData homeLiveIcon(HomeLive item) {
   };
 }
 
-/// Due time relative to [now] (device local time): 今天 / 明天 / 週五 23:59, or a date further out.
+/// Due time relative to [now] (device local time): today / tomorrow / Friday 23:59, or a date further out.
 String relativeDue(AppLocalizations l, int dueAt, DateTime now) {
   final due = DateTime.fromMillisecondsSinceEpoch(dueAt);
   if (!due.isAfter(now)) return l.homeDuePassed;
@@ -44,7 +44,7 @@ String relativeDue(AppLocalizations l, int dueAt, DateTime now) {
   return l.homeDueDate(date, time);
 }
 
-/// 早安 / 午安 / 晚安 by the hour of [taipei] (a Taipei wall-clock time).
+/// Morning / afternoon / evening greeting by the hour of [taipei] (a Taipei wall-clock time).
 String homeGreeting(AppLocalizations l, DateTime taipei) {
   final h = taipei.hour;
   if (h >= 5 && h < 12) return l.homeGreetingMorning;
@@ -52,17 +52,17 @@ String homeGreeting(AppLocalizations l, DateTime taipei) {
   return l.homeGreetingEvening;
 }
 
-/// 早安，王老師 (just the greeting without a name).
+/// The greeting with a name (just the greeting without a name).
 String homeGreetingLine(AppLocalizations l, DateTime taipei, String name) {
   final g = homeGreeting(l, taipei);
   return name.trim().isEmpty ? g : l.homeGreetingNamed(g, name.trim());
 }
 
-/// 11月23日 週一 for a Taipei wall-clock time.
+/// Month, day and weekday for a Taipei wall-clock time.
 String homeDateLine(AppLocalizations l, DateTime taipei) =>
     l.homeDate(taipei.month, taipei.day, l.weekdayFull(weekdayLabel(l, taipei.weekday % 7)));
 
-/// 今天 3 堂課 · 2 項待辦 · 1 則未讀公告 (parts that are zero are left out). Empty when there is nothing to
+/// Today's classes, to-dos and unread announcements in one line (parts that are zero are left out). Empty when there is nothing to
 /// count: "no classes today" is said once, by the today section or the all-clear card below.
 String homeSummaryLine(AppLocalizations l, HomeSummary s) => [
   if (s.live.any((x) => x.role.isStaff || !x.done)) l.homeSummaryLive(s.live.where((x) => x.role.isStaff || !x.done).length),
@@ -71,7 +71,7 @@ String homeSummaryLine(AppLocalizations l, HomeSummary s) => [
   if (s.unreadCount > 0) l.homeSummaryUnread(s.unreadCount),
 ].join(' · ');
 
-/// Filled action of a live card: 開啟控制台 (staff), 簽到 (attendance), 查看 (peer review), else 作答.
+/// Filled action of a live card: open console (staff), check in (attendance), view (peer review), else answer.
 String homeLiveActionLabel(AppLocalizations l, HomeLive item) {
   if (item.role.isStaff) return l.homeActionConsole;
   if (item.isAttendance) return l.homeActionCheckIn;
@@ -99,7 +99,7 @@ DueUrgency dueUrgency(int? dueAt, DateTime now) {
   return DueUrgency.later;
 }
 
-/// How long ago [ms] was, from [now] (device local time): 剛剛 / 5 分鐘前 / 3 小時前 / 昨天 / 4 天前 / 11/2.
+/// How long ago [ms] was, from [now] (device local time): just now / minutes / hours / yesterday / days / 11/2.
 String relativePast(AppLocalizations l, int ms, DateTime now) {
   final t = DateTime.fromMillisecondsSinceEpoch(ms);
   final ago = now.difference(t);

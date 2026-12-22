@@ -89,6 +89,10 @@ class LiveQa {
 
   LiveQa withQuestions(Map<String, QaQuestion> q) => LiveQa(open: open, openedAt: openedAt, questions: q);
 
+  /// Optimistic switch / clear flip (the response / push then confirms it; a failure restores the old copy).
+  LiveQa copyWith({bool? open, int? openedAt, Map<String, QaQuestion>? questions}) =>
+      LiveQa(open: open ?? this.open, openedAt: openedAt ?? this.openedAt, questions: questions ?? this.questions);
+
   /// [q] in, merged with what this viewer already knew about it.
   LiveQa upsert(QaQuestion q) {
     final cur = questions[q.id];

@@ -4,12 +4,27 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../activities/activities_tab.dart';
 import '../courses/course_hub_page.dart';
+import '../stats/my_stats_view.dart' show MyGradeSection;
 import '../stats/stats_tab.dart';
 
-/// A student's 紀錄 entries, nested under the course tab `hub`. Every page opens full screen above the course frame
+/// A student's Records entries, nested under the course tab `hub`. Every page opens full screen above the course frame
 /// ([rootNavigatorKey]). Paths are part of the deep-link contract (`test/core/routing/route_paths_test.dart`).
 List<RouteBase> hubRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => [
-  // A student's 紀錄 entries, each its own page above the course frame.
+  // A student's Records entries, each its own page above the course frame.
+  // D29: coursework grades — the grade card alone (placeholder until released, D28), back to the hub.
+  GoRoute(
+    parentNavigatorKey: rootNavigatorKey,
+    path: 'grades',
+    builder: (context, state) => HubEntryPage(
+      courseId: state.pathParameters['cid']!,
+      title: AppLocalizations.of(context).gradeTab,
+      child: ListView(
+        key: const ValueKey('hub-grades'),
+        padding: const EdgeInsets.all(16),
+        children: [MyGradeSection(courseId: state.pathParameters['cid']!)],
+      ),
+    ),
+  ),
   GoRoute(
     parentNavigatorKey: rootNavigatorKey,
     path: 'activities',

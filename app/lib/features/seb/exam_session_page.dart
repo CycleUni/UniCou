@@ -14,6 +14,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../live/student_answer.dart' show StudentActivityView;
+import '../outbox/outbox.dart';
+import '../outbox/outbox_notices.dart';
 import 'seb_gate.dart';
 import 'seb_lock.dart';
 
@@ -74,7 +76,9 @@ class _ExamSessionPageState extends ConsumerState<ExamSessionPage> {
   }
 }
 
-/// After an exam-only session is over: nothing more to do in the exam browser but leave it.
+/// After an exam-only session is over: nothing more to do in the exam browser but leave it. The hand-in's
+/// state is said here too (D4) — from the receipt snapshot, which survives the sign-out that brought the
+/// student here, or from the outbox store after a restart.
 class ExamEndedPage extends ConsumerWidget {
   const ExamEndedPage({super.key});
 
@@ -82,6 +86,12 @@ class ExamEndedPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    // Only the most recent exam hand-in: an earlier exam's receipt is not this session's answer.
+    final examReceipts = [
+      for (final e in ref.watch(sendReceiptsProvider).values)
+        if (e.send.kind == SendKind.exam) e,
+    ]..sort((a, b) => b.send.pressedAt.compareTo(a.send.pressedAt));
+    final receipts = examReceipts.take(1).toList();
     return UPage(
       key: const ValueKey('exam-ended-page'),
       automaticallyImplyLeading: false,
@@ -92,6 +102,31 @@ class ExamEndedPage extends ConsumerWidget {
           Text(l10n.examSessionEndedTitle, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
           const SizedBox(height: 8),
           Text(l10n.examSessionEndedBody, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          if (receipts.isNotEmpty)
+            for (final e in receipts) OutboxNotice(key: ValueKey('exam-ended-outbox-${e.send.targetId}'), entry: e)
+          else
+            FutureBuilder<List<OutboxEntry>>(
+              future: ref.read(outboxStoreProvider).all(),
+              builder: (context, snap) {
+                final stored = [
+                  for (final e in snap.data ?? const <OutboxEntry>[])
+                    if (e.send.kind == SendKind.exam) e,
+                ];
+                if (stored.isEmpty) {
+                  return Text(
+                    l10n.examSessionNoPending,
+                    key: const ValueKey('exam-ended-no-pending'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [for (final e in stored) OutboxNotice(key: ValueKey('exam-ended-outbox-${e.send.targetId}'), entry: e)],
+                );
+              },
+            ),
           const SizedBox(height: 20),
           // SEB's quit page (its `quitURL`, docs/05-seb-api.md §5), which makes Safe Exam Browser close.
           UButton(key: const ValueKey('exam-ended-quit'), onPressed: () => ref.read(sebLeaveProvider)(), label: Text(l10n.examSessionQuit)),

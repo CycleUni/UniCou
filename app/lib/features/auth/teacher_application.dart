@@ -112,7 +112,7 @@ class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm>
           ),
           error: (e, _) => Row(
             children: [
-              Expanded(child: Text(ErrorCodeMapper.describe(context, e), style: theme.textTheme.bodySmall)),
+              Expanded(child: Text(ErrorCodeMapper.describe(context, e), style: theme.textTheme.bodyMedium)),
               UButton.quiet(onPressed: () => ref.invalidate(schoolsProvider), label: Text(l10n.retry)),
             ],
           ),
@@ -156,7 +156,7 @@ class _TeacherApplicationFormState extends ConsumerState<TeacherApplicationForm>
   }
 }
 
-/// Account › 個人資料: apply (no application), the waiting application with a withdraw button, or the reason it was
+/// Account › Profile: apply (no application), the waiting application with a withdraw button, or the reason it was
 /// turned down with "edit and apply again". Students only; a teacher has nothing to apply for.
 class TeacherApplicationSection extends ConsumerStatefulWidget {
   const TeacherApplicationSection({super.key, required this.me});
@@ -196,10 +196,17 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
     }
   }
 
-  /// Self-service: the tap itself makes the account a teacher's (no school, no form); the API decides, and with review on
-  /// it still answers "waiting".
+  /// Self-service: no school, no form; the API decides, and with review on it still answers "waiting".
+  /// D26: one confirmation first, stating the consequence, so a stray tap does not change the account.
   Future<void> _becomeTeacher() async {
     final l10n = AppLocalizations.of(context);
+    final ok = await confirm(
+      context,
+      title: l10n.teacherApplyTitle,
+      message: l10n.teacherApplyConfirmMessage,
+      confirmLabel: l10n.teacherApplyTitle,
+    );
+    if (!ok || !mounted) return;
     final toast = UToaster.of(context);
     setState(() {
       _busy = true;
@@ -225,9 +232,8 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
 
     if (state.isPending && app != null) {
       children.addAll([
-        URow(
+        UObjectRow(
           key: const ValueKey('teacher-apply-pending'),
-          padding: EdgeInsets.zero,
           leading: const Icon(AppIcons.hourglass),
           title: Text(l10n.teacherApplyPendingTitle),
           subtitle: Text(l10n.teacherApplyPendingBody),
@@ -248,7 +254,7 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
       children.addAll([
         Text(l10n.teacherApplyTitle, style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
-        Text(l10n.teacherApplyHint, style: theme.textTheme.bodySmall),
+        Text(l10n.teacherApplyHint, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 12),
         TeacherApplicationForm(
           me: widget.me,
@@ -259,9 +265,8 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
       ]);
     } else if (state.isRejected && app != null) {
       children.addAll([
-        URow(
+        UObjectRow(
           key: const ValueKey('teacher-apply-rejected'),
-          padding: EdgeInsets.zero,
           leading: Icon(AppIcons.circleX, color: theme.colorScheme.error),
           title: Text(l10n.teacherApplyRejectedTitle),
           subtitle: Text(l10n.teacherApplyRejectedBody),
@@ -285,9 +290,8 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
       ]);
     } else {
       children.add(
-        URow(
+        UObjectRow(
           key: const ValueKey('teacher-apply'),
-          padding: EdgeInsets.zero,
           leading: const Icon(AppIcons.graduationCap),
           title: Text(l10n.teacherApplyTitle),
           subtitle: Text(l10n.teacherApplyHint),
@@ -346,7 +350,7 @@ class _Details extends StatelessWidget {
 }
 
 /// Home and the account menu: a card while a student's application waits or after it was turned down; it opens
-/// Account › 個人資料, where the application is.
+/// Account › Profile, where the application is.
 class TeacherApplicationNotice extends ConsumerWidget {
   const TeacherApplicationNotice({super.key, this.margin = EdgeInsets.zero});
   final EdgeInsetsGeometry margin;
@@ -362,9 +366,10 @@ class TeacherApplicationNotice extends ConsumerWidget {
     final rejected = state.isRejected;
     return Padding(
       padding: margin,
-      child: UCard(
+      child: UObjectCard(
         key: ValueKey(rejected ? 'teacher-notice-rejected' : 'teacher-notice-pending'),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        // UObjectRow's padding, so this card's content lines up with the profile row above it.
+        padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
         onTap: () => context.go('${Routes.me}/profile'),
         child: Row(
           children: [
@@ -379,7 +384,7 @@ class TeacherApplicationNotice extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(rejected ? l10n.teacherApplyRejectedTitle : l10n.teacherApplyPendingTitle, style: theme.textTheme.titleSmall),
-                  Text(rejected ? l10n.teacherApplyRejectedBody : l10n.teacherApplyPendingBody, style: theme.textTheme.bodySmall),
+                  Text(rejected ? l10n.teacherApplyRejectedBody : l10n.teacherApplyPendingBody, style: theme.textTheme.bodyMedium),
                 ],
               ),
             ),
@@ -393,7 +398,7 @@ class TeacherApplicationNotice extends ConsumerWidget {
 }
 
 /// First sign-in of a new student account (SDD §22.33): asks once whether they are a teacher; ticking it shows the
-/// application form. Skipping is fine: they can apply later under Account › 個人資料.
+/// application form. Skipping is fine: they can apply later under Account › Profile.
 Future<void> showTeacherWelcome(BuildContext context, WidgetRef ref) async {
   final me = ref.read(authStateProvider);
   if (me is! SignedIn || !me.welcome) return;

@@ -68,6 +68,14 @@ class _StatsTabState extends ConsumerState<StatsTab> {
             // with a rule under it, so they do not read as a fourth tab of the segmented control.
             ActionBar(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              // D21: one primary action among the nine controls; the data views stay on the segmented control.
+              primary: UButton(
+                key: const ValueKey('stats-exports'),
+                expand: true,
+                onPressed: () => context.push('/courses/$courseId/stats/exports'),
+                icon: AppIcons.download,
+                label: Text(l10n.exportTitle),
+              ),
               secondary: [
                 UButton.secondary(
                   key: const ValueKey('stats-attendance'),
@@ -92,12 +100,6 @@ class _StatsTabState extends ConsumerState<StatsTab> {
                   onPressed: () => showHotspots(context, ref, courseId),
                   icon: AppIcons.chartColumn,
                   label: Text(l10n.studyHotspots),
-                ),
-                UButton.secondary(
-                  key: const ValueKey('stats-exports'),
-                  onPressed: () => context.push('/courses/$courseId/stats/exports'),
-                  icon: AppIcons.download,
-                  label: Text(l10n.exportTitle),
                 ),
               ],
             ),
@@ -135,6 +137,27 @@ class _StatsTabState extends ConsumerState<StatsTab> {
   }
 }
 
+/// D36: an empty statistics view points to where the first data comes from: run a question, or take attendance.
+Widget _statsEmptyAction(BuildContext context, AppLocalizations l10n, String courseId) => Wrap(
+  spacing: 8,
+  runSpacing: 8,
+  alignment: WrapAlignment.center,
+  children: [
+    UButton(
+      key: const ValueKey('stats-empty-activities'),
+      onPressed: () => context.go('/courses/$courseId/activities'),
+      icon: AppIcons.fileQuestionMark,
+      label: Text(l10n.statsEmptyGoActivities),
+    ),
+    UButton.secondary(
+      key: const ValueKey('stats-empty-attendance'),
+      onPressed: () => context.go('/courses/$courseId/attendance'),
+      icon: AppIcons.userCheck,
+      label: Text(l10n.liveGoAttendance),
+    ),
+  ],
+);
+
 /// Footnote shared by the tables: only closed units count (SDD §10.6).
 class _ClosedOnlyNote extends StatelessWidget {
   const _ClosedOnlyNote();
@@ -142,7 +165,7 @@ class _ClosedOnlyNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: Text(AppLocalizations.of(context).statsClosedOnly, style: Theme.of(context).textTheme.bodySmall),
+    child: Text(AppLocalizations.of(context).statsClosedOnly, style: Theme.of(context).textTheme.bodyMedium),
   );
 }
 
@@ -197,7 +220,14 @@ class _SummaryViewState extends ConsumerState<_SummaryView> with AutomaticKeepAl
       controller: _c,
       // Nothing to show until a sheet or an activity has closed (or nobody is enrolled).
       isEmpty: (c) => c.items.isEmpty || ((c.total ?? 0) == 0 && c.items.every((r) => r.totalItems == 0)),
-      empty: EmptyView(key: const ValueKey('stats-summary-empty'), icon: AppIcons.table, message: l10n.statsEmpty),
+      empty: EmptyView(
+        key: const ValueKey('stats-summary-empty'),
+        icon: AppIcons.table,
+        kind: EmptyKind.ended,
+        message: l10n.statsEmpty,
+        hint: l10n.emptyStatsHint,
+        action: _statsEmptyAction(context, l10n, widget.courseId),
+      ),
       data: (context, c) => ListView(
         key: const ValueKey('stats-summary'),
         padding: const EdgeInsets.all(16),
@@ -295,7 +325,10 @@ class _StudentsViewState extends ConsumerState<_StudentsView> with AutomaticKeep
             empty: EmptyView(
               key: const ValueKey('stats-students-empty'),
               icon: AppIcons.fileQuestionMark,
+              kind: EmptyKind.ended,
               message: _folder == null ? l10n.statsEmpty : l10n.statsFolderEmpty,
+              hint: l10n.emptyStatsHint,
+              action: _statsEmptyAction(context, l10n, widget.courseId),
             ),
             data: (context, c) => ListView(
               key: const ValueKey('stats-students'),
@@ -356,7 +389,14 @@ class _FoldersViewState extends ConsumerState<_FoldersView> with AutomaticKeepAl
     return StatsStateView<FolderStat>(
       controller: _c,
       isEmpty: (c) => c.items.isEmpty,
-      empty: EmptyView(key: const ValueKey('stats-folders-empty'), icon: AppIcons.folder, message: l10n.statsEmpty),
+      empty: EmptyView(
+        key: const ValueKey('stats-folders-empty'),
+        icon: AppIcons.folder,
+        kind: EmptyKind.ended,
+        message: l10n.statsEmpty,
+        hint: l10n.emptyStatsHint,
+        action: _statsEmptyAction(context, l10n, widget.courseId),
+      ),
       data: (context, c) => ListView(
         key: const ValueKey('stats-folders'),
         padding: const EdgeInsets.all(16),

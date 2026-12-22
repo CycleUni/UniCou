@@ -1,4 +1,4 @@
-/// Learning alerts 學習預警 (T-ALT-01～05, SDD §22.23). Staff only: students never see alerts.
+/// Learning alerts (T-ALT-01 to 05, SDD §22.23). Staff only: students never see alerts.
 library;
 
 /// Rules in display order (the API's ALERT_RULES).

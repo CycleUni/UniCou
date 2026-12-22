@@ -76,7 +76,7 @@ class GroupsRepository {
     return GroupsView.fromJson(res.data!);
   });
 
-  /// Without a name the server picks the next "第 NN 組".
+  /// Without a name the server picks the next default group name ("Group NN" in Chinese).
   Future<CourseGroup> create(String cid, {String? name, List<String>? userIds}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/groups',

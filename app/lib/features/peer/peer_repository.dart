@@ -13,8 +13,13 @@ class PeerRepository {
   final ApiClient _api;
 
   /// T-PEER-01/02: a `peer` activity (no items, individual reviewers).
-  Future<Activity> create(String cid, PeerDraft draft) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/activities', data: {'kind': 'peer', ...draft.toJson()});
+  /// [idempotencyKey]: the editor form's key (D30), reused on a manual retry so it cannot create twice.
+  Future<Activity> create(String cid, PeerDraft draft, {String? idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/activities',
+      data: {'kind': 'peer', ...draft.toJson()},
+      options: idem.idempotentCreateOptions(idempotencyKey),
+    );
     return Activity.fromJson(res.data!);
   });
 

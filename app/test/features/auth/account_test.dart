@@ -16,7 +16,9 @@ Future<void> scrollTo(WidgetTester tester, Finder f) async {
 
 void main() {
   group('layout (grouped like UniBooks)', () {
-    testWidgets('phone: profile, then 我的 / 上課 / 偏好 groups, sign out last; a section opens with a back button', (tester) async {
+    testWidgets('phone: profile, then me / classes / preferences groups, sign out last; a section opens with a back button', (
+      tester,
+    ) async {
       // Tall enough that the whole menu stays built while its rows are compared.
       final c = await bootApp(tester, await signedInApi({}), location: '/me', size: const Size(390, 1100));
       for (final t in ['我的', '上課', '偏好', '個人資料', '登入與安全', '學校', '我的節次表', '推播通知', '語言', '登出']) {
@@ -33,7 +35,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('account-security')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/me/security');
-      expect(find.byKey(const ValueKey('sign-in-methods')), findsOneWidget);
+      // No identity linking here: linked sign-in methods are managed in the UniAuth account center.
+      expect(find.byKey(const ValueKey('sign-in-methods')), findsNothing);
       // No password to change: school SSO is a sign-in method, not a password this app manages.
       expect(find.byKey(const ValueKey('current-password')), findsNothing);
       expect(find.byKey(const ValueKey('logout-all')), findsOneWidget);
@@ -144,7 +147,7 @@ void main() {
       expect(find.byKey(const ValueKey('reauth-password')), findsOneWidget);
     });
 
-    testWidgets('Apple (iOS): 透過 Apple 登入 sends the identity token with its nonce, no name', (tester) async {
+    testWidgets('Apple (iOS): Sign in with Apple sends the identity token with its nonce, no name', (tester) async {
       final api = await staleApi(
         google: false,
         sso: false,
@@ -208,7 +211,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('reauth-cancel')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('reauth-dialog')), findsNothing);
-      expect(find.text('此操作需要先確認身分', skipOffstage: false), findsOneWidget);
+      expect(find.text('此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。', skipOffstage: false), findsOneWidget);
       expect(api.calls('POST', '/auth/logout-all'), hasLength(1));
       expect(c.read(authStateProvider), isA<SignedIn>());
     });

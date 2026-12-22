@@ -165,7 +165,7 @@ describe.each(['personal', 'school'] as const)('merging a shared course, keeping
   const go = async (t: Twins) => {
     const keep = t[survivor];
     const drop = survivor === 'school' ? t.personal : t.school;
-    await mergeData(env, keep.id, drop.id, {}, { checkProviders: false });
+    await mergeData(env, keep.id, drop.id, {});
     expect(await deleted(drop.id)).toBe(true);
     return { keep, drop };
   };
@@ -504,7 +504,7 @@ describe('memberships of a shared course', () => {
       [t.school, t.personal],
       [t.personal, t.school],
     ] as const) {
-      await expect(mergeData(env, a.id, b.id, {}, { checkProviders: false })).rejects.toMatchObject({
+      await expect(mergeData(env, a.id, b.id, {})).rejects.toMatchObject({
         code: 'auth.errMergeRoleConflict',
       });
     }
@@ -522,7 +522,7 @@ describe('memberships of a shared course', () => {
     const t = await twins();
     await run('UPDATE course_members SET auditing = ? WHERE user_id = ?', c.school, t.school.id);
     await run('UPDATE course_members SET auditing = ? WHERE user_id = ?', c.personal, t.personal.id);
-    await mergeData(env, t.school.id, t.personal.id, {}, { checkProviders: false });
+    await mergeData(env, t.school.id, t.personal.id, {});
     expect(await rows('SELECT auditing FROM course_members WHERE course_id = ? AND user_id = ?', t.cid, t.school.id)).toEqual([
       { auditing: c.merged },
     ]);
@@ -533,7 +533,7 @@ describe('memberships of a shared course', () => {
     const second = await createUser({ role: 'teacher' });
     const cid = await createCourse(teacher, { joinCode: null });
     await addMember(cid, second, 'ta');
-    await mergeData(env, second.id, teacher.id, {}, { checkProviders: false });
+    await mergeData(env, second.id, teacher.id, {});
     expect(await state(cid, second.id)).toEqual([{ course_role: 'owner', status: 'active' }]);
     expect(await rows('SELECT owner_id FROM courses WHERE id = ?', cid)).toEqual([{ owner_id: second.id }]);
   });
@@ -546,7 +546,7 @@ describe('memberships of a shared course', () => {
     const t = await twins();
     const gone = which === 'both' ? [t.school, t.personal] : [t[which]];
     for (const u of gone) await run("UPDATE course_members SET status = 'removed', removed_at = ? WHERE user_id = ?", T, u.id);
-    await mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false });
+    await mergeData(env, t.personal.id, t.school.id, {});
     expect(await state(t.cid, t.personal.id)).toEqual([{ course_role: 'student', status: expected }]);
   });
 
@@ -555,7 +555,7 @@ describe('memberships of a shared course', () => {
     await run("UPDATE course_members SET status = 'removed', removed_at = ? WHERE user_id = ?", T, t.school.id);
     await run('UPDATE course_members SET seat_no = NULL WHERE user_id = ?', t.personal.id);
     await addMember(t.cid, await createUser(), 'student', 1);
-    await mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false });
+    await mergeData(env, t.personal.id, t.school.id, {});
     expect(await member(t.cid, t.personal.id)).toMatchObject({ status: 'active', seat_no: null });
   });
 });
@@ -605,7 +605,7 @@ describe('which account is the school one', () => {
     const w = await sheet(t);
     await mark(w, t.school, 'late');
     await mark(w, t.personal, 'on_time');
-    await mergeData(env, t.school.id, t.personal.id, {}, { checkProviders: false });
+    await mergeData(env, t.school.id, t.personal.id, {});
     expect(await rows('SELECT status FROM attendance_records WHERE attendance_id = ?', w)).toEqual([{ status: 'on_time' }]);
     expect((await audits(t.personal.id))[0]?.shared[0]?.basis).toBe('school_domain');
   });
@@ -632,7 +632,7 @@ describe('still refused, and safe to repeat', () => {
   it('something live in the shared course', async () => {
     const { t } = await withData();
     await activity(t, 'set', { status: 'open', flushed_at: null, hard_close_at: T });
-    await expect(mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false })).rejects.toMatchObject({
+    await expect(mergeData(env, t.personal.id, t.school.id, {})).rejects.toMatchObject({
       code: 'auth.errMergeBusy',
     });
   });
@@ -655,7 +655,7 @@ describe('still refused, and safe to repeat', () => {
       [t.school, t.personal],
       [t.personal, t.school],
     ] as const) {
-      await expect(mergeData(env, a.id, b.id, {}, { checkProviders: false })).rejects.toMatchObject({ code: 'auth.errMergeBusy' });
+      await expect(mergeData(env, a.id, b.id, {})).rejects.toMatchObject({ code: 'auth.errMergeBusy' });
     }
   });
 
@@ -666,12 +666,12 @@ describe('still refused, and safe to repeat', () => {
     await run(`CREATE FUNCTION boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$`);
     await run(`CREATE TRIGGER boom BEFORE UPDATE ON users FOR EACH ROW WHEN (NEW.deleted_at IS NOT NULL AND OLD.id = '${t.school.id}')
                EXECUTE FUNCTION boom()`);
-    await expect(mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false })).rejects.toThrow(/boom/);
+    await expect(mergeData(env, t.personal.id, t.school.id, {})).rejects.toThrow(/boom/);
     expect(await snapshot(t)).toEqual(before);
     expect(await audits(t.school.id)).toEqual([]);
     await run('DROP TRIGGER boom ON users');
     await run('DROP FUNCTION boom()');
-    await mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false });
+    await mergeData(env, t.personal.id, t.school.id, {});
     expect(await deleted(t.school.id)).toBe(true);
   });
 
@@ -708,8 +708,8 @@ describe('still refused, and safe to repeat', () => {
   it('two deliveries at once merge once', async () => {
     const { t } = await withData();
     const results = await Promise.allSettled([
-      mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false }),
-      mergeData(env, t.personal.id, t.school.id, {}, { checkProviders: false }),
+      mergeData(env, t.personal.id, t.school.id, {}),
+      mergeData(env, t.personal.id, t.school.id, {}),
     ]);
     expect(results.filter((r) => r.status === 'fulfilled').length).toBeGreaterThanOrEqual(1);
     expect(await audits(t.school.id)).toHaveLength(1);

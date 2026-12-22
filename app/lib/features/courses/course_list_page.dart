@@ -8,7 +8,6 @@ import '../../core/l10n/date_text.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -30,7 +29,7 @@ String courseRoleLabel(AppLocalizations l10n, CourseRole r) => switch (r) {
   CourseRole.student => l10n.courseRoleStudent,
 };
 
-/// S-CRS-02 / T-CRS-01: my courses as a ruled list, one course per line.
+/// S-CRS-02 / T-CRS-01: my courses as a spaced list, one course per group (D37).
 class CourseListPage extends ConsumerWidget {
   const CourseListPage({super.key});
 
@@ -85,12 +84,13 @@ class CourseListPage extends ConsumerWidget {
     return UPage(
       title: Text(l10n.coursesTitle),
       actions: [
-        if (canCreate && ref.watch(onboardingHiddenProvider) && ownCourses(courses.value ?? const []).length <= 1)
+        // D34: the guide's "?" entry stays for every teacher, closed or not, however many courses exist.
+        if (canCreate)
           UIconButton(
             key: const ValueKey('onboarding-show'),
             tooltip: l10n.onboardingShow,
             icon: AppIcons.circleQuestionMark,
-            onPressed: () => ref.read(onboardingHiddenProvider.notifier).reopen(),
+            onPressed: () => ref.read(onboardingReopenedProvider.notifier).reopen(),
           ),
         UIconButton(
           key: const ValueKey('go-archived'),
@@ -110,6 +110,7 @@ class CourseListPage extends ConsumerWidget {
           isEmpty: (list) => list.isEmpty,
           empty: _withGuide(
             canCreate,
+            () => _create(context, ref),
             EmptyView(
               key: const ValueKey('courses-empty'),
               icon: AppIcons.graduationCap,
@@ -158,7 +159,7 @@ class CourseListPage extends ConsumerWidget {
           ),
           data: (list) => CourseRuledList(
             courses: list,
-            header: canCreate ? OnboardingCard(courses: list) : null,
+            header: canCreate ? OnboardingCard(courses: list, onCreateCourse: () => _create(context, ref)) : null,
           ),
         ),
       ),
@@ -167,27 +168,27 @@ class CourseListPage extends ConsumerWidget {
 }
 
 /// A teacher with no course yet also sees the first-course guide (SDD §22.44) under the empty state.
-Widget _withGuide(bool teacher, Widget empty) => teacher
+Widget _withGuide(bool teacher, VoidCallback onCreateCourse, Widget empty) => teacher
     ? Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           empty,
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: const OnboardingCard(courses: []),
+            child: OnboardingCard(courses: const [], onCreateCourse: onCreateCourse),
           ),
         ],
       )
     : empty;
 
-/// 週二 第3–4節 · 週四 第2節 (no times: the card is short), or null without meetings.
+/// Weekday and periods per meeting (no times: the card is short), or null without meetings.
 String? courseMeetingsLine(AppLocalizations l, List<CourseMeeting> meetings) {
   if (meetings.isEmpty) return null;
   return meetings.map((m) => '${l.weekdayFull(weekdayLabel(l, m.weekday))} ${meetingPeriods(l, m)}').join(' · ');
 }
 
-/// My courses as a ruled page: one course per line, hairlines between, in a centred column (about the width of
-/// a handout) on wide windows.
+/// My courses as rounded object cards ([UObjectCard]) with a 12 px gap, in a centered column
+/// (about the width of a handout) on wide windows.
 class CourseRuledList extends StatelessWidget {
   const CourseRuledList({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false, this.header});
   final List<CourseSummary> courses;
@@ -208,10 +209,10 @@ class CourseRuledList extends StatelessWidget {
     final showRole = courses.map((c) => c.role).toSet().length > 1;
     return LayoutBuilder(
       builder: (context, box) {
-        final side = compact ? 0.0 : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity);
+        final side = compact ? AppSpacing.lg : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity);
         return ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, 8, side, 96),
+          padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, 96),
           itemCount: courses.length,
           itemBuilder: (context, i) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -223,7 +224,8 @@ class CourseRuledList extends StatelessWidget {
                 course: courses[i],
                 showRole: showRole,
               ),
-              const RuleDivider(),
+              // Objects separate by the 12 px list rhythm; no ruled line between courses.
+              const SizedBox(height: AppSpacing.md),
             ],
           ),
         );
@@ -245,7 +247,7 @@ class _TermHeading extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       key: ValueKey('archived-term-${term ?? ''}'),
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.xs, AppSpacing.xl, AppSpacing.xs, AppSpacing.md),
       child: Semantics(
         header: true,
         child: Text(term ?? l10n.courseTermNone, style: theme.textTheme.titleSmall?.copyWith(color: context.appColors.inkSoft)),
@@ -254,10 +256,10 @@ class _TermHeading extends StatelessWidget {
   }
 }
 
-/// One course on the ruled page: a short mark in the course's colour (same as its timetable blocks) in the
-/// margin, then the title, the semester (and instructor for students and TAs) and the meeting times. Tags only
-/// when they tell something apart: the role (when roles are mixed) and "hidden from students". Archived courses
-/// go grey and show the archive date.
+/// One course as a rounded object card: raised ground (no fixed tint), an inset rounded spine bar in
+/// the course's colour (same as its timetable blocks), then the title, the semester (and instructor for
+/// students and TAs) and the meeting times. Tags only when they tell something apart: the role (when roles
+/// are mixed) and "hidden from students". Archived courses go grey and show the archive date.
 class CourseRow extends StatelessWidget {
   const CourseRow({super.key, required this.course, this.showRole = true});
   final CourseSummary course;
@@ -288,80 +290,84 @@ class CourseRow extends StatelessWidget {
       if (showRole) PaperTag(courseRoleLabel(l10n, c.role), variant: archived ? PaperTagVariant.muted : PaperTagVariant.normal),
       if (!c.visibleToStudents) PaperTag(l10n.courseHiddenFromStudents, icon: AppIcons.eyeOff, variant: PaperTagVariant.muted),
     ];
-    return UTappable(
+    final hue = courseHue(c.id);
+    return UObjectCard(
       onTap: () => context.go(Routes.course(c.id)),
-      builder: (context, s) {
-        final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
-        return ColoredBox(
-          color: active ? colors.accentSoft : Colors.transparent,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // The margin mark: as tall as the title's first line.
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: CourseSpine(color: archived ? colors.lineStrong : courseHue(c.id).spineOf(theme.brightness), width: 4, height: 18),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.md, AppSpacing.lg),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The inset spine: a rounded bar clear of the card's corners, as tall as the content.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: CourseSpine(color: archived ? colors.lineStrong : hue.spineOf(theme.brightness), width: 6, rounded: true),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    c.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(color: archived ? colors.muted : colors.ink),
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium!.copyWith(color: archived ? colors.muted : colors.inkSoft),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        c.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.serifStyle(18, archived ? colors.muted : colors.ink, height: 1.3),
+                      Padding(
+                        padding: EdgeInsets.zero,
+                        child: Icon(footIcon, size: 14, color: colors.muted),
                       ),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          footText,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall!.copyWith(color: archived ? colors.muted : colors.inkSoft),
+                          style: theme.textTheme.bodyMedium!.copyWith(color: footColor),
                         ),
-                      ],
-                      const SizedBox(height: 6),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 1),
-                            child: Icon(footIcon, size: 14, color: colors.muted),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              footText,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall!.copyWith(color: footColor),
-                            ),
-                          ),
-                        ],
                       ),
-                      if (tags.isNotEmpty) ...[const SizedBox(height: 8), Wrap(spacing: 6, runSpacing: 6, children: tags)],
                     ],
                   ),
-                ),
-                // What is new (live hints and the server's counts): a count, and the parts for a screen reader. Not on archived courses.
-                if (!archived)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2, left: 8),
-                    child: CourseNewBadge(courseId: c.id),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, left: 8),
-                  child: Icon(AppIcons.chevronRight, size: 16, color: colors.muted),
-                ),
-              ],
+                  if (tags.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: tags),
+                  ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+            // What is new (live hints and the server's counts): a count, and the parts for a screen reader. Not on archived courses.
+            if (!archived)
+              Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs, left: AppSpacing.sm),
+                  child: CourseNewBadge(courseId: c.id),
+                ),
+              ),
+            Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs, left: AppSpacing.sm),
+                child: Icon(AppIcons.chevronRight, size: 16, color: colors.muted),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

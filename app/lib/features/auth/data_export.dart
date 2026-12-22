@@ -11,7 +11,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 
-/// 下載我的資料 (SDD §22.50.1): `POST /me/data-export` saved as a JSON file. A sign-in older than 15 minutes is
+/// Download my data (SDD §22.50.1): `POST /me/data-export` saved as a JSON file. A sign-in older than 15 minutes is
 /// confirmed first (ReauthInterceptor, which needs the JSON error body: so no bytes response type here).
 class DataExportRow extends ConsumerStatefulWidget {
   const DataExportRow({super.key});
@@ -46,13 +46,16 @@ class _DataExportRowState extends ConsumerState<DataExportRow> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return URow(
-      key: const ValueKey('data-export'),
-      leading: const Icon(AppIcons.download),
-      title: Text(l10n.dataExportTitle),
-      subtitle: Text(l10n.dataExportHint),
-      trailing: _busy ? const USpinner() : null,
-      onTap: _busy ? null : _download,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: UObjectRow(
+        key: const ValueKey('data-export'),
+        leading: const Icon(AppIcons.download),
+        title: Text(l10n.dataExportTitle),
+        subtitle: Text(l10n.dataExportHint),
+        trailing: _busy ? const USpinner() : null,
+        onTap: _busy ? null : _download,
+      ),
     );
   }
 }

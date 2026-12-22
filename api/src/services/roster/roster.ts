@@ -22,7 +22,9 @@ import type { Env } from '../../env';
 import { activateInvited, inviteId, uniauthEnabled } from '../accounts/uniauth';
 import { bumpVersions } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { renderDisplayName } from '../../lib/defaultNames';
 import { AppError } from '../../lib/errors';
+import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
 import { POLICY } from '../../lib/policy';
@@ -41,12 +43,14 @@ import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, stud
 import { capacityGuard, isCapacityExceeded, lockCourse } from './capacity';
 import { frozenFlag } from './counted';
 import { assertRosterOpen, insertRosterDiff, isRosterFrozen } from './enrolment';
+import { notifyCourseStaff } from '../notify/inbox';
 
 // ── list (T-ROS-03) ─────────────────────────────────────
 interface MemberRow {
   id: string;
   user_id: string;
   display_name: string;
+  display_name_kind: string | null;
   email: string;
   student_no: string | null;
   student_no_state: string | null;
@@ -59,9 +63,9 @@ interface MemberRow {
   created_at: number;
 }
 
-const toMemberJson = (r: MemberRow) => ({
+const toMemberJson = (r: MemberRow, locale: UiLocale = 'zh-TW') => ({
   user_id: r.user_id,
-  display_name: r.display_name,
+  display_name: renderDisplayName(r.display_name, r.display_name_kind, locale),
   email: r.email,
   student_no: r.student_no,
   /** claimed (typed at joining, not on the roster yet) / confirmed / conflict (staff pick, SDD §22.69); null = no number. */
@@ -69,7 +73,7 @@ const toMemberJson = (r: MemberRow) => ({
   seat_no: r.seat_no,
   course_role: r.course_role,
   joined_via: r.joined_via,
-  /** 試聽生 (SDD §22.43): takes part, counts in no statistic. */
+  /** Auditing student (SDD §22.43): takes part, counts in no statistic. */
   auditing: r.auditing,
   activated: r.activated_at !== null,
   /** When a pending invitation lapses; null once claimed (or for an old invitation without an end). */
@@ -86,7 +90,13 @@ export async function listMembers(
     limit: number;
     student_no_state?: 'claimed' | 'conflict' | undefined;
   },
+  viewerId?: string,
 ): Promise<Page<MemberJson> & { invites: InviteSummary; student_no_conflicts: number }> {
+  const [viewer] =
+    viewerId === undefined
+      ? []
+      : await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, viewerId)).limit(1);
+  const locale = uiLocale(viewer?.locale);
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   // `withdrawn` = students who dropped or were removed: archived, never deleted (SDD §22.43), latest first by seat.
   const isStudent = q.role === 'student';
@@ -96,6 +106,7 @@ export async function listMembers(
       id: courseMembers.userId,
       user_id: courseMembers.userId,
       display_name: users.displayName,
+      display_name_kind: users.displayNameKind,
       email: users.email,
       student_no: courseMembers.studentNo,
       student_no_state: courseMembers.studentNoState,
@@ -120,7 +131,12 @@ export async function listMembers(
     )
     .orderBy(key, courseMembers.userId)
     .limit(q.limit + 1);
-  const page = toPage(results, q.limit, (r) => (q.role === 'staff' ? r.created_at : (r.seat_no ?? 0)), toMemberJson);
+  const page = toPage(
+    results,
+    q.limit,
+    (r) => (q.role === 'staff' ? r.created_at : (r.seat_no ?? 0)),
+    (r) => toMemberJson(r, locale),
+  );
   const [duplicates, refusals, invites, conflicts] = await Promise.all([
     // Matched across the whole course, so a twin on another page still shows.
     isStudent ? suspectedDuplicates(env, cid) : new Map<string, Duplicate[]>(),
@@ -211,7 +227,7 @@ export async function addMember(
   const db = createDb(env.UNICOU_DB);
   const email = normaliseEmail(input.email);
   let user = await findUserByEmail(env, email);
-  // A frozen roster takes only 試聽生. Checked before anything is created.
+  // A frozen roster takes only auditing students. Checked before anything is created.
   if (input.auditing !== true && (user === null || (await membershipOf(env, cid, user.id))?.status !== 'active'))
     await assertRosterOpen(env, cid);
   let created = false;
@@ -286,7 +302,7 @@ async function markRemoved(
   action: 'roster.remove' | 'roster.leave',
   meta: RequestMeta,
 ): Promise<void> {
-  // A counted student cannot leave a frozen roster; a 試聽生 is not part of it.
+  // A counted student cannot leave a frozen roster; an auditing student is not part of it.
   if ((await membershipOf(env, cid, userId))?.auditing === false) await assertRosterOpen(env, cid);
   const t = now();
   const db = createDb(env.UNICOU_DB);
@@ -385,7 +401,7 @@ export interface PreviewRow {
   group: string | null;
   status: RowStatus;
   error?: string;
-  /** An `already_member` who is a 試聽生 now: importing makes them a counted student. */
+  /** An `already_member` who is an auditing student now: importing makes them a counted student. */
   auditing?: boolean;
   /**
    * A valid row whose number a member typed in by themselves (SDD §22.69): the row imports, both become 'conflict', and staff
@@ -507,7 +523,7 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     expiresAt: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
     createdAt: t,
   });
-  // 加退選差異 (SDD §22.43): who is in the course and not in this file. Importing never removes anyone.
+  // Add/drop difference (SDD §22.43): who is in the course and not in this file. Importing never removes anyone.
   const missing = members
     .filter((m) => m.course_role === 'student' && !m.auditing && !seenEmails.has(m.email))
     .map((m) => ({ user_id: m.user_id, display_name: m.display_name, email: m.email, student_no: m.student_no }));
@@ -533,7 +549,7 @@ export async function studentsByEmail(env: Env, cid: string) {
 
 /**
  * `onAdded`: the caller writes the difference report itself (school sync) and is told whom this commit added or
- * turned from 試聽生 into a counted student.
+ * turned from auditing into a counted student.
  */
 export async function commitImport(
   env: Env,
@@ -556,12 +572,12 @@ export async function commitImport(
   if (!imp) throw new AppError('common.errNotFound');
   const cid = imp.course_id;
 
-  const res = await runAlone(env, `roster-import:${cid}`, async () => {
+  const res = await runAlone(env, `roster-import:${cid}`, async (lease) => {
     const t = now();
     if (imp.status !== 'preview' || imp.expires_at <= t) throw new AppError('roster.errImportNotPending');
     const all = JSON.parse(imp.rows_json) as PreviewRow[];
     const rows = all.filter((r) => r.status === 'new_account' || r.status === 'existing_account');
-    // The file against the course as it is now: listed 試聽生 become counted students.
+    // The file against the course as it is now: listed auditing students become counted students.
     const listed = new Set(all.map((r) => r.email));
     const students = await studentsByEmail(env, cid);
     const promoted = students.filter((s) => s.auditing && listed.has(s.email)).map((s) => s.user_id);
@@ -628,14 +644,14 @@ export async function commitImport(
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
       // token_version 0, locale 'zh-TW', attendance_show_on_home 1, timetable_visibility 'private', friend_requests_open 1;
-      // the rest NULL (dismissed_hints_json and uniauth_standing_version, the last columns, included), username, term_region, attendance_defaults_json and home_live_until included; invite_expires_at =
+      // the rest NULL (dismissed_hints_json, uniauth_standing_version and display_name_kind, the last columns, included), username, term_region, attendance_defaults_json and home_live_until included; invite_expires_at =
       // INVITE_TTL from now: a pending invitation).
       db
         .insert(users)
         .select(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
                      ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, 1, NULL, NULL,
-                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL, NULL, NULL
+                     ${inviteExpiry(t)}, NULL, 'private', 1, ${t}, ${t}, NULL, NULL, NULL, NULL, NULL
                 FROM ${jsonRows(payload, 'j', ['email', 'id', 'name', 'student_no:text'])} WHERE ${committed}`,
         )
         .onConflictDoNothing(),
@@ -681,6 +697,10 @@ export async function commitImport(
         ...meta,
       }),
     ];
+    // Fencing: the reads above are only safe to act on while this import still holds the course lock.
+    // If the lease lapsed and another import took over, refuse rather than write from a stale preview;
+    // the batch's own preview-to-committed flip still guards the write itself.
+    if (lease.lost) throw new AppError('roster.errImportInProgress');
     let results: Awaited<ReturnType<typeof runBatch>>;
     try {
       // Every query here is a write without RETURNING, so each batch result is the raw D1Result.
@@ -727,13 +747,30 @@ export async function commitImport(
       removed: [],
       missing: res.result.missing.map((user_id) => ({ user_id })),
     });
+  // Notification center: student-number conflicts this import left for staff to settle (never the numbers themselves).
+  const conflicts = await db
+    .select({ user_id: courseMembers.userId })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), eq(courseMembers.studentNoState, 'conflict')));
+  if (conflicts.length > 0)
+    await notifyCourseStaff(env, cid, {
+      kind: 'student_no_conflict',
+      refId: importId,
+      text: { template: 'student_no_conflict_roster', count: conflicts.length },
+      dedupeKey: `student_no_conflict:${cid}:${conflicts
+        .map((r) => r.user_id)
+        .sort()
+        .slice(0, 20)
+        .join(',')}`,
+      actorId,
+    });
   return {
     created_accounts: res.result.created_accounts,
     added: res.result.added,
     /** Accounts in this import still waiting to be claimed by a Google / Apple sign-in (no e-mail is sent). */
     pending_invitations: res.result.pendingActivation.length,
     grouped: res.result.grouped,
-    /** 試聽生 who became counted students because the file lists them. */
+    /** Auditing students who became counted students because the file lists them. */
     promoted: res.result.promoted.length,
   };
 }

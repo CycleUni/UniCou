@@ -1,5 +1,5 @@
 /**
- * Live class feedback (T-FBK-03, S-FBK-02 一鍵回饋; D-17; SDD §22.18). Students tap one of four choices at
+ * Live class feedback (T-FBK-03, S-FBK-02 one-tap feedback; D-17; SDD §22.18). Students tap one of four choices at
  * any time while the teacher has feedback switched on; staff see the share of each choice and a per-minute
  * trend. Always anonymous: identities are kept only so each student counts once (their latest choice wins)
  * and never leave this object. Votes expire after LIVE_FEEDBACK_TTL so the share tracks the class right now.
@@ -136,9 +136,12 @@ export class FeedbackStore {
     this.sql.exec(`UPDATE live_feedback_state SET touched_at = ? WHERE id = 1`, t);
   }
 
-  /** Marks a staff push due (keeps an earlier pending one: at most one per throttle window). */
-  markDue(at: number): void {
-    this.sql.exec(`UPDATE live_feedback_state SET due_at = ? WHERE id = 1 AND open = 1 AND due_at IS NULL`, at);
+  /**
+   * Marks a staff push due (keeps an earlier pending one: at most one per throttle window). True only
+   * when this call set it — the caller arms the alarm then, and only then.
+   */
+  markDue(at: number): boolean {
+    return this.sql.exec(`UPDATE live_feedback_state SET due_at = ? WHERE id = 1 AND open = 1 AND due_at IS NULL`, at).rowsWritten > 0;
   }
 
   clearDue(): void {

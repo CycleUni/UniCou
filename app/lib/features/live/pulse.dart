@@ -153,6 +153,7 @@ class _StudentPulseCardState extends ConsumerState<StudentPulseCard> {
                                 label: pulseChoiceLabel(l10n, axis.key, choice),
                                 selected: _choices[axis.key] == choice,
                                 showCheck: false,
+                                expand: true,
                                 onSelected: _busy ? null : (_) => _pick(axis.key, choice),
                               ),
                             ),
@@ -184,11 +185,18 @@ class _PulsePanelState extends ConsumerState<PulsePanel> {
   bool _busy = false;
 
   Future<void> _end() async {
+    if (_busy) return;
+    final live = ref.read(liveProvider(widget.courseId).notifier);
+    final prev = ref.read(liveProvider(widget.courseId)).pulse;
     setState(() => _busy = true);
+    // Optimistic: the countdown stops at once; the response brings the result, a failure
+    // restores the running pulse with a toast.
+    live.recordPulse(prev.copyWith(clearEndsAt: true));
     try {
       final p = await ref.read(pulseRepositoryProvider).end(widget.courseId);
-      ref.read(liveProvider(widget.courseId).notifier).recordPulse(p);
+      live.recordPulse(p);
     } on Object catch (e) {
+      live.recordPulse(prev);
       if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -272,7 +280,7 @@ class _PulsePanelState extends ConsumerState<PulsePanel> {
             const SizedBox(height: 4),
             for (final axis in pulseAxes.entries)
               Text(
-                '${pulseAxisLabel(l10n, axis.key)}　${[for (final k in axis.value) '${pulseChoiceLabel(l10n, axis.key, k)} ${r.share(axis.key, k)}%'].join('　')}',
+                '${pulseAxisLabel(l10n, axis.key)} · ${[for (final k in axis.value) '${pulseChoiceLabel(l10n, axis.key, k)} ${r.share(axis.key, k)}%'].join(' · ')}',
                 style: text.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
               ),
             if (lost.length > 1) Text(l10n.pulseTrend(lost.join(' → ')), key: const ValueKey('pulse-trend')),

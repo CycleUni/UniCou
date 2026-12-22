@@ -1,7 +1,7 @@
 /**
  * CORS allowlist (SDD §6.8.2). Only for cross-origin App origins in APP_ORIGINS.
  *  - APP_ORIGINS empty (D phase, same-origin) → no Access-Control-* at all; every OPTIONS → 404.
- *  - Request Origin compared exactly against the normalised allowlist (no suffix / wildcard matching).
+ *  - Request Origin compared exactly against the normalized allowlist (no suffix / wildcard matching).
  *  - Match → Allow-Origin = that origin (never `*`), Vary: Origin, Allow-Credentials in cookie mode.
  *  - Runs before apiThrottle/sameOriginGuard; error responses produced downstream still get CORS headers,
  *    because Hono resolves onError inside next() and this middleware decorates c.res afterwards.

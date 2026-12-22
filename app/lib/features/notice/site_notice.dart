@@ -9,7 +9,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 
-/// 全站公告 (SDD §22.50.2): the platform admin's notice from the public `GET /status`.
+/// Site-wide notice (SDD §22.50.2): the platform admin's notice from the public `GET /status`.
 class SiteNotice {
   const SiteNotice({required this.id, required this.warning, required this.messageZh, this.messageEn = ''});
 

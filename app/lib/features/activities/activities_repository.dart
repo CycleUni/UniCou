@@ -11,7 +11,7 @@ import 'activity_models.dart';
 /// One drawn version of a numeric question: what a student would read, and the right answer.
 typedef NumericSample = ({String prompt, num answer});
 
-/// Question bank and live activity endpoints (SDD §9.2 題目與活動).
+/// Question bank and live activity endpoints (SDD §9.2, questions and activities).
 class ActivitiesRepository {
   ActivitiesRepository(this._api);
   final ApiClient _api;
@@ -38,8 +38,13 @@ class ActivitiesRepository {
     return Activity.fromJson(res.data!);
   });
 
-  Future<Activity> create(String cid, ActivityDraft draft) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/activities', data: {'kind': draft.kind, ...draft.toJson()});
+  /// [idempotencyKey]: the editor form's key (D30), reused on a manual retry so it cannot create twice.
+  Future<Activity> create(String cid, ActivityDraft draft, {String? idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/activities',
+      data: {'kind': draft.kind, ...draft.toJson()},
+      options: idem.idempotentCreateOptions(idempotencyKey),
+    );
     return Activity.fromJson(res.data!);
   });
 
@@ -152,7 +157,7 @@ class ActivitiesRepository {
         );
       });
 
-  /// S-LIVE-02～05. [idempotencyKey] is made once per answer attempt and reused on every retry (SDD §16.8).
+  /// S-LIVE-02–05. [idempotencyKey] is made once per answer attempt and reused on every retry (SDD §16.8).
   Future<AnswerReceipt> answer(
     String aid, {
     required String itemId,

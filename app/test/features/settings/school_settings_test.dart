@@ -52,7 +52,7 @@ void main() {
     expect(find.text('未選擇'), findsNothing);
   });
 
-  testWidgets('school: choosing "不選擇" clears it (null); picking the current school or dismissing sends nothing', (tester) async {
+  testWidgets('school: choosing "no selection" clears it (null); picking the current school or dismissing sends nothing', (tester) async {
     final me = _me(school: _a);
     final sent = <Map<String, dynamic>>[];
     final api = await signedInApi({

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 
-/// Serif section title with a short accent rule (22 x 2) underneath and an optional trailing [action].
+/// Sans section title with a short accent rule (22 x 2) underneath and an optional trailing [action].
 class SectionHeading extends StatelessWidget {
   const SectionHeading(this.title, {super.key, this.action, this.padding = EdgeInsets.zero});
 
@@ -24,7 +24,10 @@ class SectionHeading extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Semantics(header: true, child: Text(title, style: style)),
+                // A section heading is chrome, like the page head: never part of a selection.
+                child: SelectionContainer.disabled(
+                  child: Semantics(header: true, child: Text(title, style: style)),
+                ),
               ),
               ?action,
             ],

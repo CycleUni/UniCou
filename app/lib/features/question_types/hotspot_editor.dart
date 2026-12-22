@@ -47,7 +47,7 @@ class _HotspotEditorState extends State<HotspotEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(file == null ? l10n.hotspotNeedsImage : l10n.hotspotEditorHint, style: theme.textTheme.bodySmall),
+        Text(file == null ? l10n.hotspotNeedsImage : l10n.hotspotEditorHint, style: theme.textTheme.bodyMedium),
         if (file != null) ...[
           const SizedBox(height: 8),
           Wrap(
@@ -109,7 +109,7 @@ class _HotspotEditorState extends State<HotspotEditor> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(l10n.hotspotTolerance, style: theme.textTheme.bodySmall),
+          Text(l10n.hotspotTolerance, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 4),
           Align(
             alignment: AlignmentDirectional.centerStart,

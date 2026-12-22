@@ -11,7 +11,7 @@ import '../../shared/paging/paged.dart';
 import 'assignment_live.dart';
 import 'assignment_models.dart';
 
-/// Assignment endpoints (SDD §9.2 作業; T-HW-01, S-HW-01).
+/// Assignment endpoints (SDD §9.2 assignments; T-HW-01, S-HW-01).
 class AssignmentsRepository {
   AssignmentsRepository(this._api);
   final ApiClient _api;
@@ -23,7 +23,8 @@ class AssignmentsRepository {
     return Page.fromJson(res.data!, Assignment.fromJson).items;
   });
 
-  Future<Assignment> create(String cid, AssignmentDraft d, {required bool publish}) => apiCall(() async {
+  /// [idempotencyKey]: the editor form's key (D30), reused on a manual retry so it cannot create twice.
+  Future<Assignment> create(String cid, AssignmentDraft d, {required bool publish, String? idempotencyKey}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/assignments',
       data: {
@@ -34,7 +35,7 @@ class AssignmentsRepository {
         'attachment_ids': d.attachmentIds,
         'max_score': d.maxScore,
       },
-      options: idempotentCreateOptions(),
+      options: idempotentCreateOptions(idempotencyKey),
     );
     return Assignment.fromJson(res.data!);
   });
@@ -101,7 +102,7 @@ class AssignmentsRepository {
     return (score: (d['score'] as num?)?.toDouble(), feedback: d['feedback'] as String? ?? '', gradedAt: (d['graded_at'] as num?)?.toInt());
   });
 
-  // ── 回饋先行 (SDD §22.61) ──
+  // ── Feedback first (SDD §22.61) ──
 
   Future<RevealOverview> revealOverview(String hid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/assignments/$hid/feedback-first');
@@ -213,6 +214,29 @@ class AssignmentsNotifier extends AsyncNotifier<List<Assignment>> {
     }
     merged.sort((a, b) => (a.dueAt ?? 1 << 62).compareTo(b.dueAt ?? 1 << 62));
     state = AsyncData(merged);
+  }
+
+  /// Optimistic in-place patch (publish / close / release): no whole-list re-read. The server
+  /// copy replaces the row on success; [restore] puts the previous row back on failure.
+  void patch(Assignment a) {
+    final cur = state.value;
+    if (cur == null) return;
+    state = AsyncData([for (final x in cur) x.id == a.id ? a.withViewerOf(x) : x]);
+  }
+
+  void remove(String id) {
+    final cur = state.value;
+    if (cur == null) return;
+    state = AsyncData([
+      for (final x in cur)
+        if (x.id != id) x,
+    ]);
+  }
+
+  void restore(Assignment a) {
+    final cur = state.value;
+    if (cur == null || cur.any((x) => x.id == a.id)) return;
+    state = AsyncData([...cur, a]..sort((x, y) => (x.dueAt ?? 1 << 62).compareTo(y.dueAt ?? 1 << 62)));
   }
 
   Future<void> _read() async {

@@ -308,7 +308,7 @@ describe('single-activity export (T-LIVE-12)', () => {
 });
 
 describe('reset records (T-LIVE-13)', () => {
-  it('only when closed; run_no + 1, back to ready, activity.reset pushed, students answer again', async () => {
+  it('never while ready or open; asked while settling, it lands behind the verify and students answer again', async () => {
     const lc = await liveCourse(1);
     const s1 = lc.students[0] ?? lc.teacher;
     const q = await createQuestion(lc);
@@ -317,20 +317,25 @@ describe('reset records (T-LIVE-13)', () => {
     await playQuestion(lc, q);
     expect(await errCode(await call('POST', `/activities/${q.id}/reset`, { headers: lc.staffHeaders }))).toBe('live.errStillOpen');
     expect((await answer(s1, q, { options: [b] })).status).toBe(200);
-    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
-    expect(await errCode(await call('POST', `/activities/${q.id}/reset`, { headers: lc.staffHeaders }))).toBe('live.errSettling');
-    await drainAlarms(lc.stub);
     await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
     const statsRev = async () =>
       (await d1.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
     const before = await statsRev();
-
     const { socket } = await connect(lc, s1);
     socket?.send('hello', { last_seq: 0 });
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    // Settling no longer refuses the reset: the intent is recorded and answered at once, and the
+    // response still shows the settling run until the reset lands behind the verify.
     const res = await call('POST', `/activities/${q.id}/reset`, { headers: lc.staffHeaders });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ id: q.id, status: 'ready', run_no: 2, revealed: false, opened_at: null, closed_at: null });
-    expect(await statsRev()).toBe(before + 1);
+    const pending = await res.json<{ id: string; status: string; run_no: number; revealed: boolean }>();
+    expect(pending).toMatchObject({ id: q.id, run_no: 1, revealed: true });
+    expect(['closing', 'flushing']).toContain(pending.status);
+    await drainAlarms(lc.stub);
+    const settled = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<Record<string, unknown>>();
+    expect(settled).toMatchObject({ id: q.id, status: 'ready', run_no: 2, revealed: false, opened_at: null, closed_at: null });
+    // One bump for the settle verify, one for the reset taking the closed run out of the statistics.
+    expect(await statsRev()).toBe(before + 2);
     const ev = await socket?.next('activity.reset');
     expect(ev?.data).toEqual({ activity_id: q.id, run_no: 2 });
     socket?.ws.close();
@@ -343,7 +348,7 @@ describe('reset records (T-LIVE-13)', () => {
       .prepare(`SELECT details_json FROM audit_events WHERE action = 'activity.reset' AND target_id = ?`)
       .bind(q.id)
       .first<{ details_json: string }>();
-    expect(JSON.parse(audit?.details_json ?? '{}')).toEqual({ from_run_no: 1, run_no: 2 });
+    expect(JSON.parse(audit?.details_json ?? '{}')).toEqual({ from_run_no: 1, run_no: 2, pending_settle: true });
 
     // Items of a reset activity are frozen (run 1 responses reference them); title still editable.
     const cur = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<{ rev: number }>();

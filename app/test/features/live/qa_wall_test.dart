@@ -56,7 +56,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('qa-bar')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('qa-empty')), findsOneWidget);
-    expect(find.text('匿名提問：老師和同學都不會知道是誰問的'), findsOneWidget);
+    expect(find.text('匿名提問：教師與同學無法得知提問者身分'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('qa-input')), '  期中考範圍？ ');
     await tester.tap(find.byKey(const ValueKey('qa-send')));

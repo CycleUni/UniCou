@@ -12,6 +12,73 @@ Map<String, LiveActivity> keepNewestSettled(Map<String, LiveActivity> m, String 
   return m;
 }
 
+/// Phases in which an activity has stopped accepting answers but its results are not settled yet.
+const settlingPhases = {'closing', 'flushing', 'flush_failed'};
+
+/// One entity's settlement as this device tracks it after it was stopped: pending until its
+/// `*.settled` event (or a snapshot without the entity) clears it, failed when the close request
+/// failed, the flush failed, or settlement timed out — the list row then offers a retry instead of
+/// leaving the teacher on a settling screen. [kind] is `activity` (questions, exams, peer reviews,
+/// slide / remote questions — all activities) or `attendance`; [id] and the [title] snapshot let a
+/// pending row render even after the entity has left the live state. Kept in [LiveState] keyed by
+/// [key] (`kind:id`) so it survives leaving the console for the list; the server phase (`closing` /
+/// `flushing` / `flush_failed`) and the REST status remain the authority and re-derive the same row
+/// state after a reload.
+class EntitySettlement {
+  const EntitySettlement({
+    required this.startedAtMs,
+    this.kind = 'activity',
+    this.id = '',
+    this.title = '',
+    this.failed = false,
+    this.error,
+    this.inFlight = false,
+  });
+
+  /// `activity` / `attendance`.
+  final String kind;
+  final String id;
+
+  /// Title as it was when stopping began (the entity itself may already be gone from live state).
+  final String title;
+
+  /// The [LiveState.settlements] map key for this entity.
+  String get key => settlementKey(kind, id);
+
+  static String settlementKey(String kind, String id) => '$kind:$id';
+
+  /// When this device first saw it stop (server time when known, else local epoch ms).
+  final int startedAtMs;
+  final bool failed;
+
+  /// The close failure to describe on the row; null for a server-reported `flush_failed`,
+  /// a [SettlementTimeout] when settlement did not finish in time.
+  final Object? error;
+
+  /// The close request itself is still in flight: a snapshot taken before it landed (the entity
+  /// still open, or already gone) must not clear the optimistic pending row.
+  final bool inFlight;
+
+  EntitySettlement copyWith({String? title, bool? failed, Object? error, bool clearError = false, bool? inFlight}) => EntitySettlement(
+    startedAtMs: startedAtMs,
+    kind: kind,
+    id: id,
+    title: title ?? this.title,
+    failed: failed ?? this.failed,
+    error: clearError ? null : (error ?? this.error),
+    inFlight: inFlight ?? this.inFlight,
+  );
+}
+
+/// The pre-generalization name; settlements are no longer activity-only.
+typedef ActivitySettlement = EntitySettlement;
+
+/// Settlement did not finish within the frontend timeout; the row shows a settlement failure with
+/// a retry.
+class SettlementTimeout implements Exception {
+  const SettlementTimeout();
+}
+
 /// A live activity run (M3 uses the details).
 class LiveActivity {
   const LiveActivity({
@@ -164,6 +231,7 @@ class LiveActivity {
   int? get studentEndsAt => myWindowState != null ? myEndsAt : endsAt;
 
   bool get isOpen => phase == 'open';
+  bool get isSettling => settlingPhases.contains(phase);
   bool get isSet => kind == 'set';
   bool get isExam => kind == 'exam';
   bool get isGroup => answerMode == 'group';

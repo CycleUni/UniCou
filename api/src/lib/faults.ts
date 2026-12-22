@@ -1,5 +1,5 @@
 /**
- * Test-only fault injection for the database as seen by the CourseLive DO (SDD §17.1: "資料庫故障時退避…").
+ * Test-only fault injection for the database as seen by the CourseLive DO (SDD §17.1: back off when the database fails).
  * Production never sets a hook, so dbOf() returns env.UNICOU_DB unchanged. The hook sees every statement postgres.js sends
  * (drizzle's SQL: lower-case keywords, quoted identifiers; match on table names, case-insensitively); a `runBatch` is one 'batch'.
  * It is installed through the query probe of src/db/index.ts (setQueryProbe), so it applies to clients opened after the call.

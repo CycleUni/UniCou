@@ -56,6 +56,18 @@ describe('callAuth', () => {
     expect(authBreakerOpen()).toBe(false);
   });
 
+  it('a retried read counts once toward the breaker, not once per try', async () => {
+    const down = vi.fn().mockRejectedValue(new Error('net'));
+    // Each call tries twice; counting tries would open the breaker halfway through this loop.
+    for (let i = 0; i < POLICY.UNIAUTH_BREAKER_FAILURES - 1; i++) {
+      await expect(callAuth(down, { retries: 1 })).rejects.toSatisfy(unavailable);
+    }
+    expect(down).toHaveBeenCalledTimes(2 * (POLICY.UNIAUTH_BREAKER_FAILURES - 1));
+    expect(authBreakerOpen()).toBe(false);
+    await expect(callAuth(down, { retries: 1 })).rejects.toSatisfy(unavailable);
+    expect(authBreakerOpen()).toBe(true);
+  });
+
   it('a success in between resets the count', async () => {
     const down = vi.fn().mockRejectedValue(new Error('net'));
     for (let i = 0; i < POLICY.UNIAUTH_BREAKER_FAILURES - 1; i++) await expect(callAuth(down)).rejects.toSatisfy(unavailable);

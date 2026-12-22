@@ -33,7 +33,7 @@ class ExportsRepository {
     return ExportJob.fromJson(res.data!);
   });
 
-  /// 校務匯出格式 (SDD §22.43).
+  /// School export format (SDD §22.43).
   Future<ExportLayoutOptions> layouts(String cid, String kind) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/export-layouts/$kind');
     return ExportLayoutOptions.fromJson(res.data!);

@@ -26,7 +26,7 @@ class MyCorrectionsCard extends ConsumerWidget {
     if (list.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return UCard(
+    return UObjectCard(
       key: const ValueKey('my-corrections'),
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(16),
@@ -50,7 +50,7 @@ class MyCorrectionsCard extends ConsumerWidget {
                       formatScore(c.totalAfter ?? 0),
                     ),
                   ),
-                  Text(l10n.corrReasonShown(c.reason), style: theme.textTheme.bodySmall),
+                  Text(l10n.corrReasonShown(c.reason), style: theme.textTheme.bodyMedium),
                 ],
               ),
             ),

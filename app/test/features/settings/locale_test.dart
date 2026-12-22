@@ -16,7 +16,7 @@ void main() {
     final api = await signedInApi({'PATCH /me': patchMe(me)}, me: me);
     final c = await bootApp(tester, api, location: '/me');
     expect(api.calls('PATCH', '/me'), isEmpty);
-    // 帳號 › 偏好 › 語言 (showing the current one) opens the choices on a page of their own.
+    // Account › preferences › language (showing the current one) opens the choices on a page of their own.
     expect(find.descendant(of: find.byKey(const ValueKey('account-language')), matching: find.text('繁體中文')), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const ValueKey('account-language')), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byKey(const ValueKey('account-language')));

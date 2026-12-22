@@ -11,7 +11,13 @@ class ErrorCodeMapper {
 
   static String arbKey(String code) => 'err_${code.replaceAll('.', '_')}';
 
-  static String message(AppLocalizations l10n, String code) => errorMessageFor(l10n, arbKey(code)) ?? l10n.errorGeneric;
+  static String message(AppLocalizations l10n, String code) => knownMessage(l10n, code) ?? l10n.errorGeneric;
+
+  /// The localized message for [code], or null when the code is unknown to this build.
+  /// Callers showing an unknown code keep the raw code visible (and copyable) for support.
+  static String? knownMessage(AppLocalizations l10n, String code) => errorMessageFor(l10n, arbKey(code));
+
+  static bool isKnown(AppLocalizations l10n, String code) => knownMessage(l10n, code) != null;
 
   static String validationKey(String key) => 'v_${key.replaceAll('.', '_')}';
 
@@ -29,5 +35,17 @@ class ErrorCodeMapper {
   static String describe(BuildContext context, Object error) {
     final l10n = AppLocalizations.of(context);
     return error is AppError ? message(l10n, error.code) : l10n.errorGeneric;
+  }
+
+  /// D53 support detail shown under the message (ErrorBanner / ErrorView / error toast, the D23
+  /// mechanism): the raw code when this build does not know it, and the request id when the
+  /// server sent one. Null when there is nothing to add.
+  static String? supportDetail(AppLocalizations l10n, Object? error) {
+    if (error is! AppError) return null;
+    final lines = [
+      if (!isKnown(l10n, error.code)) l10n.toastErrorCode(error.code),
+      if (error.requestId != null) l10n.errorRequestId(error.requestId!),
+    ];
+    return lines.isEmpty ? null : lines.join('\n');
   }
 }

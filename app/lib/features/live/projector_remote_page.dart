@@ -29,37 +29,47 @@ const remotePollInterval = Duration(seconds: 30);
 
 /// The ways into the remote, and the slides when they are switched on, above the live console.
 class RemoteEntry extends ConsumerWidget {
-  const RemoteEntry({super.key, required this.courseId});
+  const RemoteEntry({super.key, required this.courseId, this.bare = false});
   final String courseId;
+
+  /// Just the buttons, without their own right-aligned row, so the caller can put them on the
+  /// same row as the other live entries.
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(courseArchivedProvider(courseId))) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
+    final buttons = <Widget>[
+      if (ref.watch(appConfigProvider).slidesEnabled)
+        UButton.quiet(
+          key: const ValueKey('live-slides'),
+          compact: true,
+          icon: AppIcons.fileText,
+          label: Text(l10n.slidesEntry),
+          onPressed: () => context.push('/courses/$courseId/live/slides'),
+        ),
+      UButton.quiet(
+        key: const ValueKey('live-remote'),
+        compact: true,
+        icon: AppIcons.presentation,
+        label: Text(l10n.remoteEntry),
+        onPressed: () => context.push('/courses/$courseId/live/remote'),
+      ),
+    ];
+    if (bare) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(width: 8), buttons[i]],
+        ],
+      );
+    }
     return Align(
       alignment: AlignmentDirectional.centerEnd,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Wrap(
-          spacing: 8,
-          children: [
-            if (ref.watch(appConfigProvider).slidesEnabled)
-              UButton.quiet(
-                key: const ValueKey('live-slides'),
-                compact: true,
-                icon: AppIcons.fileText,
-                label: Text(l10n.slidesEntry),
-                onPressed: () => context.push('/courses/$courseId/live/slides'),
-              ),
-            UButton.quiet(
-              key: const ValueKey('live-remote'),
-              compact: true,
-              icon: AppIcons.presentation,
-              label: Text(l10n.remoteEntry),
-              onPressed: () => context.push('/courses/$courseId/live/remote'),
-            ),
-          ],
-        ),
+        child: Wrap(spacing: 8, children: buttons),
       ),
     );
   }
@@ -86,7 +96,10 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
   /// Saved questions in the order they were written.
   List<Activity> _ready = const [];
   bool _loaded = false;
-  bool _busy = false;
+
+  /// Busy per action (`open`, `reveal`, `move`), never one lock: stopping in particular must
+  /// unlock "next" in the same frame, on stage.
+  final Set<String> _busy = {};
   Object? _loadError;
   Object? _error;
   Timer? _poll;
@@ -177,7 +190,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
     final c = ProjectorCursor.fromJson(e.data);
     // Own writes come back too; a change here means the projector was stepped with its keys or a clicker.
     setState(() => _screens = c.screens);
-    if (_busy || c.activityId == null) return;
+    if (_busy.contains('move') || c.activityId == null) return;
     _select(c.activityId!, c.item);
   }
 
@@ -195,10 +208,10 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
     if (changed) unawaited(_loadActivity());
   }
 
-  Future<void> _run(Future<void> Function() action) async {
-    if (_busy) return;
+  Future<void> _run(Future<void> Function() action, {String name = 'remote'}) async {
+    if (_busy.contains(name)) return;
     setState(() {
-      _busy = true;
+      _busy.add(name);
       _error = null;
     });
     try {
@@ -206,7 +219,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy.remove(name));
     }
   }
 
@@ -218,22 +231,29 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
     _select(aid, item);
   }
 
-  Future<void> _open(String aid) => _run(() async {
+  Future<void> _open(String aid) => _run(name: 'open', () async {
     await _repo.open(aid);
     await _move(aid, _item);
     await Future.wait([_loadActivity(), _loadReady()]);
   });
 
-  Future<void> _stop(String aid) async {
+  void _stop(String aid) {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
-    await _run(() async {
-      await _repo.close(aid);
-      await _loadActivity();
-    });
+    // Non-blocking stop, no navigation: the pending settlement registers and the phase flips to
+    // closing in the same frame, so "next" (and the queue) unlock at once while settlement
+    // finishes behind it; a failure lands on the question-bank row as settlement failed with a retry.
+    final stopped = ref
+        .read(liveProvider(_cid).notifier)
+        .stopEntity(kind: 'activity', id: aid, title: _activity?.title ?? '', closeCall: () => _repo.close(aid));
+    unawaited(_loadActivity());
     // One tap on stage, so the way back is offered instead of a question first.
-    if (!mounted || _error != null) return;
-    toast.show(l10n.liveStopDone, actionLabel: l10n.liveStopUndo, duration: const Duration(seconds: 8), onAction: () => _open(aid));
+    unawaited(
+      stopped.then((stoppedOk) {
+        if (!stoppedOk) return;
+        toast.show(l10n.liveStopDone, actionLabel: l10n.liveStopUndo, duration: const Duration(seconds: 8), onAction: () => _open(aid));
+      }),
+    );
   }
 
   Future<void> _reveal(Activity a) async {
@@ -249,7 +269,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
       );
       if (key == null || !mounted) return;
     }
-    await _run(() async {
+    await _run(name: 'reveal', () async {
       await _repo.patchLive(a.id, revealed: true, correct: key);
       await _loadActivity();
     });
@@ -320,7 +340,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
           expand: true,
           icon: icon,
           label: Text(label, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-          onPressed: _busy ? null : onPressed,
+          onPressed: _busy.contains(id) ? null : onPressed,
         ),
       ),
     );
@@ -373,7 +393,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                         count: items,
                         index: index,
                         onChanged: (i) {
-                          if (i != null) _run(() => _move(a.id, i));
+                          if (i != null) _run(name: 'move', () => _move(a.id, i));
                         },
                       ),
                     ],
@@ -389,7 +409,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                         key: ValueKey('remote-ready-${q.id}'),
                         leading: Icon(actIcon(q)),
                         title: Text(q.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        onTap: _busy ? null : () => _run(() => _move(q.id, 0)),
+                        onTap: _busy.contains('move') ? null : () => _run(name: 'move', () => _move(q.id, 0)),
                       ),
                   ],
                 ],
@@ -421,7 +441,7 @@ class _ProjectorRemotePageState extends ConsumerState<ProjectorRemotePage> {
                         'next',
                         AppIcons.chevronRight,
                         l10n.remoteNext,
-                        canNext ? () => _run(() => moreItems ? _move(a!.id, index + 1) : _move(queue.first.id, 0)) : null,
+                        canNext ? () => _run(name: 'next', () => moreItems ? _move(a!.id, index + 1) : _move(queue.first.id, 0)) : null,
                       ),
                     ],
                   ),

@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/new_content_chip.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../courses/course_models.dart';
@@ -51,7 +52,8 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final role = ref.watch(courseProvider(_cid)).value?.role;
+    final course = ref.watch(courseProvider(_cid));
+    final role = course.value?.role;
     final list = ref.watch(assignmentsProvider(_cid));
     final staff = role?.isStaff ?? false;
     final archived = ref.watch(courseArchivedProvider(_cid));
@@ -82,31 +84,45 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
             onRefresh: () => ref.refresh(assignmentsProvider(_cid).future),
             child: AsyncView<List<Assignment>>(
               value: list,
-              loading: const SkeletonList(count: 4, itemHeight: 64),
+              loading: const SkeletonList(count: 4, itemHeight: 80),
               onRetry: () => ref.invalidate(assignmentsProvider(_cid)),
               describeError: ErrorCodeMapper.describe,
               isEmpty: (v) => v.isEmpty,
+              // D22: staff create the first assignment from the empty state; students get the next step.
               empty: EmptyView(
                 key: const ValueKey('hw-empty'),
                 icon: AppIcons.clipboardList,
                 message: staff ? l10n.hwEmpty : l10n.hwStudentEmpty,
+                hint: staff ? null : l10n.emptyStudentHwHint,
+                action: staff && !archived
+                    ? UButton(
+                        key: const ValueKey('hw-empty-new'),
+                        onPressed: () => _push('/courses/$_cid/assignments/new'),
+                        icon: AppIcons.plus,
+                        label: Text(l10n.hwNew),
+                      )
+                    : null,
               ),
               data: (items) => ListView.builder(
-                padding: const EdgeInsets.only(bottom: 88),
+                // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
                 itemCount: items.length,
                 itemBuilder: (context, i) {
                   final a = items[i];
-                  return URow(
-                    key: ValueKey('hw-${a.id}'),
-                    selected: twoPanes && a.id == _selectedId,
-                    leading: Icon(
-                      a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
-                      color: a.mySubmission != null ? context.appColors.accent : null,
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: UObjectRow(
+                      key: ValueKey('hw-${a.id}'),
+                      selected: twoPanes && a.id == _selectedId,
+                      leading: Icon(
+                        a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
+                        color: a.mySubmission != null ? context.appColors.accent : null,
+                      ),
+                      title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
+                      trailing: HwStatusChip(status: a.status),
+                      onTap: () => _open(a),
                     ),
-                    title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    subtitle: Text([hwDueLabel(l10n, a.dueAt), if (!staff) hwStudentState(l10n, a, now)].join(' · ')),
-                    trailing: HwStatusChip(status: a.status),
-                    onTap: () => _open(a),
                   );
                 },
               ),
@@ -135,8 +151,12 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
     // Tab pages sit in the shell's nested navigator: give the rows a paper ground of their own.
     return ColoredBox(
       color: context.appColors.paper,
+      // D7: a failed role load shows the error and a retry (as in CourseRoleGate), not an endless spinner.
+      // Back is the course shell's own button, which stays above this tab.
       child: role == null
-          ? const ULoading()
+          ? (course.hasError
+                ? ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(_cid)))
+                : const ULoading())
           : ListDetail(
               list: listPane,
               detail: detail,
@@ -155,9 +175,18 @@ class AssignmentRoutePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final role = ref.watch(courseProvider(courseId)).value?.role;
+    final course = ref.watch(courseProvider(courseId));
+    final role = course.value?.role;
     final list = ref.watch(assignmentsProvider(courseId));
-    if (role == null) return const UPage(body: ULoading());
+    if (role == null) {
+      // D7: a failed role load is an error with a retry; the top bar keeps the way back.
+      return UPage(
+        topBar: const UTopBar(),
+        body: course.hasError
+            ? ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId)))
+            : const ULoading(),
+      );
+    }
     return list.when(
       skipLoadingOnRefresh: true,
       loading: () => const UPage(body: ULoading()),
@@ -175,7 +204,13 @@ class AssignmentRoutePage extends ConsumerWidget {
         if (a == null) {
           return UPage(
             topBar: const UTopBar(),
-            body: EmptyView(key: const ValueKey('hw-missing'), icon: AppIcons.clipboardX, message: l10n.hwMissing),
+            body: EmptyView(
+              key: const ValueKey('hw-missing'),
+              icon: AppIcons.clipboardX,
+              kind: EmptyKind.notFound,
+              message: l10n.hwMissing,
+              hint: l10n.emptyNotFoundHint,
+            ),
           );
         }
         return role.isStaff

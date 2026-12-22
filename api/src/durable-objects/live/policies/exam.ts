@@ -13,11 +13,11 @@ export interface ExamSettings {
   shuffle_options: boolean;
   /** D-06: default all-or-nothing; per_option scores every option independently, never negative. */
   multi_scoring: MultiScoring;
-  /** T-EXAM-11 防作弊設定: proctoring (T-EXAM-09 / S-EXAM-03) on for this exam. Off by default (SDD §22.30). */
+  /** T-EXAM-11 anti-cheating settings: proctoring (T-EXAM-09 / S-EXAM-03) on for this exam. Off by default (SDD §22.30). */
   monitor: boolean;
-  /** 0154 (SDD §22.30): with the monitor on, the Web asks for full screen on 開始作答 and records leaving it. Off by default. */
+  /** 0154 (SDD §22.30): with the monitor on, the Web asks for full screen on starting to answer and records leaving it. Off by default. */
   monitor_fullscreen: boolean;
-  /** T-EXAM-13 每人抽題 (SDD §22.32.2): each student draws `pick` items of every group; [] = everyone gets every item. */
+  /** T-EXAM-13 per-student item draw (SDD §22.32.2): each student draws `pick` items of every group; [] = everyone gets every item. */
   draw_groups: DrawGroup[];
 }
 
@@ -142,7 +142,7 @@ const keyForm = (s: string) => s.trim().normalize('NFC').toLowerCase();
 
 /**
  * T-EXAM-07 rule (feature list §10): a character-exact match ignoring letter case. Leading / trailing
- * whitespace is ignored; whitespace inside must match exactly ("多空格算零分": 'a  b' ≠ 'a b').
+ * whitespace is ignored; whitespace inside must match exactly ("extra spaces score zero": 'a  b' ≠ 'a b').
  * Returns null when the key is empty (not keyed).
  */
 export function matchTextKey(key: string | null | undefined, answer: string): boolean | null {
@@ -271,7 +271,7 @@ export function scoreAnswerJson(
     require_image?: boolean | undefined;
     correct_text?: string | null | undefined;
     hotspot?: HotspotSpec | null | undefined;
-    /** SDD §22.58 整題送分: whatever the answer. */
+    /** SDD §22.58, full points for the whole item: whatever the answer. */
     full_credit?: boolean | undefined;
     options: readonly { id: string; is_correct: boolean }[];
   },

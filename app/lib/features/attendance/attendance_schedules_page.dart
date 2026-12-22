@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,9 +17,46 @@ import 'attendance_models.dart';
 import 'attendance_repository.dart';
 import 'create_schedule_dialog.dart';
 
-final attendanceSchedulesProvider = FutureProvider.autoDispose.family<List<AttendanceSchedule>, String>(
-  (ref, cid) => ref.watch(attendanceRepositoryProvider).schedules(cid),
+/// The course's schedules, patchable in place so delete / auto-open / create flip optimistically
+/// without a whole-list re-read (a failure restores the previous rows).
+final attendanceSchedulesProvider = AsyncNotifierProvider.autoDispose.family<AttendanceSchedulesNotifier, List<AttendanceSchedule>, String>(
+  AttendanceSchedulesNotifier.new,
 );
+
+class AttendanceSchedulesNotifier extends AsyncNotifier<List<AttendanceSchedule>> {
+  AttendanceSchedulesNotifier(this.courseId);
+  final String courseId;
+
+  @override
+  Future<List<AttendanceSchedule>> build() => ref.watch(attendanceRepositoryProvider).schedules(courseId);
+
+  void patch(AttendanceSchedule s) {
+    final cur = state.value;
+    if (cur == null) return;
+    state = AsyncData([for (final x in cur) x.id == s.id ? s : x]);
+  }
+
+  void insert(AttendanceSchedule s) {
+    final cur = state.value;
+    if (cur == null || cur.any((x) => x.id == s.id)) return;
+    state = AsyncData([...cur, s]);
+  }
+
+  void remove(String id) {
+    final cur = state.value;
+    if (cur == null) return;
+    state = AsyncData([
+      for (final x in cur)
+        if (x.id != id) x,
+    ]);
+  }
+
+  void restore(AttendanceSchedule s, int index) {
+    final cur = state.value;
+    if (cur == null || cur.any((x) => x.id == s.id)) return;
+    state = AsyncData([...cur]..insert(index.clamp(0, cur.length), s));
+  }
+}
 
 /// T-ATT-09 staff page: the course's schedules (create / list / delete). Each schedule's sheets appear in
 /// the attendance history as `scheduled` until the backend cron opens them.
@@ -32,12 +71,16 @@ class AttendanceSchedulesPage extends ConsumerStatefulWidget {
 class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPage> {
   Object? _error;
 
+  /// In-flight schedule ids (delete / auto-open), per entity: other rows stay usable.
+  final Set<String> _busy = {};
+
   Future<void> _create() async {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
     final created = await showCreateScheduleDialog(context, courseId: widget.courseId);
     if (created == null || !mounted) return;
-    ref.invalidate(attendanceSchedulesProvider(widget.courseId));
+    // Insert from the create response at once; no whole-list re-read.
+    ref.read(attendanceSchedulesProvider(widget.courseId).notifier).insert(created);
     toast.show(l10n.attScheduleCreated(created.createdSessions ?? created.scheduled));
   }
 
@@ -51,26 +94,57 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
       confirmLabel: l10n.delete,
       destructive: true,
     );
-    if (!ok || !mounted) return;
-    setState(() => _error = null);
-    try {
-      final n = await ref.read(attendanceRepositoryProvider).deleteSchedule(s.id);
-      if (!mounted) return;
-      ref.invalidate(attendanceSchedulesProvider(widget.courseId));
-      toast.show(l10n.attScheduleDeleted(n));
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
+    if (!ok || !mounted || _busy.contains(s.id)) return;
+    // Optimistic delete: the row leaves at once, the request runs behind it, a failure
+    // restores the row at its place with a toast.
+    final notifier = ref.read(attendanceSchedulesProvider(widget.courseId).notifier);
+    final index = ref.read(attendanceSchedulesProvider(widget.courseId)).value?.indexWhere((x) => x.id == s.id) ?? 0;
+    setState(() {
+      _busy.add(s.id);
+      _error = null;
+    });
+    notifier.remove(s.id);
+    unawaited(
+      ref
+          .read(attendanceRepositoryProvider)
+          .deleteSchedule(s.id)
+          .then((n) => toast.show(l10n.attScheduleDeleted(n)))
+          .catchError((Object e) {
+            notifier.restore(s, index);
+            toast.showError(l10n, e);
+            if (mounted) setState(() => _error = e);
+          })
+          .whenComplete(() {
+            if (mounted) setState(() => _busy.remove(s.id));
+          }),
+    );
   }
 
-  Future<void> _setAutoOpen(AttendanceSchedule s, bool on) async {
-    setState(() => _error = null);
-    try {
-      await ref.read(attendanceRepositoryProvider).setScheduleAutoOpen(s.id, autoOpen: on);
-      if (mounted) ref.invalidate(attendanceSchedulesProvider(widget.courseId));
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
+  void _setAutoOpen(AttendanceSchedule s, bool on) {
+    if (_busy.contains(s.id)) return;
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    final notifier = ref.read(attendanceSchedulesProvider(widget.courseId).notifier);
+    setState(() {
+      _busy.add(s.id);
+      _error = null;
+    });
+    // Optimistic flip; the server copy replaces the row, a failure rolls back with a toast.
+    notifier.patch(s.copyWith(autoOpen: on));
+    unawaited(
+      ref
+          .read(attendanceRepositoryProvider)
+          .setScheduleAutoOpen(s.id, autoOpen: on)
+          .then(notifier.patch)
+          .catchError((Object e) {
+            notifier.patch(s);
+            toast.showError(l10n, e);
+            if (mounted) setState(() => _error = e);
+          })
+          .whenComplete(() {
+            if (mounted) setState(() => _busy.remove(s.id));
+          }),
+    );
   }
 
   @override
@@ -104,10 +178,23 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
                 onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
                 describeError: ErrorCodeMapper.describe,
                 isEmpty: (list) => list.isEmpty,
-                empty: EmptyView(key: const ValueKey('schedules-empty'), icon: AppIcons.calendarSync, message: l10n.attSchedulesEmpty),
+                // D22: the first schedule is created from the empty state (an archived course offers none).
+                empty: EmptyView(
+                  key: const ValueKey('schedules-empty'),
+                  icon: AppIcons.calendarSync,
+                  message: l10n.attSchedulesEmpty,
+                  action: archived
+                      ? null
+                      : UButton(
+                          key: const ValueKey('schedules-empty-new'),
+                          onPressed: _create,
+                          icon: AppIcons.plus,
+                          label: Text(l10n.attScheduleNew),
+                        ),
+                ),
                 data: (list) => ListView.builder(
                   key: const ValueKey('schedules'),
-                  padding: const EdgeInsets.only(top: 8, bottom: 96),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                   itemCount: list.length,
                   itemBuilder: (context, i) => _ScheduleCard(
                     schedule: list[i],
@@ -138,59 +225,52 @@ class _ScheduleCard extends StatelessWidget {
     final days = [
       for (final d in weekdayOrder)
         if (s.weekdays.contains(d)) weekdayLabel(l10n, d),
-    ].join('、');
-    // One line of the ruled page: hairline underneath, no card.
-    return DecoratedBox(
+    ].join(', ');
+    return UObjectCard(
       key: ValueKey('schedule-${s.id}'),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: context.appColors.line, width: context.ruleWidth),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.zap)),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${l10n.attScheduleWeekdays}$days ${s.timeOfDay}', style: theme.textTheme.titleMedium),
-                  Text('${s.startDate} ～ ${s.endDate} · ${attModeLabel(l10n, s.mode)}'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.zap)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${l10n.attScheduleWeekdays}$days ${s.timeOfDay}', style: theme.textTheme.titleMedium),
+                Text('${s.startDate} – ${s.endDate} · ${attModeLabel(l10n, s.mode)}'),
+                Text(
+                  [
+                    l10n.attScheduleWindow(s.onTimeMin, s.lateMin),
+                    if (s.mode == 'gps' && s.radiusM != null) l10n.attRadius(s.radiusM!),
+                  ].join(' · '),
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(l10n.attScheduleCounts(s.scheduled, s.started, s.cancelled), style: theme.textTheme.bodySmall),
+                if (s.autoOpen && s.nextOpenAt != null)
                   Text(
-                    [
-                      l10n.attScheduleWindow(s.onTimeMin, s.lateMin),
-                      if (s.mode == 'gps' && s.radiusM != null) l10n.attRadius(s.radiusM!),
-                    ].join(' · '),
-                    style: theme.textTheme.bodySmall,
+                    l10n.attScheduleNext(dateTime(s.nextOpenAt!)),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary),
                   ),
-                  const SizedBox(height: 4),
-                  Text(l10n.attScheduleCounts(s.scheduled, s.started, s.cancelled), style: theme.textTheme.bodySmall),
-                  if (s.autoOpen && s.nextOpenAt != null)
-                    Text(
-                      l10n.attScheduleNext(dateTime(s.nextOpenAt!)),
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
-                    ),
-                  USwitchRow(
-                    key: ValueKey('auto-open-${s.id}'),
-                    padding: EdgeInsets.zero,
-                    value: s.autoOpen,
-                    onChanged: onAutoOpen,
-                    title: Text(l10n.attScheduleAutoOpen),
-                  ),
-                ],
-              ),
+                USwitchRow(
+                  key: ValueKey('auto-open-${s.id}'),
+                  padding: EdgeInsets.zero,
+                  value: s.autoOpen,
+                  onChanged: onAutoOpen,
+                  title: Text(l10n.attScheduleAutoOpen),
+                ),
+              ],
             ),
-            UIconButton(
-              key: ValueKey('delete-schedule-${s.id}'),
-              tooltip: l10n.attScheduleDelete,
-              icon: AppIcons.trash2,
-              onPressed: onDelete,
-            ),
-          ],
-        ),
+          ),
+          UIconButton(
+            key: ValueKey('delete-schedule-${s.id}'),
+            tooltip: l10n.attScheduleDelete,
+            icon: AppIcons.trash2,
+            onPressed: onDelete,
+          ),
+        ],
       ),
     );
   }

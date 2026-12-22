@@ -35,8 +35,13 @@ class DiscussionsRepository {
     return DiscussionTopic.fromJson(res.data!);
   });
 
-  Future<DiscussionTopic> create(String cid, {required String title, required String body}) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/discussions', data: {'title': title.trim(), 'body': body}, options: idempotentCreateOptions());
+  /// [idempotencyKey]: the form's key (D30), reused on a manual retry so it cannot create twice.
+  Future<DiscussionTopic> create(String cid, {required String title, required String body, String? idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/discussions',
+      data: {'title': title.trim(), 'body': body},
+      options: idempotentCreateOptions(idempotencyKey),
+    );
     return DiscussionTopic.fromJson(res.data!);
   });
 
@@ -51,8 +56,13 @@ class DiscussionsRepository {
 
   Future<void> delete(String did) => apiCall(() => _api.dio.delete<void>('/discussions/$did'));
 
-  Future<DiscussionReply> reply(String did, String body) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/discussions/$did/replies', data: {'body': body}, options: idempotentCreateOptions());
+  /// [idempotencyKey]: the composer's key (D30), reused on a manual retry so it cannot post twice.
+  Future<DiscussionReply> reply(String did, String body, {String? idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/discussions/$did/replies',
+      data: {'body': body},
+      options: idempotentCreateOptions(idempotencyKey),
+    );
     return DiscussionReply.fromJson(res.data!);
   });
 
@@ -70,8 +80,13 @@ class DiscussionsRepository {
     return MessageThread.fromJson(res.data!);
   });
 
-  Future<DirectMessage> send(String cid, String studentId, String body) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/messages/$studentId', data: {'body': body}, options: idempotentCreateOptions());
+  /// [idempotencyKey]: the composer's key (D30), reused on a manual retry so it cannot send twice.
+  Future<DirectMessage> send(String cid, String studentId, String body, {String? idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/messages/$studentId',
+      data: {'body': body},
+      options: idempotentCreateOptions(idempotencyKey),
+    );
     return DirectMessage.fromJson(res.data!);
   });
 
@@ -89,7 +104,13 @@ StreamSubscription<ContentEvent> _follow(Ref ref, String courseId, Future<void> 
   ref.listen(liveProvider(courseId).select((s) => s.reconnectRevision), (prev, next) {
     if (prev != null && next != prev) spreadFetch(() => ref.mounted ? refetch() : null);
   });
-  return ref.read(liveProvider(courseId).notifier).events.map(ContentEvent.parse).where((e) => e != null).cast<ContentEvent>().listen(apply);
+  return ref
+      .read(liveProvider(courseId).notifier)
+      .events
+      .map(ContentEvent.parse)
+      .where((e) => e != null)
+      .cast<ContentEvent>()
+      .listen(apply);
 }
 
 /// One topic with its replies, kept current by the socket (a reply is appended, never re-read).

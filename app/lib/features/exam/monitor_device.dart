@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../l10n/gen/app_localizations.dart';
 import 'monitor_device_stub.dart' if (dart.library.js_interop) 'monitor_device_web.dart';
 
 /// Device type sent with proctoring events (T-EXAM-12, SDD §22.30): the client plus OS and browser families.
@@ -48,22 +49,32 @@ MonitorDeviceType monitorDeviceType() {
   };
 }
 
-/// "Web · Windows · Chrome", "iOS App", "Android App" (product names, the same in every language; as the
-/// export's 裝置類型 column).
-String monitorDeviceLabel({String? client, String? os, String? browser}) {
-  const osNames = {'windows': 'Windows', 'macos': 'macOS', 'linux': 'Linux', 'chromeos': 'ChromeOS', 'ios': 'iOS', 'android': 'Android'};
-  const browserNames = {
-    'chrome': 'Chrome',
-    'edge': 'Edge',
-    'firefox': 'Firefox',
-    'safari': 'Safari',
-    'opera': 'Opera',
-    'samsung': 'Samsung Internet',
+/// "Web · Windows · Chrome", "iOS App", "Android App" in the viewer's locale, rendered from the stored
+/// family codes (the server returns codes, never a label). Client, OS and browser families are product
+/// names, spelled the same in Chinese and English, so the locales differ in the unknown-device fallback
+/// and the list join. An unknown OS or browser family (`other`, or a code this build does not know) is
+/// left out rather than shown raw; an unknown client falls back to the localized unknown label.
+String monitorDeviceLabel(AppLocalizations l10n, {String? client, String? os, String? browser}) {
+  final osNames = {
+    'windows': l10n.examMonitorDeviceOsWindows,
+    'macos': l10n.examMonitorDeviceOsMacos,
+    'linux': l10n.examMonitorDeviceOsLinux,
+    'chromeos': l10n.examMonitorDeviceOsChromeos,
+    'ios': l10n.examMonitorDeviceOsIos,
+    'android': l10n.examMonitorDeviceOsAndroid,
+  };
+  final browserNames = {
+    'chrome': l10n.examMonitorDeviceBrowserChrome,
+    'edge': l10n.examMonitorDeviceBrowserEdge,
+    'firefox': l10n.examMonitorDeviceBrowserFirefox,
+    'safari': l10n.examMonitorDeviceBrowserSafari,
+    'opera': l10n.examMonitorDeviceBrowserOpera,
+    'samsung': l10n.examMonitorDeviceBrowserSamsung,
   };
   return switch (client) {
-    'ios' => 'iOS App',
-    'android' => 'Android App',
-    'web' => ['Web', ?osNames[os], ?browserNames[browser]].join(' · '),
-    _ => '—',
+    'ios' => l10n.examMonitorDeviceIosApp,
+    'android' => l10n.examMonitorDeviceAndroidApp,
+    'web' => [l10n.examMonitorDeviceWeb, ?osNames[os], ?browserNames[browser]].join(' · '),
+    _ => l10n.examMonitorDeviceUnknown,
   };
 }

@@ -134,7 +134,7 @@ async function mySubmission(env: Env, a: FullActivity, userId: string, create: b
  * student's seed, plus `order_seed` and `my_submission`. Opening an `open` exam starts the paper (inside the student's time).
  *
  * T-EXAM-13: only the items drawn for the student (none before the paper is drawn, or while their time has not come).
- * T-EXAM-14 (SDD §22.32.3 學生端顯示): the student's own status — a live exam whose time is over for them reads `closed`,
+ * T-EXAM-14 (SDD §22.32.3, student-side display): the student's own status — a live exam whose time is over for them reads `closed`,
  * `ended_reason: 'time_up'`, `results_pending: true` — and `my_window` / `my_ends_at`.
  */
 export async function examStudentView<J extends { status: string; revealed: boolean; items: { id: string; options: unknown[] }[] }>(
@@ -179,7 +179,7 @@ export async function examStudentView<J extends { status: string; revealed: bool
 }
 
 /**
- * T-EXAM-13 (SDD §22.32.2 作答與防外洩): a picture or explanation file used only by draw-group items reaches a student only
+ * T-EXAM-13 (SDD §22.32.2, answering and leak prevention): a picture or explanation file used only by draw-group items reaches a student only
  * when one of those items was drawn for them. Files used by any other item (or none) follow the usual course rule.
  */
 export async function fileDrawnFor(env: Env, fileId: string, userId: string): Promise<boolean> {

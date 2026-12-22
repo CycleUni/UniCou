@@ -48,11 +48,11 @@ Map<String, String> validateMeetings(List<CourseMeeting> meetings, int max, int 
   return f;
 }
 
-/// 「第3–4節」 of a meeting, from the labels the server derived.
+/// "Periods 3–4" of a meeting, from the labels the server derived.
 String meetingPeriods(AppLocalizations l, CourseMeeting m) =>
     periodRangeName(l, m.fromLabel.isEmpty ? '${m.periodFrom + 1}' : m.fromLabel, m.toLabel.isEmpty ? '${m.periodTo + 1}' : m.toLabel);
 
-/// `週二 第3–4節（10:20–12:10）`: the course's own times.
+/// `Tuesday, periods 3–4 (10:20–12:10)`: the course's own times.
 String meetingLabel(AppLocalizations l, CourseMeeting m) {
   final day = l.weekdayFull(weekdayLabel(l, m.weekday));
   final periods = meetingPeriods(l, m);
@@ -177,7 +177,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
     final theme = Theme.of(context);
     final max = ref.watch(appConfigProvider).courseMeetingsMax;
     final fields = _fields;
-    final errorStyle = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error);
+    final errorStyle = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error);
     return UCard(
       key: const ValueKey('meetings-card'),
       padding: const EdgeInsets.all(16),
@@ -186,7 +186,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
         children: [
           Text(l10n.meetingsTitle, style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text(l10n.meetingsHint, style: theme.textTheme.bodySmall),
+          Text(l10n.meetingsHint, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 8),
           if (_rows.isEmpty)
             Padding(
@@ -236,7 +236,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
                     onPressed: _busy || _rows.length >= max ? null : _add,
                   ),
                   if (_rows.length >= max)
-                    Text(l10n.meetingsMax(max), key: const ValueKey('meetings-max'), style: theme.textTheme.bodySmall),
+                    Text(l10n.meetingsMax(max), key: const ValueKey('meetings-max'), style: theme.textTheme.bodyMedium),
                 ],
               ),
               SubmitButton(key: const ValueKey('meetings-save'), label: l10n.meetingsSave, busy: _busy, onPressed: _save),
@@ -280,7 +280,7 @@ class _MeetingRow extends StatelessWidget {
   static const _periodWidth = 170.0;
 
   /// One item per period of the table (label and start or end time); an index beyond the table (the table
-  /// was shortened) stays selectable as 「第N節」 so the row can be fixed.
+  /// was shortened) stays selectable as "Period N" so the row can be fixed.
   List<USelectOption<int>> _items(AppLocalizations l10n, int current, {required bool start}) => [
     for (var p = 0; p < periods.length || p <= current; p++)
       USelectOption(

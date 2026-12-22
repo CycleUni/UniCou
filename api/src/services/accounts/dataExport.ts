@@ -1,5 +1,5 @@
 /**
- * 下載我的資料 (SDD §22.50.1): everything UniCou holds about one person, as JSON. Identity data (password, sign-in
+ * Download my data (SDD §22.50.1): everything UniCou holds about one person, as JSON. Identity data (password, sign-in
  * methods, devices) belongs to the account (UniAuth) and is not repeated here.
  * Rules, the same as the screens the person already has:
  *  - only their own rows; other people's ids, names and writing are never included;
@@ -510,7 +510,7 @@ export async function exportMyData(env: Env, userId: string, meta: RequestMeta =
         ...(reveal.visible(h.assignment_id, released) && graded_at !== null
           ? { score: max_score === null ? null : score, feedback, graded_at }
           : {}),
-        // 回饋先行 (§22.61): what the student did with the feedback.
+        // Feedback-first (§22.61): what the student did with the feedback.
         ...(reply ? { feedback_response: reply } : {}),
       };
     }),

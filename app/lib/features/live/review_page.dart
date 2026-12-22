@@ -20,7 +20,7 @@ import 'activity_actions.dart';
 import 'other_texts.dart';
 import 'vote_bars.dart';
 
-/// T-LIVE-11 檢討頁 (`/courses/{cid}/activities/{aid}/review`): settled results of one run from D1 — who
+/// T-LIVE-11 review page (`/courses/{cid}/activities/{aid}/review`): settled results of one run from D1 — who
 /// answered, the score distribution, every item's distribution with the key, and per-student (or per-group)
 /// results for named activities. Earlier runs (before a reset) stay selectable. Export is one tap away.
 class ActivityReviewPage extends ConsumerStatefulWidget {
@@ -74,7 +74,7 @@ class _ActivityReviewPageState extends ConsumerState<ActivityReviewPage> {
           ? const ULoading()
           : _ReviewBody(
               review: r,
-              // 題目健檢 reads the current run once it has ended.
+              // Item analysis reads the current run once it has ended.
               onAnalysis: r.runNo == r.currentRunNo && r.activity.status == 'closed' && r.activity.items.isNotEmpty
                   ? () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/item-analysis')
                   : null,
@@ -187,40 +187,49 @@ class _ReviewBody extends StatelessWidget {
                 // T-QST-13: the answer list holds the current run only.
                 activityId: r.runNo == r.currentRunNo ? a.id : null,
               ),
-            const RuleDivider(height: 32),
+            const SizedBox(height: 12),
             if (r.students == null)
               Text(l10n.reviewAnonymous, key: const ValueKey('review-anonymous'))
             else if (group && r.groups != null) ...[
               Text(l10n.reviewByGroup, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 12),
               for (final g in r.groups!)
-                URow(
-                  key: ValueKey('review-group-${g.id}'),
-                  leading: Icon(g.answered ? AppIcons.circleCheck : AppIcons.circle),
-                  title: Text(g.name),
-                  subtitle: Text(
-                    [
-                      for (final s in r.students!)
-                        if (s.groupId == g.id) s.displayName,
-                    ].join('、'),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: UObjectRow(
+                    key: ValueKey('review-group-${g.id}'),
+                    dense: true,
+                    leading: Icon(g.answered ? AppIcons.circleCheck : AppIcons.circle),
+                    title: Text(g.name),
+                    subtitle: Text(
+                      [
+                        for (final s in r.students!)
+                          if (s.groupId == g.id) s.displayName,
+                      ].join(', '),
+                    ),
+                    trailing: Text(_score(l10n, g.answered, g.answeredItems, g.correctItems, r)),
                   ),
-                  trailing: Text(_score(l10n, g.answered, g.answeredItems, g.correctItems, r)),
                 ),
             ] else ...[
               Text(l10n.reviewByStudent, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 12),
               for (final s in r.students!)
-                URow(
-                  key: ValueKey('review-student-${s.userId}'),
-                  dense: true,
-                  leading: Icon(s.answered ? AppIcons.circleCheck : AppIcons.circle),
-                  title: Text(s.displayName),
-                  subtitle: Text(
-                    [
-                      if (s.seatNo != null) l10n.drawSeat(s.seatNo!),
-                      if (s.studentNo != null) s.studentNo!,
-                      if (s.groupId != null && groupNames[s.groupId] != null) groupNames[s.groupId]!,
-                    ].join(' · '),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: UObjectRow(
+                    key: ValueKey('review-student-${s.userId}'),
+                    dense: true,
+                    leading: Icon(s.answered ? AppIcons.circleCheck : AppIcons.circle),
+                    title: Text(s.displayName),
+                    subtitle: Text(
+                      [
+                        if (s.seatNo != null) l10n.drawSeat(s.seatNo!),
+                        if (s.studentNo != null) s.studentNo!,
+                        if (s.groupId != null && groupNames[s.groupId] != null) groupNames[s.groupId]!,
+                      ].join(' · '),
+                    ),
+                    trailing: Text(_score(l10n, s.answered, s.answeredItems, s.correctItems, r)),
                   ),
-                  trailing: Text(_score(l10n, s.answered, s.answeredItems, s.correctItems, r)),
                 ),
             ],
           ],
@@ -251,46 +260,49 @@ class _ReviewItem extends StatelessWidget {
     final theme = Theme.of(context);
     final s = stats;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            [if (index != null) l10n.actItemNo(index! + 1), actTypeLabel(l10n, item.type)].join(' · '),
-            style: theme.textTheme.labelLarge,
-          ),
-          const SizedBox(height: 4),
-          MathText(item.prompt, style: theme.textTheme.titleMedium),
-          if (item.mediaFileId != null && !item.isHotspot) ...[
+      padding: const EdgeInsets.only(bottom: 12),
+      child: UObjectCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              [if (index != null) l10n.actItemNo(index! + 1), actTypeLabel(l10n, item.type)].join(' · '),
+              style: theme.textTheme.labelLarge,
+            ),
+            const SizedBox(height: 4),
+            MathText(item.prompt, style: theme.textTheme.titleMedium),
+            if (item.mediaFileId != null && !item.isHotspot) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: MediaImage(fileId: item.mediaFileId!),
+              ),
+            ],
             const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: MediaImage(fileId: item.mediaFileId!),
-            ),
+            if (item.isHotspot && item.mediaFileId != null)
+              HotspotImage(fileId: item.mediaFileId!, regions: item.hotspot?.regions ?? const [], points: s?.points ?? const [])
+            else if (item.isOrdering && item.ordering != null && s?.ordering != null)
+              OrderingDiagnosisView(spec: item.ordering!, diagnosis: s!.ordering!)
+            else if (item.isChoice) ...[
+              VoteBars(
+                options: item.options,
+                counts: s?.optionCounts ?? const {},
+                answered: s?.answeredCount ?? 0,
+                showCorrect: true,
+                otherCount: item.allowOther ? (s?.otherCount ?? 0) : null,
+              ),
+              if (item.allowOther && activityId != null && (s?.otherCount ?? 0) > 0)
+                _ReviewOtherTexts(activityId: activityId!, itemId: item.id ?? ''),
+            ] else
+              Text(l10n.liveTextAnswers(s?.answeredCount ?? 0)),
+            if (s?.correctCount != null && s!.answeredCount > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(l10n.liveCorrectRate(s.correctCount!, (s.correctCount! * 100 / s.answeredCount).round())),
+              ),
           ],
-          const SizedBox(height: 8),
-          if (item.isHotspot && item.mediaFileId != null)
-            HotspotImage(fileId: item.mediaFileId!, regions: item.hotspot?.regions ?? const [], points: s?.points ?? const [])
-          else if (item.isOrdering && item.ordering != null && s?.ordering != null)
-            OrderingDiagnosisView(spec: item.ordering!, diagnosis: s!.ordering!)
-          else if (item.isChoice) ...[
-            VoteBars(
-              options: item.options,
-              counts: s?.optionCounts ?? const {},
-              answered: s?.answeredCount ?? 0,
-              showCorrect: true,
-              otherCount: item.allowOther ? (s?.otherCount ?? 0) : null,
-            ),
-            if (item.allowOther && activityId != null && (s?.otherCount ?? 0) > 0)
-              _ReviewOtherTexts(activityId: activityId!, itemId: item.id ?? ''),
-          ] else
-            Text(l10n.liveTextAnswers(s?.answeredCount ?? 0)),
-          if (s?.correctCount != null && s!.answeredCount > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(l10n.liveCorrectRate(s.correctCount!, (s.correctCount! * 100 / s.answeredCount).round())),
-            ),
-        ],
+        ),
       ),
     );
   }

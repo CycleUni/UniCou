@@ -67,17 +67,12 @@ class CalibrationView extends StatelessWidget {
           else
             for (final (i, o) in data.overconfident.indexed)
               Padding(
-                key: ValueKey('overconfident-$i'),
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(o.concepts.isEmpty ? o.title : o.concepts.join('、'), style: text.bodyLarge),
-                    Text(
-                      '${l10n.learnSureWrongShare((o.share * 100).round())} · ${o.prompt.isEmpty ? o.title : o.prompt}',
-                      style: text.bodySmall,
-                    ),
-                  ],
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UObjectRow(
+                  key: ValueKey('overconfident-$i'),
+                  threeLine: true,
+                  title: Text(o.concepts.isEmpty ? o.title : o.concepts.join('、')),
+                  subtitle: Text('${l10n.learnSureWrongShare((o.share * 100).round())} · ${o.prompt.isEmpty ? o.title : o.prompt}'),
                 ),
               ),
         ] else if (data.reviews.isNotEmpty) ...[
@@ -86,18 +81,15 @@ class CalibrationView extends StatelessWidget {
           const SizedBox(height: 4),
           for (final (i, r) in data.reviews.indexed)
             Padding(
-              key: ValueKey('review-$i'),
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(r.title, style: text.bodyLarge),
-                  Text(
-                    '${r.reason == 'sure_wrong' ? l10n.learnReviewSureWrong : l10n.learnReviewUnsureRight} · '
-                    '${l10n.learnReviewDue(dateText(l10n, DateTime.fromMillisecondsSinceEpoch(r.dueAt)))}',
-                    style: text.bodySmall,
-                  ),
-                ],
+              padding: const EdgeInsets.only(bottom: 12),
+              child: UObjectRow(
+                key: ValueKey('review-$i'),
+                threeLine: true,
+                title: Text(r.title),
+                subtitle: Text(
+                  '${r.reason == 'sure_wrong' ? l10n.learnReviewSureWrong : l10n.learnReviewUnsureRight} · '
+                  '${l10n.learnReviewDue(dateText(l10n, DateTime.fromMillisecondsSinceEpoch(r.dueAt)))}',
+                ),
               ),
             ),
         ],

@@ -1,4 +1,4 @@
-/** /api/v1/courses/{cid}/members, /roster-imports, /groups (SDD §9.2 名單、分組). TAs arrive with M5-B02. */
+/** /api/v1/courses/{cid}/members, /roster-imports, /groups (SDD §9.2, roster and groups). TAs arrive with M5-B02. */
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
@@ -88,7 +88,7 @@ export const memberRoutes = new Hono<AppEnv>()
     validate('query', listMembersQuery),
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await listMembers(c.env, getCourse(c).courseId, c.req.valid('query')));
+      return c.json(await listMembers(c.env, getCourse(c).courseId, c.req.valid('query'), getAuth(c).userId));
     },
   )
 
@@ -118,7 +118,7 @@ export const memberRoutes = new Hono<AppEnv>()
     },
   )
 
-  // 加退選 (SDD §22.43): the 試聽生 flag, difference reports and freezing the official roster.
+  // Add/drop (SDD §22.43): the auditing-student flag, difference reports and freezing the official roster.
   .patch(
     '/:cid/members/:uid',
     requireAuth(),

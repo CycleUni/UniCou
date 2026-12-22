@@ -2,7 +2,7 @@ int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
 double? _doubleOrNull(Object? v) => v is num ? v.toDouble() : null;
 
-/// `attendance_sessions` row as the API returns it (T-ATT-01～06).
+/// `attendance_sessions` row as the API returns it (T-ATT-01–06).
 class AttendanceSheet {
   const AttendanceSheet({
     required this.id,
@@ -280,7 +280,7 @@ class AttendanceSchedule {
   /// Opt-in (SDD §22.17): only then does the backend open the sheets on time; otherwise the teacher opens them.
   final bool autoOpen;
 
-  /// Sheet counts: not yet opened / opened (live or closed) / cancelled.
+  /// Sheet counts: not yet opened / opened (live or closed) / canceled.
   final int scheduled;
   final int started;
   final int cancelled;
@@ -289,6 +289,29 @@ class AttendanceSchedule {
 
   /// Only on the create response: how many sheets were made.
   final int? createdSessions;
+
+  /// Optimistic auto-open flip; the server copy then replaces this row, a failure restores it.
+  AttendanceSchedule copyWith({bool? autoOpen}) => AttendanceSchedule(
+    id: id,
+    mode: mode,
+    startDate: startDate,
+    endDate: endDate,
+    weekdays: weekdays,
+    timeOfDay: timeOfDay,
+    timezone: timezone,
+    onTimeMin: onTimeMin,
+    lateMin: lateMin,
+    recordLate: recordLate,
+    radiusM: radiusM,
+    scheduled: scheduled,
+    started: started,
+    cancelled: cancelled,
+    nextOpenAt: nextOpenAt,
+    createdAt: createdAt,
+    createdSessions: createdSessions,
+    showOnHome: showOnHome,
+    autoOpen: autoOpen ?? this.autoOpen,
+  );
 }
 
 /// One check-in with coordinates on the GPS map (T-ATT-08).

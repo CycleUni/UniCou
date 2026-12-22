@@ -14,6 +14,21 @@ class IdempotencyInterceptor extends Interceptor {
   }
 }
 
-/// Options for a REST create (assignment, announcement, discussion, reply, message): one fresh key per call, so a replay of
-/// that same request (after a token refresh, say) returns the first answer instead of creating a second row.
-Options idempotentCreateOptions() => Options(extra: {idempotencyKey: const Uuid().v7()});
+/// The key one create form holds for its whole lifetime (D30): generated when the form opens, sent on every
+/// submit of that form, and rotated only after a submit succeeds. A manual retry after an ambiguous failure
+/// (the server created the row but the answer never arrived) therefore replays the same key and returns the
+/// first row instead of creating a second one; the next, genuinely new create gets a fresh key.
+class CreateKey {
+  String _value = const Uuid().v7();
+
+  /// The key to send with the form's next submit.
+  String get value => _value;
+
+  /// Call only after a submit succeeds: the following create is a new one and needs a new key.
+  void rotate() => _value = const Uuid().v7();
+}
+
+/// Options for a REST create (course, announcement, question, assignment, discussion, reply, message, attendance):
+/// [key] is the form's [CreateKey.value], reused across its retries. Without one (a caller with no form to hold
+/// a key) a fresh key still covers a replay of that same request, after a token refresh say.
+Options idempotentCreateOptions([String? key]) => Options(extra: {idempotencyKey: key ?? const Uuid().v7()});

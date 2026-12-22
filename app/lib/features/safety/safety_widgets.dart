@@ -89,7 +89,7 @@ class _ReportDialogState extends ConsumerState<_ReportDialog> {
         children: [
           Text(
             widget.kind == ReportKind.user ? l10n.safetyReportUserHint : l10n.safetyReportHint,
-            style: theme.textTheme.bodySmall?.copyWith(color: context.appColors.muted),
+            style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -153,14 +153,14 @@ Future<bool> blockWithConfirm(BuildContext context, WidgetRef ref, {required Str
   }
 }
 
-/// 隱私 → 已封鎖的人: opens the list, with 解除封鎖 on each.
+/// Privacy → Blocked people: opens the list, with Unblock on each.
 class BlockedUsersRow extends StatelessWidget {
   const BlockedUsersRow({super.key});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return URow(
+    return UObjectRow(
       key: const ValueKey('blocked-users'),
       leading: const Icon(AppIcons.ban),
       title: Text(l10n.safetyBlockedListTitle),
@@ -209,21 +209,29 @@ class _BlockedUsersDialogState extends ConsumerState<_BlockedUsersDialog> {
           onRetry: () => ref.invalidate(blockedUsersProvider),
           describeError: ErrorCodeMapper.describe,
           isEmpty: (l) => l.isEmpty,
-          empty: EmptyView(key: const ValueKey('blocked-empty'), icon: AppIcons.ban, message: l10n.safetyBlockedEmpty),
+          empty: EmptyView(
+            key: const ValueKey('blocked-empty'),
+            icon: AppIcons.ban,
+            kind: EmptyKind.ended,
+            message: l10n.safetyBlockedEmpty,
+          ),
           data: (list) => ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
-              for (final u in list)
-                URow(
-                  key: ValueKey('blocked-${u.userId}'),
-                  title: Text(u.displayName),
-                  subtitle: u.username == null ? null : Text('@${u.username}'),
+              for (var i = 0; i < list.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                UObjectRow(
+                  key: ValueKey('blocked-${list[i].userId}'),
+                  title: Text(list[i].displayName),
+                  subtitle: list[i].username == null ? null : Text('@${list[i].username}'),
                   trailing: UButton.quiet(
-                    key: ValueKey('unblock-${u.userId}'),
-                    busy: _busy.contains(u.userId),
-                    onPressed: _busy.contains(u.userId) ? null : () => _unblock(u),
+                    key: ValueKey('unblock-${list[i].userId}'),
+                    busy: _busy.contains(list[i].userId),
+                    onPressed: _busy.contains(list[i].userId) ? null : () => _unblock(list[i]),
                     label: Text(l10n.safetyUnblock),
                   ),
                 ),
+              ],
             ],
           ),
         ),
@@ -293,13 +301,20 @@ class _CourseReportsDialogState extends ConsumerState<_CourseReportsDialog> {
           onRetry: () => ref.invalidate(courseReportsProvider(cid)),
           describeError: ErrorCodeMapper.describe,
           isEmpty: (l) => l.isEmpty,
-          empty: EmptyView(key: const ValueKey('reports-empty'), icon: AppIcons.flag, message: l10n.safetyCourseReportsEmpty),
+          empty: EmptyView(
+            key: const ValueKey('reports-empty'),
+            icon: AppIcons.flag,
+            kind: EmptyKind.ended,
+            message: l10n.safetyCourseReportsEmpty,
+          ),
           data: (list) => ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               for (final r in list)
-                Padding(
+                UObjectCard(
                   key: ValueKey('report-${r.id}'),
-                  padding: const EdgeInsets.fromLTRB(24, 10, 16, 10),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -322,7 +337,7 @@ class _CourseReportsDialogState extends ConsumerState<_CourseReportsDialog> {
                       ],
                       if (r.note != null && r.note!.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text('「${r.note!}」', style: theme.textTheme.bodySmall),
+                        Text('「${r.note!}」', style: theme.textTheme.bodyMedium),
                       ],
                       const SizedBox(height: 6),
                       Wrap(

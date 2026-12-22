@@ -76,18 +76,18 @@ void main() {
     expect(find.text('100.0%'), findsOneWidget);
     expect(find.text('25.0%'), findsOneWidget);
     expect(find.text('—'), findsWidgets); // u2 has no answer rate
-    expect(find.textContaining('只計入已結束的活動與點名'), findsOneWidget);
+    expect(find.textContaining('只計入已結束的題目與點名'), findsOneWidget);
     expect(api.calls('GET', '/courses/c1/stats/summary').single.queryParameters['limit'], 100);
 
     double y(String uid) => tester.getTopLeft(find.byKey(ValueKey('summary-$uid'))).dy;
     expect(y('u1'), lessThan(y('u2')));
-    // 未到 ascending, then descending: u2 (3 absences) first.
+    // absences ascending, then descending: u2 (3 absences) first.
     await tester.tap(find.text('未到'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('未到'));
     await tester.pumpAndSettle();
     expect(y('u2'), lessThan(y('u1')));
-    // 出席率 ascending: u2 (25%) first.
+    // attendance rate ascending: u2 (25%) first.
     await tester.tap(find.text('出席率'));
     await tester.pumpAndSettle();
     expect(y('u2'), lessThan(y('u1')));
@@ -123,7 +123,7 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/stats', size: _large);
     expect(find.byKey(const ValueKey('stats-summary-empty')), findsOneWidget);
-    expect(find.text('尚無已結束的活動或點名'), findsOneWidget);
+    expect(find.text('尚無已結束的題目或點名'), findsOneWidget);
   });
 
   testWidgets('error with retry', (tester) async {

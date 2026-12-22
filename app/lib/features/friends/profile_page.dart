@@ -26,7 +26,7 @@ enum _ProfileAction { report, block }
 
 /// `/@:username` (SDD §22.13): the page behind a share link, signed in or out. Name and `@username`, the action
 /// that fits how the viewer stands with this person, and their week when it is visible to the viewer.
-/// Opened from a friend pass QR ([pass] set), 「加入好友」 sends the pass, which works even when the owner
+/// Opened from a friend pass QR ([pass] set), "Add friend" sends the pass, which works even when the owner
 /// takes no requests by username.
 class ProfilePage extends ConsumerStatefulWidget {
   const ProfilePage({super.key, required this.username, this.pass});
@@ -118,7 +118,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         skipLoadingOnRefresh: true,
         loading: () => const ULoading(),
         error: (e, _) => e is AppError && e.code == 'common.errNotFound'
-            ? EmptyView(key: const ValueKey('profile-not-found'), icon: AppIcons.userRoundX, message: l10n.profileNotFound)
+            ? EmptyView(
+                key: const ValueKey('profile-not-found'),
+                icon: AppIcons.userRoundX,
+                kind: EmptyKind.notFound,
+                message: l10n.profileNotFound,
+                hint: l10n.emptyNotFoundHint,
+              )
             : ErrorView(error: e, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(publicProfileProvider(_name))),
         data: (p) => _body(context, p),
       ),
@@ -135,32 +141,41 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
+        UObjectCard(
+          margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PersonAvatar(id: p.userId, name: p.displayName, radius: 26),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(p.displayName, key: const ValueKey('profile-name'), style: theme.textTheme.titleLarge),
-                    Text('@${p.username}', style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
-                  ],
-                ),
+              Row(
+                children: [
+                  PersonAvatar(id: p.userId, name: p.displayName, radius: 26),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.displayName, key: const ValueKey('profile-name'), style: theme.textTheme.titleLarge),
+                        Text('@${p.username}', style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 12),
+              Align(alignment: AlignmentDirectional.centerStart, child: _actions(context, p)),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Align(alignment: AlignmentDirectional.centerStart, child: _actions(context, p)),
-        ),
-        Container(height: 1, color: c.line),
         Expanded(
           child: tt == null
-              ? EmptyView(key: const ValueKey('profile-timetable-hidden'), icon: AppIcons.eyeOff, message: l10n.profileTimetableHidden)
+              ? EmptyView(
+                  key: const ValueKey('profile-timetable-hidden'),
+                  icon: AppIcons.eyeOff,
+                  kind: EmptyKind.noPermission,
+                  message: l10n.profileTimetableHidden,
+                  hint: l10n.emptyHiddenHint,
+                )
               : tt.isEmpty
               ? EmptyView(key: const ValueKey('profile-timetable-empty'), icon: AppIcons.calendarDays, message: l10n.profileTimetableEmpty)
               : ReadOnlyWeek(key: const ValueKey('profile-timetable'), timetable: tt, now: now, compact: compact),

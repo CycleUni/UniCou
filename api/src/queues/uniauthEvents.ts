@@ -5,6 +5,8 @@
  *                     teacher of are archived first (read-only, students keep their grades) until a platform admin
  *                     assigns a new teacher; co-teachers do not take over by themselves (SDD §22.39).
  *   account.locked  : end every session here; the next sign-in goes through UniAuth and is refused.
+ *   sanction.created: a further sanction on an already locked account; handled like a lock, so a lost
+ *                     account.locked (dead letter) is healed by the next sanction instead of relying on refresh.
  *   account.merged  : move the data like the in-app merge, then ackMerge (a refusal is acked as failed with its reason).
  *   consent.changed : a new version of the CycleUni or UniCou terms → everybody is asked to accept again.
  *   school.changed  : fetch what changed in the shared school registry (SDD §22.42).
@@ -39,6 +41,8 @@ const handledEvent = z.discriminatedUnion('type', [
   z.object({ ...envelope, type: z.literal('account.deleted'), userId: id, standing }),
   z.object({ ...envelope, type: z.literal('account.merged'), requestId: id, fromUserId: id, toUserId: id }),
   z.object({ ...envelope, type: z.literal('account.locked'), userId: id, standing }),
+  z.object({ ...envelope, type: z.literal('sanction.created'), userId: id, standing }),
+  z.object({ ...envelope, type: z.literal('account.signed_out'), userId: id, scope: z.literal('all') }),
   z.object({ ...envelope, type: z.literal('school.changed'), version: z.number().int() }),
   z.object({ ...envelope, type: z.literal('consent.changed'), document: id, version: z.string().min(1).max(100) }),
 ]);
@@ -50,14 +54,13 @@ export type UniAuthEvent = UniAuthEventMessage extends infer M
   : never;
 
 /**
- * Event types UniAuth publishes (docs/02-rpc-api.md §5) that UniCou deliberately does nothing for: sessions of a
- * sanctioned or re-synced account already end through the token-version check on refresh, and the school and staff
- * signals are read on demand (getSchoolStatus, getStaffScopes). Acked with an info line so a new type is not mistaken
- * for a dropped one; a type in neither list is an unknown one (warn + metric).
+ * Event types UniAuth publishes (docs/02-rpc-api.md §5) that UniCou deliberately does nothing for: an unlock or a
+ * lifted sanction never revives a revoked session (the person signs in again), and the school and staff signals are
+ * read on demand. Acked with an info line so a new type is not mistaken for a dropped one; a type in neither list
+ * is an unknown one (warn + metric).
  */
 const IGNORED_TYPES: ReadonlySet<string> = new Set([
   'account.unlocked',
-  'sanction.created',
   'sanction.lifted',
   'standing.changed',
   'staff.changed',
@@ -170,7 +173,13 @@ async function apply(env: Env, event: UniAuthEventMessage): Promise<void> {
       await deleteAccount(env, event.userId, {}, { ownedCoursesArchived: true });
       return;
     }
-    case 'account.locked': {
+    case 'account.signed_out': {
+      // Signed out everywhere in the account center: end every session here now (no standing version on this event).
+      await runBatch(db, revokeAllForUser(db, event.userId));
+      return;
+    }
+    case 'account.locked':
+    case 'sanction.created': {
       if (await isStale(db, event.userId, event.standing?.version)) return;
       // The version is stored in the same transaction as the sign-out, so a retry after a failure is not taken for a repeat.
       await runBatch(db, [...revokeAllForUser(db, event.userId), ...recordStandingVersion(db, event.userId, event.standing?.version)]);

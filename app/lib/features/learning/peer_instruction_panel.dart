@@ -131,22 +131,31 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
               children: [
                 if (picks.isNotEmpty) Text(l10n.decisionSuggested, style: Theme.of(context).textTheme.titleSmall),
                 for (final p in picks)
-                  URow(
-                    key: ValueKey('suggested-${p.activityId}'),
-                    title: Text(p.title),
-                    subtitle: Text(
-                      p.sharedMisconceptions > 0
-                          ? l10n.decisionSharedIdea
-                          : p.sharedTags > 0
-                          ? l10n.decisionSharedTag
-                          : l10n.decisionSameFolder,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: UObjectRow(
+                      key: ValueKey('suggested-${p.activityId}'),
+                      title: Text(p.title),
+                      subtitle: Text(
+                        p.sharedMisconceptions > 0
+                            ? l10n.decisionSharedIdea
+                            : p.sharedTags > 0
+                            ? l10n.decisionSharedTag
+                            : l10n.decisionSameFolder,
+                      ),
+                      onTap: () => Navigator.of(context).pop(p.activityId),
                     ),
-                    ruled: true,
-                    onTap: () => Navigator.of(context).pop(p.activityId),
                   ),
-                if (picks.isNotEmpty) const SizedBox(height: 16),
+                if (picks.isNotEmpty) const SizedBox(height: 12),
                 for (final a in others)
-                  URow(key: ValueKey('transfer-${a.id}'), title: Text(a.title), ruled: true, onTap: () => Navigator.of(context).pop(a.id)),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: UObjectRow(
+                      key: ValueKey('transfer-${a.id}'),
+                      title: Text(a.title),
+                      onTap: () => Navigator.of(context).pop(a.id),
+                    ),
+                  ),
               ],
             );
           },
@@ -176,7 +185,7 @@ class _PeerInstructionPanelState extends ConsumerState<PeerInstructionPanel> {
     final discussing = open && end != null && DateTime.now().millisecondsSinceEpoch + widget.offsetMs < end;
     final canPush = r.transferId != null && r.transferStatus == 'ready' && (open || widget.phase == 'closed');
     final transferError = ErrorCodeMapper.fieldError(l10n, _error, 'transfer_activity_id');
-    return UCard(
+    return UObjectCard(
       key: const ValueKey('peer-instruction'),
       margin: const EdgeInsets.only(top: 24),
       padding: const EdgeInsets.all(16),

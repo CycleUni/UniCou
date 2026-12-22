@@ -88,7 +88,7 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.showTitle) ...[Text(l10n.myPeriodsTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 4)],
-          Text(l10n.myPeriodsNote, style: theme.textTheme.bodySmall),
+          Text(l10n.myPeriodsNote, style: theme.textTheme.bodyMedium),
           PeriodTableOverview(table: table),
           ErrorBanner(error: _error),
           Wrap(

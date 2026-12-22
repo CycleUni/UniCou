@@ -28,7 +28,7 @@ export interface ProfilePatch {
   school_id?: string | null | undefined;
   notify_prefs?: Partial<NotifyPrefs> | undefined;
   dismiss_hint?: string | undefined;
-  /** Already normalised and format-checked by the schema; null clears it. */
+  /** Already normalized and format-checked by the schema; null clears it. */
   username?: string | null | undefined;
   timetable_visibility?: TimetableVisibility | undefined;
   friend_requests_open?: boolean | undefined;
@@ -40,11 +40,11 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
   // Keeping one's own (even a now-reserved) name is not a change; a new name must not be reserved.
   if (patch.username != null && patch.username !== user.username && isReservedUsername(patch.username))
     throw new AppError('users.errUsernameReserved');
-  // AUTH_BACKEND=uniauth: the language is changed there first and the name only in the account centre, or the next
+  // AUTH_BACKEND=uniauth: the language is changed there first and the name only in the account center, or the next
   // sign-in would copy the old ones back. A refused name (409) comes before anything is written.
-  // The username is UniAuth's too (its own rules and cooldown): the same account-centre answer, the name as it is passes.
+  // The username is UniAuth's too (its own rules and cooldown): the same account-center answer, the name as it is passes.
   // The first one may still be typed here (UniAuth stores it, then it is mirrored below); changing or clearing it is the
-  // account centre's.
+  // account center's.
   if (uniauthEnabled(env) && patch.username !== undefined && patch.username !== user.username) {
     const { status } = unwrapAuth(
       await callAuth(() => env.UNICOU_AUTH.checkSession({ userId: user.id }), { name: 'checkSession', retries: READ_RETRIES }),
@@ -55,7 +55,7 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
       const first = await callAuth(() => env.UNICOU_AUTH.setInitialUsername({ userId: user.id, username }), {
         name: 'setInitialUsername',
       });
-      // It already has one there (set in the account centre, not mirrored yet): from now on that is where it is changed.
+      // It already has one there (set in the account center, not mirrored yet): from now on that is where it is changed.
       if (!first.ok && first.code === 'common.errConflict') throw new AppError('auth.errManagedByAccountCenter');
       patch = { ...patch, username: unwrapAuth(first).username };
     }
@@ -79,6 +79,8 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
       .update(users)
       .set({
         displayName: sql`COALESCE(${displayName ?? null}, ${users.displayName})`,
+        // A typed name is the user's own, even when it matches a placeholder: the marker goes (0012).
+        ...(displayName !== undefined ? { displayNameKind: null } : {}),
         ...(patch.default_student_no !== undefined ? { defaultStudentNo: patch.default_student_no } : {}),
         ...(patch.username !== undefined ? { username: patch.username } : {}),
         ...(patch.timetable_visibility !== undefined ? { timetableVisibility: patch.timetable_visibility } : {}),

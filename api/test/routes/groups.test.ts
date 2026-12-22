@@ -123,6 +123,16 @@ describe('automatic groups (T-ROS-09)', () => {
     expect(list.ungrouped).toEqual([]);
   });
 
+  it('names default groups in the creator locale', async () => {
+    const { cid, h, t } = await setup(4);
+    await d1.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(t.id).run();
+    const manual = await (await call('POST', `/courses/${cid}/groups`, { headers: h })).json<Group>();
+    expect(manual.name).toBe('Group 01');
+    const res = await call('POST', `/courses/${cid}/groups/auto`, { body: { group_count: 2 }, headers: h });
+    const list = await res.json<GroupList>();
+    expect(list.groups.map((g) => g.name)).toEqual(['Group 01', 'Group 02']);
+  });
+
   it('rejects more groups than students', async () => {
     const { cid, h } = await setup(2);
     const res = await call('POST', `/courses/${cid}/groups/auto`, { body: { group_count: 3 }, headers: h });

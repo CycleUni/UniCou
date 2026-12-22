@@ -121,7 +121,7 @@ void main() {
     expect(find.text('找不到可以開啟的行事曆 App，請複製網址後在行事曆中手動訂閱'), findsOneWidget);
   });
 
-  testWidgets('the account menu lists 行事曆訂閱 under 上課', (tester) async {
+  testWidgets('the account menu lists calendar subscription under classes', (tester) async {
     final api = await signedInApi(feedRoutes([]));
     await bootApp(tester, api, location: '/me');
     expect(find.byKey(const ValueKey('account-calendar')), findsOneWidget);

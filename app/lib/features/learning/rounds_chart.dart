@@ -8,7 +8,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import 'learning_repository.dart';
 
-/// 兩輪變化: each option's share in the first vote and in the second. The key is marked only when [showCorrect].
+/// Change across two rounds: each option's share in the first vote and in the second. The key is marked only when [showCorrect].
 class RoundsChart extends StatelessWidget {
   const RoundsChart({super.key, required this.options, required this.first, required this.second, required this.showCorrect});
 

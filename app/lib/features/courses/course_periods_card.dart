@@ -87,7 +87,7 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
                   ),
                 ),
               const SizedBox(height: 8),
-              Text(l10n.coursePeriodsFitHint, style: Theme.of(context).textTheme.bodySmall),
+              Text(l10n.coursePeriodsFitHint, style: Theme.of(context).textTheme.bodyMedium),
             ],
           ),
         ),
@@ -166,7 +166,7 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
         children: [
           Text(l10n.periodsTitle, style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text(l10n.coursePeriodsHint, style: theme.textTheme.bodySmall),
+          Text(l10n.coursePeriodsHint, style: theme.textTheme.bodyMedium),
           PeriodTableOverview(table: table),
           if (refused != null)
             Text(

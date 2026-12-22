@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/forms/form_validation.dart';
 import '../../shared/ui/ui.dart';
 import 'course_models.dart';
 import 'course_terms.dart';
@@ -35,16 +37,28 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
   bool _busy = false;
   Object? _error;
 
+  /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
+
+  /// D51: local errors show from the first submit attempt, then clear as fields are corrected.
+  final _validation = UFormValidation();
+
   @override
   void dispose() {
     _title.dispose();
     _description.dispose();
+    _validation.dispose();
     super.dispose();
   }
 
   bool get _conflict => _error is AppError && (_error! as AppError).code == 'common.errConflict';
 
   Future<void> _save() async {
+    // D51: validate on submit; the title error then clears as it is typed.
+    if (!_validation.attempt(_title.text.trim().isNotEmpty)) {
+      setState(() {});
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -53,7 +67,13 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
     try {
       final existing = widget.existing;
       final saved = existing == null
-          ? await repo.create(title: _title.text.trim(), region: _region, semester: _semester, description: _description.text)
+          ? await repo.create(
+              title: _title.text.trim(),
+              region: _region,
+              semester: _semester,
+              description: _description.text,
+              idempotencyKey: _createKey.value,
+            )
           : await repo.update(
               existing.id,
               rev: existing.rev,
@@ -63,6 +83,7 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
               semester: _region == existing.region && _semester == existing.semester ? null : _semester,
               description: _description.text,
             );
+      if (existing == null) _createKey.rotate();
       if (mounted) Navigator.of(context).pop(saved);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -89,8 +110,10 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
                 enabled: !_busy,
                 autofocus: true,
                 maxLength: 100,
+                required: true,
                 label: l10n.courseFieldTitle,
-                error: err('title'),
+                error: _validation.show(_title.text.trim().isEmpty ? l10n.formRequired : null) ?? err('title'),
+                onChanged: (_) => setState(() {}),
               ),
               CourseTermFields(
                 region: _region,

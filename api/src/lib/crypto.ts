@@ -90,7 +90,7 @@ export async function hmacSign(key: CryptoKey, data: string): Promise<Uint8Array
 const AES: DerivedAlgorithm = { name: 'AES-GCM', length: 256 };
 
 /**
- * Seal a third-party secret (a school's OAuth client secret, an enrolment API token) for storage in D1: AES-256-GCM
+ * Seal a third-party secret (a school's OAuth client secret, an enrollment API token) for storage in D1: AES-256-GCM
  * under a key derived from SECRET_KEY with [info], "v1.<iv>.<ciphertext>" in base64url. Rotating SECRET_KEY keeps
  * them readable only while SECRET_KEY_PREVIOUS holds the old one ([openSealed]).
  */

@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/error_view.dart';
 import '../activities/question_bank_page.dart' show ActivityEditorPage;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -19,36 +21,52 @@ class ExamPage extends ConsumerWidget {
   final String courseId;
   final String activityId;
 
-  /// The course tab back returns to when there is nothing to pop (live, or 測驗).
+  /// The course tab back returns to when there is nothing to pop (live, or exams).
   final String backTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(courseProvider(courseId)).value?.role;
-    if (role == null) return const UPage(body: Center(child: USpinner()));
-    if (role.isStaff) return ActivityEditorPage(courseId: courseId, activityId: activityId);
     final l10n = AppLocalizations.of(context);
+    final course = ref.watch(courseProvider(courseId));
+    final role = course.value?.role;
+    if (role == null) {
+      // D7: a failed role load is an error with a retry and a way back (as in CourseRoleGate), never a spinner
+      // that never ends. The back button is there while loading too.
+      return UPage(
+        key: const ValueKey('exam-role-gate'),
+        title: Text(l10n.examPageTitle),
+        leading: UBackButton(key: const ValueKey('exam-back'), onPressed: () => context.go(Routes.courseTab(courseId, backTab))),
+        body: course.hasError
+            ? ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId)))
+            : const Center(child: USpinner()),
+      );
+    }
+    if (role.isStaff) return ActivityEditorPage(courseId: courseId, activityId: activityId);
     // Inside Safe Exam Browser the App stays on this exam: back means leaving SEB (seb_lock.dart).
     final lock = ref.watch(sebLockProvider);
-    return UPage(
-      key: const ValueKey('exam-page'),
-      title: Text(l10n.examPageTitle),
-      // Opened with `go` (the address is the exam's, so a reload stays here): back goes to the tab it came from (live or 測驗).
-      leading: UBackButton(
-        key: const ValueKey('exam-back'),
-        onPressed: () => lock != null ? confirmLeaveSeb(context, ref) : context.go(Routes.courseTab(courseId, backTab)),
-      ),
-      actions: [
-        if (lock != null && lock.openBook && lock.activityId == activityId)
-          UButton.quiet(
-            key: const ValueKey('seb-materials'),
-            onPressed: () => context.go(Routes.courseTab(courseId, 'announcements')),
-            label: Text(l10n.sebOpenBookMaterials),
-          ),
-      ],
-      body: SebGate(
-        activityId: activityId,
-        child: StudentActivityView(courseId: courseId, activityId: activityId),
+    // Exam in progress: question text is not selectable/copyable (root SelectionArea in app.dart
+    // is opted out here). Staff above keep selection in the editor.
+    return SelectionContainer.disabled(
+      child: UPage(
+        key: const ValueKey('exam-page'),
+        title: Text(l10n.examPageTitle),
+        // Opened with `go` (the address is the exam's, so a reload stays here): back goes to the tab it came from (live or exams).
+        leading: UBackButton(
+          key: const ValueKey('exam-back'),
+          onPressed: () => lock != null ? confirmLeaveSeb(context, ref) : context.go(Routes.courseTab(courseId, backTab)),
+        ),
+        actions: [
+          if (lock != null && lock.openBook && lock.activityId == activityId)
+            UButton.quiet(
+              key: const ValueKey('seb-materials'),
+              onPressed: () => context.go(Routes.courseTab(courseId, 'announcements')),
+              label: Text(l10n.sebOpenBookMaterials),
+            ),
+        ],
+        body: SebGate(
+          activityId: activityId,
+          child: StudentActivityView(courseId: courseId, activityId: activityId),
+        ),
       ),
     );
   }

@@ -107,7 +107,7 @@ void main() {
       expect(find.byKey(const ValueKey('hw-empty')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-new')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('hw-due-value')), findsOneWidget); // a deadline by default
+      expect(find.byKey(const ValueKey('hw-due-field')), findsOneWidget); // a deadline by default
       await tester.enterText(find.byKey(const ValueKey('hw-title')), '作業二');
       await tester.tap(find.byKey(const ValueKey('hw-add-attachment')));
       await tester.pumpAndSettle();
@@ -128,15 +128,7 @@ void main() {
       final api = await staffApi({
         'POST /courses/c1/assignments': (o) async {
           bodies.add(bodyOf(o));
-          return bodies.length == 1
-              ? FakeResponse.error(
-                  400,
-                  'common.errValidation',
-                  extra: {
-                    'fields': {'title': 'hw.validation.titleRequired'},
-                  },
-                )
-              : json(hwJson('h2', status: 'draft'), 201);
+          return json(hwJson('h2', status: 'draft'), 201);
         },
       });
       await bootApp(tester, api, location: '/courses/c1/assignments/new');
@@ -145,7 +137,9 @@ void main() {
       expect(find.text('無期限'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-save-draft')));
       await tester.pumpAndSettle();
-      expect(find.text('請輸入作業名稱'), findsOneWidget);
+      // D51: validated on submit, before anything is sent.
+      expect(find.text('此欄位為必填。'), findsOneWidget);
+      expect(bodies, isEmpty);
       await tester.enterText(find.byKey(const ValueKey('hw-title')), '草稿');
       await tester.tap(find.byKey(const ValueKey('hw-save-draft')));
       await tester.pumpAndSettle();
@@ -165,7 +159,7 @@ void main() {
       expect(find.text('作業一'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-h1')));
       await tester.pumpAndSettle();
-      expect(find.text('已繳 1 / 2 人 · 已評分 0 / 1 份'), findsOneWidget);
+      expect(find.text('已繳 1 / 2 人 · 已批改 0 / 1 份'), findsOneWidget);
       expect(find.text('1 Bu1 學生u1'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('報告.pdf · 2 KB')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('（第 2 版）')), findsOneWidget);
@@ -342,7 +336,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('hw-max-score')), '0');
       await tester.pumpAndSettle();
+      // D51: the error shows on the submit attempt, and nothing is sent.
+      await tester.tap(find.byKey(const ValueKey('hw-save-publish')));
+      await tester.pumpAndSettle();
       expect(find.text('滿分需大於 0、最多 1000，最多兩位小數'), findsOneWidget);
+      expect(created, isNull);
       await tester.enterText(find.byKey(const ValueKey('hw-max-score')), '20');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-save-publish')));
@@ -374,12 +372,12 @@ void main() {
         await bootApp(tester, api, location: '/courses/c1/assignments/h1', size: size);
         expect(find.textContaining('滿分 10 分'), findsOneWidget);
         expect(find.text('成績未公布，學生還看不到'), findsOneWidget);
-        expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('未評分')), findsOneWidget);
+        expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('未批改')), findsOneWidget);
         expect(find.byKey(const ValueKey('sub-grade-u2')), findsNothing); // nothing handed in
 
         await tester.tap(find.byKey(const ValueKey('sub-grade-u1')));
         await tester.pumpAndSettle();
-        expect(find.text('評分：1 Bu1 學生u1'), findsOneWidget);
+        expect(find.text('批改：1 Bu1 學生u1'), findsOneWidget);
         await tester.enterText(find.byKey(const ValueKey('hw-grade-score')), '11');
         await tester.pumpAndSettle();
         expect(find.text('分數需介於 0 與滿分之間'), findsOneWidget);
@@ -390,7 +388,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(grades.single, {'score': 8.5, 'feedback': '結構清楚'});
         expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('8.5 / 10 分')), findsOneWidget);
-        expect(find.textContaining('已評分 1 / 1 份'), findsOneWidget);
+        expect(find.textContaining('已批改 1 / 1 份'), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('hw-release')));
         await tester.pumpAndSettle();
@@ -413,19 +411,19 @@ void main() {
         list: [hwJson('h1', maxScore: 10)],
       );
       await bootApp(tester, api, location: '/courses/c1/assignments/h1');
-      expect(find.textContaining('已評分 1 / 1 份'), findsOneWidget);
+      expect(find.textContaining('已批改 1 / 1 份'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('sub-grade-u1')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('hw-grade-score')), '');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('已評分 0 / 1 份'), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('未評分')), findsOneWidget);
+      expect(find.textContaining('已批改 0 / 1 份'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('未批改')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('hw-release')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('還有 1 份已繳交但未評分'), findsOneWidget);
+      expect(find.textContaining('還有 1 份已繳交但未批改'), findsOneWidget);
     });
 
     testWidgets('a server-side rejection shows on the score field', (tester) async {
@@ -446,7 +444,7 @@ void main() {
       expect(find.text('4'), findsOneWidget); // the current score is prefilled
       await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
       await tester.pumpAndSettle();
-      expect(find.text('學生還沒繳交，不能評分'), findsOneWidget);
+      expect(find.text('學生尚未繳交，無法批改。'), findsOneWidget);
     });
 
     testWidgets('turning grading off asks first when scores exist (they come back when it is turned on again)', (tester) async {
@@ -468,8 +466,8 @@ void main() {
       await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
       await tester.tap(find.byKey(const ValueKey('hw-scored')));
       await tester.pumpAndSettle();
-      expect(find.text('關閉評分？'), findsOneWidget);
-      expect(find.textContaining('重新開啟評分，原本的分數會恢復'), findsOneWidget);
+      expect(find.text('關閉批改？'), findsOneWidget);
+      expect(find.textContaining('重新開啟批改，原本的分數會恢復'), findsOneWidget);
       // Cancel: grading stays on.
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
@@ -488,7 +486,7 @@ void main() {
       await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
       await tester.tap(find.byKey(const ValueKey('hw-scored')));
       await tester.pumpAndSettle();
-      expect(find.text('關閉評分？'), findsNothing);
+      expect(find.text('關閉批改？'), findsNothing);
       expect(find.byKey(const ValueKey('hw-max-score')), findsNothing);
     });
 
@@ -504,7 +502,7 @@ void main() {
         list: [hwJson('h1', maxScore: 10)],
       );
       await bootApp(tester, staff, location: '/courses/c1/assignments/h1');
-      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('評分後學生又重新繳交，待重新評分')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('批改後學生又重新繳交，待重新批改')), findsOneWidget);
       expect(find.byKey(const ValueKey('sub-regrade-icon-u1')), findsOneWidget);
       expect(find.byKey(const ValueKey('sub-regrade-note')), findsOneWidget);
     });
@@ -579,12 +577,12 @@ void main() {
 
       await bootApp(tester, api, location: '/courses/c1/assignments/h2');
       expect(find.byKey(const ValueKey('hw-my-grade')), findsNothing);
-      expect(find.text('老師公布後，這裡會顯示你的分數與評語'), findsOneWidget);
+      expect(find.text('教師公布成績後，此處將顯示分數與評語。'), findsOneWidget);
 
       // Released, but this submission is not graded yet: no "once released" note.
       await bootApp(tester, api, location: '/courses/c1/assignments/h3');
       expect(find.byKey(const ValueKey('hw-grade-not-yet')), findsOneWidget);
-      expect(find.text('老師公布後，這裡會顯示你的分數與評語'), findsNothing);
+      expect(find.text('教師公布成績後，此處將顯示分數與評語。'), findsNothing);
     });
   });
 
@@ -614,12 +612,12 @@ void main() {
       expect(find.textContaining('未繳交'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-h1')));
       await tester.pumpAndSettle();
-      expect(find.text('提交作業'), findsOneWidget);
+      expect(find.text('繳交作業'), findsOneWidget);
       expect(find.textContaining('單檔上限 95 MB'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('hw-staged-f1')), findsOneWidget);
-      expect(submits, isEmpty); // nothing is handed in until 「提交」
+      expect(submits, isEmpty); // nothing is handed in until submit
       await tester.tap(find.byKey(const ValueKey('hw-submit')));
       await tester.pumpAndSettle();
       expect(tickets.single, {
@@ -634,8 +632,8 @@ void main() {
       });
       expect(find.byKey(const ValueKey('hw-my-submission')), findsOneWidget);
       expect(find.textContaining('（第 1 版）'), findsOneWidget);
-      expect(find.text('重新提交'), findsOneWidget);
-      expect(find.textContaining('取代前一次的內容'), findsOneWidget);
+      expect(find.text('重新繳交'), findsOneWidget);
+      expect(find.textContaining('取代前一次繳交的內容'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();

@@ -76,9 +76,16 @@ void main() {
       return (a, saved);
     }
 
+    // D33: verification, features and the exam-room options fold into the advanced section.
+    Future<void> expandAdvanced(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('seb-advanced')));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('the exam-room block: open book and narrow filter off by default, saved when switched on', (tester) async {
       final (a, saved) = await api(settings());
       await bootApp(tester, a, location: route, size: const Size(900, 9000));
+      await expandAdvanced(tester);
       for (final k in ['seb-open-book', 'seb-narrow-filter', 'seb-proctor-password']) {
         expect(find.byKey(ValueKey(k)), findsOneWidget, reason: k);
       }
@@ -97,6 +104,7 @@ void main() {
     testWidgets('a proctor password that SEB could not read everywhere is refused before saving', (tester) async {
       final (a, saved) = await api(settings());
       await bootApp(tester, a, location: route, size: const Size(900, 9000));
+      await expandAdvanced(tester);
       await tester.enterText(find.byKey(const ValueKey('seb-proctor-password')), '考場密碼');
       await tester.tap(find.byKey(const ValueKey('seb-save')));
       await tester.pumpAndSettle();
@@ -107,6 +115,7 @@ void main() {
     testWidgets('a set proctor password can be removed; the template note says an upload’s own encryption is not kept', (tester) async {
       final (a, saved) = await api(settings(proctor: true));
       await bootApp(tester, a, location: route, size: const Size(900, 9000));
+      await expandAdvanced(tester);
       expect(find.byKey(const ValueKey('seb-template-encryption')), findsNothing); // encrypted with the proctor password
       await tester.tap(find.byKey(const ValueKey('seb-proctor-clear')));
       await tester.tap(find.byKey(const ValueKey('seb-save')));
@@ -118,12 +127,14 @@ void main() {
     testWidgets('without a proctor password the template section warns that its encryption is dropped', (tester) async {
       final (a, _) = await api(settings());
       await bootApp(tester, a, location: route, size: const Size(900, 9000));
+      await expandAdvanced(tester);
       expect(find.byKey(const ValueKey('seb-template-encryption')), findsOneWidget);
     });
 
     testWidgets('honest wording: no promise that SEB proves anything; quit password and “either” are explained', (tester) async {
       final (a, _) = await api(settings());
       await bootApp(tester, a, location: route, size: const Size(900, 9000));
+      await expandAdvanced(tester);
       expect(find.textContaining('可確認考生使用的是指定設定的 SEB'), findsNothing);
       expect(find.textContaining('未使用者無法檢視題目與作答'), findsNothing);
       expect(find.textContaining('不能保證'), findsWidgets);

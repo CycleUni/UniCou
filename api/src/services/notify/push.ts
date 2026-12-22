@@ -27,7 +27,7 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
 /**
  * Direct (no fanout) events, enqueued as `deliver` messages by their producer (SDD §22.23):
  *  - `alert`: the daily learning-alert run tells a course's staff how many students newly need attention (`count`);
- *  - `care`: a teacher's care message to one student. The body is the teacher's own words, never the word 預警.
+ *  - `care`: a teacher's care message to one student. The body is the teacher's own words, never warning wording.
  *  - `makeup`: a student's make-up period of an exam has started (T-EXAM-14, Q9); only that student, per `exam_makeup`.
  *  - `teacher_application`: the result of the user's own teacher application (SDD §22.33) — account-level, so no
  *    course: `course_id` is absent and `status` says approved / rejected. The reason is never in the push.
@@ -47,6 +47,9 @@ export const DELIVER_EVENTS = [
   'regrade',
   'feedback',
   'hwfiles',
+  // Notification center (migration 0011): a must-deliver inbox notification (services/notify/inbox.ts). The item
+  // carries the inbox row's id and deep link; the title/body snapshots are the notification's own.
+  'inbox',
 ] as const;
 export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
 
@@ -105,6 +108,12 @@ export const deliverItem = z.object({
   days_left: z.number().int().min(0).optional(),
   /** `teacher_application` only: the review result. */
   status: z.enum(['approved', 'rejected']).optional(),
+  /** `inbox` only: the notifications row this push belongs to, its deep link and body snapshot. */
+  notification_id: z.string().min(1).max(64).optional(),
+  link: z.string().min(1).max(300).optional(),
+  body_text: z.string().max(500).optional(),
+  /** `inbox` only: the notification kind (announcement, grade_published, …), for the data payload. */
+  inbox_kind: z.string().min(1).max(64).optional(),
   /** A retry or continuation: only these devices (first 16 hex of the token's SHA-256; never the token itself). */
   only: z
     .array(z.string().regex(/^[0-9a-f]{16}$/))
@@ -167,6 +176,9 @@ const PREF_OF_EVENT: Record<DeliverEvent, keyof NotifyPrefs | null> = {
   hwfiles: null,
   alert: null,
   care: null,
+  // Inbox pushes are gated by user_notification_prefs.push_enabled instead (checked at enqueue and
+  // again by the consumer), not by a per-kind switch.
+  inbox: null,
 };
 
 export function pushAllowed(prefsJson: string | null | undefined, event: DeliverEvent): boolean {
@@ -190,6 +202,7 @@ export const EVENT_DELIVERY: Record<DeliverEvent, { ttl: number; urgent: boolean
   teacher_application: { ttl: 7 * DAY, urgent: false, level: 'active' },
   alert: { ttl: 1 * DAY, urgent: false, level: 'passive' },
   study: { ttl: 12 * HOUR, urgent: false, level: 'passive' },
+  inbox: { ttl: 3 * DAY, urgent: true, level: 'active' },
 };
 
 export function pushDelivery(item: DeliverItem, at: number): PushDelivery {
@@ -225,6 +238,9 @@ export function pushRoute(event: DeliverEvent, courseId: string, refId = ''): st
     case 'regrade':
       // A make-up or a correction is always an exam: straight to its own page.
       return `/courses/${courseId}/exam/${refId}`;
+    case 'inbox':
+      // The item's own `link` is the route (pushContent); this is only the fallback.
+      return '/notifications';
   }
 }
 
@@ -239,6 +255,7 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   regrade: { 'zh-TW': '成績更正：', en: 'Score corrected: ' },
   feedback: { 'zh-TW': '作業回饋等你看：', en: 'Feedback to read: ' },
   hwfiles: { 'zh-TW': '繳交檔案即將到期：', en: 'Submitted files expire soon: ' },
+  inbox: { 'zh-TW': '', en: '' },
 };
 
 const TEACHER_APPLICATION_TEXT = {
@@ -276,6 +293,21 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 
 /** Notification text + data payload. Course name and title only (SDD §14.2). */
 export function pushContent(m: DeliverItem): PushContent {
+  if (m.event === 'inbox')
+    return {
+      title: clip(m.course_title || 'UniCou', 80),
+      body: clip(m.body_text ? `${m.ref_title}${m.locale === 'en' ? ': ' : '：'}${m.body_text}` : m.ref_title, 150),
+      data: {
+        v: '1',
+        type: m.event,
+        kind: m.inbox_kind ?? '',
+        notification_id: m.notification_id ?? '',
+        ...(m.course_id === undefined ? {} : { course_id: m.course_id }),
+        ref_id: m.ref_id,
+        route: m.link ?? pushRoute(m.event, m.course_id ?? '', m.ref_id),
+      },
+      collapseKey: `inbox:${m.notification_id ?? m.ref_id}`,
+    };
   if (m.event === 'study')
     return {
       title: 'UniCou',
@@ -301,6 +333,7 @@ export function pushContent(m: DeliverItem): PushContent {
     feedback: 'assignment_id',
     hwfiles: 'assignment_id',
     teacher_application: 'application_id',
+    inbox: 'notification_id',
   }[m.event];
   return {
     title: clip(m.course_title, 80),

@@ -113,7 +113,7 @@ class UploadTile extends StatelessWidget {
                           Text(
                             '${formatBytes(f.size)} · $status',
                             key: const ValueKey('upload-status'),
-                            style: theme.textTheme.bodySmall?.copyWith(color: c.phase == UploadPhase.failed ? color : null),
+                            style: theme.textTheme.bodyMedium?.copyWith(color: c.phase == UploadPhase.failed ? color : null),
                           ),
                         ],
                       ),

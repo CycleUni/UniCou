@@ -1,14 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
-import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
@@ -61,7 +63,7 @@ class _CriterionEdit {
 /// time limit, title and folder. Criteria and mode freeze once played; after that only title and folder
 /// (and, while ready again after a reset, the other settings) change.
 class PeerEditor extends ConsumerStatefulWidget {
-  const PeerEditor({super.key, required this.courseId, this.activity, required this.onSaved, this.header});
+  const PeerEditor({super.key, required this.courseId, this.activity, required this.onSaved, this.header, this.onDirtyChanged});
 
   final String courseId;
 
@@ -71,6 +73,10 @@ class PeerEditor extends ConsumerStatefulWidget {
 
   /// Shown above the form (the kind picker of a new activity).
   final Widget? header;
+
+  /// Told whenever "has unsaved edits" flips, so switching the kind of a new activity (which
+  /// unmounts this form without a pop) can ask first.
+  final ValueChanged<bool>? onDirtyChanged;
 
   @override
   ConsumerState<PeerEditor> createState() => _PeerEditorState();
@@ -89,6 +95,13 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
   bool _busy = false;
   Object? _error;
   Activity? _saved;
+
+  /// D30: held for the form's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
+
+  /// The form as last loaded or saved; any difference from it is an unsaved edit (D5).
+  String _baseline = '';
+  bool _reportedDirty = false;
 
   @override
   void initState() {
@@ -113,7 +126,18 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
     _allowRevise = a?.allowRevise ?? false;
     _durationSec = a?.durationSec;
     _rev = a?.rev ?? 0;
+    _baseline = _snapshot();
   }
+
+  String _snapshot() => jsonEncode(_draft('draft').toJson());
+
+  bool get _dirty => _snapshot() != _baseline;
+
+  /// Every text the form edits; the guard below rebuilds on any of them.
+  Listenable get _edits => Listenable.merge([
+    _title,
+    for (final c in _criteria) ...[c.name, c.descriptions],
+  ]);
 
   @override
   void dispose() {
@@ -143,7 +167,7 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
   );
 
   Future<Activity> _send(PeerRepository repo, Activity? saved, int rev, PeerDraft draft) => saved == null
-      ? repo.create(widget.courseId, draft)
+      ? repo.create(widget.courseId, draft, idempotencyKey: _createKey.value)
       : repo.update(saved.id, rev: rev, draft: draft, content: saved.contentEditable, withPeer: _peerEditable);
 
   Future<void> _save(String status) async {
@@ -155,6 +179,7 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
     final draft = _draft(status);
     try {
       final result = await _send(repo, _saved, _rev, draft);
+      _createKey.rotate();
       if (!mounted) return;
       setState(() => _load(result));
       widget.onSaved(result);
@@ -232,10 +257,10 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
     final c = _criteria[i];
     final scores = {for (var n = 1; n <= peerScoreMax; n++) n, c.maxScore}.toList()..sort();
     final other = _criterionError(l10n, i);
-    return UCard(
+    return UObjectCard(
       key: ValueKey('peer-criterion-$i'),
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Column(
         key: c.key,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -318,118 +343,132 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
         ErrorCodeMapper.fieldError(l10n, _error, 'peer.criteria') ??
         ErrorCodeMapper.fieldError(l10n, _error, 'peer') ??
         ErrorCodeMapper.fieldError(l10n, _error, 'peer.mode');
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Column(
-            key: ValueKey('peer-form-$_formGen'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!_peerEditable)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(l10n.actLockedNotice, key: const ValueKey('act-locked'), style: theme.textTheme.bodySmall),
-                ),
-              if (widget.header != null) ...[widget.header!, const SizedBox(height: 16)],
-              Text(l10n.peerMode, style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              USegmented<String>(
-                key: const ValueKey('peer-mode'),
-                expand: true,
-                segments: [
-                  USegment(value: 'inter', icon: AppIcons.presentation, label: l10n.peerModeInter),
-                  USegment(value: 'intra', icon: AppIcons.users, label: l10n.peerModeIntra),
-                ],
-                selected: _mode,
-                onChanged: peerEditable ? (v) => setState(() => _mode = v) : null,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${_mode == 'intra' ? l10n.peerModeIntraHint : l10n.peerModeInterHint} ${l10n.peerNeedsGroups}',
-                key: const ValueKey('peer-mode-hint'),
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 16),
-              Text(l10n.peerCriteria, style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              if (listError != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    listError,
-                    key: const ValueKey('peer-criteria-error'),
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-              for (var i = 0; i < _criteria.length; i++) _criterionCard(context, i, peerEditable),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: UButton.secondary(
-                  key: const ValueKey('peer-criterion-add'),
-                  onPressed: peerEditable && _criteria.length < peerCriteriaMax
-                      ? () => setState(() => _criteria.add(_CriterionEdit()))
-                      : null,
-                  icon: AppIcons.plus,
-                  label: Text(l10n.peerAddCriterion),
-                ),
-              ),
-              const RuleDivider(height: 32),
-              USwitchRow(
-                key: const ValueKey('act-anonymous'),
-                padding: EdgeInsets.zero,
-                title: Text(l10n.actAnonymous),
-                subtitle: Text(l10n.peerAnonymousHint),
-                value: _anonymous,
-                onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
-              ),
-              USwitchRow(
-                key: const ValueKey('act-allow-revise'),
-                padding: EdgeInsets.zero,
-                title: Text(l10n.actAllowRevise),
-                value: _allowRevise,
-                onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
-              ),
-              const SizedBox(height: 8),
-              DurationField(
-                id: 'act-duration',
-                label: l10n.actDuration,
-                valueSec: _durationSec,
-                errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
-                onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
-              ),
-              const SizedBox(height: 16),
-              UTextField(key: const ValueKey('act-title'), controller: _title, enabled: !_busy, maxLength: 200, label: l10n.actTitle),
-              USelect<String?>(
-                key: const ValueKey('act-folder'),
-                value: folders.any((f) => f.id == _folderId) ? _folderId : null,
-                label: l10n.actFolder,
-                error: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id'),
-                options: [USelectOption(null, l10n.actFolderAuto), for (final f in folders) USelectOption(f.id, f.name)],
-                onChanged: _busy ? null : (v) => setState(() => _folderId = v),
-              ),
-              const SizedBox(height: 8),
-              ErrorBanner(error: _error),
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
-                    UButton.secondary(
-                      key: const ValueKey('act-save-draft'),
-                      onPressed: _busy ? null : () => _save('draft'),
-                      label: Text(l10n.actSaveDraft),
+    // Edits not saved yet: leaving by back asks first, and the kind picker is told (D5).
+    return ListenableBuilder(
+      listenable: _edits,
+      builder: (context, _) {
+        final dirty = _dirty;
+        if (dirty != _reportedDirty) {
+          _reportedDirty = dirty;
+          WidgetsBinding.instance.addPostFrameCallback((_) => widget.onDirtyChanged?.call(dirty));
+        }
+        return UnsavedGuard(
+          isDirty: () => _dirty,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Column(
+                  key: ValueKey('peer-form-$_formGen'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!_peerEditable)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(l10n.actLockedNotice, key: const ValueKey('act-locked'), style: theme.textTheme.bodyMedium),
+                      ),
+                    if (widget.header != null) ...[widget.header!, const SizedBox(height: 16)],
+                    Text(l10n.peerMode, style: theme.textTheme.labelLarge),
+                    const SizedBox(height: 8),
+                    USegmented<String>(
+                      key: const ValueKey('peer-mode'),
+                      expand: true,
+                      segments: [
+                        USegment(value: 'inter', icon: AppIcons.presentation, label: l10n.peerModeInter),
+                        USegment(value: 'intra', icon: AppIcons.users, label: l10n.peerModeIntra),
+                      ],
+                      selected: _mode,
+                      onChanged: peerEditable ? (v) => setState(() => _mode = v) : null,
                     ),
-                  SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: () => _save('ready')),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_mode == 'intra' ? l10n.peerModeIntraHint : l10n.peerModeInterHint} ${l10n.peerNeedsGroups}',
+                      key: const ValueKey('peer-mode-hint'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(l10n.peerCriteria, style: theme.textTheme.labelLarge),
+                    const SizedBox(height: 8),
+                    if (listError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          listError,
+                          key: const ValueKey('peer-criteria-error'),
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                    for (var i = 0; i < _criteria.length; i++) _criterionCard(context, i, peerEditable),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: UButton.secondary(
+                        key: const ValueKey('peer-criterion-add'),
+                        onPressed: peerEditable && _criteria.length < peerCriteriaMax
+                            ? () => setState(() => _criteria.add(_CriterionEdit()))
+                            : null,
+                        icon: AppIcons.plus,
+                        label: Text(l10n.peerAddCriterion),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    USwitchRow(
+                      key: const ValueKey('act-anonymous'),
+                      padding: EdgeInsets.zero,
+                      title: Text(l10n.actAnonymous),
+                      subtitle: Text(l10n.peerAnonymousHint),
+                      value: _anonymous,
+                      onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
+                    ),
+                    USwitchRow(
+                      key: const ValueKey('act-allow-revise'),
+                      padding: EdgeInsets.zero,
+                      title: Text(l10n.actAllowRevise),
+                      value: _allowRevise,
+                      onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
+                    ),
+                    const SizedBox(height: 8),
+                    DurationField(
+                      id: 'act-duration',
+                      label: l10n.actDuration,
+                      valueSec: _durationSec,
+                      errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
+                      onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
+                    ),
+                    const SizedBox(height: 16),
+                    UTextField(key: const ValueKey('act-title'), controller: _title, enabled: !_busy, maxLength: 200, label: l10n.actTitle),
+                    USelect<String?>(
+                      key: const ValueKey('act-folder'),
+                      value: folders.any((f) => f.id == _folderId) ? _folderId : null,
+                      label: l10n.actFolder,
+                      error: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id'),
+                      options: [USelectOption(null, l10n.actFolderAuto), for (final f in folders) USelectOption(f.id, f.name)],
+                      onChanged: _busy ? null : (v) => setState(() => _folderId = v),
+                    ),
+                    const SizedBox(height: 8),
+                    ErrorBanner(error: _error),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
+                          UButton.secondary(
+                            key: const ValueKey('act-save-draft'),
+                            onPressed: _busy ? null : () => _save('draft'),
+                            label: Text(l10n.actSaveDraft),
+                          ),
+                        SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: () => _save('ready')),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

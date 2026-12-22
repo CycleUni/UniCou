@@ -45,9 +45,9 @@ class OrderingAnswer extends StatelessWidget {
       final step = text[id] ?? '';
       return Padding(
         key: ValueKey('order-card-$id'),
-        padding: const EdgeInsets.only(bottom: 8),
-        child: UCard(
-          padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+        padding: const EdgeInsets.only(bottom: 12),
+        child: UObjectCard(
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
           child: Row(
             children: [
               if (edit != null)
@@ -130,9 +130,10 @@ class OrderingKey extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Padding(
+    return UObjectCard(
       key: const ValueKey('order-key'),
-      padding: const EdgeInsets.only(top: 8),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

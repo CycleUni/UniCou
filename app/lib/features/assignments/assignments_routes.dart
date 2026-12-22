@@ -23,7 +23,7 @@ List<RouteBase> assignmentRoutes(GlobalKey<NavigatorState> rootNavigatorKey) => 
         path: 'edit',
         builder: (_, state) => AssignmentEditorPage(courseId: state.pathParameters['cid']!, assignmentId: state.pathParameters['hid']!),
       ),
-      // 回饋先行 (SDD §22.61), staff only.
+      // Feedback first (SDD §22.61), staff only.
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: 'feedback-first',

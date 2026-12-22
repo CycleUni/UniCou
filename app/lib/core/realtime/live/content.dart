@@ -2,7 +2,7 @@ import '../live_socket.dart';
 import 'codec.dart';
 
 /// One announcement / discussion / direct-message change pushed over the course socket (server: `contentEvent`,
-/// docs/05 "內容事件"). [item] (an announcement, a topic or a message, as the REST endpoints return it minus the viewer's own
+/// docs/05, "content events"). [item] (an announcement, a topic or a message, as the REST endpoints return it minus the viewer's own
 /// fields) and [replies] are there when the server sent the content; without them (over the size cap) the event is a hint and
 /// the page that shows the thing reads it. Events carry `seq: 0` and are never replayed: after a reconnect the open lists
 /// are read again.
@@ -103,7 +103,7 @@ class ContentEvent {
 }
 
 /// What folding a [ContentEvent] into a loaded list did: the new [items], a not-yet-shown newcomer to offer ([incoming]:
-/// "有新公告", inserted when the user asks, so the list never moves under a finger), and [fetchId] when only a read can say what
+/// "new announcement", inserted when the user asks, so the list never moves under a finger), and [fetchId] when only a read can say what
 /// the item is now (an event without content, or a skipped revision).
 class ContentFold<T> {
   const ContentFold(this.items, {this.incoming, this.fetchId});

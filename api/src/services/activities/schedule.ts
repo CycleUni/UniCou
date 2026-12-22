@@ -12,6 +12,7 @@ import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { itemsAsInput, loadActivity, readinessErrors } from './activities';
+import { notifyCourseStudents } from '../notify/inbox';
 
 export interface ScheduleView {
   activity_id: string;
@@ -46,6 +47,15 @@ export async function scheduleActivity(
     .set({ status: 'scheduled', scheduledOpenAt: input.open_at, scheduledCloseAt: closeAt, statusChangedAt: t, updatedAt: t })
     .where(and(eq(activities.id, id), inArray(activities.status, ['ready', 'scheduled']), isNull(activities.deletedAt)));
   if (writtenRows(res) !== 1) throw new AppError('live.errNotSchedulable');
+  // Notification center: rescheduling an exam students already knew about is a time change. The first
+  // scheduling is announced by the exam_open notification when it opens.
+  if (r.kind === 'exam' && r.status === 'scheduled' && (r.scheduled_open_at !== input.open_at || r.scheduled_close_at !== closeAt))
+    await notifyCourseStudents(env, r.course_id, {
+      kind: 'exam_time_changed',
+      refId: id,
+      text: { template: 'exam_time_changed', name: r.title },
+      dedupeKey: `exam_time_changed:schedule:${id}:${input.open_at}:${closeAt ?? 'none'}`,
+    });
   return { activity_id: id, status: 'scheduled', scheduled_open_at: input.open_at, scheduled_close_at: closeAt };
 }
 

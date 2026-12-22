@@ -18,7 +18,9 @@ import {
   examWindows,
   files,
   folders,
+  groups,
   itemOptions,
+  users,
   type Database,
   runBatch,
   writtenRows,
@@ -28,6 +30,8 @@ import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { defaultTitleText, renderActivityTitle, renderSnapshotGroupName, type DefaultTitleKind } from '../../lib/defaultNames';
+import { uiLocale, type UiLocale } from '../../lib/localeText';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -41,7 +45,7 @@ import {
   type UpdateActivityInput,
 } from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { studentTitle, UNTITLED, withStudentTitles } from './titles';
+import { viewerTitle, withStudentTitles } from './titles';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
 import { makeupDueFor, myWindowRow, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
@@ -59,6 +63,12 @@ import {
 export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
 export const isLive = (s: string) => (LIVE as readonly string[]).includes(s);
+
+/** A user's stored locale: default and neutral titles render in the viewer's (0012 markers, titles.ts). */
+export async function localeOf(env: Env, userId: string): Promise<UiLocale> {
+  const [row] = await createDb(env.UNICOU_DB).select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1);
+  return uiLocale(row?.locale);
+}
 
 /**
  * T-EXAM-14: the students of a running restricted make-up reopen (null = none running). The DO then holds only their rows;
@@ -88,6 +98,9 @@ export interface ActivityRow {
   folder_id: string | null;
   kind: 'question' | 'quick' | 'set' | 'exam' | 'peer';
   title: string;
+  /** System default title marker (0012); null/absent = a chosen title. */
+  title_kind?: string | null;
+  title_arg?: string | null;
   status: 'draft' | 'ready' | 'scheduled' | 'open' | 'closing' | 'flushing' | 'flush_failed' | 'closed';
   answer_mode: 'individual' | 'group';
   anonymous: number;
@@ -145,7 +158,7 @@ export interface ItemRow {
   allow_other: number;
   /** T-EXAM-07: accepted answers of an exam text item, one per line (null = graded by hand). */
   correct_text: string | null;
-  /** SDD §22.58: the run in which this item is 送分 (null = none). */
+  /** SDD §22.58: the run in which this item is given full credit (null = none). */
   full_credit_run: number | null;
   /** T-EXAM-13: the item's draw group key (null = every student gets it). */
   draw_group: string | null;
@@ -210,6 +223,8 @@ export const activityRowCols = {
   general_ended_at: activities.generalEndedAt,
   first_revealed_at: activities.firstRevealedAt,
   makeup_base_json: activities.makeupBaseJson,
+  title_kind: activities.titleKind,
+  title_arg: activities.titleArg,
 };
 
 const itemRowCols = {
@@ -333,6 +348,8 @@ export function toActivityJson(
     answered?: boolean;
     /** The student reading: a numeric item shows their values. */
     userId?: string;
+    /** The viewer's locale, for a marked default title and the neutral exam title. */
+    locale?: UiLocale;
   } = {},
 ) {
   const r = a.row;
@@ -356,14 +373,12 @@ export function toActivityJson(
     course_id: r.course_id,
     folder_id: r.folder_id,
     kind: r.kind,
-    title:
-      view === 'student'
-        ? studentTitle(
-            r.kind,
-            r.title,
-            a.items.map((i) => i.prompt),
-          )
-        : r.title,
+    title: viewerTitle(
+      view,
+      r,
+      a.items.map((i) => i.prompt),
+      extra.locale ?? 'zh-TW',
+    ),
     status: r.status,
     answer_mode: r.answer_mode,
     ...(extra.myGroup !== undefined ? { my_group: extra.myGroup } : {}),
@@ -481,36 +496,56 @@ export interface MyGroup {
   group_name: string;
 }
 
-/** The student's group in the D-14 snapshot of a run (null: in none, cannot answer). */
-export async function snapshotGroupOf(env: Env, activityId: string, runNo: number, userId: string): Promise<MyGroup | null> {
+/** The student's group in the D-14 snapshot of a run (null: in none, cannot answer), named for the viewer. */
+export async function snapshotGroupOf(
+  env: Env,
+  activityId: string,
+  runNo: number,
+  userId: string,
+  locale: UiLocale = 'zh-TW',
+): Promise<MyGroup | null> {
   const s = activityGroupSnapshots;
   const [row] = await createDb(env.UNICOU_DB)
-    .select({ group_id: s.groupId, group_name: s.groupName })
+    .select({ group_id: s.groupId, group_name: s.groupName, default_number: groups.defaultNumber, current_name: groups.name })
     .from(s)
+    .leftJoin(groups, eq(groups.id, s.groupId))
     .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo), eq(s.userId, userId)))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  return { group_id: row.group_id, group_name: renderSnapshotGroupName(row.group_name, row.default_number, row.current_name, locale) };
 }
 
-/** Snapshotted groups of a run with their members (D-14). */
+/** Snapshotted groups of a run with their members (D-14), named for the viewer. */
 export async function snapshotGroups(
   env: Env,
   activityId: string,
   runNo: number,
+  locale: UiLocale = 'zh-TW',
 ): Promise<{ id: string; name: string; user_ids: string[] }[]> {
   const s = activityGroupSnapshots;
   const results = await createDb(env.UNICOU_DB)
-    .select({ group_id: s.groupId, group_name: s.groupName, user_id: s.userId })
+    .select({
+      group_id: s.groupId,
+      group_name: s.groupName,
+      user_id: s.userId,
+      default_number: groups.defaultNumber,
+      current_name: groups.name,
+    })
     .from(s)
+    .leftJoin(groups, eq(groups.id, s.groupId))
     .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo)))
     .orderBy(asc(s.groupId), asc(s.userId));
-  const groups = new Map<string, { id: string; name: string; user_ids: string[] }>();
+  const byId = new Map<string, { id: string; name: string; user_ids: string[] }>();
   for (const m of results) {
-    const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
+    const g = byId.get(m.group_id) ?? {
+      id: m.group_id,
+      name: renderSnapshotGroupName(m.group_name, m.default_number, m.current_name, locale),
+      user_ids: [],
+    };
     g.user_ids.push(m.user_id);
-    groups.set(m.group_id, g);
+    byId.set(m.group_id, g);
   }
-  return [...groups.values()];
+  return [...byId.values()];
 }
 
 /**
@@ -538,7 +573,7 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
 }
 
 /**
- * `ready` requires a playable question (SDD §11.1 draft → ready: 驗證通過). Returns field errors or null.
+ * `ready` requires a playable question (SDD §11.1 draft → ready: validation passed). Returns field errors or null.
  * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
  */
 export function readinessErrors(
@@ -687,9 +722,13 @@ export function assertTextKeys(kind: ActivityRow['kind'], items: readonly ItemIn
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 }
 
-function defaultTitle(items: readonly ItemInput[]): string {
+/** The title an activity saved without one gets, and its default marker (0012) when it is the system's. */
+function defaultTitle(kind: string, items: readonly ItemInput[]): { title: string; titleKind: DefaultTitleKind | null } {
+  if (kind === 'peer') return { title: defaultTitleText('untitled_peer', null, 'zh-TW'), titleKind: 'untitled_peer' };
   const p = items[0]?.prompt.trim() ?? '';
-  return p === '' ? UNTITLED : p.slice(0, 50);
+  return p === ''
+    ? { title: defaultTitleText('untitled', null, 'zh-TW'), titleKind: 'untitled' }
+    : { title: p.slice(0, 50), titleKind: null };
 }
 
 // ── create (T-QST-01～05) ───────────────────────────────
@@ -699,7 +738,8 @@ export async function createActivity(
   actorId: string,
   input: CreateActivityInput,
   meta: RequestMeta,
-  extra: { settingsJson?: string } = {},
+  /** `titleKind`/`titleArg`: a caller-made default title (quick, duplicate), marked as the system's (0012). */
+  extra: { settingsJson?: string; titleKind?: DefaultTitleKind | null; titleArg?: string | null } = {},
 ) {
   assertItemCount(input.kind, input.items);
   assertNoExamOther(input.kind, input.items);
@@ -719,6 +759,14 @@ export async function createActivity(
   }
   await assertFolder(env, courseId, input.folder_id);
   await assertMedia(env, courseId, input.items);
+  // A system default title is marked (0012) and stored as the Chinese canonical text; it renders in
+  // each viewer's locale. A title the teacher typed is never marked, even if it matches a default.
+  const fallback = input.title === undefined && extra.titleKind === undefined ? defaultTitle(input.kind, input.items) : null;
+  const titleKind = extra.titleKind ?? fallback?.titleKind ?? null;
+  const title =
+    extra.titleKind != null && input.title === undefined
+      ? defaultTitleText(extra.titleKind, extra.titleArg, 'zh-TW')
+      : (input.title ?? fallback?.title ?? defaultTitleText('untitled', null, 'zh-TW'));
   const id = uuidv7();
   const t = now();
   const db = createDb(env.UNICOU_DB);
@@ -728,7 +776,9 @@ export async function createActivity(
       courseId,
       folderId: input.folder_id ?? null,
       kind: input.kind,
-      title: input.title ?? (input.kind === 'peer' ? '未命名互評' : defaultTitle(input.items)),
+      title,
+      titleKind,
+      titleArg: titleKind === 'quick' ? (extra.titleArg ?? null) : null,
       status: input.status,
       answerMode: input.answer_mode ?? 'individual',
       anonymous: input.anonymous,
@@ -749,7 +799,7 @@ export async function createActivity(
     ...(input.kind === 'peer' && input.peer ? [peerCriteriaInsert(db, id, input.peer)] : []),
     auditInsert(db, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
   ]);
-  return toActivityJson(await loadActivity(env, id), 'staff');
+  return toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) });
 }
 
 // ── read ────────────────────────────────────────────────
@@ -822,8 +872,11 @@ export async function listActivities(
           results.filter((r) => r.kind === 'exam'),
           view.userId,
         );
+  const viewerLocale = view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId);
   return toPage(
-    view.staff ? results : await withStudentTitles(db, results),
+    view.staff
+      ? results.map((r) => ({ ...r, title: renderActivityTitle(r.title, r.title_kind, r.title_arg, viewerLocale) }))
+      : await withStudentTitles(db, results, viewerLocale),
     q.limit,
     (r) => r.created_at,
     (r) => ({
@@ -900,6 +953,7 @@ export async function getActivityFor(
     const window = a.row.kind === 'exam' && view.userId !== undefined ? await myWindowRow(env, a.row, view.userId) : null;
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && (view.studentHistory || window !== null));
     if (!visible) throw new AppError('common.errNotFound');
+    const locale = view.userId === undefined ? 'zh-TW' : await localeOf(env, view.userId);
     if (a.row.kind === 'exam' && view.userId !== undefined) {
       const inMakeup = makeupUsers(a.row);
       const due =
@@ -932,25 +986,34 @@ export async function getActivityFor(
         return toActivityJson(a, 'student', {
           userId: view.userId,
           answered,
-          myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId),
+          locale,
+          myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId, locale),
         });
-      return toActivityJson(a, 'student', { userId: view.userId, answered });
+      return toActivityJson(a, 'student', { userId: view.userId, answered, locale });
     }
     // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
     // T-EXAM-02 / S-EXAM-01: the student's own order; opening an open exam starts the paper.
     if (a.row.kind === 'exam' && view.userId !== undefined)
-      return examStudentView(env, a, toActivityJson(a, 'student', { userId: view.userId }), view.userId);
+      return examStudentView(env, a, toActivityJson(a, 'student', { userId: view.userId, locale }), view.userId);
     if (a.row.answer_mode === 'group' && view.userId !== undefined)
-      return toActivityJson(a, 'student', { userId: view.userId, myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
+      return toActivityJson(a, 'student', {
+        userId: view.userId,
+        locale,
+        myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId, locale),
+      });
     // M5-B07: a peer reviewer sees their snapshotted group and teammates (whom to rate in intra mode).
     if (a.row.kind === 'peer' && view.userId !== undefined)
-      return toActivityJson(a, 'student', { peerGroup: await myPeerGroup(env, id, a.row.run_no, view.userId) });
+      return toActivityJson(a, 'student', { locale, peerGroup: await myPeerGroup(env, id, a.row.run_no, view.userId, locale) });
   }
-  return toActivityJson(a, view.staff ? 'staff' : 'student', view.userId === undefined ? {} : { userId: view.userId });
+  return toActivityJson(
+    a,
+    view.staff ? 'staff' : 'student',
+    view.userId === undefined ? {} : { userId: view.userId, locale: await localeOf(env, view.userId) },
+  );
 }
 
 // ── edit (T-QST-06) ─────────────────────────────────────
-export async function updateActivity(env: Env, id: string, input: UpdateActivityInput) {
+export async function updateActivity(env: Env, id: string, input: UpdateActivityInput, viewerId?: string) {
   const a = await loadActivity(env, id);
   const r = a.row;
   if (isSettling(r.status)) throw new AppError('live.errSettling');
@@ -1019,6 +1082,8 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
       .update(activities)
       .set({
         title: input.title ?? undefined,
+        // A typed title is the teacher's own, even when it matches a default: the marker goes (0012).
+        ...(input.title !== undefined ? { titleKind: null, titleArg: null } : {}),
         ...(input.folder_id !== undefined ? { folderId: input.folder_id ?? null } : {}),
         status: editable ? (status ?? undefined) : undefined,
         answerMode: input.answer_mode ?? undefined,
@@ -1046,7 +1111,9 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  return toActivityJson(await loadActivity(env, id), 'staff');
+  return toActivityJson(await loadActivity(env, id), 'staff', {
+    locale: viewerId === undefined ? 'zh-TW' : await localeOf(env, viewerId),
+  });
 }
 
 /**
@@ -1101,7 +1168,21 @@ export async function setMisconceptions(env: Env, id: string, input: Misconcepti
 export async function deleteActivity(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
   const r = await getActivityRow(env, id);
   if (r === null) throw new AppError('common.errNotFound');
-  if (isLive(r.status)) throw new AppError('live.errStillOpen');
+  if (isLive(r.status)) {
+    // Live in D1: the DO decides. Settling records a delete intent applied behind the verify; still `open`
+    // there is refused with the same errStillOpen as before.
+    const res = unwrap(await liveStub(env, r.course_id).requestDeleteUnit({ courseId: r.course_id, unitId: id, kind: 'activity' }));
+    await auditInsert(createDb(env.UNICOU_DB), {
+      actorId,
+      courseId: r.course_id,
+      action: 'activity.delete',
+      targetType: 'activity',
+      targetId: id,
+      ...(res.pending ? { details: { pending_settle: true } } : {}),
+      ...meta,
+    });
+    return;
+  }
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const del = db
@@ -1135,5 +1216,11 @@ export async function duplicateActivity(env: Env, id: string, actorId: string, m
       ...(a.peer !== undefined ? { peer: peerAsInput(a.peer) } : {}),
     },
     meta,
+    // A copied default title stays a default (0012); the stored canonical text rides in `title` above.
+    {
+      titleKind:
+        a.row.title_kind === 'untitled' || a.row.title_kind === 'untitled_peer' || a.row.title_kind === 'quick' ? a.row.title_kind : null,
+      titleArg: a.row.title_arg ?? null,
+    },
   );
 }

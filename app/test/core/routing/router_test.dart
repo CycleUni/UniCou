@@ -25,7 +25,11 @@ Future<ProviderContainer> boot(WidgetTester tester, {Size size = const Size(390,
   addTearDown(tester.view.resetPhysicalSize);
   final api = FakeApi({
     'GET /me': (o) async => FakeResponse.error(503, 'common.errUnavailable'),
+    'GET /me/home': (o) async => json(homeJson()),
     'GET /courses': (o) async => json({'results': <Object>[]}),
+    // The course frame opens the live socket on every tab; without a ticket route the fake 404
+    // reads as forbidden and the frame replaces the whole page (see courseRoutes).
+    ...liveTicketRoutes(),
     'GET /courses/c1': (o) async =>
         json({'id': 'c1', 'title': '微積分', 'role': 'owner', 'rev': 0, 'join_code': 'ABC123', 'join_code_enabled': true}),
   });
@@ -109,7 +113,9 @@ void topLevelShellTests() {
       }
     });
 
-    testWidgets('課表 shows how many friend requests wait for an answer, from the home summary (no friends list at start)', (tester) async {
+    testWidgets('timetable shows how many friend requests wait for an answer, from the home summary (no friends list at start)', (
+      tester,
+    ) async {
       final api = await signedInApi({...courseRoutes(), 'GET /me/home': (o) async => json(homeJson(friendRequests: 2))});
       await bootApp(tester, api);
       final badge = find.byKey(const ValueKey('nav-badge-課表'));
@@ -119,7 +125,7 @@ void topLevelShellTests() {
       expect(api.calls('GET', '/me/friends'), isEmpty);
     });
 
-    testWidgets('no badge on 課表 without pending friend requests', (tester) async {
+    testWidgets('no badge on timetable without pending friend requests', (tester) async {
       final api = await signedInApi(courseRoutes());
       await bootApp(tester, api);
       expect(find.byKey(const ValueKey('nav-badge-課表')), findsNothing);

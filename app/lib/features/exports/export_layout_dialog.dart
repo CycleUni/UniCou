@@ -8,7 +8,7 @@ import '../../shared/ui/ui.dart';
 import 'export_models.dart';
 import 'exports_repository.dart';
 
-/// 校務匯出格式 (SDD §22.43): which columns a grade export has, in what order, under which headings and encoding.
+/// School export format (SDD §22.43): which columns a grade export has, in what order, under which headings and encoding.
 /// Saved for this teacher or for the whole course. Pops the layout to export with, or null.
 Future<ExportLayout?> showExportLayoutDialog(BuildContext context, {required String courseId, required String kind}) =>
     showUDialog<ExportLayout>(

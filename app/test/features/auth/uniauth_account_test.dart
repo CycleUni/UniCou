@@ -81,7 +81,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('go-register')));
     await tester.tap(find.byKey(const ValueKey('go-register')));
     await tester.pumpAndSettle();
-    expect(find.text('無法開啟網頁'), findsOneWidget);
+    expect(find.text('無法開啟網頁。請檢查網路連線後再試一次。'), findsOneWidget);
   });
 
   testWidgets('security settings: the account is managed in the account center, UniCou sessions stay here', (tester) async {
@@ -112,7 +112,7 @@ void main() {
       find.descendant(of: find.byKey(const ValueKey('profile-name')), matching: find.byType(TextField)),
     );
     expect(name.readOnly, isTrue);
-    expect(find.text('名字請到 CycleUni 帳號中心修改。'), findsOneWidget);
+    expect(find.text('姓名請至 CycleUni 帳號中心修改。'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('profile-name-center')));
     await tester.pumpAndSettle();
     expect(opened, [uniauth.accountCenterUrl]);
@@ -177,13 +177,13 @@ void main() {
     expect(find.byKey(const ValueKey('username-center')), findsOneWidget);
   });
 
-  testWidgets('security settings with local accounts are unchanged', (tester) async {
-    final api = await signedInApi({
-      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
-    });
+  testWidgets('security settings with local accounts: no identity linking, no account center', (tester) async {
+    final api = await signedInApi({});
     await bootApp(tester, api, location: '/me/security');
-    expect(find.byKey(const ValueKey('sign-in-methods')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sign-in-methods')), findsNothing);
     expect(find.byKey(const ValueKey('account-center')), findsNothing);
     expect(find.byKey(const ValueKey('passkeys')), findsNothing);
+    expect(find.byKey(const ValueKey('logout-all')), findsOneWidget);
+    expect(find.byKey(const ValueKey('delete-account')), findsOneWidget);
   });
 }

@@ -30,7 +30,9 @@ import { choiceCorrectness, type Answer } from '../../durable-objects/live/polic
 import type { ActivityConfig, LiveGroup } from '../../durable-objects/live/units/activity';
 import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
+import { renderDisplayName } from '../../lib/defaultNames';
 import { AppError } from '../../lib/errors';
+import type { UiLocale } from '../../lib/localeText';
 import { uuidv7 } from '../../lib/ids';
 import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
@@ -41,16 +43,20 @@ import { collectsConfidence } from '../learning/settings';
 import { downloadUrlFor } from '../files/uploads';
 import { liveStub, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
+import { notifyCourseStudents } from '../notify/inbox';
 import { examMine, myAssigned } from '../exams/exams';
 import { assertNoPendingWindows } from '../exams/windows';
 import { activeStudentCount, bumpStatsRev } from '../roster/members';
 import {
+  activityRowCols,
   examSettingsOfRow,
   isLive,
   isSettling,
   itemsAsInput,
   readsLive,
+  getActivityRow,
   loadActivity,
+  localeOf,
   readinessErrors,
   snapshotGroupOf,
   snapshotGroups,
@@ -205,10 +211,14 @@ export async function openActivity(
   // M5-B07: peer reviews rate groups (inter) or teammates (intra) — both need groups.
   if (r.kind === 'peer' && groups.length === 0)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.noGroups' } } });
-  const [classSessionId, folderId, roster] = await Promise.all([
+  // Independent reads/writes in parallel, not in sequence: session, folder, roster, and the two learning
+  // switches the config carries.
+  const [classSessionId, folderId, roster, confidence, reason] = await Promise.all([
     ensureClassSession(env, r.course_id),
     r.folder_id ? Promise.resolve(r.folder_id) : ensureDateFolder(env, r.course_id),
     rosterCount(env, r.course_id),
+    collectsConfidence(createDb(env.UNICOU_DB), id),
+    asksReason(createDb(env.UNICOU_DB), id),
   ]);
   const state = unwrap(
     await liveStub(env, r.course_id).openActivity({
@@ -218,13 +228,22 @@ export async function openActivity(
       reopen: r.status === 'closed',
       config: {
         ...configOf(a, input, classSessionId, roster, groups),
-        ...((await collectsConfidence(createDb(env.UNICOU_DB), id)) ? { confidence: true } : {}),
-        ...((await asksReason(createDb(env.UNICOU_DB), id)) ? { reason: true } : {}),
+        ...(confidence ? { confidence: true } : {}),
+        ...(reason ? { reason: true } : {}),
       },
       folderId,
     }),
   );
   await enqueuePush(env, { event: 'activity', course_id: r.course_id, ref_id: id, run: state.run_no }); // D-18
+  // Notification center: an exam opening lands in students' inboxes; the activity fan-out above is the push.
+  if (r.kind === 'exam')
+    await notifyCourseStudents(env, r.course_id, {
+      kind: 'exam_open',
+      refId: id,
+      text: { template: 'exam_open', name: r.title },
+      dedupeKey: `exam_open:${id}:${state.run_no}`,
+      push: false,
+    });
   return state;
 }
 
@@ -237,8 +256,10 @@ export async function closeActivity(
   id: string,
   input: { force?: boolean | undefined } = {},
 ): Promise<{ status: string; closed_at: number | null; general_ended_at?: number | null }> {
-  const a = await loadActivity(env, id);
-  const r = a.row;
+  // Row only: closing needs status/course, not the items/options loadActivity also reads (patchLive still
+  // loads the full activity — its quick-key path reads the item). Same not-found error as loadActivity.
+  const r = await getActivityRow(env, id);
+  if (r === null) throw new AppError('common.errNotFound');
   if (r.status === 'closed') return { status: 'closed', closed_at: r.closed_at };
   if (!isLive(r.status)) throw new AppError('live.errClosed');
   return unwrap(
@@ -275,21 +296,31 @@ export async function patchLive(
   if (r.status === 'closed') {
     if (input.allow_revise !== undefined || input.extend_sec !== undefined) throw new AppError('live.errClosed');
     if (key !== undefined) await setClosedKey(env, a, key);
-    // An undefined flag is not SET (= the former COALESCE(NULL, col)).
-    await createDb(env.UNICOU_DB)
+    // An undefined flag is not SET (= the former COALESCE(NULL, col)). RETURNING is the response row; the
+    // full loadActivity re-read it used to do is gone (a 0-row write falls back to one fresh row read).
+    const [updated] = await createDb(env.UNICOU_DB)
       .update(activities)
       .set({ revealed: input.revealed, showNames: input.show_names, ...firstReveal, updatedAt: now() })
-      .where(and(eq(activities.id, id), eq(activities.status, 'closed'), isNull(activities.makeupBaseJson)));
-    const fresh = await loadActivity(env, id);
+      .where(and(eq(activities.id, id), eq(activities.status, 'closed'), isNull(activities.makeupBaseJson)))
+      .returning(activityRowCols);
+    const fresh = updated ?? (await getActivityRow(env, id)) ?? r;
+    // Notification center: revealing a settled exam publishes its grades.
+    if (r.kind === 'exam' && input.revealed === true && r.revealed !== 1 && fresh.revealed === 1)
+      await notifyCourseStudents(env, r.course_id, {
+        kind: 'grade_published',
+        refId: id,
+        text: { template: 'grade_published', name: r.title },
+        dedupeKey: `grade_published:exam:${id}:${fresh.run_no}`,
+      });
     return {
       activity_id: id,
-      run_no: fresh.row.run_no,
+      run_no: fresh.run_no,
       phase: 'closed',
-      opened_at: fresh.row.opened_at,
-      ends_at: fresh.row.ends_at,
-      allow_revise: fresh.row.allow_revise === 1,
-      revealed: fresh.row.revealed === 1,
-      show_names: fresh.row.show_names === 1,
+      opened_at: fresh.opened_at,
+      ends_at: fresh.ends_at,
+      allow_revise: fresh.allow_revise === 1,
+      revealed: fresh.revealed === 1,
+      show_names: fresh.show_names === 1,
     };
   }
   if (!isLive(r.status)) throw new AppError('live.errClosed');
@@ -320,6 +351,21 @@ export async function patchLive(
     .where(eq(activities.id, id));
   if (key !== undefined) await runBatch(db, [mirror, optionKey(db, key)]);
   else await mirror;
+  // Notification center: a revealed exam's grades, and a moved exam end time (push held for students in the exam).
+  if (r.kind === 'exam' && state.revealed && r.revealed !== 1)
+    await notifyCourseStudents(env, r.course_id, {
+      kind: 'grade_published',
+      refId: id,
+      text: { template: 'grade_published', name: r.title },
+      dedupeKey: `grade_published:exam:${id}:${state.run_no}`,
+    });
+  if (r.kind === 'exam' && input.extend_sec !== undefined && input.extend_sec !== 0)
+    await notifyCourseStudents(env, r.course_id, {
+      kind: 'exam_time_changed',
+      refId: id,
+      text: { template: 'exam_time_changed', name: r.title },
+      dedupeKey: `exam_time_changed:${id}:${state.run_no}:${state.ends_at ?? 'none'}`,
+    });
   return state;
 }
 
@@ -373,11 +419,13 @@ async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>
 
 export async function endCurrentClassSession(env: Env, courseId: string): Promise<{ class_session_id: string | null; closed: string[] }> {
   const db = createDb(env.UNICOU_DB);
+  // One UPDATE … RETURNING instead of select-then-update: the row it ends is the current session, and no
+  // row means there was none to end (the same branch the select used to take).
   const [cur] = await db
-    .select({ id: classSessions.id })
-    .from(classSessions)
+    .update(classSessions)
+    .set({ endedAt: now() })
     .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
-    .limit(1);
+    .returning({ id: classSessions.id });
   if (cur === undefined) {
     // No question played this class, but class feedback, the pulse and the Q&A wall still end with it (SDD §22.18, §22.57, §22.21).
     unwrap(await liveStub(env, courseId).setFeedback({ courseId, open: false }));
@@ -385,10 +433,6 @@ export async function endCurrentClassSession(env: Env, courseId: string): Promis
     unwrap(await liveStub(env, courseId).clearQaWall({ courseId }));
     return { class_session_id: null, closed: [] }; // already ended → 200
   }
-  await db
-    .update(classSessions)
-    .set({ endedAt: now() })
-    .where(and(eq(classSessions.id, cur.id), isNull(classSessions.endedAt)));
   const res = unwrap(await liveStub(env, courseId).endClassSession({ courseId, classSessionId: cur.id }));
   return { class_session_id: cur.id, closed: res.closed };
 }
@@ -586,7 +630,7 @@ export async function activityResponses(
       }),
     );
     if (!live.gone && live.view === 'responses') {
-      // M5-B06 逐生: while live the user filter applies to the page (grading happens on settled D1 data).
+      // M5-B06 per student: while live the user filter applies to the page (grading happens on settled D1 data).
       rows = userFilter === null ? live.answers : live.answers.filter((x) => x.user_id === userFilter);
       source = 'live';
     }
@@ -620,18 +664,19 @@ export async function activityResponses(
   const page = rows.slice(0, q.limit);
   const anonymous = r.anonymous === 1;
   const hideNames = anonymous || (q.view === 'projector' && r.show_names !== 1);
+  const locale: UiLocale = viewerId === '' ? 'zh-TW' : await localeOf(env, viewerId);
   const names = new Map<string, string>();
   if (!hideNames && page.length > 0) {
     const results = await createDb(env.UNICOU_DB)
-      .select({ id: users.id, display_name: users.displayName })
+      .select({ id: users.id, display_name: users.displayName, display_name_kind: users.displayNameKind })
       .from(users)
       .where(inList(users.id, [...new Set(page.map((p) => p.user_id))]));
-    for (const u of results) names.set(u.id, u.display_name);
+    for (const u of results) names.set(u.id, renderDisplayName(u.display_name, u.display_name_kind, locale));
   }
   // Group activities (T-QST-09): which group answered — never for anonymous ones (D-05).
   const group = r.answer_mode === 'group';
   const groupNames = new Map<string, string>();
-  if (group && !anonymous && page.length > 0) for (const g of await snapshotGroups(env, id, r.run_no)) groupNames.set(g.id, g.name);
+  if (group && !anonymous && page.length > 0) for (const g of await snapshotGroups(env, id, r.run_no, locale)) groupNames.set(g.id, g.name);
   const last = page.at(-1);
   return {
     source,
@@ -677,7 +722,9 @@ export async function myResponse(env: Env, id: string, userId: string) {
   }
   // Group activities: the group's answer, whoever sent it (S-LIVE-08); no group in the snapshot → nothing.
   const group =
-    r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? await snapshotGroupOf(env, id, r.run_no, userId) : null;
+    r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready'
+      ? await snapshotGroupOf(env, id, r.run_no, userId, await localeOf(env, userId))
+      : null;
   if (source === 'none' && (r.status === 'closed' || (isLive(r.status) && !live_))) {
     const rk = r.answer_mode === 'group' ? (group === null ? null : `g:${group.group_id}`) : `u:${userId}`;
     // rk null (group run, not in the snapshot) matched nothing as `respondent_key = NULL`.

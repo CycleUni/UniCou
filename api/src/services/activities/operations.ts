@@ -12,6 +12,7 @@ import { computeStats } from '../../durable-objects/live/policies/stats';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
+import { renderDisplayName } from '../../lib/defaultNames';
 import { now } from '../../lib/time';
 import { QUICK_LABELS, type QuickInput, type SubmissionInput } from '../../schemas/activities';
 import { assertNoPendingWindows } from '../exams/windows';
@@ -20,14 +21,23 @@ import { requestExport } from '../exports/exports';
 import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { countedResponse, countedStudents } from '../roster/counted';
-import { createActivity, isSettling, loadActivity, snapshotGroups, toActivityJson, type ActivityRow } from './activities';
+import {
+  createActivity,
+  getActivityRow,
+  isSettling,
+  loadActivity,
+  localeOf,
+  snapshotGroups,
+  toActivityJson,
+  type ActivityRow,
+} from './activities';
 import { openActivity, usableAnswerFiles } from './live';
 import { jsonField } from '../../lib/sql';
 
 // ── quick question (T-QST-07) ───────────────────────────
-function quickTitle(): string {
-  const hhmm = new Date(now() + 8 * 3_600_000).toISOString().slice(11, 16);
-  return `快問快答 ${hhmm}`;
+/** The HH:MM stamp of a default quick title (0012: marked 'quick', rendered per viewer locale). */
+function quickStamp(): string {
+  return new Date(now() + 8 * 3_600_000).toISOString().slice(11, 16);
 }
 
 interface QuickIdem {
@@ -73,7 +83,10 @@ export async function createQuick(
     if (hit.course_id !== courseId || hit.idem_hash !== hash) throw new AppError('common.errIdempotencyMismatch');
     if (hit.deleted_at !== null) throw new AppError('common.errNotFound');
     if (hit.status === 'ready') await openActivity(env, hit.id, {});
-    return { activity: toActivityJson(await loadActivity(env, hit.id), 'staff'), replayed: true };
+    return {
+      activity: toActivityJson(await loadActivity(env, hit.id), 'staff', { locale: await localeOf(env, actorId) }),
+      replayed: true,
+    };
   };
   if (idemKey !== undefined) {
     const hit = await findQuick(env, actorId, idemKey);
@@ -98,7 +111,8 @@ export async function createQuick(
       actorId,
       {
         kind: 'quick',
-        title: input.title ?? (input.prompt.trim() === '' ? quickTitle() : input.prompt.trim().slice(0, 50)),
+        // No title and no prompt: the marked default below, rendered per viewer locale (0012).
+        title: input.title ?? (input.prompt.trim() === '' ? undefined : input.prompt.trim().slice(0, 50)),
         folder_id: input.folder_id,
         status: 'ready',
         answer_mode: input.answer_mode,
@@ -116,7 +130,10 @@ export async function createQuick(
         ],
       },
       meta,
-      idemKey === undefined ? {} : { settingsJson: JSON.stringify({ idem_key: idemKey, idem_hash: hash }) },
+      {
+        ...(idemKey === undefined ? {} : { settingsJson: JSON.stringify({ idem_key: idemKey, idem_hash: hash }) }),
+        ...(input.title === undefined && input.prompt.trim() === '' ? { titleKind: 'quick' as const, titleArg: quickStamp() } : {}),
+      },
     );
   } catch (e) {
     // Lost a race with a concurrent request carrying the same key (ux_act_quick_idem).
@@ -127,7 +144,10 @@ export async function createQuick(
     throw e;
   }
   await openActivity(env, created.id, {});
-  return { activity: toActivityJson(await loadActivity(env, created.id), 'staff'), replayed: false };
+  return {
+    activity: toActivityJson(await loadActivity(env, created.id), 'staff', { locale: await localeOf(env, actorId) }),
+    replayed: false,
+  };
 }
 
 // ── question set submission (T-QST-11) ──────────────────
@@ -177,11 +197,16 @@ export async function resetActivity(
   meta: RequestMeta,
   input: { confirm_windows?: boolean | undefined } = {},
 ) {
-  const a = await loadActivity(env, id);
-  const r = a.row;
+  // Row only: the reset decision needs status/run, not the items loadActivity also reads; the full load
+  // happens once, for the response. Same not-found error as loadActivity.
+  const r = await getActivityRow(env, id);
+  if (r === null) throw new AppError('common.errNotFound');
   // T-EXAM-14 (SDD §22.32.3 #17): never while a make-up runs; pending windows (not carried to the new run) need a confirm.
   if (r.kind === 'exam' && r.makeup_base_json != null) throw new AppError('exam.errMakeupOpen');
-  assertSettled(r);
+  // Settling is no longer refused: the DO records a reset intent and applies it behind the verify
+  // (pending_settle in the audit; the response still shows the settling run until it lands). `open` is
+  // refused by the DO (errStillOpen) — D1 may lag a close the DO already took — and draft/ready never ran.
+  if (r.status !== 'open' && r.status !== 'closed' && !isSettling(r.status)) throw new AppError('live.errNotClosed');
   if (r.kind === 'exam' && input.confirm_windows !== true) await assertNoPendingWindows(env, r);
   const res = unwrap(await liveStub(env, r.course_id).resetActivity({ courseId: r.course_id, activityId: id, runNo: r.run_no }));
   await audit(env, {
@@ -190,10 +215,10 @@ export async function resetActivity(
     action: 'activity.reset',
     targetType: 'activity',
     targetId: id,
-    details: { from_run_no: r.run_no, run_no: res.run_no },
+    details: { from_run_no: r.run_no, run_no: res.run_no, ...(res.pending === true ? { pending_settle: true } : {}) },
     ...meta,
   });
-  return toActivityJson(await loadActivity(env, id), 'staff');
+  return toActivityJson(await loadActivity(env, id), 'staff', { locale: await localeOf(env, actorId) });
 }
 
 // ── single-activity export (T-LIVE-12) ──────────────────
@@ -222,7 +247,8 @@ interface ReviewAnswer {
  * Full per-item answers page through GET /activities/{aid}/responses. Earlier runs (before a reset) are
  * readable with `run_no`. Anonymous activities never list students (D-05).
  */
-export async function reviewActivity(env: Env, id: string, q: { run_no?: number | undefined }) {
+export async function reviewActivity(env: Env, id: string, q: { run_no?: number | undefined }, viewerId?: string) {
+  const locale = viewerId === undefined ? 'zh-TW' : await localeOf(env, viewerId);
   const a = await loadActivity(env, id);
   const r = a.row;
   const runNo = q.run_no ?? r.run_no;
@@ -233,7 +259,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   const cm = courseMembers;
   const [answers, roster]: [
     ReviewAnswer[],
-    { user_id: string; seat_no: number | null; student_no: string | null; display_name: string }[],
+    { user_id: string; seat_no: number | null; student_no: string | null; display_name: string; display_name_kind: string | null }[],
   ] = await runBatch(db, [
     db
       .select({
@@ -248,7 +274,13 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
         and(eq(responses.activityId, id), eq(responses.runNo, runNo), countedResponse(r.course_id, responses.groupId, responses.userId)),
       ),
     db
-      .select({ user_id: cm.userId, seat_no: cm.seatNo, student_no: cm.studentNo, display_name: users.displayName })
+      .select({
+        user_id: cm.userId,
+        seat_no: cm.seatNo,
+        student_no: cm.studentNo,
+        display_name: users.displayName,
+        display_name_kind: users.displayNameKind,
+      })
       .from(cm)
       .innerJoin(users, eq(users.id, cm.userId))
       .where(countedStudents(r.course_id))
@@ -266,7 +298,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   }));
   // Group activities (T-QST-09): respondents are the run's snapshotted groups (D-14).
   const group = r.answer_mode === 'group';
-  const groups = group ? await snapshotGroups(env, id, runNo) : [];
+  const groups = group ? await snapshotGroups(env, id, runNo, locale) : [];
   const groupOfUser = new Map(groups.flatMap((g) => g.user_ids.map((u) => [u, g.id] as const)));
   const stats = computeStats(
     { anonymous, answer_mode: r.answer_mode, roster_count: group ? groups.length : roster.length, items },
@@ -297,7 +329,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
         const p = k === null ? undefined : perRespondent.get(k);
         return {
           user_id: m.user_id,
-          display_name: m.display_name,
+          display_name: renderDisplayName(m.display_name, m.display_name_kind, locale),
           seat_no: m.seat_no,
           student_no: m.student_no,
           ...(group ? { group_id: groupOfUser.get(m.user_id) ?? null } : {}),
@@ -321,7 +353,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
         })
       : null;
   return {
-    activity: toActivityJson(a, 'staff'),
+    activity: toActivityJson(a, 'staff', { locale }),
     run_no: runNo,
     current_run_no: r.run_no,
     source: 'd1' as const,

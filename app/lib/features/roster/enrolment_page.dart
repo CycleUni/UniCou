@@ -12,7 +12,7 @@ import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'roster_repository.dart';
 
-/// 加退選 (SDD §22.43): freeze the official roster, read what each import or school sync changed, mark 試聽生, and
+/// Add/drop (SDD §22.43): freeze the official roster, read what each import or school sync changed, mark auditors, and
 /// see who has withdrawn (their records are kept).
 class EnrolmentPage extends ConsumerStatefulWidget {
   const EnrolmentPage({super.key, required this.courseId});
@@ -102,7 +102,7 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
     );
     Widget note(String text) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Text(text, style: theme.textTheme.bodySmall),
+      child: Text(text, style: theme.textTheme.bodyMedium),
     );
     return UPage(
       title: Text(l10n.enrolTitle),
@@ -128,23 +128,28 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
                     heading(l10n.enrolAuditors),
                     note(l10n.enrolAuditorsNote),
                     for (final m in d.students)
-                      USwitchRow(
-                        key: ValueKey('audit-${m.userId}'),
-                        title: Text(m.displayName),
-                        subtitle: Text([?m.studentNo, m.email].join(' · ')),
-                        value: m.auditing,
-                        onChanged: _busy || d.freeze.frozen != null
-                            ? null
-                            : (v) => _run(() => _repo.setAuditing(widget.courseId, m.userId, v)),
+                      UObjectCard(
+                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: USwitchRow(
+                          key: ValueKey('audit-${m.userId}'),
+                          title: Text(m.displayName),
+                          subtitle: Text([?m.studentNo, m.email].join(' · ')),
+                          value: m.auditing,
+                          onChanged: _busy || d.freeze.frozen != null
+                              ? null
+                              : (v) => _run(() => _repo.setAuditing(widget.courseId, m.userId, v)),
+                        ),
                       ),
                     heading(l10n.enrolWithdrawn(d.withdrawn.length)),
                     if (d.withdrawn.isEmpty) note(l10n.enrolNoWithdrawn),
                     for (final m in d.withdrawn)
-                      URow(
-                        key: ValueKey('withdrawn-${m.userId}'),
-                        ruled: true,
-                        title: Text(m.displayName),
-                        subtitle: Text([?m.studentNo, m.email].join(' · ')),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: UObjectRow(
+                          key: ValueKey('withdrawn-${m.userId}'),
+                          title: Text(m.displayName),
+                          subtitle: Text([?m.studentNo, m.email].join(' · ')),
+                        ),
                       ),
                   ],
                 ),
@@ -195,21 +200,24 @@ class _EnrolmentPageState extends ConsumerState<EnrolmentPage> {
         for (final p in people) URow(dense: true, title: Text(p.label)),
       ],
     ];
-    return UExpander(
-      key: ValueKey('diff-${diff.id}'),
-      title: Text(
-        [
-          dateTime(diff.createdAt),
-          diff.source == 'sync' ? l10n.enrolSourceSync : l10n.enrolSourceImport,
-          if (!diff.applied) l10n.enrolNotApplied,
-        ].join(' · '),
+    return UObjectCard(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: UExpander(
+        key: ValueKey('diff-${diff.id}'),
+        title: Text(
+          [
+            dateTime(diff.createdAt),
+            diff.source == 'sync' ? l10n.enrolSourceSync : l10n.enrolSourceImport,
+            if (!diff.applied) l10n.enrolNotApplied,
+          ].join(' · '),
+        ),
+        subtitle: Text(l10n.enrolDiffCounts(diff.added.length, diff.removed.length, diff.missing.length)),
+        children: [
+          ...group(l10n.enrolAdded, diff.added),
+          ...group(l10n.enrolRemoved, diff.removed),
+          ...group(l10n.enrolMissing, diff.missing),
+        ],
       ),
-      subtitle: Text(l10n.enrolDiffCounts(diff.added.length, diff.removed.length, diff.missing.length)),
-      children: [
-        ...group(l10n.enrolAdded, diff.added),
-        ...group(l10n.enrolRemoved, diff.removed),
-        ...group(l10n.enrolMissing, diff.missing),
-      ],
     );
   }
 }

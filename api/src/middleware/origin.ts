@@ -1,5 +1,5 @@
 /**
- * sameOriginGuard — CSRF defence for unsafe methods and WebSocket upgrades (SDD §6.2 #4, §6.8.1).
+ * sameOriginGuard — CSRF defense for unsafe methods and WebSocket upgrades (SDD §6.2 #4, §6.8.1).
  *
  *  0. The request itself must be https (http://localhost only in development / test).
  *  1. Origin present → must be an allowed origin (the request's own origin ∪ APP_ORIGINS), exact match.

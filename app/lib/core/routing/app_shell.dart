@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/friends/friends_repository.dart';
+import '../../features/home/home_live.dart';
 import '../../features/home/home_repository.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/user_menu.dart';
@@ -26,10 +27,10 @@ final topDestinations = [
   TopDestination(Routes.me, AppIcons.circleUser, AppIcons.circleUser, (l) => l.navAccount),
 ];
 
-/// Signed-in frame (SDD §16.5): 首頁 / 課程 / 課表 / 帳號 as a bottom bar on compact and a rail (drawer on
+/// Signed-in frame (SDD §16.5): Home / Courses / Timetable / Account as a bottom bar on compact and a rail (drawer on
 /// large) above that. Each page brings its own app bar; course pages open full screen above this shell.
-/// 課表 carries the number of friend requests waiting for an answer (the friends sheet lives there). The count comes
-/// with `GET /me/home`, so starting the app does not also load the friends list; once 課表 has loaded that list
+/// Timetable carries the number of friend requests waiting for an answer (the friends sheet lives there). The count comes
+/// with `GET /me/home`, so starting the app does not also load the friends list; once Timetable has loaded that list
 /// (answering a request reloads it), its count is the newer one.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
@@ -38,7 +39,15 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    // The personal live channel (`/me/live/ws`) is resident for the whole signed-in shell, not
+    // only while Home shows: course pages open above this shell, and the socket must stay up
+    // there so a notification frame still lights the unread dot in class. HomePage watches the
+    // same provider; one socket serves both. No import cycle: home_live imports repositories
+    // and core only, never routing.
+    ref.watch(homeLiveProvider);
     final requests = ref.watch(friendRequestsSeenProvider) ?? ref.watch(homeProvider.select((s) => s.value?.friendRequests ?? 0));
+    // The notification center is not a shell branch and has no sidebar entry: the home header's
+    // right-aligned bell (with its unread dot) is the only entry, on phone and desktop alike.
     return AdaptiveScaffold(
       key: const ValueKey('app-shell'),
       selectedIndex: shell.currentIndex,

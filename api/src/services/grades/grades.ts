@@ -1,10 +1,10 @@
 /**
- * Weighted course grade 平時成績 (T-GRD-08, D-08 revised; SDD §22.19). Computed from D1 on every read, with the
+ * Weighted course grade (T-GRD-08, D-08 revised; SDD §22.19). Computed from D1 on every read, with the
  * same scope as the other statistics: only `closed`, non-deleted units count and anonymous activities are never
  * attributed (D-05). Every component is a fraction 0..1 per student:
  *   attendance   Σ credit / counted sheets — on time 1, late late_credit %, absent 0, leave leave_credit % or (null)
  *                left out of the denominator; sheets taken before the student joined (no record) are left out
- *   answer_rate  作答率 and correct_rate 答對率, as in stats.ts
+ *   answer_rate and correct_rate, as in stats.ts
  *   exam         mean over closed, revealed exams of total_score / full marks per student (no hand-in = 0)
  *   homework     mean over counted assignments (published or closed, not deleted) of the student's fraction:
  *                with full marks (T-HW-03) score / max_score, counted only once staff release the scores (not
@@ -45,6 +45,7 @@ import { attributedActs, studentStats } from '../stats/stats';
 import { itemShare } from '../stats/applicable';
 import { notAuditor } from '../roster/counted';
 import { membershipOf } from '../roster/members';
+import { notifyCourseStudents } from '../notify/inbox';
 
 export interface GradeScheme extends GradeConfig {
   visible_to_students: boolean;
@@ -87,6 +88,7 @@ export async function putScheme(
   meta: RequestMeta = {},
 ): Promise<GradeScheme> {
   const db = createDb(env.UNICOU_DB);
+  const wasVisible = (await getScheme(env, courseId)).visible_to_students;
   const config: GradeConfig = { weights: input.weights, attendance: input.attendance };
   const t = now();
   const values = { configJson: JSON.stringify(config), visibleToStudents: input.visible_to_students, updatedBy: actorId, updatedAt: t };
@@ -113,6 +115,15 @@ export async function putScheme(
     details: { ...config, visible_to_students: input.visible_to_students },
     ...meta,
   });
+  // Notification center: the weighted grade becoming visible to students is a grade publication.
+  if (input.visible_to_students && !wasVisible)
+    await notifyCourseStudents(env, courseId, {
+      kind: 'grade_published',
+      text: { template: 'grade_scheme_published' },
+      link: `/courses/${courseId}`,
+      dedupeKey: `grade_published:scheme:${courseId}:${written.rev}`,
+      actorId,
+    });
   return { ...config, visible_to_students: input.visible_to_students, rev: written.rev, updated_at: t };
 }
 
@@ -189,7 +200,7 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
       .groupBy(activities.id),
     homeworkList(db, courseId),
     homeworkSubmissions(db, courseId, ids),
-    // 答對率 needs at least one answer to a keyed item somewhere in the course.
+    // correct_rate needs at least one answer to a keyed item somewhere in the course.
     db
       .with(acts)
       .select({ one: sql<number>`1` })
@@ -248,7 +259,7 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
         isNotNull(pr.score),
         eq(peerCriteria.ratingEnabled, true),
         sql`${peerCriteria.maxScore} > 0`,
-        // A 試聽生's rating does not move anyone's grade (SDD §22.43).
+        // An auditing student's rating does not move anyone's grade (SDD §22.43).
         notAuditor(courseId, pr.reviewerId),
       ),
     )
@@ -397,7 +408,7 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
     scheme.attendance,
   );
   const available = new Set(other.available);
-  // 作答率 exists as soon as one attributed item closed (total_items is the same course-wide count on every row).
+  // answer_rate exists as soon as one attributed item closed (total_items is the same course-wide count on every row).
   if ((page.results[0]?.total_items ?? 0) > 0) available.add('answer_rate');
   const hw = other.homework;
   return {
@@ -437,7 +448,7 @@ export async function myGrade(env: Env, courseId: string, userId: string) {
     components: componentInfo(scheme, available),
     scores,
     attendance: scheme.attendance,
-    // A 試聽生 sees their own components and no grade.
+    // An auditing student sees their own components and no grade.
     auditing,
     total: auditing ? null : combine(scheme, available, scores),
   };

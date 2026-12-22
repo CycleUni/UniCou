@@ -8,7 +8,7 @@ import '../../helpers/fake_api.dart';
 void main() {
   const row = ValueKey('data-export');
 
-  testWidgets('下載我的資料: the privacy page saves the answer as a JSON file', (tester) async {
+  testWidgets('download my data: the privacy page saves the answer as a JSON file', (tester) async {
     final api = await signedInApi({
       'POST /me/data-export': (o) async => json({
         'format': 'unicou.my-data',
@@ -25,7 +25,7 @@ void main() {
     expect(jsonDecode(utf8.decode(file.bytes)), containsPair('format', 'unicou.my-data'));
   });
 
-  testWidgets('下載我的資料: a refusal shows the reason and saves nothing', (tester) async {
+  testWidgets('download my data: a refusal shows the reason and saves nothing', (tester) async {
     final api = await signedInApi({'POST /me/data-export': (o) async => FakeResponse.error(429, 'common.errThrottled')});
     await bootApp(tester, api, location: '/me/privacy');
     await tester.scrollUntilVisible(find.byKey(row), 200, scrollable: find.byType(Scrollable).last);

@@ -32,7 +32,12 @@ class ArchivedCoursesPage extends ConsumerWidget {
           onRetry: () => ref.invalidate(archivedCoursesProvider),
           describeError: ErrorCodeMapper.describe,
           isEmpty: (list) => list.isEmpty,
-          empty: EmptyView(key: const ValueKey('archived-empty'), icon: AppIcons.archive, message: l10n.archivedCoursesEmpty),
+          empty: EmptyView(
+            key: const ValueKey('archived-empty'),
+            icon: AppIcons.archive,
+            message: l10n.archivedCoursesEmpty,
+            hint: l10n.emptyArchivedHint,
+          ),
           data: (list) => CourseRuledList(key: const ValueKey('archived-list'), courses: list, archived: true),
         ),
       ),

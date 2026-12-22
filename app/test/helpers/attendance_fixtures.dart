@@ -76,7 +76,6 @@ Routes attendanceRoutes({
   List<Map<String, dynamic>> records = const [],
 }) => {
   ...courseRoutes(detail: courseDetail(role: role)),
-  ...liveTicketRoutes(),
   'GET /courses/c1/attendance': (o) async => json({'results': history, 'next_cursor': null}),
   'GET /attendance/a1': (o) async => json(sheetJson(status: 'open')),
   'GET /attendance/a1/records': (o) async =>

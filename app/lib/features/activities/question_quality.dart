@@ -1,4 +1,4 @@
-/// 題庫品質守門員 (SDD §22.41.2): two rules on the options of a choice question, run while writing one and on an import
+/// Question-bank quality gatekeeper (SDD §22.41.2): two rules on the options of a choice question, run while writing one and on an import
 /// preview. Plain string rules that would rather miss a flaw than cry wolf. Advice only: nothing is ever blocked.
 library;
 
@@ -14,7 +14,8 @@ const longestKeyMinGap = 12;
 /// Rule 1 needs this many options (with two, one of them is always "the longest").
 const longestKeyMinOptions = 3;
 
-/// Rule 2: from this width on (10 Chinese characters), Chinese options that differ only in 的 or commas count as the same.
+/// Rule 2: from this width on (10 Chinese characters), Chinese options that differ only in a possessive particle or commas
+/// count as the same.
 const similarLongWidth = 20;
 
 sealed class QualityWarning {

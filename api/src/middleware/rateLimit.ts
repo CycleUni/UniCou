@@ -1,5 +1,5 @@
 /**
- * Three-layer rate limiting (SDD §7 #11–13, 承襲 UniBooks):
+ * Three-layer rate limiting (SDD §7 #11–13, carried over from UniBooks):
  *  1. apiThrottle        — Rate Limiting binding per user when the request carries a genuine access token
  *                          (UNICOU_API_USER_READ_LIMIT / UNICOU_API_USER_WRITE_LIMIT), else per IP
  *                          (UNICOU_API_READ_LIMIT / UNICOU_API_WRITE_LIMIT); `?v=` → UNICOU_CACHE_BYPASS_LIMIT.
@@ -43,17 +43,17 @@ export function subjectKey(c: Context<AppEnv>): string {
   return uid !== undefined ? `u:${uid}` : `ip:${clientIp(c)}`;
 }
 
-// ── 第 1 層 ────────────────────────────────────────────
+// ── layer 1 ────────────────────────────────────────────
 /**
  * Who apiThrottle counts against, without touching D1 (it runs before authentication, SDD §5.3).
  *
- * A campus egresses through a handful of NAT IPs (致理: ~4), so keying signed-in traffic by IP puts thousands of
+ * A campus egresses through a handful of NAT IPs (Chihlee: ~4), so keying signed-in traffic by IP puts thousands of
  * students in one bucket at 08:10. Instead an access token whose HMAC checks out keys the request by its `sub`:
  *  - forging one needs SECRET_KEY, so a made-up or tampered token falls back to the IP bucket (no bypass);
  *  - expiry is ignored up to REFRESH_TTL: an expired token still proves who minted it, and at 08:10 most clients
  *    open with one (ACCESS_TTL is 15 min on the web, an hour in the App) — those 401s belong to the user, not to the shared IP;
  *  - bans, token_version and the rest are still enforced by authentication; this only picks a counter.
- * The verified id is NOT put on the context: authorisation must only ever trust `authenticate`.
+ * The verified id is NOT put on the context: authorization must only ever trust `authenticate`.
  */
 export async function throttleSubject(c: Context<AppEnv>): Promise<{ kind: 'user' | 'ip'; key: string }> {
   const token = presentedAccessToken(c);
@@ -89,7 +89,7 @@ export const apiThrottle = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   await next();
 };
 
-// ── 第 2 層 ────────────────────────────────────────────
+// ── layer 2 ────────────────────────────────────────────
 export type PerMinute = '10/min' | '30/min' | '60/min' | '120/min' | '300/min' | '6000/min';
 
 const PER_MINUTE_BINDING = {
@@ -124,7 +124,7 @@ export const ipRateLimit =
     await next();
   };
 
-// ── 第 3 層 ────────────────────────────────────────────
+// ── layer 3 ────────────────────────────────────────────
 export function limiterStub(env: Env, key: string): DurableObjectStub<RateLimiter> {
   return env.UNICOU_RATE_LIMITER.get(env.UNICOU_RATE_LIMITER.idFromName(key));
 }

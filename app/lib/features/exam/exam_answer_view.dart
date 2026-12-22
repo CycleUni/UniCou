@@ -172,6 +172,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// My deadline as the last build had it (written down with a hand-in).
   int? _myEndsAt;
 
+  /// The receipt and the outbox notice sit at the top of the paper; handing in from the bottom scrolls
+  /// back to them, so "did it go?" is answered where the student is looking (D2).
+  final _scroll = ScrollController();
+
   /// T-EXAM-14: reads the paper again when my make-up begins ([_makeupAt], server time).
   Timer? _makeupTimer;
   int? _makeupAt;
@@ -209,6 +213,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     // Before the inputs go: a pending change is read and written now.
     _drafts.dispose();
     _makeupTimer?.cancel();
@@ -402,10 +407,21 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     );
   }
 
+  void _scrollToReceipt() {
+    if (!_scroll.hasClients) return;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    unawaited(_scroll.animateTo(0, duration: reduce ? Duration.zero : const Duration(milliseconds: 250), curve: Curves.easeOut));
+  }
+
   /// Whole-paper hand-in (S-EXAM-01). [auto]: the countdown ran out, no confirmation.
   Future<void> _submit({bool auto = false}) async {
     final a = _exam;
     if (a == null || _busy) return;
+    // Already handed in and waiting: that one goes, not a second request.
+    if (ref.read(outboxProvider)[_aid]?.pending ?? false) {
+      unawaited(_outbox.flush());
+      return;
+    }
     final items = [
       for (final i in a.items)
         if (i.id != null) i,
@@ -445,10 +461,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           endsAt: _myEndsAt,
           auto: auto,
         ),
-        retryDelays: examSubmitRetryDelays,
+        // Known offline: queue at once instead of spending the retry delays proving it (D1).
+        retryDelays: (ref.read(onlineProvider).value ?? true) ? examSubmitRetryDelays : const [],
       );
-      // null: the server could not be reached. It is written down and goes out later (the notice says so).
-      if (r is! SubmissionReceipt || !mounted) return;
+      if (!mounted) return;
+      // null: the server could not be reached. It is written down and goes out later; the notice at the
+      // top says so, and the paper scrolls to it (likewise to the receipt when it did arrive).
+      _scrollToReceipt();
+      if (r is! SubmissionReceipt) return;
       setState(() {
         _submission = MySubmission(
           id: r.submissionId,
@@ -511,6 +531,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   /// A hand-in that went on in the background was settled.
   void _onSent(SendState? prev, SendState? next) {
+    // Settled in the background: bring the notice / receipt at the top into view (D2).
+    if (mounted && (next == SendState.delivered || next == SendState.refused || next == SendState.reopened)) _scrollToReceipt();
     if (next == SendState.delivered) {
       setState(() {
         _dirty = false;
@@ -794,6 +816,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final canEdit = open && !timeUp && (!handedIn || _editing);
     final showResult = revealed && phase == 'closed';
     final online = ref.watch(onlineProvider).value ?? true;
+    final pending = ref.watch(outboxProvider.select((m) => m[_aid]?.pending ?? false));
     ref.listen<AsyncValue<bool>>(onlineProvider, (prev, next) {
       if (next.value == true && prev?.value == false) _monitor?.onOnline();
     });
@@ -803,7 +826,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final monitorOn = a.exam?.monitor == true;
     final gate = monitorOn && canEdit && _acked != '$_userId:$runNo';
     final monitoring = monitorOn && canEdit && !gate;
-    // SDD §22.28: the Web asks for full screen on 開始作答 and offers it again while it is left.
+    // SDD §22.28: the Web asks for full screen on starting to answer and offers it again while it is left.
     final fullscreen = monitorOn && a.exam?.monitorFullscreen == true;
     if (monitoring != (_monitor != null) || (monitoring && _monitor?.runNo != runNo)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -842,6 +865,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             )
           : null,
       child: SingleChildScrollView(
+        controller: _scroll,
         padding: const EdgeInsets.all(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -865,7 +889,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                   if (open && myState == 'makeup') PaperTag(l10n.examMakeupTag, key: const ValueKey('exam-makeup-tag')),
                 ],
               ),
-              // T-EXAM-14: "含延長 N 分鐘", or on an untimed exam how long I may go on after the teacher ends it.
+              // T-EXAM-14: the extension-included note, or on an untimed exam how long I may go on after the teacher ends it.
               if (open && (!handedIn || _editing) && extraSec != null && extraSec > 0 && (myState == 'class' || myState == 'extended'))
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -873,7 +897,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     endsAt == null ? l10n.examExtraAfterEnd(_minutes(extraSec)) : l10n.examExtraIncluded(_minutes(extraSec)),
                     key: const ValueKey('exam-extra-note'),
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodyMedium,
                   ),
                 ),
               if (handedIn && !_editing)
@@ -901,7 +925,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     l10n.examDraftRestored,
                     key: const ValueKey('exam-draft-restored'),
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodyMedium,
                   ),
                 ),
               if (showResult && sub?.totalScore != null)
@@ -923,7 +947,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                       Text(
                         l10n.examScoreBreakdown(formatScore(sub.autoScore ?? 0), formatScore(sub.manualScore ?? 0)),
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall,
+                        style: theme.textTheme.bodyMedium,
                       ),
                     ],
                   ),
@@ -951,9 +975,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                   const SizedBox(height: 8),
                   SubmitButton(
                     key: const ValueKey('exam-submit'),
-                    label: _editing ? l10n.liveSubmitRevision : l10n.examSubmit,
+                    // Waiting in the outbox: the button says so and sends now instead of queuing a second copy.
+                    label: pending ? l10n.outboxRetryNow : (_editing ? l10n.liveSubmitRevision : l10n.examSubmit),
                     busy: _busy,
-                    onPressed: online ? () => _submit() : null,
+                    // Offline still presses (D1): the paper goes into the outbox and out when the connection returns.
+                    onPressed: pending ? () => unawaited(_outbox.flush()) : () => _submit(),
                   ),
                   if (_editing)
                     UButton.quiet(
@@ -1015,7 +1041,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               children: [
                 Text(l10n.appUpdateCard, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
                 if (_minVersion != null)
-                  Text(l10n.appUpdateMinVersion(_minVersion!), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                  Text(l10n.appUpdateMinVersion(_minVersion!), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 12),
                 UButton(
                   key: const ValueKey('exam-update-show'),
@@ -1052,7 +1078,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           const SizedBox(height: 8),
           Text(l10n.examMakeupStartsAt(taipeiText(startsAt)), key: const ValueKey('exam-makeup-starts')),
           const SizedBox(height: 4),
-          Text(l10n.examMakeupHint, style: theme.textTheme.bodySmall),
+          Text(l10n.examMakeupHint, style: theme.textTheme.bodyMedium),
         ],
       ),
     );
@@ -1098,7 +1124,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 children: [
-                  Text(l10n.examFullscreenNeeded, style: Theme.of(context).textTheme.bodySmall),
+                  Text(l10n.examFullscreenNeeded, style: Theme.of(context).textTheme.bodyMedium),
                   UButton(
                     key: const ValueKey('exam-fullscreen-enter'),
                     variant: UButtonVariant.secondary,
@@ -1137,7 +1163,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
           for (final line in examMonitorLines(l10n, fullscreen: fullscreen))
             Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $line')),
           const SizedBox(height: 4),
-          Text(l10n.examMonitorGateNoAction, style: theme.textTheme.bodySmall),
+          Text(l10n.examMonitorGateNoAction, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 12),
           UButton(
             key: const ValueKey('exam-monitor-accept'),
@@ -1182,7 +1208,7 @@ String _hourMinute(int ms) {
 }
 
 /// Pinned under the app bar while the paper can be answered: time left (brick in the last minutes) and
-/// "已作答 x / y 題", on the paper ground above a hairline.
+/// the answered count (x / y), on the paper ground above a hairline.
 class _AnswerBar extends StatelessWidget {
   const _AnswerBar({required this.countdown, required this.progress, this.draft});
 

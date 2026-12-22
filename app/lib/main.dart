@@ -19,6 +19,7 @@ import 'core/notifications/plugin_local_notifier.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
+import 'core/theme/theme_mode.dart';
 import 'core/theme/web_fonts.dart';
 import 'features/seb/seb_lock.dart';
 import 'shared/account_center/account_center.dart' show captureAccountCenterReturn;
@@ -36,9 +37,11 @@ Future<void> main() async {
   final cjkFont = kIsWeb ? loadWebCjkFont() : null;
   systemLanguageOnly = !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
   final languageStore = SharedPrefsLanguageStore();
-  final (config, language, deviceId, appHeader) = (
+  final appearanceStore = SharedPrefsAppearanceStore();
+  final (config, language, appearance, deviceId, appHeader) = (
     await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
     await languageStore.load(),
+    await appearanceStore.load(),
     await loadDeviceId(),
     await loadAppHeader(),
   );
@@ -50,6 +53,8 @@ Future<void> main() async {
         webAuthModeProvider.overrideWithValue(config.webAuthMode),
         languageStoreProvider.overrideWithValue(languageStore),
         initialLanguageProvider.overrideWithValue(language),
+        appearanceStoreProvider.overrideWithValue(appearanceStore),
+        initialAppearanceProvider.overrideWithValue(appearance),
         deviceIdProvider.overrideWithValue(deviceId),
         appHeaderProvider.overrideWithValue(appHeader),
         // Safe Exam Browser / Take a Test open the exam with a one-time sign-in code (web only; Uri.base on a phone has none).

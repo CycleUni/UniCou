@@ -7,7 +7,7 @@
  * to `pick` and an activity's to its items per student. Any other kind has no draw group: share 1 = the plain item count.
  *
  * EVERY statistic, grade component, alert or export that counts items per student MUST use these helpers instead of
- * COUNT(activity_items) / SUM(points) (SDD §22.32.2 每人題數為分母). policies/exam.ts paperShape() is the same rule in
+ * COUNT(activity_items) / SUM(points) (SDD §22.32.2: items per student as the denominator). policies/exam.ts paperShape() is the same rule in
  * TypeScript (a test keeps the two equal).
  */
 import { sql, type SQL } from 'drizzle-orm';

@@ -3,16 +3,19 @@ import { d1 } from '../pg';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { chunkRows } from '../../src/durable-objects/live/policies/chunk';
-import { backoffDelay } from '../../src/durable-objects/live/policies/backoff';
+import { backoffDelay, flushJitter } from '../../src/durable-objects/live/policies/backoff';
 import { POLICY } from '../../src/lib/policy';
 import { call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import {
   advance,
+  answer,
   bulkStudents,
   clock,
   checkIn,
   countFlushBatches,
+  createQuestion,
+  d1Activity,
   d1Records,
   d1Sheet,
   drainAlarms,
@@ -20,6 +23,8 @@ import {
   healD1,
   liveCourse,
   openSheet,
+  opt,
+  playQuestion,
   unitPhase,
 } from '../helpers/live';
 
@@ -37,6 +42,14 @@ describe('chunking and backoff policies', () => {
     expect(backoffDelay(30, () => 0.5)).toBe(POLICY.LIVE_FLUSH_BACKOFF.maxMs);
     expect(backoffDelay(1, () => 1)).toBe(1200);
     expect(backoffDelay(1, () => 0)).toBe(800);
+  });
+
+  it('flush jitter scales with the load sealing at once, clamped to [cap/4, 4×cap]', () => {
+    const cap = POLICY.LIVE_FLUSH_JITTER_MS;
+    expect(flushJitter(() => 0.999, 0.5)).toBe(Math.floor(0.999 * cap * 0.5));
+    expect(flushJitter(() => 0.999, 0)).toBe(Math.floor(0.999 * cap * 0.25));
+    expect(flushJitter(() => 0.999, 100)).toBe(Math.floor(0.999 * cap * 4));
+    expect(flushJitter(() => 0)).toBe(0);
   });
 });
 
@@ -58,12 +71,10 @@ async function seedCheckins(lc: Awaited<ReturnType<typeof liveCourse>>, atid: st
 }
 
 describe('flush', () => {
-  it('flushes 500 records across multiple turns (≤ 4 chunks of ≤ 200 per D1 batch) and verifies', async () => {
+  it('flushes 500 records and verifies in one combined batch (≤ 800 rows: chunks + verify together)', async () => {
     const lc = await liveCourse(0);
     const students = await bulkStudents(lc.cid, 500);
-    const s = await openSheet(lc);
-    // 500 rows → 3 chunks in one turn; force multiple turns by seeding twice the per-turn budget is impossible
-    // with 500 students, so also check a second sheet's cursor resume below.
+    const s = await openSheet(lc); // 500 rows → 3 chunks, under the combined cap, so one batch closes it
     await seedCheckins(
       lc,
       s.id,
@@ -73,12 +84,12 @@ describe('flush', () => {
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 500 });
-    expect(batches.count()).toBe(1); // 500 rows = 3 chunks ≤ 4 per turn
+    expect(batches.count()).toBe(1); // one combined batch, not a flush turn plus a verify turn
     const rows = await d1Records(s.id);
     expect(rows.filter((r) => r.rev === 1 && r.status === 'on_time')).toHaveLength(500);
   });
 
-  it('resumes from flush_cursor across turns (900 rows > 4 × 200 per turn)', async () => {
+  it('keeps flushing inside one evaluate past one batch (900 rows: 800-row batch, then combined remainder)', async () => {
     const lc = await liveCourse(0);
     const students = await bulkStudents(lc.cid, 900);
     const s = await openSheet(lc);
@@ -89,18 +100,35 @@ describe('flush', () => {
     );
     const batches = countFlushBatches();
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
-    advance(POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_FLUSH_JITTER_MS);
-    await drainAlarms(lc.stub, { max: 2 }); // seal, then the first flush turn (800 rows)
-    const st = await runInDurableObject(lc.stub, (_i, state) =>
-      state.storage.sql
-        .exec<{ c: number; step: string }>(`SELECT flush_cursor AS c, flush_step AS step FROM live_units WHERE unit_id = ?`, s.id)
-        .one(),
-    );
-    expect(st.step).toBe('records');
-    expect(st.c).toBeGreaterThan(0);
-    await drainAlarms(lc.stub);
-    expect(batches.count()).toBe(2);
+    // Manual close: no jitter, so the grace alarm seals and flushes in the same evaluate — one alarm total.
+    expect(await drainAlarms(lc.stub, { max: 1 })).toBe(1);
+    expect(batches.count()).toBe(2); // 4 chunks of 200, then the last 100 combined with verify
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 900 });
+  });
+
+  it('a manual close settles on the grace alarm alone (no flush jitter)', async () => {
+    const lc = await liveCourse(1);
+    const s = await openSheet(lc);
+    await checkIn(lc, lc.students[0] ?? lc.teacher, s.id);
+    await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
+    advance(POLICY.LIVE_SUBMIT_GRACE_MS); // grace only; the old 0–3 s jitter would still be pending
+    await drainAlarms(lc.stub, { max: 1 });
+    expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 1, close_reason: 'manual' });
+  });
+
+  it('an activity close flushes submissions + responses + verify in one batch and closes on the grace alarm', async () => {
+    const lc = await liveCourse(2);
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    for (const st of lc.students) await answer(st, q, { options: [opt(q, 'B')] });
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    advance(POLICY.LIVE_SUBMIT_GRACE_MS);
+    await drainAlarms(lc.stub, { max: 1 });
+    const row = await d1
+      .prepare(`SELECT status, response_count, submission_count, close_reason FROM activities WHERE id = ?`)
+      .bind(q.id)
+      .first<{ status: string; response_count: number; submission_count: number; close_reason: string }>();
+    expect(row).toMatchObject({ status: 'closed', response_count: 2, submission_count: 2, close_reason: 'manual' });
   });
 
   it('D1 outage: backs off, becomes flush_failed after 5 min (D1 status too), recovers to closed', async () => {
@@ -128,14 +156,24 @@ describe('flush', () => {
     const s = await openSheet(lc);
     for (const st of lc.students) await checkIn(lc, st, s.id);
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
-    advance(POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_FLUSH_JITTER_MS);
-    await drainAlarms(lc.stub, { max: 2 }); // seal + records turn → step = verify
-    // Corrupt D1 between flush and verify: one flushed row reverts to the rev-0 default.
+    await drainAlarms(lc.stub); // settled in one combined batch
+    expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 2 });
+    // Rewind to just before verify with one flushed row corrupted back to the rev-0 default: the verify
+    // counts no longer match the seal, so the flush restarts from cursor 0 and re-upserts it.
     await d1
       .prepare(`UPDATE attendance_records SET rev = 0, status = 'absent' WHERE attendance_id = ? AND user_id = ?`)
       .bind(s.id, lc.students[0]?.id ?? '')
       .run();
-    await drainAlarms(lc.stub);
+    await d1.prepare(`UPDATE attendance_sessions SET status = 'flushing', flushed_at = NULL WHERE id = ?`).bind(s.id).run();
+    await runInDurableObject(lc.stub, (_i, state) => {
+      state.storage.sql.exec(
+        `UPDATE live_units SET phase = 'flushing', flush_step = 'verify', flush_cursor = 0, next_retry_at = 0, purge_after = NULL WHERE unit_id = ?`,
+        s.id,
+      );
+    });
+    await lc.stub.settle({ courseId: lc.cid, unitId: s.id, kind: 'attendance' }); // verify mismatches, backs off
+    advance(2_000);
+    await lc.stub.settle({ courseId: lc.cid, unitId: s.id, kind: 'attendance' }); // re-flush from cursor 0, verifies
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 2 });
     expect((await d1Records(s.id)).every((r) => r.rev === 1)).toBe(true);
   });
@@ -145,14 +183,17 @@ describe('flush', () => {
     const s = await openSheet(lc);
     await checkIn(lc, lc.students[0] ?? lc.teacher, s.id);
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
-    advance(POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_FLUSH_JITTER_MS);
-    await drainAlarms(lc.stub, { max: 2 });
+    await drainAlarms(lc.stub);
     // Staff-only D1 edit can't happen yet, but simulate a newer D1 rev: it must not be overwritten by a re-run.
     await d1.prepare(`UPDATE attendance_records SET rev = 5, status = 'late' WHERE attendance_id = ?`).bind(s.id).run();
+    await d1.prepare(`UPDATE attendance_sessions SET status = 'flushing', flushed_at = NULL WHERE id = ?`).bind(s.id).run();
     await runInDurableObject(lc.stub, (_i, state) => {
-      state.storage.sql.exec(`UPDATE live_units SET flush_step = 'records', flush_cursor = 0 WHERE unit_id = ?`, s.id);
+      state.storage.sql.exec(
+        `UPDATE live_units SET phase = 'flushing', flush_step = 'records', flush_cursor = 0, next_retry_at = 0, purge_after = NULL WHERE unit_id = ?`,
+        s.id,
+      );
     });
-    await drainAlarms(lc.stub, { max: 1 });
+    await lc.stub.settle({ courseId: lc.cid, unitId: s.id, kind: 'attendance' });
     expect((await d1Records(s.id))[0]).toMatchObject({ rev: 5, status: 'late' });
   });
 
@@ -170,5 +211,70 @@ describe('flush', () => {
       (_i, state) => state.storage.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM live_checkins WHERE attendance_id = ?`, s.id).one().n,
     );
     expect(left).toBe(0);
+  });
+});
+
+describe('settling intents (delete/reset asked for while closing)', () => {
+  it('delete attendance while closing: accepted at once, soft-deleted behind the verify, records kept', async () => {
+    const lc = await liveCourse(1);
+    const s = await openSheet(lc);
+    await checkIn(lc, lc.students[0] ?? lc.teacher, s.id);
+    await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
+    expect(await unitPhase(lc.stub, s.id)).toBe('closing');
+    const del = await call('DELETE', `/attendance/${s.id}`, { headers: lc.staffHeaders });
+    expect(del.status).toBe(204);
+    // Not deleted yet: the flush has not verified, and the accepted check-in is still on its way to D1.
+    const before = await d1
+      .prepare(`SELECT status, deleted_at FROM attendance_sessions WHERE id = ?`)
+      .bind(s.id)
+      .first<{ status: string; deleted_at: number | null }>();
+    expect(before?.deleted_at).toBeNull();
+    await drainAlarms(lc.stub);
+    const after = await d1
+      .prepare(`SELECT status, deleted_at, record_count FROM attendance_sessions WHERE id = ?`)
+      .bind(s.id)
+      .first<{ status: string; deleted_at: number | null; record_count: number }>();
+    expect(after).toMatchObject({ status: 'closed', record_count: 1 });
+    expect(after?.deleted_at).not.toBeNull();
+    expect((await d1Records(s.id)).some((r) => r.rev === 1)).toBe(true);
+  });
+
+  it('delete attendance while still open is refused', async () => {
+    const lc = await liveCourse(0);
+    const s = await openSheet(lc);
+    const del = await call('DELETE', `/attendance/${s.id}`, { headers: lc.staffHeaders });
+    expect(del.status).not.toBe(204);
+    expect(await unitPhase(lc.stub, s.id)).toBe('open');
+  });
+
+  it('reset while closing: accepted at once, applied behind the verify as the next run', async () => {
+    const lc = await liveCourse(1);
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    await answer(lc.students[0] ?? lc.teacher, q, { options: [opt(q, 'B')] });
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    expect(await unitPhase(lc.stub, q.id)).toBe('closing');
+    const res = await call('POST', `/activities/${q.id}/reset`, { headers: lc.staffHeaders });
+    expect(res.status).toBe(200);
+    // Still the settling run in the response; the reset lands when the flush verifies.
+    expect(await res.json()).toMatchObject({ status: 'closing', run_no: 1 });
+    await drainAlarms(lc.stub);
+    expect(await d1Activity(q.id)).toMatchObject({ status: 'ready', run_no: 2 });
+  });
+
+  it('delete activity while closing: accepted at once, soft-deleted behind the verify', async () => {
+    const lc = await liveCourse(0);
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    const del = await call('DELETE', `/activities/${q.id}`, { headers: lc.staffHeaders });
+    expect(del.status).toBe(204);
+    await drainAlarms(lc.stub);
+    const row = await d1
+      .prepare(`SELECT status, deleted_at FROM activities WHERE id = ?`)
+      .bind(q.id)
+      .first<{ status: string; deleted_at: number | null }>();
+    expect(row?.status).toBe('closed');
+    expect(row?.deleted_at).not.toBeNull();
   });
 });

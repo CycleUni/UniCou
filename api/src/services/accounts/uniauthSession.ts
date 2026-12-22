@@ -7,7 +7,7 @@
 import type { Env } from '../../env';
 import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
-import { callAuth } from '../../lib/uniauthCall';
+import { callAuth, READ_RETRIES } from '../../lib/uniauthCall';
 import { now } from '../../lib/time';
 import type { UniAuthSessionCheck } from '../../lib/uniauth';
 
@@ -21,8 +21,9 @@ export type SessionVerdict =
   | { kind: 'ok'; stamp: SessionStamp; check: UniAuthSessionCheck | null }
   /** UniAuth gave a definite answer: the session is revoked. */
   | { kind: 'revoke'; reason: 'locked' | 'deleted' | 'not_found' | 'credentials_changed' | 'email_unverified' }
-  /** Unreachable for longer than the grace period: nothing is issued until UniAuth answers again (503); the session stays. */
-  | { kind: 'stale' };
+  /** Nothing is issued until UniAuth answers again (503); the session stays. [reason] classifies it for logs/Sentry:
+   * 'uniauth_stale' = unreachable past the grace period, 'uniauth_refused' = a definite ok:false refusal. */
+  | { kind: 'stale'; reason: 'uniauth_stale' | 'uniauth_refused' };
 
 export function checkGraceMs(env: Env): number {
   const raw = env.UNIAUTH_CHECK_GRACE_HOURS?.trim();
@@ -30,24 +31,42 @@ export function checkGraceMs(env: Env): number {
   return Number.isFinite(hours) && hours >= 0 ? hours * 3_600_000 : POLICY.UNIAUTH_CHECK_GRACE;
 }
 
-export async function ask(env: Env, userId: string): Promise<UniAuthSessionCheck | null> {
+/** 'unreachable': no usable answer (throw/timeout/breaker, or UniAuth answering errUnavailable — it is up
+ * but cannot answer right now) — the grace period applies. 'refused': UniAuth answered ok:false with any
+ * other code, a definite refusal (misconfigured client, forbidden): no grace, but no revocation either. */
+export type AskResult = UniAuthSessionCheck | 'unreachable' | 'refused';
+
+export async function ask(env: Env, userId: string): Promise<AskResult> {
   try {
-    // One try only: a refresh waits for this answer, and an unreachable UniAuth is what the grace period is for.
-    const r = await callAuth(() => env.UNICOU_AUTH.checkSession({ userId }), { name: 'checkSession' });
+    // checkSession is a pure read, so one retry is safe — and needed: past the grace period this answer is
+    // one-shot, so a single transient failure would surface as "service unavailable" on app open. An ok:false
+    // answer is returned, not thrown, so it is never retried; below, errUnavailable still gets the grace
+    // period and a definite refusal still does not.
+    const r = await callAuth(() => env.UNICOU_AUTH.checkSession({ userId }), { name: 'checkSession', retries: READ_RETRIES });
     if (r.ok) return r.data;
-    log('warn', { msg: 'uniauth.check_session_failed', code: r.code });
+    // errUnavailable is UniAuth saying it cannot answer right now, not a verdict on the session:
+    // it counts as unreachable, so the grace period applies exactly as for a throw or a timeout.
+    if (r.code === 'common.errUnavailable') {
+      log('warn', { msg: 'uniauth.check_session_unreachable', err: r.code });
+      return 'unreachable';
+    }
+    log('error', { msg: 'uniauth.check_session_refused', code: r.code });
+    return 'refused';
   } catch (e) {
+    // A throw, a timeout or an open breaker: no usable answer, so the grace period applies. Only an answered
+    // ok:false above can be 'refused', and that path returns before this catch can be reached.
     log('warn', { msg: 'uniauth.check_session_unreachable', err: e instanceof Error ? e.message : String(e) });
+    return 'unreachable';
   }
-  return null;
 }
 
 /** [startedAt] (ms) stands in for the last check of a session that was never checked. */
 export async function checkUniauthSession(env: Env, userId: string, stamp: SessionStamp, startedAt: number): Promise<SessionVerdict> {
   const check = await ask(env, userId);
-  if (check === null) {
+  if (check === 'refused') return { kind: 'stale', reason: 'uniauth_refused' };
+  if (check === 'unreachable') {
     const since = stamp.authCheckedAt ?? startedAt;
-    return now() - since > checkGraceMs(env) ? { kind: 'stale' } : { kind: 'ok', stamp, check: null };
+    return now() - since > checkGraceMs(env) ? { kind: 'stale', reason: 'uniauth_stale' } : { kind: 'ok', stamp, check: null };
   }
   if (check.status === 'not_found') {
     // An account UniAuth never had (a UniCou school sign-in) has no recorded version: nothing to check.

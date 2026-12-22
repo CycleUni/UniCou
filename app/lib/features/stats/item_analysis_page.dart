@@ -14,7 +14,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_page_nav.dart';
 import 'item_analysis.dart';
 
-/// 題目健檢 (`/courses/{cid}/activities/{aid}/item-analysis`, SDD §22.35): which questions of a finished activity
+/// Item health check (`/courses/{cid}/activities/{aid}/item-analysis`, SDD §22.35): which questions of a finished activity
 /// need a second look, and why, in plain words. Staff only; it shows the answer key, so there is no way here from
 /// the projector. Every state is said in text and an icon, never by colour alone.
 class ItemAnalysisPage extends ConsumerStatefulWidget {
@@ -173,7 +173,7 @@ class _Line extends StatelessWidget {
 /// Most listed at once.
 const _topMisconceptions = 3;
 
-/// 迷思概念分布 (SDD §22.41.1): the three misunderstandings most students showed, and where.
+/// Misconception distribution (SDD §22.41.1): the three misunderstandings most students showed, and where.
 class _MisconceptionCard extends StatelessWidget {
   const _MisconceptionCard({required this.analysis});
   final ItemAnalysis analysis;
@@ -184,7 +184,7 @@ class _MisconceptionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final numbers = {for (final i in analysis.items) i.itemId: i.number};
     final top = analysis.misconceptions.take(_topMisconceptions).toList();
-    return UCard(
+    return UObjectCard(
       key: const ValueKey('analysis-misconceptions'),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -209,7 +209,7 @@ class _MisconceptionCard extends StatelessWidget {
                   Text(l10n.misconShare(top[k].count, _pct(top[k].share), top[k].respondentCount)),
                   Text(
                     l10n.misconWhere(([for (final id in top[k].itemIds) ?numbers[id]]..sort()).map(l10n.actItemNo).join('、')),
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodyMedium,
                   ),
                 ],
               ),
@@ -260,7 +260,7 @@ class _ItemCard extends StatelessWidget {
       _ => null,
     };
     final hasDetail = enough && (i.options.isNotEmpty || i.discrimination != null);
-    return UCard(
+    return UObjectCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -334,7 +334,7 @@ class _Detail extends StatelessWidget {
       children: [
         if (i.groupSize != null) ...[
           const SizedBox(height: 4),
-          Text(l10n.itemGroupsExplained(i.groupSize!), style: theme.textTheme.bodySmall),
+          Text(l10n.itemGroupsExplained(i.groupSize!), style: theme.textTheme.bodyMedium),
         ],
         if (d != null) ...[
           const SizedBox(height: 4),
@@ -346,7 +346,7 @@ class _Detail extends StatelessWidget {
                 : l10n.itemGroupsUpperLower(points),
           ),
         ],
-        if (i.type == 'multi') ...[const SizedBox(height: 4), Text(l10n.itemMultiShares, style: theme.textTheme.bodySmall)],
+        if (i.type == 'multi') ...[const SizedBox(height: 4), Text(l10n.itemMultiShares, style: theme.textTheme.bodyMedium)],
         for (var n = 0; n < i.options.length; n++) _Option(option: i.options[n], number: n + 1),
         if ((i.blankCount ?? 0) > 0) ...[const SizedBox(height: 8), Text(l10n.itemBlank(i.blankCount!))],
         if ((i.otherCount ?? 0) > 0) ...[const SizedBox(height: 8), Text(l10n.itemOther(i.otherCount!))],

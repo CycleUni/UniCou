@@ -104,7 +104,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('40% 聽不懂：換個方式再講一次'), findsOneWidget);
+    expect(find.text('40% 學生表示不理解：建議以其他方式重新說明'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pulse-hide')));
     await tester.pump();

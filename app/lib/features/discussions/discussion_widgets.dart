@@ -1,17 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/network/interceptors/idempotency.dart' show CreateKey;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 
 /// The text box pinned under a topic's replies or a message thread: grows to four lines, sends on the button or
-/// the keyboard's send key. [onSend] gets the trimmed text and returns true when it went through (the box clears).
+/// the keyboard's send key. [onSend] gets the trimmed text and the composer's idempotency key (D30: held here,
+/// reused on a manual retry, rotated only after a send succeeds) and returns true when it went through (the box clears).
 class DiscussionComposer extends StatefulWidget {
   const DiscussionComposer({super.key, required this.hint, required this.maxLength, required this.onSend, this.fieldKey, this.sendKey});
 
   final String hint;
   final int maxLength;
-  final Future<bool> Function(String text) onSend;
+  final Future<bool> Function(String text, String idempotencyKey) onSend;
   final Key? fieldKey;
   final Key? sendKey;
 
@@ -23,6 +25,9 @@ class _DiscussionComposerState extends State<DiscussionComposer> {
   final _text = TextEditingController();
   bool _sending = false;
 
+  /// D30: held for the composer's lifetime; a manual retry reuses it, success rotates it.
+  final _createKey = CreateKey();
+
   @override
   void dispose() {
     _text.dispose();
@@ -33,10 +38,13 @@ class _DiscussionComposerState extends State<DiscussionComposer> {
     final text = _text.text.trim();
     if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
-    final ok = await widget.onSend(text);
+    final ok = await widget.onSend(text, _createKey.value);
     if (!mounted) return;
     setState(() => _sending = false);
-    if (ok) _text.clear();
+    if (ok) {
+      _createKey.rotate();
+      _text.clear();
+    }
   }
 
   @override
@@ -107,7 +115,7 @@ class DiscussionNotice extends StatelessWidget {
               Icon(AppIcons.lock, size: 16, color: c.muted),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(message, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
+                child: Text(message, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.muted)),
               ),
             ],
           ),

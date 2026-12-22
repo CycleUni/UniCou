@@ -132,7 +132,7 @@ final classReportProvider = FutureProvider.autoDispose.family<ClassReport, (Stri
   retry: (_, _) => null,
 );
 
-/// 課後報告 (staff): one class session's participation, correct rate, timeline, misconceptions and pre/post gain.
+/// After-class report (staff): one class session's participation, correct rate, timeline, misconceptions and pre/post gain.
 class ClassReportPage extends ConsumerStatefulWidget {
   const ClassReportPage({super.key, required this.courseId});
   final String courseId;
@@ -156,7 +156,14 @@ class _ClassReportPageState extends ConsumerState<ClassReportPage> {
         error: (e, _) =>
             ErrorView(error: e, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(classSessionsProvider(widget.courseId))),
         data: (list) {
-          if (list.isEmpty) return EmptyView(key: const ValueKey('report-empty'), icon: AppIcons.chartColumn, message: l10n.reportEmpty);
+          if (list.isEmpty) {
+            return EmptyView(
+              key: const ValueKey('report-empty'),
+              icon: AppIcons.chartColumn,
+              kind: EmptyKind.ended,
+              message: l10n.reportEmpty,
+            );
+          }
           final sid = _session ?? list.first.id;
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -241,9 +248,10 @@ class _ReportState extends ConsumerState<_Report> {
         const SizedBox(height: 16),
         Text(l10n.reportTimeline, style: text.titleSmall),
         for (final (i, t) in r.timeline.indexed)
-          Padding(
+          UObjectCard(
             key: ValueKey('timeline-$i'),
-            padding: const EdgeInsets.only(top: 12),
+            margin: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -251,14 +259,18 @@ class _ReportState extends ConsumerState<_Report> {
                 Text(l10n.reportAnswered(t.answered), style: text.bodySmall),
                 const SizedBox(height: 4),
                 bar(l10n.statsAnswerRate, t.participation),
-                if (t.suppressed) Text(l10n.reportSuppressed, style: text.bodySmall) else bar(l10n.statsCorrectRate, t.correct),
+                if (t.suppressed) Text(l10n.reportSuppressed, style: text.bodyMedium) else bar(l10n.statsCorrectRate, t.correct),
               ],
             ),
           ),
         if (r.misconceptions.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(l10n.reportMisconceptions, style: text.titleSmall),
-          for (final (i, (label, picks)) in r.misconceptions.indexed) Text('${i + 1}. $label · ${l10n.reportPicks(picks)}'),
+          for (final (i, (label, picks)) in r.misconceptions.indexed)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: UObjectRow(dense: true, title: Text('${i + 1}. $label · ${l10n.reportPicks(picks)}')),
+            ),
         ],
         if (r.timeline.length > 1) ...[
           const SizedBox(height: 16),

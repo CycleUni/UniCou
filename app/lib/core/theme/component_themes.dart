@@ -5,6 +5,69 @@ import 'app_colors.dart';
 import 'tokens.dart';
 import 'ui_metrics.dart';
 
+/// Keeps a page out of the root SelectionArea until its transition settles. The selection delegate
+/// sorts newly registered selectables by screen position in a microtask, before a transitioning
+/// page has been laid out; reading the slide's fractional translation then asserts (and the failed
+/// registration later asserts again on removal). Disabling selection during the transition and
+/// enabling it once settled registers the page only after layout. The wrapper type never changes,
+/// so the page below keeps its state across the switch.
+class _SelectionGate extends StatefulWidget {
+  const _SelectionGate({required this.animation, required this.secondaryAnimation, required this.child});
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  State<_SelectionGate> createState() => _SelectionGateState();
+}
+
+class _SelectionGateState extends State<_SelectionGate> {
+  // MultiSelectableSelectionContainerDelegate is abstract (ensureChildUpdated is left to
+  // subclasses); the SDK's concrete StaticSelectionContainerDelegate provides it.
+  final _delegate = StaticSelectionContainerDelegate();
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.animation,
+    builder: (context, child) => AnimatedBuilder(
+      animation: widget.secondaryAnimation,
+      builder: (context, _) {
+        final settled =
+            widget.animation.status == AnimationStatus.completed && widget.secondaryAnimation.status == AnimationStatus.dismissed;
+        return settled ? SelectionContainer(delegate: _delegate, child: child!) : SelectionContainer.disabled(child: child!);
+      },
+    ),
+    child: widget.child,
+  );
+}
+
+/// The native Cupertino transition, with the same selection gate as the paper slide.
+class _CupertinoPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _CupertinoPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => const CupertinoPageTransitionsBuilder().buildTransitions(
+    route,
+    context,
+    animation,
+    secondaryAnimation,
+    _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child),
+  );
+}
+
 /// "Paper slide": the new page slides in from the right like the next sheet laid on the pile, while the page
 /// under it drifts a little to the left (parallax). Replaces Material's zoom / fade-upwards transitions.
 /// iOS and macOS use the native Cupertino transition instead, which keeps the edge swipe-back gesture.
@@ -22,18 +85,23 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
-    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      return _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child);
+    }
+    final curved = CurvedAnimation(parent: animation, curve: AppMotion.curve, reverseCurve: Curves.easeInCubic);
     final fade = CurvedAnimation(
       parent: animation,
       curve: const Interval(0, 0.6, curve: Curves.easeOut),
     );
-    final under = CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    final under = CurvedAnimation(parent: secondaryAnimation, curve: AppMotion.curve, reverseCurve: Curves.easeInCubic);
     return SlideTransition(
       position: under.drive(_under),
       child: FadeTransition(
         opacity: fade,
-        child: SlideTransition(position: curved.drive(_in), child: child),
+        child: SlideTransition(
+          position: curved.drive(_in),
+          child: _SelectionGate(animation: animation, secondaryAnimation: secondaryAnimation, child: child),
+        ),
       ),
     );
   }
@@ -42,8 +110,8 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
 const appPageTransitions = PageTransitionsTheme(
   builders: {
     TargetPlatform.android: AppPageTransitionsBuilder(),
-    TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-    TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.iOS: _CupertinoPageTransitionsBuilder(),
+    TargetPlatform.macOS: _CupertinoPageTransitionsBuilder(),
     TargetPlatform.windows: AppPageTransitionsBuilder(),
     TargetPlatform.linux: AppPageTransitionsBuilder(),
     TargetPlatform.fuchsia: AppPageTransitionsBuilder(),
@@ -72,7 +140,7 @@ InputDecorationThemeData boxedInputDecorationTheme(BuildContext context) {
   return theme.inputDecorationTheme.copyWith(
     filled: true,
     fillColor: c.card,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
     border: b(c.lineStrong, lw),
     enabledBorder: b(c.lineStrong, lw),
     focusedBorder: b(c.accent, lw * 2),
@@ -141,11 +209,12 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     textTheme: text,
     primaryTextTheme: text,
     pageTransitionsTheme: appPageTransitions,
-    // Blue ink at 28 %: the ink text on it keeps >= 6.5:1 in every palette and the selection still shows on paper
-    // and card (>= 1.6:1). Material's default (primary at 40 %) is darker than needed in light mode.
+    // D54: the selection wash is the accent at 32% — accentSoft alone is only 1.09-1.35:1 against
+    // paper/card, too faint to see what is selected; at 32% it clears 1.5:1 on both grounds in
+    // every palette while ink on the wash stays above 6.5:1 (on_colour_contrast_test).
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: p.accent,
-      selectionColor: p.accent.withValues(alpha: 0.28),
+      selectionColor: p.accent.withValues(alpha: 0.32),
       selectionHandleColor: p.accent,
     ),
     extensions: [
@@ -226,7 +295,7 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(
         minimumSize: WidgetStatePropertyAll(Size(minTarget ?? 48, targetHeight)),
-        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: AppSpacing.md)),
         shape: WidgetStatePropertyAll(buttonShape),
         textStyle: WidgetStatePropertyAll(buttonText),
         overlayColor: softOverlay,
@@ -251,8 +320,8 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
       labelStyle: text.bodyMedium!.copyWith(color: p.inkSoft),
       floatingLabelStyle: text.bodyMedium!.copyWith(color: p.accent),
       hintStyle: text.bodyMedium!.copyWith(color: p.muted),
-      helperStyle: text.bodySmall,
-      errorStyle: text.bodySmall!.copyWith(color: c.danger),
+      helperStyle: text.bodyMedium!.copyWith(color: p.inkSoft),
+      errorStyle: text.bodyMedium!.copyWith(color: c.danger),
       prefixIconColor: p.inkSoft,
       suffixIconColor: p.inkSoft,
     ),
@@ -260,7 +329,8 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
       backgroundColor: p.card,
       selectedColor: p.accentSoft,
       disabledColor: p.paper,
-      side: WidgetStateBorderSide.resolveWith((s) => has(s, WidgetState.selected) ? BorderSide(color: p.accent, width: lw) : strong),
+      // Selection is the accent-soft ground plus accent label/check, no accent frame.
+      side: WidgetStateBorderSide.resolveWith((_) => strong),
       shape: shape(AppRadius.chip),
       labelStyle: StatefulTextStyle(
         text.labelLarge!.copyWith(color: p.ink),
@@ -348,8 +418,9 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
       surfaceTintColor: clear,
       shadowColor: clear,
       elevation: 0,
-      indicatorColor: clear,
-      indicatorShape: shape(0),
+      // D54: the selected destination carries the accent-soft ground, like other selected states.
+      indicatorColor: p.accentSoft,
+      indicatorShape: shape(AppRadius.button),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => text.labelSmall!.copyWith(
@@ -365,7 +436,9 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: p.paper,
       elevation: 0,
-      indicatorColor: clear,
+      // D54: accent-soft ground for the selected destination, as in the bottom bar.
+      indicatorColor: p.accentSoft,
+      indicatorShape: shape(AppRadius.button),
       labelType: NavigationRailLabelType.all,
       selectedIconTheme: IconThemeData(color: p.accent),
       unselectedIconTheme: IconThemeData(color: p.inkSoft),
@@ -381,7 +454,7 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
       minVerticalPadding: 8,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       titleTextStyle: text.labelLarge!.copyWith(fontSize: 15),
-      subtitleTextStyle: text.bodySmall,
+      subtitleTextStyle: text.bodyMedium!.copyWith(color: p.inkSoft),
     ),
     tabBarTheme: TabBarThemeData(
       labelColor: p.accent,
@@ -437,7 +510,7 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
 
 /// A per-state text style that is also a complete [TextStyle] ([base]). Chips only resolve the theme's
 /// `labelStyle` by state in some cases (a selected chip); a plain `Chip`, an `ActionChip` or an unselected
-/// choice chip use it as is. [WidgetStateTextStyle.resolveWith] is an empty style there (no colour, size
+/// choice chip use it as is. [WidgetStateTextStyle.resolveWith] is an empty style there (no color, size
 /// or height: black, clipped labels on dark), so the unresolved use falls back to [base] instead.
 class StatefulTextStyle extends TextStyle implements WidgetStateProperty<TextStyle> {
   StatefulTextStyle(TextStyle base, this._resolve)

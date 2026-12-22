@@ -67,7 +67,7 @@ function signature(prompt: string, options: readonly { label: string; is_correct
 
 const letter = (i: number) => String.fromCharCode(65 + (i % 26));
 
-/** "答案：B", "Answer: (c)" — the key written into what students will read. */
+/** "Answer: B", "Answer: (c)" — the key written into what students will read. */
 const ANSWER_LINE =
   /(?:正確答案|標準答案|正解|答案|correct answer|answer)\s*[:：]\s*[（(]?(?:[A-Ha-h1-8]|是|否|對|錯|true|false)(?![A-Za-z0-9])/i;
 const ANSWER_MARK = /[（([【]\s*(?:正確答案|正確|正解|correct answer|correct)\s*[）)\]】]|[✓✔✅]/i;

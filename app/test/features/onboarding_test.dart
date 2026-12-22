@@ -23,9 +23,12 @@ void main() {
     final api = await signedInApi(courseRoutes());
     await bootApp(tester, api, location: '/courses');
     expect(find.byKey(_card), findsOneWidget);
-    for (final step in ['匯入名單', '開第一堂課', '匯出成績']) {
+    // D34: with no course yet, creating one is the first step; export joins once a course exists.
+    expect(find.byKey(const ValueKey('onboarding-create')), findsOneWidget);
+    for (final step in ['匯入名單', '開第一堂課']) {
       expect(find.text(step), findsOneWidget);
     }
+    expect(find.text('匯出成績'), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('onboarding-hide')));
     await tester.tap(find.byKey(const ValueKey('onboarding-hide')));
     await tester.pumpAndSettle();
@@ -46,12 +49,14 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses');
-    expect(find.byKey(const ValueKey('onboarding-show')), findsNothing);
+    // D34: the 「?」 entry is always present for a teacher, guide open or closed.
+    expect(find.byKey(const ValueKey('onboarding-show')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('onboarding-hide')));
     await tester.tap(find.byKey(const ValueKey('onboarding-hide')));
     await tester.pumpAndSettle();
     expect(patches.single, {'dismiss_hint': 'onboarding'});
     expect(find.byKey(_card), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('onboarding-show')));
     await tester.tap(find.byKey(const ValueKey('onboarding-show')));
     await tester.pumpAndSettle();
     expect(find.byKey(_card), findsOneWidget);

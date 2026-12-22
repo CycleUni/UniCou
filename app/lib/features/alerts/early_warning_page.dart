@@ -89,7 +89,7 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(color: context.appColors.muted);
+    final muted = theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted);
     final draft = ref.watch(earlyWarningProvider(widget.courseId));
     return UPage(
       title: Text(l10n.ewTitle),
@@ -151,6 +151,7 @@ class _EarlyWarningPageState extends ConsumerState<EarlyWarningPage> {
                 EmptyView(
                   key: const ValueKey('ew-empty'),
                   icon: AppIcons.circleCheck,
+                  kind: EmptyKind.ended,
                   message: switch (_tab) {
                     'confirmed' => l10n.ewEmptyConfirmed,
                     'excluded' => l10n.ewEmptyExcluded,
@@ -189,7 +190,7 @@ class _StudentCard extends StatelessWidget {
     final muted = theme.textTheme.bodySmall?.copyWith(color: c.muted);
     final s = student;
     final id = s.userId;
-    return UCard(
+    return UObjectCard(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
@@ -207,7 +208,7 @@ class _StudentCard extends StatelessWidget {
                 if (s.newRules.isNotEmpty)
                   Text(
                     l10n.ewNewRules(s.newRules.map((r) => _ruleLabel(l10n, r)).join(l10n.ewListSeparator)),
-                    style: theme.textTheme.bodySmall?.copyWith(color: c.danger),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: c.danger),
                   ),
               ],
             ),
@@ -223,7 +224,7 @@ class _StudentCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final record in r.records) Text(_recordText(l10n, record), style: theme.textTheme.bodySmall),
+                      for (final record in r.records) Text(_recordText(l10n, record), style: theme.textTheme.bodyMedium),
                       if (r.recordCount > r.records.length) Text(l10n.ewMoreRecords(r.recordCount - r.records.length), style: muted),
                     ],
                   ),

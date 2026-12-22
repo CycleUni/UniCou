@@ -9,7 +9,7 @@ import '../../shared/ui/ui.dart';
 import 'friends_repository.dart';
 
 /// Sends a friend request by `@username` or friend pass and says how it went in a toast
-/// (已送出好友請求 / 已成為好友 / the mapped error). Returns whether it went through.
+/// ("Friend request sent to …" / "You and … are now friends" / the mapped error). Returns whether it went through.
 Future<bool> sendFriendRequest(BuildContext context, WidgetRef ref, {String? username, String? pass}) async {
   final l10n = AppLocalizations.of(context);
   final toast = UToaster.of(context);

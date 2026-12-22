@@ -1,14 +1,14 @@
 /**
  * Sign-in methods and account merging (SDD §22.15).
  *
- * One account may hold one Google, one Apple and one school-SSO identity (the e-mail/password sign-in stands in
- * for school SSO until it exists). Linking a method that already belongs to another account offers a merge: the
- * caller has just proven they own that other account (a fresh provider token, or its password), so a short-lived
- * merge token lets them move it into the current one. Merging moves the other account's courses (memberships and
- * everything in them), friends, own timetable, sign-in methods and teacher applications (a teacher on either side makes
- * a teacher), then retires it. A course both are in is merged record by record (SDD §22.40, mergeShared.ts). It is
- * refused when one is staff and the other a student of the same course, when one of the other account's courses has
- * something live right now, or when both hold a different identity of the same provider.
+ * Linking and unlinking sign-in methods is not offered here: identity management belongs to UniAuth, and in local
+ * mode a method is attached by signing in with it (services/accounts/auth.ts). What remains is reading the methods
+ * an account has (GET /me/identities, for re-authentication) and mergeData, which UniAuth's `account.merged` event
+ * uses to move the other account's courses (memberships and everything in them), friends, own timetable, sign-in
+ * methods and teacher applications into the surviving one (a teacher on either side makes a teacher), then retire
+ * it. A course both are in is merged record by record (SDD §22.40, mergeShared.ts). It is refused when one is
+ * staff and the other a student of the same course, or when one of the other account's courses has something live
+ * right now.
  */
 import { and, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
@@ -52,22 +52,14 @@ import { bumpVersions } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList } from '../../lib/sql';
-import { POLICY } from '../../lib/policy';
-import { outcomeGuard } from '../../middleware/rateLimit';
-import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { now } from '../../lib/time';
 import type { RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { bumpStatsRev } from '../roster/members';
-import { verifiedAppleClaims, verifiedGoogleClaims } from './auth';
-import { identityOf, identityOwner, type IdentityProvider } from './identities';
 import { planSharedMerge, rekeyCourseRows } from './mergeShared';
-import { dummyVerify, verifyPassword } from './passwords';
 import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
-import { deleteUserTokens } from '../notify/deviceTokens';
-import { findUserByEmail, findUserById, normaliseEmail } from './users';
+import { findUserById } from './users';
 
-const MERGE_TTL_S = 600;
 /** Overridden records listed in the audit row (a D1 row is capped; `overridden_count` is always the full number). */
 const AUDIT_OVERRIDES_MAX = 2000;
 
@@ -83,118 +75,11 @@ export async function signInMethods(env: Env, userId: string) {
   return { identities: rows, has_password: user?.password_hash !== null && user?.password_hash !== undefined };
 }
 
-type LinkResult = { status: 'linked' | 'already_linked' };
-
-/** What a merge would bring along, shown before the user confirms. */
-async function mergeOffer(env: Env, me: string, other: string) {
-  const u = await findUserById(env, other);
-  const [{ n } = { n: 0 }] = await createDb(env.UNICOU_DB)
-    .select({ n: sql<number>`COUNT(*)` })
-    .from(courseMembers)
-    .where(and(eq(courseMembers.userId, other), eq(courseMembers.status, 'active')));
-  const token = await signJwt(env.SECRET_KEY, 'merge', me, { other }, { ttlSeconds: MERGE_TTL_S });
-  return new AppError('auth.errIdentityTaken', {
-    extra: { merge_token: token, other: { display_name: u?.display_name ?? '', email: u?.email ?? '', course_count: n } },
-  });
-}
-
-async function linkIdentity(env: Env, me: string, provider: IdentityProvider, subject: string, email: string | null): Promise<LinkResult> {
-  const owner = await identityOwner(env, provider, subject);
-  if (owner === me) return { status: 'already_linked' };
-  if (owner !== null) throw await mergeOffer(env, me, owner);
-  const mine = await identityOf(env, me, provider);
-  if (mine !== null) throw new AppError('auth.errMergeProviderConflict');
-  await createDb(env.UNICOU_DB).insert(userIdentities).values({ provider, subject, userId: me, email, createdAt: now() });
-  return { status: 'linked' };
-}
-
-export async function linkGoogle(env: Env, me: string, credential: string, nonce?: string): Promise<LinkResult> {
-  const c = await verifiedGoogleClaims(env, credential, nonce);
-  return linkIdentity(env, me, 'google', c.sub, c.email ? normaliseEmail(c.email) : null);
-}
-
-export async function linkApple(env: Env, me: string, credential: string, nonce?: string): Promise<LinkResult> {
-  const c = await verifiedAppleClaims(env, credential, nonce);
-  return linkIdentity(env, me, 'apple', c.sub, c.email ? normaliseEmail(c.email) : null);
-}
-
 /**
- * Bind the school account (stand-in: an e-mail/password account). One per account: already bound → refused;
- * the same account → nothing to do; another one → a merge offer. Wrong credentials look the same whatever the reason.
+ * Move every row of [other] to [me] and retire [other]. Used by UniAuth's `account.merged` event, where UniAuth
+ * owns the identities being merged.
  */
-export async function linkPasswordAccount(env: Env, me: string, input: { email: string; password: string }): Promise<LinkResult> {
-  const email = normaliseEmail(input.email);
-  // Same failure lock as login, keyed by the target e-mail: this endpoint is otherwise a password-guessing channel
-  // for any signed-in user (many accounts, one target).
-  const guard = outcomeGuard(env, 'link-sso-fail', POLICY.LOGIN_FAIL_LIMIT, email);
-  await guard.check();
-  const user = await findUserByEmail(env, email);
-  const ok =
-    user !== null && user.activated_at !== null
-      ? await verifyPassword(input.password, user.password_hash, user.password_params)
-      : (await dummyVerify(input.password), false);
-  if (!ok || user === null) {
-    await guard.fail();
-    throw new AppError('auth.errInvalidCredentials');
-  }
-  if (user.id === me) return { status: 'already_linked' };
-  // One school account per account: unbind the current one first.
-  const self = await findUserById(env, me);
-  if (self?.password_hash !== null && self?.password_hash !== undefined) throw new AppError('auth.errMergeProviderConflict');
-  throw await mergeOffer(env, me, user.id);
-}
-
-/**
- * DELETE /me/identities/{provider}: never the last way to sign in. `sso` is the school account, at most one per
- * account; until school SSO exists it is the e-mail/password sign-in, so unbinding it removes the password.
- */
-export async function unlinkIdentity(env: Env, me: string, provider: IdentityProvider): Promise<void> {
-  const { identities, has_password } = await signInMethods(env, me);
-  const db = createDb(env.UNICOU_DB);
-  if (provider === 'sso') {
-    if (!has_password) return;
-    if (identities.length === 0) throw new AppError('auth.errLastSignInMethod');
-    // Every session ends (this one needs a fresh sign-in with a remaining method), and with them the devices' pushes.
-    await runBatch(db, [
-      db
-        .update(users)
-        .set({ passwordHash: null, passwordParams: null, tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
-        .where(eq(users.id, me)),
-      db.delete(refreshTokens).where(eq(refreshTokens.userId, me)),
-      deleteUserTokens(db, me),
-    ]);
-    return;
-  }
-  if (!identities.some((i) => i.provider === provider)) return;
-  if (!has_password && identities.length <= 1) throw new AppError('auth.errLastSignInMethod');
-  await db.delete(userIdentities).where(and(eq(userIdentities.userId, me), eq(userIdentities.provider, provider)));
-}
-
-/** POST /me/merge {merge_token}: move the other account into this one (see the file comment for the rules). */
-export async function mergeAccounts(env: Env, me: string, token: string, meta: RequestMeta): Promise<{ moved_courses: number }> {
-  let other: string;
-  try {
-    const claims = await verifyJwt<{ other?: string }>(env.SECRET_KEY, 'merge', token);
-    if (claims.sub !== me || typeof claims.other !== 'string') throw new AppError('auth.errMergeTokenInvalid');
-    other = claims.other;
-  } catch (e) {
-    if (e instanceof JwtError) throw new AppError('auth.errMergeTokenInvalid');
-    throw e;
-  }
-  return mergeData(env, me, other, meta, { checkProviders: true });
-}
-
-/**
- * Move every row of [other] to [me] and retire [other] (see mergeAccounts). Used by the token flow and by UniAuth's
- * `account.merged` event (where UniAuth owns identities, so the provider check is off).
- */
-export async function mergeData(
-  env: Env,
-  me: string,
-  other: string,
-  meta: RequestMeta,
-  opts: { checkProviders: boolean },
-): Promise<{ moved_courses: number }> {
+export async function mergeData(env: Env, me: string, other: string, meta: RequestMeta): Promise<{ moved_courses: number }> {
   const db = createDb(env.UNICOU_DB);
   const src = await findUserById(env, other);
   if (src === null || other === me) throw new AppError('auth.errMergeTokenInvalid');
@@ -240,12 +125,6 @@ export async function mergeData(
     )
     .limit(1);
   if (pendingWindow !== undefined) throw new AppError('auth.errMergeBusy');
-  const [mineIds, theirIds] = await Promise.all([
-    db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, me)),
-    db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, other)),
-  ]);
-  if (opts.checkProviders && theirIds.some((t) => mineIds.some((m) => m.p === t.p))) throw new AppError('auth.errMergeProviderConflict');
-
   const t = now();
   const uKey = (u: string) => `u:${u}`;
   // Friend pairs: drop the pair between the two and any pair the target already has, re-key the rest (lo < hi).

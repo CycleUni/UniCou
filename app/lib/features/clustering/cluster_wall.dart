@@ -5,7 +5,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 
-/// 釘選上牆: the pinned groups' representative answers full screen, each with how many said something like it.
+/// Pin to the wall: the pinned groups' representative answers full screen, each with how many said something like it.
 /// Opened on the device that projects (the teacher's grouping is not sent anywhere). Never a name.
 Future<void> showClusterWall(
   BuildContext context, {

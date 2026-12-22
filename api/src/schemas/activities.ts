@@ -209,7 +209,7 @@ export const createActivityBody = z
     if (b.kind === 'exam' && b.answer_mode === 'group')
       ctx.addIssue({ code: 'custom', path: ['answer_mode'], message: 'exam.validation.individualOnly' });
   });
-/** Peer reviews: no items, settings required, individual raters only (評分者以個人為單位). */
+/** Peer reviews: no items, settings required, individual raters only (raters are individuals). */
 function peerShapeIssues(b: { items: unknown[]; peer?: unknown; answer_mode?: string | undefined }) {
   const issues: { path: string[]; message: string }[] = [];
   if (b.items.length > 0) issues.push({ path: ['items'], message: 'peer.validation.noItems' });
@@ -422,7 +422,7 @@ export const activityExportBody = z.object({ format: z.enum(['csv', 'xlsx']).def
 export const responsesQuery = pageQuery.extend({
   item: uuid.optional(),
   view: z.enum(['console', 'projector']).default('console'),
-  /** M5-B06: one student's answers (逐生批改, T-EXAM-05); ignored for anonymous activities. */
+  /** M5-B06: one student's answers (per-student grading, T-EXAM-05); ignored for anonymous activities. */
   user: uuid.optional(),
 });
 

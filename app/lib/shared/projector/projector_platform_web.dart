@@ -17,6 +17,10 @@ class WebProjectorPlatform implements ProjectorPlatform {
 
   /// Projector pages on the stack: a results page opened over the slides must not end their full screen.
   int _pages = 0;
+
+  /// Bumped on every enter: an exit still awaiting the wake-lock release when the teacher re-enters
+  /// must not then exit the new page's full screen or clear its flag.
+  int _generation = 0;
   late final JSFunction _onVisibility = (() {
     if (_wantAwake && web.document.visibilityState == 'visible') _acquire();
   }).toJS;
@@ -29,6 +33,7 @@ class WebProjectorPlatform implements ProjectorPlatform {
 
   @override
   Future<void> enter() async {
+    _generation++;
     if (_pages++ > 0) return;
     _wantAwake = true;
     web.document.addEventListener('visibilitychange', _onVisibility);
@@ -38,6 +43,7 @@ class WebProjectorPlatform implements ProjectorPlatform {
   @override
   Future<void> exit() async {
     if (_pages == 0 || --_pages > 0) return;
+    final generation = _generation;
     _wantAwake = false;
     web.document.removeEventListener('visibilitychange', _onVisibility);
     final lock = _lock;
@@ -47,6 +53,8 @@ class WebProjectorPlatform implements ProjectorPlatform {
     } on Object {
       // Already released.
     }
+    // Re-entered while releasing: the new page owns the screen now; leave its full screen alone.
+    if (generation != _generation) return;
     if (_enteredFullscreen && web.document.fullscreenElement != null) {
       try {
         await web.document.exitFullscreen().toDart;

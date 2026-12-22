@@ -63,7 +63,7 @@ class _Brief extends ConsumerWidget {
           Text(
             a.filesExpired ? l10n.hwFilesExpired : l10n.hwFilesExpireOn(dateTime(a.filesExpireAt!).split(' ').first),
             key: const ValueKey('hw-files-expiry'),
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodyMedium,
           ),
         ],
         if (a.body.isNotEmpty) ...[
@@ -111,7 +111,9 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
   late final PagedController<SubmissionRow> _rows = PagedController(
     (cursor) => ref.read(assignmentsRepositoryProvider).submissions(widget.assignment.id, cursor: cursor),
   );
-  bool _busy = false;
+
+  /// Busy per action (`status`, `release`, `delete`, `keep`), never one lock for the whole page.
+  final Set<String> _busy = {};
   Object? _error;
   StreamSubscription<ContentEvent>? _sub;
 
@@ -146,12 +148,46 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
     super.dispose();
   }
 
+  /// Instant-effect optimistic update: flip the row in the list provider at once (this page and
+  /// the list both read it), send in the background, replace with the server copy on success,
+  /// roll back with a toast on failure. No whole-list re-read either way.
+  void _optimistic(String action, Assignment flipped, Future<Assignment> Function() request) {
+    if (_busy.contains(action)) return;
+    final prev = widget.assignment;
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    final notifier = ref.read(assignmentsProvider(widget.courseId).notifier);
+    setState(() {
+      _busy.add(action);
+      _error = null;
+    });
+    notifier.patch(flipped);
+    unawaited(
+      request()
+          .then((server) => notifier.patch(server))
+          .catchError((Object e) {
+            notifier.patch(prev);
+            toast.showError(l10n, e);
+            if (mounted) setState(() => _error = e);
+          })
+          .whenComplete(() {
+            if (mounted) setState(() => _busy.remove(action));
+          }),
+    );
+  }
+
   Future<void> _setStatus(String status) async {
     final l10n = AppLocalizations.of(context);
     if (status == 'closed' && !await confirm(context, title: l10n.hwClose, message: l10n.hwCloseConfirm, confirmLabel: l10n.hwClose)) {
       return;
     }
-    await _act(() => ref.read(assignmentsRepositoryProvider).update(widget.assignment.id, rev: widget.assignment.rev ?? 0, status: status));
+    if (!mounted) return;
+    final a = widget.assignment;
+    _optimistic(
+      'status',
+      a.copyWith(status: status, storedStatus: status),
+      () => ref.read(assignmentsRepositoryProvider).update(a.id, rev: a.rev ?? 0, status: status),
+    );
   }
 
   /// S-HW-02: students see their score and feedback only once released.
@@ -167,47 +203,68 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
     if (!await confirm(context, title: label, message: message, confirmLabel: label)) {
       return;
     }
-    await _act(
-      () => ref.read(assignmentsRepositoryProvider).update(widget.assignment.id, rev: widget.assignment.rev ?? 0, scoresReleased: released),
+    if (!mounted) return;
+    final a = widget.assignment;
+    _optimistic(
+      'release',
+      a.copyWith(scoresReleased: released),
+      () => ref.read(assignmentsRepositoryProvider).update(a.id, rev: a.rev ?? 0, scoresReleased: released),
     );
   }
 
   Future<void> _grade(SubmissionRow r) async {
-    final saved = await showHwGradeDialog(context, assignment: widget.assignment, row: r);
+    // D52: the dialog can step through the submitted students; each save updates its row at once.
+    final saved = await showHwGradeDialog(
+      context,
+      assignment: widget.assignment,
+      row: r,
+      rows: [
+        for (final x in _rows.items)
+          if (x.submitted) x,
+      ],
+      onSaved: (s) => _rows.replaceWhere((x) => x.userId == s.userId, s),
+    );
     if (saved == null || !mounted) return;
-    _rows.replaceWhere((x) => x.userId == r.userId, saved);
+    _rows.replaceWhere((x) => x.userId == saved.userId, saved);
   }
 
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.delete, message: l10n.hwDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) return;
-    if (await _act(() => ref.read(assignmentsRepositoryProvider).delete(widget.assignment.id)) && mounted) {
-      if (widget.embedded) {
-        widget.onDeleted?.call();
-      } else {
-        context.pop();
-      }
+    if (!mounted || _busy.contains('delete')) return;
+    // Optimistic delete: the row leaves the list and this page leaves at once; the request runs
+    // behind it and a failure restores the row with a toast (captured before leaving).
+    final a = widget.assignment;
+    final toast = UToaster.of(context);
+    final notifier = ref.read(assignmentsProvider(widget.courseId).notifier);
+    final repo = ref.read(assignmentsRepositoryProvider);
+    notifier.remove(a.id);
+    unawaited(
+      repo.delete(a.id).catchError((Object e) {
+        notifier.restore(a);
+        toast.showError(l10n, e);
+      }),
+    );
+    if (widget.embedded) {
+      widget.onDeleted?.call();
+    } else {
+      context.pop();
     }
   }
 
-  Future<bool> _act(Future<Object?> Function() f) async {
-    final container = ProviderScope.containerOf(context, listen: false);
-    final courseId = widget.courseId;
+  /// Non-optimistic remainder (keep-files): busy only for itself, no list re-read.
+  Future<void> _keepFiles() async {
+    if (_busy.contains('keep')) return;
     setState(() {
-      _busy = true;
+      _busy.add('keep');
       _error = null;
     });
     try {
-      await f();
-      container.invalidate(assignmentsProvider(courseId));
-      return true;
+      await ref.read(assignmentsRepositoryProvider).keepFiles(widget.assignment.id);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
-      // A stale rev: show the server copy.
-      container.invalidate(assignmentsProvider(courseId));
-      return false;
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy.remove('keep'));
     }
   }
 
@@ -228,10 +285,15 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
         UIconButton(
           key: const ValueKey('hw-edit'),
           tooltip: l10n.hwEdit,
-          onPressed: _busy ? null : () => context.push('/courses/${widget.courseId}/assignments/${a.id}/edit'),
+          onPressed: () => context.push('/courses/${widget.courseId}/assignments/${a.id}/edit'),
           icon: AppIcons.pencil,
         ),
-        UIconButton(key: const ValueKey('hw-delete'), tooltip: l10n.delete, onPressed: _busy ? null : _delete, icon: AppIcons.trash2),
+        UIconButton(
+          key: const ValueKey('hw-delete'),
+          tooltip: l10n.delete,
+          onPressed: _busy.contains('delete') ? null : _delete,
+          icon: AppIcons.trash2,
+        ),
       ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,14 +312,14 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                     if (stored == 'draft')
                       UButton(
                         key: const ValueKey('hw-publish'),
-                        onPressed: _busy ? null : () => _setStatus('published'),
+                        onPressed: _busy.contains('status') ? null : () => _setStatus('published'),
                         icon: AppIcons.send,
                         label: Text(l10n.hwPublish),
                       ),
                     if (a.status == 'published')
                       UButton.secondary(
                         key: const ValueKey('hw-close'),
-                        onPressed: _busy ? null : () => _setStatus('closed'),
+                        onPressed: _busy.contains('status') ? null : () => _setStatus('closed'),
                         icon: AppIcons.lock,
                         label: Text(l10n.hwClose),
                       ),
@@ -265,13 +327,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                       a.scoresReleased
                           ? UButton.secondary(
                               key: const ValueKey('hw-unrelease'),
-                              onPressed: _busy ? null : () => _setReleased(false),
+                              onPressed: _busy.contains('release') ? null : () => _setReleased(false),
                               icon: AppIcons.eyeOff,
                               label: Text(l10n.hwUnrelease),
                             )
                           : UButton.secondary(
                               key: const ValueKey('hw-release'),
-                              onPressed: _busy ? null : () => _setReleased(true),
+                              onPressed: _busy.contains('release') ? null : () => _setReleased(true),
                               icon: AppIcons.eye,
                               label: Text(l10n.hwRelease),
                             ),
@@ -282,14 +344,12 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                         items: [
                           UMenuItem(key: const ValueKey('hw-keep-files'), value: 'keep', label: l10n.hwKeepFiles, icon: AppIcons.archive),
                         ],
-                        onSelected: (_) {
-                          if (!_busy) unawaited(_act(() => ref.read(assignmentsRepositoryProvider).keepFiles(a.id)));
-                        },
+                        onSelected: (_) => unawaited(_keepFiles()),
                       ),
                     if (stored != 'draft' && a.scored && (!a.scoresReleased || a.feedbackFirst != null))
                       UButton.secondary(
                         key: const ValueKey('hw-feedback-first'),
-                        onPressed: _busy ? null : () => context.push('/courses/${widget.courseId}/assignments/${a.id}/feedback-first'),
+                        onPressed: () => context.push('/courses/${widget.courseId}/assignments/${a.id}/feedback-first'),
                         icon: AppIcons.messageSquareText,
                         label: Text(a.feedbackFirst != null ? l10n.hwFfOnLabel : l10n.hwFfTitle),
                       ),
@@ -300,7 +360,7 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                   Text(
                     a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
                     key: const ValueKey('hw-release-state'),
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ],
                 if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
@@ -327,14 +387,26 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
               ],
             ),
           ),
-          const RuleDivider(height: 1),
           Expanded(
             child: PagedListView<SubmissionRow>(
               controller: _rows,
-              padding: EdgeInsets.zero,
-              empty: EmptyView(key: const ValueKey('hw-no-students'), icon: AppIcons.users, message: l10n.hwNoStudents),
+              // Object cards: 16 px page margin, 12 px between objects (no ruled lines).
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+              // D22: no submissions can arrive until the roster has students; send the teacher there.
+              empty: EmptyView(
+                key: const ValueKey('hw-no-students'),
+                icon: AppIcons.users,
+                message: l10n.hwNoStudents,
+                hint: l10n.emptyRosterHint,
+                action: UButton(
+                  key: const ValueKey('hw-no-students-roster'),
+                  onPressed: () => context.go('/courses/${widget.courseId}/roster'),
+                  icon: AppIcons.users,
+                  label: Text(l10n.emptyGoRoster),
+                ),
+              ),
               itemBuilder: (context, r) =>
-                  _SubmissionTile(row: r, assignment: a, onGrade: _busy ? null : () => _grade(r), onReload: _rows.reload),
+                  _SubmissionTile(row: r, assignment: a, onGrade: _busy.isNotEmpty ? null : () => _grade(r), onReload: _rows.reload),
             ),
           ),
         ],
@@ -371,65 +443,68 @@ class _SubmissionTile extends ConsumerWidget {
             if (r.feedback.isNotEmpty) l10n.hwFeedbackLine(r.feedback),
           ].join(' · ');
     final regrade = r.submitted && r.resubmittedAfterGrade;
-    return URow(
-      key: ValueKey('sub-${r.userId}'),
-      leading: Icon(
-        !r.submitted
-            ? AppIcons.circle
-            : regrade
-            ? AppIcons.refreshCw
-            : AppIcons.circleCheck,
-        key: regrade ? ValueKey('sub-regrade-icon-${r.userId}') : null,
-        color: !r.submitted
-            ? theme.colorScheme.outline
-            : regrade
-            ? theme.colorScheme.error
-            : theme.colorScheme.primary,
-      ),
-      title: Text(who),
-      subtitle: _subtitle(
-        context,
-        regrade: regrade,
-        text: r.submitted
-            ? [
-                if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
-                if (!r.filesStale)
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: UObjectRow(
+        key: ValueKey('sub-${r.userId}'),
+        leading: Icon(
+          !r.submitted
+              ? AppIcons.circle
+              : regrade
+              ? AppIcons.refreshCw
+              : AppIcons.circleCheck,
+          key: regrade ? ValueKey('sub-regrade-icon-${r.userId}') : null,
+          color: !r.submitted
+              ? theme.colorScheme.outline
+              : regrade
+              ? theme.colorScheme.error
+              : theme.colorScheme.primary,
+        ),
+        title: Text(who),
+        subtitle: _subtitle(
+          context,
+          regrade: regrade,
+          text: r.submitted
+              ? [
+                  if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
+                  if (!r.filesStale)
+                    if (r.allFiles.length > 1)
+                      l10n.hwFileCount(r.allFiles.length)
+                    else
+                      [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
+                  ?grade,
+                ].join('\n')
+              : l10n.hwNotSubmitted,
+        ),
+        threeLine: r.submitted,
+        onTap: r.submitted ? onGrade : null,
+        trailing: r.filesStale
+            ? UIconButton(key: ValueKey('sub-stale-${r.userId}'), tooltip: l10n.hwFilesStale, onPressed: onReload, icon: AppIcons.refreshCw)
+            : fileId == null
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  UIconButton(key: ValueKey('sub-grade-${r.userId}'), tooltip: l10n.hwGrade, onPressed: onGrade, icon: AppIcons.pencil),
                   if (r.allFiles.length > 1)
-                    l10n.hwFileCount(r.allFiles.length)
+                    UMenuButton<HwFile>(
+                      key: ValueKey('sub-download-${r.userId}'),
+                      tooltip: l10n.uploadDownload,
+                      icon: AppIcons.download,
+                      items: [for (final f in r.allFiles) UMenuItem(value: f, label: f.name ?? f.fileId, icon: AppIcons.paperclip)],
+                      onSelected: (f) =>
+                          downloadFile(context, ref, fileId: f.fileId, name: f.name ?? '${r.studentNo ?? r.userId}-${f.fileId}'),
+                    )
                   else
-                    [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
-                ?grade,
-              ].join('\n')
-            : l10n.hwNotSubmitted,
+                    UIconButton(
+                      key: ValueKey('sub-download-${r.userId}'),
+                      tooltip: l10n.uploadDownload,
+                      onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
+                      icon: AppIcons.download,
+                    ),
+                ],
+              ),
       ),
-      threeLine: r.submitted,
-      onTap: r.submitted ? onGrade : null,
-      trailing: r.filesStale
-          ? UIconButton(key: ValueKey('sub-stale-${r.userId}'), tooltip: l10n.hwFilesStale, onPressed: onReload, icon: AppIcons.refreshCw)
-          : fileId == null
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                UIconButton(key: ValueKey('sub-grade-${r.userId}'), tooltip: l10n.hwGrade, onPressed: onGrade, icon: AppIcons.pencil),
-                if (r.allFiles.length > 1)
-                  UMenuButton<HwFile>(
-                    key: ValueKey('sub-download-${r.userId}'),
-                    tooltip: l10n.uploadDownload,
-                    icon: AppIcons.download,
-                    items: [for (final f in r.allFiles) UMenuItem(value: f, label: f.name ?? f.fileId, icon: AppIcons.paperclip)],
-                    onSelected: (f) =>
-                        downloadFile(context, ref, fileId: f.fileId, name: f.name ?? '${r.studentNo ?? r.userId}-${f.fileId}'),
-                  )
-                else
-                  UIconButton(
-                    key: ValueKey('sub-download-${r.userId}'),
-                    tooltip: l10n.uploadDownload,
-                    onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
-                    icon: AppIcons.download,
-                  ),
-              ],
-            ),
     );
   }
 }
@@ -486,7 +561,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
   bool _submitting = false;
   Object? _error;
 
-  /// Uploaded and waiting for 「提交」: the whole submission is handed in at once, not file by file.
+  /// Uploaded and waiting for "Submit": the whole submission is handed in at once, not file by file.
   final List<_Staged> _staged = [];
 
   /// Set when the server says the deadline passed while the page was open.
@@ -544,6 +619,12 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
 
   Future<void> _submit() async {
     if (!mounted || _submitting || _staged.isEmpty) return;
+    // Handing in again replaces the previous submission whole: say so before it happens (D3).
+    if (_mine != null) {
+      final l10n = AppLocalizations.of(context);
+      if (!await confirm(context, title: l10n.hwResubmit, message: l10n.hwReuploadHint, confirmLabel: l10n.hwResubmit)) return;
+      if (!mounted || _submitting || _staged.isEmpty) return;
+    }
     final container = ProviderScope.containerOf(context, listen: false);
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
@@ -554,7 +635,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
     });
     try {
       final mine = await ref.read(assignmentsRepositoryProvider).submit(widget.assignment.id, [for (final f in handedIn) f.fileId]);
-      // 作業's count drops by this one.
+      // The Assignments count drops by this one.
       unawaited(container.read(courseBadgesProvider(widget.assignment.courseId).notifier).refresh());
       if (!mounted) return;
       setState(() {
@@ -611,7 +692,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                 if (mine == null)
                   Text(open ? l10n.hwNotSubmitted : l10n.hwMissed, key: const ValueKey('hw-my-state'))
                 else
-                  UCard(
+                  UObjectCard(
                     key: const ValueKey('hw-my-submission'),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -678,20 +759,39 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                   )
                 else ...[
                   for (final f in _staged)
-                    URow(
-                      key: ValueKey('hw-staged-${f.fileId}'),
-                      padding: EdgeInsets.zero,
-                      leading: const Icon(AppIcons.paperclip),
-                      title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: f.size == null ? null : Text(formatBytes(f.size!)),
-                      trailing: UIconButton(
-                        key: ValueKey('hw-staged-remove-${f.fileId}'),
-                        tooltip: l10n.hwRemoveFile,
-                        onPressed: _submitting ? null : () => setState(() => _staged.remove(f)),
-                        icon: AppIcons.x,
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: UObjectRow(
+                        key: ValueKey('hw-staged-${f.fileId}'),
+                        dense: true,
+                        leading: const Icon(AppIcons.paperclip),
+                        title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        // Uploaded is not handed in (D3): every staged file carries the tag until Submit.
+                        subtitle: Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            PaperTag(l10n.hwStagedTag, key: ValueKey('hw-staged-tag-${f.fileId}'), variant: PaperTagVariant.brick),
+                            if (f.size != null) Text(formatBytes(f.size!)),
+                          ],
+                        ),
+                        trailing: UIconButton(
+                          key: ValueKey('hw-staged-remove-${f.fileId}'),
+                          tooltip: l10n.hwRemoveFile,
+                          onPressed: _submitting ? null : () => setState(() => _staged.remove(f)),
+                          icon: AppIcons.x,
+                        ),
                       ),
                     ),
                   UploadTile(controller: _upload, onRetry: _retryUpload),
+                  if (_staged.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.hwStagedHint,
+                      key: const ValueKey('hw-staged-hint'),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.brick),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   ListenableBuilder(
                     listenable: _upload,
@@ -728,7 +828,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                       l10n.hwFilesLimit(maxSubmissionFiles),
                       if (mine != null) l10n.hwReuploadHint,
                     ].join('\n'),
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodyMedium,
                   ),
                 ],
                 if (_error != null) ...[const SizedBox(height: 12), ErrorBanner(error: _error)],
@@ -772,35 +872,33 @@ class _MyGrade extends StatelessWidget {
     }
     final max = assignment.maxScore;
     final previous = g.gradedAt != null && submittedAt != null && submittedAt! > g.gradedAt!;
-    return UCard(
+    return UObjectCard(
       key: const ValueKey('hw-my-grade'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (max != null)
-              Text(
-                g.score == null ? l10n.hwNotGraded : l10n.hwScoreOf(formatScore(g.score), formatScore(max)),
-                key: const ValueKey('hw-my-score'),
-                style: theme.textTheme.headlineSmall,
-              ),
-            if (g.feedback.isNotEmpty) ...[
-              if (max != null) const SizedBox(height: 8),
-              Text(l10n.hwFeedback, style: theme.textTheme.labelLarge),
-              const SizedBox(height: 4),
-              SelectableText(g.feedback, key: const ValueKey('hw-my-feedback')),
-            ],
-            if (previous) ...[
-              const SizedBox(height: 8),
-              Text(
-                l10n.hwGradeForPrevious,
-                key: const ValueKey('hw-grade-previous'),
-                style: theme.textTheme.bodySmall?.copyWith(color: context.appColors.muted),
-              ),
-            ],
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (max != null)
+            Text(
+              g.score == null ? l10n.hwNotGraded : l10n.hwScoreOf(formatScore(g.score), formatScore(max)),
+              key: const ValueKey('hw-my-score'),
+              style: theme.textTheme.headlineSmall,
+            ),
+          if (g.feedback.isNotEmpty) ...[
+            if (max != null) const SizedBox(height: 8),
+            Text(l10n.hwFeedback, style: theme.textTheme.labelLarge),
+            const SizedBox(height: 4),
+            SelectableText(g.feedback, key: const ValueKey('hw-my-feedback')),
           ],
-        ),
+          if (previous) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.hwGradeForPrevious,
+              key: const ValueKey('hw-grade-previous'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.muted),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -45,12 +45,15 @@ class PersonAvatar extends StatelessWidget {
         child: CircleAvatar(
           radius: radius,
           backgroundColor: hue.spineOf(Theme.of(context).brightness),
-          child: Text(
-            initial,
-            style: TextStyle(
-              color: Theme.of(context).brightness == Brightness.dark ? context.appColors.paper : Colors.white,
-              fontSize: radius * 0.8,
-              fontWeight: FontWeight.w600,
+          // Avatar initial is chrome, not content: never selectable, never I-beam.
+          child: SelectionContainer.disabled(
+            child: Text(
+              initial,
+              style: TextStyle(
+                color: Theme.of(context).brightness == Brightness.dark ? context.appColors.paper : Colors.white,
+                fontSize: radius * 0.8,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),
@@ -77,6 +80,33 @@ class FriendsBar extends ConsumerWidget {
     if (selected != null && state != null && !friends.any((f) => f.userId == selected)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => onSelect(null));
     }
+    // One slot geometry for every item in the bar (me, each friend, and the Friends action): a 56-wide touch slot, a
+    // 44x44 face, the same 4px gap, and a label line of the same height, so every face shares a top and
+    // bottom edge and every label shares a baseline. (Before, the avatar box was 36 tall while the compact
+    // icon button laid out at the 48 touch target around its 36 face: the Friends face sat 6px lower than the
+    // avatars, its label 12px lower, and its column overflowed the bar.)
+    const slotWidth = 56.0;
+    const face = 44.0;
+    const gap = 4.0;
+    final labelStyle = Theme.of(context).textTheme.labelSmall;
+    final labelHeight = MediaQuery.textScalerOf(context).scale(labelStyle?.fontSize ?? 11) * (labelStyle?.height ?? 1.3);
+    Widget slot({required Widget faceChild, required String label}) => SizedBox(
+      width: slotWidth,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox.square(
+            dimension: face,
+            child: Center(child: faceChild),
+          ),
+          const SizedBox(height: gap),
+          SizedBox(
+            height: labelHeight,
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: labelStyle),
+          ),
+        ],
+      ),
+    );
     // While a friend's week is shown, everyone else steps back so the one being viewed stands out (still tappable).
     Widget person(String? id, String name, String label) => UTappable(
       key: ValueKey('friend-chip-${id ?? 'me'}'),
@@ -89,29 +119,59 @@ class FriendsBar extends ConsumerWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) ? context.appColors.accentSoft : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.dialog),
           ),
-          child: SizedBox(
-            width: 56,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 16, selected: selected == id),
-                const SizedBox(height: 2),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
-              ],
-            ),
+          // Radius 20 plus the ring's 2px padding is the shared 44 face; the selected ring is drawn inside
+          // that box, so selecting a person never shifts the row.
+          child: slot(
+            label: label,
+            faceChild: PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 20, selected: selected == id),
           ),
         ),
       ),
     );
-    // Compact: the week below is what the page is for. Room above the avatars so the selected ring (and a request
-    // count on the 好友 button, which sits above it) clears the header's rule.
-    // The label under each avatar grows with the text size, so the bar does too (a fixed 72 overflowed at 2x).
-    final labelSize = Theme.of(context).textTheme.labelSmall?.fontSize ?? 11;
-    final extra = MediaQuery.textScalerOf(context).scale(labelSize) - labelSize;
+    // Friends is an action, not a person, so its face is the rounded-object square (AppRadius.object) at the
+    // same 44 size as the avatar circles, on the accent-soft ground the filled icon button had. It is built
+    // on UTappable like the people beside it, so the whole slot (face and label) is the touch target and
+    // hover, press, focus ring and semantics behave the same across the row.
+    Widget friendsButton() => UTappable(
+      key: const ValueKey('friends-open'),
+      onTap: () => showFriendsSheet(context),
+      tooltip: l10n.friendsTitle,
+      builder: (context, s) {
+        final c = context.appColors;
+        final pressed = s.contains(WidgetState.pressed);
+        final active = pressed || s.contains(WidgetState.hovered);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: active ? c.accentSoft : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.dialog),
+          ),
+          child: slot(
+            label: l10n.friendsTitle,
+            faceChild: UBadge(
+              count: incoming,
+              child: SizedBox.square(
+                dimension: face,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: pressed ? uPressedGround(c.accentSoft, c.ink) : c.accentSoft,
+                    borderRadius: BorderRadius.circular(AppRadius.object),
+                    border: Border.all(color: c.lineStrong, width: context.ui.lineWidth),
+                  ),
+                  child: Icon(AppIcons.userPlus, size: AppIconSize.md, color: c.ink),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    // Compact: the week below is what the page is for. Room above the faces so the selected ring (and a request
+    // count on the Friends button, which sits above it) clears the header's rule. The bar is exactly the slot
+    // (face + gap + label line, which grows with the text size) plus that room, so nothing overflows at 2x.
     return SizedBox(
-      height: 72 + extra,
+      height: 10 + face + gap + labelHeight + 6,
       child: ListView(
         key: const ValueKey('friends-bar'),
         scrollDirection: Axis.horizontal,
@@ -119,28 +179,7 @@ class FriendsBar extends ConsumerWidget {
         children: [
           person(null, me is SignedIn ? me.displayName : '', l10n.friendsMe),
           for (final f in friends) person(f.userId, f.displayName, f.displayName),
-          SizedBox(
-            width: 56,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                UBadge(
-                  count: incoming,
-                  child: UIconButton(
-                    key: const ValueKey('friends-open'),
-                    tooltip: l10n.friendsTitle,
-                    size: 18,
-                    compact: true,
-                    filled: true,
-                    icon: AppIcons.userPlus,
-                    onPressed: () => showFriendsSheet(context),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(l10n.friendsTitle, style: Theme.of(context).textTheme.labelSmall),
-              ],
-            ),
-          ),
+          friendsButton(),
         ],
       ),
     );
@@ -238,15 +277,14 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
         children: [
           Text(l10n.friendsTitle, style: theme.textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text(l10n.friendsIntro, style: theme.textTheme.bodySmall),
+          Text(l10n.friendsIntro, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 16),
           // My link and pass; both need a username.
           Text(l10n.friendsMyLink, style: theme.textTheme.titleSmall),
           const SizedBox(height: 4),
           if (link == null)
-            URow(
+            UObjectRow(
               key: const ValueKey('friends-need-username'),
-              padding: EdgeInsets.zero,
               leading: Icon(AppIcons.atSign, color: c.muted),
               title: Text(l10n.friendsNeedUsername),
               trailing: UButton.secondary(
@@ -344,79 +382,88 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
           if (s != null && s.incoming.isEmpty && s.outgoing.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(l10n.friendsNoRequests, style: theme.textTheme.bodySmall),
+              child: Text(l10n.friendsNoRequests, style: theme.textTheme.bodyMedium),
             ),
           if (s != null && s.incoming.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(l10n.friendsIncoming, style: theme.textTheme.labelMedium?.copyWith(color: c.muted)),
+            const SizedBox(height: 8),
             for (final f in s.incoming)
-              URow(
-                key: ValueKey('friend-incoming-${f.userId}'),
-                padding: EdgeInsets.zero,
-                leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
-                title: Text(f.displayName),
-                subtitle: f.username == null ? null : subtitleOf(f),
-                trailing: Wrap(
-                  spacing: 4,
-                  children: [
-                    UButton.quiet(
-                      key: ValueKey('friend-decline-${f.userId}'),
-                      onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
-                      label: Text(l10n.friendsDecline),
-                    ),
-                    UButton(
-                      key: ValueKey('friend-accept-${f.userId}'),
-                      onPressed: _busy ? null : () => _run(() => _repo.accept(f.userId)),
-                      label: Text(l10n.friendsAccept),
-                    ),
-                  ],
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UObjectRow(
+                  key: ValueKey('friend-incoming-${f.userId}'),
+                  leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
+                  title: Text(f.displayName),
+                  subtitle: f.username == null ? null : subtitleOf(f),
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      UButton.quiet(
+                        key: ValueKey('friend-decline-${f.userId}'),
+                        onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
+                        label: Text(l10n.friendsDecline),
+                      ),
+                      UButton(
+                        key: ValueKey('friend-accept-${f.userId}'),
+                        onPressed: _busy ? null : () => _run(() => _repo.accept(f.userId)),
+                        label: Text(l10n.friendsAccept),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
           if (s != null && s.outgoing.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(l10n.friendsOutgoing, style: theme.textTheme.labelMedium?.copyWith(color: c.muted)),
+            const SizedBox(height: 8),
             for (final f in s.outgoing)
-              URow(
-                key: ValueKey('friend-outgoing-${f.userId}'),
-                padding: EdgeInsets.zero,
-                leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
-                title: Text(f.displayName),
-                subtitle: Text([if (f.username != null) '@${f.username}', l10n.friendsWaiting].join(' · ')),
-                trailing: UButton.quiet(
-                  key: ValueKey('friend-cancel-${f.userId}'),
-                  onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
-                  label: Text(l10n.cancel),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: UObjectRow(
+                  key: ValueKey('friend-outgoing-${f.userId}'),
+                  leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
+                  title: Text(f.displayName),
+                  subtitle: Text([if (f.username != null) '@${f.username}', l10n.friendsWaiting].join(' · ')),
+                  trailing: UButton.quiet(
+                    key: ValueKey('friend-cancel-${f.userId}'),
+                    onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
+                    label: Text(l10n.cancel),
+                  ),
                 ),
               ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 4),
           Text(l10n.friendsList, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
           if (s == null && state.isLoading) const ULoading(padding: EdgeInsets.all(16)),
           if (s != null && s.friends.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(l10n.friendsNone, style: theme.textTheme.bodySmall),
+              child: Text(l10n.friendsNone, style: theme.textTheme.bodyMedium),
             ),
           for (final f in s?.friends ?? const <Friend>[])
-            URow(
-              key: ValueKey('friend-row-${f.userId}'),
-              padding: EdgeInsets.zero,
-              leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
-              title: Text(f.displayName),
-              subtitle: f.username == null ? null : subtitleOf(f),
-              trailing: UIconButton(
-                key: ValueKey('friend-remove-${f.userId}'),
-                tooltip: l10n.friendsRemove,
-                icon: AppIcons.userMinus,
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        final container = ProviderScope.containerOf(context, listen: false);
-                        if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(f.displayName))) return;
-                        await _run(() => _repo.remove(f.userId));
-                        container.invalidate(friendTimetableProvider(f.userId));
-                      },
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: UObjectRow(
+                key: ValueKey('friend-row-${f.userId}'),
+                leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
+                title: Text(f.displayName),
+                subtitle: f.username == null ? null : subtitleOf(f),
+                trailing: UIconButton(
+                  key: ValueKey('friend-remove-${f.userId}'),
+                  tooltip: l10n.friendsRemove,
+                  icon: AppIcons.userMinus,
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final container = ProviderScope.containerOf(context, listen: false);
+                          if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(f.displayName))) return;
+                          await _run(() => _repo.remove(f.userId));
+                          container.invalidate(friendTimetableProvider(f.userId));
+                        },
+                ),
               ),
             ),
         ],

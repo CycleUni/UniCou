@@ -22,7 +22,7 @@ class AnnAttachment {
   bool get isImage => contentType.startsWith('image/');
 }
 
-/// `announcements` row as the API returns it (T-FBK-01, S-FBK-01; SDD §9.2 公告).
+/// `announcements` row as the API returns it (T-FBK-01, S-FBK-01; SDD §9.2 announcements).
 class Announcement {
   const Announcement({
     required this.id,

@@ -5,8 +5,12 @@
  * statement owned by its domain service; all of them run in one db.batch. `done` asks the CourseLive DO
  * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX). Students do not
  * see open attendance sheets whose teacher unticked `show_on_home`; staff always see their own.
+ * The account-level badges (`has_unread`, `friend_requests`) ride the same batch — including for a
+ * user with no courses — so Home never needs the separate unread-count or friends requests.
  */
-import { createDb, runBatch } from '../../db';
+import { eq } from 'drizzle-orm';
+import { createDb, runBatch, users } from '../../db';
+import { uiLocale } from '../../lib/localeText';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -22,6 +26,7 @@ import { taipeiWeekday } from '../courses/meetings';
 import type { CourseRole } from '../courses/membership';
 import { doneUnitIds } from '../live/liveClient';
 import { incomingRequestCount } from '../friends/friends';
+import { hasUnreadQuery } from '../notify/inbox';
 import { listPersonalEntries } from '../timetable/personal';
 
 export interface HomeLive {
@@ -87,6 +92,11 @@ export interface Home {
   unread_count: number;
   /** Unread announcements per course (only courses that have some): what the course list's badges start from. */
   course_unread: Record<string, number>;
+  /**
+   * The notification center's unread dot: what GET /notifications/unread-count answers, carried here
+   * so opening Home is not a second request for it. Not `unread_count` above (announcements).
+   */
+  has_unread: boolean;
   /** Friend requests waiting for this user's answer (the App's badge, SDD §22.13). */
   friend_requests: number;
 }
@@ -144,7 +154,9 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   );
 
   if (courses.length === 0) {
-    const [friends] = await incomingRequestCount(createDb(env.UNICOU_DB), userId);
+    // The two badges still ride one merged statement (runBatch), as in the full batch below.
+    const db = createDb(env.UNICOU_DB);
+    const [[friends], [unreadDot]] = await runBatch(db, [incomingRequestCount(db, userId), hasUnreadQuery(db, userId)]);
     return {
       server_now: t,
       live: [],
@@ -153,6 +165,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
       announcements: [],
       unread_count: 0,
       course_unread: {},
+      has_unread: (unreadDot?.has_unread ?? 0) !== 0,
       friend_requests: friends?.n ?? 0,
     };
   }
@@ -162,7 +175,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
   const db = createDb(env.UNICOU_DB);
-  const [sheets, acts, ann, unread, unreadBy, studentRows, staffRows, friends] = await runBatch(db, [
+  const [sheets, acts, ann, unread, unreadBy, studentRows, staffRows, friends, unreadDot, viewer] = await runBatch(db, [
     openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
     openActivities(db, ids, POLICY.HOME_LIVE_MAX),
     latestAcross(db, ids, userId, N),
@@ -171,17 +184,21 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     studentTodo(db, studentIds, userId, t, N),
     staffTodo(db, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
     incomingRequestCount(db, userId),
+    hasUnreadQuery(db, userId),
+    // The viewer's locale rides the same batch: neutral exam titles render in it, with no per-row lookup.
+    db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1),
   ]);
+  const viewerLocale = uiLocale(viewer[0]?.locale);
 
   // T-EXAM-14 (SDD §22.32.3): a student sees an open exam only while it is open for them (their own deadline);
   // during the extension phase or a make-up the rest of the class no longer sees it here.
   const studentExams = acts.filter((r) => r.kind === 'exam' && !isStaff(role(r.course_id)));
   const myWindows = await myWindowRows(env, studentExams, userId);
-  const masked = new Map((await withStudentTitles(db, studentExams)).map((r) => [r.id, r.title]));
+  const masked = new Map((await withStudentTitles(db, studentExams, viewerLocale)).map((r) => [r.id, r.title]));
   const shown = acts.flatMap((r) => {
     if (isStaff(role(r.course_id))) return [r];
     // Same title as the live channel sends a student (placeholders quoted, P1-6), so a nudged row and a re-read agree.
-    if (r.kind !== 'exam') return [{ ...r, title: studentTitle(r.kind, r.title, []) }];
+    if (r.kind !== 'exam') return [{ ...r, title: studentTitle(r.kind, r.title, [], viewerLocale) }];
     const v = studentExamStatus(r, myWindows.get(r.id) ?? null, t);
     return v === null || v.status !== 'open' ? [] : [{ ...r, title: masked.get(r.id) ?? r.title, ends_at: v.my_ends_at ?? r.ends_at }];
   });
@@ -266,6 +283,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     announcements,
     unread_count: unread[0]?.n ?? 0,
     course_unread: Object.fromEntries(unreadBy.map((r) => [r.course_id, r.n])),
+    has_unread: (unreadDot[0]?.has_unread ?? 0) !== 0,
     friend_requests: friends[0]?.n ?? 0,
   };
 }

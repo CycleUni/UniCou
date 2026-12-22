@@ -82,7 +82,7 @@ void main() {
     expect(find.text('期中報告（滿分 20 分，未公布）'), findsOneWidget);
     expect(find.textContaining('心得'), findsOneWidget);
     expect(find.text('7.5'), findsOneWidget);
-    expect(find.text('未評分'), findsOneWidget);
+    expect(find.text('未批改'), findsOneWidget);
     expect(find.text('已繳交'), findsOneWidget);
     expect(find.text('未繳交'), findsNWidgets(3)); // h2 of row 2, and h3 (nothing handed in) of both rows
   });

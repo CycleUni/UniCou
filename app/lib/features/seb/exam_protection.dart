@@ -32,12 +32,12 @@ List<String> examMonitorLines(AppLocalizations l10n, {required bool fullscreen, 
   ];
 }
 
-/// One quiet line on the exam page, 「考試防護：標準」, and a help button that explains what is recorded. Nothing when
+/// One quiet line on the exam page, "Exam protection: Standard", and a help button that explains what is recorded. Nothing when
 /// the exam has no protection on.
 class ExamProtectionRow extends StatelessWidget {
   const ExamProtectionRow({super.key, required this.monitorOn, this.fullscreen = false});
 
-  /// The exam's own monitor (the 標準 level, SDD §22.28).
+  /// The exam's own monitor (the Standard level, SDD §22.28).
   final bool monitorOn;
 
   /// The monitor asks for full screen on the Web.
@@ -59,7 +59,7 @@ class ExamProtectionRow extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           l10n.examProtectionLabel(full ? l10n.secLevelFull : l10n.secLevelStandard),
-          style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          style: theme.textTheme.bodyMedium?.copyWith(color: muted),
         ),
         UIconButton(
           key: const ValueKey('exam-protection-help'),

@@ -51,7 +51,8 @@ interface Fixture {
     | 'replyId'
     | 'rid'
     | 'schoolId'
-    | 'appId',
+    | 'appId'
+    | 'notifId',
     string
   > & { peerAid?: string; peerGroup?: string; peerCriterion?: string; qid?: string };
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
@@ -74,6 +75,8 @@ interface Row {
   file?: boolean;
   /** :qid is the course student's own Q&A question (default: another student's). */
   qa?: 'own';
+  /** :id is the course student's own notification (default: a missing passkey). */
+  notification?: boolean;
   headers?: () => Record<string, string>;
 }
 
@@ -104,6 +107,8 @@ const becomeTeacher = { anon: 401, user: 409, cstudent: 409, ta: 403, owner: 'al
 const teacherApply = { anon: 401, user: 409, cstudent: 'allow', ta: 403, owner: 409, otherOwner: 409, admin: 403 } as const;
 /** Withdrawing: only `user` has a pending application. */
 const teacherWithdraw = { anon: 401, user: 'allow', cstudent: 404, ta: 404, owner: 404, otherOwner: 404, admin: 404 } as const;
+/** The fixture notification is the course student's: only its owner may mark it read; everyone else gets 404. */
+const ownNotification = { anon: 401, user: 404, cstudent: 'allow', ta: 404, owner: 404, otherOwner: 404, admin: 404 } as const;
 
 const PW = 'matrix password 1';
 /** Same length as the built-in table, so a school / course change never conflicts with matrix meetings. */
@@ -154,6 +159,17 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
+  // notification center (migration 0011): own rows only, every query scoped to the caller
+  // (behaviour in test/routes/notifications.test.ts). The list, dot and preferences answer for
+  // any signed-in persona with their own (possibly empty) data; marking the fixture row read is
+  // the owner's alone.
+  { method: 'GET', path: '/api/v1/notifications', expect: authed },
+  { method: 'GET', path: '/api/v1/notifications/has-unread', expect: authed },
+  { method: 'GET', path: '/api/v1/notifications/unread-count', expect: authed },
+  { method: 'GET', path: '/api/v1/notifications/preferences', expect: authed },
+  { method: 'PUT', path: '/api/v1/notifications/preferences', expect: authed, body: () => ({ push_enabled: false }) },
+  { method: 'POST', path: '/api/v1/notifications/read-all', expect: authed },
+  { method: 'POST', path: '/api/v1/notifications/:id/read', expect: ownNotification, notification: true },
   // download my data (SDD §22.50.1): behaviour in test/routes/dataExport.test.ts
   { method: 'POST', path: '/api/v1/me/data-export', expect: authed },
   // personal class-period table (SDD §22.10)
@@ -171,7 +187,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/live/ticket', expect: authed },
   { method: 'GET', path: '/api/v1/me/timetable', expect: authed },
   { method: 'GET', path: '/api/v1/me/friends', expect: authed },
-  // Sign-in methods and merging (SDD §22.15): invalid bodies here; behaviour in test/routes/identities.test.ts.
+  // Sign-in methods (SDD §22.15): behaviour in test/routes/identities.test.ts.
   { method: 'GET', path: '/api/v1/me/identities', expect: authed },
   // Passkeys (SDD §22.16): behaviour in test/routes/passkeys.test.ts.
   { method: 'GET', path: '/api/v1/me/passkeys', expect: authed },
@@ -183,11 +199,6 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/second-factor/verify', expect: { ...all(400), anon: 401 }, body: () => ({}) },
   // DELETE /me really deletes the persona: covered by test/routes/deleteAccount.test.ts instead.
   { method: 'DELETE', path: '/api/v1/me', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/me/identities/google', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
-  { method: 'POST', path: '/api/v1/me/identities/apple', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
-  { method: 'POST', path: '/api/v1/me/identities/sso', expect: { ...all(400), anon: 401 }, body: () => ({ email: 'x' }) },
-  { method: 'DELETE', path: '/api/v1/me/identities/:provider', expect: authed },
-  { method: 'POST', path: '/api/v1/me/merge', expect: { ...all(400), anon: 401 }, body: () => ({ merge_token: 'x' }) },
   { method: 'GET', path: '/api/v1/me/friends/pass', expect: authed },
   { method: 'POST', path: '/api/v1/me/friends/requests', expect: { ...all(404), anon: 401 }, body: () => ({ username: 'nobody.here' }) },
   { method: 'POST', path: '/api/v1/me/friends/:uid/accept', expect: { ...all(404), anon: 401 } },
@@ -292,7 +303,7 @@ export const ROUTES: Row[] = [
   },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
-  // 加退選 (SDD §22.43); freezing is for the course's teachers only.
+  // add/drop (SDD §22.43); freezing is for the course's teachers only.
   { method: 'PATCH', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent', body: () => ({ auditing: true }) },
   {
     method: 'PATCH',
@@ -562,9 +573,9 @@ export const ROUTES: Row[] = [
     body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
-  // 題目健檢 (SDD §22.35): settled runs only, so the open activity is 409 for staff.
+  // question health check (SDD §22.35): settled runs only, so the open activity is 409 for staff.
   { method: 'GET', path: '/api/v1/activities/:aid/item-analysis', expect: { ...staff, ta: 409, owner: 409 } },
-  // 值得查看的作答 (SDD §22.55): staff only; the fixture's activity is a question → 409 exam.errNotExam.
+  // answers worth a look (SDD §22.55): staff only; the fixture's activity is a question → 409 exam.errNotExam.
   { method: 'GET', path: '/api/v1/activities/:aid/answer-patterns', expect: { ...staff, ta: 409, owner: 409 } },
   // T-EXAM-07 key change (SDD §22.31): a question is not an exam (409).
   {
@@ -656,7 +667,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/summary', expect: staff },
-  // weighted grade 平時成績 (T-GRD-08, SDD §22.19)
+  // weighted grade (T-GRD-08, SDD §22.19)
   { method: 'GET', path: '/api/v1/courses/:cid/grade-scheme', expect: staff },
   {
     method: 'PUT',
@@ -670,7 +681,7 @@ export const ROUTES: Row[] = [
     }),
   },
   { method: 'GET', path: '/api/v1/courses/:cid/grades', expect: staff },
-  // learning alerts 學習預警 (SDD §22.23). :aid is not an alert here (404 for staff): handling is in test/routes/alerts.test.ts.
+  // learning alerts (SDD §22.23). :aid is not an alert here (404 for staff): handling is in test/routes/alerts.test.ts.
   { method: 'GET', path: '/api/v1/courses/:cid/alert-settings', expect: staff },
   {
     method: 'PUT',
@@ -710,7 +721,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
   { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },
-  // 計分簿回填 (SDD §22.43); a made-up digest is answered 409 after authorisation.
+  // gradebook fill-back (SDD §22.43); a made-up digest is answered 409 after authorization.
   { method: 'GET', path: '/api/v1/courses/:cid/gradebook/sources', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/gradebook/inspect', expect: staff, body: () => ({ file: GRADEBOOK }) },
   { method: 'POST', path: '/api/v1/courses/:cid/gradebook/preflight', expect: staff, body: () => ({ file: GRADEBOOK, mapping: MAPPING }) },
@@ -752,7 +763,7 @@ export const ROUTES: Row[] = [
     uid: 'cstudent',
     body: () => ({ score: null, feedback: 'Good' }),
   },
-  // 回饋先行 (SDD §22.61): the fixture assignment is still open and has not got it on.
+  // feedback-first (SDD §22.61): the fixture assignment is still open and has not got it on.
   { method: 'GET', path: '/api/v1/assignments/:hid/feedback-first', expect: staff },
   {
     method: 'PUT',
@@ -1024,6 +1035,7 @@ async function fixture(): Promise<Fixture> {
   const sid = uuidv7();
   const schoolId = uuidv7();
   const nid = uuidv7();
+  const notifId = uuidv7();
   const did = uuidv7();
   const replyId = uuidv7();
   const eKey = `exports/${cid}/${eid}.csv`;
@@ -1061,6 +1073,12 @@ async function fixture(): Promise<Fixture> {
     d1
       .prepare(`INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`)
       .bind(nid, cid, users.owner.id, t, t),
+    // The course student's inbox row, for POST /notifications/:id/read (own rows only).
+    d1
+      .prepare(
+        `INSERT INTO notifications (id, user_id, kind, course_id, ref_id, title, created_at) VALUES (?, ?, 'announcement', ?, ?, 'News', ?)`,
+      )
+      .bind(notifId, users.cstudent.id, cid, nid, t),
     d1
       .prepare(`INSERT INTO discussion_topics (id, course_id, title, author_id, created_at, updated_at) VALUES (?, ?, 'Topic', ?, ?, ?)`)
       .bind(did, cid, users.owner.id, t, t),
@@ -1117,6 +1135,7 @@ async function fixture(): Promise<Fixture> {
       rid,
       schoolId,
       appId,
+      notifId,
     },
     users,
     joinCode,
@@ -1171,7 +1190,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':cid', f.ids.cid)
     .replace(':provider', 'apple')
     .replace(':kind', 'weighted_grades')
-    .replace(':id', 'no-such-passkey')
+    .replace(':id', row.notification ? f.ids.notifId : 'no-such-passkey')
     .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
     .replace(':hid', f.ids.hid)
     .replace(':eid', f.ids.eid)

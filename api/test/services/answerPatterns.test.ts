@@ -1,5 +1,5 @@
 /**
- * The rules of 值得查看的作答 (SDD §22.55). The acceptance check of P1-21 is the first test: on seeded synthetic classes
+ * The rules for answers worth a look (SDD §22.55). The acceptance check of P1-21 is the first test: on seeded synthetic classes
  * with planted rapid guessers, straight-liners and reversed patterns, at least 90 % of the planted papers are listed
  * and under 5 % of the ordinary ones.
  */

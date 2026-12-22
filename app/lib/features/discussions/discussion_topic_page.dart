@@ -24,7 +24,7 @@ import 'topic_form_dialog.dart';
 
 enum _TopicAction { edit, toggleReplies, delete }
 
-/// `/courses/{cid}/discussions/{did}`: the topic, its replies oldest first, and 「我要留言」 at the bottom (S-FBK-03).
+/// `/courses/{cid}/discussions/{did}`: the topic, its replies oldest first, and the comment box at the bottom (S-FBK-03).
 /// Staff edit, close or reopen replies, and delete the topic from the head menu; anyone deletes their own reply,
 /// staff any reply.
 class DiscussionTopicPage extends ConsumerStatefulWidget {
@@ -99,8 +99,8 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
     if (await _run(() => _repo.deleteReply(widget.topicId, r.id))) _reload();
   }
 
-  Future<bool> _reply(String text) async {
-    final ok = await _run(() => _repo.reply(widget.topicId, text));
+  Future<bool> _reply(String text, String idempotencyKey) async {
+    final ok = await _run(() => _repo.reply(widget.topicId, text, idempotencyKey: idempotencyKey));
     if (ok) _reload();
     return ok;
   }
@@ -161,8 +161,7 @@ class _DiscussionTopicPageState extends ConsumerState<DiscussionTopicPage> {
                   padding: const EdgeInsets.only(bottom: 24),
                   children: [
                     _TopicHead(topic: t),
-                    SectionHeading('${l10n.discRepliesHeading}（${t.replies.length}）', padding: const EdgeInsets.fromLTRB(20, 20, 20, 8)),
-                    const RuleDivider(),
+                    SectionHeading('${l10n.discRepliesHeading}（${t.replies.length}）', padding: const EdgeInsets.fromLTRB(16, 20, 16, 12)),
                     if (t.replies.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(24),
@@ -219,7 +218,7 @@ class _TopicHead extends StatelessWidget {
       if (t.edited) l10n.annEditedAt(dateTime(t.updatedAt)),
     ].join(' · ');
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -250,19 +249,16 @@ class _ReplyRow extends StatelessWidget {
     final theme = Theme.of(context);
     final c = context.appColors;
     final r = reply;
+    // One reply as a rounded object card (16 px page margin, 12 px between objects, no ruled line).
     final name = [
       r.authorName ?? '',
       if (showStudentNo && r.studentNo != null && r.studentNo!.isNotEmpty) r.studentNo!,
     ].where((s) => s.isNotEmpty).join(' · ');
-    return DecoratedBox(
-      key: ValueKey('disc-reply-${r.id}'),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 12, onDelete == null && onReport == null ? 20 : 4, 12),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: UObjectCard(
+        key: ValueKey('disc-reply-${r.id}'),
+        padding: EdgeInsets.fromLTRB(16, 12, onDelete == null && onReport == null ? 16 : 4, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

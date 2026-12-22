@@ -56,6 +56,11 @@ export const peerRoutes = new Hono<AppEnv>()
     validate('query', peerResultsQuery),
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
-      return c.json(await peerResults(c.env, c.req.valid('param').aid, { hideReviewers: c.req.valid('query').hide_reviewers }));
+      return c.json(
+        await peerResults(c.env, c.req.valid('param').aid, {
+          hideReviewers: c.req.valid('query').hide_reviewers,
+          viewerId: getAuth(c).userId,
+        }),
+      );
     },
   );

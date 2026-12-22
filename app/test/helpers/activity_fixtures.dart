@@ -157,7 +157,6 @@ Routes activityRoutes({
   bool anonymous = false,
 }) => {
   ...courseRoutes(detail: courseDetail(role: role)),
-  ...liveTicketRoutes(),
   'GET /courses/c1/activities': (o) async => json({'results': list, 'next_cursor': null}),
   'GET /activities/q1': (o) async => json(activity ?? activityJson()),
   'GET /activities/q1/stats': (o) async => json({'source': 'live', 'phase': 'open', 'stats': stats ?? statsJson()}),

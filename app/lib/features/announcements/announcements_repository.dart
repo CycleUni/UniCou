@@ -6,7 +6,7 @@ import '../../core/network/providers.dart';
 import '../courses/course_badges.dart';
 import 'announcement_models.dart';
 
-/// Backend limits (SDD §9.2 公告; `POLICY.ANNOUNCEMENT_*`).
+/// Backend limits (SDD §9.2 announcements; `POLICY.ANNOUNCEMENT_*`).
 const annTitleMax = 100;
 const annBodyMax = 10000;
 const annMaxAttachments = 5;
@@ -30,11 +30,12 @@ class AnnouncementsRepository {
     return Announcement.fromJson(res.data!);
   });
 
-  Future<Announcement> create(String cid, AnnouncementDraft d) => apiCall(() async {
+  /// [idempotencyKey]: the editor form's key (D30), reused on a manual retry so it cannot post twice.
+  Future<Announcement> create(String cid, AnnouncementDraft d, {String? idempotencyKey}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/announcements',
       data: {'title': d.title.trim(), 'body': d.body, 'attachment_ids': d.attachmentIds},
-      options: idempotentCreateOptions(),
+      options: idempotentCreateOptions(idempotencyKey),
     );
     return Announcement.fromJson(res.data!);
   });

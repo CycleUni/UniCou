@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
@@ -19,9 +21,9 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../live/student_answer.dart' show answerRetryDelays;
+import '../outbox/outbox.dart';
 import 'peer_console.dart' show peerModeLabel;
 import 'peer_models.dart';
-import 'peer_repository.dart';
 
 /// A target I can rate: a group (inter) or a teammate (intra).
 class _Target {
@@ -50,8 +52,8 @@ class _Form {
 }
 
 /// S-PEER-01/02 for one peer review: the groups open for rating (inter; never my own) or my teammates
-/// (intra), a slider per criterion labelled with the teacher's score descriptions, a comment, "rated",
-/// and revising when allowed. Students never see results (分組互評的學生歷史紀錄不留底).
+/// (intra), a slider per criterion labeled with the teacher's score descriptions, a comment, "rated",
+/// and revising when allowed. Students never see results (group peer-review history is not kept for students).
 class StudentPeerView extends ConsumerStatefulWidget {
   const StudentPeerView({super.key, required this.courseId, required this.activityId});
   final String courseId;
@@ -110,6 +112,12 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     // Settled: the whole class hears it at once, so the read is spread.
     if (next == null && prev != null) spreadFetch(_fetchRestIfMounted);
     if (next != null && prev != null && next.runNo != prev.runNo) {
+      // A new run: ratings still waiting for the old one are not sent into it.
+      for (final e in ref.read(outboxProvider).values) {
+        if (e.send.kind == SendKind.peer && e.send.peerActivityId == _aid) {
+          unawaited(ref.read(outboxProvider.notifier).discard(e.send.targetId));
+        }
+      }
       setState(() {
         _rated.clear();
         _editing.clear();
@@ -123,13 +131,22 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
 
   _Form _form(String key) => _forms.putIfAbsent(key, _Form.new);
 
-  void _changed(VoidCallback f) => setState(() {
-    f();
-    _key = null; // a different review is a different request (body hash)
-    _error = null;
-  });
+  void _changed(VoidCallback f) {
+    setState(() {
+      f();
+      _key = null; // a different review is a different request (body hash)
+      _error = null;
+    });
+    // What was waiting to be sent is no longer the rating on screen: it takes another press.
+    final selected = _selected;
+    if (selected != null) unawaited(ref.read(outboxProvider.notifier).discard('$_aid:$selected'));
+  }
 
-  Future<void> _submit(_Target t, List<PeerCriterion> criteria) async {
+  Future<void> _submit(_Target t, List<PeerCriterion> criteria, int runNo) async {
+    if (ref.read(outboxProvider)['$_aid:${t.key}']?.pending ?? false) {
+      unawaited(ref.read(outboxProvider.notifier).flush());
+      return;
+    }
     final form = _form(t.key);
     final scores = [
       for (final c in criteria)
@@ -144,25 +161,38 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
       _error = null;
     });
     final key = _key ??= const Uuid().v7();
-    final repo = ref.read(peerRepositoryProvider);
     try {
-      for (var attempt = 0; ; attempt++) {
-        try {
-          await repo.review(_aid, targetGroupId: t.groupId, targetUserId: t.userId, scores: scores, idempotencyKey: key);
-          if (!mounted) return;
-          setState(() {
-            _rated.add(t.key);
-            _editing.remove(t.key);
-            _key = null;
-          });
-          return;
-        } on AppError catch (e) {
-          final transient = e.isUnavailable || (e.status ?? 0) >= 500;
-          if (!transient || attempt >= answerRetryDelays.length) rethrow;
-          await Future<void>.delayed(answerRetryDelays[attempt]);
-          if (!mounted) return;
-        }
-      }
+      // Written down first, then sent (D1): offline or unreachable, the rating waits in the outbox —
+      // one entry per target — and goes out when the connection returns.
+      final r = await ref
+          .read(outboxProvider.notifier)
+          .send(
+            PendingSend(
+              kind: SendKind.peer,
+              targetId: '$_aid:${t.key}',
+              courseId: widget.courseId,
+              userId: switch (ref.read(authStateProvider)) {
+                SignedIn(:final userId) => userId,
+                _ => '',
+              },
+              key: key,
+              runNo: runNo,
+              peerActivityId: _aid,
+              peerTargetGroupId: t.groupId,
+              peerTargetUserId: t.userId,
+              peerScores: scores,
+              pressedAt: ref.read(liveProvider(widget.courseId)).serverNow(),
+              savedAt: DateTime.now().millisecondsSinceEpoch,
+              endsAt: ref.read(liveProvider(widget.courseId)).activities[_aid]?.endsAt,
+            ),
+            retryDelays: (ref.read(onlineProvider).value ?? true) ? answerRetryDelays : const [],
+          );
+      if (r == null || !mounted) return; // queued: the outbox notice above says it is waiting
+      setState(() {
+        _rated.add(t.key);
+        _editing.remove(t.key);
+        _key = null;
+      });
     } on AppError catch (e) {
       if (!mounted) return;
       setState(() {
@@ -263,11 +293,32 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     final theme = Theme.of(context);
     final liveState = ref.watch(liveProvider(widget.courseId));
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    // A queued rating delivered in the background closes its form like an immediate send does.
+    ref.listen<Map<String, OutboxEntry>>(outboxProvider, (prev, next) {
+      final delivered = [
+        for (final e in next.values)
+          if (e.send.kind == SendKind.peer && e.send.peerActivityId == _aid && e.state == SendState.delivered)
+            e.send.targetId.substring(_aid.length + 1),
+      ];
+      if (delivered.any(_editing.contains) && mounted) {
+        setState(() {
+          _editing.removeAll(delivered);
+          _rated.addAll(delivered);
+          _key = null;
+        });
+      }
+    });
     final live = liveState.activities[_aid];
     final rest = _rest;
     if (live == null && rest == null) {
       return _restFailed
-          ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
+          ? EmptyView(
+              key: const ValueKey('activity-ended'),
+              icon: AppIcons.circleCheckBig,
+              kind: EmptyKind.ended,
+              message: l10n.liveEnded,
+              hint: l10n.emptyEndedHint,
+            )
           : const ULoading();
     }
     final me = switch (ref.watch(authStateProvider)) {
@@ -290,7 +341,15 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     final groupKnown = (restPeer?.hasMyGroup ?? false) || (livePeer?.hasMyGroup ?? false);
     final noGroup = groupKnown && myGroup == null;
     final openTargets = livePeer?.targets ?? const <PeerTarget>[];
-    final rated = {..._rated, ...?livePeer?.reviewed};
+    final outbox = ref.watch(outboxProvider);
+    final rated = {
+      ..._rated,
+      ...?livePeer?.reviewed,
+      // A rating that arrived from the outbox after this page was left and returned to.
+      for (final e in outbox.values)
+        if (e.send.kind == SendKind.peer && e.send.peerActivityId == _aid && e.state == SendState.delivered)
+          e.send.targetId.substring(_aid.length + 1),
+    };
 
     final targets = <_Target>[
       if (mode == 'inter')
@@ -339,6 +398,7 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     }
 
     final done = target != null && rated.contains(target.key) && !_editing.contains(target.key);
+    final pending = target != null && (outbox['$_aid:${target.key}']?.pending ?? false);
     final canEdit = open && !timeUp && target != null && !done && !_busy;
     final form = target == null ? null : _form(target.key);
     final complete = form != null && criteria.every((c) => !c.ratingEnabled || form.scores.containsKey(c.id));
@@ -402,7 +462,7 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                 Text(l10n.peerRating(target.label), key: const ValueKey('peer-rating-title'), style: theme.textTheme.titleLarge),
                 const SizedBox(height: 12),
                 for (var i = 0; i < criteria.length; i++) ...[
-                  if (i > 0) const RuleDivider(height: 24),
+                  if (i > 0) const SizedBox(height: 24),
                   _scoreInput(context, i, criteria[i], form, canEdit),
                 ],
                 const SizedBox(height: 12),
@@ -420,16 +480,26 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                   const SizedBox(height: 8),
                   SubmitButton(
                     key: const ValueKey('peer-submit'),
-                    label: _editing.contains(target.key) ? l10n.liveSubmitRevision : l10n.peerSubmit,
+                    // Waiting in the outbox: the button says so and sends now instead of queueing a second copy.
+                    label: pending
+                        ? l10n.outboxRetryNow
+                        : _editing.contains(target.key)
+                        ? l10n.liveSubmitRevision
+                        : l10n.peerSubmit,
                     busy: _busy,
-                    onPressed: online && complete ? () => _submit(target, criteria) : null,
+                    // Offline still presses (D1): the rating queues and goes out when the connection returns.
+                    onPressed: pending
+                        ? () => unawaited(ref.read(outboxProvider.notifier).flush())
+                        : complete
+                        ? () => _submit(target, criteria, live?.runNo ?? rest?.runNo ?? 0)
+                        : null,
                   ),
                   if (!complete)
                     Text(
                       l10n.peerScoreAll,
                       key: const ValueKey('peer-score-all'),
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.bodyMedium,
                     ),
                   if (_editing.contains(target.key))
                     UButton.quiet(
