@@ -1,45 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/time/region_terms.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import 'courses_repository.dart';
 
-/// One term of a region's calendar (SDD §22.62). [code] is written the region's own way ("115-1", "Fall 2026",
-/// "2026 S1") and shown as is; [startsAt]/[endsAt] are epoch ms.
-class Term {
-  const Term({required this.code, required this.startsAt, required this.endsAt});
-
-  factory Term.fromJson(Map<String, dynamic> j) =>
-      Term(code: j['code'] as String, startsAt: (j['starts_at'] as num).toInt(), endsAt: (j['ends_at'] as num).toInt());
-
-  final String code;
-  final int startsAt;
-  final int endsAt;
-}
-
-/// A preset term calendar: the terms a course may be put in now, the current one (the default) or the next.
-class RegionTerms {
-  const RegionTerms({required this.id, required this.current, required this.next});
-
-  factory RegionTerms.fromJson(Map<String, dynamic> j) => RegionTerms(
-    id: j['id'] as String,
-    current: Term.fromJson(j['current'] as Map<String, dynamic>),
-    next: Term.fromJson(j['next'] as Map<String, dynamic>),
-  );
-
-  final String id;
-  final Term current;
-  final Term next;
-
-  /// The choices for a course whose term is [own] (null for a new one): current and next, and [own] first when it
-  /// is neither (an earlier term, or a school's own term string), so saving the course as it is keeps it.
-  List<String> choicesFor(String? own) => [
-    if (own != null && own.isNotEmpty && own != current.code && own != next.code) own,
-    current.code,
-    next.code,
-  ];
-}
+export '../../core/time/region_terms.dart' show RegionTerms, Term;
 
 /// GET /courses/terms: every preset calendar, and the one a new course of this teacher starts in (their last pick,
 /// else their school's, else Taiwan's).
@@ -74,7 +41,8 @@ String regionName(AppLocalizations l10n, String id) => switch (id) {
 };
 
 /// The course's term calendar and term (SDD §22.62). A new course starts in the teacher's region and its current
-/// term; a course of the next term stays off the timetable until that term begins, which the helper says.
+/// term; a course of the next term is on the timetable's next term until that term begins, which the helper says.
+/// [showTerm] false leaves the calendar alone: the region whose days hand-picked dates are (SDD §22.71).
 /// [ownRegion]/[own] are the course's saved values when editing; [showRegion] false keeps the calendar fixed (copying
 /// a course keeps the source's). Picking another region moves the term to that region's current one.
 class CourseTermFields extends ConsumerWidget {
@@ -86,6 +54,7 @@ class CourseTermFields extends ConsumerWidget {
     this.ownRegion,
     this.own,
     this.showRegion = true,
+    this.showTerm = true,
     this.regionError,
     this.error,
   });
@@ -101,6 +70,7 @@ class CourseTermFields extends ConsumerWidget {
   final String? ownRegion;
   final String? own;
   final bool showRegion;
+  final bool showTerm;
   final String? regionError;
   final String? error;
 
@@ -109,6 +79,7 @@ class CourseTermFields extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final choices = ref.watch(termChoicesProvider).value;
     if (choices == null) {
+      if (!showTerm) return const SizedBox.shrink();
       // Loading (or failed): a disabled field, so the form keeps its shape; saving then lets the server pick.
       return USelect<String>(
         key: const ValueKey('course-semester'),
@@ -144,16 +115,18 @@ class CourseTermFields extends ConsumerWidget {
             value: terms.id,
             onChanged: change == null ? null : (id) => change(id, choices.of(id).current.code),
             error: regionError,
+            helper: showTerm ? null : l10n.courseRegionDateHint,
           ),
-        USelect<String>(
-          key: const ValueKey('course-semester'),
-          label: l10n.courseFieldSemester,
-          options: [for (final t in terms.choicesFor(ownHere)) USelectOption(t, label(t))],
-          value: selected,
-          onChanged: change == null ? null : (t) => change(region, t),
-          error: error,
-          helper: selected == terms.next.code ? l10n.courseTermNextHint : null,
-        ),
+        if (showTerm)
+          USelect<String>(
+            key: const ValueKey('course-semester'),
+            label: l10n.courseFieldSemester,
+            options: [for (final t in terms.choicesFor(ownHere)) USelectOption(t, label(t))],
+            value: selected,
+            onChanged: change == null ? null : (t) => change(region, t),
+            error: error,
+            helper: selected == terms.next.code ? l10n.courseTermNextHint : null,
+          ),
       ],
     );
   }

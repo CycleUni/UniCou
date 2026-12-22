@@ -16,6 +16,7 @@ import { limitsDisabled } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import { appleAudiences } from '../services/accounts/apple';
+import { termCalendars } from '../services/courses/terms';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
 import { missingMigrations, pingD1, pingUniauth } from '../services/system/health';
@@ -90,6 +91,8 @@ export function configDocument(env: Env) {
     ordering_enabled: env.ORDERING_ENABLED === '1',
     /** SDD §22.57.2: the decision card is switched on. */
     decision_card_enabled: env.DECISION_CARD_ENABLED === '1',
+    /** SDD §22.75: each region's current and next term (pure calendar arithmetic), for the App's timetable. */
+    terms: termCalendars(Date.now()),
     policy: PUBLIC_POLICY,
   };
 }
