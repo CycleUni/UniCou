@@ -161,12 +161,66 @@ describe('UniAuth events', () => {
     expect(await state()).toEqual({ token_version: 3, uniauth_standing_version: 6 });
   });
 
-  it('a stale account.deleted snapshot does not delete the account', async () => {
+  /**
+   * The whole message UniAuth sends after deleteAccount (its standingFor() + messageFor(), run on a deleted user row),
+   * so a change of this consumer's schema that drops the real thing fails here.
+   */
+  const deletedMessage = (userId: string, version: number): UniAuthEventMessage => {
+    const at = Date.now();
+    const terms = { version: '2026-12-01', publishedAt: 1_764_547_200_000 };
+    const message = {
+      type: 'account.deleted',
+      userId,
+      standing: {
+        userId,
+        version,
+        readAt: at,
+        status: 'deleted',
+        tokenVersion: 4,
+        restriction: null,
+        staff: { roles: [], permissions: {}, dormant: false },
+        terms: { accepted: { cycleuni: null, unicou: null }, current: { cycleuni: terms, unicou: terms } },
+        school: { promptedAt: null, declared: [], verifications: [] },
+      },
+      eventId: crypto.randomUUID(),
+      at,
+      v: 1,
+    };
+    return message as unknown as UniAuthEventMessage;
+  };
+  const account = (id: string) =>
+    d1.prepare('SELECT email, username, display_name_kind, deleted_at FROM users WHERE id = ?').bind(id).first<{
+      email: string;
+      username: string | null;
+      display_name_kind: string | null;
+      deleted_at: number | null;
+    }>();
+
+  it("UniAuth's own account.deleted message clears the person here", async () => {
     const u = await createUser();
-    await d1.prepare('UPDATE users SET uniauth_standing_version = 9 WHERE id = ?').bind(u.id).run();
-    const stale = { ...ev({ type: 'account.deleted', userId: u.id }), standing: { version: 4 } } as unknown as UniAuthEventMessage;
-    await handleUniAuthEvents(batch(stale).b, env);
-    expect(await d1.prepare('SELECT deleted_at FROM users WHERE id = ?').bind(u.id).first()).toEqual({ deleted_at: null });
+    await d1
+      .prepare('UPDATE users SET username = ? WHERE id = ?')
+      .bind(`n${u.id.slice(-12)}`, u.id)
+      .run();
+    const { b, acked, retried } = batch(deletedMessage(u.id, 7));
+    await handleUniAuthEvents(b, env);
+    expect(acked).toHaveLength(1);
+    expect(retried).toHaveLength(0);
+    const row = await account(u.id);
+    expect(row).toMatchObject({ email: `deleted+${u.id}@invalid.unicou`, username: null, display_name_kind: 'deleted' });
+    expect(row?.deleted_at).not.toBeNull();
+  });
+
+  it.each([
+    ['the same', 7],
+    ['a newer', 9],
+  ])('account.deleted applies although a lock event already stored %s version', async (_n, stored) => {
+    // UniAuth reads the snapshot when it sends: a lock event that waited in its outbox until after the deletion carries
+    // the version of the deleted account too.
+    const u = await createUser();
+    const lock = { ...ev({ type: 'account.locked', userId: u.id }), standing: { version: stored } } as unknown as UniAuthEventMessage;
+    await handleUniAuthEvents(batch(lock, deletedMessage(u.id, 7)).b, env);
+    expect((await account(u.id))?.deleted_at).not.toBeNull();
   });
 
   it('the dead-letter consumer logs every message and acks the batch', () => {

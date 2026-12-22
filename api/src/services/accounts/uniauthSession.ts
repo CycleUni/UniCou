@@ -1,6 +1,7 @@
 /**
  * AUTH_BACKEND=uniauth: what UniAuth says about a session when its refresh token is rotated (SDD §22.39; UniAuth
- * docs/02-rpc-api.md §3.2). A password change or reset, a lock, a deletion or an unconfirmed address ends it. When
+ * docs/02-rpc-api.md §3.2). A password change or reset, a lock, a deletion or an unconfirmed address ends it; a deletion
+ * also deletes the account here (confirmWithUniauth in sessions.ts), in case the account.deleted event was lost. When
  * UniAuth cannot be reached the session carries on for a grace period counted from its last successful check, so an
  * outage there does not sign everybody out here.
  */
