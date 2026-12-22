@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/activities/question_import.dart';
 import 'package:unicou_app/features/questions/question_set_models.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
@@ -56,6 +58,9 @@ class SetBackend {
   int saveStatus = 204;
   bool conflictOnce = false;
 
+  /// Keeps the first save waiting.
+  Completer<void>? hold;
+
   Map<String, Object?> get _meta => meta('s1', title, count: items.length, rev: rev);
 
   Routes routes() => {
@@ -79,6 +84,9 @@ class SetBackend {
     },
     'DELETE /me/question-sets/s1': (o) async => const FakeResponse(204),
     'PUT /me/question-sets/s1/progress': (o) async {
+      final held = hold;
+      hold = null;
+      if (held != null) await held.future;
       if (saveStatus != 204) return FakeResponse.error(saveStatus, 'common.errUnavailable');
       progress = (bodyOf(o)['items'] as Map).cast<String, Object?>();
       return const FakeResponse(204);
@@ -114,6 +122,24 @@ void main() {
       await tapKey(tester, 'questions-sets');
       expect(api.calls('GET', '/me/question-sets'), hasLength(1));
       expect(api.calls('GET', '/me/review/queue'), hasLength(1));
+    });
+
+    testWidgets('the review is read again on return only after 15 minutes', (tester) async {
+      var now = DateTime(2026, 12, 1, 9);
+      final api = await signedInApi(courseRoutes(), me: meJson(role: 'student'));
+      final c = await bootApp(tester, api, location: '/questions', extra: [clockProvider.overrideWithValue(() => now)]);
+      Future<void> awayFor(Duration d) async {
+        c.read(routerProvider).go('/courses');
+        await tester.pumpAndSettle();
+        now = now.add(d);
+        c.read(routerProvider).go('/questions');
+        await tester.pumpAndSettle();
+      }
+
+      await awayFor(const Duration(minutes: 5));
+      expect(api.calls('GET', '/me/review/queue'), hasLength(1));
+      await awayFor(const Duration(minutes: 11));
+      expect(api.calls('GET', '/me/review/queue'), hasLength(2));
     });
 
     testWidgets('teachers start with their sets, without a review request', (tester) async {
@@ -348,6 +374,36 @@ void main() {
       expect(find.textContaining('上次答對'), findsOneWidget);
     });
 
+    testWidgets('a round started while the last one is still being saved keeps both results', (tester) async {
+      final b = SetBackend()..hold = Completer<void>();
+      final held = b.hold!;
+      final api = await signedInApi({...courseRoutes(), ...b.routes()});
+      final c = await bootApp(tester, api, location: '/questions/s1/practice');
+      await tapKey(tester, 'qprac-option-q1-b');
+      await tapKey(tester, 'qprac-check');
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('qset-practice-wrong')), findsOneWidget);
+      c.read(routerProvider).go('/questions/s1/practice');
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'qprac-skip');
+      await tapKey(tester, 'qprac-skip');
+      await tester.enterText(find.byKey(const ValueKey('qprac-text')), '台北');
+      await tester.pump();
+      await tapKey(tester, 'qprac-check');
+      held.complete();
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'qprac-end');
+      expect(api.calls('PUT', saves), hasLength(2));
+      expect(b.progress.keys, {'q1', 'q3'});
+    });
+
+    testWidgets('only the missed ones, with none missed, says so', (tester) async {
+      final api = await signedInApi({...courseRoutes(), ...SetBackend().routes()});
+      await bootApp(tester, api, location: '/questions/s1/practice?only=wrong');
+      expect(find.text(l10nZh.qsetNoneMissed), findsOneWidget);
+    });
+
     testWidgets('leaving without an answer sends nothing', (tester) async {
       final api = await signedInApi({...courseRoutes(), ...SetBackend().routes()});
       await bootApp(tester, api, location: '/questions/s1/practice');
@@ -364,16 +420,15 @@ void main() {
       await tapKey(tester, 'qprac-option-q1-b');
       await tapKey(tester, 'qprac-check');
       await tapKey(tester, 'qprac-next');
-      final tries = api.calls('PUT', saves).length;
       await tester.pump(const Duration(minutes: 2));
-      expect(api.calls('PUT', saves), hasLength(tries));
+      expect(api.calls('PUT', saves), hasLength(1));
       expect(find.text(l10nZh.qsetSaveFailed), findsOneWidget);
       b.saveStatus = 204;
       await tapKey(tester, 'qprac-again');
       await tapKey(tester, 'qprac-option-q1-b');
       await tapKey(tester, 'qprac-check');
       await tapKey(tester, 'qprac-next');
-      expect(api.calls('PUT', saves), hasLength(tries + 1));
+      expect(api.calls('PUT', saves), hasLength(2));
       expect((b.progress['q1']! as Map)['wrong_count'], 2);
     });
   });

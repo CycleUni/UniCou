@@ -7540,5 +7540,6 @@
       }
     }
   },
-  "qsetOpenBank": "前往課程題庫"
+  "qsetOpenBank": "前往課程題庫",
+  "qsetNoneMissed": "沒有答錯的題目"
 }

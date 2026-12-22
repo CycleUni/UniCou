@@ -3892,5 +3892,6 @@
   "qsetAdd": "Add {n, plural, =1{1 question} other{{n} questions}}",
   "qsetAdded": "{n, plural, =1{1 question} other{{n} questions}} added to “{course}”",
   "qsetKeysDropped": "The accepted answers of {n, plural, =1{1 open question} other{{n} open questions}} were not carried over: only exams keep answers for open questions.",
-  "qsetOpenBank": "Open the question bank"
+  "qsetOpenBank": "Open the question bank",
+  "qsetNoneMissed": "No missed questions"
 }

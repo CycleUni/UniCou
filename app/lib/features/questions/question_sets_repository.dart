@@ -174,7 +174,10 @@ class QuestionSetNotifier extends AsyncNotifier<QuestionSet> {
     _listed((l) => l.put(fresh.meta));
   }
 
-  /// Results of a session shown at once; the session itself sends them.
+  /// The results as shown now, with the ones still on their way; null when the set is no longer on screen.
+  SetProgress? get progress => ref.mounted ? state.value?.progress : null;
+
+  /// Results of a session, before they are sent: a session started meanwhile builds on them.
   void showProgress(SetProgress progress) {
     if (!ref.mounted) return;
     final s = state.value;

@@ -11581,4 +11581,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qsetOpenBank => 'Open the question bank';
+
+  @override
+  String get qsetNoneMissed => 'No missed questions';
 }

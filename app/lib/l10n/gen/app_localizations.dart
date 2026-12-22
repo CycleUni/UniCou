@@ -20521,6 +20521,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往課程題庫'**
   String get qsetOpenBank;
+
+  /// No description provided for @qsetNoneMissed.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有答錯的題目'**
+  String get qsetNoneMissed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

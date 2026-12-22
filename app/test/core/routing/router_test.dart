@@ -237,6 +237,23 @@ void topLevelShellTests() {
       }
     });
 
+    testWidgets('signing out from the account page opened by the avatar ends on the sign-in page', (tester) async {
+      final api = await signedInApi({...courseRoutes(), 'POST /auth/logout': (o) async => const FakeResponse(204)});
+      await bootApp(tester, api, size: const Size(390, 1800));
+      await tester.tap(find.byKey(const ValueKey('account-button')));
+      await tester.pumpAndSettle();
+      // Pages opened from the menu's other rows come back to it too.
+      await tester.tap(find.byKey(const ValueKey('account-teacher-faq')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountPage), findsNothing);
+      await tester.tap(find.byType(UBackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('logout')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+    });
+
     testWidgets('a link to /me goes back to Home; /study opens the review in the questions tab', (tester) async {
       final api = await signedInApi(courseRoutes(), me: meJson(role: 'student'));
       final c = await bootApp(tester, api, location: '/me');

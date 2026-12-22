@@ -28,7 +28,7 @@ class _ReviewSectionState extends ConsumerState<ReviewSection> {
   /// The questions being reviewed; null outside a session.
   List<ReviewQuestion>? _session;
   late final AppLifecycleListener _lifecycle;
-  late DateTime _readAt = _now();
+  late DateTime _readAt;
   bool _shown = true;
 
   DateTime _now() => ref.read(clockProvider)();
@@ -36,6 +36,7 @@ class _ReviewSectionState extends ConsumerState<ReviewSection> {
   @override
   void initState() {
     super.initState();
+    _readAt = _now();
     _lifecycle = AppLifecycleListener(onResume: _refreshIfStale);
   }
 

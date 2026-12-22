@@ -11280,6 +11280,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get qsetOpenBank => '前往課程題庫';
+
+  @override
+  String get qsetNoneMissed => '沒有答錯的題目';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

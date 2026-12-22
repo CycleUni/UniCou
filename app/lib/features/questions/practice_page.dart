@@ -32,7 +32,7 @@ enum _Saving { none, busy, done, failed }
 class _PracticePageState extends ConsumerState<PracticePage> {
   // Taken now: the last results are also sent while the page goes away.
   late final QuestionSetsRepository _repo = ref.read(questionSetsRepositoryProvider);
-  late final QuestionSetNotifier _set = ref.read(questionSetProvider(widget.setId).notifier);
+  late QuestionSetNotifier _set;
   late final DateTime Function() _clock = ref.read(clockProvider);
   late UToaster _toast;
   late AppLocalizations _l10n;
@@ -61,7 +61,6 @@ class _PracticePageState extends ConsumerState<PracticePage> {
   void initState() {
     super.initState();
     _repo;
-    _set;
     _clock;
   }
 
@@ -86,19 +85,22 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     return _progress;
   }
 
-  /// The page is gone: a failure offers one more try in a toast.
+  /// The page is gone: a failure offers one more try in a toast, with the newest results by then (each send
+  /// replaces all of them).
   Future<void> _sendInBackground(SetProgress progress) async {
     final (repo, set, toast, l10n, id) = (_repo, _set, _toast, _l10n, widget.setId);
+    // Not while the page is being taken down.
+    await Future<void>.value();
+    set.showProgress(progress);
     try {
       await repo.saveProgress(id, progress);
-      set.showProgress(progress);
     } on Object catch (e) {
       toast.showError(
         l10n,
         e,
         message: l10n.qsetSaveFailed,
         actionLabel: l10n.retry,
-        onAction: () => unawaited(_sendInBackground(progress)),
+        onAction: () => unawaited(_sendInBackground(_set.progress ?? progress)),
       );
     }
   }
@@ -107,10 +109,10 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     if (_saving == _Saving.busy) return;
     final progress = _merge();
     setState(() => _saving = _Saving.busy);
+    _set.showProgress(progress);
     try {
       await _repo.saveProgress(widget.setId, progress);
       _unsent = false;
-      _set.showProgress(progress);
       if (mounted) setState(() => _saving = _Saving.done);
     } on Object {
       if (mounted) {
@@ -121,7 +123,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           _l10n.qsetSaveFailed,
           kind: UToastKind.error,
           actionLabel: _l10n.retry,
-          onAction: () => unawaited(_sendInBackground(progress)),
+          onAction: () => unawaited(_sendInBackground(_set.progress ?? progress)),
         );
       }
     }
@@ -188,6 +190,8 @@ class _PracticePageState extends ConsumerState<PracticePage> {
     final loaded = ref.watch(questionSetProvider(widget.setId));
     final s = loaded.value;
     if (_round == null && s != null) {
+      // Read with the questions: loading the set again makes a new one.
+      _set = ref.read(questionSetProvider(widget.setId).notifier);
       _all = s.items;
       _progress = s.progress;
       _round = _ordered(widget.onlyWrong ? s.wrongItems : s.items);
@@ -208,7 +212,7 @@ class _PracticePageState extends ConsumerState<PracticePage> {
           : round.isEmpty
           ? EmptyView(
               kind: EmptyKind.ended,
-              message: l10n.qsetEmptyItems,
+              message: widget.onlyWrong && _all.isNotEmpty ? l10n.qsetNoneMissed : l10n.qsetEmptyItems,
               action: UButton(onPressed: _back, label: Text(l10n.qsetBackToSet)),
             )
           : ListView(
