@@ -118,5 +118,5 @@ AccountCenterPrompt? promptAccountCenter(String center) {
     }
   }
 
-  return AccountCenterPrompt(result: ask(), cancel: abort.abort);
+  return AccountCenterPrompt(result: ask(), cancel: () => abort.abort());
 }
