@@ -389,6 +389,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `ws` | `unicou/v1/jwt/ws` | 60 秒（只用於握手） | WebSocket 連線 |
 | `upload` | `unicou/v1/jwt/upload` | 15 分 | 兩段式上傳第二段 |
 | `download` | `unicou/v1/jwt/download` | 5 分 | 私有檔案短效下載連結 |
+| `mcp` | `unicou/v1/jwt/mcp` | 30 天；管理員 8 小時 | MCP 連線的 ticket（22.71） |
 | （非 JWT）點名碼 | `unicou/v1/attend-code` | 10 秒時間窗（換碼後 5 秒寬限、提前 1 秒） | 動態點名碼（A-04） |
 | （非 JWT）啟用／重設連結 | 存 SHA-256 | —（已停用：不寄信，14.1） | 原 D-13 啟用連結、C-AUTH-04 |
 
@@ -5175,3 +5176,18 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **不是作答**：草稿不進 `live_answers`、統計、投影、教師控制台、轉存與匯出；其他學生與教師都讀不到（GET 只回本人）。DO 重啟後仍在。
 - **結算**：考卷封存（`seal`，收尾寬限結束後）時，仍是 `in_progress`（沒交卷）且有草稿的學生，其草稿轉成一份 `submitted` 的繳交：`submitted_at` 為草稿最後儲存時間，選擇題自動計分、問答題待批改，與一般交卷相同；已交卷者不受影響（草稿丟棄）；沒有草稿者維持 `in_progress`。處理在封存計數之前、同一個交易內，之後該考卷所有草稿刪除。單一學生的作答時間先結束、考卷仍因他人延長而開放時，其草稿到整份考卷封存才結算。
 - **App**：本機草稿仍是主要備份（16.8）；伺服器草稿約每 10–15 秒、換題及進背景時送出，失敗不提示、不阻擋作答與交卷。
+
+### 22.71 MCP server 的 API 端（不需 migration）
+
+讓使用者用自己的 AI 工具查詢與準備資料。設計、端點、工具與白名單見 [docs/11-mcp-server.md](11-mcp-server.md)；UniCou 本身仍不接任何 LLM。這裡只記 API 端的實作（`api/src/mcp/`）。
+
+- **入口**：`McpGateway`（`src/index.ts` 匯出的 `WorkerEntrypoint`），只能由 Worker `unicou-mcp` 以 Service Binding 呼叫；介面在 `contract.ts`。預期內的拒絕回代碼，不丟例外；其餘錯誤照常記錄並回 `unavailable`。
+- **開關**：Worker var `MCP_ENABLED`，只有 `"1"` 是開，且需要 `AUTH_BACKEND="uniauth"`。關閉時既有連線下一個請求就失效。
+- **ticket**：JWT 新類型 `mcp`（6.3），不寫資料庫，也不建立 `refresh_tokens`。停權、刪除、`token_version` 改變由每次重讀帳號發現；續期沿用 22.39 的 UniAuth 檢查，到期時間不變，管理員不能續期。
+- **呼叫**：每次簽一張 60 秒的 access token（多一個 `mcp` claim），對 app 自己送請求。白名單由閘道與 `authenticate()` 各判斷一次；`requireCourseRole` 另外要求課程身分符合端點（`teacher`：`owner`／`ta`；`student`：`student`）。
+- **查詢參數**：`open`（課程頁附的即時頻道 ticket）與 `friends`（好友名單）一律拒絕，因為會讓白名單內的讀取多給清單以外的東西。
+- **寫入**：題目與作業強制 `draft`；考卷與互評不能建立。
+- **管理員通行密鑰**（`ADMIN_PASSKEY_REQUIRED="1"`）：連線時要用通行密鑰登入，記在該連線的 id 上（`session_second_factors`）；連線在通行密鑰滿 `SECOND_FACTOR_TTL` 時結束，最長 8 小時。
+- **上限與稽核**：單次回應最多讀 512 KB，超過回 413。連線記 `auth.mcp_connect`（端點、scope、用戶端名稱）；之後的動作由原本的路由記錄，User-Agent 是 `UniCou-MCP/<端點>`。
+
+**測試**：`api/test/mcp/scope.test.ts`（白名單逐列與永遠不可呼叫的清單）、`api/test/mcp/gateway.test.ts`。
