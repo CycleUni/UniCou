@@ -41,7 +41,7 @@ export function parseCsv(text: string, opts: { keepBlank?: boolean } = {}): stri
 }
 
 /** Cells starting with these characters are prefixed with `'` (SDD §7 #38, formula injection). */
-const FORMULA_START = /^[=+\-@\t\r]/;
+const FORMULA_START = /^[=+\-@\t\r\n＝＋－＠]/;
 
 export function csvCell(value: unknown): string {
   let s =
