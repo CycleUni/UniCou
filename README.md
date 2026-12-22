@@ -198,7 +198,7 @@ npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 | 線上 Worker 讀寫資料 | Hyperdrive 設定（`api/wrangler.jsonc` 的 `UNICOU_DB`） |
 
 - `DATABASE_URL` 用 Neon 的**直連**字串（主機名稱不含 `-pooler`），結尾的庫名是 `/unicou`。Neon 主控台預設複製到的是 `/neondb`，要自己改掉。
-- 填成 `/neondb` 時，部署 log 照樣顯示 `applied …` 而且部署成功，但正式資料庫沒有變動（2026-12 發生過）。
+- 填到別的資料庫時，部署 log 照樣顯示 `applied …` 而且部署成功，但正式資料庫沒有變動（2026-12 發生過，當時填成 `/neondb`）。`neondb` 已在 2026-12-22 刪除，再填成它會讓遷移連線失敗、部署中止；不要重建它。
 - 部署後確認：`curl -s https://unicou.app/api/v1/health` 要回 `{"status":"ok"}`。回 `degraded`（503）時用平台管理員身分呼叫，看 `missing_migrations`；也可以直接在 `unicou` 庫查 `SELECT name, applied_at FROM schema_migrations ORDER BY name`。
 - 已套用的遷移檔不可修改，否則 checksum 檢查會讓下一次部署失敗；要改就新增一個檔案（[`docs/database.md`](docs/database.md)）。
 
