@@ -306,6 +306,10 @@
       "status": 500
     },
     {
+      "code": "common.errLimitReached",
+      "status": 409
+    },
+    {
       "code": "common.errNotFound",
       "status": 404
     },
@@ -379,6 +383,10 @@
     },
     {
       "code": "courses.errSampleHasMembers",
+      "status": 409
+    },
+    {
+      "code": "courses.errStaffLimit",
       "status": 409
     },
     {

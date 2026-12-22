@@ -7,6 +7,7 @@
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { assignmentSubmissions, attachments, createDb, files, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
+import { limitReached } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { internalCacheKey } from '../../lib/edgeCache';
 import { uuidv7 } from '../../lib/ids';
@@ -91,8 +92,18 @@ export async function getFile(env: Env, id: string): Promise<FileRow | null> {
   return f ?? null;
 }
 
-/** Caps what one account, and one course, can park in R2 (pending counts at its declared size). */
-async function assertUploadQuota(env: Env, userId: string, courseId: string, size: number): Promise<void> {
+/**
+ * Caps what one account, and one course, can park in R2 (pending counts at its declared size). `adding` files of `size` bytes in all;
+ * several at once are a copy or an import, which does not wait for PUTs, so the pending limit is not theirs.
+ */
+export async function assertUploadQuota(
+  env: Env,
+  userId: string,
+  courseId: string,
+  size: number,
+  adding = 1,
+  ticket = true,
+): Promise<void> {
   const db = createDb(env.UNICOU_DB);
   const live = inArray(files.status, ['pending', 'committed']);
   const [row] = await db
@@ -100,12 +111,16 @@ async function assertUploadQuota(env: Env, userId: string, courseId: string, siz
       mine: sql<number>`COALESCE(SUM(${files.sizeBytes}) FILTER (WHERE ${files.ownerId} = ${userId}), 0)`,
       course: sql<number>`COALESCE(SUM(${files.sizeBytes}), 0)`,
       pending: sql<number>`COUNT(*) FILTER (WHERE ${files.ownerId} = ${userId} AND ${files.status} = 'pending')`,
+      count: sql<number>`COUNT(*) FILTER (WHERE ${files.ownerId} = ${userId})`,
     })
     .from(files)
     .where(and(eq(files.courseId, courseId), live));
   const mine = row?.mine ?? 0;
   const course = row?.course ?? 0;
-  if ((row?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX) throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
+  if (ticket && (row?.pending ?? 0) >= POLICY.UPLOAD_PENDING_MAX)
+    throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: 0 } });
+  if ((row?.count ?? 0) + adding > POLICY.UPLOAD_USER_COURSE_FILES_MAX)
+    throw limitReached('course_files', POLICY.UPLOAD_USER_COURSE_FILES_MAX);
   if (mine + size > POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES || course + size > POLICY.UPLOAD_COURSE_QUOTA_BYTES)
     throw new AppError('common.errPayloadTooLarge', { extra: { max_bytes: Math.max(0, POLICY.UPLOAD_USER_COURSE_QUOTA_BYTES - mine) } });
 }

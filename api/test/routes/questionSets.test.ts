@@ -512,6 +512,27 @@ describe('question sets: add to a course', () => {
     expect(await draft.json()).toMatchObject({ created: 1, status: 'draft', text_keys_dropped: 0 });
   });
 
+  it('is bound by the course’s number of questions, all or nothing (SDD §22.73)', async () => {
+    const x = await teaching();
+    const policy = POLICY as unknown as Record<string, number>;
+    const max = policy.COURSE_ACTIVITIES_MAX as number;
+    policy.COURSE_ACTIVITIES_MAX = 2;
+    try {
+      const ids = x.items.map((i) => i.id);
+      const add = (item_ids: string[]) =>
+        call('POST', `${SETS}/${x.made.id}/add-to-course`, { body: { course_id: x.cid, item_ids }, headers: x.h });
+      const refused = await add(ids);
+      expect([refused.status, await refused.json()]).toEqual([
+        409,
+        { error: { code: 'common.errLimitReached', what: 'activities', max: 2 } },
+      ]);
+      expect(await bank(x.cid)).toBe(0);
+      expect((await add(ids.slice(0, 2))).status).toBe(201);
+    } finally {
+      policy.COURSE_ACTIVITIES_MAX = max;
+    }
+  });
+
   it('is for staff of that active course only', async () => {
     const x = await teaching();
     const other = await createCourse(await createUser({ role: 'teacher' }));

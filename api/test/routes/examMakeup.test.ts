@@ -361,4 +361,22 @@ describe('extensions (T-EXAM-14)', () => {
     expect(list.results).toHaveLength(1);
     expect(list.results[0]).toMatchObject({ user_id: s.id, extra_sec: 60, note: 'private', reason: 'accommodation' });
   });
+
+  it('sets one window for many students at once, replacing the ones they have', async () => {
+    const lc = await liveCourse(3);
+    const q = await createExam(lc);
+    const ids = lc.students.map((s) => s.id);
+    const bulk = (user_ids: string[], extra_sec: number) =>
+      call('POST', `/activities/${q.id}/windows:bulk`, {
+        body: { user_ids, extra_sec, reason: 'accommodation' },
+        headers: lc.staffHeaders,
+      });
+    expect((await bulk(ids.slice(0, 1), 60)).status).toBe(200);
+    expect((await bulk(ids, 90)).status).toBe(200);
+    expect((await bulk([ids[0] ?? '', ids[0] ?? ''], 30)).status).toBe(400);
+    const list = await (
+      await call('GET', `/activities/${q.id}/windows`, { headers: lc.staffHeaders })
+    ).json<{ results: { user_id: string; extra_sec: number; rev: number }[] }>();
+    expect(list.results.map((r) => [r.user_id, r.extra_sec, r.rev]).sort()).toEqual(ids.map((id, i) => [id, 90, i === 0 ? 2 : 1]).sort());
+  });
 });

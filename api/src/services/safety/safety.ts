@@ -10,6 +10,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { contentReports as cr, createDb, discussionReplies, discussionTopics, friendships, userBlocks, users, runBatch } from '../../db';
 import type { Env } from '../../env';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -40,7 +41,10 @@ export async function blockUser(env: Env, userId: string, other: string): Promis
   const db = createDb(env.UNICOU_DB);
   const [lo, hi] = userId < other ? [userId, other] : [other, userId];
   await runBatch(db, [
-    db.insert(userBlocks).values({ blockerId: userId, blockedId: other, createdAt: now() }).onConflictDoNothing(),
+    db
+      .insert(userBlocks)
+      .values({ blockerId: userId, blockedId: other, createdAt: capped('blocks', now(), userId, { sub: other }) })
+      .onConflictDoNothing(),
     db.delete(friendships).where(and(eq(friendships.userLo, lo), eq(friendships.userHi, hi))),
   ]);
 }
@@ -130,7 +134,7 @@ export async function createReport(env: Env, reporterId: string, input: ReportIn
       courseId,
       reason: input.reason,
       note: input.note?.trim() || null,
-      createdAt: now(),
+      createdAt: capped('reports', now(), reporterId, { sub: input.target_id }),
     })
     .onConflictDoNothing();
 }

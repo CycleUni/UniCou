@@ -20,6 +20,7 @@ import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeBatch, type CodeSlot } from '../../lib/attendCode';
 import { sha256Hex } from '../../lib/crypto';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -289,7 +290,7 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
     flushedAt: manual ? t : null, // manual sheets never pass through the DO (SDD §10.3.8)
     showOnHome: input.show_on_home,
     createdBy: actorId,
-    createdAt: t,
+    createdAt: capped('attendance_sessions', t, courseId),
   });
   // Whole class starts as absent, rev 0 (SDD §10.3.8).
   const records = db.insert(attendanceRecords).select(rosterAbsentRows(db, id, courseId, t));

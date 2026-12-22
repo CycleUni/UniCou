@@ -154,6 +154,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_common_errInternal => '系統發生錯誤，請稍後再試';
 
   @override
+  String get err_common_errLimitReached => '數量已達上限，無法再新增';
+
+  @override
   String get err_common_errNotFound => '找不到此資料。請重新整理頁面後再試。';
 
   @override
@@ -188,6 +191,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_courses_errRosterFull => '課程人數已達上限';
+
+  @override
+  String get err_courses_errStaffLimit => '這門課的教師與助教人數已達上限（含尚未接受的邀請）';
 
   @override
   String get err_courses_errTermCourseLimit => '這段期間可建立的課程數已達上限';

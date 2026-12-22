@@ -24,6 +24,7 @@ import {
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList, jsonIndex, jsonRows, jsonValue, outer } from '../../lib/sql';
@@ -257,7 +258,7 @@ export async function createAssignment(
       status: input.status,
       maxScore: input.max_score ?? null,
       createdBy: actorId,
-      createdAt: t,
+      createdAt: capped('assignments', t, courseId),
       updatedAt: t,
     }),
     ...(await attachmentStmts(db, courseId, id, input.attachment_ids)),

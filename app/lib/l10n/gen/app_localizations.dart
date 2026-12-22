@@ -380,6 +380,12 @@ abstract class AppLocalizations {
   /// **'系統發生錯誤，請稍後再試'**
   String get err_common_errInternal;
 
+  /// No description provided for @err_common_errLimitReached.
+  ///
+  /// In zh, this message translates to:
+  /// **'數量已達上限，無法再新增'**
+  String get err_common_errLimitReached;
+
   /// No description provided for @err_common_errNotFound.
   ///
   /// In zh, this message translates to:
@@ -451,6 +457,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'課程人數已達上限'**
   String get err_courses_errRosterFull;
+
+  /// No description provided for @err_courses_errStaffLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課的教師與助教人數已達上限（含尚未接受的邀請）'**
+  String get err_courses_errStaffLimit;
 
   /// No description provided for @err_courses_errTermCourseLimit.
   ///

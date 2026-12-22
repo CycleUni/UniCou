@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists,
 import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database, runBatch, writtenRows } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion, bumpVersions, cached } from '../../lib/cache';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -941,7 +942,12 @@ export async function joinByCode(
   if (existing?.status === 'active') return { course_id: course.id, already_member: true };
   if ((await activeStudentCount(env, course.id)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
 
-  const [profile] = await db.select({ default_student_no: users.defaultStudentNo }).from(users).where(eq(users.id, user.id)).limit(1);
+  const [profile] = await db
+    .select({ default_student_no: users.defaultStudentNo, joined: capCount('joined_courses', user.id) })
+    .from(users)
+    .where(eq(users.id, user.id))
+    .limit(1);
+  assertCap('joined_courses', profile?.joined ?? 0, 1);
   const studentNo = input.studentNo ?? profile?.default_student_no ?? null;
   // A teacher taking a course need not have a student number.
   if (studentNo === null && user.role === 'student' && joinNeedsStudentNo(env, input.appHeader))
@@ -1050,7 +1056,7 @@ export async function createFolder(env: Env, cid: string, input: { name: string;
       sort:
         input.sort ??
         sql`(SELECT COALESCE(MAX(${folders.sort}), -1) + 1 FROM ${folders} WHERE ${folders.courseId} = ${cid} AND ${folders.deletedAt} IS NULL)`,
-      createdAt: now(),
+      createdAt: capped('folders', now(), cid),
     })
     .returning(folderCols);
   if (!row) throw new AppError('common.errInternal');

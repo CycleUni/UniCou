@@ -484,10 +484,11 @@ export async function bulkWindows(env: Env, aid: string, input: ExamWindowsBulkI
     await assertAllowed(env, row, uid, fields, ex, t);
   }
   const v = windowValues(fields);
-  const stmts = user_ids.map((uid) =>
-    db
-      .insert(w)
-      .values({
+  // One statement for them all (13 values a row, far below Postgres' 65,535).
+  const write = db
+    .insert(w)
+    .values(
+      user_ids.map((uid) => ({
         id: uuidv7(),
         activityId: row.id,
         runNo: row.run_no,
@@ -497,12 +498,12 @@ export async function bulkWindows(env: Env, aid: string, input: ExamWindowsBulkI
         createdAt: t,
         updatedAt: t,
         rev: 1,
-      })
-      .onConflictDoUpdate({
-        target: [w.activityId, w.runNo, w.userId],
-        set: { ...v, updatedAt: t, rev: sql`${w.rev} + 1` },
-      }),
-  );
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [w.activityId, w.runNo, w.userId],
+      set: { ...v, updatedAt: t, rev: sql`${w.rev} + 1` },
+    });
   const { op: _op, user_id: _uid, ...details } = auditDetails('', fields, 'put');
   await runBatch(db, [
     auditInsert(db, {
@@ -514,7 +515,7 @@ export async function bulkWindows(env: Env, aid: string, input: ExamWindowsBulkI
       details: { op: 'bulk', user_ids, ...details },
       ...meta,
     }),
-    ...stmts,
+    write,
   ]);
   await afterChange(env, row, user_ids);
   const fresh = (await getActivityRow(env, aid)) ?? row;

@@ -154,6 +154,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_common_errInternal => 'A server error occurred. Please try again later.';
 
   @override
+  String get err_common_errLimitReached => 'The limit has been reached, so no more can be added';
+
+  @override
   String get err_common_errNotFound => 'The requested data could not be found. Refresh the page and try again.';
 
   @override
@@ -189,6 +192,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_courses_errRosterFull => 'The course is full';
+
+  @override
+  String get err_courses_errStaffLimit => 'This course has as many teachers and TAs as allowed (pending invitations included)';
 
   @override
   String get err_courses_errTermCourseLimit => 'You have created as many courses as this period allows';

@@ -36,6 +36,7 @@ import { sebSettings } from '../../db/seb';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { sha256Hex } from '../../lib/crypto';
+import { assertCap } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
@@ -166,6 +167,9 @@ export async function copyCourse(env: Env, cid: string, actorId: string, key: st
 
   const src = await loadSource(db, cid);
   if (src.course === undefined) throw new AppError('common.errNotFound');
+  // SDD §22.73: only a source from before the caps can exceed them. Its folders are as many as it has (dated ones are not capped).
+  assertCap('activities', 0, src.activities.length);
+  assertCap('assignments', 0, src.assignments.length);
   // The new course belongs to the actor's school; content stays inside one school (as for copy-activities).
   const [actor] = await db.select({ school: users.schoolId }).from(users).where(eq(users.id, actorId)).limit(1);
   if (src.course.schoolId !== null && src.course.schoolId !== (actor?.school ?? null)) throw new AppError('courses.errCrossSchool');
