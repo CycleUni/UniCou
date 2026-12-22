@@ -10,6 +10,7 @@ import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import {
   activities,
   activityItems,
+  courses,
   createDb,
   files,
   folders,
@@ -20,9 +21,11 @@ import {
   type Database,
   type Statement,
 } from '../../db';
+import { assertUploadQuota } from '../files/uploads';
 import type { Env } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { parseCsv, toCsv } from '../../lib/csv';
+import { assertCap, capCount, capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { uiLocale, type UiLocale } from '../../lib/localeText';
@@ -572,6 +575,14 @@ async function storeImages(
   }
   const all = [...planned.values()];
   if (all.length === 0) return new Map();
+  await assertUploadQuota(
+    env,
+    actorId,
+    courseId,
+    all.reduce((n, f) => n + f.image.bytes.byteLength, 0),
+    all.length,
+    false,
+  );
   const json = JSON.stringify(
     all.map((f) => ({ id: f.id, p: f.p, key: f.key, ct: f.image.type, size: f.image.bytes.byteLength, name: f.name })),
   );
@@ -632,7 +643,7 @@ export function questionInserts(
     db.insert(activities).select(
       sql`SELECT ${j('id')}, ${to.courseId}, ${j('f')}, 'question', ${j('title')}, ${to.status}, 'individual', 0, 0,
                    0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${to.t}, NULL, NULL, NULL, NULL,
-                   1, NULL, 0, ${to.actorId}, ${to.t}, ${to.t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL
+                   1, NULL, 0, ${to.actorId}, ${capped('activities', to.t, to.courseId, { extra: acts.length })}, ${to.t}, NULL, 0, NULL, ${j('tags')}, NULL, NULL, NULL, NULL, NULL
               FROM ${jsonRows(JSON.stringify(acts), 'j', ['id', 'f', 'title', 'tags'])}`,
     ),
     // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other, draw_group, ext_type, spec_json, full_credit_run, ext_kind
@@ -651,6 +662,16 @@ export function questionInserts(
         ),
     );
   return { ids: acts.map((a) => a.id), stmts };
+}
+
+/** Refuses an import that cannot fit before its pictures are stored; the INSERTs check again. */
+async function assertImportRoom(env: Env, courseId: string, questions: number, newFolders: number): Promise<void> {
+  const [have] = await createDb(env.UNICOU_DB)
+    .select({ activities: capCount('activities', courseId), folders: capCount('folders', courseId) })
+    .from(courses)
+    .where(eq(courses.id, courseId));
+  assertCap('activities', have?.activities ?? 0, questions);
+  if (newFolders > 0) assertCap('folders', have?.folders ?? 0, newFolders);
 }
 
 export interface ImportResult {
@@ -712,6 +733,7 @@ export async function commitQuestionImport(
       extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
     });
   const rows = preview.rows.filter((q) => q.errors.length === 0);
+  if (parsed.images.size > 0) await assertImportRoom(env, courseId, rows.length, preview.new_folders.length);
   const fileIds = await storeImages(env, courseId, actorId, rows, parsed, t);
   const fileOf = (purpose: Purpose, path: string | null | undefined) =>
     path === null || path === undefined ? null : (fileIds.get(mediaKey(purpose, path)) ?? null);
@@ -744,7 +766,7 @@ export async function commitQuestionImport(
           db.insert(folders).select(
             sql`SELECT ${j('id')}, ${courseId}, ${j('name')},
                          (SELECT COALESCE(MAX(${folders.sort}), -1) + 1 FROM ${folders} WHERE ${folders.courseId} = ${courseId} AND ${folders.deletedAt} IS NULL) + ${jsonIndex()},
-                         NULL, ${t}, NULL
+                         NULL, ${capped('folders', t, courseId, { extra: newFolders.length })}, NULL
                     FROM ${jsonRows(JSON.stringify(newFolders), 'j', ['a', 'c', 'ct', 'f', 'i', 'id', 'key', 'label', 'm', 'name', 'ok', 'other', 'p', 'prompt', 's', 'size', 'tags', 'title', 'type'])}`,
           ),
         ]

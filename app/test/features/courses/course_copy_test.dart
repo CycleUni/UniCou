@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/storage/local_store.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/courses/course_copy.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
@@ -45,7 +48,7 @@ Future<void> openDialog(WidgetTester tester, FakeApi api) async {
 
 Future<void> fill(WidgetTester tester) async {
   await tester.enterText(find.descendant(of: find.byKey(const ValueKey('copy-title')), matching: find.byType(TextField)), '微積分（二）');
-  await tester.tap(find.byKey(const ValueKey('copy-semester')));
+  await tester.tap(find.byKey(const ValueKey('course-semester')));
   await tester.pumpAndSettle();
   await tester.tap(find.text('115-2（下學期）').last);
   await tester.pumpAndSettle();
@@ -191,12 +194,47 @@ void main() {
   test('a stored copy older than the server keeps its key is dropped', () async {
     const store = CourseCopyStore();
     final now = DateTime.now().millisecondsSinceEpoch;
-    CourseCopyJob job(Duration age) => CourseCopyJob(key: 'k', title: 't', semester: '', startedAt: now - age.inMilliseconds);
+    CourseCopyJob job(Duration age) => CourseCopyJob(key: 'k', title: 't', startedAt: now - age.inMilliseconds);
     await store.save('u1', 'c1', job(const Duration(hours: 23)));
     expect((await store.load('u1', 'c1'))?.key, 'k');
     expect(await store.load('u2', 'c1'), isNull);
     await store.save('u1', 'c1', job(courseCopyKeyLife));
     expect(await store.load('u1', 'c1'), isNull);
+  });
+
+  test('the dates are kept with the copy; one stored before they were (SDD §22.75) still has its semester', () async {
+    const store = CourseCopyStore();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    const dates = {'date_mode': 'open', 'start_date': null};
+    await store.save('u1', 'c1', CourseCopyJob(key: 'k', title: 't', dates: dates, startedAt: now));
+    expect((await store.load('u1', 'c1'))?.dates, dates);
+    final old = jsonEncode({'key': 'k', 'title': 't', 'semester': '115-2', 'started_at': now});
+    await const LocalStore().setString(CourseCopyStore.keyOf('u1', 'c1'), old);
+    expect((await store.load('u1', 'c1'))?.dates, {'semester': '115-2'});
+    await store.clear('u1', 'c1');
+  });
+
+  testWidgets('copy into custom dates: both are asked for, and every resend carries them', (tester) async {
+    var calls = 0;
+    final api = await teacher((o) async => ++calls < 2 ? json(copying, 202) : json(doneJson(), 201));
+    await openDialog(tester, api);
+    await tapKey(tester, 'course-date-mode');
+    await tester.tap(find.text('自訂日期').last);
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'copy-start');
+    expect(find.text('請選擇日期'), findsNWidgets(2));
+    expect(calls, 0);
+    for (final (key, day) in [('course-start-date', '20'), ('course-end-date', '28')]) {
+      await tapKey(tester, key);
+      await tapKey(tester, 'date-day-$day');
+      await tapKey(tester, 'date-ok');
+    }
+    await tapKey(tester, 'copy-start');
+    final sent = api.calls('POST', '/courses/c1/copy');
+    expect(sent, hasLength(2));
+    for (final r in sent) {
+      expect(bodyOf(r), {'title': '微積分', 'date_mode': 'range', 'start_date': '2026-12-20', 'end_date': '2026-12-28'});
+    }
   });
 
   testWidgets('copy: offered on an archived course', (tester) async {

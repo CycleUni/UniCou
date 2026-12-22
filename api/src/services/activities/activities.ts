@@ -27,6 +27,7 @@ import {
 } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { capped } from '../../lib/caps';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { defaultTitleText, renderActivityTitle, renderSnapshotGroupName, type DefaultTitleKind } from '../../lib/defaultNames';
@@ -785,7 +786,7 @@ export async function createActivity(
       tagsJson: tagsJsonOf(input.tags),
       statusChangedAt: t,
       createdBy: actorId,
-      createdAt: t,
+      createdAt: capped('activities', t, courseId),
       updatedAt: t,
       settingsJson:
         input.kind === 'exam'

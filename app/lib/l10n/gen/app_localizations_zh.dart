@@ -154,6 +154,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_common_errInternal => '系統發生錯誤，請稍後再試';
 
   @override
+  String get err_common_errLimitReached => '數量已達上限，無法再新增';
+
+  @override
   String get err_common_errNotFound => '找不到此資料。請重新整理頁面後再試。';
 
   @override
@@ -188,6 +191,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_courses_errRosterFull => '課程人數已達上限';
+
+  @override
+  String get err_courses_errStaffLimit => '這門課的教師與助教人數已達上限（含尚未接受的邀請）';
 
   @override
   String get err_courses_errTermCourseLimit => '這段期間可建立的課程數已達上限';
@@ -756,10 +762,50 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get courseTermNextHint => '下學期的課程要到該學期開始才會出現在課表上';
+  String get courseTermNextHint => '學期開始前，可在課表切換到下學期查看';
 
   @override
   String get courseTermNone => '未分學期';
+
+  @override
+  String get courseDateMode => '課程期間';
+
+  @override
+  String get courseDateModeTerm => '學期';
+
+  @override
+  String get courseDateModeRange => '自訂日期';
+
+  @override
+  String get courseDateModeOpen => '無限期';
+
+  @override
+  String get courseStartDate => '開始日期';
+
+  @override
+  String get courseStartDateOptional => '開始日期（選填）';
+
+  @override
+  String get courseEndDate => '結束日期';
+
+  @override
+  String get courseEndDateHint => '含結束當天';
+
+  @override
+  String get courseOpenHintYear => '一年沒有活動會自動封存';
+
+  @override
+  String courseOpenHint(int days) {
+    return '$days 天沒有活動會自動封存';
+  }
+
+  @override
+  String courseDatesFrom(String date) {
+    return '$date 起，無限期';
+  }
+
+  @override
+  String get courseRegionDateHint => '日期以這個地區的時間計算';
 
   @override
   String get courseFieldRegion => '學期制';
@@ -4507,6 +4553,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get timetableEmptyStudent => '你的課程尚未設定上課時間';
+
+  @override
+  String get timetableTerm => '課表學期';
+
+  @override
+  String get timetableThisTerm => '本學期';
+
+  @override
+  String get timetableEarlierTerms => '以前的學期';
+
+  @override
+  String timetableNextNotice(String term) {
+    return '下學期 $term 的課表';
+  }
+
+  @override
+  String get timetableTermEmpty => '這個學期的課程沒有上課時間';
+
+  @override
+  String get timetableEarlierEmpty => '以前的學期沒有課程';
 
   @override
   String get timetableDayEmpty => '當天沒有課程';

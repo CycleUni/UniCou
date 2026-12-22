@@ -154,6 +154,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_common_errInternal => 'A server error occurred. Please try again later.';
 
   @override
+  String get err_common_errLimitReached => 'The limit has been reached, so no more can be added';
+
+  @override
   String get err_common_errNotFound => 'The requested data could not be found. Refresh the page and try again.';
 
   @override
@@ -189,6 +192,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_courses_errRosterFull => 'The course is full';
+
+  @override
+  String get err_courses_errStaffLimit => 'This course has as many teachers and TAs as allowed (pending invitations included)';
 
   @override
   String get err_courses_errTermCourseLimit => 'You have created as many courses as this period allows';
@@ -761,10 +767,50 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get courseTermNextHint => 'Courses of the next term show on the timetable once that term begins';
+  String get courseTermNextHint => 'Until that term begins, switch the timetable to the next term to see it';
 
   @override
   String get courseTermNone => 'No term';
+
+  @override
+  String get courseDateMode => 'Course dates';
+
+  @override
+  String get courseDateModeTerm => 'Term';
+
+  @override
+  String get courseDateModeRange => 'Custom dates';
+
+  @override
+  String get courseDateModeOpen => 'No end date';
+
+  @override
+  String get courseStartDate => 'Start date';
+
+  @override
+  String get courseStartDateOptional => 'Start date (optional)';
+
+  @override
+  String get courseEndDate => 'End date';
+
+  @override
+  String get courseEndDateHint => 'The course runs through this day';
+
+  @override
+  String get courseOpenHintYear => 'Archived automatically after a year without activity';
+
+  @override
+  String courseOpenHint(int days) {
+    return 'Archived automatically after $days days without activity';
+  }
+
+  @override
+  String courseDatesFrom(String date) {
+    return 'From $date, no end date';
+  }
+
+  @override
+  String get courseRegionDateHint => 'Dates follow this region\'s time zone';
 
   @override
   String get courseFieldRegion => 'Term calendar';
@@ -4609,6 +4655,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get timetableEmptyStudent => 'Your courses have no meeting times yet';
+
+  @override
+  String get timetableTerm => 'Timetable term';
+
+  @override
+  String get timetableThisTerm => 'This term';
+
+  @override
+  String get timetableEarlierTerms => 'Earlier terms';
+
+  @override
+  String timetableNextNotice(String term) {
+    return 'Next term\'s timetable ($term)';
+  }
+
+  @override
+  String get timetableTermEmpty => 'No class times in this term';
+
+  @override
+  String get timetableEarlierEmpty => 'No courses in earlier terms';
 
   @override
   String get timetableDayEmpty => 'No classes on this day';

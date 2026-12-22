@@ -380,6 +380,12 @@ abstract class AppLocalizations {
   /// **'系統發生錯誤，請稍後再試'**
   String get err_common_errInternal;
 
+  /// No description provided for @err_common_errLimitReached.
+  ///
+  /// In zh, this message translates to:
+  /// **'數量已達上限，無法再新增'**
+  String get err_common_errLimitReached;
+
   /// No description provided for @err_common_errNotFound.
   ///
   /// In zh, this message translates to:
@@ -451,6 +457,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'課程人數已達上限'**
   String get err_courses_errRosterFull;
+
+  /// No description provided for @err_courses_errStaffLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課的教師與助教人數已達上限（含尚未接受的邀請）'**
+  String get err_courses_errStaffLimit;
 
   /// No description provided for @err_courses_errTermCourseLimit.
   ///
@@ -1571,7 +1583,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseTermNextHint.
   ///
   /// In zh, this message translates to:
-  /// **'下學期的課程要到該學期開始才會出現在課表上'**
+  /// **'學期開始前，可在課表切換到下學期查看'**
   String get courseTermNextHint;
 
   /// No description provided for @courseTermNone.
@@ -1579,6 +1591,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'未分學期'**
   String get courseTermNone;
+
+  /// No description provided for @courseDateMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程期間'**
+  String get courseDateMode;
+
+  /// No description provided for @courseDateModeTerm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學期'**
+  String get courseDateModeTerm;
+
+  /// No description provided for @courseDateModeRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'自訂日期'**
+  String get courseDateModeRange;
+
+  /// No description provided for @courseDateModeOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'無限期'**
+  String get courseDateModeOpen;
+
+  /// No description provided for @courseStartDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始日期'**
+  String get courseStartDate;
+
+  /// No description provided for @courseStartDateOptional.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始日期（選填）'**
+  String get courseStartDateOptional;
+
+  /// No description provided for @courseEndDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期'**
+  String get courseEndDate;
+
+  /// No description provided for @courseEndDateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'含結束當天'**
+  String get courseEndDateHint;
+
+  /// No description provided for @courseOpenHintYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'一年沒有活動會自動封存'**
+  String get courseOpenHintYear;
+
+  /// No description provided for @courseOpenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天沒有活動會自動封存'**
+  String courseOpenHint(int days);
+
+  /// No description provided for @courseDatesFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'{date} 起，無限期'**
+  String courseDatesFrom(String date);
+
+  /// No description provided for @courseRegionDateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期以這個地區的時間計算'**
+  String get courseRegionDateHint;
 
   /// No description provided for @courseFieldRegion.
   ///
@@ -8383,6 +8467,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你的課程尚未設定上課時間'**
   String get timetableEmptyStudent;
+
+  /// No description provided for @timetableTerm.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表學期'**
+  String get timetableTerm;
+
+  /// No description provided for @timetableThisTerm.
+  ///
+  /// In zh, this message translates to:
+  /// **'本學期'**
+  String get timetableThisTerm;
+
+  /// No description provided for @timetableEarlierTerms.
+  ///
+  /// In zh, this message translates to:
+  /// **'以前的學期'**
+  String get timetableEarlierTerms;
+
+  /// No description provided for @timetableNextNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'下學期 {term} 的課表'**
+  String timetableNextNotice(String term);
+
+  /// No description provided for @timetableTermEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個學期的課程沒有上課時間'**
+  String get timetableTermEmpty;
+
+  /// No description provided for @timetableEarlierEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'以前的學期沒有課程'**
+  String get timetableEarlierEmpty;
 
   /// No description provided for @timetableDayEmpty.
   ///

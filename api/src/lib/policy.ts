@@ -179,6 +179,8 @@ export const POLICY = {
   UPLOAD_USER_COURSE_QUOTA_BYTES: 2048 * MB,
   /** Same, summed over everybody in one course. */
   UPLOAD_COURSE_QUOTA_BYTES: 30 * 1024 * MB,
+  /** Files of one user in one course, whatever their size (each is a row and an R2 object). */
+  UPLOAD_USER_COURSE_FILES_MAX: 5000,
   /** Files a user may have waiting for their PUT at once. */
   UPLOAD_PENDING_MAX: 40,
   /** A committed homework/announcement file nothing refers to after this long is orphaned and then deleted. */
@@ -199,6 +201,36 @@ export const POLICY = {
    * row is well under 1 KB, so a full class fits ROSTER_IMPORT_BODY_MAX.
    */
   ROSTER_MAX: 1000,
+  /** Staff per course: teachers and TAs together, pending invitations included (SDD §22.73). */
+  COURSE_STAFF_MAX: 20,
+  /**
+   * Caps on what a course, an activity or a person can pile up (SDD §22.73; lib/caps.ts). No real class comes near them; they bound
+   * the rows (Neon Free: 0.5 GB) and the lists that are read whole. Rows not deleted count.
+   */
+  COURSE_ACTIVITIES_MAX: 2000,
+  COURSE_ASSIGNMENTS_MAX: 300,
+  COURSE_ANNOUNCEMENTS_MAX: 1000,
+  COURSE_TOPICS_MAX: 2000,
+  TOPIC_REPLIES_MAX: 1000,
+  /** One student's messages with the teachers of one course; messages cannot be deleted, so this is never reached in earnest. */
+  THREAD_MESSAGES_MAX: 2000,
+  /** Without the dated ones an activity's play makes; a copied course keeps those as ordinary folders, hence the margin. */
+  COURSE_FOLDERS_MAX: 200,
+  /** Sheets, planned ones included; every opened sheet is one row per student. */
+  COURSE_ATTENDANCE_MAX: 1000,
+  /** One schedule is one time of day: COURSE_MEETINGS_MAX times a week, re-made a few times a term. */
+  COURSE_SCHEDULES_MAX: 40,
+  /** Courses a student may join by code and not archived. Staff adding or importing them is not refused. */
+  JOINED_COURSES_MAX: 100,
+  /** Runs of one activity (clear records and play again); every run keeps its answers. */
+  ACTIVITY_RUNS_MAX: 100,
+  BLOCKS_MAX: 1000,
+  OPEN_REPORTS_MAX: 100,
+  /** Score corrections of one activity: each keeps a before / after row per paper. */
+  SCORE_CORRECTIONS_MAX: 100,
+  ROSTER_FREEZES_MAX: 100,
+  /** Add/drop reports kept per course, newest first (a daily school sync writes one each run). */
+  ROSTER_DIFFS_KEEP: 30,
   /**
    * Courses one teacher may create per term (SDD §22.62), counting deleted ones too (a deleted course only hides,
    * its rows stay), so create–delete loops cannot grow the database without bound. School-managed courses (roster
@@ -491,7 +523,10 @@ export const POLICY = {
   /** How far ahead a makeup-exam window may be scheduled; how far before now its start may be at creation (clock skew). */
   EXAM_MAKEUP_AHEAD_MAX: 60 * DAY,
   EXAM_MAKEUP_PAST_SLACK: 60 * SECOND,
-  /** Max students per windows:bulk call; max note length in characters. */
+  /**
+   * Max students per windows:bulk call; max note length in characters. Below ROSTER_MAX on purpose: while the exam runs each
+   * student costs one Durable Object call. Time for the whole class is the exam's own extension, not one window each.
+   */
   EXAM_WINDOWS_BULK_MAX: 200,
   EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
@@ -691,6 +726,7 @@ export const PUBLIC_POLICY = {
   QUESTION_SET_TITLE_MAX_CHARS: POLICY.QUESTION_SET_TITLE_MAX_CHARS,
   QTI_IMPORT_BODY_MAX: POLICY.QTI_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
+  COURSE_STAFF_MAX: POLICY.COURSE_STAFF_MAX,
   COURSES_PER_TERM_MAX: POLICY.COURSES_PER_TERM_MAX,
   COURSE_RANGE_MAX_DAYS: POLICY.COURSE_RANGE_MAX_DAYS,
   COURSE_IDLE_DAYS: POLICY.COURSE_IDLE_DAYS,

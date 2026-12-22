@@ -273,7 +273,7 @@ describe('GET /courses/{cid} cache contents', () => {
     await addMember(course.id, s, 'student', 1);
     const get = async (u: { id: string }) =>
       (await call('GET', `/courses/${course.id}`, { headers: await bearer(u) })).json<Record<string, unknown>>();
-    const staffOnly = ['join_code', 'join_code_enabled', 'rev', 'updated_at', 'student_count'];
+    const staffOnly = ['join_code', 'join_code_enabled', 'rev', 'updated_at', 'student_count', 'school_managed'];
     // The student read populates the shared entry; the staff read then hits it.
     const studentBody = await get(s);
     for (const k of staffOnly) expect(studentBody).not.toHaveProperty(k);

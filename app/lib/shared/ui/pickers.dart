@@ -55,6 +55,8 @@ class _DatePickerState extends State<_DatePicker> {
       title: SelectionContainer.disabled(child: Text(ml.formatFullDate(_picked))),
       // Seven full touch-target columns plus the dialog's content padding (D44; 56 in projector mode).
       maxWidth: 48 + 7 * context.ui.minTarget,
+      // A short window or large text: the month scrolls instead of overflowing.
+      scrollable: true,
       content: SelectionContainer.disabled(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -231,6 +233,7 @@ class UDateField extends StatelessWidget {
     this.dense = false,
     this.firstDate,
     this.lastDate,
+    this.initialDate,
     this.valueText,
     this.onClear,
     this.onTap,
@@ -247,6 +250,9 @@ class UDateField extends StatelessWidget {
   final bool dense;
   final DateTime? firstDate;
   final DateTime? lastDate;
+
+  /// The day the picker opens on while there is no [value]; null = the device's today.
+  final DateTime? initialDate;
   final String? valueText;
   final VoidCallback? onClear;
 
@@ -255,11 +261,19 @@ class UDateField extends StatelessWidget {
 
   Future<void> _pick(BuildContext context) async {
     final now = DateTime.now();
+    final first = DateUtils.dateOnly(firstDate ?? DateTime(now.year - 5));
+    final last = DateUtils.dateOnly(lastDate ?? DateTime(now.year + 5));
+    // Opens inside the range: confirming at once must not give a day the grid would refuse.
+    final open = DateUtils.dateOnly(value ?? initialDate ?? now);
     final picked = await showUDatePicker(
       context: context,
-      initialDate: value ?? now,
-      firstDate: firstDate ?? DateTime(now.year - 5),
-      lastDate: lastDate ?? DateTime(now.year + 5),
+      initialDate: open.isBefore(first)
+          ? first
+          : open.isAfter(last)
+          ? last
+          : open,
+      firstDate: first,
+      lastDate: last,
     );
     if (picked != null) onChanged?.call(picked);
   }
