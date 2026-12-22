@@ -82,6 +82,8 @@ export interface UniAuthRpc {
     credential: string;
     nonce?: string | undefined;
     name?: string | undefined;
+    givenName?: string | undefined;
+    familyName?: string | undefined;
     clientIp?: string | undefined;
   }): Promise<UniAuthResult<UniAuthExchange>>;
   rebind(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;

@@ -21,8 +21,13 @@ export const googleSignInBody = z.object({
   create_account: z.boolean().default(true),
 });
 
-/** SDD §22.15: Apple identity token; `name` only on the first authorization (Apple sends it to the app once). */
-export const appleSignInBody = googleSignInBody.extend({ name: z.string().trim().max(100).optional() });
+/** SDD §22.15: Apple identity token; the names only on the first authorization (Apple sends it to the app once). */
+export const appleSignInBody = googleSignInBody.extend({
+  name: z.string().trim().max(100).optional(),
+  /** The two parts, for UniAuth's name fields. */
+  given_name: z.string().trim().max(100).optional(),
+  family_name: z.string().trim().max(100).optional(),
+});
 
 /** POST /auth/uniauth/exchange: what the browser brought back from CycleUni's `/account/authorize` (PKCE). */
 export const uniauthExchangeBody = z.strictObject({

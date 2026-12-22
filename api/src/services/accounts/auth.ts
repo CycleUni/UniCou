@@ -208,6 +208,8 @@ export async function appleSignIn(
     credential: string;
     nonce?: string | undefined;
     name?: string | undefined;
+    givenName?: string | undefined;
+    familyName?: string | undefined;
     client: ClientKind;
     deviceLabel?: string | undefined;
     createAccount?: boolean;
@@ -694,6 +696,8 @@ async function uniauthIdToken(
     credential: string;
     nonce?: string | undefined;
     name?: string | undefined;
+    givenName?: string | undefined;
+    familyName?: string | undefined;
     client: ClientKind;
     deviceLabel?: string | undefined;
   },
@@ -701,7 +705,15 @@ async function uniauthIdToken(
 ): Promise<SessionResult & { created: boolean }> {
   const res = unwrapAuth(
     await callAuth(
-      () => env.UNICOU_AUTH.signInWithIdToken({ provider, credential: input.credential, nonce: input.nonce, name: input.name }),
+      () =>
+        env.UNICOU_AUTH.signInWithIdToken({
+          provider,
+          credential: input.credential,
+          nonce: input.nonce,
+          name: input.name,
+          givenName: input.givenName,
+          familyName: input.familyName,
+        }),
       { name: 'signInWithIdToken' },
     ),
   );
