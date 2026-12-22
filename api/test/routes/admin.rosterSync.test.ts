@@ -201,6 +201,19 @@ describe('roster sync', () => {
     expect(m.calls.length).toBe(2); // done for today
   });
 
+  it('the stored token never follows the URL to another host: it must be entered again (SDD §22.76)', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const save = (body: Record<string, unknown>) =>
+      call('PUT', `/admin/schools/${schoolId}/roster-source`, { headers: h, body: { enabled: false, term: TERM, ...body } });
+    expect((await save({ url: 'https://registrar.example.edu/a', token: 'school-token' })).status).toBe(200);
+    // The same host, another path: the token stays.
+    expect(await (await save({ url: 'https://registrar.example.edu/b' })).json()).toMatchObject({ has_token: true });
+    const moved = await save({ url: 'https://elsewhere.example.net/b' });
+    expect(moved.status).toBe(400);
+    expect(await moved.json()).toMatchObject({ error: { fields: { token: 'schools.validation.secretAgain' } } });
+    expect(await (await save({ url: 'https://elsewhere.example.net/b', token: null })).json()).toMatchObject({ has_token: false });
+  });
+
   it('a failing school API is recorded and retried', async () => {
     const { schoolId, h } = await schoolAdmin();
     const URL_ = 'https://registrar.example.edu/broken';

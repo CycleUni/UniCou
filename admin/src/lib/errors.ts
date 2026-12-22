@@ -13,6 +13,7 @@ const MESSAGES: Record<string, Msg> = {
   'admin.errRosterInvalid': '選課檔格式有誤，請對照範本欄位。',
   'admin.errRosterSourceFailed': '連不上學校的選課資料服務，請確認網址與權杖。',
   'schools.validation.httpsRequired': '網址必須是 https。',
+  'schools.validation.secretAgain': '換成另一個主機時，請重新輸入權杖或密鑰。',
   'schools.validation.termInvalid': '學期代碼只能用英數字、底線與連字號（最多 20 字），例如 1151。',
   'schools.validation.rosterEmpty': '選課檔沒有任何資料列。',
   'schools.validation.rosterNoTeacher': '這門課沒有授課教師，無法建立課程。',

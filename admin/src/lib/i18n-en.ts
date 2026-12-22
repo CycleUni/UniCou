@@ -446,6 +446,7 @@ export const EN = {
   '選課檔格式有誤，請對照範本欄位。': 'The enrolment data is malformed; compare it with the template’s columns.',
   '連不上學校的選課資料服務，請確認網址與權杖。': 'Couldn’t reach the school’s enrolment service. Check the URL and token.',
   '網址必須是 https。': 'The URL must be https.',
+  '換成另一個主機時，請重新輸入權杖或密鑰。': 'Enter the token or secret again when you change to another host.',
   '學期代碼只能用英數字、底線與連字號（最多 20 字），例如 1151。':
     'A term code may use letters, digits, underscores and hyphens (20 at most), e.g. 1151.',
   '選課檔沒有任何資料列。': 'The enrolment file has no rows.',
