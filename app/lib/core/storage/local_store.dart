@@ -185,14 +185,15 @@ class LocalStore {
   }
 
   /// Removes the [scope] values whose name starts with [namePrefix] (of any version), and the legacy keys that start with
-  /// [legacyPrefix]; nothing else of that scope.
-  Future<void> clearPrefix(LocalScope scope, String namePrefix, {String? legacyPrefix}) {
+  /// [legacyPrefix]; nothing else of that scope. For [LocalScope.user], scope removal to [userId] when provided.
+  Future<void> clearPrefix(LocalScope scope, String namePrefix, {String? legacyPrefix, String? userId}) {
     final tag = switch (scope) {
       LocalScope.global => 'g',
       LocalScope.session => 's',
       LocalScope.user => 'u',
     };
-    final head = RegExp('^uc\\.v\\d+\\.$tag\\.${RegExp.escape(namePrefix)}');
+    final owner = scope == LocalScope.user ? (userId != null ? '${RegExp.escape(userId)}\\.' : '[^.]+\\.') : '';
+    final head = RegExp('^uc\\.v\\d+\\.$tag\\.$owner${RegExp.escape(namePrefix)}');
     return _removeWhere((k) => head.hasMatch(k) || (legacyPrefix != null && k.startsWith(legacyPrefix)));
   }
 

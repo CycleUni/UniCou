@@ -50,15 +50,24 @@ void main() {
     expect((await SharedPreferences.getInstance()).getString('uc_exam_draft_q1'), isNull);
   });
 
-  test('clear removes only that user\'s draft of that activity; clearAll removes every draft', () async {
-    await store.save('s1', 'q1', draft());
-    await store.save('s2', 'q1', draft(user: 's2'));
-    await store.clear('s1', 'q1');
-    expect(await store.load('s1', 'q1'), isNull);
-    expect(await store.load('s2', 'q1'), isNotNull);
-    await store.clearAll();
-    expect(await store.load('s2', 'q1'), isNull);
-  });
+  test(
+    'clear removes only that user\'s draft of that activity; clearForUser leaves other users alone; clearAll removes every draft',
+    () async {
+      await store.save('s1', 'q1', draft());
+      await store.save('s2', 'q1', draft(user: 's2'));
+      await store.clear('s1', 'q1');
+      expect(await store.load('s1', 'q1'), isNull);
+      expect(await store.load('s2', 'q1'), isNotNull);
+
+      await store.save('s1', 'q1', draft());
+      await store.clearForUser('s1');
+      expect(await store.load('s1', 'q1'), isNull);
+      expect(await store.load('s2', 'q1'), isNotNull);
+
+      await store.clearAll();
+      expect(await store.load('s2', 'q1'), isNull);
+    },
+  );
 
   test('unreadable storage loads as no draft', () async {
     SharedPreferences.setMockInitialValues({ExamDraftStore.keyOf('s1', 'q1'): 'not json'});

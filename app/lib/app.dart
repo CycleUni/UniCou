@@ -42,14 +42,9 @@ class UniCouApp extends ConsumerWidget {
       // text selectable/copyable everywhere (Flutter Web text is not selectable by default);
       // the student exam page opts out locally with SelectionContainer.disabled. SelectableRegion
       // requires an Overlay ancestor (its toolbar/handles live there) and MaterialApp.builder sits
-      // above the Navigator's Overlay, so provide one here or selection gestures break on web.
-      builder: (context, child) => Overlay(
-        initialEntries: [
-          OverlayEntry(
-            builder: (_) => SelectionArea(child: SiteNoticeFrame(child: child ?? const SizedBox.shrink())),
-          ),
-        ],
-      ),
+      // above the Navigator's Overlay, so provide one here whose OverlayEntry reads the latest child
+      // through an InheritedWidget instead of closing over `initialEntries` on first mount.
+      builder: (context, child) => _RootSelectionOverlay(child: child ?? const SizedBox.shrink()),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       // D54: follow the system unless the user pinned light / dark on this device.
@@ -62,4 +57,36 @@ class UniCouApp extends ConsumerWidget {
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
     );
   }
+}
+
+class _RootSelectionScope extends InheritedWidget {
+  const _RootSelectionScope({required this.page, required super.child});
+
+  final Widget page;
+
+  static Widget of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_RootSelectionScope>()!.page;
+
+  @override
+  bool updateShouldNotify(_RootSelectionScope oldWidget) => oldWidget.page != page;
+}
+
+class _RootSelectionOverlay extends StatefulWidget {
+  const _RootSelectionOverlay({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RootSelectionOverlay> createState() => _RootSelectionOverlayState();
+}
+
+class _RootSelectionOverlayState extends State<_RootSelectionOverlay> {
+  late final OverlayEntry _entry = OverlayEntry(
+    builder: (context) => SelectionArea(child: SiteNoticeFrame(child: _RootSelectionScope.of(context))),
+  );
+
+  @override
+  Widget build(BuildContext context) => _RootSelectionScope(
+    page: widget.child,
+    child: Overlay(initialEntries: [_entry]),
+  );
 }

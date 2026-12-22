@@ -107,7 +107,7 @@ void main() {
       expect(find.byKey(const ValueKey('hw-empty')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-new')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('hw-due-field')), findsOneWidget); // a deadline by default
+      expect(find.byKey(const ValueKey('hw-due-field')).first, findsOneWidget); // a deadline by default
       await tester.enterText(find.byKey(const ValueKey('hw-title')), '作業二');
       await tester.tap(find.byKey(const ValueKey('hw-add-attachment')));
       await tester.pumpAndSettle();
@@ -638,6 +638,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hw-upload')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-submit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
       await tester.pumpAndSettle();
       expect(submits.last, {
         'file_ids': ['f2'],

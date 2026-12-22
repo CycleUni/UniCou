@@ -26,6 +26,8 @@ List<String> cspFor(Map<String, Object?> defines) {
   final fcmWeb = on('FCM_WEB_VAPID_KEY');
   final center = defines['ACCOUNT_CENTER_URL'] as String? ?? '';
   final about = defines['ABOUT_BASE'] as String? ?? (defines['ENV'] == 'production' ? '' : Env.aboutBase);
+  final aboutUri = about.isEmpty ? null : Uri.tryParse(about);
+  final aboutOrigin = aboutUri != null && aboutUri.hasScheme && aboutUri.host.isNotEmpty ? aboutUri.origin : null;
   String join(List<String> parts) => parts.join(' ');
   return [
     "default-src 'self'",
@@ -40,7 +42,7 @@ List<String> cspFor(Map<String, Object?> defines) {
       'frame-src https://challenges.cloudflare.com',
       if (google) 'https://accounts.google.com/gsi/',
       if (apple) 'https://appleid.apple.com',
-      if (about.isNotEmpty) Uri.parse(about).origin,
+      ?aboutOrigin,
     ]),
     join([
       "img-src 'self' blob: data:",
@@ -90,22 +92,39 @@ String headersFor(Map<String, Object?> defines) => [
   '  Cache-Control: no-cache',
   '/sw.js',
   '  Cache-Control: no-cache',
+  '/flutter.js',
+  '  Cache-Control: no-cache',
   '/flutter_bootstrap.js',
+  '  Cache-Control: no-cache',
+  '/main.dart.js',
+  '  Cache-Control: no-cache',
+  '/main.dart.wasm',
+  '  Cache-Control: no-cache',
+  '/main.dart.mjs',
   '  Cache-Control: no-cache',
   '/version.json',
   '  Cache-Control: no-cache',
   '',
   // The large, rarely-changing trees. Their file names carry no content hash (canvaskit.wasm,
-  // AssetManifest.bin, Icon-512.png, pdf.min.mjs all keep their name when their content changes), so no
+  // Icon-512.png, pdf.min.mjs all keep their name when their content changes), so no
   // immutable and no year-long max-age: a Flutter upgrade serving a year-cached canvaskit against a new
-  // main.dart.js, or a week-plus-stale asset manifest, breaks the App. Seven days plus a day of
+  // main.dart.js breaks the App. Seven days plus a day of
   // stale-while-revalidate bounds that staleness while still skipping the multi-MB re-download on most
-  // visits. /pdfjs/ is copied in by scripts/build-site.sh (pdfjs-dist, pinned by api/package.json), not by
+  // visits. Manifest files under /assets/ change with every build, so later rules force them to no-cache.
+  // /pdfjs/ is copied in by scripts/build-site.sh (pdfjs-dist, pinned by api/package.json), not by
   // the Flutter build; the rule lives here so the whole cache policy is in one place.
   '/canvaskit/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '/assets/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
+  '/assets/AssetManifest.json',
+  '  Cache-Control: no-cache',
+  '/assets/AssetManifest.bin',
+  '  Cache-Control: no-cache',
+  '/assets/AssetManifest.bin.json',
+  '  Cache-Control: no-cache',
+  '/assets/FontManifest.json',
+  '  Cache-Control: no-cache',
   '/icons/*',
   '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400',
   '/pdfjs/*',

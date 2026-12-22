@@ -64,7 +64,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   }
 
   Future<void> _restore(String userId) async {
-    final saved = await _store.all();
+    final saved = await _store.all(userId: userId);
     if (!ref.mounted || _userId != userId) return;
     state = {
       for (final e in saved)
@@ -114,11 +114,12 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
 
   /// The student changed the answer (or read the outcome): what was written down is not sent any more.
   Future<void> discard(String targetId) async {
-    if (!state.containsKey(targetId) && await _store.load(targetId) == null) return;
+    final uid = _userId;
+    if (!state.containsKey(targetId) && await _store.load(targetId, userId: uid) == null) return;
     if (!ref.mounted) return;
     ref.read(sendReceiptsProvider.notifier).forget(targetId);
     state = {...state}..remove(targetId);
-    await _store.remove(targetId);
+    await _store.remove(targetId, userId: uid);
   }
 
   /// Resends everything that is waiting.
@@ -355,7 +356,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
   Future<void> _forget(PendingSend s) async {
     if (!_current(s)) return;
     state = {...state}..remove(s.targetId);
-    await _store.remove(s.targetId);
+    await _store.remove(s.targetId, userId: s.userId);
   }
 
   /// The server has it. The draft goes; a background delivery also stays in memory so the student is told.
@@ -369,7 +370,7 @@ class Outbox extends Notifier<Map<String, OutboxEntry>> {
       } else {
         state = {...state}..remove(s.targetId);
       }
-      await _store.remove(s.targetId);
+      await _store.remove(s.targetId, userId: s.userId);
       if (s.kind != SendKind.checkIn && s.kind != SendKind.peer) await drafts.clear(s.userId, s.targetId);
     }
     // A course page that is open learns of its check-in at once (no event carries it back).
@@ -397,11 +398,25 @@ final outboxProvider = NotifierProvider<Outbox, Map<String, OutboxEntry>>(Outbox
 /// read the outbox — the SEB exam-ended page — can still say whether the hand-in arrived. Answers are not kept:
 /// only the kind, state and refusal reason a notice needs.
 class SendReceipts extends Notifier<Map<String, OutboxEntry>> {
+  String? _owner;
+
   @override
-  Map<String, OutboxEntry> build() => const {};
+  Map<String, OutboxEntry> build() {
+    final current = ref.read(authStateProvider);
+    if (current is SignedIn) _owner = current.userId;
+    ref.listen<AuthState>(authStateProvider, (prev, next) {
+      if (next is SignedIn) {
+        // Keep receipts across SignedOut (SEB ExamEndedPage), but clear immediately if another user signs in.
+        if (_owner != null && _owner != next.userId) state = const {};
+        _owner = next.userId;
+      }
+    });
+    return const {};
+  }
 
   void keep(OutboxEntry e) {
     final s = e.send;
+    _owner ??= s.userId;
     state = {
       ...state,
       s.targetId: OutboxEntry(

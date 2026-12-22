@@ -71,9 +71,10 @@ void main() {
     jobs = [jobJson('e1', format: 'xlsx')];
     await tester.pump(exportPollInterval);
     await tester.pumpAndSettle();
-    expect(find.textContaining('已完成'), findsOneWidget);
+    expect(find.textContaining('已完成'), findsWidgets);
     expect(find.textContaining('31 列'), findsOneWidget);
     expect(find.textContaining('保留至'), findsOneWidget);
+    expect(find.text('匯出已完成，檔案已下載。'), findsOneWidget);
 
     // Polling stops once nothing is pending.
     final reads = api.calls('GET', '/courses/c1/exports').length;
@@ -82,9 +83,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('download-e1')));
     await tester.pumpAndSettle();
-    expect(api.saved.single.name, '微積分_成績總表_20261122-1000.xlsx');
-    expect(api.saved.single.bytes, file);
-    expect(api.saved.single.mime, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(api.saved, hasLength(2));
+    expect(api.saved.last.name, '微積分_成績總表_20261122-1000.xlsx');
+    expect(api.saved.last.bytes, file);
+    expect(api.saved.last.mime, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     expect(find.text('已下載'), findsOneWidget);
   });
 

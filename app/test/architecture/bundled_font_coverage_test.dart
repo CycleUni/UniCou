@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Characters the app uses that the bundled subsets lack today.
 const _knownGaps = {
-  'assets/fonts/NotoSerifTC-Bold.otf': '優嚴壓壞幫懂應懷據擷擺擾曆橄橘橫檻欖歡牆環磚礎穫篩簡繫繼續聲職聽舉藍藕螢覺觀講謝謹警議護讚豁趨轉辨避邊醒鍵鎖鑰閾險雖難霸靛額顛饋騷驟澳韓擴鏡雜鹽',
+  'assets/fonts/NotoSerifTC-Bold.otf': '優嚴壓壞懂應懷據擷擺擾曆橫檻歡牆環礎穫篩簡繫繼續聲職聽舉螢觀講謹警議護讚豁趨轉辨避邊醒鍵鎖鑰閾險難霸額顛饋騷驟澳韓擴鏡雜鹽',
   'assets/fonts/NotoSansTC-Bold.otf': '閾饋',
   'assets/fonts/NotoSansTC-Regular.otf': '',
 };

@@ -70,6 +70,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
   /// Serialises automatic downloads so two jobs finishing together do not open two save dialogs at once.
   Future<void> _autoChain = Future<void>.value();
   Timer? _poll;
+  bool _pollInFlight = false;
 
   @override
   void initState() {
@@ -100,6 +101,8 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   /// No per-job endpoint: re-read the newest page and update the jobs it contains.
   Future<void> _refreshStatuses() async {
+    if (_pollInFlight) return;
+    _pollInFlight = true;
     try {
       final page = await ref.read(exportsRepositoryProvider).list(widget.courseId);
       if (!mounted) return;
@@ -114,6 +117,8 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
       }
     } on Object {
       // Transient: the next tick tries again.
+    } finally {
+      _pollInFlight = false;
     }
   }
 

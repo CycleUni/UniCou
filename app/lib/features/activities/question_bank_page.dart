@@ -49,6 +49,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   /// (`kind` on the list endpoint, as the student exam list already does).
   String? _kind;
   final _search = TextEditingController();
+  Timer? _searchDebounce;
   bool _creatingFolder = false;
   String? _selected;
 
@@ -63,7 +64,11 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   /// parameter, so a search first pulls the remaining pages, as the roster search does.
   void _onSearch(String q) {
     setState(() {});
-    if (q.trim().isNotEmpty) _list.loadAll();
+    _searchDebounce?.cancel();
+    if (q.trim().isEmpty) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted && _search.text.trim().isNotEmpty) unawaited(_list.loadAll());
+    });
   }
 
   bool _matches(Activity a) {
@@ -98,6 +103,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _list.dispose();
     _search.dispose();
     super.dispose();

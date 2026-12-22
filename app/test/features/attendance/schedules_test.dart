@@ -44,8 +44,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('attendance-schedules')));
     await tester.pumpAndSettle();
     expect(find.text('排程點名'), findsWidgets);
-    expect(find.text('每週二、四 08:10'), findsOneWidget);
-    expect(find.text('2026-09-01 ～ 2027-01-10 · 快速點名'), findsOneWidget);
+    expect(find.text('每週二, 四 08:10'), findsOneWidget);
+    expect(find.text('2026-09-01 – 2027-01-10 · 快速點名'), findsOneWidget);
     expect(find.text('準時 3 分鐘、遲到 5 分鐘'), findsOneWidget);
     expect(find.text('待開放 10 · 已開放 2 · 已取消 0'), findsOneWidget);
     expect(find.text('下次開放 ${dateTime(next)}'), findsOneWidget);

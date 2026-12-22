@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/selection_gate.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
@@ -190,7 +191,13 @@ final _queue = <_ToastRequest>[];
 const _maxQueued = 4;
 
 void _submit(_ToastRequest request) {
-  final current = _current;
+  _queue.removeWhere((q) => !q.overlay.mounted);
+  var current = _current;
+  if (current != null && !current.overlay.mounted) {
+    _remove(current);
+    _current = null;
+    current = null;
+  }
   if (current != null && current.sameAs(request)) return;
   if (_queue.any(request.sameAs)) return;
   if (current == null) {
@@ -388,7 +395,7 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
         child: Center(
           child: FadeTransition(
             opacity: _in,
-            child: SlideTransition(
+            child: SafeSlideTransition(
               position: Tween<Offset>(begin: const Offset(0, -0.3), end: Offset.zero).animate(_in),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),

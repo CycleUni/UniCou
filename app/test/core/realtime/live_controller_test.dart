@@ -26,7 +26,7 @@ void main() {
           return json({
             'server_now': 0,
             'attendance': [
-              {'attendance_id': 'a1', 'phase': 'open', 'mode': 'quick', 'title': 'P'},
+              {'attendance_id': 'a1', 'phase': 'closed', 'mode': 'quick', 'title': 'P'},
             ],
             'activities': <Object>[],
           });

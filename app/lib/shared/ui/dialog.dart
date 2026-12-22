@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/selection_gate.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
@@ -191,7 +192,7 @@ Future<T?> showUSheet<T>({
           child: _Sheet(child: Builder(builder: builder)),
         ),
       ),
-      transitionBuilder: (ctx, anim, _, child) => SlideTransition(
+      transitionBuilder: (ctx, anim, _, child) => SafeSlideTransition(
         position: Tween<Offset>(
           begin: const Offset(0, 1),
           end: Offset.zero,

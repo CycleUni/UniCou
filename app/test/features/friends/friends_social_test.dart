@@ -121,7 +121,7 @@ void main() {
       }, me: meWith());
       await bootApp(tester, api, location: '/timetable', size: const Size(1280, 900), extra: extras());
       // Badge on the bar's friends button, and on timetable in the navigation.
-      final friendsBadge = find.ancestor(of: find.byKey(const ValueKey('friends-open')), matching: find.byType(UBadge));
+      final friendsBadge = find.descendant(of: find.byKey(const ValueKey('friends-open')), matching: find.byType(UBadge));
       expect(find.descendant(of: friendsBadge, matching: find.text('1')), findsOneWidget);
       expect(tester.widget<UBadge>(find.byKey(const ValueKey('nav-badge-課表'))).count, 1);
       await openSheet(tester);

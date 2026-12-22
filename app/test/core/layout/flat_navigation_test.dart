@@ -29,7 +29,7 @@ Iterable<BoxDecoration> _decorations(WidgetTester tester, Finder of) => tester
     .whereType<BoxDecoration>();
 
 void main() {
-  testWidgets('phone bottom bar: flat, full width, no shadow, no pill, 12 px labels, ink-blue rule on the selected', (tester) async {
+  testWidgets('phone bottom bar: floating capsule with hairline border, soft shadow, accent-soft pill, 12 px labels', (tester) async {
     await _pump(
       tester,
       Align(
@@ -39,14 +39,14 @@ void main() {
     );
     final bar = find.byType(UNavBar);
     expect(tester.getSize(bar).width, 390);
-    for (final d in _decorations(tester, bar)) {
-      expect(d.boxShadow, anyOf(isNull, isEmpty));
-      expect(d.borderRadius, isNull);
-    }
     final p = AppTokens.light;
-    expect(_decorations(tester, bar).first.border, Border(top: BorderSide(color: p.lineStrong)));
+    final capsule = _decorations(tester, bar).first;
+    expect(capsule.borderRadius, BorderRadius.circular(UNavBar.height / 2));
+    expect(capsule.border, Border.all(color: p.line));
+    expect(capsule.boxShadow, isNotEmpty);
     final selected = _decorations(tester, find.byKey(const ValueKey('nav-課程'))).single;
-    expect((selected.border! as Border).top, BorderSide(color: p.accent, width: 2));
+    expect(selected.color, p.accentSoft);
+    expect(selected.borderRadius, BorderRadius.circular(UNavBar.height / 2));
     for (final label in ['首頁', '課程', '帳號']) {
       expect(tester.widget<Text>(find.text(label)).style!.fontSize, 12);
     }

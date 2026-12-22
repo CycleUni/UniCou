@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -262,7 +263,8 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       final draft = initial || !_dirty ? await _store.load(_userId, _aid) : null;
       if (!mounted) return; // the page was left while reading: `ref` is gone
       // A hand-in still on this device (waiting, or refused) keeps its draft even once the paper is closed.
-      final owed = draft != null && await ref.read(outboxStoreProvider).load(_aid) != null;
+      final owedEntry = draft == null ? null : await ref.read(outboxStoreProvider).load(_aid, userId: _userId);
+      final owed = owedEntry != null && owedEntry.send.userId == _userId;
       if (!mounted) return;
       final acked = a.exam?.monitor == true && await ref.read(examMonitorStoreProvider).acknowledged(_aid, _userId, a.runNo);
       if (!mounted) return;
@@ -319,6 +321,14 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         if (i.id != null) i.id!,
     ]);
     if (answers.isEmpty) return;
+    // If every restored answer matches what is already in the form, keep it clean so we do not trigger a remote draft upload.
+    final same =
+        [
+          for (final i in a.items)
+            if (i.id != null && answers.containsKey(i.id!)) i,
+        ].every((i) => jsonEncode(_input(i.id!).answerFor(i).toJson()) == jsonEncode(answers[i.id!]!.toJson())) &&
+        answers.length == a.items.where((i) => i.id != null && _input(i.id!).touched(i)).length;
+    if (same) return;
     for (final e in answers.entries) {
       _input(e.key).fill(e.value);
     }
@@ -1241,13 +1251,12 @@ class _AnswerBar extends StatelessWidget {
           runSpacing: 4,
           children: [
             if (countdown != null)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(l10n.examTimeLeft, style: theme.textTheme.labelMedium?.copyWith(color: c.inkSoft)),
-                  const SizedBox(width: 8),
                   countdown!,
                 ],
               ),

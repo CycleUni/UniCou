@@ -48,7 +48,7 @@ self.addEventListener('fetch', (event) => {
       (async () => {
         const cache = await caches.open(CACHE);
         const hit = await cache.match(req);
-        const refresh = fetch(req)
+        const refresh = fetch(req, { cache: 'no-cache' })
           .then((res) => {
             if (res.ok && res.type === 'basic') cache.put(req, res.clone());
             return res;

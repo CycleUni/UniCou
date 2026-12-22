@@ -4,11 +4,12 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/interceptors/idempotency.dart' show CreateKey;
+import '../../core/storage/local_store.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -84,10 +85,19 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
   /// D52: a draft restored from this device is showing (the note offers to discard it).
   bool _draftRestored = false;
 
-  /// D52 local draft key: one per course and announcement (new announcements share the `new` slot).
-  /// Backend drafts do not exist yet (to be added): the draft lives in shared_preferences on this device
-  /// only, holds title and body (not attachments), and is cleared once the announcement is saved.
-  String get _draftKey => 'uc_ann_draft_${widget.courseId}_${widget.announcement?.id ?? 'new'}';
+  String? get _userId => switch (ref.read(authStateProvider)) {
+    SignedIn(:final userId) => userId,
+    _ => null,
+  };
+
+  /// D52 local draft key: scoped per user, course and announcement (new announcements share the `new` slot).
+  StoreKey? _draftKey() {
+    final uid = _userId;
+    if (uid == null || uid.isEmpty) return null;
+    return StoreKey.user(uid, 'ann_draft.${widget.courseId}.${widget.announcement?.id ?? 'new'}');
+  }
+
+  String get _legacyDraftKey => 'uc_ann_draft_${widget.courseId}_${widget.announcement?.id ?? 'new'}';
 
   @override
   void initState() {
@@ -98,7 +108,9 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
 
   Future<void> _restoreDraft() async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_draftKey);
+      final key = _draftKey();
+      if (key == null) return;
+      final raw = await ref.read(localStoreProvider).getString(key);
       if (raw == null || !mounted) return;
       final j = jsonDecode(raw);
       if (j is! Map) return;
@@ -119,10 +131,11 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
     final toast = UToaster.of(context);
     final l10n = AppLocalizations.of(context);
     try {
-      await (await SharedPreferences.getInstance()).setString(
-        _draftKey,
-        jsonEncode({'title': _title.text, 'body': _body.text, 'saved_at': DateTime.now().millisecondsSinceEpoch}),
-      );
+      final key = _draftKey();
+      if (key == null) return;
+      final store = ref.read(localStoreProvider);
+      await store.setString(key, jsonEncode({'title': _title.text, 'body': _body.text, 'saved_at': DateTime.now().millisecondsSinceEpoch}));
+      await store.dropLegacy(_legacyDraftKey);
       if (mounted) toast.show(l10n.annDraftSaved);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -131,7 +144,10 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
 
   Future<void> _discardDraft() async {
     try {
-      await (await SharedPreferences.getInstance()).remove(_draftKey);
+      final store = ref.read(localStoreProvider);
+      final key = _draftKey();
+      if (key != null) await store.remove(key);
+      await store.dropLegacy(_legacyDraftKey);
     } on Object {
       // Nothing to discard if storage is blocked.
     }

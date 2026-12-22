@@ -31,7 +31,7 @@ class ProjectorMedia extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bytes = ref.watch(mediaBytesProvider((fileId: fileId, url: null)));
+    final bytes = ref.watch(mediaBytesProvider(fileId));
     final c = context.appColors;
     final side = maxHeight < 96 ? maxHeight : 96.0;
     final placeholder = SizedBox.square(
