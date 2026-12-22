@@ -180,12 +180,27 @@ Web 建置不用自己跑：`scripts/build-site.sh local|production`（`npm star
 
 `.github/workflows/ci.yml` 在每次 push `main` 與 PR 時只做檢查：`api`（lint、typecheck、format、測試、錯誤碼、actionlint）、`app`（format、analyze、測試、錯誤碼翻譯；macOS 跑 golden）、`admin`（astro check、build）、`bundle`（建置整站並 `wrangler deploy --dry-run`）。
 
-部署在本機執行（在 `api/`）：
+部署有兩種方式：push `main` 時由 Cloudflare Workers Builds 自動建置並部署，或在本機執行（在 `api/`）：
 
 ```bash
 npm run deploy:first   # 第一次：建置整站 → deploy（依名稱建立 KV／R2／Queue）→ Postgres migration
 npm run deploy         # 之後：建置整站 → Postgres migration → deploy
 ```
+
+### 遷移連到哪個資料庫
+
+遷移只看 `DATABASE_URL`，不看 Hyperdrive，所以兩者**必須是同一個 Neon 資料庫 `unicou`**：
+
+| 用途 | 連線設定在哪裡 |
+| --- | --- |
+| Workers Builds 自動部署時的遷移 | Cloudflare → Worker `unicou` → Settings → Build 的建置變數 `DATABASE_URL` |
+| 本機 `npm run deploy`／`npm run migrate:remote` | `api/.dev.vars.neon` 的 `DATABASE_URL`（不進版控） |
+| 線上 Worker 讀寫資料 | Hyperdrive 設定（`api/wrangler.jsonc` 的 `UNICOU_DB`） |
+
+- `DATABASE_URL` 用 Neon 的**直連**字串（主機名稱不含 `-pooler`），結尾的庫名是 `/unicou`。Neon 主控台預設複製到的是 `/neondb`，要自己改掉。
+- 填成 `/neondb` 時，部署 log 照樣顯示 `applied …` 而且部署成功，但正式資料庫沒有變動（2026-12 發生過）。
+- 部署後確認：`curl -s https://unicou.app/api/v1/health` 要回 `{"status":"ok"}`。回 `degraded`（503）時用平台管理員身分呼叫，看 `missing_migrations`；也可以直接在 `unicou` 庫查 `SELECT name, applied_at FROM schema_migrations ORDER BY name`。
+- 已套用的遷移檔不可修改，否則 checksum 檢查會讓下一次部署失敗；要改就新增一個檔案（[`docs/database.md`](docs/database.md)）。
 
 避開上課時間部署：部署時 Durable Object 最多等 5 分鐘、進入休眠後才換新程式碼，但上課中通常等不到休眠，會重置一次，學生的即時連線會斷線後自動重連（資料不會遺失，見下方）。
 
