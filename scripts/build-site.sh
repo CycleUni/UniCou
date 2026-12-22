@@ -4,9 +4,12 @@
 #   /admin/   Astro admin console (admin/)
 #   /welcome/ Public page for people without an account (site/welcome/)
 #   /status/  Public service status page (site/status/)
-#   _headers  App rules for /*; Admin rules for /admin/* replace them (detach, then set)
+#   /demo/    The help centre's "立刻體驗" demo (app/lib/main_demo.dart, app/tool/build_demo.sh): the App on a made-up
+#             course in the page, no API
+#   _headers  App rules for /*; Admin rules for /admin/* and demo rules for /demo/* replace them (detach, then set)
 #
 #   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
+#   SKIP_DEMO=1 scripts/build-site.sh local   # without /demo/ (saves a second Flutter build when working locally)
 set -euo pipefail
 
 ENV="${1:?usage: scripts/build-site.sh local|production}"
@@ -14,6 +17,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/site"
 
 (cd "$ROOT/app" && tool/build_web.sh --mode root --env "$ENV")
+[[ "${SKIP_DEMO:-}" == 1 ]] || (cd "$ROOT/app" && tool/build_demo.sh --base-href /demo/)
 # Same origin in every deployed env; an explicit value also wins over a developer's admin/.env.
 (cd "$ROOT/admin" && PUBLIC_API_BASE=/api/v1 npm run build)
 
@@ -24,6 +28,7 @@ rm -f "$OUT/_headers"
 cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
 node "$ROOT/scripts/build-welcome.mjs" "$ENV" "$OUT"
 cp -R "$ROOT/site/status" "$OUT/status"
+[[ "${SKIP_DEMO:-}" == 1 ]] || cp -R "$ROOT/app/build/demo" "$OUT/demo"
 # Question-import templates: plain files, so a download does not run the Worker (site/templates/README.md says how they are made).
 cp -R "$ROOT/site/templates" "$OUT/templates"
 # pdf.js for turning slide PDFs into images in the teacher's browser (SDD §22.51.3): served from this origin because the
@@ -46,6 +51,14 @@ cp "$PDFJS"/wasm/{jbig2,openjpeg,qcms}* "$PDFJS"/wasm/LICENSE_* "$OUT/pdfjs/wasm
   # Inline <script> hashes replace 'unsafe-inline' in the admin script-src (computed from this build).
   HASHES="$(cd "$ROOT/admin" && node scripts/csp-script-hashes.mjs)"
   sed -n '/^\/admin\/\*/,$p' "$ROOT/admin/edge/_headers" | tail -n +2 | sed "s|__INLINE_SCRIPT_HASHES__|$HASHES|"
+  echo
+  # The demo (no API, nothing but its own files) may be framed by the help centre (unicou.app/about, same origin) and
+  # is never indexed. HSTS, COOP, nosniff, Referrer-Policy and Permissions-Policy stay as the App's.
+  echo '/demo/*'
+  echo '  ! Content-Security-Policy'
+  echo '  ! X-Frame-Options'
+  echo "  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-src 'self'; frame-ancestors 'self'"
+  echo '  X-Robots-Tag: noindex, nofollow'
 } > "$OUT/_headers"
 
 echo "built site for $ENV into $OUT"
