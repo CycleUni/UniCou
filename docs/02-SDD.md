@@ -4991,7 +4991,7 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - 老師解除封存（`setCourseArchived`）時，如果學期已經結束就把 `auto_archive` 設 0，之後的每日排程不會再封存它。改到新學期時 `auto_archive` 回到 1。
 - 學期結束到下一次 03:00 之間的排程工作：JobAlarm 每次執行排程工作前，先用同樣的整批封存處理學期已結束、而且有到期排程（點名、活動播放、考試補考）的課（`archiveEndedTermsWithDueWork`，每次最多 `CRON_BATCH_LIMIT` 門），之後排程工作照封存課程的規則放棄這些工作，不會開啟。
 
-**封存列表依學期排列**：`GET /courses?archived=true` 依學期開始時間新到舊，同學期再依封存時間新到舊。App 的封存頁在學期改變處加一個學期標題，沒有學期的歸在「未分學期」。
+**封存列表依學期排列**：`GET /courses?archived=true` 依學期開始時間新到舊（沒有學期的排最後，22.71），同學期再依封存時間新到舊。App 的封存頁在學期改變處加一個學期標題，沒有學期的歸在「未分學期」。
 
 **快取**：改學期不會清所有成員的課程列表快取，最多 5 分鐘後生效，和改課名一樣。
 
@@ -5177,6 +5177,41 @@ P1-12 的兩條出題規則（正解顯著最長、選項幾乎相同）仍只�
 - **不是作答**：草稿不進 `live_answers`、統計、投影、教師控制台、轉存與匯出；其他學生與教師都讀不到（GET 只回本人）。DO 重啟後仍在。
 - **結算**：考卷封存（`seal`，收尾寬限結束後）時，仍是 `in_progress`（沒交卷）且有草稿的學生，其草稿轉成一份 `submitted` 的繳交：`submitted_at` 為草稿最後儲存時間，選擇題自動計分、問答題待批改，與一般交卷相同；已交卷者不受影響（草稿丟棄）；沒有草稿者維持 `in_progress`。處理在封存計數之前、同一個交易內，之後該考卷所有草稿刪除。單一學生的作答時間先結束、考卷仍因他人延長而開放時，其草稿到整份考卷封存才結算。
 - **App**：本機草稿仍是主要備份（16.8）；伺服器草稿約每 10–15 秒、換題及進背景時送出，失敗不提示、不阻擋作答與交卷。
+
+### 22.71 自訂日期與無限期課程（migration 0013_course_dates.sql）
+
+課程除了學期制（22.62），還可以自己選日期，或不設結束日。`courses.date_mode` 明確記錄是哪一種；邊界為 NULL 早已代表「學期字串解析不出來」，不拿來兼用。
+
+| `date_mode` | 意思 | `semester` | `starts_at` | `ends_at` |
+|---|---|---|---|---|
+| `term`（預設） | 學期制，22.62 不變 | 學期字串 | 學期開始 | 學期結束 |
+| `range` | 手動選開始與結束日 | null | 開始日 00:00 | 結束日隔天 00:00（不含） |
+| `open` | 無限期 | null | 開始日 00:00，沒填為 null | null |
+
+日期都是課程地區（`term_region`）時區的日期。沿用 `term_starts_at`、`term_ends_at` 兩欄，所以課表、今日課程、好友週課表與到期封存都不必另寫一套。
+
+**API**：`POST /courses`、`PATCH /courses/{cid}`、`POST /courses/{cid}/copy` 多收 `date_mode`、`start_date`、`end_date`（`YYYY-MM-DD`，結束日是最後一天，含當天）。課程列表與詳情多回 `date_mode`。
+
+- 沒給 `date_mode` 的建立與複製就是學期制，舊版 App 不受影響；複製不沿用原課程的自訂日期。
+- 編輯時改日期一定要帶 `date_mode` 和該模式的全部日期。只帶 `semester`（舊版 App）表示移到那個學期。`date_mode: "term"` 沒帶 `semester` 時用本學期。
+- 送回一樣的日期不算更動：不檢查、不動 `auto_archive`，所以日期已過的課仍可改名。真的更動時 `auto_archive` 回到 1。
+- 學校管理的課程（名冊同步）只能是學期制。
+- 錯誤都在 `fields`：`dateModeInvalid`、`dateNotForMode`（這個模式不收的欄位）、`dateInvalid`、`dateRequired`、`dateOrder`、`dateEnded`（結束日早於今天）、`dateTooFar`（離今天超過 `COURSE_RANGE_MAX_DAYS`）、`dateTooLong`（長度超過它）、`dateModeManaged`，前綴 `courses.validation.`。
+
+**無活動封存**：每天 03:00 那一輪的 `inactive-archive`（`lifecycle.archiveInactiveCourses`）封存 `COURSE_IDLE_DAYS`（365）天沒有活動的無限期課程，做法與效果和 `archiveEndedTerms` 相同，稽核 `details` 為 `{"reason":"inactive"}`。
+
+- 不在請求中記「最後活動時間」。先用課程自己的 `updated_at` 篩選（部分索引 `ix_courses_open_idle`），再看既有資料有沒有一年內的時間：活動、點名、上課場次、公告、作業（含截止日與繳交、批改）、討論主題與回覆、訊息、簡報、新成員。每批一個查詢。
+- 作答不另外查：開啟與結束都會更新活動的 `status_changed_at`，而且活動有最長開放時間。
+- 只瀏覽課程不算活動。開始日在一年內或還沒到的也不封存。
+- 解除封存會更新 `updated_at`，一年從那時重新算起。
+
+**行事曆訂閱**：每門課依自己的日期重複，不再一律套用台灣學期。各地區的學期課用自己的起訖；`range` 用自己的日期；`open` 從開始日（沒填用建立日）到台灣下一學期結束，這個界線一年只動兩次，ETag 平時不變。日期內沒有那個星期幾的課不輸出。學期字串解析不了的課照舊用目前的台灣學期。
+
+**封存列表**：有學期的在前、依學期新到舊；沒有學期的（含 `range`、`open`）集中在最後。
+
+**上限**：`range` 與 `open` 不屬於任何學期，改算同一位老師最近 365 天建立的這類課程（含已刪除），同樣以 `COURSES_PER_TERM_MAX` 為限，超過回 409 `courses.errTermCourseLimit`。建立、複製、從學期制改過來時檢查。`COURSE_RANGE_MAX_DAYS`（1096）與 `COURSE_IDLE_DAYS`（365）由 `GET /config` 公開。
+
+**測試**：`api/test/routes/courseDates.test.ts`。
 
 ### 22.72 個人題目集（migration 0014_question_sets.sql）
 

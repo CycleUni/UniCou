@@ -166,6 +166,10 @@ export const courses = pgTable('courses', {
   termEndsAt: integer('term_ends_at'),
   /** Archived by the daily job once its term has ended (lifecycle.archiveEndedTerms); false after the teacher unarchived it past the end. */
   autoArchive: integer('auto_archive', { mode: 'boolean' }).notNull().default(true),
+  /** SDD §22.71 (migration 0013): what the bounds above are: a school term, dates picked by hand, or no end at all. */
+  dateMode: text('date_mode', { enum: ['term', 'range', 'open'] })
+    .notNull()
+    .default('term'),
 });
 
 export const courseMembers = pgTable(

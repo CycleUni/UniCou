@@ -81,10 +81,10 @@ async function upcoming(env: Env, userId: string, at: number, locale: UiLocale):
   ].sort((a, b) => a.at - b.at);
 }
 
-/** The weekly classes a session must not fall on: the student's courses and the classes they added by hand. */
-async function timetable(env: Env, userId: string) {
+/** The weekly classes a session must not fall on: the student's courses that are not over, and the classes they added by hand. */
+async function timetable(env: Env, userId: string, at: number) {
   const [mine, personal] = await Promise.all([listMyCourses(env, userId), listPersonalEntries(env, userId)]);
-  return [...mine.flatMap((c) => c.meetings), ...personal.entries];
+  return [...mine.filter((c) => c.ends_at === null || at < c.ends_at).flatMap((c) => c.meetings), ...personal.entries];
 }
 
 /**
@@ -98,7 +98,7 @@ async function build(env: Env, userId: string) {
   const locale = await localeOf(env, userId);
   const [events, busy, reminder] = await Promise.all([
     upcoming(env, userId, at, locale),
-    timetable(env, userId),
+    timetable(env, userId, at),
     readReminder(env, userId),
   ]);
   return { at, events, reminder, locale, sessions: planSessions(events, busy, reminder.hour, startOfToday(at)) };

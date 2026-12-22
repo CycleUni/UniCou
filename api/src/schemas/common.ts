@@ -12,6 +12,12 @@ export const email = z
   .transform((e) => e.toLowerCase());
 export const displayName = z.string().trim().min(1, 'auth.validation.displayNameRequired').max(50, 'auth.validation.displayNameTooLong');
 export const studentNo = z.string().trim().min(1, 'roster.validation.studentNoInvalid').max(20, 'roster.validation.studentNoInvalid');
+/** A calendar date that exists (`2027-02-30` does not); [error] is the field's message key. */
+export const isoDate = (error: string) =>
+  z
+    .string(error)
+    .regex(/^\d{4}-\d{2}-\d{2}$/, error)
+    .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), { error });
 export const turnstileToken = z.string().min(1, 'auth.validation.turnstileRequired').max(2048, 'auth.validation.turnstileRequired');
 export const clientKind = z.enum(['web', 'native', 'web_bearer'], 'auth.validation.invalidClient');
 export const deviceLabel = z.string().trim().max(60).optional();

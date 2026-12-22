@@ -191,7 +191,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errRosterFull => 'The course is full';
 
   @override
-  String get err_courses_errTermCourseLimit => 'You have created as many courses as a term allows';
+  String get err_courses_errTermCourseLimit => 'You have created as many courses as this period allows';
 
   @override
   String get err_export_errExpired => 'The export has expired. Please export again.';
@@ -471,6 +471,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_courses_validation_regionInvalid => 'Not a valid term calendar';
+
+  @override
+  String get v_courses_validation_dateModeInvalid => 'Pick how the course is dated again';
+
+  @override
+  String get v_courses_validation_dateModeManaged => 'A course managed by the school follows its term';
+
+  @override
+  String get v_courses_validation_dateNotForMode => 'This kind of course dates does not use this field';
+
+  @override
+  String get v_courses_validation_dateInvalid => 'Not a valid date';
+
+  @override
+  String get v_courses_validation_dateRequired => 'Pick a date';
+
+  @override
+  String get v_courses_validation_dateOrder => 'The end date cannot be before the start date';
+
+  @override
+  String get v_courses_validation_dateEnded => 'The end date cannot be before today';
+
+  @override
+  String get v_courses_validation_dateTooFar => 'The date must be within 3 years of today';
+
+  @override
+  String get v_courses_validation_dateTooLong => 'A course can run for up to 3 years';
 
   @override
   String get v_hw_validation_titleRequired => 'Enter an assignment title';
